@@ -1,6 +1,6 @@
-# dc-halo
+# Halo: Dreamcast Evolved (Halo: DCE)
 
-Halo: Combat Evolved (Xbox) vertical slice for Sega Dreamcast. Title, settings,
+Dreamcast port of Halo: Combat Evolved (Xbox), vertical slice for Sega Dreamcast. Title, settings,
 cutscene, Pillar of Autumn, end cutscene, Thank You, back to title.
 
 **Early scaffold.** Not playable yet.

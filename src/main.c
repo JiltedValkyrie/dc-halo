@@ -1,4 +1,4 @@
-/* dc-halo phase 1: hello world. Prove toolchain + emulator boot. */
+/* Halo: DCE phase 1: hello world. Prove toolchain + emulator boot. */
 #include <kos.h>
 
 KOS_INIT_FLAGS(INIT_DEFAULT);

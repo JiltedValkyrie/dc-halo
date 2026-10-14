@@ -1,4 +1,4 @@
-# Design
+# Halo: Dreamcast Evolved (Halo: DCE) - Design
 
 ## Decomp choice
 - halo-re/halo: only real Xbox Halo CE decomp. ~7% code / ~37% data matched (decomp.dev, per
