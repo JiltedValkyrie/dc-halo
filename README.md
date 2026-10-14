@@ -3,7 +3,14 @@
 Dreamcast port of Halo: Combat Evolved (Xbox), vertical slice for Sega Dreamcast. Title, settings,
 cutscene, Pillar of Autumn, end cutscene, Thank You, back to title.
 
-**Early scaffold.** Not playable yet.
+**Bootable menu prototype.** Campaign status, audio settings, controls and credits.
+Original title music, menu sounds, logo, sky/ring models and camera path come from
+your Xbox disc. Campaign not implemented yet. Decomp checkout not needed.
+Built CDI boot and audio verified in Demul.
+
+Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
+Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
+Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main.c`.
 
 ## Legal
 No Halo game files here. You must own Xbox Halo CE and supply your own disc

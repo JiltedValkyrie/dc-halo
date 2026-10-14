@@ -2,6 +2,7 @@
 config/config.local
 config/*.local
 assets_build/
+assets_editable/
 build/
 out/
 *.xiso
@@ -17,3 +18,5 @@ third_party/halo-re/
 .vscode/
 __pycache__/
 third_party/sh4zam/
+tools/bin/
+third_party/mkdcdisc/
