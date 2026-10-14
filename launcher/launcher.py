@@ -12,6 +12,7 @@ Usage:
   python launcher/launcher.py run       # start emulator on built image
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,7 @@ KEYS = {
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
-OPTIONAL = {"DC_BIOS_DIR"}
+OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP"}
 
 
 def load():
@@ -39,7 +40,7 @@ def load():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    for k in KEYS:  # env wins over file
+    for k in (*KEYS, "DC_IMAGE"):  # env wins over file
         if os.environ.get(k):
             cfg[k] = os.environ[k]
     return cfg
@@ -48,7 +49,7 @@ def load():
 def save(cfg):
     CFG.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# written by launcher.py; private, git-ignored"]
-    lines += [f"{k}={cfg.get(k, '')}" for k in KEYS]
+    lines += [f"{k}={v}" for k, v in cfg.items()]
     CFG.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -101,6 +102,9 @@ def cmd_doctor(_):
 
     for k in KEYS:
         v = cfg.get(k, "")
+        if k == "HALO_DECOMP":
+            print(f"[info] {k} not required for menu build")
+            continue
         if not v:
             chk(k in OPTIONAL, f"{k} not set")
         else:
@@ -113,6 +117,10 @@ def cmd_doctor(_):
         exe = Path(cc) / "bin" / ("sh-elf-gcc.exe" if os.name == "nt" else "sh-elf-gcc")
         chk(exe.exists(), "sh-elf-gcc found")
     chk(shutil.which("make") is not None or (Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "usr" / "bin" / "make.exe").exists(), "make available (PATH or MSYS2)")
+    packer = os.environ.get("MKDCDISC") or str(ROOT / "tools" / "bin" / "mkdcdisc.exe")
+    chk(Path(packer).is_file() or shutil.which("mkdcdisc") is not None,
+        "mkdcdisc available (tools/bin, MKDCDISC or PATH)")
+    chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding")
     print("doctor: all good" if not bad else f"doctor: {bad} problem(s). See docs/BUILD.md")
     return 1 if bad else 0
 
@@ -127,20 +135,64 @@ def cmd_build(_):
     cfg = load()
     if not cfg.get("KOS_BASE"):
         sys.exit("run setup first")
+    result = subprocess.call([sys.executable, str(ROOT / "tools" / "extract-menu-audio.py")],
+                             env=kos_env(cfg))
+    if result:
+        return result
+    result = subprocess.call([sys.executable, str(ROOT / "tools" / "extract-menu-graphics.py")],
+                             env=kos_env(cfg))
+    if result:
+        return result
     ps = ROOT / "tools" / "build-game.ps1"
     return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                             "-File", str(ps)], env=kos_env(cfg))
 
 
-def cmd_run(_):
-    cfg = load()
-    emu = cfg.get("DC_EMU")
-    if not emu:
-        sys.exit("DC_EMU not set; run setup")
-    iso = Path(cfg.get("DC_OUT") or ROOT / "out") / "halo-dce.iso"
-    if not iso.exists():
-        sys.exit(f"{iso} missing; build first")
-    return subprocess.call([emu, "-run=dc", f"-image={iso}"], cwd=str(Path(emu).parent))
+def built_image(cfg):
+    return Path(cfg.get("DC_OUT") or ROOT / "out") / "halo-dce.cdi"
+
+
+def launch_image(cfg, image_path=None):
+    emu = Path(cfg.get("DC_EMU") or "")
+    image = Path(image_path or cfg.get("DC_IMAGE") or built_image(cfg)).resolve()
+    if not emu.is_file():
+        raise ValueError("Choose your Demul executable in the Image tab.")
+    if not image.is_file():
+        raise ValueError(f"Image missing: {image}\nChoose a CDI/GDI or build the game first.")
+    if image.suffix.lower() not in {".cdi", ".gdi"}:
+        raise ValueError("Choose a bootable Dreamcast CDI or GDI image.")
+    emu = emu.resolve()
+    # Demul retains its last GD-ROM plugin; gdrCHD cannot load our CDI.
+    # Preserve the original INI verbatim except for this one plugin setting.
+    plugin = emu.parent / "plugins" / "gdrImage.dll"
+    ini = emu.parent / "Demul.ini"
+    if not plugin.is_file() or not ini.is_file():
+        raise ValueError("Demul needs Demul.ini and plugins/gdrImage.dll. Configure Demul once first.")
+    raw = ini.read_bytes()
+    content = raw.decode("latin1")
+    section = re.search(r"(?ims)^\[plugins\][^\r\n]*\r?\n.*?(?=^\[|\Z)", content)
+    if not section:
+        raise ValueError("Demul.ini has no plugins section. Configure Demul once first.")
+    block = section.group()
+    replacement, count = re.subn(r"(?im)^(gdr\s*=\s*)[^\r\n]*", r"\g<1>gdrImage.dll", block)
+    if count != 1:
+        raise ValueError("Demul.ini has no unique GD-ROM plugin setting.")
+    updated = content[:section.start()] + replacement + content[section.end():]
+    if updated != content:
+        backup = ini.with_suffix(".ini.launcher-backup")
+        if not backup.exists():
+            backup.write_bytes(raw)
+        ini.write_bytes(updated.encode("latin1"))
+    return subprocess.Popen([str(emu), "-run=dc", f"-image={image}"], cwd=str(emu.parent))
+
+
+def cmd_run(args):
+    try:
+        launch_image(load(), args[0] if args else None)
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"Launch failed: {exc}", file=sys.stderr)
+        return 1
 
 
 FILE_KEYS = {"HALO_XISO", "DC_EMU"}  # pick file (HALO_XISO may also be a folder)
@@ -148,13 +200,22 @@ FILE_KEYS = {"HALO_XISO", "DC_EMU"}  # pick file (HALO_XISO may also be a folder
 
 def cmd_gui(_):
     import tkinter as tk
-    from tkinter import filedialog, messagebox
+    from tkinter import filedialog, messagebox, ttk
 
     cfg = load()
     for k, v in guess(cfg).items():
         cfg.setdefault(k, v) if not cfg.get(k) else None
     root = tk.Tk()
     root.title("Halo: DCE launcher")
+    tabs = ttk.Notebook(root)
+    tabs.pack(fill="both", expand=True, padx=10, pady=10)
+    images = ttk.Frame(tabs, padding=12)
+    settings = ttk.Frame(tabs, padding=12)
+    tabs.add(images, text="Image")
+    tabs.add(settings, text="Build / Setup")
+    images.columnconfigure(1, weight=1)
+    image_var = tk.StringVar(value=cfg.get("DC_IMAGE") or str(built_image(cfg)))
+    status = tk.StringVar(value="Choose image, then Launch game. Close any running Demul game first.")
     vars_ = {}
 
     def browse(k):
@@ -172,29 +233,75 @@ def cmd_gui(_):
             vars_[k].set(p)
 
     for i, (k, desc) in enumerate(KEYS.items()):
-        tk.Label(root, text=f"{k}\n{desc}", justify="left", anchor="w").grid(
+        tk.Label(settings, text=f"{k}\n{desc}", justify="left", anchor="w").grid(
             row=i, column=0, sticky="w", padx=6, pady=3)
         vars_[k] = tk.StringVar(value=cfg.get(k, ""))
-        tk.Entry(root, textvariable=vars_[k], width=60).grid(row=i, column=1, padx=6)
-        tk.Button(root, text="Browse", command=lambda k=k: browse(k)).grid(row=i, column=2, padx=6)
+        tk.Entry(settings, textvariable=vars_[k], width=60).grid(row=i, column=1, padx=6)
+        tk.Button(settings, text="Browse", command=lambda k=k: browse(k)).grid(row=i, column=2, padx=6)
 
     def grab():
-        c = {k: v.get().strip().strip('"') for k, v in vars_.items()}
+        c = dict(cfg)
+        c.update({k: v.get().strip().strip('"') for k, v in vars_.items()})
+        c["DC_IMAGE"] = image_var.get().strip().strip('"')
         save(c)
         return c
 
     def do(fn, msg=None):
-        grab()
-        rc = fn(None)
-        if msg:
-            messagebox.showinfo("Halo: DCE", msg if not rc else "Failed; see console.")
+        try:
+            grab()
+            rc = fn(None)
+            if msg:
+                messagebox.showinfo("Halo: DCE", msg if not rc else "Failed; see console.")
+        except (OSError, ValueError, SystemExit) as exc:
+            messagebox.showerror("Halo: DCE", str(exc))
 
-    bar = tk.Frame(root)
+    def browse_image():
+        current = Path(image_var.get())
+        selected = filedialog.askopenfilename(title="Bootable Dreamcast image",
+            initialdir=str(current.parent if current.parent.is_dir() else ROOT / "out"),
+            filetypes=[("Dreamcast images", "*.cdi *.gdi"), ("All files", "*.*")])
+        if selected:
+            image_var.set(selected)
+            status.set("Image selected. Ready to launch.")
+
+    def use_build():
+        image_var.set(str(built_image({k: v.get() for k, v in vars_.items()})))
+        status.set("Latest build selected." if Path(image_var.get()).is_file() else "No built CDI yet. Use Build / Setup.")
+
+    def launch():
+        try:
+            process = launch_image(grab())
+            status.set("Game launched in Demul.")
+            launch_button.configure(state="disabled")
+            def poll():
+                result = process.poll()
+                if result is None:
+                    root.after(500, poll)
+                else:
+                    launch_button.configure(state="normal")
+                    status.set("Demul closed. Ready to launch." if result == 0 else f"Demul exited ({result}). Check its BIOS/plugin settings.")
+            root.after(500, poll)
+        except (OSError, ValueError) as exc:
+            status.set("Launch failed.")
+            messagebox.showerror("Cannot launch game", str(exc))
+
+    ttk.Label(images, text="Dreamcast game image").grid(row=0, column=0, sticky="w", pady=8)
+    ttk.Entry(images, textvariable=image_var, width=70).grid(row=0, column=1, sticky="ew", padx=8)
+    ttk.Button(images, text="Browse...", command=browse_image).grid(row=0, column=2)
+    ttk.Label(images, text="Demul executable").grid(row=1, column=0, sticky="w", pady=8)
+    ttk.Entry(images, textvariable=vars_["DC_EMU"]).grid(row=1, column=1, sticky="ew", padx=8)
+    ttk.Button(images, text="Browse...", command=lambda: browse("DC_EMU")).grid(row=1, column=2)
+    ttk.Button(images, text="Use latest build", command=use_build).grid(row=2, column=0, pady=20)
+    launch_button = ttk.Button(images, text="Launch game", command=launch)
+    launch_button.grid(row=2, column=1, sticky="w", padx=8, pady=20)
+    ttk.Label(images, textvariable=status, wraplength=700).grid(row=3, column=0, columnspan=3, sticky="w")
+
+    bar = tk.Frame(settings)
     bar.grid(row=len(KEYS), column=0, columnspan=3, pady=8)
     for label, fn in (("Save", lambda: (grab(), messagebox.showinfo("Halo: DCE", "Saved (private, git-ignored)"))),
                       ("Check", lambda: do(cmd_doctor, "All good")),
                       ("Build", lambda: do(cmd_build, "Build done")),
-                      ("Run emulator", lambda: do(cmd_run))):
+                      ("Image tab", lambda: tabs.select(images))):
         tk.Button(bar, text=label, command=fn, width=14).pack(side="left", padx=4)
     root.mainloop()
     return 0

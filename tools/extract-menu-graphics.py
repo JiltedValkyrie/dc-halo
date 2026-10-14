@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Convert the user's Xbox UI logo, sky/ring models and camera path for PowerVR.
+
+HEK field layouts: https://github.com/SnowyMouse/invader.
+This is a renderer-specific scene export, not a general Halo map converter.
+"""
+import array
+import hashlib
+import importlib.util
+import json
+import math
+from pathlib import Path
+import struct
+import sys
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("menu_audio", Path(__file__).with_name("extract-menu-audio.py"))
+audio = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audio)
+
+
+def argb4444(image):
+    pixels = array.array("H", (((a >> 4) << 12) | ((r >> 4) << 8) |
+                              ((g >> 4) << 4) | (b >> 4)
+                              for r, g, b, a in image.convert("RGBA").get_flattened_data()))
+    if sys.byteorder != "little":
+        pixels.byteswap()
+    return pixels.tobytes()
+
+
+def rotate(v, q):
+    x, y, z, w = q
+    tx = 2 * (y*v[2] - z*v[1])
+    ty = 2 * (z*v[0] - x*v[2])
+    tz = 2 * (x*v[1] - y*v[0])
+    return (v[0]+w*tx+y*tz-z*ty, v[1]+w*ty+z*tx-x*tz, v[2]+w*tz+x*ty-y*tx)
+
+
+def euler_rotate(v, angles):
+    yaw, pitch, roll = angles
+    x, y, z = v
+    y, z = math.cos(roll)*y-math.sin(roll)*z, math.sin(roll)*y+math.cos(roll)*z
+    x, z = math.cos(pitch)*x+math.sin(pitch)*z, -math.sin(pitch)*x+math.cos(pitch)*z
+    return math.cos(yaw)*x-math.sin(yaw)*y, math.sin(yaw)*x+math.cos(yaw)*y, z
+
+
+class Scene:
+    def __init__(self, game):
+        self.g = game
+        self.ids = {}
+        off = game.unpack("<I", 16)[0]
+        address, _, _, count = game.unpack("<4I", off)
+        for i in range(count):
+            cls, _, _, tid, path, ptr = game.unpack("<6I", address-game.bias+i*32)
+            end = game.data.index(0, path-game.bias)
+            self.ids[tid] = (cls.to_bytes(4, "big"), game.data[path-game.bias:end].decode("latin1"), ptr-game.bias)
+        self.textures, self.parts = [], []
+
+    def reflexive(self, off):
+        count, ptr = self.g.unpack("<II", off)
+        if count > 65535:
+            raise ValueError("Invalid scene array")
+        return count, ptr-self.g.bias
+
+    def dependency(self, off):
+        return self.ids[self.g.unpack("<I", off+12)[0]]
+
+    def bitmap(self, tag):
+        count, off = self.reflexive(tag+96)
+        if count != 1:
+            raise ValueError("Expected a single scene bitmap")
+        w,h,depth,kind,fmt,flags = self.g.unpack("<6H", off+4)
+        pos,size = self.g.unpack("<II", off+24)
+        if kind != 0 or depth != 1 or w*h > 4096*4096:
+            raise ValueError("Unsupported scene bitmap dimensions")
+        data = audio.checked_slice(self.g.data, pos, size)
+        if fmt in (14,15,16):
+            block = 8 if fmt == 14 else 16
+            return Image.frombytes("RGBA", (w,h), data[:((w+3)//4)*((h+3)//4)*block],
+                                   "bcn", (fmt-13, {14:"DXT1",15:"DXT3",16:"DXT5"}[fmt]))
+        bpp = {0:1,1:1,2:1,3:2,6:2,8:2,9:2,10:4,11:4}.get(fmt)
+        if bpp is None:
+            raise ValueError(f"Unsupported scene bitmap format {fmt}")
+        if flags & 8:  # Xbox Morton swizzle: interleave only existing axis bits.
+            linear = bytearray(w*h*bpp)
+            xmask, ymask, bit = [], [], 0
+            for i in range(max(w,h).bit_length()-1):
+                if 1 << i < w: xmask.append((i,bit)); bit += 1
+                if 1 << i < h: ymask.append((i,bit)); bit += 1
+            xs = [sum(((x >> i)&1)<<b for i,b in xmask) for x in range(w)]
+            ys = [sum(((y >> i)&1)<<b for i,b in ymask) for y in range(h)]
+            for y in range(h):
+                for x in range(w):
+                    src = (xs[x]|ys[y])*bpp
+                    dst = (y*w+x)*bpp
+                    linear[dst:dst+bpp] = data[src:src+bpp]
+            data = bytes(linear)
+        data = data[:w*h*bpp]
+        if fmt in (10,11):
+            return Image.frombytes("RGBA" if fmt==11 else "RGB",(w,h),data,
+                                   "raw","BGRA" if fmt==11 else "BGRX").convert("RGBA")
+        if fmt == 1:
+            return Image.frombytes("L",(w,h),data).convert("RGBA")
+        raise ValueError(f"Unimplemented uncompressed scene bitmap {fmt}")
+
+    def texture(self, image, max_size=512):
+        w,h = image.size
+        while w > max_size or h > max_size:
+            w,h = max(8,w//2),max(8,h//2)
+        image = image.resize((w,h),Image.Resampling.LANCZOS)
+        index = len(self.textures)
+        self.textures.append((w,h,argb4444(image)))
+        return index
+
+    def material(self, cls, name, off):
+        u = self.g.unpack
+        if cls == b"soso":
+            _,_,bitmap = self.dependency(off+164)
+            return self.texture(self.bitmap(bitmap),1024),0,u("<2f",off+156)
+        count, maps = self.reflexive(off+84)
+        if cls not in (b"schi",b"sotr") or count < 1:
+            raise ValueError(f"Unsupported scene shader {cls!r}")
+        stride, bmpoff, scaleoff = (220,108,84) if cls == b"schi" else (100,28,4)
+        images, scales = [],[]
+        for i in range(count):
+            m = maps+i*stride
+            images.append(self.bitmap(self.dependency(m+bmpoff)[2]))
+            scales.append(u("<2f",m+scaleoff))
+        if name.endswith("\\space"):
+            # Bake the three fixed Xbox shader layers into one PowerVR texture.
+            mask,stars,space = [im.convert("RGB") for im in images]
+            result = Image.new("RGBA",(1024,512))
+            src = [im.load() for im in (mask,stars,space)]
+            dims = [im.size for im in (mask,stars,space)]
+            pixels=[]
+            for y in range(512):
+                for x in range(1024):
+                    colors=[src[i][int(x/1024*scales[i][0]*dims[i][0])%dims[i][0],
+                                   int(y/512*scales[i][1]*dims[i][1])%dims[i][1]] for i in range(3)]
+                    pixels.append(tuple(min(255,colors[2][c]+colors[1][c]*colors[0][c]//255) for c in range(3))+(255,))
+            result.putdata(pixels)
+            return self.texture(result,1024),0,(1,1)
+        blend = 2 if "shadow" in name else (1 if name.endswith("\\galaxy") else 3)
+        return self.texture(images[0]),blend,scales[0]
+
+    def model(self, name, position=(0,0,0), angles=(0,0,0)):
+        u,bias = self.g.unpack,self.g.bias
+        off = self.g.tags[(b"mode",name)]
+        uvscale = u("<2f",off+48)
+        nodes,node = self.reflexive(off+184)
+        if nodes != 1:
+            raise ValueError("Menu exporter only handles rigid single-node models")
+        translation,rotation = u("<3f",node+40),u("<4f",node+52)
+        ns,shaders = self.reflexive(off+220)
+        mats=[self.material(*self.dependency(shaders+i*32)) for i in range(ns)]
+        ng,geometries = self.reflexive(off+208)
+        for geo in range(ng):
+            np,parts = self.reflexive(geometries+geo*48+36)
+            for part in range(np):
+                p=parts+part*104
+                shader = u("<h",p+4)[0]
+                texture,blend,scale=mats[shader]
+                count,indices=u("<II",p+72)
+                nv=u("<I",p+88)[0]
+                address=u("<I",p+100)[0]-bias
+                vertices=u("<I",address+4)[0]-bias
+                if nv > 20000 or count > 40000:
+                    raise ValueError("Scene geometry exceeds budget")
+                output=[]
+                for i in range(nv):
+                    v=vertices+i*32
+                    xyz=rotate(u("<3f",v),rotation)
+                    xyz=euler_rotate(tuple(xyz[k]+translation[k] for k in range(3)),angles)
+                    xyz=tuple(xyz[k]+position[k] for k in range(3))
+                    uv=u("<2h",v+24)
+                    uv=tuple(uv[k]/32767*uvscale[k]*scale[k] for k in range(2))
+                    output.append((*xyz,*uv))
+                strip=u("<"+str(count+2)+"H",indices-bias)
+                triangles=[]
+                for i in range(2,len(strip)):
+                    tri=(strip[i-2],strip[i-1],strip[i]) if i%2==0 else (strip[i-1],strip[i-2],strip[i])
+                    if max(tri)>=nv: raise ValueError("Bad model triangle index")
+                    if len(set(tri))==3: triangles.extend(tri)
+                self.parts.append((texture,blend,output,triangles))
+
+    def export(self):
+        self.model(r"sky\sky_ui\sky_ui")
+        scenario=self.g.tags[(b"scnr",r"levels\ui\ui")]
+        count,scenery=self.reflexive(scenario+528)
+        if count != 1: raise ValueError("Expected the UI Halo ring scenery")
+        self.model(r"scenery\halo\halo",self.g.unpack("<3f",scenery+8),self.g.unpack("<3f",scenery+20))
+        count,cameras=self.reflexive(scenario+1264)
+        points={}
+        for i in range(count):
+            off=cameras+i*104
+            name=audio.checked_slice(self.g.data,off+4,32).split(b"\0")[0].decode()
+            points[name]=self.g.unpack("<7f",off+40)
+        # Read compiled camera_set/sleep pairs from the original ring_loop script.
+        size,_,_,ptr,_=self.g.unpack("<5I",scenario+1140)
+        syntax=audio.checked_slice(self.g.data,ptr-self.g.bias,size)
+        camera_list=[points["uicam"]]
+        steps=[]
+        for i in range(struct.unpack_from("<H",syntax,46)[0]-5):
+            node=struct.unpack_from("<4H3I",syntax,56+i*20)
+            if node[1:4] != (246,2,9): continue  # camera_set builtin in retail Xbox
+            camera=struct.unpack_from("<4H3I",syntax,56+(i+1)*20)
+            duration=struct.unpack_from("<4H3I",syntax,56+(i+2)*20)
+            sleep=struct.unpack_from("<4H3I",syntax,56+(i+5)*20)
+            index=camera[-1]
+            if camera[2]!=13 or index>=count: raise ValueError("Bad camera script")
+            point=self.g.unpack("<7f",cameras+index*104+40)
+            steps.append((*point,(duration[-1]&65535)/30,(sleep[-1]&65535)/30))
+        if len(steps)!=11: raise ValueError("Unsupported UI camera script")
+        data=bytearray(struct.pack("<4sIII",b"DCS1",len(self.textures),len(self.parts),len(steps)))
+        data.extend(struct.pack("<7f",*camera_list[0]))
+        for step in steps: data.extend(struct.pack("<9f",*step))
+        for w,h,pixels in self.textures:
+            data.extend(struct.pack("<II",w,h));data.extend(pixels)
+        for texture,blend,vertices,indices in self.parts:
+            data.extend(struct.pack("<4I",texture,blend,len(vertices),len(indices)))
+            for vertex in vertices: data.extend(struct.pack("<5f",*vertex))
+            data.extend(struct.pack("<"+str(len(indices))+"H",*indices))
+        return data
+
+
+def main():
+    source=audio.load().get("HALO_XISO")
+    if not source: raise ValueError("Set HALO_XISO through launcher setup")
+    raw=audio.read_ui(Path(source))
+    game=audio.XboxMap(raw)
+    scene=Scene(game)
+    editable=ROOT/"assets_editable"
+    editable.mkdir(exist_ok=True)
+    original=editable/"halo-logo-original.png"
+    working=editable/"halo-logo.png"
+    if not original.exists():
+        scene.bitmap(game.tags[(b"bitm",r"ui\shell\main_menu\halo_logo")]).crop((0,0,640,256)).save(original)
+    if not working.exists(): working.write_bytes(original.read_bytes())
+    output=ROOT/"assets_build"/"menu"
+    output.mkdir(parents=True,exist_ok=True)
+    logo=Image.open(working).convert("RGBA")
+    if logo.size!=(640,256): raise ValueError("Keep editable logo 640x256 RGBA")
+    # Preserve a predictable editable canvas; PowerVR gets a power-of-two copy.
+    (output/"logo.argb").write_bytes(argb4444(logo.resize((512,256),Image.Resampling.LANCZOS)))
+    fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()).hexdigest()
+    stamp=output/"scene-manifest.json"
+    if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():
+        print(f"Scene up to date; logo converted from {working}")
+        return
+    data=scene.export()
+    (output/"scene.bin").write_bytes(data)
+    stamp.write_text(json.dumps({"fingerprint":fingerprint,"textures":len(scene.textures),
+                               "parts":len(scene.parts),"bytes":len(data)},indent=2)+"\n")
+    print(f"Exported original sky/ring ({len(scene.parts)} parts), 11 camera moves, and logo")
+    print(f"Edit logo: {working}")
+
+
+if __name__=="__main__":
+    main()
