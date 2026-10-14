@@ -10,16 +10,19 @@ TARGET  = $(DC_OUT)/$(NAME).elf
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 KUTILS  = $(KOS_BASE)/utils
+SH4ZAM_DIR ?= third_party/sh4zam
+INCS    = -I$(SH4ZAM_DIR)/include
+LIBS    = $(SH4ZAM_DIR)/build/libsh4zam.a
 
 all: $(TARGET)
 
 build/%.o: src/%.c
 	@mkdir -p build
-	kos-cc -O2 -Wall -c $< -o $@
+	kos-cc -O2 -Wall $(INCS) -c $< -o $@
 
 $(TARGET): $(OBJS)
 	@mkdir -p $(DC_OUT)
-	kos-cc -o $@ $^
+	kos-cc -o $@ $^ $(LIBS)
 
 # Bootable disc image (data track, unscrambled+scrambled 1ST_READ.BIN, IP.BIN, ISO9660)
 disc: $(TARGET)
