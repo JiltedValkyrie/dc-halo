@@ -3,7 +3,7 @@
 
   python tools/assets/build_a10.py [--skip-audio] [--skip-video] [--only bitmaps,bsp,models,tags,video,audio]
 
-Runs, in order: bitmaps, bsp, models, tags (everything else), video, audio (existing tools/audio/convert_audio.py,
+Runs, in order: bitmaps, bsp, models, placements, tags (everything else), video, audio (existing tools/audio/convert_audio.py,
 only if assets_build/audio is missing or --force-audio), sfx (residency groups, needs audio + bsp).  Stages assets_build/disc/ (= menu files + a10/) and writes
 a10/index.json with sizes and a budget report.  `make disc` uses assets_build/disc automatically afterwards.
 
@@ -14,7 +14,7 @@ Disc layout (assets_build/disc/):
   a10/tags.pak                     relocatable tag blobs (scenario, scripts, shaders, objects, effects, UI, collision, ...)
   a10/bitmaps.pak + bitmaps.json   PVR textures (twiddled/mipmapped/VQ)
   a10/models.pak                   skinned DCMD models
-  a10/bsp/*.dcb                    render chunks per BSP (+ bsp_index.json)
+  a10/bsp/*.dcb, *.pl             render chunks per BSP + object placements (+ bsp_index.json)
   a10/audio/{music,dialog,cutscene}.bin + audio_manifest.json    AICA ADPCM (streamed)
   a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_areas.json         AICA ADPCM effects split by residency group
   a10/video/intro.{m1v,adpcm,json}
@@ -35,6 +35,7 @@ STEPS = {
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
     "bsp": ["tools/assets/convert_bsp.py"],
     "models": ["tools/assets/convert_models.py"],
+    "placements": ["tools/assets/convert_placements.py"],
     "tags": ["tools/assets/export_tags.py"],
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/audio/convert_audio.py"],
@@ -77,7 +78,7 @@ def main(argv):
         if (a / name).exists():
             copy(a / name, A10 / name)
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".json"):
+        if f.suffix in (".dcb", ".json", ".pl"):
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         copy(f, A10 / "video" / f.name)

@@ -19,6 +19,7 @@ def load(name):
 
 
 bitmaps = load("convert_bitmaps")
+sfx = load("sfx_areas")
 models = load("convert_models")
 
 
@@ -63,6 +64,28 @@ class ModelTests(unittest.TestCase):
         n = models.unpack_normal(np.array([0x3FF, 0x1FF << 22], dtype=np.uint32))
         self.assertAlmostEqual(float(n[0][0]), 1.0, places=2)   # x = +max
         self.assertAlmostEqual(float(n[1][2]), 1.0, places=2)   # z = +max
+
+
+class SfxIndexTests(unittest.TestCase):
+    def test_index_layout(self):
+        import tempfile
+        e = lambda tag, off, ch=1, samples=100: dict(tag=tag, offset=off, size=64, rate=11025, channels=ch, samples=samples)
+        groups = {"common": dict(entries=[e(5, 0), e(5, 64), e(9, 128, ch=2)]), "script": dict(entries=[]),
+                  "a": dict(entries=[e(7, 0, samples=70000)])}
+        preload = {"a": dict(entries=[["a", 0], ["common", 1]])}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "i.bin"
+            sfx.write_index(path, groups, preload, ["a"])
+            b = path.read_bytes()
+        self.assertEqual(b[:4], b"DCSX")
+        version, ng, ne, na, nt, npre = struct.unpack_from("<6I", b, 4)
+        self.assertEqual((version, ng, ne, na, nt, npre), (1, 3, 4, 1, 3, 2))
+        entries = 28 + ng * 24
+        flags = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i)[8] for i in range(ne)]
+        self.assertEqual(flags, [0, 0, 1, 1])      # stereo and over-long sounds are flagged unplayable
+        perms = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i)[7] for i in range(ne)]
+        self.assertEqual(perms, [0, 1, 0, 0])
+        self.assertEqual(len(b), entries + ne * 24 + nt * 12 + na * 24 + npre * 4)
 
 
 if __name__ == "__main__":

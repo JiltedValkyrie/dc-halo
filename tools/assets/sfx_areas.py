@@ -73,6 +73,51 @@ def node_deps(m, node):
     return [d.tag for d in m.deps(node) if d.tag]
 
 
+def write_index(path, groups, preload, areas):
+    """Binary index the engine reads (src/sfx.c); little endian.
+      'DCSX' | version=1 | groups | entries | areas | tags | preload_total            (7 x u32)
+      groups  : groups x char[24]   name -> file sfx_<name>.bin
+      entries : entries x {tag u32, offset u32, size u32, samples u32, rate u16, channels u8, group u8, perm u16, flags u16}
+                flags bit0 = the engine cannot play it (stereo, or over 65534 samples = the AICA loop counter)
+      tags    : tags x {tag u32, first_entry u32, count u32}     sorted by tag
+      areas   : areas x {name char[16], first u32, count u32}    first/count index the preload array
+      preload : u32 entry ids, per area ordered by (group, offset) so the CD reads are sequential"""
+    order = ["common", "script"] + areas
+    base, entries = {}, []
+    for gi, g in enumerate(order):
+        base[g] = len(entries)
+        for perm_idx, e in enumerate(groups[g]["entries"]):
+            flags = 1 if (e["channels"] > 1 or e["samples"] > 65534) else 0
+            entries.append((e["tag"], e["offset"], e["size"], e["samples"], e["rate"], e["channels"], gi, perm_idx, flags))
+    # perm number within its sound
+    seen, rows = {}, []
+    for tag, off, size, samples, rate, ch, gi, _, flags in entries:
+        perm = seen.get(tag, 0)
+        seen[tag] = perm + 1
+        rows.append((tag, off, size, samples, rate, ch, gi, perm, flags))
+    tags = {}
+    for i, r in enumerate(rows):
+        t = tags.setdefault(r[0], [i, 0])
+        t[1] += 1
+    pre, area_rows = [], []
+    for a in areas:
+        ids = sorted((base[g] + i for g, i in preload[a]["entries"]), key=lambda i: (rows[i][6], rows[i][1]))
+        area_rows.append((a, len(pre), len(ids)))
+        pre.extend(ids)
+    out = bytearray(b"DCSX" + struct.pack("<6I", 1, len(order), len(rows), len(areas), len(tags), len(pre)))
+    for g in order:
+        out += g.encode()[:23].ljust(24, b"\0")
+    for r in rows:
+        out += struct.pack("<IIIIHBBHH", *r)
+    for t in sorted(tags):
+        out += struct.pack("<III", t, *tags[t])
+    for a, first, count in area_rows:
+        out += a.encode()[:15].ljust(16, b"\0") + struct.pack("<II", first, count)
+    for i in pre:
+        out += struct.pack("<I", i)
+    path.write_bytes(bytes(out))
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     budget = int(argv[argv.index("--budget") + 1]) * 1024 if "--budget" in argv else 1800 * 1024
@@ -185,6 +230,7 @@ def main(argv):
         preload[k] = dict(bytes=used, entries=chosen, on_demand_bytes=sum(c[2] for c in cand) - used,
                           cache_bytes=budget - used)
     report["preload_share"] = PRELOAD_SHARE
+    write_index(root / name / "sfx" / "sfx_index.bin", groups, preload, sorted(area))
     (root / name / "sfx" / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))
     print(f"sfx total {len(sfx_bin) / 1024:.0f} KB; never referenced from tags/placements: {len(unassigned)} sounds")
     for g in groups:

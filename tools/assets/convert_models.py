@@ -10,13 +10,13 @@ Model blob (little endian):
   header 48B: 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, pad u16,
               vertex_count u32, index_count u32, uscale f32, vscale f32, 6 x u32 section offsets
               (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS)
-  node   40B : parent s16, child s16, sibling s16, pad s16, translation 3f, rotation quat xyzw 4f, dist f32, pad 4
+  node   44B : parent s16, child s16, sibling s16, pad s16, translation 3f, rotation quat xyzw 4f, dist f32, pad 4
   region 40B : name[32], first_perm u16, perm_count u16, pad 4
   perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32, pad 4
-  marker 64B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
-  shader 16B : shader_tag u32, permutation u16, pad 10
+  marker 68B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
+  shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha blend, 3 alpha tested), base_bitmap_tag u32 (0xFFFFFFFF none), pad 4
   geom    8B : first_part u16, part_count u16, pad 4
-  part   48B : shader s16, flags u16, first_vertex u32, vertex_count u32, first_index u32, index_count u32,
+  part   40B : shader s16, flags u16, first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
   vertex 24B : x y z f32, nx ny nz s8, pad u8, u v s16 (value/32767 * uscale), node0 u8, node1 u8, weight0 u16 (/32767)
   index  u16 triangle list relative to part.first_vertex"""
@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import convert_bsp as cb  # noqa: E402  (base_map: shader -> base bitmap + blend kind)
 import halotags as ht  # noqa: E402
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -132,7 +133,8 @@ def convert(m, tag, only_low=False):
         b += name32(p["name"]) + struct.pack("<hhHHI4x", geom_map.get(best, -1), geom_map.get(low, -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0)
     sec["perms"] = bytes(b)
     sec["markers"] = b"".join(name32(mk["name"]) + struct.pack("<hxx4f3f4x", mk["node index"], *mk["rotation"], *mk["translation"]) for mk in markers)
-    sec["shaders"] = b"".join(struct.pack("<IH10x", s["shader"].id if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"])) for s in shaders)
+    sec["shaders"] = b"".join(struct.pack("<IHHI4x", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
+                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0]) for s in shaders)
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3f8x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c) for sh, fl, fv, nv_, fi, ni, c in parts)
     sec["vertices"] = Va.tobytes()

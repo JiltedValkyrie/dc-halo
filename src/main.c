@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "scene.h"
 #include "level.h"
+#include "video.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -126,9 +127,13 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     } else if (m->page == PAGE_CAMPAIGN) {
         text(64, 145, "CAMPAIGN", dim);
         text(64, 208, "PILLAR OF AUTUMN", white);
-        text(64, 254, "A10 level viewer (preview), not a game yet.", dim);
-        text(64, 288, "STICK move  DPAD look  A/B up/down  X lighting", dim);
-        text(64, 356, "A: ENTER   B: MAIN MENU", white);
+        /* bfont cells are 12 px wide; keep every line under 36 characters so it stays inside the panel */
+        text(64, 240, "Level viewer preview, not a game.", dim);
+        text(64, 268, "STICK move  DPAD look  L run", dim);
+        text(64, 292, "A/B up/down  X light  Y walk", dim);
+        text(64, 316, "R+DPAD up/down: brightness", dim);
+        text(64, 340, "R+DPAD left: stats  R+A: sound", dim);
+        text(64, 372, "A: ENTER   B: MAIN MENU", white);
     } else if (m->page == PAGE_CONTROLS) {
         text(64, 145, "CONTROLS", dim);
         text(64, 200, "D-PAD / STICK   Navigate", white);
@@ -154,6 +159,9 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
+#ifndef HALO_SKIP_INTRO
+    intro_play();   /* A10 intro movie, START skips; silently absent without the a10 assets */
+#endif
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     background();
     menu_t menu;
