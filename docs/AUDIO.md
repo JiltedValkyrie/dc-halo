@@ -9,7 +9,7 @@ and built KallistiOS (`KOS_BASE`, uses `utils/wav2adpcm`).
 2. `tools/audio/halomap.py`: a10.map is a zlib payload after a 0x800 header. Parse tag index, every `snd!` tag
    (pitch ranges, permutations) and `lsnd` looping sounds. Layouts follow OpenCE `sound_definitions.h`.
 3. Samples are Xbox ADPCM (36 byte blocks, 64 samples) or PCM16. ffmpeg decodes (`adpcm_ima_xbox`) and resamples
-   (max 22050 Hz).
+   (max 22050 Hz; sound effects 11025 Hz, `--sfx-rate`).
 4. KOS `wav2adpcm` encodes AICA ADPCM, headerless, stereo interleaved.
 
 ## Output
