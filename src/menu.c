@@ -42,6 +42,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->page == PAGE_CAMPAIGN) m->launch_level = 1;
         m->page = PAGE_MAIN;
         return MENU_BACK;
     }

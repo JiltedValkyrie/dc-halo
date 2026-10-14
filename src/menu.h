@@ -11,6 +11,7 @@ typedef struct {
     menu_page_t page;
     int main_row, settings_row;
     int music_enabled, music_volume, effects_enabled;
+    int launch_level;          /* set when CAMPAIGN is accepted; main() runs the level viewer and clears it */
     unsigned previous, direction;
     uint64_t repeat_at;
 } menu_t;
