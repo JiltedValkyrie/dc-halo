@@ -7,7 +7,7 @@ Reads the user's own disc image. Output (private, git-ignored) goes to --out:
                                                 plus looping sounds (lsnd) track layout
 
 Paths come from config/config.local (or env): HALO_XISO, KOS_BASE. ffmpeg must be on PATH (or FFMPEG).
-Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--jobs N] [--out DIR]
+Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--sfx-rate 11025] [--jobs N] [--out DIR]
 """
 import argparse
 import array
@@ -61,8 +61,8 @@ def ima_wav(raw, rate, channels):
             + fmt + b"data" + struct.pack("<I", len(raw)) + raw), len(raw) // align * 64
 
 
-def convert_one(job, ffmpeg, wav2adpcm, tmp, max_rate):
-    key, raw, comp, rate, channels = job
+def convert_one(job, ffmpeg, wav2adpcm, tmp):
+    key, raw, comp, rate, channels, max_rate = job
     src, pcm, out = (tmp / f"{key}.{e}" for e in ("src.wav", "pcm.wav", "adpcm"))
     out_rate = min(rate, max_rate)
     if comp == 1:
@@ -91,6 +91,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", default="a10")
     ap.add_argument("--max-rate", type=int, default=22050)
+    ap.add_argument("--sfx-rate", type=int, default=11025, help="max rate for sound effects (half of 22050 by default)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
@@ -114,7 +115,8 @@ def main():
                 continue
             key = f"{s['index']}_{pi}"
             raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
-            jobs.append((key, raw, p["compression"], s["rate"], s["channels"]))
+            jobs.append((key, raw, p["compression"], s["rate"], s["channels"],
+                         a.sfx_rate if category(s["name"]) == "sfx" else a.max_rate))
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4), pak=category(s["name"]))
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
 
@@ -122,7 +124,7 @@ def main():
     entries = []
     with tempfile.TemporaryDirectory(prefix="haloaudio_") as t, ThreadPoolExecutor(a.jobs) as ex:
         tmp = Path(t)
-        for n, (key, data, rate, samples, rms, peak) in enumerate(ex.map(lambda j: convert_one(j, ffmpeg, str(wav2adpcm), tmp, a.max_rate), jobs)):
+        for n, (key, data, rate, samples, rms, peak) in enumerate(ex.map(lambda j: convert_one(j, ffmpeg, str(wav2adpcm), tmp), jobs)):
             e = meta[key]
             pak = paks[e["pak"]]
             pad = -len(pak) % 32  # keep every sample 32-byte aligned for SH4 DMA
