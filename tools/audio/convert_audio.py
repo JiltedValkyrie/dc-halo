@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Convert every sound of a Halo CE Xbox map (default a10, Pillar of Autumn) to Dreamcast AICA ADPCM.
+
+Reads the user's own disc image. Output (private, git-ignored) goes to --out:
+  sfx.bin, music.bin, dialog.bin, cutscene.bin  headerless AICA ADPCM blobs (interleaved when stereo)
+  audio_manifest.json                           every permutation: pak, offset, size, rate, channels, samples, gain
+                                                plus looping sounds (lsnd) track layout
+
+Paths come from config/config.local (or env): HALO_XISO, KOS_BASE. ffmpeg must be on PATH (or FFMPEG).
+Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--jobs N] [--out DIR]
+"""
+import argparse
+import array
+import math
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+from halomap import HaloMap  # noqa: E402
+from xiso import XIso  # noqa: E402
+
+
+def config():
+    cfg = {}
+    p = ROOT / "config" / "config.local"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                cfg[k.strip()] = v.strip()
+    cfg.update({k: v for k, v in os.environ.items() if k in ("HALO_XISO", "KOS_BASE", "FFMPEG", "DC_OUT")})
+    return cfg
+
+
+def category(name):
+    n = name.lower()
+    if n.startswith("sound\\music\\"):
+        return "music"
+    if n.startswith("sound\\dialog\\"):
+        return "dialog"
+    if n.startswith("sound\\sinomatixx"):
+        return "cutscene"
+    return "sfx"
+
+
+def ima_wav(raw, rate, channels):
+    """wrap Xbox ADPCM (IMA, 64 samples per 36*channels byte block) in a WAV for ffmpeg"""
+    align = 36 * channels
+    raw = raw[:len(raw) // align * align]
+    fmt = struct.pack("<HHIIHHHH", 0x69, channels, rate, rate * align // 64, align, 4, 2, 64)
+    return (b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(raw)) + b"WAVEfmt " + struct.pack("<I", len(fmt))
+            + fmt + b"data" + struct.pack("<I", len(raw)) + raw), len(raw) // align * 64
+
+
+def convert_one(job, ffmpeg, wav2adpcm, tmp, max_rate):
+    key, raw, comp, rate, channels = job
+    src, pcm, out = (tmp / f"{key}.{e}" for e in ("src.wav", "pcm.wav", "adpcm"))
+    out_rate = min(rate, max_rate)
+    if comp == 1:
+        wav, _ = ima_wav(raw, rate, channels)
+        src.write_bytes(wav)
+        args = [ffmpeg, "-v", "error", "-y", "-i", str(src)]
+    else:  # 0: 16 bit little endian PCM
+        src.write_bytes(raw)
+        args = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", str(src)]
+    subprocess.run([*args, "-ar", str(out_rate), "-ac", str(channels), "-c:a", "pcm_s16le",
+                    "-fflags", "+bitexact", "-flags:a", "+bitexact", str(pcm)], check=True)
+    flags = ["-n", "-i", "-t"] if channels == 2 else ["-n", "-t"]
+    subprocess.run([wav2adpcm, *flags, str(pcm), str(out)], check=True, capture_output=True)
+    data = out.read_bytes()
+    pcm_samples = array.array("h")
+    pcm_samples.frombytes(pcm.read_bytes()[44:])
+    samples = len(pcm_samples) // channels
+    rms = math.sqrt(sum(x * x for x in pcm_samples) / max(1, len(pcm_samples)))
+    peak = max((abs(x) for x in pcm_samples), default=0)
+    for f in (src, pcm, out):
+        f.unlink(missing_ok=True)
+    return key, data, out_rate, samples, round(rms), peak
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--map", default="a10")
+    ap.add_argument("--max-rate", type=int, default=22050)
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--out")
+    ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
+    a = ap.parse_args()
+    cfg = config()
+    image = cfg.get("HALO_XISO") or sys.exit("HALO_XISO not set (config/config.local)")
+    ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg") or sys.exit("ffmpeg not found")
+    wav2adpcm = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
+    if not wav2adpcm.exists():
+        wav2adpcm = wav2adpcm.with_suffix("")
+    out = Path(a.out) if a.out else Path(cfg.get("DC_OUT", ROOT / "out")).parent / "assets_build" / "audio"
+    out = out if a.out else ROOT / "assets_build" / "audio"
+    out.mkdir(parents=True, exist_ok=True)
+
+    m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
+    sounds = list(m.sounds())[:a.limit or None]
+    jobs, meta = [], {}
+    for s in sounds:
+        for pi, p in enumerate(s["perms"]):
+            if not p["size"] or p["compression"] not in (0, 1):
+                continue
+            key = f"{s['index']}_{pi}"
+            raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
+            jobs.append((key, raw, p["compression"], s["rate"], s["channels"]))
+            meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4), pak=category(s["name"]))
+    print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
+
+    paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene")}
+    entries = []
+    with tempfile.TemporaryDirectory(prefix="haloaudio_") as t, ThreadPoolExecutor(a.jobs) as ex:
+        tmp = Path(t)
+        for n, (key, data, rate, samples, rms, peak) in enumerate(ex.map(lambda j: convert_one(j, ffmpeg, str(wav2adpcm), tmp, a.max_rate), jobs)):
+            e = meta[key]
+            pak = paks[e["pak"]]
+            pad = -len(pak) % 32  # keep every sample 32-byte aligned for SH4 DMA
+            pak.extend(b"\0" * pad)
+            e.update(offset=len(pak), size=len(data), rate=rate, channels=jobs[n][4], samples=samples, rms=rms, peak=peak)
+            pak.extend(data)
+            entries.append(e)
+            if n % 500 == 0:
+                print(f"  {n}/{len(jobs)}", flush=True)
+
+    # looping sounds (lsnd): tracks with start/loop/stop sound tag indices
+    loops = []
+    for idx, group, name, addr in m.tags:
+        if group != "lsnd":
+            continue
+        o = m.a2o(addr)
+        tracks = []
+        for t_ in m.block(o + 0x3C, 0xA0):
+            ref = lambda off: (lambda i: None if i == 0xFFFFFFFF else (i & 0xFFFF))(m.u32(t_ + off + 12))
+            tracks.append(dict(gain=struct.unpack_from("<f", m.data, t_ + 4)[0], start=ref(0x30), loop=ref(0x40), stop=ref(0x50),
+                               alt_loop=ref(0x80), alt_stop=ref(0x90)))
+        loops.append(dict(tag=idx, name=name, tracks=tracks))
+
+    for c, blob in paks.items():
+        (out / f"{c}.bin").write_bytes(blob)
+    (out / "audio_manifest.json").write_text(json.dumps(dict(map=a.map, entries=entries, loops=loops), indent=1), encoding="utf-8")
+    print("done:", {c: f"{len(b) / 1e6:.1f} MB" for c, b in paks.items()}, "->", out)
+
+
+if __name__ == "__main__":
+    main()
