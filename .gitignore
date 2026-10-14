@@ -1,0 +1,18 @@
+# Private per-user paths + generated data. NEVER commit.
+config/config.local
+config/*.local
+assets_build/
+build/
+out/
+*.xiso
+*.iso
+*.xbe
+*.map
+*.cdi
+*.gdi
+*.elf
+*.bin
+*.o
+third_party/halo-re/
+.vscode/
+__pycache__/
