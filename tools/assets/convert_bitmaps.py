@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Convert every a10 bitmap tag to PowerVR textures (twiddled, mipmapped, VQ where it pays off).
+
+  python tools/assets/convert_bitmaps.py [--map a10] [--preview]
+
+Output (assets_build/<map>/):
+  bitmaps.pak    'DCBM' | count | count x 32-byte entries | 32-byte aligned texture blobs
+  bitmaps.json   per-tag info: name, class, orig size, dc size, format, sprite sequences, skipped reason
+  preview/*.png  (with --preview) decoded base level as PNG for eyeballing
+
+Entry (32 bytes, little endian): tag_index u32, offset u32, size u32, orig_w u16, orig_h u16, side u16,
+  fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8, reserved 10.
+Textures are square (side x side): non-square sources are resampled, the engine keeps UVs normalized.
+Layouts follow the PowerVR conventions (twiddle: x on odd bits, y on even; mip chain stored smallest first;
+VQ: 2KB codebook of 256 x 2x2 texels, then one index byte per 2x2 block)."""
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import halotags as ht  # noqa: E402
+
+FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
+F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
+
+LIMIT = {"default": 128, "detail": 64, "sprite": 64, "interface": 256, "cube": 64, "env": 128}
+
+
+def morton_unswizzle(data, w, h, bpp):
+    """Xbox swizzle: interleave only the bits that exist on each axis."""
+    xmask, ymask, bit = [], [], 0
+    for i in range(max(w, h).bit_length() - 1):
+        if 1 << i < w:
+            xmask.append((i, bit)); bit += 1
+        if 1 << i < h:
+            ymask.append((i, bit)); bit += 1
+    xs = np.array([sum(((x >> i) & 1) << b for i, b in xmask) for x in range(w)])
+    ys = np.array([sum(((y >> i) & 1) << b for i, b in ymask) for y in range(h)])
+    idx = (ys[:, None] | xs[None, :])
+    raw = np.frombuffer(data[:w * h * bpp], dtype=np.uint8).reshape(-1, bpp)
+    return raw[idx.reshape(-1)].reshape(h, w, bpp)
+
+
+def decode(m, bd):
+    """Decode the base mip of a bitmap data element to a PIL RGBA image, or None if unsupported."""
+    w, h, fmt, flags = bd["width"], bd["height"], bd["format"], bd["flags"]
+    pos, size = bd["pixel data offset"], bd["pixel data size"]
+    data = m.data[pos:pos + size]
+    if fmt in ("dxt1", "dxt3", "dxt5"):
+        block = 8 if fmt == "dxt1" else 16
+        n = ((w + 3) // 4) * ((h + 3) // 4) * block
+        return Image.frombytes("RGBA", (w, h), data[:n], "bcn",
+                               ({"dxt1": 1, "dxt3": 2, "dxt5": 3}[fmt], {"dxt1": "DXT1", "dxt3": "DXT3", "dxt5": "DXT5"}[fmt]))
+    bpp = {"a8": 1, "y8": 1, "ay8": 1, "a8y8": 2, "r5g6b5": 2, "a1r5g5b5": 2, "a4r4g4b4": 2, "x8r8g8b8": 4, "a8r8g8b8": 4}.get(fmt)
+    if bpp is None:
+        return None
+    if flags & 8:
+        px = morton_unswizzle(data, w, h, bpp)
+    else:
+        px = np.frombuffer(data[:w * h * bpp], dtype=np.uint8).reshape(h, w, bpp)
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    out[..., 3] = 255
+    if fmt == "a8":
+        out[..., :3] = 255; out[..., 3] = px[..., 0]
+    elif fmt == "y8":
+        out[..., :3] = px[..., :1]
+    elif fmt == "ay8":
+        out[..., :3] = px[..., :1]; out[..., 3] = px[..., 0]
+    elif fmt == "a8y8":
+        out[..., :3] = px[..., :1]; out[..., 3] = px[..., 1]
+    elif fmt in ("r5g6b5", "a1r5g5b5", "a4r4g4b4"):
+        v = px[..., 0].astype(np.uint16) | (px[..., 1].astype(np.uint16) << 8)
+        if fmt == "r5g6b5":
+            r, g, b = (v >> 11) & 31, (v >> 5) & 63, v & 31
+            out[..., 0], out[..., 1], out[..., 2] = (r * 255 // 31), (g * 255 // 63), (b * 255 // 31)
+        elif fmt == "a1r5g5b5":
+            out[..., 3] = ((v >> 15) & 1) * 255
+            out[..., 0], out[..., 1], out[..., 2] = ((v >> 10) & 31) * 255 // 31, ((v >> 5) & 31) * 255 // 31, (v & 31) * 255 // 31
+        else:
+            out[..., 3] = ((v >> 12) & 15) * 17
+            out[..., 0], out[..., 1], out[..., 2] = ((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17
+    else:  # x8r8g8b8 / a8r8g8b8 are BGRA in memory
+        out[..., 0], out[..., 1], out[..., 2] = px[..., 2], px[..., 1], px[..., 0]
+        if fmt == "a8r8g8b8":
+            out[..., 3] = px[..., 3]
+    return Image.fromarray(out, "RGBA")
+
+
+def spread(v):
+    """Spread the bits of every element so bit i moves to bit 2i."""
+    v = v.astype(np.uint32)
+    v = (v | (v << 8)) & 0x00FF00FF
+    v = (v | (v << 4)) & 0x0F0F0F0F
+    v = (v | (v << 2)) & 0x33333333
+    v = (v | (v << 1)) & 0x55555555
+    return v
+
+
+def twiddle_order(side):
+    """Linear index list so that out[twiddle(x,y)] = img[y,x]  (x on odd bits, y on even bits)."""
+    ys, xs = np.mgrid[0:side, 0:side]
+    t = (spread(xs) << 1) | spread(ys)
+    return t.reshape(-1), (ys * side + xs).reshape(-1)
+
+
+def pack_pixels(rgba, fmt):
+    a = rgba[..., 3].astype(np.uint16); r = rgba[..., 0].astype(np.uint16)
+    g = rgba[..., 1].astype(np.uint16); b = rgba[..., 2].astype(np.uint16)
+    if fmt == FMT_565:
+        return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+    if fmt == FMT_1555:
+        return ((a >> 7) << 15) | ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+    return ((a >> 4) << 12) | ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
+
+
+def unpack_vec(px, fmt):
+    """16-bit pixels -> float channels (for VQ distance)."""
+    px = px.astype(np.int32)
+    if fmt == FMT_565:
+        return np.stack([(px >> 11) & 31, ((px >> 5) & 63) >> 1, px & 31, np.full_like(px, 31)], -1).astype(np.float32)
+    if fmt == FMT_1555:
+        return np.stack([(px >> 10) & 31, (px >> 5) & 31, px & 31, ((px >> 15) & 1) * 31], -1).astype(np.float32)
+    return np.stack([((px >> 8) & 15) * 2, ((px >> 4) & 15) * 2, (px & 15) * 2, ((px >> 12) & 15) * 2], -1).astype(np.float32)
+
+
+def twiddled_bytes(px16):
+    side = int(np.sqrt(px16.size))
+    t, lin = twiddle_order(side)
+    out = np.empty(px16.size, dtype=np.uint16)
+    out[t] = px16.reshape(-1)[lin]
+    return out.astype("<u2").tobytes()
+
+
+def mip_chain(img, side):
+    levels = [img.resize((side, side), Image.LANCZOS) if img.size != (side, side) else img]
+    s = side
+    while s > 1:
+        s //= 2
+        levels.append(levels[-1].resize((s, s), Image.BOX))
+    return levels  # largest first
+
+
+def nearest(vecs, centers, step=2048):
+    out = np.empty(len(vecs), np.int32)
+    c2 = (centers ** 2).sum(1)
+    for i in range(0, len(vecs), step):
+        v = vecs[i:i + step]
+        out[i:i + step] = (c2[None, :] - 2 * v @ centers.T).argmin(1)
+    return out
+
+
+def kmeans(vecs, k=256, iters=10, seed=1):
+    rng = np.random.default_rng(seed)
+    n = len(vecs)
+    uniq = np.unique(vecs, axis=0)
+    if len(uniq) <= k:
+        cb = np.zeros((k, vecs.shape[1]), np.float32)
+        cb[:len(uniq)] = uniq
+        centers = cb
+    else:
+        centers = uniq[rng.choice(len(uniq), k, replace=False)].astype(np.float32)
+    assign = np.zeros(n, np.int32)
+    for _ in range(iters):
+        assign = nearest(vecs, centers)
+        for c in range(k):
+            sel = assign == c
+            if sel.any():
+                centers[c] = vecs[sel].mean(0)
+    return centers, nearest(vecs, centers)
+
+
+def vq_encode(levels_px, fmt):
+    """levels_px: list of (side x side) uint16 arrays, largest first. Returns bytes (codebook + mip indices)."""
+    blocks_per_level = []
+    for lv in levels_px:
+        s = lv.shape[0]
+        if s == 1:  # 1x1 level is stored as a replicated 2x2 block
+            lv = np.repeat(np.repeat(lv, 2, 0), 2, 1)
+            s = 2
+        # block texel order (x0y0, x0y1, x1y0, x1y1)
+        b = np.stack([lv[0::2, 0::2], lv[1::2, 0::2], lv[0::2, 1::2], lv[1::2, 1::2]], -1)  # [by, bx, 4]
+        blocks_per_level.append(b)
+    all_blocks = np.concatenate([b.reshape(-1, 4) for b in blocks_per_level])
+    vecs = unpack_vec(all_blocks, fmt).reshape(len(all_blocks), 16)
+    centers, assign = kmeans(vecs)
+    # codebook entries: re-quantise the cluster mean back to the nearest member pixel format by rounding
+    cb = np.zeros((256, 4), np.uint16)
+    for i, c in enumerate(centers):
+        c = np.clip(np.rint(c.reshape(4, 4)), 0, None)
+        if fmt == FMT_565:
+            cb[i] = (c[:, 0].astype(np.uint16) << 11) | (np.clip(c[:, 1] * 2, 0, 63).astype(np.uint16) << 5) | c[:, 2].astype(np.uint16)
+        elif fmt == FMT_1555:
+            cb[i] = (((c[:, 3] > 15).astype(np.uint16)) << 15) | (c[:, 0].astype(np.uint16) << 10) | (c[:, 1].astype(np.uint16) << 5) | c[:, 2].astype(np.uint16)
+        else:
+            cb[i] = (np.clip(c[:, 3] / 2, 0, 15).astype(np.uint16) << 12) | (np.clip(c[:, 0] / 2, 0, 15).astype(np.uint16) << 8) | \
+                    (np.clip(c[:, 1] / 2, 0, 15).astype(np.uint16) << 4) | np.clip(c[:, 2] / 2, 0, 15).astype(np.uint16)
+    out = bytearray(cb.astype("<u2").tobytes())
+    pos = 0
+    pieces = []
+    for b in blocks_per_level:
+        n = b.shape[0] * b.shape[1]
+        idx = assign[pos:pos + n].reshape(b.shape[0], b.shape[1]).astype(np.uint8)
+        pos += n
+        bs = idx.shape[0]
+        t, lin = twiddle_order(bs)
+        tw = np.empty(bs * bs, np.uint8)
+        tw[t] = idx.reshape(-1)[lin]
+        pieces.append(tw.tobytes())
+    # smallest first; 1x1 and 2x2 levels both have a single index
+    chain = pieces[::-1]
+    if len(levels_px) > 1 and levels_px[-1].shape[0] == 1:
+        pass  # pieces already contains the replicated 1x1 block as its own index
+    for p in chain:
+        out += p
+    return bytes(out)
+
+
+def raw_encode(levels_px):
+    """Twiddled uncompressed mip chain, smallest first, with the PVR 6-byte pad ahead of the 1x1 texel."""
+    out = bytearray(b"\0\0\0\0\0\0")
+    for lv in levels_px[::-1]:
+        out += twiddled_bytes(lv)
+    return bytes(out)
+
+
+def choose(bm, bd, path):
+    """(category, limit) for a bitmap tag; None category -> skip."""
+    usage, btype, fmt = bm["usage"], bm["type"], bd["format"]
+    path = path.lower()
+    parts = path.split("\\")
+    if len(parts) == 3 and parts[0] == "levels" and fmt != "p8 bump":  # BSP lightmap atlas, named after the BSP
+        return "lightmap", 256
+    if fmt == "p8 bump" or usage in ("height map", "vector map"):
+        return None, 0
+    if btype == "interface bitmaps" or "\\ui\\" in path or "\\hud" in path or path.startswith("ui\\"):
+        return "interface", LIMIT["interface"]
+    if bd["type"] == "3d texture":
+        return None, 0
+    if bd["type"] == "cube map":
+        return "cube", LIMIT["cube"]
+    if usage == "detail map":
+        return "detail", LIMIT["detail"]
+    if btype == "sprites":
+        return "sprite", LIMIT["sprite"]
+    return "default", LIMIT["default"]
+
+
+def side_for(w, h, limit):
+    g = int(round((w * h) ** 0.5))
+    s = 8
+    while s < g and s < limit:
+        s *= 2
+    return min(max(s, 8), limit)
+
+
+def convert_tag(m, tag):
+    node = tag.node
+    info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
+    for seq in node["bitmap group sequence"]:
+        info["sequences"].append({"name": seq["name"], "first": seq["first bitmap index"], "count": seq["bitmap count"],
+                                  "sprites": [{"bitmap": s["bitmap index"], "left": s["left"], "right": s["right"],
+                                               "top": s["top"], "bottom": s["bottom"], "reg": s["registration point"]}
+                                              for s in seq["sprites"]]})
+    entries = []
+    bds = node["bitmap data"]
+    for bi, bd in enumerate(bds):
+        sub = {"w": bd["width"], "h": bd["height"], "format": bd["format"]}
+        cat, limit = choose(node, bd, tag.path)
+        if cat is None:
+            sub["skipped"] = f"{bd['type']} {bd['format']} {node['usage']}"
+            info.setdefault("data", []).append(sub)
+            entries.append(None)
+            continue
+        img = decode(m, bd)
+        if img is None:
+            sub["skipped"] = f"unsupported format {bd['format']}"
+            info.setdefault("data", []).append(sub)
+            entries.append(None)
+            continue
+        side = side_for(bd["width"], bd["height"], limit)
+        a = np.asarray(img)[..., 3]
+        if a.min() >= 250:
+            fmt = FMT_565
+        elif ((a < 8) | (a > 247)).mean() > 0.98:
+            fmt = FMT_1555
+        else:
+            fmt = FMT_4444
+        levels = mip_chain(img, side)
+        if cat == "interface":
+            levels = levels[:1]  # UI: no mips
+        px = [pack_pixels(np.asarray(l), fmt) for l in levels]
+        use_vq = side >= 32 and cat != "interface"
+        flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
+        if use_vq:
+            blob = vq_encode(px, fmt)
+            flags |= F_VQ
+        else:
+            blob = raw_encode(px) if len(levels) > 1 else twiddled_bytes(px[0])
+        sub.update(side=side, fmt=fmt, flags=flags, mips=len(levels), bytes=len(blob), cat=cat)
+        info.setdefault("data", []).append(sub)
+        entries.append((tag.index, bd["width"], bd["height"], side, fmt, flags, len(levels), blob, img))
+    return info, entries
+
+
+def main(argv):
+    name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    preview = "--preview" in argv
+    out = ht.ROOT / "assets_build" / name
+    out.mkdir(parents=True, exist_ok=True)
+    m = ht.load_map(name)
+    tags = m.find("bitm")
+    if "--limit" in argv:
+        tags = tags[:int(argv[argv.index("--limit") + 1])]
+    infos, rows, blobs = [], [], bytearray()
+    for n, t in enumerate(tags):
+        try:
+            info, ents = convert_tag(m, t)
+        except Exception as e:  # noqa: BLE001
+            print(f"  FAILED {t}: {e!r}")
+            infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
+            continue
+        infos.append(info)
+        for bi, e in enumerate(ents):
+            if e is None:
+                continue
+            idx, ow, oh, side, fmt, flags, mips, blob, img = e
+            while len(blobs) % 32:
+                blobs.append(0)
+            rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, fmt, flags, mips))
+            blobs += blob
+            if preview:
+                p = out / "preview"
+                p.mkdir(exist_ok=True)
+                img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
+        if n % 50 == 0:
+            print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
+    hdr = 8 + 32 * len(rows)
+    hdr = (hdr + 31) & ~31
+    pak = bytearray(b"DCBM" + struct.pack("<I", len(rows)))
+    for idx, bi, off, size, ow, oh, side, fmt, flags, mips in rows:
+        pak += struct.pack("<IIIHHHBBBB10x", idx, hdr + off, size, ow, oh, side, fmt, flags, mips, bi)
+    pak += b"\0" * (hdr - len(pak))
+    pak += blobs
+    (out / "bitmaps.pak").write_bytes(pak)
+    # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
+    # the json records which data indices were skipped.
+    (out / "bitmaps.json").write_text(json.dumps(infos, indent=1))
+    skipped = sum(1 for i in infos for d in i.get("data", []) if "skipped" in d)
+    errs = sum(1 for i in infos if "error" in i)
+    print(f"{len(rows)} textures, {skipped} skipped, {errs} failed, pak {len(pak) / 1048576:.2f} MB")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

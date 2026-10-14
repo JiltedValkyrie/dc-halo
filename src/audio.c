@@ -90,4 +90,15 @@ void audio_update(const menu_t *menu, menu_sound_t event) {
         snd_sfx_play(effects[event], 180, 128);
 }
 
+/* Keeps the music stream fed outside the menu loop (level viewer). */
+void audio_poll(void) {
+    if (stream != SND_STREAM_INVALID && (snd_stream_poll(stream) < 0 || failed)) {
+        snd_stream_destroy(stream);
+        stream = SND_STREAM_INVALID;
+        fclose(music);
+        music = NULL;
+        ready = 0;
+    }
+}
+
 int audio_music_ready(void) { return ready; }

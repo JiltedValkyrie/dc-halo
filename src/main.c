@@ -5,6 +5,7 @@
 #include "menu.h"
 #include "audio.h"
 #include "scene.h"
+#include "level.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -108,7 +109,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         static const char *labels[] = {"CAMPAIGN", "SETTINGS", "CONTROLS", "CREDITS"};
         for (int i = 0; i < 4; ++i) item(192 + i * 38, labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
-            "Campaign not available yet.", "Adjust music and menu sounds.",
+            "A10 level viewer (preview).", "Adjust music and menu sounds.",
             "Dreamcast controller guide.", "The people behind Halo."
         };
         text(64, 356, descriptions[m->main_row], dim);
@@ -125,9 +126,9 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     } else if (m->page == PAGE_CAMPAIGN) {
         text(64, 145, "CAMPAIGN", dim);
         text(64, 208, "PILLAR OF AUTUMN", white);
-        text(64, 254, "Campaign not available yet.", dim);
-        text(64, 288, "Gameplay is still in development.", dim);
-        text(64, 356, "A / START / B: MAIN MENU", white);
+        text(64, 254, "A10 level viewer (preview), not a game yet.", dim);
+        text(64, 288, "STICK move  DPAD look  A/B up/down  X lighting", dim);
+        text(64, 356, "A: ENTER   B: MAIN MENU", white);
     } else if (m->page == PAGE_CONTROLS) {
         text(64, 145, "CONTROLS", dim);
         text(64, 200, "D-PAD / STICK   Navigate", white);
@@ -159,6 +160,11 @@ int main(int argc, char **argv) {
     menu_init(&menu);
     if (scene_init()<0) return 1;
     audio_init();
+#ifdef HALO_AUTOSTART_LEVEL   /* test builds: make EXTRA_CFLAGS=-DHALO_AUTOSTART_LEVEL=\"a10a\" boots straight into the viewer */
+    scene_shutdown();
+    level_view(HALO_AUTOSTART_LEVEL);
+    scene_init();
+#endif
     for (;;) {
         maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
         cont_state_t *state = pad ? maple_dev_status(pad) : NULL;
@@ -176,5 +182,11 @@ int main(int argc, char **argv) {
         audio_update(&menu, event);
         draw_menu(&menu, state != NULL, now);
         scene_render(frame,menu.page!=PAGE_TITLE,now);
+        if (menu.launch_level) {
+            menu.launch_level=0;
+            scene_shutdown();
+            level_view("a10a");
+            scene_init();
+        }
     }
 }

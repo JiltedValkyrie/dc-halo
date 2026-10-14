@@ -125,6 +125,16 @@ bad:
     return 0;
 }
 
+void scene_shutdown(void) {
+    /* Frees every PVR texture so a level can use the VRAM; scene_init() brings the menu back. */
+    unload_scene();
+    if (logo.data) pvr_mem_free(logo.data);
+    logo.data=NULL;
+    if (ui_texture) pvr_mem_free(ui_texture);
+    ui_texture=NULL;
+    timing_started=0; step_index=0;
+}
+
 int scene_ready(void) { return loaded; }
 int scene_logo_ready(void) { return logo.data!=NULL; }
 
