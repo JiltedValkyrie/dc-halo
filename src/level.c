@@ -7,6 +7,7 @@
 #include "level.h"
 #include "audio.h"
 #include "sfx.h"
+#include "vmu.h"
 
 #define NEAR_Z 0.1f
 #define FAR_Z 90.0f
@@ -693,6 +694,7 @@ int level_view(const char *name) {
         pvr_init_defaults();
         return -1;
     }
+    vmu_icon_show();
     cam[0] = start_pos[0]; cam[1] = start_pos[1]; cam[2] = start_pos[2];
     yaw = start_pos[3]; pitch = 0;
     if (sfx_init() == 0)   /* missing sfx files just mean silence */
@@ -769,6 +771,7 @@ int level_view(const char *name) {
         render();
     }
     pvr_wait_ready();
+    vmu_icon_clear();
     sfx_shutdown();
     unload_assets();
     pvr_shutdown();
