@@ -23,6 +23,7 @@ KEYS = {
     "KOS_BASE": "KallistiOS root (contains kernel/ and include/)",
     "KOS_CC_BASE": "sh-elf toolchain root (contains bin/sh-elf-gcc)",
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
+    "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE) used as source",
     "DC_EMU": "Dreamcast emulator executable (e.g. Demul)",
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",

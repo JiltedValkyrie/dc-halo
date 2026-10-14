@@ -16,3 +16,4 @@ out/
 third_party/halo-re/
 .vscode/
 __pycache__/
+third_party/sh4zam/
