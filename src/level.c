@@ -1093,6 +1093,8 @@ typedef struct {
     uint8_t card_required;      /* cutscene vehicles; gameplay keeps prop policy */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
+    uint8_t cinematic_card_requested; /* explicit actor card override from the editor */
+    uint8_t cinematic_mesh_requested; /* another actor with the same model still needs its mesh */
     uint8_t movie_star_model;   /* some source actor of this type calls object_beautify; reserve its mesh textures */
     uint8_t scene_actor_model;  /* source cutscene actor, ahead of incidental BSP props in the card budget */
     impostor_t *card;           /* baked views (impostor.c); NULL: no card, the mesh rules alone */
@@ -1105,7 +1107,7 @@ typedef struct {
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
 #define MAX_GRAPHS 12
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
 static FILE *model_pak;
@@ -1860,8 +1862,8 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
         const model_t *m = &models[pl->model];
-        if (m->vehicle) {
-            if (translucent) continue; /* one card, even for translucent-only vehicle shaders */
+        if (m->vehicle || pl->representation == 2) {
+            if (translucent) continue; /* one card, even for a model with only translucent shaders */
         } else if (!(translucent ? m->has_translucent : m->has_opaque) ||
                    (translucent && placement_card[k])) continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
@@ -1933,9 +1935,9 @@ static void draw_models(int translucent) {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL)),
             /* A cutscene vehicle without a resident atlas is hidden. */
-            .force_card = m->vehicle,
+            .force_card = m->vehicle || pl->representation == 2,
             /* Never replace source limb animation with an idle picture. */
-            .locked = m->distant || (cinema_mode && !m->vehicle) ||
+            .locked = m->distant || (cinema_mode && !m->vehicle && pl->representation != 2) ||
                       (pl->cinema_anim && !motion && !cinema_mode),
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
@@ -2057,17 +2059,20 @@ static void load_cards(void) {
     for (int pass = 0; pass < 3; pass++) {
       for (;;) {
         int pick = -1;
-        for (uint32_t i = 0; i < model_count; i++)
-            if (models[i].vehicle && !models[i].card_tried &&
-                (cinema_mode && models[i].scene_actor_model ? 0 :
+        for (uint32_t i = 0; i < model_count; i++) {
+            int requested = cinema_mode && models[i].cinematic_card_requested;
+            int eligible = cinema_mode ? (models[i].vehicle || requested) : models[i].vehicle;
+            if (eligible && !models[i].card_tried &&
+                (cinema_mode && (requested || models[i].scene_actor_model) ? 0 :
                                           cinema_mode && models[i].card_required ? 1 : 2) == pass &&
                 (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
+        }
         if (pick < 0)
             break;
         model_t *m = &models[pick];
         m->card_tried = 1;
         /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
-        if (m->distant || (cinema_mode && !m->vehicle))
+        if (m->distant || (cinema_mode && !m->vehicle && !m->cinematic_card_requested))
             continue;
         uint32_t row = 0;
         while (row < head[1] && table[row * 3] != m->tag) row++;
@@ -2132,7 +2137,8 @@ static void load_motion_cards(void) {
     if (length < 0) goto done;
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
-        if (!m->vehicle || !m->cinema_blob || m->motion_tried || m->hero || m->distant) continue;
+        if ((!m->vehicle && !m->cinematic_card_requested) || !m->cinema_blob || m->motion_tried ||
+            (m->hero && !m->cinematic_card_requested) || m->distant) continue;
         m->motion_tried = 1;
         unsigned loaded = 0;
         for (uint32_t j = 0; j < head[1]; j++) {
@@ -3781,7 +3787,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
-        p->non_speaking=a->non_speaking;
+        p->non_speaking=a->non_speaking;p->representation=a->representation;
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
         if (a->animation_index >= 0 && models[model].cinema_rig &&
             a->animation_index < models[model].cinema_set.anim_count) {
@@ -3916,7 +3922,7 @@ static int preload_scene_model_data(unsigned scene,unsigned bsp) {
 /* Skip mesh texture residency only when every required representation is resident.
  * Required missing clips fail loading; never silently fall back to meshes. */
 static int cinematic_card_complete(const model_t *m) {
-    if (!cinema_mode || !m->vehicle || !m->card_mem) return 0;
+    if (!cinema_mode || (!m->vehicle && (!m->cinematic_card_requested || m->cinematic_mesh_requested)) || !m->card_mem) return 0;
     if (m->cinema_blob) {
         for (unsigned clip = 0; clip < m->cinema_set.anim_count; clip++) {
             const motion_card_t *card = m->motion_cards;
@@ -3930,7 +3936,9 @@ static int cinematic_card_complete(const model_t *m) {
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (models[i].vehicle) continue;
-      if (heroes_only && !(models[i].character || models[i].hero || models[i].movie_star_model)) continue;
+      if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
+                            models[i].cinematic_mesh_requested) ||
+                          (models[i].cinematic_card_requested && !models[i].cinematic_mesh_requested))) continue;
       if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model &&
           (models[i].card_required || models[i].card_only)) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
@@ -3957,13 +3965,25 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
     if (cinema_mode) {
         uint32_t actor_tags[CINEMATIC_MAX_ACTORS];
         size_t actor_count=cinematic_model_tags(scene,bsp,actor_tags,CINEMATIC_MAX_ACTORS);
+        uint32_t card_tags[CINEMATIC_MAX_ACTORS];
+        size_t card_count=cinematic_card_model_tags(scene,bsp,card_tags,CINEMATIC_MAX_ACTORS);
+        uint32_t mesh_tags[CINEMATIC_MAX_ACTORS];
+        size_t mesh_count=cinematic_mesh_model_tags(scene,bsp,mesh_tags,CINEMATIC_MAX_ACTORS);
         uint32_t stars[CINEMATIC_MAX_ACTORS];
         size_t star_count=cinematic_movie_star_models(scene,stars,CINEMATIC_MAX_ACTORS);
+        for (uint32_t i=0;i<model_count;i++) {
+            models[i].cinematic_card_requested=0;
+            models[i].cinematic_mesh_requested=0;
+        }
         for (uint32_t i=0;i<model_count;i++) {
             for(size_t j=0;j<actor_count;j++)
                 if(models[i].tag==actor_tags[j]) models[i].scene_actor_model=1;
             for(size_t j=0;j<star_count;j++)
                 if(models[i].tag==stars[j]) models[i].movie_star_model=1;
+            for(size_t j=0;j<card_count;j++)
+                if(models[i].tag==card_tags[j]) models[i].cinematic_card_requested=1;
+            for(size_t j=0;j<mesh_count;j++)
+                if(models[i].tag==mesh_tags[j] && !models[i].vehicle) models[i].cinematic_mesh_requested=1;
         }
         /* Marines and all other nonvehicle actors keep meshes. Give their
          * textures VRAM before vehicle-only card uploads. */
@@ -3981,6 +4001,11 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
                        (unsigned long)(card_vram/1024),(unsigned long)(pvr_mem_available()/1024));
                 /* Under 8 MB PVR VRAM a missing vehicle atlas hides that
                  * vehicle. Never load a mesh or abort the whole cutscene. */
+            }
+            if (models[i].cinematic_card_requested && !cinematic_card_complete(&models[i])) {
+                printf("Requested cinematic card unavailable: %s (tag %lu)\n",
+                       asset_tag_name(models[i].tag), (unsigned long)models[i].tag);
+                return -1;
             }
         }
         printf("Cinematic cards: %lu KB atlas, %lu KB VRAM free\n",

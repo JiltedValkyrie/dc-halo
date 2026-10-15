@@ -5,7 +5,7 @@
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION,
-       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY };
+       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION };
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -167,10 +167,114 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
     return count;
 }
 
+/* Explicit card actors are chosen in the editor. Collect only cards needed in
+ * this BSP so loading still respects the existing per-shot VRAM boundary. */
+size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
+    if (!events || !out || scene >= 3) return 0;
+    size_t count = 0, active_count = 0;
+    struct { uint32_t object, model, recording_token; uint8_t card; } active[CINEMATIC_MAX_ACTORS];
+    uint32_t end = scenes[scene].first + scenes[scene].count;
+    unsigned current = scenes[scene].bsp;
+    for (uint32_t i = scenes[scene].first; i < end; ++i) {
+        const event_t *e = &events[i];
+        if (e->op == OP_BSP) current = e->arg;
+        else if (e->op == OP_CAMERA) current = e->aux;
+        if (e->op == OP_CREATE) {
+            size_t j = 0;
+            while (j < active_count && active[j].object != e->arg) ++j;
+            if (j == active_count && active_count < CINEMATIC_MAX_ACTORS) ++active_count;
+            if (j < active_count) {
+                active[j].object = e->arg;
+                active[j].model = e->aux;
+                active[j].recording_token = 0;
+                active[j].card = 0;
+            }
+        } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg) {
+                    active[j].card = e->aux == 2;
+                    break;
+                }
+        } else if (e->op == OP_RECORDING) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg) active[j].recording_token = e->aux;
+        } else if (e->op == OP_DESTROY) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg &&
+                    (!e->aux || active[j].recording_token == e->aux)) {
+                    active[j] = active[--active_count];
+                    break;
+                }
+        } else if (e->op == OP_CLEAR) active_count = 0;
+        if ((e->op == OP_BSP || e->op == OP_CAMERA) && current == bsp) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].card) add_model(active[j].model, out, capacity, &count);
+        }
+        if (e->op == OP_REPRESENTATION && current == bsp && e->aux == 2) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg) {
+                    add_model(active[j].model, out, capacity, &count);
+                    break;
+                }
+        }
+    }
+    return count;
+}
+
+/* Models can be shared by card and mesh actors in one shot. Keep the mesh
+ * texture resident when any non-card instance of that model is still active. */
+size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
+    if (!events || !out || scene >= 3) return 0;
+    size_t count = 0, active_count = 0;
+    struct { uint32_t object, model, recording_token; uint8_t card; } active[CINEMATIC_MAX_ACTORS];
+    uint32_t end = scenes[scene].first + scenes[scene].count;
+    unsigned current = scenes[scene].bsp;
+    uint32_t i = scenes[scene].first;
+    while (i < end) {
+        uint32_t tick = events[i].tick;
+        do {
+            const event_t *e = &events[i++];
+            if (e->op == OP_BSP) current = e->arg;
+            else if (e->op == OP_CAMERA) current = e->aux;
+            if (e->op == OP_CREATE) {
+                size_t j = 0;
+                while (j < active_count && active[j].object != e->arg) ++j;
+                if (j == active_count && active_count < CINEMATIC_MAX_ACTORS) ++active_count;
+                if (j < active_count) {
+                    active[j].object = e->arg;
+                    active[j].model = e->aux;
+                    active[j].recording_token = 0;
+                    active[j].card = 0;
+                }
+            } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
+                for (size_t j = 0; j < active_count; ++j)
+                    if (active[j].object == e->arg) {
+                        active[j].card = e->aux == 2;
+                        break;
+                    }
+            } else if (e->op == OP_RECORDING) {
+                for (size_t j = 0; j < active_count; ++j)
+                    if (active[j].object == e->arg) active[j].recording_token = e->aux;
+            } else if (e->op == OP_DESTROY) {
+                for (size_t j = 0; j < active_count; ++j)
+                    if (active[j].object == e->arg &&
+                        (!e->aux || active[j].recording_token == e->aux)) {
+                        active[j] = active[--active_count];
+                        break;
+                    }
+            } else if (e->op == OP_CLEAR) active_count = 0;
+        } while (i < end && events[i].tick == tick);
+        if (current == bsp)
+            for (size_t j = 0; j < active_count; ++j)
+                if (!active[j].card) add_model(active[j].model, out, capacity, &count);
+    }
+    return count;
+}
+
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_BEAUTIFY || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_REPRESENTATION || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -190,6 +294,7 @@ static int validate_event(const event_t *e) {
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
+    if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
@@ -291,6 +396,7 @@ static int apply(const event_t *e) {
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
+        actor->representation = 0;
         break;
     case OP_VARIANT:
         actor = find_actor(e->arg);
@@ -299,6 +405,10 @@ static int apply(const event_t *e) {
     case OP_BEAUTIFY:
         actor = find_actor(e->arg);
         if (actor) actor->movie_star = (uint8_t)e->aux;
+        break;
+    case OP_REPRESENTATION:
+        actor = find_actor(e->arg);
+        if (actor) actor->representation = (uint8_t)e->aux;
         break;
     case OP_DESTROY:
         actor = find_actor(e->arg);

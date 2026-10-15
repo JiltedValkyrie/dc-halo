@@ -31,14 +31,21 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	kos-cc -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
-disc: $(TARGET)
+disc: $(TARGET) cutscene-profile-bake
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" -o "$(CDI_TMP)" -n "HALO DCE" --allow-overwrite
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
+
+# A pinned editor version is frozen and baked before disc staging. Ordinary
+# builds without an editor project keep using the existing campaign assets.
+cutscene-profile-bake:
+	@if [ -f assets_editable/cutscene-editor/project.json ]; then \
+		python tools/assets/build_a10.py --only cinematics,scripted-impostors; \
+	fi
 
 clean:
 	rm -f $(OBJS) $(OBJS:.o=.d) "$(TARGET)" "$(DC_OUT)/$(NAME).cdi"
 
 -include $(OBJS:.o=.d)
 
-.PHONY: all disc clean
+.PHONY: all disc cutscene-profile-bake clean

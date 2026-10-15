@@ -16,6 +16,7 @@ typedef struct {
     uint32_t recording_token; /* source recording lifecycle; controls need full unit simulation */
     uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
+    uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
@@ -45,5 +46,7 @@ size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity);
 size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacity);
+size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);
+size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);
 
 #endif

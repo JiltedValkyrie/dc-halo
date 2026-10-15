@@ -9,12 +9,14 @@ counted in cinematics_report.json; no video captures or fabricated dialogue.
 DCCI v1: <4s5I header, 3 x <4I scenes(first,count,duration_ticks,initial_bsp),
 then <4I8f events(tick,opcode,arg,aux,values[8]). All source ticks are 30 Hz.
 VARIANT follows a CREATE whose placement has a nonzero desired permutation: arg object, aux variant (u16 of the s16).
+Editor REPRESENTATION follows CREATE: aux 1 keeps mesh, aux 2 requests a Dreamcast card.
 RECORDING marks the source control recording on an actor; its path is not replayed.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
 """
 import argparse
 from collections import Counter
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -34,6 +36,7 @@ ATTACH, DETACH = 13, 14
 VARIANT = 15
 RECORDING = 16
 BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
+REPRESENTATION = 18  # editor override: source, mesh, or Dreamcast card
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
@@ -62,8 +65,9 @@ def object_models(root):
 
 
 class Compiler:
-    def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None):
+    def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None):
         self.inventory = inventory
+        self.model_tags = set(models)
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
@@ -79,8 +83,10 @@ class Compiler:
             if e["sound"].startswith("sound\\dialog\\"):
                 self.dialogue_tags.add(e["tag"])
         self.templates = {}
+        self.profile = profile or {"schema": 1, "id": "", "name": "Source", "actors": []}
         self.animations = animations
         self.recordings = recordings or []
+        self.active_models = {}
         self.markers = None
         for index, row in enumerate(inventory["object names"]):
             kind = KINDS.get(row["object type"])
@@ -118,12 +124,23 @@ class Compiler:
         template = self.templates.get(index)
         if template:
             model, values, variant = template
+            scene = ("x10", "x20", "x30")[self.scene_index]
+            override = next((row for row in self.profile.get("actors", [])
+                             if row.get("scene") == scene and row.get("object_index") == index), {})
+            model = int(override.get("model_tag", model))
+            variant = int(override.get("variant", variant))
+            representation = override.get("representation", "source")
+            if model not in self.model_tags:
+                raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
             self.emit(CREATE, index, model, values)
             # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
             # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
             if variant:
                 self.emit(VARIANT, index, variant & 0xFFFF)
+            if representation != "source":
+                self.emit(REPRESENTATION, index, 2 if representation == "card" else 1)
             self.active[index] = list(values)
+            self.active_models[index] = model
             self.peak = max(self.peak, len(self.active))
             if self.peak > 128:
                 raise ValueError("cinematic exceeds 128 active actor bound")
@@ -199,6 +216,7 @@ class Compiler:
                     self.recording_end.pop(index)
                     self.exists.discard(index)
                     self.active.pop(index, None)
+                    self.active_models.pop(index, None)
             return 0
         if name == "camera_time":
             return max(0, self.camera_end - self.tick)
@@ -239,6 +257,7 @@ class Compiler:
                 if substring in row["name"]:
                     if name == "object_destroy_containing":
                         self.emit(DESTROY, i); self.active.pop(i, None)
+                        self.active_models.pop(i, None)
                         self.recording_end.pop(i, None); self.exists.discard(i)
                     else:
                         self.create(i, anew=name == "object_create_anew_containing")
@@ -246,9 +265,10 @@ class Compiler:
             index = val(0)
             if index != -1:
                 self.emit(DESTROY, index); self.active.pop(index, None)
+                self.active_models.pop(index, None)
                 self.recording_end.pop(index, None); self.exists.discard(index)
         elif name == "object_destroy_all":
-            self.emit(CLEAR); self.active.clear(); self.recording_end.clear(); self.exists.clear()
+            self.emit(CLEAR); self.active.clear(); self.active_models.clear(); self.recording_end.clear(); self.exists.clear()
         elif name == "object_teleport":
             index = val(0)
             if index != -1:
@@ -284,7 +304,7 @@ class Compiler:
         elif name == "custom_animation" and self.animations:
             index, graph, animation = val(0), val(1), val(2)
             if index in self.templates:
-                model = self.templates[index][0]
+                model = self.active_models.get(index, self.templates[index][0])
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
@@ -329,14 +349,15 @@ class Compiler:
             # Original bridge crew salutes and panic gestures run concurrently.
             # Keep their source start times without advancing the camera thread.
             if script.startswith("x10_crew_"):
-                saved = (self.tick, self.camera_end, self.bsp, self.active, self.exists,
+                saved = (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
                          self.sound_end, self.animation_end, self.recording_end, self.globals)
                 self.active = {key: list(value) for key, value in self.active.items()}
+                self.active_models = self.active_models.copy()
                 self.exists = self.exists.copy()
                 self.sound_end, self.animation_end = self.sound_end.copy(), self.animation_end.copy()
                 self.recording_end, self.globals = self.recording_end.copy(), self.globals.copy()
                 self.call_script(script, depth + 1)
-                (self.tick, self.camera_end, self.bsp, self.active, self.exists,
+                (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
                  self.sound_end, self.animation_end, self.recording_end, self.globals) = saved
             else:
                 self.approximations[name] += 1
@@ -362,7 +383,7 @@ class Compiler:
     def compile_scene(self, name):
         self.scene_index = ("x10", "x20", "x30").index(name)
         self.events, self.tick, self.camera_end, self.bsp = [], 0, 0, 7 if name == "x10" else 1 if name == "x20" else 6
-        self.sound_end, self.active, self.globals = {}, {}, {}
+        self.sound_end, self.active, self.active_models, self.globals = {}, {}, {}, {}
         self.speakers = set()
         self.exists = set()
         self.animation_end = {}
@@ -433,8 +454,22 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, default=ROOT / "assets_build/a10")
     parser.add_argument("--audio", type=Path, default=ROOT / "assets_build/audio/audio_manifest.json")
+    parser.add_argument("--profile", type=Path, help="frozen cutscene editor profile snapshot")
     args = parser.parse_args(argv)
     campaign = args.assets / "campaign"
+    profile = None
+    if args.profile:
+        profile = json.loads(args.profile.read_text(encoding="utf-8"))
+    elif args.assets.resolve() == (ROOT / "assets_build/a10").resolve():
+        from cutscene_profiles import load_selected_build_profile
+        profile = load_selected_build_profile(args.assets)
+    inventory = json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))
+    model_rows = json.loads((args.assets / "models.json").read_text(encoding="utf-8"))
+    impostor_path = args.assets / "impostors.json"
+    impostor_rows = json.loads(impostor_path.read_text(encoding="utf-8")) if impostor_path.exists() else []
+    from cutscene_profiles import validate_profile
+    if profile:
+        validate_profile(profile, inventory, model_rows, impostor_rows)
     from cinematic_anims import Catalog
     from inspect_campaign import load_scenario
     animation_catalog = Catalog(args.assets)
@@ -442,9 +477,11 @@ def main(argv=None):
     recordings = [(row["length of animation"], row["version"],
                    row["recorded animation event stream"].size)
                   for row in scenario["recorded animations"]]
-    compiler = Compiler(json.loads((campaign / "inventory.json").read_text()),
+    compiler = Compiler(inventory,
                         json.loads((campaign / "scripts.json").read_text()),
-                        json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings)
+                        json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings,
+                        profile)
+    compiler.model_tags = {int(row["tag"]) for row in model_rows}
     events, scenes, reports = [], [], []
     for name in ("x10", "x20", "x30"):
         rows, duration, bsp, report = compiler.compile_scene(name)
@@ -455,9 +492,17 @@ def main(argv=None):
     blob += b"".join(EVENT.pack(*event) for event in events)
     (campaign / "cinematics.bin").write_bytes(blob)
     animation_catalog.write(campaign / "cinematic_anims.pak")
+    profile_hash = (hashlib.sha256(json.dumps(profile, sort_keys=True, separators=(",", ":"))
+                                   .encode("utf-8")).hexdigest() if profile else None)
+    profile_report = ({"id": profile.get("id"), "name": profile.get("name"),
+                       "source_fingerprint": profile.get("source_fingerprint"),
+                       "profile_fingerprint": profile_hash,
+                       "actor_overrides": profile.get("actors", [])}
+                      if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",
         limitation="Source custom animations decoded; recorded paths, remaining async cosmetic threads and post effects omitted.",
-        source="inspected original Xbox scenario; normal difficulty speech branch", scenes=reports), indent=2), encoding="utf-8")
+        source="inspected original Xbox scenario; normal difficulty speech branch",
+        cutscene_profile=profile_report, scenes=reports), indent=2), encoding="utf-8")
     for report in reports:
         print(f"{report['name']}: {report['events']} events, {report['cameras']} camera keys, "
               f"{report['duration_seconds']:.1f}s, peak {report['peak_static_actors']} static actors")
