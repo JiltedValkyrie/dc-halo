@@ -23,6 +23,23 @@ def pack(path, magic, entries):
 
 
 class CampaignStagingTests(unittest.TestCase):
+    def test_v2_streamed_audio_index_stages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "audio"
+            audio.mkdir()
+            for name in ("music", "dialog", "cutscene"):
+                (audio / f"{name}.bin").write_bytes(bytes(32))
+            row = struct.pack("<IIIIHBBHH", 7, 0, 16, 32, 8000, 1, 1, 256, 32768)
+            header = struct.pack("<4s5I", b"DCDL", 2, 1, 0, 24, 24)
+            (audio / "dialogue_index.bin").write_bytes(header + row)
+            report = builder.audio_dependencies(root, {7}, set(), set())
+            self.assertEqual(report["streamed_sound_references"], 1)
+            header = struct.pack("<4s5I", b"DCDL", 1, 1, 0, 24, 24)
+            (audio / "dialogue_index.bin").write_bytes(header + row)
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                builder.audio_dependencies(root, {7}, set(), set())
+
     def fixture(self, directory):
         root = Path(directory)
         (root / "campaign").mkdir()

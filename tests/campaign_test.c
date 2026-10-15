@@ -140,6 +140,62 @@ static void test_switch_latch_and_restart(void) {
     campaign_free(&c);
 }
 
+static void test_body_strength_and_restore(void) {
+    static campaign_predicate_t predicates[] = {
+        {CAMP_P_STRENGTH,1,0}, {CAMP_P_CONST,0,.75f}, {CAMP_P_LT,0,0}
+    };
+    static campaign_instruction_t instructions[] = {
+        {CAMP_OP_WAIT,0,3,0,-1},
+        {CAMP_OP_EVENT,CAMP_OBJECTIVE,1,0,0},
+        {CAMP_OP_END,0,0,0,0}
+    };
+    static campaign_track_t track = {0,3,0,"body_strength"};
+    campaign_t c;
+    campaign_snapshot_t saved,bad;
+    const float pos[3]={-2,-2,-2};
+    fixture(&c);
+    c.predicates=predicates;c.predicate_count=3;
+    c.instructions=instructions;c.instruction_count=3;
+    c.tracks=&track;c.track_count=1;
+    c.state.pc[0]=0;
+    c.state.spawn_active[0]=3; /* two actors in encounter 1 */
+    c.state.spawn_original_count[0]=c.state.spawn_original_count[1]=1;
+    c.state.spawn_body_vitality[0]=c.state.spawn_body_vitality[1]=1.0f;
+    campaign_update(&c,0,pos);
+    CHECK(!campaign_event(&c)); /* both bodies healthy: strength 0.999 */
+    campaign_save(&c,&saved);
+    campaign_set_body_vitality(&c,1,.4f);
+    campaign_set_body_vitality(&c,0,NAN); /* invalid report ignored */
+    CHECK(c.state.spawn_body_vitality[0]==1.0f);
+    campaign_update(&c,0,pos);
+    CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_OBJECTIVE);
+    CHECK(campaign_restore(&c,&saved)==0);
+    CHECK(!campaign_event(&c) && c.state.spawn_body_vitality[1]==1.0f);
+    campaign_update(&c,0,pos);
+    CHECK(!campaign_event(&c));
+    bad=saved;bad.spawn_body_vitality[1]=NAN;
+    CHECK(campaign_restore(&c,&bad)==-1);
+    c.pending=(campaign_event_t){123,CAMP_ERASE,0x80010001u,0,0};
+    c.pending_track=CAMPAIGN_NONE;c.pending_valid=1;
+    CHECK(campaign_ack(&c,123)==0);
+    CHECK(!campaign_spawn_alive(&c,1) && c.state.spawn_original_count[1]==1);
+    campaign_update(&c,0,pos);
+    CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_OBJECTIVE);
+    CHECK(campaign_restore(&c,&saved)==0);
+    campaign_set_dead(&c,1);
+    CHECK(c.state.spawn_body_vitality[1]==0.0f);
+    campaign_update(&c,0,pos);
+    CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_OBJECTIVE);
+    CHECK(campaign_restore(&c,&saved)==0);
+    campaign_set_dead(&c,1);
+    c.pending=(campaign_event_t){124,CAMP_SPAWN,0x80010001u,0,0};
+    c.pending_track=CAMPAIGN_NONE;c.pending_valid=1;
+    CHECK(campaign_ack(&c,124)==0);
+    CHECK(campaign_spawn_alive(&c,1) && c.state.spawn_body_vitality[1]==1.0f &&
+          c.state.spawn_original_count[1]==2);
+    campaign_free(&c);
+}
+
 static int named_volume(const campaign_t *c,const char *name,float pos[3]) {
     uint32_t i;
     unsigned j,k;
@@ -242,6 +298,7 @@ int main(int argc,char **argv) {
     test_volume();
     test_events_checkpoint_and_timeout();
     test_switch_latch_and_restart();
+    test_body_strength_and_restore();
     if(argc>1) {
         campaign_t c={0};
         int result=campaign_load(&c,argv[1]);

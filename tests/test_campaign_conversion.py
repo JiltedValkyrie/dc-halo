@@ -17,6 +17,14 @@ import convert_campaign as cc
 
 
 class ConversionTests(unittest.TestCase):
+    def test_scripted_sound_uses_source_tag_timer(self):
+        manifest={"map":"a10", "entries":[{"tag":2878}],
+                  "source_sound_duration_ms":{"2878":4715}}
+        self.assertEqual(cc.scripted_sound_durations(manifest,"a10")[2878],141)
+        manifest["source_sound_duration_ms"]["2878"]=-1
+        with self.assertRaisesRegex(ValueError,"duration"):
+            cc.scripted_sound_durations(manifest,"a10")
+
     def test_oriented_volume_inverse(self):
         r=math.sqrt(.5)
         volume={"type":"rotational","name":"rotated","rotation vector forward":[r,r,0],
@@ -56,6 +64,53 @@ class ConversionTests(unittest.TestCase):
         compiler.tag_classes[0xbb1]='snd!'
         self.assertEqual(compiler.sound_tag(1),0xbb1)
 
+    def test_conversation_waits_for_each_sound_then_line_delay(self):
+        # OpenCE ai_conversation_line_perform counts delay only after speech ends.
+        inventory={'globals':[],'trigger volumes':[], 'ai conversations':[
+            {'lines':[{'variant 1':{'tag_index':10},'line delay time':0.5},
+                      {'variant 1':{'tag_index':11},'line delay time':0.0}]}]}
+        scripts={'nodes':[{'datum':1,'flags':0,'child':2,'index_union':0},
+                          {'datum':2,'flags':1,'text':'ai_conversation','next':3},
+                          {'datum':3,'flags':1,'data':0,'next':cc.NONE}], 'expressions':[]}
+        compiler=cc.Compiler(inventory,scripts,{10:90,11:45})
+        compiler.statement(1)
+        self.assertEqual([row[0] for row in compiler.code],
+                         [cc.OPS[n] for n in ('event','wait','delay','event','wait')])
+        self.assertEqual([row[2] for row in compiler.code if row[0]==cc.OPS['event']],[10,11])
+        self.assertEqual(compiler.pred,[[cc.PRED['sound_time'],10,90.0],
+                                        [cc.PRED['not'],0,0.0],
+                                        [cc.PRED['const'],0,15.0],
+                                        [cc.PRED['sound_time'],11,45.0],
+                                        [cc.PRED['not'],0,0.0]])
+        with self.assertRaisesRegex(ValueError,'missing source duration'):
+            cc.Compiler(inventory,scripts,{10:90}).statement(1)
+        scripts['nodes'][1]['text']='ai_conversation_status'
+        status=cc.Compiler(inventory,scripts)
+        status.expression(1)
+        self.assertEqual(status.pred,[[cc.PRED['const'],0,6.0]])
+
+    def test_containment_repeated_door_command_returns_false(self):
+        # OpenCE device_group_change returns false when the prior command
+        # already set this group's desired value to zero.
+        source_node=4243986819
+        inventory={'globals':[],'trigger volumes':[]}
+        scripts={'nodes':[{'datum':source_node,'flags':0,'child':2,'index_union':0},
+                          {'datum':2,'flags':1,'text':'device_set_position','next':3},
+                          {'datum':3,'flags':1,'data':0xffff001f,'next':4},
+                          {'datum':4,'flags':1,'type_id':6,'data':0,'next':cc.NONE}],
+                 'expressions':[]}
+        compiler=cc.Compiler(inventory,scripts)
+        compiler.owner='mission_containment_1'
+        with self.assertRaisesRegex(ValueError,'unsupported REQUIRED'):
+            compiler.expression(source_node)
+        compiler.event('door',31,0,0.0)
+        compiler.expression(source_node)
+        self.assertEqual(compiler.pred,[[cc.PRED['const'],0,0.0]])
+        compiler.nodes[source_node]['datum']=source_node+1
+        compiler.nodes[source_node+1]=compiler.nodes.pop(source_node)
+        with self.assertRaisesRegex(ValueError,'unsupported REQUIRED'):
+            compiler.expression(source_node+1)
+
     def test_real_package_source_final_gates(self):
         directory=ROOT/'assets_build/a10'
         if not (directory/'campaign/scripts.json').exists(): self.skipTest('local scenario not extracted')
@@ -85,6 +140,7 @@ class HostRuntimeTests(unittest.TestCase):
         cls.env=os.environ.copy()
         cls.env['PATH']=str(Path(compiler).parent)+os.pathsep+cls.env.get('PATH','')
         subprocess.run([compiler,'-std=c99','-O2','-ffast-math','-Wall','-Wextra','-Werror','-Isrc',
+                        '-Ithird_party/sh4zam/include',
                         'tests/campaign_test.c','src/campaign.c','-o',str(cls.binary)],cwd=ROOT,env=cls.env,check=True)
 
     @classmethod

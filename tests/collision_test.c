@@ -36,6 +36,9 @@ static void crouch_regression(const char *program_path) {
     CHECK(write_tunnel(path,0)==0,"write low-ceiling fixture");
     if(coll_load(path)<0) { CHECK(0,"load low-ceiling fixture");remove(path);return; }
     const float start[3]={-1,0,COLL_RADIUS+.002f}, end[3]={1,0,COLL_RADIUS+.002f};
+    const float solid[3]={0,0,-1};
+    CHECK(coll_point_leaf(start)==0 && coll_point_leaf(end)==0,"empty leaf lookup failed");
+    CHECK(coll_point_leaf(solid)==-1,"solid point returned a leaf");
     const float move[3]={2,0,0};
     coll_trace_t standing,crouched;
     CHECK(coll_trace_body(start,end,&standing),"standing body entered low tunnel");
@@ -52,6 +55,7 @@ static void crouch_regression(const char *program_path) {
     memcpy(walk,start,sizeof(walk));
     CHECK(coll_slide(walk,move) && walk[0]<.1f,"standing slide bypassed low ceiling");
     coll_free();
+    CHECK(coll_point_leaf(start)==-1,"unloaded BSP returned a leaf");
 
     CHECK(write_tunnel(path,.08f)==0,"write step/ceiling fixture");
     CHECK(coll_load(path)==0,"load step/ceiling fixture");

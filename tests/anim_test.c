@@ -87,6 +87,14 @@ int main(int argc, char **argv) {
     CHECK(load(&marine, 420, 420) == 0, "marine load");
     int idx = anim_find(&marine.set, "alert rifle move-front%0");
     CHECK(idx >= 0, "marine animation");
+    int alert_idle = anim_find(&marine.set, "alert rifle idle%0");
+    CHECK(anim_find_related(&marine.set, alert_idle, "move-front") == idx,
+          "marine movement must keep the alert rifle family");
+    int stand_idle = anim_find(&marine.set, "stand rifle idle");
+    CHECK(anim_find_related(&marine.set, stand_idle, "ar fire-1") ==
+          anim_find(&marine.set, "stand rifle ar fire-1"), "marine rifle fire type");
+    CHECK(anim_find_related(&marine.set, stand_idle, "fire-1") == -1,
+          "ambiguous weapon fire must not choose another weapon type");
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], skin[ANIM_MAX_NODES], root;
     anim_mat_identity(&root);

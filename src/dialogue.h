@@ -30,5 +30,6 @@ void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource trans
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
+uint32_t dialogue_aica_reserved_bytes(void); /* two KOS streams, each 2 x 16 KB */
 
 #endif

@@ -123,6 +123,30 @@ class Pack:
         return value.id if value else NONE
 
 
+def scripted_sound_durations(manifest, map_name):
+    """OpenCE scripted_sound_new countdown in 30 Hz ticks, from source tags."""
+    if manifest.get("map") != map_name:
+        raise ValueError("audio manifest belongs to a different map")
+    playable = {entry["tag"] for entry in manifest["entries"]}
+    source_ms = manifest.get("source_sound_duration_ms")
+    if source_ms is None:
+        # Older converted audio lacks the source timing field. Read the user's
+        # map only for this offline fallback; snd! was omitted from tags.pak.
+        source = ht.load_map(map_name)
+        source_ms = {}
+        for tag in playable:
+            if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+                raise ValueError(f"sound {tag} does not bind to source snd! tag")
+            source_ms[str(tag)] = source.tags[tag].node["longest permutation length"]
+    durations = {}
+    for tag in playable:
+        ms = source_ms.get(str(tag))
+        if type(ms) is not int or not 0 <= ms <= 3600000:
+            raise ValueError(f"invalid source scripted sound duration for tag {tag}")
+        durations[tag] = ms * 30 // 1000  # OpenCE game_sound.c integer truncation.
+    return durations
+
+
 class Compiler:
     def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None):
         self.inv, self.scripts = inventory, scripts
@@ -133,6 +157,7 @@ class Compiler:
             raise ValueError("too many scenario globals")
         self.initial = [0.0] * 128
         self.code, self.pred, self.tracks, self.audit = [], [], [], []
+        self.track_start = 0
         self.owner = "initializers"
         self.sound_durations = sound_durations or {}
         self.tag_classes = tag_classes
@@ -220,8 +245,18 @@ class Compiler:
         elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
         elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
         elif name == "device_set_position":
-            self.note(datum, "Side-effect device predicate folded true; surrounding explicit door actions retained")
-            self.token("const", value=1)
+            device=self.nodes[args[0]]["data"] & 0xffff
+            desired=self.constant(args[1])
+            # This one a10 condition repeats a command already emitted in the
+            # same thread, testing for FALSE (= no group change). Do not silently
+            # reinterpret other side-effecting predicates as pure booleans.
+            previous_close=any(i[0]==OPS["event"] and i[1]==EVENT["door"] and
+                               i[2]==device and i[3]==0 and i[4]==desired
+                               for i in self.code[self.track_start:])
+            if (self.owner,datum,device,desired)!=("mission_containment_1",4243986819,31,0.0) or not previous_close:
+                raise ValueError(f"{self.owner}: unsupported REQUIRED device position predicate at {datum}")
+            self.note(datum, "Earlier explicit close makes repeated device_set_position return false; automatic reopen still approximated")
+            self.token("const", value=0)
         elif name in ("objects_can_see_object", "objects_can_see_flag", "game_all_quiet", "cinematic_skip_start"):
             self.note(datum, "Presentation witness/safety test approximated true")
             self.token("const", value=1)
@@ -234,8 +269,8 @@ class Compiler:
             self.note(datum, "Single-player/synchronous-checkpoint query approximated zero")
             self.token("const", value=0)
         elif name == "ai_conversation_status":
-            self.note(datum, "Conversation event acknowledgement replaces original actor speech status")
-            self.token("const", value=5)
+            self.note(datum, "Compiled conversation sequence substitutes completed-successfully status; actor speech interrupts omitted")
+            self.token("const", value=6)
         else:
             raise ValueError(f"{self.owner}: unsupported REQUIRED predicate {name} at {datum}")
 
@@ -292,13 +327,24 @@ class Compiler:
         elif name == "ai_conversation":
             conversation=self.inv["ai conversations"][self.nodes[args[0]]["data"] & 0xffff]
             for line in conversation["lines"]:
+                sound=line["variant 1"]["tag_index"]
+                if sound!=NONE:
+                    if sound not in self.sound_durations:
+                        raise ValueError(f"{self.owner}: missing source duration for conversation sound {sound}")
+                    self.event("dialogue",sound,0,1.0)
+                    # OpenCE advances after the sound finishes, then counts the
+                    # line delay. The port has no actor speech state, so use the
+                    # snd! longest-permutation script timer already tracked by
+                    # campaign_ack for this tag.
+                    start=len(self.pred)
+                    self.token("sound_time",sound,self.sound_durations[sound])
+                    self.token("not")
+                    self.emit("wait",start,2,value=-1)
                 delay=line["line delay time"]
                 if delay>0:
                     start=len(self.pred);self.token("const",value=delay*30)
                     self.emit("delay",start,1)
-                sound=line["variant 1"]["tag_index"]
-                if sound!=NONE: self.event("dialogue",sound,0,1.0)
-            self.note(datum,"Conversation variant 1 lines played in order; actor selection and other variants omitted")
+            self.note(datum,"Conversation variant 1 uses source sound timers and post-line delay; actor selection and other variants omitted")
         elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.constant(args[2]))
         elif name == "sound_looping_start": self.event("music",self.sound_tag(args[0],True),0,self.constant(args[2]))
         elif name == "sound_looping_stop": self.event("music",self.sound_tag(args[0],True),1)
@@ -325,6 +371,7 @@ class Compiler:
     def track(self, name, gate, body):
         self.owner = name
         start = len(self.code)
+        self.track_start = start
         body()
         self.emit("end")
         self.tracks.append((start, len(self.code)-start, gate, name))
@@ -397,8 +444,7 @@ def package(directory):
     audio_path=ht.ROOT / "assets_build/audio/audio_manifest.json"
     durations={}
     if audio_path.exists():
-        for entry in json.loads(audio_path.read_text())["entries"]:
-            durations.setdefault(entry["tag"],math.ceil(entry["samples"]*30/entry["rate"]))
+        durations=scripted_sound_durations(json.loads(audio_path.read_text()), directory.name)
     compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()})
     scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
     scn = pack.node(scenario_tag)

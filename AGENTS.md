@@ -14,3 +14,9 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 ## SH4ZAM first for math
 
 - Before writing any math (vectors, matrices, quaternions, dot/cross, sqrt, inverse, sincos, interpolation), check `third_party/sh4zam/include` for the SH4ZAM function and use it. Hand-written loops only when SH4ZAM has no equivalent; say so in the change description.
+
+## Dev image first
+
+- Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.
+- Promote only when the user says dev image looks good: copy `halo-dce-dev.cdi` to `halo-dce.cdi`. Never promote on own judgment, and never boot the emulator (user does).
+- Small fixes may build straight to `halo-dce.cdi` only if the user asks.

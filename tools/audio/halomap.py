@@ -54,12 +54,22 @@ class HaloMap:
             rate = {0: 22050, 1: 44100}.get(self.s16(s + 6), 22050)
             enc = self.s16(s + 0x6C)  # 0 mono, 1 stereo
             comp = self.s16(s + 0x6E)
-            perms = []
+            perms, ranges = [], []
             for pr in self.block(s + 0x98, 0x48):
-                for p in self.block(pr + 0x3C, 0x7C):
+                # actual permutation count: the first N permutations are real
+                # versions; the rest are continuation chunks reached through
+                # "next permutation index" (s16 at +0x2A), -1 = end of chain.
+                actual = self.s16(pr + 0x2C)
+                rperms = []
+                for i, p in enumerate(self.block(pr + 0x3C, 0x7C)):
                     pname = self.data[p:p + 32].split(b"\0")[0].decode("latin-1")
                     size, flags, foff, paddr = struct.unpack_from("<IIII", self.data, p + 0x40)
-                    perms.append(dict(name=pname, compression=self.s16(p + 0x28), size=size, flags=flags,
-                                      file_offset=foff, address=paddr, gain=struct.unpack_from("<f", self.data, p + 0x24)[0]))
+                    rperms.append(dict(name=pname, compression=self.s16(p + 0x28), size=size, flags=flags,
+                                       file_offset=foff, address=paddr, gain=struct.unpack_from("<f", self.data, p + 0x24)[0],
+                                       skip_fraction=struct.unpack_from("<f", self.data, p + 0x20)[0],
+                                       index=i, next=self.s16(p + 0x2A)))
+                perms.extend(rperms)
+                ranges.append(dict(actual=min(max(actual, 0), len(rperms)), perms=rperms))
             yield dict(index=idx, name=name, rate=rate, channels=2 if enc == 1 else 1, compression=comp,
-                       sound_class=self.s16(s + 4), perms=perms)
+                       longest_permutation_ms=self.u32(s + 0x84),
+                       sound_class=self.s16(s + 4), perms=perms, ranges=ranges)

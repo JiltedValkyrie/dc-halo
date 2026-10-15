@@ -114,7 +114,15 @@ def convert_pvs(blob):
     words = (count + 31) // 32
     if count < 1 or size < count * words * 4 or not off:
         return None
-    return b"DCPV" + struct.pack("<II", count, words) + bytes(blob[off:off + count * words * 4])
+    leaves, leaf_off, _ = struct.unpack_from("<III", blob, 224)
+    if leaves > 65536 or leaf_off + leaves * 16 > len(blob):
+        raise ValueError("invalid structure leaves")
+    clusters = [struct.unpack_from("<h", blob, leaf_off + i * 16 + 8)[0] for i in range(leaves)]
+    if any(c < -1 or c >= count for c in clusters):
+        raise ValueError("invalid leaf cluster")
+    # Optional trailing table: legacy readers still consume only the PVS rows.
+    return (b"DCPV" + struct.pack("<II", count, words) + bytes(blob[off:off + count * words * 4])
+            + b"DCLF" + struct.pack("<I", leaves) + struct.pack(f"<{leaves}h", *clusters))
 
 
 def main():

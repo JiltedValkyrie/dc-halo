@@ -5,7 +5,9 @@
 static const int magazine_capacity[WPN_TYPES] = { WPN_MAG, 60 };
 static const int reserve_capacity[WPN_TYPES] = { 120, 600 };
 static const float reload_time[WPN_TYPES] = { WPN_RELOAD_TIME, 2.5f };
-static const float fire_interval[WPN_TYPES] = { WPN_FIRE_INTERVAL, 0.10f };
+/* a10 Xbox tags: pistol 3.5 and assault rifle 15 rounds/s. OpenCE's
+ * weapon_trigger_can_fire_again quantizes these to 9 and 2 ticks at 30 Hz. */
+static const float fire_interval[WPN_TYPES] = { WPN_FIRE_INTERVAL, 2.0f / 30.0f };
 
 int weapon_mag_capacity(const weapon_t *w) { return magazine_capacity[w->kind]; }
 float weapon_damage(const weapon_t *w) { return w->kind == WPN_RIFLE ? 10.0f : 25.0f; }
@@ -82,7 +84,12 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     if (w->kick < 0) w->kick = 0;
     w->flash -= 14.0f * dt;
     if (w->flash < 0) w->flash = 0;
-    if (w->cooldown > 0) w->cooldown -= dt;
+    if (w->cooldown > 0) {
+        w->cooldown -= dt;
+        /* Frame time is floating-point; source tick boundaries must not drift
+         * one rendered frame late from a few ulps of subtraction error. */
+        if (w->cooldown < 0.000001f) w->cooldown = 0;
+    }
 
     if (w->reload_t > 0) {
         w->reload_t -= dt;

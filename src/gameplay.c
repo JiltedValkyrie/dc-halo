@@ -22,8 +22,8 @@ static float length2(const float v[3]) {
 }
 
 static float distance2(const float a[3], const float b[3]) {
-    float d[3] = { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
-    return length2(d);
+    return shz_vec3_distance_sqr(shz_vec3_init(a[0], a[1], a[2]),
+                                 shz_vec3_init(b[0], b[1], b[2]));
 }
 
 static void emit(gameplay_t *g, const gameplay_world_t *w, unsigned kind,
@@ -53,6 +53,26 @@ static int hostile(unsigned a, unsigned b) {
 
 static float player_eye_height(const gameplay_t *g) {
     return g->player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
+}
+
+static float actor_max_body_health(unsigned kind) {
+    switch (kind) {
+    case GP_CREW: return 40.0f;
+    case GP_MARINE: return 100.0f;
+    case GP_GRUNT: return 45.0f;
+    case GP_JACKAL: return 65.0f;
+    case GP_ELITE: return 110.0f;
+    case GP_HUNTER: return 300.0f;
+    default: return 0.0f;
+    }
+}
+
+float gameplay_actor_body_vitality(const gameplay_actor_t *actor) {
+    if (!actor || !actor->occupied || actor->state == GP_DEAD || !finite_float(actor->health)) return 0.0f;
+    float maximum = actor_max_body_health(actor->kind);
+    if (maximum <= 0.0f || actor->health <= 0.0f) return 0.0f;
+    float fraction = actor->health / maximum;
+    return fraction < 1.0f ? fraction : 1.0f;
 }
 
 static void remember(gameplay_t *g, gameplay_actor_t *a) {
@@ -87,33 +107,41 @@ void gameplay_suspend_actor(gameplay_t *g, int slot) {
         if (g->actors[i].target == slot) { g->actors[i].target = -2; g->actors[i].last_seen = 0; }
 }
 
+void gameplay_forget_actor(gameplay_t *g, uint32_t id) {
+    if (id == GP_INVALID_ID) return;
+    for (int i = 0; i < GP_MAX_ACTORS; i++)
+        if (g->actors[i].occupied && g->actors[i].id == id) gameplay_suspend_actor(g, i);
+    for (int i = 0; i < g->persistent_count; i++)
+        if (g->persistent[i].id == id) g->persistent[i].id = GP_INVALID_ID;
+}
+
 int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw) {
     if (id == GP_INVALID_ID || !valid_pos(pos) || !finite_float(yaw) ||
         kind > GP_HUNTER || faction > GP_SENTINEL) return GP_SPAWN_INVALID;
-    int slot = -1, record = -1;
+    int slot = -1, record = -1, free_record = -1;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
         if (a->occupied && a->id == id) return a->state == GP_DEAD ? GP_SPAWN_DEAD : i;
         if (slot < 0 && (!a->occupied || (a->state == GP_DEAD && a->death_age > 1.0f))) slot = i;
     }
-    for (int i = 0; i < g->persistent_count; i++)
+    for (int i = 0; i < g->persistent_count; i++) {
         if (g->persistent[i].id == id) { record = i; break; }
+        if (g->persistent[i].id == GP_INVALID_ID && free_record < 0) free_record = i;
+    }
     if (record >= 0 && g->persistent[record].dead) return GP_SPAWN_DEAD;
-    if (slot < 0 || (record < 0 && g->persistent_count == GP_MAX_PERSISTENT)) return GP_SPAWN_FULL;
+    if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count == GP_MAX_PERSISTENT)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
-    a->health = 60.0f;
-    if (kind == GP_CREW) a->health = 40.0f;
-    if (kind == GP_MARINE) a->health = 100.0f;
-    if (kind == GP_GRUNT) { a->health = 45.0f; a->height = 0.38f; a->radius = 0.16f; }
-    if (kind == GP_JACKAL) { a->health = 65.0f; a->shield = 35.0f; }
-    if (kind == GP_ELITE) { a->health = 110.0f; a->shield = 70.0f; a->height = 0.72f; }
-    if (kind == GP_HUNTER) { a->health = 300.0f; a->height = 0.90f; a->radius = 0.28f; }
+    a->health = actor_max_body_health(kind);
+    if (kind == GP_GRUNT) { a->height = 0.38f; a->radius = 0.16f; }
+    if (kind == GP_JACKAL) { a->shield = 35.0f; }
+    if (kind == GP_ELITE) { a->shield = 70.0f; a->height = 0.72f; }
+    if (kind == GP_HUNTER) { a->height = 0.90f; a->radius = 0.28f; }
     memcpy(a->pos, pos, sizeof(a->pos));
     if (record >= 0) {
         gameplay_persistent_t *p = &g->persistent[record];
@@ -121,7 +149,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
         a->yaw = p->yaw; a->health = p->health; a->shield = p->shield;
         a->waypoint = p->waypoint;
     } else {
-        record = g->persistent_count++;
+        record = free_record >= 0 ? free_record : g->persistent_count++;
         g->persistent[record].id = id;
     }
     a->persist = (uint16_t)record;
@@ -198,12 +226,13 @@ void gameplay_damage_actor(gameplay_t *g, int slot, float damage, const gameplay
 static float body_hit(const float origin[3], const float dir[3], const float feet[3],
                       float height, float radius, float limit) {
     float nearest = limit;
+    shz_vec3_t ray_origin = shz_vec3_init(origin[0], origin[1], origin[2]);
+    shz_vec3_t ray_dir = shz_vec3_init(dir[0], dir[1], dir[2]);
     for (int s = 0; s < 3; s++) {
-        float center[3] = { feet[0], feet[1], feet[2] + radius + s * (height * 0.5f - radius) };
-        float delta[3] = { center[0] - origin[0], center[1] - origin[1], center[2] - origin[2] };
-        float along = shz_vec3_dot(shz_vec3_init(delta[0], delta[1], delta[2]),
-                                  shz_vec3_init(dir[0], dir[1], dir[2]));
-        float radial2 = length2(delta) - along * along;
+        shz_vec3_t center = shz_vec3_init(feet[0], feet[1], feet[2] + radius + s * (height * 0.5f - radius));
+        shz_vec3_t delta = shz_vec3_sub(center, ray_origin);
+        float along = shz_vec3_dot(delta, ray_dir);
+        float radial2 = shz_vec3_dot(delta, delta) - along * along;
         float rr = radius * radius;
         if (radial2 > rr || along + radius < 0.0f || along - radius >= nearest) continue;
         float hit = along - shz_sqrtf(rr - radial2);

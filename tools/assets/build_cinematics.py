@@ -3,11 +3,15 @@
 
 Camera keys, BSP changes, object creates/flags and dialogue use original source.
 Selected actor animations use original compressed clips, decoded offline.
-Recorded paths, attachment markers and screen effects are not reproduced. Every approximation is
+Recorded paths and screen effects are not reproduced. Every approximation is
 counted in cinematics_report.json; no video captures or fabricated dialogue.
 
 DCCI v1: <4s5I header, 3 x <4I scenes(first,count,duration_ticks,initial_bsp),
 then <4I8f events(tick,opcode,arg,aux,values[8]). All source ticks are 30 Hz.
+VARIANT follows a CREATE whose placement has a nonzero desired permutation: arg object, aux variant (u16 of the s16).
+RECORDING marks the source control recording on an actor; its path is not replayed.
+Conditional DESTROY has a recording token in aux, so a stale completion cannot
+delete an actor that was re-created or started a different recording.
 """
 import argparse
 from collections import Counter
@@ -20,11 +24,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
+from convert_campaign import scripted_sound_durations
 
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
 SFX = 11
 ANIMATION = 12
+ATTACH, DETACH = 13, 14
+VARIANT = 15
+RECORDING = 16
+BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
@@ -53,18 +62,26 @@ def object_models(root):
 
 
 class Compiler:
-    def __init__(self, inventory, scripts, audio, models, animations=None):
+    def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None):
         self.inventory = inventory
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
-        self.durations = {}
+        # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
+        # milliseconds, truncated to 30 Hz ticks. Playback samples can be
+        # shorter (or one of several permutations), so do not time HSC waits
+        # from converted AICA sample counts.
+        self.durations = scripted_sound_durations(audio, "a10")
         self.streamed = set()
+        self.dialogue_tags = set()
         for e in audio["entries"]:
-            self.durations.setdefault(e["tag"], math.ceil(e["samples"] * 30 / e["rate"]))
             if e["pak"] in ("dialog", "music", "cutscene"):
                 self.streamed.add(e["tag"])
+            if e["sound"].startswith("sound\\dialog\\"):
+                self.dialogue_tags.add(e["tag"])
         self.templates = {}
         self.animations = animations
+        self.recordings = recordings or []
+        self.markers = None
         for index, row in enumerate(inventory["object names"]):
             kind = KINDS.get(row["object type"])
             if not kind or row["object index"] < 0:
@@ -76,18 +93,36 @@ class Compiler:
                 continue
             tag = inventory[palettes][palette]["name"]["tag_index"] & 0xFFFF
             if tag in models:
-                self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)])
+                self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)],
+                                         placement.get("desired permutation", 0))
 
-    def emit(self, op, arg=0, aux=0, values=()):
+    def emit_at(self, tick, op, arg=0, aux=0, values=()):
         if len(self.events) >= 8192:
             raise ValueError("cinematic event bound exceeded")
-        self.events.append((round(self.tick), op, arg & NONE, aux & NONE, *values, *([0.0] * (8 - len(values)))))
+        self.events.append((round(tick), op, arg & NONE, aux & NONE, *values, *([0.0] * (8 - len(values)))))
 
-    def create(self, index):
+    def emit(self, op, arg=0, aux=0, values=()):
+        self.emit_at(self.tick, op, arg, aux, values)
+
+    def create(self, index, anew=False):
+        if index == -1:
+            return
+        if index in self.exists:
+            if not anew:
+                return  # OpenCE hs_object_create warns and keeps the old object.
+            if index in self.active:
+                self.emit(DESTROY, index)
+                self.active.pop(index)
+            self.recording_end.pop(index, None)
+        self.exists.add(index)
         template = self.templates.get(index)
         if template:
-            model, values = template
+            model, values, variant = template
             self.emit(CREATE, index, model, values)
+            # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
+            # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
+            if variant:
+                self.emit(VARIANT, index, variant & 0xFFFF)
             self.active[index] = list(values)
             self.peak = max(self.peak, len(self.active))
             if self.peak > 128:
@@ -159,6 +194,11 @@ class Compiler:
             return result
         if name == "sleep":
             self.tick += max(0, round(val(0)))
+            for index, (end, _, delete) in list(self.recording_end.items()):
+                if delete and self.tick >= end + 1:
+                    self.recording_end.pop(index)
+                    self.exists.discard(index)
+                    self.active.pop(index, None)
             return 0
         if name == "camera_time":
             return max(0, self.camera_end - self.tick)
@@ -166,7 +206,9 @@ class Compiler:
             return max(0, self.sound_end.get(val(0), self.tick) - self.tick)
         if name == "unit_get_custom_animation_time" and self.animations:
             return max(0, self.animation_end.get(val(0), self.tick) - self.tick)
-        if name in ("recording_time", "unit_get_custom_animation_time"):
+        if name == "recording_time":
+            return max(0, self.recording_end.get(val(0), (self.tick, 0, False))[0] - self.tick)
+        if name == "unit_get_custom_animation_time":
             self.approximations[name + "_30_tick_fallback"] += 1
             return 30
         if name == "switch_bsp":
@@ -190,21 +232,23 @@ class Compiler:
             self.emit(CAMERA, index, self.bsp, (*position, *orientation, camera["field of view"], float(ticks)))
             self.camera_end = self.tick + ticks
         elif name in ("object_create", "object_create_anew"):
-            self.create(val(0))
+            self.create(val(0), anew=name == "object_create_anew")
         elif name in ("object_create_containing", "object_create_anew_containing", "object_destroy_containing"):
             substring = val(0)
             for i, row in enumerate(self.inventory["object names"]):
                 if substring in row["name"]:
                     if name == "object_destroy_containing":
                         self.emit(DESTROY, i); self.active.pop(i, None)
+                        self.recording_end.pop(i, None); self.exists.discard(i)
                     else:
-                        self.create(i)
+                        self.create(i, anew=name == "object_create_anew_containing")
         elif name == "object_destroy":
             index = val(0)
             if index != -1:
                 self.emit(DESTROY, index); self.active.pop(index, None)
+                self.recording_end.pop(index, None); self.exists.discard(index)
         elif name == "object_destroy_all":
-            self.emit(CLEAR); self.active.clear()
+            self.emit(CLEAR); self.active.clear(); self.recording_end.clear(); self.exists.clear()
         elif name == "object_teleport":
             index = val(0)
             if index != -1:
@@ -213,12 +257,30 @@ class Compiler:
                 self.emit(MOVE, index, values=values)
                 if index in self.active:
                     self.active[index][:6] = values
+        elif name in ("objects_attach", "vehicle_load_magic"):
+            parent = val(0)
+            child = val(2)
+            if parent in self.templates and child in self.templates:
+                if self.markers is None:
+                    from cinematic_markers import Markers
+                    self.markers = Markers(self.inventory)
+                parent_marker = val(1)
+                child_marker = val(3) if name == "objects_attach" else ""
+                if name == "vehicle_load_magic":
+                    parent_marker = self.markers.seat(parent, parent_marker)
+                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker))
+        elif name == "objects_detach":
+            self.emit(DETACH, val(1), val(0))
         elif name == "object_set_scale":
             index, scale = val(0), val(1)
             if index != -1:
                 self.emit(SCALE, index, values=[scale])
                 if index in self.active:
                     self.active[index][6] = scale
+        elif name == "object_beautify":
+            index, beautiful = val(0), bool(val(1))
+            if index != -1:
+                self.emit(BEAUTIFY, index, int(beautiful))
         elif name == "custom_animation" and self.animations:
             index, graph, animation = val(0), val(1), val(2)
             if index in self.templates:
@@ -231,23 +293,60 @@ class Compiler:
             if index != -1:
                 self.emit(ANIMATION, index, NONE)
                 self.animation_end.pop(index, None)
+        elif name in ("recording_play", "recording_play_and_delete", "recording_play_and_hover"):
+            index, recording = val(0), val(1)
+            if index == -1:
+                return False
+            if not 0 <= recording < len(self.recordings):
+                raise ValueError(f"missing source cinematic recording {recording}")
+            length, version, size = self.recordings[recording]
+            if not 1 <= version <= 4 or not 0 < length <= 108000 or size <= 0:
+                raise ValueError(f"unplayable source cinematic recording {recording}")
+            # OpenCE recorded_animation_play_internal refuses a second live
+            # recording on the same unit; get_time_left reads its tick counter.
+            if self.recording_end.get(index, (0, 0, False))[0] > self.tick:
+                return False
+            self.next_recording_token += 1
+            token = self.next_recording_token
+            self.recording_end[index] = (self.tick + length, token,
+                                         name == "recording_play_and_delete")
+            self.emit(RECORDING, index, token, (float(recording),))
+            if name == "recording_play_and_delete":
+                # recorded_animations_update destroys the unit on the update
+                # after playback finishes. The token guards later re-creates.
+                self.emit_at(self.tick + length + 1, DESTROY, index, token)
+            if name == "recording_play_and_hover":
+                self.approximations["recording_vehicle_hover_completion_omitted"] += 1
+            self.approximations["recorded_unit_controls_not_replayed"] += 1
+            return True
+        elif name == "recording_kill":
+            index = val(0)
+            self.recording_end.pop(index, None)
+            if index != -1:
+                self.emit(RECORDING, index)
         elif name == "wake" and self.animations:
             script = self.inventory["scripts"][val(0)]["name"]
             # Original bridge crew salutes and panic gestures run concurrently.
             # Keep their source start times without advancing the camera thread.
             if script.startswith("x10_crew_"):
-                saved = (self.tick, self.camera_end, self.bsp, self.active,
-                         self.sound_end, self.animation_end, self.globals)
+                saved = (self.tick, self.camera_end, self.bsp, self.active, self.exists,
+                         self.sound_end, self.animation_end, self.recording_end, self.globals)
                 self.active = {key: list(value) for key, value in self.active.items()}
-                self.sound_end, self.animation_end, self.globals = self.sound_end.copy(), self.animation_end.copy(), self.globals.copy()
+                self.exists = self.exists.copy()
+                self.sound_end, self.animation_end = self.sound_end.copy(), self.animation_end.copy()
+                self.recording_end, self.globals = self.recording_end.copy(), self.globals.copy()
                 self.call_script(script, depth + 1)
-                (self.tick, self.camera_end, self.bsp, self.active,
-                 self.sound_end, self.animation_end, self.globals) = saved
+                (self.tick, self.camera_end, self.bsp, self.active, self.exists,
+                 self.sound_end, self.animation_end, self.recording_end, self.globals) = saved
             else:
                 self.approximations[name] += 1
         elif name in ("sound_impulse_start", "sound_looping_start"):
             tag = val(0)
             opcode = (SOUND if tag in self.streamed else SFX) if name == "sound_impulse_start" else MUSIC
+            if name == "sound_impulse_start" and tag in self.dialogue_tags:
+                source = val(1)
+                if source >= 0:
+                    self.speakers.add(source)
             self.emit(opcode, tag,
                       max(0, min(255, round(val(2) * 255))))
             if name == "sound_impulse_start":
@@ -264,7 +363,10 @@ class Compiler:
         self.scene_index = ("x10", "x20", "x30").index(name)
         self.events, self.tick, self.camera_end, self.bsp = [], 0, 0, 7 if name == "x10" else 1 if name == "x20" else 6
         self.sound_end, self.active, self.globals = {}, {}, {}
+        self.speakers = set()
+        self.exists = set()
         self.animation_end = {}
+        self.recording_end, self.next_recording_token = {}, 0
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.call_script(name, 0)
         cameras = [e for e in self.events if e[1] == CAMERA]
@@ -276,16 +378,52 @@ class Compiler:
         events = [(0, BSP, first_camera[3], 0, *([0.0] * 8)),
                   (0, CAMERA, first_camera[2], first_camera[3], *first_camera[4:11], 0.0), *self.events]
         events = sorted((event for event in events if event[0] <= self.tick), key=lambda event: event[0])
+        if name == "x10":
+            # Dreamcast presents the source's static camera pre-roll. Count
+            # Halo's on-screen lifetime from the first moving camera instead
+            # of consuming those ticks before the opening shot moves.
+            motion_tick = next((e[0] for e in events if e[1] == CAMERA and e[11] > 0), None)
+            halo = next((i for i, row in enumerate(self.inventory["object names"])
+                         if row["name"] == "glory_halo"), None)
+            if motion_tick is None or halo is None or halo not in self.templates:
+                raise ValueError("x10 Halo motion anchor missing")
+            halo_destroys = [e[0] for e in events if e[1] == DESTROY and e[2] == halo]
+            if len(halo_destroys) < 2 or halo_destroys[0] + motion_tick >= halo_destroys[1]:
+                raise ValueError("x10 Halo cleanup overlaps motion-relative lifetime")
+            events = [(e[0] + motion_tick, *e[1:])
+                      if e[1] == DESTROY and e[2] == halo and e[0] == halo_destroys[0] else e
+                      for e in events]
+            events.sort(key=lambda e: e[0])
+        # Source sound_impulse_start names its emitting object. Encode one bit
+        # on CREATE's kind for actors never attached to any dialogue in this
+        # scene. Runtime still preserves fixed heroes and source movie stars
+        # that actually speak; other characters use cards even when close.
+        events = [(*event[:11], float(int(event[11]) | 16))
+                  if event[1] == CREATE and event[2] not in self.speakers else event
+                  for event in events]
         report = dict(name=name, duration_seconds=self.tick / 30, events=len(events), cameras=len(cameras),
                       peak_static_actors=self.peak, scripts=sorted(self.visited),
-                      approximations=dict(sorted(self.approximations.items())))
-        active, by_bsp, bsp = {}, {}, first_camera[3]
+                      approximations=dict(sorted(self.approximations.items())),
+                      attached_dialogue_actors=len(self.speakers))
+        if name == "x10":
+            report["motion_start_tick"] = motion_tick
+            report["halo_first_destroy_tick"] = halo_destroys[0] + motion_tick
+        active, recording_tokens, by_bsp, bsp = {}, {}, {}, first_camera[3]
         for event in events:
             _, op, arg, aux, *_ = event
             if op == BSP: bsp = arg
-            elif op == CREATE: active[arg] = aux
-            elif op == DESTROY: active.pop(arg, None)
-            elif op == CLEAR: active.clear()
+            elif op == CAMERA: bsp = aux
+            elif op == CREATE:
+                active[arg] = aux
+                recording_tokens[arg] = 0
+            elif op == RECORDING:
+                recording_tokens[arg] = aux
+            elif op == DESTROY:
+                if not aux or recording_tokens.get(arg) == aux:
+                    active.pop(arg, None)
+                    recording_tokens.pop(arg, None)
+            elif op == CLEAR:
+                active.clear(); recording_tokens.clear()
             by_bsp.setdefault(str(bsp), set()).update(active.values())
         report["models_by_bsp"] = {key: sorted(value) for key, value in by_bsp.items()}
         return events, round(self.tick), first_camera[3], report
@@ -298,10 +436,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     campaign = args.assets / "campaign"
     from cinematic_anims import Catalog
+    from inspect_campaign import load_scenario
     animation_catalog = Catalog(args.assets)
+    scenario, _, _ = load_scenario(args.assets)
+    recordings = [(row["length of animation"], row["version"],
+                   row["recorded animation event stream"].size)
+                  for row in scenario["recorded animations"]]
     compiler = Compiler(json.loads((campaign / "inventory.json").read_text()),
                         json.loads((campaign / "scripts.json").read_text()),
-                        json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog)
+                        json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings)
     events, scenes, reports = [], [], []
     for name in ("x10", "x20", "x30"):
         rows, duration, bsp, report = compiler.compile_scene(name)
@@ -313,7 +456,7 @@ def main(argv=None):
     (campaign / "cinematics.bin").write_bytes(blob)
     animation_catalog.write(campaign / "cinematic_anims.pak")
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",
-        limitation="Source custom animations decoded; recorded paths, marker attachments, remaining async cosmetic threads and post effects omitted.",
+        limitation="Source custom animations decoded; recorded paths, remaining async cosmetic threads and post effects omitted.",
         source="inspected original Xbox scenario; normal difficulty speech branch", scenes=reports), indent=2), encoding="utf-8")
     for report in reports:
         print(f"{report['name']}: {report['events']} events, {report['cameras']} camera keys, "

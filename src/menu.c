@@ -5,6 +5,7 @@ static void defaults(menu_t *m) {
     m->music_enabled = 1;
     m->music_volume = 8;
     m->effects_enabled = 1;
+    m->debug_info = 0;
 }
 
 static void controls_defaults(menu_t *m) {
@@ -33,6 +34,7 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
+    m->debug_info = clamp(m->debug_info, 0, 2);
     m->music_volume = clamp(m->music_volume, 0, 10);
     m->controls.dual_stick = m->controls.dual_stick != 0;
     m->controls.invert_y = m->controls.invert_y != 0;
@@ -45,11 +47,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
 
 /* Wraps update(): any change to a persistent setting raises m->dirty so main() can save it. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c; controls_t controls; video_t video; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->controls, m->video
+    struct { int a, b, c, d; controls_t controls; video_t video; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->controls, m->video
     };
     menu_sound_t sound = update(m, input, now);
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled ||
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info ||
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)))
         m->dirty = 1;
     return sound;
@@ -75,12 +77,29 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     m->direction = direction;
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
+        if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
+        if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : m->page == PAGE_GUIDE ? PAGE_CONTROLS : PAGE_MAIN;
         return MENU_BACK;
     }
     if (m->page == PAGE_TITLE) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_PAUSE) {
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:4))%5;
+            return MENU_MOVE;
+        }
+        if (m->pause_row==3 && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
+            /* OFF -> SIMPLE -> VERBOSE; LEFT steps back */
+            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?2:1))%3;
+            return MENU_ACCEPT;
+        }
+        if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->pause_row==2) m->page=PAGE_MAIN;
+        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:4;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN) {
@@ -115,7 +134,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                m->page == PAGE_VIDEO ? &m->video_row : &m->controls_row;
     if (movement & (INPUT_UP|INPUT_DOWN)) {
         int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO ? VIDEO_ROWS :
-                   m->page == PAGE_MAIN ? MAIN_ROWS : 4;
+                   m->page == PAGE_MAIN ? MAIN_ROWS : 5;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         return MENU_MOVE;
     }
@@ -183,7 +202,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case 2:
             m->effects_enabled ^= 1;
             break;
-        case 3:
+        case 3:   /* OFF -> SIMPLE -> VERBOSE; LEFT steps back */
+            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? 2 : 1)) % 3;
+            break;
+        case 4:
             if (!accept) return MENU_SILENT;
             defaults(m);
             break;

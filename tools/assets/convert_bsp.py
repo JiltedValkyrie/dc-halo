@@ -40,6 +40,12 @@ import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 
 RATIO = 1.0       # fraction of triangles kept per chunk (1: Halo's own triangles, as halo-64; < 1 decimates)
+# Keep source room topology. Independent free-boundary collapses open the room
+# shell and stretch UVs; submission limits must not change authored geometry.
+# Explicit --ratio remains available for asset experiments with locked borders.
+BSP_RATIO = {}
+FREE_BOUNDARY = set()
+PRESERVE_BOUNDARY = True
 QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thin triangles
 LM_GAIN = 1.6     # lightmap -> vertex colour gain (--lm-gain)
 CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecimated chunk (tools/assets/export_3d.py)
@@ -254,7 +260,7 @@ def decimate(v, idx, ratio):
     ms = pymeshlab.MeshSet()
     ms.load_new_mesh(str(tmp / "c.obj"))
     ms.meshing_decimation_quadric_edge_collapse_with_texture(
-        targetfacenum=max(8, int(len(wf) * ratio)), qualitythr=QUALITY, extratcoordw=1.0, preserveboundary=True,
+        targetfacenum=max(8, int(len(wf) * ratio)), qualitythr=QUALITY, extratcoordw=1.0, preserveboundary=PRESERVE_BOUNDARY,
         boundaryweight=1.0, optimalplacement=False, preservenormal=True, planarquadric=True)
     m2 = ms.current_mesh()
     nv, nf, wuv = m2.vertex_matrix(), m2.face_matrix(), m2.wedge_tex_coord_matrix()
@@ -515,7 +521,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
 
 
 def main(argv):
-    global RATIO, LM_GAIN
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
@@ -524,13 +530,18 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     scn = m.find("scnr")[0].node
-    index = {}
+    index_path = out / "bsp_index.json"
+    index = json.loads(index_path.read_text()) if "--bsp" in argv and index_path.exists() else {}   # one BSP rebuilt: keep the rest
     total = 0
+    cli_ratio = "--ratio" in argv
     for entry in scn["structure bsps"]:
         dep = entry["structure bsp"]
         short = dep.path.split("\\")[-1]
         if "--bsp" in argv and short != argv[argv.index("--bsp") + 1]:
             continue
+        if not cli_ratio:
+            RATIO = BSP_RATIO.get(short, 1.0)
+        PRESERVE_BOUNDARY = short not in FREE_BOUNDARY
         OVERRIDE.clear()
         if "--no-import" not in argv:
             OVERRIDE.update(i3.bsp_overrides(short))

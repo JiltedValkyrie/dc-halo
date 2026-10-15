@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
-               PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO } menu_page_t;
+               PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE } menu_page_t;
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32 };
 typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
@@ -29,6 +29,7 @@ extern const int video_res_percent[VIDEO_RES_COUNT];   /* 25 33 50 66 80 100 */
 typedef struct {
     menu_page_t page;
     int main_row, settings_row, controls_row, video_row, campaign_row;
+    int pause_row, debug_info; /* on-screen diagnostics, saved to VMU: 0 off, 1 simple, 2 verbose */
     int campaign_active, difficulty; /* session only; no settings save migration */
     controls_t controls;
     video_t video;

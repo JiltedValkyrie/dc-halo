@@ -12,6 +12,7 @@ typedef struct {
 int coll_load(const char *path);                 /* 0 ok */
 void coll_free(void);
 int coll_loaded(void);
+int coll_point_leaf(const float p[3]);            /* BSP leaf index, -1 for solid/unavailable */
 
 /* Sweep a sphere of `radius` from a to b. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);

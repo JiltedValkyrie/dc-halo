@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Join chronological Xbox music permutations into one AICA stream per sound.
+"""Join Xbox music permutation chunks into whole AICA streams, one per version.
 
-Halo's long music tags use many ~1.3 s permutations with the same name. They
-are consecutive chunks, not random alternatives. Re-encode their decoded
-Xbox blocks as one stream so playback never restarts at each chunk boundary.
+Halo's long music tags hold many ~1.3 s chunks. The first "actual permutation
+count" permutations are the real versions; every other chunk is reached through
+"next permutation index" (-1 ends a chain). Each version is the chain from its
+head permutation. Re-encode each chain as ONE stream so playback never restarts
+at a chunk boundary, and the runtime picks among whole versions, not chunks.
 """
 import json
 import os
@@ -20,6 +22,45 @@ from xiso import XIso
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def chain(perms, head):
+    """permutation indexes from head, following next links (loop-safe)"""
+    out, seen, i = [], set(), head
+    while 0 <= i < len(perms) and i not in seen:
+        seen.add(i)
+        out.append(i)
+        i = perms[i]["next"]
+    return out
+
+
+def versions(sound):
+    """[(version name, gain, [chunk perms])] for a sound, or [] when it needs no stitching"""
+    if not sound["ranges"]:
+        return []
+    rng = sound["ranges"][0]
+    perms = rng["perms"]
+    if not any(p["next"] >= 0 for p in perms):
+        # No links: only a run of same-named chunks is one continuous stream.
+        usable = [p for p in perms if p["size"]]
+        if len(usable) > 1 and len({p["name"] for p in usable}) == 1:
+            return [(usable[0]["name"], usable[0]["gain"], usable)]
+        return []
+    heads = range(rng["actual"] or 1)
+    return [(perms[h]["name"], perms[h]["gain"], [perms[i] for i in chain(perms, h)]) for h in heads]
+
+
+def compact(pak_data, manifest):
+    """drop bytes no manifest entry references, rewriting offsets"""
+    for name, pak in pak_data.items():
+        rows = sorted((e for e in manifest["entries"] if e["pak"] == name), key=lambda e: e["offset"])
+        old, new = bytes(pak), bytearray()
+        for e in rows:
+            new.extend(b"\0" * (-len(new) % 32))
+            data = old[e["offset"]:e["offset"] + e["size"]]
+            e["offset"] = len(new)
+            new.extend(data)
+        pak_data[name] = new
+
+
 def stitch(audio=None):
     audio = Path(audio) if audio else ROOT / "assets_build" / "audio"
     manifest_path = audio / "audio_manifest.json"
@@ -28,9 +69,8 @@ def stitch(audio=None):
     for entry in manifest["entries"]:
         if entry["pak"] in ("music", "cutscene"):
             groups[entry["tag"]].append(entry)
-    candidates = {tag: rows for tag, rows in groups.items()
-                  if len(rows) > 1 and len({r["perm"] for r in rows}) == 1}
-    if not candidates:
+    pending = {tag: rows for tag, rows in groups.items() if not any(r.get("stitched") for r in rows)}
+    if not pending:
         print("Music already stitched")
         return 0
     cfg = config()
@@ -40,33 +80,39 @@ def stitch(audio=None):
     if not encoder.exists():
         encoder = encoder.with_suffix("")
     map_data = HaloMap(XIso(image).read_file(f"maps/{manifest['map']}.map"))
-    sounds = {s["index"]: s for s in map_data.sounds() if s["index"] in candidates}
+    sounds = {s["index"]: s for s in map_data.sounds() if s["index"] in pending}
     pak_data = {name: bytearray((audio / f"{name}.bin").read_bytes()) for name in ("music", "cutscene")}
     replacement = {}
     with tempfile.TemporaryDirectory(prefix="halo_stitch_") as tmp:
-        for tag, rows in sorted(candidates.items()):
+        for tag, rows in sorted(pending.items()):
             sound = sounds.get(tag)
             if not sound:
-                raise ValueError(f"music tag {tag} absent from Xbox map")
-            perms = [p for p in sound["perms"] if p["size"] and p["compression"] in (0, 1)]
-            if (len(perms) != len(rows) or len({p["name"] for p in perms}) != 1 or
-                    len({p["compression"] for p in perms}) != 1 or
-                    any(p["compression"] == 1 and p["size"] % (36 * sound["channels"]) for p in perms)):
-                raise ValueError(f"music tag {tag} has incompatible chunks")
-            raw = b"".join(map_data.data[p["file_offset"]:p["file_offset"] + p["size"]] for p in perms)
-            _, encoded, rate, samples, rms, peak = convert_one(
-                (f"music_{tag}", raw, perms[0]["compression"], sound["rate"], sound["channels"], 22050),
-                ffmpeg, str(encoder), Path(tmp))
-            pak = pak_data[rows[0]["pak"]]
-            pak.extend(b"\0" * (-len(pak) % 32))
-            entry = dict(rows[0], offset=len(pak), size=len(encoded), rate=rate,
-                         channels=sound["channels"], samples=samples, rms=rms, peak=peak,
-                         stitched=True)
-            pak.extend(encoded)
-            replacement[tag] = entry
-            print(f"stitched {tag}: {len(rows)} chunks, {samples / rate:.1f}s", flush=True)
+                continue
+            made = []
+            for number, (name, gain, chunks) in enumerate(versions(sound)):
+                chunks = [p for p in chunks if p["size"] and p["compression"] in (0, 1)]
+                if not chunks:
+                    continue
+                if (len({p["compression"] for p in chunks}) != 1 or
+                        any(p["compression"] == 1 and p["size"] % (36 * sound["channels"]) for p in chunks)):
+                    raise ValueError(f"music tag {tag} version {name} has incompatible chunks")
+                raw = b"".join(map_data.data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks)
+                _, encoded, rate, samples, rms, peak = convert_one(
+                    (f"music_{tag}_{number}", raw, chunks[0]["compression"], sound["rate"], sound["channels"], 22050),
+                    ffmpeg, str(encoder), Path(tmp))
+                pak = pak_data[rows[0]["pak"]]
+                pak.extend(b"\0" * (-len(pak) % 32))
+                made.append(dict(rows[0], perm=name, gain=round(gain, 4), skip=round(chunks[0]["skip_fraction"], 6),
+                                 offset=len(pak), size=len(encoded), rate=rate,
+                                 channels=sound["channels"], samples=samples, rms=rms, peak=peak, stitched=True))
+                pak.extend(encoded)
+                print(f"stitched {tag} {name}: {len(chunks)} chunks, {samples / rate:.1f}s", flush=True)
+            if made:
+                replacement[tag] = made
     manifest["entries"] = [e for e in manifest["entries"] if e["tag"] not in replacement]
-    manifest["entries"].extend(replacement.values())
+    for made in replacement.values():
+        manifest["entries"].extend(made)
+    compact(pak_data, manifest)
     for name, data in pak_data.items():
         target = audio / f"{name}.bin"
         staged = target.with_suffix(".stitched.tmp")

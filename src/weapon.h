@@ -5,7 +5,7 @@
 
 #define WPN_MAG 12
 #define WPN_RESERVE 48
-#define WPN_FIRE_INTERVAL 0.17f
+#define WPN_FIRE_INTERVAL 0.30f /* OpenCE a10 pistol: 3.5 rounds/s, gated to 9 ticks at 30 Hz. */
 #define WPN_RELOAD_TIME 2.2f   /* the reload animations run 2.2 s */
 #define WPN_RANGE 80.0f
 #define WPN_IMPACTS 8

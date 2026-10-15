@@ -4,7 +4,8 @@
 #include "cinematic.h"
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
-       OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION };
+       OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION,
+       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY };
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -13,9 +14,9 @@ static event_t *events;
 static uint32_t event_count, next_event, end_event;
 static cinematic_actor_t actors[CINEMATIC_MAX_ACTORS];
 static cinematic_frame_t frame;
-static cinematic_event_t pending[16];
+static cinematic_event_t pending[64];
 static unsigned pending_read, pending_write;
-static float elapsed_ticks, camera_start, camera_end, camera_inverse, camera_from[7], camera_to[7];
+static float elapsed_ticks, motion_start_ticks, camera_start, camera_end, camera_inverse, camera_from[7], camera_to[7];
 static int playing, failed;
 static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE FROM THE AUTUMN"};
 
@@ -33,7 +34,7 @@ void cinematic_stop(void) {
     memset(&frame, 0, sizeof(frame));
     frame.actors = actors;
     frame.fov = 1.22173048f;
-    elapsed_ticks = camera_start = camera_end = camera_inverse = 0;
+    elapsed_ticks = motion_start_ticks = camera_start = camera_end = camera_inverse = 0;
 }
 
 void cinematic_unload(void) {
@@ -87,7 +88,7 @@ size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t 
     if (!events || !out || scene >= 3) return 0;
     size_t count = 0;
     unsigned current = scenes[scene].bsp;
-    struct { uint32_t object, model; } active[CINEMATIC_MAX_ACTORS];
+    struct { uint32_t object, model, recording_token; } active[CINEMATIC_MAX_ACTORS];
     size_t active_count = 0;
     uint32_t end = scenes[scene].first + scenes[scene].count;
     for (uint32_t i = scenes[scene].first; i < end; ++i) {
@@ -101,11 +102,19 @@ size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t 
             if (j < active_count) {
                 active[j].object = e->arg;
                 active[j].model = e->aux;
+                active[j].recording_token = 0;
             }
             if (current == bsp) add_model(e->aux, out, capacity, &count);
-        } else if (e->op == OP_DESTROY) {
+        } else if (e->op == OP_RECORDING) {
             for (size_t j = 0; j < active_count; ++j)
                 if (active[j].object == e->arg) {
+                    active[j].recording_token = e->aux;
+                    break;
+                }
+        } else if (e->op == OP_DESTROY) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg &&
+                    (!e->aux || active[j].recording_token == e->aux)) {
                     active[j] = active[--active_count];
                     break;
                 }
@@ -118,10 +127,53 @@ size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t 
     return count;
 }
 
+/* Source object_beautify sets the movie-star flag on a live object. Reserve mesh
+ * texture VRAM for every model that becomes a movie star anywhere in this scene;
+ * the renderer still chooses mesh per actor, so other instances can use cards. */
+size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacity) {
+    if (!events || !out || scene >= 3) return 0;
+    size_t count = 0, active_count = 0;
+    struct { uint32_t object, model, recording_token; } active[CINEMATIC_MAX_ACTORS];
+    uint32_t end = scenes[scene].first + scenes[scene].count;
+    for (uint32_t i = scenes[scene].first; i < end; ++i) {
+        const event_t *e = &events[i];
+        if (e->op == OP_CREATE) {
+            size_t j = 0;
+            while (j < active_count && active[j].object != e->arg) ++j;
+            if (j == active_count && active_count < CINEMATIC_MAX_ACTORS) ++active_count;
+            if (j < active_count) {
+                active[j].object = e->arg;
+                active[j].model = e->aux;
+                active[j].recording_token = 0;
+            }
+        } else if (e->op == OP_RECORDING) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg) active[j].recording_token = e->aux;
+        } else if (e->op == OP_BEAUTIFY && e->aux) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg) {
+                    add_model(active[j].model, out, capacity, &count);
+                    break;
+                }
+        } else if (e->op == OP_DESTROY) {
+            for (size_t j = 0; j < active_count; ++j)
+                if (active[j].object == e->arg &&
+                    (!e->aux || active[j].recording_token == e->aux)) {
+                    active[j] = active[--active_count];
+                    break;
+                }
+        } else if (e->op == OP_CLEAR) active_count = 0;
+    }
+    return count;
+}
+
 static int validate_event(const event_t *e) {
-    if (e->op < OP_BSP || e->op > OP_ANIMATION || e->tick > 108000) return 0;
+    if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
+
+    if (e->op < OP_BSP || e->op > OP_BEAUTIFY || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
+    if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
     if (e->op == OP_BSP && e->arg > 8) return 0;
     if (e->op == OP_CAMERA && (e->aux > 8 || e->value[6] < 0.05f || e->value[6] > 3.14f ||
                              e->value[7] < 0 || e->value[7] > 108000)) return 0;
@@ -129,10 +181,15 @@ static int validate_event(const event_t *e) {
         (e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100 ||
          e->value[5] < -100 || e->value[5] > 100)) return 0;
     if (e->op == OP_CREATE && (e->arg >= 65536 || e->aux >= 65536 || e->value[6] < 0 ||
-                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 7)) return 0;
+                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 23 ||
+                              (int)e->value[7] != e->value[7] || ((int)e->value[7] & 8))) return 0;
     if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
         (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535)))) return 0;
+    if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
+                                  e->value[0] < 0 || e->value[0] > 1024)) return 0;
+    if (e->op == OP_DESTROY && e->aux > 8192) return 0;
+    if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
@@ -199,6 +256,14 @@ static cinematic_actor_t *find_actor(uint32_t object_index) {
     return NULL;
 }
 
+/* Preserve the last rendered attached pose when a later source event detaches. */
+void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll) {
+    cinematic_actor_t *a=find_actor(object);
+    if(a && a->parent_object != UINT32_MAX) {
+        memcpy(a->position,position,12);a->yaw=yaw;a->pitch=pitch;a->roll=roll;
+    }
+}
+
 static int apply(const event_t *e) {
     cinematic_actor_t *actor;
     switch (e->op) {
@@ -221,12 +286,24 @@ static int apply(const event_t *e) {
         actor->object_index = e->arg; actor->model_tag = e->aux;
         memcpy(actor->position, e->value, 12);
         actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
-        actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7];
+        actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
+        actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
+        actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0;
+        actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
+        break;
+    case OP_VARIANT:
+        actor = find_actor(e->arg);
+        if (actor) actor->variant = (int16_t)(uint16_t)e->aux;
+        break;
+    case OP_BEAUTIFY:
+        actor = find_actor(e->arg);
+        if (actor) actor->movie_star = (uint8_t)e->aux;
         break;
     case OP_DESTROY:
         actor = find_actor(e->arg);
-        if (actor) *actor = actors[--frame.actor_count];
+        if (actor && (!e->aux || actor->recording_token == e->aux))
+            *actor = actors[--frame.actor_count];
         break;
     case OP_MOVE:
         actor = find_actor(e->arg);
@@ -240,6 +317,21 @@ static int apply(const event_t *e) {
         if (actor) actor->scale = e->value[0];
         break;
     case OP_CLEAR: frame.actor_count = 0; break;
+    case OP_RECORDING:
+        actor = find_actor(e->arg);
+        if (actor) actor->recording_token = e->aux;
+        break;
+    case OP_ATTACH:
+        actor = find_actor(e->arg);
+        if (actor && find_actor(e->aux) && actor->parent_object == UINT32_MAX && e->arg != e->aux) {
+            actor->parent_object = e->aux;
+            memcpy(actor->attachment,e->value,sizeof(actor->attachment));
+        }
+        break;
+    case OP_DETACH:
+        actor = find_actor(e->arg);
+        if(actor && actor->parent_object == e->aux) actor->parent_object = UINT32_MAX;
+        break;
     case OP_ANIMATION:
         actor = find_actor(e->arg);
         if (actor) {
@@ -248,8 +340,9 @@ static int apply(const event_t *e) {
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
-        if (pending_write - pending_read >= 16) return -1;
-        pending[pending_write++ % 16] = (cinematic_event_t){
+        /* Under heavy frame skipping drop the oldest cue, never the scene. */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
             e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg, (int)e->aux};
         break;
@@ -265,6 +358,13 @@ int cinematic_start(unsigned scene) {
     frame.duration = (float)scenes[scene].ticks / 30.0f;
     frame.title = titles[scene];
     next_event = scenes[scene].first; end_event = next_event + scenes[scene].count;
+    if (scene == 0) {
+        for (uint32_t i = next_event; i < end_event; ++i)
+            if (events[i].op == OP_CAMERA && events[i].value[7] > 0) {
+                motion_start_ticks = (float)events[i].tick;
+                break;
+            }
+    }
     memset(camera_from, 0, sizeof(camera_from));
     memset(camera_to, 0, sizeof(camera_to));
     camera_from[6] = camera_to[6] = frame.fov;
@@ -276,14 +376,19 @@ int cinematic_update(float dt) {
     if (failed) return -1;
     if (!playing) return 0;
     if (!finite_value(dt) || dt < 0) { failed = 1; playing = 0; return -1; }
-    /* A disc stall cannot skip seconds of dialogue or overflow the event queue. */
-    if (dt > 0.25f) dt = 0.25f;
-    elapsed_ticks += dt * 30;
+    /* Audio keeps playing through a BSP load. Do not discard stall time with
+     * an arbitrary five-second cap: bound only at the scene end. Clamp before
+     * multiplication so even a finite huge dt cannot overflow. */
+    float remaining = frame.duration - elapsed_ticks / 30.0f;
+    if (dt >= remaining) elapsed_ticks = frame.duration * 30.0f;
+    else elapsed_ticks += dt * 30;
     while (next_event < end_event && events[next_event].tick <= elapsed_ticks) {
         if (apply(&events[next_event++]) < 0) { failed = 1; playing = 0; return -1; }
     }
     sample_camera(elapsed_ticks);
     frame.elapsed = elapsed_ticks / 30.0f;
+    frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?
+        (elapsed_ticks - motion_start_ticks) / 30.0f : 0;
     if (next_event == end_event && frame.elapsed >= frame.duration) playing = 0;
     return playing;
 }
@@ -291,6 +396,6 @@ int cinematic_update(float dt) {
 const cinematic_frame_t *cinematic_frame(void) { return &frame; }
 int cinematic_pop_event(cinematic_event_t *event) {
     if (!event || pending_read == pending_write) return 0;
-    *event = pending[pending_read++ % 16];
+    *event = pending[pending_read++ % 64];
     return 1;
 }

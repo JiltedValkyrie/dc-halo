@@ -1,0 +1,82 @@
+"""Source marker transforms for objects_scripting_attach / unit_enter_seat.
+
+OpenCE objects.c object_attach_to_marker aligns markers; units.c unit_enter_seat
+uses the vehicle seat's marker name. Preserve parent node for animated parents.
+"""
+import numpy as np
+import halotags as ht
+from anim_lib import quat_matrix
+
+
+def matrix(q, p):
+    m = np.eye(4)
+    m[:3, :3] = quat_matrix(np.asarray(q)).T  # OpenCE quaternion convention
+    m[:3, 3] = p
+    return m
+
+
+def quaternion(m):
+    # Convert transpose to conventional xyzw, then use OpenCE's matrix builder.
+    r = m[:3, :3].T
+    q = np.empty(4)
+    if np.trace(r) > 0:
+        s = np.sqrt(1 + np.trace(r)) * 2
+        q[:] = [(r[2, 1]-r[1, 2])/s, (r[0, 2]-r[2, 0])/s,
+                (r[1, 0]-r[0, 1])/s, s/4]
+    else:
+        i = int(np.argmax(np.diag(r))); j = (i+1) % 3; k = (i+2) % 3
+        s = np.sqrt(1+r[i, i]-r[j, j]-r[k, k]) * 2
+        q[i] = s/4; q[j] = (r[i, j]+r[j, i])/s
+        q[k] = (r[i, k]+r[k, i])/s; q[3] = (r[k, j]-r[j, k])/s
+    return q / np.linalg.norm(q)
+
+
+class Markers:
+    def __init__(self, inventory):
+        self.map = ht.load_map('a10')
+        self.tags = {t.index: t for t in self.map.tags}
+        self.inventory = inventory
+
+    def object_tag(self, index):
+        row = self.inventory['object names'][index]
+        kind = row['object type']
+        plural = {'biped': 'bipeds', 'vehicle': 'vehicles', 'scenery': 'scenery',
+                  'weapon': 'weapons', 'machine': 'machines', 'control': 'controls'}[kind]
+        p = self.inventory[plural][row['object index']]
+        return self.tags[self.inventory[kind+' palette'][p['type']]['name']['tag_index'] & 65535]
+
+    def marker(self, model, name):
+        if not name:
+            return -1, np.eye(4)
+        for marker in model.node['markers']:
+            if marker['name'] == name and marker['instances']:
+                mk = marker['instances'][0]
+                return mk['node index'], matrix(mk['rotation'], mk['translation'])
+        for region in model.node['regions']:
+            for perm in region['permutations']:
+                for mk in perm['markers']:
+                    if mk['name'] == name:
+                        return mk['node index'], matrix(mk['rotation'], mk['translation'])
+        raise ValueError(f'{model.path}: attachment marker {name!r} absent')
+
+    def attachment(self, parent, parent_name, child, child_name):
+        pm = self.object_tag(parent).node['model'].tag
+        cm = self.object_tag(child).node['model'].tag
+        node, local = self.marker(pm, parent_name)
+        child_node, child_matrix = self.marker(cm, child_name)
+        if child_node >= 0:
+            world = []
+            for n in cm.node['nodes']:
+                m = matrix(n['default rotation'], n['default translation'])
+                p = n['parent node index']
+                world.append(world[p] @ m if p >= 0 else m)
+            child_matrix = world[child_node] @ child_matrix
+        local = local @ np.linalg.inv(child_matrix)
+        return (*local[:3, 3], *quaternion(local), float(node))
+
+    def seat(self, parent, label):
+        seats = self.object_tag(parent).node['seats']
+        seat = next((s for s in seats if not label or s['label'] == label), None)
+        if seat is None:
+            raise ValueError(f'object {parent}: seat {label!r} absent')
+        return seat['marker name']

@@ -52,7 +52,9 @@ typedef struct {
     float wait[CAMPAIGN_MAX_TRACKS], globals[CAMPAIGN_MAX_GLOBALS];
     float delay_target[CAMPAIGN_MAX_TRACKS]; /* sleep argument evaluated once on entry */
     float door_position[CAMPAIGN_MAX_OBJECTS], door_power[CAMPAIGN_MAX_OBJECTS];
+    float spawn_body_vitality[CAMPAIGN_MAX_SPAWNS]; /* fraction of original body health */
     uint32_t spawn_active[CAMPAIGN_MAX_SPAWNS / 32], spawn_dead[CAMPAIGN_MAX_SPAWNS / 32];
+    uint16_t spawn_original_count[CAMPAIGN_MAX_SPAWNS]; /* generations placed, including dead/erased */
     uint32_t sound_tags[32];
     float sound_remaining[32]; /* ticks, retained across checkpoint */
     uint32_t bsp, stage, difficulty, status, objective, generation, transition_latch;
@@ -91,6 +93,8 @@ int campaign_ack(campaign_t *c, uint32_t event_id);
 int campaign_contains(const campaign_volume_t *v, const float p[3]);
 int campaign_spawn_matches(const campaign_spawn_t *spawn, uint32_t ai_datum);
 void campaign_set_dead(campaign_t *c, uint32_t spawn_id);
+/* Publish resident actor body vitality after combat; dormant actors retain last value. */
+void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction);
 int campaign_spawn_alive(const campaign_t *c, uint32_t spawn_id);
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);

@@ -23,7 +23,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("save_checkpoint", "restore_checkpoint", "campaign_events", "level_campaign"):
+        for name in ("save_checkpoint", "restore_checkpoint", "campaign_events", "campaign_begin_state", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
             functions.append(match.group())
@@ -58,6 +58,7 @@ static int player_grounded;
 static char campaign_error[128];
 static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
+static int retry_before_checkpoint, level_view_calls;
 static void dialogue_poll(void) {}
 static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
@@ -90,7 +91,14 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinematic_stop();return 0;
 }
 static int level_view(const char *name,const controls_t *controls,const video_t *video,int resume) {
-    (void)controls;(void)video;(void)resume; assert(name);return 1; /* pause at first gameplay handoff */
+    (void)controls;(void)video;(void)resume; assert(name && audio_live==1);
+    ++level_view_calls;
+    if(retry_before_checkpoint && level_view_calls<=retry_before_checkpoint) {
+        /* Death before a usable save: OpenCE resets the mission. */
+        checkpoint_valid=0;gameplay.player.dead=1;gameplay.player.health=0;
+        return 5;
+    }
+    return 1; /* pause at first gameplay handoff */
 }
 static void campaign_thanks(void) {}
 #define campaign_load load_package
@@ -115,6 +123,15 @@ int main(int argc,char **argv) {
     assert(!memcmp(&watched_weapon,&weapon,sizeof(weapon)));
     assert(!memcmp(&watched_devices,&devices,sizeof(devices)));
     assert(!memcmp(watched_eye,cam,12));
+    /* OpenCE game_state_revert resets the map when no save exists. A death
+       before the first checkpoint must reach a fresh playable handoff. */
+    retry_before_checkpoint=2;level_view_calls=0;
+    int earlier_scenes=scene_runs;
+    assert(level_campaign(1,3,NULL,NULL,180)==1);
+    assert(level_view_calls==3 && scene_runs==earlier_scenes+3);
+    assert(campaign_valid && !gameplay.player.dead && gameplay.player.health==100);
+    assert(campaign.state.difficulty==3 && !audio_live);
+    retry_before_checkpoint=0;
     /* Checkpoint owns values, not live pointers: inventory, reload, actor/pickup
        history, RNG, doors and script state all survive corruption of live state. */
     campaign.pending_valid=0;campaign.state.status=CAMP_PLAYING;

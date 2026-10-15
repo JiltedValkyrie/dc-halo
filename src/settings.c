@@ -15,6 +15,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[10] = (uint8_t)m->controls.look_sens;
     out[11] = (uint8_t)m->video.widescreen;
     out[12] = (uint8_t)m->video.res_index;
+    out[13] = (uint8_t)m->debug_info;   /* old saves hold 0 here = OFF */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -28,6 +29,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->controls.look_sens = data[10];
     m->video.widescreen = data[11];
     m->video.res_index = data[12];
+    m->debug_info = data[13];
     menu_sanitize(m);
     return 0;
 }

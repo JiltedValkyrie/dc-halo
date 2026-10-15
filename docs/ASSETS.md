@@ -18,7 +18,7 @@ Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader'
 | `fonts.pak` (disc root, `/cd/fonts.pak`) | 4 `font` (`ui\interstate`, `ui\large_ui`, `ui\small_ui`, `old tags\internal system plain`) | `DCFT`: per font metrics, Latin-1 map, glyph table, 8-bit coverage atlas (`convert_fonts.py`, format in its docstring). Drawn by `src/font.c` for the menu, loading screen and HUD text; the BIOS font is only a fallback. |
 | `bitmaps.pak` (+ `.json`) | 485 `bitm` | `DCBM`, 32-byte entries, PVR textures: twiddled, mipmapped, VQ (≥32px), RGB565/ARGB1555/ARGB4444; max 128px (64 detail/sprite/cube, 256 UI/lightmap). Sprite sequences in json. 3D textures and P8 bump/height maps skipped (32 data elements). |
 | `bsp/*.dcb` | 9 `sbsp` | `DCBS` v4 render chunks per cluster x material, Halo's own triangles as halo-64 keeps them (`--ratio < 1` decimates, but MeshLab collapses stretch textures), wound for back-face culling, stored as strips (~1.9 vertices per triangle), lightmaps baked into vertex colour (`--lm-gain`), 32-byte PVR-ready vertices, portals, player start. |
-| `models.pak` | 76 `mode` | `DCMD` skinned models: nodes, regions/permutations (best + lowest LOD), markers, 24-byte vertices, per-shader base bitmap and blend kind. |
+| `models.pak` | 76 `mode` | `DCMD` skinned models: nodes, regions/permutations (best + lowest LOD), markers, 24-byte vertices, per-shader base bitmap and blend kind. Part flag bit 15 = cinematic only (see below). |
 | `anims.pak` | 9 antr graphs (marine/crewman/captain, cortana, pilot, grunt, elite, pistol and rifle first person) + 12 model maps | `DCAP` of `DCN2` graph blobs (key `0x80000000 \| antr tag`: node tree, animations, first-person slot table) and `DCAR` maps (key = model tag, or `0x40000000 \| fp weapon model tag` for the Chief's hands: model node -> graph node by name). Built as the engine does it (OpenCE `model_animations.c`, `first_person_weapons.c`): graph matrices from the graph's own tree, then `skin = graph[map[i]] * inverse bind`. Runtime: `src/anim.c`, `src/fp_weapon.c` (state machine, move/turn/push-back overlays, cross-fades), SH4ZAM XMTRX math. Compressed (cinematic) graphs are skipped. |
 | `tags.pak` | scnr, matg, shaders, objects, actors, dialogue, animations, collision, effects, UI, sbsp logic data, ... (1191 tags) | `DCTG`; original Xbox struct layout with rebased pointers (see header of `export_tags.py`). Scripts (hsc) are the scenario's syntax-node and string data, untouched. |
 | `bsp/<name>.dcc` | collision BSP of each sbsp (nodes + planes only, 110-320 KB) | `DCCB` v2: solid-leaf tree, planes 16-byte aligned for FIPR, see `tools/assets/convert_collision.py`. Runtime: `src/collision.c` (exact point sweeps, sphere approximated by 14 sample points; walls, ceilings, slopes, stairs). |
@@ -38,6 +38,29 @@ Current controls: [CONTROLS.md](CONTROLS.md). Gameplay has collision, crouch, sk
 ## Budgets (current numbers in `a10/index.json`)
 - Disc: ~183 MB total. Textures 7.3 MB for the whole level (not all resident). Models 2.7 MB. BSP render data 20.7 MB (max 3.3 MB per section). Tag blobs 36.6 MB (30 MB are `sbsp` collision/pathfinding/nodes, streamed per section).
 - Sound RAM: all effects are 7 MB against ~1.8 MB usable AICA RAM. The converter's broad dependency list selected 600 possible clips for `a10_space`; the runtime now preloads only effects it can actually trigger (weapon fire/reload/dryfire, script fallbacks, and cinematic SFX for the current BSP). Unselected effects stay silent instead of causing a CD seek during play.
+
+## Cinematic-only model parts (departure)
+- OpenCE `source/models/models.c` `render_model`: picks one geometry per region permutation by `detail_cutoff_pixels`
+  and draws all of its parts. No mechanism hides a part.
+- `levels\a10\devices\cryotube\cryotube` (the 8 cryo-bay machines and the `cryotube_1`/`x10_tube` vehicles) has the
+  Chief baked into its near geometry: one part with shader `characters\cyborg\shaders\armor`, 1833 of the 2960 vertices.
+  Its far geometry has no such part. So OpenCE shows a Chief in every tube up close.
+- Dreamcast departure: eight tubes in one room filled the object vertex budget (CPU transform, PVR list). The player never
+  sees the Chief in a tube during gameplay. `convert_models.py` `CINEMATIC_ONLY` sets part flag `PART_CINEMATIC_ONLY`
+  (0x8000) on that part. `level.c` `draw_regions` skips the part outside cinema mode, and `bake_impostors.py` leaves it
+  out of cards. Cutscenes still draw it.
+
+## Object variants (desired permutation)
+- OpenCE `objects.c`: a scenario object's `variant_number` is its placement's desired permutation (`object_new` from
+  scenario). `object_choose_random_region_permutations` -> `object_select_random_region_permutations_by_variant`: per region,
+  a permutation whose `variant_number` matches and is not flagged "cannot be chosen randomly". If none match, it uses one
+  of variant 0's. Several matches are picked at random.
+- x10 hangar: `johnson` is `marine_armored` with desired permutation 100. That gives `sgt_johnson-100` arms and head, with
+  `__base` legs and torso. The cryo `assistant` and `technician` crewmen use variants 10 and 12.
+- Port: DCMD perms store the variant (`convert_models.py`). `build_cinematics.py` emits `VARIANT` (op 15) after `CREATE`,
+  and `level.c` `region_permutation` picks the permutation. Departures: the port takes the first match, not a random one.
+  Objects without a variant keep each region's first permutation (OpenCE picks a random variant below 100). Gameplay
+  placements (`.pl`) do not carry variants yet.
 
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](CAMPAIGN_IMPLEMENTATION_PLAN.md).
