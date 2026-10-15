@@ -186,7 +186,7 @@ static void add_use(uint32_t tag, unsigned flags, cinematic_model_use_t *out, si
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity) {
     if (!events || !out || scene >= 3) return 0;
     size_t count = 0, active_count = 0;
-    struct { uint32_t object, model, recording_token; uint8_t card; } active[CINEMATIC_MAX_ACTORS];
+    struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced; } active[CINEMATIC_MAX_ACTORS];
     uint32_t end = scenes[scene].first + scenes[scene].count;
     unsigned current = scenes[scene].bsp;
     uint32_t i = scenes[scene].first;
@@ -205,11 +205,13 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
                     active[j].model = e->aux;
                     active[j].recording_token = 0;
                     active[j].card = 0;
+                    active[j].mesh_forced = 0;
                 }
             } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
                 for (size_t j = 0; j < active_count; ++j)
                     if (active[j].object == e->arg) {
                         active[j].card = e->aux == 2;
+                        active[j].mesh_forced = e->aux == 1;
                         if (active[j].card && current == bsp)
                             add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
                         break;
@@ -231,7 +233,9 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
         } while (i < end && events[i].tick == tick);
         if (current == bsp)
             for (size_t j = 0; j < active_count; ++j)
-                add_use(active[j].model, active[j].card ? CINEMATIC_USE_CARD : CINEMATIC_USE_MESH, out, capacity, &count);
+                add_use(active[j].model, active[j].card ? CINEMATIC_USE_CARD :
+                        active[j].mesh_forced ? CINEMATIC_USE_MESH | CINEMATIC_USE_MESH_FORCED : CINEMATIC_USE_MESH,
+                        out, capacity, &count);
     }
     return count;
 }

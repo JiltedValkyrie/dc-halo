@@ -1,8 +1,8 @@
 # Build Halo: DCE (elf + disc image). Reads paths from env or config\config.local.
-#   -SkipProfileBake  do not bake the pinned map-editor version before building
+#   -SkipProfileBake  do not bake the pinned dce-map-editor version before building
 #   -DryRun           show the Python and the commands, run nothing
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
-# A disc build first bakes the pinned map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
+# A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
 # The dev image is the default output ($DC_OUT/halo-dce-dev.cdi, defaulted in build-game.sh); promote it only when the user says it looks good.
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly)
@@ -39,12 +39,13 @@ function Find-WindowsPython {
     throw "No Windows Python found. Install Python 3.10+ and 'python -m pip install numpy pillow', or set PYTHON=<python.exe> in config\config.local."
 }
 
-$pin = Join-Path $root "assets_editable\cutscene-editor\project.json"
-$wantBake = (-not $SkipProfileBake) -and (Test-Path $pin) -and ($BakeOnly -or ($MakeArgs -contains "disc"))
+$pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
+$legacyPin = Join-Path $root "assets_editable\cutscene-editor\project.json"   # pre-rename folder; the bake moves it once
+$wantBake = (-not $SkipProfileBake) -and ((Test-Path $pin) -or (Test-Path $legacyPin)) -and ($BakeOnly -or ($MakeArgs -contains "disc"))
 if ($wantBake) {
     $py = Find-WindowsPython
     $env:PYTHON = $py   # build-game.sh converts it for make's fallback bake
-    Write-Host "Profile bake: pinned map-editor version, Python $py"
+    Write-Host "Profile bake: pinned dce-map-editor version, Python $py"
     $cmd = @((Join-Path $root "tools\assets\build_a10.py"), "--only", "profile-bake")
     & $py (Join-Path $root "tools\assets\cutscene_baking.py") prereq
     if ($LASTEXITCODE -ne 0) { throw "Profile bake prerequisites missing (see above). Fix them, or pass -SkipProfileBake to build with the assets already in assets_build." }
@@ -55,7 +56,7 @@ if ($wantBake) {
         if ($LASTEXITCODE -ne 0) { throw "Profile bake failed (exit $LASTEXITCODE)" }
     }
 }
-elseif ($BakeOnly) { Write-Host "Nothing to bake: no map-editor project at $pin" }
+elseif ($BakeOnly) { Write-Host "Nothing to bake: no dce-map-editor project at $pin" }
 # Whatever happened above, make must not run its own (MSYS python) bake step.
 $env:PROFILE_BAKED = "1"
 if ($BakeOnly) { exit 0 }

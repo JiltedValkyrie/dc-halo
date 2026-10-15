@@ -1,7 +1,7 @@
-# Map editor
+# dce-map-editor
 
-One editor for both things you can decide per object on the Dreamcast build: **is it drawn as a model or as an impostor card**
-(and, for cutscene actors, which model/variant). It replaces the old Tk "cutscene editor". It shows what the Dreamcast
+One editor for what you can decide per object on the Dreamcast build: **is it drawn as a model or as an impostor card**
+(and, for cutscene actors, which model/variant). It replaces the old Tk "cutscene editor" (and was briefly called "map editor"). It shows what the Dreamcast
 build contains (the same `models.pak`, `impostors.pak`, `.dcb` BSPs, `cinematics.bin`), not a second interpretation of
 the Xbox data, and it never boots an emulator. Where the viewport is not the console (an optional lift of the dark level light,
 full-resolution textures, a card's still view of an animated actor) the View menu says so, see
@@ -11,7 +11,7 @@ full-resolution textures, a card's still view of an animated actor) the View men
 
 ```text
 python -m pip install PySide6-Essentials PyOpenGL numpy pillow
-map-editor.bat                       (Windows; cutscene-editor.bat forwards here)
+dce-map-editor.bat                   (Windows)
 python -m tools.mapeditor            (from the project root)
 python tools/mapeditor/main.py
 python -m tools.mapeditor --check    (install and assets report, opens no window)
@@ -63,7 +63,7 @@ runs the editor; the editor checks that **before** it launches anything and tell
 | State | Profile row | What the Dreamcast does |
 |---|---|---|
 | **Default** | none | The port's own policy: vehicles are cards, everything else is a model (only placements marked Card, and vehicles, are ever drawn as cards). |
-| **Model** | `mesh` | Always the model. Not available for vehicles (they are always cards: VRAM and skinning cost). |
+| **Model** | `mesh` | Always the model. On a vehicle this is your call: its mesh textures then take the VRAM the card policy saved (the Issues dock says so, info only); a vehicle whose every instance in a BSP is Model is an ordinary mesh model there, one with Model and card instances is mixed (`src/level.c vehicle_card`). |
 | **Card** | `card` | The baked impostor card, chosen by view direction like `src/impostor.c` does. |
 
 Runtime policy (`docs/IMPOSTORS.md`, `src/level.c`, `src/impostor.c`):
@@ -85,7 +85,84 @@ The Details panel only shows controls that apply to the whole selection:
 | Representation (Default / Model / Card, *mixed* when the selection disagrees) | always |
 | Model swap, Variant | cutscene actors only, and all selected actors share one model (otherwise hidden, not greyed) |
 | Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
-| Source-specific rows (alive, in campaign, script created) | the selection does not mix cutscene actors and placements |
+| Source-specific rows (alive, in campaign, script created, *Draws out to*) | the selection does not mix cutscene actors and placements |
+| **Dreamcast tuning**: *Exists on the Dreamcast*, *Draw distance* (wu) | level placements only (cutscenes draw everything, as OpenCE's movie stars) |
+
+## Gameplay layers (level views)
+
+A level view also shows what the Dreamcast campaign package holds (`campaign/a10.dccp`, the file `src/campaign.c` loads,
+parsed by `tools/assets/convert_campaign.py read_package`), where it is. *View > Show > Gameplay layers* switches each on
+and off; hidden layers leave the viewport, the Outliner and the selection:
+
+| Layer | What | Drawn as |
+|---|---|---|
+| **Encounters** | every AI spawn of the package: encounter > squad > starting location, with the unit's model | the unit's model at its start, yaw as placed; its first command-list points as a dashed path |
+| **Trigger volumes** | the scenario's trigger volumes and the BSP-switch volumes | wireframe box in the volume's own frame (`campaign_contains` test); click inside it to select |
+| **Script events** | the `event` instructions of the compiled tracks (spawn, erase, kill, checkpoint, teleport, door, movie, music, ...) | a marker at what the event acts on (the encounter's first spawn, the teleport point, the door), else at the track's last trigger volume; events before any anchor are not shown |
+| **Doors and devices** | the device machines (`campaign_door_t`) | a cylinder-sized marker (collider radius / height) |
+| **Start points and flags** | the per-BSP player starts and the cutscene flags (teleport targets) | a small marker |
+
+Details shows the package rows read-only (encounter, squad, unit, faction, waypoints, which tracks use a volume, the event's
+track and instruction index). Pickups are the equipment / weapon placements the level already lists; their Details row
+*Pickup at runtime* applies the `src/level.c populate_pickups` substring rule, so a weapon the runtime ignores says so.
+
+**Disable a spawn** (Details, *Exists on the Dreamcast*, AI spawns only): the profile's `spawns` row makes
+`convert_campaign.py` write `CAMPAIGN_SPAWN_DISABLED` into that spawn's flags (DCAM version 2). The runtime never activates
+it, so `living`/`strength` predicates count it as never placed and a script waiting for the squad to die proceeds. This is a
+user departure from OpenCE (`ai/encounters.c` places every squad); the Issues dock lists each one. **Replace an actor's model** (Details, *Model*, AI spawns that share one model): the profile's `spawns[].model_tag` makes
+`convert_campaign.py` write that model into the spawn row (and the audit manifest the disc staging reads), so the runtime
+loads and draws it. Only the look changes: health, shield, size, weapon and behaviour stay those of the original actor kind
+(`src/gameplay.c` reads the kind, not the model). A model without an animation rig stands in its bind pose (Details says
+so); the Issues dock lists each swap as info. User departure from OpenCE.
+Triggers, events, doors and starts cannot be changed here: they are script scope.
+
+## Export and import actors
+
+*File > Export actor...* saves the selected actor's model as a `.dcactor` package (a zip: `model.obj`, `model.mtl`, `textures/*.png`,
+`actor.json`). It reads the model from the build the editor shows, so it needs no retail map and works on imported models too.
+`actor.json` also carries the settings that one instance had (Card / Model, draw distance, variant). Open the OBJ in Blender, edit it,
+keep its pose and scale (bind pose, model space, one material per `usemtl`), and import it back.
+
+*File > Import actor...* adds a package to the project's **library** (`assets_editable/dce-map-editor/library/`, git-ignored user data):
+
+- **Global**: the actor gets its own model number (from 3357 up, never reused) and is listed in the model list of every map, scene and
+  saved version, like a retail model. Saved profiles keep pointing at it.
+- **Per instance**: only the actors you tick in the import dialog (selected cutscene actors and AI spawns) use it, with the package's
+  settings. The library holds no instance data. Swap any other instance later from Details > Model.
+- **Rig**: a new mesh borrows the skeleton, markers and animation graph of a **rig donor** (a retail character such as the grunt),
+  and each new vertex copies its bone weights from the nearest donor vertex (the same method as `import/3d`). It walks and idles like the
+  donor. Keep the mesh around the donor's skeleton or the weights will be wrong.
+- **Build**: the `custom-models` step of `tools/assets/build_a10.py` (also first in `profile-bake`) appends the library to the built
+  `models.pak`, `bitmaps.pak`, `anims.pak` and `tagindex.bin`. It needs no retail map and is idempotent, so converters may run before
+  or after it. Name: `<donor family>\custom\<name>`. The import also runs it at once so the model shows immediately.
+- **Limits**: 65535 vertices per material, textures at most 128 px (VQ), one level of detail (the far LOD is the near one), 1024 models
+  per pak, model numbers below 65536. Imported actors are never cards (the card baker skips `\custom\`). A cutscene actor swapped to
+  one bakes its animation clips against the donor's skeleton. Attachment points come from the donor.
+- **Not done yet**: no UI to delete an imported actor (`custom_models.Library().remove(name)`; its numbers stay burnt), and no
+  vehicles or weapons rigs beyond what the donor's model provides.
+
+OpenCE trace: none. OpenCE has no user models; this is a modding departure (like draw distance and disabled spawns). The runtime
+loads an imported model exactly like a retail one (`src/level.c load_slot` reads `models.pak`, `anims.pak` and the name from
+`tagindex.bin`), so no runtime code changed for it.
+
+## Dreamcast tuning: draw distance and disabled placements
+
+Two more per-placement choices, both **departures from OpenCE that you ask for** (the Issues dock lists each as info so a
+build never carries one by accident). They live in profile schema 3 (`cull_distance`, `disabled`; schema 1 and 2 versions
+load unchanged) and ride in the `.pl` rows (`tools/assets/convert_placements.py`):
+
+| Choice | Profile | `.pl` | What the Dreamcast does |
+|---|---|---|---|
+| **Draw distance** | `cull_distance` wu (0.1 steps, up to 6553.5) | bytes 30-31, u16 tenths of a wu, 0 = default | `src/level.c placement_reach`: the placement stops being drawn beyond that distance instead of the port's 15 wu (model) / 88 wu (card with a resident atlas). The cluster/portal and frustum tests stay (OpenCE visibility); the halo ring is never culled; cutscenes ignore it. The card/model switch still happens at 15 wu. |
+| **Exists on the Dreamcast** off | `disabled: true` | the row is left out of every `.pl` | The object does not exist in the build. Not allowed for machines and controls: the mission scripts address devices by name (validator error). Pickups: kind equipment/weapon rows disabled this way are never spawned (`src/level.c populate_pickups` reads the `.pl`). |
+
+*Draws out to* in Details shows the effective reach (default, override, or `always` for the ring). The Outliner flags column
+shows `off` and `<n>wu`. Old `.pl` files hold zeros in bytes 30-31, so an older disc image ignores both.
+
+OpenCE trace: `source/render/render_objects.c render_object_list` draws every visible object as a mesh and
+`object_get_level_of_detail_pixels` only picks a detail level per **model** (`detail_cutoff_pixels`); there is no per-placement
+draw distance and nothing in the scenario disables a placement for one platform. Constraint: the PVR vertex-list budget
+(`OBJECT_VERTEX_BUDGET`, `docs/CULLING.md`); smallest adaptation: an optional override whose absence is exactly the old behaviour.
 
 *Alive* is the actor's real lives, not first-to-last: `now (tick N); spans 1866-2175, 2296-2564 ...` or
 `not now, next at tick M`; for several actors `2 of 4 now ...; most together at tick K`. Crewmen exist in bursts, so the old
@@ -173,7 +250,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 
 | Departure | Constraint | Smallest adaptation | Remaining difference |
 |---|---|---|---|
-| **Impostor cards** | 16 MB RAM, PVR VRAM, vertex-list and SH4 skinning cost | A per-actor / per-placement card that **you** choose (plus the existing always-card vehicles) | A card is a baked view, not the live skinned model; a request that cannot be met draws the model (closest to OpenCE). |
+| **Impostor cards** | 16 MB RAM, PVR VRAM, vertex-list and SH4 skinning cost | A per-actor / per-placement card that **you** choose (vehicles are cards unless you choose Model) | A card is a baked view, not the live skinned model; a request that cannot be met draws the model (closest to OpenCE). |
 | A card shows an animated actor as one still cel | the editor has no card-sequence playback | the idle cel, labelled | the game plays the baked motion card (`level.c` placement_motion) |
 | Editor assist light (optional) | the baked BSP light is very dark | off by default; a View choice | not what the console shows |
 | Card residency per BSP, mixed card+model | VRAM caps 4096 KB cinematic / 2048 KB gameplay, 768 KB free reserve | Per-model residency, both atlas and textures kept for a mixed model | A mixed model costs both. |
@@ -182,11 +259,14 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | Field of view | `src/level.c` treats fov as horizontal without the 0.85 adjustment | Pilot camera shows the port's fov | Differs from OpenCE (`'opence'` mode exists in `camera.py`). To be decided by the runtime owner. |
 | `src/level.c rotation()` | existing runtime code | the editor shows the OpenCE rotation | The runtime rotation differs for pitch and roll (70 scenery, 6 vehicle, 2 weapon, 7 equipment, 5 machine placements and 10 of 274 cutscene events at 1e-6, see the runtime report); a tilted prop may look different in game. Not changed here. |
 | `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | none yet | 256 placements are always present on the Dreamcast though OpenCE creates them from scripts; shown as *script created*. |
+| **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
+| **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
+| **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
 
 ## Troubleshooting
 
 - **"needs PySide6"**: `python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, with the same Python that runs the editor
-  (`map-editor.bat` uses `py -3` or `python`). The MSYS2 Python has none of these.
+  (`dce-map-editor.bat` uses `py -3` or `python`). The MSYS2 Python has none of these.
 - **The viewport says "Fallback 2D plan view"**: OpenGL 3.3 core could not start. The status line says why
   (`python -m tools.mapeditor --check`). Editing still works; update the graphics driver or remote-desktop out of a session
   without GPU.
@@ -203,7 +283,9 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 ## Files
 
 ```text
-tools/mapeditor/   state.py (EditorState), bake.py, app.py (window), viewport.py + render/, catalog.py, timeline.py, camera.py, formats.py
-assets_editable/cutscene-editor/   project.json, working.json, versions/<id>.json, defaults/<hash>.json   (git-ignored)
+tools/mapeditor/   state.py (EditorState), bake.py, app.py (window), viewport.py + render/, catalog.py, gameplay.py (layers),
+                   timeline.py, camera.py, formats.py
+assets_editable/dce-map-editor/    project.json, working.json, versions/<id>.json, defaults/<hash>.json   (git-ignored;
+                                   an old assets_editable/cutscene-editor/ is moved here once on first open)
 tests/test_mapeditor_*.py          core, camera, state, ui (offscreen), render
 ```

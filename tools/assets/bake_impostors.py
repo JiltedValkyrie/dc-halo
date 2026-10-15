@@ -95,7 +95,7 @@ def find_idle(entries):
 # Never cards: space-scale geometry and skies (level.c model_t.distant: no distance cut), first-person rigs, holograms and
 # effects that are additive throughout, markers.
 EXCLUDE = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
-           "single_marker", "point light", "emitters\\", "blast bolt")
+           "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
 
 
 def views():
@@ -467,6 +467,9 @@ def main(argv=None):
     todo = [i for i in range(count) if only is None or struct.unpack_from("<III", data, 8 + 12 * i)[0] in only]
     for n, i in enumerate(todo):
         tag, off, size = struct.unpack_from("<III", data, 8 + 12 * i)
+        if tag >= len(m.tags):   # an imported actor (custom_models.py): no retail tag behind it, never a card
+            infos.append({"tag": tag, "name": f"custom model {tag}", "skipped": "excluded"})
+            continue
         path = m.tags[tag].path
         crc = zlib.crc32(data[off:off + size])   # lets tools see a card was baked from an older models.pak
         progress.emit("static", model=tag, done=n, total=len(todo), status="baking", name=path)

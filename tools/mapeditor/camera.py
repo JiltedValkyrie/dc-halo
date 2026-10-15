@@ -7,7 +7,7 @@ convention (matrix4x3_rotation_from_angles); cinematic cameras are converted by 
 
 Mouse deltas are screen pixels, x right, y DOWN, so 'drag right' is dx > 0 and 'drag up' is dy < 0.
 
-UE5 behaviour implemented (the table in docs/MAP_EDITOR.md):
+UE5 behaviour implemented (the table in docs/DCE_MAP_EDITOR.md):
   RMB held (fly)      look(dx, dy): drag right turns the view right, drag up looks up
                       update(dt, keys): W/S forward-back along the view, A/D strafe, E or Space up, Q or C down (world Z),
                       Shift = boost x4; wheel changes the speed level 1..8 (wheel(notches, flying=True)); end_fly(); cancel_fly()

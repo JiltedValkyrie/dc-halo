@@ -178,7 +178,7 @@ VRAM/vertex adaptation, and the mesh is the OpenCE-closest result whenever a car
   textures, clears representation 2 on its placements and logs
   `Card request degraded to mesh: <tag name> (tag N): <reason>, ...` once per model. `preload_scene_models` returns -1 only
   for corrupt data. The decision is the pure `impostor_card_verdict` (impostor.c), host-tested.
-- **Vehicles keep their documented behaviour.** A vehicle is always a card and has no mesh fallback (its textures do not
+- **Vehicles keep their documented behaviour by default.** A vehicle is a card and has no mesh fallback (its textures do not
   fit 8 MB of PVR VRAM). One without an atlas is hidden, logged `Vehicle card unavailable; vehicle hidden`, and the scene
   continues (formerly a requested one aborted it). A `mesh` override on a vehicle is ignored at run time (the build
   rejects it): `.pl` loading turns it into 0 and `draw_models` never sets `force_mesh` for a vehicle.

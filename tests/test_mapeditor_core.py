@@ -48,6 +48,92 @@ def out_dir():
     return d
 
 
+# ------------------------------------------------------------------------------------------------------ gameplay layers
+class GameplayLayerTests(unittest.TestCase):
+    """tools/mapeditor/gameplay.py on a synthetic DCAM package written with convert_campaign's own structs."""
+
+    def package(self):
+        from tools.mapeditor import ensure_asset_tools
+        ensure_asset_tools()
+        import convert_campaign as cc
+        name = lambda s: s.encode().ljust(32, b"\0")  # noqa: E731
+        volume = struct.pack("<32s15f", name("hall"), 10, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2, 3)
+        switch = struct.pack("<3I", 0, 0, 1)
+        points = [struct.pack("<32s5fI", name("flag_a"), 1, 2, 0, 0.5, 0, 0xFFFFFFFF),
+                  struct.pack("<32s5fI", name("__start_0"), 0, 0, 0, 0, 0, 0)]
+        wps = [3, 0, 0, 6, 0, 0] + [0] * 18
+        spawns = [struct.pack(cc.SPAWN_ROW, 0, 0, 0, 0xFFFFFFFF, 208, 207, 0, 2, 2, 5, 5, 0, 1.0, 2, *wps, 0),
+                  struct.pack(cc.SPAWN_ROW, 1, 0, 1, 0xFFFFFFFF, 2000, 2001, 1, 1, 1, 50, 5, 0, 0.0, 0, *[0] * 24, cc.SPAWN_FLAG_DISABLED)]
+        door = struct.pack("<4I8f", 2, 900, 0xFFFFFFFF, 1 | 2, 7, 7, 0, 0, 0.6, 1.8, 0, 1)
+        tracks = [struct.pack("<3I32s", 0, 4, 1, name("mission_a"))]
+        instr = [struct.pack("<4If", cc.OPS["wait"], 0, 1, 0, -1), struct.pack("<4If", cc.OPS["event"], cc.EVENT["spawn"], 0, 0, 0),
+                 struct.pack("<4If", cc.OPS["event"], cc.EVENT["checkpoint"], 0, 0, 0), struct.pack("<4If", cc.OPS["end"], 0, 0, 0, 0)]
+        preds = [struct.pack("<2If", cc.PRED["volume"], 0, 0)]
+        globs = [struct.pack("<f", 0)] * 128
+        parts = [[volume], [switch], points, spawns, [door], tracks, instr, preds, globs]
+        body = b"".join(r for p in parts for r in p)
+        return struct.pack(cc.HEADER, b"DCAM", cc.VERSION, 64 + len(body), cc.fnv1a(body), *[len(p) for p in parts], 0, 0, 0) + body
+
+    def test_read_package_and_entities(self):
+        from tools.mapeditor import ensure_asset_tools
+        ensure_asset_tools()
+        import convert_campaign as cc
+        from tools.mapeditor import gameplay as G
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a10.dccp"
+            path.write_bytes(self.package())
+            pkg = cc.read_package(path)
+        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (2, 2, 1, 4))
+        self.assertEqual(pkg["spawns"][1][-1], cc.SPAWN_FLAG_DISABLED)
+        audit = {"spawns": [{"id": 0, "encounter": "cryo", "squad": "grunts", "unit": "characters\\grunt\\grunt", "model": 208, "bsp": 0},
+                            {"id": 1, "encounter": "cryo", "squad": "marines", "unit": "characters\\marine\\marine", "model": 2000, "bsp": 1}]}
+        inv = {"encounters": [{"name": "cryo", "squads": [{"name": "grunts"}, {"name": "marines"}]}],
+               "object names": [{"name": "a"}, {"name": "b"}, {"name": "door_1"}]}
+        boxes = {0: ((-1, -1, -1), (20, 20, 20)), 1: ((40, -1, -1), (60, 20, 20))}
+        inside = lambda p: [b for b, (lo, hi) in boxes.items() if all(lo[i] - 0.5 <= p[i] <= hi[i] + 0.5 for i in range(3))]  # noqa: E731
+        ents = G.build_entities(pkg, audit, inv, ["a10a", "a10b"], inside, {208: "characters\\grunt\\grunt"})
+        by = {e.key: e for e in ents}
+        self.assertEqual(set(by), {"gp:spawn:0", "gp:spawn:1", "gp:volume:0", "gp:point:0", "gp:point:1", "gp:door:0",
+                                   "gp:event:1", "gp:event:2"})
+        s0 = by["gp:spawn:0"]
+        self.assertEqual((s0.source, s0.kind, s0.model_tag, s0.bsp, s0.marker.layer, s0.marker.group), ("gameplay", "spawn", 208, 0, "encounters", ("cryo", "grunts")))
+        self.assertEqual(s0.marker.points, ((3.0, 0.0, 0.0), (6.0, 0.0, 0.0)))
+        self.assertEqual(s0.marker.color, G.COLOR["covenant"])
+        self.assertIn("grunt", s0.label)
+        self.assertEqual(dict(by["gp:spawn:1"].marker.details)["In the baked package"], "disabled")
+        v = by["gp:volume:0"]
+        self.assertEqual(v.position, (12.0, 1.0, 1.5))                              # origin + half extent (unit axes)
+        self.assertEqual(v.marker.bsps, (0,))
+        self.assertEqual(v.marker.switch, (0, 1))
+        self.assertEqual(dict(v.marker.details)["Used by tracks"], "mission_a")
+        np.testing.assert_allclose(v.matrix()[:3, 3], [10, 0, 0])
+        np.testing.assert_allclose(v.matrix()[:3, :3], np.eye(3))
+        self.assertEqual(by["gp:point:1"].kind, "start")
+        self.assertEqual(by["gp:point:0"].bsp, 0)                                   # NONE in the package: by the chunk boxes
+        d = by["gp:door:0"]
+        self.assertEqual((d.label, d.marker.text), ("door_1", "DOOR"))
+        np.testing.assert_allclose(d.marker.lmax, (0.6, 0.6, 1.8), rtol=1e-6)
+        e1, e2 = by["gp:event:1"], by["gp:event:2"]
+        self.assertEqual((dict(e1.marker.details)["Event"], e1.position), ("spawn", (5.0, 5.0, 0.0)))    # at the encounter's first spawn
+        self.assertEqual((dict(e2.marker.details)["Event"], e2.position), ("checkpoint", (5.0, 5.0, 0.0)))  # the track's last anchor
+        self.assertEqual(G.pickup_kind("powerups\\health pack\\health pack"), "health pack")
+        self.assertEqual(G.pickup_kind("weapons\\assault rifle\\assault rifle"), "assault rifle")
+        self.assertEqual(G.pickup_kind("weapons\\assault rifle\\assault rifle ammo"), "rifle ammo")
+        self.assertIsNone(G.pickup_kind("weapons\\needler\\needler"))
+
+    @real
+    def test_real_package_layers(self):
+        cat = catalog()
+        ents = cat.gameplay()
+        layers = {e.marker.layer for e in ents}
+        self.assertEqual(layers, {"encounters", "triggers", "events", "doors", "starts"})
+        spawns = [e for e in ents if e.kind == "spawn"]
+        self.assertTrue(200 < len(spawns) < 513)
+        self.assertTrue(all(e.model_tag in cat.models for e in spawns))
+        per_bsp = {b: len(cat.gameplay(b)) for b in range(len(cat.bsp_names))}
+        self.assertTrue(all(n > 0 for n in per_bsp.values()), per_bsp)
+
+
 # ------------------------------------------------------------------------------------------------------ rotation maths
 def opence_matrix_rows(yaw, pitch, roll):
     """Independent transcription of source/math/matrix_math.c:656-686 (rows: forward, left, up)."""

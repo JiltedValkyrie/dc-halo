@@ -34,7 +34,7 @@ static void check_mixed(unsigned scene) {
     uint32_t tags[16];
     size_t n = cinematic_model_uses(scene, 1, uses, 16);
     assert(n == 3);
-    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH)); /* mixed model */
+    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH | CINEMATIC_USE_MESH_FORCED)); /* mixed model, obj 12 explicit mesh */
     assert(use_of(uses, n, 169) == CINEMATIC_USE_CARD);
     assert(use_of(uses, n, 77) == CINEMATIC_USE_MESH);
     assert(use_of(uses, n, 99) == 0 && use_of(uses, n, 55) == 0); /* not yet created in bsp 1 */
@@ -45,7 +45,7 @@ static void check_mixed(unsigned scene) {
     /* BSP 2: carried actors count (bsp switch at tick 5 with 10-14 still alive), a one-tick card still counts. */
     n = cinematic_model_uses(scene, 2, uses, 16);
     assert(n == 5);
-    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH));
+    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH | CINEMATIC_USE_MESH_FORCED));
     assert(use_of(uses, n, 169) == CINEMATIC_USE_CARD && use_of(uses, n, 77) == CINEMATIC_USE_MESH);
     assert(use_of(uses, n, 99) == CINEMATIC_USE_CARD);
     assert(use_of(uses, n, 55) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH)); /* CREATE resets the card */

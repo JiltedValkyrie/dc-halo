@@ -46,8 +46,11 @@ class Catalog:
         source_map = ht.load_map("a10")
         tags = {t.index: t for t in source_map.tags}
         rows, blobs, report = [], bytearray(), []
+        import custom_models as custom
+        library = custom.Library()
         for (scene, model), requests in sorted(self.requested.items()):
-            nodes = tags[model].node["nodes"]
+            donor = library.donor_of(model) if library.exists() else None   # an imported actor has the donor's nodes
+            nodes = tags[donor if donor is not None else model].node["nodes"]
             hierarchy = [(n["name"], n["parent node index"]) for n in nodes]
             clips = []
             for graph, name in requests:

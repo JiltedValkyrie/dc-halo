@@ -114,6 +114,9 @@ class Entity:
     clip_frames: "int | None" = None
     in_campaign: bool = True         # placements: the campaign runtime loads it (not biped/vehicle .pl rows, which it skips)
     context: bool = False            # drawn as scene dressing only (a cutscene's static .pl props): never picked, listed or labelled
+    cull_distance: "float | None" = None   # placements: profile draw-distance override in wu (None = the port's default reach)
+    disabled: bool = False           # placements / spawns: profile 'disabled' (left out of the build)
+    marker: object = None            # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
 
     @property
     def shown_as(self):
@@ -123,7 +126,10 @@ class Entity:
         """4x4 model-to-world matrix, column vectors (`M @ (x, y, z, 1)`), scale folded into the 3x3 part.
 
         OpenCE convention (math/matrix_math.c:656-686 matrix4x3_rotation_from_angles; columns forward/left/up, see
-        formats.opence_rotation) - deliberately NOT src/level.c rotation()."""
+        formats.opence_rotation) - deliberately NOT src/level.c rotation(). A gameplay marker with its own frame (a trigger
+        volume: basis columns and origin) returns that instead."""
+        if self.marker is not None and getattr(self.marker, "matrix", None) is not None:
+            return np.array(self.marker.matrix, np.float64)
         m = np.eye(4)
         m[:3, :3] = F.opence_rotation(*self.rotation) * self.scale
         m[:3, 3] = self.position
@@ -411,6 +417,7 @@ class Catalog:
         self._templates = None
         self._placements = None
         self._placement_bsps = None
+        self._gameplay = None
         self._bsp_boxes = {}
         self._bsp_names = None
         self._object_models = {}
@@ -437,6 +444,12 @@ class Catalog:
             if p is not None:
                 p.close()
         self._model_pak = self._impostor_pak = self._scripted_pak = self._bitmap_pak = self._tags = None
+
+    def release_files(self):
+        """Let go of every mapped file so a tool may rewrite them (Windows cannot overwrite a mapped file); they reopen on use.
+        Cached meshes and textures stay valid. Call reload() afterwards when the files changed."""
+        self.close()
+        self._anims = None
 
     # -- lazily opened files ------------------------------------------------------------------------------------
     @property
@@ -875,6 +888,36 @@ class Catalog:
         """BSP indices a placement key belongs to (a placement near a seam is in two)."""
         self._load_placements()
         return list(self._placement_bsps.get(key, []))
+
+    def bsps_of_point(self, pos):
+        """BSP indices whose render chunks hold `pos` (the test convert_placements.py uses for the .pl, 0.5 wu slack)."""
+        p = np.asarray(pos, np.float64).reshape(3)
+        out = []
+        for b in range(len(self.bsp_names)):
+            try:
+                lo, hi = self._chunk_boxes(b)
+            except (OSError, ValueError):
+                continue
+            if ((lo - 0.5 <= p) & (p <= hi + 0.5)).all(1).any():
+                out.append(b)
+        return out
+
+    # -- gameplay layers ----------------------------------------------------------------------------------------
+    @_locked
+    def gameplay(self, bsp_index=None):
+        """Gameplay entities (tools/mapeditor/gameplay.py): spawns, trigger volumes, events, doors, start points. With a
+        BSP: those that belong to it (.bsp set); without: every one once. Empty when campaign/a10.dccp is not built."""
+        if self._gameplay is None:
+            from . import gameplay as G
+            try:
+                self._gameplay = G.load(self)
+            except Exception as error:  # noqa: BLE001 - a damaged package must not stop the editor
+                self.warnings.append(f"gameplay layers unavailable: {error}")
+                self._gameplay = []
+        if bsp_index is None:
+            return list(self._gameplay)
+        b = self.bsp_index(bsp_index)
+        return [replace(e, bsp=b, bsp_name=self.bsp_names[b]) for e in self._gameplay if b in e.marker.bsps]
 
     # -- cutscenes -----------------------------------------------------------------------------------------------
     @property

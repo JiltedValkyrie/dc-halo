@@ -8,7 +8,7 @@
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], reserved[3]; } disk_header_t;
 typedef char check_header_size[sizeof(disk_header_t) == 64 ? 1 : -1];
 typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
-typedef char check_spawn_size[sizeof(campaign_spawn_t) == 152 ? 1 : -1];
+typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* version 2: + flags */
 typedef char check_door_size[sizeof(campaign_door_t) == 48 ? 1 : -1];
 
 static int finite_float(float value) {
@@ -202,6 +202,7 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
         if (s->id!=i || s->bsp>6 || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
+        if (s->flags&~CAMPAIGN_SPAWN_DISABLED) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
         if (s->waypoint_count>8) return 0;
@@ -418,6 +419,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
             if (event->type==CAMP_KILL) campaign_set_dead(c,i);
             else if (event->type==CAMP_SPAWN) {
+                if (c->spawns[i].flags&CAMPAIGN_SPAWN_DISABLED) continue;   /* editor-disabled: never placed, never counted */
                 if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
                     c->state.spawn_body_vitality[i]=1.0f;
                     if (c->state.spawn_original_count[i]<UINT16_MAX)

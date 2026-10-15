@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,7 +148,7 @@ class FingerprintAndStoreTests(unittest.TestCase):
         store = cp.ProfileStore(self.assets, read_only=True, project_dir=self.project)
         self.assertEqual(store.versions()[0]["status"], "legacy")
         profile = store.build_profile()
-        self.assertEqual(profile["schema"], 2)
+        self.assertEqual(profile["schema"], cp.SCHEMA)
         self.assertEqual(profile["placements"], [])
         self.assertEqual(profile["source_fingerprint"], store.fingerprint)
         self.assertEqual(profile["actors"][0]["representation"], "card")
@@ -210,7 +211,7 @@ class FingerprintAndStoreTests(unittest.TestCase):
         cp.set_actor_override(profile, "x10", 0, "crew_a", None, None, "card")
         saved = store.save_as_version("alt", profile)
         self.assertEqual(saved["source_fingerprint"], store.fingerprint)
-        self.assertEqual(saved["schema"], 2)
+        self.assertEqual(saved["schema"], cp.SCHEMA)
         # a profile whose key names a different object keeps its OLD fingerprint when written back
         stale = json.loads(json.dumps(saved))
         stale["source_fingerprint"] = "old-fingerprint"
@@ -226,14 +227,43 @@ class FingerprintAndStoreTests(unittest.TestCase):
         self.assertTrue(problems)
         self.assertNotEqual(fixed["source_fingerprint"], store.fingerprint)
 
+    def test_migrate_project_dir_moves_old_folder_once(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "cutscene-editor", Path(tmp) / "dce-map-editor"
+            self.assertIsNone(cp.migrate_project_dir(new, old))        # nothing to move
+            (old / "versions").mkdir(parents=True)
+            (old / "project.json").write_text("{}")
+            (old / "versions" / "a.json").write_text("{}")
+            self.assertEqual(cp.migrate_project_dir(new, old), old)
+            self.assertTrue((new / "versions" / "a.json").is_file())
+            self.assertFalse(old.exists())
+            old.mkdir(); (old / "project.json").write_text("{}")
+            self.assertIsNone(cp.migrate_project_dir(new, old))        # new exists: old left alone, never merged
+            self.assertTrue((old / "project.json").is_file())
+            # A patched / explicit destination that is not the real default folder never moves anything (the real
+            # repository folder was once pulled into a test's temp dir this way).
+            elsewhere = Path(tmp) / "elsewhere"
+            with mock.patch.object(cp, "PROJECT", elsewhere):
+                self.assertIsNone(cp.migrate_project_dir())
+                self.assertIsNone(cp.migrate_project_dir(elsewhere))
+                self.assertFalse(elsewhere.exists())
+                store = cp.ProfileStore(self.assets, read_only=False)   # writable open, patched default: no move either
+                self.assertEqual(store.project_dir, elsewhere)
+            # read-only build opens read the old sibling in place when the new folder is missing
+            shutil.rmtree(new)
+            (old / "versions").mkdir(exist_ok=True)
+            self.assertEqual(cp._legacy_fallback(new), old)
+            self.assertEqual(cp._legacy_fallback(old), old)
+
     def test_real_pinned_x10_alt_still_loads(self):
         real = ROOT / "assets_build/a10"
-        project = ROOT / "assets_editable/cutscene-editor"
+        project = ROOT / "assets_editable/dce-map-editor"
         if not (real / "campaign/inventory.json").is_file() or not (project / "project.json").is_file():
             self.skipTest("real assets or editor project not present")
         store = cp.ProfileStore(real, read_only=True)
         pinned = store.build_profile()
-        self.assertEqual(pinned["schema"], 2)
+        self.assertEqual(pinned["schema"], cp.SCHEMA)
         self.assertEqual(len(pinned["actors"]), len(json.loads((project / f"versions/{store.project['build_version_id']}.json").read_text())["actors"]))
         self.assertNotEqual(store.status(json.loads((project / f"versions/{store.project['build_version_id']}.json").read_text()))[0], "stale")
 
@@ -295,10 +325,11 @@ class ValidatorTests(unittest.TestCase):
     def ctx(self, object_models=OBJECT_MODELS):
         return cp.ProfileContext.from_assets(self.assets, object_models=object_models)
 
-    def profile(self, *rows, placements=()):
+    def profile(self, *rows, placements=(), spawns=()):
         out = cp.default_profile()
         out["actors"] = list(rows)
         out["placements"] = list(placements)
+        out["spawns"] = list(spawns)
         return out
 
     def codes(self, issues, severity=None):
@@ -323,8 +354,9 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("model_lookup_unavailable", self.codes(issues, cp.INFO))
 
     def test_vehicle_rules(self):
-        errors = cp.check_profile(self.profile(self.row(1, "bomber", "mesh")), self.ctx())
-        self.assertEqual(self.codes(errors, cp.ERROR), ["vehicle_mesh"])
+        issues = cp.check_profile(self.profile(self.row(1, "bomber", "mesh")), self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])                 # the user's call, never a build error
+        self.assertIn("vehicle_mesh", self.codes(issues, cp.INFO))
         info = cp.check_profile(self.profile(self.row(1, "bomber", "card")), self.ctx())
         self.assertEqual(self.codes(info, cp.ERROR), [])
         self.assertIn("vehicle_card_redundant", self.codes(info, cp.INFO))
@@ -347,7 +379,7 @@ class ValidatorTests(unittest.TestCase):
     def test_raising_wrapper_fails_only_for_errors(self):
         with self.assertRaises(cp.ProfileError) as caught:
             cp.validate_profile(self.profile(self.row(1, "bomber", "mesh"), self.row(0, "gone", "card")), ctx=self.ctx())
-        self.assertEqual({i.code for i in caught.exception.issues}, {"vehicle_mesh", "actor_stale"})
+        self.assertEqual({i.code for i in caught.exception.issues}, {"actor_stale"})
         cp.validate_profile(self.profile(self.row(3, "cap")), ctx=self.ctx())   # warning only: no raise
 
     def test_stale_and_malformed_keys_are_errors(self):
@@ -377,11 +409,55 @@ class ValidatorTests(unittest.TestCase):
         biped = {"kind": "biped", "block_index": 0, "model_tag": 208, "pos": [1, 2, 3], "representation": "card"}
         self.assertIn("placement_not_in_campaign", self.codes(cp.check_profile(self.profile(placements=[biped]), self.ctx()), cp.WARNING))
         vehicle = {"kind": "vehicle", "block_index": 0, "model_tag": 169, "pos": [10, 10, 10], "representation": "mesh"}
-        self.assertIn("vehicle_mesh", self.codes(cp.check_profile(self.profile(placements=[vehicle]), self.ctx()), cp.ERROR))
+        found = cp.check_profile(self.profile(placements=[vehicle]), self.ctx())
+        self.assertIn("vehicle_mesh", self.codes(found, cp.INFO))
+        self.assertEqual(self.codes(found, cp.ERROR), [])
         script = {"kind": "scenery", "block_index": 0, "model_tag": 1000, "pos": [30, 30, 30], "representation": "card"}
         issues = cp.check_profile(self.profile(placements=[script]), self.ctx())
         self.assertIn("placement_script_created", self.codes(issues, cp.INFO))
         self.assertIn("card_needs_static_bake", self.codes(issues, cp.WARNING))
+
+    def test_spawn_rows(self):
+        ctx = self.ctx()
+        ctx.__dict__["runtime_audit"] = {"spawns": [{"id": 0, "encounter": "e", "squad": "s", "unit": "characters\\grunt\\grunt",
+                                                      "model": 208, "bsp": 0}]}
+        row = {"id": 0, "encounter": "e", "squad": "s"}
+        found = cp.check_profile(self.profile(spawns=[{**row, "model_tag": 402}]), ctx)
+        self.assertEqual(self.codes(found, cp.ERROR), [])
+        self.assertIn("spawn_model_swapped", self.codes(found, cp.INFO))
+        found = cp.check_profile(self.profile(spawns=[{**row, "model_tag": 1000}]), ctx)       # scenery model: warns about the rig
+        self.assertIn("spawn_model_family", self.codes(found, cp.WARNING))
+        self.assertIn("model_missing", self.codes(cp.check_profile(self.profile(spawns=[{**row, "model_tag": 31337}]), ctx), cp.ERROR))
+        self.assertIn("spawn_model_invalid", self.codes(cp.check_profile(self.profile(spawns=[{**row, "model_tag": "x"}]), ctx), cp.ERROR))
+        self.assertIn("noop_row", self.codes(cp.check_profile(self.profile(spawns=[{**row, "model_tag": 208}]), ctx), cp.INFO))
+        self.assertIn("noop_row", self.codes(cp.check_profile(self.profile(spawns=[row]), ctx), cp.INFO))
+        profile = cp.default_profile()
+        cp.set_spawn_override(profile, 0, "e", "s", False, 402, "characters\\captain\\captain")
+        self.assertEqual(profile["spawns"], [{"id": 0, "encounter": "e", "squad": "s", "model_tag": 402, "model_name": "characters\\captain\\captain"}])
+        self.assertEqual(cp.upgrade_profile(profile)["spawns"], profile["spawns"])              # model-only rows survive an upgrade
+        cp.set_spawn_override(profile, 0, "e", "s", False, None)
+        self.assertEqual(profile["spawns"], [])
+
+    def test_placement_cull_and_disabled_checks(self):
+        box = {"kind": "scenery", "block_index": 1, "model_tag": 1001, "pos": [31, 31, 31]}
+        issues = cp.check_profile(self.profile(placements=[{**box, "cull_distance": 25}]), self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("placement_culled", self.codes(issues, cp.INFO))
+        self.assertNotIn("noop_row", self.codes(issues, cp.INFO))
+        for bad in (0.01, 7000, "x", True):
+            self.assertIn("cull_distance_invalid", self.codes(cp.check_profile(self.profile(placements=[{**box, "cull_distance": bad}]), self.ctx()), cp.ERROR), bad)
+        issues = cp.check_profile(self.profile(placements=[{**box, "disabled": True, "cull_distance": 5}]), self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("placement_disabled", self.codes(issues, cp.INFO))
+        self.assertIn("cull_on_disabled", self.codes(issues, cp.WARNING))
+        self.assertIn("disabled_invalid", self.codes(cp.check_profile(self.profile(placements=[{**box, "disabled": 1}]), self.ctx()), cp.ERROR))
+        door = {"kind": "machine", "block_index": 0, "model_tag": 900, "pos": [20, 20, 20], "disabled": True}
+        self.assertIn("disabled_device", self.codes(cp.check_profile(self.profile(placements=[door]), self.ctx()), cp.ERROR))
+        biped = {"kind": "biped", "block_index": 0, "model_tag": 208, "pos": [1, 2, 3], "disabled": True}
+        self.assertNotIn("placement_not_in_campaign", self.codes(cp.check_profile(self.profile(placements=[biped]), self.ctx()), cp.WARNING))
+        old = {"schema": 2, "actors": [], "placements": [{**box, "representation": "card", "cull_distance": 0, "disabled": False}]}
+        up = cp.upgrade_profile(old)
+        self.assertEqual((up["schema"], up["placements"][0]), (3, {**box, "representation": "card"}))
 
 
 class CardStatusTests(unittest.TestCase):
@@ -552,7 +628,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_real_pinned_budget(self):
         real = ROOT / "assets_build/a10"
-        if not (real / "campaign/cinematics.bin").is_file() or not (ROOT / "assets_editable/cutscene-editor/project.json").is_file():
+        if not (real / "campaign/cinematics.bin").is_file() or not (ROOT / "assets_editable/dce-map-editor/project.json").is_file():
             self.skipTest("real assets or editor project not present")
         ctx = cp.ProfileContext.from_assets(real)
         if ctx.object_models is None:

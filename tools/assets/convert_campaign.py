@@ -458,9 +458,65 @@ class Compiler:
             raise ValueError("too many campaign tracks")
 
 
-def package(directory):
+SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
+SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
+HEADER = "<4s15I"
+VERSION = 2
+SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, "<4I8f", "<3I32s", "<4If", "<2If", "<f")
+SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "instructions", "predicates", "globals")
+
+
+def read_package(path):
+    """Parse a DCAM package back into dicts of tuples (the editor's gameplay view reads the Dreamcast file, not a second
+    interpretation). Version 1 (no spawn flags) and 2 both load; a v1 spawn gets flags 0."""
+    data = Path(path).read_bytes()
+    magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
+    if magic != b"DCAM" or version not in (1, 2):
+        raise ValueError(f"not a DCAM v1/v2 package: {path}")
+    if size != len(data) or fnv1a(data[64:]) != digest:
+        raise ValueError(f"DCAM package size/hash mismatch: {path}")
+    counts = rest[:9]
+    rows = list(SECTION_ROWS)
+    if version == 1:
+        rows[3] = "<9I4fI24f"
+    out, offset = {}, 64
+    for name, fmt, count in zip(SECTION_NAMES, rows, counts):
+        s = struct.Struct(fmt)
+        out[name] = [s.unpack_from(data, offset + i * s.size) for i in range(count)]
+        offset += count * s.size
+    out["version"] = version
+    return out
+
+
+def disabled_spawn_ids(profile):
+    """Spawn ids a dce-map-editor profile marks disabled (schema 3 `spawns` rows)."""
+    if not profile:
+        return set()
+    return {int(r["id"]) for r in profile.get("spawns", []) if isinstance(r, dict) and r.get("disabled") and isinstance(r.get("id"), int)}
+
+
+def spawn_model_overrides(profile):
+    """{spawn id: model tag} the dce-map-editor profile draws with another model (schema 3 `spawns` rows)."""
+    if not profile:
+        return {}
+    return {int(r["id"]): int(r["model_tag"]) for r in profile.get("spawns", [])
+            if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("model_tag") is not None}
+
+
+def package(directory, profile=None):
     source = directory / "campaign"
     inv = json.loads((source / "inventory.json").read_text())
+    disabled = disabled_spawn_ids(profile)
+    swapped = spawn_model_overrides(profile)
+    known_models = None
+    if swapped:
+        models_path = directory / "models.json"
+        if not models_path.is_file():
+            raise ValueError("a profile swaps spawn models but models.json is absent; rebuild models")
+        known_models = {int(m["tag"]) for m in json.loads(models_path.read_text())}
+        missing = sorted(t for t in swapped.values() if t not in known_models)
+        if missing:
+            raise ValueError(f"profile swaps spawns to models not in models.pak: {missing[:8]}")
     scripts = json.loads((source / "scripts.json").read_text())
     pack = Pack(directory)
     audio_path=ht.ROOT / "assets_build/audio/audio_manifest.json"
@@ -502,11 +558,15 @@ def package(directory):
                         if command["atom type"] in ("go to", "go to and face", "move immediate") and 0<=point<len(commands["points"]):
                             waypoints.append(commands["points"][point]["position"])
                     waypoints=waypoints[:8]
-                spawns.append(struct.pack("<9I4fI24f", sid, ei, si, squad["platoon"] & NONE, model, variant,
+                flags = SPAWN_FLAG_DISABLED if sid in disabled else 0
+                original_model = model
+                model = swapped.get(sid, model)
+                spawns.append(struct.pack(SPAWN_ROW, sid, ei, si, squad["platoon"] & NONE, model, variant,
                                           bsp, kind, faction, *location["position"], location["facing"],len(waypoints),
-                                          *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point]))
+                                          *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point], flags))
                 spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"],
-                                       "unit":pack.tags[unit].path, "model":model, "bsp":bsp})
+                                       "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags),
+                                       "model_original":original_model})
     if len(spawns) > 512: raise ValueError("too many spawn records")
     # Preserve script object-name IDs; synthetic IDs fill spare namespace for unnamed doors.
     doors = []
@@ -566,7 +626,10 @@ def package(directory):
         [struct.pack("<f", v) for v in compiler.initial],
     ]
     body = b"".join(row for section in parts for row in section)
-    header = struct.pack("<4s15I", b"DCAM", 1, 64+len(body), fnv1a(body), *[len(s) for s in parts], 0,0,0)
+    unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
+    if unknown:
+        raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], 0,0,0)
     target = source / "a10.dccp"
     target.write_bytes(header+body)
     audit = {
@@ -577,6 +640,9 @@ def package(directory):
         "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"]}),
         "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"]}),
         "approximations": compiler.audit,
+        "disabled_spawns": sorted(disabled),
+        "swapped_spawns": {str(k): v for k, v in sorted(swapped.items())},
+        "profile": {"id": profile.get("id"), "name": profile.get("name")} if profile else None,
         "limitations": ["Tutorial uses controls exercise, not original cryo animation and assistant sequence",
                         "Witness checks and NPC command-list arrivals are approximated complete",
                         "AI tactical orders, migrations, invulnerability staging and special effects omitted",
@@ -595,9 +661,17 @@ def package(directory):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", default="a10", choices=["a10"])
+    parser.add_argument("--profile", type=Path, help="frozen dce-map-editor profile snapshot (default: the pinned build version); its `spawns` rows disable spawns")
     args=parser.parse_args(argv)
-    target, counts, approximations = package(ht.ROOT / "assets_build" / args.map)
-    print(f"{target}: {target.stat().st_size:,} bytes, {counts[5]} tracks, {counts[3]} spawns, {counts[4]} devices")
+    import cutscene_profiles as cp
+    root = ht.ROOT / "assets_build" / args.map
+    if args.profile:
+        profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
+    else:
+        profile = cp.load_selected_build_profile(root)   # read-only: never writes the editor project
+    target, counts, approximations = package(root, profile)
+    print(f"{target}: {target.stat().st_size:,} bytes, {counts[5]} tracks, {counts[3]} spawns, {counts[4]} devices, "
+          f"{len(disabled_spawn_ids(profile))} spawns disabled, {len(spawn_model_overrides(profile))} re-modelled by the editor profile")
     print(f"{approximations} explicit approximations in campaign/runtime_audit.json")
 
 

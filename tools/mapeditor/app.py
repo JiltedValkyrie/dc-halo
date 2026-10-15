@@ -4,7 +4,7 @@ Everything stateful lives in tools/mapeditor/state.py (EditorState, no Qt); this
 intent. Layout follows Unreal Engine 5: viewport centre, Outliner top right, Details below it, Budget/Issues docked at
 the bottom, a timeline bar under the viewport for cutscenes, dark theme.
 
-Run:  python -m tools.mapeditor     or     python tools/mapeditor/main.py     (map-editor.bat on Windows)
+Run:  python -m tools.mapeditor     or     python tools/mapeditor/main.py     (dce-map-editor.bat on Windows)
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ try:
                                    QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                    QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStatusBar, QTabWidget, QToolBar, QToolButton,
                                    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QCompleter, QStyledItemDelegate,
-                                   QDoubleSpinBox)
+                                   QDoubleSpinBox, QFileDialog, QDialogButtonBox)
 except ImportError as _error:   # pragma: no cover - message for machines without PySide6
     raise ImportError("The map editor needs PySide6. Install: python -m pip install PySide6-Essentials PyOpenGL numpy pillow") from _error
 
@@ -37,7 +37,7 @@ from . import bake as B
 from .paths import AssetsMissing
 
 cp = S.cp
-APP_NAME = "Halo DC Map Editor"
+APP_NAME = "dce-map-editor"
 SETTINGS_ORG, SETTINGS_APP = "dc-halo", "map-editor"
 LAYOUT_VERSION = 4
 
@@ -778,6 +778,17 @@ class OutlinerPanel(QWidget):
         bsp_groups = {}
         multi = len({b for i in shown for b in (i.bsp_names or ("",))}) > 1
         for item in shown:
+            if item.group:                                   # gameplay layers: Layer > encounter > squad (never by model)
+                parent = self.tree.invisibleRootItem()
+                path = ("gameplay",)
+                for depth, part in enumerate(item.group):
+                    path = path + (part,)
+                    parent = self._group(bsp_groups, parent, path, part, "layer" if depth == 0 else "model")
+                it = QTreeWidgetItem(parent)
+                it.setData(0, Qt.UserRole, item.key)
+                self._fill(it, item)
+                self._by_key.setdefault(item.key, []).append(it)
+                continue
             for bsp in (item.bsp_names if multi and item.bsp_names else ("",)):
                 parent = self.tree.invisibleRootItem()
                 path = ()
@@ -790,7 +801,7 @@ class OutlinerPanel(QWidget):
                 it.setData(0, Qt.UserRole, item.key)
                 self._fill(it, item)
                 self._by_key.setdefault(item.key, []).append(it)
-        hide_model = bool(shown) and all(i.source == "placement" for i in shown)
+        hide_model = bool(shown) and all(i.source in ("placement", "gameplay") for i in shown)
         self.tree.setColumnHidden(1, hide_model)
         for it in self._all_groups():
             leaves = sum(1 for _ in self._leaves(it))
@@ -816,7 +827,7 @@ class OutlinerPanel(QWidget):
         if path not in cache:
             g = QTreeWidgetItem(parent)
             g.setText(0, text)
-            g.setIcon(0, icon("bsp" if role == "bsp" else "box", C["dim"]))
+            g.setIcon(0, icon("bsp" if role == "bsp" else "dot" if role == "layer" else "box", C["accent"] if role == "layer" else C["dim"]))
             g.setData(0, Qt.UserRole + 1, "/".join(path))
             cache[path] = g
         return cache[path]
@@ -851,6 +862,19 @@ class OutlinerPanel(QWidget):
             g.setExpanded(path in expanded or (first and (top or count <= 120)))
 
     def _fill(self, it, item: S.OutlinerItem):
+        if item.source == "gameplay":
+            it.setText(0, item.label)
+            it.setIcon(0, icon("dot", C["warn"] if item.disabled else C["accent"]))
+            it.setText(1, item.model_short if item.model_tag is not None else "")
+            it.setText(2, item.badge.lower())
+            it.setIcon(3, QIcon())
+            it.setIcon(4, QIcon())
+            it.setText(5, "off" if item.disabled else "")
+            it.setForeground(5, QBrush(QColor(C["warn"])))
+            tip = item.tooltip
+            for c in (0, 1, 2, 5):
+                it.setToolTip(c, tip)
+            return
         card = item.shown_as == "card"
         it.setText(0, item.label)
         it.setIcon(0, icon("card" if card else "model", C["card"] if card else C["model"]))
@@ -875,14 +899,18 @@ class OutlinerPanel(QWidget):
         else:
             it.setIcon(4, QIcon())
         flags = []
+        if item.disabled:
+            flags.append("off")
         if item.source == "placement" and not item.in_campaign:
             flags.append("unused")
         if item.script_created:
             flags.append("script")
         if item.vehicle:
             flags.append("vehicle")
+        if item.cull_distance is not None and not item.disabled:
+            flags.append(f"{item.cull_distance:g}wu")
         it.setText(5, " ".join(flags))
-        it.setForeground(5, QBrush(QColor(C["warn"] if "unused" in flags else C["dim"])))
+        it.setForeground(5, QBrush(QColor(C["warn"] if "unused" in flags or "off" in flags else C["dim"])))
         tip = item.tooltip
         for c in (0, 1, 2, 5):
             it.setToolTip(c, tip)
@@ -992,7 +1020,7 @@ class CardRow(QFrame):
         if req.clips_text:
             bits.append(req.clips_text)
         if req.vehicle:
-            bits.append("vehicle (always a card)")
+            bits.append("vehicle (card by default)")
         lay.addWidget(make_label("  -  ".join(bits), "dim"))
         if req.reason and not req.ready:
             lay.addWidget(make_label(req.reason, "dim", wrap=True))
@@ -1014,6 +1042,8 @@ class DetailsPanel(QWidget):
     representationChosen = Signal(str)
     modelChosen = Signal(object)
     variantChanged = Signal(object)
+    cullChanged = Signal(object)        # float wu or None (Default)
+    enabledChanged = Signal(bool)
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
@@ -1100,6 +1130,36 @@ class DetailsPanel(QWidget):
         self.variant_note = make_label("", "dim", wrap=True)
         vb.addWidget(self.variant_note)
         self.lay.addWidget(self.variant_box)
+        # Dreamcast-only placement tuning: draw distance and enabled (departures from OpenCE the user chooses)
+        self.dc_box = QWidget()
+        db = QVBoxLayout(self.dc_box)
+        db.setContentsMargins(0, 0, 0, 0)
+        db.setSpacing(4)
+        db.addWidget(make_label("DREAMCAST TUNING", "section"))
+        self.enabled = QCheckBox("Exists on the Dreamcast")
+        self.enabled.setToolTip("Unticked: the placement is left out of the .pl files, the object is not in the build. "
+                                "OpenCE creates it; this is a user departure. Devices cannot be disabled.")
+        self.enabled.toggled.connect(self._enabled_toggled)
+        db.addWidget(self.enabled)
+        crow = QHBoxLayout()
+        self.cull_override = QCheckBox("Draw distance")
+        self.cull_override.setToolTip("Stop drawing the placement beyond this many world units (src/level.c placement_reach). "
+                                      "Default: 15 wu as a model, 88 wu as a card.")
+        self.cull_override.toggled.connect(self._cull_toggled)
+        self.cull = QDoubleSpinBox()
+        self.cull.setRange(0.1, 6553.5)
+        self.cull.setDecimals(1)
+        self.cull.setSingleStep(1.0)
+        self.cull.setSuffix(" wu")
+        self.cull.setKeyboardTracking(False)
+        self.cull.valueChanged.connect(self._cull_changed)
+        crow.addWidget(self.cull_override)
+        crow.addWidget(self.cull, 1)
+        db.addLayout(crow)
+        self.dc_note = make_label("", "dim", wrap=True)
+        db.addWidget(self.dc_note)
+        self.lay.addWidget(self.dc_box)
+        self.dc_box.setVisible(False)
         self.notes = make_label("", "dim", wrap=True)
         self.lay.addWidget(self.notes)
         self.lay.addStretch(1)
@@ -1150,6 +1210,20 @@ class DetailsPanel(QWidget):
     def _variant_changed(self, value):
         if not self._updating and self.variant_override.isChecked():
             self.variantChanged.emit(int(value))
+
+    def _cull_toggled(self, on):
+        self.cull.setEnabled(on)
+        if self._updating:
+            return
+        self.cullChanged.emit(float(self.cull.value()) if on else None)
+
+    def _cull_changed(self, value):
+        if not self._updating and self.cull_override.isChecked():
+            self.cullChanged.emit(float(value))
+
+    def _enabled_toggled(self, on):
+        if not self._updating:
+            self.enabledChanged.emit(bool(on))
 
     # -- display
     def show_fields(self, f: S.SharedFields, show_all_models=False):
@@ -1220,6 +1294,35 @@ class DetailsPanel(QWidget):
             self.variant.setValue(int(v) if on else (int(effective) if effective is not S.MIXED else 0))
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the scenario's variant." if not on else "Overridden for the selected actors."))
+        # Dreamcast tuning (placements only)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible)
+        self.enabled.setVisible(f.enabled.visible)
+        self.cull_override.setVisible(f.cull.visible)
+        self.cull.setVisible(f.cull.visible)
+        notes = []
+        if f.enabled.visible:
+            v = f.enabled.value
+            self.enabled.setTristate(v is S.MIXED)
+            self.enabled.setCheckState(Qt.PartiallyChecked if v is S.MIXED else (Qt.Checked if v else Qt.Unchecked))
+            self.enabled.setEnabled(f.enabled.enabled)
+            if f.enabled.reason:
+                notes.append(f.enabled.reason)
+            if v is S.MIXED:
+                notes.append("Some selected placements are disabled; tick or untick to apply to all.")
+        if f.cull.visible:
+            v = f.cull.value
+            mixed = v is S.MIXED
+            on = v is not None and not mixed
+            self.cull_override.setChecked(on)
+            self.cull_override.setEnabled(f.cull.enabled)
+            self.cull.setEnabled(on and f.cull.enabled)
+            self.cull.setValue(float(v) if on else S.DEFAULT_REACH_MODEL)
+            if mixed:
+                notes.append("Draw distances differ across the selection; set one to apply it to all.")
+            if f.cull.reason:
+                notes.append(f.cull.reason)
+        self.dc_note.setText(" ".join(dict.fromkeys(notes)))
+        self.dc_note.setVisible(bool(notes))
         # cards
         while self.cards_lay.count():
             w = self.cards_lay.takeAt(0).widget()
@@ -1533,7 +1636,7 @@ CONTROLS_ROWS = (
     ("F  /  Home", "Focus the selection  /  frame everything"),
     ("Ctrl + 1..9  /  1..9", "Store / jump to a camera bookmark"),
     ("G", "Game view: hides the grid, labels and overlays"),
-    ("Ctrl+Z / Ctrl+Y", "Undo / redo any representation, model or variant edit"),
+    ("Ctrl+Z / Ctrl+Y", "Undo / redo any representation, model, variant, draw-distance or enabled edit"),
     ("Alt+P, Alt+Left, Alt+Right", "Cutscene: play/pause, step back, step forward one tick"),
 )
 
@@ -1748,6 +1851,46 @@ class VersionsDialog(QDialog):
             self.pinRequested.emit(it.data(Qt.UserRole))
 
 
+class ImportActorDialog(QDialog):
+    """Name, rig donor and whether the actor is used on the selected instances right away."""
+
+    def __init__(self, meta, donors, selected, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Import actor")
+        self.values = None
+        lay = QVBoxLayout(self)
+        lay.addWidget(make_label("Import actor", "title"))
+        lay.addWidget(make_label(f"From: {meta.get('origin') or 'an actor package'}\n"
+                                 "The actor joins the project's library: every map, scene and saved version can use it. "
+                                 "Only the instances you pick below get it.", "dim", wrap=True))
+        form = QFormLayout()
+        self.name = QLineEdit(str(meta.get("name") or "actor"))
+        form.addRow("Name", self.name)
+        self.donor = QComboBox()
+        wanted = meta.get("donor")
+        for tag, name in donors:
+            self.donor.addItem(name, tag)
+            if name == wanted:
+                self.donor.setCurrentIndex(self.donor.count() - 1)
+        self.donor.setToolTip("The retail character the new mesh borrows its skeleton, bone weights and animations from.")
+        form.addRow("Rig donor", self.donor)
+        lay.addLayout(form)
+        self.apply = QCheckBox(f"Use it now on the {selected} selected actor{'s' if selected != 1 else ''} (with the package's settings)")
+        self.apply.setEnabled(selected > 0)
+        self.apply.setChecked(selected > 0)
+        lay.addWidget(self.apply)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.ok = buttons.button(QDialogButtonBox.Ok)
+        self.ok.setEnabled(self.donor.count() > 0)
+
+    def _accept(self):
+        self.values = {"name": self.name.text().strip(), "donor": self.donor.currentData(), "apply": self.apply.isChecked()}
+        self.accept()
+
+
 class DialogProvider:
     """Every blocking dialog goes through here, so tests (and scripts) can substitute answers."""
 
@@ -1776,6 +1919,18 @@ class DialogProvider:
     def get_text(self, parent, title, label, default=""):
         text, ok = QInputDialog.getText(parent, title, label, QLineEdit.Normal, default)
         return text if ok else None
+
+    def pick_open(self, parent, title, start, filters):
+        path, _ = QFileDialog.getOpenFileName(parent, title, start, filters)
+        return path or None
+
+    def pick_save(self, parent, title, start, filters):
+        path, _ = QFileDialog.getSaveFileName(parent, title, start, filters)
+        return path or None
+
+    def import_actor(self, parent, meta, donors, selected) -> "dict | None":
+        dlg = ImportActorDialog(meta, donors, selected, parent)
+        return dlg.values if dlg.exec() else None
 
     def convert_card(self, parent, plan) -> str:
         dlg = ConvertCardDialog(plan, parent)
@@ -2022,6 +2177,8 @@ class MainWindow(QMainWindow):
         d.representationChosen.connect(self.slot_arg(self._rep_chosen))
         d.modelChosen.connect(self.slot_arg(lambda tag: self.state.set_model(self.state.selection, tag)))
         d.variantChanged.connect(self.slot_arg(lambda v: self.state.set_variant(self.state.selection, v)))
+        d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
+        d.enabledChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_enabled(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
@@ -2052,6 +2209,10 @@ class MainWindow(QMainWindow):
         self.a_defaults = A("Reset to source defaults", self.reset_defaults, None, "reset", "Working copy back to the scenario defaults (undoable). Saved versions are untouched.")
         self.a_pin = A("Build with this version", self.pin_working, "Ctrl+B", "pin", "Pin the working version so the next disc build uses it")
         self.a_reload = A("Reload assets", self.reload_assets, "F5", "reset", "Re-read assets_build (after a rebuild or a bake)")
+        self.a_export_actor = A("Export actor...", self.export_actor, None, None,
+                                "Save the selected actor's model, textures and settings as a .dcactor package (edit it in Blender, import it back)")
+        self.a_import_actor = A("Import actor...", self.import_actor, None, None,
+                                "Add a .dcactor package to the project's library; every map, scene and saved version can use it")
         self.a_quit = A("Quit", self.close, "Ctrl+Q")
         self.a_undo = A("Undo", self.undo, "Ctrl+Z", "undo")
         self.a_redo = A("Redo", self.redo, "Ctrl+Y", "redo")
@@ -2078,6 +2239,11 @@ class MainWindow(QMainWindow):
                                      ("context", "Cutscene scene props (static .pl rows)", "box", True)):
             a = A(text, self._apply_show, None, glyph, checkable=True, checked=on)
             self.show_actions[key] = a
+        self.layer_actions = {}
+        for key, text in S.LAYERS:
+            a = A(text, self._apply_layers, None, "dot", checkable=True, checked=True)
+            a.setToolTip("Gameplay layer of the level view: what campaign/a10.dccp holds (read-only; AI spawns can be disabled)")
+            self.layer_actions[key] = a
         self.a_game_view = A("Game view", self._toggle_game_view, None, None, checkable=True)
         self.a_game_view.setToolTip("Hide the grid, labels and overlays (G in the viewport)")
         self.a_box_tool = A("Box select tool", self._toggle_box_tool, None, None, checkable=True)
@@ -2110,7 +2276,8 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("&File")
-        for a in (self.a_save, self.a_versions, self.a_defaults, None, self.a_pin, None, self.a_reload, None, self.a_quit):
+        for a in (self.a_save, self.a_versions, self.a_defaults, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
+                  None, self.a_reload, None, self.a_quit):
             f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
         for a in (self.a_undo, self.a_redo, None, self.a_select_all, self.a_select_none, None, self.a_card, self.a_model,
@@ -2125,6 +2292,10 @@ class MainWindow(QMainWindow):
             vm.addAction(a)
         sh = v.addMenu("Show")
         for a in self.show_actions.values():
+            sh.addAction(a)
+        sh.addSeparator()
+        sh.addSection("Gameplay layers (level views)")
+        for a in self.layer_actions.values():
             sh.addAction(a)
         lm = v.addMenu("BSP light")
         for a in self.light_actions.values():
@@ -2413,6 +2584,8 @@ class MainWindow(QMainWindow):
                 self._on_selection()
             elif event == "profile":
                 self._on_profile(payload)
+            elif event == "layers":
+                self._on_layers()
             elif event == "versions":
                 self._update_version_ui()
             elif event == "reload":
@@ -2529,6 +2702,16 @@ class MainWindow(QMainWindow):
         if mode is not None and flags["labels"] == (mode != "off"):
             flags.pop("labels")              # the toolbar toggle already says so: do not turn L's 'all' back into 'selected'
         self._vp("set_show_options", **flags)
+
+    def _apply_layers(self, *_):
+        if self.state is not None:
+            self.state.set_layers(**{k: a.isChecked() for k, a in self.layer_actions.items()})
+
+    def _on_layers(self):
+        self._push_entities()
+        self._refresh_outliner()
+        self._refresh_details()
+        self.say("Layers: " + ", ".join(S.LAYER_TITLE[k] for k, on in self.state.layers.items() if on) if any(self.state.layers.values()) else "Layers: none")
 
     def _toggle_game_view(self, on):
         """The menu item and the G key share one switch: the viewport's. Its gameViewChanged signal mirrors it back."""
@@ -2771,7 +2954,7 @@ class MainWindow(QMainWindow):
         s = self.state
         plan = s.plan_convert_to_card(keys)
         if not plan.keys:
-            self.say("Nothing to convert: vehicles are always cards already." if plan.already_card else "Nothing selected.")
+            self.say("Nothing to convert: vehicles are cards by default already." if plan.already_card else "Nothing selected.")
             return None
         unresolved = [*plan.requirements, *plan.excluded]
         if not unresolved:
@@ -2827,6 +3010,62 @@ class MainWindow(QMainWindow):
     def reload_assets(self):
         self.state.reload()
         self.say("Assets reloaded")
+
+    # -- actors (export / import packages, tools/mapeditor/actors.py)
+    def _actor_keys(self):
+        """Selected cutscene actors and AI spawns: the instances a model can be swapped on."""
+        out = []
+        for key in self.state.selection:
+            e = self.state.lookup(key)
+            if e is not None and e.model_tag is not None and (e.source == "cutscene" or (e.source == "gameplay" and e.marker is not None
+                                                                                           and e.marker.spawn_id is not None)):
+                out.append(key)
+        return out
+
+    def export_actor(self):
+        from . import actors as AC
+        ents = [self.state.lookup(k) for k in self.state.selection]
+        tags = sorted({e.model_tag for e in ents if e is not None and e.model_tag is not None})
+        if len(tags) != 1:
+            self.say("Select actors that share one model to export it." if tags else "Select an actor with a model to export.")
+            return None
+        first = next(e for e in ents if e is not None and e.model_tag == tags[0])
+        short = (first.model_name or f"model_{tags[0]}").split("\\")[-1]
+        path = self.ui.pick_save(self, "Export actor", f"{short}.dcactor", "Actor package (*.dcactor)")
+        if not path:
+            return None
+        try:
+            out = AC.export_package(self.catalog, tags[0], Path(path), AC.settings_of(self.state, first.key), short)
+        except Exception as error:   # noqa: BLE001
+            self.ui.error(self, "Export failed", f"{type(error).__name__}: {error}")
+            return None
+        self.say(f"Exported {short} to {out}")
+        return out
+
+    def import_actor(self):
+        from . import actors as AC
+        path = self.ui.pick_open(self, "Import actor", "", "Actor package (*.dcactor);;All files (*)")
+        if not path:
+            return None
+        try:
+            meta = AC.peek(Path(path))
+        except Exception as error:   # noqa: BLE001
+            self.ui.warn(self, "Not an actor package", str(error))
+            return None
+        keys = self._actor_keys()
+        choice = self.ui.import_actor(self, meta, AC.donor_choices(self.catalog), len(keys))
+        if choice is None:
+            return None
+        try:
+            record = AC.import_package(self.catalog, Path(path), choice["name"], choice["donor"])
+        except Exception as error:   # noqa: BLE001
+            self.ui.warn(self, "Import failed", str(error))
+            return None
+        self.state.reload()
+        summaries = AC.apply_to(self.state, keys, record) if choice["apply"] and keys else []
+        self.say(f"Imported {record['name']} as model {record['tag']}" + (": " + "; ".join(summaries) if summaries else
+                                                                     ". Pick it in the Details model list."))
+        return record
 
     # -- versions
     def suggest_version_name(self):
@@ -3002,10 +3241,10 @@ class MainWindow(QMainWindow):
 # ------------------------------------------------------------------------------------------------------------- entry
 def parse_args(argv):
     import argparse
-    p = argparse.ArgumentParser(prog="python -m tools.mapeditor", description="Halo Dreamcast map editor (PySide6, UE5-style viewport).")
+    p = argparse.ArgumentParser(prog="python -m tools.mapeditor", description="dce-map-editor: Halo Dreamcast map, gameplay and cutscene editor (PySide6, UE5-style viewport).")
     p.add_argument("--scene", help="start in this scene: a10a..x10hangar (level placements) or x10/x20/x30 (cutscene)")
     p.add_argument("--workspace", help="project root (default: this repository)")
-    p.add_argument("--project-dir", help="profile project directory (default: assets_editable/cutscene-editor)")
+    p.add_argument("--project-dir", help="profile project directory (default: assets_editable/dce-map-editor)")
     p.add_argument("--select", metavar="TEXT", help="select the items whose name contains TEXT (with --screenshot: for documentation images)")
     p.add_argument("--tick", type=int, help="cutscene tick to open at")
     p.add_argument("--check", action="store_true", help="check the install and the assets, print the result, open no window")
@@ -3050,7 +3289,7 @@ def main(argv=None) -> int:
         QtGui.QSurfaceFormat.setDefaultFormat(make_surface_format())
     except Exception:   # noqa: BLE001 - the viewport sets its own format; this only helps the first context
         pass
-    app = QApplication.instance() or QApplication(["map-editor"])
+    app = QApplication.instance() or QApplication(["dce-map-editor"])
     app.setApplicationName(APP_NAME)
     apply_theme(app)
     settings_file = os.environ.get("MAPEDITOR_SETTINGS_FILE")   # a portable/test settings file instead of the registry

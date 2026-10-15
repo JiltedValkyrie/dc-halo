@@ -10,10 +10,10 @@ DCCI v1: <4s5I header, 3 x <4I scenes(first,count,duration_ticks,initial_bsp),
 then <4I8f events(tick,opcode,arg,aux,values[8]). All source ticks are 30 Hz.
 VARIANT follows a CREATE whose placement has a nonzero desired permutation: arg object, aux variant (u16 of the s16).
 Editor REPRESENTATION (op 18) follows CREATE and is emitted ONLY when the editor's choice differs from the model's
-default: aux 2 requests a Dreamcast card for a non-vehicle model. Vehicles are always cards at runtime, and a model is
-the default for everything else, so Card on a vehicle and Model on a non-vehicle emit nothing (a Model request on a
-vehicle is a validation error). `--emit-redundant-representation` restores the older "emit for every non-source
-choice" stream (used to reproduce a pack built before this rule). The DCCI format is unchanged.
+default: aux 2 requests a Dreamcast card for a non-vehicle model, aux 1 the mesh of a vehicle (cards by default at
+runtime: their textures are the VRAM cost; the user may still choose the mesh, OpenCE's only behaviour). Card on a
+vehicle and Model on a non-vehicle emit nothing. `--emit-redundant-representation` restores the older "emit for every
+non-source choice" stream (used to reproduce a pack built before this rule). The DCCI format is unchanged.
 RECORDING marks the source control recording on an actor; its path is not replayed.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
@@ -142,14 +142,13 @@ class Compiler:
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
             vehicle = is_vehicle_model(self.model_names.get(model, ""))
-            if representation == "mesh" and vehicle:
-                raise ValueError(f"object {index}: a vehicle model is always a Dreamcast card; Model cannot be honoured")
             self.emit(CREATE, index, model, values)
             # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
             # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
             if variant:
                 self.emit(VARIANT, index, variant & 0xFFFF)
-            if representation and (self.emit_redundant_representation or (representation == "card" and not vehicle)):
+            # Emitted only when the choice differs from the model's default: Card on a non-vehicle, Model on a vehicle.
+            if representation and (self.emit_redundant_representation or (representation == "card") != vehicle):
                 self.emit(REPRESENTATION, index, 2 if representation == "card" else 1)
                 self.representation_events += 1
             elif representation:

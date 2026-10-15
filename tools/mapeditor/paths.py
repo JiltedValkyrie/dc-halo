@@ -19,6 +19,7 @@ _FILES = (
     ("anims.pak", "anims.pak", False, BUILD.format(steps="anims")),
     ("impostors.pak", "impostors.pak", False, f"python tools/assets/bake_impostors.py --map {MAP} --preview"),
     ("impostors.json", "impostors.json", False, f"python tools/assets/bake_impostors.py --map {MAP} --preview"),
+    ("campaign/a10.dccp", "campaign/a10.dccp", False, BUILD.format(steps="campaign-runtime")),
     ("campaign/cinematics.bin", "campaign/cinematics.bin", False, BUILD.format(steps="campaign-runtime,cinematics")),
     ("campaign/cinematic_anims.json", "campaign/cinematic_anims.json", False,
      BUILD.format(steps="campaign-runtime,cinematics")),
@@ -38,7 +39,7 @@ class AssetsMissing(RuntimeError):
     def __init__(self, missing, commands, extra=""):
         self.missing = list(missing)
         self.commands = list(commands)
-        lines = ["The map editor needs files from the Dreamcast asset build that are missing:"]
+        lines = ["dce-map-editor needs files from the Dreamcast asset build that are missing:"]
         lines += [f"  - {label}  ({path})" for label, path in self.missing]
         lines.append("Build them from the project root (needs the retail map: HALO_XISO in config/config.local):")
         lines += [f"  {cmd}" for cmd in self.commands]
@@ -66,7 +67,7 @@ class Paths:
         object.__setattr__(self, "bsp", a / "bsp")
         object.__setattr__(self, "export_textures", Path(self.root) / "export" / "3d" / "textures")
         object.__setattr__(self, "preview", a / "preview")
-        object.__setattr__(self, "profiles", Path(self.root) / "assets_editable" / "cutscene-editor")
+        object.__setattr__(self, "profiles", Path(self.root) / "assets_editable" / "dce-map-editor")
 
     def file(self, rel):
         return self.assets / rel
@@ -118,6 +119,7 @@ def check_assets(paths):
 def optional_hints(optional):
     """Human lines for missing optional files: what stops working and the command that restores it."""
     why = {"impostors": "card (impostor) previews and bake status", "cinematics": "the cutscene timelines",
+           "dccp": "the gameplay layers (spawns, triggers, events, doors, starts)",
            "cinematic_anims": "cutscene animation clip names", "scripted": "animated-card (scripted clip) status",
            "anims": "idle poses for characters", "textures": "full-resolution textures (the Dreamcast-size ones are used)"}
     out = []

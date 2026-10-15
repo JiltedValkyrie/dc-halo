@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Saved map/cutscene editor settings, build-version pin, validator and card availability.
 
-Profile schema 2 (schema 1 files load transparently, a missing 'placements' list means none):
+Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
     actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?}],
-    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation}] }
+    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?}],
+    spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?}] }
+  spawns: AI spawn rows of campaign/a10.dccp (id = row index, names from campaign/runtime_audit.json). `disabled: true`
+  leaves the spawn out of the Dreamcast build (convert_campaign.py writes CAMPAIGN_SPAWN_DISABLED); `model_tag` draws the
+  actor with another model (the row's model_tag in the package; health, shield, size and behaviour stay those of the
+  original actor kind). Key 'gp:spawn:<id>'.
 Representation vocabulary: "Default" = no representation key / no row (port policy decides), "Model" = 'mesh', "Card" = 'card'.
 Legacy 'source' rows are read as Default.
+Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/DCE_MAP_EDITOR.md):
+  cull_distance  world units (0.1 wu steps, at most CULL_MAX); the runtime stops drawing the placement beyond it instead of
+                 its MODEL_FAR / CARD_FAR default (src/level.c placement_reach). Written to .pl bytes 30-31 as u16 x10.
+  disabled       true: the row is left out of every .pl (the object does not exist on the Dreamcast).
 
 Keys: cutscene actor 'cs:<scene>:<object_index>', level placement 'pl:<kind>:<block_index>'.
 
@@ -31,13 +40,18 @@ import uuid
 import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = ROOT / "assets_editable" / "cutscene-editor"
+PROJECT = ROOT / "assets_editable" / "dce-map-editor"
+LEGACY_PROJECT = ROOT / "assets_editable" / "cutscene-editor"   # pre-rename folder, moved once by migrate_project_dir()
 VERSIONS = PROJECT / "versions"
 DEFAULTS = PROJECT / "defaults"
 WORKING = PROJECT / "working.json"
 PROJECT_FILE = PROJECT / "project.json"
-SCHEMA = 2
-SUPPORTED_SCHEMAS = (1, 2)
+SCHEMA = 3
+SUPPORTED_SCHEMAS = (1, 2, 3)
+CULL_UNIT = 0.1          # .pl bytes 30-31: u16 in tenths of a world unit (0 = default)
+CULL_MAX = 65535 * CULL_UNIT
+# Kinds the scripts address by object name (devices): removing one would strand a door/control event. Validator error.
+NEVER_DISABLE_KINDS = ("machine", "control")
 SCENES = ("x10", "x20", "x30")
 IDENTITY_FILES = ("campaign/inventory.json", "campaign/scripts.json")
 LEGACY_FILES = ("campaign/inventory.json", "campaign/scripts.json", "models.json", "bitmaps.json", "impostors.json")
@@ -63,9 +77,9 @@ MODEL_FAMILIES = {
 }
 # Same rules as tools/assets/bake_impostors.py EXCLUDE and bake_scripted_impostors.py HEROES (tests pin the equality).
 EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
-                    "single_marker", "point light", "emitters\\", "blast bolt")
+                    "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
-VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # src/level.c: model_t.vehicle, always a card
+VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # src/level.c: model_t.vehicle, a card by default (Model allowed)
 # Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
 STATIC_ATLAS_BYTES = 91574
 SMALL_ATLAS_BYTES = 26038
@@ -125,8 +139,12 @@ def placement_key(kind: str, block_index: int) -> str:
     return f"pl:{kind}:{int(block_index)}"
 
 
+def spawn_key(spawn_id: int) -> str:
+    return f"gp:spawn:{int(spawn_id)}"
+
+
 def parse_key(key: str) -> tuple:
-    """'cs:x10:250' -> ('cs', 'x10', 250); 'pl:scenery:12' -> ('pl', 'scenery', 12)."""
+    """'cs:x10:250' -> ('cs', 'x10', 250); 'pl:scenery:12' -> ('pl', 'scenery', 12); 'gp:spawn:7' -> ('gp', 'spawn', 7)."""
     head, middle, tail = key.split(":")
     return head, middle, int(tail)
 
@@ -215,11 +233,11 @@ def legacy_fingerprint(assets: Path) -> str:
 def default_profile(profile_id: str = "", fingerprint: str = "", name: str = "Defaults") -> dict:
     return {"schema": SCHEMA, "id": profile_id, "name": name,
             "created_utc": datetime.now(timezone.utc).isoformat(),
-            "source_fingerprint": fingerprint, "actors": [], "placements": []}
+            "source_fingerprint": fingerprint, "actors": [], "placements": [], "spawns": []}
 
 
 def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
-    """Schema-1 -> schema-2 copy. Optionally stamps `fingerprint` (caller verified identity)."""
+    """Schema-1/2 -> schema-3 copy. Optionally stamps `fingerprint` (caller verified identity)."""
     if not isinstance(profile, dict) or profile.get("schema") not in SUPPORTED_SCHEMAS \
             or not isinstance(profile.get("actors"), list):
         raise ValueError("invalid cutscene profile data")
@@ -229,9 +247,20 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
     out["schema"] = SCHEMA
     if not isinstance(out.get("placements"), list):
         out["placements"] = []
+    if not isinstance(out.get("spawns"), list):
+        out["spawns"] = []
+    out["spawns"] = [r for r in out["spawns"] if isinstance(r, dict) and (r.get("disabled") or r.get("model_tag") is not None)]
     for row in out["actors"]:
         if isinstance(row, dict) and row.get("representation") in (None, "", "source", "default"):
             row.pop("representation", None)
+    for row in out["placements"]:
+        if isinstance(row, dict):
+            if row.get("representation") in (None, "", "source", "default"):
+                row.pop("representation", None)
+            if row.get("cull_distance") in (None, 0, 0.0):
+                row.pop("cull_distance", None)
+            if not row.get("disabled"):
+                row.pop("disabled", None)
     if fingerprint:
         out["source_fingerprint"] = fingerprint
     return out
@@ -281,9 +310,32 @@ def clear_placement_override(profile: dict, kind: str, block_index: int) -> None
                              if not (r.get("kind") == kind and int(r.get("block_index", -1)) == block_index)]
 
 
+def normalize_cull_distance(value) -> float | None:
+    """World units rounded to CULL_UNIT; None/0 = default. Raises ValueError outside (0, CULL_MAX]."""
+    if value is None or value == 0:
+        return None
+    if isinstance(value, bool):
+        raise ValueError("cull_distance must be a number")
+    v = float(value)
+    if v != v or v > CULL_MAX:
+        raise ValueError(f"cull_distance {value!r} must be between {CULL_UNIT} and {CULL_MAX} world units")
+    v = round(round(v / CULL_UNIT) * CULL_UNIT, 1)
+    if v < CULL_UNIT:
+        raise ValueError(f"cull_distance {value!r} must be between {CULL_UNIT} and {CULL_MAX} world units")
+    return v
+
+
+def cull_distance_u16(value) -> int:
+    """.pl bytes 30-31 for a cull_distance (0 = default)."""
+    v = normalize_cull_distance(value)
+    return 0 if v is None else int(round(v / CULL_UNIT))
+
+
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
-                           representation: str | None, name: str | None = None) -> None:
-    """Set the Model/Card override of one level placement; Default (None) removes the row.
+                           representation: str | None, name: str | None = None, *,
+                           cull_distance=None, disabled=None) -> None:
+    """Set the overrides of one level placement: Model/Card, draw distance (world units) and disabled (left out of the
+    .pl). A row with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
     scenario placement at (kind, block_index) no longer has this model tag and position."""
@@ -292,15 +344,49 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     if int(block_index) < 0:
         raise ValueError("block_index must be >= 0")
     rep = normalize_representation(representation)
+    cull = normalize_cull_distance(cull_distance)
+    off = bool(disabled)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None:
+    if rep is not None or cull is not None or off:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
-               "pos": [float(v) for v in pos], "representation": rep}
+               "pos": [float(v) for v in pos]}
+        if rep is not None:
+            row["representation"] = rep
+        if cull is not None:
+            row["cull_distance"] = cull
+        if off:
+            row["disabled"] = True
         if name:
             row["name"] = name
         profile.setdefault("placements", []).append(row)
     profile["placements"] = sorted(profile.get("placements", []),
                                    key=lambda r: (PLACEMENT_KINDS[r["kind"]][0], r["block_index"]))
+
+
+def spawn_override(profile: dict, spawn_id: int) -> dict:
+    for row in profile.get("spawns", []):
+        if isinstance(row, dict) and row.get("id") == int(spawn_id):
+            return row
+    return {}
+
+
+def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str, disabled: bool = False,
+                       model_tag: int | None = None, model_name: str | None = None) -> None:
+    """Disable one AI spawn of the campaign package and/or draw it with another model. A row with neither is removed.
+    `encounter`/`squad` are the staleness checks against campaign/runtime_audit.json."""
+    if int(spawn_id) < 0:
+        raise ValueError("spawn id must be >= 0")
+    profile["spawns"] = [r for r in profile.get("spawns", []) if not (isinstance(r, dict) and r.get("id") == int(spawn_id))]
+    if disabled or model_tag is not None:
+        row = {"id": int(spawn_id), "encounter": str(encounter or ""), "squad": str(squad or "")}
+        if model_tag is not None:
+            row["model_tag"] = int(model_tag)
+            if model_name:
+                row["model_name"] = model_name
+        if disabled:
+            row["disabled"] = True
+        profile["spawns"].append(row)
+    profile["spawns"].sort(key=lambda r: r["id"])
 
 
 REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 (src/cinematic.h placement representation)
@@ -629,9 +715,9 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
                 model, rep, _variant = effective_actor(profile, ctx, scene, arg, aux)
                 entry = next((a for a in active if a[0] == arg), None)
                 if entry is None:
-                    entry = [arg, model, 0, False]
+                    entry = [arg, model, 0, False, False]
                     active.append(entry)
-                entry[1:] = [model, 0, False]
+                entry[1:] = [model, 0, False, rep == "mesh"]
                 if rep == "card" and not ctx.is_vehicle(model):
                     entry[3] = True
                     bucket(current)["card"].setdefault(model, set()).add(arg)
@@ -653,7 +739,7 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
             if i >= len(events) or events[i][0] != tick:
                 break
         for a in active:
-            if ctx.is_vehicle(a[1]):
+            if ctx.is_vehicle(a[1]) and not a[4]:      # a vehicle chosen as Model is a mesh, not an atlas
                 bucket(current)["vehicle"].setdefault(a[1], set()).add(a[0])
             elif not a[3]:
                 bucket(current)["mesh"].setdefault(a[1], set()).add(a[0])
@@ -798,8 +884,8 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
     name = ctx.model_name(effective)
     vehicle = is_vehicle_model(name)
     if vehicle and rep == "mesh":
-        issues.append(_issue(ERROR, "vehicle_mesh", f"{source.get('name')} is a vehicle ({name}); the Dreamcast always draws "
-                             "vehicles as cards, a Model override cannot be honoured", key))
+        issues.append(_issue(INFO, "vehicle_mesh", f"{source.get('name')} is a vehicle ({name}) drawn as its model: its mesh "
+                             "textures take VRAM the card policy saved (OpenCE draws it as a mesh too)", key))
     elif vehicle and rep == "card":
         issues.append(_issue(INFO, "vehicle_card_redundant", f"{source.get('name')} ({name}) is a vehicle: Card is already the default", key))
     elif rep == "mesh" and not vehicle:
@@ -828,8 +914,28 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     except ValueError:
         issues.append(_issue(ERROR, "representation_unknown", f"unknown representation {row.get('representation')!r} for {key}", key))
         return
-    if rep is None:
+    try:
+        cull = normalize_cull_distance(row.get("cull_distance"))
+    except (TypeError, ValueError) as error:
+        issues.append(_issue(ERROR, "cull_distance_invalid", f"{key}: {error}", key))
+        return
+    disabled = row.get("disabled", False)
+    if not isinstance(disabled, bool):
+        issues.append(_issue(ERROR, "disabled_invalid", f"{key}: disabled must be true or false, not {disabled!r}", key))
+        return
+    if rep is None and cull is None and not disabled:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
+    if disabled and kind in NEVER_DISABLE_KINDS:
+        issues.append(_issue(ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address "
+                             "devices by name", key))
+    elif disabled:
+        issues.append(_issue(INFO, "placement_disabled", f"{key} is left out of the Dreamcast build (user departure: "
+                             "OpenCE creates it)", key))
+    if cull is not None:
+        issues.append(_issue(INFO, "placement_culled", f"{key} stops drawing beyond {cull:g} wu (user departure: OpenCE "
+                             "has no per-object draw distance)", key))
+        if disabled:
+            issues.append(_issue(WARNING, "cull_on_disabled", f"{key}: draw distance has no effect on a disabled placement", key))
     table = ctx.placement_table(kind)
     if kind != "light_fixture" or table:
         if block >= len(table):
@@ -856,16 +962,67 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
         issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
         return
     name = ctx.model_name(tag)
-    if kind in ("biped", "vehicle"):
+    if kind in ("biped", "vehicle") and not disabled:
         issues.append(_issue(WARNING, "placement_not_in_campaign", f"{key}: campaign mode does not load .pl {kind} rows; "
                              "this override has no effect in the campaign", key))
     vehicle = is_vehicle_model(name)
     if vehicle and rep == "mesh":
-        issues.append(_issue(ERROR, "vehicle_mesh", f"{key} is a vehicle model ({name}); the Dreamcast always draws it as a card", key))
+        issues.append(_issue(INFO, "vehicle_mesh", f"{key} is a vehicle model ({name}) drawn as its model: its mesh textures "
+                             "take VRAM the card policy saved", key))
     elif rep == "card" and not vehicle:
         found = _card_issue(ctx, ctx.card_status(int(tag)), int(tag), (key,))
         if found:
             issues.append(found)
+
+
+def _check_spawn(row, ctx: ProfileContext, issues: list, seen: set):
+    sid = row.get("id") if isinstance(row, dict) else None
+    if not isinstance(sid, int) or isinstance(sid, bool) or sid < 0:
+        issues.append(_issue(ERROR, "spawn_key", f"invalid spawn row: {row!r}"))
+        return
+    key = spawn_key(sid)
+    if sid in seen:
+        issues.append(_issue(ERROR, "spawn_duplicate", f"duplicate spawn override {key}", key))
+        return
+    seen.add(sid)
+    disabled = row.get("disabled") is True
+    tag = row.get("model_tag")
+    if tag is not None and (not isinstance(tag, int) or isinstance(tag, bool)):
+        issues.append(_issue(ERROR, "spawn_model_invalid", f"{key}: model_tag must be a number", key))
+        return
+    if not disabled and tag is None:
+        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (not disabled, no model change)", key))
+        return
+    if tag is not None and tag not in ctx.models:
+        issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
+        return
+    manifest = (ctx.runtime_audit or {}).get("spawns") if ctx is not None else None
+    if manifest:
+        if sid >= len(manifest):
+            issues.append(_issue(ERROR, "spawn_stale", f"{key}: the campaign package has only {len(manifest)} spawns", key))
+            return
+        entry = manifest[sid]
+        for field_name in ("encounter", "squad"):
+            if row.get(field_name) and entry.get(field_name) != row.get(field_name):
+                issues.append(_issue(ERROR, "spawn_stale", f"{key}: {field_name} is now {entry.get(field_name)!r}, "
+                                     f"the override named {row.get(field_name)!r}; review it", key))
+                return
+        where = f"{entry.get('encounter')}/{entry.get('squad')} ({entry.get('unit', '').split(chr(92))[-1]})"
+        original = entry.get("model_original", entry.get("model"))
+        if tag is not None and tag == original and not disabled:
+            issues.append(_issue(INFO, "noop_row", f"{key} names the model the spawn already has", key))
+            return
+    else:
+        where = f"{row.get('encounter')}/{row.get('squad')}"
+    if disabled:
+        issues.append(_issue(INFO, "spawn_disabled", f"{key} {where} is left out of the Dreamcast build; scripts see the "
+                             "squad as never placed (user departure: OpenCE places it)", key))
+    if tag is not None:
+        issues.append(_issue(INFO, "spawn_model_swapped", f"{key} {where} is drawn as {ctx.model_name(tag)}; its health, shield, "
+                             "size and behaviour stay those of the original actor (user departure)", key))
+        if model_family(ctx.model_name(tag)) != "characters":
+            issues.append(_issue(WARNING, "spawn_model_family", f"{key}: {ctx.model_name(tag)} is not a character model; "
+                                 "it has no walk or idle animation, so the actor stands in its bind pose", key))
 
 
 def check_profile(profile: dict, ctx: ProfileContext | None = None, assets: Path | None = None) -> list[Issue]:
@@ -890,6 +1047,13 @@ def check_profile(profile: dict, ctx: ProfileContext | None = None, assets: Path
             issues.append(_issue(ERROR, "placement_key", f"invalid placement row: {row!r}"))
             continue
         _check_placement(row, ctx, issues, seen_placements)
+    spawns = profile.get("spawns", [])
+    if not isinstance(spawns, list):
+        issues.append(_issue(ERROR, "profile_format", "'spawns' must be a list"))
+        spawns = []
+    seen_spawns = set()
+    for row in spawns:
+        _check_spawn(row, ctx, issues, seen_spawns)
     # whole-scene checks need the replay of the built event stream
     if ctx.cinematics is not None and profile["actors"]:
         created = {s: set() for s in range(len(ctx.cinematics["scenes"]))}
@@ -977,6 +1141,39 @@ def identity_problems(profile: dict, inventory: dict) -> list[str]:
 
 
 # ---------------------------------------------------------------- store
+_DEFAULT_PROJECT = PROJECT   # captured at import: migration only ever touches the real default folder, never a patched one
+
+
+def migrate_project_dir(project_dir: Path | None = None, legacy: Path | None = None) -> Path | None:
+    """One-time rename of the editor folder: assets_editable/cutscene-editor -> assets_editable/dce-map-editor.
+
+    Moves the old folder when the new one does not exist yet and the old holds a project.json. Returns the old path when
+    a move happened, else None. Never merges: when both exist the old folder is left alone (the new one wins).
+    The old folder is always the new folder's sibling `cutscene-editor`, so a caller pointed at another directory
+    (tests, --project-dir) can never pull the real project out of the repository."""
+    import shutil
+    new = Path(project_dir) if project_dir else PROJECT
+    if legacy is None:
+        if new.resolve() != _DEFAULT_PROJECT.resolve():
+            return None
+        legacy = new.parent / "cutscene-editor"
+    old = Path(legacy)
+    if new.exists() or not (old / "project.json").is_file():
+        return None
+    new.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(old), str(new))
+    return old
+
+
+def _legacy_fallback(project_dir: Path) -> Path:
+    """Read-only callers (builds) never move anything: when the new folder is missing and the old sibling has a project,
+    read the old one in place."""
+    old = project_dir.parent / "cutscene-editor"
+    if not (project_dir / "project.json").is_file() and (old / "project.json").is_file():
+        return old
+    return project_dir
+
+
 class ProfileStore:
     """Immutable named versions, a separate editable copy, and a pinned build ID.
 
@@ -986,6 +1183,10 @@ class ProfileStore:
         self.assets = Path(assets).resolve()
         self.read_only = read_only
         self.project_dir = Path(project_dir) if project_dir else PROJECT
+        if read_only:
+            self.project_dir = _legacy_fallback(self.project_dir)
+        elif not project_dir:
+            migrate_project_dir()
         self.versions_dir = self.project_dir / "versions"
         self.defaults_dir = self.project_dir / "defaults"
         self.working_path = self.project_dir / "working.json"
@@ -993,7 +1194,7 @@ class ProfileStore:
         self.fingerprint = source_fingerprint(self.assets)
         if read_only:
             if not self.project_path.is_file():
-                raise FileNotFoundError(f"no cutscene editor project at {self.project_path}")
+                raise FileNotFoundError(f"no dce-map-editor project at {self.project_path}")
             self.project = self._read_project()
         else:
             # Opening an existing project writes nothing; files change only when something is saved.
@@ -1164,7 +1365,7 @@ class ProfileStore:
 
 def load_selected_build_profile(assets: Path | None = None, project_dir: Path | None = None) -> dict | None:
     """Read the saved build pin (read-only, no side effects); None when the editor has no project."""
-    pdir = Path(project_dir) if project_dir else PROJECT
+    pdir = _legacy_fallback(Path(project_dir) if project_dir else PROJECT)
     if not (pdir / "project.json").is_file():
         return None
     root = Path(assets or ROOT / "assets_build" / "a10")

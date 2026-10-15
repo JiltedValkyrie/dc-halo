@@ -32,8 +32,14 @@ def _alert(rec):
     return rec.kind == "nocard" or _fallback(rec)
 
 
+def _gameplay(rec):
+    return rec.entity.source == "gameplay" and getattr(rec.entity, "marker", None) is not None
+
+
 def _label_text(rec):
     e = rec.entity
+    if _gameplay(rec):
+        return f"{e.label}  [{e.marker.text}{', OFF' if e.disabled else ''}]"
     if _fallback(rec):
         return f"{e.label}  [CARD -> MODEL]"
     if rec.kind == "card" and rec.note:
@@ -84,11 +90,40 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
     if hover_key:
         boxes_keys.add(hover_key)
     want = None
+    gameplay_recs = [r for r in renderer.recs if _gameplay(r)]
     if labels == "all" or show.get("bounds"):
         want = None            # all entities
     else:
         want = set(boxes_keys) | {r.entity.key for r in renderer.recs if _alert(r) and not r.entity.context}
+        want |= {r.entity.key for r in gameplay_recs if r.kind == "volume" or r.entity.marker.points}
     info = renderer.screen_boxes(camera, width, height, viewport, keys=want)
+    # gameplay layers: trigger volumes as wireframe boxes, spawn waypoints as polylines (always, these have no GL mesh)
+    for r in gameplay_recs:
+        key = r.entity.key
+        mk = r.entity.marker
+        is_sel, is_hover = key in selection, key == hover_key
+        color = SELECT if is_sel else HOVER if is_hover else mk.color
+        if r.kind == "volume" and key in info and info[key]["ok"].all():
+            c = info[key]["corners"] * scale
+            painter.setPen(QPen(QColor(*color, 235 if is_sel or is_hover else 120), 2.0 if is_sel else 1.0))
+            for a, b in BOX_EDGES:
+                painter.drawLine(QPointF(*c[a]), QPointF(*c[b]))
+            if is_sel:
+                painter.setBrush(QBrush(QColor(*color, 28)))
+                painter.setPen(Qt.NoPen)
+                painter.drawPolygon(QPolygonF([QPointF(*c[i]) for i in (0, 1, 3, 2)]))
+                painter.setBrush(Qt.NoBrush)
+        if mk.points:
+            pts = renderer.project(camera, [r.entity.position, *mk.points], width, height, viewport)
+            if (pts[:, 2] > 1e-4).all():
+                painter.setPen(QPen(QColor(*color, 220 if is_sel or is_hover else 140), 2.0 if is_sel else 1.2, Qt.DashLine))
+                for i in range(len(pts) - 1):
+                    painter.drawLine(QPointF(pts[i, 0] * scale, pts[i, 1] * scale), QPointF(pts[i + 1, 0] * scale, pts[i + 1, 1] * scale))
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QBrush(QColor(*color, 200)))
+                for i in range(1, len(pts)):
+                    painter.drawEllipse(QPointF(pts[i, 0] * scale, pts[i, 1] * scale), 3.0, 3.0)
+                painter.setBrush(Qt.NoBrush)
     # bounds boxes of everything (dim) when asked
     if show.get("bounds"):
         pen = QPen(QColor(150, 190, 255, 70), 1)
@@ -126,6 +161,8 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
         shown = [(k, d) for k, d in visible if _alert(d["rec"])]
     else:
         shown = [(k, d) for k, d in visible if k in boxes_keys or _alert(d["rec"])]
+        # a trigger volume is just a wireframe: name it by default (markers and spawns get labels on hover / selection / L)
+        shown += [(k, d) for k, d in visible if k not in boxes_keys and _gameplay(d["rec"]) and d["rec"].kind == "volume"][:MAX_LABELS]
     placed = []
     for key, d in shown:
         rec = d["rec"]
@@ -138,7 +175,8 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
             color = NO_CARD
         else:
             text = _label_text(rec)
-            color = SELECT if key in selection else HOVER if key == hover_key else (225, 230, 240)
+            color = SELECT if key in selection else HOVER if key == hover_key else \
+                (rec.entity.marker.color if _gameplay(rec) else (225, 230, 240))
         # skip a label that would sit on one already placed (all-labels mode)
         if labels == "all" and key not in boxes_keys and any(abs(ax - px) < 60 and abs(ay - py) < 16 for px, py in placed):
             continue

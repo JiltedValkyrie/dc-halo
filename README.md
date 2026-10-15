@@ -17,13 +17,13 @@ Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
 Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
 Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main.c`.
 
-## Cutscene editor
+## dce-map-editor
 
-The map editor (PySide6, Unreal Engine 5 viewport controls) edits which cutscene actors and level placements are drawn as
+dce-map-editor (PySide6, Unreal Engine 5 viewport controls) edits which cutscene actors and level placements are drawn as
 impostor cards or models, with multi-select, group convert, card baking and saved versions.
-`python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the a10 assets, then run `map-editor.bat` (or
-`python -m tools.mapeditor`; `cutscene-editor.bat` forwards). Pin a saved version with **Build with this version**; the next
-`tools/build-game.ps1` or `python tools/assets/build_a10.py` bakes it (a bare `make disc` needs a Windows Python with numpy and Pillow). See [map editor](docs/MAP_EDITOR.md) and
+`python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the a10 assets, then run `dce-map-editor.bat` (or
+`python -m tools.mapeditor`). Pin a saved version with **Build with this version**; the next
+`tools/build-game.ps1` or `python tools/assets/build_a10.py` bakes it (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/DCE_MAP_EDITOR.md) and
 [version settings](docs/CUTSCENE_EDITOR.md).
 
 ## Legal

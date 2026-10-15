@@ -1,5 +1,5 @@
 @echo off
-rem Halo DC map editor (placements + cutscenes, UE5-style viewport). Needs: python -m pip install PySide6-Essentials PyOpenGL numpy pillow
+rem dce-map-editor: Halo DC map, gameplay and cutscene editor (UE5-style viewport). Needs: python -m pip install PySide6-Essentials PyOpenGL numpy pillow
 cd /d "%~dp0"
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
@@ -11,7 +11,7 @@ if not defined PY (
 )
 %PY% -c "import PySide6, numpy, PIL" >nul 2>nul
 if errorlevel 1 (
-  echo The map editor needs a few Python packages. Install them with:
+  echo dce-map-editor needs a few Python packages. Install them with:
   echo.
   echo     python -m pip install PySide6-Essentials PyOpenGL numpy pillow
   echo.

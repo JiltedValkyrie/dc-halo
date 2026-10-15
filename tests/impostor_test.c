@@ -161,7 +161,7 @@ static void test_force_mesh(void) {
     /* A model without an atlas is no different. */
     c.has_card = 0;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh without an atlas: near mesh");
-    /* force_card wins over force_mesh (a vehicle is always a card); locked still means a near mesh. */
+    /* force_card wins over force_mesh (level.c never sets both: a vehicle placement marked mesh is not force_card); locked still means a near mesh. */
     c.has_card = 1; c.force_card = 1;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "force_card beats force_mesh");
     c.has_card = 0;
@@ -225,7 +225,7 @@ static void test_card_policy(void) {
     s = st(1, 0, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK && impostor_card_mesh_skippable(&s), "vehicle with atlas");
     s = st(1, 1, 1, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
-    CHECK(impostor_card_mesh_skippable(&s), "a vehicle never needs mesh textures, even beside a mesh request");
+    CHECK(!impostor_card_mesh_skippable(&s), "a vehicle beside an explicit mesh request (editor Model) keeps its mesh textures");
     s = st(1, 1, 0, IMPOSTOR_ATLAS_VRAM, 0, 0);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE, "requested vehicle without atlas: hidden, not degraded");
     s = st(1, 0, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
