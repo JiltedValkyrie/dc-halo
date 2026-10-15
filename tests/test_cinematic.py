@@ -57,6 +57,28 @@ def beautify_fixture():
     return header + b"".join(struct.pack("<4I", i * 8, 8, 10, 0) for i in range(3)) + events * 3
 
 
+def mixed_fixture():
+    """A crewman-like model (208) that is a card for some actors and a mesh for others in one BSP: the x10-alt a10b case.
+    Object ids: 10 card, 11 default, 12 explicit mesh, 13 vehicle card, 14 plain mesh; 15 is a card for one tick; 16 is a
+    card that CREATE resets to a mesh at tick 8."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    def create(tick, obj, model):
+        return event(tick, 3, obj, model, (1, 2, 3, 0, 0, 0, 1, 1))
+    events = [
+        event(0, 2, 0, 1, (0, 0, 0, 0, 0, 0, 1.2, 0)),
+        create(0, 10, 208), event(0, 18, 10, 2), create(0, 11, 208), create(0, 12, 208), event(0, 18, 12, 1),
+        create(0, 13, 169), event(0, 18, 13, 2), create(0, 14, 77),
+        event(5, 1, 2),
+        create(5, 15, 99), event(5, 18, 15, 2), event(5, 4, 15),
+        create(5, 16, 55), event(5, 18, 16, 2),
+        *[event(6, 4, obj) for obj in (10, 11, 12, 13, 14)],
+        create(8, 16, 55),
+    ]
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, len(events) * 3, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
+
+
 class CinematicTests(unittest.TestCase):
     def test_source_beautify_emits_per_object_flag(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -76,6 +98,84 @@ class CinematicTests(unittest.TestCase):
         compiler.nodes[3]["data"] = 0
         compiler.eval(0)
         self.assertEqual(compiler.events[1][:4], (4, BEAUTIFY, 5, 0))
+
+    @staticmethod
+    def create_compiler(actors, redundant=False):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import Compiler
+        compiler = Compiler.__new__(Compiler)
+        compiler.events, compiler.tick, compiler.scene_index = [], 7, 0
+        compiler.exists, compiler.active, compiler.active_models, compiler.recording_end = set(), {}, {}, {}
+        compiler.peak, compiler.approximations = 0, __import__("collections").Counter()
+        B = chr(92)
+        compiler.model_names = {208: "characters" + B + "crewman" + B + "crewman",
+                                169: "vehicles" + B + "fighterbomber" + B + "fighterbomber"}
+        compiler.model_tags = set(compiler.model_names)
+        compiler.templates = {1: (208, [0, 0, 0, 0, 0, 0, 1.0, 1.0], 0), 2: (169, [0, 0, 0, 0, 0, 0, 1.0, 2.0], 0)}
+        compiler.profile = {"schema": 2, "actors": actors, "placements": []}
+        compiler.emit_redundant_representation = redundant
+        compiler.representation_events = compiler.representation_suppressed = 0
+        return compiler
+
+    def test_representation_is_emitted_only_when_it_differs_from_the_model_default(self):
+        from build_cinematics import CREATE, REPRESENTATION
+        rows = [{"scene": "x10", "object_index": 1, "representation": "card"},    # crewman as card: differs from default
+                {"scene": "x10", "object_index": 2, "representation": "card"}]    # vehicle as card: already the default
+        compiler = self.create_compiler(rows)
+        compiler.create(1); compiler.create(2)
+        ops = [(e[1], e[2], e[3]) for e in compiler.events]
+        self.assertEqual(ops, [(CREATE, 1, 208), (REPRESENTATION, 1, 2), (CREATE, 2, 169)])
+        self.assertEqual((compiler.representation_events, compiler.representation_suppressed), (1, 1))
+        # Model on a non-vehicle is the runtime default too: nothing emitted
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 1, "representation": "mesh"}])
+        compiler.create(1)
+        self.assertEqual([e[1] for e in compiler.events], [CREATE])
+        # the legacy stream (used to reproduce older packs) emits for every non-default choice
+        compiler = self.create_compiler(rows, redundant=True)
+        compiler.create(1); compiler.create(2)
+        self.assertEqual([e[1] for e in compiler.events], [CREATE, REPRESENTATION, CREATE, REPRESENTATION])
+
+    def test_model_request_on_a_vehicle_is_refused_by_the_compiler_too(self):
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 2, "representation": "mesh"}])
+        with self.assertRaisesRegex(ValueError, "vehicle"):
+            compiler.create(2)
+
+    def test_schema1_source_rows_read_as_default(self):
+        from build_cinematics import CREATE
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 1, "representation": "source"}])
+        compiler.create(1)
+        self.assertEqual([e[1] for e in compiler.events], [CREATE])
+
+    def test_pinned_profile_stream_differs_from_legacy_only_by_vehicle_representation_events(self):
+        real = ROOT / "assets_build/a10"
+        pin = ROOT / "assets_build/cutscene-profile-build.json"
+        audio = ROOT / "assets_build/audio/audio_manifest.json"
+        needed = ["tags.pak", "tagindex.bin", "models.pak", "models.json", "anims.pak", "campaign/inventory.json",
+                  "campaign/scripts.json", "campaign/slice.json"]
+        if not pin.exists() or not audio.exists() or any(not (real / n).exists() for n in needed):
+            self.skipTest("converted assets, audio manifest or pin snapshot unavailable")
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = Path(tmp) / "a10"       # never the real campaign dir: build_cinematics rewrites its outputs
+            for name in needed:
+                (scratch / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(real / name, scratch / name)
+            out = {}
+            for label, flags in (("default", []), ("legacy", ["--emit-redundant-representation"])):
+                subprocess.run([sys.executable, str(ROOT / "tools/assets/build_cinematics.py"), "--assets", str(scratch),
+                                "--profile", str(pin), *flags], check=True, capture_output=True)
+                blob = (scratch / "campaign/cinematics.bin").read_bytes()
+                count = struct.unpack_from("<I", blob, 12)[0]
+                out[label] = [struct.unpack_from("<4I8f", blob, 72 + i * 48) for i in range(count)]
+                out[label + "_report"] = json.loads((scratch / "campaign/cinematics_report.json").read_text())
+        models = {r["tag"]: r["name"] for r in json.loads((real / "models.json").read_text())}
+        vehicle_creates = {e[2] for e in out["legacy"] if e[1] == 3 and models.get(e[3], "").startswith(("vehicles" + chr(92), "scenery" + chr(92) + "vehicles"))}
+        dropped = [e for e in out["legacy"] if e not in out["default"]]
+        self.assertTrue(all(e[1] == 18 and e[2] in vehicle_creates for e in dropped), dropped[:3])
+        self.assertEqual([e for e in out["legacy"] if e in out["default"]], out["default"])
+        report = out["default_report"]["cutscene_profile"]
+        self.assertEqual(report["representation_events_suppressed_as_default"], len(dropped))
+        self.assertEqual(len(out["default"]) + len(dropped), len(out["legacy"]))
 
     def test_every_source_clip_is_in_resident_model_graph(self):
         import json
@@ -142,6 +242,19 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "recording"], check=True)
             path.write_bytes(beautify_fixture())
             subprocess.run([str(exe), str(path), "beautify"], check=True)
+            path.write_bytes(mixed_fixture())
+            subprocess.run([str(exe), str(path), "mixed"], check=True)
+            # REPRESENTATION validation bounds: aux 1..2 and object < 65536 only (events 2 and 14 are op 18).
+            data = mixed_fixture()
+            rep = [i for i in range(21) if struct.unpack_from("<4I", data, 72 + i * 48)[1] == 18]
+            self.assertTrue(rep)
+            for field, value in ((12, 0), (12, 3), (12, 0xFFFFFFFF), (8, 65536)):   # aux, aux, aux, arg
+                damaged = bytearray(data)
+                struct.pack_into("<I", damaged, 72 + rep[0] * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(data)   # the unmodified pack still loads
+            subprocess.run([str(exe), str(path), "mixed"], check=True)
             for offset, value in ((24, 0xFFFFFFFF), (72 + 4, 99), (72 + 16, 0x7FC00000)):
                 damaged = bytearray(fixture())
                 struct.pack_into("<I", damaged, offset, value)

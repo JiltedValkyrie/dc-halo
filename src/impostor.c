@@ -177,14 +177,23 @@ int impostor_card(const float c[3], const float up[3], const float right[3], flo
 
 /* Nearest first. Without pressure: near meshes until half the objects' budget is spent, far meshes up to all of it, then
  * cards (the old port drew nothing more). Under pressure an object with a card has half that budget, so the farthest
- * become cards first and the nearest keep their meshes; one without a card keeps the old rule (far unless a hero). */
+ * become cards first and the nearest keep their meshes; one without a card keeps the old rule (far unless a hero).
+ * force_mesh (the object's representation is "mesh": OpenCE's only behaviour) skips every card rule but still obeys the
+ * list (full: not drawn, never a card) and the mesh range, and is treated like an object without a card. */
 int impostor_choose(const impostor_choice_t *c) {
     if (c->force_card && !c->locked)
         return c->has_card ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
     if (c->list_full)
-        return c->has_card && !c->locked ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
+        return c->has_card && !c->locked && !c->force_mesh ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
     if (c->locked)
         return IMPOSTOR_DRAW_NEAR;
+    if (c->force_mesh) {
+        if (c->beyond_mesh)
+            return IMPOSTOR_DRAW_NONE;
+        uint32_t half = c->budget / 2;
+        int far = c->radius_px < IMPOSTOR_LOD_PIXELS || c->spent > half || (c->pressure && !c->hero);
+        return far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;
+    }
     if (c->has_card && (c->force_card || c->distance_sq > IMPOSTOR_DISTANCE * IMPOSTOR_DISTANCE))
         return IMPOSTOR_DRAW_CARD;
     uint32_t budget = c->pressure && c->has_card ? c->budget / 2 : c->budget;
@@ -194,4 +203,36 @@ int impostor_choose(const impostor_choice_t *c) {
         return IMPOSTOR_DRAW_NONE;
     int far = c->radius_px < IMPOSTOR_LOD_PIXELS || c->spent > budget / 2 || (c->pressure && !c->hero && !c->has_card);
     return far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;
+}
+
+int impostor_card_resident(const impostor_card_state_t *s) {
+    return s->atlas == IMPOSTOR_ATLAS_RESIDENT && s->clips_resident >= s->clips_needed;
+}
+
+int impostor_card_verdict(const impostor_card_state_t *s) {
+    if (!s->vehicle && !s->card_requested)
+        return IMPOSTOR_CARD_NONE;
+    if (impostor_card_resident(s))
+        return IMPOSTOR_CARD_OK;
+    return s->vehicle ? IMPOSTOR_CARD_HIDE : IMPOSTOR_CARD_DEGRADE;
+}
+
+int impostor_card_mesh_skippable(const impostor_card_state_t *s) {
+    return impostor_card_verdict(s) == IMPOSTOR_CARD_OK && (s->vehicle || !s->mesh_requested);
+}
+
+const char *impostor_card_reason(const impostor_card_state_t *s) {
+    switch (s->atlas) {
+    case IMPOSTOR_ATLAS_UNTRIED: return "atlas not loaded";
+    case IMPOSTOR_ATLAS_NO_PAK: return "impostors.pak unavailable";
+    case IMPOSTOR_ATLAS_NO_ROW: return "no atlas row (model not baked or excluded)";
+    case IMPOSTOR_ATLAS_BAD: return "atlas unreadable";
+    case IMPOSTOR_ATLAS_VRAM: return "atlas does not fit VRAM cap/reserve";
+    default: break;
+    }
+    return s->clips_resident < s->clips_needed ? "scripted clip atlases incomplete" : "resident";
+}
+
+unsigned impostor_card_representation(unsigned representation, int verdict) {
+    return representation == 2 && verdict == IMPOSTOR_CARD_DEGRADE ? 0 : representation;
 }

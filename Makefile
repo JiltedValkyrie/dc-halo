@@ -36,11 +36,20 @@ disc: $(TARGET) cutscene-profile-bake
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" -o "$(CDI_TMP)" -n "HALO DCE" --allow-overwrite
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
-# A pinned editor version is frozen and baked before disc staging. Ordinary
-# builds without an editor project keep using the existing campaign assets.
+# A pinned map-editor version is frozen and baked (placements, cinematics, scripted cards) before disc staging.
+# Ordinary builds without an editor project keep using the existing campaign assets.
+# The bake needs WINDOWS Python with numpy + Pillow. tools/build-game.ps1 runs it first and sets PROFILE_BAKED=1 so this
+# target does nothing; run bare `make disc` and PYTHON must name that interpreter (MSYS2's python has no numpy).
+PYTHON ?= python
+PROFILE_BAKED ?=
 cutscene-profile-bake:
-	@if [ -f assets_editable/cutscene-editor/project.json ]; then \
-		python tools/assets/build_a10.py --only cinematics,scripted-impostors; \
+	@if [ -z "$(PROFILE_BAKED)" ] && [ -f assets_editable/cutscene-editor/project.json ]; then \
+		"$(PYTHON)" -c "import numpy, PIL" 2>/dev/null || { \
+			echo "cutscene-profile-bake: '$(PYTHON)' has no numpy/Pillow (the MSYS2 python?)."; \
+			echo "  Use tools/build-game.ps1 (bakes with Windows Python first), or: make PYTHON=<path to Windows python.exe> disc,"; \
+			echo "  or skip it with: make PROFILE_BAKED=1 disc (builds with the assets already in assets_build)."; \
+			exit 1; }; \
+		"$(PYTHON)" tools/assets/build_a10.py --only profile-bake; \
 	fi
 
 clean:

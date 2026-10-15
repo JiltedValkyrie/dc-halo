@@ -150,7 +150,12 @@ def cmd_build(_):
 
 
 def built_image(cfg):
-    return Path(cfg.get("DC_OUT") or ROOT / "out") / "halo-dce.cdi"
+    """The newer of the dev image (what the build writes) and the promoted image."""
+    out = Path(cfg.get("DC_OUT") or ROOT / "out")
+    promoted, dev = out / "halo-dce.cdi", out / "halo-dce-dev.cdi"
+    if dev.is_file() and (not promoted.is_file() or dev.stat().st_mtime > promoted.stat().st_mtime):
+        return dev
+    return promoted
 
 
 def image_built(path, now=None):

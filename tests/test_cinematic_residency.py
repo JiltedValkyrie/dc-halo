@@ -3,11 +3,212 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def extract_static(source, name):
+    """The text of `static ... name(...) {...}` from level.c: a one-liner or up to the closing brace at column 0."""
+    start = re.search(rf"^static [^\n]*\b{name}\([^\n]*\)\s*\{{", source, re.M)
+    assert start, name
+    line_end = source.index("\n", start.start())
+    if source[start.start():line_end].rstrip().endswith("}"):
+        return source[start.start():line_end]
+    return source[start.start():re.compile(r"^\}", re.M).search(source, start.end()).end()]
+
+
+def mixed_fixture_bin():
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_cinematic import mixed_fixture
+    return mixed_fixture()
+
+
+MIXED_HARNESS = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "impostor.h"
+#include "cinematic.h"
+typedef struct motion_card { struct motion_card *next; unsigned clip; void *mem; uint32_t bytes, metadata_bytes; void *data; } motion_card_t;
+typedef struct {
+    uint32_t tag;
+    uint8_t vehicle, character, hero, distant, movie_star_model, scene_actor_model, card_required, card_tried, card_only,
+            cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
+            motion_tried;
+    void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
+    uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
+    unsigned shaders; int *tex;
+} model_t;
+typedef struct { uint16_t model; uint8_t representation; } placement_t;
+typedef struct { uint32_t tag; } pak_texture;
+typedef struct { void *mem; int tried; } gpu_texture;
+static model_t *models; static uint32_t model_count;
+static placement_t *placements; static uint32_t static_placement_count;
+static pak_texture *entries; static gpu_texture *textures;
+static int cinema_mode, loading_textures;
+static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
+static void *xf, *xf_out;
+#define XF_STRIDE 8
+static unsigned frees;
+static void pvr_mem_free(void *p) { free(p); frees++; }
+static uint32_t pvr_mem_available(void) { return 4096u * 1024u; }
+static const char *asset_tag_name(uint32_t tag) { (void)tag; return "characters\\crewman\\crewman"; }
+static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
+static void *texture_for(int entry) { textures[entry].tried = 1; return NULL; }
+static int preload_scene_model_data(unsigned scene, unsigned bsp) { (void)scene; (void)bsp; return 0; }
+static void load_cards(void);
+'''
+
+MIXED_CASES = r'''
+/* What the baked data gives each model: atlas row/upload result and how many scripted clips make it into VRAM. */
+typedef struct { uint32_t tag; int vehicle, character, atlas, row, fail, clips_total, clips_loaded; } spec_t;
+static spec_t spec[8]; static unsigned spec_count;
+static uint8_t graph_blob[4];
+/* A STAND-IN for level.c load_cards + load_motion_cards (they need KOS and pak I/O): it duplicates their contract, it does
+ * not verify it. The real functions run in test_real_load_cards_and_load_motion_cards below. */
+static void load_cards(void) {
+    for (uint32_t i = 0; i < model_count; i++) {
+        model_t *m = &models[i];
+        const spec_t *s = NULL;
+        for (unsigned j = 0; j < spec_count; j++) if (spec[j].tag == m->tag) s = &spec[j];
+        if (!s || !(m->vehicle || model_card_requested(m)) || m->card_tried) continue;
+        m->card_tried = 1;
+        if (s->row) m->card_only = 1;
+        if (s->atlas) { m->card_mem = malloc(4); m->card_bytes = 32; card_vram += 32; }
+        else m->card_fail = (uint8_t)s->fail;
+        if (cinema_mode && m->cinema_blob && (m->vehicle || m->card_mem))   /* no static atlas: no VRAM for its clips */
+            for (int clip = 0; clip < s->clips_loaded; clip++) {
+                motion_card_t *card = calloc(1, sizeof(*card));
+                card->clip = (unsigned)clip; card->mem = malloc(4); card->bytes = 32;
+                card->next = m->motion_cards; m->motion_cards = card; card_vram += 32;
+            }
+    }
+}
+static void build(unsigned count) {
+    spec_count = count; model_count = count;
+    models = calloc(count, sizeof(model_t)); entries = calloc(count, sizeof(*entries)); textures = calloc(count, sizeof(*textures));
+    for (unsigned i = 0; i < count; i++) {
+        static int slot[8];
+        slot[i] = (int)i;
+        models[i].tag = spec[i].tag; models[i].vehicle = (uint8_t)spec[i].vehicle; models[i].character = (uint8_t)spec[i].character;
+        models[i].card_required = models[i].vehicle; models[i].shaders = 1; models[i].tex = &slot[i];
+        if (spec[i].clips_total) { models[i].cinema_blob = graph_blob; models[i].cinema_set.anim_count = (unsigned)spec[i].clips_total; }
+        entries[i].tag = spec[i].tag;
+    }
+    card_vram = 0; frees = 0;
+}
+static void teardown(void) {
+    for (uint32_t i = 0; i < model_count; i++) {
+        while (models[i].motion_cards) { motion_card_t *c = models[i].motion_cards; models[i].motion_cards = c->next; free(c->mem); free(c); }
+        free(models[i].card_mem);
+    }
+    free(models); free(entries); free(textures); models = NULL; entries = NULL; textures = NULL; model_count = 0;
+}
+static model_t *model_of(uint32_t tag) {
+    for (uint32_t i = 0; i < model_count; i++) if (models[i].tag == tag) return &models[i];
+    assert(!"model");
+    return NULL;
+}
+static int meshed(uint32_t tag) { return textures[model_of(tag) - models].tried; }
+static unsigned actor_rep(uint32_t tag) {   /* what cinematic_models gives a card actor of this model */
+    return impostor_card_representation(2, model_of(tag)->card_degraded ? IMPOSTOR_CARD_DEGRADE : IMPOSTOR_CARD_OK);
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2 && cinematic_load(argv[1]) == 0);
+    cinema_mode = 1;
+
+    /* x10 a10b as built: crewman card AND mesh actors, atlas and all 9 clips resident, bombers carded, one plain mesh. */
+    spec[0] = (spec_t){ 208, 0, 1, 1, 1, 0, 9, 9 }; spec[1] = (spec_t){ 169, 1, 0, 1, 1, 0, 0, 0 }; spec[2] = (spec_t){ 77, 0, 0, 0, 0, 0, 0, 0 };
+    build(3);
+    assert(preload_scene_models(0, 1) == 0);   /* used to return -1: "Requested cinematic card unavailable" */
+    assert(model_of(208)->cinematic_card_requested && model_of(208)->cinematic_mesh_requested);
+    assert(!model_of(208)->card_degraded && model_of(208)->card_mem && actor_rep(208) == 2);
+    assert(meshed(208) && meshed(77) && !meshed(169));   /* mixed: mesh textures stay; a vehicle never loads them */
+    assert(!model_of(169)->card_degraded && model_of(169)->card_mem && !model_of(77)->card_mem);
+    teardown();
+
+    /* One clip short: the whole model degrades to its mesh, per model, scene continues, VRAM goes back. */
+    spec[0].clips_loaded = 8;
+    build(3);
+    assert(preload_scene_models(0, 1) == 0);
+    assert(model_of(208)->card_degraded && !model_of(208)->card_mem && !model_of(208)->motion_cards && !model_of(208)->card_only);
+    assert(actor_rep(208) == 0 && meshed(208) && card_vram == 32 && frees >= 9);   /* only 169's atlas is left */
+    assert(!model_of(169)->card_degraded && model_of(169)->card_mem);
+    teardown();
+
+    /* A hero or excluded model: no clips, no atlas row, upload failed (VRAM): never an abort. */
+    spec[0] = (spec_t){ 208, 0, 1, 0, 0, IMPOSTOR_ATLAS_NO_ROW, 9, 9 };
+    build(3);
+    assert(preload_scene_models(0, 1) == 0);
+    assert(model_of(208)->card_degraded && meshed(208) && model_of(208)->motion_cards == NULL);   /* clips not loaded without an atlas */
+    teardown();
+    spec[0] = (spec_t){ 208, 0, 1, 0, 1, IMPOSTOR_ATLAS_VRAM, 9, 9 };   /* the row exists: card_only used to skip its textures */
+    build(3);
+    assert(preload_scene_models(0, 1) == 0);
+    assert(model_of(208)->card_degraded && meshed(208) && !model_of(208)->card_only);
+    teardown();
+
+    /* A requested vehicle without an atlas keeps the documented behaviour: hidden, no mesh, scene continues. */
+    spec[0] = (spec_t){ 208, 0, 1, 1, 1, 0, 9, 9 }; spec[1] = (spec_t){ 169, 1, 0, 0, 1, IMPOSTOR_ATLAS_VRAM, 0, 0 };
+    build(3);
+    assert(preload_scene_models(0, 1) == 0);
+    {
+        impostor_card_state_t s = model_card_state(model_of(169));
+        assert(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE && !model_of(169)->card_degraded && !model_of(169)->card_mem);
+        assert(!meshed(169) && actor_rep(169) == 2);
+    }
+    teardown();
+
+    /* BSP 2: a model that is only a card keeps its textures unloaded (the VRAM saving), unless it degrades. */
+    spec[0] = (spec_t){ 208, 0, 1, 1, 1, 0, 9, 9 }; spec[1] = (spec_t){ 169, 1, 0, 1, 1, 0, 0, 0 };
+    spec[2] = (spec_t){ 77, 0, 0, 0, 0, 0, 0, 0 };
+    spec[3] = (spec_t){ 99, 0, 1, 1, 1, 0, 0, 0 }; spec[4] = (spec_t){ 55, 0, 1, 1, 1, 0, 0, 0 };
+    build(5);
+    assert(preload_scene_models(0, 2) == 0);
+    assert(model_of(99)->cinematic_card_requested && !model_of(99)->cinematic_mesh_requested);
+    assert(!meshed(99) && model_of(99)->card_mem);                       /* fully carded: skipped */
+    assert(model_of(55)->cinematic_card_requested && model_of(55)->cinematic_mesh_requested && meshed(55));
+    teardown();
+    spec[3] = (spec_t){ 99, 0, 1, 0, 1, IMPOSTOR_ATLAS_VRAM, 0, 0 };
+    build(5);
+    assert(preload_scene_models(0, 2) == 0);
+    assert(model_of(99)->card_degraded && meshed(99) && !model_of(55)->card_degraded);
+    teardown();
+
+    /* Gameplay: .pl byte 29 requests. A met request keeps its card, an unmet one is a mesh; mesh requests stay. */
+    cinema_mode = 0;
+    spec[0] = (spec_t){ 1001, 0, 0, 1, 1, 0, 0, 0 }; spec[1] = (spec_t){ 1002, 0, 0, 0, 1, IMPOSTOR_ATLAS_VRAM, 0, 0 };
+    spec[2] = (spec_t){ 1003, 1, 0, 0, 1, IMPOSTOR_ATLAS_NO_ROW, 0, 0 };
+    build(3);
+    models[0].placement_card = models[0].placement_mesh = 1;
+    models[1].placement_card = 1;
+    placement_t pl[] = { {0, 2}, {0, 0}, {0, 1}, {1, 2}, {1, 2}, {2, 0} };
+    placements = pl; static_placement_count = 6;
+    load_cards(); resolve_card_requests();
+    assert(!models[0].card_degraded && models[1].card_degraded && !models[2].card_degraded);
+    assert(pl[0].representation == 2 && pl[1].representation == 0 && pl[2].representation == 1);   /* atlas fits */
+    assert(pl[3].representation == 0 && pl[4].representation == 0 && models[1].card_mem == NULL);   /* atlas does not */
+    assert(pl[5].representation == 0 && !models[2].card_mem && !models[2].card_degraded);          /* vehicle: hidden */
+    teardown();
+
+    /* .pl byte 29: 0 default, 1 mesh, 2 card; other values and vehicle rows are ignored. */
+    assert(placement_representation(0, 0) == 0 && placement_representation(1, 0) == 1 && placement_representation(2, 0) == 2);
+    assert(placement_representation(3, 0) == 0 && placement_representation(255, 0) == 0);
+    assert(placement_representation(1, 1) == 0 && placement_representation(2, 1) == 0);
+    cinematic_unload();
+    puts("ok");
+    return 0;
+}
+'''
 
 
 class CinematicResidencyTests(unittest.TestCase):
@@ -27,7 +228,9 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <string.h>
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
-typedef struct { unsigned shaders; int *tex; int vehicle; } model_t;
+typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; int vehicle; } model_t;
+static int16_t *leaf_clusters;
+static uint32_t leaf_cluster_count;
 static int cinema_mode,loading_bsp;
 static model_t models[1];
 static uint32_t model_count=1,counts[7],entry_count=7;
@@ -49,7 +252,7 @@ static void pvr_mem_free(void *p) { assert(p);gpu_frees++;free(p); }
 '''
         cases = r'''
 int main(void) {
-    int shader=2; models[0].shaders=1; models[0].tex=&shader;
+    int shader=2; uint8_t limit=0; uint32_t base=0; models[0].shaders=1; models[0].tex=&shader; models[0].num_limit=&limit; models[0].num_base=&base;
     entries=calloc(entry_count,sizeof(*entries));
     textures=calloc(entry_count,sizeof(*textures));
     for(unsigned i=0;i<entry_count;i++) {
@@ -94,6 +297,175 @@ int main(void) {
             c.write_text(fixture + functions + cases)
             subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_real_load_cards_and_load_motion_cards(self):
+        """The real level.c load_cards and load_motion_cards over synthetic impostors.pak / scripted_impostors.pak files
+        (fopen, VRAM and the loading reader stubbed): failure reasons, the NO_PAK sweep, requested-before-vehicle ordering
+        under VRAM pressure and no scripted-clip VRAM for a model whose static atlas is missing."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        source = (ROOT / "src/level.c").read_text()
+        macros = "\n".join(re.search(rf"^#define {name} .*$", source, re.M).group()
+                           for name in ("CARD_VRAM_RESERVE", "CARD_VRAM_MAX", "MOTION_CARD_RAM_MAX"))
+        motion_type = re.search(r"^typedef struct motion_card \{.*?^\} motion_card_t;", source, re.M | re.S).group()
+        functions = "\n".join(extract_static(source, name) for name in
+                              ("read_at", "model_card_requested", "load_cards", "load_motion_cards"))
+
+        def blob(tex_size):   # DCIM: one cel, 64 px, 1x1 grid, texture at 96
+            head = struct.pack("<4sHHHHBBBBfff3fII", b"DCIM", 1, 1, 64, 1, 0, 0, 0, 0, 1.0, 1.0, 0.0, 0, 0, 0, 96, tex_size)
+            return (head + bytes(36)).ljust(96, b"\0") + bytes(tex_size)
+        rows = {2: blob(64), 1: blob(64), 6: bytes(16), 8: blob(64)}   # tag 5: no row at all
+        table, data, offset = b"", b"", 8 + 12 * len(rows)
+        for tag, body in rows.items():
+            table += struct.pack("<III", tag, offset + len(data), len(body))
+            data += body
+        static_pak = b"DCIP" + struct.pack("<I", len(rows)) + table + data
+        scripted_pak = b"DCSP" + struct.pack("<I", 0)
+        harness = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "impostor.h"
+typedef void *pvr_ptr_t;
+typedef struct { int tag; } pvr_poly_hdr_t;
+typedef struct { unsigned anim_count; } anim_set_t;
+''' + motion_type + r'''
+typedef struct {
+    uint32_t tag;
+    uint8_t vehicle, hero, distant, card_required, card_tried, card_only, cinematic_card_requested, placement_card,
+            placement_mesh, card_fail, scene_actor_model, motion_tried;
+    uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
+    impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
+} model_t;
+typedef struct { uint16_t model; } placement_t;
+typedef struct { uint8_t side, fmt, flags, mips; } pak_texture;
+typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr; } gpu_texture;
+static model_t *models; static uint32_t model_count, placement_count, card_vram, motion_card_ram;
+static placement_t *placements;
+static int cinema_mode; static unsigned stats_scene;
+static const char *path_static, *path_scripted;
+static FILE *fake_fopen(const char *path, const char *mode) {
+    const char *real = strstr(path, "scripted_impostors") ? path_scripted : path_static;
+    return real ? fopen(real, mode) : NULL;
+}
+#define fopen(p, m) fake_fopen(p, m)
+#define memalign(a, n) malloc(n)
+static uint32_t vram_free; static unsigned grants;
+static uint32_t pvr_mem_available(void) { return vram_free; }
+static pvr_ptr_t pvr_mem_malloc(uint32_t n) { if (n > vram_free) return NULL; vram_free -= n; grants++; return malloc(n); }
+static void pvr_txr_load(const void *s, pvr_ptr_t d, uint32_t n) { memcpy(d, s, n); }
+static void pvr_mem_free(pvr_ptr_t p) { free(p); }
+static void load_motion_cards(void);
+static int loading_read(FILE *f, uint32_t off, void *dst, size_t n);
+static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
+static const char *asset_tag_name(uint32_t t) { (void)t; return "x"; }
+static int anim_frame_count(const anim_set_t *s, int a) { (void)s; (void)a; return 0; }
+static void make_headers(gpu_texture *t, const pak_texture *e) { t->tr.tag = e->side; }
+''' + macros + "\n" + functions + r'''
+static int loading_read(FILE *f, uint32_t off, void *dst, size_t n) { return read_at(f, off, dst, n); }
+static uint8_t cin_graph[4];
+static void build(const uint32_t *tags, const int *vehicle, const int *flag, unsigned count) {   /* flag: card-requested */
+    model_count = count; placement_count = count;
+    models = calloc(count, sizeof(*models)); placements = calloc(count, sizeof(*placements));
+    for (unsigned i = 0; i < count; i++) {
+        models[i].tag = tags[i]; models[i].vehicle = (uint8_t)vehicle[i]; models[i].card_required = models[i].vehicle;
+        if (cinema_mode) { models[i].cinematic_card_requested = (uint8_t)flag[i]; models[i].cinema_blob = cin_graph; models[i].cinema_set.anim_count = 3; }
+        else models[i].placement_card = (uint8_t)flag[i];
+        placements[i].model = (uint16_t)i;
+    }
+    card_vram = 0; motion_card_ram = 0; grants = 0;
+}
+static void teardown(void) {
+    for (uint32_t i = 0; i < model_count; i++) { free(models[i].card); free(models[i].card_mem); }
+    free(models); free(placements); models = NULL; placements = NULL; model_count = placement_count = 0;
+}
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    /* No impostors.pak: every vehicle and requested model gets NO_PAK; plain and distant models are left alone. */
+    path_static = NULL; path_scripted = NULL; vram_free = 8u << 20;
+    { uint32_t tags[] = {1, 2, 3, 4}; int veh[] = {1, 0, 0, 0}, req[] = {0, 1, 0, 1};
+      build(tags, veh, req, 4); models[3].distant = 1;
+      load_cards();
+      assert(models[0].card_fail == IMPOSTOR_ATLAS_NO_PAK && models[1].card_fail == IMPOSTOR_ATLAS_NO_PAK);
+      assert(models[0].card_tried && models[1].card_tried && !models[0].card_mem && !models[1].card_mem);
+      assert(models[2].card_fail == 0 && !models[2].card_tried && models[3].card_fail == 0);
+      teardown(); }
+    /* Gameplay with a pak: a request (pass 0) takes the VRAM before the vehicle (pass 2); each failure has its reason. */
+    path_static = argv[1]; path_scripted = argv[2]; vram_free = 768u * 1024u + 64 + 32;
+    { uint32_t tags[] = {1, 2, 5, 6}; int veh[] = {1, 0, 0, 0}, req[] = {0, 1, 1, 1};
+      build(tags, veh, req, 4);
+      load_cards();
+      assert(models[1].card_mem && models[1].card && models[1].card_bytes == 64 && card_vram == 64 && grants == 1);
+      assert(models[0].card_fail == IMPOSTOR_ATLAS_VRAM && !models[0].card_mem && models[0].card_only);   /* vehicle: after the request */
+      assert(models[2].card_fail == IMPOSTOR_ATLAS_NO_ROW && !models[2].card_only);
+      assert(models[3].card_fail == IMPOSTOR_ATLAS_BAD && !models[3].card_mem);
+      assert(models[1].card_fail == 0 && !models[0].motion_cards && !models[1].motion_cards);   /* gameplay: no scripted clips */
+      assert(!models[0].motion_tried && !models[1].motion_tried);
+      teardown(); }
+    /* Cutscene: the scripted pass runs after the static one and spends nothing on a model without its static atlas. */
+    cinema_mode = 1; stats_scene = 0; vram_free = 8u << 20;
+    { uint32_t tags[] = {1, 2, 5, 6}; int veh[] = {1, 0, 0, 0}, req[] = {0, 1, 1, 1};
+      build(tags, veh, req, 4);
+      load_cards();
+      assert(models[0].card_mem && models[1].card_mem && !models[2].card_mem && !models[3].card_mem);
+      assert(models[0].motion_tried && models[1].motion_tried);         /* vehicle and requested model with an atlas */
+      assert(!models[2].motion_tried && !models[3].motion_tried);       /* requested, atlas NO_ROW / BAD: no clips attempted */
+      assert(models[2].card_fail == IMPOSTOR_ATLAS_NO_ROW && models[3].card_fail == IMPOSTOR_ATLAS_BAD);
+      teardown(); }
+    /* Cutscene without any pak: the sweep marks them, load_motion_cards finds no scripted pak and returns. */
+    path_static = NULL; path_scripted = NULL;
+    { uint32_t tags[] = {1, 2}; int veh[] = {1, 0}, req[] = {0, 1};
+      build(tags, veh, req, 2);
+      load_cards();
+      assert(models[0].card_fail == IMPOSTOR_ATLAS_NO_PAK && models[1].card_fail == IMPOSTOR_ATLAS_NO_PAK);
+      assert(!models[0].motion_tried && !models[1].motion_tried);
+      teardown(); }
+    puts("ok");
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            folder = Path(folder)
+            (folder / "impostors.pak").write_bytes(static_pak)
+            (folder / "scripted.pak").write_bytes(scripted_pak)
+            c, exe = folder / "real_cards.c", folder / "real_cards.exe"
+            c.write_text(harness)
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-I", str(ROOT / "src"), str(c),
+                            str(ROOT / "src/impostor.c"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            "-lm", "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe), str(folder / "impostors.pak"), str(folder / "scripted.pak")],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("ok", result.stdout)
+
+    def test_mixed_card_and_mesh_model_never_aborts_scene_load(self):
+        """level.c preload_scene_models over a synthetic cinematics.bin where a crewman-like model is both a card and a mesh
+        in one BSP (the x10-alt a10b abort): every card request that cannot be met degrades, nothing returns -1.
+        load_cards is a stand-in here (see MIXED_CASES); the real one is covered by the test above."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        source = (ROOT / "src/level.c").read_text()
+        self.assertIn("placement_representation(r[29]", source)   # the DCPL byte the profile writes
+        names = ("placement_representation", "free_cards", "model_card_requested", "model_mesh_requested",
+                 "model_card_state", "resolve_card_requests", "cinematic_card_complete", "preload_model_textures",
+                 "preload_scene_models")
+        functions = "\n".join(extract_static(source, name) for name in names)
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            folder = Path(folder)
+            bin_path, c, exe = folder / "cinematics.bin", folder / "mixed.c", folder / "mixed.exe"
+            bin_path.write_bytes(mixed_fixture_bin())
+            c.write_text(MIXED_HARNESS + functions + MIXED_CASES)
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(c),
+                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/impostor.c"),
+                            "-I", str(ROOT / "third_party/sh4zam/include"), "-lm", "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe), str(bin_path)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("ok", result.stdout)
+            self.assertIn("Card request degraded to mesh", result.stdout)   # the log names what degraded and why
 
 
 if __name__ == "__main__":

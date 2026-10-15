@@ -8,6 +8,9 @@
 #include <arch/stack.h>
 #include <string.h>
 #include "level.h"
+#include "hud_game.h"
+#include "aim_tags.h"
+#include "controls_dc.h"
 #include "frame_profile.h"
 #include "audio.h"
 #include "collision.h"
@@ -26,8 +29,10 @@
 #include "cinematic.h"
 #include "loading.h"
 #include "impostor.h"
+#include "flashlight.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
+#include "rumble.h"
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
@@ -51,6 +56,7 @@ static devices_t devices;
 static weapon_t weapon;
 static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
+static int god_mode;
 static int campaign_valid, checkpoint_valid;
 static char campaign_error[128];
 static float death_timer, melee_timer;
@@ -65,6 +71,21 @@ static struct { uint32_t tag; int volume; } voice_queue[32];
 static unsigned voice_read,voice_write;
 static int voice_started;
 static int controller_missing;
+static int hud_trigger, hud_throw;   /* held fire / grenade controls for the HUD crosshair states (OpenCE unit control flags) */
+/* OpenCE aim (aim.c): zoom, aim assist target, look acceleration and autocenter state. docs/HUD.md */
+static int zoom_level = -1, aim_has;
+static aim_target_t aim_cur;
+static aim_tracker_t aim_track;
+static float aim_yaw_accel, aim_pitch_held, aim_yaw_held, aim_autolevel_held;
+static uint32_t last_hit_serial;   /* gameplay.player.hit_serial already shown to the HUD; resynced on level entry */
+static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse moved after the look stick last did (sticky) */
+#define MOUSE_RADIANS_PER_PIXEL 0.0022f   /* OpenCE port/linux/src/xinput_sdl.c halo_linux_mouse_look, at look speed 5 */
+/* Script flags of the HUD (hud_game.h HUD_PIECE_*): what the a10 tutorial script switches on and off. Part of checkpoints. */
+static uint8_t hud_hide, hud_blink;
+static const controls_map_t *hud_controls;   /* the bindings of the scheme in use, for the help text */
+static int tutorial_hud_started, motion_volume=-2;
+#define TUTORIAL_HEALTH_TIME 3.0f   /* port stand-in for Cortana's health line; the script's own length is not played */
+#define BASE_HALF_FOV 0.61086524f   /* 35 degrees: the horizontal half field of view, tan 0.70020753821 */
 static uint32_t campaign_music=CAMPAIGN_NONE;
 static int campaign_music_volume=255;
 static struct {
@@ -78,6 +99,8 @@ static struct {
     int music_volume;
     float head,fall;
     int grounded;
+    uint8_t hud_hide,hud_blink;
+    int tutorial_hud_started;
 } checkpoint;
 
 typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
@@ -169,6 +192,13 @@ static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex *
 static float right_axis[3], up_axis[3], fwd_axis[3];
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
 static float brightness = 1.0f;   /* multiplies baked vertex colours */
+
+/* ---- the Chief's flashlight (src/flashlight.c, docs/CAMPAIGN_RUNTIME.md "Flashlight") ----
+ * Power ramp, automatic switch, beam term and ambient floor live in flashlight.c (portable, host tested). Here: the one instance
+ * and the vertex-colour hooks in draw_chunk / draw_part. */
+static flashlight_t flash;
+static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
+static int flash_models = 1;         /* lights actors and scenery; the first-person gun and arms are skipped (Dreamcast choice, see docs) */
 static menu_t *pause_menu;
 static void (*pause_draw)(const menu_t *, int, uint64_t);
 static int pause_active;
@@ -180,6 +210,9 @@ static unsigned stats_cpu, stats_gpu;
 static int stats_valid;
 static unsigned stats_scene;
 static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a hidden debug mode */
+/* The flashlight and its ambient floor exist in campaign walk mode only: cinematics, the debug fly viewer and the space exterior
+ * render the baked colours unchanged. */
+static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
 static int loading_textures;
 void level_set_debug_info(int level) { show_stats=level<0?0:level>2?2:level; }   /* 0 off, 1 simple, 2 verbose */
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
@@ -296,6 +329,45 @@ static gpu_texture *texture_for(int entry) {
     return t->mem ? t : NULL;
 }
 
+/* HUD bitmaps (hud_game.c): the bitmaps.pak texture of (tag, bitmap data index), uploaded on first use. add is OpenCE's
+ * alpha_multiply_add: source colour times source alpha, added to the frame. */
+const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height) {
+    int entry = find_entry(tag, (int)data_index);
+    gpu_texture *t = texture_for(entry);
+    if (!t)
+        return NULL;
+    *width = entries[entry].w;
+    *height = entries[entry].h;
+    return &t->add;
+}
+
+/* A HUD bitmap's pixel size without uploading it (the meters are flat pips, they need no texture). 0 when the bitmap is not in the pak. */
+int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height) {
+    int entry = find_entry(tag, (int)data_index);
+    if (entry < 0)
+        return 0;
+    *width = entries[entry].w;
+    *height = entries[entry].h;
+    return 1;
+}
+
+/* Untextured additive header for the HUD meters (hud_game.c): vertex colour times vertex alpha, added to the frame. */
+const pvr_poly_hdr_t *level_hud_flat(void) {
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+
 static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
     const pak_texture *e = &entries[entry];
     gpu_texture *t = &textures[entry];
@@ -316,6 +388,7 @@ static void load_sky_mesh(int sky, const char *name);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
+static void resolve_card_requests(void);
 static void preload_model_textures(int heroes_only);
 static int cluster_at(const float p[3]);
 static int16_t *leaf_clusters;
@@ -521,6 +594,7 @@ static int load_assets(const char *name) {
     if (!cinema_mode) {
         preload_model_textures(0);   /* before the cards take VRAM: these would otherwise upload when first seen */
         load_cards();
+        resolve_card_requests();
     }
     loading_textures = 0;
 
@@ -929,6 +1003,8 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
 static void draw_chunk(const bsp_chunk *c) {
     frame_transforms += c->vertex_count;
     const bsp_vertex *src = &vertices[c->first_vertex];
+    const int additive = materials[c->material].kind == 2;
+    const int floor_on = flash_active();
     shz_xmtrx_load_3x4(&view_mat);
     for (uint32_t i = 0; i < c->vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
@@ -945,9 +1021,18 @@ static void draw_chunk(const bsp_chunk *c) {
             /* Halo's volumetric engine exhaust is self-lit, not baked BSP light. */
             o[5] = 0.56f; o[6] = 0.83f; o[7] = 1.0f;
         } else if (use_lighting) {
-            o[5] = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
-            o[6] = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
-            o[7] = (src[i].argb & 255) * (brightness / 255.0f);
+            float r = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
+            float g = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
+            float b = (src[i].argb & 255) * (brightness / 255.0f);
+            if (!additive) {   /* additive surfaces keep their baked colour: black adds nothing */
+                flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
+                if (floor_on) flashlight_floor(&r, &g, &b);
+                if (flash.power > 0.0f) {
+                    float f = flashlight_term(&flash, p.x, p.y, p.z);
+                    r += f; g += f; b += f;   /* the ligh tag colour is white */
+                }
+            }
+            o[5] = r; o[6] = g; o[7] = b;
         } else {
             o[5] = o[6] = o[7] = 1.0f;
         }
@@ -1027,7 +1112,7 @@ static void set_camera(void) {
 
 
 /* ---- placed models, rest pose (tools/assets/convert_models.py, convert_placements.py) ---- */
-#define MODEL_FAR 40.0f
+#define MODEL_FAR 15.0f
 #define MODEL_LOD_PIXELS 48.0f    /* an object whose bounding radius is under this many pixels on screen uses its far version */
 #define MODEL_ANIM_FAR 22.0f   /* animated bipeds beyond this stay in the bind pose */
 /* Impostor cards (impostor.c, docs/IMPOSTORS.md): an object with one is drawn out to the far plane instead of MODEL_FAR, as a
@@ -1075,6 +1160,11 @@ typedef struct {
     int *tex;                   /* pak entry per shader, -1 none */
     uint8_t *kind;              /* per shader: 0 opaque, else blended */
     uint8_t *cull;              /* per shader: back faces culled (model version 1 and the shader not two sided) */
+    uint8_t *num_limit;         /* per shader: numeric counter limit of a digit display (weapon ammo / compass), 0 none */
+    uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
+    uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
+    uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
+    int *num_first;             /* per shader: pak entry of the first of them */
     struct graph *graph;        /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
     rig_t *rig;
     uint8_t *cinema_blob;       /* source cutscene clips, separate from gameplay idle graph */
@@ -1095,6 +1185,10 @@ typedef struct {
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
     uint8_t cinematic_card_requested; /* explicit actor card override from the editor */
     uint8_t cinematic_mesh_requested; /* another actor with the same model still needs its mesh */
+    uint8_t placement_card;     /* some .pl placement (byte 29 == 2) asks for a card; vehicles ignore it */
+    uint8_t placement_mesh;     /* some .pl placement of the model keeps its mesh (byte 29 != 2) */
+    uint8_t card_fail;          /* IMPOSTOR_ATLAS_* reason the static atlas is not resident (load_cards) */
+    uint8_t card_degraded;      /* card request unsatisfied: its placements draw as meshes (resolve_card_requests) */
     uint8_t movie_star_model;   /* some source actor of this type calls object_beautify; reserve its mesh textures */
     uint8_t scene_actor_model;  /* source cutscene actor, ahead of incidental BSP props in the card budget */
     impostor_t *card;           /* baked views (impostor.c); NULL: no card, the mesh rules alone */
@@ -1132,7 +1226,9 @@ static int graph_count;
 
 static uint32_t card_vram;   /* bytes of impostor atlases resident */
 static uint32_t motion_card_ram;
-static void free_model(model_t *m) {
+/* Release a model's static atlas and scripted clip atlases (free_model, and a degraded card request returning its VRAM
+ * for the mesh textures). */
+static void free_cards(model_t *m) {
     while (m->motion_cards) {
         motion_card_t *card = m->motion_cards;
         m->motion_cards = card->next;
@@ -1140,9 +1236,14 @@ static void free_model(model_t *m) {
         motion_card_ram -= card->metadata_bytes;
         free(card->data); free(card);
     }
-    if (m->card_mem) { pvr_mem_free(m->card_mem); card_vram -= m->card_bytes; }
+    if (m->card_mem) { pvr_mem_free(m->card_mem); card_vram -= m->card_bytes; m->card_mem = NULL; m->card_bytes = 0; }
     free(m->card);
-    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->rig);
+    m->card = NULL;
+}
+
+static void free_model(model_t *m) {
+    free_cards(m);
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->rig);
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
 }
@@ -1181,7 +1282,7 @@ static void trim_scene_textures(void) {
             keep = material_texture[j] == (int)i;
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && !models[j].vehicle && k < models[j].shaders; k++)
-                keep = models[j].tex[k] == (int)i;
+                keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag);   /* digit and compass frames stay resident: no upload burst after a trim */
         if (!keep) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
             memset(&textures[i], 0, sizeof(textures[i]));
@@ -1191,6 +1292,9 @@ static void trim_scene_textures(void) {
         }
     }
 }
+
+/* DCPL byte 29: 0 default, 1 mesh, 2 card. Anything else is ignored, as is any override on a vehicle (always a card). */
+static uint8_t placement_representation(uint8_t byte, int vehicle) { return byte <= 2 && !vehicle ? byte : 0; }
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -1299,15 +1403,38 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->tex = malloc((m->shaders ? m->shaders : 1) * sizeof(int));
     m->kind = calloc(m->shaders ? m->shaders : 1, 1);
     m->cull = calloc(m->shaders ? m->shaders : 1, 1);
-    if (!m->tex || !m->kind || !m->cull)
+    m->num_limit = calloc(m->shaders ? m->shaders : 1, 1);
+    m->num_digit = calloc(m->shaders ? m->shaders : 1, 1);
+    m->num_base = calloc(m->shaders ? m->shaders : 1, sizeof(uint32_t));
+    m->num_frames = calloc(m->shaders ? m->shaders : 1, 1);
+    m->num_first = calloc(m->shaders ? m->shaders : 1, sizeof(int));
+    if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first)
         return -1;
     for (unsigned i = 0; i < m->shaders; i++) {
         const uint8_t *sh = d + m->off[4] + i * 16;
-        uint16_t kind;
+        uint16_t kind, permutation;
         uint32_t base, flags;
+        memcpy(&permutation, sh + 4, 2);
         memcpy(&kind, sh + 6, 2);
         memcpy(&base, sh + 8, 4);
         memcpy(&flags, sh + 12, 4);
+        if ((flags & 2) && base != 0xFFFFFFFFu) {   /* numeric digits: convert_models.py shader flags */
+            /* the digit bitmaps: one scan here instead of two per part per frame. Digit k must be entry first + k (the pak lists a
+             * tag's bitmaps in data index order); anything else leaves the shader on its static bitmap. */
+            uint32_t first = entry_count, frames = 0;
+            for (uint32_t k = 0; k < entry_count; k++)
+                if (entries[k].tag == base) { if (!frames) first = k; frames++; }
+            int contiguous = frames > 0 && frames < 256;
+            for (uint32_t d = 0; contiguous && d < frames; d++)
+                contiguous = first + d < entry_count && entries[first + d].tag == base && entries[first + d].data_index == d;
+            if (contiguous) {
+                m->num_limit[i] = (uint8_t)(flags >> 8);
+                m->num_digit[i] = (uint8_t)(permutation > 255 ? 255 : permutation);
+                m->num_base[i] = base;
+                m->num_frames[i] = (uint8_t)frames;
+                m->num_first[i] = (int)first;
+            }
+        }
         m->kind[i] = kind;
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
@@ -1495,6 +1622,8 @@ static int load_models(const char *name) {
     free(placements); free(placement_order); free(card_queue); free(placement_card);
     placement_count = static_placement_count = 0;
     card_count = 0;
+    for (uint32_t j = 0; j < model_count; j++)
+        models[j].placement_card = models[j].placement_mesh = 0;
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1;
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
@@ -1549,6 +1678,13 @@ static int load_models(const char *name) {
         memcpy(p->pos, f, 12);
         rotation(f[3], f[4], f[5], p->r);
         p->scale = 1.0f;
+        /* DCPL byte 29 (tools/mapeditor profile, written by the placements step): 0 default, 1 mesh, 2 card. Old files hold
+         * padding zeros; anything else is ignored. OpenCE draws every object as a mesh (render_objects.c render_object_list),
+         * so a card is the Dreamcast adaptation the profile asks for; a vehicle is always a card (no mesh fits the PVR),
+         * so its override is ignored here. */
+        p->representation = placement_representation(r[29], models[p->model].vehicle);
+        if (p->representation == 2) models[p->model].placement_card = 1;
+        else if (!models[p->model].vehicle) models[p->model].placement_mesh = 1;
         p->anim.anim = -1;
         if (models[p->model].idle >= 0) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
             anim_play(&p->anim, models[p->model].idle, 1);
@@ -1723,7 +1859,12 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
         } else if (m->cortana && draw_kind == 2) {
             o[5] = o[6] = o[7] = brightness;
         } else {
-            o[5] = o[6] = o[7] = shade;
+            float r = shade, g = shade, b = shade;
+            if (use_nrm && flash_models && flash.power > 0.0f && draw_kind != 2) {   /* the flashlight lights actors and scenery too, not additive glow */
+                float f = flashlight_term(&flash, p.x, p.y, p.z);
+                r += f; g += f; b += f;
+            }
+            o[5] = r; o[6] = g; o[7] = b;
         }
     }
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
@@ -1757,6 +1898,69 @@ static unsigned region_permutation(const model_t *m, unsigned first, unsigned co
     return first;
 }
 
+/* scnr local_north (scenario_definitions.h:253), read once from tags.pak: the struct is 3 tag references (16 each), the sky block (12),
+ * type + flags (4), the scenario references block (12), then local_north at byte 76. a10's is 0.0 (checked in the shipped tags.pak);
+ * 0 is also the fallback when the pak cannot be read. */
+static float scenario_local_north(void) {
+    static float north;
+    static int done;
+    if (done)
+        return north;
+    done = 1;
+    if (!asset_tag_count() && asset_tagindex_open("/cd/a10/tagindex.bin") < 0)
+        return north;
+    uint32_t index = UINT32_MAX;
+    for (uint32_t i = 0; i < asset_tag_count() && index == UINT32_MAX; i++) {
+        const char *c = asset_tag_class(i);
+        if (c && !memcmp(c, "rncs", 4))
+            index = i;
+    }
+    asset_pak pak;
+    if (index == UINT32_MAX || asset_pak_open(&pak, "/cd/a10/tags.pak") < 0)
+        return north;
+    const asset_entry *e = asset_pak_find(&pak, index);
+    float value;
+    if (e && e->size >= 80 && !fseek((FILE *)pak.file, (long)e->offset + 76, SEEK_SET) && fread(&value, 4, 1, (FILE *)pak.file) == 1 &&
+        value > -7.0f && value < 7.0f)
+        north = value;
+    asset_pak_close(&pak);
+    return north;
+}
+
+/* A weapon's ammo / compass digit (rasterizer_xbox_transparent_geometry.c:2453, chicago numeric): the base bitmap tag holds one bitmap
+ * per digit; numeric_counter (aim.c) gives the bitmap from counter = clamp(floor(limit * value + 0.5), 0, limit). value is the shader
+ * animation function 0 (the weapon's ammo, rounds loaded / maximum: weapons.c:991) or, for an 8 bitmap plate, function 3 (the compass:
+ * objects.c:2365-2377, 0.5 + signed_angular_difference(scenario local_north, atan2(forward.i, forward.j)) / 2pi pinned to 0..1, the last
+ * value kept while |forward.k| >= 0.995). The bitmap count is the load-time scan of load_model.
+ * Departures (docs/HUD.md): only the held first-person gun and arms show the player's ammo and heading. OpenCE reads each object's own
+ * animation values; this port does not track a dropped or placed weapon's rounds_loaded, so every other model (a weapon on the floor,
+ * an actor's rifle) shows a full magazine and the compass at north (value 1.0 / 0.5). The compass heading is the camera's forward,
+ * not the weapon object's node 0 forward (the first-person gun follows the aim). */
+static int numeric_entry(const model_t *m, unsigned shader) {
+    int frames = m->num_frames[shader];
+    if (frames <= 0)
+        return m->tex[shader];
+    int held = m == gun_models[0] || m == gun_models[1] || m == hand_models[0] || m == hand_models[1];
+    float value;
+    if (frames == 8) {
+        static float last_compass = 0.5f;
+        if (held && fabsf(fwd_axis[2]) < 0.995f) {
+            float d = shz_atan2f(fwd_axis[0], fwd_axis[1]) - scenario_local_north();   /* signed_angular_difference(local_north, heading) */
+            if (d >= 3.14159265f) d -= 6.2831853f;
+            if (d <= -3.14159265f) d += 6.2831853f;
+            last_compass = 0.5f + 0.15915494f * d;
+            last_compass = last_compass < 0.0f ? 0.0f : last_compass > 1.0f ? 1.0f : last_compass;
+        }
+        value = held ? last_compass : 0.5f;
+    } else if (held) {
+        int capacity = weapon_mag_capacity(&weapon);
+        value = capacity > 0 ? (float)weapon.mag / (float)capacity : 0.0f;
+    } else {
+        value = 1.0f;
+    }
+    return m->num_first[shader] + numeric_counter(m->num_limit[shader], value, m->num_digit[shader], frames);
+}
+
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
@@ -1784,7 +1988,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (!cinema_mode && (part_flags & PART_CINEMATIC_ONLY))
                 continue;
             uint8_t kind = m->kind[shader];
-            gpu_texture *t = texture_for(m->tex[shader]);
+            gpu_texture *t = texture_for(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader]);
+            if (!t && m->num_limit[shader]) t = texture_for(m->tex[shader]);   /* digit upload failed: the static bitmap, not a blank part */
             if (!t && kind != 4) continue;
             draw_kind = kind;
             draw_alpha = kind == 4 ? 72 : 255;
@@ -1832,9 +2037,21 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
     centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
 }
 
+/* Only a vehicle or a placement that asks for a card (byte 29 / REPRESENTATION 2) may be drawn as one. A model's atlas is
+ * per model (a sibling placement asked for it), so an unmarked or mesh placement of the same model must not inherit it:
+ * Default stays the mesh rules (OpenCE draws every object as a mesh), and a mesh actor needs no card pose either. */
+static int placement_may_card(const model_t *m, const placement_t *pl) {
+    return m->vehicle || pl->representation == 2;
+}
+
+/* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR. */
+static float placement_reach(const model_t *m, const placement_t *pl, int translucent) {
+    return !translucent && m->card_mem && placement_may_card(m, pl) ? CARD_FAR : MODEL_FAR;
+}
+
 static const motion_card_t *placement_motion(const model_t *m, const placement_t *pl,
                                             impostor_sample_t *sample, float centre[3], float r[9]) {
-    if (!pl->cinema_anim || pl->anim.anim < 0) return NULL;
+    if (!placement_may_card(m, pl) || !pl->cinema_anim || pl->anim.anim < 0) return NULL;
     const motion_card_t *card = m->motion_cards;
     while (card && card->clip != (unsigned)pl->anim.anim) card = card->next;
     if (!card) return NULL;
@@ -1868,7 +2085,7 @@ static void draw_models(int translucent) {
                    (translucent && placement_card[k])) continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
-        float reach = !translucent && m->card_mem ? CARD_FAR : MODEL_FAR;
+        float reach = placement_reach(m, pl, translucent);
         if (!cinema_mode && !m->distant && dist2 > reach * reach)
             continue;
         /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
@@ -1933,9 +2150,11 @@ static void draw_models(int translucent) {
         float size = m->radius * pl->scale * focal;
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
-                        (!pl->cinema_anim && m->card_mem != NULL)),
+                        (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
             /* A cutscene vehicle without a resident atlas is hidden. */
             .force_card = m->vehicle || pl->representation == 2,
+            /* Mesh override (OpenCE's only behaviour); a vehicle stays a card, so its mesh override is ignored. */
+            .force_mesh = pl->representation == 1 && !m->vehicle,
             /* Never replace source limb animation with an idle picture. */
             .locked = m->distant || (cinema_mode && !m->vehicle && pl->representation != 2) ||
                       (pl->cinema_anim && !motion && !cinema_mode),
@@ -2041,10 +2260,34 @@ static void draw_cards(void) {
 #define CARD_VRAM_RESERVE (768u * 1024u)
 #define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
+
+/* A card is asked for by a cutscene actor (REPRESENTATION 2 of this BSP) or a .pl placement (byte 29 == 2). The mesh is
+ * still needed when another instance of the model keeps it: the card actors then draw cards and the mesh actors meshes. */
+static int model_card_requested(const model_t *m) { return m->cinematic_card_requested || m->placement_card; }
+static int model_mesh_requested(const model_t *m) {
+    return m->cinematic_mesh_requested || (m->placement_card && m->placement_mesh);
+}
+
+/* The model's state for impostor.c's residency policy (pure, host-tested). */
+static impostor_card_state_t model_card_state(const model_t *m) {
+    impostor_card_state_t s = { .vehicle = m->vehicle, .card_requested = model_card_requested(m),
+                                .mesh_requested = model_mesh_requested(m),
+                                .atlas = m->card_mem ? IMPOSTOR_ATLAS_RESIDENT : m->card_fail };
+    if (cinema_mode && m->cinema_blob) {
+        s.clips_needed = m->cinema_set.anim_count;
+        for (unsigned clip = 0; clip < s.clips_needed; clip++) {
+            const motion_card_t *card = m->motion_cards;
+            while (card && card->clip != clip) card = card->next;
+            if (card) s.clips_resident++;
+        }
+    }
+    return s;
+}
+
 static void load_cards(void) {
     if (!model_count)
         return;
-    if (cinema_mode) load_motion_cards();
+    int pak_ok = 0;
     uint32_t head[2], *table = NULL;
     uint16_t *uses = NULL;
     uint8_t *blob = NULL, *tex = NULL;
@@ -2054,16 +2297,19 @@ static void load_cards(void) {
         !(blob = malloc(IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES)) ||
         !loading_read(f, 8, table, head[1] * 12))
         goto done;
+    pak_ok = 1;
     for (uint32_t i = 0; i < placement_count; i++)
         if (uses[placements[i].model] < UINT16_MAX) uses[placements[i].model]++;
+    /* Static atlases first (an explicit request, a scene vehicle, then the rest), the scripted clip atlases after them
+     * (load_motion_cards below): a requested model's static atlas is reserved before any clip can take its VRAM. */
     for (int pass = 0; pass < 3; pass++) {
       for (;;) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
-            int requested = cinema_mode && models[i].cinematic_card_requested;
-            int eligible = cinema_mode ? (models[i].vehicle || requested) : models[i].vehicle;
+            int requested = model_card_requested(&models[i]) && !models[i].vehicle;
+            int eligible = models[i].vehicle || requested;
             if (eligible && !models[i].card_tried &&
-                (cinema_mode && (requested || models[i].scene_actor_model) ? 0 :
+                (requested || (cinema_mode && models[i].scene_actor_model) ? 0 :
                                           cinema_mode && models[i].card_required ? 1 : 2) == pass &&
                 (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
         }
@@ -2072,12 +2318,14 @@ static void load_cards(void) {
         model_t *m = &models[pick];
         m->card_tried = 1;
         /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
-        if (m->distant || (cinema_mode && !m->vehicle && !m->cinematic_card_requested))
+        if (m->distant || (cinema_mode && !m->vehicle && !model_card_requested(m)))
             continue;
         uint32_t row = 0;
         while (row < head[1] && table[row * 3] != m->tag) row++;
-        if (row == head[1])
+        if (row == head[1]) {
+            m->card_fail = IMPOSTOR_ATLAS_NO_ROW;
             continue;
+        }
         m->card_only = 1;
         uint32_t offset = table[row * 3 + 1], size = table[row * 3 + 2];
         uint32_t want = size < IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES ? size
@@ -2088,6 +2336,7 @@ static void load_cards(void) {
         if (!im || !loading_read(f, offset, blob, want) || impostor_parse(im, blob, want) < 0 ||
             im->tex_offset + im->tex_size > size) {
             free(im);
+            m->card_fail = IMPOSTOR_ATLAS_BAD;
             continue;
         }
         uint32_t bytes = (im->tex_size + 31) & ~31u;
@@ -2101,6 +2350,7 @@ static void load_cards(void) {
         if (!mem) {
             printf("Object card skipped (VRAM): tag %lu, %lu KB resident\n", (unsigned long)m->tag, (unsigned long)(card_vram / 1024));
             free(im);
+            m->card_fail = IMPOSTOR_ATLAS_VRAM;
             continue;
         }
         pak_texture e;
@@ -2120,10 +2370,18 @@ static void load_cards(void) {
 done:
     free(table); free(uses); free(blob);
     if (f) fclose(f);
+    if (!pak_ok)   /* no usable impostors.pak: every requested static atlas is missing */
+        for (uint32_t i = 0; i < model_count; i++)
+            if (!models[i].card_mem && !models[i].card_fail && !models[i].distant &&
+                (models[i].vehicle || model_card_requested(&models[i]))) {
+                models[i].card_tried = 1;
+                models[i].card_fail = IMPOSTOR_ATLAS_NO_PAK;
+            }
+    if (cinema_mode) load_motion_cards();
 }
 
-/* Scene/clip keyed atlases: I/O and uploads only at loading boundaries. Required
- * missing, stale or over-budget clips fail scene validation below. */
+/* Scene/clip keyed atlases: I/O and uploads only at loading boundaries. A requested card whose clips are missing, stale or
+ * over budget degrades to the mesh (resolve_card_requests); a vehicle's is hidden. */
 #define MOTION_CARD_RAM_MAX (256u * 1024u)
 static void load_motion_cards(void) {
     if (!cinema_mode) return;
@@ -2139,6 +2397,8 @@ static void load_motion_cards(void) {
         model_t *m = &models[i];
         if ((!m->vehicle && !m->cinematic_card_requested) || !m->cinema_blob || m->motion_tried ||
             (m->hero && !m->cinematic_card_requested) || m->distant) continue;
+        /* A requested model without its static atlas degrades to the mesh whatever its clips do: spend no VRAM on them. */
+        if (!m->vehicle && !m->card_mem) continue;
         m->motion_tried = 1;
         unsigned loaded = 0;
         for (uint32_t j = 0; j < head[1]; j++) {
@@ -2194,6 +2454,34 @@ static void load_motion_cards(void) {
     }
 done:
     free(table); fclose(f);
+}
+
+/* Settle every card request once the atlases are loaded. OpenCE draws every object as a mesh (render_objects.c
+ * render_object_list), so a card is the Dreamcast VRAM/vertex adaptation and a request that cannot be satisfied (no atlas
+ * row, unreadable atlas, VRAM cap or reserve, missing clips, motion RAM cap) degrades PER MODEL to the mesh: the atlas is
+ * released for the mesh textures, its placements lose representation 2, and the reason is logged. It never fails the
+ * scene. A vehicle has no mesh fallback (its textures do not fit 8 MB of VRAM): it stays hidden, as before. */
+static void resolve_card_requests(void) {
+    for (uint32_t i = 0; i < model_count; i++) {
+        model_t *m = &models[i];
+        impostor_card_state_t state = model_card_state(m);
+        int verdict = impostor_card_verdict(&state);
+        m->card_degraded = verdict == IMPOSTOR_CARD_DEGRADE;
+        if (verdict != IMPOSTOR_CARD_DEGRADE && verdict != IMPOSTOR_CARD_HIDE) continue;
+        const char *name = asset_tag_name(m->tag);
+        printf("%s: %s (tag %lu): %s", verdict == IMPOSTOR_CARD_HIDE ? "Vehicle card unavailable; vehicle hidden" :
+               "Card request degraded to mesh", name ? name : "?", (unsigned long)m->tag, impostor_card_reason(&state));
+        if (state.clips_needed) printf(" (clips %u/%u)", state.clips_resident, state.clips_needed);
+        printf(", %lu KB atlas, %lu KB VRAM free\n", (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        if (m->card_degraded) {
+            free_cards(m);   /* its VRAM now belongs to the mesh textures */
+            m->card_only = 0;
+        }
+    }
+    /* Placements read from the .pl file keep their request only when it was met; cutscene actors are rebuilt each frame. */
+    for (uint32_t k = 0; k < static_placement_count; k++)
+        placements[k].representation = (uint8_t)impostor_card_representation(
+            placements[k].representation, models[placements[k].model].card_degraded ? IMPOSTOR_CARD_DEGRADE : IMPOSTOR_CARD_OK);
 }
 
 /* First-person weapon: the engine's own state machine and overlays (fp_weapon.c) over the pistol's graph, drawn as the pistol
@@ -2255,6 +2543,7 @@ static void draw_viewmodel(int translucent) {
         pl.r[i * 3 + 2] = up_axis[i];
     }
     near_z = VM_NEAR;
+    flash_models = 0;   /* Dreamcast choice: OpenCE lights the gun and arms too (ligh flags 25 lack dont_light_own_object), see docs */
     anim_mat_t skin[ANIM_MAX_NODES];
     if (fp_ready) {
         rig_skin(viewmodel->rig, fp_world, skin);
@@ -2273,6 +2562,7 @@ static void draw_viewmodel(int translucent) {
         draw_regions(viewmodel, 0, translucent, 0);
     }
     near_z = NEAR_Z_WORLD;
+    flash_models = 1;
 }
 
 /* ---- weapon/impact/explosion particles (fx.c): camera-facing quads from the Halo particle sheets in bitmaps.pak ----
@@ -2490,7 +2780,7 @@ static void draw_verbose(float y) {
     if(frame_profile.valid) {
         const double *m=frame_profile.mean;
         double busy=100.0*(frame_profile.frame_ms-m[FP_WAIT])/frame_profile.frame_ms;
-        snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms);
+        snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms hitches %u (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms,frame_profile.hitches);
         verbose_row(y,line);
         snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION]);
         verbose_row(y+14,line);
@@ -2642,13 +2932,73 @@ static int project(const float p[3], float *sx, float *sy, float *depth) {
 }
 
 static void draw_weapon_effects(void) {
-    if (!walk_mode || cinema_mode || (campaign_mode && !campaign_armed))
+    uint64_t flash_now = timer_ms_gettime64();
+    float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
+    flash_last_ms = flash_now;
+    flashlight_update(&flash, flash_dt > 0.1f ? 0.1f : flash_dt, flash_active() && !gameplay.player.dead);
+    if (!walk_mode || cinema_mode)
         return;
-    /* muzzle flash and impacts are particles now (fx.c, draw_fx) */
-    /* ammo: magazine pips and reserve (seven-segment) */
-    for (int i = 0; i < WPN_MAG; i++)
-        rect(540 + i * 7, 440, 5, 14, i < weapon.mag ? 0xffffe060 : 0x60404040);
-    number(540, 410, (unsigned)weapon.reserve, 3, 0xffc0c0c0);
+    /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/HUD.md). */
+    hud_frame_t f;
+    memset(&f, 0, sizeof(f));
+    f.visible = !campaign_mode || !gameplay.player.dead;
+    f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
+    f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
+    f.weapon_kind = campaign_mode && !campaign_armed ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD */
+    f.mag = weapon.mag;
+    f.mag_capacity = weapon_mag_capacity(&weapon);
+    f.reserve = weapon.reserve;
+    f.reloading = weapon.reload_t > 0;
+    f.can_fire = !f.reloading && weapon.cooldown <= 0 && weapon.mag > 0;
+    f.trigger_held = hud_trigger;
+    f.throw_held = hud_throw;
+    f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;
+    f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
+    f.dead = campaign_mode && gameplay.player.dead;
+    f.light_on = flashlight_meter(&flash);   /* hud_unit.c:879: the aux meter shows once integrated_light_power == 1 */
+    f.shield_charging =campaign_mode && !gameplay.player.dead && gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f;
+    f.grenades = campaign_mode ? gameplay.player.grenades : 0;
+    f.zoom_level = zoom_level;
+    f.motion_sensor = campaign_mode;
+    memcpy(f.eye, cam, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
+    memcpy(f.forward, fwd_axis, sizeof(f.forward)); memcpy(f.up, up_axis, sizeof(f.up));
+    f.yaw = yaw;
+    if (campaign_mode) {   /* motion sensor units: the actors' body centres, enemies and friends */
+        static float unit_pos[GP_MAX_ACTORS][3];
+        static uint8_t unit_flag[GP_MAX_ACTORS];
+        for (int i = 0; i < GP_MAX_ACTORS; i++) {
+            const gameplay_actor_t *a = &gameplay.actors[i];
+            unit_flag[i] = 0;
+            if (!a->occupied || a->state == GP_DEAD) continue;
+            unit_pos[i][0] = a->pos[0]; unit_pos[i][1] = a->pos[1]; unit_pos[i][2] = a->pos[2] + a->height * 0.5f;
+            unit_flag[i] = HUD_UNIT_VALID | (a->faction == GP_COVENANT || a->faction == GP_FLOOD ? HUD_UNIT_ENEMY : 0) |
+                           (a->state == GP_ATTACK ? HUD_UNIT_FIRING : 0);
+        }
+        f.unit_count = GP_MAX_ACTORS; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
+        if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
+            last_hit_serial = gameplay.player.hit_serial;
+            hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);
+        }
+        if ((hud_hide & HUD_PIECE_MOTION) && tutorial_stage >= 5) {   /* tutorial_motiontracker (script 56): the player in motiontracker_1 */
+            if (motion_volume == -2) {
+                motion_volume = -1;
+                for (uint32_t v = 0; v < campaign.volume_count; v++)
+                    if (!strcmp(campaign.volumes[v].name, "motiontracker_1")) { motion_volume = (int)v; break; }
+            }
+            if (motion_volume >= 0 && campaign_contains(&campaign.volumes[motion_volume], cam)) hud_hide &= ~HUD_PIECE_MOTION;
+        }
+        hud_game_objective(cinema_mode ? NULL : campaign_objective(&campaign));
+        const campaign_event_t *event = campaign_event(&campaign);
+        if (event && event->type == CAMP_TUTORIAL && campaign.state.difficulty == 1) {
+            /* the a10 tutorial's own messages (levels10\hud messages): the DC pad is the legacy layout, a stick turns and moves */
+            static const char *const help[] = { "tutorial_looking_1l", "tutorial_looking_2l", NULL, "hud_shield_1", "tutorial_moving_1l" };
+            hud_game_help(help[tutorial_stage < 5 ? tutorial_stage : 4]);
+        } else hud_game_help(NULL);
+    }
+    f.autoaim_level = aim_has ? aim_cur.autoaim : 0.0f;
+    f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
+    f.target_height = aim_has ? (aim_cur.position[2] - cam[2]) * 3.048f : 0.0f;
+    hud_game_frame(&f);
 }
 
 /* render-to-texture target for the resolution scale (use_rtt) */
@@ -2668,6 +3018,7 @@ static void video_setup(const video_t *video) {
     int index = video ? video->res_index : VIDEO_RES_DEFAULT;
     if (index < 0 || index >= VIDEO_RES_COUNT) index = VIDEO_RES_DEFAULT;
     xsq = video && video->widescreen ? 0.75f : 1.0f;
+    hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     rscale = 1.0f;
     use_rtt = 0;
@@ -3025,22 +3376,13 @@ static void render(void) {
         draw_list(1);
     }
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
+    if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */
     if(!pause_active) {
     PROFILE_JOB(FP_FX, draw_weapon_effects());
     if(campaign_mode && !cinema_mode) {
-        rect(30,40,150,8,0x80001020);
-        rect(30,40,1.5f*gameplay.player.shield,8,0xe080c8ff);
-        rect(30,53,1.5f*gameplay.player.health,5,0xe040d060);
-        hud_text(30,66,campaign_objective(&campaign),.65f,62,0xffc8e8ff);
-        number(535,42,gameplay.player.grenades,1,0xffb0d8f8);
         if(gameplay.player.damage_flash>0) rect(0,0,640,480,0x30ff1000);
         if(gameplay.player.dead) hud_text(175,210,"YOU DIED - RETRYING",1,32,0xffffaaaa);
         if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);
-        const campaign_event_t *event=campaign_event(&campaign);
-        if(event && event->type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
-            static const char *const prompt[]={"LOOK UP", "LOOK DOWN", "SHIELDS RECHARGING", "MOVE OUT OF THE CRYOTUBE"};
-            hud_text(150,360,prompt[tutorial_stage<4?tutorial_stage:3],.8f,45,0xffffffff);
-        }
         for(int i=0;i<GP_MAX_GRENADES;i++) if(gameplay.grenades[i].active) {
             float x,y,z;if(project(gameplay.grenades[i].pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffffb040);
         }
@@ -3093,6 +3435,14 @@ static void render(void) {
     diag_track(stats_previous_end?elapsed:0);
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
+    if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
+        static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx"};
+        char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
+        for(unsigned i=0;i<FP_JOBS&&n>0&&n<(int)sizeof(buf);i++)
+            if(frame_profile.hitch_us[i]>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",names[i],(unsigned long)(frame_profile.hitch_us[i]/1000));
+        if(frame_profile.hitches<=40) printf("%s\n",buf);
+        frame_profile.hitch_new=0;
+    }
     if(frame_profile.valid) {
         prof_worst_ms=(uint32_t)(frame_profile.worst_ms+.5);
         fps_shown=(float)(1000.0/frame_profile.frame_ms);
@@ -3108,22 +3458,16 @@ static int resident_pause(void) {
     pause_menu->debug_info=show_stats;
     pause_menu->previous=~0u;pause_menu->direction=0;
     pause_active=1;
+    hud_game_silence();   /* the HUD loops (low shield, heartbeat) re-trigger from the frame loop; paused, nothing re-triggers them */
     while(!pause_menu->launch_level) {
-        maple_device_t *dev=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
-        cont_state_t *st=dev?maple_dev_status(dev):NULL;
-        unsigned input=0;
-        controller_missing=st==NULL;
-        if(st) {
-            if((st->buttons&CONT_DPAD_UP)||st->joyy<-48) input|=INPUT_UP;
-            if((st->buttons&CONT_DPAD_DOWN)||st->joyy>48) input|=INPUT_DOWN;
-            if((st->buttons&CONT_DPAD_LEFT)||st->joyx<-48) input|=INPUT_LEFT;
-            if((st->buttons&CONT_DPAD_RIGHT)||st->joyx>48) input|=INPUT_RIGHT;
-            if(st->buttons&(CONT_A|CONT_START)) input|=INPUT_ACCEPT;
-            if(st->buttons&CONT_B) input|=INPUT_BACK;
-        }
+        int have_input=0;
+        unsigned input=controls_dc_menu_input(&have_input);
+        controls_dc_service_capture(pause_menu,&input);
+        controller_missing=!have_input;
         menu_update(pause_menu,input,timer_ms_gettime64());
         /* The resident regular menu's campaign entry returns to the pause page. */
         if(pause_menu->page==PAGE_CAMPAIGN) pause_menu->page=PAGE_PAUSE;
+        level_set_god_mode(pause_menu->god_mode);
         show_stats=pause_menu->debug_info;
         if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());
         render();
@@ -3150,6 +3494,7 @@ static void save_checkpoint(void) {
     checkpoint_valid=1;
     checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
+    checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;checkpoint.tutorial_hud_started=tutorial_hud_started;
 }
 
 static int restore_checkpoint(void) {
@@ -3161,6 +3506,7 @@ static int restore_checkpoint(void) {
     voice_read=voice_write=0;voice_started=0;
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
+    hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;tutorial_hud_started=checkpoint.tutorial_hud_started;
     return 0;
 }
 
@@ -3210,7 +3556,7 @@ static int actor_move(void *user,float pos[3],const float delta[3]) {
 }
 
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
-    (void)user;(void)target;
+    (void)user;
     if(kind==GP_EVENT_ACTOR_DEAD) {
         campaign_set_dead(&campaign,id);
         /* Ammo drops use the same persistent ID after reload/revisit. */
@@ -3218,6 +3564,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     }
     if(kind==GP_EVENT_ACTOR_SHOT) sfx_play(2190,100,128);
     if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,2.5f);   /* gameplay.c explosion radius */
+    if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
 }
 static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL};
 
@@ -3337,20 +3684,40 @@ static int campaign_events(float dt) {
             campaign_armed=1;
             weapon_give(&weapon,WPN_PISTOL,60);
             gameplay.player.grenades=2;
+        } else if(e.type==CAMP_RUMBLE_SET) {
+            if(e.arg>=campaign.global_count || e.aux>=campaign.global_count) return -1;
+            rumble_scripted_values(campaign.state.globals[e.arg],campaign.state.globals[e.aux]);
+        } else if(e.type==CAMP_RUMBLE_START) {
+            if(e.arg>=campaign.global_count || e.aux>=campaign.global_count) return -1;
+            rumble_scripted_start(campaign.state.globals[e.arg],campaign.state.globals[e.aux]);
+        } else if(e.type==CAMP_RUMBLE_STOP) {
+            if(e.arg>=campaign.global_count) return -1;
+            rumble_scripted_stop(campaign.state.globals[e.arg]);
         } else if(e.type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
             int prev_stage=tutorial_stage;
             tutorial_time+=dt;
-            /* Each stage also times out so a blocked door or slow shield
-             * regen can never freeze the whole campaign. */
+            /* tutorial_setup (a10 script 60) switches the crosshair, health, shield and motion tracker off; the tutorial scripts
+             * switch them back on, in this order: tutorial_hud_health (hud_show_health + blink), the exit from the cryo tube
+             * (hud_show_crosshair), tutorial_hud_shield (hud_show_shield + blink, shield to 0), tutorial_motiontracker later.
+             * The port has no marines running the real steps (ai_command_list is omitted), so the stages below stand in for them,
+             * in the script's own order of reveals. Each stage times out so a blocked door or slow shield regen can never freeze
+             * the campaign. */
+            if(!tutorial_hud_started) {
+                tutorial_hud_started=1;hud_hide|=HUD_PIECE_CROSSHAIR|HUD_PIECE_HEALTH|HUD_PIECE_SHIELD|HUD_PIECE_MOTION;hud_blink=0;
+            }
             if(tutorial_stage==0 && (pitch>.3f || tutorial_time>15.f)) tutorial_stage=1;
-            else if(tutorial_stage==1 && (pitch<-.3f || tutorial_time>15.f)) { tutorial_stage=2;gameplay.player.shield=0;gameplay.player.hurt_delay=0; }
-            else if(tutorial_stage==2 && (gameplay.player.shield>=90 || tutorial_time>10.f)) { tutorial_stage=3;memcpy(tutorial_origin,cam,12); }
-            else if(tutorial_stage==3) {
+            else if(tutorial_stage==1 && (pitch<-.3f || tutorial_time>15.f)) { tutorial_stage=2;hud_hide&=~HUD_PIECE_HEALTH;hud_blink|=HUD_PIECE_HEALTH; }
+            else if(tutorial_stage==2 && tutorial_time>TUTORIAL_HEALTH_TIME) {
+                tutorial_stage=3;hud_blink&=~HUD_PIECE_HEALTH;
+                hud_hide&=~HUD_PIECE_SHIELD;hud_blink|=HUD_PIECE_SHIELD;gameplay.player.shield=0;gameplay.player.hurt_delay=0;
+            }
+            else if(tutorial_stage==3 && (gameplay.player.shield>=90 || tutorial_time>10.f)) { tutorial_stage=4;hud_blink&=~HUD_PIECE_SHIELD;memcpy(tutorial_origin,cam,12); }
+            else if(tutorial_stage==4) {
                 float dx=cam[0]-tutorial_origin[0],dy=cam[1]-tutorial_origin[1];
-                if(dx*dx+dy*dy>.25f || tutorial_time>10.f) tutorial_stage=4;
+                if(dx*dx+dy*dy>.25f || tutorial_time>10.f) { tutorial_stage=5;hud_hide&=~HUD_PIECE_CROSSHAIR; }
             }
             if(tutorial_stage!=prev_stage) tutorial_time=0;
-            if(tutorial_stage<4) return 0;
+            if(tutorial_stage<5) return 0;
         } else if(e.type==CAMP_DIALOGUE) {
             /* OpenCE game_sound.c:scripted_sound_new stops an earlier impulse
              * of this sound definition before restarting it. Conversation
@@ -3394,7 +3761,7 @@ static int campaign_events(float dt) {
                 gameplay_damage_actor(&gameplay,i,10000,NULL);
             }
         }
-        if(e.type==CAMP_CHECKPOINT) save_checkpoint();
+        if(e.type==CAMP_CHECKPOINT) { save_checkpoint();hud_game_clear();hud_game_item(45,0,(int)(timer_ms_gettime64()*30/1000)); }
         /* Evaluate following zero-time work next frame; no event manufactured. */
         campaign_update(&campaign,0,cam);
         (void)dt;
@@ -3410,10 +3777,19 @@ static float deadzone(int v) {
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
-    float fall_speed=campaign_mode?player_fall:0,swap_hold=0;
+    float fall_speed=campaign_mode?player_fall:0;
     int grounded=campaign_mode?player_grounded:0;
-    static const controls_t default_controls = { 0, 0, 5 };
+    static controls_t default_controls;
+    static int default_controls_ready;
+    if(!default_controls_ready) {   /* the debug viewer without a menu: the classic scheme at default speed */
+        default_controls.scheme=SCHEME_CLASSIC;default_controls.look_sens=5;
+        for(int k=0;k<CONTROLS_SCHEMES;k++) controls_scheme_defaults(&default_controls.maps[k],k);
+        default_controls_ready=1;
+    }
     const controls_t *ctl = controls ? controls : &default_controls;
+    controls_state_t cstate;
+    controls_state_reset(&cstate);
+    int previous_start=1;
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
     pvr_shutdown();
     pvr_init(&level_pvr);
@@ -3427,6 +3803,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     }
     video_setup(video);   /* before load_assets: the render target takes its VRAM first, textures page into the rest */
     hud_init();
+    zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets(name) < 0) {
         unload_assets();
         hud_shutdown();
@@ -3435,6 +3812,9 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         return -1;
     }
     vmu_icon_show();
+    loading_show("Loading HUD","tags.pak");
+    hud_game_ready();aim_tags_load();   /* the HUD and aim tags read here, not on the first frame */
+    rumble_init();
     if(campaign_mode) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
@@ -3457,6 +3837,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         const uint32_t needed[] = { sound_fire[WPN_PISTOL], sound_fire[WPN_RIFLE],
             sound_reload[WPN_PISTOL], sound_reload[WPN_RIFLE], 2199 };
         for (unsigned i=0;i<sizeof(needed)/sizeof(needed[0]);i++) preload_sound(needed[i]);
+        if (campaign_mode)   /* shield hit / charge / low / depleted and the low-health heartbeat (hud_game.c) */
+            for (unsigned i=0;i<5;i++) preload_sound(hud_game_sound_tags[i]);
         if (campaign_mode) {
             for (uint32_t i=0;i<campaign.instruction_count;i++) {
                 const campaign_instruction_t *in=&campaign.instructions[i];
@@ -3467,7 +3849,6 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     }
     uint64_t last = timer_ms_gettime64();
     unsigned previous = ~0u;
-    int previous_grenade=1;
     int code_progress = 0;
     walk_mode = 1;
     uint32_t debug_rng = 7;
@@ -3477,6 +3858,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
+        static cont_state_t blank_pad;
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
         cont_state_t *st = dev ? maple_dev_status(dev) : NULL;
         uint64_t now = timer_ms_gettime64();
@@ -3485,9 +3867,20 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         if (dt > 0.1f) dt = 0.1f;
         fps_acc += dt; fps_frames++;
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
-        controller_missing=st==NULL;
+        controls_input_t cin;
+        hud_controls=&ctl->maps[ctl->scheme];
+        controls_dc_poll(&cin, dt);
+        controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
+        controls_out_t co;
+        controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():NULL,&cin,&cstate,dt,&co);
+        if(!st) st=&blank_pad;   /* the fly mode and debug codes read the pad's raw buttons; no pad reads as nothing pressed */
+        if(walk_mode && !cinema_mode) {   /* weapon_get_field_of_view: the field of view divided by the zoom magnification */
+            const aim_weapon_t *aw=zoom_level>=0 && aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
+            float half=aw?aim_field_of_view(aw,BASE_HALF_FOV*2.0f,zoom_level)*.5f:BASE_HALF_FOV;
+            shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
+        }
         if(campaign_mode && controller_missing) { PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
-        if (st) {
+        if (!controller_missing) {
             unsigned pressed = st->buttons & ~previous;
             if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
                 static const unsigned code[] = { CONT_DPAD_UP, CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_DOWN, CONT_DPAD_LEFT,
@@ -3505,29 +3898,29 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     walk_mode = 1;   /* START in fly mode drops back to the normal game */
                 }
             }
-            if ((st->buttons & CONT_START) && !(previous & CONT_START) && walk_mode && code_progress != 10) {
+            int start_edge = cin.start && !previous_start;
+            previous_start = cin.start;
+            if (start_edge && walk_mode && code_progress != 10) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();
                     if(action==3) { paused=5;break; }
                     if(action==4) { paused=6;break; }
                     look_scale=0.4f+0.12f*ctl->look_sens;
                     pitch_sign=ctl->invert_y?-1.0f:1.0f;
-                    last=timer_ms_gettime64();previous=~0u;previous_grenade=1;
-                    swap_hold=0;fps_acc=0;fps_frames=0;
+                    last=timer_ms_gettime64();previous=~0u;previous_start=1;
+                    controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
+                    fps_acc=0;fps_frames=0;
                     continue;
                 }
                 paused=1;break; /* Standalone viewer without frontend binding. */
             }
-            if(campaign_mode && gameplay.player.dead) { previous=st->buttons;goto after_input; }
+            if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;previous=st->buttons;goto after_input; }
             if(campaign_mode) {
-                if(st->buttons&CONT_Y) swap_hold+=dt;
-                else {
-                    if(swap_hold>0 && swap_hold<.3f && campaign_armed && weapon_switch(&weapon)) viewmodel_init();
-                    swap_hold=0;
-                }
+                /* the swap tap and the crouch hold may share one button (controls.c): a tap swaps, a hold crouches */
+                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
                  * camera height following it (a10 cyborg: 0.2 s). Standing is held back while the head sphere would hit a ceiling. */
-                float target=swap_hold>=.3f?COLL_CROUCH_HEAD:COLL_HEAD,step=(COLL_HEAD-COLL_CROUCH_HEAD)*dt*(1.0f/COLL_CROUCH_TIME);
+                float target=((co.held>>ACT_CROUCH)&1)?COLL_CROUCH_HEAD:COLL_HEAD,step=(COLL_HEAD-COLL_CROUCH_HEAD)*dt*(1.0f/COLL_CROUCH_TIME);
                 float desired=player_head<target?fminf(player_head+step,target):fmaxf(player_head-step,target);
                 float eye=coll_eye_offset(player_head),feet_z=cam[2]-eye;
                 if(desired>player_head) {
@@ -3538,11 +3931,17 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
             if(campaign_mode && campaign_armed) {
-                if((pressed&CONT_B) && melee_timer<=0) {
+                /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
+                 * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
+                if(((co.pressed>>ACT_MELEE)&1) && melee_timer<=0) {
                     set_camera();gameplay_hitscan(&gameplay,cam,fwd_axis,.8f,60,&combat_world);melee_timer=.7f;
                 }
-                if(st->ltrig>64 && !previous_grenade) { set_camera();gameplay_throw_grenade(&gameplay,cam,fwd_axis); }
-                previous_grenade=st->ltrig>64;
+                if((co.pressed>>ACT_GRENADE)&1) { set_camera();gameplay_throw_grenade(&gameplay,cam,fwd_axis); }
+                if((co.pressed>>ACT_ZOOM)&1) {
+                    const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
+                    if(aw && aw->zoom_levels>0) zoom_level=aim_zoom_rotate(aw,zoom_level,weapon.reload_t>0);
+                }
+                hud_throw=(co.held>>ACT_GRENADE)&1;
             }
             if ((st->buttons & CONT_X) && !(previous & CONT_X) && !walk_mode)
                 use_lighting ^= 1;
@@ -3561,28 +3960,72 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
             /* world units / s: 1 wu is ~3 m. Walking is the Chief's run, about 1.6 wu/s (4.9 m/s). */
             float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
             if(campaign_mode && gameplay.player.crouched) speed*=.55f;
-            /* dual stick: left stick moves and strafes, the second stick (joy2, e.g. USB4Maple pad) looks; otherwise the
-             * stick turns and the D-pad looks */
-            if (ctl->dual_stick) {
-                yaw -= deadzone(st->joy2x) * 2.4f * look_scale * dt;
-                pitch -= deadzone(st->joy2y) * 1.6f * look_scale * pitch_sign * dt;
+            float move_f = co.value[ACT_FORWARD] - co.value[ACT_BACK], move_s = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT];
+            if (walk_mode && aim_tags_load() == 0) {
+                /* OpenCE player_control.c:1131-1361: the look input goes through the matg look function (fine near the centre, up to
+                 * 120/60 degrees a second, yaw accelerating while it is pegged), is slowed by the zoom, bent by the target's
+                 * magnetism and eased back to level by the autocenter. A look bound to a button or key (the D-pad, W A S D) gives
+                 * a full-scale input that ramps up while held (aim_pitch_input); a look bound to a stick gives the stick's own
+                 * value. The mouse is direct: radians per pixel, no curve and no magnetism, as OpenCE's. */
+                const aim_control_t *ac = aim_tags_control();
+                const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
+                float yin = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT], pin = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN];
+                if (yin != 0 && ((co.digital >> ACT_LOOK_LEFT) & 1u || (co.digital >> ACT_LOOK_RIGHT) & 1u)) { aim_yaw_held += dt; yin = (yin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_yaw_held); }
+                else aim_yaw_held = 0.0f;
+                if (pin != 0 && ((co.digital >> ACT_LOOK_UP) & 1u || (co.digital >> ACT_LOOK_DOWN) & 1u)) { aim_pitch_held += dt; pin = (pin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_pitch_held); }
+                else aim_pitch_held = 0.0f;
+                pin *= pitch_sign;
+                pin = pin > 1.0f ? 1.0f : pin < -1.0f ? -1.0f : pin;
+                float zoom_k = zoom_level >= 0 && aw ? 1.0f / aim_zoom_magnification(aw, zoom_level) : 1.0f;
+                float look[2] = { aim_look_rate(ac, 0, -yin, &aim_yaw_accel, dt) * look_scale * zoom_k, aim_look_rate(ac, 1, pin, NULL, dt) * look_scale * zoom_k };
+                float mouse[2] = { -co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale * zoom_k,
+                                   -co.mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale * zoom_k * pitch_sign };
+                /* halo_linux_mouse_aiming (xinput_sdl.c:238-257) is sticky: true once the mouse moved after the look stick last was
+                 * deflected (STICK_AIMING_DEFLECTION 8000/32767 = 0.25), and it stays true while the mouse is still. Keys and the D-pad
+                 * are not the stick. OpenCE's input.mouse_aim_assist (default off) has no counterpart here. */
+                int stick_look = 0;
+                for (int a = ACT_LOOK_UP; a <= ACT_LOOK_RIGHT; a++)
+                    if (!((co.digital >> a) & 1u) && co.value[a] >= 0.25f) stick_look = 1;
+                if (stick_look) aim_mouse_last = 0;
+                else if (co.mouse_look[0] != 0 || co.mouse_look[1] != 0) aim_mouse_last = 1;
+                aim_has = 0;
+                if (campaign_mode && campaign_armed && !gameplay.player.dead) {
+                    aim_params_t ap;
+                    set_camera();
+                    if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, cam, fwd_axis, &combat_world, &aim_cur);
+                    float moved[2] = { look[0], look[1] };
+                    aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
+                    if (aim_has && !aim_mouse_last && (yin != 0 || pin != 0 || move_f != 0 || move_s != 0)) { look[0] = moved[0]; look[1] = moved[1]; }
+                }
+                yaw += look[0] * dt * 30.0f + mouse[0];
+                pitch += look[1] * dt * 30.0f + mouse[1];
+                pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1289: mouse aim zeroes magnetism_level */
+                                      1.6f / 30.0f * fabsf(move_f), dt);
+            } else if (walk_mode) {   /* no aim tags: plain rates */
+                yaw -= (co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT]) * 1.8f * look_scale * dt + co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
+                pitch += ((co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN]) * 1.2f * look_scale * dt - co.mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale) * pitch_sign;
             } else {
-                yaw -= deadzone(st->joyx) * 1.8f * look_scale * dt;
-            }
-            if (!debug) {   /* walking: D-pad up/down look, left/right strafe; flying: D-pad looks all round */
-                if (!walk_mode && (st->buttons & CONT_DPAD_LEFT)) yaw += 1.8f * look_scale * dt;
-                if (!walk_mode && (st->buttons & CONT_DPAD_RIGHT)) yaw -= 1.8f * look_scale * dt;
-                if (st->buttons & CONT_DPAD_UP) pitch += 1.2f * look_scale * pitch_sign * dt;
-                if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.2f * look_scale * pitch_sign * dt;
+                /* fly mode (debug, hidden): the stick turns or, with the second stick, looks; the D-pad looks all round */
+                if (ctl->scheme == SCHEME_DUAL_STICK) {
+                    yaw -= deadzone(st->joy2x) * 2.4f * look_scale * dt;
+                    pitch -= deadzone(st->joy2y) * 1.6f * look_scale * pitch_sign * dt;
+                } else {
+                    yaw -= deadzone(st->joyx) * 1.8f * look_scale * dt;
+                }
+                if (!debug) {
+                    if (st->buttons & CONT_DPAD_LEFT) yaw += 1.8f * look_scale * dt;
+                    if (st->buttons & CONT_DPAD_RIGHT) yaw -= 1.8f * look_scale * dt;
+                    if (st->buttons & CONT_DPAD_UP) pitch += 1.2f * look_scale * pitch_sign * dt;
+                    if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.2f * look_scale * pitch_sign * dt;
+                }
             }
             if (pitch > 1.4f) pitch = 1.4f;
             if (pitch < -1.4f) pitch = -1.4f;
-            float fwd = -deadzone(st->joyy) * speed;
-            float strafe = (walk_mode ? (((st->buttons & CONT_DPAD_RIGHT) ? 1 : 0) - ((st->buttons & CONT_DPAD_LEFT) ? 1 : 0)) * speed : 0) +
-                           (ctl->dual_stick ? deadzone(st->joyx) * speed : 0);
+            float fwd = walk_mode ? move_f * speed : -deadzone(st->joyy) * speed;   /* fly mode keeps the raw stick */
+            float strafe = walk_mode ? move_s * speed : (ctl->scheme == SCHEME_DUAL_STICK ? deadzone(st->joyx) * speed : 0);
             if (strafe > speed) strafe = speed;
             if (strafe < -speed) strafe = -speed;
-            throttle_forward = walk_mode ? -deadzone(st->joyy) : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
+            throttle_forward = walk_mode ? move_f : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
             throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
             float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
@@ -3597,9 +4040,10 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
                     PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
                 }
-                if ((st->buttons & CONT_A) && !(previous & CONT_A) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
+                if (((co.pressed >> ACT_JUMP) & 1u) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
                     fall_speed = -1.4f;
                     grounded = 0;
+                    rumble_impulse(1.0f,0.3f,3,0.0f,0.0f,0);   /* OpenCE bipeds.c jump impulse */
                 }
                 fall_speed += 3.2f * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
@@ -3640,7 +4084,30 @@ after_input:
         update_placement_anims(dt);
         if (walk_mode && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
             int mag_before = weapon.mag;
-            int ev = weapon_update(&weapon, dt, st && st->rtrig > 64, st && (st->buttons & CONT_X), cam, fwd_axis);
+            int fire_held = (co.held >> ACT_FIRE) & 1u;
+            hud_trigger = fire_held;
+            /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
+            float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] };
+            if (campaign_mode && fire_held && weapon.cooldown <= 0 && weapon.mag > 0 && weapon.reload_t <= 0 && aim_tags_load() == 0) {
+                const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
+                aim_params_t ap;
+                if (aw && aim_parameters(aw, zoom_level, &ap)) {
+                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, cam, fwd_axis, &combat_world, &aim_cur);
+                    if (aim_has) {
+                        float end[3] = { cam[0] + fwd_axis[0] * 128.0f, cam[1] + fwd_axis[1] * 128.0f, cam[2] + fwd_axis[2] * 128.0f };
+                        float frac = world_trace(NULL, cam, end, 0.0f), hit[3];
+                        for (int k = 0; k < 3; k++) hit[k] = cam[k] + (end[k] - cam[k]) * frac;
+                        aim_projectile(&ap, &aim_cur, cam, fwd_axis, hit, fire_dir);
+                    }
+                }
+            }
+            if(campaign_mode && god_mode) {
+                gameplay.player.health=gameplay.player.shield=100.0f;
+                gameplay.player.dead=0;
+                weapon_give(&weapon,WPN_PISTOL,132);
+                weapon_give(&weapon,WPN_RIFLE,660);
+            }
+            int ev = weapon_update(&weapon, dt, fire_held, (co.held >> ACT_RELOAD) & 1u, cam, fire_dir);
             if (ev & WPN_EV_FIRE) {
                 sfx_play(sound_fire[weapon.kind],220,128);
                 float muzzle[3];   /* barrel tip of the first-person gun */
@@ -3651,13 +4118,14 @@ after_input:
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
                     fx_impact(&fx_pool, im->pos, im->normal);
                 }
-                if(campaign_mode) gameplay_hitscan(&gameplay,cam,fwd_axis,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
+                if(campaign_mode) gameplay_hitscan(&gameplay,cam,fire_dir,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
             }
             if (ev & WPN_EV_DRY) sfx_play(2199, 200, 128);        /* dryfire */
             if (ev & WPN_EV_RELOAD) sfx_play(sound_reload[weapon.kind],200,128);
             PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
         }
         PROFILE_JOB(FP_FX, fx_update(&fx_pool, dt));
+        rumble_update(dt);
         was_walking = walk_mode;
         airborne = walk_mode && !grounded;
         if(campaign_mode) {
@@ -3668,7 +4136,8 @@ after_input:
             for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.known[i]) {
                 campaign.state.door_position[i]=devices.position[i];campaign.state.door_power[i]=devices.power[i];
             }
-            gameplay.player.invulnerable=!campaign_armed;
+            gameplay.player.invulnerable=god_mode || !campaign_armed;
+            gameplay.player.god_mode=(uint8_t)god_mode;
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             /* OpenCE ai_scripting_strength reads encounter body vitality, not
              * just living count. Keep the script ledger current before its
@@ -3682,6 +4151,18 @@ after_input:
             gameplay_inventory_room_t room;
             for(unsigned k=0;k<WPN_TYPES;k++) { room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_pickup_room(&weapon,k); }
             if(campaign_armed && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
+                {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
+                    int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
+                    switch(pickup.kind) {
+                    case GP_PICKUP_HEALTH: hud_game_item(36,0,ticks);break;
+                    case GP_PICKUP_SHIELD: hud_game_item(38,0,ticks);break;
+                    case GP_PICKUP_GRENADE: hud_game_item(amount>1?3:2,amount,ticks);break;
+                    case GP_PICKUP_AMMO: case GP_PICKUP_PISTOL_AMMO: hud_game_item(21,amount,ticks);break;
+                    case GP_PICKUP_RIFLE_AMMO: hud_game_item(5,amount,ticks);break;
+                    case GP_PICKUP_PISTOL: hud_game_item(20,0,ticks);break;
+                    case GP_PICKUP_RIFLE: hud_game_item(4,0,ticks);break;
+                    }
+                }
                 if(pickup.kind==GP_PICKUP_AMMO || pickup.kind==GP_PICKUP_PISTOL_AMMO) weapon_add_ammo(&weapon,WPN_PISTOL,pickup.amount);
                 if(pickup.kind==GP_PICKUP_RIFLE_AMMO) weapon_add_ammo(&weapon,WPN_RIFLE,pickup.amount);
                 if(pickup.kind==GP_PICKUP_PISTOL || pickup.kind==GP_PICKUP_RIFLE)
@@ -3704,6 +4185,8 @@ after_input:
     }
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
 cleanup:
+    rumble_clear();
+    rumble_shutdown();
     pvr_wait_ready();
     vmu_icon_clear();
     sfx_shutdown();
@@ -3787,7 +4270,9 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
-        p->non_speaking=a->non_speaking;p->representation=a->representation;
+        p->non_speaking=a->non_speaking;
+        /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
+        p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
         if (a->animation_index >= 0 && models[model].cinema_rig &&
             a->animation_index < models[model].cinema_set.anim_count) {
@@ -3919,27 +4404,21 @@ static int preload_scene_model_data(unsigned scene,unsigned bsp) {
     return 0;
 }
 
-/* Skip mesh texture residency only when every required representation is resident.
- * Required missing clips fail loading; never silently fall back to meshes. */
+/* Mesh textures may stay unloaded only when the model's card is resident (static atlas and every clip) and no other
+ * actor of the model draws its mesh. Residency and the mixed card + mesh case are impostor_card_mesh_skippable. */
 static int cinematic_card_complete(const model_t *m) {
-    if (!cinema_mode || (!m->vehicle && (!m->cinematic_card_requested || m->cinematic_mesh_requested)) || !m->card_mem) return 0;
-    if (m->cinema_blob) {
-        for (unsigned clip = 0; clip < m->cinema_set.anim_count; clip++) {
-            const motion_card_t *card = m->motion_cards;
-            while (card && card->clip != clip) card = card->next;
-            if (!card) return 0;
-        }
-    }
-    return 1;
+    if (!cinema_mode) return 0;
+    impostor_card_state_t state = model_card_state(m);
+    return impostor_card_mesh_skippable(&state);
 }
 
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (models[i].vehicle) continue;
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
-                            models[i].cinematic_mesh_requested) ||
-                          (models[i].cinematic_card_requested && !models[i].cinematic_mesh_requested))) continue;
-      if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model &&
+                            model_mesh_requested(&models[i])) ||
+                          (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
+      if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model && !models[i].card_degraded &&
           (models[i].card_required || models[i].card_only)) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
       for(unsigned shader=0;shader<models[i].shaders;shader++) {
@@ -3965,25 +4444,25 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
     if (cinema_mode) {
         uint32_t actor_tags[CINEMATIC_MAX_ACTORS];
         size_t actor_count=cinematic_model_tags(scene,bsp,actor_tags,CINEMATIC_MAX_ACTORS);
-        uint32_t card_tags[CINEMATIC_MAX_ACTORS];
-        size_t card_count=cinematic_card_model_tags(scene,bsp,card_tags,CINEMATIC_MAX_ACTORS);
-        uint32_t mesh_tags[CINEMATIC_MAX_ACTORS];
-        size_t mesh_count=cinematic_mesh_model_tags(scene,bsp,mesh_tags,CINEMATIC_MAX_ACTORS);
+        cinematic_model_use_t uses[CINEMATIC_MAX_ACTORS];
+        size_t use_count=cinematic_model_uses(scene,bsp,uses,CINEMATIC_MAX_ACTORS);
         uint32_t stars[CINEMATIC_MAX_ACTORS];
         size_t star_count=cinematic_movie_star_models(scene,stars,CINEMATIC_MAX_ACTORS);
         for (uint32_t i=0;i<model_count;i++) {
             models[i].cinematic_card_requested=0;
             models[i].cinematic_mesh_requested=0;
+            models[i].card_degraded=0;
         }
         for (uint32_t i=0;i<model_count;i++) {
             for(size_t j=0;j<actor_count;j++)
                 if(models[i].tag==actor_tags[j]) models[i].scene_actor_model=1;
             for(size_t j=0;j<star_count;j++)
                 if(models[i].tag==stars[j]) models[i].movie_star_model=1;
-            for(size_t j=0;j<card_count;j++)
-                if(models[i].tag==card_tags[j]) models[i].cinematic_card_requested=1;
-            for(size_t j=0;j<mesh_count;j++)
-                if(models[i].tag==mesh_tags[j] && !models[i].vehicle) models[i].cinematic_mesh_requested=1;
+            for(size_t j=0;j<use_count;j++) {
+                if(models[i].tag!=uses[j].tag) continue;
+                if(uses[j].flags&CINEMATIC_USE_CARD) models[i].cinematic_card_requested=1;
+                if((uses[j].flags&CINEMATIC_USE_MESH) && !models[i].vehicle) models[i].cinematic_mesh_requested=1;
+            }
         }
         /* Marines and all other nonvehicle actors keep meshes. Give their
          * textures VRAM before vehicle-only card uploads. */
@@ -3994,25 +4473,12 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
             models[i].motion_tried = 0;
         }
         load_cards();
-        for (uint32_t i = 0; i < model_count; i++) {
-            if (models[i].vehicle && !cinematic_card_complete(&models[i])) {
-                printf("Cinematic vehicle card unavailable: %s (tag %lu), %lu KB atlas, %lu KB VRAM free; vehicle hidden\n",
-                       asset_tag_name(models[i].tag), (unsigned long)models[i].tag,
-                       (unsigned long)(card_vram/1024),(unsigned long)(pvr_mem_available()/1024));
-                /* Under 8 MB PVR VRAM a missing vehicle atlas hides that
-                 * vehicle. Never load a mesh or abort the whole cutscene. */
-            }
-            if (models[i].cinematic_card_requested && !cinematic_card_complete(&models[i])) {
-                printf("Requested cinematic card unavailable: %s (tag %lu)\n",
-                       asset_tag_name(models[i].tag), (unsigned long)models[i].tag);
-                return -1;
-            }
-        }
+        resolve_card_requests();
         printf("Cinematic cards: %lu KB atlas, %lu KB VRAM free\n",
                (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
     }
     preload_model_textures(0);
-    if (!cinema_mode) load_cards();
+    if (!cinema_mode) { load_cards(); resolve_card_requests(); }
     loading_textures=0;
     return 0;
 }
@@ -4140,21 +4606,46 @@ static void campaign_thanks(void) {
 }
 
 int level_campaign_active(void) { return campaign_valid; }
+void level_set_god_mode(int enabled) {
+    god_mode = enabled != 0;
+    gameplay.player.god_mode = (uint8_t)god_mode;
+    gameplay.player.invulnerable = (uint8_t)god_mode;
+    if (god_mode && campaign_mode) {
+        gameplay.player.health = gameplay.player.shield = 100.0f;
+        gameplay.player.dead = 0;
+        weapon_give(&weapon, WPN_PISTOL, 132);
+        weapon_give(&weapon, WPN_RIFLE, 660);
+    }
+}
 const char *level_campaign_error(void) { return campaign_error; }
 
 /* OpenCE game_state_revert calls main_reset_map when no valid save exists.
  * Reinitialize the loaded mission in place so repeated early deaths cannot
  * grow the stack or return the player to the title. */
+static int start_section;   /* level select: CAMPAIGN_SECTIONS index a new campaign (and a retry before any checkpoint) begins at */
+void level_set_start_section(int section) { start_section = section < 0 || section >= CAMPAIGN_SECTIONS ? 0 : section; }
+
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
     gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
+    gameplay.player.god_mode=(uint8_t)god_mode;
+    gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;
     campaign_armed=0;tutorial_stage=0;tutorial_time=0;death_timer=melee_timer=0;
+    hud_hide=hud_blink=0;tutorial_hud_started=0;motion_volume=-2;
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
     campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
+    const campaign_point_t *section=campaign_begin_at(&campaign,(unsigned)start_section);
+    if(section) {   /* level select: arrive armed, tutorial done, HUD complete, the earlier mission scripts finished */
+        p=section;
+        campaign_armed=1;tutorial_stage=5;tutorial_hud_started=1;
+        weapon_give(&weapon,WPN_PISTOL,60);
+        if(start_section>=2) weapon_give(&weapon,WPN_RIFLE,240);
+        gameplay.player.grenades=2;
+    }
     memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
     yaw=p->yaw;pitch=p->pitch;
     return 0;

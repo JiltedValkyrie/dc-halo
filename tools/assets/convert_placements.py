@@ -1,65 +1,201 @@
 #!/usr/bin/env python3
-"""Per-BSP object placement lists for the viewer: which model goes where.
+"""Per-BSP object placement lists for the viewer: which model goes where. Also the map editor's placement database.
 
-  python tools/assets/convert_placements.py [--map a10]
+  python tools/assets/convert_placements.py [--map a10] [--assets DIR] [--profile frozen.json]
 
 Reads the scenario's scenery / biped / vehicle / equipment / weapon / machine / control / light fixture placements, resolves each
 palette entry to the object tag's `model` dependency (-> models.pak) and keeps the placements that lie inside the BSP's render
-chunks (bsp/<name>.dcb).  Output: assets_build/<map>/bsp/<name>.pl
-  'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, pad 3
+chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = assets_build/<map>)
+  'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8, pad 2
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
-Placements are at rest pose (no animation): nodes are not posed, vertices are used as stored."""
+representation (byte 29): 0 default (the port decides, as before), 1 model, 2 card. Written from the pinned cutscene/map editor
+profile's `placements` rows (tools/assets/cutscene_profiles.py); rows whose position or model tag no longer match the scenario
+are rejected, never silently applied. Older runtimes treat the byte as padding.
+Placements are at rest pose (no animation): nodes are not posed, vertices are used as stored.
+
+Also writes <assets>/placements.json: one row per scenario placement (including ones no .pl lists), the editor's database:
+  id '<kind>:<block index>' (block index = index inside the scenario block = inventory.json array order = 'object index' of
+  the named object), kind, kind_id, block_index, name, name_index, palette_index, model_tag, pos, rot, placement_flags,
+  not_automatic, variant, on_bsp_flags (scenery only), bsps (BSPs whose .pl holds the row), in_campaign (the campaign
+  runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 written).
+
+Fidelity note (reported, not changed): placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at
+level load; scripts create it later) is NOT applied here, so those rows are still written to the .pl as always-present.
+`not_automatic` is exported so the editor can show them as script-created."""
+import argparse
+import json
 import struct
 import sys
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import halotags as ht  # noqa: E402
-import sfx_areas as sa  # noqa: E402  (chunk_boxes: placement-in-BSP test)
+import cutscene_profiles as cp  # noqa: E402
 
-KINDS = [("scenery", "scenery palette"), ("bipeds", "biped palette"), ("vehicles", "vehicle palette"),
-         ("equipment", "equipment palette"), ("weapons", "weapon palette"), ("machines", "machine palette"),
-         ("controls", "control palette"), ("light fixtures", "light fixture palette")]
+KINDS = [(table, palette) for _, table, palette in sorted(cp.PLACEMENT_KINDS.values())]
+KIND_NAMES = [name for name, _ in sorted(cp.PLACEMENT_KINDS.items(), key=lambda kv: kv[1][0])]
+ROW = struct.Struct("<I6fBB2x")
+NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit
 
 
-def main(argv):
-    name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    root = ht.ROOT / "assets_build" / name
-    m = ht.load_map(name)
-    scn = m.find("scnr")[0].node
-    models = {t.index for t in m.find("mode")}
+def get(node, key, default=None):
+    """Works for halotags nodes (have .get) and plain dicts."""
+    try:
+        return node.get(key, default)
+    except AttributeError:
+        return default
+
+
+def palette_models(scn, models):
+    """kind palette table -> list of model tag or None (object tag's `model` dependency, if it is in models.pak)."""
     palettes = {}
     for _, pk in KINDS:
         row = []
-        for e in scn[pk]:
-            dep = e["name"]
+        for entry in scn[pk]:
+            dep = entry["name"]
             obj = dep.tag.node if dep else None
             model = obj["model"].tag.index if obj is not None and "model" in obj and obj["model"] else None
             row.append(model if model in models else None)
         palettes[pk] = row
-    total = 0
+    return palettes
+
+
+def placement_records(scn, palettes):
+    """Every scenario placement, in (kind, block index) order, as plain dicts. Nothing is dropped."""
+    try:
+        names = [str(n["name"]) for n in scn["object names"]]
+    except (KeyError, TypeError):
+        names = []
+    records = []
+    for kind_id, (table, pk) in enumerate(KINDS):
+        for block, p in enumerate(scn[table]):
+            palette_index = p["type"]
+            model = palettes[pk][palette_index] if 0 <= palette_index < len(palettes[pk]) else None
+            name_index = get(p, "name", -1)
+            flags = int(get(p, "not placed", 0) or 0)
+            bsp_flags = get(p, "bsp indices")
+            records.append({
+                "id": f"{KIND_NAMES[kind_id]}:{block}", "kind": KIND_NAMES[kind_id], "kind_id": kind_id,
+                "block_index": block, "name": names[name_index] if 0 <= name_index < len(names) else None,
+                "name_index": name_index, "palette_index": palette_index, "model_tag": model,
+                "pos": [float(v) for v in p["position"]], "rot": [float(v) for v in p["rotation"]],
+                "placement_flags": flags, "not_automatic": bool(flags & NOT_AUTOMATIC),
+                "variant": int(get(p, "desired permutation", 0) or 0),
+                "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
+                "bsps": [], "in_campaign": False, "pl_representation": 0})
+    return records
+
+
+def apply_profile(records, profile, model_names=None):
+    """Representation byte per record from the profile's placement rows. Returns (issues, {id: byte}).
+
+    A row is rejected (ERROR) when no scenario placement has that (kind, block), when its position differs, or when its
+    model tag differs from the palette's model; the .pl writer refuses to build rather than apply a stale choice."""
+    issues, applied = [], {}
+    if not profile:
+        return issues, applied
+    by_id = {r["id"]: r for r in records}
+    seen = set()
+    for row in profile.get("placements", []):
+        kind, block = row.get("kind"), row.get("block_index")
+        key = cp.placement_key(kind, block) if kind in cp.PLACEMENT_KINDS and isinstance(block, int) else repr(row)
+        record = by_id.get(f"{kind}:{block}")
+        if record is None:
+            issues.append(cp.Issue(cp.ERROR, "placement_stale", f"{key}: the scenario has no such placement", [key]))
+            continue
+        if f"{kind}:{block}" in seen:
+            issues.append(cp.Issue(cp.ERROR, "placement_duplicate", f"duplicate placement override {key}", [key]))
+            continue
+        seen.add(f"{kind}:{block}")
+        pos = row.get("pos")
+        if not isinstance(pos, list) or len(pos) != 3 or any(abs(float(a) - b) > 1e-3 for a, b in zip(pos, record["pos"])):
+            issues.append(cp.Issue(cp.ERROR, "placement_stale", f"{key}: position no longer matches the scenario placement "
+                                   f"{[round(v, 3) for v in record['pos']]}; review this override", [key]))
+            continue
+        if row.get("model_tag") is None or record["model_tag"] is None or int(row["model_tag"]) != record["model_tag"]:
+            issues.append(cp.Issue(cp.ERROR, "placement_stale", f"{key}: model tag {row.get('model_tag')} is now "
+                                   f"{record['model_tag']}; review this override", [key]))
+            continue
+        try:
+            rep = cp.normalize_representation(row.get("representation"))
+        except ValueError:
+            issues.append(cp.Issue(cp.ERROR, "representation_unknown", f"{key}: unknown representation {row.get('representation')!r}", [key]))
+            continue
+        if rep == "mesh" and cp.is_vehicle_model((model_names or {}).get(record["model_tag"], "")):
+            issues.append(cp.Issue(cp.ERROR, "vehicle_mesh", f"{key} is a vehicle model; the Dreamcast always draws it as a card", [key]))
+            continue
+        applied[record["id"]] = cp.REPRESENTATION_BYTE[rep]
+        record["pl_representation"] = applied[record["id"]]
+    return issues, applied
+
+
+def build_pl(records, boxes_by_bsp):
+    """-> {bsp short name: (rows bytes list)} and updates each record's bsps / in_campaign.
+
+    boxes_by_bsp: short name -> (lo, hi) numpy arrays of the BSP's render-chunk AABBs (sfx_areas.chunk_boxes)."""
+    import numpy as np
+    out = {}
+    for short, (lo, hi) in boxes_by_bsp.items():
+        rows = []
+        for r in records:
+            if r["model_tag"] is None:
+                continue
+            pos = np.array(r["pos"], np.float32)
+            if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
+                continue
+            yaw, pitch, roll = r["rot"]
+            rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"], r["pl_representation"]))
+            r["bsps"].append(short)
+        out[short] = rows
+    for r in records:
+        r["in_campaign"] = bool(r["bsps"]) and r["kind"] in cp.CAMPAIGN_PL_KINDS
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--map", default="a10")
+    parser.add_argument("--assets", type=Path, help="asset root holding bsp/*.dcb; .pl and placements.json go here (default assets_build/<map>)")
+    parser.add_argument("--profile", type=Path, help="frozen editor profile snapshot (default: the pinned build version)")
+    args = parser.parse_args(argv)
+    import halotags as ht
+    import sfx_areas as sa
+    root = args.assets or ht.ROOT / "assets_build" / args.map
+    profile = None
+    if args.profile:
+        profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
+    elif root.resolve() == (ht.ROOT / "assets_build" / "a10").resolve():
+        profile = cp.load_selected_build_profile(root)   # read-only: never writes the editor project
+    m = ht.load_map(args.map)
+    scn = m.find("scnr")[0].node
+    palettes = palette_models(scn, {t.index for t in m.find("mode")})
+    records = placement_records(scn, palettes)
+    names_path = root / "models.json"
+    names = {int(r["tag"]): r["name"] for r in json.loads(names_path.read_text())} if names_path.is_file() else {}
+    issues, applied = apply_profile(records, profile, names)
+    errors = [i for i in issues if i.severity == cp.ERROR]
+    if errors:
+        raise SystemExit("convert_placements: " + str(cp.ProfileError(errors)))
+    boxes = {}
     for entry in scn["structure bsps"]:
         short = entry["structure bsp"].path.split("\\")[-1]
-        lo, hi = sa.chunk_boxes(root / "bsp" / f"{short}.dcb")
-        rows = []
-        for kind, (obj, pk) in enumerate(KINDS):
-            for p in scn[obj]:
-                t = p["type"]
-                model = palettes[pk][t] if 0 <= t < len(palettes[pk]) else None
-                if model is None:
-                    continue
-                pos = np.array(p["position"], np.float32)
-                if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
-                    continue
-                yaw, pitch, roll = p["rotation"]
-                rows.append(struct.pack("<I6fB3x", model, *pos, yaw, pitch, roll, kind))
+        boxes[short] = sa.chunk_boxes(root / "bsp" / f"{short}.dcb")
+    pl = build_pl(records, boxes)
+    for key, byte in applied.items():
+        record = next(r for r in records if r["id"] == key)
+        if not record["bsps"]:
+            print(f"  warning: placement override {key} is listed by no BSP's .pl and has no effect")
+        elif record["kind"] in ("biped", "vehicle"):
+            print(f"  warning: placement override {key}: campaign mode skips .pl {record['kind']} rows; no effect in the campaign")
+    total = 0
+    for short, rows in pl.items():
         (root / "bsp" / f"{short}.pl").write_bytes(b"DCPL" + struct.pack("<I", len(rows)) + b"".join(rows))
         total += len(rows)
         print(f"{short:10} {len(rows):4} placements, {len({r[:4] for r in rows}):3} models")
-    print("total", total)
+    (root / "placements.json").write_text(json.dumps(records, indent=1) + "\n", encoding="utf-8")
+    script_created = sum(1 for r in records if r["not_automatic"] and r["bsps"])
+    print("total", total, f"({len(records)} scenario placements in placements.json, {len(applied)} representation overrides,"
+          f" {script_created} 'not automatic' rows still written as always-present, see header)")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main()

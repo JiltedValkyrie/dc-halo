@@ -1,0 +1,167 @@
+"""2D overlay drawn with QPainter over the GL image: labels, selection bounds ticks, marquee, letterbox frame, speed chip.
+
+Used by the live viewport (painter on the widget, logical pixels) and by the snapshot tool (painter on a QImage). No GL bitmap
+fonts: all text is QPainter text. `scale` converts the renderer's device pixels to the painter's coordinates (1 / devicePixelRatio).
+"""
+import numpy as np
+
+from .geometry import BOX_EDGES
+
+SELECT = (255, 140, 13)
+HOVER = (255, 235, 140)
+NO_CARD = (255, 120, 108)
+MAX_LABELS = 120
+
+
+def _qt():
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
+    return QPointF, QRectF, Qt, QBrush, QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
+
+
+def badge(entity):
+    return "CARD" if entity.shown_as == "card" else "MODEL"
+
+
+def _fallback(rec):
+    """A Card request the game cannot meet and answers with the model (see Renderer._card_verdict)."""
+    return rec.note.startswith("falls back")
+
+
+def _alert(rec):
+    return rec.kind == "nocard" or _fallback(rec)
+
+
+def _label_text(rec):
+    e = rec.entity
+    if _fallback(rec):
+        return f"{e.label}  [CARD -> MODEL]"
+    if rec.kind == "card" and rec.note:
+        return f"{e.label}  [CARD, static idle view]"
+    return f"{e.label}  [{badge(e)}]"
+
+
+def _draw_label(p, anchor, text, color, dim=False):
+    QPointF, QRectF, Qt, QBrush, QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF = _qt()
+    fm = QFontMetricsF(p.font())
+    w = fm.horizontalAdvance(text) + 12
+    h = fm.height() + 6
+    x, y = anchor
+    rect = QRectF(x - w / 2, y - h - 10, w, h)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(QColor(12, 14, 18, 150 if dim else 215)))
+    p.drawRoundedRect(rect, 4, 4)
+    p.setPen(QPen(QColor(*color, 200 if dim else 255)))
+    p.drawText(rect, Qt.AlignCenter, text)
+
+
+def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=1.0, hover_key=None, marquee=None,
+                 letterbox=False, speed_text=None, game_view=False, pilot_text=None):
+    """Paint the overlay. width/height are the renderer's device pixels; `marquee` is (x0, y0, x1, y1) in painter coordinates."""
+    QPointF, QRectF, Qt, QBrush, QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF = _qt()
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setRenderHint(QPainter.TextAntialiasing, True)
+    font = QFont(painter.font())
+    font.setPointSizeF(max(8.0, font.pointSizeF() if font.pointSizeF() > 0 else 9.0))
+    painter.setFont(font)
+    vx, vy, vw, vh = viewport if viewport else (0, 0, width, height)
+    if letterbox:
+        top = (height - vy - vh) * scale
+        r = QRectF(vx * scale, top, vw * scale, vh * scale)
+        painter.setPen(QPen(QColor(255, 255, 255, 70), 1))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(r)
+        painter.setPen(QColor(230, 230, 235, 200))
+        painter.drawText(QPointF(r.left() + 10, r.top() + 20), pilot_text or "CINEMATIC CAMERA  4:3  640x480")
+    if game_view:
+        painter.restore()
+        return
+    show = renderer.show
+    selection = set(renderer.selection)
+    labels = show.get("labels", "selected")
+    boxes_keys = set(selection)
+    if hover_key:
+        boxes_keys.add(hover_key)
+    want = None
+    if labels == "all" or show.get("bounds"):
+        want = None            # all entities
+    else:
+        want = set(boxes_keys) | {r.entity.key for r in renderer.recs if _alert(r) and not r.entity.context}
+    info = renderer.screen_boxes(camera, width, height, viewport, keys=want)
+    # bounds boxes of everything (dim) when asked
+    if show.get("bounds"):
+        pen = QPen(QColor(150, 190, 255, 70), 1)
+        painter.setPen(pen)
+        for key, d in list(info.items())[:400]:
+            if key in selection or not d["ok"].all():
+                continue
+            c = d["corners"] * scale
+            for a, b in BOX_EDGES:
+                painter.drawLine(QPointF(*c[a]), QPointF(*c[b]))
+    # selection ticks (UE style corner brackets) in orange; hover in pale yellow
+    for key, d in info.items():
+        is_sel = key in selection
+        if not (is_sel or key == hover_key) or not d["ok"].all():
+            continue
+        color = SELECT if is_sel else HOVER
+        painter.setPen(QPen(QColor(*color, 235), 2.0, Qt.SolidLine, Qt.RoundCap))
+        c = d["corners"] * scale
+        for a, b in BOX_EDGES:
+            seg = c[b] - c[a]
+            length = float(np.hypot(*seg))
+            if length < 1.0:
+                continue
+            tick = min(max(length * 0.22, 5.0), 26.0)
+            u = seg / length
+            painter.drawLine(QPointF(*c[a]), QPointF(*(c[a] + u * tick)))
+            painter.drawLine(QPointF(*c[b]), QPointF(*(c[b] - u * tick)))
+    # labels
+    visible = [(key, d) for key, d in info.items() if d["front"]]
+    cam_pos = np.asarray(camera.position, np.float64)
+    if labels == "all":
+        visible.sort(key=lambda kd: float(np.linalg.norm(kd[1]["rec"].centre - cam_pos)))
+        shown = visible[:MAX_LABELS]
+    elif labels == "off":
+        shown = [(k, d) for k, d in visible if _alert(d["rec"])]
+    else:
+        shown = [(k, d) for k, d in visible if k in boxes_keys or _alert(d["rec"])]
+    placed = []
+    for key, d in shown:
+        rec = d["rec"]
+        ax, ay = d["anchor"][0] * scale, d["top"][1] * scale
+        if rec.kind == "nocard":
+            text = f"NO CARD  {rec.entity.label}" + ("  (the game hides it)" if rec.note else "")
+            color = NO_CARD
+        elif _fallback(rec):
+            text = _label_text(rec)
+            color = NO_CARD
+        else:
+            text = _label_text(rec)
+            color = SELECT if key in selection else HOVER if key == hover_key else (225, 230, 240)
+        # skip a label that would sit on one already placed (all-labels mode)
+        if labels == "all" and key not in boxes_keys and any(abs(ax - px) < 60 and abs(ay - py) < 16 for px, py in placed):
+            continue
+        placed.append((ax, ay))
+        _draw_label(painter, (ax, ay), text, color, dim=(labels == "all" and key not in boxes_keys))
+    # marquee
+    if marquee is not None:
+        x0, y0, x1, y1 = marquee
+        r = QRectF(QPointF(min(x0, x1), min(y0, y1)), QPointF(max(x0, x1), max(y0, y1)))
+        painter.setPen(QPen(QColor(255, 170, 60, 230), 1, Qt.DashLine))
+        painter.setBrush(QBrush(QColor(255, 150, 40, 36)))
+        painter.drawRect(r)
+    # count of the selection
+    if len(selection) > 1:
+        painter.setPen(QColor(255, 190, 110))
+        painter.drawText(QPointF(12, 22 + (20 if letterbox else 0)), f"{len(selection)} selected")
+    if speed_text:
+        fm = QFontMetricsF(painter.font())
+        w = fm.horizontalAdvance(speed_text) + 16
+        r = QRectF(vx * scale + vw * scale - w - 12, (height - vy) * scale - 34, w, 24)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(12, 14, 18, 190)))
+        painter.drawRoundedRect(r, 5, 5)
+        painter.setPen(QColor(235, 238, 245))
+        painter.drawText(r, Qt.AlignCenter, speed_text)
+    painter.restore()

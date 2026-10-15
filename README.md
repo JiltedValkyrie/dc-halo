@@ -19,13 +19,12 @@ Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main
 
 ## Cutscene editor
 
-After building the a10 assets and exporting OBJ previews, run
-`python tools/cutscene_editor.py` (or `cutscene-editor.bat`). Editor uses the
-x10/x20/x30 source timeline, a WGL/OpenGL GPU viewport, Dreamcast model/card
-catalogue, and named settings versions. Pin a saved version with **Build with
-this version**; the next `make disc` or `python tools/assets/build_a10.py`
-bakes that version. Defaults backup stays separate from saved experiments. See
-[editor notes](docs/CUTSCENE_EDITOR.md).
+The map editor (PySide6, Unreal Engine 5 viewport controls) edits which cutscene actors and level placements are drawn as
+impostor cards or models, with multi-select, group convert, card baking and saved versions.
+`python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the a10 assets, then run `map-editor.bat` (or
+`python -m tools.mapeditor`; `cutscene-editor.bat` forwards). Pin a saved version with **Build with this version**; the next
+`tools/build-game.ps1` or `python tools/assets/build_a10.py` bakes it (a bare `make disc` needs a Windows Python with numpy and Pillow). See [map editor](docs/MAP_EDITOR.md) and
+[version settings](docs/CUTSCENE_EDITOR.md).
 
 ## Legal
 No Halo game files here. You must own Xbox Halo CE and supply your own disc

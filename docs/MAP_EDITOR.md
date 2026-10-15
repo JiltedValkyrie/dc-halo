@@ -1,0 +1,209 @@
+# Map editor
+
+One editor for both things you can decide per object on the Dreamcast build: **is it drawn as a model or as an impostor card**
+(and, for cutscene actors, which model/variant). It replaces the old Tk "cutscene editor". It shows what the Dreamcast
+build contains (the same `models.pak`, `impostors.pak`, `.dcb` BSPs, `cinematics.bin`), not a second interpretation of
+the Xbox data, and it never boots an emulator. Where the viewport is not the console (an optional lift of the dark level light,
+full-resolution textures, a card's still view of an animated actor) the View menu says so, see
+[What the viewport shows](#what-the-viewport-shows).
+
+## Install and run
+
+```text
+python -m pip install PySide6-Essentials PyOpenGL numpy pillow
+map-editor.bat                       (Windows; cutscene-editor.bat forwards here)
+python -m tools.mapeditor            (from the project root)
+python tools/mapeditor/main.py
+python -m tools.mapeditor --check    (install and assets report, opens no window)
+```
+
+Options: `--scene a10b|x10|...`, `--tick N`, `--select TEXT`, `--screenshot out.png`, `--fallback-viewport` (2D plan view
+without OpenGL), `--project-dir DIR`, `--reset-settings`. `tools/cutscene_editor.py` is a shim that starts this editor.
+
+It needs the converted assets under `assets_build/a10`. If they are missing the window shows what is missing and the exact
+commands (copy buttons), for example:
+
+```text
+python tools/assets/build_a10.py --only models,bitmaps,bsp,tags,campaign
+python tools/assets/bake_impostors.py --map a10 --preview          # optional: card previews and card status
+python tools/assets/export_3d.py                                   # optional: full-size textures (View > Full-resolution textures)
+```
+
+Baking cards additionally needs your retail map (`HALO_XISO` in `config/config.local`) and numpy/Pillow in the Python that
+runs the editor; the editor checks that **before** it launches anything and tells you what is missing.
+
+## Workflow
+
+1. **Pick a scene** in the toolbar: `Level: a10a ... Level: x10hangar` (the level placements that BSP holds, exactly the
+   `.pl` rows the game loads there) or `Cutscene: x10 / x20 / x30` (the actors of the scripted scenes, scrubbed on the
+   timeline).
+2. **Select**: click in the viewport, click or Ctrl/Shift-click in the Outliner, click a model group to take all its actors,
+   or right-click > *Select all of this model*. Viewport and Outliner stay in sync both ways. The Outliner has no type-ahead
+   search (it silently changed the selection); use the search box above it. An actor that does not exist at the playhead is
+   dimmed in the list. **Double-click** it (or click an Issue, or start with `--select TEXT` and no `--tick`) and the playhead
+   jumps to where most of the selection exists; **F** only frames and, when nothing selected is alive, says
+   *Not alive at tick N; next at tick M* in the status bar without moving the playhead.
+3. **Convert**: toolbar, Edit menu, right-click, or the Details panel: *Card*, *Model* or *Default* for the whole selection
+   in one undo step. If a selected model has no card the editor asks: **Bake now / Keep as Model / Cancel**.
+4. **Bake** (only when asked, or press *Bake card* in Details): a live log, a progress bar, cancel. When it succeeds the
+   catalog reloads and the conversion is applied. Models that can never be cards (skies, first-person rigs, Cortana, effects,
+   markers) say so and their bake button is disabled with the reason.
+5. **Check** the Budget and Issues dock: per scene/BSP card VRAM against the caps (green, yellow within the 768 KB reserve,
+   red over) and the validator's findings; click one to select the offenders.
+6. **Save as version**, then **Build with this version** (pin). The working copy autosaves; the build uses only the pinned
+   saved version. The toolbar chip says *Pinned: name* or *Working differs from pinned*. A bake that has to rebuild
+   `cinematics.bin` (a model swap) does it from the **working** profile, and the bake dialog and the status line warn: a normal
+   build bakes it again from the pin, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the working-profile file, so save and
+   pin that version before using them.
+7. **Build the disc** as before (`make disc`, `tools/build-game.ps1`, `python tools/assets/build_a10.py`). The build freezes
+   the pinned version, writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
+
+## Representation: what the three states mean
+
+| State | Profile row | What the Dreamcast does |
+|---|---|---|
+| **Default** | none | The port's own policy: vehicles are cards, everything else is a model (only placements marked Card, and vehicles, are ever drawn as cards). |
+| **Model** | `mesh` | Always the model. Not available for vehicles (they are always cards: VRAM and skinning cost). |
+| **Card** | `card` | The baked impostor card, chosen by view direction like `src/impostor.c` does. |
+
+Runtime policy (`docs/IMPOSTORS.md`, `src/level.c`, `src/impostor.c`):
+
+- A card request that cannot be satisfied (no atlas, a clip missing, VRAM cap) **degrades to the model for that model and
+  never aborts or hides the object**; the log says why. A requested vehicle without an atlas is hidden, as before.
+  The viewport does the same (`src/impostor.c impostor_card_verdict`, `src/level.c resolve_card_requests`): a Card actor whose
+  model has no complete card in that scene is drawn as its **model** and labelled `[CARD -> MODEL]` with the reason in the
+  hover text; a vehicle in that state is the red **NO CARD** quad (the game hides it).
+- A model can be card for some actors and model for others in the same BSP; both its atlas and its textures stay resident.
+- Level placements: `.pl` byte 29 is 0 default, 1 model, 2 card. Campaign mode does not load `.pl` biped and vehicle rows
+  (`src/level.c load_models`), so those placements are badged **unused** in the Outliner with a tooltip; a card override on
+  them has no effect in the campaign (the validator warns).
+
+The Details panel only shows controls that apply to the whole selection:
+
+| Control | Shown when |
+|---|---|
+| Representation (Default / Model / Card, *mixed* when the selection disagrees) | always |
+| Model swap, Variant | cutscene actors only, and all selected actors share one model (otherwise hidden, not greyed) |
+| Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
+| Source-specific rows (alive, in campaign, script created) | the selection does not mix cutscene actors and placements |
+
+*Alive* is the actor's real lives, not first-to-last: `now (tick N); spans 1866-2175, 2296-2564 ...` or
+`not now, next at tick M`; for several actors `2 of 4 now ...; most together at tick K`. Crewmen exist in bursts, so the old
+`1305 - 3382` was mostly wrong.
+
+Card states: **Ready**, **Needs card bake** (no static atlas), **Needs clip bake** (cutscene animated model: every clip of the
+scene's graph must have an atlas), **Cannot be a card** (excluded by the bake rules), **Hero clips not baked** (captain,
+cyborg: the scripted bake needs `--include-heroes`; the editor passes it when you ask to bake one).
+
+## Viewport controls (Unreal Engine 5)
+
+| Input | Action |
+|---|---|
+| Hold **Right Mouse** | Fly: cursor hidden, mouse looks (drag right turns right, up looks up). Release ends, **Esc** cancels |
+| W / S / A / D (flying) | Forward / back / strafe |
+| E or Space / Q or C (flying) | Up / down |
+| Shift (flying) | Boost x4 |
+| Wheel (flying) | Camera speed, levels 1 to 8 (also the toolbar Speed field, with a scalar) |
+| Wheel | Dolly along the view direction: a fixed step per notch, 0.4 s of flight at the current speed level (so level 6 crosses a 100 wu hall in about 16 notches) |
+| Middle Mouse drag | Pan, the scene follows the cursor |
+| Left Mouse drag | Left/right turns, up/down moves forward and back |
+| Alt + Left Mouse drag | Orbit about the pivot (selection centre, else what the screen centre looks at) |
+| Alt + Right Mouse drag | Dolly toward / away from the pivot |
+| Alt + Middle Mouse drag | Pan |
+| Click | Select. Ctrl+click toggles, Shift+click adds, click on nothing deselects |
+| Ctrl + A | Select all |
+| Ctrl + Alt + Left Mouse drag | Marquee (Shift adds). **B** toggles a box-select tool where a plain drag marquees (an addition to UE) |
+| Double-click | Focus the item |
+| **F** / **Home** | Focus selection / frame everything |
+| Ctrl+1..9 / 1..9 | Store / jump to a camera bookmark |
+| **G** | Game view (hides grid, labels, overlays); **L** cycles labels |
+
+The pivot (orbit, Alt+RMB, pan scale) is re-seeded from the depth under the screen centre whenever a fly ends, and again when
+a pan, orbit or Alt+RMB starts with the pivot behind the camera; the wheel does not depend on it.
+
+Viewport hotkeys (F, Home, G, L, B, 1..9, Ctrl+1..9) fire while the viewport **or the Outliner** has keyboard focus, never while
+you type in a field. **G** (Game view), **L** (labels: off / selected / all) and **B** (box select) are mirrored in the View menu and
+toolbar, which stay in sync with the keys. Window shortcuts all use
+modifiers: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+S save version, Ctrl+O versions, Ctrl+B build with this version,
+Ctrl+Shift+C / M / D convert to Card / Model / Default, Delete in the Outliner resets to Default, F5 reload assets, F1 controls.
+Cutscene transport: **Alt+P** play/pause (real time, 30 ticks per second), **Alt+Left/Right** step one tick; *Pilot camera*
+looks through the cinematic camera at the playhead (read only).
+
+Selected items get an orange outline; hover highlights; the View mode `Representation` tints cards orange and models blue-grey.
+The layout (docks, window size), last scene, per-scene camera, the show flags, the light mode and the texture choice are
+remembered; *View > Reset layout* undoes the layout.
+
+## What the viewport shows
+
+| What | How it is drawn | Same as the Dreamcast? |
+|---|---|---|
+| BSP light | The baked vertex colour, unchanged. *View > BSP light*: **As the game (per view)** (default) is no lift in a cutscene and on the `a10_space` BSP and the 0.10 campaign floor for level placements (`src/level.c:215 flash_active`: the floor exists in campaign walk mode only); **Dreamcast, no lift**; **Campaign walk floor (0.10)**; **Editor assist (0.45)**, which brightens dark areas for editing and is not what the game shows. The status bar names the mode. | yes, except Editor assist |
+| Textures | The Dreamcast textures (VQ, at most 128 px) from `bitmaps.pak`. *View > Full-resolution textures* switches to the `export/3d` PNGs when they exist. | yes, unless the switch is on |
+| Model light | `0.45 + 0.55 n.sun`; in a cutscene on the `a10_space` BSP `(0.65 + 0.35 n.sun) * 1.3` (`src/level.c:1853`). | yes |
+| Alpha-tested (kind 3) | Blended by the texture alpha, as the console does (no punch-through list, `level.c:2636`). | yes |
+| Glass (kind 4) | The texture times the constant tint (models `0.65 0.78 0.90`, BSP `0.68 0.78 0.88`) at alpha 72 times the texture alpha (`level.c:1857`, `1995`). | yes |
+| Unused rows | Level `.pl` biped and vehicle rows, which the campaign never loads, are drawn at 40 % brightness and badged *unused*. | marks, not game |
+| Cutscene props | A cutscene also shows the BSP's static `.pl` rows (`level.c` keeps `static_placement_count` rows in cinematics and only hides a row whose model equals an actor's within 0.1 wu). They are scene dressing: no pick, no label, not in the Outliner, not counted; *View > Show > Cutscene scene props* switches them off. A placement override (Card/Model) applies to them like it does in the level view. | yes |
+| Card of an animated actor | The static idle cel, labelled `[CARD, static idle view]`. The game draws the baked motion card of the clip frame, which the editor does not play back. | **no** (cel only) |
+| Idle pose | The clip `src/anim.c anim_find_idle` picks (exact name or `<name>%N`, `%0` first; stand/alert pistol, rifle, unarmed). Baked cards of the grunt, elite and captain (three animation graphs) were made with the older exact-name pick and show a different pose until `bake_impostors.py` gets the same pick and is rerun. | yes (editor); cards pending |
+
+## Versions, pin, dirty
+
+Same semantics as before (see `docs/CUTSCENE_EDITOR.md`): *Save as version* writes an immutable snapshot, *Load* copies one into
+the working copy, *Reset to source defaults* resets the working copy (neither touches saved versions), *Build with this
+version* pins one. Load and Reset are undoable. Old schema-1 versions (including your `x10-alt`) load unchanged; actors saved as
+`source` show as Default.
+
+## OpenCE trace (AGENTS.md)
+
+What is authoritative for what the editor shows. Confirmed in source (`D:/Workspace-Claude/game-decomps/xbox/OpenCE`):
+
+| Path / function | What it establishes |
+|---|---|
+| `source/math/matrix_math.c` `matrix4x3_rotation_from_angles`, `matrix4x3_transform_point`; `real_math.h` | Object orientation: matrix rows forward / left / up from (yaw, pitch, roll). The editor uses this, **not** `src/level.c rotation()` (they differ for pitch; see departures). |
+| `source/objects/objects.c` `object_new_from_scenario`; `scenario_definitions.h` | Placements are rows keyed by (kind, block index) with `variant_number`, euler rotation and the placement flag bit 0 *not automatic* (script created). The editor's keys `pl:<kind>:<index>` and the "script created" row come from this. |
+| `source/objects/objects.c` `object_choose_random_region_permutations` | Variant = desired permutation per region; the editor means exactly this, not part visibility. |
+| `source/hs/hs_library_external.c` `hs_object_create`, `hs_object_create_anew` | A named object that exists is retained; `create_anew` destroys then recreates. Profile overrides keep that event order. |
+| `source/camera/camera_scripting.c` `scripted_camera_set`; `real_math.c vectors3d_from_euler_angles3d` | Shot camera orientation (forward/up from the camera point's angles) used by *Pilot camera*. |
+| `source/main/main.c` `set_window_camera_values`; `source/render/render_cameras.c` | OpenCE's vertical field of view is `2*atan(0.75*0.85*tan(fov/2))`. |
+| `source/render/render_objects.c` `render_object_list`, `object_get_level_of_detail_pixels` | OpenCE draws **every visible object as a mesh** (movie stars at full detail). It has no impostor cards. |
+| `source/scenario/scenario.c` `scenario_switch_structure_bsp` | The old BSP is unloaded before the next loads: cards/meshes are resident per BSP. |
+
+## Dreamcast departures (AGENTS.md: platform constraint, smallest adaptation, remaining difference)
+
+| Departure | Constraint | Smallest adaptation | Remaining difference |
+|---|---|---|---|
+| **Impostor cards** | 16 MB RAM, PVR VRAM, vertex-list and SH4 skinning cost | A per-actor / per-placement card that **you** choose (plus the existing always-card vehicles) | A card is a baked view, not the live skinned model; a request that cannot be met draws the model (closest to OpenCE). |
+| A card shows an animated actor as one still cel | the editor has no card-sequence playback | the idle cel, labelled | the game plays the baked motion card (`level.c` placement_motion) |
+| Editor assist light (optional) | the baked BSP light is very dark | off by default; a View choice | not what the console shows |
+| Card residency per BSP, mixed card+model | VRAM caps 4096 KB cinematic / 2048 KB gameplay, 768 KB free reserve | Per-model residency, both atlas and textures kept for a mixed model | A mixed model costs both. |
+| First permutation per region (variant 0 look) | no random permutation selection on the port | `src/level.c region_permutation` rule | OpenCE picks randomly among eligible permutations. The viewport shows the port's choice. |
+| Camera interpolation | cheap Euler keys | linear Euler interpolation (`src/cinematic.c sample_camera`) | OpenCE interpolates forward/up. |
+| Field of view | `src/level.c` treats fov as horizontal without the 0.85 adjustment | Pilot camera shows the port's fov | Differs from OpenCE (`'opence'` mode exists in `camera.py`). To be decided by the runtime owner. |
+| `src/level.c rotation()` | existing runtime code | the editor shows the OpenCE rotation | The runtime rotation differs for pitch and roll (70 scenery, 6 vehicle, 2 weapon, 7 equipment, 5 machine placements and 10 of 274 cutscene events at 1e-6, see the runtime report); a tilted prop may look different in game. Not changed here. |
+| `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | none yet | 256 placements are always present on the Dreamcast though OpenCE creates them from scripts; shown as *script created*. |
+
+## Troubleshooting
+
+- **"needs PySide6"**: `python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, with the same Python that runs the editor
+  (`map-editor.bat` uses `py -3` or `python`). The MSYS2 Python has none of these.
+- **The viewport says "Fallback 2D plan view"**: OpenGL 3.3 core could not start. The status line says why
+  (`python -m tools.mapeditor --check`). Editing still works; update the graphics driver or remote-desktop out of a session
+  without GPU.
+- **Bake cannot start**: the dialog lists the missing prerequisite (retail map path in `config/config.local`, `models.pak`,
+  `anims.pak`, numpy/Pillow). Fix it and press the button again; nothing was launched.
+- **A model shows "Cannot be a card"**: it is on the bake exclusion list (sky, first-person rig, effects, Cortana, markers,
+  nothing opaque to draw). Keep it as Model.
+- **A version shows STALE**: the scenario assets were rebuilt and an actor/placement no longer matches. Load it, review the
+  Issues, save a new version. Rebuilding cards never makes a version stale (the fingerprint covers only the scenario).
+- **Changed models do not show**: *File > Reload assets* (F5) after a rebuild; bakes reload automatically.
+- **Settings**: stored in the Windows registry under `dc-halo/map-editor`; `--reset-settings` clears them,
+  or set `MAPEDITOR_SETTINGS_FILE=some.ini` for a portable file.
+
+## Files
+
+```text
+tools/mapeditor/   state.py (EditorState), bake.py, app.py (window), viewport.py + render/, catalog.py, timeline.py, camera.py, formats.py
+assets_editable/cutscene-editor/   project.json, working.json, versions/<id>.json, defaults/<hash>.json   (git-ignored)
+tests/test_mapeditor_*.py          core, camera, state, ui (offscreen), render
+```

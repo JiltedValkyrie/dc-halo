@@ -1,12 +1,65 @@
 # Build Halo: DCE (elf + disc image). Reads paths from env or config\config.local.
-param([string[]]$MakeArgs = @("disc"))
+#   -SkipProfileBake  do not bake the pinned map-editor version before building
+#   -DryRun           show the Python and the commands, run nothing
+#   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
+# A disc build first bakes the pinned map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
+# python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
+# The dev image is the default output ($DC_OUT/halo-dce-dev.cdi, defaulted in build-game.sh); promote it only when the user says it looks good.
+param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly)
 $root = Split-Path -Parent $PSScriptRoot
 $cfg = Join-Path $root "config\config.local"
+$cfgValues = @{}
 if (Test-Path $cfg) {
-    foreach ($l in Get-Content $cfg) { if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|MSYS2_ROOT)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] } }
+    foreach ($l in Get-Content $cfg) {
+        if ($l -match '^([A-Z0-9_]+)=(.+)$') { $cfgValues[$Matches[1]] = $Matches[2] }
+        if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
+    }
 }
-if (-not $env:KOS_BASE) { throw "KOS_BASE not set" }
+if (-not $env:KOS_BASE -and -not $DryRun) { throw "KOS_BASE not set" }
 $msys = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { "C:\msys64" }
+
+function Find-WindowsPython {
+    # PYTHON env / config.local first, then the py launcher, then python on PATH; never an MSYS2 python.
+    $candidates = @()
+    if ($env:PYTHON) { $candidates += $env:PYTHON }
+    if ($cfgValues.ContainsKey("PYTHON")) { $candidates += $cfgValues["PYTHON"] }
+    $launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($launcher) {
+        $exe = & $launcher.Source -3 -c "import sys; print(sys.executable)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $exe) { $candidates += "$exe".Trim() }
+    }
+    $onPath = Get-Command python -ErrorAction SilentlyContinue
+    if ($onPath) { $candidates += $onPath.Source }
+    foreach ($c in $candidates) {
+        if (-not (Test-Path $c)) { continue }
+        $full = (Resolve-Path $c).Path
+        if ($full.StartsWith($msys, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        return $full
+    }
+    throw "No Windows Python found. Install Python 3.10+ and 'python -m pip install numpy pillow', or set PYTHON=<python.exe> in config\config.local."
+}
+
+$pin = Join-Path $root "assets_editable\cutscene-editor\project.json"
+$wantBake = (-not $SkipProfileBake) -and (Test-Path $pin) -and ($BakeOnly -or ($MakeArgs -contains "disc"))
+if ($wantBake) {
+    $py = Find-WindowsPython
+    $env:PYTHON = $py   # build-game.sh converts it for make's fallback bake
+    Write-Host "Profile bake: pinned map-editor version, Python $py"
+    $cmd = @((Join-Path $root "tools\assets\build_a10.py"), "--only", "profile-bake")
+    & $py (Join-Path $root "tools\assets\cutscene_baking.py") prereq
+    if ($LASTEXITCODE -ne 0) { throw "Profile bake prerequisites missing (see above). Fix them, or pass -SkipProfileBake to build with the assets already in assets_build." }
+    if ($DryRun) { Write-Host "[dry run] $py $($cmd -join ' ')" }
+    else {
+        Push-Location $root
+        try { & $py @cmd } finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { throw "Profile bake failed (exit $LASTEXITCODE)" }
+    }
+}
+elseif ($BakeOnly) { Write-Host "Nothing to bake: no map-editor project at $pin" }
+# Whatever happened above, make must not run its own (MSYS python) bake step.
+$env:PROFILE_BAKED = "1"
+if ($BakeOnly) { exit 0 }
+if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-dev.cdi" })"; exit 0 }
 $bash = Join-Path $msys "usr\bin\bash.exe"
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"; $env:LANG = "C"
 $script = (& $bash -lc "cygpath -u '$PSScriptRoot\build-game.sh'")

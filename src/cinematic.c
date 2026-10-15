@@ -167,63 +167,23 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
     return count;
 }
 
-/* Explicit card actors are chosen in the editor. Collect only cards needed in
- * this BSP so loading still respects the existing per-shot VRAM boundary. */
-size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
-    if (!events || !out || scene >= 3) return 0;
-    size_t count = 0, active_count = 0;
-    struct { uint32_t object, model, recording_token; uint8_t card; } active[CINEMATIC_MAX_ACTORS];
-    uint32_t end = scenes[scene].first + scenes[scene].count;
-    unsigned current = scenes[scene].bsp;
-    for (uint32_t i = scenes[scene].first; i < end; ++i) {
-        const event_t *e = &events[i];
-        if (e->op == OP_BSP) current = e->arg;
-        else if (e->op == OP_CAMERA) current = e->aux;
-        if (e->op == OP_CREATE) {
-            size_t j = 0;
-            while (j < active_count && active[j].object != e->arg) ++j;
-            if (j == active_count && active_count < CINEMATIC_MAX_ACTORS) ++active_count;
-            if (j < active_count) {
-                active[j].object = e->arg;
-                active[j].model = e->aux;
-                active[j].recording_token = 0;
-                active[j].card = 0;
-            }
-        } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
-            for (size_t j = 0; j < active_count; ++j)
-                if (active[j].object == e->arg) {
-                    active[j].card = e->aux == 2;
-                    break;
-                }
-        } else if (e->op == OP_RECORDING) {
-            for (size_t j = 0; j < active_count; ++j)
-                if (active[j].object == e->arg) active[j].recording_token = e->aux;
-        } else if (e->op == OP_DESTROY) {
-            for (size_t j = 0; j < active_count; ++j)
-                if (active[j].object == e->arg &&
-                    (!e->aux || active[j].recording_token == e->aux)) {
-                    active[j] = active[--active_count];
-                    break;
-                }
-        } else if (e->op == OP_CLEAR) active_count = 0;
-        if ((e->op == OP_BSP || e->op == OP_CAMERA) && current == bsp) {
-            for (size_t j = 0; j < active_count; ++j)
-                if (active[j].card) add_model(active[j].model, out, capacity, &count);
-        }
-        if (e->op == OP_REPRESENTATION && current == bsp && e->aux == 2) {
-            for (size_t j = 0; j < active_count; ++j)
-                if (active[j].object == e->arg) {
-                    add_model(active[j].model, out, capacity, &count);
-                    break;
-                }
-        }
+/* How the actors of each model appear in one BSP: explicit card actors (REPRESENTATION 2, chosen in the editor) and
+ * actors that keep their mesh, in ONE scan of the actor lifecycle (CREATE resets the representation, RECORDING tokens
+ * guard DESTROY, CLEAR empties). Loading uses it for the per-shot VRAM boundary; a model with both flags is a mixed
+ * model (cards and meshes of one tag in one BSP), which the renderer draws per actor.
+ * Mesh use is sampled once per tick, after that tick's CREATE + REPRESENTATION pair has settled; card use is also taken
+ * when a BSP/CAMERA event shows the BSP and when the REPRESENTATION lands, so a card that lives within one tick counts. */
+static void add_use(uint32_t tag, unsigned flags, cinematic_model_use_t *out, size_t capacity, size_t *count) {
+    for (size_t i = 0; i < *count; ++i)
+        if (out[i].tag == tag) { out[i].flags |= (uint8_t)flags; return; }
+    if (*count < capacity) {
+        out[*count].tag = tag;
+        out[*count].flags = (uint8_t)flags;
+        ++*count;
     }
-    return count;
 }
 
-/* Models can be shared by card and mesh actors in one shot. Keep the mesh
- * texture resident when any non-card instance of that model is still active. */
-size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
+size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity) {
     if (!events || !out || scene >= 3) return 0;
     size_t count = 0, active_count = 0;
     struct { uint32_t object, model, recording_token; uint8_t card; } active[CINEMATIC_MAX_ACTORS];
@@ -250,6 +210,8 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
                 for (size_t j = 0; j < active_count; ++j)
                     if (active[j].object == e->arg) {
                         active[j].card = e->aux == 2;
+                        if (active[j].card && current == bsp)
+                            add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
                         break;
                     }
             } else if (e->op == OP_RECORDING) {
@@ -263,12 +225,33 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
                         break;
                     }
             } else if (e->op == OP_CLEAR) active_count = 0;
+            if ((e->op == OP_BSP || e->op == OP_CAMERA) && current == bsp)
+                for (size_t j = 0; j < active_count; ++j)
+                    if (active[j].card) add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
         } while (i < end && events[i].tick == tick);
         if (current == bsp)
             for (size_t j = 0; j < active_count; ++j)
-                if (!active[j].card) add_model(active[j].model, out, capacity, &count);
+                add_use(active[j].model, active[j].card ? CINEMATIC_USE_CARD : CINEMATIC_USE_MESH, out, capacity, &count);
     }
     return count;
+}
+
+/* The two views of cinematic_model_uses, kept for callers that want a plain tag list. */
+static size_t uses_with(unsigned scene, unsigned bsp, unsigned flag, uint32_t *out, size_t capacity) {
+    cinematic_model_use_t uses[CINEMATIC_MAX_ACTORS];
+    size_t total = cinematic_model_uses(scene, bsp, uses, CINEMATIC_MAX_ACTORS), count = 0;
+    if (!out) return 0;
+    for (size_t i = 0; i < total && count < capacity; ++i)
+        if (uses[i].flags & flag) out[count++] = uses[i].tag;
+    return count;
+}
+
+size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
+    return uses_with(scene, bsp, CINEMATIC_USE_CARD, out, capacity);
+}
+
+size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
+    return uses_with(scene, bsp, CINEMATIC_USE_MESH, out, capacity);
 }
 
 static int validate_event(const event_t *e) {

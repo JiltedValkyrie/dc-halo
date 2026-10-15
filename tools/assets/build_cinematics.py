@@ -9,7 +9,11 @@ counted in cinematics_report.json; no video captures or fabricated dialogue.
 DCCI v1: <4s5I header, 3 x <4I scenes(first,count,duration_ticks,initial_bsp),
 then <4I8f events(tick,opcode,arg,aux,values[8]). All source ticks are 30 Hz.
 VARIANT follows a CREATE whose placement has a nonzero desired permutation: arg object, aux variant (u16 of the s16).
-Editor REPRESENTATION follows CREATE: aux 1 keeps mesh, aux 2 requests a Dreamcast card.
+Editor REPRESENTATION (op 18) follows CREATE and is emitted ONLY when the editor's choice differs from the model's
+default: aux 2 requests a Dreamcast card for a non-vehicle model. Vehicles are always cards at runtime, and a model is
+the default for everything else, so Card on a vehicle and Model on a non-vehicle emit nothing (a Model request on a
+vehicle is a validation error). `--emit-redundant-representation` restores the older "emit for every non-source
+choice" stream (used to reproduce a pack built before this rule). The DCCI format is unchanged.
 RECORDING marks the source control recording on an actor; its path is not replayed.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
@@ -27,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 from convert_campaign import scripted_sound_durations
+from cutscene_profiles import is_vehicle_model, normalize_representation
 
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
@@ -36,7 +41,7 @@ ATTACH, DETACH = 13, 14
 VARIANT = 15
 RECORDING = 16
 BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
-REPRESENTATION = 18  # editor override: source, mesh, or Dreamcast card
+REPRESENTATION = 18  # editor override: Dreamcast card for a model that would otherwise be a mesh
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
@@ -65,9 +70,13 @@ def object_models(root):
 
 
 class Compiler:
-    def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None):
+    def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None,
+                 model_names=None, emit_redundant_representation=False):
         self.inventory = inventory
         self.model_tags = set(models)
+        self.model_names = model_names or {}
+        self.emit_redundant_representation = emit_redundant_representation
+        self.representation_events = self.representation_suppressed = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
@@ -83,7 +92,7 @@ class Compiler:
             if e["sound"].startswith("sound\\dialog\\"):
                 self.dialogue_tags.add(e["tag"])
         self.templates = {}
-        self.profile = profile or {"schema": 1, "id": "", "name": "Source", "actors": []}
+        self.profile = profile or {"schema": 2, "id": "", "name": "Source", "actors": [], "placements": []}
         self.animations = animations
         self.recordings = recordings or []
         self.active_models = {}
@@ -129,16 +138,22 @@ class Compiler:
                              if row.get("scene") == scene and row.get("object_index") == index), {})
             model = int(override.get("model_tag", model))
             variant = int(override.get("variant", variant))
-            representation = override.get("representation", "source")
+            representation = normalize_representation(override.get("representation"))
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
+            vehicle = is_vehicle_model(self.model_names.get(model, ""))
+            if representation == "mesh" and vehicle:
+                raise ValueError(f"object {index}: a vehicle model is always a Dreamcast card; Model cannot be honoured")
             self.emit(CREATE, index, model, values)
             # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
             # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
             if variant:
                 self.emit(VARIANT, index, variant & 0xFFFF)
-            if representation != "source":
+            if representation and (self.emit_redundant_representation or (representation == "card" and not vehicle)):
                 self.emit(REPRESENTATION, index, 2 if representation == "card" else 1)
+                self.representation_events += 1
+            elif representation:
+                self.representation_suppressed += 1   # equals the runtime default for this model
             self.active[index] = list(values)
             self.active_models[index] = model
             self.peak = max(self.peak, len(self.active))
@@ -455,6 +470,8 @@ def main(argv=None):
     parser.add_argument("--assets", type=Path, default=ROOT / "assets_build/a10")
     parser.add_argument("--audio", type=Path, default=ROOT / "assets_build/audio/audio_manifest.json")
     parser.add_argument("--profile", type=Path, help="frozen cutscene editor profile snapshot")
+    parser.add_argument("--emit-redundant-representation", action="store_true",
+                        help="emit REPRESENTATION for every non-default choice, even ones equal to the runtime default")
     args = parser.parse_args(argv)
     campaign = args.assets / "campaign"
     profile = None
@@ -465,11 +482,24 @@ def main(argv=None):
         profile = load_selected_build_profile(args.assets)
     inventory = json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))
     model_rows = json.loads((args.assets / "models.json").read_text(encoding="utf-8"))
-    impostor_path = args.assets / "impostors.json"
-    impostor_rows = json.loads(impostor_path.read_text(encoding="utf-8")) if impostor_path.exists() else []
-    from cutscene_profiles import validate_profile
+    import cutscene_profiles as cp
     if profile:
-        validate_profile(profile, inventory, model_rows, impostor_rows)
+        profile = cp.upgrade_profile(profile)
+        ctx = cp.ProfileContext.from_assets(args.assets, object_models=object_models(args.assets))
+        try:
+            issues = cp.validate_profile(profile, ctx=ctx)   # raises only for ERROR issues
+        except cp.ProfileError as error:
+            raise SystemExit(f"build_cinematics: {error}")
+        # Card availability/budget depend on the scripted bake that runs AFTER this step; the previous build's packs
+        # are not evidence. build_a10 / `cutscene_baking.py check` report them once everything is baked.
+        later = ("card_needs_static_bake", "card_needs_scripted_bake", "card_hero_unbaked", "card_stale",
+                 "card_budget_cap", "card_budget_tight", "mixed_representation")
+        issues = [i for i in issues if i.code not in later]
+        for issue in issues:
+            if issue.severity != cp.INFO:
+                print(f"  {issue}", flush=True)
+    else:
+        issues = []
     from cinematic_anims import Catalog
     from inspect_campaign import load_scenario
     animation_catalog = Catalog(args.assets)
@@ -480,7 +510,8 @@ def main(argv=None):
     compiler = Compiler(inventory,
                         json.loads((campaign / "scripts.json").read_text()),
                         json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings,
-                        profile)
+                        profile, model_names={int(row["tag"]): row["name"] for row in model_rows},
+                        emit_redundant_representation=args.emit_redundant_representation)
     compiler.model_tags = {int(row["tag"]) for row in model_rows}
     events, scenes, reports = [], [], []
     for name in ("x10", "x20", "x30"):
@@ -497,7 +528,11 @@ def main(argv=None):
     profile_report = ({"id": profile.get("id"), "name": profile.get("name"),
                        "source_fingerprint": profile.get("source_fingerprint"),
                        "profile_fingerprint": profile_hash,
-                       "actor_overrides": profile.get("actors", [])}
+                       "actor_overrides": profile.get("actors", []),
+                       "placement_overrides": len(profile.get("placements", [])),
+                       "representation_events": compiler.representation_events,
+                       "representation_events_suppressed_as_default": compiler.representation_suppressed,
+                       "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",
         limitation="Source custom animations decoded; recorded paths, remaining async cosmetic threads and post effects omitted.",

@@ -1,55 +1,29 @@
-# Cutscene editor
+# Cutscene editor (now the map editor)
 
-## Run
+The Tk cutscene editor was replaced by the PySide6 **map editor**, which edits cutscene actors and level placements
+together. Everything about running it, the controls, the Details/Outliner behaviour, baking cards, the OpenCE trace and the
+Dreamcast departures is in [MAP_EDITOR.md](MAP_EDITOR.md). `cutscene-editor.bat` and `python tools/cutscene_editor.py` still
+work: they start the map editor.
 
-On Windows, run:
-
-```text
-python tools/cutscene_editor.py
-```
-
-Needs converted assets under `assets_build/a10`, Python 3.10+ with Tkinter,
-NumPy and Pillow, and the workspace's build dependencies. From the workspace
-root, export the Dreamcast model and texture previews, then bake card preview
-PNGs and start the editor:
-
-```text
-python -m pip install numpy pillow
-python tools/assets/export_3d.py
-python tools/assets/bake_impostors.py --preview
-python tools/cutscene_editor.py
-```
-
-The editor draws UV-mapped base textures from the converted Dreamcast OBJ/MTL
-export and Dreamcast card atlases. Artist OBJ replacements in `import/3d` take
-precedence. `Show BSP` draws a sampled level OBJ. Viewport controls follow the
-UE-style fly pattern: hold right mouse and move to look, then press WASD to fly;
-Q/E move down/up and Shift moves faster. Middle mouse pans, wheel zooms, click
-selects, and F focuses the selected actor. Timeline scrub/play evaluates actor
-events at 30 ticks per second.
-
-The viewport uses Windows WGL/OpenGL. It compiles OBJ geometry once and sends
-cached meshes and textures to the graphics driver each frame. The status bar
-shows the active OpenGL renderer. Meshes stay in bind pose; the viewer does
-not skin animation clips or follow the source cinematic camera. This editor
-changes actor model, source variant, and rendering choice. It does not edit
-camera keys, actor transforms, or event timing yet.
+This page keeps what still applies unchanged: how versions and the build pin behave, and what the build does with them.
 
 ## Version settings
 
-- **Save as version** writes a new complete snapshot. Saved versions stay
-  immutable; edits go to the working copy.
-- **Load version** copies a saved snapshot into the working copy.
-- **Defaults** resets the working copy to the source baseline. It does not
-  change saved versions or the baseline backup.
-- **Build with this version** pins one saved version for builds. The build
-  snapshots that immutable version when cinematic conversion starts and writes
-  its name, ID, source fingerprint, profile fingerprint, and actor overrides to
-  the cinematic report and `a10/index.json`.
-- Editing the working copy does not change the build pin. Save as a new version
-  and pin that version to change what the next build uses.
+- **Save as version** writes a new complete snapshot. Saved versions stay immutable; edits go to the working copy
+  (autosaved on every change).
+- **Load version** copies a saved snapshot into the working copy (undoable).
+- **Reset to source defaults** resets the working copy to the source baseline (undoable). It does not change saved versions
+  or the baseline backup.
+- **Build with this version** pins one saved version for builds. The build snapshots that immutable version when cinematic
+  conversion starts and writes its name, ID, source fingerprint, profile fingerprint and overrides to the cinematic report and
+  `a10/index.json`.
+- Editing the working copy does not change the build pin. Save as a new version and pin that version to change what the next
+  build uses. The editor's chip says whether the working copy equals the pin.
+- A model-swap bake from the editor rebuilds `cinematics.bin` from the **working** profile (the swap exists only there).
+  A normal build (`make disc`, `tools/build-game.ps1`) bakes it again from the pin; `-SkipProfileBake` or `PROFILE_BAKED=1` ships
+  the file as it is, so pin the version first. The bake dialog says this when it applies.
 
-Project files live under `assets_editable/cutscene-editor/`:
+Project files live under `assets_editable/cutscene-editor/` (git-ignored):
 
 ```text
 defaults/<source-hash>.json       # retained source-baseline snapshots
@@ -58,52 +32,27 @@ working.json                      # current editable copy
 project.json                      # version list and build-version pin
 ```
 
-When source assets change, the editor creates a new hash-named baseline and
-keeps the old backup. Normal saves never overwrite either backup. Profiles
-store actor keys by scene and scenario object index/name, plus optional model
-tag, source variant, and representation (`source`, `mesh`, or `card`). Numeric
-tags are checked against tag paths and current asset lists before building.
+Profile schema 2 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation) and
+`placements` (level overrides: kind, block index, model tag and position as staleness checks, representation). Schema-1
+files load unchanged (no placements; `source` means Default) and are never rewritten on open. The source fingerprint hashes
+only the scenario identity (`campaign/inventory.json`, `campaign/scripts.json`), so baking a card or reconverting a model
+never makes a saved version stale. A version is **stale** only when an actor/placement no longer matches the scenario
+(renamed object, moved placement); only stale versions block a build.
 
-`make disc` runs the pinned cinematic and scripted-card bake before staging.
-`python tools/assets/build_a10.py` also uses the pin. PowerShell game builds
-default to `out/halo-dce-dev.cdi`; promote that image only after the user says it
-looks good.
+`make disc` runs the pinned bake (placements into `.pl` byte 29, cinematics, scripted card clips) before staging, as does
+`python tools/assets/build_a10.py` (`--only profile-bake` runs just that). PowerShell game builds default to
+`out/halo-dce-dev.cdi`; promote that image only after the user says it looks good.
 
 ## Build behavior and limits
 
-`tools/assets/build_cinematics.py` applies compatible model and variant choices
-to CREATE events. The model dependency and requested custom animation bake use
-the chosen model. A different skeleton or parent hierarchy fails conversion.
-Object class stays compatible with the source actor. Build validation rejects
-missing model/card tags, incompatible model families, and a mesh override for a
-vehicle, which needs its Dreamcast card path.
+`tools/assets/build_cinematics.py` applies model and variant choices to CREATE events and emits a `REPRESENTATION` event
+only when the choice differs from the model's default (a vehicle set to Card emits nothing). A model swap that changes the
+skeleton or parent hierarchy fails conversion. Build validation rejects missing model/card tags and a Model override on a
+vehicle; a Card on a model without a usable card is a warning, because the runtime then draws the model.
+`tools/assets/convert_placements.py` writes the level choice into `.pl` byte 29 and refuses a placement whose position or
+model tag no longer matches the scenario.
 
-Static card choice uses the existing model atlas, whose bake currently includes
-the first region permutation. A nonzero variant changes mesh output, but the
-card still shows that first permutation. Animated card actors use source clip
-atlases when available. Explicit actor cards load only at cinematic BSP
-boundaries; missing atlases or insufficient Dreamcast VRAM fail scene loading
-instead of silently switching representation. OpenCE movie stars normally stay
-full-detail meshes, so explicitly choosing a card is a user-requested Dreamcast
-performance/residency adaptation. Default rendering preserves the existing
-source-aligned mesh/card policy.
-
-## OpenCE source trace
-
-- `source/hs/hs_library_external.c` `hs_object_create` retains an existing
-  named object. `hs_object_create_anew` destroys then recreates it. Profile
-  overrides preserve the compiler's event order and this lifecycle difference.
-- `source/objects/objects.c` `object_new_from_scenario` copies placement
-  `variant_number`. `object_choose_random_region_permutations` chooses a
-  matching eligible permutation per region, falling back to variant 0 when a
-  region has no match. Editor variant means this source behavior, not arbitrary
-  part visibility.
-- `source/render/render_objects.c` `object_get_level_of_detail_pixels` gives
-  movie-star objects full detail; `render_object_list` passes permutations and
-  animated node matrices to `render_model`. OpenCE has no impostor cards.
-- `source/scenario/scenario.c` `scenario_switch_structure_bsp` unloads the old
-  BSP before loading the next. Profile-selected cards keep the port's existing
-  per-BSP residency boundary.
-
-Remaining editor work: animated skeletal preview, transform gizmos, timeline
-event editing, camera-key editing, and variant-specific card atlases.
+Static card choice uses the existing model atlas, whose bake includes the first region permutation: a nonzero variant
+changes the mesh but the card still shows that first permutation. Animated card actors need every clip of the scene's graph
+baked. OpenCE draws movie stars as full-detail meshes, so choosing a card is a user-requested Dreamcast performance and
+residency adaptation (see MAP_EDITOR.md, Dreamcast departures).

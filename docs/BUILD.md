@@ -21,7 +21,9 @@ disc image, and Demul (or real DC).
    settings to `Demul.ini.launcher-backup`. Close an existing Demul game first.
    CLI: `python launcher/launcher.py run` or `run "path/to/game.cdi"`.
 
-Outputs: `out/halo-dce.elf` and **`out/halo-dce.cdi`** (or configured DC_OUT).
+Outputs: `out/halo-dce.elf` and the dev image **`out/halo-dce-dev.cdi`** (or configured DC_OUT). `out/halo-dce.cdi` is the
+promoted image: copy the dev image over it by hand once it looks good. The launcher's **Use latest build** picks the newer of
+the two.
 The CDI contains a self-boot MIL-CD layout, bootstrap and scrambled 1ST_READ.BIN.
 Old `halo-dce.iso` files are obsolete; a plain ISO is not the self-boot artifact.
 For hardware, burn the CDI as a disc image with a compatible multisession image
