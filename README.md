@@ -17,6 +17,16 @@ Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
 Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
 Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main.c`.
 
+## Cutscene editor
+
+After building the a10 assets and exporting OBJ previews, run
+`python tools/cutscene_editor.py` (or `cutscene-editor.bat`). Editor uses the
+x10/x20/x30 source timeline, a WGL/OpenGL GPU viewport, Dreamcast model/card
+catalogue, and named settings versions. Pin a saved version with **Build with
+this version**; the next `make disc` or `python tools/assets/build_a10.py`
+bakes that version. Defaults backup stays separate from saved experiments. See
+[editor notes](docs/CUTSCENE_EDITOR.md).
+
 ## Legal
 No Halo game files here. You must own Xbox Halo CE and supply your own disc
 image via launcher. Halo is Microsoft IP. This project distributes only original code/tools.

@@ -52,7 +52,7 @@ STEPS = {
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
     "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
     "anims": ["tools/assets/convert_anims.py"],   # needs tags and models
-    "impostors": ["tools/assets/bake_impostors.py"],   # needs models and anims
+    "impostors": ["tools/assets/bake_impostors.py", "--preview"],   # needs models and anims; editor card previews
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/audio/convert_audio.py"],
     "stitch-music": ["tools/audio/stitch_music.py"],
@@ -65,10 +65,13 @@ STEPS = {
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 
 
-def run(step):
+def run(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
-    subprocess.run([sys.executable, *[str(ROOT / s) for s in STEPS[step]]], check=True)
+    command = [sys.executable, *[str(ROOT / s) for s in STEPS[step]]]
+    if step == "cinematics" and profile_path:
+        command.extend(("--profile", str(profile_path)))
+    subprocess.run(command, check=True)
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
 
 
@@ -303,11 +306,19 @@ def main(argv):
         only = [s for s in only if s != "audio"]
     if args.skip_video:
         only = [s for s in only if s != "video"]
+    profile_path = None
+    if not args.stage_only and "cinematics" in only:
+        from cutscene_profiles import load_selected_build_profile
+        selected_profile = load_selected_build_profile(B / "a10")
+        if selected_profile:
+            profile_path = B / "cutscene-profile-build.json"
+            profile_path.write_text(json.dumps(selected_profile, indent=2) + "\n", encoding="utf-8")
+            print(f"Cutscene build version: {selected_profile.get('name')} ({selected_profile.get('id')})", flush=True)
     for s in only:
         if s == "audio" and (B / "audio" / "audio_manifest.json").exists() and not args.force_audio:
             print("== audio (already converted, --force-audio to redo)")
             continue
-        run(s)
+        run(s, profile_path)
 
     if DISC.exists():
         # Refuse a junction/symlink that redirects recursive removal elsewhere.
@@ -362,7 +373,10 @@ def main(argv):
             "BSP geometry is Halo's own (not decimated, as halo-64), lighting baked to vertex colour, strips; 39-62k tris per section, PVS + portal rectangles + back faces do the culling.",
         ],
     }
-    (A10 / "index.json").write_text(json.dumps({"files": files, "budget": budget}, indent=1))
+    cinema_report = A10 / "campaign" / "cinematics_report.json"
+    selected_profile = json.loads(cinema_report.read_text(encoding="utf-8")).get("cutscene_profile") if cinema_report.exists() else None
+    (A10 / "index.json").write_text(json.dumps({"files": files, "budget": budget,
+                                                 "cutscene_profile": selected_profile}, indent=1))
     print(json.dumps(budget, indent=1))
     print(f"staged {DISC}  ({len(files)} a10 files)")
 
