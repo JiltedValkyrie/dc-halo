@@ -1,6 +1,7 @@
 #include <kos.h>
 #include <stdio.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "vmu_icon.h"
 
@@ -26,6 +27,7 @@ static const struct { char c; uint8_t r[5]; } font[] = {
     {'A', {2,5,7,5,5}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'H', {5,5,7,5,5}},
     {'I', {7,2,2,2,7}}, {'L', {4,4,4,4,7}}, {'O', {7,5,5,5,7}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}},
     {'T', {7,2,2,2,2}}, {'V', {5,5,5,5,2}}, {'X', {5,5,2,5,5}}, {'Y', {5,5,2,2,2}}, {'Z', {7,1,2,4,7}},
+    {'M', {5,7,7,5,5}}, {'%', {5,1,2,4,5}}, {'.', {0,0,0,0,2}},
     {'-', {0,0,7,0,0}}, {':', {0,2,0,2,0}}, {'i', {2,0,2,2,2}},
 };
 
@@ -47,16 +49,25 @@ static void put_text(uint8_t *bmp, int y, const char *s) {
         put_char(bmp, x, y, *s);
 }
 
-void vmu_diag_update(uint32_t tris, uint32_t verts, float x, float y, float z, float yaw) {
-    static uint8_t bmp[192] __attribute__((aligned(4)));
+void vmu_diag_update(uint32_t tris, uint32_t verts, unsigned ram, unsigned vram,
+                     float x, float y, float z, float yaw) {
+    static uint8_t bmp[2][192] __attribute__((aligned(4)));
     char line[16];
-    int deg = (int)(yaw * 57.29578f) % 360;
+    float deg = shz_fmodf(SHZ_RAD_TO_DEG(yaw), 360.0f);
     if (deg < 0) deg += 360;
+    if (deg >= 359.95f) deg = 0; /* one decimal must not display 360.0 */
     memset(bmp, 0, sizeof(bmp));
-    put_text(bmp, 1, "HALO: DCE");
-    snprintf(line, sizeof(line), "TRIS:%u", (unsigned)tris);   put_text(bmp, 7, line);
-    snprintf(line, sizeof(line), "VERT:%u", (unsigned)verts);   put_text(bmp, 13, line);
-    snprintf(line, sizeof(line), "X:%d Y:%d", (int)x, (int)y);  put_text(bmp, 19, line);
-    snprintf(line, sizeof(line), "Z:%d R:%d", (int)z, deg);     put_text(bmp, 25, line);
-    draw_all(bmp);
+    put_text(bmp[0], 1, "HALO: DCE");
+    snprintf(line, sizeof(line), "TRIS:%u", (unsigned)tris); put_text(bmp[0], 7, line);
+    snprintf(line, sizeof(line), "VERT:%u", (unsigned)verts); put_text(bmp[0], 13, line);
+    snprintf(line, sizeof(line), "RAM:%u%%", ram);           put_text(bmp[0], 19, line);
+    snprintf(line, sizeof(line), "VRAM:%u%%", vram);         put_text(bmp[0], 25, line);
+    snprintf(line, sizeof(line), "X%.1f", (double)x);        put_text(bmp[1], 1, line);
+    snprintf(line, sizeof(line), "Y%.1f", (double)y);        put_text(bmp[1], 9, line);
+    snprintf(line, sizeof(line), "Z%.1f", (double)z);        put_text(bmp[1], 17, line);
+    snprintf(line, sizeof(line), "R%.1f", (double)deg);      put_text(bmp[1], 25, line);
+    for (unsigned i = 0; i < 2; i++) {
+        maple_device_t *dev = maple_enum_type(i, MAPLE_FUNC_LCD);
+        if (dev) vmu_draw_lcd_rotated(dev, bmp[i]);
+    }
 }
