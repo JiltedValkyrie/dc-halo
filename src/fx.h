@@ -1,0 +1,51 @@
+/* Weapon/impact/explosion particles: fixed pool, pointer-free, no KOS/PVR calls (drawing lives in level.c).
+ * Sprites come from the Dreamcast-converted Halo particle sheets in bitmaps.pak, the cheap pooled-emitter model from
+ * halo-64 (16 sprites of one blob each, fade and grow over a short life) and Halo's own effect data for look and timing.
+ * Units are Halo world units (Z up, 1 wu ~ 3 m). Cosmetic only: never copied into checkpoints. */
+#ifndef FX_H
+#define FX_H
+
+#include <stdint.h>
+
+#define FX_MAX 128
+
+/* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. */
+enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEETS };
+enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
+enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */ };
+
+typedef struct {
+    float pos[3], vel[3];
+    float age, life;
+    float size0, size1;      /* half-size at birth and death, world units */
+    float grav, drag;        /* downward wu/s^2, fraction of velocity lost per second */
+    float rot, spin;         /* radians, radians/s */
+    float rgb[3];            /* tint, 0..1 */
+    uint8_t sheet, variant, flags, live;
+} fx_particle_t;
+
+typedef struct {
+    fx_particle_t p[FX_MAX];
+    unsigned next;           /* ring cursor: oldest particle is recycled when the pool is full */
+    uint32_t rng;
+} fx_t;
+
+void fx_init(fx_t *fx);
+void fx_update(fx_t *fx, float dt);
+unsigned fx_live(const fx_t *fx);
+
+/* pos: muzzle (world), right/up: camera axes so the flash faces the player. */
+void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
+/* Bullet hit on a surface: sparks fly along the normal, a puff of dust/smoke stays. */
+void fx_impact(fx_t *fx, const float pos[3], const float normal[3]);
+/* Grenade / rocket blast: flash, fireball puffs, smoke. radius in wu. */
+void fx_explosion(fx_t *fx, const float pos[3], float radius);
+
+/* bitmaps.pak tag of a sheet, and the sprite rectangle (u0, v0, u1, v1) of a variant inside it. */
+uint32_t fx_sheet_tag(unsigned sheet);
+void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]);
+/* 0..1 fade for drawing: 1 at birth, 0 at death. */
+float fx_fade(const fx_particle_t *p);
+float fx_size(const fx_particle_t *p);
+
+#endif

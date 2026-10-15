@@ -1,0 +1,35 @@
+#ifndef DCE_FONT_H
+#define DCE_FONT_H
+#include <stddef.h>
+#include <stdint.h>
+
+/* Original Halo UI fonts (tools/assets/convert_fonts.py -> fonts.pak). Pen model: glyph drawn at
+ * (pen_x - origin_x, baseline - origin_y), pen_x += advance. Latin-1 only. */
+typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT } font_id_t;
+
+typedef struct {
+    uint16_t x, y;       /* atlas position */
+    uint8_t w, h;
+    int8_t origin_x, origin_y;
+    uint8_t advance, pad;
+} font_glyph_t;
+
+int font_parse(const uint8_t *pak, size_t size);   /* pak must stay alive; 0 = ok, -1 = invalid (fonts unchanged) */
+int font_load(const char *path);                   /* read whole pack from disc; 0 = ok */
+int font_ready(void);                              /* all fonts available */
+void font_shutdown(void);
+
+int font_ascent(font_id_t id);
+int font_line_height(font_id_t id);
+int font_width(font_id_t id, const char *text);    /* widest line of a '\n' separated string */
+/* Glyph for a character (unknown -> '?', then NULL). atlas gets the 8-bit coverage bitmap. */
+const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w);
+
+typedef enum { FONT_RGB565, FONT_ARGB4444 } font_fmt_t;
+
+/* Alpha-blend text onto a 16-bit surface (ARGB4444 keeps coverage in alpha over empty pixels); (x, y) = top-left of the first line. Clipped to
+ * clip_w x clip_h. Returns the pen advance of the last line. */
+int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
+              uint16_t color, const char *text);
+
+#endif

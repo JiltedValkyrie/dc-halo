@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Compile the a10 Dreamcast adaptation, with an auditable approximation manifest.
+
+This is deliberately not an HSC interpreter. It preserves selected gameplay
+threads' control flow, exact volume/AI scopes, devices, checkpoints and final
+timeouts. Camera bodies are replaced by acknowledged in-engine scene events. Omitted
+presentation/AI direction is listed per source node in campaign/runtime_audit.json.
+Unrecognized predicate/flow operations fail conversion instead of deadlocking.
+No retail cache or ISO is needed: uses inspector JSON and relocated tags.pak.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import halotags as ht
+from inspect_campaign import PackedMap, plain, cstring, span
+
+NONE = 0xFFFFFFFF
+STAGE_GLOBAL = 127
+OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
+PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
+                                 "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time"))}
+EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
+                                   "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music"))}
+THREADS = (
+    ("mission_bsp", 1), ("mission_cryo_explosion", 1), ("mission_containment_1", 1),
+    ("mission_crossfire", 1), ("tutorial_first_contact", 1),
+    ("mission_shoot", 2), ("mission_cafeteria", 2), ("mission_airlock_1", 2),
+    ("mission_flank", 2), ("mission_loop", 2), ("mission_airlock_2", 2),
+    ("mission_knot", 2), ("mission_stairs", 2), ("mission_containment_2", 2),
+    ("mission_lifepod_1", 2), ("mission_tunnel", 2), ("cryo_search", 2),
+    ("mission_boom", 2), ("mission_final", 2),
+    ("music_a10", 1), ("music_a10_01", 1), ("music_a10_03", 1), ("music_a10_04", 1),
+    ("music_a10_05", 1), ("music_a10_06", 1), ("music_a10_07", 1),
+)
+
+
+def name32(value):
+    raw = value.encode("ascii")
+    if len(raw) > 31:
+        raise ValueError(f"runtime name too long: {value}")
+    return raw.ljust(32, b"\0")
+
+
+def fnv1a(data):
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & NONE
+    return value
+
+
+def chunk_bounds(path):
+    """Read only the bounds needed for device ownership, with no NumPy dependency."""
+    data=path.read_bytes()
+    count=struct.unpack_from("<I",data,16)[0]
+    offset=struct.unpack_from("<I",data,72)[0]
+    span(data,offset,count*48,"BSP chunk bounds")
+    return [struct.unpack_from("<6f",data,offset+i*48+20) for i in range(count)]
+
+
+def volume_record(v):
+    """Inverse basis is baked offline. No normalization/division on Dreamcast."""
+    if v.get("type") not in ("rotational", "oriented"):
+        raise ValueError(f"unsupported volume type: {v.get('type')}")
+    f, u = v["rotation vector forward"], v["rotation vector up"]
+    left = (u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0])
+    # Halo frame columns: forward, left, up. Inverse = transpose for unit axes.
+    # Bake full inverse for source roundoff without assuming a world-aligned box.
+    a, b, c = f, left, u
+    cross = lambda x, y: (x[1]*y[2]-x[2]*y[1], x[2]*y[0]-x[0]*y[2], x[0]*y[1]-x[1]*y[0])
+    bc, ca, ab = cross(b, c), cross(c, a), cross(a, b)
+    det = sum(a[n] * bc[n] for n in range(3))
+    if not math.isfinite(det) or abs(det) < 0.00001:
+        raise ValueError(f"degenerate trigger {v['name']}")
+    basis = [q / det for row in (bc, ca, ab) for q in row]
+    values = [*v["starting corner"], *basis, *v["ending corner offset"]]
+    if not all(math.isfinite(x) for x in values) or min(values[-3:]) <= 0:
+        raise ValueError(f"invalid trigger {v['name']}")
+    return struct.pack("<32s15f", name32(v["name"]), *values)
+
+
+class Pack:
+    """Read one relocated tag at a time; dependencies retain shared tag names."""
+    def __init__(self, directory):
+        self.stream = (directory / "tags.pak").open("rb")
+        head = self.stream.read(8)
+        if head[:4] != b"DCTG":
+            raise ValueError("bad tags.pak")
+        count, = struct.unpack_from("<I", head, 4)
+        self.entries = {}
+        for _ in range(count):
+            tag, cls, offset, size = struct.unpack("<I4sII", self.stream.read(16))
+            self.entries[tag] = offset, size
+        index = (directory / "tagindex.bin").read_bytes()
+        if index[:4] != b"DCTI":
+            raise ValueError("bad tagindex.bin")
+        count, = struct.unpack_from("<I", index, 4)
+        span(index, 8, count * 12, "tag index")
+        self.tags = {}
+        for i in range(count):
+            cls, offset, _ = struct.unpack_from("<4sII", index, 8 + i*12)
+            self.tags[i] = ht.Tag(None, i, cls[::-1].decode("ascii"), i, cstring(index, offset), 0)
+        self.cache = {}
+
+    def node(self, index):
+        if index not in self.cache:
+            offset, size = self.entries[index]
+            self.stream.seek(offset)
+            blob = self.stream.read(size)
+            if len(blob) != size:
+                raise ValueError("truncated tag")
+            mapping = PackedMap(blob, self.tags)
+            self.cache[index] = ht.Node(mapping, ht.CLASS_STRUCT[self.tags[index].cls], 0)
+        return self.cache[index]
+
+    def dep(self, node, key):
+        value = node[key]
+        return value.id if value else NONE
+
+
+class Compiler:
+    def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None):
+        self.inv, self.scripts = inventory, scripts
+        self.nodes = {n["datum"]: n for n in scripts["nodes"]}
+        self.roots = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
+        self.globals = {g["name"]: i for i, g in enumerate(inventory["globals"])}
+        if len(self.globals) >= STAGE_GLOBAL:
+            raise ValueError("too many scenario globals")
+        self.initial = [0.0] * 128
+        self.code, self.pred, self.tracks, self.audit = [], [], [], []
+        self.owner = "initializers"
+        self.sound_durations = sound_durations or {}
+        self.tag_classes = tag_classes
+        self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
+        for e in scripts["expressions"]:
+            if e["category"] == "global":
+                self.initial[e["index"]] = self.constant(e["root"])
+
+    def parse(self, datum):
+        node = self.nodes[datum]
+        if node["flags"] & 1:
+            return None, [], node
+        child = self.nodes[node["child"]]
+        name = self.inv["scripts"][node["index_union"]]["name"] if node["flags"] & 2 else child["text"]
+        args, nxt = [], child["next"]
+        while nxt != NONE:
+            args.append(nxt)
+            nxt = self.nodes[nxt]["next"]
+        return name, args, node
+
+    def constant(self, datum):
+        name, args, n = self.parse(datum)
+        if n["flags"] & 4:
+            return self.initial[n["data"] & 0xffff]
+        if name:
+            values = [self.constant(a) for a in args]
+            if name == "*": return math.prod(values)
+            if name == "+": return sum(values)
+            if name == "-": return values[0] - values[1]
+            if name == "max": return max(values)
+            raise ValueError(f"{self.owner}: nonconstant {name}")
+        kind, v = n["type_id"], n["data"]
+        if kind == 6: return struct.unpack("<f", struct.pack("<I", v))[0]
+        if kind == 7: return struct.unpack("<h", struct.pack("<H", v & 0xffff))[0]
+        if kind == 8: return struct.unpack("<i", struct.pack("<I", v))[0]
+        if kind == 5: return float(bool(v & 0xff))
+        return float(v & 0xffff)
+
+    def note(self, datum, reason):
+        self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
+
+    def sound_tag(self, datum, looping=False):
+        raw = self.nodes[datum]["data"]
+        tag = raw & 0xffff
+        if self.tag_classes is not None and self.tag_classes.get(tag) != ("lsnd" if looping else "snd!"):
+            raise ValueError(f"{self.owner}: original sound datum 0x{raw:08x} does not bind to expected tag class")
+        return tag
+
+    def emit(self, op, a=0, b=0, c=0, value=0.0):
+        self.code.append([OPS[op], a, b, c, float(value)])
+        return len(self.code)-1
+
+    def event(self, kind, arg=0, aux=0, value=0.0):
+        return self.emit("event", EVENT[kind], arg, aux, value)
+
+    def token(self, op, arg=0, value=0.0):
+        self.pred.append([PRED[op], arg, float(value)])
+
+    def expression(self, datum):
+        name, args, n = self.parse(datum)
+        if name is None:
+            if n["flags"] & 4: self.token("global", n["data"] & 0xffff)
+            else: self.token("const", value=self.constant(datum))
+        elif name in ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max"):
+            # AI command arrivals are presentation pathfinding in this adaptation.
+            if any(self.parse(a)[0] == "ai_command_list_status" for a in args):
+                self.note(datum, "Command-list arrival uses completed movement approximation")
+                self.token("const", value=1)
+                return
+            self.expression(args[0])
+            for arg in args[1:]:
+                self.expression(arg)
+                self.token(name)
+        elif name == "not":
+            self.expression(args[0]); self.token("not")
+        elif name in ("volume_test_objects", "volume_test_objects_all", "volume_test_object"):
+            if self.parse(args[1])[0] not in ("players", "player0", "player1"):
+                self.note(datum, "NPC arrival volume approximated complete; player volumes remain exact")
+                self.token("const", value=1)
+            else:
+                self.token("volume", self.nodes[args[0]]["data"] & 0xffff)
+        elif name == "structure_bsp_index": self.token("bsp")
+        elif name == "game_difficulty_get": self.token("difficulty")
+        elif name == "ai_living_count": self.token("living", self.nodes[args[0]]["data"])
+        elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
+        elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
+        elif name == "device_set_position":
+            self.note(datum, "Side-effect device predicate folded true; surrounding explicit door actions retained")
+            self.token("const", value=1)
+        elif name in ("objects_can_see_object", "objects_can_see_flag", "game_all_quiet", "cinematic_skip_start"):
+            self.note(datum, "Presentation witness/safety test approximated true")
+            self.token("const", value=1)
+        elif name == "sound_impulse_time":
+            tag=self.sound_tag(args[0])
+            if tag not in self.sound_durations:
+                raise ValueError(f"missing sound duration for required script query {tag}")
+            self.token("sound_time", tag, self.sound_durations[tag])
+        elif name in ("game_is_cooperative", "game_saving"):
+            self.note(datum, "Single-player/synchronous-checkpoint query approximated zero")
+            self.token("const", value=0)
+        elif name == "ai_conversation_status":
+            self.note(datum, "Conversation event acknowledgement replaces original actor speech status")
+            self.token("const", value=5)
+        else:
+            raise ValueError(f"{self.owner}: unsupported REQUIRED predicate {name} at {datum}")
+
+    def expr_range(self, datum):
+        start = len(self.pred)
+        self.expression(datum)
+        return start, len(self.pred)-start
+
+    def statement(self, datum):
+        name, args, n = self.parse(datum)
+        if name is None: return
+        if name == "begin":
+            for a in args: self.statement(a)
+        elif name == "if":
+            # Movie replacement executes once regardless of watched/skipped path.
+            if self.parse(args[0])[0] == "cinematic_skip_start":
+                movie = self.parse(args[1])[0]
+                if movie not in ("x10", "x20", "x30"):
+                    raise ValueError("unexpected cinematic body")
+                self.event("movie", ("x10", "x20", "x30").index(movie))
+                self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
+                return
+            start, length = self.expr_range(args[0])
+            branch = self.emit("branch", start, length)
+            self.statement(args[1])
+            jump = self.emit("jump")
+            self.code[branch][3] = len(self.code)
+            if len(args) > 2: self.statement(args[2])
+            self.code[jump][1] = len(self.code)
+        elif name == "sleep_until":
+            start, length = self.expr_range(args[0])
+            timeout = self.constant(args[2]) / 30 if len(args) >= 3 else -1.0
+            self.emit("wait", start, length, value=timeout)
+        elif name == "sleep":
+            if len(args) > 1:
+                self.note(datum, "Original thread cancellation unnecessary after bridge adaptation")
+                return
+            start, length = self.expr_range(args[0])
+            self.emit("delay", start, length)
+        elif name == "set":
+            start, length = self.expr_range(args[1])
+            self.emit("set", self.nodes[args[0]]["data"] & 0xffff, start, length)
+        elif name in ("ai_place", "ai_erase", "ai_kill"):
+            self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill"}[name], self.nodes[args[0]]["data"])
+        elif name in ("game_save", "game_save_no_timeout", "game_save_totally_unsafe"):
+            self.event("checkpoint")
+        elif name in ("device_set_power", "device_set_position", "device_set_position_immediate"):
+            self.event("door", self.nodes[args[0]]["data"] & 0xffff, int(name == "device_set_power"), self.constant(args[1]))
+        elif name == "device_operates_automatically_set":
+            self.event("door", self.nodes[args[0]]["data"] & 0xffff, 2, self.constant(args[1]))
+        elif name == "player_add_equipment":
+            if self.parse(args[0])[0] == "player0":
+                self.event("equipment", self.nodes[args[1]]["data"] & 0xffff)
+        elif name == "ai_conversation":
+            conversation=self.inv["ai conversations"][self.nodes[args[0]]["data"] & 0xffff]
+            for line in conversation["lines"]:
+                delay=line["line delay time"]
+                if delay>0:
+                    start=len(self.pred);self.token("const",value=delay*30)
+                    self.emit("delay",start,1)
+                sound=line["variant 1"]["tag_index"]
+                if sound!=NONE: self.event("dialogue",sound,0,1.0)
+            self.note(datum,"Conversation variant 1 lines played in order; actor selection and other variants omitted")
+        elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.constant(args[2]))
+        elif name == "sound_looping_start": self.event("music",self.sound_tag(args[0],True),0,self.constant(args[2]))
+        elif name == "sound_looping_stop": self.event("music",self.sound_tag(args[0],True),1)
+        elif name == "game_won": self.event("win")
+        else:
+            # Explicitly enumerated substitutions. New gameplay operations fail closed.
+            optional = {"wake", "ai_command_list", "ai_command_list_advance", "ai_command_list_by_unit",
+                        "sound_impulse_start", "sound_looping_start", "sound_looping_stop", "effect_new",
+                        "object_create", "object_create_anew", "object_destroy", "objects_predict",
+                        "object_cannot_take_damage", "object_can_take_damage", "units_set_current_vitality",
+                        "unit_doesnt_drop_items", "ai_berserk", "ai_playfight", "ai_magically_see_encounter",
+                        "ai_migrate", "ai_defend", "ai_retreat", "ai_force_active", "ai_try_to_fight",
+                        "ai_try_to_fight_player", "ai_magically_see_players", "ai_dialogue_triggers", "ai_free",
+                        "ai_braindead", "ai_timer_expire", "ai_follow_target_players", "ai_follow_target_disable",
+                        "ai_try_to_fight_nothing", "device_operates_automatically_set", "object_pvs_set_object",
+                        "object_pvs_clear", "player_effect_set_max_translation", "player_effect_set_max_rotation",
+                        "player_effect_set_max_rumble", "player_effect_start", "player_effect_stop",
+                        "activate_team_nav_point_flag", "deactivate_team_nav_point_flag", "display_scenario_help",
+                        "ai_conversation_stop", "cinematic_skip_stop", "fade_out", "print", "sound_looping_set_alternate", "vehicle_load_magic"}
+            if name not in optional:
+                raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
+            self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
+
+    def track(self, name, gate, body):
+        self.owner = name
+        start = len(self.code)
+        body()
+        self.emit("end")
+        self.tracks.append((start, len(self.code)-start, gate, name))
+
+    def set_constant(self, global_id, value):
+        start = len(self.pred); self.token("const", value=value)
+        self.emit("set", global_id, start, 1)
+
+    def wait_volume(self, name):
+        start = len(self.pred); self.token("volume", self.volumes[name])
+        self.emit("wait", start, 1, value=-1)
+
+    def build(self, start_point):
+        def opening():
+            self.event("movie", 0)
+            self.event("teleport", start_point)
+            # Scenario encounters without 'not initially created' exist before waking missions.
+            for index,encounter in enumerate(self.inv["encounters"]):
+                if not encounter["flags"]&1: self.event("spawn",index)
+            cryo=next(i for i,e in enumerate(self.inv["encounters"]) if e["name"]=="cryo_tech")
+            tech=next(i for i,s in enumerate(self.inv["encounters"][cryo]["squads"]) if s["name"]=="tech")
+            self.event("spawn",0x80000000 | tech<<16 | cryo)
+            self.event("tutorial")  # Normal: controls exercise; other difficulties: quick briefing.
+            start=len(self.pred);self.token("difficulty");self.token("const",value=1);self.token("=")
+            branch=self.emit("branch",start,3)
+            self.set_constant(self.globals["mark_tutorial_setup"],1)
+            jump=self.emit("jump")
+            self.code[branch][3]=len(self.code)
+            self.set_constant(self.globals["mark_fast_setup"],1)
+            self.code[jump][1]=len(self.code)
+            self.set_constant(STAGE_GLOBAL, 1)
+            self.event("objective", 26)
+            self.event("checkpoint")
+        self.track("dc_opening", 0, opening)
+        # Preserve bridge entry, 2-second staging, and leave-or-approach predicate.
+        def bridge():
+            self.wait_volume("bridge_trigger_1")
+            self.event("checkpoint")
+            self.statement(self.roots["bridge_flavor"]["root"])
+            self.wait_volume("bridge_all")
+            start = len(self.pred); self.token("const", value=60)
+            self.emit("delay", start, 1)
+            start = len(self.pred)
+            self.token("volume", self.volumes["bridge_trigger_3"])
+            self.token("volume", self.volumes["bridge_all"]); self.token("not"); self.token("or")
+            self.emit("wait", start, 4, value=-1)
+            self.set_constant(self.globals["mark_bridge_cutscene_start"], 1)
+            self.event("movie", 1)
+            points = self.inv["cutscene flags"]
+            self.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))
+            self.set_constant(self.globals["mark_bridge_cutscene"], 1)
+            self.set_constant(self.globals["play_music_a10_03"], 1)
+            self.set_constant(STAGE_GLOBAL, 2)
+            for name in ("crossfire", "crossfire_anti", "fetch"):
+                self.event("erase", next(i for i,e in enumerate(self.inv["encounters"]) if e["name"]==name))
+            self.event("objective", 27)
+            self.event("checkpoint")
+        self.track("dc_bridge", 1, bridge)
+        for name, gate in THREADS:
+            self.track(name, gate, lambda name=name: self.statement(self.roots[name]["root"]))
+        if len(self.tracks) > 32:
+            raise ValueError("too many campaign tracks")
+
+
+def package(directory):
+    source = directory / "campaign"
+    inv = json.loads((source / "inventory.json").read_text())
+    scripts = json.loads((source / "scripts.json").read_text())
+    pack = Pack(directory)
+    audio_path=ht.ROOT / "assets_build/audio/audio_manifest.json"
+    durations={}
+    if audio_path.exists():
+        for entry in json.loads(audio_path.read_text())["entries"]:
+            durations.setdefault(entry["tag"],math.ceil(entry["samples"]*30/entry["rate"]))
+    compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()})
+    scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
+    scn = pack.node(scenario_tag)
+    palette = [pack.dep(a, "reference") for a in scn["actor palette"]]
+    spawns, spawn_manifest = [], []
+    for ei, encounter in enumerate(inv["encounters"]):
+        bsp = encounter["precomputed bsp index"]
+        if bsp > 6: continue
+        for si, squad in enumerate(encounter["squads"]):
+            locations = squad["starting locations"]
+            # Original squad count limits preserved, deterministic first locations.
+            count = max(squad["normal diff count"], squad["insane diff count"])
+            if count <= 0: count = len(locations)
+            for location in locations[:count]:
+                actor_type = location["actor type"]
+                if actor_type < 0: actor_type = squad["actor type"]
+                if not 0 <= actor_type < len(palette):
+                    raise ValueError(f"unresolved actor: {encounter['name']}/{squad['name']}")
+                variant = palette[actor_type]
+                variant_node = pack.node(variant)
+                unit = pack.dep(variant_node, "unit")
+                model = pack.dep(pack.node(unit), "model")
+                path = pack.tags[unit].path.lower()
+                kind = next((n for token,n in (("hunter",5),("elite",4),("jackal",3),("grunt",2),("marine",1)) if token in path), 0)
+                faction = 2 if kind >= 2 else 1
+                sid = len(spawns)
+                waypoints=[]
+                command_index=location["command list"]
+                if command_index>=0:
+                    commands=inv["command lists"][command_index]
+                    for command in commands["commands"]:
+                        point=command["point 1"]
+                        if command["atom type"] in ("go to", "go to and face", "move immediate") and 0<=point<len(commands["points"]):
+                            waypoints.append(commands["points"][point]["position"])
+                    waypoints=waypoints[:8]
+                spawns.append(struct.pack("<9I4fI24f", sid, ei, si, squad["platoon"] & NONE, model, variant,
+                                          bsp, kind, faction, *location["position"], location["facing"],len(waypoints),
+                                          *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point]))
+                spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"],
+                                       "unit":pack.tags[unit].path, "model":model, "bsp":bsp})
+    if len(spawns) > 512: raise ValueError("too many spawn records")
+    # Preserve script object-name IDs; synthetic IDs fill spare namespace for unnamed doors.
+    doors = []
+    named_machines={n["object index"]:i for i,n in enumerate(inv["object names"]) if n["object type"]=="device machine"}
+    next_object_id=len(inv["object names"])
+    boxes=[chunk_bounds(directory / "bsp" / f"a10{chr(97+bsp)}.dcb") for bsp in range(7)]
+    for placement_index, placement in enumerate(inv["machines"]):
+        obj = pack.dep(scn["machine palette"][placement["type"]], "name")
+        is_door="\\doors\\" in pack.tags[obj].path.lower()
+        name_index=named_machines.get(placement_index)
+        if name_index is None:
+            if not is_door: continue
+            name_index=next_object_id; next_object_id+=1
+        if name_index>=512: raise ValueError("device namespace exhausted")
+        node = pack.node(obj); model = pack.dep(node, "model")
+        # Script state starts from the scenario device groups, not invented all-open doors.
+        groups = inv["device groups"]
+        def initial(key, default):
+            index = placement[key]
+            return groups[index]["initial value"] if 0 <= index < len(groups) else default
+        position, power = initial("position group",0.0), initial("power group",1.0)
+        if placement["device flags"]&1: position=1.0
+        if placement["device flags"]&2: power=0.0
+        containing=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=placement["position"][j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
+        bsp=containing[0] if len(containing)==1 else NONE
+        flags=int(is_door) | (0 if placement["machine flags"]&1 else 2) | placement["device flags"]<<8 | placement["machine flags"]<<16
+        doors.append(struct.pack("<4I8f", name_index, model, bsp, flags,
+                                 *placement["position"], placement["rotation"][0],
+                                 0.6, 1.8, position, power))
+    points = []
+    for p in inv["cutscene flags"]:
+        bsp = 1 if p["name"] in ("chief_basea10", "player1_playona10") else NONE
+        points.append(struct.pack("<32s5fI", name32(p["name"]), *p["position"], *p["facing"], bsp))
+    start_point = len(points)
+    for bsp in range(7):
+        starts = [p for p in inv["player starting locations"] if p["bsp index"] == bsp]
+        if starts:
+            p = starts[0]; pos, yaw = p["position"], p["facing"]
+        else:
+            switch = next(s for s in inv["bsp switch trigger volumes"] if s["destination"]==bsp)
+            v = inv["trigger volumes"][switch["trigger volume"]]
+            f,u = v["rotation vector forward"],v["rotation vector up"]
+            left=(u[1]*f[2]-u[2]*f[1],u[2]*f[0]-u[0]*f[2],u[0]*f[1]-u[1]*f[0])
+            pos=[v["starting corner"][j]+sum(axis[j]*size*0.5 for axis,size in zip((f,left,u),v["ending corner offset"])) for j in range(3)]
+            yaw=math.atan2(f[1],f[0])
+        points.append(struct.pack("<32s5fI", name32(f"__start_{bsp}"), *pos, yaw, 0.0, bsp))
+    compiler.build(start_point)
+    parts = [
+        [volume_record(v) for v in inv["trigger volumes"]],
+        [struct.pack("<3I", s["trigger volume"], s["source"], s["destination"]) for s in inv["bsp switch trigger volumes"]],
+        points, spawns, doors,
+        [struct.pack("<3I32s", s,n,g,name32(name)) for s,n,g,name in compiler.tracks],
+        [struct.pack("<4If", *i) for i in compiler.code],
+        [struct.pack("<2If", *p) for p in compiler.pred],
+        [struct.pack("<f", v) for v in compiler.initial],
+    ]
+    body = b"".join(row for section in parts for row in section)
+    header = struct.pack("<4s15I", b"DCAM", 1, 64+len(body), fnv1a(body), *[len(s) for s in parts], 0,0,0)
+    target = source / "a10.dccp"
+    target.write_bytes(header+body)
+    audit = {
+        "format": 1, "scope": "Dreamcast gameplay adaptation of full a10, not complete HSC emulation",
+        "source_sha256": hashlib.sha256((source/"scripts.json").read_bytes()).hexdigest(),
+        "threads": [dict(name=n,gate=g,instructions=c) for s,c,g,n in compiler.tracks],
+        "spawns": spawn_manifest,
+        "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"]}),
+        "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"]}),
+        "approximations": compiler.audit,
+        "limitations": ["Tutorial uses controls exercise, not original cryo animation and assistant sequence",
+                        "Witness checks and NPC command-list arrivals are approximated complete",
+                        "AI tactical orders, migrations, invulnerability staging and special effects omitted",
+                        "Squads use deterministic starting locations and maximum listed difficulty count",
+                        "Generic door extent; collision/render integration must use actual model where available",
+                        "Conversation variant 1 chosen deterministically; music alternate layers omitted",
+                        "Only initial command-list movement points baked; later tactical re-routing omitted",
+                        "Bridge cinematic uses original entry gates and post-scene teleport; captain staging delegated",
+                        "Final battle retains original volume groups, enemy waits/timeouts and end trigger timeout"],
+    }
+    (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
+    pack.stream.close()
+    return target, [len(s) for s in parts], len(compiler.audit)
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--map", default="a10", choices=["a10"])
+    args=parser.parse_args(argv)
+    target, counts, approximations = package(ht.ROOT / "assets_build" / args.map)
+    print(f"{target}: {target.stat().st_size:,} bytes, {counts[5]} tracks, {counts[3]} spawns, {counts[4]} devices")
+    print(f"{approximations} explicit approximations in campaign/runtime_audit.json")
+
+
+if __name__ == "__main__": main()

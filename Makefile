@@ -5,6 +5,10 @@ $(error KOS_BASE not set. Use launcher or tools/build-game.ps1)
 endif
 
 DC_OUT ?= out
+# SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
+SH4ZAM ?= third_party/sh4zam
+SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
+MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 NAME    = halo-dce
 TARGET  = $(DC_OUT)/$(NAME).elf
 SRCS    = $(wildcard src/*.c)
@@ -18,11 +22,11 @@ all: $(TARGET)
 
 build/%.o: src/%.c
 	@mkdir -p build
-	kos-cc -O2 -Wall -Wextra $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
-$(TARGET): $(OBJS)
+$(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc -o $@ $^
+	kos-cc -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: $(TARGET)

@@ -1,0 +1,84 @@
+/* Host fake backend exercises the actual loader, bounded callback and lifecycle.
+ * gcc -std=c11 -Wall -Wextra tests/dialogue_test.c -o out/dialogue_test.exe
+ * Run with a synthetic fixture directory created by test_dialogue.py. */
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int snd_stream_hnd_t;
+#define SND_STREAM_INVALID (-1)
+typedef void *(*callback_t)(int, int, int *);
+static callback_t callbacks[2];
+static uint64_t clock_ms;
+static int allocated, live, starts[2], stopped[2], volumes[2];
+static uint64_t timer_ms_gettime64(void) { return clock_ms; }
+static int snd_stream_init_ex(int channels, size_t bytes) { assert(channels == 2 && bytes == 16384); ++live; return 0; }
+static int snd_stream_alloc(callback_t callback, int bytes) { assert(bytes == 16384); callbacks[allocated] = callback; return allocated++; }
+static void snd_stream_destroy(int handle) { assert(handle >= 0 && handle < 2); }
+static void snd_stream_shutdown(void) { --live; allocated = 0; }
+static void snd_stream_stop(int handle) { ++stopped[handle]; }
+static void snd_stream_volume(int handle, int volume) { assert(volume >= 0 && volume <= 255); volumes[handle] = volume; }
+static void snd_stream_queue_enable(int handle) { (void)handle; }
+static void snd_stream_queue_go(int handle) { (void)handle; }
+static void snd_stream_start_adpcm(int handle, uint32_t rate, int stereo) {
+    assert(rate == 8000 && !stereo);
+    ++starts[handle];
+    int received = 0;
+    const unsigned char *data = callbacks[handle](handle, 16384, &received);
+    assert(data && received == 16384);
+    if (data[0] == 0xca) assert(data[199] == 0xca && data[200] == 0x08);
+    else assert(data[0] == 0x12 && data[400] == 0x08);
+}
+static int snd_stream_poll(int handle) { (void)handle; return 0; }
+#include "../src/dialogue.c"
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
+    assert(dialogue_duration_ms(12) == 100);
+    assert(dialogue_duration_ms(99) == 0);
+    dialogue_set_volumes(128, 0);
+    assert(dialogue_play(99, 255) == DIALOGUE_MISSING && !dialogue_busy());
+    assert(dialogue_play(12, 255) == DIALOGUE_OK && dialogue_busy());
+    assert(volumes[0] == 128 && dialogue_remaining_ms() == 100);
+    assert(dialogue_play(13, 255) == DIALOGUE_BUSY);
+    /* Fill already reached EOF during start; the actual voice must still play. */
+    clock_ms = 99; dialogue_poll();
+    assert(dialogue_busy() && dialogue_remaining_ms() == 1);
+    clock_ms = 100; dialogue_poll();
+    assert(!dialogue_busy() && !dialogue_remaining_ms());
+    assert(dialogue_music_start(20, 255) == DIALOGUE_OK);
+    assert(starts[1] == 1 && volumes[1] == 0);
+    clock_ms = 200; dialogue_poll();
+    assert(starts[1] == 2); /* start -> loop */
+    clock_ms = 300; dialogue_poll();
+    assert(starts[1] == 3); /* independent ADPCM loop restarts decoder */
+    dialogue_music_stop();
+    assert(starts[1] == 4); /* stop track */
+    clock_ms = 400; dialogue_poll();
+    assert(starts[1] == 4 && !channels[1].active);
+    assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
+    assert(dialogue_play(12, 255) == DIALOGUE_OK);
+    for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);
+    assert(dialogue_enqueue(14, 200) == DIALOGUE_BUSY);
+    clock_ms += 100; dialogue_poll();
+    assert(dialogue_busy() && channels[0].entry->tag == 13);
+    dialogue_stop();
+    assert(!dialogue_busy() && queue_read == queue_write);
+    assert(dialogue_play(15, 255) == DIALOGUE_OK);
+    dialogue_stop();
+    assert(dialogue_play(12, 255) == DIALOGUE_OK);
+    int received = 5;
+    assert(!fill(channels[0].handle, CHANNEL_BYTES * 2 + 4, &received) && !received);
+    dialogue_poll();
+    assert(!dialogue_busy() && dialogue_last_error() == DIALOGUE_IO_ERROR);
+    dialogue_shutdown(); dialogue_shutdown();
+    assert(!live && !dialogue_busy());
+    char path[512]; snprintf(path, sizeof(path), "%s/dialogue_index.bin", argv[1]);
+    FILE *file = fopen(path, "r+b"); assert(file);
+    fseek(file, 24 + 18, SEEK_SET); fputc(3, file); fclose(file); /* channels invalid */
+    assert(dialogue_init(argv[1]) == DIALOGUE_INVALID && !live);
+    puts("dialogue lifecycle, prefetch timing, music sequencing and corruption checks passed");
+    return 0;
+}

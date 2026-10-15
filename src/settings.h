@@ -1,0 +1,22 @@
+/* Persistent settings: packed into a small blob and kept in a VMU file ("HALOCFG") so they survive a power cycle. */
+#ifndef HALO_SETTINGS_H
+#define HALO_SETTINGS_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include "menu.h"
+
+#define SETTINGS_SIZE 16
+
+/* Pure (host-testable) serialisation. unpack returns 0 and fills the persistent fields of *m, or -1 and leaves *m alone
+ * when the blob is the wrong size, magic or version. Values are clamped with menu_sanitize(). */
+void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]);
+int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
+
+#ifdef _arch_dreamcast
+/* VMU storage. load returns 0 when a valid save was applied; save returns 0 on success, -1 with no VMU / card full. */
+int settings_load(menu_t *m);
+int settings_save(const menu_t *m);
+#endif
+
+#endif

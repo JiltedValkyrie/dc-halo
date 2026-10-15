@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sfx.h"
+#include "loading.h"
 
 typedef struct {
     uint32_t tag, offset, size, samples;
@@ -22,7 +23,6 @@ static const char (*group_names)[24];
 static const sfx_entry *entries;
 static const tag_row *tags;
 static const area_row *areas;
-static const uint32_t *preload;
 static slot_t *slots;
 static FILE *group_file[16];
 static uint32_t resident, tick, rng = 12345;
@@ -33,33 +33,44 @@ static uint32_t next_random(void) {
 }
 
 int sfx_init(void) {
+    sfx_shutdown();
     FILE *f = fopen("/cd/a10/sfx/sfx_index.bin", "rb");
     if (!f)
         return -1;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
+    if (n < 28 || n > 1024 * 1024) {
+        fclose(f);
+        return -1;
+    }
     blob = malloc((size_t)n);
     uint32_t h[7];
-    if (!blob || n < 28 || fread(blob, 1, (size_t)n, f) != (size_t)n) {
+    if (!blob || !loading_read(f, 0, blob, (size_t)n)) {
         fclose(f);
+        sfx_shutdown();
         return -1;
     }
     fclose(f);
     memcpy(h, blob, sizeof(h));
-    if (memcmp(blob, "DCSX", 4) || h[1] != 1 || h[2] > 16)
+    if (memcmp(blob, "DCSX", 4) || h[1] != 1 || h[2] > 16) {
+        sfx_shutdown();
         return -1;
+    }
     group_count = h[2]; entry_count = h[3]; area_count = h[4]; tag_count = h[5]; preload_count = h[6];
     size_t off = 28;
     group_names = (const char (*)[24])(blob + off);   off += group_count * 24;
     entries = (const sfx_entry *)(blob + off);        off += entry_count * sizeof(sfx_entry);
     tags = (const tag_row *)(blob + off);             off += tag_count * sizeof(tag_row);
     areas = (const area_row *)(blob + off);           off += area_count * sizeof(area_row);
-    preload = (const uint32_t *)(blob + off);         off += preload_count * 4;
-    if (off != (size_t)n)
+    off += preload_count * 4;
+    if (off != (size_t)n) {
+        sfx_shutdown();
         return -1;
+    }
     slots = calloc(entry_count ? entry_count : 1, sizeof(slot_t));
-    return slots ? 0 : -1;
+    if (!slots) { sfx_shutdown(); return -1; }
+    return 0;
 }
 
 static void evict(uint32_t id) {
@@ -79,7 +90,7 @@ static FILE *group_stream(unsigned group) {
     return group_file[group];
 }
 
-/* Loaded handle for an entry, reading it from the CD and evicting the least recently used unpinned sounds if needed. */
+/* Load only at an explicit area boundary, never from the gameplay play path. */
 static sfxhnd_t ensure_loaded(uint32_t id) {
     const sfx_entry *e = &entries[id];
     if (e->flags & 1)
@@ -106,7 +117,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
         return SFXHND_INVALID;
     memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
-    if (fseek(f, (long)e->offset, SEEK_SET) == 0 && fread(buf, 1, e->size, f) == e->size)
+    if (loading_read(f, (long)e->offset, buf, e->size))
         h = snd_sfx_load_raw_buf(buf, padded, e->rate, 4, 1);
     free(buf);
     if (h == SFXHND_INVALID)
@@ -117,20 +128,15 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
 }
 
 int sfx_enter_area(const char *bsp_name) {
+    if (!slots || !bsp_name)
+        return -1;
     for (uint32_t i = 0; i < entry_count; i++)
         slots[i].pinned = 0;
     for (uint32_t a = 0; a < area_count; a++) {
         if (strncmp(areas[a].name, bsp_name, sizeof(areas[a].name)))
             continue;
-        int loaded = 0;
-        for (uint32_t k = 0; k < areas[a].count; k++) {
-            uint32_t id = preload[areas[a].first + k];
-            if (id < entry_count && ensure_loaded(id) != SFXHND_INVALID) {
-                slots[id].pinned = 1;
-                loaded++;
-            }
-        }
-        return loaded;
+        /* Only explicitly selected clips load at this area boundary. */
+        return 0;
     }
     return -1;
 }
@@ -144,18 +150,41 @@ static const tag_row *find_tag(uint32_t tag) {
     return (lo < tag_count && tags[lo].tag == tag) ? &tags[lo] : NULL;
 }
 
+int sfx_preload(uint32_t tag_index) {
+    if (!slots) return -1;
+    const tag_row *t = find_tag(tag_index);
+    if (!t || !t->count) return -1;
+    int loaded = 0;
+    for (uint32_t i = 0; i < t->count; i++) {
+        uint32_t id = t->first + i;
+        if (id >= entry_count || entries[id].tag != tag_index) continue;
+        if (ensure_loaded(id) != SFXHND_INVALID) {
+            slots[id].pinned = 1;
+            loaded++;
+        }
+    }
+    return loaded ? loaded : -1;
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
-    if (id >= entry_count)
+    if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
-    sfxhnd_t h = ensure_loaded(id);
-    return h == SFXHND_INVALID ? -1 : snd_sfx_play(h, volume, pan);
+    slots[id].used = ++tick;
+    return snd_sfx_play(slots[id].handle, volume, pan);
 }
 
 int sfx_play(uint32_t tag_index, int volume, int pan) {
+    if (!slots) return -1;
     const tag_row *t = find_tag(tag_index);
     if (!t || !t->count)
         return -1;
-    return sfx_play_entry(t->first + next_random() % t->count, volume, pan);
+    uint32_t start = next_random() % t->count;
+    for (uint32_t i = 0; i < t->count; i++) {
+        uint32_t id = t->first + (start + i) % t->count;
+        if (id < entry_count && entries[id].tag == tag_index && slots[id].handle)
+            return sfx_play_entry(id, volume, pan);
+    }
+    return -1;
 }
 
 uint32_t sfx_entry_count(void) { return entry_count; }
@@ -172,5 +201,7 @@ void sfx_shutdown(void) {
         }
     free(blob); free(slots);
     blob = NULL; slots = NULL;
-    resident = 0;
+    group_names = NULL; entries = NULL; tags = NULL; areas = NULL;
+    group_count = entry_count = area_count = tag_count = preload_count = 0;
+    resident = tick = 0;
 }

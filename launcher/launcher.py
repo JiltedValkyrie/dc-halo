@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -152,6 +153,24 @@ def built_image(cfg):
     return Path(cfg.get("DC_OUT") or ROOT / "out") / "halo-dce.cdi"
 
 
+def image_built(path, now=None):
+    """'built 2026-10-14 17:44:49 (3 min ago)' for the image file, or why there is none."""
+    path = Path(path)
+    if not path.is_file():
+        return "no image at this path yet"
+    stamp = path.stat().st_mtime
+    secs = max(0, int((now if now is not None else time.time()) - stamp))
+    if secs < 60:
+        ago = f"{secs} s ago"
+    elif secs < 3600:
+        ago = f"{secs // 60} min ago"
+    elif secs < 86400:
+        ago = f"{secs // 3600} h {secs % 3600 // 60} min ago"
+    else:
+        ago = f"{secs // 86400} d {secs % 86400 // 3600} h ago"
+    return f"built {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(stamp))} ({ago})"
+
+
 def launch_image(cfg, image_path=None):
     emu = Path(cfg.get("DC_EMU") or "")
     image = Path(image_path or cfg.get("DC_IMAGE") or built_image(cfg)).resolve()
@@ -265,8 +284,13 @@ def cmd_gui(_):
             status.set("Image selected. Ready to launch.")
 
     def use_build():
-        image_var.set(str(built_image({k: v.get() for k, v in vars_.items()})))
-        status.set("Latest build selected." if Path(image_var.get()).is_file() else "No built CDI yet. Use Build / Setup.")
+        latest = built_image({k: v.get() for k, v in vars_.items()})
+        if Path(latest).is_file():
+            image_var.set(str(latest))
+            status.set("Refreshed: latest build selected.")
+        else:
+            status.set("No built CDI found; image unchanged. Use Build / Setup.")
+        update_built()
 
     def launch():
         try:
@@ -291,10 +315,20 @@ def cmd_gui(_):
     ttk.Label(images, text="Demul executable").grid(row=1, column=0, sticky="w", pady=8)
     ttk.Entry(images, textvariable=vars_["DC_EMU"]).grid(row=1, column=1, sticky="ew", padx=8)
     ttk.Button(images, text="Browse...", command=lambda: browse("DC_EMU")).grid(row=1, column=2)
-    ttk.Button(images, text="Use latest build", command=use_build).grid(row=2, column=0, pady=20)
+    ttk.Button(images, text="Refresh", command=use_build).grid(row=2, column=0, pady=20)
     launch_button = ttk.Button(images, text="Launch game", command=launch)
     launch_button.grid(row=2, column=1, sticky="w", padx=8, pady=20)
     ttk.Label(images, textvariable=status, wraplength=700).grid(row=3, column=0, columnspan=3, sticky="w")
+    built_var = tk.StringVar()
+    ttk.Label(images, textvariable=built_var).grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
+
+    def update_built():   # the file is the truth: a build finishing, or Demul holding the old image, shows here
+        built_var.set("Image " + image_built(image_var.get().strip().strip('"')))
+
+    def refresh_built():
+        update_built()
+        root.after(2000, refresh_built)
+    refresh_built()
 
     bar = tk.Frame(settings)
     bar.grid(row=len(KEYS), column=0, columnspan=3, pady=8)

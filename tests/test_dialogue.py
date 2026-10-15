@@ -1,0 +1,48 @@
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("build_dialogue", ROOT / "tools/assets/build_dialogue.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+def fixture():
+    entries = [dict(tag=tag, offset=i * 416, size=400, samples=800, rate=8000,
+                    channels=1, gain=1, pak="dialog") for i, tag in enumerate((12, 13, 14))]
+    entries.append(dict(tag=15, offset=1248, size=400, samples=400, rate=8000,
+                        channels=2, gain=1, pak="dialog"))
+    return dict(entries=entries, loops=[dict(tag=20, name="levels\\a10\\music\\a10_01",
+                tracks=[dict(start=12, loop=13, stop=14, gain=1)])])
+
+
+class DialogueTests(unittest.TestCase):
+    def test_generator_rejects_bad_ranges_and_missing_loop(self):
+        data = fixture()
+        with self.assertRaisesRegex(ValueError, "range"):
+            module.build_index(data, dict(dialog=400))
+        data["loops"][0]["tracks"][0]["stop"] = 99
+        with self.assertRaisesRegex(ValueError, "missing"):
+            module.build_index(data, dict(dialog=1648))
+
+    def test_actual_runtime_lifecycle(self):
+        gcc = shutil.which(os.environ.get("CC", "gcc"))
+        if not gcc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+            tmp = Path(tmp)
+            (tmp / "dialogue_index.bin").write_bytes(module.build_index(fixture(), dict(dialog=1648)))
+            (tmp / "dialog.bin").write_bytes(b"\x12" * 1248 + b"\xa0\xc0" * 200)
+            exe = tmp / "dialogue_test.exe"
+            subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/dialogue_test.c"),
+                            "-o", str(exe)], check=True)
+            subprocess.run([str(exe), str(tmp)], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -28,6 +28,17 @@ class ImageLaunchTests(unittest.TestCase):
             self.assertEqual(ini.read_bytes(), original.replace(b"gdrCHD.dll", b"gdrImage.dll"))
             self.assertEqual((root / "Demul.ini.launcher-backup").read_bytes(), original)
 
+    def test_built_time_and_age(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "halo-dce.cdi"
+            self.assertIn("no image", launcher.image_built(image))
+            image.touch()
+            stamp = image.stat().st_mtime
+            self.assertRegex(launcher.image_built(image, stamp + 5), r"^built \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(5 s ago\)$")
+            self.assertIn("(3 min ago)", launcher.image_built(image, stamp + 200))
+            self.assertIn("(2 h 1 min ago)", launcher.image_built(image, stamp + 7300))
+            self.assertIn("(1 d 1 h ago)", launcher.image_built(image, stamp + 90000))
+
     def test_missing_image_does_not_start_emulator(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "demul.exe"

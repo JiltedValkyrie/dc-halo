@@ -1,0 +1,310 @@
+/* Existing Yamaha ADPCM paks stream directly to AICA. No runtime codec or JSON.
+ * Independent clips restart the decoder; concatenating their ADPCM bytes would
+ * carry the wrong predictor into the next clip. */
+#ifdef _arch_dreamcast
+#include <kos.h>
+#include <dc/sound/stream.h>
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "dialogue.h"
+
+#define CHANNEL_BYTES (16 * 1024)
+#define NO_TAG UINT32_MAX
+typedef struct {
+    uint32_t tag, offset, size, samples;
+    uint16_t rate;
+    uint8_t channels, pak;
+    uint16_t gain, reserved;
+} entry_t;
+typedef struct {
+    uint32_t tag, start, loop, stop;
+    uint16_t gain, reserved;
+    uint32_t flags;
+} loop_t;
+typedef struct {
+    snd_stream_hnd_t handle;
+    FILE *file;
+    const entry_t *entry;
+    uint32_t position;
+    uint64_t end;
+    int active, failed, volume, track_gain;
+    uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
+} channel_t;
+_Static_assert(sizeof(entry_t) == 24, "DCDL entry layout");
+_Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
+static channel_t channels[2];
+static void *index_blob;
+static entry_t *entries;
+static loop_t *loops;
+static uint32_t entry_count, loop_count, rng;
+static const loop_t *music_loop;
+static int initialized, last_error, voice_master = 255, music_master = 255;
+static char directory[160];
+static const char *pak_names[] = {"music", "dialog", "cutscene"};
+static struct { uint32_t tag; int volume; } voice_queue[16];
+static unsigned queue_read, queue_write;
+
+static int clamp_volume(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+static const entry_t *find_entry(uint32_t tag, int randomize) {
+    uint32_t lo = 0, hi = entry_count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (entries[mid].tag < tag) lo = mid + 1; else hi = mid;
+    }
+    if (lo == entry_count || entries[lo].tag != tag) return NULL;
+    if (randomize) {
+        uint32_t end = lo + 1;
+        while (end < entry_count && entries[end].tag == tag) ++end;
+        rng = rng * 1664525u + 1013904223u;
+        lo += (rng >> 8) % (end - lo);
+    }
+    return &entries[lo];
+}
+
+static void stop_channel(channel_t *channel) {
+    if (channel->active) snd_stream_stop(channel->handle);
+    channel->active = 0;
+    channel->entry = NULL;
+    channel->end = 0;
+    if (channel->file) fclose(channel->file);
+    channel->file = NULL;
+}
+
+static void apply_volume(unsigned channel) {
+    channel_t *c = &channels[channel];
+    if (c->active) {
+        int master = channel ? music_master : voice_master;
+        int volume = c->volume * master / 255;
+        volume = volume * c->entry->gain / 256;
+        volume = volume * c->track_gain / 256;
+        snd_stream_volume(c->handle, volume);
+    }
+}
+
+static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
+    channel_t *c = channels[0].handle == handle ? &channels[0] : &channels[1];
+    if (!c->entry || !c->file || bytes <= 0 || (bytes & 3) ||
+        (size_t)bytes * c->entry->channels > sizeof(c->buffer)) {
+        c->failed = 1;
+        *received = 0;
+        return NULL;
+    }
+    /* KOS stereo ADPCM start waits for a second AICA DMA. Demul can leave
+     * that wait stuck forever. Take the left ADPCM nibbles and use one DMA.
+     * The predictor and sample rate remain valid for the chosen channel. */
+    uint32_t want = c->entry->size - c->position;
+    uint32_t capacity = (uint32_t)bytes * c->entry->channels;
+    if (want > capacity) want = capacity;
+    size_t got = fread(c->buffer, 1, want, c->file);
+    c->position += (uint32_t)got;
+    if (got != want) c->failed = 1;
+    if (c->entry->channels == 2) {
+        if (got & 1) c->failed = 1;
+        for (size_t i = 0; i < got / 2; ++i)
+            c->buffer[i] = (c->buffer[i * 2] >> 4) | (c->buffer[i * 2 + 1] & 0xf0);
+        got /= 2;
+    }
+    /* Normal EOF is not playback completion: AICA has prefetched samples.
+     * Stop by sample duration in poll, otherwise short lines truncate early. */
+    if (got < (size_t)bytes) {
+        /* ADPCM zero bytes are NOT silence: a stalled poll would ramp the
+         * predictor toward full scale. Alternating minimum +/- codes settle
+         * the step and hold the last sample level until the timed stop. */
+        memset(c->buffer + got, 0x08, (size_t)bytes - got);
+    }
+    *received = bytes;
+    return c->buffer;
+}
+
+static uint32_t duration(const entry_t *entry) {
+    return entry ? (uint32_t)(((uint64_t)entry->samples * 1000 + entry->rate - 1) / entry->rate) : 0;
+}
+
+static int start_channel(unsigned channel, uint32_t tag, int volume, int track_gain) {
+    channel_t *c = &channels[channel];
+    const entry_t *entry = find_entry(tag, 1);
+    if (!entry) return last_error = DIALOGUE_MISSING;
+    char path[192];
+    snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak]);
+    FILE *file = fopen(path, "rb");
+    if (!file) return last_error = DIALOGUE_MISSING;
+    if (fseek(file, 0, SEEK_END)) { fclose(file); return last_error = DIALOGUE_IO_ERROR; }
+    long length = ftell(file);
+    if (length < 0 || entry->offset > (uint32_t)length || entry->size > (uint32_t)length - entry->offset ||
+        fseek(file, (long)entry->offset, SEEK_SET)) {
+        fclose(file);
+        return last_error = DIALOGUE_INVALID;
+    }
+    stop_channel(c);
+    c->entry = entry;
+    c->file = file;
+    c->position = 0;
+    c->failed = 0;
+    c->volume = clamp_volume(volume);
+    c->track_gain = track_gain;
+    c->active = 1;
+    snd_stream_queue_enable(c->handle);
+    snd_stream_start_adpcm(c->handle, entry->rate, 0);
+    apply_volume(channel);
+    c->end = timer_ms_gettime64() + duration(entry);
+    snd_stream_queue_go(c->handle);
+    if (c->failed) { stop_channel(c); return last_error = DIALOGUE_IO_ERROR; }
+    return last_error = DIALOGUE_OK;
+}
+
+int dialogue_init(const char *base_dir) {
+    dialogue_shutdown();
+    const char *base = base_dir ? base_dir : "/cd/a10/audio";
+    if (strlen(base) >= sizeof(directory)) return last_error = DIALOGUE_INVALID;
+    strcpy(directory, base);
+    char path[192];
+    snprintf(path, sizeof(path), "%s/dialogue_index.bin", directory);
+    FILE *file = fopen(path, "rb");
+    if (!file) return last_error = DIALOGUE_MISSING;
+    uint32_t head[6];
+    if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCDL", 4) ||
+        head[1] != 1 || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
+        fclose(file);
+        return last_error = DIALOGUE_INVALID;
+    }
+    size_t bytes = ((size_t)head[2] + head[3]) * 24;
+    index_blob = malloc(bytes);
+    if (!index_blob) { fclose(file); return last_error = DIALOGUE_RESOURCE; }
+    int bad = fread(index_blob, 1, bytes, file) != bytes || fgetc(file) != EOF || ferror(file);
+    fclose(file);
+    entry_count = head[2]; loop_count = head[3];
+    entries = index_blob;
+    loops = (loop_t *)(entries + entry_count);
+    for (uint32_t i = 0; i < entry_count && !bad; ++i) {
+        const entry_t *e = &entries[i];
+        bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || e->pak > 2 ||
+              e->channels < 1 || e->channels > 2 || e->rate < 4000 || e->rate > 48000 ||
+              !e->samples || e->samples > (uint32_t)e->rate * 3600 || e->gain > 256 ||
+              e->reserved || (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
+              e->size > INT32_MAX - e->offset || (e->channels == 2 && (e->size & 1)) ||
+              (uint64_t)e->samples * e->channels != (uint64_t)e->size * 2;
+    }
+    for (uint32_t i = 0; i < loop_count && !bad; ++i) {
+        const loop_t *l = &loops[i];
+        bad = l->tag >= 65536 || (i && loops[i - 1].tag >= l->tag) || l->gain > 256 ||
+              l->reserved || !l->flags || !find_entry(l->loop, 0) ||
+              (l->start != NO_TAG && !find_entry(l->start, 0)) ||
+              (l->stop != NO_TAG && !find_entry(l->stop, 0));
+    }
+    if (bad) { dialogue_shutdown(); return last_error = DIALOGUE_INVALID; }
+    if (snd_stream_init_ex(2, CHANNEL_BYTES) < 0) {
+        dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE;
+    }
+    initialized = 1;
+    channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
+    for (unsigned i = 0; i < 2; ++i) {
+        channels[i].handle = snd_stream_alloc(fill, CHANNEL_BYTES);
+        if (channels[i].handle == SND_STREAM_INVALID) {
+            dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE;
+        }
+    }
+    rng = 12345;
+    voice_master = music_master = 255;
+    return last_error = DIALOGUE_OK;
+}
+
+void dialogue_shutdown(void) {
+    if (initialized) {
+        for (unsigned i = 0; i < 2; ++i) {
+            stop_channel(&channels[i]);
+            if (channels[i].handle != SND_STREAM_INVALID) snd_stream_destroy(channels[i].handle);
+        }
+        snd_stream_shutdown();
+    }
+    memset(channels, 0, sizeof(channels));
+    channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
+    free(index_blob);
+    index_blob = NULL; entries = NULL; loops = NULL; music_loop = NULL;
+    initialized = 0; entry_count = loop_count = 0;
+    queue_read = queue_write = 0;
+}
+
+int dialogue_play(uint32_t tag, int volume) {
+    if (!initialized) return last_error = DIALOGUE_MISSING;
+    if (channels[0].active) return last_error = DIALOGUE_BUSY;
+    return start_channel(0, tag, volume, 256);
+}
+
+int dialogue_enqueue(uint32_t tag, int volume) {
+    if (!initialized || !find_entry(tag, 0)) return last_error = DIALOGUE_MISSING;
+    if (!channels[0].active && queue_read == queue_write) return dialogue_play(tag, volume);
+    if (queue_write - queue_read >= 16) return last_error = DIALOGUE_BUSY;
+    unsigned slot = queue_write++ % 16;
+    voice_queue[slot].tag = tag; voice_queue[slot].volume = clamp_volume(volume);
+    return last_error = DIALOGUE_OK;
+}
+
+void dialogue_stop(void) {
+    if (initialized) stop_channel(&channels[0]);
+    queue_read = queue_write = 0;
+}
+int dialogue_busy(void) { return initialized && channels[0].active; }
+uint32_t dialogue_remaining_ms(void) {
+    uint64_t now = timer_ms_gettime64();
+    return dialogue_busy() && channels[0].end > now ? (uint32_t)(channels[0].end - now) : 0;
+}
+uint32_t dialogue_duration_ms(uint32_t tag) { return duration(find_entry(tag, 0)); }
+
+int dialogue_music_start(uint32_t tag, int volume) {
+    if (!initialized) return last_error = DIALOGUE_MISSING;
+    const loop_t *selected = NULL;
+    for (uint32_t i = 0; i < loop_count; ++i)
+        if (loops[i].tag == tag) { selected = &loops[i]; break; }
+    uint32_t sound = selected ? (selected->start == NO_TAG ? selected->loop : selected->start) : tag;
+    int result = start_channel(1, sound, volume, selected ? selected->gain : 256);
+    if (result == DIALOGUE_OK) music_loop = selected;
+    return result;
+}
+
+void dialogue_music_stop(void) {
+    if (!initialized) return;
+    const loop_t *old = music_loop;
+    music_loop = NULL;
+    int volume = channels[1].volume;
+    stop_channel(&channels[1]);
+    if (old && old->stop != NO_TAG) start_channel(1, old->stop, volume, old->gain);
+}
+
+void dialogue_music_kill(void) {
+    music_loop = NULL;
+    if (initialized) stop_channel(&channels[1]);
+}
+
+void dialogue_set_volumes(int voice, int music) {
+    voice_master = clamp_volume(voice); music_master = clamp_volume(music);
+    if (initialized) { apply_volume(0); apply_volume(1); }
+}
+
+void dialogue_poll(void) {
+    if (!initialized) return;
+    uint64_t now = timer_ms_gettime64();
+    for (unsigned i = 0; i < 2; ++i) {
+        channel_t *c = &channels[i];
+        if (!c->active) continue;
+        if (now >= c->end) {
+            int volume = c->volume;
+            stop_channel(c);
+            if (i && music_loop && start_channel(1, music_loop->loop, volume, music_loop->gain) < 0)
+                music_loop = NULL;
+        } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
+            stop_channel(c);
+            if (i) music_loop = NULL;
+            last_error = DIALOGUE_IO_ERROR;
+        }
+    }
+    if (!channels[0].active && queue_read != queue_write) {
+        unsigned slot = queue_read++ % 16;
+        if (start_channel(0, voice_queue[slot].tag, voice_queue[slot].volume, 256) < 0)
+            queue_read = queue_write; /* explicit error; do not stall forever on missing data */
+    }
+}
+
+int dialogue_last_error(void) { return last_error; }

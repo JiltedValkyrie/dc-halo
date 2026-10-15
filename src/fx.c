@@ -1,0 +1,154 @@
+#include "fx.h"
+
+#include <string.h>
+
+/* Sheet tags and sprite rectangles are from assets_build/a10/bitmaps.json (the first sequence of each Halo particle bitmap):
+ * flash h generic muzzle, sparks impact, smoke cloud, fire cloud. */
+static const uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83 };
+static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
+    { { 0.0f, 0.40625f, 0.390625f, 0.8046875f }, { 0.0f, 0.0f, 0.390625f, 0.3984375f }, { 0.390625f, 0.0f, 0.78125f, 0.3984375f } },
+    { { 0.5625f, 0.0f, 0.96875f, 0.40625f }, { 0.0f, 0.0f, 0.53125f, 0.5f }, { 0.0f, 0.5f, 0.453125f, 0.9375f } },
+    { { 0.0f, 0.78125f, 0.14453125f, 0.921875f }, { 0.734375f, 0.78125f, 0.875f, 0.91796875f }, { 0.4375f, 0.78125f, 0.578125f, 0.921875f } },
+    { { 0.703125f, 0.84375f, 0.84375f, 0.984375f }, { 0.0f, 0.0f, 0.140625f, 0.140625f }, { 0.140625f, 0.0f, 0.28125f, 0.140625f } },
+};
+
+static float frand(fx_t *fx) {   /* 0..1 */
+    uint32_t x = fx->rng;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    fx->rng = x;
+    return (float)(x >> 8) * (1.0f / 16777216.0f);
+}
+
+static float frange(fx_t *fx, float lo, float hi) { return lo + (hi - lo) * frand(fx); }
+
+void fx_init(fx_t *fx) {
+    memset(fx, 0, sizeof(*fx));
+    fx->rng = 0x9e3779b9u;
+}
+
+unsigned fx_live(const fx_t *fx) {
+    unsigned n = 0;
+    for (int i = 0; i < FX_MAX; i++)
+        n += fx->p[i].live;
+    return n;
+}
+
+static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const float pos[3], float life, float size0, float size1) {
+    fx_particle_t *p = &fx->p[fx->next];
+    fx->next = (fx->next + 1) % FX_MAX;
+    memset(p, 0, sizeof(*p));
+    memcpy(p->pos, pos, sizeof(p->pos));
+    p->life = life;
+    p->size0 = size0;
+    p->size1 = size1;
+    p->sheet = (uint8_t)sheet;
+    p->variant = (uint8_t)(frand(fx) * FX_VARIANTS) % FX_VARIANTS;
+    p->flags = (uint8_t)flags;
+    p->rot = frand(fx) * 6.2831853f;
+    p->rgb[0] = p->rgb[1] = p->rgb[2] = 1.0f;
+    p->live = 1;
+    return p;
+}
+
+static void tint(fx_particle_t *p, float r, float g, float b) { p->rgb[0] = r; p->rgb[1] = g; p->rgb[2] = b; }
+
+/* random unit-ish vector in a cone of half-width spread around axis n (not normalised exactly: it only drives particles) */
+static void cone(fx_t *fx, const float n[3], float spread, float speed, float out[3]) {
+    for (int k = 0; k < 3; k++)
+        out[k] = (n[k] + frange(fx, -spread, spread)) * speed;
+}
+
+void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
+    /* Halo's flash h generic muzzle / flash c generic muzzle: one bright flash for ~3 frames at 30 Hz, a puff behind it */
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, 0.07f, 0.045f, 0.075f);
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma)
+        tint(f, 0.45f, 0.7f, 1.0f);
+    else
+        tint(f, 1.0f, 0.85f, 0.55f);
+    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.45f, 0.012f, 0.04f);
+    s->vel[2] = 0.08f;
+    s->drag = 2.0f;
+    tint(s, 0.55f, 0.55f, 0.55f);
+}
+
+void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
+    for (int i = 0; i < 4; i++) {
+        fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f, 0.004f);
+        cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
+        p->grav = 3.2f;
+        p->drag = 1.0f;
+        tint(p, 1.0f, 0.78f, 0.38f);
+    }
+    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.5f, 0.015f, 0.05f);
+    cone(fx, normal, 0.2f, 0.06f, s->vel);
+    s->drag = 2.5f;
+    s->spin = frange(fx, -1.0f, 1.0f);
+    tint(s, 0.5f, 0.46f, 0.4f);
+}
+
+void fx_explosion(fx_t *fx, const float pos[3], float radius) {
+    static const float up[3] = { 0, 0, 1 };
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
+    tint(f, 1.0f, 0.9f, 0.7f);
+    for (int i = 0; i < 6; i++) {   /* fireball puffs */
+        float off[3];
+        for (int k = 0; k < 3; k++)
+            off[k] = pos[k] + frange(fx, -0.2f, 0.2f) * radius;
+        fx_particle_t *p = spawn(fx, FX_SHEET_FIRE, FX_ADDITIVE, off, frange(fx, 0.3f, 0.55f), radius * 0.18f, radius * 0.5f);
+        cone(fx, up, 0.9f, radius * 0.5f, p->vel);
+        p->drag = 3.0f;
+        p->spin = frange(fx, -2.0f, 2.0f);
+        tint(p, 1.0f, 0.65f, 0.3f);
+    }
+    for (int i = 0; i < 6; i++) {   /* smoke after the fire */
+        float off[3];
+        for (int k = 0; k < 3; k++)
+            off[k] = pos[k] + frange(fx, -0.25f, 0.25f) * radius;
+        fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, off, frange(fx, 0.9f, 1.6f), radius * 0.2f, radius * 0.6f);
+        cone(fx, up, 0.6f, radius * 0.3f, p->vel);
+        p->drag = 1.5f;
+        p->spin = frange(fx, -1.0f, 1.0f);
+        tint(p, 0.35f, 0.33f, 0.32f);
+    }
+}
+
+void fx_update(fx_t *fx, float dt) {
+    for (int i = 0; i < FX_MAX; i++) {
+        fx_particle_t *p = &fx->p[i];
+        if (!p->live)
+            continue;
+        p->age += dt;
+        if (p->age >= p->life) {
+            p->live = 0;
+            continue;
+        }
+        float keep = 1.0f - p->drag * dt;
+        if (keep < 0.0f)
+            keep = 0.0f;
+        p->vel[2] -= p->grav * dt;
+        for (int k = 0; k < 3; k++) {
+            p->vel[k] *= keep;
+            p->pos[k] += p->vel[k] * dt;
+        }
+        p->rot += p->spin * dt;
+    }
+}
+
+uint32_t fx_sheet_tag(unsigned sheet) { return sheet < FX_SHEETS ? sheet_tag[sheet] : 0; }
+
+void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]) {
+    if (sheet >= FX_SHEETS) sheet = 0;
+    if (variant >= FX_VARIANTS) variant = 0;
+    memcpy(uv, sprite_uv[sheet][variant], sizeof(float) * 4);
+}
+
+float fx_fade(const fx_particle_t *p) {
+    float f = 1.0f - p->age / p->life;
+    return f < 0.0f ? 0.0f : f;
+}
+
+float fx_size(const fx_particle_t *p) {
+    float t = p->age / p->life;
+    return p->size0 + (p->size1 - p->size0) * (t > 1.0f ? 1.0f : t);
+}

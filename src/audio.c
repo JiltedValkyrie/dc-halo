@@ -71,6 +71,28 @@ invalid:
     music = NULL;
 }
 
+void audio_shutdown(void) {
+    if (stream != SND_STREAM_INVALID) {
+        snd_stream_stop(stream);
+        snd_stream_destroy(stream);
+        stream = SND_STREAM_INVALID;
+    }
+    if (music) {
+        fclose(music);
+        music = NULL;
+    }
+    for (int i = 0; i < 3; ++i)
+        if (effects[i]) {
+            snd_sfx_unload(effects[i]);
+            effects[i] = 0;
+        }
+    snd_stream_shutdown();
+    ready = 0;
+    failed = 0;
+    last_volume = -1;
+    position = 0;
+}
+
 void audio_update(const menu_t *menu, menu_sound_t event) {
     if (stream != SND_STREAM_INVALID) {
         int volume = menu->music_enabled ? menu->music_volume * 255 / 10 : 0;

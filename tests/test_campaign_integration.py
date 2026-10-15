@@ -1,0 +1,170 @@
+"""Run actual level.c handoff/checkpoint/event helpers against real campaign data.
+
+GPU and sound output are stubbed; watched scenes advance the real cinematic
+runtime, skipped scenes stop it immediately. Requires converted owned assets.
+"""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CampaignIntegrationTests(unittest.TestCase):
+    def test_handoff_checkpoints_and_event_ack(self):
+        gcc = shutil.which(os.environ.get("CC", "gcc"))
+        package = ROOT / "assets_build/a10/campaign/a10.dccp"
+        scene_data = ROOT / "assets_build/a10/campaign/cinematics.bin"
+        if not gcc or not package.exists() or not scene_data.exists():
+            self.skipTest("host gcc and converted campaign/cinematic data required")
+        source = (ROOT / "src/level.c").read_text()
+        functions = []
+        for name in ("save_checkpoint", "restore_checkpoint", "campaign_events", "level_campaign"):
+            match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
+            self.assertIsNotNone(match, name)
+            functions.append(match.group())
+        checkpoint = re.search(r"^static struct \{\n    campaign_snapshot_t script;.*?^\} checkpoint;", source, re.M | re.S)
+        self.assertIsNotNone(checkpoint)
+        prefix = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "campaign.h"
+#include "cinematic.h"
+#include "gameplay.h"
+#include "devices.h"
+#include "weapon.h"
+#include "collision.h"
+#include "menu.h"
+static campaign_t campaign;
+static gameplay_t gameplay;
+static devices_t devices;
+static weapon_t weapon;
+static int campaign_mode, campaign_armed, loading_bsp, campaign_valid, checkpoint_valid;
+static int loading_error, tutorial_stage, voice_started;
+static unsigned voice_read, voice_write;
+static struct { uint32_t tag; int volume; } voice_queue[32];
+static uint32_t campaign_music;
+static int campaign_music_volume;
+static float cam[3], yaw, pitch, death_timer, melee_timer, tutorial_origin[3];
+static float player_head=COLL_HEAD, player_fall;
+static int player_grounded;
+static char campaign_error[128];
+static const char *package_path, *scene_path;
+static int scene_skip, scene_runs, audio_live, stop_calls;
+static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
+int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {
+    (void)a;(void)b;(void)radius;trace->fraction=1;return 0; /* no firing in these lifecycle tests */
+}
+static int dialogue_init(const char *path) { (void)path; ++audio_live; return 0; }
+static void dialogue_shutdown(void) { --audio_live; }
+static void dialogue_stop(void) { ++stop_calls; }
+static void dialogue_music_stop(void) {}
+static void dialogue_music_kill(void) {}
+static int dialogue_music_start(uint32_t tag,int volume) { (void)tag;(void)volume;return 0; }
+static void dialogue_set_volumes(int voice,int music) { (void)voice;(void)music; }
+static int load_package(campaign_t *c,const char *path) { (void)path;return campaign_load(c,package_path); }
+static int load_scenes(const char *path) { (void)path;return cinematic_load(scene_path); }
+static int play_campaign_scene(unsigned scene,const video_t *video) {
+    (void)video; ++scene_runs;
+    assert(cinematic_start(scene)==0);
+    if(!scene_skip) {
+        int active=1;
+        for(unsigned frame=0;active==1 && frame<40000;frame++) {
+            cinematic_event_t event;while(cinematic_pop_event(&event)) {}
+            active=cinematic_update(1.0f/30);
+        }
+        assert(active==0);
+    }
+    cinematic_stop();return 0;
+}
+static int level_view(const char *name,const controls_t *controls,const video_t *video,int resume) {
+    (void)controls;(void)video;(void)resume; assert(name);return 1; /* pause at first gameplay handoff */
+}
+static void campaign_thanks(void) {}
+#define campaign_load load_package
+#define cinematic_load load_scenes
+'''
+        main = r'''
+int main(int argc,char **argv) {
+    assert(argc==3);package_path=argv[1];scene_path=argv[2];
+    campaign_snapshot_t watched;
+    gameplay_t watched_combat;
+    weapon_t watched_weapon;
+    devices_t watched_devices;
+    assert(level_campaign(1,1,NULL,NULL,180)==1 && scene_runs==1 && !audio_live);
+    watched=campaign.state;watched_combat=gameplay;watched_weapon=weapon;watched_devices=devices;
+    float watched_eye[3];memcpy(watched_eye,cam,12);
+    scene_skip=1;
+    assert(level_campaign(1,1,NULL,NULL,180)==1 && scene_runs==2 && !audio_live);
+    assert(!memcmp(&watched,&campaign.state,sizeof(watched)));
+    assert(!memcmp(&watched_combat,&gameplay,sizeof(gameplay)));
+    assert(!memcmp(&watched_weapon,&weapon,sizeof(weapon)));
+    assert(!memcmp(&watched_devices,&devices,sizeof(devices)));
+    assert(!memcmp(watched_eye,cam,12));
+    /* Checkpoint owns values, not live pointers: inventory, reload, actor/pickup
+       history, RNG, doors and script state all survive corruption of live state. */
+    campaign.pending_valid=0;campaign.state.status=CAMP_PLAYING;
+    gameplay.rng=0x12345678;gameplay.player.health=37;gameplay.player.grenades=3;
+    weapon.mag=7;weapon.reserve=19;weapon.reload_t=.75f;
+    devices.position[3]=.4f;devices.target[3]=.8f;devices.power[3]=1;
+    campaign_armed=1;cam[0]=12;cam[1]=34;cam[2]=56;yaw=.4f;pitch=-.2f;
+    player_head=COLL_CROUCH_HEAD;player_fall=-.7f;player_grounded=1;gameplay.player.crouched=1;
+    save_checkpoint();assert(checkpoint_valid);
+    gameplay.rng=1;gameplay.player.health=0;gameplay.player.dead=1;
+    player_head=COLL_HEAD;player_fall=3;player_grounded=0;gameplay.player.crouched=0;
+    weapon.mag=0;weapon.reserve=0;weapon.reload_t=0;
+    devices.position[3]=0;devices.target[3]=0;campaign_armed=0;
+    cam[0]=0;yaw=0;pitch=0;death_timer=3;melee_timer=2;voice_read=5;voice_write=7;voice_started=1;
+    assert(restore_checkpoint()==0);
+    assert(!memcmp(&gameplay,&checkpoint.combat,sizeof(gameplay)));
+    assert(!memcmp(&weapon,&checkpoint.weapon,sizeof(weapon)));
+    assert(!memcmp(&devices,&checkpoint.doors,sizeof(devices)));
+    assert(!memcmp(&campaign.state,&checkpoint.script,sizeof(campaign.state)));
+    assert(cam[0]==12 && cam[1]==34 && cam[2]==56 && yaw==.4f && pitch==-.2f && campaign_armed);
+    assert(player_head==COLL_CROUCH_HEAD && player_fall==-.7f && player_grounded==1 && gameplay.player.crouched==1);
+    assert(!death_timer && !melee_timer && !voice_read && !voice_write && !voice_started && stop_calls>0);
+    gameplay.rng=9;campaign.pending_valid=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
+    campaign.pending_valid=0;gameplay.player.dead=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
+    gameplay.player.dead=0;checkpoint.script.generation++;
+    assert(restore_checkpoint()==-1 && gameplay.rng==9);checkpoint.script.generation--;
+    /* Failed handlers preserve the exact pending event. Successful equipment
+       and checkpoint effects acknowledge once, before snapshotting. */
+    campaign.track_count=0;campaign.state.stage=0;campaign.state.status=CAMP_PLAYING;
+    campaign.pending_valid=1;campaign.pending_track=CAMPAIGN_NONE;
+    campaign.pending=(campaign_event_t){900,CAMP_TELEPORT,campaign.point_count,0,0};
+    assert(campaign_events(0)==-1 && campaign.pending_valid && campaign.pending.id==900);
+    campaign.pending=(campaign_event_t){901,CAMP_MOVIE,1,0,0};
+    assert(campaign_events(0)==3 && campaign.pending_valid && campaign.pending.id==901);
+    assert(campaign_ack(&campaign,999)==-1 && campaign.pending_valid);
+    campaign.pending=(campaign_event_t){902,CAMP_EQUIPMENT,0,0,0};
+    assert(campaign_events(0)==0 && !campaign.pending_valid && campaign_armed && gameplay.player.grenades==2);
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){903,CAMP_CHECKPOINT,0,0,0};
+    gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && checkpoint.combat.rng==77);
+    assert(campaign_ack(&campaign,903)==-1);
+    campaign_free(&campaign);
+    puts("level campaign integration: watched/skip parity, complete checkpoint values, stable event acknowledgements passed");
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+            tmp = Path(tmp)
+            path = tmp / "integration.c"
+            path.write_text(prefix + checkpoint.group() + "\n" + "\n".join(functions) + main)
+            exe = tmp / "integration.exe"
+            subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),
+                            *[str(ROOT / "src" / name) for name in ("campaign.c", "cinematic.c", "gameplay.c",
+                                                                    "devices.c", "weapon.c")],
+                            "-lm", "-o", str(exe)], check=True)
+            subprocess.run([str(exe), str(package), str(scene_data)], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

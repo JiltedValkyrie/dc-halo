@@ -1,0 +1,72 @@
+#include <kos.h>
+#include <stdlib.h>
+#include <string.h>
+#include "hud.h"
+#include "font.h"
+/* Glyph atlas rendered from Halo's own large UI font: 16x20 cells, 16 per row, ASCII 32..126. */
+#define CELL_W 16
+#define CELL_H 20
+#define CELL_PAD 1       /* pen offset inside a cell so left-bearing ink is not clipped */
+#define CELL_BASE 14     /* baseline row inside a cell */
+#define ATLAS_W 256
+#define ATLAS_H 128
+#define HUD_FONT FONT_LARGE
+#define SIZE_BOOST 1.5f  /* callers' scale 1 was a 24px BIOS cell; Halo's glyphs are ~13px tall */
+static pvr_ptr_t atlas;
+static pvr_poly_hdr_t header;
+static float aspect=1;
+static uint8_t advance[95];
+void hud_set_aspect(float squeeze) { aspect=squeeze; }
+int hud_init(void) {
+    if(!font_ready()) return -1;
+    uint16_t *pixels=memalign(32,ATLAS_W*ATLAS_H*2);
+    if(!pixels) return -1;
+    memset(pixels,0,ATLAS_W*ATLAS_H*2);
+    for(unsigned c=32;c<127;c++) {
+        unsigned cell=c-32;
+        uint16_t tile[CELL_W*CELL_H]={0};
+        char text[2]={(char)c,0};
+        font_draw(HUD_FONT,FONT_ARGB4444,tile,CELL_W,CELL_W,CELL_H,CELL_PAD,CELL_BASE-font_ascent(HUD_FONT),0xffff,text);
+        const font_glyph_t *g=font_glyph(HUD_FONT,(unsigned char)c,NULL,NULL);
+        advance[cell]=g?g->advance:0;
+        uint16_t *dst=pixels+(cell/16)*CELL_H*ATLAS_W+(cell%16)*CELL_W;
+        for(unsigned row=0;row<CELL_H;row++) memcpy(dst+row*ATLAS_W,tile+row*CELL_W,CELL_W*2);
+    }
+    atlas=pvr_mem_malloc(ATLAS_W*ATLAS_H*2);
+    if(atlas) {
+        pvr_txr_load(pixels,atlas,ATLAS_W*ATLAS_H*2);
+        pvr_poly_cxt_t ctx;
+        pvr_poly_cxt_txr(&ctx,PVR_LIST_TR_POLY,PVR_TXRFMT_ARGB4444|PVR_TXRFMT_NONTWIDDLED,ATLAS_W,ATLAS_H,atlas,PVR_FILTER_BILINEAR);
+        ctx.gen.culling=PVR_CULLING_NONE;
+        ctx.depth.comparison=PVR_DEPTHCMP_ALWAYS;
+        ctx.depth.write=PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&header,&ctx);
+    }
+    free(pixels);
+    return atlas?0:-1;
+}
+void hud_shutdown(void) { if(atlas) pvr_mem_free(atlas); atlas=NULL; }
+void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
+    if(!atlas || !text || !max_columns) return;
+    float k=scale*SIZE_BOOST,left=x; unsigned column=0;
+    pvr_prim(&header,sizeof(header));
+    for(;*text && y<480;text++) {
+        unsigned c=(unsigned char)*text;
+        if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(HUD_FONT)*k;column=0;if(c=='\n') continue; }
+        if(c<32 || c>126) c='?';
+        unsigned cell=c-32;
+        /* Sample inside glyph cell; bilinear filtering must not bleed neighbours. */
+        float u=((cell%16)*CELL_W+.5f)/ATLAS_W,vv=((cell/16)*CELL_H+.5f)/ATLAS_H;
+        float du=(CELL_W-1)/(float)ATLAS_W,dv=(CELL_H-1)/(float)ATLAS_H;
+        /* PVR sorts translucent geometry by reciprocal depth. Overlay rects use
+         * z=1000, so labels must sort nearer or opaque letterbox bars hide them. */
+        pvr_vertex_t v={0};v.argb=color;v.z=2000;
+        float draw_x=320+(x-CELL_PAD*k-320)*aspect;
+        float w=CELL_W*k*aspect,h=CELL_H*k;
+        v.flags=PVR_CMD_VERTEX;v.x=draw_x;v.y=y;v.u=u;v.v=vv;pvr_prim(&v,sizeof(v));
+        v.x=draw_x+w;v.u=u+du;pvr_prim(&v,sizeof(v));
+        v.x=draw_x;v.y=y+h;v.u=u;v.v=vv+dv;pvr_prim(&v,sizeof(v));
+        v.flags=PVR_CMD_VERTEX_EOL;v.x=draw_x+w;v.u=u+du;pvr_prim(&v,sizeof(v));
+        x+=advance[cell]*k;column++;
+    }
+}

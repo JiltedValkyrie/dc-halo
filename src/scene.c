@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "scene.h"
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -19,6 +20,8 @@ typedef struct { float camera[7], duration, delay; } step_t;
 
 static texture_t textures[16], logo;
 static part_t parts[16];
+static vertex_t *camera_vertices; /* shared scratch: largest part only */
+static uint32_t camera_capacity;
 static step_t steps[32];
 static uint32_t texture_count, part_count, step_count;
 static float current[7], start[7];
@@ -31,6 +34,13 @@ static pvr_poly_hdr_t ui_header,logo_header;
 
 static int read_exact(FILE *f, void *data, size_t bytes) {
     return fread(data,1,bytes,f)==bytes;
+}
+
+/* Integer exponent check survives -ffast-math's finite-value assumption. */
+static int finite_float(float value) {
+    uint32_t bits;
+    memcpy(&bits,&value,sizeof(bits));
+    return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
 static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
@@ -69,6 +79,7 @@ static void unload_scene(void) {
         free(parts[i].vertices); free(parts[i].indices);
         parts[i].vertices=NULL; parts[i].indices=NULL;
     }
+    free(camera_vertices); camera_vertices=NULL; camera_capacity=0;
     part_count=texture_count=0;
     loaded=0;
 }
@@ -93,9 +104,9 @@ int scene_init(void) {
     if (!read_exact(f,current,sizeof(current)) ||
         !read_exact(f,steps,step_count*sizeof(step_t))) goto bad;
     for (unsigned i=0;i<step_count;++i) {
-        if (!isfinite(steps[i].duration) || !isfinite(steps[i].delay) ||
+        if (!finite_float(steps[i].duration) || !finite_float(steps[i].delay) ||
             steps[i].duration<=0 || steps[i].delay<=0) goto bad;
-        for (int j=0;j<7;++j) if (!isfinite(steps[i].camera[j])) goto bad;
+        for (int j=0;j<7;++j) if (!finite_float(steps[i].camera[j])) goto bad;
     }
     memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
@@ -110,6 +121,11 @@ int scene_init(void) {
         if (p->texture>=texture_count || p->blend>3 || !p->count || p->count>20000 ||
             p->indices_count>120000 || p->indices_count%3) goto bad;
         p->vertices=malloc(p->count*sizeof(vertex_t));
+        if (p->count>camera_capacity) {
+            vertex_t *scratch=realloc(camera_vertices,p->count*sizeof(vertex_t));
+            if (!scratch) goto bad;
+            camera_vertices=scratch; camera_capacity=p->count;
+        }
         p->indices=malloc(p->indices_count*sizeof(uint16_t));
         if (!p->vertices || !p->indices || !read_exact(f,p->vertices,p->count*sizeof(vertex_t)) ||
             !read_exact(f,p->indices,p->indices_count*sizeof(uint16_t))) goto bad;
@@ -150,7 +166,7 @@ static void update_camera(uint64_t now) {
     float elapsed=(now-step_started)*0.001f;
     step_t *step=&steps[step_index];
     while (elapsed>=step->delay) {
-        float t=fminf(1,step->delay/step->duration);
+        float t=fminf(1,step->delay*shz_invf_fsrra(step->duration));
         t=t*t*(3-2*t);
         for (int i=0;i<7;++i) {
             float d=(i>=3 && i<=5) ? angle_delta(start[i],step->camera[i]) : step->camera[i]-start[i];
@@ -161,7 +177,7 @@ static void update_camera(uint64_t now) {
         step=&steps[step_index];
         elapsed=(now-step_started)*0.001f;
     }
-    float t=fminf(1,elapsed/step->duration);
+    float t=fminf(1,elapsed*shz_invf_fsrra(step->duration));
     t=t*t*(3-2*t);
     for (int i=0;i<7;++i) {
         float d=(i>=3 && i<=5) ? angle_delta(start[i],step->camera[i]) : step->camera[i]-start[i];
@@ -170,17 +186,16 @@ static void update_camera(uint64_t now) {
 }
 
 static float right_axis[3],up_axis[3],forward_axis[3],focal;
+static shz_mat3x4_t camera_matrix;
+static float x_squeeze=1;   /* 0.75 for widescreen: 16:9 content squeezed into the 4:3 frame (the TV stretches it back) */
 static vertex_t camera_vertex(vertex_t v) {
-    float p[3]={v.x-current[0],v.y-current[1],v.z-current[2]};
-    vertex_t out={0,0,0,v.u,v.v};
-    for (int k=0;k<3;++k) {
-        out.x+=p[k]*right_axis[k];out.y+=p[k]*up_axis[k];out.z+=p[k]*forward_axis[k];
-    }
+    shz_vec3_t p=shz_xmtrx_transform_point3(shz_vec3_init(v.x,v.y,v.z));
+    vertex_t out={p.x,p.y,p.z,v.u,v.v};
     return out;
 }
 
 static vertex_t intersection(vertex_t a,vertex_t b) {
-    float t=(0.05f-a.z)/(b.z-a.z);
+    float t=(0.05f-a.z)*shz_invf(b.z-a.z);
     vertex_t v={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,0.05f,
                 a.u+(b.u-a.u)*t,a.v+(b.v-a.v)*t};
     return v;
@@ -190,9 +205,9 @@ static void triangle(vertex_t *v,int blend) {
     pvr_vertex_t out;
     out.argb=0xffffffff;out.oargb=0;
     for (int i=0;i<3;++i) {
-        float inv=1/v[i].z;
+        float inv=shz_invf_fsrra(v[i].z); /* clipped to positive near depth */
         out.flags=i==2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out.x=320+v[i].x*inv*focal;
+        out.x=320+v[i].x*inv*focal*x_squeeze;
         out.y=240-v[i].y*inv*focal;
         out.z=inv*(blend==2 ? 1.0001f : 1);
         out.u=v[i].u;out.v=v[i].v;
@@ -201,10 +216,12 @@ static void triangle(vertex_t *v,int blend) {
 }
 
 static void draw_part(part_t *p) {
+    shz_xmtrx_load_3x4(&camera_matrix);
+    for (unsigned i=0;i<p->count;++i) camera_vertices[i]=camera_vertex(p->vertices[i]);
     pvr_prim(&p->header,sizeof(p->header));
     for (unsigned i=0;i<p->indices_count;i+=3) {
         vertex_t input[3],clipped[4];
-        for (int j=0;j<3;++j) input[j]=camera_vertex(p->vertices[p->indices[i+j]]);
+        for (int j=0;j<3;++j) input[j]=camera_vertices[p->indices[i+j]];
         int count=0;
         vertex_t last=input[2];
         for (int j=0;j<3;++j) {
@@ -231,18 +248,31 @@ static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,
     p.flags=PVR_CMD_VERTEX_EOL;p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
 }
 
-void scene_render(const uint16_t *ui,int compact_logo,uint64_t now) {
+void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,int widescreen) {
+    x_squeeze=widescreen ? 0.75f : 1.0f;
     pvr_wait_ready();
     for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
     pvr_txr_load(upload,ui_texture,sizeof(upload));
     if (loaded) {
         update_camera(now);
-        float cy=cosf(current[3]),sy=sinf(current[3]),cp=cosf(current[4]),sp=sinf(current[4]);
-        float cr=cosf(current[5]),sr=sinf(current[5]);
+        shz_sincos_t ya=shz_sincosf(current[3]),pa=shz_sincosf(current[4]),ra=shz_sincosf(current[5]);
+        float cy=ya.cos,sy=ya.sin,cp=pa.cos,sp=pa.sin;
+        float cr=ra.cos,sr=ra.sin;
         float r[3]={sy,-cy,0},u[3]={-sp*cy,-sp*sy,cp};
         forward_axis[0]=cp*cy;forward_axis[1]=cp*sy;forward_axis[2]=sp;
         for (int k=0;k<3;++k) {right_axis[k]=r[k]*cr+u[k]*sr;up_axis[k]=u[k]*cr-r[k]*sr;}
-        focal=320/tanf(current[6]*0.5f);
+        focal=320*shz_invf(shz_tanf(current[6]*0.5f));
+        for (int k=0;k<3;++k) {
+            camera_matrix.elem[k*3]=right_axis[k];
+            camera_matrix.elem[k*3+1]=up_axis[k];
+            camera_matrix.elem[k*3+2]=forward_axis[k];
+        }
+        shz_vec3_t eye=shz_vec3_init(current[0],current[1],current[2]);
+        shz_vec3_t offset=shz_vec3_dot3(eye,
+            shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),
+            shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),
+            shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
+        camera_matrix.elem[9]=-offset.x; camera_matrix.elem[10]=-offset.y; camera_matrix.elem[11]=-offset.z;
     }
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
@@ -250,9 +280,14 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
-    if (logo.data) quad(&logo_header,52,compact_logo ? 16 : 55,compact_logo ? 260 : 400,
-                        compact_logo ? 104 : 160,1,1,900);
-    quad(&ui_header,0,0,640,480,640.0f/1024,480.0f/512,1000);
+    /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
+    #define SX(x) (320+((x)-320)*x_squeeze)
+    if (logo.data) {
+        float w=compact_logo ? 260 : 400;
+        quad(&logo_header,SX(52),compact_logo ? 16 : 55,w*x_squeeze,compact_logo ? 104 : 160,1,1,900);
+    }
+    quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);
+    #undef SX
     pvr_list_finish();
     pvr_scene_finish();
 }

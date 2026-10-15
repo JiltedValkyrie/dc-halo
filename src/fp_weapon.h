@@ -1,0 +1,38 @@
+/* First-person weapon animation as the engine does it (OpenCE interface/first_person_weapons.c): a state animation (ready, idle,
+ * posing, fire, reload) that returns to idle, plus overlays on top: the moving animation, the strafe / turning sway springs and the
+ * firing push back, cross-faded when the state changes.  Runs at the game's 30 Hz tick; the pose is built every frame. */
+#ifndef HALO_FP_WEAPON_H
+#define HALO_FP_WEAPON_H
+
+#include "anim.h"
+
+enum { FP_STATE_IDLE, FP_STATE_POSING, FP_STATE_FIRE, FP_STATE_RELOAD_EMPTY, FP_STATE_RELOAD_FULL, FP_STATE_READY };
+enum { FP_MSG_READY, FP_MSG_FIRE, FP_MSG_RELOAD_EMPTY, FP_MSG_RELOAD_FULL };
+
+typedef struct {
+    const anim_set_t *set;
+    int state;
+    int anim, frame;                 /* state animation and its frame (ticks) */
+    float position[2], position_v[2], turning[2], turning_v[2], push_back, push_back_v;
+    int moving_anim;                 /* -1 when not moving */
+    int moving_frame;
+    anim_orient_t current[ANIM_MAX_NODES];    /* the last pose built, source of the cross-fade */
+    anim_orient_t original[ANIM_MAX_NODES];
+    int interp_count, interp_index;
+    int ticks_idle, ticks_until_pose;
+    float last_yaw, last_pitch, tick_accum;
+    int have_last, moving_prev;
+    uint32_t rng;
+} fp_weapon_t;
+
+void fp_init(fp_weapon_t *fp, const anim_set_t *set);
+void fp_message(fp_weapon_t *fp, int message);
+/* throttle: forward / left in -1..1; yaw, pitch in radians. */
+void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle_left, int airborne, float yaw, float pitch);
+/* The graph matrices for this frame (root: where the camera is). rounds_loaded drives the ammunition overlay. */
+void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_mat_t world[]);
+
+/* OpenCE accelerate_to_position (math/real_math.c): a velocity limited spring toward a target. */
+int fp_accelerate(float *position, float *velocity, float target, float max_velocity, float acceleration, float min_position, float max_position);
+
+#endif

@@ -9,6 +9,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from convert_bsp import strip_triangles  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 A = ROOT / "assets_build" / "a10"
 
@@ -51,7 +54,7 @@ def main(argv):
         col = avg(mats[mi][3]) if mats[mi][3] != 0xFFFFFFFF else (90, 90, 90)
         P = V[fv:fv + vc, :3] - np.array([x, y, z])
         cx, cyy, cz = P @ right, P @ up, P @ fwd
-        idx = I[fi:fi + ic].reshape(-1, 3).astype(int)
+        idx = strip_triangles(I[fi:fi + ic]) if struct.unpack_from("<I", d, 4)[0] >= 4 else I[fi:fi + ic].reshape(-1, 3).astype(int)
         vcol = V[fv:fv + vc, 7].view(np.uint32)
         for a, b, c_ in idx:
             zs = (cz[a], cz[b], cz[c_])
