@@ -19,6 +19,8 @@ Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main
 
 ## dce-map-editor
 
+![dce-map-editor: level a10a with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)
+
 dce-map-editor (PySide6, Unreal Engine 5 viewport controls) edits which cutscene actors and level placements are drawn as
 impostor cards or models, with multi-select, group convert, card baking and saved versions.
 `python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the a10 assets, then run `dce-map-editor.bat` (or
