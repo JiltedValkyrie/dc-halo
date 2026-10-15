@@ -2,7 +2,12 @@
 """Build every Pillar of Autumn (a10) asset and stage the Dreamcast disc directory.
 
   python tools/assets/build_a10.py [--skip-audio] [--skip-video] [--only campaign,campaign-runtime,cinematics,dialogue]
+  python tools/assets/build_a10.py --only profile-bake [--bake-missing-cards]   # the pinned editor version, explicitly
   python tools/assets/build_a10.py --stage-only
+
+`profile-bake` = placements, cinematics, scripted-impostors (in that order): everything the pinned map-editor version
+changes (.pl representation byte, cinematic REPRESENTATION events, clip atlases), then a card report of the result. The pin is
+read read-only; nothing here writes assets_editable/. Run it with the Windows Python (numpy + Pillow); tools/build-game.ps1 does.
 
 Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio (existing tools/audio/convert_audio.py,
 only if assets_build/audio is missing or --force-audio), sfx (residency groups, needs audio + bsp).  Stages assets_build/disc/ (= menu files + a10/) and writes
@@ -62,6 +67,9 @@ STEPS = {
     "scripted-impostors": ["tools/assets/bake_scripted_impostors.py"],  # needs cinematic graphs + models
     "sfx": ["tools/assets/sfx_areas.py"],
 }
+# Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.
+GROUPS = {"profile-bake": ["placements", "cinematics", "scripted-impostors"]}
+PROFILE_STEPS = ("placements", "cinematics", "scripted-impostors")   # steps that depend on the pinned editor version
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 
 
@@ -69,10 +77,57 @@ def run(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
     command = [sys.executable, *[str(ROOT / s) for s in STEPS[step]]]
-    if step == "cinematics" and profile_path:
+    if step in ("placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
+
+
+def expand_steps(only):
+    """['profile-bake', 'sfx'] -> ['placements', 'cinematics', 'scripted-impostors', 'sfx'] (duplicates dropped, order kept)."""
+    out = []
+    for name in only:
+        for step in GROUPS.get(name, [name]):
+            if step not in out:
+                out.append(step)
+    return out
+
+
+def freeze_pin(path=None):
+    """Snapshot the pinned editor version for this build (read-only on the project). None when no editor project exists."""
+    from cutscene_profiles import load_selected_build_profile
+    profile = load_selected_build_profile(B / "a10")
+    if not profile:
+        return None
+    path = path or B / "cutscene-profile-build.json"
+    path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+    print(f"Cutscene build version: {profile.get('name')} ({profile.get('id')}), "
+          f"{len(profile.get('actors', []))} actor and {len(profile.get('placements', []))} placement overrides", flush=True)
+    return path
+
+
+def bake_missing_cards(profile_path):
+    """Static atlases for card choices of the pin that have none yet (bakeable models only), before the cinematic build."""
+    import cutscene_baking as cb
+    import cutscene_profiles as cp
+    profile = cp.upgrade_profile(json.loads(profile_path.read_text(encoding="utf-8")))
+    ctx = cp.ProfileContext.from_assets(B / "a10")
+    tags = cb.missing_static_cards(profile, ctx)
+    if not tags:
+        print("== missing cards: none")
+        return
+    print(f"== bake missing static cards: {tags}", flush=True)
+    subprocess.run([sys.executable, str(ROOT / "tools/assets/bake_impostors.py"), "--only-model",
+                    ",".join(map(str, tags)), "--preview"], check=True)
+
+
+def card_report(profile_path):
+    """After the bakes: validator + card availability of the pin, so a card the Dreamcast cannot draw is visible now."""
+    import cutscene_baking as cb
+    print("== card report", flush=True)
+    code = cb.main(["check", "--assets", str(B / "a10"), "--profile", str(profile_path)])
+    if code == 1:
+        raise ValueError("the pinned cutscene/placement profile has errors (see above)")
 
 
 def copy(src, dst):
@@ -292,13 +347,15 @@ def campaign_dependencies(source, staged):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", help="comma-separated converter steps")
+    parser.add_argument("--only", help="comma-separated converter steps or groups (profile-bake)")
+    parser.add_argument("--bake-missing-cards", action="store_true",
+                        help="with the profile steps: bake static atlases the pinned version needs but lacks")
     parser.add_argument("--stage-only", action="store_true", help="stage existing converted assets without conversion")
     parser.add_argument("--skip-audio", action="store_true")
     parser.add_argument("--skip-video", action="store_true")
     parser.add_argument("--force-audio", action="store_true")
     args = parser.parse_args(argv)
-    only = [] if args.stage_only else args.only.split(",") if args.only else list(STEPS)
+    only = [] if args.stage_only else expand_steps(args.only.split(",")) if args.only else list(STEPS)
     unknown = set(only) - STEPS.keys()
     if unknown:
         parser.error(f"unknown steps: {', '.join(sorted(unknown))}")
@@ -306,19 +363,16 @@ def main(argv):
         only = [s for s in only if s != "audio"]
     if args.skip_video:
         only = [s for s in only if s != "video"]
-    profile_path = None
-    if not args.stage_only and "cinematics" in only:
-        from cutscene_profiles import load_selected_build_profile
-        selected_profile = load_selected_build_profile(B / "a10")
-        if selected_profile:
-            profile_path = B / "cutscene-profile-build.json"
-            profile_path.write_text(json.dumps(selected_profile, indent=2) + "\n", encoding="utf-8")
-            print(f"Cutscene build version: {selected_profile.get('name')} ({selected_profile.get('id')})", flush=True)
+    profile_path = freeze_pin() if any(s in only for s in PROFILE_STEPS) else None
     for s in only:
         if s == "audio" and (B / "audio" / "audio_manifest.json").exists() and not args.force_audio:
             print("== audio (already converted, --force-audio to redo)")
             continue
+        if s == "cinematics" and profile_path and args.bake_missing_cards:
+            bake_missing_cards(profile_path)
         run(s, profile_path)
+    if profile_path and "scripted-impostors" in only:
+        card_report(profile_path)
 
     if DISC.exists():
         # Refuse a junction/symlink that redirects recursive removal elsewhere.

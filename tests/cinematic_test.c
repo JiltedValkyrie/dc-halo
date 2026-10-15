@@ -5,6 +5,58 @@
 #include <string.h>
 #include "../src/cinematic.h"
 
+static unsigned use_of(const cinematic_model_use_t *uses, size_t count, uint32_t tag) {
+    for (size_t i = 0; i < count; ++i)
+        if (uses[i].tag == tag) return uses[i].flags;
+    return 0;
+}
+
+static int has_tag(const uint32_t *tags, size_t count, uint32_t tag) {
+    for (size_t i = 0; i < count; ++i)
+        if (tags[i] == tag) return 1;
+    return 0;
+}
+
+static const cinematic_actor_t *actor_of(uint32_t object) {
+    const cinematic_frame_t *f = cinematic_frame();
+    for (uint32_t i = 0; i < f->actor_count; ++i)
+        if (f->actors[i].object_index == object) return &f->actors[i];
+    return NULL;
+}
+
+/* A crewman-like model (208) is a card for some actors and a mesh for others in the same BSP, exactly the x10-alt a10b
+ * case that used to abort the cutscene. The fixture (tests/test_cinematic.py mixed_fixture):
+ *   tick 0, bsp 1: 208 card (obj 10), 208 mesh (11), 208 explicit mesh (12), 169 card (13), 77 mesh (14)
+ *   tick 5, bsp 2: 99 created as a card and destroyed in the same tick (15); 55 card (16) re-created as a mesh at tick 8
+ *   tick 6: actors 10-14 destroyed. */
+static void check_mixed(unsigned scene) {
+    cinematic_model_use_t uses[16];
+    uint32_t tags[16];
+    size_t n = cinematic_model_uses(scene, 1, uses, 16);
+    assert(n == 3);
+    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH)); /* mixed model */
+    assert(use_of(uses, n, 169) == CINEMATIC_USE_CARD);
+    assert(use_of(uses, n, 77) == CINEMATIC_USE_MESH);
+    assert(use_of(uses, n, 99) == 0 && use_of(uses, n, 55) == 0); /* not yet created in bsp 1 */
+    size_t cards = cinematic_card_model_tags(scene, 1, tags, 16);
+    assert(cards == 2 && has_tag(tags, cards, 208) && has_tag(tags, cards, 169));
+    size_t meshes = cinematic_mesh_model_tags(scene, 1, tags, 16);
+    assert(meshes == 2 && has_tag(tags, meshes, 208) && has_tag(tags, meshes, 77));
+    /* BSP 2: carried actors count (bsp switch at tick 5 with 10-14 still alive), a one-tick card still counts. */
+    n = cinematic_model_uses(scene, 2, uses, 16);
+    assert(n == 5);
+    assert(use_of(uses, n, 208) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH));
+    assert(use_of(uses, n, 169) == CINEMATIC_USE_CARD && use_of(uses, n, 77) == CINEMATIC_USE_MESH);
+    assert(use_of(uses, n, 99) == CINEMATIC_USE_CARD);
+    assert(use_of(uses, n, 55) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH)); /* CREATE resets the card */
+    assert(cinematic_model_uses(scene, 0, uses, 16) == 0 && cinematic_model_uses(scene, 3, uses, 16) == 0);
+    /* Bounded: truncated, never an overrun; NULL output is empty. */
+    assert(cinematic_model_uses(scene, 1, uses, 1) == 1);
+    assert(cinematic_card_model_tags(scene, 1, tags, 1) == 1 && cinematic_mesh_model_tags(scene, 1, tags, 0) == 0);
+    assert(cinematic_model_uses(scene, 1, NULL, 4) == 0 && cinematic_card_model_tags(scene, 1, NULL, 4) == 0);
+    assert(cinematic_model_uses(3, 1, uses, 16) == 0);
+}
+
 int main(int argc, char **argv) {
     assert(argc >= 2);
     if (argc == 3 && !strcmp(argv[2], "reject")) {
@@ -23,6 +75,22 @@ int main(int argc, char **argv) {
         assert(cinematic_frame()->actor_count == 1);
         assert(cinematic_update(2.0f / 30.0f) == 1);
         assert(cinematic_frame()->actor_count == 0);
+        cinematic_unload();
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[2], "mixed")) {
+        for (unsigned scene = 0; scene < 3; ++scene) check_mixed(scene);
+        /* The runtime keeps the per-actor representation: card, default (CREATE resets), explicit mesh. */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(10) && actor_of(10)->representation == 2 && actor_of(10)->model_tag == 208);
+        assert(actor_of(11) && actor_of(11)->representation == 0 && actor_of(11)->model_tag == 208);
+        assert(actor_of(12) && actor_of(12)->representation == 1 && actor_of(12)->model_tag == 208);
+        assert(actor_of(13) && actor_of(13)->representation == 2 && actor_of(13)->model_tag == 169);
+        assert(cinematic_update(5.1f / 30.0f) == 1);
+        assert(cinematic_frame()->bsp == 2);
+        assert(actor_of(16) && actor_of(16)->representation == 2);
+        assert(cinematic_update(4.0f / 30.0f) == 1);
+        assert(!actor_of(10) && !actor_of(11) && actor_of(16) && actor_of(16)->representation == 0);
         cinematic_unload();
         return 0;
     }

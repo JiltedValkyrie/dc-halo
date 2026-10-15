@@ -1,0 +1,1189 @@
+"""Map editor state (tools/mapeditor/state.py, bake.py): selection, group convert with undo/redo and coalescing, shared-field
+visibility rules, card requirements, versions/pin/dirty semantics, outliner filters, bake planning and progress parsing.
+
+Synthetic scenario (fake catalog + real ProfileStore/ProfileContext on a temp directory) so it runs anywhere; the last
+class checks the same logic against the real assets_build/a10 and skips cleanly without it. Real project files are never
+touched: the state always gets a temp project directory."""
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.mapeditor import state as S  # noqa: E402
+from tools.mapeditor import bake  # noqa: E402
+from tools.mapeditor.catalog import Entity  # noqa: E402
+
+cp = S.cp
+B = chr(92)
+ASSETS = ROOT / "assets_build" / "a10"
+HAVE_ASSETS = all((ASSETS / f).exists() for f in ("models.pak", "bitmaps.pak", "tags.pak", "campaign/inventory.json", "bsp/bsp_index.json"))
+
+MODELS = {208: "characters" + B + "crewman" + B + "crewman", 402: "characters" + B + "captain" + B + "captain",
+          169: "vehicles" + B + "fighterbomber" + B + "fighterbomber", 900: "levels" + B + "a10" + B + "devices" + B + "door" + B + "door",
+          390: "characters" + B + "cortana" + B + "cortana", 1000: "scenery" + B + "box" + B + "box",
+          1001: "scenery" + B + "crate" + B + "crate", 2651: "characters" + B + "grunt" + B + "grunt",
+          2000: "characters" + B + "marine" + B + "marine"}
+OBJECT_MODELS = {207: 208, 401: 402, 1686: 169, 300: 900, 389: 390, 5000: 1000, 5001: 1001, 2650: 2651}
+
+
+def dep(tag):
+    return {"name": {"tag_index": tag}}
+
+
+def inventory():
+    return {
+        "object names": [
+            {"name": "crew_a", "object type": "biped", "object index": 0},
+            {"name": "bomber", "object type": "vehicle", "object index": 0},
+            {"name": "door_1", "object type": "device machine", "object index": 0},
+            {"name": "cap", "object type": "biped", "object index": 1},
+            {"name": "crew_b", "object type": "biped", "object index": 2},
+            {"name": "box_1", "object type": "scenery", "object index": 0},
+            {"name": "grunt_1", "object type": "biped", "object index": 3},
+        ],
+        "bipeds": [{"type": 0, "name": 0, "position": [1, 2, 3], "not placed": 0},
+                   {"type": 1, "name": 3, "position": [4, 5, 6], "not placed": 0},
+                   {"type": 0, "name": 4, "position": [7, 8, 9], "not placed": 0},
+                   {"type": 2, "name": 6, "position": [1, 1, 1], "not placed": 0}],
+        "biped palette": [dep(207), dep(401), dep(2650)],
+        "vehicles": [{"type": 0, "name": 1, "position": [10, 10, 10], "not placed": 1}],
+        "vehicle palette": [dep(1686)],
+        "machines": [{"type": 0, "name": 2, "position": [20, 20, 20], "not placed": 0}],
+        "machine palette": [dep(300)],
+        "scenery": [{"type": 0, "name": 5, "position": [30, 30, 30], "not placed": 1},
+                    {"type": 1, "name": -1, "position": [31, 31, 31], "not placed": 0}],
+        "scenery palette": [dep(5000), dep(5001)],
+        "structure bsps": [{"structure bsp": {"path": "levels" + B + "a10" + B + "a10a"}},
+                           {"structure bsp": {"path": "levels" + B + "a10" + B + "a10b"}}],
+    }
+
+
+def impostors():
+    return [{"tag": 208, "name": "x", "side": 512, "bytes": 91574, "radius": 1.0},
+            {"tag": 402, "name": "x", "side": 512, "bytes": 91574, "radius": 1.0},
+            {"tag": 169, "name": "x", "side": 512, "bytes": 91574, "radius": 5.0},
+            {"tag": 900, "name": "x", "side": 512, "bytes": 91574, "radius": 1.0},
+            {"tag": 390, "name": "x", "skipped": "excluded"},
+            {"tag": 1001, "name": "x", "skipped": "no opaque textured surface"}]
+
+
+def write(path: Path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def make_assets(root: Path):
+    write(root / "campaign/inventory.json", inventory())
+    write(root / "campaign/scripts.json", {"nodes": [], "expressions": []})
+    write(root / "models.json", [{"tag": t, "name": n} for t, n in MODELS.items()])
+    write(root / "impostors.json", impostors())
+    write(root / "bitmaps.json", [])
+    write(root / "campaign/cinematic_anims.json", [
+        {"scene": 0, "model": 208, "clips": [{"graph": 1, "name": "a", "index": 0, "frames": 10},
+                                             {"graph": 1, "name": "b", "index": 1, "frames": 10}]},
+        {"scene": 0, "model": 402, "clips": [{"graph": 2, "name": "c", "index": 0, "frames": 10}]}])
+    write(root / "campaign/scripted_impostors.json", [{"scene": 0, "model": 208, "clip": 0, "bytes": 92150},
+                                                      {"scene": 0, "model": 208, "clip": 1, "bytes": 92150}])
+    return root
+
+
+KIND_OF = {"biped": "biped", "vehicle": "vehicle", "device machine": "machine", "scenery": "scenery"}
+CUT_MODEL = {0: 208, 1: 169, 2: 900, 3: 402, 4: 208, 5: 1000, 6: 2651}
+
+
+def name_of(tag):
+    return MODELS.get(tag, "")
+
+
+class FakeTimeline:
+    """x10: 7 actors; crew_a/crew_b/box alive 0-300, bomber 100-200, cap 50-400, door/grunt alive the whole scene."""
+    ticks = 600
+    seconds = 20.0
+    LIFE = {0: (0, 300), 1: (100, 200), 2: (0, None), 3: (50, 400), 4: (0, 300), 5: (0, 300), 6: (0, None)}
+
+    def __init__(self, scene, inv):
+        self.scene = scene
+        self.inv = inv
+        self.camera_events = [SimpleNamespace(tick=0), SimpleNamespace(tick=250)]
+        self.bsp_events = [(120, 1), (400, 0)]
+        self.ents = []
+        for i, row in enumerate(inv["object names"]):
+            tag = CUT_MODEL[i]
+            kind = KIND_OF[row["object type"]]
+            self.ents.append(Entity(key=f"cs:{scene}:{i}", source="cutscene", label=row["name"], kind=kind, model_tag=tag,
+                                    model_name=name_of(tag), position=(float(i), 0.0, 0.0), rotation=(0.0, 0.0, 0.0),
+                                    variant=0, bsp=0, bsp_name="a10a", scene=scene, object_index=i,
+                                    default_shown_as="card" if name_of(tag).startswith("vehicles") else "model"))
+        self.actors = [SimpleNamespace(object_index=i, first_tick=a, last_tick=b, spans=[(a, b)], bsps=[0, 1] if i == 3 else [0])
+                       for i, (a, b) in self.LIFE.items()]
+
+    def all_entities(self):
+        return [copy.copy(e) for e in self.ents]
+
+    def entities_at(self, tick):
+        out = []
+        for e in self.ents:
+            a, b = self.LIFE[e.object_index]
+            if a <= tick and (b is None or tick < b):
+                out.append(copy.copy(e))
+        return out
+
+    def alive_range(self, i):
+        a, b = self.LIFE[i]
+        return (a, self.ticks if b is None else b)
+
+    def bsp_at(self, tick):
+        return 1 if 120 <= tick < 400 else 0
+
+    def camera_at(self, tick):
+        return SimpleNamespace(tick=tick)
+
+
+class FakeCatalog:
+    scenes = ["x10", "x20", "x30"]
+    bsp_names = ["a10a", "a10b"]
+    warnings = []
+
+    def __init__(self, assets: Path, profiles: Path):
+        self.paths = SimpleNamespace(assets=assets, profiles=profiles)
+        self.models = {t: SimpleNamespace(name=n) for t, n in MODELS.items()}
+        self.inv = inventory()
+        self.reloads = 0
+        self._tl = {}
+
+    def model_name(self, tag):
+        return MODELS.get(tag, "")
+
+    def placements(self, bsp=None):
+        out = []
+        for kind, block, palette in (("biped", "bipeds", "biped palette"), ("vehicle", "vehicles", "vehicle palette"),
+                                     ("machine", "machines", "machine palette"), ("scenery", "scenery", "scenery palette")):
+            for i, row in enumerate(self.inv[block]):
+                tag = OBJECT_MODELS[self.inv[palette][row["type"]]["name"]["tag_index"]]
+                if bsp is not None and (bsp == 1) != (kind == "scenery"):    # scenery lives in a10b, the rest in a10a
+                    continue
+                name = self.inv["object names"][row["name"]]["name"] if row["name"] >= 0 else f"{name_of(tag).split(B)[-1]} #{i}"
+                out.append(Entity(key=f"pl:{kind}:{i}", source="placement", label=name, kind=kind, model_tag=tag,
+                                  model_name=name_of(tag), position=tuple(float(v) for v in row["position"]),
+                                  rotation=(0.0, 0.0, 0.0), bsp=bsp if bsp is not None else 0, block_index=i,
+                                  bsp_name=self.bsp_names[bsp if bsp is not None else 0],
+                                  default_shown_as="card" if name_of(tag).startswith("vehicles") else "model",
+                                  in_campaign=kind not in ("biped", "vehicle"), script_created=bool(row["not placed"] & 1)))
+        return out
+
+    def timeline(self, scene):
+        if scene not in self._tl:
+            self._tl[scene] = FakeTimeline(scene, self.inv)
+        return self._tl[scene]
+
+    def reload(self):
+        self.reloads += 1
+
+
+class StateCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.assets = make_assets(self.root / "a10")
+        self.project = self.root / "project"
+        self.clock = [100.0]
+        self.catalog = FakeCatalog(self.assets, self.project)
+        ctx = cp.ProfileContext.from_assets(self.assets, object_models=OBJECT_MODELS)
+        self.state = S.EditorState(self.catalog, ctx=ctx, clock=lambda: self.clock[0])
+        self.events = []
+        self.state.subscribe(lambda ev, payload: self.events.append(ev))
+
+    def cut(self, name="cutscene:x10"):
+        self.state.set_scene(name)
+        return self.state
+
+    def key(self, i, scene="x10"):
+        return f"cs:{scene}:{i}"
+
+
+class SceneAndSelection(StateCase):
+    def test_scene_list_levels_then_cutscenes(self):
+        titles = [s.title for s in self.state.scenes]
+        self.assertEqual(titles, ["Level: a10a", "Level: a10b", "Cutscene: x10", "Cutscene: x20", "Cutscene: x30"])
+        self.assertEqual(self.state.scene.id, "level:a10a")
+
+    def test_level_scene_lists_placements_of_that_bsp(self):
+        keys = {e.key for e in self.state.entities()}
+        self.assertEqual(keys, {"pl:biped:0", "pl:biped:1", "pl:biped:2", "pl:biped:3", "pl:vehicle:0", "pl:machine:0"})
+        self.cut("level:a10b")
+        self.assertEqual({e.key for e in self.state.entities()}, {"pl:scenery:0", "pl:scenery:1"})
+
+    def actors(self):
+        return [e for e in self.state.entities() if not e.context]
+
+    def test_cutscene_entities_follow_tick_but_outliner_is_scene_wide(self):
+        self.cut()
+        self.assertEqual(len(self.state.outliner_items()), 7)
+        self.assertEqual({e.object_index for e in self.actors()}, {0, 2, 4, 5, 6})      # tick 0: bomber/cap not yet
+        self.state.set_tick(150)
+        self.assertEqual({e.object_index for e in self.actors()}, {0, 1, 2, 3, 4, 5, 6})
+        self.state.set_tick(10_000)
+        self.assertEqual(self.state.tick, 600)
+        self.assertEqual({e.object_index for e in self.actors()}, {2, 6})
+        self.assertEqual(self.state.alive_keys(), {self.key(2), self.key(6)})
+
+    def test_markers_and_bsp_at_tick(self):
+        self.cut()
+        self.assertEqual(self.state.bsp_markers(), [120, 400])
+        self.assertEqual(self.state.camera_markers(), [0, 250])
+        self.state.set_tick(130)
+        self.assertEqual(self.state.bsp_at_tick(), 1)
+
+    def test_selection_ops_and_events(self):
+        self.cut()
+        s = self.state
+        self.assertTrue(s.set_selection([self.key(0), self.key(4), "cs:x10:999", self.key(0)]))
+        self.assertEqual(s.selection, [self.key(0), self.key(4)])
+        self.assertFalse(s.set_selection([self.key(0), self.key(4)]))
+        self.assertEqual(self.events.count("selection"), 1)
+        s.toggle_selection([self.key(4), self.key(5)])
+        self.assertEqual(s.selection, [self.key(0), self.key(5)])
+        s.add_to_selection([self.key(6)])
+        self.assertEqual(len(s.selection), 3)
+        s.clear_selection()
+        self.assertEqual(s.selection, [])
+        s.select_all()
+        self.assertEqual(len(s.selection), 7)
+        s.select_model(208)
+        self.assertEqual(sorted(s.selection), [self.key(0), self.key(4)])
+
+    def test_scene_switch_drops_foreign_keys(self):
+        self.cut()
+        self.state.set_selection([self.key(0)])
+        self.state.set_scene("level:a10a")
+        self.assertEqual(self.state.selection, [])
+
+    def test_select_issue_selects_offenders(self):
+        self.cut()
+        self.state.convert_to_card([self.key(5)])       # grunt-less: box 1000 has no card row -> warning with that key
+        issue = next(i for i in self.state.issues() if i.code == "card_needs_static_bake")
+        self.state.clear_selection()
+        self.state.select_issue(issue)
+        self.assertEqual(self.state.selection, [self.key(5)])
+
+
+class GroupConvert(StateCase):
+    def test_convert_two_actors_to_card_then_undo_redo(self):
+        self.cut()
+        s = self.state
+        result = s.convert_to_card([self.key(0), self.key(4)])
+        self.assertEqual(sorted(result.changed), [self.key(0), self.key(4)])
+        self.assertEqual([r["representation"] for r in s.profile["actors"]], ["card", "card"])
+        self.assertTrue(all(e.override == "card" and e.shown_as == "card" for e in s.entities() if e.object_index in (0, 4)))
+        self.assertEqual(s.undo_label, "Convert to Card")
+        self.assertTrue(s.undo())
+        self.assertEqual(s.profile["actors"], [])
+        self.assertTrue(all(e.override is None for e in s.entities()))
+        self.assertTrue(s.redo())
+        self.assertEqual(len(s.profile["actors"]), 2)
+        self.assertFalse(s.redo())
+
+    def test_one_undo_step_for_a_group(self):
+        self.cut()
+        self.state.convert_to_card([self.key(0), self.key(4), self.key(5)])
+        self.assertEqual(len(self.state._undo), 1)
+
+    def test_convert_to_model_and_default(self):
+        self.cut()
+        s = self.state
+        s.convert_to_model([self.key(0)])
+        self.assertEqual(s.profile["actors"][0]["representation"], "mesh")
+        s.convert_to_default([self.key(0)])
+        self.assertEqual(s.profile["actors"], [])         # a row with nothing in it is removed, not kept as noise
+
+    def test_vehicle_rules(self):
+        self.cut()
+        s = self.state
+        r = s.convert_to_model([self.key(1)])
+        self.assertEqual(r.changed, [])
+        self.assertIn("always cards", r.skipped[0][1])
+        r = s.convert_to_card([self.key(1)])
+        self.assertEqual((r.changed, s.profile["actors"]), ([], []))
+        self.assertIn("already cards", r.skipped[0][1])
+
+    def test_default_keeps_model_swap(self):
+        self.cut()
+        s = self.state
+        s.set_model([self.key(0)], 2000)
+        s.convert_to_card([self.key(0)])
+        s.convert_to_default([self.key(0)])
+        row = s.profile["actors"][0]
+        self.assertEqual((row["model_tag"], row.get("representation")), (2000, None))
+
+    def test_placements_convert_and_roundtrip_to_profile_rows(self):
+        s = self.state
+        s.convert_to_card(["pl:biped:0", "pl:biped:2"])
+        rows = s.profile["placements"]
+        self.assertEqual([(r["kind"], r["block_index"], r["model_tag"], r["representation"]) for r in rows],
+                         [("biped", 0, 208, "card"), ("biped", 2, 208, "card")])
+        self.assertEqual(rows[0]["pos"], [1.0, 2.0, 3.0])
+        self.assertEqual(s.lookup("pl:biped:0").override, "card")
+        self.assertEqual([i.code for i in s.issues() if i.severity == "error"], [])
+
+    def test_undo_of_placement_clears_row(self):
+        s = self.state
+        s.convert_to_model(["pl:machine:0"])
+        s.undo()
+        self.assertEqual(s.profile["placements"], [])
+
+    def test_new_edit_clears_redo(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        s.undo()
+        self.assertTrue(s.can_redo)
+        s.convert_to_model([self.key(4)])
+        self.assertFalse(s.can_redo)
+
+    def test_noop_edits_do_not_create_history(self):
+        self.cut()
+        s = self.state
+        s.convert_to_default([self.key(0)])
+        self.assertEqual((s.can_undo, s.revision), (False, 0))
+        s.convert_to_card([self.key(0)])
+        n = len(s._undo)
+        r = s.convert_to_card([self.key(0)])
+        self.assertEqual((len(s._undo), r.changed), (n, []))
+        self.assertIn("already Card", r.skipped[0][1])
+
+    def test_events_profile_with_keys(self):
+        self.cut()
+        got = []
+        self.state.subscribe(lambda ev, p: got.append((ev, p)) if ev == "profile" else None)
+        self.state.convert_to_card([self.key(0)])
+        self.assertEqual(got, [("profile", [self.key(0)])])
+
+    def test_unresolved_model_is_skipped(self):
+        s = self.state
+        s.catalog.timeline("x10").ents[0].model_tag = None
+        s.catalog.timeline("x10").ents[0].model_name = ""
+        self.cut()
+        r = s.convert_to_card([self.key(0)])
+        self.assertEqual(r.skipped, [(self.key(0), "no model")])
+
+    def test_coalesced_variant_edits(self):
+        self.cut()
+        s = self.state
+        for v in (1, 2, 3, 4, 5):
+            s.set_variant([self.key(0)], v)
+            self.clock[0] += 0.2
+        self.assertEqual(len(s._undo), 1)
+        self.assertEqual(s.profile["actors"][0]["variant"], 5)
+        s.undo()
+        self.assertEqual(s.profile["actors"], [])
+        s.redo()
+        self.assertEqual(s.profile["actors"][0]["variant"], 5)
+        self.clock[0] += 5.0
+        s.set_variant([self.key(0)], 6)
+        self.assertEqual(len(s._undo), 2)
+        s.undo()
+        self.assertEqual(s.profile["actors"][0]["variant"], 5)
+
+    def test_coalescing_back_to_start_drops_the_step(self):
+        self.cut()
+        s = self.state
+        s.set_variant([self.key(0)], 3)
+        s.set_variant([self.key(0)], None)
+        self.assertEqual((s.can_undo, s.profile["actors"]), (False, []))
+
+    def test_coalescing_is_per_selection(self):
+        self.cut()
+        s = self.state
+        s.set_variant([self.key(0)], 1)
+        s.set_variant([self.key(4)], 1)
+        self.assertEqual(len(s._undo), 2)
+
+    def test_model_swap_and_clear(self):
+        self.cut()
+        s = self.state
+        s.set_model([self.key(0), self.key(4)], 2000)
+        e = {x.object_index: x for x in s.entities()}
+        self.assertEqual((e[0].model_tag, e[0].model_name, e[4].model_tag), (2000, MODELS[2000], 2000))
+        self.assertEqual(s.profile["actors"][0]["model_name"], MODELS[2000])
+        s.set_model([self.key(0), self.key(4)], 208)                 # back to the source model clears the swap
+        self.assertEqual(s.profile["actors"], [])
+
+    def test_model_swap_rejects_placements_and_unknown_tags(self):
+        s = self.state
+        r = s.set_model(["pl:biped:0"], 2000)
+        self.assertEqual(r.changed, [])
+        self.cut()
+        r = s.set_model([self.key(0)], 123456)
+        self.assertEqual((r.changed, s.profile["actors"]), ([], []))
+        self.assertIn("not in models.pak", r.skipped[0][1])
+
+    def test_variant_range_and_placement_rejected(self):
+        self.cut()
+        s = self.state
+        self.assertEqual(s.set_variant([self.key(0)], 70000).changed, [])
+        self.assertEqual(s.set_variant(["pl:biped:0"], 1).changed, [])
+
+    def test_reset_model_and_variant(self):
+        self.cut()
+        s = self.state
+        s.set_model([self.key(0)], 2000)
+        s.set_variant([self.key(0)], 2)
+        s.reset_model_and_variant([self.key(0)])
+        self.assertEqual(s.profile["actors"], [])
+
+    def test_swap_to_vehicle_changes_default_shown_as(self):
+        self.cut()
+        s = self.state
+        s.set_model([self.key(0)], 169)
+        e = next(x for x in s.entities() if x.object_index == 0)
+        self.assertEqual((e.default_shown_as, e.shown_as), ("card", "card"))
+
+    def test_load_version_and_reset_are_undoable(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_version("one")
+        s.convert_to_card([self.key(4)])
+        s.load_version(info.id)
+        self.assertEqual(len(s.profile["actors"]), 1)
+        s.undo()
+        self.assertEqual(len(s.profile["actors"]), 2)
+        s.reset_defaults()
+        self.assertEqual(s.profile["actors"], [])
+        s.undo()
+        self.assertEqual(len(s.profile["actors"]), 2)
+
+
+class SharedFieldRules(StateCase):
+    def fields(self, *idx, scene="x10"):
+        return self.state.shared_fields([self.key(i, scene) for i in idx])
+
+    def test_nothing_selected(self):
+        f = self.state.shared_fields([])
+        self.assertEqual((f.count, f.header, f.visible_controls), (0, "Nothing selected", set()))
+
+    def test_single_cutscene_actor_shows_every_control(self):
+        self.cut()
+        f = self.fields(0)
+        self.assertEqual(f.header, "1 actor selected")
+        self.assertEqual(f.visible_controls, {"representation", "model", "variant", "cards", "bake_all"} - {"bake_all"})
+        self.assertEqual(f.representation.value, None)
+        self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")
+        self.assertEqual(f.shown_as, "model")
+        self.assertTrue(f.model.visible and f.variant.visible)
+        self.assertEqual(f.model.value, 208)
+        self.assertEqual([c[0] for c in f.representation.choices], ["default", "model", "card"])
+
+    def test_two_actors_same_model_keep_model_and_variant(self):
+        self.cut()
+        f = self.fields(0, 4)
+        self.assertEqual(f.header, "2 actors selected")
+        self.assertTrue(f.model.visible and f.variant.visible)
+        self.assertEqual(f.model.value, 208)
+
+    def test_models_differ_hides_swap_and_variant_not_greyed(self):
+        self.cut()
+        f = self.fields(0, 5)
+        self.assertEqual(f.visible_controls & {"model", "variant"}, set())
+        self.assertFalse(f.model.visible)
+        self.assertTrue(any("different models" in n for n in f.notes))
+        self.assertIn("representation", f.visible_controls)
+
+    def test_mixed_sources_hide_source_specific_controls(self):
+        self.cut()
+        f = self.state.shared_fields([self.key(0), "pl:biped:0"])       # same model 208, cutscene + placement
+        self.assertTrue(f.mixed_sources)
+        self.assertEqual(f.sources, ("cutscene", "placement"))
+        self.assertFalse(f.model.visible or f.variant.visible)
+        self.assertEqual(f.extras, [])
+        self.assertIn("representation", f.visible_controls)
+        self.assertTrue(any("mixes cutscene" in n for n in f.notes))
+
+    def test_placement_only_hides_swap_variant_shows_campaign_extras(self):
+        f = self.state.shared_fields(["pl:biped:0", "pl:biped:2"])
+        self.assertFalse(f.model.visible or f.variant.visible)
+        self.assertEqual(dict(f.extras)["In campaign"], "no")        # biped .pl rows are skipped by the campaign runtime
+        f = self.state.shared_fields(["pl:machine:0"])
+        self.assertEqual(dict(f.extras)["In campaign"], "yes")
+
+    def test_representation_value_or_mixed(self):
+        self.cut()
+        self.state.convert_to_card([self.key(0)])
+        self.assertEqual(self.fields(0).representation.value, "card")
+        self.assertIs(self.fields(0, 4).representation.value, S.MIXED)
+        self.state.convert_to_card([self.key(4)])
+        self.assertEqual(self.fields(0, 4).representation.value, "card")
+        self.assertEqual(self.fields(0, 4).shown_as, "card")
+
+    def test_shown_as_mixed(self):
+        self.cut()
+        self.assertIs(self.fields(0, 1).shown_as, S.MIXED)        # crewman model + bomber card
+
+    def test_vehicle_choices(self):
+        self.cut()
+        f = self.fields(1)
+        choices = {c[0]: c for c in f.representation.choices}
+        self.assertFalse(choices["model"][2])
+        self.assertIn("cannot be Model", choices["model"][3])
+        self.assertFalse(choices["card"][2])
+        self.assertTrue(choices["default"][2])
+        f = self.fields(0, 1)
+        choices = {c[0]: c for c in f.representation.choices}
+        self.assertFalse(choices["model"][2])
+        self.assertIn("includes vehicles", choices["model"][3])
+        self.assertTrue(choices["card"][2])
+
+    def test_variant_value_default_value_and_mixed(self):
+        self.cut()
+        self.assertIsNone(self.fields(0, 4).variant.value)
+        self.state.set_variant([self.key(0)], 2)
+        self.assertIs(self.fields(0, 4).variant.value, S.MIXED)
+        self.state.set_variant([self.key(4)], 2)
+        self.assertEqual(self.fields(0, 4).variant.value, 2)
+
+    def test_model_swap_candidates_follow_kind_families(self):
+        self.cut()
+        f = self.fields(0)
+        tags = [c[0] for c in f.model.choices]
+        self.assertIn(2651, tags)                              # characters
+        self.assertIn(208, tags)
+        self.assertNotIn(169, tags)                            # vehicles are not a biped family
+        allm = [t for t, _ in self.state.swap_candidates(208, "biped", show_all=True)]
+        self.assertIn(169, allm)
+
+    def test_swapped_actors_share_effective_model(self):
+        self.cut()
+        self.state.set_model([self.key(0)], 2000)
+        self.assertFalse(self.fields(0, 4).model.visible)       # 2000 vs 208 now
+        self.state.set_model([self.key(4)], 2000)
+        f = self.fields(0, 4)
+        self.assertTrue(f.model.visible and f.model.value == 2000)
+
+    def test_cards_block_and_bake_all(self):
+        self.cut()
+        f = self.fields(0, 5, 6)         # crewman (ready), box (no card), grunt (no card)
+        states = {c.title: c.state for c in f.cards}
+        self.assertEqual(states, {"crewman": cp.READY, "box": cp.NEEDS_STATIC_BAKE, "grunt": cp.NEEDS_STATIC_BAKE})
+        self.assertTrue(f.bake_all.visible and f.bake_all.enabled)
+        self.assertEqual(f.bake_all.value, 2)
+        self.assertEqual([c.state for c in f.cards][0], cp.NEEDS_STATIC_BAKE)       # needs-work first
+
+    def test_cutscene_card_status_is_per_scene(self):
+        self.cut()
+        reqs = {r.title: r for r in self.state.card_requirements([self.key(0), self.key(3)])}
+        self.assertEqual(reqs["crewman"].scene, "x10")
+        self.assertEqual(reqs["crewman"].clips_text, "2/2 clips")
+        self.assertEqual(reqs["captain"].state, cp.HERO_UNBAKED)
+        self.assertTrue(reqs["captain"].include_heroes)
+        self.assertEqual(reqs["captain"].bake_label, "Bake hero clips")
+
+    def test_excluded_disables_bake_with_reason(self):
+        self.cut("level:a10b")
+        f = self.state.shared_fields(["pl:scenery:1"])          # crate: 'no opaque textured surface'
+        card = f.cards[0]
+        self.assertEqual(card.state, cp.EXCLUDED)
+        self.assertFalse(card.can_bake)
+        self.assertIn("nothing opaque", card.disabled_reason)
+        self.assertTrue(f.bake_all.visible)
+        self.assertFalse(f.bake_all.enabled)
+        self.assertIn("nothing opaque", f.bake_all.reason)
+
+    def test_plan_convert_to_card(self):
+        self.cut()
+        plan = self.state.plan_convert_to_card([self.key(i) for i in range(7)])
+        self.assertEqual(plan.already_card, [self.key(1)])
+        self.assertNotIn(self.key(1), plan.keys)
+        self.assertEqual(sorted(r.title for r in plan.requirements), ["box", "captain", "grunt"])
+        self.assertEqual(plan.excluded, [])
+        self.assertTrue(plan.needs_bake)
+        self.assertEqual(sorted(plan.ready_keys), sorted([self.key(0), self.key(2), self.key(4)]))
+        self.assertEqual(sorted(plan.unresolved_keys), sorted([self.key(3), self.key(5), self.key(6)]))
+
+    def test_keep_as_model_skips_unresolved_models(self):
+        self.cut()
+        plan = self.state.plan_convert_to_card([self.key(0), self.key(5), self.key(6)])
+        skip = [r.model_tag for r in plan.requirements]
+        result = self.state.convert_to_card([self.key(0), self.key(5), self.key(6)], skip_models=skip)
+        self.assertEqual(result.changed, [self.key(0)])
+        self.assertEqual(len(result.skipped), 2)
+        self.assertEqual(len(self.state.profile["actors"]), 1)
+
+
+class IssuesAndBudget(StateCase):
+    def test_issues_cached_per_revision(self):
+        self.cut()
+        a = self.state.issues()
+        self.assertIs(self.state.issues(), a)
+        self.state.convert_to_card([self.key(5)])
+        self.assertIsNot(self.state.issues(), a)
+
+    def test_card_without_atlas_is_a_warning_not_an_error(self):
+        self.cut()
+        self.state.convert_to_card([self.key(5), self.key(6)])
+        codes = {i.code: i.severity for i in self.state.issues()}
+        self.assertEqual(codes["card_needs_static_bake"], "warning")
+        self.assertEqual(self.state.error_count(), 0)
+
+    def test_budget_lists_cutscene_bsps(self):
+        self.cut()
+        self.assertIn("scenes", self.state.budget())
+        self.assertIsInstance(self.state.budget()["caps"], dict)
+
+
+class VersionsAndAutosave(StateCase):
+    def test_autosave_writes_working_copy_and_reopens(self):
+        self.cut()
+        self.state.convert_to_card([self.key(0)])
+        data = json.loads((self.project / "working.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["actors"][0]["representation"], "card")
+        again = S.EditorState(self.catalog, ctx=self.state.ctx)
+        self.assertEqual(S.profile_content(again.profile), S.profile_content(self.state.profile))
+
+    def test_autosave_off_writes_nothing(self):
+        other = S.EditorState(FakeCatalog(self.assets, self.root / "p2"), ctx=self.state.ctx, autosave=False)
+        other.set_scene("cutscene:x10")
+        other.convert_to_card([self.key(0)])
+        self.assertFalse((self.root / "p2" / "working.json").exists() and
+                         json.loads((self.root / "p2" / "working.json").read_text())["actors"])
+
+    def test_dirty_vs_pinned_and_modified_since_saved(self):
+        self.cut()
+        s = self.state
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (False, False))
+        s.convert_to_card([self.key(0)])
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (True, True))
+        info = s.save_version("x10 cards")
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (True, False))     # saved, but not pinned: build unchanged
+        s.pin_version(info.id)
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (False, False))
+        s.convert_to_card([self.key(4)])
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (True, True))      # editing never changes the pin
+        self.assertEqual(s.pinned_id, info.id)
+        s.undo()
+        self.assertEqual((s.dirty_vs_pinned, s.modified_since_saved), (False, False))
+
+    def test_saved_versions_are_immutable_and_names_unique(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_version("A")
+        path = s.store.version_path(info.id)
+        before = path.read_bytes()
+        s.convert_to_model([self.key(4)])
+        s.save_version("B")
+        self.assertEqual(path.read_bytes(), before)
+        with self.assertRaises(ValueError):
+            s.save_version("a")
+        with self.assertRaises(ValueError):
+            s.save_version("   ")
+
+    def test_defaults_resets_working_only(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_version("keep me")
+        s.reset_defaults()
+        self.assertEqual(s.profile["actors"], [])
+        self.assertEqual(len(s.store.load_version(info.id)["actors"]), 1)
+        self.assertEqual(s.pinned_id, s.store.project["versions"][0]["id"])       # the pin did not move
+
+    def test_load_version_copies_into_working(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_version("one")
+        s.reset_defaults()
+        s.load_version(info.id)
+        self.assertEqual(len(s.profile["actors"]), 1)
+        self.assertEqual(s.working_version_id, info.id)
+        self.assertEqual(s.working_name(), "one")
+        self.assertFalse(s.modified_since_saved)
+
+    def test_save_and_pin(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_and_pin("built")
+        self.assertTrue(info.pinned and info.working)
+        self.assertFalse(s.dirty_vs_pinned)
+        self.assertEqual([v.name for v in s.versions() if v.pinned], ["built"])
+
+    def test_versions_events(self):
+        self.cut()
+        self.events.clear()
+        self.state.save_version("e")
+        self.assertIn("versions", self.events)
+
+    def test_legacy_schema1_project_loads_and_saves_as_schema2(self):
+        shutil.rmtree(self.project, ignore_errors=True)
+        legacy = {"schema": 1, "id": "v1", "name": "x10-alt", "baseline": "b", "created_utc": "t",
+                  "source_fingerprint": cp.legacy_fingerprint(self.assets),
+                  "actors": [{"scene": "x10", "object_index": 0, "object_name": "crew_a", "representation": "card"},
+                             {"scene": "x10", "object_index": 4, "object_name": "crew_b", "representation": "source"}]}
+        write(self.project / "versions/v1.json", legacy)
+        write(self.project / "working.json", legacy)
+        write(self.project / "project.json", {"schema": 1, "current_default": "b", "versions": [{"id": "v1", "name": "x10-alt"}],
+                                              "build_version_id": "v1", "working_version_id": "v1"})
+        raw = (self.project / "versions/v1.json").read_bytes()
+        s = S.EditorState(self.catalog, ctx=self.state.ctx)
+        self.assertEqual(s.profile["schema"], 2)
+        self.assertEqual([r.get("representation") for r in s.profile["actors"]], ["card", None])      # 'source' == Default
+        self.assertEqual(s.store.status(legacy)[0], "legacy")        # the saved file is recognised as a still-valid old version
+        self.assertEqual(s.profile_status()[0], "current")           # the in-memory working copy is upgraded to schema 2
+        self.assertFalse(s.dirty_vs_pinned)
+        self.assertEqual(s.pinned_id, "v1")
+        self.assertEqual((self.project / "versions/v1.json").read_bytes(), raw)                       # opening wrote nothing
+        s.set_scene("cutscene:x10")
+        self.assertEqual(s.lookup(self.key(0)).override, "card")
+        self.assertIsNone(s.lookup(self.key(4)).override)
+
+    def test_stale_pin_is_reported_not_raised(self):
+        self.cut()
+        s = self.state
+        s.convert_to_card([self.key(0)])
+        info = s.save_and_pin("p")
+        inv = inventory()
+        inv["object names"][0]["name"] = "renamed"
+        write(self.assets / "campaign/inventory.json", inv)
+        write(self.assets / "campaign/scripts.json", {"nodes": [1]})
+        s2 = S.EditorState(self.catalog, ctx=cp.ProfileContext.from_assets(self.assets, object_models=OBJECT_MODELS))
+        self.assertIsNone(s2.pinned_profile)
+        self.assertIn("no longer matches", s2.pinned_problem)
+        self.assertTrue(any(v.stale for v in s2.versions()))
+        self.assertEqual(s2.profile_status()[0], "stale")
+
+    def test_corrupt_working_copy_falls_back_to_defaults(self):
+        (self.project / "working.json").write_text("{not json", encoding="utf-8")
+        s = S.EditorState(self.catalog, ctx=self.state.ctx)
+        self.assertEqual(s.profile["actors"], [])
+        self.assertTrue(s.load_notes)
+
+    def test_autosave_failure_is_reported_not_raised(self):
+        self.cut()
+        self.state.store.write_working = lambda p: (_ for _ in ()).throw(OSError("disk full"))
+        self.state.convert_to_card([self.key(0)])
+        self.assertIn("disk full", self.state.last_error)
+        self.assertIn("error", self.events)
+        self.assertEqual(len(self.state.profile["actors"]), 1)        # the edit itself still happened
+
+
+class OutlinerAndFilters(StateCase):
+    def items(self):
+        self.cut()
+        self.state.convert_to_card([self.key(0)])
+        return self.state.outliner_items()
+
+    def test_items_carry_badges_and_states(self):
+        items = {i.key: i for i in self.items()}
+        a = items[self.key(0)]
+        self.assertEqual((a.override, a.shown_as, a.card_state, a.model_short), ("card", "card", cp.READY, "crewman"))
+        self.assertEqual(items[self.key(1)].shown_as, "card")
+        self.assertTrue(items[self.key(1)].vehicle)
+        self.assertEqual(items[self.key(5)].card_state, cp.NEEDS_STATIC_BAKE)
+        self.assertTrue(items[self.key(5)].card_missing)
+        self.assertEqual(items[self.key(3)].life, (50, 400))
+        self.assertEqual(items[self.key(3)].bsp_names, ("a10a", "a10b"))
+        self.assertEqual(items[self.key(3)].spans, ((50, 400),))
+        self.assertIn("Alive in 1 span: 50-400", items[self.key(3)].tooltip)      # the real spans, not first..last
+
+    def test_unused_placements_are_flagged_in_tooltip(self):
+        items = {i.key: i for i in self.state.outliner_items()}
+        self.assertFalse(items["pl:biped:0"].in_campaign)
+        self.assertIn("Unused in the campaign", items["pl:biped:0"].tooltip)
+        self.assertNotIn("Unused", items["pl:machine:0"].tooltip)
+        self.cut("level:a10b")
+        items = {i.key: i for i in self.state.outliner_items()}
+        self.assertIn("script", items["pl:scenery:0"].tooltip)
+
+    def test_filters(self):
+        items = self.items()
+        F = S.OutlinerFilter
+        keys = lambda f: sorted(i.key for i in S.filter_items(items, f))   # noqa: E731
+        self.assertEqual(len(keys(F())), 7)
+        self.assertEqual(keys(F(text="crew")), [self.key(0), self.key(4)])
+        self.assertEqual(keys(F(text="CREWMAN crew_a")), [self.key(0)])
+        self.assertEqual(keys(F(text="vehicles bomber")), [self.key(1)])
+        self.assertEqual(keys(F(kinds=frozenset({"biped"}))), [self.key(0), self.key(3), self.key(4), self.key(6)])
+        self.assertEqual(keys(F(shown_as="card")), [self.key(0), self.key(1)])
+        self.assertEqual(keys(F(has_override=True)), [self.key(0)])
+        missing = keys(F(card_missing=True))
+        self.assertEqual(missing, [self.key(3), self.key(5), self.key(6)])
+        self.assertTrue(F(text="x").active and not F().active)
+        self.assertEqual(keys(F(kinds=frozenset({"biped"}), card_missing=True, text="grunt")), [self.key(6)])
+
+    def test_select_model_in_visible_subset(self):
+        self.cut()
+        visible = [self.key(0)]
+        self.state.select_model(208, visible)
+        self.assertEqual(self.state.selection, [self.key(0)])
+
+
+class ReloadAndEvents(StateCase):
+    def test_reload_rebuilds_context_and_notifies(self):
+        self.cut()
+        self.state.convert_to_card([self.key(5)])
+        self.assertEqual(self.state.card_status(1000).state, cp.NEEDS_STATIC_BAKE)
+        write(self.assets / "impostors.json", impostors() + [{"tag": 1000, "name": "x", "side": 512, "bytes": 91574, "radius": 1.0}])
+        gen = self.state.ctx_generation
+        self.events.clear()
+        self.state.reload()
+        self.assertEqual(self.catalog.reloads, 1)
+        self.assertEqual(self.state.ctx_generation, gen + 1)
+        self.assertEqual(self.state.card_status(1000).state, cp.READY)
+        self.assertIn("reload", self.events)
+        self.assertEqual(self.state.scene.id, "cutscene:x10")
+        self.assertEqual(self.state.profile["actors"][0]["object_index"], 5)      # edits survive a reload
+
+    def test_tick_event_only_on_change(self):
+        self.cut()
+        self.events.clear()
+        self.state.set_tick(5)
+        self.state.set_tick(5)
+        self.assertEqual(self.events.count("tick"), 1)
+
+
+class BurstTimeline(FakeTimeline):
+    """Actors that exist in disjoint bursts, like the x10 crewmen (object 250: 1305, 1866-2175, 2296-2564, ...)."""
+    SPANS = {0: [(10, 10), (100, 160), (300, 360)], 4: [(120, 200)], 3: [(50, 80)], 2: [(0, None)], 1: [], 5: [], 6: []}
+
+    def __init__(self, scene, inv):
+        super().__init__(scene, inv)
+        self.actors = [SimpleNamespace(object_index=i, first_tick=min((a for a, _ in sp), default=0),
+                                       last_tick=(None if any(b is None for _, b in sp) else max((b for _, b in sp), default=0)),
+                                       spans=list(sp), bsps=[0]) for i, sp in self.SPANS.items()]
+
+    def entities_at(self, tick):
+        return [copy.copy(e) for e in self.ents
+                if any(a <= tick and (b is None or tick < b) for a, b in self.SPANS[e.object_index])]
+
+
+class AliveSpans(StateCase):
+    """Selecting actors that do not exist at the playhead: where do they exist, and what do F / double click / --select do."""
+
+    def setUp(self):
+        super().setUp()
+        self.catalog.timeline = lambda scene: self.catalog._tl.setdefault(scene, BurstTimeline(scene, self.catalog.inv))
+        self.cut()
+        self.state.set_tick(40)
+
+    def test_alive_is_the_real_spans_not_first_to_last(self):
+        # crew_a (object 0) is alive 100-160 and 300-360 (its 10-10 span is empty), not for all of 10..360
+        self.state.set_tick(200)
+        self.assertNotIn(self.key(0), self.state.alive_keys())
+        self.state.set_tick(120)
+        self.assertIn(self.key(0), self.state.alive_keys())
+        items = {i.key: i for i in self.state.outliner_items()}
+        self.assertEqual(items[self.key(0)].spans, ((10, 10), (100, 160), (300, 360)))
+        self.assertIn("Alive in 3 spans: 100-160, 300-360", items[self.key(0)].tooltip)     # the empty span is not listed
+
+    def test_plan_for_actors_that_are_not_here(self):
+        s = self.state
+        s.set_selection([self.key(0), self.key(4)])
+        plan = s.alive_plan()
+        self.assertEqual((plan["alive"], plan["total"], plan["next"]), (0, 2, 100))
+        self.assertEqual(plan["best"], 120)                                   # crew_a 100-160 and crew_b 120-200 overlap from 120
+        self.assertEqual(s.nearest_alive_tick(), 120)
+        self.assertEqual(s.alive_message(), "Not alive at tick 40; next at tick 100")
+
+    def test_nothing_to_do_when_one_of_them_is_alive(self):
+        s = self.state
+        s.set_selection([self.key(0), self.key(3)])
+        s.set_tick(60)                                                         # the captain (50-80) is here, crew_a is not
+        self.assertEqual(s.alive_plan()["alive"], 1)
+        self.assertIsNone(s.nearest_alive_tick())                              # the playhead stays
+        self.assertEqual(s.alive_message(), "")
+
+    def test_after_the_last_burst_the_message_says_gone(self):
+        s = self.state
+        s.set_selection([self.key(3)])
+        s.set_tick(400)
+        self.assertEqual(s.alive_message(), "Not alive at tick 400; gone after tick 80")
+        self.assertEqual(s.nearest_alive_tick(), 50)                           # nothing later: the start of its last burst
+
+    def test_never_visible_and_non_cutscene_selections(self):
+        s = self.state
+        s.set_selection([self.key(1)])                                         # no spans at all
+        self.assertEqual(s.alive_message(), "Never visible in this cutscene")
+        self.assertIsNone(s.nearest_alive_tick())
+        s.set_selection([])
+        self.assertEqual((s.alive_message(), s.nearest_alive_tick()), ("", None))
+        self.cut("level:a10a")
+        s.set_selection(["pl:biped:0"])
+        self.assertEqual((s.alive_message(), s.nearest_alive_tick()), ("", None))
+
+    def test_tie_goes_to_the_start_nearest_the_playhead(self):
+        s = self.state
+        s.set_selection([self.key(0)])                                         # one actor, two bursts starting at 100 and 300
+        s.set_tick(290)
+        self.assertEqual(s.nearest_alive_tick(), 300)
+        s.set_tick(20)
+        self.assertEqual(s.nearest_alive_tick(), 100)
+
+    def test_details_alive_line_says_now_next_or_gone(self):
+        s = self.state
+        s.set_selection([self.key(0)])
+        extras = dict(s.shared_fields().extras)
+        self.assertEqual(extras["Alive"], "not now, next at tick 100; spans 100-160, 300-360")
+        s.set_tick(120)
+        self.assertTrue(dict(s.shared_fields().extras)["Alive"].startswith("now (tick 120)"))
+        s.set_selection([self.key(0), self.key(4), self.key(3)])
+        s.set_tick(40)
+        line = dict(s.shared_fields().extras)["Alive"]
+        self.assertIn("0 of 3 now, next at tick 50", line)
+        self.assertIn("most together at tick", line)
+
+
+class ContextProps(StateCase):
+    """A cutscene draws the BSP's static .pl rows around its actors (src/level.c load_models, cinematic_models)."""
+
+    def keys(self):
+        return {e.key for e in self.state.entities() if e.context}
+
+    def test_cutscene_entities_include_the_campaign_rows_of_the_bsp_as_context(self):
+        self.cut()
+        self.assertEqual(self.state.bsp_at_tick(), 0)
+        self.assertEqual(self.keys(), {"pl:machine:0"})                        # a10a: biped/vehicle rows are not loaded by the campaign
+        self.state.set_tick(130)                                               # the BSP switches to a10b: its rows follow
+        self.assertEqual(self.state.bsp_at_tick(), 1)
+        self.assertEqual(self.keys(), {"pl:scenery:0", "pl:scenery:1"})
+        self.assertTrue(all(e.context for e in self.state.entities() if e.key.startswith("pl:")))
+
+    def test_context_is_not_an_actor_never_listed_or_selected(self):
+        self.cut()
+        self.state.set_tick(130)
+        self.assertEqual(len(self.state.outliner_items()), 7)
+        self.assertFalse([k for k in self.state.all_keys() if k.startswith("pl:")])
+        self.state.select_all()
+        self.assertFalse([k for k in self.state.selection if k.startswith("pl:")])
+
+    def test_a_row_under_an_actor_of_the_same_model_is_hidden_within_a_tenth(self):
+        # level.c:4282-4284: same model and squared distance < 0.01 hides the static row
+        self.cut()
+        self.state.set_tick(130)
+        tl = self.catalog.timeline("x10")
+        box = next(e for e in tl.ents if e.object_index == 5)                  # model 1000, alive 0-300
+        box.position = (30.05, 30.0, 30.0)                                     # pl:scenery:0 is box model 1000 at (30,30,30)
+        self.assertEqual(self.keys(), {"pl:scenery:1"})
+        box.position = (30.0999, 30.0, 30.0)
+        self.assertEqual(self.keys(), {"pl:scenery:1"})
+        box.position = (30.1, 30.0, 30.0)                                      # not < 0.01
+        self.assertEqual(self.keys(), {"pl:scenery:0", "pl:scenery:1"})
+        box.position = (31.0, 31.0, 31.0)                                      # another model's row stays even with the actor on it
+        self.assertEqual(self.keys(), {"pl:scenery:0", "pl:scenery:1"})
+
+    def test_a_model_swap_changes_which_rows_an_actor_hides(self):
+        self.cut()
+        self.state.set_tick(130)
+        tl = self.catalog.timeline("x10")
+        box = next(e for e in tl.ents if e.object_index == 5)
+        box.position = (31.0, 31.0, 31.0)                                      # on pl:scenery:1 (crate, model 1001)
+        self.assertEqual(self.keys(), {"pl:scenery:0", "pl:scenery:1"})        # the box is not the crate: nothing hidden
+        self.state.set_model([self.key(5)], 1001)                              # swapped to the crate: it now hides the row
+        self.assertEqual(self.keys(), {"pl:scenery:0"})
+
+    def test_placement_overrides_apply_to_the_context_rows_too(self):
+        self.cut()
+        self.state.set_tick(130)
+        self.state.set_representation(["pl:scenery:0"], "card")
+        row = next(e for e in self.state.entities() if e.key == "pl:scenery:0")
+        self.assertEqual(row.override, "card")
+        self.assertTrue(row.context)
+
+
+class BakeNotes(StateCase):
+    def test_a_model_swap_bake_warns_that_cinematics_come_from_the_working_profile(self):
+        self.cut()
+        self.state.set_model([self.key(0)], 2000)
+        reqs = [r for r in self.state.card_requirements([self.key(0), self.key(4), self.key(3)]) if r.can_bake]
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        stages = [s.stage for s in plan.steps]
+        if "cinematics" not in stages:
+            self.skipTest("this synthetic scene's swap needs no cinematics rebuild")
+        self.assertIn(bake.WORKING_CINEMATICS_NOTE, plan.notes)
+        self.assertIn("WORKING profile", plan.describe())
+        quiet = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False,
+                                working_is_pinned=True)
+        self.assertNotIn(bake.WORKING_CINEMATICS_NOTE, quiet.notes)
+
+    def test_no_cinematics_step_no_warning(self):
+        self.cut()
+        reqs = self.state.card_requirements([self.key(6)])
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        self.assertNotIn("cinematics", [s.stage for s in plan.steps])
+        self.assertNotIn(bake.WORKING_CINEMATICS_NOTE, plan.notes)
+
+
+class BakePlanning(StateCase):
+    def requirement(self, tag, scene=None, hero=False):
+        return next(r for r in self.state.card_requirements([self.key(i) for i in range(7)] if scene else ["pl:biped:3"])
+                    if r.model_tag == tag)
+
+    def test_plan_for_missing_static_card(self):
+        self.cut()
+        reqs = [r for r in self.state.card_requirements([self.key(6)])]
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        self.assertEqual([s.stage for s in plan.steps], ["static", "stage"])
+        static = plan.steps[0].argv
+        self.assertIn("bake_impostors.py", static[1])
+        self.assertEqual(static[static.index("--only-model") + 1], "2651")
+        self.assertIn("--json-progress", static)
+        self.assertEqual(plan.models, ["grunt (x10)"])
+        self.assertTrue(plan.ok)
+
+    def test_models_dedupe_and_stage_once(self):
+        self.cut()
+        reqs = self.state.card_requirements([self.key(5), self.key(6), self.key(3)])
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        stages = [s.stage for s in plan.steps]
+        self.assertEqual(stages.count("stage"), 1)
+        self.assertEqual(stages[-1], "stage")
+        self.assertEqual(stages.count("static"), 2)             # box + grunt; the captain's static card already exists
+        self.assertIn("scripted", stages)                       # the captain's clips (hero)
+        scripted = next(s for s in plan.steps if s.stage == "scripted").argv
+        self.assertIn("--include-heroes", scripted)
+        self.assertLess(stages.index("static"), stages.index("scripted"))
+
+    def test_excluded_models_become_problems_not_steps(self):
+        self.cut("level:a10b")
+        reqs = self.state.card_requirements(["pl:scenery:1"])
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        self.assertEqual(plan.steps, [])
+        self.assertFalse(plan.ok)
+        self.assertIn("nothing opaque", plan.problems[0])
+
+    def test_state_bake_plan_filters_to_bakeable(self):
+        self.cut()
+        reqs = self.state.card_requirements([self.key(0), self.key(6)])
+        plan = self.state.bake_plan(reqs)
+        self.assertEqual(plan.models, ["grunt (x10)"])
+
+    def test_prerequisites_are_checked_before_launch(self):
+        self.cut()
+        plan = bake.plan_bakes(self.state.ctx, self.state.card_requirements([self.key(6)]), self.state.profile, assets=self.assets)
+        text = "\n".join(plan.problems)
+        self.assertIn("models.pak", text)           # the synthetic assets dir has no models.pak
+        self.assertFalse(plan.ok)
+        self.assertIn("cannot start", bake.prerequisite_text(plan.problems))
+
+    def test_model_swaps_rebuild_cinematics_once(self):
+        self.cut()
+        self.state.set_model([self.key(0)], 2000)
+        reqs = self.state.card_requirements([self.key(0), self.key(4), self.key(3)])
+        reqs = [r for r in reqs if r.can_bake]
+        plan = bake.plan_bakes(self.state.ctx, reqs, self.state.profile, assets=self.assets, check_prereq=False)
+        self.assertLessEqual([s.stage for s in plan.steps].count("cinematics"), 1)
+
+
+class ProgressParsing(unittest.TestCase):
+    def test_parse_progress_line(self):
+        e = bake.parse_progress('{"stage": "static", "model": 208, "done": 3, "total": 12, "status": "baking", "name": "x"}')
+        self.assertEqual((e.stage, e.model, e.done, e.total, e.status), ("static", 208, 3, 12, "baking"))
+        self.assertAlmostEqual(e.fraction, 0.25)
+        self.assertEqual(e.extra, {"name": "x"})
+        self.assertIn("model 208", e.text)
+        self.assertIn("(3/12)", e.text)
+
+    def test_non_progress_lines_are_ignored(self):
+        for line in ("", "plain text", "{broken", '{"no_stage": 1}', "[1, 2]", "{}"):
+            self.assertIsNone(bake.parse_progress(line), line)
+
+    def test_reason_is_shown(self):
+        e = bake.parse_progress('{"stage": "static", "model": 5, "done": 1, "total": 1, "status": "skipped", "reason": "excluded"}')
+        self.assertIn("excluded", e.text)
+
+    def test_fraction_clamped_and_zero_total(self):
+        self.assertEqual(bake.parse_progress('{"stage": "x", "done": 9, "total": 3}').fraction, 1.0)
+        self.assertEqual(bake.parse_progress('{"stage": "x"}').fraction, 0.0)
+
+
+@unittest.skipUnless(HAVE_ASSETS, "assets_build/a10 not built")
+class RealAssets(unittest.TestCase):
+    """The same logic against the real catalog, with the project copied to a temp dir (never writes the real one)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tools.mapeditor.catalog import Catalog
+        cls.catalog = Catalog.open(ROOT)
+        cls.tmp = tempfile.TemporaryDirectory()
+        project = Path(cls.tmp.name) / "project"
+        real = ROOT / "assets_editable" / "cutscene-editor"
+        if real.is_dir():
+            shutil.copytree(real, project)
+        cls.project = project
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def make(self):
+        project = Path(self.tmp.name) / f"p{id(self)}"
+        if self.project.exists():
+            shutil.copytree(self.project, project)
+        return S.EditorState(self.catalog, project_dir=project)
+
+    def test_every_scene_loads_and_outliner_matches(self):
+        s = self.make()
+        self.assertEqual(len(s.scenes), len(self.catalog.bsp_names) + 3)
+        for ref in s.scenes:
+            s.set_scene(ref.id)
+            items = s.outliner_items()
+            self.assertGreater(len(items), 0, ref.id)
+            self.assertEqual(len({i.key for i in items}), len(items))
+            if ref.kind == "cutscene":
+                self.assertEqual(len(items), len(self.catalog.timeline(ref.name).all_entities()))
+
+    def test_card_status_agrees_between_catalog_and_profile_context(self):
+        s = self.make()
+        diffs = []
+        for tag in self.catalog.models:
+            for scene in (None, "x10", "x20", "x30"):
+                a = self.catalog.card_status(tag, scene).state
+                b = s.card_status(tag, scene).state
+                if a != b:
+                    diffs.append((tag, scene, a, b))
+        self.assertEqual(diffs, [], "Catalog.card_status and ProfileContext.card_status disagree")
+
+    def test_group_convert_crew_panic_to_card_on_real_scene(self):
+        s = self.make()
+        s.set_scene("cutscene:x10")
+        panic = [i.key for i in s.outliner_items() if "crew_panic" in i.label]
+        self.assertEqual(len(panic), 4)
+        s.convert_to_default(panic)        # the copied real working copy may already card them
+        s.clear_history()
+        before = len(s.profile["actors"])
+        s.set_selection(panic)
+        f = s.shared_fields()
+        self.assertTrue(f.model.visible and f.variant.visible)
+        self.assertEqual(f.cards[0].title, "crewman")
+        s.convert_to_card(panic)
+        self.assertTrue(all(s.lookup(k).override == "card" for k in panic))
+        self.assertEqual(len(s.profile["actors"]), before + 4)
+        self.assertEqual(s.error_count(), 0)
+        s.undo()
+        self.assertTrue(all(s.lookup(k).override is None for k in panic))
+
+    def test_level_scene_placements_select_and_convert(self):
+        s = self.make()
+        s.set_scene("level:a10a")
+        scen = [i.key for i in s.outliner_items() if i.kind == "scenery"][:3]
+        s.set_selection(scen)
+        r = s.convert_to_card(scen)
+        self.assertEqual(s.error_count(), 0, [str(i) for i in s.issues() if i.severity == "error"])
+        self.assertEqual(len(r.changed) + len(r.skipped), 3)
+
+    def test_unused_placement_kinds_flagged(self):
+        s = self.make()
+        s.set_scene("level:a10a")
+        flagged = [i for i in s.outliner_items() if not i.in_campaign]
+        self.assertTrue(all(i.kind in ("biped", "vehicle") for i in flagged))
+
+
+if __name__ == "__main__":
+    unittest.main()

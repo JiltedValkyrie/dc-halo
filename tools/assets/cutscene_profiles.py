@@ -1,12 +1,34 @@
 #!/usr/bin/env python3
-"""Saved cutscene editor settings and build-version pin."""
+"""Saved map/cutscene editor settings, build-version pin, validator and card availability.
+
+Profile schema 2 (schema 1 files load transparently, a missing 'placements' list means none):
+  { schema, id, name, created_utc, baseline, source_fingerprint,
+    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?}],
+    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation}] }
+Representation vocabulary: "Default" = no representation key / no row (port policy decides), "Model" = 'mesh', "Card" = 'card'.
+Legacy 'source' rows are read as Default.
+
+Keys: cutscene actor 'cs:<scene>:<object_index>', level placement 'pl:<kind>:<block_index>'.
+
+The source fingerprint hashes IDENTITY inputs only (campaign/inventory.json, campaign/scripts.json): baking a card or
+reconverting a model never invalidates a saved version. Schema-1 versions carry the old five-file fingerprint; they stay
+loadable (see ProfileStore.status). Validation by names/positions, not by fingerprint alone, decides staleness.
+
+validate_profile raises ProfileError (a ValueError) on any ERROR issue, for builds; check_profile returns every Issue
+(error/warning/info) for the editor. An unsatisfiable card request is only a WARNING: the runtime degrades to mesh.
+"""
 from __future__ import annotations
 
+import copy
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import cached_property
 import hashlib
 import json
 from pathlib import Path
+import struct
 import uuid
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "assets_editable" / "cutscene-editor"
@@ -14,27 +36,160 @@ VERSIONS = PROJECT / "versions"
 DEFAULTS = PROJECT / "defaults"
 WORKING = PROJECT / "working.json"
 PROJECT_FILE = PROJECT / "project.json"
-SCHEMA = 1
+SCHEMA = 2
+SUPPORTED_SCHEMAS = (1, 2)
+SCENES = ("x10", "x20", "x30")
+IDENTITY_FILES = ("campaign/inventory.json", "campaign/scripts.json")
+LEGACY_FILES = ("campaign/inventory.json", "campaign/scripts.json", "models.json", "bitmaps.json", "impostors.json")
+SOURCE_FILES = IDENTITY_FILES   # kept name: what source_fingerprint hashes
+
+# placement kind -> (id written to .pl byte 28, inventory table, palette table)
+PLACEMENT_KINDS = {
+    "scenery": (0, "scenery", "scenery palette"), "biped": (1, "bipeds", "biped palette"),
+    "vehicle": (2, "vehicles", "vehicle palette"), "equipment": (3, "equipment", "equipment palette"),
+    "weapon": (4, "weapons", "weapon palette"), "machine": (5, "machines", "machine palette"),
+    "control": (6, "controls", "control palette"), "light_fixture": (7, "light fixtures", "light fixture palette"),
+}
+KIND_BY_ID = {v[0]: k for k, v in PLACEMENT_KINDS.items()}
+# Campaign mode never loads .pl biped/vehicle rows (src/level.c load_models: `campaign_mode && (kind==1 || kind==2)`).
+CAMPAIGN_PL_KINDS = ("scenery", "equipment", "weapon", "machine", "control", "light_fixture")
+# Advisory only: model family folders each object kind normally uses. Crossing it is a warning, not a build failure.
 MODEL_FAMILIES = {
     "biped": {"characters"}, "vehicle": {"vehicles", "scenery"},
     "weapon": {"weapons"}, "equipment": {"powerups", "weapons"},
     "machine": {"devices", "scenery"}, "control": {"devices", "scenery"},
+    "light_fixture": {"devices", "scenery"},
     "scenery": {"scenery", "devices", "powerups", "effects", "cinematics"},
 }
-SOURCE_FILES = (
-    "campaign/inventory.json",
-    "campaign/scripts.json",
-    "models.json",
-    "bitmaps.json",
-    "impostors.json",
-)
-SCENES = ("x10", "x20", "x30")
+# Same rules as tools/assets/bake_impostors.py EXCLUDE and bake_scripted_impostors.py HEROES (tests pin the equality).
+EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
+                    "single_marker", "point light", "emitters\\", "blast bolt")
+HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
+VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # src/level.c: model_t.vehicle, always a card
+# Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
+STATIC_ATLAS_BYTES = 91574
+SMALL_ATLAS_BYTES = 26038
+CLIP_ATLAS_BYTES = 92150
+CINEMA_CARD_CAP = 4096 * 1024     # src/level.c CARD_VRAM_MAX in cinema mode
+GAMEPLAY_CARD_CAP = 2048 * 1024
+CARD_RESERVE = 768 * 1024         # src/level.c CARD_VRAM_RESERVE: free VRAM that must remain after an atlas upload
+
+READY, NEEDS_STATIC_BAKE, NEEDS_SCRIPTED_BAKE = "READY", "NEEDS_STATIC_BAKE", "NEEDS_SCRIPTED_BAKE"
+EXCLUDED, HERO_UNBAKED = "EXCLUDED", "HERO_UNBAKED"
+ERROR, WARNING, INFO = "error", "warning", "info"
+
+OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_RECORDING, OP_CLEAR, OP_REPRESENTATION = 1, 2, 3, 4, 16, 10, 18
 
 
-def source_fingerprint(assets: Path) -> str:
+# ---------------------------------------------------------------- small helpers
+def is_vehicle_model(name: str) -> bool:
+    return str(name).startswith(VEHICLE_PREFIXES)
+
+
+def is_excluded_model(name: str) -> bool:
+    return any(e in str(name) for e in EXCLUDE_PREFIXES)
+
+
+def is_hero_model(name: str) -> bool:
+    return any(h in str(name) for h in HERO_PREFIXES)
+
+
+def model_family(name: str) -> str:
+    return str(name).split("\\", 1)[0]
+
+
+def normalize_object_kind(object_type: str) -> str:
+    """Inventory 'object type' ('device machine', 'scenery', ...) -> placement kind ('machine', ...)."""
+    text = str(object_type).strip().lower()
+    if text.startswith("device "):
+        text = text[7:]
+    return text.replace(" ", "_")
+
+
+def normalize_representation(value) -> str | None:
+    """None/'source'/'default' -> None (Default); 'mesh'/'model' -> 'mesh'; 'card' -> 'card'."""
+    if value is None or value in ("", "source", "default", "Default"):
+        return None
+    if value in ("mesh", "model", "Model"):
+        return "mesh"
+    if value in ("card", "Card"):
+        return "card"
+    raise ValueError(f"unknown representation {value!r}")
+
+
+def actor_key(scene: str, object_index: int) -> str:
+    return f"cs:{scene}:{int(object_index)}"
+
+
+def placement_key(kind: str, block_index: int) -> str:
+    return f"pl:{kind}:{int(block_index)}"
+
+
+def parse_key(key: str) -> tuple:
+    """'cs:x10:250' -> ('cs', 'x10', 250); 'pl:scenery:12' -> ('pl', 'scenery', 12)."""
+    head, middle, tail = key.split(":")
+    return head, middle, int(tail)
+
+
+def resolve_scene(scene) -> int:
+    if isinstance(scene, int):
+        return scene
+    return SCENES.index(scene) if scene in SCENES else int(scene)
+
+
+@dataclass
+class Issue:
+    """severity 'error' | 'warning' | 'info'; keys = the actor/placement keys ('cs:x10:250', 'pl:scenery:12') to select."""
+    severity: str
+    code: str
+    message: str
+    keys: list = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {"severity": self.severity, "code": self.code, "message": self.message, "keys": list(self.keys)}
+
+    def __str__(self) -> str:
+        return f"{self.severity}: [{self.code}] {self.message}"
+
+
+def _issue(severity, code, message, *keys) -> Issue:
+    return Issue(severity, code, message, list(keys))
+
+
+class ProfileError(ValueError):
+    """Raised by the build wrapper; .issues holds the structured ERROR issues."""
+
+    def __init__(self, issues):
+        self.issues = list(issues)
+        lines = [str(i) for i in self.issues[:8]]
+        if len(self.issues) > 8:
+            lines.append(f"... and {len(self.issues) - 8} more")
+        super().__init__("cutscene/placement profile rejected:\n  " + "\n  ".join(lines))
+
+
+@dataclass(frozen=True)
+class CardStatus:
+    state: str
+    reason: str = ""
+    bytes: int = 0                 # static atlas + every needed clip atlas that exists (VRAM upper bound)
+    static_bytes: int = 0
+    clip_bytes: int = 0
+    clips_have: int = 0
+    clips_need: int = 0
+    stale: bool | None = None      # static atlas baked from a different models.pak blob (None = unknown)
+    missing_clips: tuple = ()
+
+    @property
+    def ready(self) -> bool:
+        return self.state == READY
+
+
+# ---------------------------------------------------------------- fingerprints
+def _hash_files(assets: Path, files, domain: bytes = b"") -> str:
     digest = hashlib.sha256()
-    for rel in SOURCE_FILES:
-        path = assets / rel
+    digest.update(domain)
+    for rel in files:
+        path = Path(assets) / rel
         if not path.is_file():
             raise FileNotFoundError(f"asset input missing: {path}")
         digest.update(rel.encode("utf-8"))
@@ -46,6 +201,124 @@ def source_fingerprint(assets: Path) -> str:
     return digest.hexdigest()
 
 
+def source_fingerprint(assets: Path) -> str:
+    """Identity fingerprint: the scenario the object indices come from. Cards/models/bitmaps are NOT part of it."""
+    return _hash_files(assets, IDENTITY_FILES, b"cutscene-identity-v2\0")
+
+
+def legacy_fingerprint(assets: Path) -> str:
+    """The schema-1 fingerprint (five files). Only used to recognise old versions."""
+    return _hash_files(assets, LEGACY_FILES)
+
+
+# ---------------------------------------------------------------- profile data
+def default_profile(profile_id: str = "", fingerprint: str = "", name: str = "Defaults") -> dict:
+    return {"schema": SCHEMA, "id": profile_id, "name": name,
+            "created_utc": datetime.now(timezone.utc).isoformat(),
+            "source_fingerprint": fingerprint, "actors": [], "placements": []}
+
+
+def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
+    """Schema-1 -> schema-2 copy. Optionally stamps `fingerprint` (caller verified identity)."""
+    if not isinstance(profile, dict) or profile.get("schema") not in SUPPORTED_SCHEMAS \
+            or not isinstance(profile.get("actors"), list):
+        raise ValueError("invalid cutscene profile data")
+    out = copy.deepcopy(profile)
+    if out["schema"] == 1:
+        out["migrated"] = {"from_schema": 1, "legacy_fingerprint": profile.get("source_fingerprint", "")}
+    out["schema"] = SCHEMA
+    if not isinstance(out.get("placements"), list):
+        out["placements"] = []
+    for row in out["actors"]:
+        if isinstance(row, dict) and row.get("representation") in (None, "", "source", "default"):
+            row.pop("representation", None)
+    if fingerprint:
+        out["source_fingerprint"] = fingerprint
+    return out
+
+
+def actor_override(profile: dict, scene: str, object_index: int) -> dict:
+    for row in profile.get("actors", []):
+        if row.get("scene") == scene and int(row.get("object_index", -1)) == object_index:
+            return row
+    return {}
+
+
+def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
+    profile["actors"] = [r for r in profile.get("actors", [])
+                         if not (r.get("scene") == scene and int(r.get("object_index", -1)) == object_index)]
+
+
+def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
+                       model_tag: int | None, variant: int | None, representation: str | None,
+                       model_name: str | None = None) -> None:
+    clear_actor_override(profile, scene, object_index)
+    rep = normalize_representation(representation)
+    # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
+    if model_tag is not None or variant is not None or rep is not None:
+        row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
+        if rep is not None:
+            row["representation"] = rep
+        if model_tag is not None:
+            row["model_tag"] = int(model_tag)
+            if model_name:
+                row["model_name"] = model_name
+        if variant is not None:
+            row["variant"] = int(variant)
+        profile["actors"].append(row)
+    profile["actors"] = sorted(profile["actors"], key=lambda r: (SCENES.index(r["scene"]), r["object_index"]))
+
+
+def placement_override(profile: dict, kind: str, block_index: int) -> dict:
+    for row in profile.get("placements", []):
+        if row.get("kind") == kind and int(row.get("block_index", -1)) == block_index:
+            return row
+    return {}
+
+
+def clear_placement_override(profile: dict, kind: str, block_index: int) -> None:
+    profile["placements"] = [r for r in profile.get("placements", [])
+                             if not (r.get("kind") == kind and int(r.get("block_index", -1)) == block_index)]
+
+
+def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
+                           representation: str | None, name: str | None = None) -> None:
+    """Set the Model/Card override of one level placement; Default (None) removes the row.
+
+    `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
+    scenario placement at (kind, block_index) no longer has this model tag and position."""
+    if kind not in PLACEMENT_KINDS:
+        raise ValueError(f"unknown placement kind {kind!r}")
+    if int(block_index) < 0:
+        raise ValueError("block_index must be >= 0")
+    rep = normalize_representation(representation)
+    clear_placement_override(profile, kind, block_index)
+    if rep is not None:
+        row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
+               "pos": [float(v) for v in pos], "representation": rep}
+        if name:
+            row["name"] = name
+        profile.setdefault("placements", []).append(row)
+    profile["placements"] = sorted(profile.get("placements", []),
+                                   key=lambda r: (PLACEMENT_KINDS[r["kind"]][0], r["block_index"]))
+
+
+REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 (src/cinematic.h placement representation)
+
+
+def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:
+    if not profile:
+        return 0
+    return REPRESENTATION_BYTE[normalize_representation(placement_override(profile, kind, block_index).get("representation"))]
+
+
+def _read_json(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schema") not in SUPPORTED_SCHEMAS:
+        raise ValueError(f"unsupported cutscene profile: {path}")
+    return data
+
+
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
@@ -53,72 +326,742 @@ def _write_json(path: Path, data: dict) -> None:
     temp.replace(path)
 
 
-def _read_json(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
-        raise ValueError(f"unsupported cutscene profile: {path}")
-    return data
+# ---------------------------------------------------------------- context (asset data the checks read)
+def _read_pak_index(path: Path, magic: bytes):
+    data = path.read_bytes()
+    if data[:4] != magic:
+        raise ValueError(f"{path.name}: bad magic")
+    count = struct.unpack_from("<I", data, 4)[0]
+    rows = {}
+    for i in range(count):
+        key, offset, size = struct.unpack_from("<III", data, 8 + 12 * i)
+        rows[key] = data[offset:offset + size]
+    return rows
 
 
+class ProfileContext:
+    """Asset data for validation/estimates. Build with from_assets(); tests pass data directly.
+
+    Everything loads lazily so a plain 'does this profile parse' check never reads 20 MB of JSON."""
+
+    def __init__(self, inventory=None, model_rows=None, impostor_rows=None, scripted_rows=None, anim_rows=None,
+                 object_models=None, cinematics=None, placements_db=None, runtime_audit=None,
+                 scripted_crcs=None, graph_crcs=None, model_crcs=None, assets=None):
+        self.assets = Path(assets) if assets else None
+        pairs = {"inventory": inventory, "model_rows": model_rows, "impostor_rows": impostor_rows,
+                 "scripted_rows": scripted_rows, "anim_rows": anim_rows, "object_models": object_models,
+                 "cinematics": cinematics, "placements_db": placements_db, "runtime_audit": runtime_audit,
+                 "scripted_crcs": scripted_crcs, "graph_crcs": graph_crcs, "model_crcs": model_crcs}
+        for name, value in pairs.items():
+            if value is not None:
+                self.__dict__[name] = value
+        self._status_cache = {}
+
+    @classmethod
+    def from_assets(cls, assets, object_models=None):
+        return cls(assets=Path(assets), object_models=object_models)
+
+    # -- loaders
+    def _json(self, rel, default):
+        if self.assets is not None and (self.assets / rel).is_file():
+            return json.loads((self.assets / rel).read_text(encoding="utf-8"))
+        return default
+
+    @cached_property
+    def inventory(self):
+        data = self._json("campaign/inventory.json", None)
+        if data is None:
+            raise FileNotFoundError("campaign/inventory.json missing: run tools/assets/inspect_campaign.py")
+        return data
+
+    @cached_property
+    def model_rows(self):
+        return self._json("models.json", [])
+
+    @cached_property
+    def impostor_rows(self):
+        return self._json("impostors.json", [])
+
+    @cached_property
+    def scripted_rows(self):
+        return self._json("campaign/scripted_impostors.json", [])
+
+    @cached_property
+    def anim_rows(self):
+        return self._json("campaign/cinematic_anims.json", [])
+
+    @cached_property
+    def placements_db(self):
+        return self._json("placements.json", [])
+
+    @cached_property
+    def runtime_audit(self):
+        return self._json("campaign/runtime_audit.json", {})
+
+    @cached_property
+    def object_models(self):
+        """object tag -> model tag. The palette tag is the OBJECT tag (bipd 207), never a model tag (208)."""
+        if self.assets is None:
+            return None
+        try:
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import build_cinematics
+            return build_cinematics.object_models(self.assets)
+        except Exception:   # halotags schema/numpy unavailable: checks that need it degrade to an info issue
+            return None
+
+    @cached_property
+    def cinematics(self):
+        path = self.assets / "campaign/cinematics.bin" if self.assets else None
+        return read_cinematics(path) if path and path.is_file() else None
+
+    @cached_property
+    def model_crcs(self):
+        path = self.assets / "models.pak" if self.assets else None
+        if not path or not path.is_file():
+            return {}
+        return {tag: zlib.crc32(blob) for tag, blob in _read_pak_index(path, b"DCMP").items()}
+
+    @cached_property
+    def graph_crcs(self):
+        """(scene, model) -> crc32 of the DCN2 graph blob the scripted bake keyed on."""
+        path = self.assets / "campaign/cinematic_anims.pak" if self.assets else None
+        if not path or not path.is_file():
+            return {}
+        try:
+            return {(k >> 16, k & 0xFFFF): zlib.crc32(b) for k, b in _read_pak_index(path, b"DCAP").items()}
+        except ValueError:
+            return {}
+
+    @cached_property
+    def scripted_crcs(self):
+        """(scene, model, clip) -> (graph_crc, model_crc) read from DCIA headers; {} when the pak is absent."""
+        path = self.assets / "campaign/scripted_impostors.pak" if self.assets else None
+        if not path or not path.is_file():
+            return {}
+        out = {}
+        for key, blob in _read_pak_index(path, b"DCSP").items():
+            if len(blob) >= 32 and blob[:4] == b"DCIA":
+                graph_crc, model_crc = struct.unpack_from("<2I", blob, 24)
+                out[(key >> 24, key & 0xFFFF, (key >> 16) & 0xFF)] = (graph_crc, model_crc)
+        return out
+
+    # -- derived tables
+    @cached_property
+    def models(self) -> dict:
+        return {int(r["tag"]): r for r in self.model_rows}
+
+    @cached_property
+    def impostors(self) -> dict:
+        return {int(r["tag"]): r for r in self.impostor_rows}
+
+    @cached_property
+    def objects(self) -> list:
+        return self.inventory.get("object names", [])
+
+    @cached_property
+    def bsp_names(self) -> list:
+        return [str(b.get("structure bsp", {}).get("path", "")).split("\\")[-1] for b in self.inventory.get("structure bsps", [])]
+
+    def model_name(self, tag) -> str:
+        row = self.models.get(int(tag)) if tag is not None else None
+        return row["name"] if row else ""
+
+    def is_vehicle(self, tag) -> bool:
+        return is_vehicle_model(self.model_name(tag))
+
+    def placement_table(self, kind: str) -> list:
+        table = PLACEMENT_KINDS[kind][1]
+        return self.inventory.get(table, [])
+
+    def placement_source_model(self, kind: str, block_index: int):
+        """Model tag a scenario placement draws, via palette -> object tag -> Object.model (None if unknown)."""
+        if kind not in PLACEMENT_KINDS:
+            return None
+        table, palette = self.placement_table(kind), self.inventory.get(PLACEMENT_KINDS[kind][2], [])
+        if not 0 <= block_index < len(table):
+            return None
+        index = table[block_index].get("type", -1)
+        if not 0 <= index < len(palette) or self.object_models is None:
+            return None
+        return self.object_models.get(palette[index].get("name", {}).get("tag_index", -1) & 0xFFFF)
+
+    def actor_placement(self, object_index: int):
+        """(kind, block_index) of the scenario placement behind an 'object names' row."""
+        row = self.objects[object_index]
+        return normalize_object_kind(row.get("object type", "")), row.get("object index", -1)
+
+    def actor_source_model(self, object_index: int):
+        kind, block = self.actor_placement(object_index)
+        return self.placement_source_model(kind, block)
+
+    def clip_need(self, scene_index: int, tag: int) -> list:
+        for row in self.anim_rows:
+            if row.get("scene") == scene_index and row.get("model") == tag:
+                return [int(c["index"]) for c in row.get("clips", [])]
+        return []
+
+    def clip_rows(self, scene_index: int, tag: int) -> dict:
+        return {int(r["clip"]): r for r in self.scripted_rows if r.get("scene") == scene_index and r.get("model") == tag}
+
+    # -- card availability
+    def card_status(self, model_tag: int, scene=None) -> CardStatus:
+        key = (int(model_tag), None if scene is None else resolve_scene(scene))
+        if key not in self._status_cache:
+            self._status_cache[key] = self._card_status(*key)
+        return self._status_cache[key]
+
+    def _card_status(self, tag: int, scene_index) -> CardStatus:
+        name = self.model_name(tag)
+        if tag not in self.models:
+            return CardStatus(EXCLUDED, f"model tag {tag} is not in models.pak")
+        row = self.impostors.get(tag)
+        stale = None
+        if row is not None and row.get("skipped"):
+            why = row["skipped"]
+            return CardStatus(EXCLUDED, "excluded from impostor baking (sky, first-person rig, effect, marker, planet)"
+                              if why == "excluded" else f"{why}: nothing opaque to draw as a card")
+        if row is None:
+            if is_excluded_model(name):
+                return CardStatus(EXCLUDED, "excluded from impostor baking (sky, first-person rig, effect, marker, planet)")
+            return CardStatus(NEEDS_STATIC_BAKE, "no static card atlas has been baked for this model")
+        static_bytes = int(row.get("bytes", 0))
+        crc = row.get("model_crc")
+        if crc is not None and tag in self.model_crcs:
+            stale = int(crc) != self.model_crcs[tag]
+        need = self.clip_need(scene_index, tag) if scene_index is not None else []
+        if not need:
+            reason = "baked from an older model; rebake recommended" if stale else ""
+            return CardStatus(READY, reason, static_bytes, static_bytes, 0, 0, 0, stale)
+        have_rows = self.clip_rows(scene_index, tag)
+        graph_crc = self.graph_crcs.get((scene_index, tag))
+        model_crc = self.model_crcs.get(tag)
+        good, missing, clip_bytes = [], [], 0
+        for clip in need:
+            crcs = self.scripted_crcs.get((scene_index, tag, clip))
+            ok = clip in have_rows
+            if ok and crcs is not None and graph_crc is not None and model_crc is not None:
+                ok = crcs == (graph_crc, model_crc)
+            if ok:
+                good.append(clip)
+                clip_bytes += int(have_rows[clip].get("bytes", CLIP_ATLAS_BYTES))
+            else:
+                missing.append(clip)
+        total = static_bytes + clip_bytes + len(missing) * CLIP_ATLAS_BYTES
+        if not missing:
+            return CardStatus(READY, "baked from an older model; rebake recommended" if stale else "",
+                              static_bytes + clip_bytes, static_bytes, clip_bytes, len(good), len(need), stale)
+        if is_hero_model(name):
+            return CardStatus(HERO_UNBAKED, f"hero model: {len(missing)} of {len(need)} cutscene clips are not baked; "
+                              "bake with --include-heroes", total, static_bytes, clip_bytes, len(good), len(need),
+                              stale, tuple(missing))
+        return CardStatus(NEEDS_SCRIPTED_BAKE, f"{len(missing)} of {len(need)} cutscene clips are missing or stale",
+                          total, static_bytes, clip_bytes, len(good), len(need), stale, tuple(missing))
+
+    def card_bytes_estimate(self, tag: int) -> int:
+        row = self.impostors.get(tag)
+        if row and not row.get("skipped") and row.get("bytes"):
+            return int(row["bytes"])
+        radius = (row or {}).get("radius")
+        return SMALL_ATLAS_BYTES if radius is not None and radius < 0.25 else STATIC_ATLAS_BYTES
+
+
+def card_status(model_tag: int, scene=None, assets: Path | None = None, ctx: ProfileContext | None = None) -> CardStatus:
+    """Module-level convenience: card_status(tag, scene, assets=...) or with an existing ProfileContext."""
+    ctx = ctx or ProfileContext.from_assets(assets or ROOT / "assets_build" / "a10")
+    return ctx.card_status(model_tag, scene)
+
+
+def read_cinematics(path: Path):
+    """Parse DCCI -> {'scenes': [(first, count, ticks, bsp)], 'events': [(tick, op, arg, aux, v0..v7)]}."""
+    data = Path(path).read_bytes()
+    magic, version, scene_count, count, size, _ = struct.unpack_from("<4s5I", data)
+    if magic != b"DCCI" or size != 48 or len(data) != 24 + scene_count * 16 + count * 48:
+        raise ValueError(f"{path}: not a DCCI pack")
+    scenes = [struct.unpack_from("<4I", data, 24 + i * 16) for i in range(scene_count)]
+    base = 24 + scene_count * 16
+    events = [struct.unpack_from("<4I8f", data, base + i * 48) for i in range(count)]
+    return {"scenes": scenes, "events": events}
+
+
+# ---------------------------------------------------------------- residency scan (port of src/cinematic.c collectors)
+def effective_actor(profile: dict, ctx: ProfileContext, scene: str, object_index: int, bin_model: int):
+    """(model tag, representation 'mesh'|'card'|None, variant) after overrides for an actor created in `scene`."""
+    row = actor_override(profile, scene, object_index)
+    model = row.get("model_tag")
+    if model is None:
+        model = ctx.actor_source_model(object_index) if ctx.object_models is not None else None
+    if model is None:
+        model = bin_model
+    return int(model), normalize_representation(row.get("representation")), row.get("variant")
+
+
+def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
+    """Per cinematic BSP: which models are card-requested / mesh-resident, and which actors cause it.
+
+    Mirrors cinematic_card_model_tags + cinematic_mesh_model_tags (src/cinematic.c) for the effective representation of
+    each actor: a non-vehicle actor with representation 'card' behaves like a REPRESENTATION=2 event after its CREATE.
+    Vehicles are always cards at runtime and are reported separately (never 'requested')."""
+    cin = ctx.cinematics
+    if cin is None:
+        return {}
+    first, count, _, start_bsp = cin["scenes"][scene_index]
+    scene = SCENES[scene_index]
+    out = {}
+
+    def bucket(bsp):
+        return out.setdefault(bsp, {"card": {}, "mesh": {}, "vehicle": {}})
+
+    active, current = [], start_bsp   # entries: [object, model, token, card]
+    events = cin["events"][first:first + count]
+    i = 0
+    while i < len(events):
+        tick = events[i][0]
+        while True:
+            tick_, op, arg, aux = events[i][:4]
+            i += 1
+            if op == OP_BSP:
+                current = arg
+            elif op == OP_CAMERA:
+                current = aux
+            if op == OP_CREATE:
+                model, rep, _variant = effective_actor(profile, ctx, scene, arg, aux)
+                entry = next((a for a in active if a[0] == arg), None)
+                if entry is None:
+                    entry = [arg, model, 0, False]
+                    active.append(entry)
+                entry[1:] = [model, 0, False]
+                if rep == "card" and not ctx.is_vehicle(model):
+                    entry[3] = True
+                    bucket(current)["card"].setdefault(model, set()).add(arg)
+            elif op == OP_RECORDING:
+                for a in active:
+                    if a[0] == arg:
+                        a[2] = aux
+            elif op == OP_DESTROY:
+                for a in active:
+                    if a[0] == arg and (not aux or a[2] == aux):
+                        active.remove(a)
+                        break
+            elif op == OP_CLEAR:
+                active.clear()
+            if op in (OP_BSP, OP_CAMERA):
+                for a in active:
+                    if a[3]:
+                        bucket(current)["card"].setdefault(a[1], set()).add(a[0])
+            if i >= len(events) or events[i][0] != tick:
+                break
+        for a in active:
+            if ctx.is_vehicle(a[1]):
+                bucket(current)["vehicle"].setdefault(a[1], set()).add(a[0])
+            elif not a[3]:
+                bucket(current)["mesh"].setdefault(a[1], set()).add(a[0])
+    return out
+
+
+def estimate_budget(profile: dict, assets=None, ctx: ProfileContext | None = None) -> dict:
+    """Card VRAM estimates the editor can show, per cinematic (scene, BSP) and per gameplay BSP.
+
+    Upper bounds from the baked blob sizes (the runtime uploads the texture part only). The free-VRAM reserve is a
+    runtime property (pvr_mem_available after BSP and mesh textures), so `headroom_bytes` is against the cap only."""
+    ctx = ctx or ProfileContext.from_assets(assets or ROOT / "assets_build" / "a10")
+    result = {"caps": {"cinema_bytes": CINEMA_CARD_CAP, "gameplay_bytes": GAMEPLAY_CARD_CAP, "reserve_bytes": CARD_RESERVE},
+              "cinematics_available": ctx.cinematics is not None, "scenes": [], "gameplay": [], "notes": []}
+    if ctx.cinematics is None:
+        result["notes"].append("campaign/cinematics.bin missing: cinematic estimates unavailable")
+    for scene_index in range(len(ctx.cinematics["scenes"]) if ctx.cinematics else 0):
+        scene = SCENES[scene_index]
+        scan = scan_scene(profile, ctx, scene_index)
+        for bsp in sorted(scan):
+            data = scan[bsp]
+            cards = sorted(set(data["card"]) | set(data["vehicle"]))
+            rows, total = [], 0
+            for tag in cards:
+                status = ctx.card_status(tag, scene)
+                static = ctx.card_bytes_estimate(tag)
+                clips = status.bytes - status.static_bytes if status.state in (READY, NEEDS_SCRIPTED_BAKE, HERO_UNBAKED) else 0
+                size = static + max(0, clips)
+                total += size
+                rows.append({"tag": tag, "name": ctx.model_name(tag), "state": status.state, "static_bytes": static,
+                             "clip_bytes": max(0, clips), "bytes": size, "vehicle": tag in data["vehicle"],
+                             "keys": sorted(actor_key(scene, o) for o in (data["card"].get(tag, set()) | data["vehicle"].get(tag, set())))})
+            mixed = sorted(set(data["card"]) & set(data["mesh"]))
+            result["scenes"].append({
+                "scene": scene, "bsp": bsp, "bsp_name": ctx.bsp_names[bsp] if bsp < len(ctx.bsp_names) else str(bsp),
+                "card_models": rows, "mesh_models": sorted(data["mesh"]), "mixed_models": mixed,
+                "card_bytes": total, "cap_bytes": CINEMA_CARD_CAP, "reserve_bytes": CARD_RESERVE,
+                "headroom_bytes": CINEMA_CARD_CAP - total, "over_cap": total > CINEMA_CARD_CAP,
+                "tight": total > CINEMA_CARD_CAP - CARD_RESERVE})
+    result["gameplay"] = _gameplay_budget(profile, ctx, result["notes"])
+    return result
+
+
+def _gameplay_budget(profile: dict, ctx: ProfileContext, notes: list) -> list:
+    """Gameplay cards per BSP: models carded by placement overrides + vehicle atlases the campaign spawns/places."""
+    db = ctx.placements_db
+    if not db:
+        notes.append("placements.json missing (run tools/assets/convert_placements.py): gameplay estimates unavailable")
+        return []
+    overrides = {(r["kind"], int(r["block_index"])): normalize_representation(r.get("representation"))
+                 for r in profile.get("placements", [])}
+    per_bsp = {}
+    for row in db:
+        if not row.get("in_campaign", True) and row["kind"] in ("biped", "vehicle"):
+            continue
+        rep = overrides.get((row["kind"], row["block_index"]))
+        carded = rep == "card" and row["kind"] in CAMPAIGN_PL_KINDS
+        vehicle = is_vehicle_model(ctx.model_name(row["model_tag"]))
+        if not (carded or (vehicle and rep != "mesh")):
+            continue
+        for bsp in row.get("bsps", []):
+            entry = per_bsp.setdefault(bsp, {"profile": {}, "baseline": {}})
+            entry["profile" if carded else "baseline"].setdefault(row["model_tag"], set()).add(row["id"])
+    for spawn in ctx.runtime_audit.get("spawns", []):   # dynamic actors (a10.dccp): vehicles are always cards
+        if is_vehicle_model(ctx.model_name(spawn.get("model"))):
+            name = ctx.bsp_names[spawn["bsp"]] if spawn.get("bsp", -1) < len(ctx.bsp_names) else str(spawn.get("bsp"))
+            per_bsp.setdefault(name, {"profile": {}, "baseline": {}})["baseline"].setdefault(spawn["model"], set())
+    out = []
+    for bsp in sorted(per_bsp):
+        models = {**per_bsp[bsp]["baseline"], **per_bsp[bsp]["profile"]}
+        rows = [{"tag": t, "name": ctx.model_name(t), "state": ctx.card_status(t).state, "bytes": ctx.card_bytes_estimate(t),
+                 "from_profile": t in per_bsp[bsp]["profile"],
+                 "keys": sorted(per_bsp[bsp]["profile"].get(t, set()))} for t in sorted(models)]
+        total = sum(r["bytes"] for r in rows)
+        out.append({"bsp_name": bsp, "card_models": rows, "card_bytes": total, "cap_bytes": GAMEPLAY_CARD_CAP,
+                    "reserve_bytes": CARD_RESERVE, "headroom_bytes": GAMEPLAY_CARD_CAP - total,
+                    "over_cap": total > GAMEPLAY_CARD_CAP, "tight": total > GAMEPLAY_CARD_CAP - CARD_RESERVE})
+    return out
+
+
+# ---------------------------------------------------------------- validator
+def _card_issue(ctx, status: CardStatus, model_tag, keys, scene_note="") -> Issue | None:
+    name = ctx.model_name(model_tag) or f"tag {model_tag}"
+    codes = {NEEDS_STATIC_BAKE: "card_needs_static_bake", NEEDS_SCRIPTED_BAKE: "card_needs_scripted_bake",
+             EXCLUDED: "card_excluded", HERO_UNBAKED: "card_hero_unbaked"}
+    if status.state == READY:
+        if status.stale:
+            return _issue(WARNING, "card_stale", f"card for {name} was baked from an older model: {status.reason}", *keys)
+        return None
+    tail = "the Dreamcast will draw the model instead" if status.state != EXCLUDED else "this model can never be a card; the Dreamcast will draw the model"
+    return _issue(WARNING, codes[status.state], f"{name}{scene_note}: {status.reason} ({tail})", *keys)
+
+
+def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
+    scene, index = row.get("scene"), row.get("object_index")
+    objects = ctx.objects
+    if scene not in SCENES or not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(objects):
+        issues.append(_issue(ERROR, "actor_key", f"invalid cutscene actor key: {row!r}"))
+        return
+    key = actor_key(scene, index)
+    if (scene, index) in seen:
+        issues.append(_issue(ERROR, "actor_duplicate", f"duplicate cutscene actor override {key}", key))
+        return
+    seen.add((scene, index))
+    source = objects[index]
+    if row.get("object_name") and row["object_name"] != source.get("name"):
+        issues.append(_issue(ERROR, "actor_stale", f"source actor name changed for {key}: profile says "
+                             f"{row['object_name']!r}, scenario says {source.get('name')!r}; review this override", key))
+        return
+    try:
+        rep = normalize_representation(row.get("representation"))
+    except ValueError:
+        issues.append(_issue(ERROR, "representation_unknown", f"unknown representation {row.get('representation')!r} for {key}", key))
+        return
+    variant = row.get("variant")
+    if variant is not None and (not isinstance(variant, int) or isinstance(variant, bool) or not -32768 <= variant <= 32767):
+        issues.append(_issue(ERROR, "variant_range", f"variant must fit a signed 16-bit value for {key}", key))
+    model_tag = row.get("model_tag")
+    chosen = None
+    if model_tag is not None:
+        chosen = ctx.models.get(int(model_tag))
+        if chosen is None:
+            issues.append(_issue(ERROR, "model_missing", f"model tag {model_tag} is not in models.pak ({key})", key))
+            return
+        if row.get("model_name") and row["model_name"] != chosen.get("name"):
+            issues.append(_issue(ERROR, "model_renamed", f"model tag {model_tag} now names {chosen.get('name')}; "
+                                 f"review this override ({key})", key))
+            return
+    kind = normalize_object_kind(source.get("object type", ""))
+    effective = int(model_tag) if model_tag is not None else (ctx.actor_source_model(index) if ctx.object_models is not None else None)
+    if model_tag is not None:
+        family = model_family(chosen["name"])
+        allowed = MODEL_FAMILIES.get(kind)
+        if allowed is not None and family not in allowed:
+            issues.append(_issue(WARNING, "model_family", f"model {chosen['name']} is outside the usual {kind} families "
+                                 f"({', '.join(sorted(allowed))}); animation or collision may not fit ({key})", key))
+    if effective is None:
+        if rep is not None or model_tag is not None:
+            issues.append(_issue(INFO, "model_lookup_unavailable", f"default model of {source.get('name')} could not be resolved "
+                                 "(tags.pak/halotags unavailable); card and vehicle checks skipped", key))
+        return
+    name = ctx.model_name(effective)
+    vehicle = is_vehicle_model(name)
+    if vehicle and rep == "mesh":
+        issues.append(_issue(ERROR, "vehicle_mesh", f"{source.get('name')} is a vehicle ({name}); the Dreamcast always draws "
+                             "vehicles as cards, a Model override cannot be honoured", key))
+    elif vehicle and rep == "card":
+        issues.append(_issue(INFO, "vehicle_card_redundant", f"{source.get('name')} ({name}) is a vehicle: Card is already the default", key))
+    elif rep == "mesh" and not vehicle:
+        issues.append(_issue(INFO, "mesh_is_default", f"{source.get('name')} already draws as a model in cutscenes", key))
+    if rep == "card" and not vehicle:
+        status = ctx.card_status(effective, scene)
+        found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
+        if found:
+            issues.append(found)
+    if not vehicle and rep is None and model_tag is None and variant is None:
+        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
+
+
+def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
+    kind, block = row.get("kind"), row.get("block_index")
+    if kind not in PLACEMENT_KINDS or not isinstance(block, int) or isinstance(block, bool) or block < 0:
+        issues.append(_issue(ERROR, "placement_key", f"invalid placement key: {row!r}"))
+        return
+    key = placement_key(kind, block)
+    if (kind, block) in seen:
+        issues.append(_issue(ERROR, "placement_duplicate", f"duplicate placement override {key}", key))
+        return
+    seen.add((kind, block))
+    try:
+        rep = normalize_representation(row.get("representation"))
+    except ValueError:
+        issues.append(_issue(ERROR, "representation_unknown", f"unknown representation {row.get('representation')!r} for {key}", key))
+        return
+    if rep is None:
+        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
+    table = ctx.placement_table(kind)
+    if kind != "light_fixture" or table:
+        if block >= len(table):
+            issues.append(_issue(ERROR, "placement_stale", f"{key}: the scenario has only {len(table)} {kind} placements", key))
+            return
+        scenario = table[block]
+        pos = row.get("pos")
+        if not isinstance(pos, list) or len(pos) != 3 or any(abs(float(a) - float(b)) > 1e-3 for a, b in zip(pos, scenario.get("position", [0, 0, 0]))):
+            issues.append(_issue(ERROR, "placement_stale", f"{key}: position no longer matches the scenario placement "
+                                 f"{scenario.get('position')}; review this override", key))
+            return
+        if row.get("name") and scenario.get("name", -1) >= 0 and ctx.objects[scenario["name"]].get("name") != row["name"]:
+            issues.append(_issue(ERROR, "placement_stale", f"{key}: name changed to {ctx.objects[scenario['name']].get('name')!r}", key))
+            return
+        if scenario.get("not placed"):
+            issues.append(_issue(INFO, "placement_script_created", f"{key} is created by a script (not automatic), "
+                                 "the override applies when it exists", key))
+        source = ctx.placement_source_model(kind, block)
+        if source is not None and row.get("model_tag") is not None and int(row["model_tag"]) != source:
+            issues.append(_issue(ERROR, "placement_stale", f"{key}: model tag {row['model_tag']} is now {source}; review this override", key))
+            return
+    tag = row.get("model_tag")
+    if tag is None or int(tag) not in ctx.models:
+        issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
+        return
+    name = ctx.model_name(tag)
+    if kind in ("biped", "vehicle"):
+        issues.append(_issue(WARNING, "placement_not_in_campaign", f"{key}: campaign mode does not load .pl {kind} rows; "
+                             "this override has no effect in the campaign", key))
+    vehicle = is_vehicle_model(name)
+    if vehicle and rep == "mesh":
+        issues.append(_issue(ERROR, "vehicle_mesh", f"{key} is a vehicle model ({name}); the Dreamcast always draws it as a card", key))
+    elif rep == "card" and not vehicle:
+        found = _card_issue(ctx, ctx.card_status(int(tag)), int(tag), (key,))
+        if found:
+            issues.append(found)
+
+
+def check_profile(profile: dict, ctx: ProfileContext | None = None, assets: Path | None = None) -> list[Issue]:
+    """Structured validation. Never raises for content problems; returns Issues sorted error > warning > info."""
+    issues: list[Issue] = []
+    if not isinstance(profile, dict) or profile.get("schema") not in SUPPORTED_SCHEMAS \
+            or not isinstance(profile.get("actors"), list):
+        return [_issue(ERROR, "profile_format", "cutscene profile has invalid schema")]
+    ctx = ctx or ProfileContext.from_assets(assets or ROOT / "assets_build" / "a10")
+    seen_actors, seen_placements = set(), set()
+    for row in profile["actors"]:
+        if not isinstance(row, dict):
+            issues.append(_issue(ERROR, "actor_key", f"invalid cutscene actor row: {row!r}"))
+            continue
+        _check_actor(row, ctx, issues, seen_actors)
+    placements = profile.get("placements", [])
+    if not isinstance(placements, list):
+        issues.append(_issue(ERROR, "profile_format", "'placements' must be a list"))
+        placements = []
+    for row in placements:
+        if not isinstance(row, dict):
+            issues.append(_issue(ERROR, "placement_key", f"invalid placement row: {row!r}"))
+            continue
+        _check_placement(row, ctx, issues, seen_placements)
+    # whole-scene checks need the replay of the built event stream
+    if ctx.cinematics is not None and profile["actors"]:
+        created = {s: set() for s in range(len(ctx.cinematics["scenes"]))}
+        for s, (first, count, *_rest) in enumerate(ctx.cinematics["scenes"]):
+            created[s] = {e[2] for e in ctx.cinematics["events"][first:first + count] if e[1] == OP_CREATE}
+        for row in profile["actors"]:
+            if isinstance(row, dict) and row.get("scene") in SCENES and isinstance(row.get("object_index"), int)                     and row["object_index"] not in created[SCENES.index(row["scene"])]:
+                key = actor_key(row["scene"], row["object_index"])
+                issues.append(_issue(INFO, "actor_not_created", f"{key} is never created in {row['scene']}; the override has no effect", key))
+    # Budgets: a profile that asks for cards on cutscene actors OR on gameplay placements gets checked. An empty profile does
+    # not (the gameplay estimate also counts the baseline vehicle atlases, which the profile did not choose).
+    def card_row(row):
+        try:
+            return isinstance(row, dict) and normalize_representation(row.get("representation")) == "card"
+        except ValueError:   # already an ERROR from _check_placement, which skips the budget below
+            return False
+    has_pl = any(card_row(r) for r in placements)
+    if (profile["actors"] or has_pl) and not any(i.severity == ERROR for i in issues):
+        budget = estimate_budget(profile, ctx=ctx)
+        for entry in (budget["scenes"] if profile["actors"] else []):
+            keys = sorted({k for m in entry["card_models"] for k in m["keys"]})
+            where = f"{entry['scene']}/{entry['bsp_name']}"
+            if entry["mixed_models"]:
+                names = ", ".join(ctx.model_name(t).split("\\")[-1] for t in entry["mixed_models"])
+                mkeys = sorted({k for m in entry["card_models"] if m["tag"] in entry["mixed_models"] for k in m["keys"]})
+                issues.append(_issue(INFO, "mixed_representation", f"{where}: {names} is both card and model in this BSP "
+                                     "(supported, both stay resident)", *mkeys))
+            if entry["over_cap"]:
+                issues.append(_issue(WARNING, "card_budget_cap", f"{where}: cards need ~{entry['card_bytes'] // 1024} KB, over the "
+                                     f"{entry['cap_bytes'] // 1024} KB cinematic card cap; some will draw as models", *keys))
+            elif entry["tight"]:
+                issues.append(_issue(WARNING, "card_budget_tight", f"{where}: cards need ~{entry['card_bytes'] // 1024} KB, within "
+                                     f"{entry['reserve_bytes'] // 1024} KB of the {entry['cap_bytes'] // 1024} KB cap; the runtime also "
+                                     "needs that much free VRAM after BSP/mesh textures, so some may fall back to models", *keys))
+        for entry in budget["gameplay"]:
+            keys = sorted({k for m in entry["card_models"] for k in m["keys"] if m["from_profile"]})
+            if entry["over_cap"]:
+                issues.append(_issue(WARNING, "card_budget_cap", f"gameplay {entry['bsp_name']}: cards need ~{entry['card_bytes'] // 1024} KB, over "
+                                     f"the {entry['cap_bytes'] // 1024} KB gameplay cap; some will draw as models", *keys))
+            elif entry["tight"]:
+                issues.append(_issue(WARNING, "card_budget_tight", f"gameplay {entry['bsp_name']}: cards need ~{entry['card_bytes'] // 1024} KB, "
+                                     f"within {entry['reserve_bytes'] // 1024} KB of the {entry['cap_bytes'] // 1024} KB cap", *keys))
+    order = {ERROR: 0, WARNING: 1, INFO: 2}
+    return sorted(issues, key=lambda i: order[i.severity])
+
+
+def validate_profile(profile: dict, inventory: dict | None = None, model_rows: list | None = None,
+                     impostor_rows: list | None = None, *, ctx: ProfileContext | None = None,
+                     assets: Path | None = None, object_models: dict | None = None) -> list[Issue]:
+    """Raising wrapper for builds: ProfileError on any ERROR issue, otherwise returns the warnings/infos."""
+    if ctx is None:
+        if assets is not None:
+            ctx = ProfileContext.from_assets(assets, object_models=object_models)
+        else:
+            ctx = ProfileContext(inventory=inventory, model_rows=model_rows or [], impostor_rows=impostor_rows or [],
+                                 object_models=object_models)
+    issues = check_profile(profile, ctx)
+    errors = [i for i in issues if i.severity == ERROR]
+    if errors:
+        raise ProfileError(errors)
+    return issues
+
+
+# ---------------------------------------------------------------- identity check (staleness without models/cards)
+def identity_problems(profile: dict, inventory: dict) -> list[str]:
+    """Reasons a profile's keys no longer point at the same scenario objects (names, positions)."""
+    objects = inventory.get("object names", [])
+    problems = []
+    for row in profile.get("actors", []):
+        index = row.get("object_index")
+        if row.get("scene") not in SCENES or not isinstance(index, int) or not 0 <= index < len(objects):
+            problems.append(f"actor {row.get('scene')}/{index}: no such scenario object")
+        elif row.get("object_name") and row["object_name"] != objects[index].get("name"):
+            problems.append(f"actor {row['scene']}/{index}: name {row['object_name']!r} is now {objects[index].get('name')!r}")
+    for row in profile.get("placements", []):
+        kind, block = row.get("kind"), row.get("block_index")
+        if kind in PLACEMENT_KINDS and PLACEMENT_KINDS[kind][1] not in inventory:
+            continue   # the scenario export has no such table (light fixtures): nothing to compare against
+        table = inventory.get(PLACEMENT_KINDS[kind][1], []) if kind in PLACEMENT_KINDS else None
+        if table is None or not isinstance(block, int) or not 0 <= block < len(table):
+            problems.append(f"placement {kind}/{block}: no such scenario placement")
+        elif any(abs(float(a) - float(b)) > 1e-3 for a, b in zip(row.get("pos", [0, 0, 0]), table[block].get("position", [0, 0, 0]))):
+            problems.append(f"placement {kind}/{block}: position changed")
+    return problems
+
+
+# ---------------------------------------------------------------- store
 class ProfileStore:
-    """Immutable named versions, a separate editable copy, and pinned build ID."""
+    """Immutable named versions, a separate editable copy, and a pinned build ID.
 
-    def __init__(self, assets: Path):
+    read_only=True never creates directories or writes files (builds use it): a missing project is an error."""
+
+    def __init__(self, assets: Path, *, read_only: bool = False, project_dir: Path | None = None):
         self.assets = Path(assets).resolve()
+        self.read_only = read_only
+        self.project_dir = Path(project_dir) if project_dir else PROJECT
+        self.versions_dir = self.project_dir / "versions"
+        self.defaults_dir = self.project_dir / "defaults"
+        self.working_path = self.project_dir / "working.json"
+        self.project_path = self.project_dir / "project.json"
         self.fingerprint = source_fingerprint(self.assets)
-        self.project_path = PROJECT_FILE
-        PROJECT.mkdir(parents=True, exist_ok=True)
-        VERSIONS.mkdir(parents=True, exist_ok=True)
-        DEFAULTS.mkdir(parents=True, exist_ok=True)
-        self.project = self._load_or_create()
-        self._refresh_default_snapshot()
+        if read_only:
+            if not self.project_path.is_file():
+                raise FileNotFoundError(f"no cutscene editor project at {self.project_path}")
+            self.project = self._read_project()
+        else:
+            # Opening an existing project writes nothing; files change only when something is saved.
+            self.project = self._read_project() if self.project_path.is_file() else self._create()
 
-    def _load_or_create(self) -> dict:
-        if PROJECT_FILE.is_file():
-            project = json.loads(PROJECT_FILE.read_text(encoding="utf-8"))
-            if project.get("schema") != SCHEMA or not isinstance(project.get("versions"), list):
-                raise ValueError("cutscene editor project has unsupported format")
-            return project
+    # -- plumbing
+    def _require_writable(self):
+        if self.read_only:
+            raise PermissionError("profile store was opened read-only (build mode)")
 
-        baseline_id = self.fingerprint
-        baseline_path = DEFAULTS / f"{baseline_id}.json"
-        if not baseline_path.exists():
-            _write_json(baseline_path, self._default_profile(baseline_id))
-        profile_id = str(uuid.uuid4())
-        profile = self._default_profile(profile_id)
-        profile.update(id=profile_id, name="Source Default", baseline=baseline_id)
-        _write_json(VERSIONS / f"{profile_id}.json", profile)
-        _write_json(WORKING, profile)
-        project = {
-            "schema": SCHEMA,
-            "current_default": baseline_id,
-            "versions": [{"id": profile_id, "name": "Source Default"}],
-            "build_version_id": profile_id,
-            "working_version_id": profile_id,
-        }
-        _write_json(PROJECT_FILE, project)
+    def _read_project(self) -> dict:
+        project = json.loads(self.project_path.read_text(encoding="utf-8"))
+        if project.get("schema") not in SUPPORTED_SCHEMAS or not isinstance(project.get("versions"), list):
+            raise ValueError("cutscene editor project has unsupported format")
         return project
 
-    def _default_profile(self, profile_id: str) -> dict:
-        return {
-            "schema": SCHEMA,
-            "id": profile_id,
-            "name": "Defaults",
-            "created_utc": datetime.now(timezone.utc).isoformat(),
-            "source_fingerprint": self.fingerprint,
-            "actors": [],
-        }
+    def _write_project(self):
+        self._require_writable()
+        self.project["current_default"] = self.fingerprint
+        snapshot = self.defaults_dir / f"{self.fingerprint}.json"
+        if not snapshot.exists():
+            _write_json(snapshot, default_profile(self.fingerprint, self.fingerprint))
+        _write_json(self.project_path, self.project)
 
-    def _refresh_default_snapshot(self) -> None:
-        path = DEFAULTS / f"{self.fingerprint}.json"
-        if not path.exists():
-            _write_json(path, self._default_profile(self.fingerprint))
-        if self.project.get("current_default") != self.fingerprint:
-            self.project["current_default"] = self.fingerprint
-            _write_json(PROJECT_FILE, self.project)
+    def _create(self) -> dict:
+        baseline_path = self.defaults_dir / f"{self.fingerprint}.json"
+        if not baseline_path.exists():
+            _write_json(baseline_path, default_profile(self.fingerprint, self.fingerprint))
+        profile_id = str(uuid.uuid4())
+        profile = default_profile(profile_id, self.fingerprint, "Source Default")
+        profile["baseline"] = self.fingerprint
+        _write_json(self.versions_dir / f"{profile_id}.json", profile)
+        _write_json(self.working_path, profile)
+        project = {"schema": SCHEMA, "current_default": self.fingerprint,
+                   "versions": [{"id": profile_id, "name": "Source Default"}],
+                   "build_version_id": profile_id, "working_version_id": profile_id}
+        _write_json(self.project_path, project)
+        return project
+
+    @cached_property
+    def inventory(self) -> dict:
+        return json.loads((self.assets / "campaign/inventory.json").read_text(encoding="utf-8"))
+
+    @cached_property
+    def legacy_fingerprint(self) -> str | None:
+        try:
+            return legacy_fingerprint(self.assets)
+        except FileNotFoundError:
+            return None
 
     def version_path(self, profile_id: str) -> Path:
-        return VERSIONS / f"{profile_id}.json"
+        return self.versions_dir / f"{profile_id}.json"
+
+    # -- staleness
+    def status(self, profile: dict) -> tuple[str, list[str]]:
+        """('current'|'legacy'|'accepted'|'stale', reasons).
+
+        current  : identity fingerprint matches.
+        legacy   : schema-1 fingerprint that still matches the five-file hash of the current assets (nothing changed).
+        accepted : fingerprint differs (assets rebuilt) but every actor/placement key still names the same scenario object.
+        stale    : a key no longer points at the same object; needs review."""
+        fp = profile.get("source_fingerprint")
+        if fp == self.fingerprint:
+            return "current", []
+        if profile.get("schema") == 1 and fp and fp == self.legacy_fingerprint:
+            return "legacy", []
+        problems = identity_problems(profile, self.inventory)
+        return ("stale", problems) if problems else ("accepted", [])
 
     def versions(self) -> list[dict]:
         result = []
@@ -126,38 +1069,50 @@ class ProfileStore:
             path = self.version_path(item["id"])
             if path.is_file():
                 profile = _read_json(path)
-                result.append({"id": item["id"], "name": item["name"],
-                               "stale": profile.get("source_fingerprint") != self.fingerprint})
+                state, reasons = self.status(profile)
+                result.append({"id": item["id"], "name": item["name"], "stale": state == "stale",
+                               "status": state, "reasons": reasons})
         return result
 
+    # -- reads (always schema-2, in memory; files are untouched)
+    def _upgraded(self, raw: dict) -> dict:
+        state, _ = self.status(raw)
+        return upgrade_profile(raw, self.fingerprint if state != "stale" else None)
+
     def load_working(self) -> dict:
-        if WORKING.is_file():
-            return _read_json(WORKING)
+        if self.working_path.is_file():
+            return self._upgraded(_read_json(self.working_path))
         return self.load_version(self.project["working_version_id"])
 
-    def write_working(self, profile: dict) -> None:
-        profile = self._normalize(profile)
-        _write_json(WORKING, profile)
+    def load_version(self, profile_id: str) -> dict:
+        return self._upgraded(_read_json(self.version_path(profile_id)))
 
+    # -- writes
     def _normalize(self, profile: dict) -> dict:
-        if profile.get("schema") != SCHEMA or not isinstance(profile.get("actors"), list):
+        """Schema-2 copy. The fingerprint is re-stamped only when every key still names the same scenario object;
+        a stale profile keeps its old fingerprint so it stays visibly stale."""
+        if not isinstance(profile, dict) or profile.get("schema") not in SUPPORTED_SCHEMAS or not isinstance(profile.get("actors"), list):
             raise ValueError("invalid cutscene profile data")
-        out = dict(profile)
-        out["schema"] = SCHEMA
-        out["source_fingerprint"] = self.fingerprint
+        out = upgrade_profile(profile)
+        problems = identity_problems(out, self.inventory)
+        if not out.get("source_fingerprint") or not problems:
+            out["source_fingerprint"] = self.fingerprint
         return out
 
-    def load_version(self, profile_id: str) -> dict:
-        return _read_json(self.version_path(profile_id))
+    def write_working(self, profile: dict) -> None:
+        self._require_writable()
+        _write_json(self.working_path, self._normalize(profile))
 
     def activate_version(self, profile_id: str) -> dict:
+        self._require_writable()
         profile = self.load_version(profile_id)
         self.project["working_version_id"] = profile_id
-        _write_json(PROJECT_FILE, self.project)
+        self._write_project()
         self.write_working(profile)
         return profile
 
     def save_as_version(self, name: str, profile: dict) -> dict:
+        self._require_writable()
         name = " ".join(name.split()).strip()
         if not name:
             raise ValueError("version name cannot be empty")
@@ -169,126 +1124,48 @@ class ProfileStore:
         _write_json(self.version_path(profile_id), saved)
         self.project["versions"].append({"id": profile_id, "name": name})
         self.project["working_version_id"] = profile_id
-        _write_json(PROJECT_FILE, self.project)
+        self._write_project()
         self.write_working(saved)
         return saved
 
     def reset_defaults(self) -> dict:
-        source = _read_json(DEFAULTS / f"{self.fingerprint}.json")
-        profile = dict(source)
-        profile.update(id="", name="Defaults (working copy)", baseline=self.fingerprint)
-        self.write_working(profile)
+        profile = default_profile("", self.fingerprint, "Defaults (working copy)")
+        profile["baseline"] = self.fingerprint
+        if not self.read_only:
+            self.write_working(profile)
         return profile
+
+    def restamp(self, profile: dict) -> tuple[dict, list[str]]:
+        """Explicit review step: stamp the current fingerprint if the keys still match; else report why not."""
+        problems = identity_problems(profile, self.inventory)
+        out = upgrade_profile(profile)
+        if not problems:
+            out["source_fingerprint"] = self.fingerprint
+        return out, problems
 
     def mark_build_version(self, profile_id: str) -> None:
+        self._require_writable()
         self.load_version(profile_id)
         self.project["build_version_id"] = profile_id
-        _write_json(PROJECT_FILE, self.project)
+        self._write_project()
 
     def build_profile(self) -> dict:
+        """The pinned version for a build: schema 2 in memory, never written back."""
         profile_id = self.project.get("build_version_id")
         if not profile_id:
-            return self._default_profile("")
-        profile = self.load_version(profile_id)
-        if profile.get("source_fingerprint") != self.fingerprint:
-            raise ValueError("selected build version uses different source assets; reopen editor and save a new version")
-        return profile
+            return default_profile("", self.fingerprint)
+        raw = _read_json(self.version_path(profile_id))
+        state, reasons = self.status(raw)
+        if state == "stale":
+            raise ValueError("selected build version no longer matches the scenario assets: " + "; ".join(reasons[:4]) +
+                             " -- open the editor, review it and save a new version")
+        return upgrade_profile(raw, self.fingerprint)
 
 
-def actor_override(profile: dict, scene: str, object_index: int) -> dict:
-    for row in profile.get("actors", []):
-        if row.get("scene") == scene and int(row.get("object_index", -1)) == object_index:
-            return row
-    return {}
-
-
-def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
-                       model_tag: int | None, variant: int | None, representation: str,
-                       model_name: str | None = None) -> None:
-    rows = [row for row in profile.get("actors", [])
-            if not (row.get("scene") == scene and int(row.get("object_index", -1)) == object_index)]
-    # Empty values mean source behavior; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or representation != "source":
-        row = {"scene": scene, "object_index": object_index, "object_name": object_name,
-               "representation": representation}
-        if model_tag is not None:
-            row["model_tag"] = int(model_tag)
-            if model_name:
-                row["model_name"] = model_name
-        if variant is not None:
-            row["variant"] = int(variant)
-        rows.append(row)
-    profile["actors"] = sorted(rows, key=lambda row: (SCENES.index(row["scene"]), row["object_index"]))
-
-
-def validate_profile(profile: dict, inventory: dict, model_rows: list[dict],
-                     impostor_rows: list[dict] | None = None) -> None:
-    """Reject stale actor keys and model/render choices the runtime cannot honor."""
-    if profile.get("schema") != SCHEMA or not isinstance(profile.get("actors"), list):
-        raise ValueError("cutscene profile has invalid schema")
-    models = {int(row["tag"]): row for row in model_rows}
-    cards = {int(row["tag"]): row for row in (impostor_rows or [])}
-    objects = inventory.get("object names", [])
-    placement_tables = {
-        "scenery": ("scenery", "scenery palette"), "biped": ("bipeds", "biped palette"),
-        "vehicle": ("vehicles", "vehicle palette"), "equipment": ("equipment", "equipment palette"),
-        "weapon": ("weapons", "weapon palette"), "machine": ("machines", "machine palette"),
-        "control": ("controls", "control palette"),
-    }
-    seen = set()
-    for override in profile["actors"]:
-        scene = override.get("scene")
-        index = override.get("object_index")
-        if scene not in SCENES or not isinstance(index, int) or not 0 <= index < len(objects):
-            raise ValueError(f"invalid cutscene actor key: {override!r}")
-        if override.get("object_name") and override["object_name"] != objects[index].get("name"):
-            raise ValueError(f"source actor name changed for {scene}/{index}; review this override")
-        key = (scene, index)
-        if key in seen:
-            raise ValueError(f"duplicate cutscene actor override: {scene}/{index}")
-        seen.add(key)
-        model_tag = override.get("model_tag")
-        if model_tag is not None and int(model_tag) not in models:
-            raise ValueError(f"model tag {model_tag} missing for {scene}/{index}")
-        kind = objects[index].get("object type")
-        chosen = models.get(int(model_tag)) if model_tag is not None else None
-        if chosen and override.get("model_name") and override["model_name"] != chosen.get("name"):
-            raise ValueError(f"model tag {model_tag} now names {chosen.get('name')}; review this override")
-        if chosen:
-            family = chosen["name"].split("\\", 1)[0]
-            if family not in MODEL_FAMILIES.get(kind, set()):
-                raise ValueError(f"model {chosen['name']} is incompatible with {kind} actor {objects[index]['name']}")
-        variant = override.get("variant")
-        if variant is not None and (not isinstance(variant, int) or not -32768 <= variant <= 32767):
-            raise ValueError(f"variant must fit a signed 16-bit value for {scene}/{index}")
-        representation = override.get("representation", "source")
-        if representation not in ("source", "mesh", "card"):
-            raise ValueError(f"unknown representation {representation!r} for {scene}/{index}")
-        target = chosen
-        if target is None:
-            pair = placement_tables.get(kind)
-            placement_index = objects[index].get("object index", -1)
-            if pair and 0 <= placement_index < len(inventory.get(pair[0], [])):
-                placement = inventory[pair[0]][placement_index]
-                palette_index = placement.get("type", -1)
-                palette = inventory.get(pair[1], [])
-                if 0 <= palette_index < len(palette):
-                    source_tag = palette[palette_index].get("name", {}).get("tag_index", -1) & 0xFFFF
-                    target = models.get(source_tag)
-        if target:
-            is_vehicle = target["name"].startswith(("vehicles\\", "scenery\\vehicles\\"))
-            if is_vehicle and representation == "mesh":
-                raise ValueError(f"vehicle actor {objects[index]['name']} needs its Dreamcast card atlas")
-            if representation == "card":
-                row = cards.get(int(target["tag"]))
-                if not row or row.get("skipped"):
-                    raise ValueError(f"no baked card for model {target['name']}")
-
-
-def load_selected_build_profile(assets: Path | None = None) -> dict | None:
-    """Read the saved build pin; return None when editor has not made a project."""
-    if not PROJECT_FILE.is_file():
+def load_selected_build_profile(assets: Path | None = None, project_dir: Path | None = None) -> dict | None:
+    """Read the saved build pin (read-only, no side effects); None when the editor has no project."""
+    pdir = Path(project_dir) if project_dir else PROJECT
+    if not (pdir / "project.json").is_file():
         return None
     root = Path(assets or ROOT / "assets_build" / "a10")
-    store = ProfileStore(root)
-    return store.build_profile()
+    return ProfileStore(root, read_only=True, project_dir=pdir).build_profile()

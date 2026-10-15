@@ -1,0 +1,729 @@
+"""Binary readers for the Dreamcast asset formats the editor shows.
+
+Every layout here is the one the converters write (and src/ reads); the field offsets are copied from
+tools/assets/convert_models.py (DCMD), convert_bsp.py (DCBS), convert_bitmaps.py (DCBM + PVR textures),
+bake_impostors.py (DCIP/DCIM), bake_scripted_impostors.py (DCSP/DCIA), build_cinematics.py (DCCI) and
+convert_placements.py (DCPL). Where a converter module already has a reader or an encoder it is imported, not copied:
+bake_impostors.parse_dcmd's vertex layout, skin_pose, read_anims, convert_bitmaps' twiddle order. The idle clip is picked HERE
+(find_idle, a port of src/anim.c anim_find_idle): bake_impostors.graph_world still matches exact names only.
+
+numpy only. Halo world space: right-handed, +Z up, 1 unit = 10 feet.
+"""
+import json
+import math
+import mmap
+import struct
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import ensure_asset_tools
+
+ensure_asset_tools()
+import bake_impostors as bi  # noqa: E402  (VDT, mat_from, read_anims, pose, skin_pose, graph_world, EXCLUDE, HEADER)
+import convert_bitmaps as cbm  # noqa: E402  (twiddle_order, FMT_*, F_* flags)
+
+PART_CINEMATIC_ONLY = 0x8000
+SHADER_KINDS = ("opaque", "alpha", "additive", "alpha_tested", "glass")
+NO_BITMAP = 0xFFFFFFFF
+GRAPH_KEY = bi.GRAPH_KEY
+
+
+# --------------------------------------------------------------------------------------------------------------- paks
+def _map_file(path):
+    """Read-only mmap of a file; the handle is closed at once (the mapping keeps its own)."""
+    with open(path, "rb") as f:
+        return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+
+class Pak:
+    """A memory-mapped 'magic | count | count x {key u32, offset u32, size u32}' archive (DCMP, DCIP, DCSP, DCAP)."""
+
+    def __init__(self, path, magic):
+        self.path = Path(path)
+        self._map = _map_file(self.path)
+        if self._map[:4] != magic:
+            self.close()
+            raise ValueError(f"{self.path.name}: expected {magic!r}, found {bytes(self._map[:4])!r}")
+        count = struct.unpack_from("<I", self._map, 4)[0]
+        size = len(self._map)
+        if count > 65536 or 8 + 12 * count > size:
+            self.close()
+            raise ValueError(f"{self.path.name}: invalid index")
+        self.index = {}
+        for i in range(count):
+            key, off, length = struct.unpack_from("<III", self._map, 8 + 12 * i)
+            if off > size or length > size - off:
+                self.close()
+                raise ValueError(f"{self.path.name}: entry {key} outside the file")
+            self.index[key] = (off, length)
+
+    def keys(self):
+        return self.index.keys()
+
+    def __contains__(self, key):
+        return key in self.index
+
+    def __getitem__(self, key):
+        off, length = self.index[key]
+        return bytes(self._map[off:off + length])
+
+    def size_of(self, key):
+        return self.index[key][1]
+
+    def close(self):
+        try:
+            self._map.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class TagPak:
+    """tags.pak ('DCTG' | count | count x {tag u32, class 4s (reversed), start u32, size u32})."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._map = _map_file(self.path)
+        if self._map[:4] != b"DCTG":
+            self.close()
+            raise ValueError("tags.pak is not a DCTG pack")
+        self.rows = {}
+        for i in range(struct.unpack_from("<I", self._map, 4)[0]):
+            tag, cls, start, size = struct.unpack_from("<I4sII", self._map, 8 + 16 * i)
+            self.rows[tag] = (bytes(cls[::-1]).decode("latin-1"), start, size)
+
+    def cls(self, tag):
+        row = self.rows.get(tag)
+        return row[0] if row else None
+
+    def read(self, tag, offset, length):
+        cls, start, size = self.rows[tag]
+        if offset + length > size:
+            raise ValueError("read past the tag")
+        return bytes(self._map[start + offset:start + offset + length])
+
+    def close(self):
+        try:
+            self._map.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+# Object.model dependency: schema offset 40 + 12 (tag id) in the packed tag, verified against halotags' Invader schema.
+OBJECT_MODEL_OFFSET = 52
+OBJECT_CLASSES = ("scen", "bipd", "vehi", "eqip", "weap", "mach", "ctrl", "lifi")
+
+
+def object_model_tag(tags, object_tag):
+    """The models.pak tag an object tag (scen/bipd/vehi/...) draws, or None."""
+    cls = tags.cls(object_tag)
+    if cls not in OBJECT_CLASSES:
+        return None
+    try:
+        return struct.unpack("<I", tags.read(object_tag, OBJECT_MODEL_OFFSET, 4))[0] & 0xFFFF
+    except (ValueError, KeyError):
+        return None
+
+
+# ---------------------------------------------------------------------------------------------------------- Halo maths
+def opence_rotation(yaw, pitch, roll):
+    """3x3 model-to-world matrix of OpenCE matrix4x3_rotation_from_angles (source/math/matrix_math.c:656-686).
+
+    The C matrix rows n[0], n[1], n[2] are the forward, left and up vectors and matrix4x3_transform_point
+    (matrix_math.c:762-781) is p' = x*forward + y*left + z*up, so the returned matrix has forward/left/up as COLUMNS and
+    `M @ (x, y, z)` is the world offset. NOT src/level.c rotation() (known mismatch)."""
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    forward = (cy * cp, sy * cr - cy * sp * sr, cy * sp * cr + sy * sr)
+    left = (-(sy * cp), sy * sp * sr + cy * cr, cy * sr - sy * sp * cr)
+    up = (-sp, -(cp * sr), cp * cr)
+    return np.array([forward, left, up], np.float64).T
+
+
+def rotation_to_angles(m):
+    """Inverse of opence_rotation (matrix4x3_rotation_to_angles, matrix_math.c:688-712). -> (yaw, pitch, roll)."""
+    n = np.asarray(m, np.float64)[:3, :3].T   # rows forward, left, up
+    pitch = -math.asin(max(-1.0, min(1.0, n[2][0])))
+    cp = math.cos(pitch)
+    if cp > 0.0001:
+        return (math.atan2(-n[1][0] / cp, n[0][0] / cp), pitch, math.atan2(-n[2][1] / cp, n[2][2] / cp))
+    return (math.atan2(n[0][1], n[1][1]), pitch, 0.0)
+
+
+def forward_up(yaw, pitch, roll):
+    """vectors3d_from_euler_angles3d (real_math.c): the camera/forward and up unit vectors of an orientation."""
+    m = opence_rotation(yaw, pitch, roll)
+    return m[:, 0].copy(), m[:, 2].copy()
+
+
+# ------------------------------------------------------------------------------------------------------------ DCMD
+@dataclass
+class Dcmd:
+    """A parsed DCMD blob (convert_models.py doc), every section as numpy / python rows."""
+    nodes: list            # (parent, tx, ty, tz, qx, qy, qz, qw)
+    node_links: list       # (child, sibling)
+    regions: list          # (name, first_perm, perm_count)
+    perms: list            # (name, lod0, lod1, first_marker, marker_count, flags, variant)
+    markers: list          # (name, node, (qx,qy,qz,qw), (tx,ty,tz))
+    shaders: list          # (shader_tag, permutation, kind, base_bitmap, flags)
+    geoms: list            # (first_part, part_count)
+    parts: list            # (shader, flags, first_vertex, vertex_count, first_index, index_count, centroid)
+    verts: np.ndarray      # bake_impostors.VDT
+    indices: np.ndarray    # uint16
+    uscale: float
+    vscale: float
+    version: int
+
+
+def _cstr(raw):
+    return raw.split(b"\0")[0].decode("latin-1")
+
+
+def parse_dcmd_blob(b):
+    if b[:4] != b"DCMD":
+        raise ValueError("not a DCMD blob")
+    nodes, markers, regions, perms, shaders, geoms, parts, version = struct.unpack_from("<8H", b, 4)
+    vcount, icount = struct.unpack_from("<II", b, 20)
+    uscale, vscale = struct.unpack_from("<2f", b, 28)
+    off = struct.unpack_from("<9I", b, 36)
+    node_rows, links = [], []
+    for i in range(nodes):
+        parent, child, sibling = struct.unpack_from("<hhh", b, off[0] + 44 * i)
+        node_rows.append((parent, *struct.unpack_from("<3f4f", b, off[0] + 44 * i + 8)))
+        links.append((child, sibling))
+    region_rows = []
+    for r in range(regions):
+        base = off[1] + 40 * r
+        first, count = struct.unpack_from("<HH", b, base + 32)
+        region_rows.append((_cstr(b[base:base + 32]), first, count))
+    perm_rows = []
+    for p in range(perms):
+        base = off[2] + 48 * p
+        lod0, lod1, fm, mc = struct.unpack_from("<hhHH", b, base + 32)
+        flags = struct.unpack_from("<I", b, base + 40)[0]
+        variant = struct.unpack_from("<h", b, base + 44)[0]
+        perm_rows.append((_cstr(b[base:base + 32]), lod0, lod1, fm, mc, flags, variant))
+    marker_rows = []
+    for m in range(markers):
+        base = off[3] + 68 * m
+        node = struct.unpack_from("<h", b, base + 32)[0]
+        marker_rows.append((_cstr(b[base:base + 32]), node, struct.unpack_from("<4f", b, base + 36),
+                            struct.unpack_from("<3f", b, base + 52)))
+    shader_rows = [struct.unpack_from("<IHHII", b, off[4] + 16 * i) for i in range(shaders)]
+    geom_rows = [struct.unpack_from("<HH", b, off[5] + 8 * i) for i in range(geoms)]
+    part_rows = []
+    for q in range(parts):
+        base = off[6] + 40 * q
+        shader, flags, fv, nv, fi, ni = struct.unpack_from("<hHIIII", b, base)
+        part_rows.append((shader, flags, fv, nv, fi, ni, struct.unpack_from("<3f", b, base + 24)))
+    verts = np.frombuffer(b, dtype=bi.VDT, count=vcount, offset=off[7]) if vcount else np.zeros(0, bi.VDT)
+    indices = np.frombuffer(b, dtype="<u2", count=icount, offset=off[8]) if icount else np.zeros(0, "<u2")
+    return Dcmd(node_rows, links, region_rows, perm_rows, marker_rows, shader_rows, geom_rows, part_rows, verts, indices,
+                uscale, vscale, version)
+
+
+def region_permutation(d, region, variant):
+    """level.c region_permutation (src/level.c:1857-1874, OpenCE objects.c object_select_random_region_permutations_by_variant):
+    an object without a variant keeps the region's first permutation; with one, the first permutation of that variant not
+    flagged 'cannot be chosen randomly', else of variant 0, else the first. -> permutation index or None."""
+    _, first, count = d.regions[region]
+    if not count or first >= len(d.perms):
+        return None
+    if variant <= 0:
+        return first
+    want = variant
+    while want >= 0:
+        for k in range(first, min(first + count, len(d.perms))):
+            flags, v = d.perms[k][5], d.perms[k][6]
+            if not (flags & 1) and v == want:
+                return k
+        want = 0 if want else -1
+    return first
+
+
+def select_geometry(d, variant=0, lod=0, cinematic=False):
+    """The parts level.c draw_regions draws (src/level.c:1939-1979): per region one permutation's geometry at `lod`
+    (lod0 near, else the other), every part with a valid shader, cinematic-only parts only when `cinematic`.
+    -> list of dicts {region, region_name, perm, perm_name, geom, shader, part, flags, first_vertex, vertex_count, tris
+    (N,3 int64 absolute vertex indices)}"""
+    out = []
+    vcount = len(d.verts)
+    for r, (rname, first, count) in enumerate(d.regions):
+        perm = region_permutation(d, r, variant)
+        if perm is None:
+            continue
+        pname, lod0, lod1 = d.perms[perm][:3]
+        g = (lod0, lod1)[lod]
+        g = g if g >= 0 else (lod0, lod1)[1 - lod]
+        if g < 0 or g >= len(d.geoms):
+            continue
+        first_part, part_count = d.geoms[g]
+        for q in range(part_count):
+            if first_part + q >= len(d.parts):
+                break
+            shader, flags, fv, nv, fi, ni, _ = d.parts[first_part + q]
+            if not (0 <= shader < len(d.shaders)) or fv + nv > vcount:
+                continue
+            if flags & PART_CINEMATIC_ONLY and not cinematic:
+                continue
+            idx = d.indices[fi:fi + ni]
+            idx = idx[: len(idx) - len(idx) % 3].reshape(-1, 3).astype(np.int64)
+            idx = idx[(idx < nv).all(1)]
+            if not len(idx):
+                continue
+            out.append(dict(region=r, region_name=rname, perm=perm, perm_name=pname, geom=g, shader=shader,
+                            part=first_part + q, flags=flags, first_vertex=fv, vertex_count=nv, tris=idx + fv))
+    return out
+
+
+def vertex_normals_from_faces(positions, tris):
+    """Area-weighted vertex normals for blobs whose stored normals are empty."""
+    n = np.zeros_like(positions, dtype=np.float64)
+    p = positions.astype(np.float64)
+    f = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+    for k in range(3):
+        np.add.at(n, tris[:, k], f)
+    length = np.linalg.norm(n, axis=1, keepdims=True)
+    return np.where(length > 1e-12, n / np.maximum(length, 1e-12), np.array([0.0, 0.0, 1.0]))
+
+
+# anim.c anim_find_idle (src/anim.c:65-77): the names tried in this order, each by find_name_or_permutation
+IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle", "stand unarmed idle",
+              "alert unarmed idle", "first-person idle")
+ANIM_NAME_CAP = 32            # anim.c entry_t.name
+
+
+def find_name_or_permutation(names, target):
+    """src/anim.c:40-58 over a list of animation names: the exact name (first 31 characters, anim_find), else a '<name>%N'
+    permutation, preferring '%0' (the first other one if there is no '%0'). -> index or -1."""
+    for i, n in enumerate(names):
+        if n[:31] == target[:31]:
+            return i
+    if len(target) + 2 >= ANIM_NAME_CAP:
+        return -1
+    first = -1
+    for i, n in enumerate(names):
+        if not n.startswith(target) or len(n) <= len(target) or n[len(target)] != "%":
+            continue
+        digit = len(target) + 1
+        if digit >= len(n) or not "0" <= n[digit] <= "9":
+            continue
+        while digit < ANIM_NAME_CAP and digit < len(n) and "0" <= n[digit] <= "9":
+            digit += 1
+        if digit == ANIM_NAME_CAP or digit < len(n):
+            continue
+        if first < 0:
+            first = i
+        if digit == len(target) + 2 and n[len(target) + 1] == "0":
+            return i
+    return first
+
+
+def find_idle(entries):
+    """src/anim.c anim_find_idle over [(name, frames), ...]: -> the index of the clip level.c poses a placement with, or None.
+    bake_impostors.graph_world matched exact names only, which picked a vehicle-passenger clip for the grunt."""
+    names = [e[0] for e in entries]
+    for target in IDLE_NAMES:
+        i = find_name_or_permutation(names, target)
+        if i >= 0:
+            return i
+    return next((i for i, (name, frames) in enumerate(entries) if "idle" in name and frames > 1), None)
+
+
+def graph_world(graph):
+    """Frame 0 of the graph's idle clip (find_idle, then anim_orient_base / anim_world as bake_impostors.graph_world) -> world
+    matrices, or None without an idle clip."""
+    nn, na = struct.unpack_from("<HH", graph, 4)
+    parents = struct.unpack_from("<%dh" % nn, graph, 64)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    entries, offsets = [], []
+    for i in range(na):
+        name, frames, loop, nxt, kind, offset = struct.unpack_from("<32sHHhHI", graph, table + 48 * i)
+        entries.append((name.split(b"\0")[0].decode("latin-1"), frames))
+        offsets.append(offset)
+    pick = find_idle(entries)
+    if pick is None:
+        return None
+    flags_at = offsets[pick]
+    flags = graph[flags_at:flags_at + nn]
+    defaults = flags_at + ((nn + 3) & ~3)
+    frame = defaults + nn * 20
+    world = []
+    for n in range(nn):
+        q = np.array(struct.unpack_from("<4h", graph, defaults + 20 * n)) / 32767.0
+        t = np.array(struct.unpack_from("<3f", graph, defaults + 20 * n + 8))
+        if flags[n] & 1:
+            q = np.array(struct.unpack_from("<4h", graph, frame)) / 32767.0
+            frame += 8
+        if flags[n] & 2:
+            t = np.array(struct.unpack_from("<3f", graph, frame))
+            frame += 12
+        local = bi.mat_from(q, t)
+        p = parents[n]
+        world.append(world[p] @ local if n and 0 <= p < n else local)
+    return world
+
+
+def idle_pose(d, tag, anims):
+    """Skin the bind vertices the way level.c poses a placement (frame 0 of anim_find_idle, rig_skin).
+    -> (positions float64 (V,3), normals float64 (V,3) unnormalised, posed bool)."""
+    nodes = list(d.nodes)
+    model = {"nodes": nodes, "verts": d.verts, "p": d.verts["p"].astype(np.float64), "n": d.verts["n"].astype(np.float64)}
+    before = model["p"].copy()
+    rig = anims.get(tag) if anims else None
+    if rig and rig[:4] == b"DCAR":
+        antr, count = struct.unpack_from("<IH", rig, 4)
+        graph = anims.get(GRAPH_KEY | antr)
+        world = graph_world(graph) if graph and count == len(nodes) else None
+        if world is not None:
+            bi.skin_pose(model, world, rig[12:12 + count])
+    posed = not np.array_equal(before, model["p"])
+    return model["p"], model["n"], posed
+
+
+def bind_world(nodes):
+    """(N,4,4) bind-pose world matrices of the node tree (anim.c mat_from along the parent chain)."""
+    world = []
+    for parent, tx, ty, tz, qx, qy, qz, qw in nodes:
+        local = bi.mat_from((qx, qy, qz, qw), (tx, ty, tz))
+        world.append(world[parent] @ local if 0 <= parent < len(world) else local)
+    return np.array(world) if world else np.zeros((0, 4, 4))
+
+
+def idle_node_world(tag, nodes, anims):
+    """Per node world matrix in the idle pose (graph world[mapping[node]]), bind where a node has no mapping; None
+    without a rig. Used for marker/attachment maths."""
+    rig = anims.get(tag) if anims else None
+    if not rig or rig[:4] != b"DCAR":
+        return None
+    antr, count = struct.unpack_from("<IH", rig, 4)
+    graph = anims.get(GRAPH_KEY | antr)
+    if not graph or count != len(nodes):
+        return None
+    world = graph_world(graph)
+    if world is None:
+        return None
+    mapping = rig[12:12 + count]
+    bind = bind_world(nodes)
+    out = bind.copy()
+    for i in range(count):
+        if mapping[i] != 255 and mapping[i] < len(world):
+            out[i] = world[mapping[i]]
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- PVR textures
+_FORMATS = {0: "ARGB1555", 1: "RGB565", 2: "ARGB4444"}
+
+
+def _unpack_pixels(px, fmt):
+    px = px.astype(np.uint16)
+    out = np.zeros(px.shape + (4,), np.uint8)
+
+    def expand(v, bits):
+        v = v.astype(np.uint32)
+        return ((v << (8 - bits)) | (v >> (2 * bits - 8))).astype(np.uint8)
+
+    if fmt == cbm.FMT_565:
+        out[..., 0] = expand((px >> 11) & 31, 5)
+        out[..., 1] = expand((px >> 5) & 63, 6)
+        out[..., 2] = expand(px & 31, 5)
+        out[..., 3] = 255
+    elif fmt == cbm.FMT_1555:
+        out[..., 3] = np.where(px >> 15, 255, 0)
+        out[..., 0] = expand((px >> 10) & 31, 5)
+        out[..., 1] = expand((px >> 5) & 31, 5)
+        out[..., 2] = expand(px & 31, 5)
+    elif fmt == cbm.FMT_4444:
+        out[..., 3] = ((px >> 12) & 15) * 17
+        out[..., 0] = ((px >> 8) & 15) * 17
+        out[..., 1] = ((px >> 4) & 15) * 17
+        out[..., 2] = (px & 15) * 17
+    else:
+        raise ValueError(f"unknown pixel format {fmt}")
+    return out
+
+
+def decode_pvr(data, side, fmt, flags, mips):
+    """Base level of a PowerVR texture as the converters write it (convert_bitmaps.py header: x on odd bits twiddle,
+    VQ = 2 KB codebook of 256 x 2x2 texels then one index byte per 2x2 block, mip chain smallest first).
+    -> RGBA uint8 (side, side, 4)."""
+    twiddled, vq, mipped = bool(flags & cbm.F_TWIDDLE), bool(flags & cbm.F_VQ), bool(flags & cbm.F_MIPS)
+    if vq:
+        book = np.frombuffer(data, "<u2", 1024).reshape(256, 4)
+        bs = side // 2
+        start = 2048
+        if mipped:   # the chain is stored smallest first: skip every level below the base
+            start += sum(max(1, (side >> k) // 2) ** 2 for k in range(1, max(mips, 1)))
+        index = np.frombuffer(data, np.uint8, bs * bs, start)
+        if twiddled:
+            t, lin = cbm.twiddle_order(bs)
+            plain = np.empty(bs * bs, np.uint8)
+            plain[lin] = index[t]
+            index = plain
+        blocks = book[index].reshape(bs, bs, 4)
+        px = np.empty((side, side), np.uint16)
+        px[0::2, 0::2] = blocks[..., 0]
+        px[1::2, 0::2] = blocks[..., 1]
+        px[0::2, 1::2] = blocks[..., 2]
+        px[1::2, 1::2] = blocks[..., 3]
+    else:
+        raw = np.frombuffer(data, "<u2", side * side, len(data) - side * side * 2)
+        if twiddled:
+            t, lin = cbm.twiddle_order(side)
+            px = np.empty(side * side, np.uint16)
+            px[lin] = raw[t]
+            px = px.reshape(side, side)
+        else:
+            px = raw.reshape(side, side).copy()
+    return _unpack_pixels(px, fmt)
+
+
+@dataclass
+class BitmapEntry:
+    tag: int
+    offset: int
+    size: int
+    width: int
+    height: int
+    side: int
+    fmt: int
+    flags: int
+    mips: int
+    index: int
+
+
+class BitmapPak:
+    """bitmaps.pak ('DCBM' | count | count x 32 B entries): entries per tag in bitmap-data order."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._map = _map_file(self.path)
+        if self._map[:4] != b"DCBM":
+            self.close()
+            raise ValueError("bitmaps.pak is not a DCBM pack")
+        self.entries = {}
+        for i in range(struct.unpack_from("<I", self._map, 4)[0]):
+            tag, off, size, w, h, side, fmt, flags, mips, idx = struct.unpack_from("<IIIHHHBBBB", self._map, 8 + 32 * i)
+            self.entries[(tag, idx)] = BitmapEntry(tag, off, size, w, h, side, fmt, flags, mips, idx)
+
+    def has(self, tag, index=0):
+        return (tag, index) in self.entries
+
+    def decode(self, tag, index=0):
+        e = self.entries.get((tag, index))
+        if e is None:
+            return None
+        return decode_pvr(bytes(self._map[e.offset:e.offset + e.size]), e.side, e.fmt, e.flags, e.mips)
+
+    def close(self):
+        try:
+            self._map.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+# --------------------------------------------------------------------------------------------------- impostor cards
+@dataclass
+class Dcim:
+    """A parsed DCIM atlas blob (bake_impostors.py docstring)."""
+    cels: int
+    side: int
+    grid: int
+    fmt: int
+    flags: int
+    mips: int
+    half: float
+    radius: float
+    cutoff0: float
+    centre: np.ndarray        # (3,) model space
+    directions: np.ndarray    # (cels,3) toward the camera, model space
+    right: np.ndarray         # (cels,3)
+    up: np.ndarray            # (cels,3)
+    texture: bytes
+    bytes: int = 0
+
+    def atlas(self):
+        return decode_pvr(self.texture, self.side, self.fmt, self.flags, self.mips)
+
+
+def parse_dcim(blob):
+    if blob[:4] != b"DCIM":
+        raise ValueError("not a DCIM blob")
+    (_, version, cels, side, grid, fmt, flags, mips, _pad, half, radius, cutoff0, cx, cy, cz, tex_off,
+     tex_size) = bi.HEADER.unpack_from(blob, 0)
+    if version != 1 or not cels or tex_off + tex_size > len(blob):
+        raise ValueError("invalid DCIM header")
+    table = np.frombuffer(blob, "<f4", cels * 9, bi.HEADER.size).reshape(cels, 9)
+    return Dcim(cels, side, grid, fmt, flags, mips, half, radius, cutoff0, np.array([cx, cy, cz], np.float64),
+                table[:, 0:3].astype(np.float64), table[:, 3:6].astype(np.float64), table[:, 6:9].astype(np.float64),
+                blob[tex_off:tex_off + tex_size], len(blob))
+
+
+def encode_atlas_for_test(rgba):
+    """Round-trip helper for the tests: the same encoder bake_impostors.bake uses (VQ + twiddle + mips) -> (blob bytes,
+    side, flags, mips). Exact when the image has <= 256 distinct 2x2 blocks per the converter's k-means."""
+    from PIL import Image
+    side = rgba.shape[0]
+    levels = cbm.mip_chain(Image.fromarray(rgba, "RGBA"), side)
+    px = [cbm.pack_pixels(np.asarray(lv), cbm.FMT_1555) for lv in levels]
+    return cbm.vq_encode(px, cbm.FMT_1555), side, cbm.F_TWIDDLE | cbm.F_VQ | cbm.F_MIPS, len(levels)
+
+
+DCIA_HEADER = struct.Struct("<4s4H5I")
+
+
+def parse_dcia_header(blob):
+    """Scripted animated-card blob header (bake_scripted_impostors.py): frames, poses, views + section offsets + CRCs."""
+    if blob[:4] != b"DCIA":
+        raise ValueError("not a DCIA blob")
+    _, frames, poses, views, _pad, atlas_at, roots_at, poses_at, graph_crc, model_crc = DCIA_HEADER.unpack_from(blob, 0)
+    return dict(frames=frames, poses=poses, views=views, atlas_at=atlas_at, roots_at=roots_at, poses_at=poses_at,
+                graph_crc=graph_crc, model_crc=model_crc)
+
+
+# ----------------------------------------------------------------------------------------------------------- DCBS
+BSP_VERTEX = np.dtype([("p", "<f4", 3), ("uv", "<f4", 2), ("lm", "<f4", 2), ("argb", "<u4")])
+BSP_CHUNK = np.dtype([("cluster", "<u2"), ("material", "<u2"), ("first_index", "<u4"), ("index_count", "<u4"),
+                      ("first_vertex", "<u4"), ("vertex_count", "<u4"), ("lo", "<f4", 3), ("hi", "<f4", 3), ("pad", "<u4")])
+BSP_MATERIAL = np.dtype([("shader", "<u4"), ("lightmap", "<i2"), ("flags", "<u2"), ("base", "<u4"), ("kind", "<u2"),
+                         ("two_sided", "<u2")])
+
+
+@dataclass
+class Dcb:
+    version: int
+    lo: np.ndarray
+    hi: np.ndarray
+    lightmap_tag: int
+    start: tuple
+    materials: np.ndarray
+    clusters: np.ndarray
+    chunks: np.ndarray
+    vertices: np.ndarray
+    indices: np.ndarray      # u16 strip stream, chunk relative
+    portal_count: int
+
+
+def read_dcb_header(f):
+    """-> (version, counts, lo, hi, lightmap_tag, offsets, start) from an open file."""
+    head = f.read(128)
+    if head[:4] != b"DCBS":
+        raise ValueError("not a DCBS file")
+    version = struct.unpack_from("<I", head, 4)[0]
+    counts = struct.unpack_from("<7I", head, 8)
+    lo = np.array(struct.unpack_from("<3f", head, 36))
+    hi = np.array(struct.unpack_from("<3f", head, 48))
+    lm = struct.unpack_from("<I", head, 60)[0]
+    offs = struct.unpack_from("<7I", head, 64)
+    start = struct.unpack_from("<4f", head, 92)
+    return version, counts, lo, hi, lm, offs, start
+
+
+def read_dcb_chunk_boxes(path):
+    """(lo (C,3), hi (C,3)) chunk AABBs only (what convert_placements/sfx_areas test placements against)."""
+    with open(path, "rb") as f:
+        version, counts, lo, hi, lm, offs, start = read_dcb_header(f)
+        f.seek(offs[2])
+        chunks = np.frombuffer(f.read(counts[2] * BSP_CHUNK.itemsize), BSP_CHUNK)
+    return chunks["lo"].astype(np.float64), chunks["hi"].astype(np.float64)
+
+
+def read_dcb(path):
+    data = Path(path).read_bytes()
+    with open(path, "rb") as f:
+        version, counts, lo, hi, lm, offs, start = read_dcb_header(f)
+    nm, nc, nk, nv, ni, npo, npv = counts
+    return Dcb(version, lo, hi, lm, start,
+               np.frombuffer(data, BSP_MATERIAL, nm, offs[0]),
+               np.frombuffer(data, "<u4", nc * 8, offs[1]).reshape(nc, 8) if nc else np.zeros((0, 8), "<u4"),
+               np.frombuffer(data, BSP_CHUNK, nk, offs[2]),
+               np.frombuffer(data, BSP_VERTEX, nv, offs[3]),
+               np.frombuffer(data, "<u2", ni, offs[4]), npo)
+
+
+def dcb_triangles(dcb):
+    """Expand every chunk's strip stream into triangles (convert_bsp.py strip_triangles: triangle k of a strip is
+    (s[k], s[k+1], s[k+2]), every odd one turned round). -> (indices (T*3,) uint32 absolute vertex ids,
+    tri_start (C,), tri_count (C,)) where chunk c owns triangles tri_start[c]..+tri_count[c]."""
+    stream = dcb.indices
+    starts, lengths, bases, owner = [], [], [], []
+    for c, ch in enumerate(dcb.chunks):
+        pos, end = int(ch["first_index"]), int(ch["first_index"]) + int(ch["index_count"])
+        base = int(ch["first_vertex"])
+        while pos < end:
+            n = int(stream[pos])
+            if n >= 3:
+                starts.append(pos + 1)
+                lengths.append(n)
+                bases.append(base)
+                owner.append(c)
+            pos += 1 + n
+    starts = np.array(starts, np.int64)
+    lengths = np.array(lengths, np.int64)
+    tris = np.maximum(lengths - 2, 0)
+    total = int(tris.sum())
+    tri_count = np.bincount(np.array(owner, np.int64), weights=tris, minlength=len(dcb.chunks)).astype(np.int64)
+    tri_start = np.concatenate([[0], np.cumsum(tri_count)[:-1]]) if len(tri_count) else np.zeros(0, np.int64)
+    if not total:
+        return np.zeros(0, np.uint32), tri_start, tri_count
+    strip = np.repeat(np.arange(len(starts)), tris)
+    first_of = np.cumsum(tris) - tris
+    k = np.arange(total) - first_of[strip]
+    p = starts[strip] + k
+    a, b, c = (stream[p].astype(np.int64), stream[p + 1].astype(np.int64), stream[p + 2].astype(np.int64))
+    odd = (k & 1) == 1
+    first = np.where(odd, b, a)
+    second = np.where(odd, a, b)
+    base = np.array(bases, np.int64)[strip]
+    out = np.stack([first + base, second + base, c + base], 1).reshape(-1)
+    return out.astype(np.uint32), tri_start, tri_count
+
+
+# ----------------------------------------------------------------------------------------------------------- DCCI
+CCI_EVENT = np.dtype([("tick", "<u4"), ("op", "<u4"), ("arg", "<u4"), ("aux", "<u4"), ("v", "<f4", 8)])
+OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE, OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR = range(1, 11)
+OP_SFX, OP_ANIMATION, OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION = range(11, 19)
+NONE = 0xFFFFFFFF
+SCENES = ("x10", "x20", "x30")
+
+
+@dataclass
+class Dcci:
+    scenes: list         # (first, count, ticks, start_bsp)
+    events: np.ndarray   # CCI_EVENT
+    version: int
+
+
+def parse_dcci(data):
+    magic, version, scene_count, event_count, event_size, zero = struct.unpack_from("<4s5I", data, 0)
+    if magic != b"DCCI" or event_size != 48 or scene_count != 3:
+        raise ValueError("cinematics.bin is not a DCCI v1 file with 3 scenes")
+    scenes = [struct.unpack_from("<4I", data, 24 + 16 * i) for i in range(scene_count)]
+    events = np.frombuffer(data, CCI_EVENT, event_count, 24 + 16 * scene_count)
+    return Dcci(scenes, events, version)
+
+
+# ----------------------------------------------------------------------------------------------------------- DCPL
+PL_ROW = np.dtype([("model", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 3), ("kind", "u1"), ("representation", "u1"),
+                   ("reserved", "u1", 2)])
+PL_KINDS = ("scenery", "biped", "vehicle", "equipment", "weapon", "machine", "control", "light_fixture")
+
+
+def parse_dcpl(data):
+    """.pl placement rows. Byte 29 is the representation override (0 default, 1 mesh, 2 card)."""
+    if data[:4] != b"DCPL":
+        raise ValueError("not a DCPL file")
+    count = struct.unpack_from("<I", data, 4)[0]
+    if len(data) != 8 + 32 * count:
+        raise ValueError("DCPL size mismatch")
+    return np.frombuffer(data, PL_ROW, count, 8)
+
+
+def load_json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return default

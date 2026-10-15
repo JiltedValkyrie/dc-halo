@@ -2,6 +2,7 @@
 #ifndef HALO_LEVEL_H
 #define HALO_LEVEL_H
 
+#include <kos.h>
 #include "menu.h"
 
 /* Loaded gameplay remains resident while the bound frontend pause menu is open.
@@ -11,11 +12,18 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
 /* action: 1 new campaign, 2 resume, 3 restart checkpoint, 4 abandon.
  * Returns 1 paused, 0 complete/quit, -1 required asset/runtime failure. */
 int level_campaign(int action, unsigned difficulty, const controls_t *controls, const video_t *video, int music_volume);
+void level_set_god_mode(int enabled);
 void level_set_debug_info(int enabled);
+/* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
+void level_set_start_section(int section);
 /* Shared menu state and resident overlay renderer; callback runs in translucent list. */
 void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t));
 void level_menu_rect(float x, float y, float w, float h, uint32_t color);
 int level_campaign_active(void);
+/* bitmaps.pak texture for the HUD (uploaded on first use), NULL when the bitmap is not resident. Original pixel size out. */
+const pvr_poly_hdr_t *level_hud_flat(void);   /* untextured additive: the HUD meter pips */
+const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);
+int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);   /* the bitmap entry's pixel size, no upload; 0 if absent */
 const char *level_campaign_error(void);
 
 #endif

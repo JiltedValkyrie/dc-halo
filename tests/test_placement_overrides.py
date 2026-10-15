@@ -1,0 +1,176 @@
+"""Level placement overrides: .pl byte 29, the placements.json editor database, staleness rejection."""
+import json
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import convert_placements as pl  # noqa: E402
+import cutscene_profiles as cp  # noqa: E402
+
+
+class FakeScenario(dict):
+    """scn['scenery'] etc. as plain dict rows; mirrors the halotags fields convert_placements reads."""
+
+
+def row(palette, pos, name=-1, flags=0, variant=0, rot=(0.0, 0.0, 0.0), **extra):
+    return {"type": palette, "name": name, "not placed": flags, "desired permutation": variant,
+            "position": list(pos), "rotation": list(rot), **extra}
+
+
+def scenario():
+    scn = FakeScenario({table: [] for table, _ in pl.KINDS})
+    scn["object names"] = [{"name": "door_a"}, {"name": "lamp"}]
+    scn["scenery"] = [row(0, (1, 1, 1), name=1, flags=1, variant=3, **{"bsp indices": 3}),   # script-created, named, in a10a+a10b
+                      row(1, (5, 5, 5)), row(9, (6, 6, 6)),                                 # palette 9: unresolved model
+                      row(0, (500, 500, 500))]                                              # outside every BSP
+    scn["machines"] = [row(0, (2, 2, 2), name=0, rot=(1.5, 0.2, 0.1))]
+    scn["bipeds"] = [row(0, (3, 3, 3))]
+    scn["vehicles"] = [row(0, (4, 4, 4))]
+    return scn
+
+
+PALETTES = {"scenery palette": [100, 101], "machine palette": [200], "biped palette": [300], "vehicle palette": [169],
+            "equipment palette": [], "weapon palette": [], "control palette": [], "light fixture palette": []}
+BOXES = {"a10a": (np.array([[0, 0, 0]], np.float32), np.array([[3, 3, 3]], np.float32)),
+         "a10b": (np.array([[0, 0, 0]], np.float32), np.array([[10, 10, 10]], np.float32))}
+
+
+def records():
+    return pl.placement_records(scenario(), PALETTES)
+
+
+class PlacementDatabaseTests(unittest.TestCase):
+    def test_every_scenario_placement_is_a_row_and_none_are_dropped(self):
+        rows = records()
+        self.assertEqual(len(rows), 4 + 1 + 1 + 1)
+        self.assertEqual([r["id"] for r in rows][:5], ["scenery:0", "scenery:1", "scenery:2", "scenery:3", "biped:0"])
+        unresolved = next(r for r in rows if r["id"] == "scenery:2")
+        self.assertIsNone(unresolved["model_tag"])   # kept in the database, only the .pl skips it
+
+    def test_fields(self):
+        first = records()[0]
+        self.assertEqual((first["kind"], first["kind_id"], first["block_index"], first["name"], first["name_index"]),
+                         ("scenery", 0, 0, "lamp", 1))
+        self.assertEqual((first["palette_index"], first["model_tag"], first["variant"], first["on_bsp_flags"]), (0, 100, 3, 3))
+        self.assertEqual((first["placement_flags"], first["not_automatic"]), (1, True))
+        self.assertEqual(first["pos"], [1, 1, 1])
+        machine = next(r for r in records() if r["kind"] == "machine")
+        self.assertEqual((machine["name"], machine["rot"], machine["not_automatic"]), ("door_a", [1.5, 0.2, 0.1], False))
+        self.assertIsNone(machine["on_bsp_flags"])   # only scenery exports a BSP bitmask
+
+    def test_bsp_membership_and_campaign_flag(self):
+        rows = records()
+        pl.build_pl(rows, BOXES)
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual(by_id["scenery:0"]["bsps"], ["a10a", "a10b"])   # one placement, two BSP lists
+        self.assertEqual(by_id["scenery:1"]["bsps"], ["a10b"])
+        self.assertEqual(by_id["scenery:3"]["bsps"], [])                  # outside every BSP: nobody loads it
+        self.assertTrue(by_id["scenery:0"]["in_campaign"])
+        self.assertFalse(by_id["scenery:3"]["in_campaign"])
+        self.assertFalse(by_id["biped:0"]["in_campaign"])                 # campaign mode skips .pl bipeds and vehicles
+        self.assertFalse(by_id["vehicle:0"]["in_campaign"])
+        self.assertTrue(by_id["machine:0"]["in_campaign"])
+
+    def test_json_serializable(self):
+        rows = records()
+        pl.build_pl(rows, BOXES)
+        self.assertEqual(json.loads(json.dumps(rows))[0]["id"], "scenery:0")
+
+
+class RepresentationByteTests(unittest.TestCase):
+    def rows_for(self, profile):
+        rows = records()
+        issues, applied = pl.apply_profile(rows, profile)
+        files = pl.build_pl(rows, BOXES)
+        return rows, issues, applied, files
+
+    def test_default_rows_are_byte_identical_to_the_old_32_byte_format(self):
+        _, _, _, files = self.rows_for(None)
+        for rows in files.values():
+            for packed in rows:
+                self.assertEqual(len(packed), 32)
+                self.assertEqual(packed[29], 0)
+                model, *values, kind, rep = struct.unpack("<I6fBB2x", packed)
+                self.assertEqual(packed, struct.pack("<I6fB3x", model, *values, kind))   # what the old writer produced
+
+    def test_profile_rows_become_byte_29_in_every_bsp_that_lists_them(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), "card")
+        cp.set_placement_override(profile, "machine", 0, 200, (2, 2, 2), "mesh")
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual(issues, [])
+        self.assertEqual(applied, {"scenery:0": 2, "machine:0": 1})
+        for short in ("a10a", "a10b"):   # scenery:0 sits in both BSPs: both rows carry the card byte
+            carded = [p for p in files[short] if struct.unpack_from("<I", p)[0] == 100 and p[28] == 0]
+            self.assertTrue(carded and all(p[29] == 2 for p in carded), short)
+        machine = [p for p in files["a10a"] if p[28] == 5]
+        self.assertEqual([p[29] for p in machine], [1])
+        untouched = [p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101]
+        self.assertEqual([p[29] for p in untouched], [0])
+
+    def test_stale_rows_are_rejected_never_applied(self):
+        for change in ({"pos": [1, 1, 2]}, {"model_tag": 101}, {"block_index": 40}, {"kind": "biped", "block_index": 9}):
+            profile = cp.default_profile()
+            profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1],
+                                      "representation": "card", **change}]
+            _, issues, applied, _ = self.rows_for(profile)
+            self.assertEqual([i.code for i in issues], ["placement_stale"], change)
+            self.assertEqual(applied, {})
+
+    def test_model_request_on_a_vehicle_model_is_refused(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "mesh")
+        names = {169: "vehicles" + chr(92) + "warthog" + chr(92) + "warthog"}
+        issues, applied = pl.apply_profile(records(), profile, names)
+        self.assertEqual([i.code for i in issues], ["vehicle_mesh"])
+        self.assertEqual(applied, {})
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "card")   # already the default: allowed
+        self.assertEqual(pl.apply_profile(records(), profile, names)[0], [])
+
+    def test_duplicate_and_unknown_representation(self):
+        profile = cp.default_profile()
+        good = {"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1], "representation": "card"}
+        profile["placements"] = [good, dict(good)]
+        self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["placement_duplicate"])
+        profile["placements"] = [{**good, "representation": "wire"}]
+        self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["representation_unknown"])
+
+    def test_rows_with_no_model_or_outside_all_bsps_are_not_written_but_stay_in_the_database(self):
+        rows, _, _, files = self.rows_for(None)
+        written = sum(len(v) for v in files.values())
+        self.assertEqual(written, 3 + 5)   # a10a: scenery:0, machine, biped. a10b: those + scenery:1 + vehicle (scenery:2/3 never)
+        self.assertEqual(len(rows), 7)
+
+    def test_not_automatic_rows_are_still_written_but_flagged(self):
+        # fidelity finding (OpenCE object_new_from_scenario skips them): reported, not changed here
+        rows, _, _, files = self.rows_for(None)
+        flagged = next(r for r in rows if r["id"] == "scenery:0")
+        self.assertTrue(flagged["not_automatic"])
+        self.assertIn(100, {struct.unpack_from("<I", p)[0] for p in files["a10a"]})
+
+    def test_real_database_matches_the_inventory(self):
+        database = ROOT / "assets_build/a10/placements.json"
+        inventory = ROOT / "assets_build/a10/campaign/inventory.json"
+        if not database.is_file() or not inventory.is_file():
+            self.skipTest("placements.json not built yet (run tools/assets/convert_placements.py)")
+        rows, inv = json.loads(database.read_text()), json.loads(inventory.read_text())
+        tables = {"scenery": "scenery", "biped": "bipeds", "vehicle": "vehicles", "equipment": "equipment",
+                  "weapon": "weapons", "machine": "machines", "control": "controls"}
+        for r in rows:
+            source = inv[tables[r["kind"]]][r["block_index"]]
+            self.assertEqual(r["pos"], source["position"])
+            self.assertEqual(r["name_index"], source["name"])
+            self.assertEqual(r["placement_flags"], source["not placed"])
+        named = [r for r in rows if r["name"]]
+        for r in named:   # block index == the 'object index' of the named object (verified for all 376 named placements)
+            entry = inv["object names"][r["name_index"]]
+            self.assertEqual((cp.normalize_object_kind(entry["object type"]), entry["object index"]), (r["kind"], r["block_index"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

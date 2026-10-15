@@ -104,7 +104,7 @@ static void test_choose(void) {
     c.force_card = 0; c.has_card = 1;
     c.radius_px = 40;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "under the LOD size: far mesh");
-    c.radius_px = 20;
+    c.radius_px = 2;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "small on screen: card");
     c.animated = 1;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "an animating biped keeps its mesh");
@@ -132,6 +132,111 @@ static void test_choose(void) {
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "locked never a card");
     c.list_full = 0; c.radius_px = 1;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "locked: near at any size");
+}
+
+static void test_force_mesh(void) {
+    impostor_choice_t c = { .has_card = 1, .radius_px = 60, .budget = 1000, .force_mesh = 1 };
+    /* The card rules are off: a posed object far away, a small one, a spent budget all keep a mesh. */
+    c.distance_sq = 40.0f * 40.0f;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh: beyond the card distance still a near mesh");
+    c.radius_px = 2;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "force_mesh: tiny on screen is the far mesh, never a card");
+    c.radius_px = 60; c.spent = 1001;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "force_mesh: budget spent is the far mesh, never a card");
+    c.spent = 0; c.pressure = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "force_mesh: pressure thins it like an object without a card");
+    c.hero = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh: a hero keeps its near mesh under pressure");
+    c.hero = 0; c.pressure = 0;
+    /* The mesh range of the port still applies. */
+    c.beyond_mesh = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "force_mesh: past the mesh range it is not drawn, not carded");
+    c.beyond_mesh = 0;
+    /* A full vertex list wins: no room for a mesh, and the override forbids the card replacement. */
+    c.list_full = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "list_full beats force_mesh: nothing, not a card");
+    c.force_mesh = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "list_full without force_mesh keeps the card replacement");
+    c.force_mesh = 1; c.list_full = 0;
+    /* A model without an atlas is no different. */
+    c.has_card = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh without an atlas: near mesh");
+    /* force_card wins over force_mesh (a vehicle is always a card); locked still means a near mesh. */
+    c.has_card = 1; c.force_card = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "force_card beats force_mesh");
+    c.has_card = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "force_card with no atlas: not drawn, never a mesh");
+    c.force_card = 0; c.locked = 1; c.list_full = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "locked + force_mesh: near mesh");
+    c.list_full = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "locked + list_full + force_mesh: dropped");
+    /* force_card with no atlas and a full list: still nothing, never a mesh or a card. */
+    impostor_choice_t v = { .force_card = 1, .list_full = 1, .radius_px = 60, .budget = 1000 };
+    CHECK(impostor_choose(&v) == IMPOSTOR_DRAW_NONE, "force_card, no atlas, list full: nothing");
+    v.has_card = 1;
+    CHECK(impostor_choose(&v) == IMPOSTOR_DRAW_CARD, "force_card with its atlas: card even with a full list");
+}
+
+/* The card residency policy (impostor.c) that level.c resolve_card_requests / cinematic_card_complete apply. */
+static impostor_card_state_t st(int vehicle, int card, int mesh, int atlas, unsigned need, unsigned have) {
+    impostor_card_state_t s = { vehicle, card, mesh, atlas, need, have };
+    return s;
+}
+
+static void test_card_policy(void) {
+    impostor_card_state_t s;
+    s = st(0, 0, 0, IMPOSTOR_ATLAS_UNTRIED, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_NONE, "no request, no vehicle: nothing to settle");
+    CHECK(!impostor_card_mesh_skippable(&s), "no request: mesh textures are needed");
+    /* x10 a10b crewman: card actors beside mesh actors, atlas and every clip resident. The old predicate returned 0
+     * here, which aborted the scene; it is simply resident and its mesh textures stay. */
+    s = st(0, 1, 1, IMPOSTOR_ATLAS_RESIDENT, 9, 9);
+    CHECK(impostor_card_resident(&s) && impostor_card_verdict(&s) == IMPOSTOR_CARD_OK, "mixed card+mesh, resident: ok");
+    CHECK(!impostor_card_mesh_skippable(&s), "mixed: mesh textures stay resident");
+    s.mesh_requested = 0;
+    CHECK(impostor_card_mesh_skippable(&s), "card only and resident: mesh textures can be skipped");
+    s.clips_resident = 8;
+    CHECK(!impostor_card_resident(&s) && impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE,
+          "one clip short: degrade to the mesh, never abort");
+    CHECK(!impostor_card_mesh_skippable(&s), "degraded: mesh textures load");
+    CHECK(strstr(impostor_card_reason(&s), "clip"), "reason names the clips");
+    s.mesh_requested = 1;
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "mixed with a clip short: degrade");
+    s = st(0, 1, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE && strstr(impostor_card_reason(&s), "row"),
+          "no atlas row (excluded model): degrade, reason says so");
+    static const int failure_states[] = { IMPOSTOR_ATLAS_UNTRIED, IMPOSTOR_ATLAS_NO_PAK, IMPOSTOR_ATLAS_NO_ROW,
+                                          IMPOSTOR_ATLAS_BAD, IMPOSTOR_ATLAS_VRAM };
+    for (unsigned i = 0; i < sizeof(failure_states) / sizeof(failure_states[0]); i++) {
+        s = st(0, 1, 0, failure_states[i], 0, 0);
+        CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "atlas state %d: degrade", failure_states[i]);
+        CHECK(impostor_card_reason(&s)[0] && strcmp(impostor_card_reason(&s), "resident"),
+              "atlas state %d has a reason", failure_states[i]);
+    }
+    s = st(0, 1, 0, IMPOSTOR_ATLAS_VRAM, 9, 9);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "clips alone do not make a card resident");
+    /* Hero without scripted atlases: the static atlas exists, its clips never do. */
+    s = st(0, 1, 0, IMPOSTOR_ATLAS_RESIDENT, 3, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "hero with unbaked clips: degrade");
+    /* A model without a clip graph needs only the static atlas (grunts, props). */
+    s = st(0, 1, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK, "no clip graph: static atlas is enough");
+    /* Vehicles: always cards; a missing atlas hides them, the scene goes on, no mesh. */
+    s = st(1, 0, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK && impostor_card_mesh_skippable(&s), "vehicle with atlas");
+    s = st(1, 1, 1, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(impostor_card_mesh_skippable(&s), "a vehicle never needs mesh textures, even beside a mesh request");
+    s = st(1, 1, 0, IMPOSTOR_ATLAS_VRAM, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE, "requested vehicle without atlas: hidden, not degraded");
+    s = st(1, 0, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE && !impostor_card_mesh_skippable(&s),
+          "unrequested vehicle without atlas: hidden");
+    /* Per-placement representation after the verdict: only a degraded request is cleared. */
+    CHECK(impostor_card_representation(2, IMPOSTOR_CARD_DEGRADE) == 0, "degraded: card request cleared");
+    CHECK(impostor_card_representation(2, IMPOSTOR_CARD_OK) == 2, "resident: card request kept");
+    CHECK(impostor_card_representation(2, IMPOSTOR_CARD_HIDE) == 2, "vehicle hidden: representation unchanged");
+    CHECK(impostor_card_representation(1, IMPOSTOR_CARD_DEGRADE) == 1, "mesh request is never touched");
+    CHECK(impostor_card_representation(0, IMPOSTOR_CARD_DEGRADE) == 0, "default stays default");
 }
 
 static void test_pak(const char *path) {
@@ -233,6 +338,8 @@ int main(int argc, char **argv) {
     test_parse_and_pick();
     test_card();
     test_choose();
+    test_force_mesh();
+    test_card_policy();
     test_motion();
     if (argc > 1) test_pak(argv[1]);
     if (argc > 2) test_motion_pak(argv[2]);

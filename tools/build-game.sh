@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Build Halo: DCE inside MSYS2 MINGW64 with KOS env. Args passed to make (default: disc).
-# Env in: KOS_BASE (+ optional DC_OUT)
+# Env in: KOS_BASE (+ optional DC_OUT, CDI_OUT, PYTHON, PROFILE_BAKED). CDI_OUT defaults to $DC_OUT/halo-dce-dev.cdi.
+# PYTHON must be a WINDOWS python (numpy + Pillow) for the pinned-profile bake; MSYS2's python has neither.
+# build-game.ps1 bakes first and sets PROFILE_BAKED=1; run directly, make bakes with $PYTHON itself.
 set -eu
 KOS_BASE="$(cygpath -u "$KOS_BASE")"
 [ -n "${DC_OUT:-}" ] && DC_OUT="$(cygpath -u "$DC_OUT")" && export DC_OUT
+[ -n "${PYTHON:-}" ] && PYTHON="$(cygpath -u "$PYTHON")" && export PYTHON
+# Default output is the DEV image next to the ELF (DC_OUT); halo-dce.cdi is only ever promoted by hand.
+if [ -n "${CDI_OUT:-}" ]; then CDI_OUT="$(cygpath -u "$CDI_OUT")"; else CDI_OUT="${DC_OUT:-out}/halo-dce-dev.cdi"; fi
+export CDI_OUT
 set +u
 . "$KOS_BASE/environ.sh"
 set -u

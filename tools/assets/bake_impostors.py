@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake object models into impostor atlases: camera-facing cards drawn in place of a far (or budget-starved) mesh.
 
-  python tools/assets/bake_impostors.py [--map a10] [--only-model TAG] [--preview]
+  python tools/assets/bake_impostors.py [--map a10] [--only-model TAG[,TAG]] [--preview] [--assets DIR] [--json-progress]
 
 Dreamcast adaptation, not Halo behaviour: OpenCE draws every visible object as a mesh (render_objects.c
 object_get_level_of_detail_pixels, models.c render_model). See docs/IMPOSTORS.md for the evidence and the runtime rules.
@@ -18,7 +18,8 @@ as level.c lights a mesh (0.45 ambient + 0.55 sun) with the sun's horizontal par
 cannot re-light per placement. Additive and glass shaders are left out (a card is one blended layer); alpha-tested and
 blended ones are cut at alpha 0.5.
 
-Output: assets_build/<map>/impostors.pak, impostors.json
+Output: assets_build/<map>/impostors.pak, impostors.json (rows carry `model_crc`, crc32 of the models.pak blob they were baked
+from, so a later models.pak change shows up as a stale card; the DCIP pak format itself is unchanged)
   pak  : 'DCIP' | count u32 | count x {model tag u32, offset u32, size u32} | blobs, 32 B aligned
   blob : header 48 B: 'DCIM', version u16 (1), cels u16, side u16, grid u16, fmt u8 (0 ARGB1555), flags u8 (as bitmaps.pak:
          1 twiddled, 2 VQ, 4 mipmapped), mips u8, pad u8, half f32 (card half size, world units at scale 1), radius f32
@@ -52,8 +53,45 @@ HEADER = struct.Struct("<4sHHHHBBBBfff3fII")
 CEL = struct.Struct("<9f")
 PART_CINEMATIC_ONLY = 0x8000   # convert_models.py: part drawn in cutscenes only
 GRAPH_KEY = 0x80000000
-IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle%0", "stand unarmed idle",
-              "first-person idle")   # anim.c anim_find_idle
+IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle", "stand unarmed idle",
+              "alert unarmed idle", "first-person idle")   # anim.c anim_find_idle, each tried by find_name_or_permutation
+ANIM_NAME_CAP = 32   # anim.c entry_t.name
+
+
+def find_name_or_permutation(names, target):
+    """src/anim.c find_name_or_permutation over a list of names: the exact name (first 31 characters), else a '<name>%N'
+    permutation, preferring '%0' (the first other one if there is no '%0'). -> index or -1."""
+    for i, n in enumerate(names):
+        if n[:31] == target[:31]:
+            return i
+    if len(target) + 2 >= ANIM_NAME_CAP:
+        return -1
+    first = -1
+    for i, n in enumerate(names):
+        if not n.startswith(target) or len(n) <= len(target) or n[len(target)] != "%":
+            continue
+        digit = len(target) + 1
+        if digit >= len(n) or not "0" <= n[digit] <= "9":
+            continue
+        while digit < ANIM_NAME_CAP and digit < len(n) and "0" <= n[digit] <= "9":
+            digit += 1
+        if digit == ANIM_NAME_CAP or digit < len(n):
+            continue
+        if first < 0:
+            first = i
+        if digit == len(target) + 2 and n[len(target) + 1] == "0":
+            return i
+    return first
+
+
+def find_idle(entries):
+    """src/anim.c anim_find_idle over [(name, frames), ...] -> the clip index level.c poses a placement with, or None."""
+    names = [e[0] for e in entries]
+    for target in IDLE_NAMES:
+        i = find_name_or_permutation(names, target)
+        if i >= 0:
+            return i
+    return next((i for i, (name, frames) in enumerate(entries) if "idle" in name and frames > 1), None)
 # Never cards: space-scale geometry and skies (level.c model_t.distant: no distance cut), first-person rigs, holograms and
 # effects that are additive throughout, markers.
 EXCLUDE = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
@@ -155,9 +193,7 @@ def graph_world(graph):
     for i in range(na):
         name, frames, loop, nxt, kind, offset = struct.unpack_from("<32sHHhHI", graph, table + 48 * i)
         entries.append((name.split(b"\0")[0].decode("latin-1"), frames, offset))
-    pick = next((i for want in IDLE_NAMES for i, e in enumerate(entries) if e[0][:31] == want[:31]), None)
-    if pick is None:
-        pick = next((i for i, e in enumerate(entries) if "idle" in e[0] and e[1] > 1), None)
+    pick = find_idle([(e[0], e[1]) for e in entries])
     if pick is None:
         return None
     flags_at = entries[pick][2]
@@ -401,25 +437,42 @@ def read_pak(data):
     return out
 
 
-def main(argv):
+# --- command line (not part of the cache fingerprint: only code above this line can change a baked clip) ---
+
+
+def main(argv=None):
+    import argparse
+    import zlib
     import halotags as ht
-    name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    only = int(argv[argv.index("--only-model") + 1]) if "--only-model" in argv else None
-    out = ht.ROOT / "assets_build" / name
+    from cutscene_baking import Progress
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--map", default="a10")
+    parser.add_argument("--only-model", help="comma-separated model tags to (re)bake; every other row is kept as is")
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--assets", type=Path, help="asset root (default assets_build/<map>); needs models.pak and anims.pak")
+    parser.add_argument("--json-progress", action="store_true",
+                        help="print one JSON object per line on stdout (stage, model, done, total, status); log text goes to stderr")
+    args = parser.parse_args(argv)
+    progress = Progress(args.json_progress)
+    only = {int(t) for t in args.only_model.split(",") if t.strip()} if args.only_model else None
+    out = args.assets or ht.ROOT / "assets_build" / args.map
     data = (out / "models.pak").read_bytes()
     if data[:4] != b"DCMP":
         raise ValueError("models.pak missing or invalid: run convert_models.py first")
     anims = read_anims(out / "anims.pak")
-    m = ht.load_map(name)
+    m = ht.load_map(args.map)
     tint = cbm.tint_table(m)
     rows, infos = [], []
-    for i in range(struct.unpack_from("<I", data, 4)[0]):
+    count = struct.unpack_from("<I", data, 4)[0]
+    todo = [i for i in range(count) if only is None or struct.unpack_from("<III", data, 8 + 12 * i)[0] in only]
+    for n, i in enumerate(todo):
         tag, off, size = struct.unpack_from("<III", data, 8 + 12 * i)
-        if only is not None and tag != only:
-            continue
         path = m.tags[tag].path
+        crc = zlib.crc32(data[off:off + size])   # lets tools see a card was baked from an older models.pak
+        progress.emit("static", model=tag, done=n, total=len(todo), status="baking", name=path)
         if any(e in path for e in EXCLUDE):
-            infos.append({"tag": tag, "name": path, "skipped": "excluded"})
+            infos.append({"tag": tag, "name": path, "skipped": "excluded", "model_crc": crc})
+            progress.emit("static", model=tag, done=n + 1, total=len(todo), status="skipped", reason="excluded")
             continue
         model = parse_dcmd(data[off:off + size])
         pose(model, tag, anims)
@@ -428,29 +481,35 @@ def main(argv):
         cutoff0 = float(m.tags[tag].node["super high detail cutoff"] or 0.0)
         baked = bake(model, load_textures(m, model, tint), cutoff0)
         if baked is None:
-            infos.append({"tag": tag, "name": path, "skipped": "no opaque textured surface"})
+            infos.append({"tag": tag, "name": path, "skipped": "no opaque textured surface", "model_crc": crc})
+            progress.emit("static", model=tag, done=n + 1, total=len(todo), status="skipped", reason="no opaque textured surface")
             continue
         blob, image = baked
-        if "--preview" in argv:
+        if args.preview:
             (out / "preview").mkdir(exist_ok=True)
             image.save(out / "preview" / f"impostor_{tag:04d}_{path.replace(chr(92), '_')[-40:]}.png")
         rows.append((tag, blob))
         side = struct.unpack_from("<H", blob, 8)[0]
         infos.append({"tag": tag, "name": path, "side": side, "radius": round(model["radius"], 3),
-                      "half": round(struct.unpack_from("<f", blob, 16)[0], 3), "cutoff0": cutoff0, "bytes": len(blob)})
-        print(f"  {path[-50:]:50} r {model['radius']:6.2f}  {side}  {len(blob) // 1024} KB")
+                      "half": round(struct.unpack_from("<f", blob, 16)[0], 3), "cutoff0": cutoff0, "bytes": len(blob),
+                      "model_crc": crc})
+        progress.log(f"  {path[-50:]:50} r {model['radius']:6.2f}  {side}  {len(blob) // 1024} KB")
+        progress.emit("static", model=tag, done=n + 1, total=len(todo), status="baked", bytes=len(blob))
     if only is not None:
         previous = dict(read_pak((out / "impostors.pak").read_bytes())) if (out / "impostors.pak").exists() else {}
-        previous.pop(only, None)
+        for tag in only:
+            previous.pop(tag, None)
         previous.update(dict(rows))
         rows = sorted(previous.items())
         if (out / "impostors.json").exists():
-            infos = [i for i in json.loads((out / "impostors.json").read_text()) if i["tag"] != only] + infos
+            infos = [i for i in json.loads((out / "impostors.json").read_text()) if i["tag"] not in only] + infos
+            infos.sort(key=lambda i: i["tag"])
     archive = pack(rows)
     (out / "impostors.pak").write_bytes(archive)
     (out / "impostors.json").write_text(json.dumps(infos, indent=1))
-    print(f"{len(rows)} impostors, pak {len(archive) / 1048576:.2f} MB")
+    progress.log(f"{len(rows)} impostors, pak {len(archive) / 1048576:.2f} MB")
+    progress.emit("done", done=len(todo), total=len(todo), status="ok", impostors=len(rows))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main()
