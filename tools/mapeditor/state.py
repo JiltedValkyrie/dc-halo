@@ -2,7 +2,7 @@
 
   scene / tick        a level BSP ('level:a10b') or a cutscene ('cutscene:x10') at a tick (30 Hz)
   selection           ordered set of entity keys ('cs:x10:250', 'pl:scenery:12'; see tools/assets/cutscene_profiles.py)
-  profile             the working copy (schema 2: actors + placements overrides), autosaved through ProfileStore
+  profile             the working copy (schema 3: actors + placements overrides), autosaved through ProfileStore
   group operations    convert to Card / Model / Default, model swap and variant for any selection; one undo step each,
                       repeated edits of one field coalesce (a spin box dragged through 20 values is one step)
   shared_fields()     exactly which Details controls are visible for the selection, their value or MIXED, and why
@@ -13,11 +13,12 @@
   versions            save as / load / defaults / pin with the semantics of docs/CUTSCENE_EDITOR.md; dirty = working
                       differs from the pinned build version; modified = working differs from its loaded version
 
-Representation vocabulary (docs/MAP_EDITOR.md): Default (profile row absent, port policy decides), Model (profile 'mesh'),
+Representation vocabulary (docs/DCE_MAP_EDITOR.md): Default (profile row absent, port policy decides), Model (profile 'mesh'),
 Card (profile 'card'). Never a 4th state.
 
-Runtime policy these overrides feed (tools/assets/cutscene_baking.py, src/impostor.c, src/level.c): vehicles are always cards
-and can never be Model; a Card request that cannot be satisfied degrades to the model at runtime instead of aborting.
+Runtime policy these overrides feed (tools/assets/cutscene_baking.py, src/impostor.c, src/level.c): vehicles are cards by
+default and may be set to Model (their mesh textures then load); a Card request that cannot be satisfied degrades to the
+model at runtime instead of aborting.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ ensure_asset_tools()
 import cutscene_profiles as cp  # noqa: E402
 
 from .catalog import context_entities  # noqa: E402
+from .gameplay import LAYERS, LAYER_TITLE, pickup_kind  # noqa: E402
 
 REP_LABEL = {None: "Default", "mesh": "Model", "card": "Card"}
 REP_IDS = {"default": None, "model": "mesh", "card": "card"}
@@ -53,6 +55,20 @@ class _Mixed:
 
 
 MIXED = _Mixed()
+
+
+class _Keep:
+    """Sentinel: leave this field as the row holds it."""
+
+    def __repr__(self):
+        return "KEEP"
+
+
+KEEP = _Keep()
+# The port's default reach (src/level.c MODEL_FAR / CARD_FAR); a placement with a cull_distance replaces it (placement_reach).
+DEFAULT_REACH_MODEL = 15.0
+DEFAULT_REACH_CARD = 88.0
+ALWAYS_DRAWN_MODELS = ("scenery\\halo\\halo",)   # src/level.c model_t.distant: never distance-culled
 
 
 def short_name(name: str) -> str:
@@ -200,6 +216,8 @@ class SharedFields:
     cards: list                      # [CardRequirement]
     bake_all: Field
     notes: list
+    cull: Field = field(default_factory=lambda: Field(False))      # placements: draw distance override (wu, None = Default, MIXED)
+    enabled: Field = field(default_factory=lambda: Field(False))   # placements: exists on the Dreamcast (True/False/MIXED)
 
     @property
     def visible_controls(self) -> set:
@@ -214,6 +232,10 @@ class SharedFields:
             names.add("cards")
         if self.bake_all.visible:
             names.add("bake_all")
+        if self.cull.visible:
+            names.add("cull")
+        if self.enabled.visible:
+            names.add("enabled")
         return names
 
 
@@ -245,6 +267,10 @@ class OutlinerItem:
     script_created: bool = False
     vehicle: bool = False
     spans: tuple = ()                # cutscene: ((create tick, destroy tick), ...), the scene end for a life that is never destroyed
+    cull_distance: "float | None" = None   # placements: draw distance override (wu)
+    disabled: bool = False           # placements / spawns: left out of the Dreamcast build
+    group: tuple = ()                # gameplay: Outliner path (layer title, ...); empty = group by BSP / model as before
+    badge: str = ""                  # gameplay: SPAWN / TRIGGER / EVENT / DOOR / START (the 'Shown as' column)
 
     @property
     def model_short(self) -> str:
@@ -267,7 +293,14 @@ class OutlinerItem:
         if self.script_created:
             lines.append("Created by a script (placement flag 'not automatic'); the override applies once it exists.")
         if self.vehicle:
-            lines.append("Vehicles are always cards on the Dreamcast (VRAM and skinning cost).")
+            lines.append("Vehicle: a card by default on the Dreamcast (VRAM and skinning cost); Model draws its mesh.")
+        if self.disabled and self.source == "gameplay":
+            lines.append("Disabled: this spawn is left out of the Dreamcast build (a10.dccp); scripts see the squad as never placed.")
+        elif self.disabled:
+            lines.append("Disabled: left out of the Dreamcast build (.pl). OpenCE creates it; this is your departure.")
+        elif self.cull_distance is not None:
+            lines.append(f"Draw distance: {self.cull_distance:g} wu (overrides the port's {DEFAULT_REACH_MODEL:g} / "
+                         f"{DEFAULT_REACH_CARD:g} wu default reach).")
         if self.spans:
             lines.append(f"Alive in {len(self.spans)} span{'s' if len(self.spans) != 1 else ''}: {span_text(self.spans)}")
         elif self.life:
@@ -374,6 +407,7 @@ class EditorState:
         self.tick = 0
         self.scene = None
         self._base, self._order, self._timeline, self._lives = {}, [], None, {}
+        self.layers = {key: True for key, _ in LAYERS}     # View > Show: gameplay layers of a level view
         self._world, self._other_scenes = None, {}
         self._context_cache = (None, [])
         first_level = next((s for s in self.scenes if s.kind == "level"), self.scenes[0] if self.scenes else None)
@@ -442,7 +476,10 @@ class EditorState:
         self.tick = 0
         self._timeline, self._lives = None, {}
         if ref.kind == "level":
-            ents = self.catalog.placements(ref.bsp)
+            ents = list(self.catalog.placements(ref.bsp))
+            gameplay = getattr(self.catalog, "gameplay", None)
+            if gameplay is not None:
+                ents += list(gameplay(ref.bsp))
         else:
             self._timeline = self.catalog.timeline(ref.name)
             ents = self._timeline.all_entities()
@@ -453,6 +490,26 @@ class EditorState:
         self._order = [e.key for e in ents]
         self.selection = [k for k in self.selection if k in self._base]
         self._other_scenes.pop(ref.name, None)
+
+    def set_layers(self, **layers) -> None:
+        """Switch gameplay layers of the level view on/off (View > Show); hidden layers leave the viewport, Outliner and
+        selection. Emits 'layers'."""
+        changed = False
+        for key, on in layers.items():
+            if key in self.layers and self.layers[key] != bool(on):
+                self.layers[key] = bool(on)
+                changed = True
+        if not changed:
+            return
+        self.selection = [k for k in self.selection if self._layer_on(self._base.get(k))]
+        self._emit("layers", dict(self.layers))
+
+    def _layer_on(self, entity) -> bool:
+        if entity is None:
+            return False
+        if entity.source != "gameplay" or entity.marker is None:
+            return True
+        return self.layers.get(entity.marker.layer, True)
 
     @property
     def is_cutscene(self) -> bool:
@@ -497,6 +554,18 @@ class EditorState:
         e = replace(entity)
         row = self._row(e.key)
         e.override = cp.normalize_representation(row.get("representation")) if row else None
+        if e.source == "placement":
+            try:
+                e.cull_distance = cp.normalize_cull_distance(row.get("cull_distance")) if row else None
+            except (TypeError, ValueError):
+                e.cull_distance = None
+            e.disabled = bool(row.get("disabled")) if row else False
+        elif e.source == "gameplay":
+            e.override = None
+            e.disabled = bool(row.get("disabled")) if row else False
+            if row and row.get("model_tag") is not None:      # an AI spawn drawn with another model
+                e.model_tag = int(row["model_tag"])
+                e.model_name = self.catalog.model_name(e.model_tag) or row.get("model_name", "")
         if e.source == "cutscene" and row:
             if row.get("model_tag") is not None:
                 e.model_tag = int(row["model_tag"])
@@ -515,7 +584,7 @@ class EditorState:
             if bsp is None:
                 return actors
             return actors + context_entities(self._context_placements(bsp), actors)
-        return [self.resolve(self._base[k]) for k in self._order]
+        return [self.resolve(self._base[k]) for k in self._order if self._layer_on(self._base[k])]
 
     def _context_placements(self, bsp) -> list:
         """The resolved (profile applied: a placement can be Card or Model) campaign .pl rows of a BSP, cached per profile revision."""
@@ -600,6 +669,8 @@ class EditorState:
             return {}
         if head == "cs":
             return cp.actor_override(self.profile, middle, tail)
+        if head == "gp":
+            return cp.spawn_override(self.profile, tail) if middle == "spawn" else {}
         return cp.placement_override(self.profile, middle, tail)
 
     def _row_copy(self, key):
@@ -617,6 +688,12 @@ class EditorState:
             if row:
                 self.profile["actors"].append(copy.deepcopy(row))
             self.profile["actors"].sort(key=lambda r: (cp.SCENES.index(r["scene"]), r["object_index"]))
+        elif head == "gp":
+            rows = self.profile.setdefault("spawns", [])
+            self.profile["spawns"] = [r for r in rows if not (isinstance(r, dict) and r.get("id") == tail)]
+            if row:
+                self.profile["spawns"].append(copy.deepcopy(row))
+            self.profile["spawns"].sort(key=lambda r: r["id"])
         else:
             rows = self.profile.setdefault("placements", [])
             self.profile["placements"] = [r for r in rows if not (r.get("kind") == middle and int(r.get("block_index", -1)) == tail)]
@@ -628,8 +705,10 @@ class EditorState:
         e = self._entity(key)
         return e.model_tag if e is not None else None
 
-    def _make_row(self, key, rep, model_tag, variant, before):
-        """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles."""
+    def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP):
+        """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
+        Placement-only fields (`cull`, `disabled`) default to what `before` holds (KEEP), so a representation edit never
+        drops a draw distance and the other way round."""
         e = self._entity(key)
         scratch = {"actors": [], "placements": []}
         if e.source == "cutscene":
@@ -640,7 +719,12 @@ class EditorState:
                 mname = self.catalog.model_name(model_tag)
             cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname)
             return scratch["actors"][0] if scratch["actors"] else None
-        cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label)
+        if cull is KEEP:
+            cull = (before or {}).get("cull_distance")
+        if disabled is KEEP:
+            disabled = (before or {}).get("disabled", False)
+        cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
+                                  cull_distance=cull, disabled=disabled)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -668,22 +752,22 @@ class EditorState:
 
     # ---------------------------------------------------------------------------------------------- group operations
     def set_representation(self, keys, rep, *, label=None) -> OpResult:
-        """Set Default / Model ('mesh') / Card for every key. Vehicles cannot be Model (the port always draws them as cards);
-        Card on a vehicle is already the default and writes nothing."""
+        """Set Default / Model ('mesh') / Card for every key. Card on a vehicle is already the default and writes nothing;
+        Model on a vehicle is the user's choice (its mesh textures then take VRAM)."""
         rep = cp.normalize_representation(rep)
         label = label or {None: "Reset to Default", "mesh": "Convert to Model", "card": "Convert to Card"}[rep]
         result = OpResult(label)
         changes = {}
         for key in self._clean(keys):
             e = self.lookup(key)
+            if e is not None and e.source == "gameplay":
+                result.skipped.append((key, "gameplay markers have no representation"))
+                continue
             if e is None or e.model_tag is None:
                 result.skipped.append((key, "no model"))
                 continue
             vehicle = cp.is_vehicle_model(e.model_name)
             before = self._row_copy(key)
-            if vehicle and rep == "mesh":
-                result.skipped.append((key, "vehicles are always cards on the Dreamcast"))
-                continue
             if vehicle and rep == "card" and not (before and before.get("representation")):
                 result.skipped.append((key, "vehicles are already cards"))
                 continue
@@ -699,14 +783,49 @@ class EditorState:
         self._apply_changes(label, changes)
         return result
 
+    def _spawn_row(self, mk, before, *, disabled=KEEP, model=KEEP, model_name=""):
+        """The profile `spawns` row of an AI spawn marker (None when it neither disables nor re-models the spawn);
+        fields not named keep what `before` holds."""
+        if disabled is KEEP:
+            disabled = bool((before or {}).get("disabled"))
+        if model is KEEP:
+            model = (before or {}).get("model_tag")
+            model_name = (before or {}).get("model_name", "")
+        if not disabled and model is None:
+            return None
+        row = {"id": int(mk.spawn_id), "encounter": mk.encounter, "squad": mk.squad}
+        if model is not None:
+            row["model_tag"] = int(model)
+            if model_name:
+                row["model_name"] = model_name
+        if disabled:
+            row["disabled"] = True
+        return row
+
     def set_model(self, keys, model_tag) -> OpResult:
-        """Model swap (cutscene actors only). `model_tag` None or the source model clears the swap."""
+        """Model swap for cutscene actors and AI spawns. `model_tag` None or the source model clears the swap. A swapped
+        spawn keeps the health, shield, size and behaviour of its original actor kind (only the look changes)."""
         result = OpResult("Change model")
         changes = {}
         for key in self._clean(keys):
             e = self._entity(key)
+            if e is not None and e.source == "gameplay":
+                mk = e.marker
+                if mk is None or mk.spawn_id is None:
+                    result.skipped.append((key, "only AI spawns have a model to swap"))
+                    continue
+                tag = None if model_tag is None or int(model_tag) == e.model_tag else int(model_tag)
+                if tag is not None and tag not in self.catalog.models:
+                    result.skipped.append((key, f"model tag {tag} is not in models.pak"))
+                    continue
+                before = self._row_copy(key)
+                after = self._spawn_row(mk, before, model=tag, model_name=self.catalog.model_name(tag) if tag is not None else "")
+                if after != before:
+                    changes[key] = (before, after)
+                    result.changed.append(key)
+                continue
             if e is None or e.source != "cutscene":
-                result.skipped.append((key, "model swap is for cutscene actors"))
+                result.skipped.append((key, "model swap is for cutscene actors and AI spawns"))
                 continue
             before = self._row_copy(key)
             tag = None if model_tag is None or int(model_tag) == e.model_tag else int(model_tag)
@@ -741,6 +860,89 @@ class EditorState:
                 result.changed.append(key)
         self._apply_changes("Change variant", changes, coalesce="variant:" + ",".join(sorted(changes)))
         return result
+
+    def set_cull_distance(self, keys, distance) -> OpResult:
+        """Draw distance override in world units for level placements; None goes back to the port's default reach.
+        Repeated edits of one selection within COALESCE_SECONDS are one undo step (a dragged spin box)."""
+        result = OpResult("Reset draw distance" if distance is None else "Set draw distance")
+        changes = {}
+        try:
+            value = cp.normalize_cull_distance(distance)
+        except (TypeError, ValueError) as error:
+            for key in self._clean(keys):
+                result.skipped.append((key, str(error)))
+            return result
+        for key in self._clean(keys):
+            e = self._entity(key)
+            if e is None or e.source != "placement":
+                result.skipped.append((key, "draw distance is for level placements"))
+                continue
+            if e.model_tag is None:
+                result.skipped.append((key, "no model"))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, cull=value)
+            if after != before:
+                changes[key] = (before, after)
+                result.changed.append(key)
+            elif value is None:
+                result.skipped.append((key, "already Default"))
+        self._apply_changes(result.label, changes, coalesce="cull:" + ",".join(sorted(changes)))
+        return result
+
+    def set_enabled(self, keys, enabled) -> OpResult:
+        """Whether level placements exist on the Dreamcast (profile 'disabled'). Devices (machine/control) cannot be
+        disabled: the mission scripts address them by name."""
+        on = bool(enabled)
+        result = OpResult("Enable on Dreamcast" if on else "Disable on Dreamcast")
+        changes = {}
+        for key in self._clean(keys):
+            e = self._entity(key)
+            if e is not None and e.source == "gameplay":
+                mk = e.marker
+                if mk is None or mk.spawn_id is None:
+                    result.skipped.append((key, "only AI spawns can be disabled (not triggers, events, doors or starts)"))
+                    continue
+                before = self._row_copy(key)
+                after = self._spawn_row(mk, before, disabled=not on)
+                if after != before:
+                    changes[key] = (before, after)
+                    result.changed.append(key)
+                else:
+                    result.skipped.append((key, "already " + ("enabled" if on else "disabled")))
+                continue
+            if e is None or e.source != "placement":
+                result.skipped.append((key, "only level placements and AI spawns can be disabled"))
+                continue
+            if e.model_tag is None:
+                result.skipped.append((key, "no model"))
+                continue
+            if not on and e.kind in cp.NEVER_DISABLE_KINDS:
+                result.skipped.append((key, f"a {e.kind} cannot be disabled (scripts address devices by name)"))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, disabled=not on)
+            if after != before:
+                changes[key] = (before, after)
+                result.changed.append(key)
+            else:
+                result.skipped.append((key, "already " + ("enabled" if on else "disabled")))
+        self._apply_changes(result.label, changes)
+        return result
+
+    def effective_reach(self, entity) -> str:
+        """Human text for how far the Dreamcast draws a placement (DEFAULT_REACH_* unless overridden)."""
+        if entity.disabled:
+            return "not on the Dreamcast (disabled)"
+        if entity.cull_distance is not None:
+            return f"{entity.cull_distance:g} wu (override)"
+        if entity.model_name in ALWAYS_DRAWN_MODELS:
+            return "always (never culled)"
+        if entity.shown_as == "card":
+            return f"{DEFAULT_REACH_CARD:g} wu (card default)"
+        return f"{DEFAULT_REACH_MODEL:g} wu (model default)"
 
     def convert_to_default(self, keys) -> OpResult:
         return self.set_representation(keys, None)
@@ -837,7 +1039,7 @@ class EditorState:
         groups = {}
         for key in self._clean(keys):
             e = self.lookup(key)
-            if e is None or e.model_tag is None:
+            if e is None or e.model_tag is None or e.source == "gameplay":
                 continue
             scene = e.scene if e.source == "cutscene" else None
             groups.setdefault((e.model_tag, scene), []).append(key)
@@ -904,19 +1106,62 @@ class EditorState:
         unresolved = [e for e in ents if e.model_tag is None]
         overrides = common(e.override for e in ents)
         shown = common(e.shown_as for e in ents)
+        notes = []
+        if "gameplay" in sources:
+            # Gameplay markers: read-only rows from the package, plus 'exists on the Dreamcast' for AI spawns.
+            header = f"{n} gameplay item{'s' if n != 1 else ''} selected" if sources == ("gameplay",) else header
+            info = [("Name", common(e.label for e in ents)), ("Layer", common(e.marker.layer if e.marker else "-" for e in ents)),
+                    ("BSP", common(e.bsp_name or "-" for e in ents))]
+            if sources == ("gameplay",):
+                labels = [lab for lab, _ in ents[0].marker.details] if ents[0].marker else []
+                for lab in labels:
+                    vals = [dict(e.marker.details).get(lab, "-") if e.marker else "-" for e in ents]
+                    if lab == "Unit":     # show the model the actor is drawn with, and what it was
+                        vals = [(e.model_name + f"   (was {v})") if e.marker and e.marker.spawn_id is not None and e.model_name
+                                and self._entity(e.key) is not None and e.model_tag != self._entity(e.key).model_tag else v
+                                for e, v in zip(ents, vals)]
+                    info.append((lab, common(vals)))
+            else:
+                notes.append("The selection mixes gameplay markers with placements or actors: only the shared rows are shown.")
+            spawns = [e for e in ents if e.marker is not None and e.marker.spawn_id is not None]
+            enabled_f, model_f = Field(False), Field(False)
+            if spawns and len(spawns) == n:
+                enabled_f = Field(True, True, common(not e.disabled for e in ents), "")
+                tags = {e.model_tag for e in ents}
+                if len(tags) == 1 and None not in tags:
+                    tag = next(iter(tags))
+                    source_tags = {self._entity(e.key).model_tag for e in ents}
+                    model_f = Field(True, True, tag, "", tuple((t, short_name(nm), True, nm) for t, nm in
+                                                               self.swap_candidates(tag, "biped")))
+                    model_f.reason = ("Replaces the actor's look only: health, shield, size and behaviour stay those of the "
+                                      "original actor (user departure from OpenCE).")
+                    if len(source_tags) > 1:
+                        model_f.reason += " Source models differ; swapping sets them all to one model."
+                    rigs = getattr(self.catalog, "anims", None)
+                    rig = rigs.get(tag) if rigs else None
+                    if rigs and not (rig and rig[:4] == b"DCAR"):
+                        model_f.reason += " This model has no animation rig: the actor stands in its bind pose."
+                else:
+                    notes.append("Model swap is hidden: the selected spawns use different models.")
+            elif spawns:
+                enabled_f = Field(True, False, MIXED, "Only AI spawns can be disabled; the selection has other markers too.")
+            if sources == ("gameplay",):
+                notes.append("Gameplay data is what the Dreamcast package holds (campaign/a10.dccp); it is not edited here. "
+                             "Disabling a spawn is a user departure from OpenCE.")
+            return SharedFields(n, header, sources, mixed_sources, info, [], Field(False), shown, model_f, Field(False),
+                                [], Field(False), notes, Field(False), enabled_f)
         info = [("Name", common(e.label for e in ents)), ("Kind", common(e.kind for e in ents)),
                 ("Model", common(short_name(e.model_name) or "(no model)" for e in ents))]
         if all(e.source == "cutscene" for e in ents):
             info.append(("Scene", common(e.scene for e in ents)))
         else:
             info.append(("BSP", common(e.bsp_name or "-" for e in ents)))
-        notes = []
 
         # -- representation
         reason_model = reason_card = ""
         if any(vehicles):
-            reason_model = "Vehicles are always drawn as cards on the Dreamcast; they cannot be Model." if all(vehicles) else \
-                "The selection includes vehicles, which are always cards and cannot be Model."
+            notes.append("Vehicles are cards by default on the Dreamcast (their mesh textures are the VRAM cost); Model draws the "
+                         "mesh anyway, your call.")
         if unresolved:
             reason_model = reason_card = "Some selected items have no model."
         if all(vehicles):
@@ -960,6 +1205,21 @@ class EditorState:
             extras.append(("In campaign", "yes" if flags is True else "no" if flags is False else MIXED))
             if any(e.script_created for e in ents):
                 extras.append(("Script created", "yes (placement flag 'not automatic')"))
+            extras.append(("Draws out to", common(self.effective_reach(e) for e in ents)))
+            if all(e.kind in ("equipment", "weapon") for e in ents):
+                extras.append(("Pickup at runtime", common(pickup_kind(e.model_name) or "no (src/level.c populate_pickups ignores it)" for e in ents)))
+
+        # -- draw distance and enabled: level placements only (cutscenes draw everything, as OpenCE's movie stars)
+        cull_f, enabled_f = Field(False), Field(False)
+        if sources == ("placement",):
+            reason = "Some selected items have no model." if unresolved else ""
+            cull_f = Field(True, not reason, common(e.cull_distance for e in ents), reason)
+            cull_f.choices = (("model_default", DEFAULT_REACH_MODEL, True, ""), ("card_default", DEFAULT_REACH_CARD, True, ""),
+                              ("max", cp.CULL_MAX, True, ""))
+            devices = [e.kind in cp.NEVER_DISABLE_KINDS for e in ents]
+            reason_off = "Devices (machines, controls) cannot be disabled: the mission scripts address them by name." \
+                if any(devices) else reason
+            enabled_f = Field(True, not reason_off, common(not e.disabled for e in ents), reason_off)
 
         # -- cards
         cards = self.card_requirements(keys)
@@ -970,14 +1230,25 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes)
+                            cards, bake_all, notes, cull_f, enabled_f)
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:
         items = []
         scene = self.scene.name if self.is_cutscene else None
         for key in self._order:
+            if not self._layer_on(self._base[key]):
+                continue
             e = self.resolve(self._base[key])
+            if e.source == "gameplay":
+                mk = e.marker
+                items.append(OutlinerItem(
+                    key=key, label=e.label, kind=e.kind, source="gameplay", model_tag=e.model_tag, model_name=e.model_name,
+                    bsps=(e.bsp,) if e.bsp is not None else (), bsp_names=(e.bsp_name,) if e.bsp_name else (),
+                    override=None, shown_as="model", default_shown_as="model", card_state="", card_reason="", stale_card=False,
+                    life=None, in_campaign=True, disabled=e.disabled,
+                    group=(LAYER_TITLE.get(mk.layer, mk.layer), *mk.group) if mk else ("Gameplay",), badge=mk.text if mk else ""))
+                continue
             status = self.card_status(e.model_tag, scene) if e.model_tag is not None else None
             life = self._lives.get(e.object_index) if e.source == "cutscene" else None
             if life is not None:
@@ -996,7 +1267,7 @@ class EditorState:
                 card_state=status.state if status else "", card_reason=status.reason if status else "",
                 stale_card=bool(getattr(status, "stale", False)) if status else False, life=span,
                 in_campaign=bool(getattr(e, "in_campaign", True)), script_created=bool(getattr(e, "script_created", False)),
-                vehicle=cp.is_vehicle_model(e.model_name), spans=spans))
+                vehicle=cp.is_vehicle_model(e.model_name), spans=spans, cull_distance=e.cull_distance, disabled=e.disabled))
         return items
 
     def alive_keys(self) -> set:

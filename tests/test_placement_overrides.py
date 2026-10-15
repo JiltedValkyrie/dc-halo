@@ -122,13 +122,13 @@ class RepresentationByteTests(unittest.TestCase):
             self.assertEqual([i.code for i in issues], ["placement_stale"], change)
             self.assertEqual(applied, {})
 
-    def test_model_request_on_a_vehicle_model_is_refused(self):
+    def test_model_request_on_a_vehicle_model_is_written(self):
         profile = cp.default_profile()
-        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "mesh")
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "mesh")   # the user's call: byte 29 == 1
         names = {169: "vehicles" + chr(92) + "warthog" + chr(92) + "warthog"}
         issues, applied = pl.apply_profile(records(), profile, names)
-        self.assertEqual([i.code for i in issues], ["vehicle_mesh"])
-        self.assertEqual(applied, {})
+        self.assertEqual(issues, [])
+        self.assertEqual(applied, {"vehicle:0": 1})
         cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "card")   # already the default: allowed
         self.assertEqual(pl.apply_profile(records(), profile, names)[0], [])
 
@@ -152,6 +152,68 @@ class RepresentationByteTests(unittest.TestCase):
         flagged = next(r for r in rows if r["id"] == "scenery:0")
         self.assertTrue(flagged["not_automatic"])
         self.assertIn(100, {struct.unpack_from("<I", p)[0] for p in files["a10a"]})
+
+    def test_cull_distance_lands_in_bytes_30_31_as_tenths(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None, cull_distance=12.34)
+        cp.set_placement_override(profile, "scenery", 1, 101, (5, 5, 5), "card", cull_distance=6553.5)
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual(issues, [])
+        self.assertEqual(applied, {"scenery:1": 2})            # a cull-only row sets no representation byte
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual((by_id["scenery:0"]["pl_cull"], by_id["scenery:0"]["pl_representation"]), (123, 0))
+        self.assertEqual(by_id["scenery:1"]["pl_cull"], 65535)
+        for short in ("a10a", "a10b"):
+            packed = next(p for p in files[short] if struct.unpack_from("<I", p)[0] == 100 and p[28] == 0)
+            self.assertEqual(struct.unpack_from("<H", packed, 30)[0], 123)
+            self.assertEqual(len(packed), 32)
+        packed = next(p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101)
+        self.assertEqual((packed[29], struct.unpack_from("<H", packed, 30)[0]), (2, 65535))
+        untouched = next(p for p in files["a10a"] if p[28] == 5)
+        self.assertEqual(struct.unpack_from("<H", untouched, 30)[0], 0)
+
+    def test_cull_distance_out_of_range_is_rejected(self):
+        for bad in (-1, 0.01, 7000, "far", True):
+            profile = cp.default_profile()
+            profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1], "cull_distance": bad}]
+            rows, issues, _, _ = self.rows_for(profile)
+            self.assertEqual([i.code for i in issues], ["cull_distance_invalid"], bad)
+            self.assertEqual(next(r for r in rows if r["id"] == "scenery:0")["pl_cull"], 0)
+        with self.assertRaises(ValueError):
+            cp.set_placement_override(cp.default_profile(), "scenery", 0, 100, (1, 1, 1), None, cull_distance=99999)
+
+    def test_disabled_rows_are_left_out_of_every_pl_but_stay_in_the_database(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None, disabled=True)
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual(issues, [])
+        self.assertEqual(applied, {})
+        gone = next(r for r in rows if r["id"] == "scenery:0")
+        self.assertTrue(gone["pl_disabled"])
+        self.assertEqual(gone["bsps"], [])
+        self.assertFalse(gone["in_campaign"])
+        for short in ("a10a", "a10b"):
+            self.assertNotIn(100, {struct.unpack_from("<I", p)[0] for p in files[short] if p[28] == 0})
+        self.assertEqual(sum(len(v) for v in files.values()), (3 + 5) - 2)   # scenery:0 was in both BSPs
+
+    def test_devices_cannot_be_disabled(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "machine", 0, 200, (2, 2, 2), None, disabled=True)
+        rows, issues, _, files = self.rows_for(profile)
+        self.assertEqual([i.code for i in issues], ["disabled_device"])
+        self.assertEqual([p[28] for p in files["a10a"] if p[28] == 5], [5])   # still written
+        profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1], "disabled": "yes"}]
+        self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["disabled_invalid"])
+
+    def test_representation_edit_keeps_cull_and_cull_edit_keeps_representation(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), "card", cull_distance=20)
+        row = cp.placement_override(profile, "scenery", 0)
+        self.assertEqual((row["representation"], row["cull_distance"]), ("card", 20.0))
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None)            # everything Default: row gone
+        self.assertEqual(profile["placements"], [])
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None, cull_distance=0)
+        self.assertEqual(profile["placements"], [])                                       # 0 means Default too
 
     def test_real_database_matches_the_inventory(self):
         database = ROOT / "assets_build/a10/placements.json"

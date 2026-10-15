@@ -114,7 +114,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--profile") + 1], str(frozen))
         self.assertEqual(plan.frozen_profile, frozen)
         saved = json.loads(frozen.read_text())
-        self.assertEqual((saved["schema"], saved["actors"][0]["object_index"]), (2, 0))
+        self.assertEqual((saved["schema"], saved["actors"][0]["object_index"]), (3, 0))
         # a representation-only profile keeps the built graphs: no cinematics rebuild
         profile = cp.default_profile()
         cp.set_actor_override(profile, "x10", 0, "crew_a", None, None, "card")
@@ -419,9 +419,16 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         spec.loader.exec_module(self.builder)
 
     def test_profile_bake_group_has_the_explicit_order(self):
-        self.assertEqual(self.builder.expand_steps(["profile-bake"]), ["placements", "cinematics", "scripted-impostors"])
+        self.assertEqual(self.builder.expand_steps(["profile-bake"]),
+                         ["custom-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"])
         self.assertEqual(self.builder.expand_steps(["cinematics", "profile-bake", "sfx"]),
-                         ["cinematics", "placements", "scripted-impostors", "sfx"])
+                         ["cinematics", "custom-models", "campaign-runtime", "placements", "scripted-impostors", "sfx"])
+        # imported actors are appended after the converters that build the files and before everything that reads models.json
+        order = list(self.builder.STEPS)
+        for before in ("models", "bitmaps", "anims", "tags", "impostors"):
+            self.assertLess(order.index(before), order.index("custom-models"), before)
+        for after in ("campaign-runtime", "cinematics", "scripted-impostors"):
+            self.assertLess(order.index("custom-models"), order.index(after), after)
         self.assertTrue(set(self.builder.PROFILE_STEPS) <= set(self.builder.STEPS))
         self.assertLess(list(self.builder.STEPS).index("placements"), list(self.builder.STEPS).index("cinematics"))
         self.assertLess(list(self.builder.STEPS).index("cinematics"), list(self.builder.STEPS).index("scripted-impostors"))
@@ -442,7 +449,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
                 frozen = self.builder.freeze_pin()
             self.assertEqual(frozen, tmp / "assets_build/cutscene-profile-build.json")
             saved = json.loads(frozen.read_text())
-            self.assertEqual((saved["schema"], saved["name"], saved["placements"]), (2, "pin", []))
+            self.assertEqual((saved["schema"], saved["name"], saved["placements"]), (3, "pin", []))
             self.assertEqual(before, sorted((str(p), p.stat().st_mtime_ns) for p in project.rglob("*") if p.is_file()))
             commands = []
             with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda cmd, check: commands.append(cmd)), \

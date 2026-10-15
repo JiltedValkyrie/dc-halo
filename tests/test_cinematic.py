@@ -135,10 +135,12 @@ class CinematicTests(unittest.TestCase):
         compiler.create(1); compiler.create(2)
         self.assertEqual([e[1] for e in compiler.events], [CREATE, REPRESENTATION, CREATE, REPRESENTATION])
 
-    def test_model_request_on_a_vehicle_is_refused_by_the_compiler_too(self):
+    def test_model_request_on_a_vehicle_emits_a_mesh_representation(self):
+        from build_cinematics import CREATE, REPRESENTATION
         compiler = self.create_compiler([{"scene": "x10", "object_index": 2, "representation": "mesh"}])
-        with self.assertRaisesRegex(ValueError, "vehicle"):
-            compiler.create(2)
+        compiler.create(2)
+        self.assertEqual([(e[1], e[2], e[3]) for e in compiler.events], [(CREATE, 2, 169), (REPRESENTATION, 2, 1)])
+        self.assertEqual((compiler.representation_events, compiler.representation_suppressed), (1, 0))
 
     def test_schema1_source_rows_read_as_default(self):
         from build_cinematics import CREATE

@@ -201,9 +201,8 @@ int main(int argc, char **argv) {
     teardown();
 
     /* .pl byte 29: 0 default, 1 mesh, 2 card; other values and vehicle rows are ignored. */
-    assert(placement_representation(0, 0) == 0 && placement_representation(1, 0) == 1 && placement_representation(2, 0) == 2);
-    assert(placement_representation(3, 0) == 0 && placement_representation(255, 0) == 0);
-    assert(placement_representation(1, 1) == 0 && placement_representation(2, 1) == 0);
+    assert(placement_representation(0) == 0 && placement_representation(1) == 1 && placement_representation(2) == 2);
+    assert(placement_representation(3) == 0 && placement_representation(255) == 0);   /* a vehicle's byte is honoured too (Model allowed) */
     cinematic_unload();
     puts("ok");
     return 0;
@@ -229,6 +228,9 @@ class CinematicResidencyTests(unittest.TestCase):
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
 typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; int vehicle; } model_t;
+/* The vehicle policy helpers trim_scene_textures consults (level.c): here a vehicle is a card and nothing asks for a mesh. */
+static int vehicle_card(const model_t *m) { return m->vehicle; }
+static int model_mesh_requested(const model_t *m) { (void)m; return 0; }
 static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
 static int cinema_mode,loading_bsp;
@@ -310,7 +312,8 @@ int main(void) {
                            for name in ("CARD_VRAM_RESERVE", "CARD_VRAM_MAX", "MOTION_CARD_RAM_MAX"))
         motion_type = re.search(r"^typedef struct motion_card \{.*?^\} motion_card_t;", source, re.M | re.S).group()
         functions = "\n".join(extract_static(source, name) for name in
-                              ("read_at", "model_card_requested", "load_cards", "load_motion_cards"))
+                              ("read_at", "model_card_requested", "model_mesh_requested", "vehicle_card", "load_cards",
+                               "load_motion_cards"))
 
         def blob(tex_size):   # DCIM: one cel, 64 px, 1x1 grid, texture at 96
             head = struct.pack("<4sHHHHBBBBfff3fII", b"DCIM", 1, 1, 64, 1, 0, 0, 0, 0, 1.0, 1.0, 0.0, 0, 0, 0, 96, tex_size)
@@ -335,8 +338,8 @@ typedef struct { unsigned anim_count; } anim_set_t;
 ''' + motion_type + r'''
 typedef struct {
     uint32_t tag;
-    uint8_t vehicle, hero, distant, card_required, card_tried, card_only, cinematic_card_requested, placement_card,
-            placement_mesh, card_fail, scene_actor_model, motion_tried;
+    uint8_t vehicle, hero, distant, card_required, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
 } model_t;
@@ -450,7 +453,7 @@ int main(int argc, char **argv) {
             self.skipTest("host gcc unavailable")
         source = (ROOT / "src/level.c").read_text()
         self.assertIn("placement_representation(r[29]", source)   # the DCPL byte the profile writes
-        names = ("placement_representation", "free_cards", "model_card_requested", "model_mesh_requested",
+        names = ("placement_representation", "free_cards", "model_card_requested", "model_mesh_requested", "vehicle_card",
                  "model_card_state", "resolve_card_requests", "cinematic_card_complete", "preload_model_textures",
                  "preload_scene_models")
         functions = "\n".join(extract_static(source, name) for name in names)

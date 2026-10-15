@@ -1,9 +1,9 @@
-# Cutscene editor (now the map editor)
+# Cutscene editor (now dce-map-editor)
 
-The Tk cutscene editor was replaced by the PySide6 **map editor**, which edits cutscene actors and level placements
+The Tk cutscene editor was replaced by the PySide6 **dce-map-editor**, which edits cutscene actors and level placements
 together. Everything about running it, the controls, the Details/Outliner behaviour, baking cards, the OpenCE trace and the
-Dreamcast departures is in [MAP_EDITOR.md](MAP_EDITOR.md). `cutscene-editor.bat` and `python tools/cutscene_editor.py` still
-work: they start the map editor.
+Dreamcast departures is in [DCE_MAP_EDITOR.md](DCE_MAP_EDITOR.md). Start it with `dce-map-editor.bat`;
+`python tools/cutscene_editor.py` still works and starts it too.
 
 This page keeps what still applies unchanged: how versions and the build pin behave, and what the build does with them.
 
@@ -23,7 +23,8 @@ This page keeps what still applies unchanged: how versions and the build pin beh
   A normal build (`make disc`, `tools/build-game.ps1`) bakes it again from the pin; `-SkipProfileBake` or `PROFILE_BAKED=1` ships
   the file as it is, so pin the version first. The bake dialog says this when it applies.
 
-Project files live under `assets_editable/cutscene-editor/` (git-ignored):
+Project files live under `assets_editable/dce-map-editor/` (git-ignored; an older `assets_editable/cutscene-editor/`
+folder is moved there once, by the editor or the build, the first time either opens the project):
 
 ```text
 defaults/<source-hash>.json       # retained source-baseline snapshots
@@ -32,9 +33,10 @@ working.json                      # current editable copy
 project.json                      # version list and build-version pin
 ```
 
-Profile schema 2 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation) and
-`placements` (level overrides: kind, block index, model tag and position as staleness checks, representation). Schema-1
-files load unchanged (no placements; `source` means Default) and are never rewritten on open. The source fingerprint hashes
+Profile schema 3 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation) and
+`placements` (level overrides: kind, block index, model tag and position as staleness checks, representation,
+`cull_distance` in world units, `disabled`). Schema-1 and schema-2 files load unchanged (no placements; `source` means
+Default) and are never rewritten on open. The source fingerprint hashes
 only the scenario identity (`campaign/inventory.json`, `campaign/scripts.json`), so baking a card or reconverting a model
 never makes a saved version stale. A version is **stale** only when an actor/placement no longer matches the scenario
 (renamed object, moved placement); only stale versions block a build.
@@ -47,12 +49,13 @@ never makes a saved version stale. A version is **stale** only when an actor/pla
 
 `tools/assets/build_cinematics.py` applies model and variant choices to CREATE events and emits a `REPRESENTATION` event
 only when the choice differs from the model's default (a vehicle set to Card emits nothing). A model swap that changes the
-skeleton or parent hierarchy fails conversion. Build validation rejects missing model/card tags and a Model override on a
-vehicle; a Card on a model without a usable card is a warning, because the runtime then draws the model.
-`tools/assets/convert_placements.py` writes the level choice into `.pl` byte 29 and refuses a placement whose position or
-model tag no longer matches the scenario.
+skeleton or parent hierarchy fails conversion. Build validation rejects missing model/card tags; a Model override on a
+vehicle is allowed (info: its mesh textures then take VRAM) and a Card on a model without a usable card is a warning, because
+the runtime then draws the model.
+`tools/assets/convert_placements.py` writes the level choice into `.pl` byte 29, the draw distance into bytes 30-31, leaves
+disabled rows out, and refuses a placement whose position or model tag no longer matches the scenario.
 
 Static card choice uses the existing model atlas, whose bake includes the first region permutation: a nonzero variant
 changes the mesh but the card still shows that first permutation. Animated card actors need every clip of the scene's graph
 baked. OpenCE draws movie stars as full-detail meshes, so choosing a card is a user-requested Dreamcast performance and
-residency adaptation (see MAP_EDITOR.md, Dreamcast departures).
+residency adaptation (see DCE_MAP_EDITOR.md, Dreamcast departures).

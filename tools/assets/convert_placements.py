@@ -6,18 +6,24 @@
 Reads the scenario's scenery / biped / vehicle / equipment / weapon / machine / control / light fixture placements, resolves each
 palette entry to the object tag's `model` dependency (-> models.pak) and keeps the placements that lie inside the BSP's render
 chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = assets_build/<map>)
-  'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8, pad 2
+  'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8,
+  cull u16
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
-representation (byte 29): 0 default (the port decides, as before), 1 model, 2 card. Written from the pinned cutscene/map editor
+representation (byte 29): 0 default (the port decides, as before), 1 model, 2 card. Written from the pinned dce-map-editor
 profile's `placements` rows (tools/assets/cutscene_profiles.py); rows whose position or model tag no longer match the scenario
 are rejected, never silently applied. Older runtimes treat the byte as padding.
+cull (bytes 30-31, little endian): 0 default (MODEL_FAR / CARD_FAR as before), else the draw distance in tenths of a world unit
+(profile `cull_distance`, src/level.c placement_reach). Older runtimes treat it as padding.
+A profile row with `disabled: true` is left out of every .pl (the object does not exist on the Dreamcast); placements.json
+still lists it with pl_disabled true.
 Placements are at rest pose (no animation): nodes are not posed, vertices are used as stored.
 
 Also writes <assets>/placements.json: one row per scenario placement (including ones no .pl lists), the editor's database:
   id '<kind>:<block index>' (block index = index inside the scenario block = inventory.json array order = 'object index' of
   the named object), kind, kind_id, block_index, name, name_index, palette_index, model_tag, pos, rot, placement_flags,
   not_automatic, variant, on_bsp_flags (scenery only), bsps (BSPs whose .pl holds the row), in_campaign (the campaign
-  runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 written).
+  runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 written), pl_cull (bytes 30-31
+  written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty).
 
 Fidelity note (reported, not changed): placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at
 level load; scripts create it later) is NOT applied here, so those rows are still written to the .pl as always-present.
@@ -33,7 +39,7 @@ import cutscene_profiles as cp  # noqa: E402
 
 KINDS = [(table, palette) for _, table, palette in sorted(cp.PLACEMENT_KINDS.values())]
 KIND_NAMES = [name for name, _ in sorted(cp.PLACEMENT_KINDS.items(), key=lambda kv: kv[1][0])]
-ROW = struct.Struct("<I6fBB2x")
+ROW = struct.Struct("<I6fBBH")
 NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit
 
 
@@ -81,12 +87,14 @@ def placement_records(scn, palettes):
                 "placement_flags": flags, "not_automatic": bool(flags & NOT_AUTOMATIC),
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
-                "bsps": [], "in_campaign": False, "pl_representation": 0})
+                "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_cull": 0, "pl_disabled": False})
     return records
 
 
 def apply_profile(records, profile, model_names=None):
-    """Representation byte per record from the profile's placement rows. Returns (issues, {id: byte}).
+    """Per-record .pl fields from the profile's placement rows: representation byte, cull u16, disabled. Returns
+    (issues, {id: representation byte}) for rows that set a representation; cull and disabled land in the records
+    (`pl_cull`, `pl_disabled`).
 
     A row is rejected (ERROR) when no scenario placement has that (kind, block), when its position differs, or when its
     model tag differs from the palette's model; the .pl writer refuses to build rather than apply a stale choice."""
@@ -120,11 +128,23 @@ def apply_profile(records, profile, model_names=None):
         except ValueError:
             issues.append(cp.Issue(cp.ERROR, "representation_unknown", f"{key}: unknown representation {row.get('representation')!r}", [key]))
             continue
-        if rep == "mesh" and cp.is_vehicle_model((model_names or {}).get(record["model_tag"], "")):
-            issues.append(cp.Issue(cp.ERROR, "vehicle_mesh", f"{key} is a vehicle model; the Dreamcast always draws it as a card", [key]))
+        try:
+            cull = cp.cull_distance_u16(row.get("cull_distance"))
+        except (TypeError, ValueError) as error:
+            issues.append(cp.Issue(cp.ERROR, "cull_distance_invalid", f"{key}: {error}", [key]))
             continue
-        applied[record["id"]] = cp.REPRESENTATION_BYTE[rep]
-        record["pl_representation"] = applied[record["id"]]
+        disabled = row.get("disabled", False)
+        if not isinstance(disabled, bool):
+            issues.append(cp.Issue(cp.ERROR, "disabled_invalid", f"{key}: disabled must be true or false", [key]))
+            continue
+        if disabled and kind in cp.NEVER_DISABLE_KINDS:
+            issues.append(cp.Issue(cp.ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address devices by name", [key]))
+            continue
+        if rep is not None:
+            applied[record["id"]] = cp.REPRESENTATION_BYTE[rep]
+            record["pl_representation"] = applied[record["id"]]
+        record["pl_cull"] = cull
+        record["pl_disabled"] = disabled
     return issues, applied
 
 
@@ -137,13 +157,13 @@ def build_pl(records, boxes_by_bsp):
     for short, (lo, hi) in boxes_by_bsp.items():
         rows = []
         for r in records:
-            if r["model_tag"] is None:
+            if r["model_tag"] is None or r.get("pl_disabled"):
                 continue
             pos = np.array(r["pos"], np.float32)
             if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
                 continue
             yaw, pitch, roll = r["rot"]
-            rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"], r["pl_representation"]))
+            rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"], r["pl_representation"], r.get("pl_cull", 0)))
             r["bsps"].append(short)
         out[short] = rows
     for r in records:
@@ -180,12 +200,17 @@ def main(argv=None):
         short = entry["structure bsp"].path.split("\\")[-1]
         boxes[short] = sa.chunk_boxes(root / "bsp" / f"{short}.dcb")
     pl = build_pl(records, boxes)
-    for key, byte in applied.items():
-        record = next(r for r in records if r["id"] == key)
+    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"]]
+    for record in overridden:
+        key = record["id"]
+        if record["pl_disabled"]:
+            continue
         if not record["bsps"]:
             print(f"  warning: placement override {key} is listed by no BSP's .pl and has no effect")
         elif record["kind"] in ("biped", "vehicle"):
             print(f"  warning: placement override {key}: campaign mode skips .pl {record['kind']} rows; no effect in the campaign")
+    culled = sum(1 for r in overridden if r["pl_cull"])
+    disabled = sum(1 for r in overridden if r["pl_disabled"])
     total = 0
     for short, rows in pl.items():
         (root / "bsp" / f"{short}.pl").write_bytes(b"DCPL" + struct.pack("<I", len(rows)) + b"".join(rows))
@@ -194,6 +219,7 @@ def main(argv=None):
     (root / "placements.json").write_text(json.dumps(records, indent=1) + "\n", encoding="utf-8")
     script_created = sum(1 for r in records if r["not_automatic"] and r["bsps"])
     print("total", total, f"({len(records)} scenario placements in placements.json, {len(applied)} representation overrides,"
+          f" {culled} draw-distance overrides, {disabled} disabled rows left out,"
           f" {script_created} 'not automatic' rows still written as always-present, see header)")
 
 

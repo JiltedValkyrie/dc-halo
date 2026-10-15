@@ -270,12 +270,12 @@ class SelectionAndDetails(WindowCase):
         self.assertFalse(any(b.isChecked() for b in self.w.details.rep.buttons.values()))
         self.assertIn("disagrees", self.w.details.rep_note.text())
 
-    def test_vehicle_disables_model_with_reason(self):
+    def test_vehicle_offers_model_and_explains_card_default(self):
         self.pick_in_viewport(self.key(1))
         b = self.w.details.rep.buttons["model"]
-        self.assertFalse(b.isEnabled())
-        self.assertIn("cannot be Model", b.toolTip())
-        self.assertFalse(self.w.details.rep.buttons["card"].isEnabled())
+        self.assertTrue(b.isEnabled())                              # the user's call
+        self.assertFalse(self.w.details.rep.buttons["card"].isEnabled())   # already the default
+        self.assertIn("cards by default", self.w.details.notes.text())
 
     def test_outliner_selection_drives_state_and_viewport(self):
         w = self.w
@@ -721,7 +721,7 @@ class ConvertAndBakeFlow(WindowCase):
         w = self.w
         w.convert_to_card([self.key(1)])
         self.assertEqual(w.state.profile["actors"], [])
-        self.assertIn("always cards", w.statusBar().currentMessage())
+        self.assertIn("cards by default", w.statusBar().currentMessage())
 
 
 class OutlinerLayout(WindowCase):
@@ -1068,7 +1068,7 @@ class RealWindow(WindowCase):
     def real_window(self, scene=None):
         from tools.mapeditor.catalog import Catalog
         project = self.root / "project"
-        real = ROOT / "assets_editable" / "cutscene-editor"
+        real = ROOT / "assets_editable" / "dce-map-editor"
         if real.is_dir():
             shutil.copytree(real, project)
         return self.window(Catalog.open(ROOT), project_dir=project, scene=scene)

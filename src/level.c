@@ -1201,7 +1201,7 @@ typedef struct {
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
 #define MAX_GRAPHS 12
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
 static FILE *model_pak;
@@ -1274,6 +1274,8 @@ static void unload_models(void) {
  * Incoming actor models are discovered BEFORE this sweep, so their shared
  * textures survive even when first encountered as a previous BSP material.
  * Cutscenes rebuild mesh residency after cards; keep only BSP/sky textures here. */
+static int vehicle_card(const model_t *m);          /* both defined with the card residency policy, below load_cards */
+static int model_mesh_requested(const model_t *m);
 static void trim_scene_textures(void) {
     for (uint32_t i = 0; i < entry_count; i++) {
         uint32_t tag = entries[i].tag;
@@ -1281,7 +1283,7 @@ static void trim_scene_textures(void) {
         for (uint32_t j = 0; !keep && j < counts[0]; j++)
             keep = material_texture[j] == (int)i;
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
-            for (unsigned k = 0; !keep && !models[j].vehicle && k < models[j].shaders; k++)
+            for (unsigned k = 0; !keep && (!vehicle_card(&models[j]) || model_mesh_requested(&models[j])) && k < models[j].shaders; k++)
                 keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag);   /* digit and compass frames stay resident: no upload burst after a trim */
         if (!keep) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
@@ -1293,8 +1295,9 @@ static void trim_scene_textures(void) {
     }
 }
 
-/* DCPL byte 29: 0 default, 1 mesh, 2 card. Anything else is ignored, as is any override on a vehicle (always a card). */
-static uint8_t placement_representation(uint8_t byte, int vehicle) { return byte <= 2 && !vehicle ? byte : 0; }
+/* DCPL byte 29: 0 default, 1 mesh, 2 card. Anything else is ignored. A vehicle's default is a card (its mesh textures are
+ * the VRAM problem); 1 draws its mesh anyway, the user's choice in dce-map-editor (OpenCE's only behaviour). */
+static uint8_t placement_representation(uint8_t byte) { return byte <= 2 ? byte : 0; }
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -1682,9 +1685,13 @@ static int load_models(const char *name) {
          * padding zeros; anything else is ignored. OpenCE draws every object as a mesh (render_objects.c render_object_list),
          * so a card is the Dreamcast adaptation the profile asks for; a vehicle is always a card (no mesh fits the PVR),
          * so its override is ignored here. */
-        p->representation = placement_representation(r[29], models[p->model].vehicle);
-        if (p->representation == 2) models[p->model].placement_card = 1;
-        else if (!models[p->model].vehicle) models[p->model].placement_mesh = 1;
+        p->representation = placement_representation(r[29]);
+        if (p->representation == 2 || (models[p->model].vehicle && p->representation != 1)) models[p->model].placement_card = 1;
+        else models[p->model].placement_mesh = 1;
+        /* DCPL bytes 30-31 (profile cull_distance): draw distance in tenths of a world unit, 0 = the defaults below
+         * (placement_reach). OpenCE has no per-object draw distance (render_objects.c: detail_cutoff_pixels per model only);
+         * this is the user's Dreamcast vertex-budget adaptation, chosen per placement in dce-map-editor. Old files hold zeros. */
+        p->cull = (uint16_t)(r[30] | r[31] << 8);
         p->anim.anim = -1;
         if (models[p->model].idle >= 0) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
             anim_play(&p->anim, models[p->model].idle, 1);
@@ -2037,15 +2044,20 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
     centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
 }
 
-/* Only a vehicle or a placement that asks for a card (byte 29 / REPRESENTATION 2) may be drawn as one. A model's atlas is
- * per model (a sibling placement asked for it), so an unmarked or mesh placement of the same model must not inherit it:
- * Default stays the mesh rules (OpenCE draws every object as a mesh), and a mesh actor needs no card pose either. */
+/* Only a vehicle (unless this placement asks for its mesh) or a placement that asks for a card (byte 29 / REPRESENTATION 2)
+ * may be drawn as one. A model's atlas is per model (a sibling placement asked for it), so an unmarked or mesh placement
+ * of the same model must not inherit it: Default stays the mesh rules (OpenCE draws every object as a mesh), and a mesh
+ * actor needs no card pose either. */
 static int placement_may_card(const model_t *m, const placement_t *pl) {
-    return m->vehicle || pl->representation == 2;
+    return (vehicle_card(m) && pl->representation != 1) || pl->representation == 2;
 }
 
-/* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR. */
+/* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
+ * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
+ * never applies reach there). */
+#define CULL_UNIT 0.1f
 static float placement_reach(const model_t *m, const placement_t *pl, int translucent) {
+    if (pl->cull) return (float)pl->cull * CULL_UNIT;
     return !translucent && m->card_mem && placement_may_card(m, pl) ? CARD_FAR : MODEL_FAR;
 }
 
@@ -2079,7 +2091,7 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
         const model_t *m = &models[pl->model];
-        if (m->vehicle || pl->representation == 2) {
+        if (placement_may_card(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders */
         } else if (!(translucent ? m->has_translucent : m->has_opaque) ||
                    (translucent && placement_card[k])) continue;
@@ -2151,12 +2163,12 @@ static void draw_models(int translucent) {
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
-            /* A cutscene vehicle without a resident atlas is hidden. */
-            .force_card = m->vehicle || pl->representation == 2,
-            /* Mesh override (OpenCE's only behaviour); a vehicle stays a card, so its mesh override is ignored. */
-            .force_mesh = pl->representation == 1 && !m->vehicle,
+            /* A cutscene vehicle without a resident atlas is hidden (unless this placement asked for its mesh). */
+            .force_card = placement_may_card(m, pl),
+            /* Mesh override (OpenCE's only behaviour), a vehicle's included: the user chose it in dce-map-editor. */
+            .force_mesh = pl->representation == 1,
             /* Never replace source limb animation with an idle picture. */
-            .locked = m->distant || (cinema_mode && !m->vehicle && pl->representation != 2) ||
+            .locked = m->distant || (cinema_mode && pl->representation != 2 && (!m->vehicle || pl->representation == 1)) ||
                       (pl->cinema_anim && !motion && !cinema_mode),
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
@@ -2265,12 +2277,18 @@ static void load_motion_cards(void);
  * still needed when another instance of the model keeps it: the card actors then draw cards and the mesh actors meshes. */
 static int model_card_requested(const model_t *m) { return m->cinematic_card_requested || m->placement_card; }
 static int model_mesh_requested(const model_t *m) {
-    return m->cinematic_mesh_requested || (m->placement_card && m->placement_mesh);
+    return m->cinematic_mesh_requested || (m->placement_mesh && (m->placement_card || m->vehicle));
+}
+/* A vehicle follows the card policy (always a card, hidden without its atlas) unless every placement / actor of it in this
+ * BSP asked for the mesh (byte 29 == 1 / REPRESENTATION 1): then it is an ordinary mesh model, the user's choice. A vehicle
+ * with card and mesh instances is a mixed model: cards where asked, mesh textures resident for the rest. */
+static int vehicle_card(const model_t *m) {
+    return m->vehicle && (model_card_requested(m) || !model_mesh_requested(m));
 }
 
 /* The model's state for impostor.c's residency policy (pure, host-tested). */
 static impostor_card_state_t model_card_state(const model_t *m) {
-    impostor_card_state_t s = { .vehicle = m->vehicle, .card_requested = model_card_requested(m),
+    impostor_card_state_t s = { .vehicle = vehicle_card(m), .card_requested = model_card_requested(m),
                                 .mesh_requested = model_mesh_requested(m),
                                 .atlas = m->card_mem ? IMPOSTOR_ATLAS_RESIDENT : m->card_fail };
     if (cinema_mode && m->cinema_blob) {
@@ -2306,8 +2324,8 @@ static void load_cards(void) {
       for (;;) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
-            int requested = model_card_requested(&models[i]) && !models[i].vehicle;
-            int eligible = models[i].vehicle || requested;
+            int requested = model_card_requested(&models[i]) && !vehicle_card(&models[i]);
+            int eligible = vehicle_card(&models[i]) || requested;
             if (eligible && !models[i].card_tried &&
                 (requested || (cinema_mode && models[i].scene_actor_model) ? 0 :
                                           cinema_mode && models[i].card_required ? 1 : 2) == pass &&
@@ -2318,7 +2336,7 @@ static void load_cards(void) {
         model_t *m = &models[pick];
         m->card_tried = 1;
         /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
-        if (m->distant || (cinema_mode && !m->vehicle && !model_card_requested(m)))
+        if (m->distant || (cinema_mode && !vehicle_card(m) && !model_card_requested(m)))
             continue;
         uint32_t row = 0;
         while (row < head[1] && table[row * 3] != m->tag) row++;
@@ -2373,7 +2391,7 @@ done:
     if (!pak_ok)   /* no usable impostors.pak: every requested static atlas is missing */
         for (uint32_t i = 0; i < model_count; i++)
             if (!models[i].card_mem && !models[i].card_fail && !models[i].distant &&
-                (models[i].vehicle || model_card_requested(&models[i]))) {
+                (vehicle_card(&models[i]) || model_card_requested(&models[i]))) {
                 models[i].card_tried = 1;
                 models[i].card_fail = IMPOSTOR_ATLAS_NO_PAK;
             }
@@ -2395,10 +2413,10 @@ static void load_motion_cards(void) {
     if (length < 0) goto done;
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
-        if ((!m->vehicle && !m->cinematic_card_requested) || !m->cinema_blob || m->motion_tried ||
+        if ((!vehicle_card(m) && !m->cinematic_card_requested) || !m->cinema_blob || m->motion_tried ||
             (m->hero && !m->cinematic_card_requested) || m->distant) continue;
         /* A requested model without its static atlas degrades to the mesh whatever its clips do: spend no VRAM on them. */
-        if (!m->vehicle && !m->card_mem) continue;
+        if (!vehicle_card(m) && !m->card_mem) continue;
         m->motion_tried = 1;
         unsigned loaded = 0;
         for (uint32_t j = 0; j < head[1]; j++) {
@@ -4414,12 +4432,12 @@ static int cinematic_card_complete(const model_t *m) {
 
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
-      if (models[i].vehicle) continue;
+      if (models[i].vehicle && !model_mesh_requested(&models[i])) continue;   /* a vehicle only loads mesh textures when asked for its mesh */
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
       if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model && !models[i].card_degraded &&
-          (models[i].card_required || models[i].card_only)) continue;
+          !model_mesh_requested(&models[i]) && (models[i].card_required || models[i].card_only)) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
       for(unsigned shader=0;shader<models[i].shaders;shader++) {
         int entry=models[i].tex[shader];
@@ -4461,7 +4479,11 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
             for(size_t j=0;j<use_count;j++) {
                 if(models[i].tag!=uses[j].tag) continue;
                 if(uses[j].flags&CINEMATIC_USE_CARD) models[i].cinematic_card_requested=1;
-                if((uses[j].flags&CINEMATIC_USE_MESH) && !models[i].vehicle) models[i].cinematic_mesh_requested=1;
+                /* A vehicle actor with no choice is a card (cinematic.c cannot know vehicles); only an explicit mesh
+                 * (REPRESENTATION 1, the editor's Model) asks for its mesh textures. */
+                if((uses[j].flags&CINEMATIC_USE_MESH) && (!models[i].vehicle || (uses[j].flags&CINEMATIC_USE_MESH_FORCED)))
+                    models[i].cinematic_mesh_requested=1;
+                else if((uses[j].flags&CINEMATIC_USE_MESH) && models[i].vehicle) models[i].cinematic_card_requested=1;
             }
         }
         /* Marines and all other nonvehicle actors keep meshes. Give their

@@ -3,7 +3,7 @@
 One class drives both the interactive ViewportWidget and the headless snapshot tool, so a PNG shows exactly what the editor
 shows. Needs a current OpenGL 3.3 core context for everything except the pure-CPU setters.
 
-What is drawn (all of it matches what the Dreamcast does, see docs/MAP_EDITOR.md):
+What is drawn (all of it matches what the Dreamcast does, see docs/DCE_MAP_EDITOR.md):
   - models  the catalog's models.pak mesh, first permutation per region, idle pose; shade = 0.45 + 0.55 n.sun (level.c draw_part),
             (0.65 + 0.35 n.sun) * 1.3 in a cutscene on the a10_space BSP (level.c:1853)
   - cards   the baked cel nearest to the eye, camera-facing quad pulled toward the eye (level.c draw_cards, render/cards.py).
@@ -53,6 +53,26 @@ class EntRec:
         self.centre, self.radius, self.lmin, self.lmax, self.card = centre, radius, lmin, lmax, card
         self.note = note          # why it is not drawn as asked (card fallback) or what differs from the game (static idle view)
         self.dim = dim            # a row the campaign never loads
+
+
+def _convex_hull(points):
+    """Counter-clockwise convex hull (Andrew's monotone chain) of (n,2) points; a list of (x, y)."""
+    pts = sorted({(float(p[0]), float(p[1])) for p in np.asarray(points).reshape(-1, 2)})
+    if len(pts) < 3:
+        return pts
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
 
 
 class GroupDraw:
@@ -364,6 +384,13 @@ class Renderer:
                     note = f"the game hides this vehicle: {why}" if verdict == "hide" else ""
             else:
                 kind, gkey = ("model" if gk != ("marker",) else "marker"), gk
+            mk = getattr(e, "marker", None) if e.source == "gameplay" else None
+            if mk is not None:
+                if mk.layer == "triggers":      # a trigger volume: a wireframe box in the overlay, never a GL mesh
+                    kind, gkey = "volume", ("volume",)
+                    lmin, lmax = np.asarray(mk.lmin, np.float64), np.asarray(mk.lmax, np.float64)
+                elif kind == "marker":          # door / point / event: the marker cube, bounds from the marker
+                    lmin, lmax = np.asarray(mk.lmin, np.float64), np.asarray(mk.lmax, np.float64)
             centre_local = (lmin + lmax) * 0.5
             radius = float(np.linalg.norm(lmax - lmin) * 0.5) * scale
             if kind == "card":
@@ -480,7 +507,13 @@ class Renderer:
             mat = np.asarray(e.matrix(), np.float64)
             radius = 0.5
             lmin, lmax = np.zeros(3), np.zeros(3)
-            if e.model_tag is not None and self.catalog is not None:
+            kind = "model"
+            mk = getattr(e, "marker", None) if e.source == "gameplay" else None
+            if mk is not None and (mk.layer == "triggers" or e.model_tag is None):
+                lmin, lmax = np.asarray(mk.lmin, np.float64), np.asarray(mk.lmax, np.float64)
+                radius = float(np.linalg.norm(lmax - lmin) * 0.5)
+                kind = "volume" if mk.layer == "triggers" else "marker"
+            elif e.model_tag is not None and self.catalog is not None:
                 try:
                     m = self.catalog.model(int(e.model_tag), int(e.variant or 0), cinematic=e.source == "cutscene")
                     lmin, lmax = m.bounds_min.astype(np.float64), m.bounds_max.astype(np.float64)
@@ -488,7 +521,7 @@ class Renderer:
                 except Exception:  # noqa: BLE001
                     pass
             centre = mat[:3, :3] @ ((lmin + lmax) * 0.5) + mat[:3, 3]
-            recs.append(EntRec(i, e, "model", None, mat, centre, max(radius, 0.05), lmin, lmax))
+            recs.append(EntRec(i, e, kind, None, mat, centre, max(radius, 0.05), lmin, lmax))
         self.recs = recs
         self.rec_by_key = {r.entity.key: r for r in recs}
 
@@ -1118,6 +1151,39 @@ class Renderer:
         ids = self._read_ids(xa, int(height) - 1 - yb, xb - xa + 1, yb - ya + 1)
         found = np.unique(ids)
         return {self.key_of(int(i)) for i in found if i}
+
+    def pick_volume(self, camera, x, y, width, height, viewport=None):
+        """Trigger volumes are not in the id buffer (wireframes): the nearest one whose projected box holds the device
+        pixel (x, y), or None. CPU only."""
+        self._prepare_if_possible()
+        keys = [r.entity.key for r in self.recs if r.kind == "volume"]
+        if not keys:
+            return None
+        info = self.screen_boxes(camera, width, height, viewport, keys=keys)
+        best, best_d = None, None
+        for key, d in info.items():
+            if not d["ok"].all():
+                continue
+            c = d["corners"]
+            if not (c[:, 0].min() <= x <= c[:, 0].max() and c[:, 1].min() <= y <= c[:, 1].max()):
+                continue
+            # inside the convex hull of the projected corners (half-plane test on the hull edges)
+            hull = _convex_hull(c)
+            inside = all((hull[(i + 1) % len(hull)][0] - hull[i][0]) * (y - hull[i][1]) -
+                         (hull[(i + 1) % len(hull)][1] - hull[i][1]) * (x - hull[i][0]) >= -1e-6 for i in range(len(hull)))
+            if not inside:
+                continue
+            dist = float(np.hypot(d["anchor"][0] - x, d["anchor"][1] - y))
+            if best_d is None or dist < best_d:
+                best, best_d = key, dist
+        return best
+
+    def project(self, camera, points, width, height, viewport=None):
+        """World points (n,3) -> (n,3) device pixels (x, y down, clip w) with the overlay's projection."""
+        vx, vy, vw, vh = viewport if viewport else (0, 0, width, height)
+        aspect = vw / max(vh, 1)
+        vp = camera.projection_matrix(aspect, False).astype(np.float64) @ camera.view_matrix().astype(np.float64)
+        return project_points(vp, np.asarray(points, np.float64).reshape(-1, 3), vw, vh, vx, height - vy - vh)
 
     # ------------------------------------------------------------------------------------------------ overlay data
     def screen_boxes(self, camera, width, height, viewport=None, keys=None):

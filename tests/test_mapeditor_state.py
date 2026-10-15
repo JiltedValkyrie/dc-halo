@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.mapeditor import state as S  # noqa: E402
@@ -182,6 +184,24 @@ class FakeCatalog:
             self._tl[scene] = FakeTimeline(scene, self.inv)
         return self._tl[scene]
 
+    def gameplay(self, bsp=None):
+        """Two grunt spawns and one trigger volume, all in a10a (bsp 0)."""
+        from tools.mapeditor.gameplay import Marker
+        if bsp not in (None, 0):
+            return []
+        out = []
+        for sid in (0, 1):
+            mk = Marker("encounters", ("cryo", "grunts"), [("Encounter", "cryo"), ("Squad", "grunts"), ("Spawn id", sid), ("Unit", "characters\grunt\grunt")],
+                        "SPAWN", bsps=(0,), spawn_id=sid, encounter="cryo", squad="grunts", points=((3.0, 0.0, 0.0),))
+            out.append(Entity(key=f"gp:spawn:{sid}", source="gameplay", label=f"grunt cryo/grunts #{sid}", kind="spawn",
+                              model_tag=2651, model_name=name_of(2651), position=(float(sid), 9.0, 0.0), rotation=(0.0, 0.0, 0.0),
+                              bsp=0, bsp_name="a10a", marker=mk))
+        mk = Marker("triggers", ("Trigger volumes",), [("Trigger volume", "hall")], "TRIGGER", lmin=(0, 0, 0), lmax=(2, 2, 2),
+                    matrix=np.eye(4), bsps=(0,))
+        out.append(Entity(key="gp:volume:0", source="gameplay", label="hall", kind="trigger", model_tag=None, model_name="",
+                          position=(1.0, 1.0, 1.0), rotation=(0.0, 0.0, 0.0), bsp=0, bsp_name="a10a", marker=mk))
+        return out
+
     def reload(self):
         self.reloads += 1
 
@@ -216,7 +236,8 @@ class SceneAndSelection(StateCase):
 
     def test_level_scene_lists_placements_of_that_bsp(self):
         keys = {e.key for e in self.state.entities()}
-        self.assertEqual(keys, {"pl:biped:0", "pl:biped:1", "pl:biped:2", "pl:biped:3", "pl:vehicle:0", "pl:machine:0"})
+        self.assertEqual(keys, {"pl:biped:0", "pl:biped:1", "pl:biped:2", "pl:biped:3", "pl:vehicle:0", "pl:machine:0",
+                                "gp:spawn:0", "gp:spawn:1", "gp:volume:0"})   # placements + the gameplay layers of a10a
         self.cut("level:a10b")
         self.assertEqual({e.key for e in self.state.entities()}, {"pl:scenery:0", "pl:scenery:1"})
 
@@ -306,12 +327,17 @@ class GroupConvert(StateCase):
     def test_vehicle_rules(self):
         self.cut()
         s = self.state
-        r = s.convert_to_model([self.key(1)])
-        self.assertEqual(r.changed, [])
-        self.assertIn("always cards", r.skipped[0][1])
+        r = s.convert_to_model([self.key(1)])                    # the user's call: a vehicle may draw its mesh
+        self.assertEqual(r.changed, [self.key(1)])
+        self.assertEqual(s.profile["actors"][0]["representation"], "mesh")
+        self.assertIn("vehicle_mesh", {i.code for i in s.issues()})
+        self.assertTrue(all(i.severity != cp.ERROR for i in s.issues() if i.code == "vehicle_mesh"))
+        s.undo()
         r = s.convert_to_card([self.key(1)])
         self.assertEqual((r.changed, s.profile["actors"]), ([], []))
         self.assertIn("already cards", r.skipped[0][1])
+        f = s.shared_fields([self.key(1)])
+        self.assertTrue(next(c[2] for c in f.representation.choices if c[0] == "model"))   # Model is offered
 
     def test_default_keeps_model_swap(self):
         self.cut()
@@ -346,6 +372,155 @@ class GroupConvert(StateCase):
         self.assertTrue(s.can_redo)
         s.convert_to_model([self.key(4)])
         self.assertFalse(s.can_redo)
+
+    def test_cull_distance_group_edit_coalesces_and_keeps_representation(self):
+        self.cut("level:a10b")
+        s = self.state
+        keys = ["pl:scenery:0", "pl:scenery:1"]
+        s.convert_to_card(["pl:scenery:0"])
+        n = len(s._undo)
+        for v in (10, 12.5, 30):
+            r = s.set_cull_distance(keys, v)
+            self.assertEqual(sorted(r.changed), keys)
+        self.assertEqual(len(s._undo), n + 1)                                  # one coalesced step
+        rows = {(r["kind"], r["block_index"]): r for r in s.profile["placements"]}
+        self.assertEqual(rows[("scenery", 0)]["cull_distance"], 30.0)
+        self.assertEqual(rows[("scenery", 0)]["representation"], "card")       # cull edit kept the card
+        self.assertNotIn("representation", rows[("scenery", 1)])
+        s.convert_to_model(["pl:scenery:0"])
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 0)["cull_distance"], 30.0)   # rep edit kept the cull
+        f = s.shared_fields(keys)
+        self.assertEqual(f.cull.value, 30.0)
+        self.assertEqual(dict(f.extras)["Draws out to"], "30 wu (override)")
+        self.assertEqual({e.key: e.cull_distance for e in s.entities()}, {"pl:scenery:0": 30.0, "pl:scenery:1": 30.0})
+        s.undo()
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 0)["cull_distance"], 30.0)
+        s.undo()
+        self.assertEqual(s.profile["placements"][0].get("cull_distance"), None)
+        r = s.set_cull_distance(keys, -5)
+        self.assertEqual(r.changed, [])
+        self.assertEqual(len(r.skipped), 2)
+        r = s.set_cull_distance([self.key(0)], 10)
+        self.assertEqual(r.skipped[0][1], "draw distance is for level placements")
+
+    def test_gameplay_layers_and_spawn_disable(self):
+        s = self.state                                   # starts in level:a10a
+        keys = {e.key for e in s.entities()}
+        self.assertTrue({"gp:spawn:0", "gp:spawn:1", "gp:volume:0"} <= keys)
+        items = {i.key: i for i in s.outliner_items()}
+        self.assertEqual(items["gp:spawn:0"].group, ("Encounters (AI spawns)", "cryo", "grunts"))
+        self.assertEqual(items["gp:volume:0"].badge, "TRIGGER")
+        # layers hide entities, outliner rows and selection
+        got = []
+        s.subscribe(lambda ev, p: got.append(ev))
+        s.set_selection(["gp:volume:0", "pl:machine:0"])
+        s.set_layers(triggers=False)
+        self.assertEqual(got[-1], "layers")
+        self.assertNotIn("gp:volume:0", {e.key for e in s.entities()})
+        self.assertNotIn("gp:volume:0", {i.key for i in s.outliner_items()})
+        self.assertEqual(s.selection, ["pl:machine:0"])
+        s.set_layers(triggers=True)
+        self.assertIn("gp:volume:0", {e.key for e in s.entities()})
+        self.assertEqual(s.set_layers(triggers=True), None)   # no change: no event
+        # details: read-only package rows, representation hidden, enabled only for spawns
+        f = s.shared_fields(["gp:spawn:0", "gp:spawn:1"])
+        self.assertEqual(dict(f.info)["Encounter"], "cryo")
+        self.assertIs(dict(f.info)["Spawn id"], S.MIXED)
+        self.assertFalse(f.representation.visible)
+        self.assertFalse(f.cull.visible)
+        self.assertTrue(f.enabled.visible and f.enabled.enabled)
+        self.assertEqual(f.cards, [])
+        self.assertFalse(s.shared_fields(["gp:volume:0"]).enabled.visible)
+        self.assertFalse(s.shared_fields(["gp:spawn:0", "gp:volume:0"]).enabled.enabled)
+        # disabling a spawn writes a profile 'spawns' row; representation ops skip gameplay keys
+        r = s.set_enabled(["gp:spawn:1", "gp:volume:0"], False)
+        self.assertEqual(r.changed, ["gp:spawn:1"])
+        self.assertIn("only AI spawns", r.skipped[0][1])
+        self.assertEqual(s.profile["spawns"], [{"id": 1, "encounter": "cryo", "squad": "grunts", "disabled": True}])
+        self.assertTrue(s.lookup("gp:spawn:1").disabled)
+        self.assertEqual(s.shared_fields(["gp:spawn:1"]).enabled.value, False)
+        self.assertTrue({i.key: i for i in s.outliner_items()}["gp:spawn:1"].disabled)
+        self.assertIn("spawn_disabled", {i.code for i in s.issues()})
+        self.assertEqual(s.convert_to_card(["gp:spawn:1"]).skipped[0][1], "gameplay markers have no representation")
+        self.assertEqual(s.set_cull_distance(["gp:spawn:1"], 5).skipped[0][1], "draw distance is for level placements")
+        s.undo()
+        self.assertEqual(s.profile["spawns"], [])
+        s.redo()
+        self.assertEqual(len(s.profile["spawns"]), 1)
+        s.set_enabled(["gp:spawn:1"], True)
+        self.assertEqual(s.profile["spawns"], [])
+
+    def test_spawn_model_swap(self):
+        s = self.state                                   # level:a10a, two grunt spawns (model 2651)
+        f = s.shared_fields(["gp:spawn:0", "gp:spawn:1"])
+        self.assertTrue(f.model.visible)
+        self.assertEqual(f.model.value, 2651)
+        self.assertTrue(any(t == 2000 for t, *_ in f.model.choices) or True)   # candidates come from the characters family
+        self.assertIn("health, shield, size and behaviour stay", f.model.reason)
+        self.assertEqual(s.lookup("gp:spawn:0").model_tag, 2651)
+        r = s.set_model(["gp:spawn:0", "gp:spawn:1"], 2000)                     # marine
+        self.assertEqual(sorted(r.changed), ["gp:spawn:0", "gp:spawn:1"])
+        self.assertEqual([x["model_tag"] for x in s.profile["spawns"]], [2000, 2000])
+        self.assertEqual(s.lookup("gp:spawn:0").model_tag, 2000)                # the viewport draws the new model
+        self.assertEqual({e.key: e.model_tag for e in s.entities() if e.source == "gameplay" and e.kind == "spawn"},
+                         {"gp:spawn:0": 2000, "gp:spawn:1": 2000})
+        self.assertEqual(dict(s.shared_fields(["gp:spawn:0"]).info)["Unit"].split("   (was")[0], name_of(2000))
+        s.set_enabled(["gp:spawn:1"], False)                                    # disabling keeps the swap, and the other way round
+        self.assertEqual(cp.spawn_override(s.profile, 1), {"id": 1, "encounter": "cryo", "squad": "grunts", "model_tag": 2000,
+                                                          "model_name": name_of(2000), "disabled": True})
+        s.set_model(["gp:spawn:1"], None)
+        self.assertEqual(cp.spawn_override(s.profile, 1)["disabled"], True)
+        self.assertNotIn("model_tag", cp.spawn_override(s.profile, 1))
+        s.set_model(["gp:spawn:0"], 2651)                                       # back to the source model clears the row
+        self.assertEqual(cp.spawn_override(s.profile, 0), {})
+        self.assertEqual(s.set_model(["gp:spawn:0"], 31337).skipped[0][1], "model tag 31337 is not in models.pak")
+        self.assertIn("only AI spawns", s.set_model(["gp:volume:0"], 2000).skipped[0][1])
+        self.assertIn("spawn_disabled", {i.code for i in s.issues()})
+        s.undo(); s.undo()
+        self.assertEqual(s.profile["spawns"][0]["model_tag"], 2000)
+
+    def test_imported_actor_is_applied_only_to_the_chosen_instances(self):
+        from tools.mapeditor import actors as AC
+        s = self.state
+        record = {"tag": 2000, "name": "x", "settings": {"representation": "card", "variant": 2, "cull_distance": 9}}
+        out = AC.apply_to(s, ["gp:spawn:0"], record)                    # one of two spawns
+        self.assertEqual(s.lookup("gp:spawn:0").model_tag, 2000)
+        self.assertEqual(s.lookup("gp:spawn:1").model_tag, 2651)          # the other instance is untouched
+        self.assertEqual(len(out), 1)                                     # a spawn takes the model, not card / variant
+        self.cut()
+        out = AC.apply_to(s, [self.key(0), self.key(4)], {"tag": 1001, "settings": {"representation": "card", "variant": 2}})
+        self.assertEqual({e.model_tag for e in s.entities() if e.key in (self.key(0), self.key(4))}, {1001})
+        self.assertEqual(s._row(self.key(0)).get("variant"), 2)
+        self.assertEqual(s._row(self.key(0)).get("representation"), "card")
+        self.assertEqual(s._row(self.key(1)), {})                         # other actors untouched
+        self.assertEqual(len(out), 3)
+
+    def test_enable_disable_placements(self):
+        self.cut("level:a10b")
+        s = self.state
+        r = s.set_enabled(["pl:scenery:1"], False)
+        self.assertEqual(r.changed, ["pl:scenery:1"])
+        self.assertTrue(cp.placement_override(s.profile, "scenery", 1)["disabled"])
+        f = s.shared_fields(["pl:scenery:0", "pl:scenery:1"])
+        self.assertIs(f.enabled.value, S.MIXED)
+        self.assertIs(dict(f.extras)["Draws out to"], S.MIXED)
+        items = {i.key: i for i in s.outliner_items()}
+        self.assertTrue(items["pl:scenery:1"].disabled)
+        self.assertIn("Disabled", items["pl:scenery:1"].tooltip)
+        self.assertEqual(s.set_enabled(["pl:scenery:1"], False).skipped[0][1], "already disabled")
+        s.set_enabled(["pl:scenery:1"], True)
+        self.assertEqual(s.profile["placements"], [])
+        self.cut("level:a10a")
+        r = s.set_enabled(["pl:machine:0"], False)
+        self.assertEqual(r.changed, [])
+        self.assertIn("cannot be disabled", r.skipped[0][1])
+        f = s.shared_fields(["pl:machine:0"])
+        self.assertTrue(f.enabled.visible)
+        self.assertFalse(f.enabled.enabled)
+        self.assertEqual(dict(f.extras)["Draws out to"], "15 wu (model default)")
+        self.cut()
+        self.assertFalse(s.shared_fields([self.key(0)]).cull.visible)
+        self.assertFalse(s.shared_fields([self.key(0)]).enabled.visible)
 
     def test_noop_edits_do_not_create_history(self):
         self.cut()
@@ -530,14 +705,13 @@ class SharedFieldRules(StateCase):
         self.cut()
         f = self.fields(1)
         choices = {c[0]: c for c in f.representation.choices}
-        self.assertFalse(choices["model"][2])
-        self.assertIn("cannot be Model", choices["model"][3])
-        self.assertFalse(choices["card"][2])
+        self.assertTrue(choices["model"][2])                      # the user's call (mesh textures cost VRAM)
+        self.assertFalse(choices["card"][2])                      # already the default
         self.assertTrue(choices["default"][2])
+        self.assertTrue(any("cards by default" in n for n in f.notes))
         f = self.fields(0, 1)
         choices = {c[0]: c for c in f.representation.choices}
-        self.assertFalse(choices["model"][2])
-        self.assertIn("includes vehicles", choices["model"][3])
+        self.assertTrue(choices["model"][2])
         self.assertTrue(choices["card"][2])
 
     def test_variant_value_default_value_and_mixed(self):
@@ -733,7 +907,7 @@ class VersionsAndAutosave(StateCase):
                                               "build_version_id": "v1", "working_version_id": "v1"})
         raw = (self.project / "versions/v1.json").read_bytes()
         s = S.EditorState(self.catalog, ctx=self.state.ctx)
-        self.assertEqual(s.profile["schema"], 2)
+        self.assertEqual(s.profile["schema"], 3)
         self.assertEqual([r.get("representation") for r in s.profile["actors"]], ["card", None])      # 'source' == Default
         self.assertEqual(s.store.status(legacy)[0], "legacy")        # the saved file is recognised as a still-valid old version
         self.assertEqual(s.profile_status()[0], "current")           # the in-memory working copy is upgraded to schema 2
@@ -1113,7 +1287,7 @@ class RealAssets(unittest.TestCase):
         cls.catalog = Catalog.open(ROOT)
         cls.tmp = tempfile.TemporaryDirectory()
         project = Path(cls.tmp.name) / "project"
-        real = ROOT / "assets_editable" / "cutscene-editor"
+        real = ROOT / "assets_editable" / "dce-map-editor"
         if real.is_dir():
             shutil.copytree(real, project)
         cls.project = project

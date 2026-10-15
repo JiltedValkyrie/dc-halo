@@ -3,7 +3,7 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 1u
+#define CAMPAIGN_VERSION 2u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns) */
 #define CAMPAIGN_MAX_TRACKS 32
 #define CAMPAIGN_MAX_GLOBALS 128
 #define CAMPAIGN_MAX_ENCOUNTERS 64
@@ -29,11 +29,16 @@ typedef struct { char name[32]; float origin[3], basis[9], extent[3]; } campaign
 typedef struct { uint32_t volume, source, destination; } campaign_switch_t;
 /* pos is Halo ground-space, not the renderer's eye position. */
 typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campaign_point_t;
+/* flags bit 0 CAMPAIGN_SPAWN_DISABLED: the dce-map-editor profile left this spawn out of the Dreamcast build. It is never
+ * activated by a CAMP_SPAWN event, so living/strength predicates count it as never placed (scripts waiting for the squad to
+ * die proceed as if it were). OpenCE has no such switch; this is the user's departure (docs/DCE_MAP_EDITOR.md). */
+#define CAMPAIGN_SPAWN_DISABLED 1u
 typedef struct {
     uint32_t id, encounter, squad, platoon, model_tag, variant_tag, bsp, kind, faction;
     float pos[3], yaw;
     uint32_t waypoint_count;
     float waypoints[8][3];
+    uint32_t flags;
 } campaign_spawn_t;
 typedef struct {
     uint32_t object_name, model_tag, bsp, flags;

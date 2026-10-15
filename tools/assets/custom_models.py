@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""Imported actors: user-made models that join the disc build next to the retail ones (dce-map-editor File > Import actor).
+
+  python tools/assets/custom_models.py [--map a10] [--library DIR]     # the `custom-models` build step
+
+An actor package (`.dcactor`, a zip) holds `actor.json`, `model.obj` and `textures/*.png`. Importing it copies it into the
+LIBRARY (`assets_editable/dce-map-editor/library/`, git-ignored user data) and gives it stable new tag numbers; the actor then
+exists for every map, scene and save of this project. What an instance does with it (which spawn, placement or cutscene actor
+uses it, and its card / draw distance / variant) is the profile's business, per instance, and is never stored in the library.
+
+This step APPENDS the library to the already built a10 files, so it needs neither the retail map nor the converters:
+  models.pak      + a DCMD per actor (nodes and markers of the rig donor, one region, one part per material, skinning copied from
+                    the nearest donor vertex, as import_3d.py does for hand-decimated models)
+  bitmaps.pak     + one texture per material (the converter's own VQ / twiddled encoder, at most 128 px)
+  anims.pak       + the donor's DCAR rig record under the new model tag (the animation graph is the donor's)
+  tagindex.bin    + class and name rows so the runtime finds the names (mode / bitm)
+  models.json, bitmaps.json  + rows, so the editor and the campaign / cinematic converters know the models
+It is idempotent: every tag from the library's first tag up is dropped first, so the converters may run before or after it
+and the result is the same. Retail entries stay byte for byte (re-packed, same contents).
+
+Tags: the library numbers its own models and bitmaps from `first_tag` (the number of retail tags, 3357 for a10) up, never
+reusing one (a removed actor leaves a gap row), always below 65536: cutscene, scripted card and animation keys pack the model
+tag into 16 bits. Names: `<donor family>\\custom\\<name>`: the donor's family keeps swap lists and runtime name rules (character,
+vehicle) right; the `\\custom\\` part keeps the card baker away (no retail tag behind it).
+
+OpenCE has no such thing: this is a Dreamcast / modding departure the user asks for (docs/DCE_MAP_EDITOR.md).
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import convert_bitmaps as cbm  # noqa: E402
+import convert_models as cm  # noqa: E402
+import import_3d as i3  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+LIBRARY_VERSION = 1
+MAX_TAG = 65535
+NO_BITMAP = 0xFFFFFFFF
+CUSTOM_MARK = "\\custom\\"
+PACKAGE_FORMAT = 1
+MAX_SIDE = 128
+KINDS = {"opaque": 0, "alpha": 1, "additive": 2, "alpha_tested": 3, "glass": 4}
+
+
+class CustomModelError(ValueError):
+    """An actor package or the library cannot be used; str(error) says what to fix."""
+
+
+def clean(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.+-]+", "_", str(name)).strip("_") or "actor"
+
+
+def default_library() -> Path:
+    import cutscene_profiles as cp
+    return cp.PROJECT / "library"
+
+
+# --------------------------------------------------------------------------------------------------------------- library
+class Library:
+    """library.json plus one folder per actor. `first_tag` is fixed when the library is created (the retail tag count)."""
+
+    def __init__(self, directory: Path | None = None):
+        self.dir = Path(directory) if directory else default_library()
+        self.path = self.dir / "library.json"
+        self.data = {"version": LIBRARY_VERSION, "first_tag": None, "next_tag": None, "actors": []}
+        if self.path.is_file():
+            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            if loaded.get("version") != LIBRARY_VERSION:
+                raise CustomModelError(f"unsupported actor library version in {self.path}")
+            self.data = loaded
+
+    @property
+    def actors(self) -> list:
+        return self.data["actors"]
+
+    def exists(self) -> bool:
+        return self.path.is_file()
+
+    def get(self, key) -> dict | None:
+        """By id, name or model tag."""
+        for a in self.actors:
+            if key in (a["id"], a["name"], a["tag"]):
+                return a
+        return None
+
+    def donor_of(self, tag: int) -> int | None:
+        a = self.get(int(tag))
+        return a["donor_tag"] if a else None
+
+    def start(self, retail_tags: int):
+        if self.data["first_tag"] is None:
+            self.data["first_tag"] = self.data["next_tag"] = int(retail_tags)
+        elif int(retail_tags) > self.data["first_tag"]:
+            raise CustomModelError(f"the build now has {retail_tags} retail tags but the library starts at tag "
+                                   f"{self.data['first_tag']}: the library's tags would collide; rebuild the library")
+
+    def allocate(self, count: int) -> int:
+        first = self.data["next_tag"]
+        if first + count - 1 > MAX_TAG:
+            raise CustomModelError(f"the actor library is full (tags are limited to {MAX_TAG})")
+        self.data["next_tag"] = first + count
+        return first
+
+    def save(self):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, indent=1) + "\n", encoding="utf-8")
+        tmp.replace(self.path)
+
+    def remove(self, key) -> dict | None:
+        """Drop an actor from the library (its tags stay burnt: saved profiles never point at a reused tag)."""
+        import shutil
+        a = self.get(key)
+        if a is None:
+            return None
+        self.data["actors"] = [x for x in self.actors if x["id"] != a["id"]]
+        shutil.rmtree(self.dir / a["id"], ignore_errors=True)
+        self.save()
+        return a
+
+
+# --------------------------------------------------------------------------------------------------------------- pak files
+def _read_rows(data: bytes, magic: bytes, row: struct.Struct, name: str):
+    if len(data) < 8 or data[:4] != magic:
+        raise CustomModelError(f"{name} is not a {magic.decode()} file; rebuild it")
+    count, = struct.unpack_from("<I", data, 4)
+    if 8 + count * row.size > len(data):
+        raise CustomModelError(f"{name} has a truncated table")
+    return [row.unpack_from(data, 8 + i * row.size) for i in range(count)]
+
+
+def read_models(data: bytes) -> list:
+    """[(tag, blob)]"""
+    return [(t, data[o:o + s]) for t, o, s in _read_rows(data, b"DCMP", struct.Struct("<III"), "models.pak")]
+
+
+def write_models(rows) -> bytes:
+    return _write_simple(b"DCMP", rows)
+
+
+def read_anims(data: bytes) -> list:
+    return [(k, data[o:o + s]) for k, o, s in _read_rows(data, b"DCAP", struct.Struct("<III"), "anims.pak")]
+
+
+def write_anims(rows) -> bytes:
+    return _write_simple(b"DCAP", rows)
+
+
+def _write_simple(magic: bytes, rows) -> bytes:
+    head = (8 + 12 * len(rows) + 31) & ~31
+    table, blobs = bytearray(magic + struct.pack("<I", len(rows))), bytearray()
+    for key, blob in rows:
+        blobs += b"\0" * (-len(blobs) % 32)
+        table += struct.pack("<III", key, head + len(blobs), len(blob))
+        blobs += blob
+    return bytes(table) + b"\0" * (head - len(table)) + bytes(blobs)
+
+
+BITMAP_ROW = struct.Struct("<IIIHHHBBBB10x")
+
+
+def read_bitmaps(data: bytes) -> list:
+    """[(tag, data_index, ow, oh, side, fmt, flags, mips, blob)]"""
+    out = []
+    for idx, off, size, ow, oh, side, fmt, flags, mips, di in _read_rows(data, b"DCBM", BITMAP_ROW, "bitmaps.pak"):
+        out.append((idx, di, ow, oh, side, fmt, flags, mips, data[off:off + size]))
+    return out
+
+
+def write_bitmaps(rows) -> bytes:
+    head = (8 + 32 * len(rows) + 31) & ~31
+    table, blobs = bytearray(b"DCBM" + struct.pack("<I", len(rows))), bytearray()
+    for idx, di, ow, oh, side, fmt, flags, mips, blob in rows:
+        blobs += b"\0" * (-len(blobs) % 32)
+        table += BITMAP_ROW.pack(idx, head + len(blobs), len(blob), ow, oh, side, fmt, flags, mips, di)
+        blobs += blob
+    return bytes(table) + b"\0" * (head - len(table)) + bytes(blobs)
+
+
+def read_tagindex(data: bytes) -> list:
+    """[(class4 bytes (reversed fourcc), name str, flags)]"""
+    if len(data) < 8 or data[:4] != b"DCTI":
+        raise CustomModelError("tagindex.bin is not a DCTI file; rebuild it (export_tags.py)")
+    count, = struct.unpack_from("<I", data, 4)
+    out = []
+    for i in range(count):
+        cls, off, flags = struct.unpack_from("<4sII", data, 8 + 12 * i)
+        end = data.index(b"\0", off)
+        out.append((cls, data[off:end].decode("latin-1"), flags))
+    return out
+
+
+def write_tagindex(rows) -> bytes:
+    base = 8 + 12 * len(rows)
+    table, names = bytearray(b"DCTI" + struct.pack("<I", len(rows))), bytearray()
+    for cls, name, flags in rows:
+        table += struct.pack("<4sII", cls, base + len(names), flags)
+        names += name.encode("latin-1") + b"\0"
+    return bytes(table) + bytes(names)
+
+
+# --------------------------------------------------------------------------------------------------------------- OBJ
+def parse_obj_materials(text: str) -> dict:
+    """OBJ text -> {material name: dict(v, vt, vn, faces)} in import_3d.weld's shape. Polygons are fanned into triangles;
+    faces before any usemtl belong to 'default'. Object names do not matter (unlike import/3d, any mesh can be imported)."""
+    v, vt, vn, groups, cur = [], [], [], {}, "default"
+    for line in text.splitlines():
+        t = line.split()
+        if not t or t[0].startswith("#"):
+            continue
+        k = t[0]
+        if k == "v" and len(t) >= 4:
+            v.append([float(x) for x in t[1:4]])
+        elif k == "vt" and len(t) >= 3:
+            vt.append([float(x) for x in t[1:3]])
+        elif k == "vn" and len(t) >= 4:
+            vn.append([float(x) for x in t[1:4]])
+        elif k == "usemtl":
+            cur = " ".join(t[1:]) or "default"
+        elif k == "f" and len(t) >= 4:
+            corners = []
+            for tok in t[1:]:
+                f = (tok.split("/") + ["", ""])[:3]
+                corners.append(tuple((int(x) - 1 if int(x) > 0 else len(a) + int(x)) if x else -1
+                                     for x, a in zip(f, (v, vt, vn))))
+            faces = groups.setdefault(cur, [])
+            for i in range(1, len(corners) - 1):
+                faces.append((corners[0], corners[i], corners[i + 1]))
+    if not v or not groups:
+        raise CustomModelError("model.obj has no geometry (needs v lines and f faces)")
+    arr = [np.array(a, np.float32) if a else None for a in (v, vt, vn)]
+    return {name: dict(v=arr[0], vt=arr[1], vn=arr[2], faces=f) for name, f in groups.items() if f}
+
+
+# --------------------------------------------------------------------------------------------------------------- textures
+def encode_image(img) -> dict:
+    """PIL RGBA image -> the bitmaps.pak entry fields, with the converter's own encoder (convert_bitmaps.convert_tag)."""
+    from PIL import Image
+    img = img.convert("RGBA")
+    side = cbm.side_for(img.width, img.height, MAX_SIDE)
+    a = np.asarray(img)[..., 3]
+    if a.min() >= 250:
+        fmt = cbm.FMT_565
+    elif ((a < 8) | (a > 247)).mean() > 0.98:
+        fmt = cbm.FMT_1555
+    else:
+        fmt = cbm.FMT_4444
+    levels = cbm.mip_chain(img, side)
+    px = [cbm.pack_pixels(np.asarray(level), fmt) for level in levels]
+    flags = cbm.F_TWIDDLE | (cbm.F_MIPS if len(levels) > 1 else 0)
+    if side >= 32:
+        blob = cbm.vq_encode(px, fmt)
+        flags |= cbm.F_VQ
+    else:
+        blob = cbm.raw_encode(px) if len(levels) > 1 else cbm.twiddled_bytes(px[0])
+    return dict(ow=img.width, oh=img.height, side=side, fmt=fmt, flags=flags, mips=len(levels), blob=blob)
+
+
+def flat_image(rgb=(200, 200, 200)):
+    from PIL import Image
+    return Image.new("RGBA", (8, 8), (*rgb, 255))
+
+
+# --------------------------------------------------------------------------------------------------------------- DCMD
+def donor_parts(blob: bytes) -> dict:
+    """The sections of a DCMD blob a custom model borrows: node and marker bytes, marker names, all vertices."""
+    if len(blob) < 96 or blob[:4] != b"DCMD":
+        raise CustomModelError("rig donor is not a DCMD model")
+    nn, nmk = struct.unpack_from("<2H", blob, 4)
+    nv, ni = struct.unpack_from("<2I", blob, 20)
+    offs = struct.unpack_from("<9I", blob, 36)
+    markers = [blob[offs[3] + 68 * i: offs[3] + 68 * (i + 1)] for i in range(nmk)]
+    unique, seen = [], set()
+    for mk in markers:
+        name = mk[:32]
+        if name not in seen:
+            seen.add(name)
+            unique.append(mk)
+    return dict(nodes=blob[offs[0]:offs[0] + 44 * nn], node_count=nn, markers=b"".join(unique), marker_count=len(unique),
+                verts=np.frombuffer(blob, cm.VOUT, nv, offs[7]))
+
+
+def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict) -> tuple:
+    """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
+    The mesh must stand in the donor's bind pose and scale (export writes it that way)."""
+    donor = donor_parts(donor_blob)
+    dv = donor["verts"]
+    if not len(dv):
+        raise CustomModelError("rig donor has no vertices to copy skinning from")
+    welded = []
+    for name, obj in sorted(groups.items()):
+        pos, uv, nrm, tris = i3.weld(obj)
+        if not len(tris):
+            continue
+        if len(pos) > 65535:
+            raise CustomModelError(f"material {name!r} has {len(pos)} vertices (max 65535 per part)")
+        welded.append((name, pos, uv, nrm, tris))
+    if not welded:
+        raise CustomModelError("model.obj has no usable triangles")
+    all_uv = np.concatenate([w[2] for w in welded if w[2] is not None]) if any(w[2] is not None for w in welded) else None
+    us = vs = 1.0
+    if all_uv is not None:
+        us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
+        vs = max(1.0, float(np.ceil(np.abs(1.0 - all_uv[:, 1]).max())))
+    V, I, parts, shaders = [], [], [], []
+    vcount = icount = 0
+    for name, pos, uv, nrm, tris in welded:
+        out = np.zeros(len(pos), cm.VOUT)
+        out["p"] = pos
+        near = i3.nearest(dv["p"].astype(np.float32), pos.astype(np.float32))
+        for k in ("n0", "n1", "w"):
+            out[k] = dv[k][near]
+        if nrm is not None:
+            length = np.linalg.norm(nrm, axis=1, keepdims=True)
+            out["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1) * 127), -127, 127).astype(np.int8)
+        else:
+            out["n"] = dv["n"][near]
+        if uv is not None:
+            out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
+        mat = materials.get(name, {})
+        two = bool(mat.get("two_sided"))
+        flat, weak = cm.orient(out, [int(i) for i in tris.reshape(-1)], not two)
+        sides = int(two or weak > 0.25 * max(1, len(flat) // 3))
+        shader = len(shaders)
+        shaders.append((NO_BITMAP, 0, KINDS.get(mat.get("kind", "opaque"), 0) if isinstance(mat.get("kind"), str) else int(mat.get("kind", 0)),
+                        bitmap_of.get(name, NO_BITMAP), sides))
+        parts.append((shader, 0, vcount, len(out), icount, len(flat), pos.mean(axis=0)))
+        V.append(out)
+        I.append(np.array(flat, np.uint16))
+        vcount += len(out)
+        icount += len(flat)
+    Va, Ia = np.concatenate(V), np.concatenate(I)
+    if len(Va) > 1 << 20:
+        raise CustomModelError("model is too large")
+    name32 = cm.name32
+    sec = {
+        "nodes": donor["nodes"],
+        "regions": name32("default") + struct.pack("<HH4x", 0, 1),
+        "perms": name32("base") + struct.pack("<hhHHIh2x", 0, 0, 0, donor["marker_count"], 0, 0),
+        "markers": donor["markers"],
+        "shaders": b"".join(struct.pack("<IHHII", *s) for s in shaders),
+        "geoms": struct.pack("<HH4x", 0, len(parts)),
+        "parts": b"".join(struct.pack("<hHIIII3f8x", sh, fl, fv, nv, fi, ni, *c) for sh, fl, fv, nv, fi, ni, c in parts),
+        "vertices": Va.tobytes(),
+        "indices": Ia.astype("<u2").tobytes(),
+    }
+    order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices"]
+    pos_, offs = 96, []
+    for k in order:
+        pos_ = (pos_ + 31) & ~31
+        offs.append(pos_)
+        pos_ += len(sec[k])
+    header = b"DCMD" + struct.pack("<8H2I2f9I", donor["node_count"], donor["marker_count"], 1, 1, len(shaders), 1, len(parts), 1,
+                                   len(Va), len(Ia), us, vs, *offs)
+    blob = bytearray(header)
+    for k, o in zip(order, offs):
+        blob += b"\0" * (o - len(blob))
+        blob += sec[k]
+    stats = dict(nodes=donor["node_count"], regions=1, perms=1, markers=donor["marker_count"], parts=len(parts),
+                 vertices=len(Va), triangles=len(Ia) // 3, bytes=len(blob))
+    return bytes(blob), stats
+
+
+# --------------------------------------------------------------------------------------------------------------- packages
+def read_package(path: Path) -> dict:
+    """Open a .dcactor (zip) or an unpacked folder -> dict(meta, obj text, textures {path: bytes})."""
+    path = Path(path)
+    if path.is_dir():
+        files = {str(p.relative_to(path)).replace("\\", "/"): p.read_bytes() for p in path.rglob("*") if p.is_file()}
+    else:
+        try:
+            with zipfile.ZipFile(path) as z:
+                files = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+        except (zipfile.BadZipFile, OSError) as error:
+            raise CustomModelError(f"{path.name} is not an actor package (zip): {error}") from error
+    for need in ("actor.json", "model.obj"):
+        if need not in files:
+            raise CustomModelError(f"{path.name}: {need} is missing")
+    try:
+        meta = json.loads(files["actor.json"].decode("utf-8"))
+    except ValueError as error:
+        raise CustomModelError(f"{path.name}: actor.json is not valid JSON: {error}") from error
+    if meta.get("format") != PACKAGE_FORMAT:
+        raise CustomModelError(f"{path.name}: unsupported actor package format {meta.get('format')!r}")
+    for mat, info in (meta.get("materials") or {}).items():
+        tex = (info or {}).get("texture")
+        if tex and (tex not in files or tex.startswith(("/", "..")) or ".." in tex.split("/")):
+            raise CustomModelError(f"{path.name}: material {mat!r} names texture {tex!r} that is not in the package")
+    return dict(meta=meta, obj=files["model.obj"].decode("utf-8", "replace"), files=files)
+
+
+def write_package(dest: Path, meta: dict, obj_text: str, textures: dict) -> Path:
+    """textures {relative path: PNG bytes}. Writes a zip."""
+    meta = dict(meta, format=PACKAGE_FORMAT)
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("actor.json", json.dumps(meta, indent=1))
+        z.writestr("model.obj", obj_text)
+        for rel, data in sorted(textures.items()):
+            z.writestr(rel, data)
+    return dest
+
+
+def import_package(path: Path, library: Library, root: Path, *, name: str | None = None, donor: str | int | None = None) -> dict:
+    """Add a package to the library (copies it, numbers its tags) and return the library record, with the package's
+    `settings` under 'settings' (the caller applies them to the instances it chooses). `root` = assets_build/<map> (the rig
+    donor is looked up in its models.json / anims.pak). Does not touch the built paks: call apply() afterwards."""
+    pkg = read_package(path)
+    meta = pkg["meta"]
+    groups = parse_obj_materials(pkg["obj"])
+    info = json.loads((root / "models.json").read_text(encoding="utf-8"))
+    by_name = {m["name"]: m["tag"] for m in info if "error" not in m}
+    by_tag = {m["tag"]: m["name"] for m in info if "error" not in m}
+    retail = len(read_tagindex((root / "tagindex.bin").read_bytes()))
+    library.start(min(retail, library.data["first_tag"] or retail))
+    want = donor if donor is not None else meta.get("donor")
+    donor_tag = want if isinstance(want, int) and want in by_tag else by_name.get(str(want))
+    if donor_tag is None or donor_tag >= library.data["first_tag"]:
+        raise CustomModelError(f"rig donor {want!r} is not a retail model of this build; choose one (grunt, elite, marine...)")
+    wanted_name = clean(name or meta.get("name") or Path(path).stem)
+    taken = {a["name"] for a in library.actors}
+    unique, n = wanted_name, 2
+    while unique in taken:
+        unique, n = f"{wanted_name}_{n}", n + 1
+    family = by_tag[donor_tag].split("\\")[0]
+    materials = {m: (meta.get("materials") or {}).get(m) or {} for m in groups}
+    tags = library.allocate(1 + len(materials))
+    actor_id = f"{tags}_{unique}"
+    folder = library.dir / actor_id
+    (folder / "textures").mkdir(parents=True, exist_ok=True)
+    (folder / "model.obj").write_text(pkg["obj"], encoding="utf-8")
+    mats, bitmap_tags = {}, {}
+    for i, (mat, spec) in enumerate(sorted(materials.items())):
+        tex = spec.get("texture")
+        stored = None
+        if tex:
+            stored = f"textures/{clean(mat)}.png"
+            (folder / stored).write_bytes(pkg["files"][tex])
+        mats[mat] = {"texture": stored, "kind": spec.get("kind", 0), "two_sided": bool(spec.get("two_sided"))}
+        bitmap_tags[mat] = tags + 1 + i
+    record = {"id": actor_id, "name": unique, "tag": tags, "family": family, "model_name": f"{family}{CUSTOM_MARK}{unique}",
+              "donor_tag": donor_tag, "donor_name": by_tag[donor_tag], "materials": mats, "bitmap_tags": bitmap_tags,
+              "imported_from": str(meta.get("origin") or "")}
+    library.actors.append(record)
+    library.save()
+    (folder / "actor.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    return dict(record, settings=meta.get("settings") or {})
+
+
+# --------------------------------------------------------------------------------------------------------------- the step
+def apply(root: Path, library: Library | None = None) -> dict:
+    """Append the library to the built files of `root` (assets_build/<map>). Idempotent. Returns a report."""
+    library = library or Library()
+    root = Path(root)
+    if not library.exists():
+        return {"actors": 0, "note": "no actor library"}
+    first = library.data["first_tag"]
+    models = [(t, b) for t, b in read_models((root / "models.pak").read_bytes()) if t < first]
+    bitmaps = [r for r in read_bitmaps((root / "bitmaps.pak").read_bytes()) if r[0] < first]
+    anims = [(k, b) for k, b in read_anims((root / "anims.pak").read_bytes()) if not (k < 0x40000000 and k >= first)]
+    tagindex = read_tagindex((root / "tagindex.bin").read_bytes())
+    if len(tagindex) < first:
+        raise CustomModelError(f"tagindex.bin has {len(tagindex)} tags but the library starts at {first}; rebuild tags")
+    tagindex = tagindex[:first]
+    models_json = [m for m in json.loads((root / "models.json").read_text(encoding="utf-8")) if m.get("tag", 0) < first]
+    bitmaps_json = [m for m in json.loads((root / "bitmaps.json").read_text(encoding="utf-8")) if m.get("tag", 0) < first]
+    donors = {t: b for t, b in models}
+    rigs = {k: b for k, b in anims}
+    names = {m["tag"]: m["name"] for m in models_json if "error" not in m}
+    placed = {}
+    for a in sorted(library.actors, key=lambda a: a["tag"]):
+        if a["donor_tag"] not in donors:
+            raise CustomModelError(f"actor {a['name']!r}: rig donor tag {a['donor_tag']} is not in models.pak")
+        folder = library.dir / a["id"]
+        groups = parse_obj_materials((folder / "model.obj").read_text(encoding="utf-8"))
+        missing = sorted(set(groups) - set(a["bitmap_tags"]))
+        if missing:
+            raise CustomModelError(f"actor {a['name']!r}: materials {missing} have no bitmap tag; import it again")
+        from PIL import Image
+        entries = {}
+        for mat, tag in a["bitmap_tags"].items():
+            spec = a["materials"].get(mat) or {}
+            tex = folder / spec["texture"] if spec.get("texture") else None
+            img = Image.open(tex).convert("RGBA") if tex and tex.is_file() else flat_image()
+            enc = encode_image(img)
+            entries[mat] = (tag, enc)
+        blob, stats = build_blob(donors[a["donor_tag"]], groups, a["materials"], {m: e[0] for m, e in entries.items()})
+        placed[a["tag"]] = (a, blob, stats, entries)
+    # tagindex rows 'first'..next_tag-1: names for the used tags, an unused row for a burnt one (a removed actor)
+    rows = list(tagindex)
+    used = {}
+    for tag, (a, blob, stats, entries) in placed.items():
+        used[tag] = (b"edom", a["model_name"])
+        for mat, (btag, enc) in entries.items():
+            used[btag] = (b"mtib", f"custom\\{a['name']}\\{clean(mat)}")
+    for tag in range(first, (max(used) + 1) if used else first):   # burnt tags below the last used one stay as filler rows
+        cls, name = used.get(tag, (b"\0\0\0\0", "custom\\unused"))
+        rows.append((cls, name, 1 if tag in used else 0))
+    for tag, (a, blob, stats, entries) in sorted(placed.items()):
+        models.append((tag, blob))
+        models_json.append(dict(tag=tag, name=a["model_name"], **stats, shaders=[], custom=True, donor=a["donor_tag"]))
+        rig = rigs.get(a["donor_tag"])
+        if rig is not None and rig[:4] == b"DCAR":
+            count = struct.unpack_from("<H", rig, 8)[0]
+            if count != stats["nodes"]:
+                raise CustomModelError(f"actor {a['name']!r}: donor rig maps {count} nodes, the model has {stats['nodes']}")
+            anims.append((tag, rig))
+        for mat, (btag, enc) in sorted(entries.items(), key=lambda kv: kv[1][0]):
+            bitmaps.append((btag, 0, enc["ow"], enc["oh"], enc["side"], enc["fmt"], enc["flags"], enc["mips"], enc["blob"]))
+            bitmaps_json.append({"tag": btag, "name": f"custom\\{a['name']}\\{clean(mat)}", "type": "2d textures",
+                                 "usage": "default", "sequences": [], "custom": True,
+                                 "data": [{"w": enc["ow"], "h": enc["oh"], "format": "a8r8g8b8", "side": enc["side"], "fmt": enc["fmt"],
+                                           "flags": enc["flags"], "mips": enc["mips"], "bytes": len(enc["blob"]), "cat": "default"}]})
+    if len(models) > 1024:
+        raise CustomModelError(f"models.pak would hold {len(models)} models (the runtime reads at most 1024)")
+    (root / "models.pak").write_bytes(write_models(models))
+    (root / "bitmaps.pak").write_bytes(write_bitmaps(bitmaps))
+    (root / "anims.pak").write_bytes(write_anims(anims))
+    (root / "tagindex.bin").write_bytes(write_tagindex(rows))
+    (root / "models.json").write_text(json.dumps(models_json, indent=1), encoding="utf-8")
+    (root / "bitmaps.json").write_text(json.dumps(bitmaps_json, indent=1), encoding="utf-8")
+    report = {"actors": len(placed), "tags": {a["name"]: tag for tag, (a, *_rest) in placed.items()}}
+    (root / "custom_models.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    return report
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    library = Library(Path(argv[argv.index("--library") + 1])) if "--library" in argv else Library()
+    root = ROOT / "assets_build" / name
+    report = apply(root, library)
+    if report["actors"]:
+        print(f"custom-models: {report['actors']} imported actor(s): " + ", ".join(f"{n} = tag {t}" for n, t in report["tags"].items()))
+    else:
+        print("custom-models: " + report.get("note", "no actors in the library"))
+
+
+if __name__ == "__main__":
+    main()

@@ -49,7 +49,8 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
 /* Per model of one BSP: some actor is an explicit card (CINEMATIC_USE_CARD) and/or some actor keeps its mesh
  * (CINEMATIC_USE_MESH). Both flags: a mixed model (a card crowd member beside its mesh twins), valid; the loader keeps the
  * atlas and the mesh textures. cinematic_card_model_tags / cinematic_mesh_model_tags list the models with one flag. */
-enum { CINEMATIC_USE_CARD = 1, CINEMATIC_USE_MESH = 2 };
+enum { CINEMATIC_USE_CARD = 1, CINEMATIC_USE_MESH = 2,
+       CINEMATIC_USE_MESH_FORCED = 4 };   /* with MESH: some actor asked for the mesh (REPRESENTATION 1), a vehicle included */
 typedef struct { uint32_t tag; uint8_t flags; } cinematic_model_use_t;
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity);
 size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);

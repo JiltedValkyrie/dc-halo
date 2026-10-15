@@ -16,6 +16,15 @@ sys.path.insert(0,str(ROOT/'tools/assets'))
 import convert_campaign as cc
 
 
+class SpawnOverrideTests(unittest.TestCase):
+    def test_overrides_from_profile(self):
+        profile={"spawns":[{"id":3,"model_tag":402,"disabled":True},{"id":5,"disabled":True},{"id":7,"model_tag":208},
+                           {"id":"x","model_tag":1},"junk"]}
+        self.assertEqual(cc.spawn_model_overrides(profile),{3:402,7:208})
+        self.assertEqual(cc.disabled_spawn_ids(profile),{3,5})
+        self.assertEqual((cc.spawn_model_overrides(None),cc.disabled_spawn_ids(None)),({},set()))
+
+
 class ConversionTests(unittest.TestCase):
     def test_scripted_sound_uses_source_tag_timer(self):
         manifest={"map":"a10", "entries":[{"tag":2878}],

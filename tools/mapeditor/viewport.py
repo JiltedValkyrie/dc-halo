@@ -1,6 +1,6 @@
 """ViewportWidget: the map editor's 3D view (QOpenGLWidget, OpenGL 3.3 core) with Unreal Engine 5 navigation.
 
-Navigation (camera maths lives in camera.py; this file only turns Qt events into calls, see docs/MAP_EDITOR.md):
+Navigation (camera maths lives in camera.py; this file only turns Qt events into calls, see docs/DCE_MAP_EDITOR.md):
   RMB held   fly: cursor hidden and wrapped, mouse looks, W/S/A/D move, E/Space up, Q/C down, Shift x4, wheel = speed 1..8, Esc cancels
   no RMB     wheel dolly, MMB pan, LMB drag = yaw + forward/back, Alt+LMB orbit, Alt+RMB dolly, Alt+MMB pan
   selection  click, Ctrl+click toggles, Shift+click adds, click empty clears, Ctrl+A all, Ctrl+Alt+LMB drag (or B tool + LMB drag) marquee
@@ -262,7 +262,10 @@ class ViewportWidget(QOpenGLWidget):
         try:
             px, py = self._device(x, y)
             w, h = self._size_px()
-            return self.renderer.pick(self._active_camera(), px, py, w, h, self._viewport_rect())
+            key = self.renderer.pick(self._active_camera(), px, py, w, h, self._viewport_rect())
+            if key is None:    # trigger volumes are wireframes outside the id buffer
+                key = self.renderer.pick_volume(self._active_camera(), px, py, w, h, self._viewport_rect())
+            return key
         finally:
             self.doneCurrent()
 

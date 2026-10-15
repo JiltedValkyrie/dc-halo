@@ -5,8 +5,10 @@
   python tools/assets/build_a10.py --only profile-bake [--bake-missing-cards]   # the pinned editor version, explicitly
   python tools/assets/build_a10.py --stage-only
 
-`profile-bake` = placements, cinematics, scripted-impostors (in that order): everything the pinned map-editor version
-changes (.pl representation byte, cinematic REPRESENTATION events, clip atlases), then a card report of the result. The pin is
+`profile-bake` = custom-models, campaign-runtime, placements, cinematics, scripted-impostors (in that order): everything
+the pinned dce-map-editor version changes (imported actors appended to the model / texture / rig / name files, disabled and
+re-modelled spawns in a10.dccp, .pl representation/cull bytes and left-out rows, cinematic REPRESENTATION events, clip
+atlases), then a card report of the result. The pin is
 read read-only; nothing here writes assets_editable/. Run it with the Windows Python (numpy + Pillow); tools/build-game.ps1 does.
 
 Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio (existing tools/audio/convert_audio.py,
@@ -58,6 +60,7 @@ STEPS = {
     "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
     "anims": ["tools/assets/convert_anims.py"],   # needs tags and models
     "impostors": ["tools/assets/bake_impostors.py", "--preview"],   # needs models and anims; editor card previews
+    "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/audio/convert_audio.py"],
     "stitch-music": ["tools/audio/stitch_music.py"],
@@ -68,8 +71,8 @@ STEPS = {
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.
-GROUPS = {"profile-bake": ["placements", "cinematics", "scripted-impostors"]}
-PROFILE_STEPS = ("placements", "cinematics", "scripted-impostors")   # steps that depend on the pinned editor version
+GROUPS = {"profile-bake": ["custom-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]}
+PROFILE_STEPS = ("campaign-runtime", "placements", "cinematics", "scripted-impostors")   # steps that depend on the pinned editor version
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 
 
@@ -77,7 +80,7 @@ def run(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
     command = [sys.executable, *[str(ROOT / s) for s in STEPS[step]]]
-    if step in ("placements", "cinematics") and profile_path:
+    if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)

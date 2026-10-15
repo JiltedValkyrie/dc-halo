@@ -708,12 +708,12 @@ def parse_dcci(data):
 
 # ----------------------------------------------------------------------------------------------------------- DCPL
 PL_ROW = np.dtype([("model", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 3), ("kind", "u1"), ("representation", "u1"),
-                   ("reserved", "u1", 2)])
+                   ("cull", "<u2")])   # bytes 30-31: draw distance in tenths of a wu, 0 = default (cutscene_profiles.CULL_UNIT)
 PL_KINDS = ("scenery", "biped", "vehicle", "equipment", "weapon", "machine", "control", "light_fixture")
 
 
 def parse_dcpl(data):
-    """.pl placement rows. Byte 29 is the representation override (0 default, 1 mesh, 2 card)."""
+    """.pl placement rows. Byte 29 is the representation override (0 default, 1 mesh, 2 card), bytes 30-31 the draw distance."""
     if data[:4] != b"DCPL":
         raise ValueError("not a DCPL file")
     count = struct.unpack_from("<I", data, 4)[0]
