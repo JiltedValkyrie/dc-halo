@@ -21,7 +21,15 @@ int devices_add(devices_t *d, unsigned id, const float pos[3], const float rotat
         }
         b->world_lo[k]=center-extent;b->world_hi[k]=center+extent;
     }
+    b->model=NULL;
     d->known[id]=1;
+    return 0;
+}
+int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3],
+                      const coll_model_t *model, const float to_node[12]) {
+    if(devices_add(d,id,pos,rotation,lo,hi)) return -1;
+    device_box_t *b=&d->boxes[d->count-1];
+    b->model=model; memcpy(b->to_node,to_node,sizeof(b->to_node));
     return 0;
 }
 void devices_set_position(devices_t *d, unsigned id, float v, int immediate) {
@@ -61,6 +69,25 @@ float devices_trace(const devices_t *d, const float a[3], const float b[3], floa
                 p[k]+=(a[j]-box->pos[j])*box->rotation[j*3+k];
                 v[k]+=(b[j]-a[j])*box->rotation[j*3+k];
             }
+        }
+        if(box->model) {   /* OpenCE collision model: sweep the sphere through the node's own tree */
+            float na[3],nb[3];
+            shz_vec4_t from=shz_vec4_init(p[0],p[1],p[2],1.0f),to=shz_vec4_init(p[0]+v[0],p[1]+v[1],p[2]+v[2],1.0f);
+            for(int r=0;r<3;r++) {   /* row r of the 3x4 . (x y z 1): one FIPR each */
+                shz_vec4_t row=shz_vec4_init(box->to_node[r*4],box->to_node[r*4+1],box->to_node[r*4+2],box->to_node[r*4+3]);
+                na[r]=shz_vec4_dot(row,from);
+                nb[r]=shz_vec4_dot(row,to);
+            }
+            coll_trace_t t;
+            if(coll_model_trace(box->model,na,nb,radius,&t) && t.fraction<best) {
+                best=t.fraction;
+                shz_vec3_t node_n=shz_vec3_init(t.normal[0],t.normal[1],t.normal[2]),model_n;   /* node -> model space is the rotation's transpose */
+                float mn[3];
+                for(int j=0;j<3;j++) mn[j]=shz_vec3_dot(shz_vec3_init(box->to_node[j],box->to_node[4+j],box->to_node[8+j]),node_n);
+                model_n=shz_vec3_init(mn[0],mn[1],mn[2]);
+                for(int k=0;k<3;k++) normal[k]=shz_vec3_dot(shz_vec3_init(box->rotation[k*3],box->rotation[k*3+1],box->rotation[k*3+2]),model_n);
+            }
+            continue;
         }
         float enter=0,leave=1,sgn=0; int axis=-1,miss=0,inside=1;
         for(int k=0;k<3;k++) {

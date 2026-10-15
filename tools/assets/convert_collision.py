@@ -5,14 +5,15 @@
 
 Reads assets_build/a10/tags.pak + tagindex.bin (already relocated blobs) and writes assets_build/a10/bsp/<name>.dcc.
 
-The collision BSP is a solid-leaf tree: a child with bit 31 set is an empty leaf (surface lists are not needed), 0xFFFFFFFF is
-solid, anything else is a node.  So the runtime only needs the 3D nodes and their planes (the 2D surface trees, edges and
-vertices are dropped), and traces clip against the planes like a Quake hull.
+The solid-leaf tree handles solid volumes. Empty leaves can also contain thin,
+two-sided surfaces: preserve those as bounded triangles alongside the hull.
 
-DCCB file (little endian):  'DCCB' | version u32 (2) | node_count u32 | plane_count u32 | then
+DCCB file (little endian):  'DCCB' | version u32 (3) | node_count u32 | plane_count u32 | then
   node  (12)  plane u32, back u32, front u32       back/front: node index | 0x80000000 | leaf | 0xFFFFFFFF solid
   (nodes padded to a 16 byte boundary so the planes are 16 byte aligned for FIPR)
   plane (16)  a b c d (f32)                         a*x + b*y + c*z = d, front is a*x + b*y + c*z >= d
+  sheet_count u32 + 12 padding bytes, then sheet_count * 80-byte triangles (two_sided_triangles)
+Runtime also reads legacy v2 hull-only files.
 """
 import struct
 import sys
@@ -49,13 +50,60 @@ def convert(blob):
     cnt, off, _ = struct.unpack_from("<III", blob, SBSP_COLL_BSP)
     if cnt < 1:
         return None
+    return convert_bsp(blob, off)
+
+
+def convert_bsp(blob, off):
+    """DCCB for the collision bsp struct at `off` (an sbsp's, or a coll tag's nodes[0].bsps[0]: same layout)."""
     nn, no, _ = struct.unpack_from("<III", blob, off)       # bsp3d nodes
     pn, po, _ = struct.unpack_from("<III", blob, off + 12)  # planes
     nodes, planes = bytes(blob[no:no + nn * 12]), bytes(blob[po:po + pn * 16])
     for i in range(nn):
         p, b, f = struct.unpack_from("<III", nodes, i * 12)
         assert p < pn and all(c == 0xFFFFFFFF or c & 0x80000000 or c < nn for c in (b, f)), f"bad node {i}"
-    return b"DCCB" + struct.pack("<III", 2, nn, pn) + nodes + b"\0" * (-len(nodes) % 16) + planes, nn, pn
+    sheets = two_sided_triangles(blob, off)
+    return (b"DCCB" + struct.pack("<III", 3, nn, pn) + nodes + b"\0" * (-len(nodes) % 16) + planes
+            + struct.pack("<4I", len(sheets), 0, 0, 0) + b"".join(sheets)), nn, pn
+
+
+def two_sided_triangles(blob, bsp):
+    """Keep authored thin collision sheets, lost by the solid-leaf hull alone.
+
+    OpenCE collision_leaf_test_vector tests leaf surface references as well as
+    solid boundaries. Only two-sided surfaces need this supplemental DC path.
+    80 bytes: origin, two edges, plane, low/high bounds, padding (20 floats).
+    """
+    pn, po, _ = struct.unpack_from("<III", blob, bsp + 12)
+    sn, so, _ = struct.unpack_from("<III", blob, bsp + 60)
+    en, eo, _ = struct.unpack_from("<III", blob, bsp + 72)
+    vn, vo, _ = struct.unpack_from("<III", blob, bsp + 84)
+    result = []
+    for surface in range(sn):
+        plane, first, flags = struct.unpack_from("<IIB", blob, so + surface * 12)
+        if not flags & 1:
+            continue
+        assert (plane & 0x7fffffff) < pn
+        normal = struct.unpack_from("<4f", blob, po + (plane & 0x7fffffff) * 16)
+        vertices, edge = [], first
+        for _ in range(en):
+            assert edge < en
+            a, b, forward, backward, left, right = struct.unpack_from("<6I", blob, eo + edge * 24)
+            assert surface in (left, right)
+            vertex, edge = (a, forward) if left == surface else (b, backward)
+            assert vertex < vn
+            vertices.append(struct.unpack_from("<3f", blob, vo + vertex * 16))
+            if edge == first:
+                break
+        else:
+            raise ValueError("collision surface edge ring does not close")
+        for i in range(1, len(vertices) - 1):
+            a, b, c = vertices[0], vertices[i], vertices[i + 1]
+            u = [b[k] - a[k] for k in range(3)]
+            v = [c[k] - a[k] for k in range(3)]
+            lo = [min(a[k], b[k], c[k]) for k in range(3)]
+            hi = [max(a[k], b[k], c[k]) for k in range(3)]
+            result.append(struct.pack("<20f", *a, *u, *v, *normal, *lo, *hi, 0))
+    return result
 
 
 def convert_pvs(blob):

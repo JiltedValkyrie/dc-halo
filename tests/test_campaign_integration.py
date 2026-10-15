@@ -53,24 +53,29 @@ static struct { uint32_t tag; int volume; } voice_queue[32];
 static uint32_t campaign_music;
 static int campaign_music_volume;
 static float cam[3], yaw, pitch, death_timer, melee_timer, tutorial_origin[3];
-static float player_head=COLL_HEAD, player_fall;
+static float player_head=COLL_HEAD, player_fall, tutorial_time;
 static int player_grounded;
 static char campaign_error[128];
 static const char *package_path, *scene_path;
-static int scene_skip, scene_runs, audio_live, stop_calls;
+static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
+static void dialogue_poll(void) {}
+static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
+float coll_eye_offset(float head) { return head+.12f; }
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {
     (void)a;(void)b;(void)radius;trace->fraction=1;return 0; /* no firing in these lifecycle tests */
 }
+int coll_model_trace(const coll_model_t *m,const float a[3],const float b[3],float radius,coll_trace_t *trace) { (void)m;return coll_trace(a,b,radius,trace); }
 static int dialogue_init(const char *path) { (void)path; ++audio_live; return 0; }
 static void dialogue_shutdown(void) { --audio_live; }
 static void dialogue_stop(void) { ++stop_calls; }
+static uint32_t dialogue_duration_ms(uint32_t tag) { return tag==42 ? 100 : 0; }
 static void dialogue_music_stop(void) {}
 static void dialogue_music_kill(void) {}
 static int dialogue_music_start(uint32_t tag,int volume) { (void)tag;(void)volume;return 0; }
 static void dialogue_set_volumes(int voice,int music) { (void)voice;(void)music; }
 static int load_package(campaign_t *c,const char *path) { (void)path;return campaign_load(c,package_path); }
-static int load_scenes(const char *path) { (void)path;return cinematic_load(scene_path); }
+static int load_scenes(const char *path) { (void)path;return fail_scene_load?-1:cinematic_load(scene_path); }
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     (void)video; ++scene_runs;
     assert(cinematic_start(scene)==0);
@@ -89,6 +94,8 @@ static int level_view(const char *name,const controls_t *controls,const video_t 
 }
 static void campaign_thanks(void) {}
 #define campaign_load load_package
+static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
+static int door_collision_load(const char *path) { (void)path;return 0; }
 #define cinematic_load load_scenes
 '''
         main = r'''
@@ -148,7 +155,36 @@ int main(int argc,char **argv) {
     campaign.pending_valid=1;campaign.pending=(campaign_event_t){903,CAMP_CHECKPOINT,0,0,0};
     gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && checkpoint.combat.rng==77);
     assert(campaign_ack(&campaign,903)==-1);
+    /* A second scripted impulse replaces the same currently playing sound
+       and any queued repeat, while an unrelated conversation line stays. */
+    voice_read=0;voice_write=3;voice_started=1;
+    voice_queue[0].tag=42;voice_queue[1].tag=99;voice_queue[2].tag=42;
+    int prior_stops=stop_calls;
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){904,CAMP_DIALOGUE,42,1,1};
+    assert(campaign_events(0)==0 && !campaign.pending_valid);
+    assert(stop_calls==prior_stops+1 && !voice_started);
+    assert(voice_read==1 && voice_write==3 && voice_queue[1].tag==99 && voice_queue[2].tag==42);
+    /* Erase discards saved combat state; a later place starts fresh. */
+    assert(campaign.spawn_count);
+    const campaign_spawn_t *first=&campaign.spawns[0];
+    uint32_t datum=first->encounter;
+    int actor=gameplay_spawn(&gameplay,first->id,(uint16_t)first->encounter,first->model_tag,
+                             (uint8_t)first->kind,(uint8_t)first->faction,first->pos,first->yaw);
+    assert(actor>=0);
+    gameplay.actors[actor].health=7;
+    gameplay_suspend_actor(&gameplay,actor);
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){905,CAMP_ERASE,datum,0,0};
+    assert(campaign_events(0)==0 && !campaign.pending_valid);
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){906,CAMP_SPAWN,datum,0,0};
+    assert(campaign_events(0)==0 && !campaign.pending_valid && campaign_spawn_alive(&campaign,first->id));
+    actor=gameplay_spawn(&gameplay,first->id,(uint16_t)first->encounter,first->model_tag,
+                         (uint8_t)first->kind,(uint8_t)first->faction,first->pos,first->yaw);
+    assert(actor>=0 && gameplay.actors[actor].health>7);
     campaign_free(&campaign);
+    fail_scene_load=1;
+    assert(level_campaign(1,1,NULL,NULL,180)<0);
+    assert(!campaign_valid && !checkpoint_valid && !audio_live);
+    assert(campaign_error[0]);
     puts("level campaign integration: watched/skip parity, complete checkpoint values, stable event acknowledgements passed");
     return 0;
 }

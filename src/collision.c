@@ -13,17 +13,21 @@
 
 typedef struct { uint32_t plane, back, front; } node_t;
 typedef struct { float a, b, c, d; } plane_t;
+typedef struct { float a[3], u[3], v[3]; plane_t plane; float lo[3], hi[3], pad; } sheet_t;
 
 static node_t *nodes;
 static plane_t *planes;
 static uint32_t node_count, plane_count;
 static void *file_buf;
+static const sheet_t *sheets;
+static uint32_t sheet_count;
 
 int coll_loaded(void) { return nodes != NULL; }
 
 void coll_free(void) {
     free(file_buf);
     file_buf = NULL; nodes = NULL; planes = NULL; node_count = plane_count = 0;
+    sheets = NULL; sheet_count = 0;
 }
 
 int coll_load(const char *path) {
@@ -35,18 +39,48 @@ int coll_load(const char *path) {
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     uint32_t *buf = n >= 16 ? memalign(32, (size_t)n) : NULL;
-    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n || memcmp(buf, "DCCB", 4) || buf[1] != 2 ||
-        (size_t)n != 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15) + (size_t)buf[3] * 16) {
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n || memcmp(buf, "DCCB", 4) ||
+        (buf[1] != 2 && buf[1] != 3)) {
         fclose(f);
         free(buf);
         return -1;
     }
     fclose(f);
+    size_t base = 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15) + (size_t)buf[3] * 16;
+    uint32_t count = 0;
+    if (base > (size_t)n || !buf[2] || !buf[3]) { free(buf); return -1; }
+    if (buf[1] == 3) {
+        if ((size_t)n - base < 16) { free(buf); return -1; }
+        memcpy(&count, (uint8_t *)buf + base, 4);
+        if (count > ((size_t)n - base - 16) / sizeof(sheet_t) ||
+            (size_t)n - base - 16 != (size_t)count * sizeof(sheet_t)) { free(buf); return -1; }
+        sheets = (const sheet_t *)((uint8_t *)buf + base + 16);
+        sheet_count = count;
+    } else if (base != (size_t)n) { free(buf); return -1; }
     file_buf = buf;
     node_count = buf[2];
     plane_count = buf[3];
     nodes = (node_t *)(buf + 4);
     planes = (plane_t *)((uint8_t *)buf + 16 + (((size_t)node_count * 12 + 15) & ~(size_t)15));   /* 16 byte aligned: FIPR */
+    return 0;
+}
+
+/* A DCCB v3 blob inside caller owned memory (16 byte aligned, like coll_load's buffer). */
+int coll_model_parse(const void *data, size_t size, coll_model_t *m) {
+    const uint32_t *buf = data;
+    if (size < 32 || ((uintptr_t)data & 15) || memcmp(buf, "DCCB", 4) || buf[1] != 3 || !buf[2] || !buf[3])
+        return -1;
+    size_t base = 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15) + (size_t)buf[3] * 16;
+    if (base > size || size - base < 16)
+        return -1;
+    uint32_t count;
+    memcpy(&count, (const uint8_t *)data + base, 4);
+    if (count > (size - base - 16) / sizeof(sheet_t))
+        return -1;
+    m->nodes = buf + 4;
+    m->planes = (const uint8_t *)data + 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15);
+    m->sheets = (const uint8_t *)data + base + 16;
+    m->sheet_count = count;
     return 0;
 }
 
@@ -126,6 +160,38 @@ static void point_trace(const float a[3], const float b[3], coll_trace_t *t) {
 
 #define RING 12
 
+/* Authored two-sided sheets have empty leaves on both sides. The solid hull
+ * cannot hit them. Sweep the sphere against their faces, with one bounds test
+ * per triangle (not per ring sample). OpenCE uses leaf BSP2D surface tests. */
+static void trace_sheets(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    for (uint32_t i = 0; i < sheet_count; i++) {
+        const sheet_t *s = &sheets[i];
+        int outside = 0;
+        for (int k = 0; k < 3; k++)
+            if (fminf(a[k], b[k]) - radius > s->hi[k] + EPS ||
+                fmaxf(a[k], b[k]) + radius < s->lo[k] - EPS) { outside = 1; break; }
+        if (outside) continue;
+        float d1 = dist(&s->plane, a), d2 = dist(&s->plane, b);
+        float sign = d1 < 0 ? -1.0f : 1.0f;
+        float travel = (d1 - d2) * sign;
+        if (travel <= 1e-8f || d2 * sign > radius + EPS) continue;
+        float f = (fabsf(d1) - radius - EPS) / travel;
+        if (f < 0) f = 0;
+        if (f >= t->fraction) continue;
+        float normal[3] = {s->plane.a, s->plane.b, s->plane.c};
+        float uu=0, uv=0, vv=0, pu=0, pv=0;
+        for (int k = 0; k < 3; k++) {
+            float p = a[k] + (b[k]-a[k])*f - normal[k]*sign*radius - s->a[k];
+            uu += s->u[k]*s->u[k]; uv += s->u[k]*s->v[k]; vv += s->v[k]*s->v[k];
+            pu += p*s->u[k]; pv += p*s->v[k];
+        }
+        float det = uu*vv - uv*uv, u = pu*vv-pv*uv, v = pv*uu-pu*uv;
+        if (det <= 1e-12f || u < -det*1e-5f || v < -det*1e-5f || u+v > det*1.00001f) continue;
+        t->fraction = f;
+        for (int k = 0; k < 3; k++) t->normal[k] = sign*normal[k];
+    }
+}
+
 /* A sphere is approximated by a ring of points around its equator plus the two poles, each swept as an exact point.
  * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
@@ -161,7 +227,27 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
         if (pt.fraction < t->fraction)
             *t = pt;
     }
+    trace_sheets(a, b, radius, t);
     return t->fraction < 1.0f;
+}
+
+/* Sweep against one baked collision model (a machine's coll node) by running the level trace with its tree swapped in. */
+int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    node_t *saved_nodes = nodes;
+    plane_t *saved_planes = planes;
+    const sheet_t *saved_sheets = sheets;
+    uint32_t saved_sheet_count = sheet_count;
+    nodes = (node_t *)m->nodes; planes = (plane_t *)m->planes;
+    sheets = m->sheets; sheet_count = m->sheet_count;
+    int hit = coll_trace(a, b, radius, t);
+    nodes = saved_nodes; planes = saved_planes;
+    sheets = saved_sheets; sheet_count = saved_sheet_count;
+    return hit;
+}
+
+float coll_eye_offset(float head) {
+    float crouch = shz_clampf((COLL_HEAD - head) * shz_invf(COLL_HEAD - COLL_CROUCH_HEAD), 0.0f, 1.0f);   /* OpenCE biped.crouch */
+    return shz_lerpf(COLL_EYE_STAND, COLL_EYE_CROUCH, crouch) - COLL_RADIUS;
 }
 
 int coll_trace_body_height(const float a[3], const float b[3], float head, coll_trace_t *t) {

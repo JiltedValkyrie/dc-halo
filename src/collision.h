@@ -1,6 +1,8 @@
 /* Collision against the a10 collision BSP (solid-leaf tree: tools/assets/convert_collision.py, bsp/<name>.dcc). */
 #ifndef COLLISION_H
 #define COLLISION_H
+#include <stddef.h>
+#include <stdint.h>
 
 typedef struct {
     float fraction;      /* 0..1 along the move where it stops */
@@ -14,11 +16,21 @@ int coll_loaded(void);
 /* Sweep a sphere of `radius` from a to b. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
 
+/* One OpenCE collision model baked by tools/assets/convert_door_collision.py (a machine's coll node, DCCB v3), swept like the level. */
+typedef struct { const void *nodes, *planes, *sheets; uint32_t sheet_count; } coll_model_t;
+int coll_model_parse(const void *data, size_t size, coll_model_t *m);   /* 0 ok; data 16 byte aligned, stays owned by the caller */
+int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], float radius, coll_trace_t *t);
+
 /* Player body: two spheres, feet at pos and head COLL_HEAD above it. Returns the nearest hit of the two. */
 #define COLL_RADIUS 0.2f
-#define COLL_HEAD 0.35f
+#define COLL_HEAD 0.30f   /* OpenCE cyborg: standing collision height 0.70 = 0.2 + 0.30 + 0.2 */
 #define COLL_CROUCH_HEAD 0.10f
 #define COLL_STEP 0.12f
+/* OpenCE a10 cyborg: camera height over the floor, standing / crouching; crouch_transition_time. Pill height blends with crouch too. */
+#define COLL_EYE_STAND 0.62f
+#define COLL_EYE_CROUCH 0.35f
+#define COLL_CROUCH_TIME 0.2f
+float coll_eye_offset(float head);   /* eye height above the feet sphere centre for a head sphere height (crouch = how far head is below COLL_HEAD) */
 int coll_trace_body(const float a[3], const float b[3], coll_trace_t *t);
 /* head is the upper sphere's height above the feet-sphere centre. */
 int coll_trace_body_height(const float a[3], const float b[3], float head, coll_trace_t *t);
