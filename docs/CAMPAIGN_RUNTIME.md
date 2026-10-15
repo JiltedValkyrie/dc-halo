@@ -21,6 +21,9 @@ Halo script fidelity or measured 30 FPS.
 - `src/cinematic.c,h`: reduced source camera/object/audio timelines, rendered
   in-engine. Compressed actor choreography still replaced by static poses.
 - `src/dialogue.c,h`: streamed dialogue/music; `src/hud.c,h`: runtime text.
+- `src/hud_layout.c,h`, `src/hud_sensor.c,h`, `src/hud_sound.c,h`, `src/hud_game.c,h`, `src/aim.c,h`, `src/aim_tags.c,h`: the OpenCE tag HUD
+  (crosshair, weapon, grenade, shield/health, motion tracker, damage arrows, messages) and OpenCE aim assist, look curve
+  and zoom. Source trace and departures: docs/HUD.md.
 - `tools/assets/convert_campaign.py`: compiler from inspector evidence and
   relocated tag dependencies. No retail cache reread; no raw tag pack on device.
 
@@ -172,6 +175,43 @@ support for all 189 opcodes in the original mission closure.
   enum spelling for in-engine scene handoff; campaign does not require video.
 - Checkpoints are RAM snapshots. VMU campaign persistence not implemented;
   absence of VMU does not block play. Settings persistence remains separate.
+
+## Flashlight
+
+Baked BSP light leaves some a10 corridors near black, so the Chief carries OpenCE's integrated flashlight. The logic is `src/flashlight.c`
+(portable, host tested by `tests/flashlight_test.c`); `level.c` owns the instance and adds the term to vertex colours.
+
+OpenCE source: `units.c:6160-6265` (integrated light power ramps up 1/6 and down 1/24 per 30 Hz tick, advanced only by game ticks),
+`first_person_weapons.c:689-720` (light at the weapon's flashlight marker), `object_lights.c:1669` (attenuation `1 - (d/r)^2`),
+`object_lights.c:1815` (`lights_render_diffuse`: lights BSP and objects), `hud_unit.c:879` (aux meter flag).
+
+The `ligh` tag `characters\cyborg\flashlight_cyborg` was read (`tools/assets/halotags.py dump ligh`): radius 6.0 wu, falloff angle
+0.349066 rad (20 degrees, full strength), cutoff angle 0.785398 rad (45 degrees, light ends), colour white, flags 25 (dynamic, supersize in
+first person, is first person flashlight; `dont_light_own_object`, bit 2 of `object_lights.c:195-202`, is NOT set). `FLASHLIGHT_RADIUS`,
+`FLASHLIGHT_COS2_INNER` (cos^2 20 degrees) and `FLASHLIGHT_COS2_OUTER` (cos^2 45 degrees) in `flashlight.h` come from it, and the beam is
+white. `FLASHLIGHT_STRENGTH` (0.85, the peak added to each channel) is a Dreamcast choice: OpenCE multiplies N.L diffuse by the light
+colour, the port has only a vertex colour to add to.
+
+Dreamcast adaptations, all because the PVR has no per-pixel or dynamic lights and the pad has no free button:
+- The cone is added to vertex colours in `draw_chunk` (BSP) and `draw_part` (actors, scenery): Gouraud, so the beam is as coarse as
+  the triangles. Additive surfaces (shader kind 2: fog, shafts, glow) take neither the beam, the floor nor part of the darkness sample,
+  because black there means "adds nothing".
+- The first-person gun and arms are NOT lit. OpenCE would light them (the flags above lack `dont_light_own_object`). Reason: the light starts
+  at the eye, not the weapon marker, so the gun sits well inside the full-strength cone under 1 wu from the origin and a vertex-colour
+  beam would saturate it to white. Remaining difference: the gun does not brighten with the light.
+- The OpenCE toggle (Xbox White button) is replaced by an automatic switch: the mean baked luminance of the vertices drawn within
+  3 wu of the eye (needs 8 in a frame, otherwise the state is held) is low-passed (rate 3 per second, about 0.33 s) and turns the light on
+  below 0.12 and off above 0.22 (`flashlight_update`). No battery (OpenCE's drain is 2 minutes; its `lasts forever` unit flag is the
+  closest behaviour), no AI "bright player" perception (`actor_perception.c:4067`). Thresholds are unmeasured on hardware.
+- A small ambient floor (`FLASHLIGHT_FLOOR`, 0.10 on the brightest channel, hue preserved, gain at most 6, pure black becomes grey 0.05).
+  OpenCE has no ambient floor; this is a departure so the beam has something to show before the light ramps up. It applies in campaign
+  walk mode only: cinematics, the debug fly viewer and the space exterior render the baked colours unchanged.
+- State resets on level entry (`flashlight_reset`; a checkpoint retry re-enters `level_view`, so it resets too), and the frame timer restarts after pause (`render` zeroes `flash_last_ms` while `pause_active`) so the first frame back has dt 0: power does
+  not advance while paused, as in OpenCE.
+- The HUD flashlight meter (`hud_layout.c:687`) draws, full, once the power has ramped to 1 (`hud_unit.c:879`: `integrated_light_power == 1`),
+  so it lags the switch by up to 6 ticks and vanishes as soon as the power starts to fall, as in OpenCE.
+
+Constants to tune on hardware: `FLASHLIGHT_*` in `flashlight.h`.
 
 ## Verification
 

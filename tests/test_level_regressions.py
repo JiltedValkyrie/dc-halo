@@ -38,6 +38,8 @@ static uint32_t counts[7],pvs_count,pvs_words,portal_walks;
 static uint32_t pvs_rows[256],*pvs=pvs_rows,vis_bits[8];
 static uint64_t vis64;
 static uint8_t visible[256],has_rect[256];
+static int16_t *leaf_clusters; /* NULL: legacy bounding-box path, cluster_at never reached */
+static int cluster_at(const float p[3]) { (void)p; return -1; }
 static float cluster_lo[256][3],cluster_hi[256][3],cluster_rect[256][4];
 static float cam[3],focal=320,xsq=1,near_z=0.0625f;
 static int portal_cull=1,portal_rects_on,portal_incomplete,bsp_strips;

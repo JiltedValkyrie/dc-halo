@@ -34,6 +34,16 @@ int main(void) {
     frame_profile_finish(&p,2500100);
     assert(p.frame_ms==2000 && p.worst_ms==2000); /* loading not clamped away */
     assert(p.mean[FP_MODELS]==0 && p.mean[FP_UPDATE]==2000);
+    /* hitch capture: a >100 ms frame keeps its buckets; a 90 ms frame does not */
+    frame_profile_t h = {0};
+    frame_profile_finish(&h, 100);
+    frame_profile_enter(&h, FP_AI, 40100);
+    frame_profile_finish(&h, 90100);
+    assert(h.hitches==0 && !h.hitch_new);
+    frame_profile_enter(&h, FP_AI, 140100);
+    frame_profile_finish(&h, 290100);
+    assert(h.hitches==1 && h.hitch_new && h.hitch_total==200000);
+    assert(h.hitch_us[FP_AI]==150000 && h.hitch_us[FP_UPDATE]==50000);
     return 0;
 }
 '''

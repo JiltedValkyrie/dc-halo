@@ -19,7 +19,8 @@ Model blob (little endian):
               variant s16 (OpenCE model_region_permutation.variant_number, tag "permutation number"), pad 2
   marker 68B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass), base_bitmap_tag u32 (0xFFFFFFFF none),
-               flags u32 (bit 0: two sided, drawn without back-face culling)
+               flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
+               picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation)
   geom    8B : first_part u16, part_count u16, pad 4
   part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
@@ -153,6 +154,17 @@ def decimate_to(v, tris, target, lock_open=True):
 def shader_two_sided(shader):
     """Halo draws a model shader without back-face culling when its flags say two sided (soso bit 1, transparent kinds bit 2)."""
     return cb.two_sided(shader)
+
+
+def numeric_flags(sh):
+    """Chicago shader with the numeric bit (rasterizer_xbox_transparent_geometry.c:2453, a weapon's ammo and compass digits):
+    flags bit 1 and the numeric counter limit in bits 8..15; the digit position is the shader permutation. 0 for any other shader."""
+    if not sh or not getattr(sh, "tag", None) or getattr(sh, "cls", None) != "schi":
+        return 0
+    n = sh.tag.node
+    if not (n["shader transparent chicago flags"] & 128) or not n["maps"] or (n["extra flags"] & 2):   # not the countdown timer
+        return 0
+    return 2 | ((int(n["numeric counter limit"]) & 255) << 8)
 
 
 def orient(v, tris, double_weak=True):
@@ -290,7 +302,7 @@ def convert(m, tag, only_low=False):
         weak, total = wind.get(i, (0, 0))
         return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
-                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0], sides(i, s)) for i, s in enumerate(shaders))
+                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0], sides(i, s) | numeric_flags(s["shader"])) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3f8x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c) for sh, fl, fv, nv_, fi, ni, c in parts)
     sec["vertices"] = Va.tobytes()

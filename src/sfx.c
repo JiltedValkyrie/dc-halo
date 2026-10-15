@@ -187,10 +187,24 @@ int sfx_play(uint32_t tag_index, int volume, int pan) {
     return -1;
 }
 
+void sfx_stop(int chan) {
+    if (chan >= 0)
+        snd_sfx_stop(chan);
+}
+
+uint32_t sfx_duration_ms(uint32_t tag_index) {
+    const tag_row *t = slots ? find_tag(tag_index) : NULL;
+    if (!t || !t->count || t->first >= entry_count || !entries[t->first].rate)
+        return 0;
+    return (uint32_t)((uint64_t)entries[t->first].samples * 1000u / entries[t->first].rate);
+}
+
 uint32_t sfx_entry_count(void) { return entry_count; }
 uint32_t sfx_resident_bytes(void) { return resident; }
 
 void sfx_shutdown(void) {
+    if (slots)
+        snd_sfx_stop_all();   /* nothing may keep playing out of sample RAM that evict() is about to unload */
     for (uint32_t i = 0; i < entry_count; i++)
         if (slots && slots[i].handle)
             evict(i);

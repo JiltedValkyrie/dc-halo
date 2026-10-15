@@ -1,0 +1,258 @@
+/* Host test for src/controls.c.
+ *   gcc -std=c11 -Wall -Wextra -Werror -Isrc tests/controls_test.c src/controls.c -o build/controls_test */
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "controls.h"
+
+static controls_input_t in;
+static controls_state_t st;
+static controls_out_t out;
+static controls_map_t map;
+static int use_extra;
+
+static void begin(int scheme) {
+    controls_scheme_defaults(&map, scheme);
+    memset(&in, 0, sizeof(in));
+    in.have_pad = 1;
+    use_extra = scheme == SCHEME_KEY_MOUSE;
+    controls_state_reset(&st);
+}
+static void frame(float dt) { controls_eval(&map, use_extra ? controls_key_mouse_pad_map() : NULL, &in, &st, dt, &out); }
+static void button(unsigned pad_id, int down) {
+    unsigned bit = pad_id - IN_PAD;
+    if (down) in.pad |= 1u << bit; else in.pad &= ~(1u << bit);
+}
+static void key(unsigned usage, int down) {
+    if (down) in.keys[usage >> 3] |= (uint8_t)(1u << (usage & 7)); else in.keys[usage >> 3] &= (uint8_t)~(1u << (usage & 7));
+}
+#define HELD(a) ((out.held >> (a)) & 1u)
+#define PRESSED(a) ((out.pressed >> (a)) & 1u)
+
+static void test_classic(void) {
+    begin(SCHEME_CLASSIC);
+    in.ly = -128;   /* stick up */
+    frame(0.033f);
+    assert(out.value[ACT_FORWARD] > 0.999f && out.value[ACT_BACK] == 0.0f);
+    in.ly = -10;    /* inside the dead zone */
+    frame(0.033f);
+    assert(out.value[ACT_FORWARD] == 0.0f);
+    in.ly = 0; in.lx = 127;
+    frame(0.033f);
+    assert(out.value[ACT_LOOK_RIGHT] > 0.99f && out.value[ACT_STRAFE_RIGHT] == 0.0f);   /* the stick turns, the D-pad strafes */
+    in.lx = 0; button(IN_PAD + PAD_DRIGHT, 1); button(IN_PAD + PAD_DUP, 1);
+    frame(0.033f);
+    assert(out.value[ACT_STRAFE_RIGHT] == 1.0f && out.value[ACT_LOOK_UP] == 1.0f && ((out.digital >> ACT_LOOK_UP) & 1u));
+    assert(!((out.digital >> ACT_FORWARD) & 1u));
+}
+
+static void test_face_move(void) {   /* the requested scheme: X left, Y forward, B right, A back, stick looks, D-pad has the old face actions */
+    begin(SCHEME_FACE_MOVE);
+    button(IN_PAD + PAD_Y, 1);
+    frame(0.033f);
+    assert(HELD(ACT_FORWARD) && !HELD(ACT_BACK));
+    button(IN_PAD + PAD_Y, 0); button(IN_PAD + PAD_A, 1); button(IN_PAD + PAD_X, 1);
+    frame(0.033f);
+    assert(HELD(ACT_BACK) && HELD(ACT_STRAFE_LEFT) && !HELD(ACT_STRAFE_RIGHT) && !HELD(ACT_JUMP));   /* A is movement now, not jump */
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_X, 0);
+    in.ly = -128; in.lx = -128;
+    frame(0.033f);
+    assert(out.value[ACT_LOOK_UP] > 0.99f && out.value[ACT_LOOK_LEFT] > 0.99f && out.value[ACT_FORWARD] == 0.0f);   /* stick: analog look both axes */
+    assert(!((out.digital >> ACT_LOOK_UP) & 1u));
+    in.ly = 0; in.lx = 0;
+    button(IN_PAD + PAD_DDOWN, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_JUMP));
+    frame(0.033f);
+    assert(HELD(ACT_JUMP) && !PRESSED(ACT_JUMP));
+    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_DLEFT, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_RELOAD));
+    button(IN_PAD + PAD_DLEFT, 0);
+    frame(0.033f);
+}
+
+static void test_tap_and_hold(void) {   /* melee fires on release; up/Y is a tap swap or a held crouch */
+    begin(SCHEME_FACE_MOVE);
+    button(IN_PAD + PAD_DRIGHT, 1);
+    frame(0.033f);
+    assert(!PRESSED(ACT_MELEE));          /* waits: it may be the first half of the grenade chord */
+    button(IN_PAD + PAD_DRIGHT, 0);
+    frame(0.033f);
+    assert(PRESSED(ACT_MELEE));
+    /* chord: melee button + L throws, the melee does not strike, L's zoom does not toggle */
+    button(IN_PAD + PAD_DRIGHT, 1);
+    frame(0.033f);
+    button(IN_PAD + PAD_L, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_GRENADE) && !PRESSED(ACT_ZOOM));
+    button(IN_PAD + PAD_L, 0); button(IN_PAD + PAD_DRIGHT, 0);
+    frame(0.033f);
+    assert(!PRESSED(ACT_MELEE));
+    /* L alone zooms */
+    button(IN_PAD + PAD_L, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_ZOOM) && !PRESSED(ACT_GRENADE));
+    button(IN_PAD + PAD_L, 0);
+    frame(0.033f);
+    /* R with the melee button held is the grenade type switch, not a shot */
+    button(IN_PAD + PAD_DRIGHT, 1);
+    frame(0.033f);
+    button(IN_PAD + PAD_R, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_GRENADE) && !HELD(ACT_FIRE));
+    button(IN_PAD + PAD_R, 0); button(IN_PAD + PAD_DRIGHT, 0);
+    frame(0.033f);
+    button(IN_PAD + PAD_R, 1);
+    frame(0.033f);
+    assert(HELD(ACT_FIRE));
+    button(IN_PAD + PAD_R, 0);
+    frame(0.033f);
+    /* swap on a tap */
+    button(IN_PAD + PAD_DUP, 1);
+    frame(0.1f);
+    assert(!PRESSED(ACT_SWITCH_WEAPON) && !HELD(ACT_CROUCH));
+    button(IN_PAD + PAD_DUP, 0);
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_WEAPON));
+    /* crouch on a hold, and no swap on its release */
+    button(IN_PAD + PAD_DUP, 1);
+    frame(0.2f);
+    assert(!HELD(ACT_CROUCH));
+    frame(0.2f);
+    assert(HELD(ACT_CROUCH) && !PRESSED(ACT_SWITCH_WEAPON));
+    button(IN_PAD + PAD_DUP, 0);
+    frame(0.033f);
+    assert(!HELD(ACT_CROUCH) && !PRESSED(ACT_SWITCH_WEAPON));
+    /* melee held too long is not a melee (it was a hold) */
+    button(IN_PAD + PAD_DRIGHT, 1);
+    frame(0.5f);
+    button(IN_PAD + PAD_DRIGHT, 0);
+    frame(0.033f);
+    assert(!PRESSED(ACT_MELEE));
+}
+
+static void test_dual(void) {
+    begin(SCHEME_DUAL_STICK);
+    in.lx = 127;
+    frame(0.033f);
+    assert(out.value[ACT_STRAFE_RIGHT] > 0.99f && out.value[ACT_LOOK_RIGHT] == 0.0f);   /* left stick strafes */
+    in.lx = 0; in.ry = -128;
+    frame(0.033f);
+    assert(out.value[ACT_LOOK_UP] > 0.99f);   /* the second stick's up looks up */
+    char text[64];
+    controls_binding_text(&map, ACT_LOOK_UP, text, sizeof(text));
+    assert(!strcmp(text, "2ND STICK UP / D-PAD UP"));
+}
+
+static void test_keyboard_mouse(void) {
+    begin(SCHEME_KEY_MOUSE);
+    in.have_keyboard = in.have_mouse = 1;
+    key(0x1a, 1);   /* W */
+    frame(0.033f);
+    assert(HELD(ACT_FORWARD));
+    key(0x1a, 0); key(KEY_SPACE, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_JUMP));
+    key(KEY_SPACE, 0);
+    in.mouse_dx = 12.0f; in.mouse_dy = -3.0f;
+    frame(0.033f);
+    assert(out.mouse_look[0] == 12.0f && out.mouse_look[1] == -3.0f);
+    assert(out.value[ACT_LOOK_RIGHT] == 0.0f);   /* mouse motion is a delta, not a stick value */
+    in.mouse_dx = in.mouse_dy = 0;
+    in.mouse_buttons = 1u << MOUSE_BTN_LEFT;
+    frame(0.033f);
+    assert(HELD(ACT_FIRE));
+    in.mouse_buttons = 1u << MOUSE_BTN_RIGHT;
+    frame(0.033f);
+    assert(PRESSED(ACT_GRENADE));
+    in.mouse_buttons = 0; key(0x0a, 1);   /* G, the second grenade key */
+    frame(0.033f);
+    assert(HELD(ACT_GRENADE));
+    key(0x0a, 0);
+    key(KEY_LCTRL, 1);
+    frame(0.5f);
+    assert(HELD(ACT_CROUCH));
+    key(KEY_LCTRL, 0);
+    in.wheel = -1;
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_WEAPON));
+    in.wheel = 0;
+    frame(0.033f);
+    assert(!PRESSED(ACT_SWITCH_WEAPON));
+    /* the pad still plays beside the keyboard (OpenCE adds the first gamepad to controller 1) */
+    button(IN_PAD + PAD_R, 1);
+    frame(0.033f);
+    assert(HELD(ACT_FIRE));
+    button(IN_PAD + PAD_R, 0);
+    frame(0.033f);
+    /* pad Y is in the extra classic map for both swap and crouch: paired there (tap swaps, hold crouches), not in the main map */
+    button(IN_PAD + PAD_Y, 1);
+    frame(0.033f);
+    assert(!PRESSED(ACT_SWITCH_WEAPON) && !HELD(ACT_CROUCH));
+    button(IN_PAD + PAD_Y, 0);
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_WEAPON) && !HELD(ACT_CROUCH));
+    button(IN_PAD + PAD_Y, 1);
+    frame(0.5f);
+    assert(HELD(ACT_CROUCH) && !PRESSED(ACT_SWITCH_WEAPON));
+    button(IN_PAD + PAD_Y, 0);
+    frame(0.033f);
+    assert(!PRESSED(ACT_SWITCH_WEAPON) && !HELD(ACT_CROUCH));
+    /* the keyboard's own inputs stay immediate beside the paired pad button */
+    in.wheel = 1;
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_WEAPON));
+    in.wheel = 0;
+    key(KEY_LCTRL, 1);
+    frame(0.033f);
+    assert(HELD(ACT_CROUCH));
+    key(KEY_LCTRL, 0);
+}
+
+static void test_remap(void) {
+    char text[64];
+    begin(SCHEME_CLASSIC);
+    controls_bind(&map, ACT_JUMP, 0, IN_PAD + PAD_DDOWN);
+    controls_bind(&map, ACT_JUMP, 1, IN_KEY + KEY_SPACE);
+    controls_binding_text(&map, ACT_JUMP, text, sizeof(text));
+    assert(!strcmp(text, "D-PAD DOWN / SPACE"));
+    button(IN_PAD + PAD_A, 1);
+    frame(0.033f);
+    assert(!HELD(ACT_JUMP));              /* A no longer jumps */
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_DDOWN, 1);
+    frame(0.033f);
+    assert(HELD(ACT_JUMP));
+    controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
+    assert(!strcmp(text, "L TRIGGER + B"));
+    controls_binding_text(&map, ACT_SWITCH_GRENADE, text, sizeof(text));
+    assert(!strcmp(text, "R TRIGGER + B"));
+    controls_bind(&map, ACT_GRENADE, 0, 0);
+    controls_bind(&map, ACT_GRENADE, 1, 0);
+    controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
+    assert(!strcmp(text, "NOT SET"));
+    assert(controls_input_icon(IN_PAD + PAD_A) == 0 && controls_input_icon(IN_PAD + PAD_R) == 7 && controls_input_icon(IN_KEY + 4) == -1);
+}
+
+static void test_defaults_complete(void) {
+    for (int s = 0; s < CONTROLS_SCHEMES; s++) {
+        controls_map_t m;
+        controls_scheme_defaults(&m, s);
+        for (int a = 0; a < ACT_COUNT; a++) {
+            assert(m.slot[a][0].input != 0);   /* every action has a primary binding in every scheme */
+        }
+    }
+}
+
+int main(void) {
+    test_classic();
+    test_face_move();
+    test_tap_and_hold();
+    test_dual();
+    test_keyboard_mouse();
+    test_remap();
+    test_defaults_complete();
+    puts("controls_test: ok");
+    return 0;
+}

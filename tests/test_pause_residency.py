@@ -44,7 +44,25 @@ static cont_state_t *maple_dev_status(maple_device_t *d) {
     (void)d;assert(cursor<length);pad.buttons=sequence[cursor++];return &pad;
 }
 static uint64_t timer_ms_gettime64(void) { return cursor*20; }
+/* controls_dc.c on the host: the same pad mapping, no keyboard, no capture */
+static unsigned controls_dc_menu_input(int *have) {
+    cont_state_t *st=maple_dev_status(maple_enum_type(0,MAPLE_FUNC_CONTROLLER));
+    unsigned input=0;
+    *have=1;
+    if(st->buttons&CONT_DPAD_UP) input|=INPUT_UP;
+    if(st->buttons&CONT_DPAD_DOWN) input|=INPUT_DOWN;
+    if(st->buttons&CONT_DPAD_LEFT) input|=INPUT_LEFT;
+    if(st->buttons&CONT_DPAD_RIGHT) input|=INPUT_RIGHT;
+    if(st->buttons&(CONT_A|CONT_START)) input|=INPUT_ACCEPT;
+    if(st->buttons&CONT_B) input|=INPUT_BACK;
+    return input;
+}
+static void controls_dc_service_capture(menu_t *m,unsigned *input) { (void)m;(void)input; }
+static int god_mode_calls;
+static void level_set_god_mode(int enabled) { (void)enabled;god_mode_calls++; }
 static void dialogue_poll(void) { polls++; }
+static int hud_silences;
+static void hud_game_silence(void) { assert(pause_active);hud_silences++; }
 static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
 static void pvr_mem_free(void *p) { (void)p;assert(0); }
@@ -62,6 +80,7 @@ static void begin(void) {
 }
 static void check(int action) {
     assert(resident_pause()==action);
+    assert(hud_silences==1);hud_silences=0; /* HUD alarm loops stop when the pause opens */
     assert(!pause_active && !menu.launch_level);
     assert(!stats_previous_end && !stats_rtt_ns && !stats_valid);
     assert(rtt_tex==(void *)1234 && !video_changes);
@@ -85,5 +104,5 @@ int main(void) {
             exe = Path(directory) / "pause.exe"
             c.write_text(fixture + body + cases)
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            str(c), str(ROOT / "src/menu.c"), "-o", str(exe)], check=True)
+                            str(c), str(ROOT / "src/menu.c"), str(ROOT / "src/controls.c"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

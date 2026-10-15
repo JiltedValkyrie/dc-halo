@@ -3,7 +3,8 @@
 - START or A: open menu; select highlighted item.
 - D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits.
 - Hold direction: repeat after 400 ms, then every 140 ms.
-- Settings left/right: adjust music volume or toggle music/menu sounds.
+- Settings left/right: adjust music volume, toggle options, or cycle debug info.
+- Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
 - A/START: toggle the selected setting or restore defaults.
 - B: back. Credits/guide: A/START returns.
 - Campaign: NEW CAMPAIGN plus difficulty (left/right, Easy through Legendary).
@@ -13,21 +14,45 @@
 
 # Campaign controls
 
-| Input | Action |
-| --- | --- |
-| Stick up/down | Move forward/back |
-| Stick left/right | Turn; dual-stick mode changes this to strafe |
-| D-pad left/right | Strafe |
-| D-pad up/down | Look up/down |
-| Second stick | Look, with DUAL STICK enabled and compatible Maple adapter |
-| A | Jump |
-| R trigger | Fire current weapon |
-| X | Reload |
-| Tap Y | Switch owned pistol/rifle |
-| Hold Y | Crouch; release stands when ceiling permits |
-| B | Melee |
-| L trigger | Throw grenade, if carried |
-| START | Pause; campaign menu offers resume/retry/abandon |
+CONTROLS > CONTROL SCHEME picks one of four layouts (LEFT/RIGHT or A to cycle). CONTROLS > REMAP CONTROLS changes any binding of the
+scheme in use, BUTTON GUIDE lists what every action is bound to right now. Settings (scheme, speed, every binding) save to the VMU.
+
+| Action | Classic (default) | Face buttons move | Dual stick | Keyboard + mouse |
+| --- | --- | --- | --- | --- |
+| Move forward / back | Stick up / down | Y / A | Left stick up / down | W / S |
+| Strafe left / right | D-pad left / right | X / B | Left stick left / right, D-pad | A / D |
+| Look left / right | Stick left / right | Stick | Second stick | Mouse |
+| Look up / down | D-pad up / down | Stick | Second stick, D-pad | Mouse |
+| Jump | A | D-pad down | A | Space |
+| Reload | X | D-pad left | X | R |
+| Swap weapon (tap) / crouch (hold) | Y | D-pad up | Y | Wheel or 1 / Left Ctrl or C |
+| Melee (tap) | B | D-pad right | B | F or mouse side button |
+| Fire | R trigger | R trigger | R trigger | Left mouse button |
+| Zoom | L trigger | L trigger | L trigger | Z or middle mouse button |
+| Throw grenade | melee button + L | melee button + L | melee button + L | Right mouse button or G |
+| Grenade type | melee button + R | melee button + R | melee button + R | X |
+| Pause | START | START | START | Escape |
+
+* **Face buttons move** is the layout for a plain Dreamcast pad that wants the stick for aiming: the face buttons are a movement diamond
+  (Y forward, A back, X left, B right), the stick looks in both axes (analog pitch), and the D-pad carries the actions A B X Y had.
+* **Dual stick** needs a Maple adapter that reports the second stick.
+* **Keyboard + mouse** uses OpenCE's own defaults (OpenCE `port/linux/README.md` "Controls"; its "Mouse Left" etc.). The first gamepad
+  still plays beside it, with the classic layout, as OpenCE adds the first gamepad to the keyboard. Mouse look is direct, 0.0022 rad per
+  pixel at LOOK SPEED 5 (OpenCE `halo_linux_mouse_look`), with no look curve and no magnetism, as OpenCE's mouse.
+  A Dreamcast mouse reports its newest 1/60 s of motion each frame, so frames slower than that scale it up to make up the difference;
+  the wheel direction (up or down) was not checked on hardware, which is why the default swap binding takes either way.
+* A tap and a hold on one button: swap weapon fires when the button is released inside 0.3 s, crouch starts after 0.3 s. This is decided
+  per input, over every map in use: with Keyboard + mouse the pad's Y (classic map) is paired, while the wheel, 1, Left Ctrl and C act at
+  once. A melee tap fires
+  on release too, so the melee button can also be the modifier of the grenade chords (grenade: melee button held + L).
+* An action takes two bindings; REMAP shows slot 1 and slot 2 side by side. A press captures the new input (a button, a trigger, a stick
+  pushed far, a key, a mouse button, the wheel or a firm mouse sweep). START or Escape clears the slot. Binding an input that another action
+  already uses is allowed (both fire). RESTORE THIS SCHEME on the REMAP page and RESTORE DEFAULTS on CONTROLS bring back the defaults.
+* Menus accept the pad and a keyboard (arrows, Enter or Space, Escape or Backspace).
+
+Walking forward without pitch input eases the view back to level (OpenCE autocenter).
+Enemies near the crosshair pull the view and the shots toward them (OpenCE magnetism and autoaim); a locked target turns the
+crosshair red. The HUD is the OpenCE tag HUD: docs/HUD.md.
 
 Pistol: 12-round magazine. Rifle: 60-round magazine. Ammo, health and grenades
 collect nearby. Shield recharges after four seconds without damage. Death uses
@@ -37,8 +62,16 @@ campaign save yet. Settings VMU save remains separate.
 Campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
 watched paths keep same mission handoff. Hardware input/timing checks still needed.
 
-Mouse/keyboard gameplay and full remapping remain unimplemented. Compatible second
-stick needs adapter exposing Maple second-stick axes.
+Compatible second stick needs adapter exposing Maple second-stick axes.
+
+# Level select
+
+CAMPAIGN > START POINT (below DIFFICULTY, LEFT/RIGHT) picks where a NEW CAMPAIGN begins: BEGINNING, BRIDGE, AIRLOCK, LIFEPOD, TUNNEL or
+FINAL. The points are a10's own developer teleports, the `cheat_bridge_flag`, `cheat_airlock_1_flag`, `cheat_lifepod_1_flag`,
+`cheat_tunnel_flag_1` and `cheat_final_flag` cutscene flags. The player arrives armed (pistol, and the rifle from AIRLOCK on) with
+grenades and the full HUD, the cryo tutorial and the bridge scripts counted as done, and the later mission scripts running. Retrying
+before the first checkpoint restarts at the same point. Scripts that depend on flags set earlier in the mission (an encounter that was
+meant to be triggered in a part you skipped) may behave differently from a full playthrough; this is a shortcut, not a save.
 
 # Debug viewer controls
 
@@ -47,7 +80,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 - D-pad left/right: strafe. D-pad up/down: look up/down.
 - A: jump (~0.9 m). R trigger: fire. X: reload.
 - START: pause and open menu. Resume keeps weapon, health, actors and mission progress.
-- Menu > Controls (has a BUTTON GUIDE page): DUAL STICK (left stick moves + strafes, second stick of a Maple/USB4Maple pad looks; D-pad strafe/look still work), INVERT LOOK Y, LOOK SPEED 1-10.
+- Menu > Controls: CONTROL SCHEME (four layouts, table above; Dual stick needs the second stick of a Maple/USB4Maple pad), INVERT LOOK Y, LOOK SPEED 1-10, REMAP CONTROLS, BUTTON GUIDE, RESTORE DEFAULTS.
 - Fly mode (free camera, no collision): stick as above, D-pad look all round, A/B up/down, L run, X lighting,
   R held + D-pad up/down brightness, R + D-pad left stats box, R + A random sound effect.
 - Campaign shots test collision BSP and actor bodies. Allied bodies block bullets;
@@ -59,5 +92,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 
 - **Widescreen 16:9**: the picture is still 640x480, but 16:9 content is squeezed into it (wider field of view, narrower HUD and menu). Stretch it to fit on the TV or monitor. Intro movie and menu are centred at 4:3 proportions.
 - **3D resolution**: 25, 33, 50, 66 (default), 80 or 100 %. The level is drawn into a smaller texture and stretched to the screen; the HUD stays sharp. 100% draws straight to the screen.
+- **HUD margin**: NONE, SMALL, MEDIUM (default) or LARGE: the HUD keeps 0, 12, 24 or 36 pixels from the left and right edges and 0, 9, 18 or 27 from the top and bottom (`hud_game_set_margin`), because a TV overscans. NONE is OpenCE's own edge placement.
+- **Restore defaults**: widescreen off, 66%, medium margin.
 
 Music, controls and video settings are saved to the first VMU (file `HALOCFG`, one block) when you leave the settings pages, and loaded at start-up. Without a VMU they apply to the current session only.

@@ -24,9 +24,12 @@ NONE = 0xFFFFFFFF
 STAGE_GLOBAL = 127
 OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
 PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
-                                 "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time"))}
+                                 "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
+                                 "random_range"))}
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
-                                   "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music"))}
+                                   "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
+                                   "rumble_set", "rumble_start", "rumble_stop"))}
+RUMBLE_TEMP_LOW, RUMBLE_TEMP_HIGH = 125, 126
 THREADS = (
     ("mission_bsp", 1), ("mission_cryo_explosion", 1), ("mission_containment_1", 1),
     ("mission_crossfire", 1), ("tutorial_first_contact", 1),
@@ -38,6 +41,9 @@ THREADS = (
     ("music_a10", 1), ("music_a10_01", 1), ("music_a10_03", 1), ("music_a10_04", 1),
     ("music_a10_05", 1), ("music_a10_06", 1), ("music_a10_07", 1),
 )
+
+
+CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
 
 
 def name32(value):
@@ -155,6 +161,8 @@ class Compiler:
         self.globals = {g["name"]: i for i, g in enumerate(inventory["globals"])}
         if len(self.globals) >= STAGE_GLOBAL:
             raise ValueError("too many scenario globals")
+        if len(self.globals) > RUMBLE_TEMP_LOW:
+            raise ValueError("scenario globals overlap rumble scratch slots")
         self.initial = [0.0] * 128
         self.code, self.pred, self.tracks, self.audit = [], [], [], []
         self.track_start = 0
@@ -233,6 +241,8 @@ class Compiler:
                 self.token(name)
         elif name == "not":
             self.expression(args[0]); self.token("not")
+        elif name == "real_random_range":
+            self.expression(args[0]); self.expression(args[1]); self.token("random_range")
         elif name in ("volume_test_objects", "volume_test_objects_all", "volume_test_object"):
             if self.parse(args[1])[0] not in ("players", "player0", "player1"):
                 self.note(datum, "NPC arrival volume approximated complete; player volumes remain exact")
@@ -348,6 +358,15 @@ class Compiler:
         elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.constant(args[2]))
         elif name == "sound_looping_start": self.event("music",self.sound_tag(args[0],True),0,self.constant(args[2]))
         elif name == "sound_looping_stop": self.event("music",self.sound_tag(args[0],True),1)
+        elif name == "player_effect_set_max_rumble":
+            self.set_expression(RUMBLE_TEMP_LOW,args[0]); self.set_expression(RUMBLE_TEMP_HIGH,args[1])
+            self.event("rumble_set",RUMBLE_TEMP_LOW,RUMBLE_TEMP_HIGH)
+        elif name == "player_effect_start":
+            self.set_expression(RUMBLE_TEMP_LOW,args[0]); self.set_expression(RUMBLE_TEMP_HIGH,args[1])
+            self.event("rumble_start",RUMBLE_TEMP_LOW,RUMBLE_TEMP_HIGH)
+        elif name == "player_effect_stop":
+            self.set_expression(RUMBLE_TEMP_LOW,args[0])
+            self.event("rumble_stop",RUMBLE_TEMP_LOW)
         elif name == "game_won": self.event("win")
         else:
             # Explicitly enumerated substitutions. New gameplay operations fail closed.
@@ -361,7 +380,6 @@ class Compiler:
                         "ai_braindead", "ai_timer_expire", "ai_follow_target_players", "ai_follow_target_disable",
                         "ai_try_to_fight_nothing", "device_operates_automatically_set", "object_pvs_set_object",
                         "object_pvs_clear", "player_effect_set_max_translation", "player_effect_set_max_rotation",
-                        "player_effect_set_max_rumble", "player_effect_start", "player_effect_stop",
                         "activate_team_nav_point_flag", "deactivate_team_nav_point_flag", "display_scenario_help",
                         "ai_conversation_stop", "cinematic_skip_stop", "fade_out", "print", "sound_looping_set_alternate", "vehicle_load_magic"}
             if name not in optional:
@@ -379,6 +397,10 @@ class Compiler:
     def set_constant(self, global_id, value):
         start = len(self.pred); self.token("const", value=value)
         self.emit("set", global_id, start, 1)
+
+    def set_expression(self, global_id, datum):
+        start, length = self.expr_range(datum)
+        self.emit("set", global_id, start, length)
 
     def wait_volume(self, name):
         start = len(self.pred); self.token("volume", self.volumes[name])
@@ -516,7 +538,9 @@ def package(directory):
                                  0.6, 1.8, position, power))
     points = []
     for p in inv["cutscene flags"]:
-        bsp = 1 if p["name"] in ("chief_basea10", "player1_playona10") else NONE
+        # The scenario's own developer teleports ("cheat_*" cutscene flags) are the mid-mission entry points of the level select.
+        # Several overlap two BSPs by bounds; the BSP of the mission's encounters (airlock_1 2, lifepod_1 4, tunnel 5) decides.
+        bsp = 1 if p["name"] in ("chief_basea10", "player1_playona10") else CHEAT_BSP.get(p["name"], NONE)
         points.append(struct.pack("<32s5fI", name32(p["name"]), *p["position"], *p["facing"], bsp))
     start_point = len(points)
     for bsp in range(7):

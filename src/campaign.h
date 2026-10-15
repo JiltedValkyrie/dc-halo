@@ -14,14 +14,16 @@
 
 enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_EQUIPMENT, CAMP_TELEPORT, CAMP_DOOR, CAMP_DIALOGUE, CAMP_WIN,
-       CAMP_BSP, CAMP_TUTORIAL, CAMP_KILL, CAMP_MUSIC };
+       CAMP_BSP, CAMP_TUTORIAL, CAMP_KILL, CAMP_MUSIC,
+       CAMP_RUMBLE_SET, CAMP_RUMBLE_START, CAMP_RUMBLE_STOP };
 enum { CAMP_PLAYING, CAMP_CINEMATIC, CAMP_FINISHED, CAMP_FAILED };
 enum { CAMP_OP_END, CAMP_OP_WAIT, CAMP_OP_DELAY, CAMP_OP_SET, CAMP_OP_EVENT,
        CAMP_OP_BRANCH, CAMP_OP_JUMP };
 enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_DEVICE, CAMP_P_DIFFICULTY, CAMP_P_NOT, CAMP_P_AND, CAMP_P_OR,
        CAMP_P_EQ, CAMP_P_NE, CAMP_P_LT, CAMP_P_LE, CAMP_P_GT, CAMP_P_GE,
-       CAMP_P_ADD, CAMP_P_SUB, CAMP_P_MUL, CAMP_P_MAX, CAMP_P_STRENGTH, CAMP_P_SOUND_TIME };
+       CAMP_P_ADD, CAMP_P_SUB, CAMP_P_MUL, CAMP_P_MAX, CAMP_P_STRENGTH, CAMP_P_SOUND_TIME,
+       CAMP_P_RANDOM_RANGE };
 
 typedef struct { char name[32]; float origin[3], basis[9], extent[3]; } campaign_volume_t;
 typedef struct { uint32_t volume, source, destination; } campaign_switch_t;
@@ -57,7 +59,7 @@ typedef struct {
     uint16_t spawn_original_count[CAMPAIGN_MAX_SPAWNS]; /* generations placed, including dead/erased */
     uint32_t sound_tags[32];
     float sound_remaining[32]; /* ticks, retained across checkpoint */
-    uint32_t bsp, stage, difficulty, status, objective, generation, transition_latch;
+    uint32_t bsp, stage, difficulty, status, objective, generation, transition_latch, random_seed;
 } campaign_snapshot_t;
 
 typedef struct {
@@ -101,4 +103,10 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
 const char *campaign_bsp_name(unsigned bsp);
 const char *campaign_objective(const campaign_t *c);
+/* Level select: where a new campaign may begin. Section 0 is the beginning; the others are the scenario's own developer teleports
+ * (the cheat_* cutscene flags of a10) with the mission scripts of the earlier parts skipped. */
+#define CAMPAIGN_SECTIONS 6
+const char *campaign_section_name(unsigned section);
+/* Call right after campaign_start(). Returns the teleport point of a section (NULL for section 0 or if the package lacks it). */
+const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section);
 #endif

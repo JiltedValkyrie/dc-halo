@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 1
+#define VERSION 2
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
@@ -10,26 +10,58 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[5] = (uint8_t)m->music_enabled;
     out[6] = (uint8_t)m->music_volume;
     out[7] = (uint8_t)m->effects_enabled;
-    out[8] = (uint8_t)m->controls.dual_stick;
+    out[8] = (uint8_t)m->controls.scheme;
     out[9] = (uint8_t)m->controls.invert_y;
     out[10] = (uint8_t)m->controls.look_sens;
     out[11] = (uint8_t)m->video.widescreen;
     out[12] = (uint8_t)m->video.res_index;
     out[13] = (uint8_t)m->debug_info;   /* old saves hold 0 here = OFF */
+    out[14] = (uint8_t)m->video.hud_margin;
+    /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
+    uint8_t *p = out + 16;
+    for (int s = 0; s < CONTROLS_SCHEMES; s++)
+        for (int a = 0; a < ACT_COUNT; a++)
+            for (int k = 0; k < CONTROLS_SLOTS; k++) {
+                uint16_t v = m->controls.maps[s].slot[a][k].input;
+                *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
+            }
+    for (int s = 0; s < CONTROLS_SCHEMES; s++)
+        for (int i = 0; i < 2; i++) {
+            uint16_t v = m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier;
+            *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
+        }
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
-    if (!data || size < SETTINGS_SIZE || memcmp(data, "HALO", 4) || data[4] != VERSION)
+    if (!data || size < 16 || memcmp(data, "HALO", 4) || (data[4] != 1 && data[4] != VERSION))
         return -1;
+    int version = data[4];
+    if (version == VERSION && size < SETTINGS_SIZE) return -1;
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];
-    m->controls.dual_stick = data[8];
+    m->controls.scheme = version == 1 ? (data[8] ? SCHEME_DUAL_STICK : SCHEME_CLASSIC) : data[8];   /* version 1 held the dual stick flag */
     m->controls.invert_y = data[9];
     m->controls.look_sens = data[10];
     m->video.widescreen = data[11];
     m->video.res_index = data[12];
     m->debug_info = data[13];
+    if (version == VERSION) {
+        m->video.hud_margin = data[14];
+        const uint8_t *p = data + 16;
+        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+            for (int a = 0; a < ACT_COUNT; a++)
+                for (int k = 0; k < CONTROLS_SLOTS; k++) {
+                    m->controls.maps[s].slot[a][k].input = (uint16_t)(p[0] | p[1] << 8);
+                    m->controls.maps[s].slot[a][k].modifier = 0;
+                    p += 2;
+                }
+        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+            for (int i = 0; i < 2; i++) {
+                m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier = (uint16_t)(p[0] | p[1] << 8);
+                p += 2;
+            }
+    }
     menu_sanitize(m);
     return 0;
 }

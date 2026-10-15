@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hud.h"
+#include "hud_game.h"
 #include "font.h"
 /* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
 #define CELL_W 16
@@ -14,7 +15,7 @@
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
 static text_atlas_t fonts[2];
 static float aspect=1;
-void hud_set_aspect(float squeeze) { aspect=squeeze; }
+void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }
 static int make_atlas(text_atlas_t *out,font_id_t font) {
     if(!font_ready()) return -1;
     uint16_t *pixels=memalign(32,ATLAS_W*ATLAS_H*2);
@@ -50,6 +51,7 @@ int hud_init(void) {
     return 0;
 }
 void hud_shutdown(void) {
+    hud_game_release();
     for(int i=0;i<2;i++) { if(fonts[i].atlas) pvr_mem_free(fonts[i].atlas); fonts[i].atlas=NULL; }
 }
 static void text_draw(int small,float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
@@ -84,3 +86,16 @@ void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,
 void hud_small_text(float x,float y,const char *text,uint32_t color) {
     text_draw(1,x,y,text,1.0f,100,color);
 }
+
+float hud_text_width(const char *text,float scale) {
+    const text_atlas_t *font=&fonts[0];
+    float k=scale*SIZE_BOOST,w=0;
+    if(!text || !font->atlas) return 0;
+    for(;*text;text++) {
+        unsigned c=(unsigned char)*text;
+        if(c<32 || c>126) c='?';
+        w+=font->advance[c-32]*k;
+    }
+    return w;
+}
+float hud_text_height(float scale) { return font_line_height(FONT_LARGE)*scale*SIZE_BOOST; }

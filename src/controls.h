@@ -1,0 +1,111 @@
+/* Player controls: actions, bindings, the four control schemes and their defaults. Portable (no KOS): controls_dc.c reads the
+ * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
+ *
+ * Schemes (CONTROLS page, SCHEME):
+ *   CLASSIC      stick moves forward/back and turns, D-pad strafes and looks up/down, A B X Y are the actions
+ *   FACE MOVE    face buttons move (Y forward, A back, X strafe left, B strafe right), stick looks both ways, the D-pad is the
+ *                diamond of actions the face buttons were (down jump, left reload, right melee, up swap/crouch)
+ *   DUAL STICK   left stick moves and strafes, second stick (Maple adapter) looks, A B X Y the actions
+ *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
+ * Every action takes two bindings that the REMAP page changes. A binding may need a modifier held (the default grenade is L
+ * with the melee button held, as before the remap existed). OpenCE: player_control.c (look, zoom), input_abstraction.c. */
+#ifndef HALO_CONTROLS_H
+#define HALO_CONTROLS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    ACT_FORWARD, ACT_BACK, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT,
+    ACT_LOOK_UP, ACT_LOOK_DOWN, ACT_LOOK_LEFT, ACT_LOOK_RIGHT,
+    ACT_JUMP, ACT_CROUCH, ACT_FIRE, ACT_GRENADE, ACT_MELEE, ACT_RELOAD, ACT_ZOOM, ACT_SWITCH_WEAPON, ACT_SWITCH_GRENADE,
+    ACT_COUNT
+};
+enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, CONTROLS_SCHEMES };
+#define CONTROLS_SLOTS 2
+#define CONTROLS_TAP_TIME 0.3f   /* a button held shorter than this is a tap (melee, weapon swap), longer is a hold (crouch) */
+
+/* Input ids. 0 is none. */
+enum {
+    IN_NONE = 0,
+    IN_PAD = 0x100,   /* + PAD_* */
+    IN_KEY = 0x200,   /* + USB HID usage (the KBD_KEY_* values of KOS) */
+    IN_MOUSE = 0x300  /* + MOUSE_* */
+};
+enum {
+    PAD_A, PAD_B, PAD_X, PAD_Y, PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT, PAD_L, PAD_R,   /* digital, also the bits of controls_input_t.pad */
+    PAD_LS_UP, PAD_LS_DOWN, PAD_LS_LEFT, PAD_LS_RIGHT, PAD_RS_UP, PAD_RS_DOWN, PAD_RS_LEFT, PAD_RS_RIGHT,   /* sticks, analog */
+    PAD_INPUTS
+};
+enum {
+    MOUSE_BTN_LEFT, MOUSE_BTN_MIDDLE, MOUSE_BTN_RIGHT, MOUSE_BTN_SIDE, MOUSE_WHEEL_UP, MOUSE_WHEEL_DOWN, MOUSE_WHEEL_ANY,
+    MOUSE_MOVE_LEFT, MOUSE_MOVE_RIGHT, MOUSE_MOVE_UP, MOUSE_MOVE_DOWN, MOUSE_INPUTS
+};
+#define KEY_LCTRL 0xe0   /* modifier keys sit at their HID usage, 0xe0..0xe7 */
+#define KEY_LSHIFT 0xe1
+#define KEY_LALT 0xe2
+#define KEY_RCTRL 0xe4
+#define KEY_RSHIFT 0xe5
+#define KEY_RALT 0xe6
+#define KEY_ESCAPE 0x29
+#define KEY_ENTER 0x28
+#define KEY_SPACE 0x2c
+
+typedef struct { uint16_t input, modifier; } controls_binding_t;
+typedef struct { controls_binding_t slot[ACT_COUNT][CONTROLS_SLOTS]; } controls_map_t;
+
+/* What the devices say this frame. */
+typedef struct {
+    int have_pad, have_keyboard, have_mouse;
+    uint32_t pad;                 /* bit PAD_A..PAD_R */
+    int start;                    /* pad START or keyboard escape: the pause control, not rebindable */
+    int8_t lx, ly, rx, ry;        /* sticks, Dreamcast ranges (-128..127, y negative up) */
+    uint8_t keys[32];             /* bit per HID usage, 0..255 */
+    uint8_t mouse_buttons;        /* bit per MOUSE_BTN_* */
+    float mouse_dx, mouse_dy;     /* pixels since last frame */
+    int wheel;                    /* notches since last frame, positive up */
+} controls_input_t;
+
+typedef struct {
+    uint32_t held_prev, phys_prev;
+    float hold[ACT_COUNT];
+    uint8_t cancelled[ACT_COUNT];
+} controls_state_t;
+
+typedef struct {
+    float value[ACT_COUNT];       /* 0..1, analog for stick bindings */
+    uint32_t held, pressed, released;   /* bit per ACT_*: a tap action (melee, swap) is "pressed" on release; crouch is held after the tap time */
+    uint32_t digital;             /* the action's strongest source is a button or key: the look ramps instead of using the stick curve */
+    float mouse_look[2];          /* look actions bound to mouse motion: pixels right and down */
+} controls_out_t;
+
+/* Defaults. Fills the map of one scheme. */
+void controls_scheme_defaults(controls_map_t *map, int scheme);
+/* The pad that also works with the keyboard and mouse scheme (the first gamepad is added to the keyboard's, as OpenCE does). */
+const controls_map_t *controls_key_mouse_pad_map(void);
+
+void controls_state_reset(controls_state_t *state);
+/* One frame. extra may be NULL. dt in seconds. */
+void controls_eval(const controls_map_t *map, const controls_map_t *extra, const controls_input_t *in, controls_state_t *state,
+                   float dt, controls_out_t *out);
+/* Value of one input this frame: 0..1 (stick directions after the dead zone), pixels for mouse motion, notches for the wheel. */
+float controls_input_value(const controls_input_t *in, unsigned input);
+/* A pad input that is a digital button (not a stick or the mouse's motion). */
+int controls_input_is_digital(unsigned input);
+
+/* Text. Names are short capitals for the menus and the help messages. */
+const char *controls_action_name(int action);
+const char *controls_scheme_name(int scheme);
+void controls_input_name(unsigned input, char *out, size_t size);
+/* "L + B", "W / UP" for what an action is bound to in this map (both slots, joined). */
+void controls_binding_text(const controls_map_t *map, int action, char *out, size_t size);
+/* The sprite of the messaging icon sheet for a pad input (A B X Y = 0..3, L R = 6 7), -1 when the input has no icon. */
+int controls_input_icon(unsigned input);
+/* Whether any slot of action a and of action b hold the same plain input. */
+int controls_actions_share_input(const controls_map_t *map, int a, int b);
+/* Drops every input id that is not a real one (a damaged or newer save). */
+void controls_map_sanitize(controls_map_t *map);
+/* Sets one slot to a plain input (no modifier). */
+void controls_bind(controls_map_t *map, int action, int slot, unsigned input);
+
+#endif
