@@ -1,0 +1,96 @@
+"""Selected source cinematic clips, decoded offline and mapped to model nodes.
+
+DCAP entries use (scene << 16) | model tag. Each entry is a normal DCN2 graph
+whose node order matches the DCMD model, so the runtime uses an identity rig map.
+Only clips actually requested by the compiled scripts are included.
+"""
+import copy
+import json
+import struct
+
+import numpy as np
+
+import anim_lib as al
+from convert_anims import bake_values
+from convert_collision import read_pak
+import halotags as ht
+
+
+class Catalog:
+    def __init__(self, root):
+        self.root = root
+        self.tags = read_pak(root)
+        self.graphs = {}
+        self.requested = {}
+
+    def graph(self, tag, decode=False):
+        if tag not in self.graphs or (decode and not self.graphs[tag][2]):
+            if tag not in self.tags:
+                raise ValueError(f"cinematic graph {tag} absent from tags.pak")
+            nodes, animations = al.load_antr(self.tags[tag][1], decode_compressed=decode)
+            self.graphs[tag] = nodes, animations, decode
+        return self.graphs[tag][:2]
+
+    def request(self, scene, model, graph, name):
+        _, animations = self.graph(graph)
+        source = next((a for a in animations if a.name.lower() == name.lower()), None)
+        if source is None or not source.frames:
+            raise ValueError(f"cinematic animation missing: graph {graph}, {name!r}")
+        clips = self.requested.setdefault((scene, model), [])
+        key = graph, source.name
+        if key not in clips:
+            clips.append(key)
+        return clips.index(key), source.frames
+
+    def write(self, path):
+        source_map = ht.load_map("a10")
+        tags = {t.index: t for t in source_map.tags}
+        rows, blobs, report = [], bytearray(), []
+        for (scene, model), requests in sorted(self.requested.items()):
+            nodes = tags[model].node["nodes"]
+            hierarchy = [(n["name"], n["parent node index"]) for n in nodes]
+            clips = []
+            for graph, name in requests:
+                source_nodes, animations = self.graph(graph, True)
+                source = next(a for a in animations if a.name == name)
+                if source.data is None:
+                    raise ValueError(f"cinematic animation undecodable: {graph} {name}")
+                source_by_name = {n: i for i, (n, _) in enumerate(source_nodes)}
+                clip = copy.copy(source)
+                clip.rot = np.empty((source.frames, len(nodes), 4), np.float32)
+                clip.pos = np.empty((source.frames, len(nodes), 3), np.float32)
+                for i, node in enumerate(nodes):
+                    index = source_by_name.get(node["name"])
+                    if index is None:
+                        clip.rot[:, i] = node["default rotation"]
+                        clip.pos[:, i] = node["default translation"]
+                    else:
+                        parent = node["parent node index"]
+                        source_parent = source_nodes[index][1]
+                        if parent >= 0 and source_parent >= 0 and nodes[parent]["name"] != source_nodes[source_parent][0]:
+                            raise ValueError(f"cinematic skeleton parent mismatch: {model} {node['name']}")
+                        clip.rot[:, i] = source.rot[:, index]
+                        clip.pos[:, i] = source.pos[:, index]
+                # Clip indices refer to this exact selected list; next-permutation
+                # links are not a cinematic transition and must not redirect it.
+                clip.next = -1
+                clip.type = 0
+                clip.loop = 0
+                clips.append(clip)
+            graph_blob, _, _ = bake_values(hierarchy, clips)
+            while len(blobs) % 32:
+                blobs.append(0)
+            rows.append(((scene << 16) | model, len(blobs), len(graph_blob)))
+            blobs.extend(graph_blob)
+            report.append(dict(scene=scene, model=model, bytes=len(graph_blob),
+                               clips=[dict(graph=g, name=n, index=i, frames=clips[i].frames)
+                                      for i, (g, n) in enumerate(requests)]))
+        start = (8 + len(rows) * 12 + 31) & ~31
+        output = bytearray(struct.pack("<4sI", b"DCAP", len(rows)))
+        for key, offset, size in rows:
+            output.extend(struct.pack("<3I", key, start + offset, size))
+        output.extend(bytes(start - len(output)))
+        output.extend(blobs)
+        path.write_bytes(output)
+        path.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"cinematic_anims.pak: {len(rows)} model/scene graphs, {len(output) / 1048576:.2f} MB")

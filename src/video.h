@@ -1,5 +1,17 @@
 #ifndef DCE_VIDEO_H
 #define DCE_VIDEO_H
-/* Plays /cd/a10/video/intro.* (see tools/assets/convert_video.py). START or A skips. Returns -1 if the files are missing. */
-int intro_play(void);
+typedef enum {
+    VIDEO_COMPLETE = 0, VIDEO_SKIPPED = 1,
+    VIDEO_MISSING = -1, VIDEO_INVALID = -2,
+    VIDEO_IO_ERROR = -3, VIDEO_NO_MEMORY = -4, VIDEO_AUDIO_ERROR = -5
+} video_result_t;
+
+/* Owns KOS streams during playback. Caller releases other streams/SFX first,
+ * recreates afterwards. Names are basenames, e.g. x10; missing captures report
+ * error. volume 0..255: mixed movie audio cannot split music/effects volume.
+ * START or A skips; an already-held button must be released first. */
+video_result_t video_play(const char *name, int widescreen, int volume);
+video_result_t video_check(const char *name);
+/* Compatibility for the title's original intro. */
+int intro_play(int widescreen);
 #endif

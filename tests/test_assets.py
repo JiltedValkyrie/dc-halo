@@ -4,6 +4,9 @@ import sys
 from pathlib import Path
 import struct
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from collections import Counter
 
 import numpy as np
 
@@ -21,6 +24,7 @@ def load(name):
 bitmaps = load("convert_bitmaps")
 sfx = load("sfx_areas")
 models = load("convert_models")
+materials = load("refresh_materials")
 
 
 class TextureTests(unittest.TestCase):
@@ -64,6 +68,127 @@ class ModelTests(unittest.TestCase):
         n = models.unpack_normal(np.array([0x3FF, 0x1FF << 22], dtype=np.uint32))
         self.assertAlmostEqual(float(n[0][0]), 1.0, places=2)   # x = +max
         self.assertAlmostEqual(float(n[1][2]), 1.0, places=2)   # z = +max
+
+    def test_targeted_model_repack_preserves_other_blobs(self):
+        a, b, replacement = b"DCMD" + b"a" * 92, b"DCMD" + b"b" * 104, b"DCMD" + b"c" * 173
+        archive = b"DCMP" + struct.pack("<I6I", 2, 7, 32, len(a), 9, 128, len(b)) + a + b
+        result = models.replace_model_blobs(archive, {7: replacement})
+        rows = [struct.unpack_from("<III", result, 8 + i * 12) for i in range(2)]
+        self.assertEqual([r[0] for r in rows], [7, 9])
+        for row, blob in zip(rows, (replacement, b)):
+            self.assertEqual(row[1] % 32, 0)
+            self.assertEqual(result[row[1]:row[1] + row[2]], blob)
+        with self.assertRaises(ValueError):
+            models.replace_model_blobs(archive, {99: replacement})
+        with self.assertRaises(ValueError):
+            models.replace_model_blobs(archive[:-1], {7: replacement})
+
+    def test_skinned_far_lod_preserves_open_neck_seam(self):
+        verts = np.zeros(81, dtype=models.VOUT)
+        for y in range(9):
+            for x in range(9):
+                verts["p"][y * 9 + x] = (x, y, 0)
+        verts["n"][:, 2] = 127
+        verts["n1"] = 255
+        verts["w"] = 32767
+        tris = []
+        for y in range(8):
+            for x in range(8):
+                if 3 <= x < 5 and 3 <= y < 5:
+                    continue  # Neck opening shared with a separate head material.
+                a = y * 9 + x
+                tris += [a, a + 1, a + 9, a + 1, a + 10, a + 9]
+        edges = Counter(tuple(sorted(edge)) for a, b, c in np.array(tris).reshape(-1, 3)
+                        for edge in ((a, b), (b, c), (c, a)))
+        boundary = {i for edge, count in edges.items() if count == 1 for i in edge}
+        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+                "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
+        perm = {"name": "body", "markers": [], "flags": 0,
+                **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
+        part = {"vertex count": len(verts), "triangle count": len(tris) // 3,
+                "shader index": -1, "flags": 0, "centroid": (4, 4, 0)}
+        tag = SimpleNamespace(index=7, path="fixture", node={"base map u scale": 1, "base map v scale": 1,
+            "nodes": [node, node], "shaders": [], "regions": [{"name": "body", "permutations": [perm]}],
+            "geometries": [{"parts": [part]}]})
+        with patch.object(models, "BUDGETS", {7: 96}), patch.object(models, "DECIMATE", None), \
+                patch.object(models, "OVERRIDE", {}), patch.object(models, "read_part", return_value=(verts, tris)):
+            blob, _, (out, _, parts) = models.convert(None, tag)
+        offsets = struct.unpack_from("<9I", blob, 36)
+        far, = struct.unpack_from("<h", blob, offsets[2] + 34)
+        first, count = struct.unpack_from("<HH", blob, offsets[5] + far * 8)
+        kept = set()
+        for part in parts[first:first + count]:
+            kept.update(map(tuple, out["p"][part[2]:part[2] + part[3]]))
+        self.assertTrue({tuple(verts["p"][i]) for i in boundary} <= kept)
+
+
+class ShaderTests(unittest.TestCase):
+    @staticmethod
+    def shader(cls, path="fixture", **node):
+        return SimpleNamespace(cls=cls, path=path, tag=SimpleNamespace(node=node))
+
+    @staticmethod
+    def bitmap(index):
+        return SimpleNamespace(tag=SimpleNamespace(index=index))
+
+    def test_cortana_keeps_body_image_and_additive_blend(self):
+        shader = self.shader("sotr", "characters\\cortana\\shaders\\cortana_body", **{
+            "maps": [{"map": self.bitmap(10)}, {"map": self.bitmap(11)}],
+            "shader transparent generic flags": 72, "first map type": "2d map",
+            "framebuffer blend function": "add"})
+        self.assertEqual(models.cb.base_map(shader), (11, 2))
+
+    def test_glass_does_not_flatten_reflection_cube(self):
+        shader = self.shader("sgla", **{"diffuse map": None, "background tint map": None,
+                                       "reflection map": self.bitmap(20)})
+        self.assertEqual(models.cb.base_map(shader), (None, 4))
+        shader = self.shader("sotr", **{
+            "maps": [{"map": self.bitmap(20)}, {"map": self.bitmap(21)}],
+            "shader transparent generic flags": 4, "first map type": "first map is reflection cube map",
+            "framebuffer blend function": "alpha blend"})
+        self.assertEqual(models.cb.base_map(shader), (21, 4))
+
+    def test_uniform_patches_use_alpha(self):
+        shader = self.shader("soso", **{"base map": self.bitmap(30), "shader model flags": 8})
+        self.assertEqual(models.cb.base_map(shader), (30, 1))
+
+    def test_chicago_extended_stage_and_flags(self):
+        shader = self.shader("scex", **{
+            "maps 4 stage": [], "maps 2 stage": [{"map": self.bitmap(40)}],
+            "shader transparent chicago extended flags": 1, "first map type": "2d map",
+            "framebuffer blend function": "alpha blend"})
+        self.assertEqual(models.cb.base_map(shader), (40, 3))
+
+    def test_material_refresh_preserves_geometry_and_flags(self):
+        shader = self.shader("soso", **{"base map": self.bitmap(30), "shader model flags": 8})
+        model = bytearray(160)
+        model[:4] = b"DCMD"
+        struct.pack_into("<H", model, 12, 1)
+        struct.pack_into("<I", model, 52, 96)
+        struct.pack_into("<IHHII", model, 96, 10, 2, 0, 9, 1)
+        model[112:] = b"g" * 48
+        archive = bytearray(b"DCMP" + struct.pack("<I", 1) + struct.pack("<III", 7, 32, len(model)) + b"\0" * 12 + model)
+        expected = bytearray(archive)
+        struct.pack_into("<HI", expected, 32 + 96 + 6, 1, 30)
+        result, count = materials.refresh_models(archive, {10: shader})
+        self.assertEqual(result, expected)
+        self.assertEqual(count, 1)
+        self.assertEqual(materials.refresh_models(result, {10: shader}), (result, 0))
+
+        bsp = bytearray(192)
+        bsp[:4] = b"DCBS"
+        struct.pack_into("<II", bsp, 4, 4, 1)
+        struct.pack_into("<I", bsp, 64, 128)
+        struct.pack_into("<IhHIHH", bsp, 128, 10, -1, 3, 9, 0, 1)
+        bsp[144:] = b"v" * 48
+        expected = bytearray(bsp)
+        struct.pack_into("<IH", expected, 136, 30, 1)
+        result, count = materials.refresh_bsp(bsp, {10: shader})
+        self.assertEqual(result, expected)
+        self.assertEqual(count, 1)
+        struct.pack_into("<I", bsp, 8, 1000)
+        with self.assertRaises(ValueError):
+            materials.refresh_bsp(bsp, {10: shader})
 
 
 class SfxIndexTests(unittest.TestCase):

@@ -1,0 +1,437 @@
+#include "campaign.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Header followed by nine tightly packed tables; all disk scalars little endian. */
+typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], reserved[3]; } disk_header_t;
+typedef char check_header_size[sizeof(disk_header_t) == 64 ? 1 : -1];
+typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
+typedef char check_spawn_size[sizeof(campaign_spawn_t) == 152 ? 1 : -1];
+typedef char check_door_size[sizeof(campaign_door_t) == 48 ? 1 : -1];
+
+static int finite_float(float value) {
+    union { float f; uint32_t u; } bits;
+    bits.f = value;
+    return (bits.u & 0x7f800000u) != 0x7f800000u;
+}
+
+static uint32_t hash_bytes(const unsigned char *data, size_t size) {
+    uint32_t hash = 2166136261u;
+    while (size--) hash = (hash ^ *data++) * 16777619u;
+    return hash;
+}
+
+static int failure(campaign_t *c, const char *message) {
+    snprintf(c->error, sizeof(c->error), "%s", message);
+    c->state.status = CAMP_FAILED;
+    return -1;
+}
+
+void campaign_free(campaign_t *c) {
+    if (!c) return;
+    free(c->storage);
+    memset(c, 0, sizeof(*c));
+}
+
+/* Open interval matches Halo's scenario_trigger_volume_test_point. */
+int campaign_contains(const campaign_volume_t *v, const float p[3]) {
+    float d[3] = { p[0]-v->origin[0], p[1]-v->origin[1], p[2]-v->origin[2] };
+    unsigned i;
+    for (i=0; i<3; ++i) {
+        const float *axis = v->basis + i*3;
+        float projection = axis[0]*d[0] + axis[1]*d[1] + axis[2]*d[2];
+        if (!finite_float(projection) || projection <= 0.0f || projection >= v->extent[i]) return 0;
+    }
+    return 1;
+}
+
+int campaign_spawn_matches(const campaign_spawn_t *spawn, uint32_t datum) {
+    unsigned scope = datum >> 30, child = (datum >> 16) & 255;
+    if (spawn->encounter != (datum & 65535u)) return 0;
+    if (scope == 0) return 1;
+    if (scope == 1) return spawn->platoon == child;
+    if (scope == 2) return spawn->squad == child;
+    return 0;
+}
+
+static int bit_get(const uint32_t *bits, uint32_t id) { return !!(bits[id >> 5] & (1u << (id & 31))); }
+static void bit_set(uint32_t *bits, uint32_t id, int value) {
+    if (value) bits[id >> 5] |= 1u << (id & 31);
+    else bits[id >> 5] &= ~(1u << (id & 31));
+}
+
+void campaign_set_dead(campaign_t *c, uint32_t id) {
+    if (id < c->spawn_count) bit_set(c->state.spawn_dead, id, 1);
+}
+
+int campaign_spawn_alive(const campaign_t *c, uint32_t id) {
+    return id < c->spawn_count && bit_get(c->state.spawn_active, id) && !bit_get(c->state.spawn_dead, id);
+}
+
+static float living_count(const campaign_t *c, uint32_t datum, int strength) {
+    uint32_t i, alive=0, active=0;
+    for (i=0; i<c->spawn_count; ++i) {
+        if (!campaign_spawn_matches(c->spawns+i, datum) || !bit_get(c->state.spawn_active,i)) continue;
+        ++active;
+        if (!bit_get(c->state.spawn_dead,i)) ++alive;
+    }
+    /* At most 512, only tested by script scheduler; no per-actor frame division. */
+    return strength ? (active ? (float)alive / active : 0.0f) : (float)alive;
+}
+
+static int validate_expression(const campaign_t *c, uint32_t start, uint32_t count) {
+    uint32_t i;
+    int depth=0;
+    if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
+    for (i=start; i<start+count; ++i) {
+        const campaign_predicate_t *p=c->predicates+i;
+        if (p->op > CAMP_P_SOUND_TIME || !finite_float(p->value)) return 0;
+        if (p->op == CAMP_P_GLOBAL && p->arg >= c->global_count) return 0;
+        if (p->op == CAMP_P_VOLUME && p->arg >= c->volume_count) return 0;
+        if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
+        if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
+        else if (p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) { if (depth<2) return 0; --depth; }
+        else if (++depth > 32) return 0;
+    }
+    return depth==1;
+}
+
+static float evaluate(const campaign_t *c, uint32_t start, uint32_t count) {
+    float stack[32];
+    uint32_t i;
+    unsigned depth=0;
+    for (i=start; i<start+count; ++i) {
+        const campaign_predicate_t *p=c->predicates+i;
+        float a,b;
+        if (p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) {
+            b=stack[--depth]; a=stack[depth-1];
+            switch (p->op) {
+            case CAMP_P_AND: a=(a!=0.0f && b!=0.0f); break;
+            case CAMP_P_OR: a=(a!=0.0f || b!=0.0f); break;
+            case CAMP_P_EQ: a=(a==b); break;
+            case CAMP_P_NE: a=(a!=b); break;
+            case CAMP_P_LT: a=(a<b); break;
+            case CAMP_P_LE: a=(a<=b); break;
+            case CAMP_P_GT: a=(a>b); break;
+            case CAMP_P_GE: a=(a>=b); break;
+            case CAMP_P_ADD: a+=b; break;
+            case CAMP_P_SUB: a-=b; break;
+            case CAMP_P_MUL: a*=b; break;
+            case CAMP_P_MAX: if (b>a) a=b; break;
+            }
+            stack[depth-1]=a;
+        } else if (p->op == CAMP_P_NOT) stack[depth-1]=(stack[depth-1]==0.0f);
+        else {
+            switch (p->op) {
+            case CAMP_P_CONST: a=p->value; break;
+            case CAMP_P_GLOBAL: a=c->state.globals[p->arg]; break;
+            case CAMP_P_VOLUME: a=(float)campaign_contains(c->volumes+p->arg,c->position); break;
+            case CAMP_P_BSP: a=(float)c->state.bsp; break;
+            case CAMP_P_LIVING: a=living_count(c,p->arg,0); break;
+            case CAMP_P_STRENGTH: a=living_count(c,p->arg,1); break;
+            case CAMP_P_DEVICE: a=c->state.door_position[p->arg]; break;
+            case CAMP_P_DIFFICULTY: a=(float)c->state.difficulty; break;
+            case CAMP_P_SOUND_TIME: {
+                unsigned slot;
+                a=0;
+                for (slot=0;slot<32;++slot) if (c->state.sound_tags[slot]==p->arg) { a=c->state.sound_remaining[slot]; break; }
+                break;
+            }
+            default: a=0.0f; break; /* All opcodes checked when package is loaded. */
+            }
+            stack[depth++]=a;
+        }
+    }
+    return stack[0];
+}
+
+static int validate(campaign_t *c) {
+    uint32_t i,j;
+    for (i=0; i<c->volume_count; ++i) {
+        campaign_volume_t *v=c->volumes+i;
+        if (!memchr(v->name,0,32)) return 0;
+        for (j=0;j<3;++j) if (!finite_float(v->origin[j]) || !finite_float(v->extent[j]) || v->extent[j]<=0) return 0;
+        for (j=0;j<9;++j) if (!finite_float(v->basis[j])) return 0;
+    }
+    for (i=0; i<c->switch_count; ++i) {
+        campaign_switch_t *s=c->switches+i;
+        if (s->volume >= c->volume_count || s->source>6 || s->destination>6) return 0;
+    }
+    for (i=0; i<c->point_count; ++i) {
+        campaign_point_t *p=c->points+i;
+        if (!memchr(p->name,0,32) || (p->bsp>6 && p->bsp!=CAMPAIGN_NONE)) return 0;
+        for (j=0;j<3;++j) if (!finite_float(p->pos[j])) return 0;
+        if (!finite_float(p->yaw) || !finite_float(p->pitch)) return 0;
+    }
+    for (i=0; i<c->spawn_count; ++i) {
+        campaign_spawn_t *s=c->spawns+i;
+        if (s->id!=i || s->bsp>6 || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
+        for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
+        if (!finite_float(s->yaw)) return 0;
+        if (s->waypoint_count>8) return 0;
+        for (j=0;j<s->waypoint_count*3;++j) if (!finite_float(((float *)s->waypoints)[j])) return 0;
+    }
+    for (i=0; i<c->door_count; ++i) {
+        campaign_door_t *d=c->doors+i;
+        if (d->object_name>=CAMPAIGN_MAX_OBJECTS || (d->bsp>6 && d->bsp!=CAMPAIGN_NONE)) return 0;
+        for (j=0;j<3;++j) if (!finite_float(d->pos[j])) return 0;
+        if (!finite_float(d->yaw) || !finite_float(d->radius) || d->radius<=0 ||
+            !finite_float(d->height) || d->height<=0 || !finite_float(d->position) ||
+            !finite_float(d->power) || d->position<0 || d->position>1 || d->power<0 || d->power>1) return 0;
+    }
+    for (i=0;i<c->global_count;++i) if (!finite_float(c->initial_globals[i])) return 0;
+    for (i=0; i<c->track_count; ++i) {
+        campaign_track_t *t=c->tracks+i;
+        if (!t->count || t->start>c->instruction_count || t->count>c->instruction_count-t->start ||
+            t->gate>2 || !memchr(t->name,0,32)) return 0;
+        for (j=t->start;j<t->start+t->count;++j) {
+            campaign_instruction_t *in=c->instructions+j;
+            if (in->op>CAMP_OP_JUMP || !finite_float(in->value)) return 0;
+            if ((in->op==CAMP_OP_WAIT || in->op==CAMP_OP_DELAY || in->op==CAMP_OP_BRANCH) &&
+                !validate_expression(c,in->a,in->b)) return 0;
+            if (in->op==CAMP_OP_SET && (in->a>=c->global_count || !validate_expression(c,in->b,in->c))) return 0;
+            if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
+            if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
+            if (in->op==CAMP_OP_EVENT) {
+                if (in->a>CAMP_MUSIC) return 0;
+                if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
+                if (in->a==CAMP_MOVIE && in->b>2) return 0;
+                if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>2 || in->value<0 || in->value>1)) return 0;
+            }
+        }
+        if (c->instructions[t->start+t->count-1].op!=CAMP_OP_END) return 0;
+    }
+    return 1;
+}
+
+int campaign_load(campaign_t *c, const char *path) {
+    static const size_t sizes[9]={sizeof(campaign_volume_t),sizeof(campaign_switch_t),sizeof(campaign_point_t),
+        sizeof(campaign_spawn_t),sizeof(campaign_door_t),sizeof(campaign_track_t),sizeof(campaign_instruction_t),
+        sizeof(campaign_predicate_t),sizeof(float)};
+    disk_header_t h;
+    FILE *file;
+    unsigned char *data,*cursor;
+    size_t bytes=64;
+    uint32_t i;
+    campaign_free(c);
+    file=fopen(path,"rb");
+    if (!file) return failure(c,"Campaign package missing");
+    if (fread(&h,1,sizeof(h),file)!=sizeof(h) || memcmp(h.magic,"DCAM",4) ||
+        h.version!=CAMPAIGN_VERSION || h.bytes>1048576u || h.bytes<64u) {
+        fclose(file); return failure(c,"Campaign header invalid");
+    }
+    for (i=0;i<9;++i) {
+        if (h.count[i] > 16384 || h.count[i]*sizes[i] > 1048576-bytes) {
+            fclose(file); return failure(c,"Campaign table oversized");
+        }
+        bytes+=h.count[i]*sizes[i];
+    }
+    if (bytes!=h.bytes || h.count[3]>CAMPAIGN_MAX_SPAWNS || h.count[4]>CAMPAIGN_MAX_OBJECTS ||
+        !h.count[5] || h.count[5]>CAMPAIGN_MAX_TRACKS || h.count[8]!=CAMPAIGN_MAX_GLOBALS) {
+        fclose(file); return failure(c,"Campaign table counts invalid");
+    }
+    data=malloc(bytes-64);
+    if (!data) { fclose(file); return failure(c,"Campaign allocation failed"); }
+    if (fread(data,1,bytes-64,file)!=bytes-64 || fgetc(file)!=EOF || hash_bytes(data,bytes-64)!=h.hash) {
+        fclose(file); free(data); return failure(c,"Campaign truncated or checksum mismatch");
+    }
+    fclose(file);
+    c->storage=data; c->package_id=h.hash; cursor=data;
+#define TABLE(field,numfield,type,index) c->field=(type *)cursor; c->numfield=h.count[index]; cursor+=h.count[index]*sizeof(type)
+    TABLE(volumes,volume_count,campaign_volume_t,0);
+    TABLE(switches,switch_count,campaign_switch_t,1);
+    TABLE(points,point_count,campaign_point_t,2);
+    TABLE(spawns,spawn_count,campaign_spawn_t,3);
+    TABLE(doors,door_count,campaign_door_t,4);
+    TABLE(tracks,track_count,campaign_track_t,5);
+    TABLE(instructions,instruction_count,campaign_instruction_t,6);
+    TABLE(predicates,predicate_count,campaign_predicate_t,7);
+    TABLE(initial_globals,global_count,float,8);
+#undef TABLE
+    if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
+    campaign_start(c,1);
+    return 0;
+}
+
+void campaign_start(campaign_t *c, unsigned difficulty) {
+    uint32_t i;
+    memset(&c->state,0,sizeof(c->state));
+    c->pending_valid=0;
+    if (!c->storage) { failure(c,"Campaign not loaded"); return; }
+    memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
+    c->state.difficulty=difficulty>3 ? 1 : difficulty;
+    c->state.generation=c->package_id;
+    for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
+    for (i=0;i<c->track_count;++i) { c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1; }
+    for (i=0;i<c->door_count;++i) {
+        const campaign_door_t *d=c->doors+i;
+        c->state.door_position[d->object_name]=d->position;
+        c->state.door_power[d->object_name]=d->power;
+    }
+    c->error[0]=0;
+}
+
+const campaign_event_t *campaign_event(const campaign_t *c) { return c->pending_valid ? &c->pending : NULL; }
+
+void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
+    uint32_t track,i;
+    int in_switch=0;
+    if (!c->storage || c->pending_valid || c->state.status!=CAMP_PLAYING) return;
+    if (!finite_float(dt) || dt<0 || !finite_float(player_center[0]) ||
+        !finite_float(player_center[1]) || !finite_float(player_center[2])) {
+        failure(c,"Campaign invalid simulation input"); return;
+    }
+    if (dt>0.25f) dt=0.25f;
+    memcpy(c->position,player_center,sizeof(c->position));
+    for (i=0;i<32;++i) {
+        c->state.sound_remaining[i]-=dt*30.0f;
+        if (c->state.sound_remaining[i]<0) c->state.sound_remaining[i]=0;
+    }
+    /* Every active thread accrues time once, even if an earlier thread yields an event. */
+    for (track=0;track<c->track_count;++track)
+        if (c->tracks[track].gate<=c->state.stage) c->state.wait[track]+=dt;
+    for (track=0;track<c->track_count;++track) {
+        campaign_track_t *t=c->tracks+track;
+        unsigned budget=128;
+        if (t->gate>c->state.stage) continue;
+        while (budget--) {
+            uint32_t pc=c->state.pc[track], next=pc+1;
+            campaign_instruction_t *in=c->instructions+pc;
+            float value;
+            if (in->op==CAMP_OP_END) break;
+            switch (in->op) {
+            case CAMP_OP_WAIT:
+                if (!evaluate(c,in->a,in->b) && (in->value<0 || c->state.wait[track]<in->value)) goto blocked;
+                break;
+            case CAMP_OP_DELAY:
+                if (c->state.delay_target[track]<0) {
+                    value=evaluate(c,in->a,in->b)*(1.0f/30.0f);
+                    if (value<0) { c->state.pc[track]=t->start+t->count-1; goto blocked; }
+                    c->state.delay_target[track]=value;
+                    c->state.wait[track]=0;
+                }
+                if (c->state.wait[track]<c->state.delay_target[track]) goto blocked;
+                break;
+            case CAMP_OP_SET:
+                value=evaluate(c,in->b,in->c);
+                if (!finite_float(value)) { failure(c,"Campaign arithmetic overflow"); return; }
+                c->state.globals[in->a]=value;
+                if (in->a==CAMPAIGN_GLOBAL_STAGE) c->state.stage=(uint32_t)value;
+                break;
+            case CAMP_OP_EVENT:
+                c->pending.id=pc+1; c->pending.type=in->a; c->pending.arg=in->b;
+                c->pending.aux=in->c; c->pending.value=in->value;
+                c->pending_track=track; c->pending_valid=1;
+                if (in->a==CAMP_MOVIE) c->state.status=CAMP_CINEMATIC;
+                return;
+            case CAMP_OP_BRANCH: if (!evaluate(c,in->a,in->b)) next=in->c; break;
+            case CAMP_OP_JUMP: next=in->a; break;
+            default: failure(c,"Campaign invalid opcode"); return;
+            }
+            c->state.pc[track]=next;
+            c->state.wait[track]=0;
+            c->state.delay_target[track]=-1;
+        }
+blocked: ;
+    }
+    if (!c->state.stage) return;
+    for (i=0;i<c->switch_count;++i) {
+        campaign_switch_t *s=c->switches+i;
+        if (!campaign_contains(c->volumes+s->volume,c->position)) continue;
+        in_switch=1;
+        if (c->state.transition_latch || s->source!=c->state.bsp || (c->state.stage<2 && s->destination>1)) continue;
+        c->pending.id=0x80000000u|i; c->pending.type=CAMP_BSP;
+        c->pending.arg=s->destination; c->pending.aux=s->source; c->pending.value=0;
+        c->pending_track=CAMPAIGN_NONE; c->pending_valid=1;
+        return;
+    }
+    if (!in_switch) c->state.transition_latch=0;
+}
+
+int campaign_ack(campaign_t *c, uint32_t id) {
+    uint32_t i;
+    campaign_event_t *event=&c->pending;
+    if (!c->pending_valid || event->id!=id) return -1;
+    switch (event->type) {
+    case CAMP_MOVIE: c->state.status=CAMP_PLAYING; break;
+    case CAMP_BSP: c->state.bsp=event->arg; c->state.transition_latch=1; break;
+    case CAMP_TELEPORT:
+        if (c->points[event->arg].bsp!=CAMPAIGN_NONE) c->state.bsp=c->points[event->arg].bsp;
+        break;
+    case CAMP_OBJECTIVE: c->state.objective=event->arg; break;
+    case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
+    case CAMP_DOOR:
+        if (event->aux==1) c->state.door_power[event->arg]=event->value;
+        else if (event->aux==0) c->state.door_position[event->arg]=event->value;
+        break;
+    case CAMP_DIALOGUE: {
+        float duration=0;
+        unsigned slot=0,j;
+        for (i=0;i<c->predicate_count;++i)
+            if (c->predicates[i].op==CAMP_P_SOUND_TIME && c->predicates[i].arg==event->arg) { duration=c->predicates[i].value; break; }
+        for (j=0;j<32;++j) {
+            if (c->state.sound_tags[j]==event->arg) { slot=j; break; }
+            if (c->state.sound_remaining[j]<=0) slot=j;
+        }
+        c->state.sound_tags[slot]=event->arg;
+        c->state.sound_remaining[slot]=duration;
+        break;
+    }
+    case CAMP_SPAWN: case CAMP_ERASE: case CAMP_KILL:
+        for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
+            if (event->type==CAMP_KILL) bit_set(c->state.spawn_dead,i,1);
+            else bit_set(c->state.spawn_active,i,event->type==CAMP_SPAWN);
+        }
+        break;
+    default: break;
+    }
+    if (c->pending_track!=CAMPAIGN_NONE) {
+        ++c->state.pc[c->pending_track];
+        c->state.wait[c->pending_track]=0;
+        c->state.delay_target[c->pending_track]=-1;
+    }
+    c->pending_valid=0;
+    return 0;
+}
+
+void campaign_save(const campaign_t *c, campaign_snapshot_t *out) { *out=c->state; }
+
+int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
+    uint32_t i;
+    if (!c->storage || saved->generation!=c->package_id || saved->bsp>6 || saved->stage>3 ||
+        saved->difficulty>3 || saved->status>CAMP_FINISHED) return -1;
+    for (i=0;i<c->track_count;++i)
+        if (saved->pc[i]<c->tracks[i].start || saved->pc[i]>=c->tracks[i].start+c->tracks[i].count ||
+            !finite_float(saved->wait[i]) || saved->wait[i]<0 || !finite_float(saved->delay_target[i]) || saved->delay_target[i]<-1) return -1;
+    for (i=0;i<c->global_count;++i) if (!finite_float(saved->globals[i])) return -1;
+    for (i=0;i<32;++i) if (!finite_float(saved->sound_remaining[i]) || saved->sound_remaining[i]<0) return -1;
+    for (i=0;i<CAMPAIGN_MAX_OBJECTS;++i)
+        if (!finite_float(saved->door_position[i]) || !finite_float(saved->door_power[i]) ||
+            saved->door_position[i]<0 || saved->door_position[i]>1 || saved->door_power[i]<0 || saved->door_power[i]>1) return -1;
+    c->state=*saved;
+    if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */
+    c->pending_valid=0;
+    c->error[0]=0;
+    return 0;
+}
+
+const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) {
+    uint32_t i;
+    char name[32];
+    snprintf(name,sizeof(name),"__start_%u",bsp);
+    for (i=0;i<c->point_count;++i) if (!strcmp(c->points[i].name,name)) return c->points+i;
+    return NULL;
+}
+
+const char *campaign_bsp_name(unsigned bsp) {
+    static const char *names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};
+    return bsp<7 ? names[bsp] : NULL;
+}
+
+const char *campaign_objective(const campaign_t *c) {
+    if (!c->state.stage) return "Complete cryo training";
+    if (c->state.stage==1) return "Find Captain Keyes on the bridge";
+    if (c->state.stage==2) return "Reach the lifeboats and escape";
+    return "Pillar of Autumn complete";
+}

@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """Convert every a10 `mode` (model) tag into a compact skinned model 'DCMD' and pack them in models.pak.
 
-  python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low]
+  python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low] [--no-import]
+                                          [--decimate RATIO [--max-deviation D]] [--only-model TAG]
+  --decimate: quadric edge-collapse every part (>= 48 tris, not hand-imported) down to RATIO of its triangles.
 
 Output: assets_build/<map>/models.pak ('DCMP' | count | count x {tag u32, offset u32, size u32} | blobs, 32B aligned)
         assets_build/<map>/models.json (per-model stats)
 LODs: each region permutation keeps two geometries, [0] best detail, [1] lowest detail (identical geometry shared).
 Model blob (little endian):
-  header 48B: 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, pad u16,
+  header 48B: 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, version u16
+              (1: triangles wound front = (b-a)x(c-a) along the vertex normals, see orient()),
               vertex_count u32, index_count u32, uscale f32, vscale f32, 6 x u32 section offsets
               (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS)
   node   44B : parent s16, child s16, sibling s16, pad s16, translation 3f, rotation quat xyzw 4f, dist f32, pad 4
   region 40B : name[32], first_perm u16, perm_count u16, pad 4
   perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32, pad 4
   marker 68B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
-  shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha blend, 3 alpha tested), base_bitmap_tag u32 (0xFFFFFFFF none), pad 4
+  shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass), base_bitmap_tag u32 (0xFFFFFFFF none),
+               flags u32 (bit 0: two sided, drawn without back-face culling)
   geom    8B : first_part u16, part_count u16, pad 4
   part   40B : shader s16, flags u16, first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
@@ -30,6 +34,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bsp as cb  # noqa: E402  (base_map: shader -> base bitmap + blend kind)
 import halotags as ht  # noqa: E402
+import import_3d as i3  # noqa: E402  (hand-decimated models from import/3d)
+import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
                 ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
@@ -55,6 +61,99 @@ def strip_to_list(idx):
         if a != b and b != c and a != c and 0xFFFF not in (a, b, c):
             out += [a, b, c]
     return out
+
+
+VOUT = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
+OVERRIDE = {}  # (geometry index, part index) -> callable(v, tris) -> (v, tris): hand-decimated replacement (see import_3d.py)
+
+
+def read_part(m, p):
+    """One geometry part -> (vertices as VOUT, triangle list [a,b,c,...])."""
+    nv, tc = p["vertex count"], p["triangle count"]
+    vp = struct.unpack_from("<I", m.data, m.a2o(p["vertex offset"]) + 4)[0]
+    raw = np.frombuffer(m.data, dtype=VDT, count=nv, offset=m.a2o(vp))
+    strip = struct.unpack_from("<%dH" % (tc + 2), m.data, m.a2o(p["triangle offset"]))
+    tris = strip_to_list(strip)
+    if max(tris, default=0) >= nv:
+        raise ValueError("triangle index out of range")
+    v = np.zeros(nv, dtype=VOUT)
+    v["p"] = raw["p"]
+    v["n"] = np.clip(np.rint(unpack_normal(raw["n"]) * 127), -127, 127).astype(np.int8)
+    v["uv"] = np.stack([raw["u"], raw["v"]], -1)
+    v["n0"] = raw["n0"] // 3  # Xbox stores node index * 3
+    v["n1"] = np.where(raw["n1"] == 255, 255, raw["n1"] // 3)
+    v["w"] = raw["w"]
+    return v, tris
+
+
+DECIMATE = None  # (ratio, max_deviation) for the part being converted: --decimate, or MODEL_DECIMATE for single models
+MODEL_DECIMATE = {   # decimated even without --decimate: the first-person hands (their fingers are 37 nodes, so no cross-node collapse)
+    "characters\\cyborg\\fp\\fp": (0.5, None),
+}
+DECIMATE_MIN_TRIS = 48
+# First-person weapons (halo-64's FIRST_PERSON_BUDGET / _DEVIATION): drawn first in every frame, the pistol alone was 1558 triangles
+# of the 10000 a list holds. Down to this many, each collapse kept within FP_DEVIATION of the part's size (with the budget alone
+# halo-64's pistol lost its muzzle).
+FP_WEAPON_BUDGET = 600
+FP_DEVIATION = 0.015
+
+
+def decimate_part(v, tris):
+    """Quadric edge-collapse (halo-64, CC0) a part to ratio x its triangles; unused vertices dropped."""
+    ratio, max_dev = DECIMATE
+    n = len(tris) // 3
+    target = int(n * ratio)
+    if n < DECIMATE_MIN_TRIS or target >= n:
+        return v, tris
+    if max_dev is not None and max_dev < 0:   # relative: a share of the part's bounding box diagonal
+        used = v["p"][sorted(set(tris))]
+        max_dev = -max_dev * float(np.linalg.norm(used.max(0) - used.min(0)))
+    verts = [(int(v["n0"][i]), tuple(float(c) for c in v["p"][i]), tuple(int(c) for c in v["uv"][i])) for i in range(len(v))]
+    tri_in = [tuple(tris[i:i + 3]) for i in range(0, len(tris), 3)]
+    out = decimate_mod.decimate(verts, tri_in, target, False, max_dev)
+    used = sorted({i for t in out for i in t})
+    remap = {old: new for new, old in enumerate(used)}
+    return v[used], [remap[i] for t in out for i in t]
+
+
+# ---- polygon budgets, after halo-64 (tools/n64/models.py) ----
+# An object has a near version of at most its group's budget and a far version at FAR_SHARE of that (at least FAR_MIN): most of the
+# game's models had no low detail version at all, so a door or a marine cost the same at 100 m as at arm's length. The runtime picks the
+# far one when the object is small on screen (Halo's own detail_cutoff_pixels).  Not for first-person models (always at arm's length).
+GROUP_BUDGETS = {"bipd": 1200, "vehi": 1500, "weap": 600, "eqip": 300, "garb": 300, "proj": 150}
+DEFAULT_BUDGET = 800
+FAR_SHARE = 0.25
+FAR_MIN = 24
+BUDGETS = {}   # model tag index -> near budget, filled in by main()
+# Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
+# (the lifepod: 4370 triangles near, a whole list's object share for one model).
+FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
+
+
+def decimate_to(v, tris, target, lock_open=True):
+    """Quadric edge collapse (halo-64) of a part down to `target` triangles, cross-node collapses allowed (not for the hands).
+    lock_open False (far versions): open edges move too, or hard-surface models (lifepod, cryotube) barely simplify."""
+    if len(tris) // 3 <= target:
+        return v, tris
+    verts = [(int(v["n0"][i]), tuple(float(c) for c in v["p"][i]), tuple(int(c) for c in v["uv"][i])) for i in range(len(v))]
+    tri_in = [tuple(tris[i:i + 3]) for i in range(0, len(tris), 3)]
+    out = decimate_mod.decimate(verts, tri_in, target, True, None, lock_open)
+    used = sorted({i for t in out for i in t})
+    remap = {old: new for new, old in enumerate(used)}
+    return v[used], [remap[i] for t in out for i in t]
+
+
+def shader_two_sided(shader):
+    """Halo draws a model shader without back-face culling when its flags say two sided (soso bit 1, transparent kinds bit 2)."""
+    return cb.two_sided(shader)
+
+
+def orient(v, tris, double_weak=True):
+    """Wind each triangle front = (b-a)x(c-a) along its corners' normals (see convert_bsp.orient) -> (tris, weak count)."""
+    if not len(tris):
+        return tris, 0
+    idx, _, _, weak = cb.orient(v["p"].astype(np.float64), np.array(tris, np.int64).reshape(-1, 3), v["n"].astype(np.float64), double_weak)
+    return idx.reshape(-1).tolist(), weak
 
 
 def name32(s):
@@ -84,38 +183,81 @@ def convert(m, tag, only_low=False):
             for mk in p["markers"]:
                 markers.append(mk)
             perms.append((p, best, low, first_marker, len(markers) - first_marker))
-            need |= {g for g in (best, low) if g >= 0}
+            if best >= 0: need.add((best, "near"))
+            if low >= 0: need.add((low, "far"))
         regions.append((r["name"], first, len(perms) - first))
 
+    budget = None if (DECIMATE or only_low or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    read = {}   # geometry index -> [(part, vertices, triangles)] as stored
+
+    def parts_of(gi):
+        if gi not in read:
+            read[gi] = []
+            for pi, p in enumerate(geoms[gi]["parts"]):
+                if p["vertex count"] and p["triangle count"]:
+                    v, tris = read_part(m, p)
+                    if (gi, pi) in OVERRIDE:
+                        v, tris = OVERRIDE[(gi, pi)](v, tris)
+                    elif DECIMATE:
+                        v, tris = decimate_part(v, tris)
+                    read[gi].append((p, v, tris))
+        return read[gi]
+
+    def gtris(gi):
+        return sum(len(t) // 3 for _, _, t in parts_of(gi))
+
+    # A geometry is one region's permutation, so the budget is for the model as drawn: its regions' largest best geometries together.
+    model_total = sum(max((gtris(b) for _, b, _, _, _ in perms[f:f + c] if b >= 0), default=0) for _, f, c in regions)
+    ratio = 1.0 if budget is None or model_total <= budget else budget / model_total
+    far_ratio = 1.0 if budget is None else max(min(1.0, FAR_MIN / max(1, model_total)), ratio * FAR_SHARE)
+    far_only = tag.path in FAR_ONLY and budget is not None
+    if far_only:
+        ratio = far_ratio
+
+    def target_for(gi, role):
+        total = gtris(gi)
+        r = ratio if role == "near" else far_ratio
+        return total if r >= 1.0 else max(4, int(total * r))
+
+    alias = {}   # a far version no smaller than its near one is the near one
+    for gi, role in sorted(need):
+        if role == "far" and (gi, "near") in need and target_for(gi, "far") >= 0.9 * target_for(gi, "near"):
+            alias[(gi, role)] = (gi, "near")
     geom_map, out_geoms, parts, V, I = {}, [], [], [], []
+    wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
     vcount = icount = 0
-    for gi in sorted(need):
-        geom_map[gi] = len(out_geoms)
+    for key in sorted(need):
+        if key in alias:
+            continue
+        gi, role = key
+        geom_map[key] = len(out_geoms)
         first_part = len(parts)
-        for p in geoms[gi]["parts"]:
-            nv, tc = p["vertex count"], p["triangle count"]
-            if not nv or not tc:
-                continue
-            vp = struct.unpack_from("<I", m.data, m.a2o(p["vertex offset"]) + 4)[0]
-            raw = np.frombuffer(m.data, dtype=VDT, count=nv, offset=m.a2o(vp))
-            strip = struct.unpack_from("<%dH" % (tc + 2), m.data, m.a2o(p["triangle offset"]))
-            tris = strip_to_list(strip)
-            if max(tris, default=0) >= nv:
-                raise ValueError("triangle index out of range")
-            v = np.zeros(nv, dtype=np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2),
-                                             ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
-            v["p"] = raw["p"]
-            v["n"] = np.clip(np.rint(unpack_normal(raw["n"]) * 127), -127, 127).astype(np.int8)
-            v["uv"] = np.stack([raw["u"], raw["v"]], -1)
-            v["n0"] = raw["n0"] // 3  # Xbox stores node index * 3
-            v["n1"] = np.where(raw["n1"] == 255, 255, raw["n1"] // 3)
-            v["w"] = raw["w"]
+        total = sum(len(t) // 3 for _, _, t in parts_of(gi))
+        target = target_for(gi, role)
+        for p, v, tris in parts_of(gi):
+            n = len(tris) // 3
+            if target < total and n > 8:
+                share = max(8, target * n // total)
+                # Articulated models share neck/shoulder seams between shader
+                # parts. Unlocking those edges in far LOD opened visible holes
+                # in the captain's uniform and detached his head.
+                keep_seams = len(nodes) > 1 or (role == "near" and not far_only)
+                v, tris = decimate_to(v, tris, share, keep_seams)
+            sh = p["shader index"]
+            tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
+            if 0 <= sh < len(shaders):
+                w = wind.setdefault(sh, [0, 0])
+                w[0] += weak
+                w[1] += len(tris) // 3
+            nv = len(v)
             parts.append((p["shader index"], p["flags"], vcount, nv, icount, len(tris), p["centroid"]))
             V.append(v)
             I.append(np.array(tris, np.uint16))
             vcount += nv
             icount += len(tris)
         out_geoms.append((first_part, len(parts) - first_part))
+    for k, v in alias.items():
+        geom_map[k] = geom_map[v]
     Va = np.concatenate(V) if V else np.zeros(0, np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
     Ia = np.concatenate(I) if I else np.zeros(0, np.uint16)
     if len(Va) and Va["n0"].max() >= max(1, len(nodes)):
@@ -130,11 +272,14 @@ def convert(m, tag, only_low=False):
     sec["regions"] = b"".join(name32(nm) + struct.pack("<HH4x", f, c) for nm, f, c in regions)
     b = bytearray()
     for p, best, low, fm, mc in perms:
-        b += name32(p["name"]) + struct.pack("<hhHHI4x", geom_map.get(best, -1), geom_map.get(low, -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0)
+        b += name32(p["name"]) + struct.pack("<hhHHI4x", geom_map.get((best, "near"), -1), geom_map.get((low, "far"), -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0)
     sec["perms"] = bytes(b)
     sec["markers"] = b"".join(name32(mk["name"]) + struct.pack("<hxx4f3f4x", mk["node index"], *mk["rotation"], *mk["translation"]) for mk in markers)
-    sec["shaders"] = b"".join(struct.pack("<IHHI4x", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
-                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0]) for s in shaders)
+    def sides(i, s):
+        weak, total = wind.get(i, (0, 0))
+        return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
+    sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
+                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0], sides(i, s)) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3f8x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c) for sh, fl, fv, nv_, fi, ni, c in parts)
     sec["vertices"] = Va.tobytes()
@@ -145,7 +290,7 @@ def convert(m, tag, only_low=False):
         pos = (pos + 31) & ~31
         offs.append(pos)
         pos += len(sec[k])
-    hdr = b"DCMD" + struct.pack("<8H2I2f9I", len(nodes), len(markers), len(regions), len(perms), len(shaders), len(out_geoms), len(parts), 0,
+    hdr = b"DCMD" + struct.pack("<8H2I2f9I", len(nodes), len(markers), len(regions), len(perms), len(shaders), len(out_geoms), len(parts), 1,
                                 len(Va), len(Ia), uscale, vscale, *offs)
     out = bytearray(hdr)
     for k, o in zip(order, offs):
@@ -170,14 +315,66 @@ def write_obj(path, data):
     Path(path).write_text("\n".join(lines))
 
 
+def replace_model_blobs(archive, replacements):
+    """Repack selected model blobs; every other model remains byte-identical."""
+    if len(archive) < 8 or archive[:4] != b"DCMP":
+        raise ValueError("not a DCMP model archive")
+    count, = struct.unpack_from("<I", archive, 4)
+    end = 8 + count * 12
+    if end > len(archive):
+        raise ValueError("truncated model table")
+    rows, seen, blobs = [], set(), bytearray()
+    head = (end + 31) & ~31
+    for i in range(count):
+        tag, offset, size = struct.unpack_from("<III", archive, 8 + i * 12)
+        if tag in seen or offset < end or offset + size > len(archive):
+            raise ValueError("invalid model table entry")
+        seen.add(tag)
+        blob = replacements.get(tag, archive[offset:offset + size])
+        if len(blob) < 96 or blob[:4] != b"DCMD":
+            raise ValueError("invalid model blob")
+        blobs += b"\0" * (-len(blobs) % 32)
+        rows.append((tag, head + len(blobs), len(blob)))
+        blobs += blob
+    if set(replacements) - seen:
+        raise ValueError("replacement model absent from archive")
+    table = b"DCMP" + struct.pack("<I", count) + b"".join(struct.pack("<III", *r) for r in rows)
+    return table + b"\0" * (head - len(table)) + blobs
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    global DECIMATE
+    everything = None
+    if "--decimate" in argv:
+        ratio = float(argv[argv.index("--decimate") + 1])
+        dev = float(argv[argv.index("--max-deviation") + 1]) if "--max-deviation" in argv else None
+        everything = (ratio, dev)
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     tags = m.find("mode")
+    names = i3.model_names(tags)
+    only = int(argv[argv.index("--only-model") + 1]) if "--only-model" in argv else None
+    if only is not None:
+        tags = [t for t in tags if t.index == only]
+        if not tags:
+            raise ValueError(f"model tag {only} absent from map")
+    if "--no-budget" not in argv:   # per-model budgets by the object groups that use each model (the largest wins)
+        for t in m.tags:
+            if t.cls in GROUP_BUDGETS and t.node["model"]:
+                BUDGETS[t.node["model"].tag.index] = max(BUDGETS.get(t.node["model"].tag.index, 0), GROUP_BUDGETS[t.cls])
+        BUDGETS[-1] = 0   # marks "budgets on"
     infos, blobs, rows = [], bytearray(), []
     for t in tags:
+        OVERRIDE.clear()
+        DECIMATE = everything or MODEL_DECIMATE.get(t.path)
+        if "--no-import" not in argv:
+            OVERRIDE.update(i3.model_overrides(m, t, names))
+        if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path:
+            _, plain, _ = convert(m, t)
+            if plain["triangles"] > FP_WEAPON_BUDGET:
+                DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
         try:
             blob, stats, data = convert(m, t, "--lod-only-low" in argv)
         except Exception as e:  # noqa: BLE001
@@ -197,10 +394,18 @@ def main(argv):
     for idx, off, size in rows:
         pak += struct.pack("<III", idx, hdr + off, size)
     pak += b"\0" * (hdr - len(pak)) + blobs
+    if only is not None:
+        if len(rows) != 1:
+            raise ValueError("selected model conversion failed; archive unchanged")
+        replacements = {tag: bytes(blobs[off:off + size]) for tag, off, size in rows}
+        pak = replace_model_blobs((out / "models.pak").read_bytes(), replacements)
+        previous = json.loads((out / "models.json").read_text())
+        infos = [infos[0] if row["tag"] == only else row for row in previous]
     (out / "models.pak").write_bytes(pak)
     (out / "models.json").write_text(json.dumps(infos, indent=1))
     ok = [i for i in infos if "error" not in i]
-    print(f"{len(ok)}/{len(tags)} models, {sum(i['vertices'] for i in ok)} verts, {sum(i['triangles'] for i in ok)} tris, pak {len(pak) / 1048576:.2f} MB")
+    label = f"{len(ok)} packed models (rebuilt {len(tags)})" if only is not None else f"{len(ok)}/{len(tags)} models"
+    print(f"{label}, {sum(i['vertices'] for i in ok)} verts, {sum(i['triangles'] for i in ok)} tris, pak {len(pak) / 1048576:.2f} MB")
     for i in sorted(ok, key=lambda i: -i["triangles"])[:8]:
         print(f"  {i['name']:50} tris {i['triangles']:6} nodes {i['nodes']}")
 

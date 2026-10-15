@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Convert the original Halo font tags to a Dreamcast glyph pack.
+
+  python tools/assets/convert_fonts.py [--map a10] [--preview]
+
+Writes assets_build/menu/fonts.pak (disc root, /cd/fonts.pak):
+  'DCFT' | count | count x {font_id u32, offset u32, length u32}, then font blobs.
+Font blob (little endian):
+  u16 ascent, u16 descent, u16 line_height, u16 glyph_count, u16 atlas_w, u16 atlas_h, u16 space_advance, u16 pad
+  u16 map[256]                    Latin-1 code -> glyph index, 0xFFFF when the font has no glyph
+  glyph[glyph_count] 10 bytes     u16 x, u16 y (atlas), u8 w, u8 h, i8 origin_x, i8 origin_y, u8 advance, u8 pad
+  u8 atlas[atlas_w * atlas_h]     8-bit coverage (255 = ink)
+Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
+"""
+import argparse
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import halotags as ht  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "assets_build" / "menu" / "fonts.pak"
+ATLAS_W = 256
+# font id (runtime enum order) -> tag path
+FONTS = [r"ui\interstate", r"ui\large_ui", r"ui\small_ui", r"old tags\internal system plain"]
+NONE = 0xFFFF
+
+
+def pack(glyphs):
+    """Shelf-pack glyph bitmaps into an ATLAS_W-wide atlas with 1px gutters; returns positions, height."""
+    x = y = shelf = 0
+    pos = []
+    for w, h, _ in glyphs:
+        if x + w + 1 > ATLAS_W:
+            x, y, shelf = 0, y + shelf + 1, 0
+        pos.append((x, y))
+        x += w + 1
+        shelf = max(shelf, h)
+    return pos, y + shelf + 1
+
+
+def build_font(tag):
+    node = tag.node
+    pixels = node["pixels"].bytes()
+    mapping = [NONE] * 256
+    glyphs = []
+    for c in node["characters"]:
+        code, w, h = c["character"], c["bitmap width"], c["bitmap height"]
+        off = c["pixels offset"]
+        if code >= 256 or mapping[code] != NONE:
+            continue
+        if w <= 0 or h <= 0:
+            w = h = 0  # blank glyph (space): the tag stores a negative width, only the advance matters
+        if w > 255 or h > 255 or off < 0 or off + w * h > len(pixels):
+            raise ValueError(f"{tag.path}: bad glyph {code}")
+        if not (-128 <= c["bitmap origin x"] < 128 and -128 <= c["bitmap origin y"] < 128 and 0 <= c["character width"] < 256):
+            raise ValueError(f"{tag.path}: glyph {code} metrics out of range")
+        mapping[code] = len(glyphs)
+        glyphs.append((w, h, c))
+    pos, height = pack(glyphs)
+    atlas = bytearray(ATLAS_W * height)
+    table = bytearray()
+    for (w, h, c), (gx, gy) in zip(glyphs, pos):
+        off = c["pixels offset"]
+        for row in range(h):
+            atlas[(gy + row) * ATLAS_W + gx:(gy + row) * ATLAS_W + gx + w] = pixels[off + row * w:off + (row + 1) * w]
+        table += struct.pack("<HHBBbbBB", gx, gy, w, h, c["bitmap origin x"], c["bitmap origin y"], c["character width"], 0)
+    asc, desc = node["ascending height"], node["descending height"]
+    space = glyphs[mapping[32]][2]["character width"] if mapping[32] != NONE else asc // 3
+    head = struct.pack("<8H", asc, desc, asc + desc + max(node["leading height"], 0), len(glyphs), ATLAS_W, height, space, 0)
+    return head + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas), (glyphs, atlas, height)
+
+
+def preview(font_id, name, info):
+    from PIL import Image
+    glyphs, atlas, height = info
+    Image.frombytes("L", (ATLAS_W, height), bytes(atlas)).save(OUT.parent / f"font{font_id}_{Path(name.replace(chr(92), '/')).name.replace(' ', '_')}.png")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--map", default="a10")
+    ap.add_argument("--preview", action="store_true", help="also write atlas PNGs next to the pak")
+    args = ap.parse_args()
+    game = ht.load_map(args.map)
+    tags = {t.path: t for t in game.find("font")}
+    blobs = []
+    for i, name in enumerate(FONTS):
+        if name not in tags:
+            raise ValueError(f"font tag missing: {name}")
+        blob, info = build_font(tags[name])
+        blobs.append(blob)
+        print(f"font {i} {name}: {len(info[0])} glyphs, atlas {ATLAS_W}x{info[2]}, {len(blob)} bytes")
+        if args.preview:
+            OUT.parent.mkdir(parents=True, exist_ok=True)
+            preview(i, name, info)
+    table_end = 8 + len(blobs) * 12
+    out = bytearray(b"DCFT" + struct.pack("<I", len(blobs)))
+    offset = table_end
+    for i, blob in enumerate(blobs):
+        out += struct.pack("<III", i, offset, len(blob))
+        offset += len(blob)
+    for blob in blobs:
+        out += blob
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_bytes(out)
+    print(f"Original Halo fonts: {OUT} ({len(out)} bytes)")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,56 @@
+"""Exercise the actual chunked loader with successful and truncated files."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LoadingTests(unittest.TestCase):
+    def test_chunked_reads_and_short_read_progress(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        source = (ROOT / "src/loading.c").read_text()
+        reader = re.search(r"int loading_read\(.*?^\}", source, re.S | re.M).group()
+        harness = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+static size_t reported, expected;
+static size_t overall_bytes;
+static unsigned reports;
+static uint64_t timer_ms_gettime64(void) { static uint64_t t;return t+=250; }
+static void progress(size_t done,size_t total,int known) {
+    assert(known && done<=total);reported=done;expected=total;reports++;
+}
+'''
+        main = r'''
+int main(void) {
+    FILE *f=tmpfile();assert(f);
+    static unsigned char input[150000], output[150000];
+    for(unsigned i=0;i<sizeof(input);i++) input[i]=(unsigned char)i;
+    assert(fwrite(input,1,sizeof(input),f)==sizeof(input));
+    assert(loading_read(f,0,output,sizeof(output)));
+    assert(!memcmp(input,output,sizeof(input)));
+    assert(reported==sizeof(input) && expected==sizeof(input) && reports>=4);
+    reports=0;
+    assert(!loading_read(f,100000,output,100000));
+    assert(reported==50000 && expected==100000);
+    assert(!memcmp(input+100000,output,50000));
+    assert(loading_read(f,0,output,0));
+    fclose(f);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            c = Path(directory) / "loading_test.c"
+            exe = Path(directory) / "loading_test.exe"
+            c.write_text(harness + reader + main)
+            subprocess.run([cc, "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)

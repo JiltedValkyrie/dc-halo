@@ -7,6 +7,8 @@
 #include "scene.h"
 #include "level.h"
 #include "video.h"
+#include "settings.h"
+#include "font.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -46,30 +48,38 @@ static void background(void) {
     }
 }
 
-static void text(int x, int y, const char *s, uint16_t color) {
-    bfont_draw_str_ex(frame + y * W + x, W, color, 0, 16, false, s);
+/* Halo's own UI fonts from /cd/fonts.pak; the Dreamcast BIOS font only if the pack is missing. */
+static void draw_text(font_id_t font, int x, int y, const char *s, uint16_t color) {
+    if (font_ready()) font_draw(font, FONT_ARGB4444, frame, W, W, H, x, y, color, s);
+    else bfont_draw_str_ex(frame + y * W + x, W, color, 0, 16, false, s);
 }
+static void text(int x, int y, const char *s, uint16_t color) { draw_text(FONT_LARGE, x, y, s, color); }
+static void small(int x, int y, const char *s, uint16_t color) { draw_text(FONT_SMALL, x, y + 3, s, color); }
+static void heading(int x, int y, const char *s, uint16_t color) { draw_text(FONT_INTERSTATE, x, y, s, color); }
+static int text_width(font_id_t font, const char *s) { return font_ready() ? font_width(font, s) : (int)strlen(s) * 12; }
 
+#define GLYPH_W 96   /* "HALO" in the Halo title font, stretched 4x wide, 2-3x tall */
 static void title(int compact) {
     if (scene_logo_ready()) {
-        text(64,compact ? 116 : 228,"DREAMCAST EVOLVED",rgb(160,205,235));
+        heading(64,compact ? 112 : 224,"DREAMCAST EVOLVED",rgb(160,205,235));
         return;
     }
-    static uint16_t glyphs[48 * 24];
+    static uint16_t glyphs[GLYPH_W * 24];
     static int loaded;
     if (!loaded) {
-        bfont_draw_str_ex(glyphs, 48, rgb(210, 235, 250), 0, 16, false, "HALO");
+        if (font_ready()) font_draw(FONT_INTERSTATE, FONT_ARGB4444, glyphs, GLYPH_W, GLYPH_W, 24, 2, 0, rgb(210, 235, 250), "HALO");
+        else bfont_draw_str_ex(glyphs, GLYPH_W, rgb(210, 235, 250), 0, 16, false, "HALO");
         loaded = 1;
     }
     int height = compact ? 2 : 3;
     int top = compact ? 40 : 88;
     for (int y = 0; y < 24; ++y)
-        for (int x = 0; x < 48; ++x)
-            if (glyphs[y * 48 + x])
+        for (int x = 0; x < GLYPH_W; ++x)
+            if (glyphs[y * GLYPH_W + x])
                 for (int sy = 0; sy < height; ++sy)
-                    for (int sx = 0; sx < 5; ++sx)
-                        frame[(top + y*height + sy)*W + 64 + x*5 + sx] = glyphs[y*48+x];
-    text(64, compact ? 96 : 170, "DREAMCAST EVOLVED", rgb(160, 205, 235));
+                    for (int sx = 0; sx < 4; ++sx)
+                        frame[(top + y*height + sy)*W + 64 + x*4 + sx] = glyphs[y*GLYPH_W+x];
+    heading(64, compact ? 94 : 168, "DREAMCAST EVOLVED", rgb(160, 205, 235));
 }
 
 static void bar(int x, int y, int width, int height, uint16_t color) {
@@ -78,6 +88,12 @@ static void bar(int x, int y, int width, int height, uint16_t color) {
             frame[row * W + col] = color;
 }
 
+static void item(int y, const char *label, int selected, uint64_t now);
+/* Label left, value right-aligned: the font is proportional, so columns cannot be padded with spaces. */
+static void item_value(int y, const char *label, const char *value, int selected, uint64_t now) {
+    item(y, label, selected, now);
+    text(484 - text_width(FONT_LARGE, value), y + 4, value, selected ? rgb(235, 248, 255) : rgb(140, 175, 195));
+}
 static void item(int y, const char *label, int selected, uint64_t now) {
     if (selected) {
         unsigned glow = (now / 8) % 100;
@@ -85,8 +101,16 @@ static void item(int y, const char *label, int selected, uint64_t now) {
         bar(52, y - 3, 440, 31, rgb(15, 38 + glow / 4, 62 + glow / 3));
         bar(52, y - 3, 3, 31, rgb(120, 205, 245));
     }
-    text(68, y, label, selected ? rgb(235, 248, 255) : rgb(140, 175, 195));
+    text(68, y + 4, label, selected ? rgb(235, 248, 255) : rgb(140, 175, 195));
 }
+
+static void guide(int y, const char *key, const char *action) {
+    text(64, y, key, rgb(220, 235, 245));
+    text(220, y, action, rgb(130, 165, 190));
+}
+
+static int saved_ok;
+static int level_paused;   /* the level was left with START: CAMPAIGN reads RESUME and continues from the same spot */   /* the last VMU save succeeded (or nothing to save yet and a card is present) */
 
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     uint16_t white = rgb(220, 235, 245), dim = rgb(130, 165, 190);
@@ -103,74 +127,118 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     if (m->page == PAGE_TITLE) {
         unsigned pulse = (now / 8) % 160;
         if (pulse > 80) pulse = 160 - pulse;
-        text(64, 300, "PRESS START", rgb(150 + pulse, 170 + pulse, 175 + pulse));
+        text(64, 304, "PRESS START", rgb(150 + pulse, 170 + pulse, 175 + pulse));
         hint = "HALO: DREAMCAST EVOLVED";
     } else if (m->page == PAGE_MAIN) {
-        text(64, 145, "MAIN MENU", dim);
-        static const char *labels[] = {"CAMPAIGN", "SETTINGS", "CONTROLS", "CREDITS"};
-        for (int i = 0; i < 4; ++i) item(192 + i * 38, labels[i], i == m->main_row, now);
+        heading(64, 140, "MAIN MENU", dim);
+        static const char *labels[] = {"CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS"};
+        for (int i = 0; i < MAIN_ROWS; ++i) item(184 + i * 34, i == 0 && level_paused ? "RESUME" : labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
-            "A10 level viewer (preview).", "Adjust music and menu sounds.",
-            "Dreamcast controller guide.", "The people behind Halo."
+            "Pillar of Autumn campaign.", "Adjust music and menu sounds.",
+            "Widescreen and 3D resolution.", "Dreamcast controller guide.", "The people behind Halo."
         };
-        text(64, 356, descriptions[m->main_row], dim);
+        small(64, 356, descriptions[m->main_row], dim);
     } else if (m->page == PAGE_SETTINGS) {
         char volume[32];
-        snprintf(volume, sizeof(volume), "MUSIC VOLUME   < %3d%% >", m->music_volume * 10);
-        text(64, 145, "AUDIO SETTINGS", dim);
-        item(192, m->music_enabled ? "MUSIC             ON" : "MUSIC             OFF", m->settings_row == 0, now);
-        item(230, volume, m->settings_row == 1, now);
-        item(268, m->effects_enabled ? "MENU SOUNDS       ON" : "MENU SOUNDS       OFF", m->settings_row == 2, now);
+        snprintf(volume, sizeof(volume), "< %d%% >", m->music_volume * 10);
+        heading(64, 140, "AUDIO SETTINGS", dim);
+        item_value(192, "MUSIC", m->music_enabled ? "ON" : "OFF", m->settings_row == 0, now);
+        item_value(230, "MUSIC VOLUME", volume, m->settings_row == 1, now);
+        item_value(268, "MENU SOUNDS", m->effects_enabled ? "ON" : "OFF", m->settings_row == 2, now);
         item(306, "RESTORE DEFAULTS", m->settings_row == 3, now);
-        text(64, 356, "Settings last until reset.", dim);
+        small(64, 356, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        hint = "LEFT/RIGHT: ADJUST   B: BACK";
+    } else if (m->page == PAGE_VIDEO) {
+        char res[40];
+        snprintf(res, sizeof(res), "< %d%% >", video_res_percent[m->video.res_index]);
+        heading(64, 140, "VIDEO SETTINGS", dim);
+        item_value(192, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 0, now);
+        item_value(230, "3D RESOLUTION", res, m->video_row == 1, now);
+        item(268, "RESTORE DEFAULTS", m->video_row == 2, now);
+        static const char *notes[] = {
+            "Stretch picture on TV to 16:9.", "Lower is faster but softer.", "Widescreen off, 66%."
+        };
+        small(64, 322, notes[m->video_row], dim);
+        small(64, 356, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_CAMPAIGN) {
-        text(64, 145, "CAMPAIGN", dim);
-        text(64, 208, "PILLAR OF AUTUMN", white);
-        /* bfont cells are 12 px wide; keep every line under 36 characters so it stays inside the panel */
-        text(64, 240, "Level viewer preview, not a game.", dim);
-        text(64, 268, "STICK move  DPAD look  L run", dim);
-        text(64, 292, "A/B up/down  X light  Y walk", dim);
-        text(64, 316, "R+DPAD up/down: brightness", dim);
-        text(64, 340, "R+DPAD left: stats  R+A: sound", dim);
-        text(64, 372, "A: ENTER   B: MAIN MENU", white);
+        heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);
+        static const char *const names[]={"EASY","NORMAL","HEROIC","LEGENDARY"};
+        char difficulty[40];snprintf(difficulty,sizeof(difficulty),"< %s >",names[m->difficulty]);
+        if(m->campaign_active) {
+            const char *labels[]={"RESUME","RESTART CHECKPOINT","NEW CAMPAIGN","DIFFICULTY","ABANDON TO TITLE"};
+            for(int i=0;i<5;i++) {
+                if(i==3) item_value(184+i*34,labels[i],difficulty,i==m->campaign_row,now);
+                else item(184+i*34,labels[i],i==m->campaign_row,now);
+            }
+        } else {
+            item(200,"START PILLAR OF AUTUMN",m->campaign_row==0,now);
+            item_value(242,"DIFFICULTY",difficulty,m->campaign_row==1,now);
+        }
+        small(64,372,"Checkpoints kept until quit.",dim);
     } else if (m->page == PAGE_CONTROLS) {
-        text(64, 145, "CONTROLS", dim);
-        text(64, 200, "D-PAD / STICK   Navigate", white);
-        text(64, 238, "A / START      Select", white);
-        text(64, 276, "B              Back", white);
-        text(64, 314, "LEFT / RIGHT   Adjust settings", white);
-        text(64, 360, "Hold direction to repeat.", dim);
+        char sens[32];
+        snprintf(sens, sizeof(sens), "< %d >", m->controls.look_sens);
+        heading(64, 140, "CONTROL SETTINGS", dim);
+        item_value(192, "DUAL STICK", m->controls.dual_stick ? "ON" : "OFF", m->controls_row == 0, now);
+        item_value(230, "INVERT LOOK Y", m->controls.invert_y ? "ON" : "OFF", m->controls_row == 1, now);
+        item_value(268, "LOOK SPEED", sens, m->controls_row == 2, now);
+        item(306, "BUTTON GUIDE", m->controls_row == 3, now);
+        item(344, "RESTORE DEFAULTS", m->controls_row == 4, now);
+        static const char *notes[] = {
+            "Left stick moves, second stick looks.", "Push up to look down.",
+            "Turn speed in the level.", "What each button does.", "Single stick, D-pad look."
+        };
+        small(64, 380, notes[m->controls_row], dim);
+        hint = "LEFT/RIGHT: ADJUST   B: BACK";
+    } else if (m->page == PAGE_GUIDE) {
+        heading(64, 140, "BUTTON GUIDE", dim);
+        if (m->controls.dual_stick) {
+            guide(184, "L STICK", "Move / strafe");
+            guide(212, "2ND STICK", "Look");
+            guide(240, "D-PAD", "Strafe / look");
+        } else {
+            guide(184, "STICK", "Move / turn");
+            guide(212, "D-PAD", "Strafe / look up-down");
+        }
+        guide(268, "A", "Jump");
+        guide(296, "X", "Reload");
+        guide(324, "R", "Fire");
+        guide(352, "L / B / Y", "Grenade / melee / swap");
+        small(64, 380, "START: pause / game menu    HOLD Y: crouch", dim);
+
+        hint = "A / B: BACK";
     } else {
-        text(64, 145, "CREDITS", dim);
+        heading(64, 140, "CREDITS", dim);
         text(64, 192, "HALO: COMBAT EVOLVED", white);
-        text(64, 224, "Bungie / Microsoft", dim);
+        small(64, 224, "Bungie / Microsoft", dim);
         text(64, 266, "Original music", white);
-        text(64, 298, "Martin O'Donnell", dim);
-        text(64, 326, "Michael Salvatori", dim);
-        text(64, 368, "Dreamcast homebrew / KallistiOS", dim);
+        small(64, 298, "Martin O'Donnell", dim);
+        small(64, 326, "Michael Salvatori", dim);
+        small(64, 368, "Dreamcast homebrew / KallistiOS", dim);
     }
     bar(64, 404, 512, 1, rgb(55, 95, 125));
-    text(64, 416, controller ? hint : "CONNECT DREAMCAST CONTROLLER", dim);
-    if (!audio_music_ready()) text(64, 448, "Music unavailable", dim);
-    else if (!m->music_enabled || !m->music_volume) text(64, 448, "Music muted", dim);
+    small(64, 416, controller ? hint : "CONNECT DREAMCAST CONTROLLER", dim);
+    if(level_campaign_error()[0]) small(64,448,level_campaign_error(),dim);
+    else if (!audio_music_ready()) small(64, 448, "Music unavailable", dim);
+    else if (!m->music_enabled || !m->music_volume) small(64, 448, "Music muted", dim);
 }
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
-#ifndef HALO_SKIP_INTRO
-    intro_play();   /* A10 intro movie, START skips; silently absent without the a10 assets */
-#endif
-    bfont_set_encoding(BFONT_CODE_ISO8859_1);
-    background();
     menu_t menu;
     menu_init(&menu);
+    settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
+    saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
+    bfont_set_encoding(BFONT_CODE_ISO8859_1);
+    font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
+    background();
     if (scene_init()<0) return 1;
     audio_init();
 #ifdef HALO_AUTOSTART_LEVEL   /* test builds: make EXTRA_CFLAGS=-DHALO_AUTOSTART_LEVEL=\"a10a\" boots straight into the viewer */
     scene_shutdown();
-    level_view(HALO_AUTOSTART_LEVEL);
+    level_view(HALO_AUTOSTART_LEVEL, &menu.controls, &menu.video, 0);
     scene_init();
 #endif
     for (;;) {
@@ -188,12 +256,23 @@ int main(int argc, char **argv) {
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         audio_update(&menu, event);
+        /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
+        if (menu.dirty && (menu.page == PAGE_TITLE || menu.page == PAGE_MAIN || menu.page == PAGE_CAMPAIGN)) {
+            saved_ok = settings_save(&menu) == 0;
+            menu.dirty = 0;
+        }
         draw_menu(&menu, state != NULL, now);
-        scene_render(frame,menu.page!=PAGE_TITLE,now);
+        scene_render(frame,menu.page!=PAGE_TITLE,now,menu.video.widescreen);
         if (menu.launch_level) {
-            menu.launch_level=0;
+            int action=menu.launch_level;menu.launch_level=0;
+            pvr_wait_ready();
             scene_shutdown();
-            level_view("a10a");
+            audio_shutdown();
+            level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
+                           menu.music_enabled?menu.music_volume*255/10:0);
+            level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
+            if(!level_paused) menu.page=PAGE_TITLE;
+            audio_init();
             scene_init();
         }
     }

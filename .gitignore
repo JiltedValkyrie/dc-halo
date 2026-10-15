@@ -20,3 +20,7 @@ __pycache__/
 third_party/sh4zam/
 tools/bin/
 third_party/mkdcdisc/
+
+# 3D exchange with the artist (export/3d = from disc, import/3d = hand-decimated results)
+export/
+import/

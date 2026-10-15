@@ -1,0 +1,271 @@
+#include <malloc.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "collision.h"
+
+#define NONE 0xFFFFFFFFu
+#define LEAF 0x80000000u
+#define EPS 0.002f
+
+typedef struct { uint32_t plane, back, front; } node_t;
+typedef struct { float a, b, c, d; } plane_t;
+
+static node_t *nodes;
+static plane_t *planes;
+static uint32_t node_count, plane_count;
+static void *file_buf;
+
+int coll_loaded(void) { return nodes != NULL; }
+
+void coll_free(void) {
+    free(file_buf);
+    file_buf = NULL; nodes = NULL; planes = NULL; node_count = plane_count = 0;
+}
+
+int coll_load(const char *path) {
+    coll_free();
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint32_t *buf = n >= 16 ? memalign(32, (size_t)n) : NULL;
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n || memcmp(buf, "DCCB", 4) || buf[1] != 2 ||
+        (size_t)n != 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15) + (size_t)buf[3] * 16) {
+        fclose(f);
+        free(buf);
+        return -1;
+    }
+    fclose(f);
+    file_buf = buf;
+    node_count = buf[2];
+    plane_count = buf[3];
+    nodes = (node_t *)(buf + 4);
+    planes = (plane_t *)((uint8_t *)buf + 16 + (((size_t)node_count * 12 + 15) & ~(size_t)15));   /* 16 byte aligned: FIPR */
+    return 0;
+}
+
+/* signed distance a*x + b*y + c*z - d: one FIPR of (a b c d) . (x y z -1) */
+static float dist(const plane_t *p, const float v[3]) { return shz_vec4_dot(shz_vec4_init(p->a, p->b, p->c, p->d), shz_vec4_init(v[0], v[1], v[2], -1.0f)); }
+
+/* Contents of a point: 1 when inside solid. */
+static int point_solid(const float p[3]) {
+    uint32_t n = 0;
+    while (n != NONE && !(n & LEAF)) {
+        const node_t *nd = &nodes[n];
+        n = dist(&planes[nd->plane], p) >= 0 ? nd->front : nd->back;
+    }
+    return n == NONE;
+}
+
+typedef struct { coll_trace_t *t; int all_solid; } ctx_t;
+
+/* Quake hull check on the solid-leaf tree for a single point. Returns 0 once the trace ended on a hit. */
+static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], const float p2[3]) {
+    if (n == NONE)
+        return 1;
+    if (n & LEAF) {
+        c->all_solid = 0;
+        return 1;
+    }
+    const node_t *nd = &nodes[n];
+    const plane_t *pl = &planes[nd->plane];
+    float d1 = dist(pl, p1), d2 = dist(pl, p2);
+    if (d1 >= 0 && d2 >= 0)
+        return hull(c, nd->front, f1, f2, p1, p2);
+    if (d1 < 0 && d2 < 0)
+        return hull(c, nd->back, f1, f2, p1, p2);
+
+    int side = d1 < 0;
+    float frac = (d1 + (side ? EPS : -EPS)) * shz_invf(d1 - d2);
+    frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;
+    float mid[3], midf = f1 + (f2 - f1) * frac;
+    for (int k = 0; k < 3; k++)
+        mid[k] = p1[k] + (p2[k] - p1[k]) * frac;
+    uint32_t near_child = side ? nd->back : nd->front, far_child = side ? nd->front : nd->back;
+    if (!hull(c, near_child, f1, midf, p1, mid))
+        return 0;
+    /* the far side is empty at the crossing point: carry on through it */
+    uint32_t q = far_child;
+    while (q != NONE && !(q & LEAF)) {
+        const node_t *qn = &nodes[q];
+        q = dist(&planes[qn->plane], mid) >= 0 ? qn->front : qn->back;
+    }
+    if (q != NONE)
+        return hull(c, far_child, midf, f2, mid, p2);
+    if (c->all_solid)
+        return 0;   /* started inside solid */
+    float sgn = side ? -1.0f : 1.0f;
+    /* back off until the point is out of solid (float noise at corners) */
+    while (point_solid(mid)) {
+        frac -= 0.05f;
+        if (frac < 0) {
+            midf = f1;
+            break;
+        }
+        midf = f1 + (f2 - f1) * frac;
+        for (int k = 0; k < 3; k++)
+            mid[k] = p1[k] + (p2[k] - p1[k]) * frac;
+    }
+    c->t->normal[0] = sgn * pl->a; c->t->normal[1] = sgn * pl->b; c->t->normal[2] = sgn * pl->c;
+    c->t->fraction = midf;
+    return 0;
+}
+
+static void point_trace(const float a[3], const float b[3], coll_trace_t *t) {
+    t->fraction = 1.0f;
+    t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    ctx_t c = { t, 1 };
+    hull(&c, 0, 0.0f, 1.0f, a, b);
+}
+
+#define RING 12
+
+/* A sphere is approximated by a ring of points around its equator plus the two poles, each swept as an exact point.
+ * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points. */
+int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    t->fraction = 1.0f;
+    t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    if (!nodes)
+        return 0;
+    static float ring[RING][2];
+    static int ring_ready;
+    if (!ring_ready) {
+        for (int i = 0; i < RING; i++) {
+            shz_sincos_t sc = shz_sincosf(i * 6.2831853f / RING);
+            ring[i][0] = sc.cos;
+            ring[i][1] = sc.sin;
+        }
+        ring_ready = 1;
+    }
+    for (int i = 0; i < RING + 2; i++) {
+        float o[3] = { 0, 0, 0 };
+        if (radius > 0) {
+            if (i < RING) {
+                o[0] = ring[i][0] * radius;
+                o[1] = ring[i][1] * radius;
+            } else {
+                o[2] = (i == RING ? 1.0f : -1.0f) * radius;
+            }
+        } else if (i > 0) {
+            break;
+        }
+        float pa[3] = { a[0] + o[0], a[1] + o[1], a[2] + o[2] }, pb[3] = { b[0] + o[0], b[1] + o[1], b[2] + o[2] };
+        coll_trace_t pt;
+        point_trace(pa, pb, &pt);
+        if (pt.fraction < t->fraction)
+            *t = pt;
+    }
+    return t->fraction < 1.0f;
+}
+
+int coll_trace_body_height(const float a[3], const float b[3], float head, coll_trace_t *t) {
+    coll_trace_t lo, hi;
+    float ah[3] = { a[0], a[1], a[2] + head }, bh[3] = { b[0], b[1], b[2] + head };
+    coll_trace(a, b, COLL_RADIUS, &lo);
+    coll_trace(ah, bh, COLL_RADIUS, &hi);
+    *t = hi.fraction < lo.fraction ? hi : lo;
+    return t->fraction < 1.0f;
+}
+
+int coll_trace_body(const float a[3], const float b[3], coll_trace_t *t) {
+    return coll_trace_body_height(a, b, COLL_HEAD, t);
+}
+
+static void clip_velocity(float v[3], const float n[3]) {
+    float back = shz_vec3_dot(shz_vec3_init(v[0], v[1], v[2]), shz_vec3_init(n[0], n[1], n[2]));
+    if (back < 0)
+        for (int k = 0; k < 3; k++)
+            v[k] -= n[k] * (back * 1.001f);
+}
+
+/* Slide a move of `delta` from pos against up to four planes; hit_n gets the last plane normal. Returns 1 if blocked. */
+static int slide(float pos[3], const float delta[3], float head, float hit_n[3]) {
+    float vel[3] = { delta[0], delta[1], delta[2] };
+    float pn[4][3];
+    int np = 0, blocked = 0;
+    for (int bump = 0; bump < 4; bump++) {
+        if (vel[0] == 0 && vel[1] == 0 && vel[2] == 0)
+            break;
+        float end[3] = { pos[0] + vel[0], pos[1] + vel[1], pos[2] + vel[2] };
+        coll_trace_t t;
+        if (!coll_trace_body_height(pos, end, head, &t)) {
+            memcpy(pos, end, sizeof(end));
+            break;
+        }
+        for (int k = 0; k < 3; k++)
+            pos[k] += vel[k] * t.fraction;
+        blocked = 1;
+        if (hit_n)
+            memcpy(hit_n, t.normal, sizeof(t.normal));
+        if (np < 4)
+            memcpy(pn[np++], t.normal, sizeof(t.normal));
+        for (int k = 0; k < 3; k++)
+            vel[k] *= 1.0f - t.fraction;
+        /* clip against every plane touched; if that still pushes into one, slide along the crease of the first two */
+        int ok = 0;
+        for (int i = 0; i < np && !ok; i++) {
+            clip_velocity(vel, pn[i]);
+            ok = 1;
+            for (int j = 0; j < np; j++)
+                if (j != i && vel[0] * pn[j][0] + vel[1] * pn[j][1] + vel[2] * pn[j][2] < -0.0001f)
+                    ok = 0;
+        }
+        if (!ok && np >= 2) {
+            const float *p = pn[0], *q = pn[1];
+            float cr[3] = { p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0] };
+            float dot = cr[0] * vel[0] + cr[1] * vel[1] + cr[2] * vel[2];
+            for (int k = 0; k < 3; k++)
+                vel[k] = cr[k] * dot;
+        }
+    }
+    return blocked;
+}
+
+int coll_slide_height(float pos[3], const float delta[3], float head) {
+    float start[3] = { pos[0], pos[1], pos[2] };
+    float n[3] = { 0, 0, 0 };
+    int blocked = slide(pos, delta, head, n);
+    if (!blocked || n[2] > 0.7f || (delta[0] == 0 && delta[1] == 0))
+        return blocked && n[2] <= 0.7f;
+
+    /* hit a wall: redo the flat move from a step height up, then drop back onto whatever is there */
+    coll_trace_t t;
+    float raised[3] = { start[0], start[1], start[2] + COLL_STEP };
+    float up[3] = { start[0], start[1], start[2] };
+    coll_trace_body_height(start, raised, head, &t);
+    up[2] = start[2] + COLL_STEP * t.fraction;
+    float flat[3] = { delta[0], delta[1], 0 };
+    slide(up, flat, head, NULL);
+    float down[3] = { up[0], up[1], up[2] - COLL_STEP * 1.5f };
+    coll_trace_body_height(up, down, head, &t);
+    if (t.fraction < 1.0f && t.normal[2] > 0.7f) {
+        up[2] -= COLL_STEP * 1.5f * t.fraction;
+        float dx = up[0] - start[0], dy = up[1] - start[1], ox = pos[0] - start[0], oy = pos[1] - start[1];
+        if (dx * dx + dy * dy > ox * ox + oy * oy + 1e-6f) {   /* the step got further than the plain slide */
+            memcpy(pos, up, sizeof(up));
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int coll_slide(float pos[3], const float delta[3]) {
+    return coll_slide_height(pos, delta, COLL_HEAD);
+}
+
+int coll_ground(float pos[3], float max_drop) {
+    float end[3] = { pos[0], pos[1], pos[2] - max_drop };
+    coll_trace_t t;
+    if (!coll_trace(pos, end, COLL_RADIUS, &t))
+        return 0;
+    if (t.normal[2] < 0.7f)
+        return 0;   /* too steep to stand on */
+    pos[2] -= max_drop * t.fraction;
+    return 1;
+}

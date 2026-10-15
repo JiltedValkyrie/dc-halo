@@ -1,0 +1,205 @@
+#include <math.h>
+#include <string.h>
+#include "fp_weapon.h"
+
+#define TICK (1.0f / 30.0f)
+#define PUSH_BACK_VELOCITY 0.05f   /* FIRST_PERSON_WEAPON_FIRING_PUSH_BACK_VELOCITY */
+#define OVERLAY_FRAMES 9           /* NUMBER_OF_FIRST_PERSON_WEAPON_OVERLAY_FRAMES */
+/* player_information first_person_idle_time_lower/upper_bound and idle_skip_fraction: the values are in the scenario's globals, these
+ * stand in for them (a pose every 8 to 16 seconds of standing still, one in five skipped) */
+#define IDLE_POSE_MIN 8.0f
+#define IDLE_POSE_MAX 16.0f
+#define IDLE_POSE_SKIP 0.2f
+
+static float frand(fp_weapon_t *fp) {
+    fp->rng = fp->rng * 1664525u + 1013904223u;
+    return (fp->rng >> 8) * (1.0f / 16777216.0f);
+}
+
+int fp_accelerate(float *position, float *velocity, float target, float max_velocity, float acceleration, float min_position, float max_position) {
+    float delta = target - *position, v = *velocity;
+    float limit = max_velocity < acceleration ? max_velocity : acceleration;
+    if (fabsf(delta - v) <= limit) {
+        *velocity = 0.0f;
+        *position = target < min_position ? min_position : target > max_position ? max_position : target;
+        return 1;
+    }
+    float braking = (max_velocity + max_velocity) * fabsf(delta);
+    float speed = braking >= acceleration * acceleration ? acceleration : shz_sqrtf(braking);
+    if (delta < 0.0f)
+        speed = -speed;
+    float step = speed - v;
+    if (fabsf(step) > max_velocity)
+        step = step < 0.0f ? -max_velocity : max_velocity;
+    v += step;
+    float p = step * 0.5f + v + *position;
+    *velocity = v;
+    *position = p < min_position ? min_position : p > max_position ? max_position : p;
+    return 0;
+}
+
+static void start_interpolation(fp_weapon_t *fp, int frames) {
+    memcpy(fp->original, fp->current, sizeof(anim_orient_t) * fp->set->node_count);
+    if (frames >= fp->interp_count - fp->interp_index) {
+        fp->interp_index = 0;
+        fp->interp_count = frames;
+    }
+}
+
+static int state_slot(int state) {
+    switch (state) {
+        case FP_STATE_IDLE: return ANIM_SLOT_IDLE;
+        case FP_STATE_POSING: return ANIM_SLOT_POSING;
+        case FP_STATE_FIRE: return ANIM_SLOT_PRIMARY_FIRE;
+        case FP_STATE_RELOAD_EMPTY: return ANIM_SLOT_RELOAD_EMPTY;
+        case FP_STATE_RELOAD_FULL: return ANIM_SLOT_RELOAD_FULL;
+        default: return ANIM_SLOT_READY;
+    }
+}
+
+/* first_person_weapon_set_state: some states are only allowed from some others, and each cross-fades by its own number of ticks */
+static void set_state(fp_weapon_t *fp, int state) {
+    if (state == FP_STATE_READY && fp->state == FP_STATE_READY)
+        return;
+    if (state == FP_STATE_FIRE && fp->state != FP_STATE_IDLE && fp->state != FP_STATE_POSING && fp->state != FP_STATE_FIRE &&
+        fp->state != FP_STATE_RELOAD_EMPTY && fp->state != FP_STATE_RELOAD_FULL)
+        return;
+    int anim = anim_slot(fp->set, state_slot(state));
+    if (anim < 0)
+        return;
+    int frames = state == FP_STATE_READY ? 0 : state == FP_STATE_FIRE ? 3 : 6;
+    if (frames > 0)
+        start_interpolation(fp, frames);
+    fp->state = state;
+    fp->anim = anim;
+    fp->frame = 0;
+}
+
+void fp_init(fp_weapon_t *fp, const anim_set_t *set) {
+    memset(fp, 0, sizeof(*fp));
+    fp->set = set;
+    fp->state = -1;
+    fp->moving_anim = -1;
+    fp->rng = 0x2545F491u;
+    for (int n = 0; n < set->node_count; n++)
+        fp->current[n].rot[3] = 1.0f;
+    set_state(fp, FP_STATE_IDLE);
+}
+
+void fp_message(fp_weapon_t *fp, int message) {
+    switch (message) {
+        case FP_MSG_READY:
+            set_state(fp, FP_STATE_READY);
+            fp->interp_count = 0;
+            break;
+        case FP_MSG_FIRE:
+            fp->push_back_v += PUSH_BACK_VELOCITY;
+            set_state(fp, FP_STATE_FIRE);
+            break;
+        case FP_MSG_RELOAD_EMPTY:
+            set_state(fp, FP_STATE_RELOAD_EMPTY);
+            break;
+        case FP_MSG_RELOAD_FULL:
+            set_state(fp, FP_STATE_RELOAD_FULL);
+            break;
+    }
+}
+
+static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airborne, float yaw, float pitch) {
+    const anim_set_t *set = fp->set;
+    /* the state animation: on its last frame (and not looping) the weapon goes on to idle */
+    int frames = anim_frame_count(set, fp->anim);
+    if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0)
+        set_state(fp, FP_STATE_IDLE);   /* every state's next state is idle here */
+    else
+        fp->frame++;
+
+    int moving = throttle_i * throttle_i + throttle_j * throttle_j > 0.01f && !airborne;
+    if (fp->moving_anim >= 0) {
+        int mf = anim_frame_count(set, fp->moving_anim);
+        if (++fp->moving_frame >= mf)
+            fp->moving_frame = 0;
+        if (!moving) {
+            if (fp->state == FP_STATE_IDLE)
+                start_interpolation(fp, 6);
+            fp->moving_anim = -1;
+        }
+    } else if (moving) {
+        fp->moving_anim = anim_slot(set, ANIM_SLOT_MOVING);
+        fp->moving_frame = 0;
+    }
+
+    float dyaw = fp->have_last ? yaw - fp->last_yaw : 0.0f, dpitch = fp->have_last ? pitch - fp->last_pitch : 0.0f;
+    fp->last_yaw = yaw; fp->last_pitch = pitch; fp->have_last = 1;
+    float ti = dyaw * 30.0f, tj = dpitch * -30.0f;
+    ti = ti < -1.0f ? -1.0f : ti > 1.0f ? 1.0f : ti;
+    tj = tj < -1.0f ? -1.0f : tj > 1.0f ? 1.0f : tj;
+    fp_accelerate(&fp->position[0], &fp->position_v[0], throttle_i, 0.08f, 0.5f, -1.0f, 1.0f);
+    fp_accelerate(&fp->position[1], &fp->position_v[1], throttle_j, 0.08f, 0.5f, -1.0f, 1.0f);
+    fp_accelerate(&fp->turning[0], &fp->turning_v[0], ti, 0.03f, 0.2f, -1.0f, 1.0f);
+    fp_accelerate(&fp->turning[1], &fp->turning_v[1], tj, 0.03f, 0.2f, -1.0f, 1.0f);
+    fp_accelerate(&fp->push_back, &fp->push_back_v, 0.0f, 0.01f, 0.2f, 0.0f, 1.0f);
+    if (fp->push_back == 1.0f)
+        fp->push_back_v = 0.0f;
+    if (fp->interp_count > 0 && ++fp->interp_index >= fp->interp_count)
+        fp->interp_count = 0;
+
+    /* standing still with the weapon idle: after a while it plays its posing animation */
+    if (fp->push_back != 0.0f || fp->position[0] != 0.0f || fp->position[1] != 0.0f || fp->turning[0] != 0.0f || fp->turning[1] != 0.0f) {
+        fp->ticks_idle = 0;
+        if (fp->state == FP_STATE_POSING)
+            set_state(fp, FP_STATE_IDLE);
+    } else if (fp->state == FP_STATE_IDLE) {
+        if (!fp->ticks_until_pose)
+            fp->ticks_until_pose = (int)((IDLE_POSE_MIN + frand(fp) * (IDLE_POSE_MAX - IDLE_POSE_MIN)) * 30.0f);
+        if (++fp->ticks_idle > fp->ticks_until_pose) {
+            fp->ticks_until_pose = 0;
+            if (frand(fp) >= IDLE_POSE_SKIP)
+                set_state(fp, FP_STATE_POSING);
+        }
+    } else {
+        fp->ticks_idle = 0;
+    }
+}
+
+void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle_left, int airborne, float yaw, float pitch) {
+    fp->tick_accum += dt;
+    if (fp->tick_accum > 0.25f)
+        fp->tick_accum = 0.25f;
+    while (fp->tick_accum >= TICK) {
+        fp->tick_accum -= TICK;
+        tick(fp, throttle_forward, throttle_left, airborne, yaw, pitch);
+    }
+}
+
+void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_mat_t world[]) {
+    const anim_set_t *set = fp->set;
+    anim_orient_t *o = fp->current;
+    float frac = fp->tick_accum * ANIM_FPS;   /* between ticks: the pose runs on smoothly */
+    anim_orient_base(set, fp->anim, (float)fp->frame + frac, o);
+
+    int ammo = anim_slot(set, ANIM_SLOT_AMMUNITION);
+    if (ammo >= 0 && rounds_loaded < anim_frame_count(set, ammo))
+        anim_orient_overlay(set, ammo, rounds_loaded, 1.0f, o);
+    if (fp->moving_anim >= 0)
+        anim_orient_overlay(set, fp->moving_anim, fp->moving_frame, 1.0f, o);
+
+    int overlays = anim_slot(set, ANIM_SLOT_OVERLAYS);
+    if (overlays >= 0 && anim_frame_count(set, overlays) >= OVERLAY_FRAMES) {
+        /* frames: 0/1 forward/back, 2/3 right/left, 4/5 turn left/right, 6/7 look down/up, 8 firing push back */
+        if (fp->position[0] > 0.0f) anim_orient_overlay(set, overlays, 0, fp->position[0], o);
+        else if (fp->position[0] < 0.0f) anim_orient_overlay(set, overlays, 1, -fp->position[0], o);
+        if (fp->position[1] > 0.0f) anim_orient_overlay(set, overlays, 3, fp->position[1], o);
+        else if (fp->position[1] < 0.0f) anim_orient_overlay(set, overlays, 2, -fp->position[1], o);
+        if (fp->turning[0] > 0.0f) anim_orient_overlay(set, overlays, 4, fp->turning[0], o);
+        else if (fp->turning[0] < 0.0f) anim_orient_overlay(set, overlays, 5, -fp->turning[0], o);
+        if (fp->turning[1] > 0.0f) anim_orient_overlay(set, overlays, 7, fp->turning[1], o);
+        else if (fp->turning[1] < 0.0f) anim_orient_overlay(set, overlays, 6, -fp->turning[1], o);
+        if (fp->push_back > 0.0f) anim_orient_overlay(set, overlays, 8, fp->push_back, o);
+    }
+    if (fp->interp_count > 0) {
+        float f = ((float)fp->interp_index + 1.0f + frac) * shz_invf_fsrra((float)(fp->interp_count + 1));
+        anim_orient_blend(fp->original, o, set->node_count, f > 1.0f ? 1.0f : f);
+    }
+    anim_world(set, o, root, world);
+}

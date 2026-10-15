@@ -27,6 +27,54 @@ import halotags as ht  # noqa: E402
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
 F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
 
+# bitmaps that keep their original size (the first-person hands are on screen all the time)
+KEEP_ORIGINAL = {"characters\\cyborg\\fp\\bitmaps\\cyborg hands"}
+
+# Xbox tints the Chief's silver diffuse map at runtime: shader_model "change color source" picks an object colour
+# (the biped's change colors[a..d]) and the multipurpose map's blue channel masks where it is applied.  The DC has no
+# shader, so bake it: base tag index -> (multipurpose tag, rgb).  Only the Chief's shaders (default olive green).
+TINT_SHADERS = "characters\\cyborg\\"
+TINT_BIPED = "characters\\cyborg\\cyborg"
+TINT_GAIN = 1.2   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain)
+TINT = {}
+
+
+def tint_table(m):
+    cols = {}
+    for t in m.find("bipd"):
+        if t.path == TINT_BIPED:
+            for i, cc in enumerate(t.node["change colors"]):
+                if cc["permutations"]:
+                    p = cc["permutations"][0]
+                    cols[i] = [(a + b) / 2 for a, b in zip(p["color lower bound"], p["color upper bound"])]
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        src = n["change color source"]
+        if not t.path.startswith(TINT_SHADERS) or src not in "abcd" or src == "none" or not n["base map"] or not n["multipurpose map"]:
+            continue
+        col = cols.get("abcd".index(src))
+        if col:
+            out[n["base map"].tag.index] = (n["multipurpose map"].tag, col)
+    return out
+
+
+def apply_tint(m, img, tint):
+    mask_tag, col = tint
+    mask = cbm_decode_mask(m, mask_tag, img.size)
+    a = np.asarray(img).astype(np.float32)
+    k = np.clip(np.asarray(col, np.float32) * TINT_GAIN, 0, 1.5)
+    a[..., :3] = a[..., :3] * (1 - mask[..., None]) + np.clip(a[..., :3] * k, 0, 255) * mask[..., None]
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def cbm_decode_mask(m, tag, size):
+    img = decode(m, tag.node["bitmap data"][0])
+    if img.size != size:
+        img = img.resize(size, Image.BILINEAR)
+    return np.asarray(img)[..., 2].astype(np.float32) / 255.0
+
+
 LIMIT = {"default": 128, "detail": 64, "sprite": 64, "interface": 256, "cube": 64, "env": 128}
 
 
@@ -230,6 +278,8 @@ def raw_encode(levels_px):
 def choose(bm, bd, path):
     """(category, limit) for a bitmap tag; None category -> skip."""
     usage, btype, fmt = bm["usage"], bm["type"], bd["format"]
+    if path in KEEP_ORIGINAL:
+        return "default", 1024
     path = path.lower()
     parts = path.split("\\")
     if len(parts) == 3 and parts[0] == "levels" and fmt != "p8 bump":  # BSP lightmap atlas, named after the BSP
@@ -281,6 +331,8 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
+        if bi == 0 and tag.index in TINT:
+            img = apply_tint(m, img, TINT[tag.index])
         side = side_for(bd["width"], bd["height"], limit)
         a = np.asarray(img)[..., 3]
         if a.min() >= 250:
@@ -312,6 +364,11 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
+    global TINT_GAIN
+    if "--tint-gain" in argv:
+        TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
+    TINT.update(tint_table(m))
+    print(f"  {len(TINT)} bitmaps tinted (change color baked)")
     tags = m.find("bitm")
     if "--limit" in argv:
         tags = tags[:int(argv[argv.index("--limit") + 1])]

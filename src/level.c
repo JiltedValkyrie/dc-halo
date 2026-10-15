@@ -6,25 +6,73 @@
 #include <string.h>
 #include "level.h"
 #include "audio.h"
+#include "collision.h"
 #include "sfx.h"
+#include "assets.h"
+#include "weapon.h"
+#include "fx.h"
+#include "anim.h"
+#include "fp_weapon.h"
+#include "campaign.h"
+#include "gameplay.h"
+#include "devices.h"
+#include "dialogue.h"
+#include "hud.h"
+#include "cinematic.h"
+#include "loading.h"
+#include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 
-#define NEAR_Z 0.1f
-#define FAR_Z 90.0f
+#define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
+static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
+#define FAR_Z (cinema_mode ? 2048.0f : 90.0f)
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
 
 /* The default PVR setup has no punch-through list and only a 512 KB vertex buffer (about 5k triangles). */
 static const pvr_init_params_t level_pvr = {
-    .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_0 },
+    .opb_sizes = { PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_0 },   /* opaque tiles hold 32 primitives: busy views overflowed 16 and dropped triangles */
     .vertex_buf_size = 2 * 1024 * 1024,
-    .opb_overflow_count = 3,
+    .opb_overflow_count = 6,
     .vbuf_doublebuf_disabled = 1
 };
 static uint32_t verts_left;
+static campaign_t campaign;
+static gameplay_t gameplay;
+static devices_t devices;
+static weapon_t weapon;
+static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
+static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
+static int campaign_valid, checkpoint_valid;
+static char campaign_error[128];
+static float death_timer, melee_timer;
+static float player_head=COLL_HEAD,player_fall;
+static int player_grounded;
+static int tutorial_stage;
+static float tutorial_origin[3];
+static unsigned sound_fire[2]={2190,2190},sound_reload[2]={2151,2151};
+static int loading_error;
+static struct { uint32_t tag; int volume; } voice_queue[32];
+static unsigned voice_read,voice_write;
+static int voice_started;
+static int controller_missing;
+static uint32_t campaign_music=CAMPAIGN_NONE;
+static int campaign_music_volume=255;
+static struct {
+    campaign_snapshot_t script;
+    gameplay_t combat;
+    devices_t doors;
+    weapon_t weapon;
+    float eye[3], yaw, pitch;
+    int armed;
+    uint32_t music;
+    int music_volume;
+    float head,fall;
+    int grounded;
+} checkpoint;
 
 typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
-typedef struct { uint32_t shader; int16_t lightmap; uint16_t flags; uint32_t base; uint16_t kind, pad; } bsp_material;
+typedef struct { uint32_t shader; int16_t lightmap; uint16_t flags; uint32_t base; uint16_t kind, two_sided; } bsp_material;
 typedef struct { uint32_t first_chunk, chunk_count, first_portal, portal_count; int16_t sky, fog, sound_env, bg_sound; uint32_t pad[2]; } bsp_cluster;
 typedef struct {
     uint16_t cluster, material;
@@ -42,11 +90,13 @@ typedef struct {
 
 typedef struct {
     pvr_ptr_t mem;
-    pvr_poly_hdr_t op, tr;
+    pvr_poly_hdr_t op, tr, add;
     int tried;
 } gpu_texture;
 
 static uint8_t *bsp;
+static int bsp_wound;   /* version 3: triangles wound front = (b-a)x(c-a) along the normal, back faces are culled (back_facing) */
+static int bsp_strips;  /* version 4: chunk indices are strips (convert_bsp.py strip_indices, after halo-64), drawn as PVR strips */
 static uint32_t counts[7], offsets[7];
 static float start_pos[4];
 static bsp_material *materials;
@@ -62,20 +112,75 @@ static pak_texture *entries;
 static uint32_t entry_count;
 static gpu_texture *textures;          /* per pak entry */
 static int *material_texture;   /* pak entry index, -1 none */
+static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
+static int space_threshold = -1, space_basis = -1;
+static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
+static uint32_t space_engine_shader = UINT32_MAX;
+static pvr_poly_hdr_t space_engine_header;
+static int space_engine_ready;
+static pvr_poly_hdr_t glass_header;
+static uint8_t draw_alpha = 255;
+static uint8_t draw_kind;
 static float *xf;                       /* transformed chunk vertices: x y z u v */
+static uint8_t *xf_out;                 /* per transformed vertex: which view planes it is outside of (see outcode) */
+typedef struct { float d; uint16_t i; } chunk_key_t;
+static chunk_key_t *chunk_order;        /* this frame's visible chunks, nearest first */
+static uint32_t chunk_order_count;
 static uint32_t max_chunk_vertices, max_part_vertices;
 static uint8_t visible[256];
+static uint32_t vis_bits[8];             /* the same set as bits, for objects */
+/* The BSP's own potentially visible sets (bsp/<name>.dcv, from the sbsp's cluster data): row = the cluster the eye is in, bit = a
+ * cluster it can see. Bungie computed them from the real geometry, so what is behind a wall is not drawn (halo-64 culls with them). */
+static uint32_t *pvs, pvs_count, pvs_words;
+/* bsp/<name>.dco: per chunk, every cluster that lists any of its surfaces (a surface where clusters meet is listed by several, a chunk has
+ * one home): drawn when any of them is visible (after halo-64's surface_homes: the home alone left holes at cluster borders). */
+static uint64_t *chunk_owner;
+static uint64_t vis64;
+/* Portal rectangles (Xbox Halo's structure_visibility_traverse_cluster): from the eye's cluster through each portal into the next,
+ * the part of the screen a cluster can be seen through is the portal's screen rectangle cut by the one it was reached through.
+ * A chunk is drawn only when its own screen rectangle meets the rectangle of a cluster that owns it. Rectangles are in view
+ * units: x / (kx z), y / (ky z), the screen is [-1, 1]. */
+static const float *portal_verts;   /* x y z per portal vertex (DCBS portal_verts) */
+static float cluster_rect[256][4];
+static uint8_t has_rect[256];
+static int portal_cull = 1, portal_rects_on;
+static uint32_t portal_walks;
+static int portal_incomplete;
+#define PORTAL_DEPTH 16
+#define PORTAL_WALK_MAX 4096
 
 static float cam[3], yaw, pitch, focal = 320.0f / 0.70020753821f;   /* tan(35 degrees) horizontal half fov */
+static float camera_roll;
+/* Video options. xsq 0.75 = widescreen: 16:9 content squeezed into the 4:3 frame (same vertical fov, wider horizontal one).
+ * rscale < 1 renders the world into a smaller texture that is stretched over the screen; HUD stays full resolution. */
+static float xsq = 1.0f, rscale = 1.0f;
+static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
 static float right_axis[3], up_axis[3], fwd_axis[3];
+static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
 static float brightness = 1.0f;   /* multiplies baked vertex colours */
-static int walk_mode = 0, show_stats = 1;
+static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a hidden debug mode */
+static int loading_textures;
 static uint32_t frame_triangles, visible_clusters;
 static float fps_shown;
+/* profiling counters shown by draw_stats(): see docs/PROFILING.md for the row layout */
+static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits, prof_peak_tris;
+static uint32_t prof_worst_ms_win;
+static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 static int use_lighting = 1;   /* baked vertex colours (X toggles) */
 
 static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
     return fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, n, f) == n;
+}
+
+static void preload_sound(uint32_t tag) {
+    char fallback[32];
+    const char *name = asset_tag_name(tag);
+    if (!name) {
+        snprintf(fallback, sizeof(fallback), "sound tag %lu", (unsigned long)tag);
+        name = fallback;
+    }
+    loading_show("Loading sound effect", name);
+    sfx_preload(tag);
 }
 
 static pvr_ptr_t upload_texture(const pak_texture *e) {
@@ -83,7 +188,9 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
-    if (read_at(pak, e->offset, tmp, e->size) && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
+    int read_ok = loading_textures ? loading_read(pak, e->offset, tmp, e->size)
+                                   : read_at(pak, e->offset, tmp, e->size);
+    if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
     return mem;
@@ -111,6 +218,20 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     c.depth.write = PVR_DEPTHWRITE_DISABLE;
     c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
     pvr_poly_compile(&t->tr, &c);
+    c.blend.src = PVR_BLEND_SRCALPHA;
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATEALPHA;
+    pvr_poly_compile(&t->add, &c);
+}
+
+static void make_glass_header(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_SRCALPHA;
+    c.blend.dst = PVR_BLEND_INVSRCALPHA;
+    pvr_poly_compile(&glass_header, &c);
 }
 
 static int find_entry(uint32_t tag, int data_index) {
@@ -126,18 +247,41 @@ static gpu_texture *texture_for(int entry) {
     gpu_texture *t = &textures[entry];
     if (!t->tried) {
         t->tried = 1;
+        uint64_t t0 = timer_us_gettime64();
         t->mem = upload_texture(&entries[entry]);
+        frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
+        prof_uploads++;
         if (t->mem)
             make_headers(t, &entries[entry]);
+        else
+            prof_upload_fails++;
     }
     return t->mem ? t : NULL;
 }
 
-static void load_models(const char *name);
+static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
+    const pak_texture *e = &entries[entry];
+    gpu_texture *t = &textures[entry];
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side,
+                     t->mem, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+    pvr_poly_compile(header, &c);
+}
+
+static int load_models(const char *name);
+static int cluster_at(const float p[3]);
+static void reset_fx_headers(void);
 
 static int load_assets(const char *name) {
     char path[96];
     snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcb", name);
+    loading_show("Loading level geometry",path);
     FILE *f = fopen(path, "rb");
     if (!f)
         return -1;
@@ -145,11 +289,13 @@ static int load_assets(const char *name) {
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     bsp = memalign(32, (size_t)n);
-    if (!bsp || fread(bsp, 1, (size_t)n, f) != (size_t)n || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) != 2) {
+    if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 4) {
         fclose(f);
         return -1;
     }
     fclose(f);
+    bsp_wound = *(uint32_t *)(bsp + 4) >= 3;
+    bsp_strips = *(uint32_t *)(bsp + 4) >= 4;
     memcpy(counts, bsp + 8, sizeof(counts));
     memcpy(offsets, bsp + 64, sizeof(offsets));
     memcpy(start_pos, bsp + 92, sizeof(start_pos));
@@ -159,9 +305,11 @@ static int load_assets(const char *name) {
     vertices = (bsp_vertex *)(bsp + offsets[3]);
     indices = (uint16_t *)(bsp + offsets[4]);
     portals = (bsp_portal *)(bsp + offsets[5]);
+    portal_verts = (const float *)(bsp + offsets[6]);
     if (counts[1] > 256)
         return -1;
 
+    loading_show("Loading texture index","bitmaps.pak");
     pak = fopen("/cd/a10/bitmaps.pak", "rb");
     uint32_t head[2];
     if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
@@ -169,13 +317,95 @@ static int load_assets(const char *name) {
     entry_count = head[1];
     entries = malloc(entry_count * sizeof(pak_texture));
     textures = calloc(entry_count, sizeof(gpu_texture));
-    if (!entries || !textures || !read_at(pak, 8, entries, entry_count * sizeof(pak_texture)))
+    if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
         return -1;
+    make_glass_header();
 
     material_texture = malloc(counts[0] * sizeof(int));
+    if(!material_texture && counts[0]) return -1;
     for (uint32_t i = 0; i < counts[0]; i++) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
+    asset_tagindex_open("/cd/a10/tagindex.bin");   /* Names for loading progress and model lookup. */
+    space_engine_shader = UINT32_MAX;
+    space_engine_ready = 0;
+    if (!strcmp(name, "a10_space")) {
+        for (uint32_t i = 0; i < counts[0]; i++) {
+            const char *shader = asset_tag_name(materials[i].shader);
+            if (shader && !strcmp(shader, "scenery\\vehicles\\poa\\shaders\\poa engine exhaust")) {
+                space_engine_shader = materials[i].shader;
+                break;
+            }
+        }
+    }
+    loading_textures = 1;
+    for (uint32_t i = 0; i < counts[0]; i++) {
+        int entry = material_texture[i];
+        if (entry < 0 || textures[entry].tried) continue;
+        char fallback[32];
+        const char *name = asset_tag_name(entries[entry].tag);
+        if (!name) {
+            snprintf(fallback, sizeof(fallback), "texture tag %lu", (unsigned long)entries[entry].tag);
+            name = fallback;
+        }
+        loading_show("Loading level texture", name);
+        texture_for(entry);
+    }
+    if (space_engine_shader != UINT32_MAX) {
+        for (uint32_t i = 0; i < counts[0]; i++) {
+            if (materials[i].shader != space_engine_shader) continue;
+            int entry = material_texture[i];
+            gpu_texture *t = texture_for(entry);
+            if (t) {
+                const pak_texture *e = &entries[entry];
+                pvr_poly_cxt_t c;
+                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side,
+                                 t->mem, PVR_FILTER_BILINEAR);
+                c.gen.culling = PVR_CULLING_NONE;
+                c.depth.write = PVR_DEPTHWRITE_DISABLE;
+                c.blend.src = PVR_BLEND_SRCALPHA;
+                c.blend.dst = PVR_BLEND_ONE;
+                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+                pvr_poly_compile(&space_engine_header, &c);
+                space_engine_ready = 1;
+            }
+            break;
+        }
+    }
+    /* The space BSP has no sky triangles. Keep its actual Halo sky bitmaps in VRAM
+     * before the cutscene starts, so the first shot needs no disc access. */
+    space_stars = space_galaxy = space_nebula = -1;
+    space_threshold = space_basis = -1;
+    if (!strcmp(name, "a10_space")) {
+        space_stars = find_entry(5, 0);   /* sky\space\bitmaps\stars */
+        space_threshold = find_entry(7, 0); /* sky\planets\threshold space */
+        space_basis = find_entry(9, 0);     /* sky\planets\basis space */
+        space_galaxy = find_entry(11, 0); /* sky\sky_x10\bitmaps\galaxy */
+        space_nebula = find_entry(17, 0); /* sky\sky_x10\bitmaps\space */
+        if (space_nebula >= 0) {
+            loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\space");
+            if (!texture_for(space_nebula)) space_nebula = -1;
+        }
+        if (space_stars >= 0) {
+            loading_show("Loading space backdrop", "sky\\space\\bitmaps\\stars");
+            if (texture_for(space_stars)) make_space_additive(&space_stars_header, space_stars);
+            else space_stars = -1;
+        }
+        if (space_galaxy >= 0) {
+            loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\galaxy");
+            if (texture_for(space_galaxy)) make_space_additive(&space_galaxy_header, space_galaxy);
+            else space_galaxy = -1;
+        }
+        if (space_threshold >= 0) {
+            loading_show("Loading space planet", "sky\\planets\\threshold space");
+            if (!texture_for(space_threshold)) space_threshold = -1;
+        }
+        if (space_basis >= 0) {
+            loading_show("Loading space planet", "sky\\planets\\basis space");
+            if (!texture_for(space_basis)) space_basis = -1;
+        }
+    }
+    loading_textures = 0;
     for (uint32_t c = 0; c < counts[1]; c++) {
         for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f; cluster_hi[c][k] = -1e30f; }
     }
@@ -189,84 +419,259 @@ static int load_assets(const char *name) {
             if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
         }
     }
-    load_models(name);
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcv", name);
+    {
+        FILE *pf = fopen(path, "rb");
+        uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
+        if (pf && fread(head, 4, 3, pf) == 3 && !memcmp(head, "DCPV", 4) && head[1] <= 256 && head[2] == (head[1] + 31) / 32 &&
+            (pvs = malloc((size_t)head[1] * head[2] * 4)) && fread(pvs, 4, (size_t)head[1] * head[2], pf) == (size_t)head[1] * head[2]) {
+            pvs_count = head[1];
+            pvs_words = head[2];
+        } else {
+            free(pvs);
+            pvs = NULL;
+        }
+        if (pf) fclose(pf);
+    }
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dco", name);
+    {
+        FILE *of = fopen(path, "rb");
+        uint32_t head[2];
+        if (of && fread(head, 4, 2, of) == 2 && !memcmp(head, "DCOW", 4) && head[1] == counts[2] &&
+            (chunk_owner = malloc((size_t)head[1] * 8)) && fread(chunk_owner, 8, head[1], of) == head[1]) {
+        } else {
+            free(chunk_owner);
+            chunk_owner = NULL;
+        }
+        if (of) fclose(of);
+    }
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcc", name);
+    loading_show("Loading collision",path);
+    coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
+    if (load_models(name) < 0)
+        return -1;
     if (max_part_vertices > max_chunk_vertices)
         max_chunk_vertices = max_part_vertices;
     xf = malloc((size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
-    return xf ? 0 : -1;
+    xf_out = malloc(max_chunk_vertices);
+    chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
+    for(uint32_t i=0;i<asset_tag_count();i++) {
+        const char *path=asset_tag_name(i);
+        if(path && !strcmp(path,"sound\\sfx\\weapons\\assault rifle\\fire")) sound_fire[WPN_RIFLE]=i;
+        if(path && !strcmp(path,"sound\\sfx\\weapons\\weapon_anims\\ar_reload")) sound_reload[WPN_RIFLE]=i;
+    }
+    return xf && xf_out && chunk_order ? 0 : -1;
 }
 
 static void unload_models(void);
 
 static void unload_assets(void) {
+    reset_fx_headers();
     unload_models();
+    coll_free();
     if (textures)
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem)
                 pvr_mem_free(textures[i].mem);
     if (pak)
         fclose(pak);
-    free(bsp); free(entries); free(textures); free(material_texture); free(xf);
-    bsp = NULL; entries = NULL; textures = NULL; material_texture = NULL; xf = NULL;
+    free(bsp); free(entries); free(textures); free(material_texture); free(xf); free(xf_out); free(chunk_order); free(pvs); pvs = NULL; pvs_count = pvs_words = 0; free(chunk_owner); chunk_owner = NULL;
+    bsp = NULL; entries = NULL; textures = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; chunk_order = NULL; chunk_order_count = 0;
     pak = NULL; max_chunk_vertices = max_part_vertices = 0;
+    space_stars = space_galaxy = space_nebula = -1;
+    space_threshold = space_basis = -1;
+    space_engine_shader = UINT32_MAX;
+    space_engine_ready = 0;
 }
 
 /* Which clusters to draw: the cluster containing the camera plus whatever portals reach within three hops
  * (no BSP node walk at runtime; cluster bounds from the chunks stand in for the leaf lookup). */
-static void compute_visibility(void) {
+/* The cluster a point is in: the smallest cluster box containing it (the clusters' boxes come from their chunks), -1 outside all. */
+static int cluster_at(const float p[3]) {
     int home = -1;
     float best = 1e30f;
     for (uint32_t c = 0; c < counts[1]; c++) {
         int inside = 1;
         float vol = 1;
         for (int k = 0; k < 3; k++) {
-            if (cam[k] < cluster_lo[c][k] || cam[k] > cluster_hi[c][k]) { inside = 0; break; }
+            if (p[k] < cluster_lo[c][k] || p[k] > cluster_hi[c][k]) { inside = 0; break; }
             vol *= cluster_hi[c][k] - cluster_lo[c][k] + 0.01f;
         }
         if (inside && vol < best) { best = vol; home = (int)c; }
     }
-    memset(visible, 0, sizeof(visible));
-    if (home < 0) {
-        for (uint32_t c = 0; c < counts[1]; c++) visible[c] = 1;
+    return home;
+}
+
+/* Screen rectangle (view units) of view-space points; 0 when one is in front of the near plane (the eye is at or in the opening:
+ * no narrowing, as Xbox Halo keeps the whole region for a portal it cannot project). */
+static int screen_rect(const float (*q)[3], int n, float r[4]) {
+    float project_x = focal * xsq * (1.0f / 320.0f), project_y = focal * (1.0f / 240.0f);
+    r[0] = r[1] = 1e30f; r[2] = r[3] = -1e30f;
+    for (int i = 0; i < n; i++) {
+        if (q[i][2] < near_z)
+            return 0;
+        float iz = shz_invf_fsrra(q[i][2]), x = q[i][0] * iz * project_x, y = q[i][1] * iz * project_y;
+        if (x < r[0]) r[0] = x;
+        if (y < r[1]) r[1] = y;
+        if (x > r[2]) r[2] = x;
+        if (y > r[3]) r[3] = y;
+    }
+    return 1;
+}
+
+static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_set) {
+    if (portal_incomplete)
+        return;
+    float *cr = cluster_rect[ci];
+    if (has_rect[ci] && cr[0] <= r[0] && cr[1] <= r[1] && cr[2] >= r[2] && cr[3] >= r[3])
+        return;   /* already seen through at least this much */
+    if (!has_rect[ci]) {
+        memcpy(cr, r, sizeof(float) * 4);
+        has_rect[ci] = 1;
+    } else {
+        if (r[0] < cr[0]) cr[0] = r[0];
+        if (r[1] < cr[1]) cr[1] = r[1];
+        if (r[2] > cr[2]) cr[2] = r[2];
+        if (r[3] > cr[3]) cr[3] = r[3];
+    }
+    if (depth >= PORTAL_DEPTH || ++portal_walks > PORTAL_WALK_MAX) {
+        portal_incomplete = 1;
         return;
     }
-    visible[home] = 1;
-    for (int hop = 0; hop < 3; hop++) {
-        uint8_t next[256];
-        memcpy(next, visible, sizeof(next));
-        for (uint32_t p = 0; p < counts[5]; p++) {
-            int a = portals[p].front, b = portals[p].back;
-            if (a < 0 || b < 0 || a >= 256 || b >= 256)
-                continue;
-            if (visible[a]) next[b] = 1;
-            if (visible[b]) next[a] = 1;
+    for (uint32_t p = 0; p < counts[5]; p++) {
+        const bsp_portal *pt = &portals[p];
+        int other = pt->front == ci ? pt->back : pt->back == ci ? pt->front : -1;
+        if (other < 0 || other >= (int)counts[1] || !pvs_set[other] || pt->vert_count < 3 || pt->first_vert + pt->vert_count > counts[6])
+            continue;
+        float q[16][3], pr[4], nr[4];
+        int n = pt->vert_count > 16 ? 16 : (int)pt->vert_count;
+        shz_xmtrx_load_3x4(&view_mat);
+        for (int k = 0; k < n; k++) {
+            const float *v = &portal_verts[(pt->first_vert + k) * 3];
+            shz_vec3_t t = shz_xmtrx_transform_point3(shz_vec3_init(v[0], v[1], v[2]));
+            q[k][0] = t.x; q[k][1] = t.y; q[k][2] = t.z;
         }
-        memcpy(visible, next, sizeof(visible));
+        if (pt->vert_count > 16 || !screen_rect((const float (*)[3])q, n, pr)) {
+            memcpy(nr, r, sizeof(nr));
+        } else {
+            nr[0] = pr[0] > r[0] ? pr[0] : r[0];
+            nr[1] = pr[1] > r[1] ? pr[1] : r[1];
+            nr[2] = pr[2] < r[2] ? pr[2] : r[2];
+            nr[3] = pr[3] < r[3] ? pr[3] : r[3];
+            if (nr[0] >= nr[2] || nr[1] >= nr[3])
+                continue;
+        }
+        portal_walk(other, nr, depth + 1, pvs_set);
     }
 }
 
-static int chunk_in_view(const bsp_chunk *c) {
+static void compute_visibility(void) {
+    memset(visible, 0, sizeof(visible));
+    int inside_any = 0, home = -1;
+    float best = 1e30f;
+    for (uint32_t c = 0; c < counts[1]; c++) {   /* every cluster box the eye is in (the boxes overlap): their sets together */
+        int inside = 1;
+        float vol = 1;
+        for (int k = 0; k < 3; k++) {
+            if (cam[k] < cluster_lo[c][k] - 0.02f || cam[k] > cluster_hi[c][k] + 0.02f) { inside = 0; break; }
+            vol *= cluster_hi[c][k] - cluster_lo[c][k] + 0.01f;
+        }
+        if (!inside)
+            continue;
+        inside_any = 1;
+        if (vol < best) { best = vol; home = (int)c; }
+        if (pvs && c < pvs_count) {
+            visible[c] = 1;
+            for (uint32_t o = 0; o < pvs_count; o++)
+                if (pvs[c * pvs_words + (o >> 5)] >> (o & 31) & 1)
+                    visible[o] = 1;
+        }
+    }
+    if (!inside_any) {   /* outside the level (fly mode): all of it */
+        for (uint32_t c = 0; c < counts[1]; c++) visible[c] = 1;
+    } else if (!pvs) {   /* no visibility data on the disc: the old guess, the home cluster and what its portals reach in three hops */
+        visible[home] = 1;
+        for (int hop = 0; hop < 3; hop++) {
+            uint8_t next[256];
+            memcpy(next, visible, sizeof(next));
+            for (uint32_t p = 0; p < counts[5]; p++) {
+                int a = portals[p].front, b = portals[p].back;
+                if (a < 0 || b < 0 || a >= 256 || b >= 256)
+                    continue;
+                if (visible[a]) next[b] = 1;
+                if (visible[b]) next[a] = 1;
+            }
+            memcpy(visible, next, sizeof(visible));
+        }
+    }
+    /* narrow the PVS (from anywhere in the cluster) to what the portals let through from here and this way */
+    portal_rects_on = portal_cull && pvs && inside_any && counts[5] && counts[6];
+    if (portal_rects_on) {
+        static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
+        uint8_t pvs_set[256];
+        memcpy(pvs_set, visible, sizeof(pvs_set));
+        memset(has_rect, 0, sizeof(has_rect));
+        portal_walks = 0;
+        portal_incomplete = 0;
+        for (uint32_t c = 0; c < counts[1]; c++) {
+            int inside = 1;
+            for (int k = 0; k < 3 && inside; k++)
+                inside = cam[k] >= cluster_lo[c][k] - 0.02f && cam[k] <= cluster_hi[c][k] + 0.02f;
+            if (inside)
+                portal_walk((int)c, screen, 0, pvs_set);
+        }
+        if (portal_incomplete) {
+            /* Keep the original PVS and disable rectangle rejection this frame.
+             * A traversal budget is not evidence that unexplored rooms are hidden. */
+            portal_rects_on = 0;
+        } else {
+            memcpy(visible, has_rect, sizeof(visible));
+        }
+    }
+    memset(vis_bits, 0, sizeof(vis_bits));
+    vis64 = 0;
+    for (uint32_t c = 0; c < counts[1] && c < 256; c++)
+        if (visible[c]) {
+            vis_bits[c >> 5] |= 1u << (c & 31);
+            if (c < 64) vis64 |= 1ull << c;
+        }
+}
+
+static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
     /* View-space bounds of the AABB corners against near/far and the four side planes. */
     int out[6] = { 0 };
+    float lx = frustum_x, ly = frustum_y;
+    float q[8][3];
+    shz_xmtrx_load_3x4(&view_mat);
     for (int i = 0; i < 8; i++) {
-        float p[3] = { (i & 1 ? c->hi[0] : c->lo[0]) - cam[0], (i & 2 ? c->hi[1] : c->lo[1]) - cam[1], (i & 4 ? c->hi[2] : c->lo[2]) - cam[2] };
-        float x = p[0] * right_axis[0] + p[1] * right_axis[1] + p[2] * right_axis[2];
-        float y = p[0] * up_axis[0] + p[1] * up_axis[1] + p[2] * up_axis[2];
-        float z = p[0] * fwd_axis[0] + p[1] * fwd_axis[1] + p[2] * fwd_axis[2];
-        float limit_x = z * (320.0f / focal), limit_y = z * (240.0f / focal);
-        out[0] += z < NEAR_Z; out[1] += z > FAR_Z;
-        out[2] += x < -limit_x; out[3] += x > limit_x;
-        out[4] += y < -limit_y; out[5] += y > limit_y;
+        shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(i & 1 ? c->hi[0] : c->lo[0], i & 2 ? c->hi[1] : c->lo[1], i & 4 ? c->hi[2] : c->lo[2]));
+        q[i][0] = v.x; q[i][1] = v.y; q[i][2] = v.z;
+        float limit_x = v.z * lx, limit_y = v.z * ly;
+        out[0] += v.z < near_z; out[1] += v.z > FAR_Z;
+        out[2] += v.x < -limit_x; out[3] += v.x > limit_x;
+        out[4] += v.y < -limit_y; out[5] += v.y > limit_y;
     }
     for (int k = 0; k < 6; k++)
         if (out[k] == 8)
             return 0;
-    return 1;
+    float r[4];
+    if (!portal_rects_on || counts[1] > 64 || !screen_rect((const float (*)[3])q, 8, r))
+        return 1;   /* no rectangles (owners cover 64 clusters), or the box reaches the eye: drawn */
+    uint64_t own = chunk_owner ? chunk_owner[index] : 1ull << c->cluster;
+    for (uint32_t k = 0; k < counts[1]; k++) {
+        if (!(own >> k & 1) || !has_rect[k])
+            continue;
+        const float *cr = cluster_rect[k];
+        if (r[0] < cr[2] && r[2] > cr[0] && r[1] < cr[3] && r[3] > cr[1])
+            return 1;
+    }
+    return 0;
 }
 
 static uint32_t pack_color(const float *v) {
     float r = v[5] > 1 ? 1 : v[5], g = v[6] > 1 ? 1 : v[6], b = v[7] > 1 ? 1 : v[7];
-    return 0xff000000u | ((uint32_t)(r * 255.0f) << 16) | ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
+    return ((uint32_t)draw_alpha << 24) | ((uint32_t)(r * 255.0f) << 16) |
+           ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
 }
 
 static void emit(const float *a, const float *b, const float *c) {
@@ -274,11 +679,11 @@ static void emit(const float *a, const float *b, const float *c) {
     pvr_vertex_t out;
     out.oargb = 0;
     for (int i = 0; i < 3; i++) {
-        float inv = 1.0f / v[i][2];
+        float inv = shz_invf_fsrra(v[i][2]);   /* fsrra: 1/sqrt(z^2) */
         out.flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out.argb = pack_color(v[i]);
-        out.x = 320.0f + v[i][0] * inv * focal;
-        out.y = 240.0f - v[i][1] * inv * focal;
+        out.x = 320.0f * rscale + v[i][0] * inv * focal * xsq * rscale;
+        out.y = 240.0f * rscale - v[i][1] * inv * focal * rscale;
         out.z = inv;
         out.u = v[i][3];
         out.v = v[i][4];
@@ -288,43 +693,143 @@ static void emit(const float *a, const float *b, const float *c) {
     frame_triangles++;
 }
 
+/* Clip a convex polygon (view space vertices, XF_STRIDE floats each) against one side plane of a widened frustum: keeps the part with
+ * k*z - sgn*v[axis] >= 0. Attributes interpolate linearly in view space, which is exact for perspective. */
+static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int axis, float sgn, float k) {
+    int m = 0;
+    const float *last = in[n - 1];
+    float dl = k * last[2] - sgn * last[axis];
+    for (int j = 0; j < n; j++) {
+        const float *cur = in[j];
+        float dc = k * cur[2] - sgn * cur[axis];
+        if ((dl >= 0) != (dc >= 0)) {
+            float t = dl * shz_invf(dl - dc);
+            for (int c = 0; c < XF_STRIDE; c++)
+                out[m][c] = last[c] + (cur[c] - last[c]) * t;
+            m++;
+        }
+        if (dc >= 0)
+            memcpy(out[m++], cur, XF_STRIDE * sizeof(float));
+        last = cur;
+        dl = dc;
+    }
+    return m;
+}
+
+/* Near plane clip, then a guard band: a vertex far outside the screen has coordinates the PVR cannot take (a wall beside the
+ * camera at the near plane lands thousands of pixels away and the triangle draws wrong), so anything beyond GUARD times the view
+ * is cut at those planes too. */
+#define GUARD 2.0f
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     const float *in[3] = { p0, p1, p2 };
-    float poly[4][XF_STRIDE];
+    float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
     int count = 0;
     const float *last = in[2];
     for (int j = 0; j < 3; j++) {
         const float *cur = in[j];
-        int last_in = last[2] >= NEAR_Z, cur_in = cur[2] >= NEAR_Z;
+        int last_in = last[2] >= near_z, cur_in = cur[2] >= near_z;
         if (last_in != cur_in) {
-            float t = (NEAR_Z - last[2]) / (cur[2] - last[2]);
+            float t = (near_z - last[2]) * shz_invf(cur[2] - last[2]);
             for (int k = 0; k < XF_STRIDE; k++)
                 poly[count][k] = last[k] + (cur[k] - last[k]) * t;
-            poly[count][2] = NEAR_Z;
+            poly[count][2] = near_z;
             count++;
         }
         if (cur_in)
             memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
         last = cur;
     }
-    if (count >= 3)
-        emit(poly[0], poly[1], poly[2]);
-    if (count == 4)
-        emit(poly[0], poly[2], poly[3]);
+    if (count < 3)
+        return;
+    float kx = GUARD * frustum_x, ky = GUARD * frustum_y;
+    int inside = 1;
+    for (int i = 0; i < count; i++) {
+        float z = poly[i][2];
+        if (fabsf(poly[i][0]) > kx * z || fabsf(poly[i][1]) > ky * z)
+            inside = 0;
+    }
+    if (!inside) {
+        count = clip_side(poly, count, tmp, 0, 1.0f, kx);
+        if (count >= 3) count = clip_side(tmp, count, poly, 0, -1.0f, kx);
+        if (count >= 3) count = clip_side(poly, count, tmp, 1, 1.0f, ky);
+        if (count >= 3) count = clip_side(tmp, count, poly, 1, -1.0f, ky);
+        if (count < 3)
+            return;
+    }
+    for (int i = 1; i + 1 < count; i++)
+        emit(poly[0], poly[i], poly[i + 1]);
+}
+
+/* Cohen-Sutherland outcode of a view-space vertex against the six planes of the view (near, far, left, right, bottom, top). A triangle
+ * whose three vertices share a bit is entirely outside the view and is not submitted: the chunk test is coarse, and every triangle
+ * sent to the PVR that nobody sees spends the list's vertex budget (30000 vertices, ~10000 triangles), after which whatever is drawn
+ * last, objects and far floor, is simply missing. */
+#define OUT_PLANES 63   /* the six view planes; a triangle with one of them shared by all three corners is not drawn */
+#define OUT_NEAR 1
+#define OUT_GUARD 64    /* past the guard band: the triangle needs clip_emit */
+static uint8_t outcode(float x, float y, float z) {
+    float kx = frustum_x, ky = frustum_y;
+    return (uint8_t)((z < near_z) | ((z > FAR_Z) << 1) | ((x < -kx * z) << 2) | ((x > kx * z) << 3) | ((y < -ky * z) << 4) | ((y > ky * z) << 5) |
+                     ((fabsf(x) > GUARD * kx * z || fabsf(y) > GUARD * ky * z) << 6));
+}
+
+/* PVR strips: a vertex is held back until the next one is known, so the last of a strip can be sent with the end of strip flag.
+ * A strip of n triangles costs n + 2 vertices of the list's budget instead of 3n (halo-64 draws the level as strips too). */
+static pvr_vertex_t strip_pending __attribute__((aligned(32)));
+static int strip_open;
+
+static void strip_end(void) {
+    if (strip_open) {
+        strip_pending.flags = PVR_CMD_VERTEX_EOL;
+        pvr_prim(&strip_pending, sizeof(strip_pending));
+        strip_open = 0;
+    }
+}
+
+static void strip_put(const float *v) {
+    if (strip_open)
+        pvr_prim(&strip_pending, sizeof(strip_pending));
+    float inv = shz_invf_fsrra(v[2]);
+    strip_pending.flags = PVR_CMD_VERTEX;
+    strip_pending.argb = pack_color(v);
+    strip_pending.oargb = 0;
+    strip_pending.x = 320.0f * rscale + v[0] * inv * focal * xsq * rscale;
+    strip_pending.y = 240.0f * rscale - v[1] * inv * focal * rscale;
+    strip_pending.z = inv;
+    strip_pending.u = v[3];
+    strip_pending.v = v[4];
+    strip_open = 1;
+    verts_left = verts_left > 1 ? verts_left - 1 : 0;
+}
+
+/* Back-face test in view space (eye at the origin; x right, y up, z forward is left-handed, the world is right-handed): a triangle
+ * wound front = (b-a)x(c-a) along its normal (convert_bsp.py / convert_models.py orient()) faces the eye when a.(b x c) > 0.
+ * Halo culls back faces (Xbox D3D, and halo-64 on the RSP); the PVR would cull them too, but only after they took vertex buffer
+ * space, so they are dropped here, before the list budget is spent on them. */
+static inline int back_facing(const float *a, const float *b, const float *c) {
+    float x = b[1] * c[2] - b[2] * c[1], y = b[2] * c[0] - b[0] * c[2], z = b[0] * c[1] - b[1] * c[0];
+    return a[0] * x + a[1] * y + a[2] * z <= 0.0f;
 }
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
     const bsp_vertex *src = &vertices[c->first_vertex];
+    shz_xmtrx_load_3x4(&view_mat);
     for (uint32_t i = 0; i < c->vertex_count; i++) {
-        float p[3] = { src[i].x - cam[0], src[i].y - cam[1], src[i].z - cam[2] };
         float *o = &xf[i * XF_STRIDE];
-        o[0] = p[0] * right_axis[0] + p[1] * right_axis[1] + p[2] * right_axis[2];
-        o[1] = p[0] * up_axis[0] + p[1] * up_axis[1] + p[2] * up_axis[2];
-        o[2] = p[0] * fwd_axis[0] + p[1] * fwd_axis[1] + p[2] * fwd_axis[2];
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        xf_out[i] = outcode(p.x, p.y, p.z);
         o[3] = src[i].u;
         o[4] = src[i].v;
-        if (use_lighting) {
+        if (materials[c->material].kind == 4) {
+            /* Reflection-only glass has no 2D texture.  Its faint tint lets
+             * the bridge beyond the window remain visible. */
+            o[5] = .68f; o[6] = .78f; o[7] = .88f;
+        } else if (space_engine_ready && materials[c->material].shader == space_engine_shader) {
+            /* Halo's volumetric engine exhaust is self-lit, not baked BSP light. */
+            o[5] = 0.56f; o[6] = 0.83f; o[7] = 1.0f;
+        } else if (use_lighting) {
             o[5] = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
             o[6] = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
             o[7] = (src[i].argb & 255) * (brightness / 255.0f);
@@ -333,62 +838,257 @@ static void draw_chunk(const bsp_chunk *c) {
         }
     }
     const uint16_t *idx = &indices[c->first_index];
+    int cull = bsp_wound && !materials[c->material].two_sided;
+    if (bsp_strips) {
+        /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
+         * continue one PVR strip (one vertex each); a culled one ends it, one needing clip_emit is sent on its own. */
+        for (uint32_t i = 0; i < c->index_count && verts_left > 6;) {
+            uint32_t n = idx[i++];
+            const uint16_t *st = &idx[i];
+            i += n;
+            if (i > c->index_count)
+                break;
+            int run = 0;
+            for (uint32_t k = 0; k + 2 < n && verts_left > 6; k++) {
+                const float *a = &xf[st[k] * XF_STRIDE], *b = &xf[st[k + 1] * XF_STRIDE], *cc = &xf[st[k + 2] * XF_STRIDE];
+                uint8_t oa = xf_out[st[k]], ob = xf_out[st[k + 1]], oc = xf_out[st[k + 2]];
+                if ((oa & ob & oc & OUT_PLANES) || (cull && ((k & 1) ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
+                    if (run) { strip_end(); run = 0; }
+                    continue;
+                }
+                if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
+                    if (run) { strip_end(); run = 0; }
+                    if (k & 1) clip_emit(b, a, cc); else clip_emit(a, b, cc);
+                    continue;
+                }
+                if (!run) {
+                    strip_put(a);
+                    strip_put(b);
+                    run = 1;
+                }
+                strip_put(cc);
+                frame_triangles++;
+            }
+            if (run)
+                strip_end();
+        }
+        return;
+    }
     for (uint32_t i = 0; i + 2 < c->index_count && verts_left > 6; i += 3) {
-        const float *a = &xf[idx[i] * XF_STRIDE], *b = &xf[idx[i + 1] * XF_STRIDE], *d = &xf[idx[i + 2] * XF_STRIDE];
-        if (a[2] < NEAR_Z && b[2] < NEAR_Z && d[2] < NEAR_Z)
+        if (xf_out[idx[i]] & xf_out[idx[i + 1]] & xf_out[idx[i + 2]] & OUT_PLANES)
             continue;
-        if (a[2] > FAR_Z && b[2] > FAR_Z && d[2] > FAR_Z)
+        if (cull && back_facing(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]))
             continue;
-        clip_emit(a, b, d);
+        clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
     }
 }
 
 static void set_camera(void) {
-    float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+    frustum_x = 320.0f * shz_invf_fsrra(focal * xsq);
+    frustum_y = 240.0f * shz_invf_fsrra(focal);
+    shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
+    float cy = y.cos, sy = y.sin, cp = p.cos, sp = p.sin;
     fwd_axis[0] = cp * cy; fwd_axis[1] = cp * sy; fwd_axis[2] = sp;
     right_axis[0] = sy; right_axis[1] = -cy; right_axis[2] = 0;
     up_axis[0] = -sp * cy; up_axis[1] = -sp * sy; up_axis[2] = cp;
+    if(camera_roll!=0) {
+        shz_sincos_t r=shz_sincosf(camera_roll);
+        for(int k=0;k<3;k++) {
+            float old=right_axis[k];right_axis[k]=old*r.cos+up_axis[k]*r.sin;
+            up_axis[k]=up_axis[k]*r.cos-old*r.sin;
+        }
+    }
+    /* view = rows right, up, forward; column major 3x4 (axes images, then the position) */
+    float *e = view_mat.elem;
+    e[0] = right_axis[0]; e[1] = up_axis[0]; e[2] = fwd_axis[0];
+    e[3] = right_axis[1]; e[4] = up_axis[1]; e[5] = fwd_axis[1];
+    e[6] = right_axis[2]; e[7] = up_axis[2]; e[8] = fwd_axis[2];
+    e[9]  = -(right_axis[0] * cam[0] + right_axis[1] * cam[1] + right_axis[2] * cam[2]);
+    e[10] = -(up_axis[0] * cam[0] + up_axis[1] * cam[1] + up_axis[2] * cam[2]);
+    e[11] = -(fwd_axis[0] * cam[0] + fwd_axis[1] * cam[1] + fwd_axis[2] * cam[2]);
 }
 
 
 /* ---- placed models, rest pose (tools/assets/convert_models.py, convert_placements.py) ---- */
 #define MODEL_FAR 40.0f
-#define MODEL_LOD_NEAR 14.0f
+#define MODEL_LOD_PIXELS 48.0f    /* an object whose bounding radius is under this many pixels on screen uses its far version */
+#define MODEL_ANIM_FAR 22.0f   /* animated bipeds beyond this stay in the bind pose */
+/* Objects are drawn before the world but may spend only this many of a list's vertices: a room of cryotubes (1600 triangles each
+ * near) took the whole budget and the floor, sorted last, was dropped. Nearest first; once half of it is spent the rest are drawn
+ * in their far versions (a quarter of the polygons), then nothing. */
+#define OBJECT_VERTEX_BUDGET (LIST_VERTEX_BUDGET * 2 / 5)
+/* LOD pressure: when the opaque list ran out, or used more than LOD_PRESSURE_ON of its budget, every object that is not a hero
+ * asset (HERO_MODELS) is drawn in its far version however close it is. It stays on until the list has used under LOD_PRESSURE_OFF
+ * for LOD_PRESSURE_HOLD frames in a row, so objects do not flip between versions every frame. */
+#define LOD_PRESSURE_ON  (LIST_VERTEX_BUDGET * 85 / 100)
+#define LOD_PRESSURE_OFF (LIST_VERTEX_BUDGET * 60 / 100)
+#define LOD_PRESSURE_HOLD 60
+static int lod_pressure, lod_calm_frames;
+/* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
+static const char *const HERO_MODELS[] = {
+    "characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
+};
 
 typedef struct {
     uint8_t *data;
     uint16_t nodes, markers, regions, perms, shaders, geoms, parts;
     uint32_t off[9];            /* nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices */
-    float uscale, vscale, radius;
+    float uscale, vscale, radius, lo[3], hi[3];
+    uint32_t tag;
     int *tex;                   /* pak entry per shader, -1 none */
     uint8_t *kind;              /* per shader: 0 opaque, else blended */
+    uint8_t *cull;              /* per shader: back faces culled (model version 1 and the shader not two sided) */
+    struct graph *graph;        /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
+    rig_t *rig;
+    uint8_t *cinema_blob;       /* source cutscene clips, separate from gameplay idle graph */
+    anim_set_t cinema_set;
+    rig_t *cinema_rig;
+    int idle;                   /* animation index of the standing idle, -1 none */
+    uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
+    uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
+    uint8_t cortana;            /* additive hologram keeps its source colour */
 } model_t;
-typedef struct { uint16_t model; float pos[3], r[9]; } placement_t;
+/* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
+typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
+#define MAX_GRAPHS 12
+typedef struct { uint16_t model; int16_t cluster, device, actor; uint8_t hidden, kind, cinema_anim; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
+static FILE *model_pak;
+static uint32_t *model_index;
+static uint32_t model_index_count;
+static model_t *viewmodel;   /* first-person pistol, one of models[] */
+static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
+#define MODEL_EXTRA 4          /* two first-person weapons and their separately mapped hands */
+static model_t *gun_models[2], *hand_models[2];
 static uint32_t model_count;
+static uint32_t model_capacity,placement_capacity;
 static placement_t *placements;
 static uint32_t placement_count;
+static uint32_t static_placement_count;
+static chunk_key_t *placement_order;   /* this pass's candidate objects, nearest first */
+
+static graph_t graphs[MAX_GRAPHS];
+static int graph_count;
+
+static void free_model(model_t *m) {
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->rig);
+    /* cinema_blob points into the scene-wide preload, freed after the scene. */
+    free(m->cinema_rig);
+}
+
+static void close_anims(void);
 
 static void unload_models(void) {
     for (uint32_t i = 0; i < model_count; i++) {
-        free(models[i].data); free(models[i].tex); free(models[i].kind);
+        free_model(&models[i]);
     }
-    free(models); free(placements);
-    models = NULL; placements = NULL; model_count = placement_count = 0;
+    for (int i = 0; i < graph_count; i++)
+        free(graphs[i].blob);
+    close_anims();
+    if (model_pak) fclose(model_pak);
+    free(model_index);
+    model_pak = NULL; model_index = NULL; model_index_count = 0;
+    graph_count = 0;
+    free(models); free(placements); free(placement_order);
+    models = NULL; placements = NULL; placement_order = NULL;
+    lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
+    memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
+    static_placement_count=0;
+    model_capacity=placement_capacity=0;
 }
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
-    float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), cr = cosf(roll), sr = sinf(roll);
+    shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
+    float cy = a.cos, sy = a.sin, cp = b.cos, sp = b.sin, cr = c.cos, sr = c.sin;
     /* Rz(yaw) * Ry(pitch) * Rx(roll) */
     r[0] = cy * cp; r[1] = cy * sp * sr - sy * cr; r[2] = cy * sp * cr + sy * sr;
     r[3] = sy * cp; r[4] = sy * sp * sr + cy * cr; r[5] = sy * sp * cr - cy * sr;
     r[6] = -sp;     r[7] = cp * sr;                r[8] = cp * cr;
 }
 
+/* anims.pak 'DCAP': baked skeleton animations by model tag (tools/assets/convert_anims.py). */
+static FILE *anim_pak;
+static uint32_t anim_count, *anim_table;   /* {model tag, offset, size} x anim_count */
+
+static void open_anims(void) {
+    uint32_t head[2];
+    loading_show("Opening animation index","anims.pak");
+    anim_pak = fopen("/cd/a10/anims.pak", "rb");
+    if (!anim_pak || !read_at(anim_pak, 0, head, 8) || memcmp(head, "DCAP", 4) || head[1] > 256 ||
+        !(anim_table = malloc(head[1] * 12 + 4)) || !loading_read(anim_pak, 8, anim_table, head[1] * 12)) {
+        if (anim_pak) fclose(anim_pak);
+        anim_pak = NULL;
+        free(anim_table);
+        anim_table = NULL;
+        return;
+    }
+    anim_count = head[1];
+}
+
+static void close_anims(void) {
+    if (anim_pak) fclose(anim_pak);
+    free(anim_table);
+    anim_pak = NULL; anim_table = NULL; anim_count = 0;
+}
+
+static const uint8_t *anim_entry(uint32_t key, uint32_t *size, uint32_t *offset) {
+    for (uint32_t i = 0; anim_pak && i < anim_count; i++)
+        if (anim_table[i * 3] == key) {
+            *offset = anim_table[i * 3 + 1];
+            *size = anim_table[i * 3 + 2];
+            return (const uint8_t *)1;
+        }
+    return NULL;
+}
+
+#define GRAPH_KEY 0x80000000u
+static graph_t *load_graph(uint32_t antr_tag) {
+    for (int i = 0; i < graph_count; i++)
+        if (graphs[i].tag == antr_tag)
+            return &graphs[i];
+    uint32_t size, offset;
+    if (graph_count >= MAX_GRAPHS || !anim_entry(GRAPH_KEY | antr_tag, &size, &offset))
+        return NULL;
+    graph_t *g = &graphs[graph_count];
+    g->blob = memalign(32, (size + 31) & ~31u);
+    loading_show("Loading animation",asset_tag_name(antr_tag));
+    if (!g->blob || !loading_read(anim_pak, offset, g->blob, size) || anim_set_init(&g->set, g->blob, size)) {
+        free(g->blob);
+        return NULL;
+    }
+    g->tag = antr_tag;
+    graph_count++;
+    return g;
+}
+
+/* Attach the model's graph and skeleton map ('DCAR', see convert_anims.py) when anims.pak has them. */
+static void load_anims(model_t *m, uint32_t key) {
+    uint32_t size, offset;
+    uint8_t map[ANIM_MAX_NODES + 12];
+    m->idle = -1;
+    if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
+        return;
+    uint32_t antr;
+    uint16_t count;
+    memcpy(&antr, map + 4, 4);
+    memcpy(&count, map + 8, 2);
+    graph_t *g = load_graph(antr);
+    if (!g || count != m->nodes || count > ANIM_MAX_NODES)
+        return;
+    m->rig = malloc(sizeof(rig_t));
+    if (!m->rig || rig_init(m->rig, m->data + m->off[0], m->nodes, map + 12)) {
+        free(m->rig);
+        m->rig = NULL;
+        return;
+    }
+    m->graph = g;
+    m->idle = anim_find_idle(&g->set);
+}
+
 static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->data = memalign(32, (size + 31) & ~31u);
-    if (!m->data || !read_at(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
+    if (!m->data || !loading_read(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
         return -1;
     const uint8_t *d = m->data;
     uint16_t h[8];
@@ -401,22 +1101,28 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     memcpy(m->off, d + 36, sizeof(m->off));
     m->tex = malloc((m->shaders ? m->shaders : 1) * sizeof(int));
     m->kind = calloc(m->shaders ? m->shaders : 1, 1);
-    if (!m->tex || !m->kind)
+    m->cull = calloc(m->shaders ? m->shaders : 1, 1);
+    if (!m->tex || !m->kind || !m->cull)
         return -1;
     for (unsigned i = 0; i < m->shaders; i++) {
         const uint8_t *sh = d + m->off[4] + i * 16;
         uint16_t kind;
-        uint32_t base;
+        uint32_t base, flags;
         memcpy(&kind, sh + 6, 2);
         memcpy(&base, sh + 8, 4);
-        m->kind[i] = kind != 0;
+        memcpy(&flags, sh + 12, 4);
+        m->kind[i] = kind;
+        m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
+        if (kind) m->has_translucent = 1; else m->has_opaque = 1;
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
     }
     m->radius = 0.1f;
+    for(int k=0;k<3;k++) { m->lo[k]=1e20f;m->hi[k]=-1e20f; }
     for (uint32_t i = 0; i < vcount; i++) {
         const float *v = (const float *)(d + m->off[7] + i * 24);
-        float r = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        float r = shz_sqrtf(shz_vec3_dot(shz_vec3_init(v[0], v[1], v[2]), shz_vec3_init(v[0], v[1], v[2])));
         if (r > m->radius) m->radius = r;
+        for(int k=0;k<3;k++) { if(v[k]<m->lo[k]) m->lo[k]=v[k];if(v[k]>m->hi[k]) m->hi[k]=v[k]; }
     }
     for (unsigned g = 0; g < m->parts; g++) {
         uint32_t n;
@@ -426,23 +1132,105 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     return 0;
 }
 
-static void load_models(const char *name) {
+/* First-person pistol (weapons/pistol/fp/fp), drawn in bind pose in front of the camera. */
+static uint32_t find_tag(const uint32_t *table, uint32_t mcount, const char *name) {
+    for (uint32_t k = 0; k < mcount; k++) {
+        const char *n = asset_tag_name(table[k * 3]);
+        if (n && !strcmp(n, name))
+            return k;
+    }
+    return mcount;
+}
+
+static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
+    if(!models || model_count>=model_capacity) return NULL;
+    loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
+    model_t *m = &models[model_count];
+    if (load_model(m, pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
+        free_model(m);
+        memset(m, 0, sizeof(model_t));
+        return NULL;
+    }
+    load_anims(m, anim_key);
+    m->tag=table[slot*3];
+    const char *name = asset_tag_name(m->tag);
+    for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
+        if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
+    m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
+    model_count++;
+    return m;
+}
+
+/* The first-person pistol and the Chief's hands. The hands are animated by the weapon's graph: anims.pak key
+ * ARMS_KEY | the weapon model's tag. */
+#define ARMS_KEY 0x40000000u
+static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
+    static const char *const paths[]={"weapons\\pistol\\fp\\fp","weapons\\assault rifle\\fp\\fp"};
+    uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
+    for(unsigned w=0;w<2;w++) {
+        uint32_t gun=find_tag(table,mcount,paths[w]);
+        if(gun==mcount || model_count+2>mcount+MODEL_EXTRA) continue;
+        gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
+        if(gun_models[w] && hands!=mcount) {
+            hand_models[w]=load_slot(pakf,table,hands,ARMS_KEY|table[gun*3]);
+            if(hand_models[w] && !hand_models[w]->rig) hand_models[w]=NULL;
+        }
+    }
+    viewmodel=gun_models[0];armsmodel=hand_models[0];
+}
+
+static void placement_visibility(placement_t *p) {
+    p->cluster=(int16_t)cluster_at(p->pos);
+    float rad=models[p->model].radius*p->scale;
+    memset(p->reach,0,sizeof(p->reach));
+    for(uint32_t c=0;c<counts[1];c++) {
+        int hit=1;
+        for(int k=0;k<3;k++) if(p->pos[k]+rad<cluster_lo[c][k] || p->pos[k]-rad>cluster_hi[c][k]) { hit=0;break; }
+        if(hit) p->reach[c>>5]|=1u<<(c&31);
+    }
+}
+
+static int load_models(const char *name) {
     char path[96];
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.pl", name);
-    FILE *pl = fopen(path, "rb");
-    FILE *pakf = fopen("/cd/a10/models.pak", "rb");
+    FILE *pl = NULL, *pakf = NULL;
+    uint8_t *rows = NULL;
+    uint32_t *table = NULL;
+    int16_t *loaded_as = NULL;
+    int result = -1;
     uint32_t head[2], pak_head[2];
-    if (!pl || !pakf || !read_at(pl, 0, head, 8) || memcmp(head, "DCPL", 4) ||
-        !read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || head[1] > 4096 || pak_head[1] > 1024)
+    loading_show("Loading model and animation index","models.pak / anims.pak");
+    open_anims();
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.pl", name);
+    loading_show("Opening object placements",path);
+    pl = fopen(path, "rb");
+    if (!pl || !read_at(pl, 0, head, 8) || memcmp(head, "DCPL", 4) || head[1] > 4096)
         goto done;
-    uint32_t pcount = head[1], mcount = pak_head[1];
-    uint8_t *rows = malloc(pcount * 32 + 1);
-    uint32_t *table = malloc(mcount * 12 + 4);
-    models = calloc(mcount ? mcount : 1, sizeof(model_t));
-    placements = calloc(pcount ? pcount : 1, sizeof(placement_t));
-    int16_t *loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));   /* pak slot -> models[] index */
-    if (!rows || !table || !models || !placements || !loaded_as || !read_at(pl, 8, rows, pcount * 32) ||
-        !read_at(pakf, 8, table, mcount * 12))
+    uint32_t pcount = head[1];
+    rows = malloc((size_t)pcount * 32 + 1);
+    if (!rows) goto done;
+    loading_show("Loading object placements",path);
+    if (!loading_read(pl, 8, rows, (size_t)pcount * 32)) goto done;
+    fclose(pl);
+    pl = NULL;
+    loading_show("Opening model index","models.pak");
+    pakf = fopen("/cd/a10/models.pak", "rb");
+    if (!pakf)
+        goto done;
+    loading_show("Reading model header","models.pak");
+    if (!read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || pak_head[1] > 1024)
+        goto done;
+    uint32_t mcount = pak_head[1];
+    model_capacity=mcount+MODEL_EXTRA;placement_capacity=pcount+CINEMATIC_MAX_ACTORS+1;
+    loading_show("Allocating model index","models.pak");
+    table = malloc((size_t)mcount * 12 + 4);
+    models = calloc(mcount + MODEL_EXTRA, sizeof(model_t));
+    placements = calloc(pcount+CINEMATIC_MAX_ACTORS+1, sizeof(placement_t));
+    placement_order = malloc((pcount+CINEMATIC_MAX_ACTORS+1) * sizeof(chunk_key_t));
+    loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));   /* pak slot -> models[] index */
+    if (!table || !models || !placements || !placement_order || !loaded_as)
+        goto fail;
+    loading_show("Loading model index","models.pak");
+    if(!loading_read(pakf,8,table,mcount*12))
         goto fail;
     for (uint32_t i = 0; i < mcount; i++) loaded_as[i] = -1;
     for (uint32_t i = 0; i < pcount; i++) {
@@ -451,140 +1239,535 @@ static void load_models(const char *name) {
         float f[6];
         memcpy(&tag, r, 4);
         memcpy(f, r + 4, sizeof(f));
+        if(campaign_mode && (r[28]==1 || r[28]==2)) continue;
         uint32_t slot = mcount;
         for (uint32_t k = 0; k < mcount; k++)
             if (table[k * 3] == tag) { slot = k; break; }
         if (slot == mcount)
             continue;
         if (loaded_as[slot] < 0) {
+            loading_show("Loading model and animation",asset_tag_name(tag));
             if (load_model(&models[model_count], pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
-                free(models[model_count].data); free(models[model_count].tex); free(models[model_count].kind);
+                free_model(&models[model_count]);
                 memset(&models[model_count], 0, sizeof(model_t));
                 continue;
             }
+            load_anims(&models[model_count], tag);
+            models[model_count].tag=tag;
+            const char *tn = asset_tag_name(tag);
+            for (unsigned h = 0; tn && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
+                if (!strcmp(tn, HERO_MODELS[h]))
+                    models[model_count].hero = 1;
+            models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
             loaded_as[slot] = (int16_t)model_count++;
         }
         placement_t *p = &placements[placement_count++];
+        p->device=p->actor=-1;p->kind=r[28];
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
         rotation(f[3], f[4], f[5], p->r);
+        p->scale = 1.0f;
+        p->anim.anim = -1;
+        if (models[p->model].idle >= 0) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
+            anim_play(&p->anim, models[p->model].idle, 1);
+            p->anim.t = (float)(((uint32_t)(f[0] * 977.0f) ^ (uint32_t)(f[1] * 613.0f)) % 997u) * 0.001f *
+                        (float)anim_frame_count(&models[p->model].graph->set, models[p->model].idle);
+        }
     }
+    if(campaign_mode && !cinema_mode) {
+        devices_clear_area(&devices);
+        for(uint32_t i=0;i<placement_count;i++) {
+            placement_t *p=&placements[i]; const model_t *m=&models[p->model];
+            if(p->kind!=5) continue;
+            for(uint32_t j=0;j<campaign.door_count;j++) {
+                const campaign_door_t *d=&campaign.doors[j];
+                if(!(d->flags&1) || d->model_tag!=m->tag || d->object_name>=DEVICE_NAMES) continue;
+                float dx=d->pos[0]-p->pos[0],dy=d->pos[1]-p->pos[1],dz=d->pos[2]-p->pos[2];
+                if(dx*dx+dy*dy+dz*dz>.001f) continue;
+                p->device=(int16_t)d->object_name;
+                if(!devices.known[d->object_name]) {
+                    devices.position[d->object_name]=devices.target[d->object_name]=d->position;
+                    devices.power[d->object_name]=d->power;
+                    devices.automatic[d->object_name]=(d->flags&2)!=0;
+                }
+                /* The model includes the frame. A thin central panel blocks the passage. */
+                devices_add(&devices,d->object_name,p->pos,p->r,m->lo,m->hi);
+                break;
+            }
+        }
+        for(uint32_t i=0;i<campaign.spawn_count;i++) {
+            const campaign_spawn_t *s=&campaign.spawns[i];
+            if(s->bsp!=(unsigned)loading_bsp) continue;
+            for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==s->model_tag && loaded_as[slot]<0) {
+                model_t *m=load_slot(pakf,table,slot,s->model_tag);
+                if(m) loaded_as[slot]=(int16_t)(m-models);
+                break;
+            }
+        }
+    }
+    for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the cluster they stand in, not the whole level at once */
+    {
+        placements[i].cluster = (int16_t)cluster_at(placements[i].pos);
+        /* every cluster its bounding sphere reaches (Halo draws an object from each: by its own cluster alone, things near a portal vanish) */
+        float rad = models[placements[i].model].radius;
+        memset(placements[i].reach, 0, sizeof(placements[i].reach));
+        for (uint32_t c = 0; c < counts[1] && c < 256; c++) {
+            int hit = 1;
+            for (int k = 0; k < 3; k++)
+                if (placements[i].pos[k] + rad < cluster_lo[c][k] || placements[i].pos[k] - rad > cluster_hi[c][k]) { hit = 0; break; }
+            if (hit) placements[i].reach[c >> 5] |= 1u << (c & 31);
+        }
+    }
+    /* A cinematic has no first-person weapon or hands.  In particular these
+     * redundant disc reads sit at the end of every BSP transition, delaying
+     * the next shot while the music is already playing. */
+    if (!cinema_mode) load_viewmodel(pakf, table, mcount);
+    static_placement_count=placement_count;
+    /* Later actors in this same BSP use the same model/animation archives.
+     * Keep their already-open handles and index: reopening models.pak while
+     * the soundtrack streams can stall GD-ROM access in Demul. */
+    model_pak=pakf;pakf=NULL;
+    model_index=table;table=NULL;model_index_count=mcount;
+    result = 0;
 fail:
-    free(rows); free(table); free(loaded_as);
 done:
+    free(rows); free(table); free(loaded_as);
+    if (result < 0) {
+        printf("Model load failed at %s: %s\n", name, pakf ? "index/read/allocation" : "opening pack or placements");
+        loading_show("Model assets failed", name);
+    }
+    if (result < 0) close_anims();
     if (pl) fclose(pl);
     if (pakf) fclose(pakf);
+    return result;
 }
 
-static void draw_part(const model_t *m, const placement_t *pl, const uint8_t *part, int use_nrm) {
+/* What a model is transformed with while it is drawn: per node, model space -> view space (the placement, the view and the skin
+ * folded into one 3x4 for XMTRX), and per node the sun in that node's model space already scaled for int8 normals, so a vertex's
+ * shade is one FIPR dot product. Unskinned models only use entry 0. */
+typedef struct {
+    anim_mat_t node[ANIM_MAX_NODES];
+    shz_vec3_t light[ANIM_MAX_NODES];
+    int skinned;
+} draw_ctx_t;
+static draw_ctx_t draw_ctx;
+
+/* place = scale * r (row-major rotation, model -> world) and pos; skin NULL: the bind pose. */
+static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
+    anim_mat_t place, base;
+    float *e = place.elem;
+    for (int k = 0; k < 3; k++) {   /* columns: the images of the model's x, y, z axes */
+        e[k * 3 + 0] = pl->r[k] * pl->scale;
+        e[k * 3 + 1] = pl->r[3 + k] * pl->scale;
+        e[k * 3 + 2] = pl->r[6 + k] * pl->scale;
+    }
+    e[9] = pl->pos[0]; e[10] = pl->pos[1]; e[11] = pl->pos[2];
+    anim_mat_mul(&view_mat, &place, &base);
+    /* the sun in model space: r^T * sun (normals are rotated by r only) */
+    const float sx = -0.30f, sy = -0.40f, sz = 0.86f;
+    shz_vec3_t lm = shz_vec3_init(pl->r[0] * sx + pl->r[3] * sy + pl->r[6] * sz,
+                                  pl->r[1] * sx + pl->r[4] * sy + pl->r[7] * sz,
+                                  pl->r[2] * sx + pl->r[5] * sy + pl->r[8] * sz);
+    const float k127 = 1.0f / 127.0f;
+    draw_ctx.skinned = skin != NULL;
+    if (!skin) {
+        draw_ctx.node[0] = base;
+        draw_ctx.light[0] = shz_vec3_scale(lm, k127);
+        return;
+    }
+    for (unsigned n = 0; n < m->nodes; n++) {
+        anim_mat_mul(&base, &skin[n], &draw_ctx.node[n]);
+        const float *c = skin[n].elem;   /* skin columns: the images of the axes; S^T * lm */
+        draw_ctx.light[n] = shz_vec3_scale(shz_vec3_dot3(lm,
+            shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(c[3], c[4], c[5]),
+            shz_vec3_init(c[6], c[7], c[8])), k127);
+    }
+}
+
+static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     memcpy(&first_vertex, part + 4, 4);
     memcpy(&vertex_count, part + 8, 4);
     memcpy(&first_index, part + 12, 4);
     memcpy(&index_count, part + 16, 4);
-    static const float light[3] = { -0.30f, -0.40f, 0.86f };
+    const draw_ctx_t *c = &draw_ctx;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
+    const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
+    int loaded = -1;
     for (uint32_t i = 0; i < vertex_count; i++) {
-        const float *v = (const float *)(src + i * 24);
-        const int8_t *n = (const int8_t *)(src + i * 24 + 12);
-        const int16_t *uv = (const int16_t *)(src + i * 24 + 16);
-        float wx = pl->r[0] * v[0] + pl->r[1] * v[1] + pl->r[2] * v[2] + pl->pos[0] - cam[0];
-        float wy = pl->r[3] * v[0] + pl->r[4] * v[1] + pl->r[5] * v[2] + pl->pos[1] - cam[1];
-        float wz = pl->r[6] * v[0] + pl->r[7] * v[1] + pl->r[8] * v[2] + pl->pos[2] - cam[2];
-        float *o = &xf[i * XF_STRIDE];
-        o[0] = wx * right_axis[0] + wy * right_axis[1] + wz * right_axis[2];
-        o[1] = wx * up_axis[0] + wy * up_axis[1] + wz * up_axis[2];
-        o[2] = wx * fwd_axis[0] + wy * fwd_axis[1] + wz * fwd_axis[2];
-        o[3] = uv[0] * (m->uscale / 32767.0f);
-        o[4] = uv[1] * (m->vscale / 32767.0f);
-        float shade = 1.0f;
-        if (use_nrm) {
-            float nx = n[0] / 127.0f, ny = n[1] / 127.0f, nz = n[2] / 127.0f;
-            float lx = pl->r[0] * nx + pl->r[1] * ny + pl->r[2] * nz;
-            float ly = pl->r[3] * nx + pl->r[4] * ny + pl->r[5] * nz;
-            float lz = pl->r[6] * nx + pl->r[7] * ny + pl->r[8] * nz;
-            float d = lx * light[0] + ly * light[1] + lz * light[2];
-            shade = (0.45f + 0.55f * (d > 0 ? d : 0)) * brightness;
+        const uint8_t *vb = src + i * 24;
+        const float *vs = (const float *)vb;
+        const int8_t *n = (const int8_t *)(vb + 12);
+        const int16_t *uv = (const int16_t *)(vb + 16);
+        unsigned n0 = 0, n1 = 0;
+        float w = 1.0f;
+        if (c->skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
+            uint16_t w16;
+            n0 = vb[20]; n1 = vb[21];
+            memcpy(&w16, vb + 22, 2);
+            w = w16 * (1.0f / 32767.0f);
+            if (n0 >= m->nodes) n0 = 0;
+            if (n1 >= m->nodes) n1 = n0;
         }
-        o[5] = o[6] = o[7] = shade;
+        if ((int)n0 != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n0]);
+            loaded = (int)n0;
+        }
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+        if (w < 0.999f && n1 != n0) {
+            shz_xmtrx_load_3x4(&c->node[n1]);
+            loaded = (int)n1;
+            shz_vec3_t q = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+            p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
+        }
+        float *o = &xf[i * XF_STRIDE];
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        xf_out[i] = outcode(p.x, p.y, p.z);
+        o[3] = uv[0] * us;
+        o[4] = uv[1] * vs_;
+        float shade = 1.0f;
+        if (use_nrm && draw_kind != 4) {
+            float d = shz_vec3_dot(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]), c->light[n0]);
+            float lit = d > 0 ? d : 0;
+            /* Space shots have no local lightmap. Lift the ship's ambient term
+             * so its dark Xbox texture remains visible against the sky. */
+            shade = cinema_mode && space_stars >= 0
+                  ? (0.65f + 0.35f * lit) * 1.3f * brightness
+                  : (0.45f + 0.55f * lit) * brightness;
+        }
+        if (draw_kind == 4) {
+            o[5] = .65f; o[6] = .78f; o[7] = .90f;
+        } else if (m->cortana && draw_kind == 2) {
+            o[5] = .70f * brightness;
+            o[6] = .82f * brightness;
+            o[7] = 1.0f * brightness;
+        } else {
+            o[5] = o[6] = o[7] = shade;
+        }
     }
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         if (idx[i] >= vertex_count || idx[i + 1] >= vertex_count || idx[i + 2] >= vertex_count)
             continue;
-        const float *a = &xf[idx[i] * XF_STRIDE], *b = &xf[idx[i + 1] * XF_STRIDE], *d = &xf[idx[i + 2] * XF_STRIDE];
-        if (a[2] < NEAR_Z && b[2] < NEAR_Z && d[2] < NEAR_Z)
+        if (xf_out[idx[i]] & xf_out[idx[i + 1]] & xf_out[idx[i + 2]] & OUT_PLANES)
             continue;
-        clip_emit(a, b, d);
+        if (cull && back_facing(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]))
+            continue;
+        clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
     }
 }
 
-static void draw_models(int translucent) {
-    for (uint32_t k = 0; k < placement_count && verts_left > 60; k++) {
-        const placement_t *pl = &placements[k];
-        const model_t *m = &models[pl->model];
-        float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
-        float dist2 = dx * dx + dy * dy + dz * dz;
-        if (dist2 > MODEL_FAR * MODEL_FAR)
+static void draw_regions(const model_t *m, int lod, int translucent) {
+    for (unsigned r = 0; r < m->regions; r++) {
+        uint16_t first_perm, perm_count;
+        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        if (!perm_count || first_perm >= m->perms)
             continue;
-        float z = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
-        float x = dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2];
-        float y = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
-        float rad = m->radius;
-        if (z < -rad || (x > (z + rad) * (320.0f / focal) + rad) || (x < -(z + rad) * (320.0f / focal) - rad) ||
-            (y > (z + rad) * (240.0f / focal) + rad) || (y < -(z + rad) * (240.0f / focal) - rad))
+        int16_t geom[2];
+        memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
+        int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
+        if (g < 0 || g >= m->geoms)
             continue;
-        int lod = dist2 < MODEL_LOD_NEAR * MODEL_LOD_NEAR ? 0 : 1;
-        for (unsigned r = 0; r < m->regions; r++) {
-            uint16_t first_perm, perm_count;
-            memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-            memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
-            if (!perm_count || first_perm >= m->perms)
+        uint16_t first_part, part_count;
+        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
+            const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
+            int16_t shader;
+            memcpy(&shader, part, 2);
+            if (shader < 0 || shader >= m->shaders || (m->kind[shader] != 0) != translucent)
                 continue;
-            int16_t geom[2];
-            memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
-            int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
-            if (g < 0 || g >= m->geoms)
-                continue;
-            uint16_t first_part, part_count;
-            memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-            memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
-            for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
-                const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
-                int16_t shader;
-                memcpy(&shader, part, 2);
-                if (shader < 0 || shader >= m->shaders || (m->kind[shader] != 0) != translucent)
-                    continue;
-                gpu_texture *t = texture_for(m->tex[shader]);
-                if (!t)
-                    continue;
-                pvr_prim(translucent ? &t->tr : &t->op, sizeof(t->op));
-                draw_part(m, pl, part, use_lighting);
-            }
+            uint8_t kind = m->kind[shader];
+            gpu_texture *t = texture_for(m->tex[shader]);
+            if (!t && kind != 4) continue;
+            draw_kind = kind;
+            draw_alpha = kind == 4 ? 72 : kind == 2 && m->cortana ? 192 : 255;
+            const pvr_poly_hdr_t *header = !t ? &glass_header :
+                !translucent ? &t->op : kind == 2 ? &t->add : &t->tr;
+            pvr_prim(header, sizeof(*header));
+            draw_part(m, part, use_lighting, m->cull[shader]);
+            draw_alpha = 255;
+            draw_kind = 0;
         }
+    }
+}
+
+/* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
+static void pose_placement(const model_t *m, const animator_t *a, int cinema_anim, anim_mat_t skin[]) {
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_mat_t world[ANIM_MAX_NODES], root;
+    const anim_set_t *set = cinema_anim ? &m->cinema_set : &m->graph->set;
+    const rig_t *rig = cinema_anim ? m->cinema_rig : m->rig;
+    anim_mat_identity(&root);
+    anim_orient_base(set, a->anim, a->t, o);
+    anim_world(set, o, &root, world);
+    rig_skin(rig, world, skin);
+}
+
+static int chunk_key_cmp(const void *a, const void *b);
+
+static void draw_models(int translucent) {
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < placement_count; k++) {
+        const placement_t *pl = &placements[k];
+        if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
+        const model_t *m = &models[pl->model];
+        if (!(translucent ? m->has_translucent : m->has_opaque))
+            continue;
+        float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
+        float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
+        if (!cinema_mode && dist2 > MODEL_FAR * MODEL_FAR)
+            continue;
+        /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
+        {
+            uint32_t any = 0;
+            for (int w = 0; w < 8; w++) any |= pl->reach[w] & vis_bits[w];
+            int has_cluster = 0;
+            for (int w = 0; w < 8; w++) has_cluster |= pl->reach[w] != 0;
+            if (!cinema_mode && (has_cluster ? !any : dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))
+                continue;
+        }
+        shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
+            shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
+            shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]),
+            shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+        float x = eye.x, y = eye.y, z = eye.z;
+        float rad = m->radius*pl->scale;
+        if (z < -rad || (x > (z + rad) * frustum_x + rad) || (x < -(z + rad) * frustum_x - rad) ||
+            (y > (z + rad) * frustum_y + rad) || (y < -(z + rad) * frustum_y - rad))
+            continue;
+        placement_order[n].d = dist2;
+        placement_order[n++].i = (uint16_t)k;
+    }
+    qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
+    uint32_t start = verts_left, floor = verts_left > OBJECT_VERTEX_BUDGET ? verts_left - OBJECT_VERTEX_BUDGET : 0;
+    for (uint32_t k = 0; k < n && verts_left > floor + 60; k++) {
+        const placement_t *pl = &placements[placement_order[k].i];
+        const model_t *m = &models[pl->model];
+        float dist2 = placement_order[k].d;
+        anim_mat_t skin[ANIM_MAX_NODES];
+        int posed = pl->anim.anim >= 0 &&
+                    (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
+                    (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR);
+        if (posed)
+            pose_placement(m, &pl->anim, pl->cinema_anim, skin);
+        build_ctx(m, pl, posed ? skin : NULL);
+        /* the far version (a quarter of the polygons, see convert_models.py) once the object is small on screen (Halo's
+         * detail_cutoff_pixels), once half of the objects' share of the list is spent, or under LOD pressure unless a hero */
+        float size = m->radius * pl->scale * focal;
+        int far = (!cinema_mode || !m->hero) &&
+                  (size * size < MODEL_LOD_PIXELS * MODEL_LOD_PIXELS * dist2 ||
+                   start - verts_left > OBJECT_VERTEX_BUDGET / 2 || (lod_pressure && !m->hero));
+        draw_regions(m, far, translucent);
+    }
+}
+
+/* First-person weapon: the engine's own state machine and overlays (fp_weapon.c) over the pistol's graph, drawn as the pistol
+ * and the Chief's hands, both models over that one graph. */
+static fp_weapon_t fp;
+static int fp_ready;                          /* the weapon and its graph are there */
+static anim_mat_t fp_world[ANIM_MAX_NODES];   /* graph matrices of this frame, camera space (x forward, y left, z up) */
+static float throttle_forward, throttle_left;
+static int airborne;
+
+static void viewmodel_init(void) {
+    viewmodel=gun_models[weapon.kind];armsmodel=hand_models[weapon.kind];
+    fp_ready = viewmodel && viewmodel->graph && viewmodel->rig;
+    if (fp_ready) {
+        fp_init(&fp, &viewmodel->graph->set);
+        fp_message(&fp, FP_MSG_READY);
+    }
+}
+
+static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
+    if (!fp_ready)
+        return;
+    if (drew) fp_message(&fp, FP_MSG_READY);
+    if (ev & WPN_EV_FIRE) fp_message(&fp, FP_MSG_FIRE);
+    if (ev & WPN_EV_RELOAD) fp_message(&fp, mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
+    fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
+    anim_mat_t root;
+    anim_mat_identity(&root);
+    fp_build(&fp, weapon.mag, &root, fp_world);
+}
+
+/* Advance the idle loops of animated bipeds near the camera. */
+static void update_placement_anims(float dt) {
+    for (uint32_t k = 0; k < placement_count; k++) {
+        placement_t *pl = &placements[k];
+        if (pl->anim.anim < 0)
+            continue;
+        float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz < MODEL_ANIM_FAR * MODEL_ANIM_FAR)
+            anim_update(&models[pl->model].graph->set, &pl->anim, dt);
+    }
+}
+
+/* The weapon's and hands' animations are in camera space (x forward, y left, z up; the gun is 0.12..0.2 wu ahead and 0.03..0.12
+ * below the eye, the hands start 0.07 behind it) and were made for this field of view: the rig is drawn exactly at the eye, with the
+ * rasterizer's first-person near plane (what is behind the eye is clipped, as in the game). */
+#define VM_NEAR 0.01171875f   /* rasterizer_global_defaults.first_person_weapon_near_clip_distance */
+static void draw_viewmodel(int translucent) {
+    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && !campaign_armed))
+        return;
+    placement_t pl;
+    pl.scale = 1.0f;
+    for (int i = 0; i < 3; i++)
+        pl.pos[i] = cam[i];
+    /* rig x -> forward, y -> left, z -> up */
+    for (int i = 0; i < 3; i++) {
+        pl.r[i * 3 + 0] = fwd_axis[i];
+        pl.r[i * 3 + 1] = -right_axis[i];
+        pl.r[i * 3 + 2] = up_axis[i];
+    }
+    near_z = VM_NEAR;
+    anim_mat_t skin[ANIM_MAX_NODES];
+    if (fp_ready) {
+        rig_skin(viewmodel->rig, fp_world, skin);
+        build_ctx(viewmodel, &pl, skin);
+        draw_regions(viewmodel, 0, translucent);
+        if (armsmodel && armsmodel->rig) {
+            rig_skin(armsmodel->rig, fp_world, skin);
+            build_ctx(armsmodel, &pl, skin);
+            draw_regions(armsmodel, 0, translucent);
+        }
+    } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
+        pl.scale = 1.5f;
+        for (int i = 0; i < 3; i++)
+            pl.pos[i] = cam[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
+        build_ctx(viewmodel, &pl, NULL);
+        draw_regions(viewmodel, 0, translucent);
+    }
+    near_z = NEAR_Z_WORLD;
+}
+
+/* ---- weapon/impact/explosion particles (fx.c): camera-facing quads from the Halo particle sheets in bitmaps.pak ----
+ * Drawn at the end of the translucent list so they depth-test against the world in both render paths. Additive sheets add
+ * light (flash, sparks, fire); smoke blends. One header per sheet and blend, built when the sheet first loads. */
+static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
+static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
+static void reset_fx_headers(void) { memset(fx_hdr_state,0,sizeof(fx_hdr_state)); }
+
+static int fx_sheet_ready(unsigned sheet) {
+    if (fx_hdr_state[sheet] == 0) {
+        fx_hdr_state[sheet] = 2;
+        int entry = find_entry(fx_sheet_tag(sheet), 0);
+        gpu_texture *t = texture_for(entry);
+        if (t) {
+            const pak_texture *e = &entries[entry];
+            for (int additive = 0; additive < 2; additive++) {
+                pvr_poly_cxt_t c;
+                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side, t->mem, PVR_FILTER_BILINEAR);
+                c.gen.culling = PVR_CULLING_NONE;
+                c.depth.write = PVR_DEPTHWRITE_DISABLE;
+                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+                if (additive) {
+                    c.blend.src = PVR_BLEND_ONE;
+                    c.blend.dst = PVR_BLEND_ONE;
+                }
+                pvr_poly_compile(&fx_hdr[sheet][additive], &c);
+            }
+            fx_hdr_state[sheet] = 1;
+        }
+    }
+    return fx_hdr_state[sheet] == 1;
+}
+
+static void draw_fx(void) {
+    if (!walk_mode || cinema_mode)
+        return;
+    for (int i = 0; i < FX_MAX && verts_left > 12; i++) {
+        const fx_particle_t *p = &fx_pool.p[i];
+        if (!p->live || !fx_sheet_ready(p->sheet))
+            continue;
+        float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
+        float vx = dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2];
+        float vy = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
+        float vz = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
+        float s = fx_size(p);
+        if (vz - s < near_z || vz > FAR_Z || fabsf(vx) > (vz + s) * frustum_x + s || fabsf(vy) > (vz + s) * frustum_y + s)
+            continue;
+        float fade = fx_fade(p);
+        int add = (p->flags & FX_ADDITIVE) != 0;
+        uint32_t argb;
+        if (add)   /* additive ignores alpha: fade the colour */
+            argb = 0xff000000u | ((uint32_t)(p->rgb[0] * fade * 255.0f) << 16) | ((uint32_t)(p->rgb[1] * fade * 255.0f) << 8) |
+                   (uint32_t)(p->rgb[2] * fade * 255.0f);
+        else
+            argb = ((uint32_t)(fade * 0.7f * 255.0f) << 24) | ((uint32_t)(p->rgb[0] * 255.0f) << 16) |
+                   ((uint32_t)(p->rgb[1] * 255.0f) << 8) | (uint32_t)(p->rgb[2] * 255.0f);
+        float uv[4];
+        fx_sprite_uv(p->sheet, p->variant, uv);
+        shz_sincos_t spin=shz_sincosf(p->rot);
+        float co=spin.cos*s,si=spin.sin*s;
+        float inv = shz_invf_fsrra(vz);
+        pvr_prim(&fx_hdr[p->sheet][add], sizeof(fx_hdr[0][0]));
+        for (int k = 0; k < 4; k++) {
+            float cx = (k & 1) ? 1.0f : -1.0f, cy = (k & 2) ? -1.0f : 1.0f;   /* TL, TR, BL, BR */
+            pvr_vertex_t v;
+            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.oargb = 0;
+            v.argb = argb;
+            v.x = 320.0f * rscale + (vx + cx * co - cy * si) * inv * focal * xsq * rscale;
+            v.y = 240.0f * rscale - (vy + cx * si + cy * co) * inv * focal * rscale;
+            v.z = inv;
+            v.u = (k & 1) ? uv[2] : uv[0];
+            v.v = (k & 2) ? uv[3] : uv[1];
+            pvr_prim(&v, sizeof(v));
+        }
+        verts_left = verts_left > 4 ? verts_left - 4 : 0;
+        frame_triangles += 2;
     }
 }
 
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     verts_left = LIST_VERTEX_BUDGET;
-    for (uint32_t i = 0; i < counts[2]; i++) {
-        const bsp_chunk *c = &chunks[i];
-        if (!visible[c->cluster] || (materials[c->material].kind != 0) != translucent || !chunk_in_view(c))
+    draw_viewmodel(translucent);   /* first: the vertex budget must not starve it */
+    if (!translucent)
+        draw_models(0);            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
+    for (uint32_t k = 0; k < chunk_order_count; k++) {   /* nearest chunks first for the same reason */
+        const bsp_chunk *c = &chunks[chunk_order[k].i];
+        if ((materials[c->material].kind != 0) != translucent)
             continue;
+        uint8_t kind = materials[c->material].kind;
         gpu_texture *t = texture_for(material_texture[c->material]);
-        if (!t)
-            continue;
-        pvr_prim(translucent ? &t->tr : &t->op, sizeof(t->op));
+        if (!t && kind != 4) continue;
+        draw_alpha = kind == 4 ? 72 : 255;
+        const pvr_poly_hdr_t *header = !t ? &glass_header :
+            translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
+                ? &space_engine_header : !translucent ? &t->op : kind == 2 ? &t->add : &t->tr;
+        pvr_prim(header, sizeof(*header));
         draw_chunk(c);
+        draw_alpha = 255;
+        frame_chunks++;
     }
-    draw_models(translucent);
+    if (translucent) {
+        draw_models(1);            /* blended things go over the world */
+        draw_fx();
+    }
+    if (verts_left <= 6)
+        prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
+    if (!translucent) {
+        uint32_t used = LIST_VERTEX_BUDGET - verts_left;
+        if (verts_left <= 6 || used > LOD_PRESSURE_ON) {
+            lod_pressure = 1;
+            lod_calm_frames = 0;
+        } else if (lod_pressure && used < LOD_PRESSURE_OFF && ++lod_calm_frames >= LOD_PRESSURE_HOLD) {
+            lod_pressure = 0;
+        }
+    }
 }
 
 /* ---- on-screen stats: seven-segment digits from flat quads (no font texture needed) ---- */
 static pvr_poly_hdr_t flat_header;
 
 static void rect(float x, float y, float w, float h, uint32_t argb) {
+    if(!(x<=0 && w>=640)) {
+        x = 320.0f + (x - 320.0f) * xsq;
+        w *= xsq;
+    }
     pvr_vertex_t v = { 0 };
     v.argb = argb;
     v.z = 1000.0f;
@@ -616,8 +1799,55 @@ static void number(float x, float y, unsigned value, int width, uint32_t argb) {
     }
 }
 
+/* small signed number in tenths of a unit (minus sign as a bar), digits scaled to k of the full-size ones */
+static void small_signed(float x, float y, float value, float k, uint32_t argb) {
+    int v = (int)(value * 10.0f + (value < 0 ? -0.5f : 0.5f));
+    unsigned u = (unsigned)(v < 0 ? -v : v);
+    int n = 1;
+    for (unsigned t = u / 10; t; t /= 10) n++;
+    if (n < 2) n = 2;   /* at least one whole digit and a tenth */
+    float pitch = 14 * k;
+    if (v < 0)
+        rect(x, y + 8 * k, 8 * k, 2, argb);
+    x += pitch;
+    for (int i = n - 1; i >= 0; i--) {
+        static const uint8_t m[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+        uint8_t b = m[u % 10];
+        const float w = 10 * k, h = 18 * k, t = 1.5f;
+        float dx = x + i * pitch;
+        if (b & 1)  rect(dx, y, w, t, argb);
+        if (b & 2)  rect(dx + w - t, y, t, h / 2, argb);
+        if (b & 4)  rect(dx + w - t, y + h / 2, t, h / 2, argb);
+        if (b & 8)  rect(dx, y + h - t, w, t, argb);
+        if (b & 16) rect(dx, y + h / 2, t, h / 2, argb);
+        if (b & 32) rect(dx, y, t, h / 2, argb);
+        if (b & 64) rect(dx, y + h / 2 - t / 2, w, t, argb);
+        if (i == n - 2)
+            rect(dx + w + 1, y + h - 2, 2, 2, argb);   /* decimal point after the last whole digit */
+        u /= 10;
+    }
+}
+
 static void draw_stats(void) {
-    rect(8, 8, 150, 90, 0x90000000);
+    rect(8, 8, 150, 220, 0x90000000);
+    /* rows (top to bottom): fps | triangles | clusters, brightness | CPU submit ms, GPU wait ms | free VRAM KB |
+     * chunks drawn, worst frame ms | textures uploaded, failed, upload ms last frame | peak triangles, list-budget hits */
+    number(14, 98, prof_submit_us / 1000, 3, 0xffffff80);
+    number(70, 98, prof_wait_us / 1000, 2, 0xffff8080);
+    number(14, 122, pvr_mem_available() / 1024, 5, 0xff80ffff);
+    number(14, 146, frame_chunks, 4, 0xffc0c0ff);
+    number(84, 146, prof_worst_ms, 3, 0xffffa0a0);
+    number(14, 170, prof_uploads, 3, 0xffa0ffa0);
+    number(70, 170, prof_upload_fails, 2, prof_upload_fails ? 0xffff4040 : 0xffa0a0a0);
+    number(110, 170, frame_upload_us / 1000, 2, 0xffffc060);
+    small_signed(14, 196, cam[0], 0.5f, 0xffe0e0e0);   /* camera x, y, z in world units (tenths) */
+    small_signed(58, 196, cam[1], 0.5f, 0xffe0e0e0);
+    small_signed(102, 196, cam[2], 0.5f, 0xffe0e0e0);
+    rect(14, 164, 134.0f * (prof_peak_tris > 60000 ? 1.0f : prof_peak_tris / 60000.0f), 3, 0xff80ff80);   /* peak triangles, full bar = 60k */
+    if (prof_budget_hits)
+        rect(140, 98, 8, 18, 0xffff4040);   /* red: vertex budget was exhausted at least once */
+    if (lod_pressure)
+        rect(150, 98, 8, 18, 0xffffd040);   /* yellow: LOD pressure, objects other than heroes in their far versions */
     rect(14, 88, 134.0f * sfx_resident_bytes() / SFX_BUDGET_BYTES, 4, 0xffff8040);   /* AICA RAM used by effects */
     number(14, 14, (unsigned)(fps_shown + 0.5f), 2, 0xffffffff);          /* fps */
     number(14, 38, frame_triangles, 5, 0xff80ff80);                       /* triangles submitted */
@@ -626,8 +1856,7 @@ static void draw_stats(void) {
     rect(100, 14, 12, 18, walk_mode ? 0xff40ff40 : 0xffff4040);           /* green = walk, red = fly */
 }
 
-/* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. The decimated render triangles stand in
- * for collision (the real collision BSP is in tags.pak but is not used yet). */
+/* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
 static float floor_below(float x, float y, float zmax) {
     float best = -1e30f;
     for (uint32_t i = 0; i < counts[2]; i++) {
@@ -636,13 +1865,32 @@ static float floor_below(float x, float y, float zmax) {
             continue;
         const bsp_vertex *v = &vertices[c->first_vertex];
         const uint16_t *idx = &indices[c->first_index];
-        for (uint32_t k = 0; k + 2 < c->index_count; k += 3) {
-            const bsp_vertex *a = &v[idx[k]], *b = &v[idx[k + 1]], *d = &v[idx[k + 2]];
+        uint32_t cursor = 0, end = 0;
+        while (cursor < c->index_count) {
+            if (bsp_strips && cursor >= end) {
+                uint32_t length = idx[cursor++];
+                if (length > c->index_count - cursor)
+                    break; /* truncated strip */
+                end = cursor + length;
+            } else if (!bsp_strips) {
+                end = c->index_count;
+            }
+            if (end - cursor < 3) {
+                cursor = end;
+                continue;
+            }
+            uint32_t a_index = idx[cursor], b_index = idx[cursor + 1], d_index = idx[cursor + 2];
+            cursor += bsp_strips ? 1 : 3;
+            if (a_index >= c->vertex_count || b_index >= c->vertex_count || d_index >= c->vertex_count)
+                continue;
+            /* Barycentric floor height is independent of strip winding. */
+            const bsp_vertex *a = &v[a_index], *b = &v[b_index], *d = &v[d_index];
             float den = (b->y - d->y) * (a->x - d->x) + (d->x - b->x) * (a->y - d->y);
             if (fabsf(den) < 1e-8f)
                 continue;
-            float l0 = ((b->y - d->y) * (x - d->x) + (d->x - b->x) * (y - d->y)) / den;
-            float l1 = ((d->y - a->y) * (x - d->x) + (a->x - d->x) * (y - d->y)) / den;
+            float inv_den = shz_invf(den);
+            float l0 = ((b->y - d->y) * (x - d->x) + (d->x - b->x) * (y - d->y)) * inv_den;
+            float l1 = ((d->y - a->y) * (x - d->x) + (a->x - d->x) * (y - d->y)) * inv_den;
             if (l0 < 0 || l1 < 0 || l0 + l1 > 1)
                 continue;
             float z = l0 * a->z + l1 * b->z + (1 - l0 - l1) * d->z;
@@ -653,24 +1901,524 @@ static float floor_below(float x, float y, float zmax) {
     return best;
 }
 
+/* Muzzle flash and bullet impacts: flat quads projected from world space (drawn over the scene, no occlusion test). */
+static int project(const float p[3], float *sx, float *sy, float *depth) {
+    shz_xmtrx_load_3x4(&view_mat);
+    shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(p[0], p[1], p[2]));
+    if (v.z < near_z)
+        return 0;
+    float inv = shz_invf_fsrra(v.z);
+    *sx = 320.0f + v.x * inv * focal * xsq;   /* full-resolution (HUD) space */
+    *sy = 240.0f - v.y * inv * focal;
+    *depth = v.z;
+    return 1;
+}
+
+static void draw_weapon_effects(void) {
+    if (!walk_mode || cinema_mode || (campaign_mode && !campaign_armed))
+        return;
+    /* muzzle flash and impacts are particles now (fx.c, draw_fx) */
+    /* ammo: magazine pips and reserve (seven-segment) */
+    for (int i = 0; i < WPN_MAG; i++)
+        rect(540 + i * 7, 440, 5, 14, i < weapon.mag ? 0xffffe060 : 0x60404040);
+    number(540, 410, (unsigned)weapon.reserve, 3, 0xffc0c0c0);
+}
+
+/* render-to-texture target for the resolution scale (use_rtt) */
+static pvr_ptr_t rtt_tex;
+static pvr_poly_hdr_t rtt_header;
+static uint32_t rtt_w, rtt_h, rtt_tw, rtt_th;
+static int use_rtt;
+
+static uint32_t pow2_at_least(uint32_t n) {
+    uint32_t p = 8;
+    while (p < n) p <<= 1;
+    return p;
+}
+
+/* Applies the VIDEO options. 100% (or no VRAM for the target) renders straight to the screen as before. */
+static void video_setup(const video_t *video) {
+    int index = video ? video->res_index : VIDEO_RES_DEFAULT;
+    if (index < 0 || index >= VIDEO_RES_COUNT) index = VIDEO_RES_DEFAULT;
+    xsq = video && video->widescreen ? 0.75f : 1.0f;
+    hud_set_aspect(xsq);
+    rscale = 1.0f;
+    use_rtt = 0;
+    rtt_tex = NULL;
+    if (video_res_percent[index] >= 100)
+        return;
+    rtt_w = ((uint32_t)(640.0f * video_res_percent[index] / 100.0f) + 3) & ~3u;   /* stride must be a multiple of 4 */
+    rtt_h = (uint32_t)(480.0f * rtt_w / 640.0f) + 1;
+    rtt_tw = pow2_at_least(rtt_w);
+    rtt_th = pow2_at_least(rtt_h);
+    rtt_tex = pvr_mem_malloc(rtt_tw * rtt_th * 2);
+    if (!rtt_tex)
+        return;
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, rtt_tw, rtt_th, rtt_tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    pvr_poly_compile(&rtt_header, &c);
+    rscale = rtt_w / 640.0f;
+    use_rtt = 1;
+}
+
+static int chunk_key_cmp(const void *a, const void *b) {
+    float d = ((const chunk_key_t *)a)->d - ((const chunk_key_t *)b)->d;
+    return d < 0 ? -1 : d > 0;
+}
+
+/* The chunks that can be seen this frame (cluster visible, inside the view), nearest first. */
+static void build_chunk_order(void) {
+    chunk_order_count = 0;
+    for (uint32_t i = 0; i < counts[2]; i++) {
+        const bsp_chunk *c = &chunks[i];
+        if (!(chunk_owner && counts[1] <= 64 ? (chunk_owner[i] & vis64) != 0 : visible[c->cluster]) || !chunk_in_view(c, i))
+            continue;
+        /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
+         * the first thing dropped when the budget ran out */
+        float d[3];
+        for (int k = 0; k < 3; k++)
+            d[k] = cam[k] < c->lo[k] ? c->lo[k] - cam[k] : cam[k] > c->hi[k] ? cam[k] - c->hi[k] : 0.0f;
+        chunk_order[chunk_order_count].d = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        chunk_order[chunk_order_count++].i = (uint16_t)i;
+    }
+    qsort(chunk_order, chunk_order_count, sizeof(chunk_key_t), chunk_key_cmp);
+}
+
+static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z,
+                       float u0, float v0, float u1, float v1, uint32_t color) {
+    float w = 640.0f * rscale;
+    pvr_vertex_t v = { 0 };
+    v.argb = color;
+    v.z = z;
+    pvr_prim(header, sizeof(*header));
+    v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = y0 * rscale; v.u = u0; v.v = v0; pvr_prim(&v, sizeof(v));
+    v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
+    v.x = 0; v.y = y1 * rscale; v.u = u0; v.v = v1; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
+}
+
+static void draw_space_backdrop(void) {
+    if (space_nebula < 0 && space_stars < 0) return;
+    float u = yaw * (1.0f / 6.2831853f);
+    float v = pitch * 0.12f;
+    int entry = space_nebula >= 0 ? space_nebula : space_stars;
+    space_quad(&textures[entry].op, 0, 480, 0.00050f, u, v, u + 1, v + 1, 0xffffffff);
+}
+
+static void draw_space_detail(void) {
+    if (space_nebula < 0) return;
+    /* Additive black pixels disappear; far depth keeps sky behind Halo and PoA. */
+    float u = yaw * (1.0f / 6.2831853f);
+    float v = pitch * 0.12f;
+    if (space_stars >= 0)
+        space_quad(&space_stars_header, 0, 480, 0.00051f, u, v, u + 1, v + 1, 0xffd0e4ff);
+    if (space_galaxy >= 0)
+        space_quad(&space_galaxy_header, 160 - pitch * 45, 320 - pitch * 45,
+                   0.00052f, u, 0, u + 1, 1, 0xffc0dfff);
+}
+
+/* The two planet cards are geometry in Halo's sky_x10 model, rather than BSP
+ * surfaces.  Rotate with the camera but do not translate: sky stays distant.
+ * Their source bitmaps carry the planet edge in alpha. */
+static const float sky_planet_vertices[2][4][5] = {
+    {
+        { .566243231f,-.173471645f, .749172211f,.005038527f,.002288888f },
+        {-.122562259f,-.874873936f, .459380299f,.994738072f,.002288888f },
+        { .801846862f, .000910516f,-.232905105f,.003554310f,.993285928f },
+        { .113041751f,-.700491965f,-.522697151f,.994777130f,.994750816f }
+    },
+    {
+        {-.251921177f,.185136497f,.124711171f,.005038527f,.002288888f },
+        {-.209734797f,.212489754f,.157597288f,.994738072f,.002288888f },
+        {-.240818039f,.222739995f,.079191096f,.003554310f,.993285928f },
+        {-.198631659f,.250093281f,.112077229f,.994777130f,.994750816f }
+    }
+};
+
+static void space_planet_triangle(const float *a, const float *b, const float *c) {
+    const float *in[3] = { a, b, c };
+    float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
+    int count = 0;
+    const float *last = in[2];
+    /* A Threshold corner starts behind the opening camera.  Clip it before
+     * dividing by depth, or the planet stretches across the screen. */
+    for (int j = 0; j < 3; j++) {
+        const float *cur = in[j];
+        int old_in = last[2] >= .001f, new_in = cur[2] >= .001f;
+        if (old_in != new_in) {
+            float t = (.001f - last[2]) * shz_invf(cur[2] - last[2]);
+            for (int k = 0; k < XF_STRIDE; k++)
+                poly[count][k] = last[k] + (cur[k] - last[k]) * t;
+            poly[count++][2] = .001f;
+        }
+        if (new_in) memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
+        last = cur;
+    }
+    if (count < 3) return;
+    count = clip_side(poly, count, tmp, 0,  1.0f, frustum_x);
+    if (count < 3) return;
+    count = clip_side(tmp, count, poly, 0, -1.0f, frustum_x);
+    if (count < 3) return;
+    count = clip_side(poly, count, tmp, 1,  1.0f, frustum_y);
+    if (count < 3) return;
+    count = clip_side(tmp, count, poly, 1, -1.0f, frustum_y);
+    if (count < 3) return;
+    for (int i = 1; i + 1 < count; i++) {
+        const float *corners[3] = { poly[0], poly[i], poly[i + 1] };
+        for (int k = 0; k < 3; k++) {
+            const float *v = corners[k];
+            float inv = shz_invf_fsrra(v[2]);
+            pvr_vertex_t out = { 0 };
+            out.flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            out.argb = 0xffffffff;
+            out.x = (320.0f + v[0] * inv * focal * xsq) * rscale;
+            out.y = (240.0f - v[1] * inv * focal) * rscale;
+            out.z = .00053f;
+            out.u = v[3]; out.v = v[4];
+            pvr_prim(&out, sizeof(out));
+        }
+    }
+}
+
+static void draw_space_planets(void) {
+    const int planet[2] = { space_threshold, space_basis };
+    for (int p = 0; p < 2; p++) {
+        if (planet[p] < 0) continue;
+        float v[4][XF_STRIDE] = { 0 };
+        for (int i = 0; i < 4; i++) {
+            const float *s = sky_planet_vertices[p][i];
+            for (int k = 0; k < 3; k++) {
+                const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
+                v[i][k] = s[0] * axis[0] + s[1] * axis[1] + s[2] * axis[2];
+            }
+            v[i][3] = s[3]; v[i][4] = s[4];
+        }
+        pvr_prim(&textures[planet[p]].tr, sizeof(textures[planet[p]].tr));
+        space_planet_triangle(v[0], v[1], v[2]);
+        space_planet_triangle(v[2], v[1], v[3]);
+    }
+}
+
 static void render(void) {
     set_camera();
     compute_visibility();
+    build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
         visible_clusters += visible[c];
     frame_triangles = 0;
+    frame_chunks = 0;
+    frame_upload_us = 0;
+    uint64_t t_wait = timer_us_gettime64();
     pvr_wait_ready();
-    pvr_scene_begin();
-    pvr_list_begin(PVR_LIST_OP_POLY);
-    draw_list(0);
-    pvr_list_finish();
-    pvr_list_begin(PVR_LIST_TR_POLY);
-    draw_list(1);
+    uint64_t t_submit = timer_us_gettime64();
+    prof_wait_us = (uint32_t)(t_submit - t_wait);
+    if (use_rtt) {
+        /* pass 1: the world at reduced resolution into a texture; pass 2 stretches it over the screen and draws the HUD */
+        pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw);
+        pvr_list_begin(PVR_LIST_OP_POLY);
+        draw_space_backdrop();
+        draw_list(0);
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+        draw_space_detail();
+        draw_space_planets();
+        draw_list(1);
+        pvr_list_finish();
+        pvr_scene_finish();
+        pvr_wait_ready();   /* the vertex buffer is single-buffered: the texture must be rendered before pass 2 reuses it */
+        pvr_scene_begin();
+        pvr_list_begin(PVR_LIST_OP_POLY);
+        pvr_vertex_t v = { 0 };
+        v.argb = 0xffffffff;
+        v.z = 1.0f;
+        float u = (float)rtt_w / rtt_tw, vv = 480.0f * rtt_w / 640.0f / rtt_th;
+        pvr_prim(&rtt_header, sizeof(rtt_header));
+        v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = 0; v.u = 0; v.v = 0; pvr_prim(&v, sizeof(v));
+        v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
+        v.x = 0; v.y = 480; v.u = 0; v.v = vv; pvr_prim(&v, sizeof(v));
+        v.flags = PVR_CMD_VERTEX_EOL; v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+    } else {
+        pvr_scene_begin();
+        pvr_list_begin(PVR_LIST_OP_POLY);
+        draw_space_backdrop();
+        draw_list(0);
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+        draw_space_detail();
+        draw_space_planets();
+        draw_list(1);
+    }
+    draw_weapon_effects();
+    if(campaign_mode && !cinema_mode) {
+        rect(30,40,150,8,0x80001020);
+        rect(30,40,1.5f*gameplay.player.shield,8,0xe080c8ff);
+        rect(30,53,1.5f*gameplay.player.health,5,0xe040d060);
+        hud_text(30,66,campaign_objective(&campaign),.65f,62,0xffc8e8ff);
+        number(535,42,gameplay.player.grenades,1,0xffb0d8f8);
+        if(gameplay.player.damage_flash>0) rect(0,0,640,480,0x30ff1000);
+        if(gameplay.player.dead) hud_text(175,210,"YOU DIED - RETRYING",1,32,0xffffaaaa);
+        if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);
+        const campaign_event_t *event=campaign_event(&campaign);
+        if(event && event->type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
+            static const char *const prompt[]={"LOOK UP", "LOOK DOWN", "SHIELDS RECHARGING", "MOVE OUT OF THE CRYOTUBE"};
+            hud_text(150,360,prompt[tutorial_stage<4?tutorial_stage:3],.8f,45,0xffffffff);
+        }
+        for(int i=0;i<GP_MAX_GRENADES;i++) if(gameplay.grenades[i].active) {
+            float x,y,z;if(project(gameplay.grenades[i].pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffffb040);
+        }
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].flash>0) {
+            float pos[3];memcpy(pos,gameplay.actors[i].pos,12);pos[2]+=.35f;
+            float x,y,z;if(project(pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffff8040);
+        }
+    }
+    if(cinema_mode) {
+        rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
+        const cinematic_frame_t *frame=cinematic_frame();
+        hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
+        hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);
+    }
     if (show_stats)
         draw_stats();
+    else if(!campaign_mode) {
+        unsigned fps = (unsigned)(fps_shown + 0.5f);
+        int digits = 1;
+        for (unsigned remaining = fps / 10; remaining; remaining /= 10) digits++;
+        number(6, 6, fps, digits, 0xc0ffffff);
+    }
     pvr_list_finish();
+    prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
+    if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
     pvr_scene_finish();
+    {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
+        static uint64_t vmu_next_ms;
+        uint64_t now_ms = timer_ms_gettime64();
+        if (now_ms >= vmu_next_ms) {
+            vmu_next_ms = now_ms + 500;
+            vmu_diag_update(frame_triangles, frame_triangles * 3, cam[0], cam[1], cam[2], yaw);
+        }
+    }
+}
+
+static void save_checkpoint(void) {
+    if(gameplay.player.dead || campaign.pending_valid) return;
+    campaign_save(&campaign,&checkpoint.script);
+    checkpoint.combat=gameplay;checkpoint.doors=devices;checkpoint.weapon=weapon;
+    memcpy(checkpoint.eye,cam,12);checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
+    checkpoint_valid=1;
+    checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;
+    checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
+}
+
+static int restore_checkpoint(void) {
+    if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
+    gameplay=checkpoint.combat;devices=checkpoint.doors;weapon=checkpoint.weapon;
+    memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
+    death_timer=0;melee_timer=0;
+    dialogue_stop();dialogue_music_stop();
+    voice_read=voice_write=0;voice_started=0;
+    campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;
+    player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
+    return 0;
+}
+
+static float world_trace(void *user,const float a[3],const float b[3],float radius) {
+    (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
+    float n[3];float f=devices_trace(&devices,a,b,radius,n);
+    return f<t.fraction?f:t.fraction;
+}
+
+/* Static BSP handles stairs; moving door panels then clip that motion. */
+static int move_body(float pos[3],const float delta[3],float head) {
+    float origin[3];memcpy(origin,pos,12);
+    int blocked=coll_slide_height(pos,delta,head);
+    if(!campaign_mode) return blocked;
+    float n[3],head_a[3]={origin[0],origin[1],origin[2]+head};
+    float head_b[3]={pos[0],pos[1],pos[2]+head};
+    float frac=devices_trace(&devices,head_a,head_b,COLL_RADIUS,n);
+    float feet_n[3],feet_frac=devices_trace(&devices,origin,pos,COLL_RADIUS,feet_n);
+    if(feet_frac<frac) { frac=feet_frac;memcpy(n,feet_n,12); }
+    if(frac<1) {
+        float remain[3],dot=0;
+        for(int k=0;k<3;k++) { remain[k]=(pos[k]-origin[k])*(1-frac);pos[k]=origin[k]+(pos[k]-origin[k])*frac;dot+=remain[k]*n[k]; }
+        for(int k=0;k<3;k++) remain[k]-=n[k]*dot;
+        float candidate[3];memcpy(candidate,pos,12);coll_slide_height(candidate,remain,head);
+        float f=devices_trace(&devices,pos,candidate,COLL_RADIUS,n);
+        for(int k=0;k<3;k++) pos[k]+=(candidate[k]-pos[k])*f;
+        blocked=1;
+    }
+    return blocked;
+}
+
+static int actor_move(void *user,float pos[3],const float delta[3]) {
+    (void)user;pos[2]+=COLL_RADIUS;
+    int blocked=move_body(pos,delta,COLL_HEAD);
+    coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    return blocked;
+}
+
+static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
+    (void)user;(void)target;
+    if(kind==GP_EVENT_ACTOR_DEAD) {
+        campaign_set_dead(&campaign,id);
+        /* Ammo drops use the same persistent ID after reload/revisit. */
+        gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
+    }
+    if(kind==GP_EVENT_ACTOR_SHOT) sfx_play(2190,100,128);
+    if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,2.5f);   /* gameplay.c explosion radius */
+}
+static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL};
+
+static void populate_actors(void) {
+    chunk_key_t candidates[CAMPAIGN_MAX_SPAWNS];unsigned count=0;
+    for(uint32_t i=0;i<campaign.spawn_count;i++) {
+        const campaign_spawn_t *s=&campaign.spawns[i];
+        if(s->bsp!=(unsigned)loading_bsp || !campaign_spawn_alive(&campaign,s->id)) continue;
+        const float *pos=s->pos;
+        for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { pos=gameplay.persistent[k].pos;break; }
+        for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { pos=gameplay.actors[k].pos;break; }
+        float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
+        candidates[count++]=(chunk_key_t){dx*dx+dy*dy+dz*dz,(uint16_t)i};
+    }
+    qsort(candidates,count,sizeof(candidates[0]),chunk_key_cmp);
+    if(count>GP_MAX_ACTORS) count=GP_MAX_ACTORS;
+    for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied) {
+        int keep=0;for(unsigned j=0;j<count;j++) if(gameplay.actors[k].id==campaign.spawns[candidates[j].i].id) keep=1;
+        if(!keep && (gameplay.actors[k].state!=GP_DEAD || gameplay.actors[k].death_age>1)) gameplay_suspend_actor(&gameplay,k);
+    }
+    for(unsigned j=0;j<count;j++) {
+        const campaign_spawn_t *s=&campaign.spawns[candidates[j].i];
+        int slot=gameplay_spawn(&gameplay,s->id,(uint16_t)s->encounter,s->model_tag,(uint8_t)s->kind,(uint8_t)s->faction,s->pos,s->yaw);
+        if(slot>=0 && gameplay.actors[slot].variant_tag==GP_INVALID_ID) {
+            gameplay_set_waypoints(&gameplay,slot,s->waypoints,s->waypoint_count);
+            gameplay.actors[slot].variant_tag=s->variant_tag;
+        }
+    }
+}
+
+static void sync_actor_models(void) {
+    if(!models || !placements || !placement_order) { loading_error=1;return; }
+    placement_count=static_placement_count;
+    for(int i=0;i<GP_MAX_ACTORS;i++) {
+        const gameplay_actor_t *a=&gameplay.actors[i];
+        if(!a->occupied || (a->state==GP_DEAD && a->death_age>1)) continue;
+        unsigned model=model_count;
+        for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
+        if(model==model_count) { loading_error=1;continue; }
+        if(placement_count>=placement_capacity) { loading_error=1;return; }
+        placement_t *p=&placements[placement_count++];
+        memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
+        memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
+        p->anim.anim=models[model].idle;
+        if(p->anim.anim>=0) {
+            p->anim.looping=1;
+            int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
+            p->anim.t=frames>0?(float)(gameplay.tick%(unsigned)frames):0;
+        }
+        placement_visibility(p);
+    }
+}
+
+static void populate_pickups(void) {
+    float feet[3]={cam[0],cam[1],cam[2]-player_head-COLL_RADIUS};
+    gameplay_update_pickup_residency(&gameplay,feet,4.0f);
+    for(unsigned i=0;i<static_placement_count;i++) {
+        placement_t *p=&placements[i];
+        if(p->kind!=3 && p->kind!=4) continue;
+        const char *name=asset_tag_name(models[p->model].tag);if(!name) continue;
+        unsigned kind,amount;
+        if(strstr(name,"health")) { kind=GP_PICKUP_HEALTH;amount=100; }
+        else if(strstr(name,"grenade")) { kind=GP_PICKUP_GRENADE;amount=2; }
+        else if(strstr(name,"assault rifle ammo")) { kind=GP_PICKUP_RIFLE_AMMO;amount=60; }
+        else if(strstr(name,"pistol ammo")) { kind=GP_PICKUP_PISTOL_AMMO;amount=12; }
+        else if(strstr(name,"assault rifle")) { kind=GP_PICKUP_RIFLE;amount=180; }
+        else if(strstr(name,"pistol")) { kind=GP_PICKUP_PISTOL;amount=48; }
+        else continue;
+        uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)p->pos;
+        for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
+        id^=models[p->model].tag;
+        for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
+        float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
+        if(p->hidden || dx*dx+dy*dy>9) continue;
+        int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
+        if(slot==GP_SPAWN_DEAD) p->hidden=1;
+    }
+}
+
+static void campaign_voice_poll(void) {
+    dialogue_poll();
+    if(voice_read==voice_write) return;
+    if(voice_started && !dialogue_busy()) { voice_read++;voice_started=0; }
+    if(voice_read!=voice_write && !voice_started && !dialogue_busy()) {
+        unsigned slot=voice_read%32;
+        if(!dialogue_duration_ms(voice_queue[slot].tag)) {
+            sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);voice_read++;
+        } else if(dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume)<0) voice_read++;
+        else voice_started=1;
+    }
+}
+
+/* Return to the outer owner for asset transitions. Keep pending event unacked
+ * until its new assets/scene have completed successfully. */
+static int campaign_events(float dt) {
+    for(int budget=0;budget<24;budget++) {
+        const campaign_event_t *event=campaign_event(&campaign);
+        if(!event) return 0;
+        campaign_event_t e=*event;
+        if(e.type==CAMP_MOVIE) return 3;
+        if(e.type==CAMP_BSP) return 2;
+        if(e.type==CAMP_WIN) { campaign_ack(&campaign,e.id);return 4; }
+        if(e.type==CAMP_TELEPORT) {
+            if(e.arg>=campaign.point_count) return -1;
+            const campaign_point_t *p=&campaign.points[e.arg];
+            if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) return 2;
+            memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+player_head;yaw=p->yaw;pitch=p->pitch;
+            player_fall=0;player_grounded=0;
+        } else if(e.type==CAMP_DOOR) {
+            if(e.aux==1) devices_set_power(&devices,e.arg,e.value);
+            else if(e.aux==2 && e.arg<DEVICE_NAMES) devices.automatic[e.arg]=e.value!=0;
+            else devices_set_position(&devices,e.arg,e.value,1);
+        } else if(e.type==CAMP_EQUIPMENT) {
+            campaign_armed=1;
+            weapon_give(&weapon,WPN_PISTOL,60);
+            gameplay.player.grenades=2;
+        } else if(e.type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
+            if(tutorial_stage==0 && pitch>.3f) tutorial_stage=1;
+            else if(tutorial_stage==1 && pitch<-.3f) { tutorial_stage=2;gameplay.player.shield=0;gameplay.player.hurt_delay=0; }
+            else if(tutorial_stage==2 && gameplay.player.shield>=90) { tutorial_stage=3;memcpy(tutorial_origin,cam,12); }
+            else if(tutorial_stage==3) {
+                float dx=cam[0]-tutorial_origin[0],dy=cam[1]-tutorial_origin[1];
+                if(dx*dx+dy*dy>1) tutorial_stage=4;
+            }
+            if(tutorial_stage<4) return 0;
+        } else if(e.type==CAMP_DIALOGUE) {
+            if(voice_write-voice_read>=32) return 0;
+            voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);voice_write++;
+        } else if(e.type==CAMP_MUSIC) {
+            if(e.aux) { dialogue_music_stop();campaign_music=CAMPAIGN_NONE; }
+            else {
+                campaign_music=e.arg;campaign_music_volume=(int)(e.value*255);
+                dialogue_music_start(campaign_music,campaign_music_volume);
+            }
+        }
+        if(campaign_ack(&campaign,e.id)<0) return -1;
+        if(e.type==CAMP_ERASE || e.type==CAMP_KILL) {
+            for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id<campaign.spawn_count &&
+                campaign_spawn_matches(&campaign.spawns[gameplay.actors[i].id],e.arg)) {
+                if(e.type==CAMP_KILL) gameplay_damage_actor(&gameplay,i,10000,NULL);
+                else gameplay_suspend_actor(&gameplay,i);
+            }
+        }
+        if(e.type==CAMP_CHECKPOINT) save_checkpoint();
+        /* Evaluate following zero-time work next frame; no event manufactured. */
+        campaign_update(&campaign,0,cam);
+        (void)dt;
+    }
+    return 0;
 }
 
 static float deadzone(int v) {
@@ -678,7 +2426,14 @@ static float deadzone(int v) {
     return fabsf(f) < 0.15f ? 0 : f;
 }
 
-int level_view(const char *name) {
+int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+    static float saved_cam[3], saved_yaw, saved_pitch;
+    int paused = 0;
+    float fall_speed=campaign_mode?player_fall:0,swap_hold=0;
+    int grounded=campaign_mode?player_grounded:0;
+    static const controls_t default_controls = { 0, 0, 5 };
+    const controls_t *ctl = controls ? controls : &default_controls;
+    float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
     pvr_shutdown();
     pvr_init(&level_pvr);
     {
@@ -688,21 +2443,56 @@ int level_view(const char *name) {
         c.depth.write = PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&flat_header, &c);
     }
+    video_setup(video);   /* before load_assets: the render target takes its VRAM first, textures page into the rest */
+    hud_init();
     if (load_assets(name) < 0) {
         unload_assets();
+        hud_shutdown();
         pvr_shutdown();
         pvr_init_defaults();
         return -1;
     }
     vmu_icon_show();
-    cam[0] = start_pos[0]; cam[1] = start_pos[1]; cam[2] = start_pos[2];
-    yaw = start_pos[3]; pitch = 0;
-    if (sfx_init() == 0)   /* missing sfx files just mean silence */
+    if(campaign_mode) {
+        const campaign_event_t *event=campaign_event(&campaign);
+        if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
+        if(!coll_loaded()) { paused=-1;goto cleanup; }
+        loading_error=0;
+        populate_actors();populate_pickups();sync_actor_models();
+        if(loading_error) { paused=-1;goto cleanup; }
+    } else if (resume) {
+        memcpy(cam, saved_cam, sizeof(cam)); yaw = saved_yaw; pitch = saved_pitch;
+    } else {
+        cam[0] = start_pos[0]; cam[1] = start_pos[1]; cam[2] = start_pos[2];
+        yaw = start_pos[3]; pitch = 0;
+    }
+    loading_show("Loading sound index","sfx_index.bin");
+    if (sfx_init() == 0) {  /* missing sfx files just mean silence */
+        loading_show("Selecting level sounds",name);
         sfx_enter_area(name);
+        /* These are the effects gameplay can emit. Load their short clips before
+         * the first frame so firing/reloading never seeks the CD mid-combat. */
+        const uint32_t needed[] = { sound_fire[WPN_PISTOL], sound_fire[WPN_RIFLE],
+            sound_reload[WPN_PISTOL], sound_reload[WPN_RIFLE], 2199 };
+        for (unsigned i=0;i<sizeof(needed)/sizeof(needed[0]);i++) preload_sound(needed[i]);
+        if (campaign_mode) {
+            for (uint32_t i=0;i<campaign.instruction_count;i++) {
+                const campaign_instruction_t *in=&campaign.instructions[i];
+                if (in->op==CAMP_OP_EVENT && in->a==CAMP_DIALOGUE && !dialogue_duration_ms(in->b))
+                    preload_sound(in->b);
+            }
+        }
+    }
     uint64_t last = timer_ms_gettime64();
-    unsigned previous = 0;
+    unsigned previous = ~0u;
+    int previous_grenade=1;
+    int code_progress = 0;
+    walk_mode = 1;
     uint32_t debug_rng = 7;
-    float fall_speed = 0, fps_acc = 0;
+    if(!campaign_mode && !resume) weapon_init(&weapon);
+    viewmodel_init();
+    fx_init(&fx_pool);
+    float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
@@ -712,15 +2502,58 @@ int level_view(const char *name) {
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         fps_acc += dt; fps_frames++;
-        if (fps_acc >= 0.5f) { fps_shown = fps_frames / fps_acc; fps_acc = 0; fps_frames = 0; }
+        if (dt * 1000 > prof_worst_ms_win) prof_worst_ms_win = (uint32_t)(dt * 1000);
+        if (fps_acc >= 0.5f) { fps_shown = fps_frames / fps_acc; fps_acc = 0; fps_frames = 0; prof_worst_ms = prof_worst_ms_win; prof_worst_ms_win = 0; }
+        controller_missing=st==NULL;
+        if(campaign_mode && controller_missing) { dialogue_poll();render();continue; }
         if (st) {
-            if ((st->buttons & CONT_START) && !(previous & CONT_START))
+            unsigned pressed = st->buttons & ~previous;
+            if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
+                static const unsigned code[] = { CONT_DPAD_UP, CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_DOWN, CONT_DPAD_LEFT,
+                                                 CONT_DPAD_RIGHT, CONT_DPAD_LEFT, CONT_DPAD_RIGHT, CONT_B, CONT_A, CONT_START };
+                const int code_len = (int)(sizeof(code) / sizeof(code[0]));
+                int hit = 0;
+                if (walk_mode) {
+                    if (pressed == code[code_progress]) { code_progress++; hit = 1; }
+                    else code_progress = pressed == code[0] ? 1 : 0;
+                }
+                if (hit && code_progress == code_len) {
+                    code_progress = 0;
+                    walk_mode = 0;
+                } else if ((pressed & CONT_START) && !walk_mode) {
+                    walk_mode = 1;   /* START in fly mode drops back to the normal game */
+                }
+            }
+            if ((st->buttons & CONT_START) && !(previous & CONT_START) && walk_mode && code_progress != 10) {
+                paused = 1;   /* START pauses: back to the game menu, CAMPAIGN there says RESUME */
                 break;
-            if ((st->buttons & CONT_X) && !(previous & CONT_X))
+            }
+            if(campaign_mode && gameplay.player.dead) { previous=st->buttons;goto after_input; }
+            if(campaign_mode) {
+                if(st->buttons&CONT_Y) swap_hold+=dt;
+                else {
+                    if(swap_hold>0 && swap_hold<.3f && campaign_armed && weapon_switch(&weapon)) viewmodel_init();
+                    swap_hold=0;
+                }
+                float desired=swap_hold>=.3f?COLL_CROUCH_HEAD:COLL_HEAD;
+                if(desired>player_head) {
+                    float end[3]={cam[0],cam[1],cam[2]+desired-player_head};
+                    if(world_trace(NULL,cam,end,COLL_RADIUS)<1) desired=player_head;
+                }
+                cam[2]+=desired-player_head;player_head=desired;
+                gameplay.player.crouched=player_head<COLL_HEAD;
+            }
+            if(campaign_mode && campaign_armed) {
+                if((pressed&CONT_B) && melee_timer<=0) {
+                    set_camera();gameplay_hitscan(&gameplay,cam,fwd_axis,.8f,60,&combat_world);melee_timer=.7f;
+                }
+                if(st->ltrig>64 && !previous_grenade) { set_camera();gameplay_throw_grenade(&gameplay,cam,fwd_axis); }
+                previous_grenade=st->ltrig>64;
+            }
+            if ((st->buttons & CONT_X) && !(previous & CONT_X) && !walk_mode)
                 use_lighting ^= 1;
-            if ((st->buttons & CONT_Y) && !(previous & CONT_Y))
-                walk_mode ^= 1;
-            if (st->rtrig > 64) {   /* right trigger + D-pad: up/down brightness, left toggles the stats box, A plays a random effect */
+            int debug = !walk_mode && st->rtrig > 64;
+            if (debug) {   /* fly mode, right trigger + D-pad: up/down brightness, left toggles the stats box, A plays a random effect */
                 if ((st->buttons & CONT_A) && !(previous & CONT_A) && sfx_entry_count()) {
                     debug_rng = debug_rng * 1664525u + 1013904223u;
                     sfx_play_entry((debug_rng >> 8) % sfx_entry_count(), 200, 128);
@@ -731,26 +2564,65 @@ int level_view(const char *name) {
                 if (brightness > 3.0f) brightness = 3.0f;
                 if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats ^= 1;
             }
-            float speed = (st->ltrig > 64 ? 12.0f : 3.0f) * dt;   /* world units / s: 1 wu is ~3 m */
-            float turn = -deadzone(st->joyx) * 1.8f * dt;
-            yaw += turn;
-            if (st->rtrig <= 64) {
-                if (st->buttons & CONT_DPAD_LEFT) yaw += 1.8f * dt;
-                if (st->buttons & CONT_DPAD_RIGHT) yaw -= 1.8f * dt;
-                if (st->buttons & CONT_DPAD_UP) pitch += 1.0f * dt;
-                if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.0f * dt;
+            /* world units / s: 1 wu is ~3 m. Walking is the Chief's run, about 1.6 wu/s (4.9 m/s). */
+            float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
+            if(campaign_mode && gameplay.player.crouched) speed*=.55f;
+            /* dual stick: left stick moves and strafes, the second stick (joy2, e.g. USB4Maple pad) looks; otherwise the
+             * stick turns and the D-pad looks */
+            if (ctl->dual_stick) {
+                yaw -= deadzone(st->joy2x) * 2.4f * look_scale * dt;
+                pitch -= deadzone(st->joy2y) * 1.6f * look_scale * pitch_sign * dt;
+            } else {
+                yaw -= deadzone(st->joyx) * 1.8f * look_scale * dt;
+            }
+            if (!debug) {   /* walking: D-pad up/down look, left/right strafe; flying: D-pad looks all round */
+                if (!walk_mode && (st->buttons & CONT_DPAD_LEFT)) yaw += 1.8f * look_scale * dt;
+                if (!walk_mode && (st->buttons & CONT_DPAD_RIGHT)) yaw -= 1.8f * look_scale * dt;
+                if (st->buttons & CONT_DPAD_UP) pitch += 1.2f * look_scale * pitch_sign * dt;
+                if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.2f * look_scale * pitch_sign * dt;
             }
             if (pitch > 1.4f) pitch = 1.4f;
             if (pitch < -1.4f) pitch = -1.4f;
             float fwd = -deadzone(st->joyy) * speed;
-            float lift = st->rtrig > 64 ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
+            float strafe = (walk_mode ? (((st->buttons & CONT_DPAD_RIGHT) ? 1 : 0) - ((st->buttons & CONT_DPAD_LEFT) ? 1 : 0)) * speed : 0) +
+                           (ctl->dual_stick ? deadzone(st->joyx) * speed : 0);
+            if (strafe > speed) strafe = speed;
+            if (strafe < -speed) strafe = -speed;
+            throttle_forward = walk_mode ? -deadzone(st->joyy) : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
+            throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
+            float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
-            if (walk_mode) {
-                /* eye 0.55 wu (~1.7 m) above the highest floor under the camera; falls at ~9.8 m/s^2 (3.2 wu/s^2) */
-                float flat = sqrtf(fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1]);
-                if (flat > 0.01f) {
-                    cam[0] += fwd_axis[0] / flat * fwd;
-                    cam[1] += fwd_axis[1] / flat * fwd;
+            if (walk_mode && coll_loaded()) {
+                /* body = two spheres (feet at pos, head COLL_HEAD above, the eye is the head sphere); walls and ceilings
+                 * come from the collision BSP, gravity 3.2 wu/s^2 (9.8 m/s^2) */
+                float head=campaign_mode?player_head:COLL_HEAD;
+                float feet[3] = { cam[0], cam[1], cam[2] - head };
+                float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+                if (flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
+                    float inv_flat = shz_inv_sqrtf(flat2);
+                    float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
+                    move_body(feet, move,head);
+                }
+                if ((st->buttons & CONT_A) && !(previous & CONT_A) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
+                    fall_speed = -1.4f;
+                    grounded = 0;
+                }
+                fall_speed += 3.2f * dt;
+                float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
+                coll_trace_t t;
+                coll_trace_body_height(feet, end,head, &t);
+                feet[2] += (end[2] - feet[2]) * t.fraction;
+                grounded = t.fraction < 1.0f && t.normal[2] >= 0.7f;
+                if (t.fraction < 1.0f)
+                    fall_speed = 0;
+                cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + head;
+            } else if (walk_mode) {
+                /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
+                float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+                if (flat2 > 0.0001f) {
+                    float inv_flat = shz_inv_sqrtf(flat2);
+                    cam[0] += fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe;
+                    cam[1] += fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe;
                 }
                 float floor_z = floor_below(cam[0], cam[1], cam[2] + 0.3f);
                 if (floor_z > -1e29f) {
@@ -761,20 +2633,406 @@ int level_view(const char *name) {
                 }
             } else {
                 for (int k = 0; k < 3; k++)
-                    cam[k] += fwd_axis[k] * fwd;
+                    cam[k] += fwd_axis[k] * fwd + right_axis[k] * strafe;
                 cam[2] += lift * speed;
                 fall_speed = 0;
+                grounded = 0;
             }
             previous = st->buttons;
         }
-        audio_poll();
+after_input:
+        static int was_walking;
+        set_camera();
+        update_placement_anims(dt);
+        if (walk_mode && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
+            int mag_before = weapon.mag;
+            int ev = weapon_update(&weapon, dt, st && st->rtrig > 64, st && (st->buttons & CONT_X), cam, fwd_axis);
+            if (ev & WPN_EV_FIRE) {
+                sfx_play(sound_fire[weapon.kind],220,128);
+                float muzzle[3];   /* barrel tip of the first-person gun */
+                for (int k = 0; k < 3; k++)
+                    muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * 0.10f - up_axis[k] * 0.06f;
+                fx_muzzle(&fx_pool, muzzle, 0);
+                if (ev & WPN_EV_HIT) {
+                    const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
+                    fx_impact(&fx_pool, im->pos, im->normal);
+                }
+                if(campaign_mode) gameplay_hitscan(&gameplay,cam,fwd_axis,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
+            }
+            if (ev & WPN_EV_DRY) sfx_play(2199, 200, 128);        /* dryfire */
+            if (ev & WPN_EV_RELOAD) sfx_play(sound_reload[weapon.kind],200,128);
+            viewmodel_update(dt, ev, mag_before, !was_walking);
+        }
+        fx_update(&fx_pool, dt);
+        was_walking = walk_mode;
+        airborne = walk_mode && !grounded;
+        if(campaign_mode) {
+            player_fall=fall_speed;player_grounded=grounded;
+            float feet[3]={cam[0],cam[1],cam[2]-player_head-COLL_RADIUS};
+            if(melee_timer>0) melee_timer-=dt;
+            devices_update(&devices,dt,cam);
+            for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.known[i]) {
+                campaign.state.door_position[i]=devices.position[i];campaign.state.door_power[i]=devices.power[i];
+            }
+            gameplay.player.invulnerable=!campaign_armed;
+            gameplay_update(&gameplay,dt,feet,&combat_world);
+            gameplay_collected_t pickup;
+            gameplay_inventory_room_t room;
+            for(unsigned k=0;k<WPN_TYPES;k++) { room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_pickup_room(&weapon,k); }
+            if(campaign_armed && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
+                if(pickup.kind==GP_PICKUP_AMMO || pickup.kind==GP_PICKUP_PISTOL_AMMO) weapon_add_ammo(&weapon,WPN_PISTOL,pickup.amount);
+                if(pickup.kind==GP_PICKUP_RIFLE_AMMO) weapon_add_ammo(&weapon,WPN_RIFLE,pickup.amount);
+                if(pickup.kind==GP_PICKUP_PISTOL || pickup.kind==GP_PICKUP_RIFLE)
+                    weapon_give(&weapon,pickup.kind==GP_PICKUP_PISTOL?WPN_PISTOL:WPN_RIFLE,pickup.amount);
+            }
+            if(gameplay.player.dead) { death_timer+=dt;if(death_timer>=2.5f) { paused=5;break; } }
+            else {
+                campaign_update(&campaign,dt,cam);
+                int transition=campaign_events(dt);
+                fall_speed=player_fall;grounded=player_grounded;
+                if(transition) { paused=transition;break; }
+                if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
+            }
+            if((gameplay.tick&7)==0) { populate_actors();populate_pickups(); }
+            sync_actor_models();
+            if(loading_error) { paused=-1;break; }
+            campaign_voice_poll();
+        } else audio_poll();
         render();
     }
+    memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
+cleanup:
     pvr_wait_ready();
     vmu_icon_clear();
     sfx_shutdown();
+    if(campaign_mode && paused!=1) gameplay_clear_actors(&gameplay);
     unload_assets();
+    hud_shutdown();
     pvr_shutdown();
     pvr_init_defaults();
+    return paused;
+}
+
+/* Lazily fetch scene-created actors at script boundaries. No gameplay frame
+ * loads models; a cinematic loading boundary may deliberately pause its clock. */
+static int cinematic_models(const cinematic_frame_t *frame) {
+    if(!models || !placements || !placement_order) return -1;
+    placement_count=static_placement_count;
+    for(uint32_t i=0;i<frame->actor_count;i++) {
+        const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
+        for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
+        if(model==model_count || placement_count>=placement_capacity) return -1;
+        placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
+        p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
+        p->kind=(uint8_t)a->kind;
+        memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
+        if (a->animation_index >= 0 && models[model].cinema_rig &&
+            a->animation_index < models[model].cinema_set.anim_count) {
+            p->cinema_anim = 1;
+            p->anim.anim = a->animation_index;
+            p->anim.t = (frame->elapsed - a->animation_start) * ANIM_FPS;
+            if (p->anim.t < 0) p->anim.t = 0;
+            int frames = anim_frame_count(&models[model].cinema_set, p->anim.anim);
+            if (frames > 0 && p->anim.t > frames - 1) p->anim.t = (float)(frames - 1);
+        } else {
+            p->anim.anim = models[model].idle;
+        }
+        if(p->anim.anim>=0 && !p->cinema_anim) {
+            int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
+            p->anim.looping=1;p->anim.t=frames>0?(float)(((unsigned)(frame->elapsed*30))%(unsigned)frames):0;
+        }
+        placement_visibility(p);
+        for(unsigned j=0;j<static_placement_count;j++) if(placements[j].model==model) {
+            float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
+            if(dx*dx+dy*dy+dz*dz<.01f) placements[j].hidden=1;
+        }
+    }
     return 0;
+}
+
+/* Preload only this scene's original animation clips before its music starts.
+ * The pack groups graph blobs by scene; later BSP changes only bind a model
+ * to bytes already in RAM, with no extra GD-ROM open or read mid-cutscene. */
+static uint8_t *scene_anim_data;
+static uint32_t *scene_anim_index, scene_anim_count, scene_anim_base, scene_anim_bytes;
+
+static void close_scene_animations(void) {
+    free(scene_anim_data); free(scene_anim_index);
+    scene_anim_data = NULL; scene_anim_index = NULL;
+    scene_anim_count = scene_anim_base = scene_anim_bytes = 0;
+}
+
+static void open_scene_animations(unsigned scene) {
+    close_scene_animations();
+    loading_show("Opening cutscene animation index", "cinematic_anims.pak");
+    FILE *f = fopen("/cd/a10/campaign/cinematic_anims.pak", "rb");
+    uint32_t head[2], *table = NULL;
+    if (!f) return;
+    if (!read_at(f, 0, head, sizeof(head)) || memcmp(head, "DCAP", 4) ||
+        head[1] > 128 || !(table = malloc((size_t)head[1] * 12 + 4)) ||
+        !read_at(f, 8, table, (size_t)head[1] * 12)) goto done;
+    uint32_t first = UINT32_MAX, end = 0;
+    if (fseek(f, 0, SEEK_END)) goto done;
+    long length = ftell(f);
+    if (length < 0) goto done;
+    for (uint32_t j = 0; j < head[1]; j++) {
+        uint32_t key = table[j * 3], off = table[j * 3 + 1], size = table[j * 3 + 2];
+        if (key >> 16 != scene) continue;
+        if (size < 64 || size > 512 * 1024 || off > (uint32_t)length ||
+            size > (uint32_t)length - off) goto done;
+        if (off < first) first = off;
+        if (off + size > end) end = off + size;
+    }
+    if (first == UINT32_MAX || end <= first) goto done;
+    uint32_t bytes = end - first;
+    scene_anim_data = memalign(32, (bytes + 31) & ~31u);
+    if (!scene_anim_data) goto done;
+    loading_show("Preloading cutscene animation", "cinematic_anims.pak");
+    if (!loading_read(f, first, scene_anim_data, bytes)) {
+        free(scene_anim_data); scene_anim_data = NULL;
+        goto done;
+    }
+    scene_anim_index = table; table = NULL;
+    scene_anim_count = head[1]; scene_anim_base = first; scene_anim_bytes = bytes;
+done:
+    free(table);
+    fclose(f);
+}
+
+static void preload_scene_animations(unsigned scene) {
+    if (!scene_anim_data || !scene_anim_index) return;
+    for (uint32_t i = 0; i < model_count; i++) {
+        model_t *m = &models[i];
+        if (m->cinema_blob || m->nodes > ANIM_MAX_NODES) continue;
+        uint32_t key = (scene << 16) | m->tag;
+        for (uint32_t j = 0; j < scene_anim_count; j++) {
+            if (scene_anim_index[j * 3] != key) continue;
+            uint32_t offset = scene_anim_index[j * 3 + 1], size = scene_anim_index[j * 3 + 2];
+            if (offset < scene_anim_base || offset - scene_anim_base > scene_anim_bytes ||
+                size > scene_anim_bytes - (offset - scene_anim_base)) break;
+            uint8_t *blob = scene_anim_data + offset - scene_anim_base;
+            rig_t *rig = malloc(sizeof(*rig));
+            if (rig && anim_set_init(&m->cinema_set, blob, size) == 0 &&
+                m->cinema_set.node_count == m->nodes &&
+                rig_init(rig, m->data + m->off[0], m->nodes, NULL) == 0) {
+                m->cinema_blob = blob;
+                m->cinema_rig = rig;
+            } else {
+                free(rig);
+                memset(&m->cinema_set, 0, sizeof(m->cinema_set));
+                printf("Cinematic animation unavailable for model %lu\n", (unsigned long)m->tag);
+            }
+            break;
+        }
+    }
+}
+
+static int preload_scene_models(unsigned scene,unsigned bsp) {
+    uint32_t tags[CINEMATIC_MAX_ACTORS];
+    size_t count=cinematic_model_tags(scene,bsp,tags,CINEMATIC_MAX_ACTORS);
+    if(!count) return 0;
+    if (!model_pak || !model_index) return -1;
+    const uint32_t *table = model_index;
+    uint32_t mcount = model_index_count;
+    int failed=0;
+    for(size_t i=0;i<count;i++) {
+        unsigned j=0;
+        for(;j<model_count;j++) if(models[j].tag==tags[i]) break;
+        if(j<model_count) continue;
+        for(j=0;j<mcount && table[j*3]!=tags[i];j++);
+        if(j==mcount) { failed=1;break; }
+        char fallback[32];
+        const char *name=asset_tag_name(tags[i]);
+        if(!name) { snprintf(fallback,sizeof(fallback),"model tag %lu",(unsigned long)tags[i]);name=fallback; }
+        loading_show("Loading scene actor",name);
+        if(!load_slot(model_pak,table,j,tags[i])) { failed=1;break; }
+    }
+    if(failed) return -1;
+    preload_scene_animations(scene);
+    if(max_part_vertices>max_chunk_vertices) {
+        free(xf);free(xf_out);max_chunk_vertices=max_part_vertices;
+        xf=malloc((size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
+        if(!xf || !xf_out) return -1;
+    }
+    loading_textures=1;
+    for(uint32_t i=0;i<model_count;i++) for(unsigned shader=0;shader<models[i].shaders;shader++) {
+        int entry=models[i].tex[shader];
+        if(entry<0 || textures[entry].tried) continue;
+        char fallback[32];
+        const char *name=asset_tag_name(entries[entry].tag);
+        if(!name) { snprintf(fallback,sizeof(fallback),"texture tag %lu",(unsigned long)entries[entry].tag);name=fallback; }
+        loading_show("Loading actor texture",name);
+        texture_for(entry);
+    }
+    loading_textures=0;
+    return 0;
+}
+
+static int play_campaign_scene(unsigned scene,const video_t *video) {
+    static const char *const names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g","a10_space","x10hangar"};
+    if(cinematic_start(scene)<0) return -1;
+    open_scene_animations(scene);
+    float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
+    cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0;
+    uint64_t last=timer_ms_gettime64();
+    for(;;) {
+        uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;if(dt>.1f) dt=.1f;
+        maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
+        cont_state_t *st=pad?maple_dev_status(pad):NULL;
+        if(st && (st->buttons&~previous&CONT_START)) break;
+        previous=st?st->buttons:0;
+        int playing=cinematic_update(dt);
+        if(playing<0) { result=-1;break; }
+        if(!playing) break;
+        const cinematic_frame_t *frame=cinematic_frame();
+        if(!frame || frame->bsp>=9) { result=-1;break; }
+        int first_frame = frame->bsp != current;
+        if(frame->bsp!=current) {
+            if(loaded) { pvr_wait_ready();unload_assets();hud_shutdown();loaded=0; }
+            pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init();
+            pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
+            ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
+            loading_bsp=(int)frame->bsp;loaded=1;
+            if(load_assets(names[frame->bsp])<0) { result=-1;break; }
+            loading_show("Preparing cutscene actors", names[frame->bsp]);
+            if(preload_scene_models(scene,frame->bsp)<0) { result=-1;break; }
+            if(!sfx_checked) {
+                uint32_t tags[32];
+                size_t count=cinematic_scene_sfx_tags(scene,tags,32);
+                if(count) {
+                    loading_show("Loading scene sound index","sfx_index.bin");
+                    if(sfx_init()==0) {
+                        sfx_loaded=1;
+                        for(size_t i=0;i<count;i++) preload_sound(tags[i]);
+                    } else {
+                        /* Effects are optional; a bad index must never abort
+                         * the cutscene or its skip-to-gameplay path. */
+                        sfx_shutdown();
+                        printf("Cinematic: sound effects unavailable\n");
+                    }
+                }
+                sfx_checked=1;
+            }
+            current=frame->bsp;
+            last=timer_ms_gettime64();
+        }
+        if(first_frame) loading_show("Preparing scene models",names[frame->bsp]);
+        unsigned before_models=model_count;
+        if(cinematic_models(frame)<0) { result=-1;break; }
+        if(model_count!=before_models) last=timer_ms_gettime64(); /* Deliberate loading pause. */
+        cinematic_event_t event;
+        while(cinematic_pop_event(&event)) {
+            if(event.type==CINEMATIC_SOUND) {
+                /* Halo uses zero-volume impulses for timing. Starting each
+                 * one was cutting off real audio and sounding like a loop. */
+                if(event.volume>0) { dialogue_stop();dialogue_play(event.tag,event.volume); }
+            }
+            else if(event.type==CINEMATIC_MUSIC) {
+                if(first_frame) {
+                    char label[32];
+                    snprintf(label,sizeof(label),"music tag %lu",(unsigned long)event.tag);
+                    loading_show("Starting cutscene music",label);
+                }
+                dialogue_music_start(event.tag,event.volume);
+            }
+            else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop();
+            else if(event.type==CINEMATIC_SFX && event.volume>0) sfx_play(event.tag,event.volume,128);
+        }
+        memcpy(cam,frame->eye,12);yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
+        float fov=frame->fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
+        shz_sincos_t sc=shz_sincosf(fov*.5f);focal=320*sc.cos*shz_invf(sc.sin);
+        if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
+        dialogue_poll();render();
+    }
+    if(loaded) { pvr_wait_ready();unload_assets();hud_shutdown(); }
+    close_scene_animations();
+    if(sfx_loaded) sfx_shutdown();
+    pvr_shutdown();pvr_init_defaults();
+    cinematic_stop();dialogue_stop();dialogue_music_kill();
+    cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
+    memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
+    return result;
+}
+
+static void campaign_thanks(void) {
+    hud_init();unsigned previous=~0u;
+    uint64_t start=timer_ms_gettime64();
+    while(timer_ms_gettime64()-start<15000) {
+        maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);cont_state_t *st=pad?maple_dev_status(pad):NULL;
+        unsigned buttons=st?st->buttons:0;
+        if(timer_ms_gettime64()-start>500 && (buttons&~previous&(CONT_A|CONT_START|CONT_B))) break;
+        previous=buttons;
+        pvr_wait_ready();pvr_scene_begin();pvr_list_begin(PVR_LIST_TR_POLY);
+        hud_text(205,180,"THANK YOU",1.5f,24,0xffd8ecff);
+        hud_text(140,250,"PILLAR OF AUTUMN COMPLETE",1,32,0xffa0c8e8);
+        hud_text(200,330,"A / START: TITLE",.85f,32,0xffa0c8e8);
+        pvr_list_finish();pvr_scene_finish();dialogue_poll();
+    }
+    pvr_wait_ready();hud_shutdown();
+}
+
+int level_campaign_active(void) { return campaign_valid; }
+const char *level_campaign_error(void) { return campaign_error; }
+
+int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
+    campaign_error[0]=0;
+    if(action==4) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+    campaign_mode=1;int result=-1;
+    if(action==1 || !campaign_valid) {
+        campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
+        loading_show("Loading campaign","a10.dccp");
+        if(campaign_load(&campaign,"/cd/a10/campaign/a10.dccp")<0) goto done;
+        campaign_start(&campaign,difficulty);gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
+        campaign_armed=0;tutorial_stage=0;death_timer=melee_timer=0;
+        player_head=COLL_HEAD;player_fall=0;player_grounded=0;
+        voice_read=voice_write=0;voice_started=0;
+        campaign_music=CAMPAIGN_NONE;
+        const campaign_point_t *p=campaign_start_point(&campaign,0);
+        if(!p) goto done;
+        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+COLL_HEAD;yaw=p->yaw;pitch=p->pitch;
+        campaign_valid=1;
+    } else if(action==3 && restore_checkpoint()<0) goto done;
+    loading_show("Loading dialogue and music","dialogue_index.bin");
+    if(dialogue_init(NULL)<0) goto done;
+    loading_set_tick(dialogue_poll);
+    loading_show("Loading in-engine cutscenes","cinematics.bin");
+    if(cinematic_load(NULL)<0) goto done;
+    dialogue_set_volumes(255,music_volume);
+    voice_started=0;
+    if(campaign_music!=CAMPAIGN_NONE) dialogue_music_start(campaign_music,campaign_music_volume);
+    for(;;) {
+        campaign_update(&campaign,0,cam);
+        const campaign_event_t *event=campaign_event(&campaign);
+        if(event && event->type==CAMP_MOVIE) {
+            unsigned scene=event->arg;uint32_t event_id=event->id;
+            voice_read=voice_write=0;voice_started=0;dialogue_stop();
+            if(play_campaign_scene(scene,video)<0) goto done;
+            if(scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
+            if(campaign_ack(&campaign,event_id)<0) goto done;
+            continue;
+        }
+        loading_bsp=(int)campaign.state.bsp;
+        if(event && event->type==CAMP_BSP) loading_bsp=(int)event->arg;
+        if(event && event->type==CAMP_TELEPORT && event->arg<campaign.point_count && campaign.points[event->arg].bsp!=CAMPAIGN_NONE)
+            loading_bsp=(int)campaign.points[event->arg].bsp;
+        const char *name=campaign_bsp_name((unsigned)loading_bsp);if(!name) goto done;
+        int status=level_view(name,controls,video,1);
+        if(status==1) { result=1;break; }
+        if(status==2 || status==3) continue;
+        if(status==5) {
+            if(restore_checkpoint()<0) goto done;
+            if(campaign_music!=CAMPAIGN_NONE) dialogue_music_start(campaign_music,campaign_music_volume);
+            continue;
+        }
+        if(status==4) { campaign_thanks();campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        goto done;
+    }
+done:
+    loading_set_tick(NULL);
+    cinematic_unload();dialogue_shutdown();campaign_mode=0;
+    if(result<0) {
+        snprintf(campaign_error,sizeof(campaign_error),"%s",campaign.error[0]?campaign.error:loading_error?"Actor model unavailable":"Campaign assets unavailable");
+        printf("Campaign: %s\n",campaign_error);
+    }
+    return result;
 }

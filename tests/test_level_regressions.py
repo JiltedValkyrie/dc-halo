@@ -1,0 +1,104 @@
+"""Compile actual level.c floor/visibility functions against small host fixtures.
+
+No KOS or game assets needed. Requires gcc and local SH4ZAM software backend.
+"""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LevelRegressions(unittest.TestCase):
+    def test_floor_formats_and_portal_budget(self):
+        gcc = shutil.which(os.environ.get("CC", "gcc"))
+        if not gcc:
+            self.skipTest("host gcc not installed")
+        source = (ROOT / "src/level.c").read_text()
+        functions = []
+        for name in ("screen_rect", "portal_walk", "compute_visibility", "floor_below"):
+            match = re.search(r"^static [^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
+            self.assertIsNotNone(match, name)
+            functions.append(match.group())
+        defines = "\n".join(re.findall(r"^#define PORTAL_(?:DEPTH|WALK_MAX) .*", source, re.M))
+        harness = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+typedef struct { float x,y,z,u,v,lu,lv; uint32_t argb; } bsp_vertex;
+typedef struct { uint16_t cluster,material; uint32_t first_index,index_count,first_vertex,vertex_count; float lo[3],hi[3]; uint32_t pad; } bsp_chunk;
+typedef struct { int16_t front,back; uint32_t first_vert,vert_count; float centroid[3]; uint32_t pad; } bsp_portal;
+static uint32_t counts[7],pvs_count,pvs_words,portal_walks;
+static uint32_t pvs_rows[256],*pvs=pvs_rows,vis_bits[8];
+static uint64_t vis64;
+static uint8_t visible[256],has_rect[256];
+static float cluster_lo[256][3],cluster_hi[256][3],cluster_rect[256][4];
+static float cam[3],focal=320,xsq=1,near_z=0.0625f;
+static int portal_cull=1,portal_rects_on,portal_incomplete,bsp_strips;
+static shz_mat3x4_t view_mat;
+static bsp_portal portals[256];
+static const float portal_verts[]={-1,-1,1, 1,-1,1, 0,1,1};
+static bsp_chunk chunks[1];
+static bsp_vertex vertices[4]={{.x=0,.y=0,.z=2},{.x=1,.y=0,.z=2},{.x=0,.y=1,.z=2},{.x=1,.y=1,.z=2}};
+static uint16_t indices[32];
+'''
+        cases = r'''
+static void floor_case(int strips, const uint16_t *stream, unsigned count) {
+    bsp_strips=strips; counts[2]=1; visible[0]=1;
+    chunks[0]=(bsp_chunk){.index_count=count,.vertex_count=4,.lo={0,0,2},.hi={1,1,2}};
+    memcpy(indices,stream,count*sizeof(*stream));
+}
+static void setup_portals(unsigned n) {
+    memset(counts,0,sizeof(counts)); memset(cam,0,sizeof(cam));
+    memset(&view_mat,0,sizeof(view_mat)); view_mat.elem[0]=view_mat.elem[4]=view_mat.elem[8]=1;
+    counts[1]=pvs_count=n; pvs_words=1; counts[5]=n-1; counts[6]=3;
+    for(unsigned i=0;i<n;i++) {
+        pvs_rows[i]=(1u<<n)-1;
+        for(int k=0;k<3;k++) { cluster_lo[i][k]=-0.1f; cluster_hi[i][k]=0.1f; }
+        if(i) { cluster_lo[i][2]=1; cluster_hi[i][2]=2; }
+        portals[i]=(bsp_portal){.front=i,.back=i+1,.vert_count=3};
+    }
+}
+int main(void) {
+    const uint16_t list[]={0,1,2,2,1,3},strip[]={4,0,1,2,3};
+    floor_case(0,list,6); assert(fabsf(floor_below(.75f,.75f,3)-2)<.0001f);
+    floor_case(1,strip,5); assert(fabsf(floor_below(.25f,.25f,3)-2)<.0001f);
+    assert(fabsf(floor_below(.75f,.75f,3)-2)<.0001f);
+    assert(floor_below(.5f,.5f,1)<-1e20f);
+    const uint16_t split[]={0,2,0,1,3,0,1,2,3,2,1,3};
+    floor_case(1,split,12); assert(fabsf(floor_below(.75f,.75f,3)-2)<.0001f);
+    const uint16_t bad[]={3,99,1,2};
+    floor_case(1,bad,4); assert(floor_below(.25f,.25f,3)<-1e20f);
+    const uint16_t truncated[]={6,0,1,2};
+    floor_case(1,truncated,4); assert(floor_below(.25f,.25f,3)<-1e20f);
+    setup_portals(18); compute_visibility();
+    assert(portal_incomplete && !portal_rects_on);
+    for(unsigned i=0;i<18;i++) assert(visible[i]);
+    assert(vis_bits[0]==(1u<<18)-1 && vis64==(1u<<18)-1);
+    setup_portals(3); counts[5]=1; compute_visibility();
+    assert(!portal_incomplete && portal_rects_on && visible[0] && visible[1] && !visible[2]);
+    memset(has_rect,0,sizeof(has_rect)); portal_walks=PORTAL_WALK_MAX; portal_incomplete=0;
+    const float screen[]={-1,-1,1,1}; const uint8_t allowed[256]={1,1,1};
+    portal_walk(0,screen,0,allowed); assert(portal_incomplete);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            cfile, executable = path / "level_regression.c", path / "level_regression.exe"
+            cfile.write_text(harness + defines + "\n" + "\n".join(functions) + cases)
+            subprocess.run([gcc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra",
+                            "-I" + str(ROOT / "third_party/sh4zam/include"), str(cfile),
+                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            "-lm", "-o", str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
