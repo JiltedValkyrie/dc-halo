@@ -32,6 +32,15 @@ static void emit(gameplay_t *g, const gameplay_world_t *w, unsigned kind,
     if (w && w->event) w->event(w->user, kind, id, pos, to);
 }
 
+static void emit_player_hurt(gameplay_t *g, const gameplay_world_t *w,
+                             uint32_t source, float scale) {
+    g->events |= GP_EVENT_PLAYER_HURT;
+    if (w && w->event) {
+        float effect[3] = { scale, 0.0f, 0.0f };
+        w->event(w->user, GP_EVENT_PLAYER_HURT, source, g->player_pos, effect);
+    }
+}
+
 static float trace(const gameplay_world_t *w, const float a[3], const float b[3], float radius) {
     if (!w || !w->trace) return 1.0f;
     float fraction = w->trace(w->user, a, b, radius);
@@ -142,6 +151,13 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (kind == GP_JACKAL) { a->shield = 35.0f; }
     if (kind == GP_ELITE) { a->shield = 70.0f; a->height = 0.72f; }
     if (kind == GP_HUNTER) { a->height = 0.90f; a->radius = 0.28f; }
+    /* a10 biped tags, autoaim_width at 0x458: elite .07, grunt .07, cyborg .08, marine .06. Jackal/crew/hunter not read: radius. */
+    a->autoaim_width = kind == GP_ELITE || kind == GP_GRUNT ? 0.07f : kind == GP_MARINE ? 0.06f : a->radius;
+    /* a10 biped tags, unit flags at 0x17c (tools/assets/halotags.py, Biped "unit flags"): elite 0x440000, grunt 0x40000, marine_armored
+     * 0x1840000, cyborg 0x448008, crewman 0x40000, pilot 0x40000. None sets bit 19 (inconsequential) or bit 21 (ignored by autoaiming), so
+     * every a10 actor gets 0. Only the cinematic wounded marines (0x100200, special) differ and they are not hostile. A biped tag that does
+     * set them would set aim_flags here. */
+    a->aim_flags = 0;
     memcpy(a->pos, pos, sizeof(a->pos));
     if (record >= 0) {
         gameplay_persistent_t *p = &g->persistent[record];
@@ -194,17 +210,25 @@ unsigned gameplay_take_events(gameplay_t *g) {
     return events;
 }
 
-void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
+static void damage_player_from(gameplay_t *g, float damage, const float source[3],
+                               uint32_t rumble_source, float rumble_scale, const gameplay_world_t *world) {
     gameplay_player_t *p = &g->player;
+    if (p->god_mode) return;   /* local debug cheat (pause menu): damage does nothing. It used to kill, so one hit ended every god mode run. */
     if (p->dead || p->invulnerable || !finite_float(damage) || damage <= 0.0f) return;
     p->hurt_delay = 4.0f; p->damage_flash = 0.5f;
+    memcpy(p->hit_source, source ? source : g->player_pos, sizeof(p->hit_source));
+    p->hit_serial++;
     if (p->shield >= damage) p->shield -= damage;
     else { p->health -= damage - p->shield; p->shield = 0.0f; }
-    emit(g, world, GP_EVENT_PLAYER_HURT, GP_INVALID_ID, g->player_pos, g->player_pos);
+    emit_player_hurt(g, world, rumble_source, rumble_scale);
     if (p->health <= 0.0f) {
         p->health = 0.0f; p->dead = 1;
         emit(g, world, GP_EVENT_PLAYER_DEAD, GP_INVALID_ID, g->player_pos, g->player_pos);
     }
+}
+
+void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
+    damage_player_from(g, damage, NULL, GP_INVALID_ID, 1.0f, world);
 }
 
 void gameplay_damage_actor(gameplay_t *g, int slot, float damage, const gameplay_world_t *world) {
@@ -385,7 +409,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *w
     }
     if (hit == -1 && (hostile(a->faction, GP_HUMAN) || g->friendly_fire)) {
         damage *= 0.65f + 0.25f * g->difficulty;
-        gameplay_damage_player(g, damage, world);
+        damage_player_from(g, damage, a->pos, a->variant_tag, 1.0f, world);
     } else if (hit >= 0 && (hostile(a->faction, g->actors[hit].faction) || g->friendly_fire))
         gameplay_damage_actor(g, hit, damage, world);
 }
@@ -406,8 +430,10 @@ static void explosion(gameplay_t *g, gameplay_grenade_t *grenade, const gameplay
     /* Own grenades can hurt the player even when friendly fire is disabled. */
     float to[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] + player_eye_height(g) };
     float d2 = distance2(to, grenade->pos);
-    if (d2 < radius2 && trace(world, grenade->pos, to, 0.0f) >= 0.999f)
-        gameplay_damage_player(g, 180.0f * (1.0f - shz_sqrtf(d2) * (1.0f / radius)), world);
+    if (d2 < radius2 && trace(world, grenade->pos, to, 0.0f) >= 0.999f) {
+        float falloff = 1.0f - shz_sqrtf(d2) * (1.0f / radius);
+        damage_player_from(g, 180.0f * falloff, grenade->pos, GP_DAMAGE_SOURCE_FRAG_GRENADE, falloff, world);
+    }
     grenade->active = 0;
 }
 

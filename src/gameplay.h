@@ -21,12 +21,15 @@
 enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL };
 enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER };
 enum { GP_IDLE, GP_MOVE, GP_ATTACK, GP_DEAD };
+/* gameplay_actor_t.aim_flags: biped tag unit flag bits the aim assist reads (unit_definitions.h:42,44) */
+enum { GP_AIM_INCONSEQUENTIAL = 1, GP_AIM_IGNORED = 2 };
 enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_AMMO,
        GP_PICKUP_GRENADE, GP_PICKUP_PISTOL, GP_PICKUP_RIFLE,
        GP_PICKUP_PISTOL_AMMO, GP_PICKUP_RIFLE_AMMO };
 enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32 };
+#define GP_DAMAGE_SOURCE_FRAG_GRENADE (UINT32_MAX - 1u)
 enum { GP_SPAWN_FULL = -1, GP_SPAWN_DEAD = -2, GP_SPAWN_INVALID = -3 };
 
 typedef struct {
@@ -34,9 +37,11 @@ typedef struct {
     uint16_t encounter, persist;
     uint8_t occupied, kind, faction, state;
     float pos[3], yaw, health, shield, radius, height;
+    float autoaim_width;   /* biped tag autoaim_width (bipeds.c:1070), the aim pill; radius stays the hit sphere */
     float cooldown, last_seen, flash, hurt, death_age;
     int16_t target; /* -2 none, -1 player, otherwise actor slot. */
     uint8_t waypoint_count, waypoint, sidestep;
+    uint8_t aim_flags;     /* GP_AIM_*: _unit_is_inconsequential_bit (19), _unit_ignored_by_autoaiming_bit (21) of the biped tag unit flags (0x17c) */
     float waypoints[GP_MAX_WAYPOINTS][3], last_target[3];
 } gameplay_actor_t;
 
@@ -68,6 +73,10 @@ typedef struct {
 typedef struct {
     float health, shield, hurt_delay, damage_flash;
     uint8_t dead, invulnerable, grenades, crouched;
+    uint8_t god_mode;
+    /* last damage: where it came from (the HUD's damage arrows, OpenCE player_effects.c:1282) and a counter that changes with each hit */
+    float hit_source[3];
+    uint32_t hit_serial;
 } gameplay_player_t;
 
 typedef struct {
@@ -76,6 +85,8 @@ typedef struct {
      * No callback may add/remove actors during gameplay_update(). */
     float (*trace)(void *user, const float from[3], const float to[3], float radius);
     int (*move)(void *user, float pos[3], const float delta[3]);
+    /* For GP_EVENT_PLAYER_HURT only: id is the source actor-variant tag (or the
+     * GP_DAMAGE_SOURCE_* sentinel), and target[0] carries OpenCE damage scale. */
     void (*event)(void *user, unsigned kind, uint32_t actor_id,
                   const float pos[3], const float target[3]);
     void *user;

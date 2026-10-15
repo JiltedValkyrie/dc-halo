@@ -5,6 +5,8 @@ assets_build/
 assets_editable/
 build/
 out/
+logs/
+*.log
 *.xiso
 *.iso
 *.xbe
@@ -24,3 +26,4 @@ third_party/mkdcdisc/
 # 3D exchange with the artist (export/3d = from disc, import/3d = hand-decimated results)
 export/
 import/
+assets_editable/cutscene-editor/

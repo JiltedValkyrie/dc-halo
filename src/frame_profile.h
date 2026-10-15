@@ -6,10 +6,14 @@
 /* Exclusive wall-clock buckets. Nested work suspends its caller's bucket. */
 enum frame_job { FP_UPDATE, FP_VISIBILITY, FP_BSP, FP_MODELS, FP_ANIMATION,
     FP_AUDIO, FP_UPLOAD, FP_WAIT, FP_PRESENT, FP_HUD, FP_OTHER, FP_AI, FP_PHYSICS, FP_SCRIPT, FP_ACTORS, FP_FX, FP_JOBS };
+/* A frame longer than this is a hitch: its buckets are kept (hitch_us) for the caller to log. Diagnostics only. */
+#define FRAME_HITCH_US 100000
 typedef struct {
     uint64_t last, start, us[FP_JOBS], sum[FP_JOBS], window, peak;
+    uint64_t hitch_us[FP_JOBS], hitch_total;   /* buckets and length of the latest hitch frame */
     double mean[FP_JOBS], frame_ms, worst_ms;
     unsigned job, frames, valid, active;
+    unsigned hitches, hitch_new;   /* hitch_new: set by finish, cleared by the logger */
 } frame_profile_t;
 
 static inline unsigned frame_profile_enter(frame_profile_t *p, unsigned job, uint64_t now) {
@@ -28,6 +32,12 @@ static inline void frame_profile_finish(frame_profile_t *p, uint64_t now) {
         uint64_t elapsed = now - p->start;
         p->window += elapsed;
         if (elapsed > p->peak) p->peak = elapsed;
+        if (elapsed > FRAME_HITCH_US) {
+            memcpy(p->hitch_us, p->us, sizeof(p->hitch_us));
+            p->hitch_total = elapsed;
+            p->hitches++;
+            p->hitch_new = 1;
+        }
         for (unsigned i = 0; i < FP_JOBS; i++) p->sum[i] += p->us[i];
         p->frames++;
         if (p->window >= 500000) {

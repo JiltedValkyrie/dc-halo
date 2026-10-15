@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "menu.h"
+#include "campaign.h"
 
 static uint64_t now;
 static menu_sound_t tap(menu_t *m, unsigned key) {
@@ -47,7 +48,10 @@ int main(void) {
     assert(m.debug_info == 2);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
+    assert(m.god_mode && m.dirty);          /* session GOD MODE toggle */
+    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0 && m.god_mode);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 1);
     tap(&m, INPUT_DOWN);
@@ -74,9 +78,17 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CONTROLS);
-    assert(!m.controls.dual_stick && !m.controls.invert_y && m.controls.look_sens == 5);
+    assert(m.controls.scheme == SCHEME_CLASSIC && !m.controls.invert_y && m.controls.look_sens == 5);
     tap(&m, INPUT_ACCEPT);
-    assert(m.controls.dual_stick);
+    assert(m.controls.scheme == SCHEME_FACE_MOVE);   /* A cycles the scheme */
+    tap(&m, INPUT_LEFT);
+    assert(m.controls.scheme == SCHEME_CLASSIC);
+    tap(&m, INPUT_LEFT);
+    assert(m.controls.scheme == SCHEME_KEY_MOUSE);   /* LEFT wraps */
+    tap(&m, INPUT_RIGHT);
+    tap(&m, INPUT_RIGHT);
+    tap(&m, INPUT_RIGHT);
+    assert(m.controls.scheme == SCHEME_DUAL_STICK);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.controls.invert_y);
@@ -87,12 +99,40 @@ int main(void) {
     assert(m.controls.look_sens == 1);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(m.page == PAGE_GUIDE);
+    assert(m.page == PAGE_REMAP && m.controls_row == 3);
+    /* remap: pick a row and slot, accept starts a capture, the device reader gives the input back */
+    assert(m.remap_row == 0 && m.remap_slot == 0 && !m.remap_capture);
+    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_RIGHT);
+    assert(m.remap_row == 1 && m.remap_slot == 1);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.remap_capture);
+    m.dirty = 0;
+    menu_remap_apply(&m, IN_KEY + KEY_SPACE);
+    assert(!m.remap_capture && m.dirty && m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
+    tap(&m, INPUT_ACCEPT);
+    menu_remap_apply(&m, 0);   /* cancelled: nothing changes */
+    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
+    tap(&m, INPUT_ACCEPT);
+    menu_remap_apply(&m, CONTROLS_CAPTURE_CLEAR);   /* START clears the slot */
+    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == 0);
+    for (int i = 0; i < REMAP_ROWS - 1; i++) tap(&m, INPUT_DOWN);
+    assert(m.remap_row == 0);   /* wraps back to the top */
+    tap(&m, INPUT_UP);
+    assert(m.remap_row == ACT_COUNT);
+    controls_bind(&m.controls.maps[SCHEME_DUAL_STICK], ACT_JUMP, 0, IN_PAD + PAD_DDOWN);
+    tap(&m, INPUT_ACCEPT);   /* the last row restores this scheme */
+    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_CONTROLS && m.controls_row == 3);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(!m.controls.dual_stick && !m.controls.invert_y && m.controls.look_sens == 5);
+    assert(m.page == PAGE_GUIDE);
+    tap(&m, INPUT_BACK);
+    assert(m.page == PAGE_CONTROLS && m.controls_row == 4);
+    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.controls.scheme == SCHEME_CLASSIC && !m.controls.invert_y && m.controls.look_sens == 5);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 3);
     tap(&m, INPUT_UP);
@@ -108,11 +148,20 @@ int main(void) {
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.res_index == 0 && video_res_percent[0] == 25);
     tap(&m, INPUT_DOWN);
+    assert(m.video.hud_margin == HUD_MARGIN_DEFAULT);
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.hud_margin == HUD_MARGIN_MAX);
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.hud_margin == HUD_MARGIN_MAX);
+    for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.hud_margin == 0);
+    tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(!m.video.widescreen && m.video.res_index == 3);
+    assert(!m.video.widescreen && m.video.res_index == 3 && m.video.hud_margin == HUD_MARGIN_DEFAULT);
     m.video.res_index = 99;
+    m.video.hud_margin = 99;
     menu_sanitize(&m);
-    assert(m.video.res_index == VIDEO_RES_COUNT - 1);
+    assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 2);
     tap(&m, INPUT_DOWN);
@@ -131,7 +180,17 @@ int main(void) {
     assert(!m.launch_level && m.page == PAGE_CAMPAIGN); /* Difficulty row never launches. */
     for (int i = 0; i < 8; i++) tap(&m, INPUT_LEFT);
     assert(m.difficulty == 0);
-    tap(&m, INPUT_UP);
+    tap(&m, INPUT_DOWN);
+    assert(m.campaign_row == 2 && m.start_section == 0);   /* level select row */
+    tap(&m, INPUT_RIGHT);
+    tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 2);
+    tap(&m, INPUT_ACCEPT);
+    assert(!m.launch_level && m.page == PAGE_CAMPAIGN);    /* like difficulty, never launches */
+    for (int i = 0; i < 3; i++) tap(&m, INPUT_LEFT);
+    assert(m.start_section == CAMPAIGN_SECTIONS - 1);      /* wraps */
+    m.start_section = 0;
+    tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 1 && m.page == PAGE_MAIN);
     m.launch_level = 0;
@@ -153,6 +212,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_DOWN);   /* past difficulty and start point */
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 4); /* Explicit abandon. */
     m.launch_level = 0;

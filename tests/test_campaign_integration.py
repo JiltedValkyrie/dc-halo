@@ -48,6 +48,11 @@ static devices_t devices;
 static weapon_t weapon;
 static int campaign_mode, campaign_armed, loading_bsp, campaign_valid, checkpoint_valid;
 static int loading_error, tutorial_stage, voice_started;
+enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_PIECE_MOTION = 8, HUD_PIECE_ALL = 16 };
+#define TUTORIAL_HEALTH_TIME 3.0f
+static unsigned char hud_hide, hud_blink;
+static int god_mode, start_section;
+static int tutorial_hud_started, motion_volume=-2;
 static unsigned voice_read, voice_write;
 static struct { uint32_t tag; int volume; } voice_queue[32];
 static uint32_t campaign_music;
@@ -60,6 +65,9 @@ static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
 static int retry_before_checkpoint, level_view_calls;
 static void dialogue_poll(void) {}
+static uint64_t timer_ms_gettime64(void) { return 0; }
+static void hud_game_clear(void) {}
+static void hud_game_item(int string_index,int quantity,int ticks) { (void)string_index;(void)quantity;(void)ticks; }
 static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
 float coll_eye_offset(float head) { return head+.12f; }

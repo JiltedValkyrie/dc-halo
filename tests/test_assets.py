@@ -202,6 +202,17 @@ class ShaderTests(unittest.TestCase):
             "framebuffer blend function": "alpha blend"})
         self.assertEqual(models.cb.base_map(shader), (40, 3))
 
+    def test_numeric_counter_flags(self):
+        """Ammo and compass digits: flags bit 1 plus the counter limit in bits 8..15 (level.c numeric_entry reads them back)."""
+        node = {"shader transparent chicago flags": 128, "numeric counter limit": 60, "maps": [{"map": self.bitmap(1)}], "extra flags": 0}
+        self.assertEqual(models.numeric_flags(self.shader("schi", **node)), 0x3c02)
+        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"shader transparent chicago flags": 0}))), 0)
+        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, maps=[]))), 0)
+        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"extra flags": 2}))), 0)   # the countdown timer
+        self.assertEqual(models.numeric_flags(self.shader("sotr", **node)), 0)
+        self.assertEqual(models.numeric_flags(None), 0)
+        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"numeric counter limit": 8}))), 0x0802)   # the compass
+
     def test_material_refresh_preserves_geometry_and_flags(self):
         shader = self.shader("soso", **{"base map": self.bitmap(30), "shader model flags": 8})
         model = bytearray(160)

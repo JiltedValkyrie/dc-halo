@@ -112,25 +112,28 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_SOUND_TIME || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_RANDOM_RANGE || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_GLOBAL && p->arg >= c->global_count) return 0;
         if (p->op == CAMP_P_VOLUME && p->arg >= c->volume_count) return 0;
         if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
-        else if (p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) { if (depth<2) return 0; --depth; }
+        else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE) {
+            if (depth<2) return 0;
+            --depth;
+        }
         else if (++depth > 32) return 0;
     }
     return depth==1;
 }
 
-static float evaluate(const campaign_t *c, uint32_t start, uint32_t count) {
+static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
     float stack[32];
     uint32_t i;
     unsigned depth=0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
         float a,b;
-        if (p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) {
+        if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE) {
             b=stack[--depth]; a=stack[depth-1];
             switch (p->op) {
             case CAMP_P_AND: a=(a!=0.0f && b!=0.0f); break;
@@ -145,6 +148,12 @@ static float evaluate(const campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_SUB: a-=b; break;
             case CAMP_P_MUL: a*=b; break;
             case CAMP_P_MAX: if (b>a) a=b; break;
+            case CAMP_P_RANDOM_RANGE: {
+                c->state.random_seed = c->state.random_seed * 1664525u + 1013904223u;
+                float random = (float)(c->state.random_seed >> 16) * (1.0f / 65535.0f);
+                a += (b - a) * random;
+                break;
+            }
             }
             stack[depth-1]=a;
         } else if (p->op == CAMP_P_NOT) stack[depth-1]=(stack[depth-1]==0.0f);
@@ -220,7 +229,7 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_MUSIC) return 0;
+                if (in->a>CAMP_RUMBLE_STOP) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>2) return 0;
                 if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>2 || in->value<0 || in->value>1)) return 0;
@@ -287,6 +296,7 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     if (!c->storage) { failure(c,"Campaign not loaded"); return; }
     memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
     c->state.difficulty=difficulty>3 ? 1 : difficulty;
+    c->state.random_seed=7u;
     c->state.generation=c->package_id;
     for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
     for (i=0;i<c->track_count;++i) { c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1; }
@@ -474,4 +484,34 @@ const char *campaign_objective(const campaign_t *c) {
     if (c->state.stage==1) return "Find Captain Keyes on the bridge";
     if (c->state.stage==2) return "Reach the lifeboats and escape";
     return "Pillar of Autumn complete";
+}
+
+static const struct { const char *label, *flag; unsigned stage; } sections[CAMPAIGN_SECTIONS] = {
+    { "BEGINNING", NULL, 0 },
+    { "BRIDGE", "cheat_bridge_flag", 1 },
+    { "AIRLOCK", "cheat_airlock_1_flag", 2 },
+    { "LIFEPOD", "cheat_lifepod_1_flag", 2 },
+    { "TUNNEL", "cheat_tunnel_flag_1", 2 },
+    { "FINAL", "cheat_final_flag", 2 },
+};
+
+const char *campaign_section_name(unsigned section) { return section < CAMPAIGN_SECTIONS ? sections[section].label : "?"; }
+
+static void finish_track(campaign_t *c, const char *name) {
+    for (uint32_t i = 0; i < c->track_count; ++i)
+        if (!strncmp(c->tracks[i].name, name, 32) && c->tracks[i].count) c->state.pc[i] = c->tracks[i].start + c->tracks[i].count - 1;   /* the END instruction */
+}
+
+const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section) {
+    if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS) return NULL;
+    const campaign_point_t *p = NULL;
+    for (uint32_t i = 0; i < c->point_count; ++i)
+        if (!strcmp(c->points[i].name, sections[section].flag)) { p = c->points + i; break; }
+    if (!p || p->bsp == CAMPAIGN_NONE) return NULL;
+    c->state.stage = sections[section].stage;
+    c->state.globals[CAMPAIGN_GLOBAL_STAGE] = (float)c->state.stage;
+    c->state.bsp = p->bsp;
+    finish_track(c, "dc_opening");   /* movie, cryo tutorial, first objective */
+    if (c->state.stage >= 2) finish_track(c, "dc_bridge");
+    return p;
 }

@@ -1,0 +1,275 @@
+#include <kos.h>
+#include <dc/maple/purupuru.h>
+#include <sh4zam/shz_sh4zam.h>
+#include <string.h>
+#include <stdlib.h>
+#include "assets.h"
+#include "gameplay.h"
+#include "rumble.h"
+
+#define RUMBLE_IMPULSES 8
+#define RUMBLE_CACHE 32
+
+enum { ACTOR_VARIANT_WEAPON = 100, ACTOR_VARIANT_UNIT = 20,
+       WEAPON_TRIGGERS = 1276, TRIGGER_PROJECTILE = 148,
+       PROJECTILE_ATTACHED_DAMAGE = 532, PROJECTILE_IMPACT_DAMAGE = 548,
+       BIPED_MELEE_DAMAGE = 648,
+       DAMAGE_LOW_SCALE = 92, DAMAGE_LOW_DURATION = 96, DAMAGE_LOW_TRANSITION = 100,
+       DAMAGE_HIGH_SCALE = 112, DAMAGE_HIGH_DURATION = 116, DAMAGE_HIGH_TRANSITION = 120,
+       DAMAGE_SCALE_FLOOR = 132 };
+
+typedef struct { float scale, duration; short transition; } motor_t;
+typedef struct { motor_t motor[2]; float time; } impulse_t;
+typedef struct { uint32_t tag; motor_t motor[2]; float scale_floor; int valid; } damage_cache_t;
+typedef struct { uint32_t variant, damage; int valid; } variant_cache_t;
+
+static impulse_t impulses[RUMBLE_IMPULSES];
+static damage_cache_t damage_cache[RUMBLE_CACHE];
+static variant_cache_t variant_cache[RUMBLE_CACHE];
+static unsigned damage_cursor, variant_cursor;
+static maple_device_t *pack;
+static uint32_t last_effect;
+static int pack_was_valid;
+static asset_pak tags;
+static int tags_open;
+static uint32_t frag_explosion_tag = GP_INVALID_ID;
+static float scripted_motors[2], scripted_max, scripted_timer, scripted_total, scripted_scale;
+static int scripted_active, scripted_stopping;
+
+static float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
+
+/* OpenCE periodic_functions.c builds these curves from the equations below,
+ * then samples a 256-entry byte table. SH4ZAM supplies the sqrt/sine operations. */
+static float transition_value(short type, float x) {
+    x = clamp01(x);
+    switch (type) {
+    case 1: return shz_sqrtf(x);                     /* early */
+    case 2: return shz_sqrtf(shz_sqrtf(x));          /* very early */
+    case 3: return x * x;                            /* late */
+    case 4: { float q = x * x; return q * q; }       /* very late */
+    case 5: return (shz_sincosf(x * 3.1415927f - 1.5707964f).sin + 1.0f) * 0.5f;
+    default: return x;                               /* linear / unknown */
+    }
+}
+
+static void send_level(float level) {
+    if (!pack || !pack->valid) return;
+    purupuru_effect_t effect = { .motor = 1 };
+    level = clamp01(level);
+    if (level > 0.0f) {
+        /* One Jump Pack motor collapses OpenCE's low/high channels to summed amplitude. */
+        unsigned power = (unsigned)(level * 7.0f + 0.5f);
+        if (!power) power = 1;
+        effect.cont = true;
+        effect.fpow = power;
+        effect.freq = 26;
+        effect.inc = 1;
+    }
+    uint32_t raw = effect.raw;
+    if (raw != last_effect && purupuru_rumble(pack, &effect) == MAPLE_EOK)
+        last_effect = raw;
+}
+
+static const uint8_t *load_tag(uint32_t index, void **allocation, uint32_t *size) {
+    if (!tags_open || index == GP_INVALID_ID) return NULL;
+    const asset_entry *entry = asset_pak_find(&tags, index);
+    if (!entry) return NULL;
+    *allocation = asset_pak_load(&tags, entry);
+    if (!*allocation) return NULL;
+    *size = entry->size;
+    return (const uint8_t *)*allocation;
+}
+
+static uint32_t read_u32(const uint8_t *blob, uint32_t size, uint32_t offset) {
+    uint32_t value = GP_INVALID_ID;
+    if (blob && offset <= size && size - offset >= 4) memcpy(&value, blob + offset, 4);
+    return value;
+}
+
+static uint32_t dependency_index(const uint8_t *blob, uint32_t size, uint32_t offset) {
+    if (!blob || offset > size || size - offset < 16) return GP_INVALID_ID;
+    return read_u32(blob, size, offset + 12);
+}
+
+static uint32_t named_damage_tag(const char *name) {
+    for (uint32_t i = 0; i < asset_tag_count(); ++i) {
+        const char *cls = asset_tag_class(i), *path = asset_tag_name(i);
+        if (cls && path && !memcmp(cls, "!tpj", 4) && !strcmp(path, name)) return i;
+    }
+    return GP_INVALID_ID;
+}
+
+/* Follow OpenCE's a10 actor variant -> weapon -> projectile -> impact damage.
+ * Actors without a weapon use their biped's authored melee damage tag. */
+static uint32_t damage_tag_for_variant(uint32_t variant) {
+    for (unsigned i = 0; i < RUMBLE_CACHE; ++i)
+        if (variant_cache[i].valid && variant_cache[i].variant == variant) return variant_cache[i].damage;
+
+    uint32_t result = GP_INVALID_ID, size = 0;
+    void *memory = NULL;
+    const uint8_t *blob = load_tag(variant, &memory, &size);
+    uint32_t weapon = dependency_index(blob, size, ACTOR_VARIANT_WEAPON);
+    uint32_t unit = dependency_index(blob, size, ACTOR_VARIANT_UNIT);
+    free(memory);
+
+    if (weapon != GP_INVALID_ID) {
+        blob = load_tag(weapon, &memory, &size);
+        uint32_t count = read_u32(blob, size, WEAPON_TRIGGERS);
+        uint32_t offset = read_u32(blob, size, WEAPON_TRIGGERS + 4);
+        int valid_triggers = count <= 2 && offset <= size && size - offset >= count * 276;
+        free(memory); memory = NULL;
+        for (uint32_t i = 0; valid_triggers && i < count && result == GP_INVALID_ID; ++i) {
+            uint32_t trigger = offset + i * 276;
+            blob = load_tag(weapon, &memory, &size);
+            uint32_t projectile = dependency_index(blob, size, trigger + TRIGGER_PROJECTILE);
+            free(memory); memory = NULL;
+            if (projectile == GP_INVALID_ID) continue;
+            blob = load_tag(projectile, &memory, &size);
+            result = dependency_index(blob, size, PROJECTILE_IMPACT_DAMAGE);
+            if (result == GP_INVALID_ID) result = dependency_index(blob, size, PROJECTILE_ATTACHED_DAMAGE);
+            free(memory); memory = NULL;
+        }
+    }
+
+    if (result == GP_INVALID_ID && unit != GP_INVALID_ID) {
+        blob = load_tag(unit, &memory, &size);
+        result = dependency_index(blob, size, BIPED_MELEE_DAMAGE);
+        free(memory);
+    }
+    variant_cache[variant_cursor++ % RUMBLE_CACHE] = (variant_cache_t){ variant, result, 1 };
+    return result;
+}
+
+static const damage_cache_t *damage_definition(uint32_t index) {
+    for (unsigned i = 0; i < RUMBLE_CACHE; ++i)
+        if (damage_cache[i].valid && damage_cache[i].tag == index) return &damage_cache[i];
+
+    void *memory = NULL;
+    uint32_t size = 0;
+    const uint8_t *blob = load_tag(index, &memory, &size);
+    if (!blob || size < DAMAGE_SCALE_FLOOR + 4) { free(memory); return NULL; }
+    damage_cache_t *out = &damage_cache[damage_cursor++ % RUMBLE_CACHE];
+    memset(out, 0, sizeof(*out));
+    out->tag = index;
+    memcpy(&out->motor[0].scale, blob + DAMAGE_LOW_SCALE, 4);
+    memcpy(&out->motor[0].duration, blob + DAMAGE_LOW_DURATION, 4);
+    memcpy(&out->motor[0].transition, blob + DAMAGE_LOW_TRANSITION, 2);
+    memcpy(&out->motor[1].scale, blob + DAMAGE_HIGH_SCALE, 4);
+    memcpy(&out->motor[1].duration, blob + DAMAGE_HIGH_DURATION, 4);
+    memcpy(&out->motor[1].transition, blob + DAMAGE_HIGH_TRANSITION, 2);
+    memcpy(&out->scale_floor, blob + DAMAGE_SCALE_FLOOR, 4);
+    out->valid = 1;
+    free(memory);
+    return out;
+}
+
+void rumble_init(void) {
+    memset(impulses, 0, sizeof(impulses));
+    memset(scripted_motors, 0, sizeof(scripted_motors));
+    scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
+    scripted_active = scripted_stopping = 0;
+    memset(damage_cache, 0, sizeof(damage_cache));
+    memset(variant_cache, 0, sizeof(variant_cache));
+    damage_cursor = variant_cursor = 0;
+    if (!asset_tag_count()) asset_tagindex_open("/cd/a10/tagindex.bin");
+    if (asset_pak_open(&tags, "/cd/a10/tags.pak") == 0) tags_open = 1;
+    frag_explosion_tag = named_damage_tag("weapons\\frag grenade\\explosion");
+    pack = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
+    pack_was_valid = pack && pack->valid;
+    last_effect = UINT32_MAX;
+    send_level(0.0f);
+}
+
+void rumble_impulse(float low_scale, float low_duration, short low_transition,
+                    float high_scale, float high_duration, short high_transition) {
+    unsigned slot = 0;
+    for (unsigned i = 1; i < RUMBLE_IMPULSES; ++i)
+        if (impulses[i].time > impulses[slot].time) slot = i;
+    impulses[slot].time = 0.0f;
+    /* OpenCE applies scale here, then clamps the mixed motor output. */
+    impulses[slot].motor[0] = (motor_t){ low_scale, low_duration, low_transition };
+    impulses[slot].motor[1] = (motor_t){ high_scale, high_duration, high_transition };
+}
+
+void rumble_player_damage(uint32_t source, float effect_scale) {
+    uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : damage_tag_for_variant(source);
+    const damage_cache_t *d = damage_definition(damage_tag);
+    if (!d) return;
+    float factor = (1.0f - d->scale_floor) * effect_scale + d->scale_floor;
+    rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->motor[0].transition,
+                   d->motor[1].scale * factor, d->motor[1].duration, d->motor[1].transition);
+}
+
+void rumble_scripted_values(float low_motor, float high_motor) {
+    scripted_motors[0] = low_motor;
+    scripted_motors[1] = high_motor;
+}
+
+static float script_ticks_seconds(float seconds) {
+    if (!(seconds > 0.0f)) return 0.0f;
+    int ticks = (int)(seconds * 30.0f + 0.5f); /* OpenCE fast_ftol( seconds * TICKS_PER_SECOND ). */
+    return (float)ticks * (1.0f / 30.0f);
+}
+
+void rumble_scripted_start(float maximum_intensity, float attack_time) {
+    scripted_max = maximum_intensity;
+    scripted_timer = scripted_total = script_ticks_seconds(attack_time);
+    scripted_stopping = 0;
+    scripted_active = 1;
+}
+
+void rumble_scripted_stop(float duration) {
+    scripted_timer = scripted_total = script_ticks_seconds(duration);
+    scripted_stopping = 1;
+}
+
+void rumble_update(float dt) {
+    maple_device_t *current = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
+    int current_valid = current && current->valid;
+    if (current != pack || current_valid != pack_was_valid) last_effect = UINT32_MAX;
+    pack = current;
+    pack_was_valid = current_valid;
+    float levels[2] = { 0.0f, 0.0f };
+    if (scripted_active) {
+        float intensity = scripted_max;
+        if (scripted_timer > 0.0f) {
+            intensity *= scripted_stopping ? scripted_timer / scripted_total :
+                         1.0f - scripted_timer / scripted_total;
+            scripted_timer -= dt;
+            if (scripted_timer < 0.0f) scripted_timer = 0.0f;
+        } else if (scripted_stopping) {
+            scripted_active = 0;
+            intensity = 0.0f;
+        }
+        scripted_scale = scripted_active ? clamp01(intensity) : 0.0f;
+    }
+    levels[0] = scripted_scale * scripted_motors[0];
+    levels[1] = scripted_scale * scripted_motors[1];
+    for (unsigned i = 0; i < RUMBLE_IMPULSES; ++i) {
+        impulse_t *impulse = &impulses[i];
+        for (unsigned m = 0; m < 2; ++m) {
+            motor_t *motor = &impulse->motor[m];
+            if (motor->duration > impulse->time) {
+                float t = clamp01(1.0f - impulse->time / motor->duration);
+                levels[m] += motor->scale * transition_value(motor->transition, t);
+            }
+        }
+        impulse->time += dt;
+    }
+    send_level(clamp01(clamp01(levels[0]) + clamp01(levels[1])));
+}
+
+void rumble_clear(void) {
+    memset(impulses, 0, sizeof(impulses));
+    memset(scripted_motors, 0, sizeof(scripted_motors));
+    scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
+    scripted_active = scripted_stopping = 0;
+    send_level(0.0f);
+}
+
+void rumble_shutdown(void) {
+    rumble_clear();
+    if (tags_open) asset_pak_close(&tags);
+    tags_open = 0;
+    pack = NULL;
+}

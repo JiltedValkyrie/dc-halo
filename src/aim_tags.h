@@ -1,0 +1,12 @@
+/* Aim tags of the player's weapons and the globals player control block, read from /cd/a10/tags.pak (aim.h). */
+#ifndef HALO_AIM_TAGS_H
+#define HALO_AIM_TAGS_H
+
+#include "aim.h"
+
+/* Loads on first use. Returns 0 when ready; the getters then never return NULL for WPN_PISTOL / WPN_RIFLE. */
+int aim_tags_load(void);
+const aim_weapon_t *aim_tags_weapon(unsigned weapon_kind);
+const aim_control_t *aim_tags_control(void);
+
+#endif

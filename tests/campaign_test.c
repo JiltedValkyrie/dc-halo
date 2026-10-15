@@ -294,6 +294,28 @@ static void test_real_route(campaign_t *c,unsigned difficulty) {
     printf("real route difficulty %u: checkpoints %u, scenes %u/%u/%u\n",difficulty,checkpoints,movies[0],movies[1],movies[2]);
 }
 
+/* Level select: every section of the real package starts on its own BSP, with the earlier scripts finished and the later ones live. */
+static void test_real_sections(campaign_t *c) {
+    static const unsigned bsp[CAMPAIGN_SECTIONS]={0,1,2,4,5,6};
+    static const unsigned stage[CAMPAIGN_SECTIONS]={0,1,2,2,2,2};
+    for(unsigned section=1;section<CAMPAIGN_SECTIONS;++section) {
+        campaign_start(c,1);
+        const campaign_point_t *p=campaign_begin_at(c,section);
+        CHECK(p!=NULL);
+        if(!p) continue;
+        CHECK(c->state.bsp==bsp[section] && p->bsp==bsp[section] && c->state.stage==stage[section]);
+        CHECK(c->state.pc[0]==c->tracks[0].start+c->tracks[0].count-1);   /* dc_opening already ended */
+        CHECK((c->state.pc[1]==c->tracks[1].start+c->tracks[1].count-1)==(stage[section]>=2));   /* dc_bridge ended once past the bridge */
+        for(int i=0;i<240;++i) campaign_update(c,1.0f/30.0f,p->pos);
+        CHECK(c->state.status==CAMP_PLAYING && !c->error[0]);
+        const campaign_event_t *e=campaign_event(c);
+        CHECK(!e || e->type!=CAMP_MOVIE || e->arg>=2);   /* the intro and bridge movies of the beginning do not replay */
+        CHECK(strlen(campaign_section_name(section))>0);
+    }
+    campaign_start(c,1);
+    CHECK(campaign_begin_at(c,0)==NULL && campaign_begin_at(c,CAMPAIGN_SECTIONS)==NULL);
+}
+
 int main(int argc,char **argv) {
     test_volume();
     test_events_checkpoint_and_timeout();
@@ -310,6 +332,7 @@ int main(int argc,char **argv) {
                 CHECK(c.track_count>=21 && c.spawn_count>200);
                 CHECK(campaign_start_point(&c,0)!=NULL);
                 printf("real package: %u tracks, %u spawns, %u devices\n",c.track_count,c.spawn_count,c.door_count);
+                test_real_sections(&c);
                 test_real_route(&c,1);
                 test_real_route(&c,3);
             } else fprintf(stderr,"load: %s\n",c.error);
