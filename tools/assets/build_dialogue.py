@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build bounded campaign ADPCM index; audio bytes remain in existing paks.
 
-DCDL v1: 24-byte header (magic, version, entries, loops, entry_size, loop_size).
+DCDL v2: 24-byte header (magic, version, entries, loops, entry_size, loop_size).
 Entry: <IIIIHBBHH (24 bytes): tag, offset, bytes, samples/channel, rate,
-channels, pak (music=0/dialog=1/cutscene=2), gain/256, reserved.
+channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535.
 Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, reserved, flags.
 0xffffffff means absent sound. Only first lsnd track plays; flags=track count.
 Reject broken references in selected music loops instead of writing fake success.
@@ -28,6 +28,42 @@ def gain(value):
     return round(min(1, max(0, value)) * 256)
 
 
+def skip(value):
+    value = float(value)
+    if not math.isfinite(value) or not 0 <= value <= 1:
+        raise ValueError("invalid source permutation skip fraction")
+    return round(value * 65535)
+
+
+def fill_source_skips(manifest):
+    """Upgrade an older audio manifest using the original snd! tag fields."""
+    missing = [entry for entry in manifest["entries"] if entry["pak"] in PAKS and "skip" not in entry]
+    if not missing:
+        return
+    import halotags as ht
+    source = ht.load_map(manifest["map"])
+    by_tag = {}
+    for entry in missing:
+        tag = entry["tag"]
+        if tag not in by_tag:
+            if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+                raise ValueError(f"sound {tag} does not bind to source snd! tag")
+            definition = source.tags[tag]
+            choices = {}
+            for pitch_range in definition.node["pitch ranges"]:
+                for permutation in pitch_range["permutations"][:pitch_range["actual permutation count"]]:
+                    name = permutation["name"]
+                    fraction = permutation["skip fraction"]
+                    if name in choices and choices[name] != fraction:
+                        raise ValueError(f"ambiguous source permutation {tag}/{name}")
+                    choices[name] = fraction
+            by_tag[tag] = definition.path, choices
+        path, choices = by_tag[tag]
+        if entry["sound"] != path or entry["perm"] not in choices:
+            raise ValueError(f"converted permutation does not match source {tag}/{entry['perm']}")
+        entry["skip"] = choices[entry["perm"]]
+
+
 def build_index(manifest, pak_sizes):
     rows = []
     for entry in manifest["entries"]:
@@ -39,8 +75,12 @@ def build_index(manifest, pak_sizes):
                 0 < size <= pak_sizes[entry["pak"]] - offset and channels in (1, 2) and
                 4000 <= rate <= 48000 and 0 < samples <= rate * 3600 and samples * channels == size * 2):
             raise ValueError(f"invalid sound range/format for tag {tag}")
-        rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]), gain(entry.get("gain", 1)), 0))
+        rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]),
+                     gain(entry.get("gain", 1)), skip(entry.get("skip", 0))))
     rows.sort(key=lambda row: (row[0], row[1]))
+    for i, row in enumerate(rows):
+        if i >= 32 and row[0] == rows[i - 32][0]:
+            raise ValueError(f"sound {row[0]} exceeds OpenCE's 32 random permutations")
     tags = {row[0] for row in rows}
     loops = []
     for sound in manifest["loops"]:
@@ -58,7 +98,7 @@ def build_index(manifest, pak_sizes):
     loops.sort()
     if not rows or len(rows) > 8192 or len(loops) > 256 or len({x[0] for x in loops}) != len(loops):
         raise ValueError("index exceeds bounded runtime counts or duplicates loop tags")
-    return (struct.pack("<4s5I", b"DCDL", 1, len(rows), len(loops), ENTRY.size, LOOP.size) +
+    return (struct.pack("<4s5I", b"DCDL", 2, len(rows), len(loops), ENTRY.size, LOOP.size) +
             b"".join(ENTRY.pack(*row) for row in rows) + b"".join(LOOP.pack(*row) for row in loops))
 
 
@@ -67,6 +107,7 @@ def main(argv=None):
     parser.add_argument("--audio", type=Path, default=ROOT / "assets_build" / "audio")
     args = parser.parse_args(argv)
     manifest = json.loads((args.audio / "audio_manifest.json").read_text(encoding="utf-8"))
+    fill_source_skips(manifest)
     blob = build_index(manifest, {name: (args.audio / f"{name}.bin").stat().st_size for name in PAKS})
     target = args.audio / "dialogue_index.bin"
     staged = target.with_suffix(".tmp")

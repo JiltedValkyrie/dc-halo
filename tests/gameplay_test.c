@@ -94,6 +94,40 @@ static void shooting_and_persistence(void) {
     CHECK(game.actors[ally].health == 50, "friendly fire configurable");
 }
 
+static void body_vitality(void) {
+    gameplay_init(&game, 1, 9);
+    int slot = gameplay_spawn(&game, 1, 0, 400, GP_ELITE, GP_COVENANT, enemy, 0);
+    CHECK(slot >= 0 && gameplay_actor_body_vitality(&game.actors[slot]) == 1.0f,
+          "full body vitality");
+    if (slot < 0) return;
+    gameplay_damage_actor(&game, slot, 70, NULL); /* shield absorbs all damage */
+    CHECK(gameplay_actor_body_vitality(&game.actors[slot]) == 1.0f,
+          "shield damage leaves ai_strength unchanged");
+    gameplay_damage_actor(&game, slot, 55, NULL);
+    CHECK(gameplay_actor_body_vitality(&game.actors[slot]) == .5f,
+          "ai_strength uses body health fraction");
+    gameplay_damage_actor(&game, slot, 100, NULL);
+    CHECK(gameplay_actor_body_vitality(&game.actors[slot]) == 0.0f,
+          "dead actor has no body vitality");
+    game.actors[slot].pos[1]=4.0f;
+    gameplay_forget_actor(&game,1);
+    slot=gameplay_spawn(&game,1,0,400,GP_ELITE,GP_COVENANT,enemy,0);
+    CHECK(slot>=0 && game.actors[slot].pos[1]==0.0f && game.actors[slot].health==110.0f,
+          "ai_erase then ai_place creates fresh actor at source start");
+    gameplay_suspend_actor(&game,slot);
+    gameplay_forget_actor(&game,1);
+    slot=gameplay_spawn(&game,1,0,400,GP_ELITE,GP_COVENANT,enemy,0);
+    CHECK(slot>=0 && game.persistent_count==1,
+          "erasing dormant actor releases its persistent record");
+    for (int i=0;i<GP_MAX_PERSISTENT+1;i++) {
+        gameplay_forget_actor(&game,1);
+        slot=gameplay_spawn(&game,1,0,400,GP_ELITE,GP_COVENANT,enemy,0);
+        if (slot<0) break;
+    }
+    CHECK(slot>=0 && game.persistent_count==1,
+          "repeated erase and place reuses persistent record");
+}
+
 static void ai(void) {
     gameplay_init(&game, 1, 3);
     gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 0);
@@ -222,7 +256,7 @@ static void pickups_and_grenades(void) {
 }
 
 int main(void) {
-    vitals(); shooting_and_persistence(); ai(); bounded_work_and_snapshot(); pickups_and_grenades();
+    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades();
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;
 }

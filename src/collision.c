@@ -87,6 +87,19 @@ int coll_model_parse(const void *data, size_t size, coll_model_t *m) {
 /* signed distance a*x + b*y + c*z - d: one FIPR of (a b c d) . (x y z -1) */
 static float dist(const plane_t *p, const float v[3]) { return shz_vec4_dot(shz_vec4_init(p->a, p->b, p->c, p->d), shz_vec4_init(v[0], v[1], v[2], -1.0f)); }
 
+int coll_point_leaf(const float p[3]) {
+    if (!nodes) return -1;
+    uint32_t n = 0;
+    for (uint32_t steps = 0; steps <= node_count; steps++) {
+        if (n == NONE) return -1;
+        if (n & LEAF) return (int)(n & ~LEAF);
+        if (n >= node_count || nodes[n].plane >= plane_count) return -1;
+        const node_t *nd = &nodes[n];
+        n = dist(&planes[nd->plane], p) >= 0 ? nd->front : nd->back;
+    }
+    return -1;
+}
+
 /* Contents of a point: 1 when inside solid. */
 static int point_solid(const float p[3]) {
     uint32_t n = 0;
@@ -119,8 +132,9 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
     float frac = (d1 + (side ? EPS : -EPS)) * shz_invf(d1 - d2);
     frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;
     float mid[3], midf = f1 + (f2 - f1) * frac;
-    for (int k = 0; k < 3; k++)
-        mid[k] = p1[k] + (p2[k] - p1[k]) * frac;
+    shz_vec3_t crossing = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]),
+                                        shz_vec3_init(p2[0], p2[1], p2[2]), frac);
+    mid[0] = crossing.x; mid[1] = crossing.y; mid[2] = crossing.z;
     uint32_t near_child = side ? nd->back : nd->front, far_child = side ? nd->front : nd->back;
     if (!hull(c, near_child, f1, midf, p1, mid))
         return 0;
@@ -143,8 +157,9 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
             break;
         }
         midf = f1 + (f2 - f1) * frac;
-        for (int k = 0; k < 3; k++)
-            mid[k] = p1[k] + (p2[k] - p1[k]) * frac;
+        crossing = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]),
+                                 shz_vec3_init(p2[0], p2[1], p2[2]), frac);
+        mid[0] = crossing.x; mid[1] = crossing.y; mid[2] = crossing.z;
     }
     c->t->normal[0] = sgn * pl->a; c->t->normal[1] = sgn * pl->b; c->t->normal[2] = sgn * pl->c;
     c->t->fraction = midf;
@@ -178,17 +193,21 @@ static void trace_sheets(const float a[3], const float b[3], float radius, coll_
         float f = (fabsf(d1) - radius - EPS) / travel;
         if (f < 0) f = 0;
         if (f >= t->fraction) continue;
-        float normal[3] = {s->plane.a, s->plane.b, s->plane.c};
-        float uu=0, uv=0, vv=0, pu=0, pv=0;
-        for (int k = 0; k < 3; k++) {
-            float p = a[k] + (b[k]-a[k])*f - normal[k]*sign*radius - s->a[k];
-            uu += s->u[k]*s->u[k]; uv += s->u[k]*s->v[k]; vv += s->v[k]*s->v[k];
-            pu += p*s->u[k]; pv += p*s->v[k];
-        }
+        shz_vec3_t normal = shz_vec3_init(s->plane.a, s->plane.b, s->plane.c);
+        shz_vec3_t u_axis = shz_vec3_init(s->u[0], s->u[1], s->u[2]);
+        shz_vec3_t v_axis = shz_vec3_init(s->v[0], s->v[1], s->v[2]);
+        shz_vec3_t point = shz_vec3_sub(
+            shz_vec3_sub(shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
+                                           shz_vec3_init(b[0], b[1], b[2]), f),
+                         shz_vec3_scale(normal, sign * radius)),
+            shz_vec3_init(s->a[0], s->a[1], s->a[2]));
+        float uu=shz_vec3_dot(u_axis,u_axis), uv=shz_vec3_dot(u_axis,v_axis);
+        float vv=shz_vec3_dot(v_axis,v_axis), pu=shz_vec3_dot(point,u_axis), pv=shz_vec3_dot(point,v_axis);
         float det = uu*vv - uv*uv, u = pu*vv-pv*uv, v = pv*uu-pu*uv;
         if (det <= 1e-12f || u < -det*1e-5f || v < -det*1e-5f || u+v > det*1.00001f) continue;
         t->fraction = f;
-        for (int k = 0; k < 3; k++) t->normal[k] = sign*normal[k];
+        normal = shz_vec3_scale(normal, sign);
+        t->normal[0] = normal.x; t->normal[1] = normal.y; t->normal[2] = normal.z;
     }
 }
 
@@ -264,10 +283,13 @@ int coll_trace_body(const float a[3], const float b[3], coll_trace_t *t) {
 }
 
 static void clip_velocity(float v[3], const float n[3]) {
-    float back = shz_vec3_dot(shz_vec3_init(v[0], v[1], v[2]), shz_vec3_init(n[0], n[1], n[2]));
-    if (back < 0)
-        for (int k = 0; k < 3; k++)
-            v[k] -= n[k] * (back * 1.001f);
+    shz_vec3_t velocity = shz_vec3_init(v[0], v[1], v[2]);
+    shz_vec3_t normal = shz_vec3_init(n[0], n[1], n[2]);
+    float back = shz_vec3_dot(velocity, normal);
+    if (back < 0) {
+        velocity = shz_vec3_sub(velocity, shz_vec3_scale(normal, back * 1.001f));
+        v[0] = velocity.x; v[1] = velocity.y; v[2] = velocity.z;
+    }
 }
 
 /* Slide a move of `delta` from pos against up to four planes; hit_n gets the last plane normal. Returns 1 if blocked. */
@@ -299,15 +321,17 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
             clip_velocity(vel, pn[i]);
             ok = 1;
             for (int j = 0; j < np; j++)
-                if (j != i && vel[0] * pn[j][0] + vel[1] * pn[j][1] + vel[2] * pn[j][2] < -0.0001f)
+                if (j != i && shz_vec3_dot(shz_vec3_init(vel[0], vel[1], vel[2]),
+                                            shz_vec3_init(pn[j][0], pn[j][1], pn[j][2])) < -0.0001f)
                     ok = 0;
         }
         if (!ok && np >= 2) {
             const float *p = pn[0], *q = pn[1];
-            float cr[3] = { p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0] };
-            float dot = cr[0] * vel[0] + cr[1] * vel[1] + cr[2] * vel[2];
-            for (int k = 0; k < 3; k++)
-                vel[k] = cr[k] * dot;
+            shz_vec3_t cr = shz_vec3_cross(shz_vec3_init(p[0], p[1], p[2]),
+                                           shz_vec3_init(q[0], q[1], q[2]));
+            float dot = shz_vec3_dot(cr, shz_vec3_init(vel[0], vel[1], vel[2]));
+            cr = shz_vec3_scale(cr, dot);
+            vel[0] = cr.x; vel[1] = cr.y; vel[2] = cr.z;
         }
     }
     return blocked;

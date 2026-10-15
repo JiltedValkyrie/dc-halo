@@ -1,0 +1,89 @@
+"""Exercise the actual resident pause loop with host input and resource sentinels."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class PauseResidencyTests(unittest.TestCase):
+    def test_resident_menu_lifecycle(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        source = (ROOT / "src/level.c").read_text()
+        body = re.search(r"^static int resident_pause\(void\) \{.*?^\}", source, re.M | re.S).group()
+        fixture = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "menu.h"
+#define PROFILE_JOB(job, statement) do { statement; } while(0)
+#define MAPLE_FUNC_CONTROLLER 1
+#define CONT_DPAD_UP 1
+#define CONT_DPAD_DOWN 2
+#define CONT_DPAD_LEFT 4
+#define CONT_DPAD_RIGHT 8
+#define CONT_A 16
+#define CONT_B 32
+#define CONT_START 64
+typedef int maple_device_t;
+typedef struct { unsigned buttons; int joyx,joyy; } cont_state_t;
+static menu_t menu,*pause_menu=&menu;
+static int pause_active,controller_missing,show_stats,campaign_mode=1,stats_valid;
+static uint64_t stats_previous_end,stats_rtt_ns;
+static void *rtt_tex=(void *)1234;
+static unsigned sequence[64],cursor,length,draws,polls,saves,video_changes;
+static cont_state_t pad;
+static maple_device_t device;
+static maple_device_t *maple_enum_type(int a,int b) { (void)a;(void)b;return &device; }
+static cont_state_t *maple_dev_status(maple_device_t *d) {
+    (void)d;assert(cursor<length);pad.buttons=sequence[cursor++];return &pad;
+}
+static uint64_t timer_ms_gettime64(void) { return cursor*20; }
+static void dialogue_poll(void) { polls++; }
+static void render(void) { assert(pause_active);draws++; }
+static void pvr_wait_ready(void) {}
+static void pvr_mem_free(void *p) { (void)p;assert(0); }
+static void video_setup(const video_t *v) { (void)v;video_changes++; }
+static int settings_save(menu_t *m) { (void)m;saves++;return 0; }
+static void dialogue_set_volumes(int a,int b) { assert(a==255);assert(b>=0 && b<=255); }
+"""
+        cases = r"""
+static void input(unsigned key) { sequence[length++]=key; }
+static void tap(unsigned key) { input(0);input(key); }
+static void begin(void) {
+    menu_init(&menu);length=cursor=draws=polls=saves=video_changes=0;
+    show_stats=0;stats_previous_end=88;stats_rtt_ns=99;stats_valid=1;
+    input(CONT_START);input(CONT_START); /* Opening START still held. */
+}
+static void check(int action) {
+    assert(resident_pause()==action);
+    assert(!pause_active && !menu.launch_level);
+    assert(!stats_previous_end && !stats_rtt_ns && !stats_valid);
+    assert(rtt_tex==(void *)1234 && !video_changes);
+    assert(draws==length && polls==length);
+    assert(saves==(show_stats!=0)); /* Debug setting now persists through settings_save. */
+}
+int main(void) {
+    begin();tap(CONT_B);check(2);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);
+    tap(CONT_A);input(CONT_A);tap(CONT_B);check(2);assert(show_stats && menu.debug_info);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_A);check(3);
+    begin();tap(CONT_DPAD_UP);tap(CONT_A);check(4);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
+    tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
+    tap(CONT_B);check(2);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            c = Path(directory) / "pause.c"
+            exe = Path(directory) / "pause.exe"
+            c.write_text(fixture + body + cases)
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            str(c), str(ROOT / "src/menu.c"), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)

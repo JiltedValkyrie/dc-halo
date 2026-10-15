@@ -38,6 +38,21 @@ TINT_BIPED = "characters\\cyborg\\cyborg"
 TINT_GAIN = 1.2   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain)
 TINT = {}
 
+# The original Cortana transparent-generic hair/body shaders use additive
+# framebuffer blending and their last combiner stage says "color scale by 4".
+# PowerVR has no equivalent per-pixel combiner; bake that source scale into
+# these two bitmaps so one additive pass retains her intended visibility.
+CORTANA_SCALED = {
+    "characters\\cortana\\bitmaps\\cortana_hair",
+    "characters\\cortana\\bitmaps\\cortana_body",
+}
+
+
+def apply_cortana_scale(img):
+    rgba = np.asarray(img).copy()
+    rgba[..., :3] = np.minimum(rgba[..., :3].astype(np.uint16) * 4, 255).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA")
+
 
 def tint_table(m):
     cols = {}
@@ -333,6 +348,8 @@ def convert_tag(m, tag):
             continue
         if bi == 0 and tag.index in TINT:
             img = apply_tint(m, img, TINT[tag.index])
+        if bi == 0 and tag.path.lower() in CORTANA_SCALED:
+            img = apply_cortana_scale(img)
         side = side_for(bd["width"], bd["height"], limit)
         a = np.asarray(img)[..., 3]
         if a.min() >= 250:

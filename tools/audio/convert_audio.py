@@ -117,7 +117,8 @@ def main():
             raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
             jobs.append((key, raw, p["compression"], s["rate"], s["channels"],
                          a.sfx_rate if category(s["name"]) == "sfx" else a.max_rate))
-            meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4), pak=category(s["name"]))
+            meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
+                             skip=round(p["skip_fraction"], 6), pak=category(s["name"]))
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
 
     paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene")}
@@ -150,7 +151,11 @@ def main():
 
     for c, blob in paks.items():
         (out / f"{c}.bin").write_bytes(blob)
-    (out / "audio_manifest.json").write_text(json.dumps(dict(map=a.map, entries=entries, loops=loops), indent=1), encoding="utf-8")
+    # OpenCE game_sound.c scripted_sound_new uses the tag's longest-permutation
+    # millisecond field for sound_impulse_time, not decoded playback duration.
+    source_sound_duration_ms = {str(s["index"]): s["longest_permutation_ms"] for s in sounds}
+    (out / "audio_manifest.json").write_text(json.dumps(dict(map=a.map, entries=entries, loops=loops,
+                                                                source_sound_duration_ms=source_sound_duration_ms), indent=1), encoding="utf-8")
     print("done:", {c: f"{len(b) / 1e6:.1f} MB" for c, b in paks.items()}, "->", out)
 
 

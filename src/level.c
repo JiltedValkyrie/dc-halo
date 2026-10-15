@@ -31,7 +31,9 @@
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
-#define FAR_Z (cinema_mode ? 2048.0f : 90.0f)
+/* Exterior x10 shots span the ship and ring. Keep their distant geometry in
+ * the frustum; the interior/gameplay limits still bound PVR list work. */
+#define FAR_Z (cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : 90.0f)
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
 
@@ -314,8 +316,10 @@ static void load_sky_mesh(int sky, const char *name);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
-static void preload_model_textures(void);
+static void preload_model_textures(int heroes_only);
 static int cluster_at(const float p[3]);
+static int16_t *leaf_clusters;
+static uint32_t leaf_cluster_count;
 static void reset_fx_headers(void);
 static void trim_scene_textures(void);
 static int preload_scene_model_data(unsigned scene, unsigned bsp);
@@ -387,10 +391,23 @@ static int load_assets(const char *name) {
     {
         FILE *pf = fopen(path, "rb");
         uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
-        if (pf && fread(head, 4, 3, pf) == 3 && !memcmp(head, "DCPV", 4) && head[1] <= 256 && head[2] == (head[1] + 31) / 32 &&
+        if (pf && fread(head, 4, 3, pf) == 3 && !memcmp(head, "DCPV", 4) && head[1] == counts[1] && head[1] <= 256 && head[2] == (head[1] + 31) / 32 &&
             (pvs = malloc((size_t)head[1] * head[2] * 4)) && fread(pvs, 4, (size_t)head[1] * head[2], pf) == (size_t)head[1] * head[2]) {
             pvs_count = head[1];
             pvs_words = head[2];
+            uint32_t leaf_head[2];
+            if (fread(leaf_head, 4, 2, pf) == 2 && !memcmp(leaf_head, "DCLF", 4) &&
+                leaf_head[1] > 0 && leaf_head[1] <= 65536 &&
+                (leaf_clusters = malloc((size_t)leaf_head[1] * 2)) &&
+                fread(leaf_clusters, 2, leaf_head[1], pf) == leaf_head[1]) {
+                leaf_cluster_count = leaf_head[1];
+                for (uint32_t i = 0; i < leaf_cluster_count; i++)
+                    if (leaf_clusters[i] < -1 || leaf_clusters[i] >= (int)counts[1]) {
+                        leaf_cluster_count = 0;
+                        break;
+                    }
+            }
+            if (!leaf_cluster_count) { free(leaf_clusters); leaf_clusters = NULL; }
         } else {
             free(pvs);
             pvs = NULL;
@@ -502,7 +519,7 @@ static int load_assets(const char *name) {
         }
     }
     if (!cinema_mode) {
-        preload_model_textures();   /* before the cards take VRAM: these would otherwise upload when first seen */
+        preload_model_textures(0);   /* before the cards take VRAM: these would otherwise upload when first seen */
         load_cards();
     }
     loading_textures = 0;
@@ -528,6 +545,7 @@ static void unload_bsp(void) {
     coll_free();
     free(bsp); free(material_texture); free(xf); free(xf_out); free(chunk_order);
     free(pvs); free(chunk_owner);
+    free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
@@ -552,10 +570,13 @@ static void unload_assets(void) {
     max_part_vertices = 0;
 }
 
-/* Which clusters to draw: the cluster containing the camera plus whatever portals reach within three hops
- * (no BSP node walk at runtime; cluster bounds from the chunks stand in for the leaf lookup). */
-/* The cluster a point is in: the smallest cluster box containing it (the clusters' boxes come from their chunks), -1 outside all. */
+/* Halo-64/OpenCE: collision BSP leaf -> authored structure leaf cluster.
+ * Legacy assets without DCLF retain the old bounding-box approximation. */
 static int cluster_at(const float p[3]) {
+    if (leaf_clusters) {
+        int leaf = coll_point_leaf(p);
+        return leaf >= 0 && (uint32_t)leaf < leaf_cluster_count ? leaf_clusters[leaf] : -1;
+    }
     int home = -1;
     float best = 1e30f;
     for (uint32_t c = 0; c < counts[1]; c++) {
@@ -619,6 +640,14 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
             shz_vec3_t t = shz_xmtrx_transform_point3(shz_vec3_init(v[0], v[1], v[2]));
             q[k][0] = t.x; q[k][1] = t.y; q[k][2] = t.z;
         }
+        /* A wholly rearward portal cannot reveal a forward-facing pixel.
+         * Straddling the eye/near plane stays conservative. */
+        if (pt->vert_count <= 16) {
+            int behind = 1;
+            for (int k = 0; k < n; k++)
+                if (q[k][2] >= 0.0f) { behind = 0; break; }
+            if (behind) continue;
+        }
         if (pt->vert_count > 16 || !screen_rect((const float (*)[3])q, n, pr)) {
             memcpy(nr, r, sizeof(nr));
         } else {
@@ -637,7 +666,17 @@ static void compute_visibility(void) {
     memset(visible, 0, sizeof(visible));
     int inside_any = 0, home = -1;
     float best = 1e30f;
-    for (uint32_t c = 0; c < counts[1]; c++) {   /* every cluster box the eye is in (the boxes overlap): their sets together */
+    if (leaf_clusters) {
+        home = cluster_at(cam);
+        inside_any = home >= 0;
+        if (inside_any && pvs && (uint32_t)home < pvs_count) {
+            visible[home] = 1;
+            for (uint32_t o = 0; o < pvs_count; o++)
+                if (pvs[home * pvs_words + (o >> 5)] >> (o & 31) & 1)
+                    visible[o] = 1;
+        }
+    }
+    for (uint32_t c = 0; !leaf_clusters && c < counts[1]; c++) {   /* Legacy assets only: conservative overlapping boxes. */
         int inside = 1;
         float vol = 1;
         for (int k = 0; k < 3; k++) {
@@ -681,7 +720,9 @@ static void compute_visibility(void) {
         memset(has_rect, 0, sizeof(has_rect));
         portal_walks = 0;
         portal_incomplete = 0;
-        for (uint32_t c = 0; c < counts[1]; c++) {
+        if (leaf_clusters)
+            portal_walk(home, screen, 0, pvs_set);
+        for (uint32_t c = 0; !leaf_clusters && c < counts[1]; c++) {
             int inside = 1;
             for (int k = 0; k < 3 && inside; k++)
                 inside = cam[k] >= cluster_lo[c][k] - 0.02f && cam[k] <= cluster_hi[c][k] + 0.02f;
@@ -877,8 +918,11 @@ static void strip_put(const float *v) {
  * Halo culls back faces (Xbox D3D, and halo-64 on the RSP); the PVR would cull them too, but only after they took vertex buffer
  * space, so they are dropped here, before the list budget is spent on them. */
 static inline int back_facing(const float *a, const float *b, const float *c) {
-    float x = b[1] * c[2] - b[2] * c[1], y = b[2] * c[0] - b[0] * c[2], z = b[0] * c[1] - b[1] * c[0];
-    return a[0] * x + a[1] * y + a[2] * z <= 0.0f;
+    /* SH4ZAM's SH4 triple backend currently has the opposite sign to its SW
+     * backend; cross + dot keeps the source winding on both targets. */
+    shz_vec3_t normal=shz_vec3_cross(shz_vec3_init(b[0],b[1],b[2]),
+                                     shz_vec3_init(c[0],c[1],c[2]));
+    return shz_vec3_dot(shz_vec3_init(a[0],a[1],a[2]),normal) <= 0.0f;
 }
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
@@ -974,9 +1018,11 @@ static void set_camera(void) {
     e[0] = right_axis[0]; e[1] = up_axis[0]; e[2] = fwd_axis[0];
     e[3] = right_axis[1]; e[4] = up_axis[1]; e[5] = fwd_axis[1];
     e[6] = right_axis[2]; e[7] = up_axis[2]; e[8] = fwd_axis[2];
-    e[9]  = -(right_axis[0] * cam[0] + right_axis[1] * cam[1] + right_axis[2] * cam[2]);
-    e[10] = -(up_axis[0] * cam[0] + up_axis[1] * cam[1] + up_axis[2] * cam[2]);
-    e[11] = -(fwd_axis[0] * cam[0] + fwd_axis[1] * cam[1] + fwd_axis[2] * cam[2]);
+    shz_vec3_t shift = shz_vec3_neg(shz_vec3_dot3(shz_vec3_init(cam[0], cam[1], cam[2]),
+        shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
+        shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]),
+        shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])));
+    e[9] = shift.x; e[10] = shift.y; e[11] = shift.z;
 }
 
 
@@ -1042,8 +1088,13 @@ typedef struct {
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t cortana;            /* additive hologram keeps its source colour */
+    uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t vehicle;            /* includes vehicle models placed as scenery */
+    uint8_t card_required;      /* cutscene vehicles; gameplay keeps prop policy */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
+    uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
+    uint8_t movie_star_model;   /* some source actor of this type calls object_beautify; reserve its mesh textures */
+    uint8_t scene_actor_model;  /* source cutscene actor, ahead of incidental BSP props in the card budget */
     impostor_t *card;           /* baked views (impostor.c); NULL: no card, the mesh rules alone */
     pvr_ptr_t card_mem;         /* its atlas in VRAM, card_bytes long */
     uint32_t card_bytes;
@@ -1054,7 +1105,7 @@ typedef struct {
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
 #define MAX_GRAPHS 12
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
 static FILE *model_pak;
@@ -1118,15 +1169,16 @@ static void unload_models(void) {
 
 /* Keep shared model/sky textures, discard only outgoing BSP-only textures.
  * Incoming actor models are discovered BEFORE this sweep, so their shared
- * textures survive even when first encountered as a previous BSP material. */
+ * textures survive even when first encountered as a previous BSP material.
+ * Cutscenes rebuild mesh residency after cards; keep only BSP/sky textures here. */
 static void trim_scene_textures(void) {
     for (uint32_t i = 0; i < entry_count; i++) {
         uint32_t tag = entries[i].tag;
         int keep = tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17;
         for (uint32_t j = 0; !keep && j < counts[0]; j++)
             keep = material_texture[j] == (int)i;
-        for (uint32_t j = 0; !keep && j < model_count; j++)
-            for (unsigned k = 0; !keep && k < models[j].shaders; k++)
+        for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
+            for (unsigned k = 0; !keep && !models[j].vehicle && k < models[j].shaders; k++)
                 keep = models[j].tex[k] == (int)i;
         if (!keep) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
@@ -1285,6 +1337,13 @@ static uint32_t find_tag(const uint32_t *table, uint32_t mcount, const char *nam
     return mcount;
 }
 
+static int prop_requires_card(const char *name) {
+    return name && (!strncmp(name, "vehicles\\", 9) ||
+        !strncmp(name, "scenery\\vehicles\\", 17) ||
+        !strncmp(name, "scenery\\h_barricade", 19) ||
+        (strstr(name, "\\devices\\doors\\") && !strstr(name, "collision")));
+}
+
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     if(!models || model_count>=model_capacity) return NULL;
     loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
@@ -1300,7 +1359,10 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
-    m->vehicle = name && !strncmp(name, "vehicles\\", 9);
+    m->character = name && !strncmp(name, "characters\\", 11);
+    m->vehicle = name && (!strncmp(name, "vehicles\\", 9) ||
+                          !strncmp(name, "scenery\\vehicles\\", 17));
+    m->card_required = cinema_mode ? m->vehicle : prop_requires_card(name);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
     model_count++;
     return m;
@@ -1461,7 +1523,9 @@ static int load_models(const char *name) {
             if (load_model(&models[model_count], pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
                 free_model(&models[model_count]);
                 memset(&models[model_count], 0, sizeof(model_t));
-                continue;
+                /* A placement cannot refer to model -1. Stop this BSP load
+                 * before the invalid index reaches idle setup/card sorting. */
+                goto fail;
             }
             load_anims(&models[model_count], tag);
             models[model_count].tag=tag;
@@ -1470,7 +1534,10 @@ static int load_models(const char *name) {
                 if (!strcmp(tn, HERO_MODELS[h]))
                     models[model_count].hero = 1;
             models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
-            models[model_count].vehicle = tn && !strncmp(tn, "vehicles\\", 9);
+            models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
+            models[model_count].vehicle = tn && (!strncmp(tn, "vehicles\\", 9) ||
+                                                 !strncmp(tn, "scenery\\vehicles\\", 17));
+            models[model_count].card_required = cinema_mode ? models[model_count].vehicle : prop_requires_card(tn);
             models[model_count].distant = tn && !strcmp(tn, "scenery\\halo\\halo");
             loaded_as[slot] = (int16_t)model_count++;
         }
@@ -1747,16 +1814,20 @@ static int chunk_key_cmp(const void *a, const void *b);
  * Return world centre/basis so view selection, distance and drawing share the same transform. */
 static void card_root_transform(const placement_t *pl, const anim_mat_t *root, const float local_centre[3],
                                 float centre[3], float r[9]) {
-    for (int row = 0; row < 3; row++) {
-        for (int col = 0; col < 3; col++)
-            r[row * 3 + col] = pl->r[row * 3] * root->elem[col * 3] +
-                              pl->r[row * 3 + 1] * root->elem[col * 3 + 1] +
-                              pl->r[row * 3 + 2] * root->elem[col * 3 + 2];
-        centre[row] = pl->pos[row] + pl->scale *
-            (pl->r[row * 3] * root->elem[9] + pl->r[row * 3 + 1] * root->elem[10] +
-             pl->r[row * 3 + 2] * root->elem[11] + r[row * 3] * local_centre[0] +
-             r[row * 3 + 1] * local_centre[1] + r[row * 3 + 2] * local_centre[2]);
+    /* pl->r and r are row-major; a row-major 3x3 read as a SH4ZAM (column-major) matrix is the transpose,
+     * so the _transpose transform is the row-major matrix times a vector. */
+    const shz_mat3x3_t *place = (const shz_mat3x3_t *)pl->r;
+    for (int col = 0; col < 3; col++) {
+        shz_vec3_t axis = shz_mat3x3_transform_vec3_transpose(place, root->col[col]);
+        r[col] = axis.x; r[3 + col] = axis.y; r[6 + col] = axis.z;
     }
+    shz_vec3_t shift = shz_vec3_add(
+        shz_mat3x3_transform_vec3_transpose(place, root->col[3]),
+        shz_mat3x3_transform_vec3_transpose((const shz_mat3x3_t *)r,
+                                            shz_vec3_init(local_centre[0], local_centre[1], local_centre[2])));
+    shz_vec3_t world = shz_vec3_add(shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]),
+                                    shz_vec3_scale(shift, pl->scale));
+    centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
 }
 
 static const motion_card_t *placement_motion(const model_t *m, const placement_t *pl,
@@ -1769,25 +1840,30 @@ static const motion_card_t *placement_motion(const model_t *m, const placement_t
     anim_mat_t root;
     anim_mat_from(sample->rotation, sample->translation, &root);
     card_root_transform(pl, &root, sample->centre, centre, r);
-    /* Eight yaw views have no high/low elevation picture. Preserve the mesh there. */
+    /* Cutscenes require cards above the compact yaw ring too; nearest baked view approximates elevation. */
     float delta[3] = {cam[0] - centre[0], cam[1] - centre[1], cam[2] - centre[2]};
-    float up = r[2] * delta[0] + r[5] * delta[1] + r[8] * delta[2];
-    float distance = delta[0]*delta[0] + delta[1]*delta[1] + delta[2]*delta[2];
-    return card->motion.atlas.cels > 8 || up * up <= distance * .25f ? card : NULL;
+    shz_vec3_t direction = shz_vec3_init(delta[0],delta[1],delta[2]);
+    float up = shz_vec3_dot(shz_vec3_init(r[2],r[5],r[8]), direction);
+    float distance = shz_vec3_magnitude_sqr(direction);
+    return cinema_mode || card->motion.atlas.cels > 8 || up * up <= distance * .25f ? card : NULL;
 }
 
+static uint32_t frame_card_missing;
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
         card_count = 0;
+        frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
     }
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
         const model_t *m = &models[pl->model];
-        if (!(translucent ? m->has_translucent : m->has_opaque) || (translucent && placement_card[k]))
-            continue;
+        if (m->vehicle) {
+            if (translucent) continue; /* one card, even for translucent-only vehicle shaders */
+        } else if (!(translucent ? m->has_translucent : m->has_opaque) ||
+                   (translucent && placement_card[k])) continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = !translucent && m->card_mem ? CARD_FAR : MODEL_FAR;
@@ -1827,7 +1903,7 @@ static void draw_models(int translucent) {
     uint32_t priority = 0;
     for (uint32_t k = 0; k < n; k++) {
         if (models[placements[placement_order[k].i].model].distant ||
-            placements[placement_order[k].i].kind == 1) {
+            placements[placement_order[k].i].movie_star || placements[placement_order[k].i].kind == 1) {
             chunk_key_t key = placement_order[k];
             memmove(&placement_order[priority + 1], &placement_order[priority],
                     (k - priority) * sizeof(*placement_order));
@@ -1850,17 +1926,17 @@ static void draw_models(int translucent) {
         int posed = pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
                     (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR);
-        /* the far version (a quarter of the polygons, see convert_models.py) once the object is small on screen (Halo's
-         * detail_cutoff_pixels), once half of the objects' share of the list is spent, or under LOD pressure unless a hero;
-         * with a card, the card past that (impostor_choose): nearest objects keep their meshes, the farthest go flat */
+        /* Cinematics keep character/prop meshes and use cards only for vehicles.
+         * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
-                        ((!pl->cinema_anim || (cinema_mode && loading_bsp == 8 && m->vehicle)) && m->card_mem != NULL)),
-            .force_card = cinema_mode && loading_bsp == 8 && m->vehicle,
-            /* Missing scripted actor atlas keeps its mesh. Hangar vehicles explicitly retain their static card fallback. */
-            .locked = m->distant || (cinema_mode && m->hero) ||
-                      (pl->cinema_anim && !motion && !(cinema_mode && loading_bsp == 8 && m->vehicle && m->card_mem)),
+                        (!pl->cinema_anim && m->card_mem != NULL)),
+            /* A cutscene vehicle without a resident atlas is hidden. */
+            .force_card = m->vehicle,
+            /* Never replace source limb animation with an idle picture. */
+            .locked = m->distant || (cinema_mode && !m->vehicle) ||
+                      (pl->cinema_anim && !motion && !cinema_mode),
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
             .list_full = verts_left <= floor + 60,
@@ -1877,8 +1953,10 @@ static void draw_models(int translucent) {
             placement_card[placement_order[k].i] = 1;
             continue;
         }
-        if (mode == IMPOSTOR_DRAW_NONE)
+        if (mode == IMPOSTOR_DRAW_NONE) {
+            if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
+        }
         if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
         build_ctx(m, pl, posed ? skin : NULL);
@@ -1899,41 +1977,37 @@ static void draw_cards(void) {
         const model_t *m = &models[pl->model];
         const impostor_t *im = m->card;
         const float *r = pl->r, s = pl->scale;
-        float centre[3], to_cam[3], local[3], up[3], right[3], view[3], vu[3], vr[3], q[4][3], uv[4];
+        float centre[3], local[3], view[3], vu[3], vr[3], q[4][3], uv[4];
         impostor_sample_t sample;
         float basis[9];
         const motion_card_t *motion = placement_motion(m, pl, &sample, centre, basis);
-        if (!motion && (!im || (pl->cinema_anim && !(cinema_mode && loading_bsp == 8 && m->vehicle)))) continue;
-        if (motion) { im = &motion->motion.atlas; r = basis; }
-        else if (pl->cinema_anim && m->cinema_rig && m->nodes) {
-            /* Explicit all-hangar-vehicles card policy: preserve source root even if the animated atlas cannot fit.
-             * This fallback holds the static limb pose; normal scripted actors retain meshes instead. */
-            anim_orient_t orientations[ANIM_MAX_NODES];
-            anim_mat_t root, delta;
-            anim_orient_base(&m->cinema_set, pl->anim.anim, pl->anim.t, orientations);
-            anim_mat_from(orientations[0].rot, orientations[0].pos, &root);
-            anim_mat_mul(&root, &m->cinema_rig->inv_bind[0], &delta);
-            card_root_transform(pl, &delta, im->centre, centre, basis);
-            r = basis;
+        if (!motion && (!im || pl->cinema_anim)) continue;
+        /* r is row-major; read as a SH4ZAM (column-major) matrix it is the transpose, so _transpose is r * v. */
+        const shz_mat3x3_t *rot = (const shz_mat3x3_t *)r;
+        if (motion) { im = &motion->motion.atlas; rot = (const shz_mat3x3_t *)basis; }
+        else {   /* world = r * model */
+            shz_vec3_t world = shz_vec3_add(shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]),
+                shz_vec3_scale(shz_mat3x3_transform_vec3_transpose(rot,
+                    shz_vec3_init(im->centre[0], im->centre[1], im->centre[2])), s));
+            centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
         }
-        else for (int i = 0; i < 3; i++)   /* world = r * model (row major) */
-                centre[i] = pl->pos[i] + (r[i * 3] * im->centre[0] + r[i * 3 + 1] * im->centre[1] + r[i * 3 + 2] * im->centre[2]) * s;
-        for (int i = 0; i < 3; i++) to_cam[i] = cam[i] - centre[i];
-        for (int j = 0; j < 3; j++)   /* model = r^T * world */
-            local[j] = r[j] * to_cam[0] + r[3 + j] * to_cam[1] + r[6 + j] * to_cam[2];
+        shz_vec3_t offset = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]),
+                                         shz_vec3_init(centre[0], centre[1], centre[2]));
+        shz_vec3_t in_model = shz_mat3x3_transform_vec3(rot, offset);   /* model = r^T * world */
+        local[0] = in_model.x; local[1] = in_model.y; local[2] = in_model.z;
         unsigned cel = impostor_pick(im, local);
         const float *c = im->cel[cel];
-        for (int i = 0; i < 3; i++) {
-            right[i] = r[i * 3] * c[3] + r[i * 3 + 1] * c[4] + r[i * 3 + 2] * c[5];
-            up[i] = r[i * 3] * c[6] + r[i * 3 + 1] * c[7] + r[i * 3 + 2] * c[8];
-        }
-        const float *axes[3] = { right_axis, up_axis, fwd_axis };
-        for (int a = 0; a < 3; a++) {
-            const float *e = axes[a];
-            view[a] = -(to_cam[0] * e[0] + to_cam[1] * e[1] + to_cam[2] * e[2]);
-            vr[a] = right[0] * e[0] + right[1] * e[1] + right[2] * e[2];
-            vu[a] = up[0] * e[0] + up[1] * e[1] + up[2] * e[2];
-        }
+        shz_vec3_t card_right = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[3], c[4], c[5]));
+        shz_vec3_t card_up = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[6], c[7], c[8]));
+        shz_vec3_t axis_r = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
+        shz_vec3_t axis_u = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
+        shz_vec3_t axis_f = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+        shz_vec3_t in_view = shz_vec3_neg(shz_vec3_dot3(offset, axis_r, axis_u, axis_f));
+        shz_vec3_t in_right = shz_vec3_dot3(card_right, axis_r, axis_u, axis_f);
+        shz_vec3_t in_up = shz_vec3_dot3(card_up, axis_r, axis_u, axis_f);
+        view[0] = in_view.x; view[1] = in_view.y; view[2] = in_view.z;
+        vr[0] = in_right.x; vr[1] = in_right.y; vr[2] = in_right.z;
+        vu[0] = in_up.x; vu[1] = in_up.y; vu[2] = in_up.z;
         float half = (motion ? sample.half : im->half) * s;
         if (view[2] - half > FAR_Z || !impostor_card(view, vu, vr, half, half * CARD_BIAS, near_z, q))
             continue;
@@ -1961,13 +2035,14 @@ static void draw_cards(void) {
 
 /* Upload the impostor atlases of the loaded models, most placed first, while VRAM stays above CARD_VRAM_RESERVE (model and
  * particle textures still upload lazily during play) and the atlases under CARD_VRAM_MAX. A model left without one keeps
- * the old mesh rules. Cutscenes load object cards at their existing loading boundary. */
+ * the gameplay mesh rules. Required cutscene cards are validated at the existing loading boundary. */
 #define CARD_VRAM_RESERVE (768u * 1024u)
-#define CARD_VRAM_MAX (2048u * 1024u)
+#define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
 static void load_cards(void) {
     if (!model_count)
         return;
+    if (cinema_mode) load_motion_cards();
     uint32_t head[2], *table = NULL;
     uint16_t *uses = NULL;
     uint8_t *blob = NULL, *tex = NULL;
@@ -1979,23 +2054,26 @@ static void load_cards(void) {
         goto done;
     for (uint32_t i = 0; i < placement_count; i++)
         if (uses[placements[i].model] < UINT16_MAX) uses[placements[i].model]++;
-    for (int pass = 0; pass < 2; pass++) {
+    for (int pass = 0; pass < 3; pass++) {
       for (;;) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++)
-            if (!models[i].card_tried && (cinema_mode && models[i].vehicle ? 0 : 1) == pass &&
+            if (models[i].vehicle && !models[i].card_tried &&
+                (cinema_mode && models[i].scene_actor_model ? 0 :
+                                          cinema_mode && models[i].card_required ? 1 : 2) == pass &&
                 (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
         if (pick < 0)
             break;
         model_t *m = &models[pick];
         m->card_tried = 1;
         /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
-        if (m->distant || (cinema_mode && m->hero))
+        if (m->distant || (cinema_mode && !m->vehicle))
             continue;
         uint32_t row = 0;
         while (row < head[1] && table[row * 3] != m->tag) row++;
         if (row == head[1])
             continue;
+        m->card_only = 1;
         uint32_t offset = table[row * 3 + 1], size = table[row * 3 + 2];
         uint32_t want = size < IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES ? size
                       : IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES;
@@ -2033,16 +2111,14 @@ static void load_cards(void) {
         m->card_hdr = t.tr;
         card_vram += bytes;
       }
-      if (pass == 0) load_motion_cards(); /* vehicle cards first, scripted motion second, other static cards last */
     }
 done:
     free(table); free(uses); free(blob);
     if (f) fclose(f);
-    load_motion_cards(); /* also handles a missing static pack; per-model guards avoid duplicate uploads */
 }
 
-/* Scene/clip keyed atlases: all I/O and uploads at loading boundaries. Missing, stale,
- * unsupported or over-budget clips retain skeletal meshes instead of a static card. */
+/* Scene/clip keyed atlases: I/O and uploads only at loading boundaries. Required
+ * missing, stale or over-budget clips fail scene validation below. */
 #define MOTION_CARD_RAM_MAX (256u * 1024u)
 static void load_motion_cards(void) {
     if (!cinema_mode) return;
@@ -2056,13 +2132,16 @@ static void load_motion_cards(void) {
     if (length < 0) goto done;
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
-        if (!m->cinema_blob || m->motion_tried || m->hero || m->distant) continue;
+        if (!m->vehicle || !m->cinema_blob || m->motion_tried || m->hero || m->distant) continue;
         m->motion_tried = 1;
         unsigned loaded = 0;
         for (uint32_t j = 0; j < head[1]; j++) {
             uint32_t key = table[j*3], offset = table[j*3+1], size = table[j*3+2];
             unsigned clip = (key >> 16) & 255u;
             if (key >> 24 != stats_scene || (key & 65535u) != m->tag || clip >= m->cinema_set.anim_count) continue;
+            const motion_card_t *resident = m->motion_cards;
+            while (resident && resident->clip != clip) resident = resident->next;
+            if (resident) { loaded++; continue; }
             if (size < 32 || size > 256u * 1024u || offset < 8 + head[1] * 12 ||
                 offset > (uint32_t)length || size > (uint32_t)length - offset) continue;
             uint8_t *blob = memalign(32, (size + 31) & ~31u);
@@ -2441,11 +2520,14 @@ static void draw_verbose(float y) {
         }
         if(best>=0) {
             const cinematic_actor_t *a=&f->actors[best];
-            snprintf(line,sizeof(line),"NEAR obj %lu tag %lu  dist %.2f  at %.2f %.2f %.2f  anim %ld  actors %lu",
-                     (unsigned long)a->object_index,(unsigned long)a->model_tag,sqrtf(best_d),a->position[0],a->position[1],a->position[2],
+        snprintf(line,sizeof(line),"NEAR obj %lu tag %lu  dist %.2f  at %.2f %.2f %.2f  anim %ld  actors %lu",
+                     (unsigned long)a->object_index,(unsigned long)a->model_tag,shz_sqrtf(best_d),a->position[0],a->position[1],a->position[2],
                      (long)a->animation_index,(unsigned long)f->actor_count);
         } else snprintf(line,sizeof(line),"NEAR none  actors 0");
         verbose_row(y+28,line);
+        snprintf(line,sizeof(line),"CARDS %lu drawn  %lu missing extras  %lu KB atlas",
+                 (unsigned long)frame_cards,(unsigned long)frame_card_missing,(unsigned long)(card_vram/1024));
+        verbose_row(y+42,line);
     } else {
         int live=0;
         float near_d=1e30f;
@@ -2462,7 +2544,7 @@ static void draw_verbose(float y) {
                  tutorial_stage,tutorial_time,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
                  dialogue_busy()?"playing":"idle",(long)campaign_music);
         verbose_row(y+14,line);
-        if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,sqrtf(near_d),fps_shown,worst);
+        if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,shz_sqrtf(near_d),fps_shown,worst);
         else snprintf(line,sizeof(line),"ACTORS none live  fps %.0f  worst %lums",fps_shown,worst);
         verbose_row(y+28,line);
         unsigned carded=0;
@@ -2487,7 +2569,7 @@ static void draw_stats(void) {
         const cinematic_frame_t *f=cinematic_frame();
         if(f) {
             snprintf(line,sizeof(line),"Scene %u/3: %.65s  Frame %lu",stats_scene+1,f->title?f->title:"",
-                     (unsigned long)(f->elapsed*30.0f));
+                     (unsigned long)(f->motion_elapsed*30.0f));
             hud_small_text(19,y+21,line,0xe0000000);
             hud_small_text(18,y+20,line,0xffd0e8ff);
         }
@@ -2619,7 +2701,7 @@ static void build_chunk_order(void) {
         float d[3];
         for (int k = 0; k < 3; k++)
             d[k] = cam[k] < c->lo[k] ? c->lo[k] - cam[k] : cam[k] > c->hi[k] ? cam[k] - c->hi[k] : 0.0f;
-        chunk_order[chunk_order_count].d = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        chunk_order[chunk_order_count].d = shz_vec3_magnitude_sqr(shz_vec3_init(d[0],d[1],d[2]));
         chunk_order[chunk_order_count++].i = (uint16_t)i;
     }
     qsort(chunk_order, chunk_order_count, sizeof(chunk_key_t), chunk_key_cmp);
@@ -3093,9 +3175,15 @@ static int move_body(float pos[3],const float delta[3],float head) {
     float feet_n[3],feet_frac=devices_trace(&devices,origin,pos,COLL_RADIUS,feet_n);
     if(feet_frac<frac) { frac=feet_frac;memcpy(n,feet_n,12); }
     if(frac<1) {
-        float remain[3],dot=0;
-        for(int k=0;k<3;k++) { remain[k]=(pos[k]-origin[k])*(1-frac);pos[k]=origin[k]+(pos[k]-origin[k])*frac;dot+=remain[k]*n[k]; }
-        for(int k=0;k<3;k++) remain[k]-=n[k]*dot;
+        shz_vec3_t start=shz_vec3_init(origin[0],origin[1],origin[2]);
+        shz_vec3_t finish=shz_vec3_init(pos[0],pos[1],pos[2]);
+        shz_vec3_t motion=shz_vec3_sub(finish,start);
+        shz_vec3_t remainder=shz_vec3_scale(motion,1-frac);
+        shz_vec3_t contact=shz_vec3_lerp(start,finish,frac);
+        shz_vec3_t normal=shz_vec3_init(n[0],n[1],n[2]);
+        remainder=shz_vec3_sub(remainder,shz_vec3_scale(normal,shz_vec3_dot(remainder,normal)));
+        pos[0]=contact.x;pos[1]=contact.y;pos[2]=contact.z;
+        float remain[3]={remainder.x,remainder.y,remainder.z};
         float candidate[3];memcpy(candidate,pos,12);coll_slide_height(candidate,remain,head);
         float f=devices_trace(&devices,pos,candidate,COLL_RADIUS,n);
         for(int k=0;k<3;k++) pos[k]+=(candidate[k]-pos[k])*f;
@@ -3495,7 +3583,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                  * come from the collision BSP, gravity 3.2 wu/s^2 (9.8 m/s^2) */
                 float head=campaign_mode?player_head:COLL_HEAD,eye=coll_eye_offset(head);
                 float feet[3] = { cam[0], cam[1], cam[2] - eye };
-                float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(fwd_axis[0], fwd_axis[1]));
                 if (flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
@@ -3516,7 +3604,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
-                float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(fwd_axis[0], fwd_axis[1]));
                 if (flat2 > 0.0001f) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     cam[0] += fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe;
@@ -3639,8 +3727,10 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             const model_t *m=&models[parent->model];
             int node=(int)a->attachment[7];
             anim_mat_t place,local,node_world,aligned,result;
-            for(int c=0;c<3;c++) for(int r=0;r<3;r++)
-                place.elem[c*3+r]=parent->r[r*3+c]*parent->scale;
+            /* placement r is row-major, anim_mat_t is column-major: transpose the layout, then scale */
+            shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
+            shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
+            shz_mat3x3_scale(place_axes,place_axes,parent->scale);
             memcpy(place.elem+9,parent->pos,12);
             anim_mat_identity(&node_world);
             if(node>=0) {
@@ -3667,10 +3757,11 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             memcpy(p->pos,result.elem+9,12);
             float scale=parent->scale;
             if(scale<=0) scale=1;
-            for(int c=0;c<3;c++) for(int r=0;r<3;r++) p->r[r*3+c]=result.elem[c*3+r]/scale;
+            shz_mat3x3_transpose((const shz_mat3x3_t *)result.elem,(shz_mat3x3_t *)p->r);
+            shz_mat3x3_scale((shz_mat3x3_t *)p->r,(const shz_mat3x3_t *)p->r,shz_invf(scale));
             p->scale*=parent->scale;
-            float pitch=asinf(fmaxf(-1,fminf(1,-p->r[6])));
-            float yaw=atan2f(p->r[3],p->r[0]),roll=atan2f(p->r[7],p->r[8]);
+            float pitch=shz_asinf(fmaxf(-1,fminf(1,-p->r[6])));
+            float yaw=shz_atan2f(p->r[3],p->r[0]),roll=shz_atan2f(p->r[7],p->r[8]);
             cinematic_actor_pose(a->object_index,p->pos,yaw,pitch,roll);
         }
     }
@@ -3687,7 +3778,8 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if(model==model_count || placement_count>=placement_capacity) return -1;
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
-        p->kind=(uint8_t)a->kind;p->variant=a->variant;
+        p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
+        p->non_speaking=a->non_speaking;
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
         if (a->animation_index >= 0 && models[model].cinema_rig &&
             a->animation_index < models[model].cinema_set.anim_count) {
@@ -3819,8 +3911,28 @@ static int preload_scene_model_data(unsigned scene,unsigned bsp) {
     return 0;
 }
 
-static void preload_model_textures(void) {
-    for(uint32_t i=0;i<model_count;i++) for(unsigned shader=0;shader<models[i].shaders;shader++) {
+/* Skip mesh texture residency only when every required representation is resident.
+ * Required missing clips fail loading; never silently fall back to meshes. */
+static int cinematic_card_complete(const model_t *m) {
+    if (!cinema_mode || !m->vehicle || !m->card_mem) return 0;
+    if (m->cinema_blob) {
+        for (unsigned clip = 0; clip < m->cinema_set.anim_count; clip++) {
+            const motion_card_t *card = m->motion_cards;
+            while (card && card->clip != clip) card = card->next;
+            if (!card) return 0;
+        }
+    }
+    return 1;
+}
+
+static void preload_model_textures(int heroes_only) {
+    for(uint32_t i=0;i<model_count;i++) {
+      if (models[i].vehicle) continue;
+      if (heroes_only && !(models[i].character || models[i].hero || models[i].movie_star_model)) continue;
+      if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model &&
+          (models[i].card_required || models[i].card_only)) continue;
+      if (!heroes_only && cinematic_card_complete(&models[i])) continue;
+      for(unsigned shader=0;shader<models[i].shaders;shader++) {
         int entry=models[i].tex[shader];
         if(entry<0 || textures[entry].tried) continue;
         char fallback[32];
@@ -3828,6 +3940,7 @@ static void preload_model_textures(void) {
         if(!name) { snprintf(fallback,sizeof(fallback),"texture tag %lu",(unsigned long)entries[entry].tag);name=fallback; }
         loading_show("Loading actor texture",name);
         texture_for(entry);
+      }
     }
 }
 
@@ -3839,8 +3952,40 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
         if(!xf || !xf_out) return -1;
     }
     loading_textures=1;
-    preload_model_textures();
-    load_cards();
+    if (cinema_mode) {
+        uint32_t actor_tags[CINEMATIC_MAX_ACTORS];
+        size_t actor_count=cinematic_model_tags(scene,bsp,actor_tags,CINEMATIC_MAX_ACTORS);
+        uint32_t stars[CINEMATIC_MAX_ACTORS];
+        size_t star_count=cinematic_movie_star_models(scene,stars,CINEMATIC_MAX_ACTORS);
+        for (uint32_t i=0;i<model_count;i++) {
+            for(size_t j=0;j<actor_count;j++)
+                if(models[i].tag==actor_tags[j]) models[i].scene_actor_model=1;
+            for(size_t j=0;j<star_count;j++)
+                if(models[i].tag==stars[j]) models[i].movie_star_model=1;
+        }
+        /* Marines and all other nonvehicle actors keep meshes. Give their
+         * textures VRAM before vehicle-only card uploads. */
+        preload_model_textures(1);
+        /* Earlier shots may have lacked free VRAM. Retry misses after the BSP texture sweep. */
+        for (uint32_t i = 0; i < model_count; i++) {
+            if (!models[i].card_mem) models[i].card_tried = 0;
+            models[i].motion_tried = 0;
+        }
+        load_cards();
+        for (uint32_t i = 0; i < model_count; i++) {
+            if (models[i].vehicle && !cinematic_card_complete(&models[i])) {
+                printf("Cinematic vehicle card unavailable: %s (tag %lu), %lu KB atlas, %lu KB VRAM free; vehicle hidden\n",
+                       asset_tag_name(models[i].tag), (unsigned long)models[i].tag,
+                       (unsigned long)(card_vram/1024),(unsigned long)(pvr_mem_available()/1024));
+                /* Under 8 MB PVR VRAM a missing vehicle atlas hides that
+                 * vehicle. Never load a mesh or abort the whole cutscene. */
+            }
+        }
+        printf("Cinematic cards: %lu KB atlas, %lu KB VRAM free\n",
+               (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    }
+    preload_model_textures(0);
+    if (!cinema_mode) load_cards();
     loading_textures=0;
     return 0;
 }
@@ -3867,15 +4012,27 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(!frame || frame->bsp>=9) { result=-1;break; }
         int first_frame = frame->bsp != current;
         if(frame->bsp!=current) {
-            if(loaded) { pvr_wait_ready();unload_bsp(); }
+            /* OpenCE scenario_switch_structure_bsp unloads the old structure
+             * before loading the next. On Dreamcast the actor/card textures
+             * must go too: keeping every earlier shot's atlases exhausts
+             * the PVR's 8 MB before the bridge/hangar transition. The scene
+             * animation preload and audio live outside unload_assets. */
+            if(loaded) { pvr_wait_ready();unload_assets(); }
             else { pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init(); }
             stats_previous_end=stats_rtt_ns=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
-            if(load_assets(names[frame->bsp])<0) { result=-1;break; }
+            if(load_assets(names[frame->bsp])<0) {
+                snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s assets failed",names[frame->bsp]);
+                result=-1;break;
+            }
             loading_show("Preparing cutscene actors", names[frame->bsp]);
-            if(preload_scene_models(scene,frame->bsp)<0) { result=-1;break; }
+            if(preload_scene_models(scene,frame->bsp)<0) {
+                if(!campaign_error[0])
+                    snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s actor load failed",names[frame->bsp]);
+                result=-1;break;
+            }
             if(!sfx_checked) {
                 uint32_t tags[32];
                 size_t count=cinematic_scene_sfx_tags(scene,tags,32);
@@ -3958,6 +4115,24 @@ static void campaign_thanks(void) {
 int level_campaign_active(void) { return campaign_valid; }
 const char *level_campaign_error(void) { return campaign_error; }
 
+/* OpenCE game_state_revert calls main_reset_map when no valid save exists.
+ * Reinitialize the loaded mission in place so repeated early deaths cannot
+ * grow the stack or return the player to the title. */
+static int campaign_begin_state(unsigned difficulty) {
+    campaign_start(&campaign,difficulty);
+    gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
+    checkpoint_valid=0;
+    campaign_armed=0;tutorial_stage=0;tutorial_time=0;death_timer=melee_timer=0;
+    player_head=COLL_HEAD;player_fall=0;player_grounded=0;
+    voice_read=voice_write=0;voice_started=0;
+    campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
+    const campaign_point_t *p=campaign_start_point(&campaign,0);
+    if(!p) return -1;
+    memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
+    yaw=p->yaw;pitch=p->pitch;
+    return 0;
+}
+
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     campaign_error[0]=0;
     loading_error=0;
@@ -3969,16 +4144,11 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         loading_show("Loading campaign","a10.dccp");
         if(campaign_load(&campaign,"/cd/a10/campaign/a10.dccp")<0) goto done;
         door_collision_load("/cd/a10/campaign/doorcoll.pak");   /* missing: doors fall back to their whole bounds */
-        campaign_start(&campaign,difficulty);gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
-        campaign_armed=0;tutorial_stage=0;tutorial_time=0;death_timer=melee_timer=0;
-        player_head=COLL_HEAD;player_fall=0;player_grounded=0;
-        voice_read=voice_write=0;voice_started=0;
-        campaign_music=CAMPAIGN_NONE;
-        const campaign_point_t *p=campaign_start_point(&campaign,0);
-        if(!p) goto done;
-        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);yaw=p->yaw;pitch=p->pitch;
+        if(campaign_begin_state(difficulty)<0) goto done;
         campaign_valid=1;
-    } else if(action==3 && restore_checkpoint()<0) goto done;
+    } else if(action==3 && restore_checkpoint()<0) {
+        if(campaign_begin_state(campaign.state.difficulty)<0) goto done;
+    }
     loading_show("Loading dialogue and music","dialogue_index.bin");
     if(dialogue_init(NULL)<0) goto done;
     loading_set_tick(dialogue_poll);
@@ -4008,8 +4178,12 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
         if(status==5) {
-            if(restore_checkpoint()<0) goto done;
-            if(campaign_music!=CAMPAIGN_NONE) dialogue_music_start(campaign_music,campaign_music_volume);
+            unsigned retry_difficulty=campaign.state.difficulty;
+            if(restore_checkpoint()<0) {
+                dialogue_stop();dialogue_music_kill();
+                if(campaign_begin_state(retry_difficulty)<0) goto done;
+            } else if(campaign_music!=CAMPAIGN_NONE)
+                dialogue_music_start(campaign_music,campaign_music_volume);
             continue;
         }
         if(status==4) { campaign_thanks();campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
@@ -4019,7 +4193,8 @@ done:
     loading_set_tick(NULL);
     cinematic_unload();dialogue_shutdown();campaign_mode=0;
     if(result<0) {
-        snprintf(campaign_error,sizeof(campaign_error),"%s",campaign.error[0]?campaign.error:loading_error?"Actor model unavailable":"Campaign assets unavailable");
+        if (!campaign_error[0])
+            snprintf(campaign_error,sizeof(campaign_error),"%s",campaign.error[0]?campaign.error:loading_error?"Actor model unavailable":"Campaign assets unavailable");
         printf("Campaign: %s\n",campaign_error);
         /* A failed map/scene load cannot leave a resumable game behind. OpenCE
          * main_new_map reports game_load failure; map replacement tears down

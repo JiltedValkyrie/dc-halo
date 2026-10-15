@@ -1,10 +1,94 @@
-# Campaign build validation — 2026-10-14
+# Campaign build validation
 
-## Non-collision campaign pass in progress
+## 2026-10-15 SH4ZAM audit and refreshed image
+
+The runtime math review checked SH4ZAM's quaternion, vector, scalar reciprocal,
+and XMTRX implementations against their call sites. `shz_quat_lerp` and
+`shz_quat_nlerp` already choose the short quaternion arc. `shz_invf_fsrra`
+returns `1/abs(x)`; its runtime uses here have positive denominators
+(quaternion magnitude, frame count, camera depth, focal length, and validated
+scene duration). OpenCE `source/math/real_math.c:quaternions_interpolate` uses
+the same short arc. OpenCE
+`source/math/matrix_math.c:matrix4x3_rotation_from_quaternion` divides by a
+possibly nonunit quaternion's squared magnitude, so `anim_mat_from` retains
+that source-specific formula instead of a unit-quaternion matrix shortcut.
+SH4ZAM's `shz_vec3_triple_sh4` currently negates the result returned by its
+software backend for the same vectors; the renderer uses SH4ZAM cross then dot
+for the back-face test so Dreamcast and host keep the same winding.
+OpenCE `source/scenario/scenario.c:scenario_trigger_volume_test_point` uses
+strict open bounds after transforming the point; the campaign trigger's
+SH4ZAM dot substitution preserves that test.
+
+Equivalent SH4ZAM vector/quaternion primitives now cover animation key and
+overlay interpolation, campaign trigger projection, collision sheet/slide
+math, door proximity, cinematic card norms, back-face tests, card elevation,
+and chunk distance. Host animation bounds and first-person weapon tests pass;
+the full discovered suite passes **86/86**. The corrupt-font regression now
+returns a normal nonzero process status on Windows instead of raising a modal
+C assertion dialog. Dreamcast ELF compile/link and the `mkdcdisc` boot check
+pass. Current `out/halo-dce.cdi`: 740,220,969 bytes, SHA-256
+`04DBE0113FEA29CD88AAFF72DFAB5B09738E037812CDC4AE9A49384B129248F6`.
+No emulator or hardware playthrough was run on this refreshed image.
+
+## 2026-10-15 unattended campaign pass
+
+The current source and freshly staged a10 assets pass all 86 Python-discovered
+host tests. Those include native C fixtures, the Normal and Legendary source
+routes (22 checkpoints and x10/x20/x30 once each), two deaths before the first
+checkpoint, cutscene card residency and missing-card policy, and exact 30 Hz
+pistol/rifle trigger cadence. The staged disc has 83 a10 files, with no missing
+campaign model or audio dependency; the largest asset-only area floor is a10b
+at 7,905,692 bytes. This is not a measured runtime RAM peak.
+
+OpenCE `source/main/main.c:main_lost_map_private` calls
+`source/saved games/game_state.c:game_state_revert`, which resets the map when
+no valid save exists. The port now restarts the opening with fresh mission
+state in that case, retaining difficulty and reusing its already loaded
+package. OpenCE `source/main/main.c:main_setup_connection` and
+`main_load_ui_scenario` dispose the UI map around gameplay; the port now
+releases its 1.17 MiB title image/frame buffers during campaign play and
+recreates them on title return. OpenCE `source/items/weapons.c`
+`weapon_trigger_can_fire_again` with the a10 weapon tags sets the pistol's
+9-tick and assault rifle's 2-tick held-fire intervals; the port now matches
+those gates at 30 Hz. See [checkpoint audit](CHECKPOINT_AUDIT.md),
+[pause/resource audit](PAUSE.md), and [weapon audit](WEAPON_AUDIT.md).
+
+Cutscene card selection now carries OpenCE `source/objects/objects.c`
+`object_beautify` movie-star calls into the timeline, preserving those actors
+as meshes. Distant/unimportant nonhero extras use the staged card assets;
+eligible card-only extras do not fall back to a mesh on an atlas miss. Required
+scripted actor, vehicle and gate cards fail scene load if missing. This is a
+Dreamcast VRAM and submission adaptation, not OpenCE rendering behavior;
+[card audit](IMPOSTORS.md) records the source caller trace and limits.
+
+The Dreamcast ELF compiled and `mkdcdisc` finished its boot-prerequisite check
+and wrote a 740,220,969-byte image. The prior CDI was briefly held open by
+Demul, so `Makefile` now accepts `CDI_OUT` for an alternate output path. That
+pass used `CDI_OUT=out/halo-dce-20261015.cdi`; after Demul exited, the
+same image was copied to `out/halo-dce.cdi`. Its historical SHA-256 was
+`468EDB826E5F9FA1161D42AE82FC3E6E2621CB11E6C9E79D3A8953DBCF763D0B`.
+No new emulator or hardware playthrough was run. Physical route, cinematic
+visuals, sound and measured frame/RAM/VRAM/AICA budgets remain open.
+
+## 2026-10-14 combined campaign build
+
+The phase 1-12 code and Claude's collision/crouch changes are integrated in
+`out/halo-dce.cdi`. The rebuilt audio, dialogue, campaign, cinematic and scripted
+impostor assets staged successfully: 83 a10 files, no missing campaign model or
+audio dependencies. The largest area asset-only RAM floor is a10b at 7,903,588
+bytes (7.54 MiB); this excludes executable and runtime allocations.
+
+With native Windows Python, host GCC and a workspace temporary directory, all
+83 discovered tests passed against the rebuilt assets. Dreamcast ELF compiled,
+linked and mkdcdisc checked boot prerequisites and wrote the CDI. No emulator or
+hardware playthrough was performed in this pass. Visual route, gate/crouch,
+sound on long pause, and measured frame/resource budgets still need live review.
+
+## Non-collision campaign pass
 
 The user assigned collision and crouch work to Claude. The following campaign
-changes are source-traced code edits awaiting the next combined build and host
-test run; they are not a new visual or hardware acceptance claim.
+changes are source-traced code edits included in the combined build above;
+they are not a new visual or hardware acceptance claim.
 
 - A failed campaign asset/scene load now clears the active session and checkpoint
   after recording the error, so the title cannot offer a broken resume. OpenCE

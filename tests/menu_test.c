@@ -38,7 +38,16 @@ int main(void) {
     assert(!m.effects_enabled);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8);
+    assert(m.debug_info == 1 && m.dirty);   /* settings DEBUG INFO row: OFF -> SIMPLE */
+    tap(&m, INPUT_RIGHT);
+    assert(m.debug_info == 2);
+    tap(&m, INPUT_RIGHT);
+    assert(m.debug_info == 0);
+    tap(&m, INPUT_LEFT);
+    assert(m.debug_info == 2);
+    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 1);
     tap(&m, INPUT_DOWN);
@@ -153,5 +162,23 @@ int main(void) {
     assert(m.campaign_row == 0); /* A stale paused row cannot launch wrong command. */
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && !m.launch_level);
+    menu_init(&m);
+    m.campaign_active=1;m.page=PAGE_PAUSE;
+    assert(!m.debug_info);
+    tap(&m,INPUT_UP);assert(m.pause_row==4);
+    tap(&m,INPUT_UP);assert(m.pause_row==3);
+    tap(&m,INPUT_ACCEPT);assert(m.debug_info && !m.launch_level && m.dirty);   /* persisted: saved once back on the main menu */
+    menu_update(&m,INPUT_ACCEPT,now+=20);assert(m.debug_info); /* Held A cannot toggle twice. */
+    tap(&m,INPUT_LEFT);assert(!m.debug_info && !m.launch_level);
+    tap(&m,INPUT_RIGHT);assert(m.debug_info);
+    tap(&m,INPUT_UP);tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_MAIN);
+    tap(&m,INPUT_BACK);assert(m.page==PAGE_PAUSE && m.debug_info);
+    tap(&m,INPUT_BACK);assert(m.launch_level==2);
+    m.launch_level=0;m.pause_row=1;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==3);
+    m.launch_level=0;m.pause_row=4;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);
+    m.launch_level=0;m.pause_row=0;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

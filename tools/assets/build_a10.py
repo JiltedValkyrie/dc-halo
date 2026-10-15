@@ -43,6 +43,7 @@ STEPS = {
     "loading": ["tools/assets/convert_loading.py"],
     "fonts": ["tools/assets/convert_fonts.py"],   # fonts.pak at the disc root, needs only the map
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
+    "hud-sprites": ["tools/assets/export_hud_sprites.py"],   # needs bitmaps.json
     "bsp": ["tools/assets/convert_bsp.py"],
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
@@ -152,12 +153,14 @@ def audio_dependencies(staged, sounds, music, sfx):
         if len(data) < 24:
             raise ValueError("truncated dialogue index")
         magic, version, rows, loop_count, entry_size, loop_size = struct.unpack_from("<4s5I", data)
-        if magic != b"DCDL" or version != 1 or entry_size != 24 or loop_size != 24 or len(data) != 24 + (rows + loop_count) * 24:
+        if magic != b"DCDL" or version not in (1, 2) or entry_size != 24 or loop_size != 24 or len(data) != 24 + (rows + loop_count) * 24:
             raise ValueError("invalid dialogue index")
         sizes = [(staged / f"audio/{name}.bin").stat().st_size for name in ("music", "dialog", "cutscene")]
-        for tag, offset, size, _, _, _, pak, _, _ in struct.iter_unpack("<IIIIHBBHH", data[24:24 + rows * 24]):
+        for tag, offset, size, _, _, _, pak, _, skip in struct.iter_unpack("<IIIIHBBHH", data[24:24 + rows * 24]):
             if pak >= len(sizes) or offset > sizes[pak] or size > sizes[pak] - offset:
                 raise ValueError(f"streamed sound {tag} outside staged audio pak")
+            if version == 1 and skip:
+                raise ValueError(f"v1 streamed sound {tag} has nonzero reserved field")
             streamed.add(tag)
         for tag, start, loop, stop, _, _, _ in struct.iter_unpack("<IIIIHHI", data[24 + rows * 24:]):
             if any(ref != 0xffffffff and ref not in streamed for ref in (start, loop, stop)):
@@ -315,7 +318,7 @@ def main(argv):
         if f.is_file():
             copy(f, DISC / f.name)
     a = B / "a10"
-    for name in ("tagindex.bin", "tags.pak", "bitmaps.pak", "bitmaps.json", "models.pak", "anims.pak", "impostors.pak"):
+    for name in ("tagindex.bin", "tags.pak", "bitmaps.pak", "bitmaps.json", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak"):
         if (a / name).exists():
             copy(a / name, A10 / name)
     for f in (a / "bsp").glob("*"):

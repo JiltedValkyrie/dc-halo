@@ -37,16 +37,36 @@ int anim_find(const anim_set_t *s, const char *name) {
     return -1;
 }
 
+static int find_name_or_permutation(const anim_set_t *s, const char *target) {
+    int exact = anim_find(s, target);
+    if (exact >= 0) return exact;
+    size_t target_len = strlen(target);
+    const size_t name_cap = sizeof(((entry_t *)0)->name);
+    if (target_len + 2 >= name_cap) return -1;
+    int first = -1;
+    for (int i = 0; i < s->anim_count; ++i) {
+        const char *candidate = entry(s, i)->name;
+        if (strncmp(candidate, target, target_len) || candidate[target_len] != '%') continue;
+        size_t digit = target_len + 1;
+        if (candidate[digit] < '0' || candidate[digit] > '9') continue;
+        while (digit < name_cap && candidate[digit] >= '0' && candidate[digit] <= '9') ++digit;
+        if (digit == name_cap || candidate[digit]) continue;
+        if (first < 0) first = i;
+        if (digit == target_len + 2 && candidate[target_len + 1] == '0') return i;
+    }
+    return first;
+}
+
 int anim_slot(const anim_set_t *s, int slot) {
     int i = slot >= 0 && slot < ANIM_SLOTS ? s->slots[slot] : -1;
     return i >= 0 && i < s->anim_count ? i : -1;
 }
 
 int anim_find_idle(const anim_set_t *s) {
-    static const char *const names[] = { "stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle%0",
-                                         "stand unarmed idle", "first-person idle", NULL };
+    static const char *const names[] = { "stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle",
+                                         "stand unarmed idle", "alert unarmed idle", "first-person idle", NULL };
     for (const char *const *n = names; *n; n++) {
-        int i = anim_find(s, *n);
+        int i = find_name_or_permutation(s, *n);
         if (i >= 0)
             return i;
     }
@@ -54,6 +74,27 @@ int anim_find_idle(const anim_set_t *s) {
         if (strstr(entry(s, i)->name, "idle") && entry(s, i)->frames > 1)
             return i;
     return -1;
+}
+
+int anim_find_related(const anim_set_t *s, int idle, const char *action) {
+    if (!s || idle < 0 || idle >= s->anim_count || !action || !*action)
+        return -1;
+    const char *name = entry(s, idle)->name;
+    const size_t name_cap = sizeof(((entry_t *)0)->name);
+    size_t length = 0;
+    while (length < name_cap && name[length]) ++length;
+    if (length == name_cap) return -1;
+    /* OpenCE units.c unit_animation_set_state selects another slot in the
+     * same seat and weapon class. DCN2 keeps names but omits that hierarchy. */
+    const char *suffix = strstr(name, " idle");
+    if (!suffix || (suffix[5] && suffix[5] != '%')) return -1;
+    size_t prefix = (size_t)(suffix - name), action_len = strlen(action);
+    if (prefix + 1 + action_len >= name_cap) return -1;
+    char target[32];
+    memcpy(target, name, prefix);
+    target[prefix] = ' ';
+    memcpy(target + prefix + 1, action, action_len + 1);
+    return find_name_or_permutation(s, target);
 }
 
 int anim_frame_count(const anim_set_t *s, int anim) {
@@ -109,7 +150,7 @@ void anim_mat_mul(const anim_mat_t *a, const anim_mat_t *b, anim_mat_t *out) {
 
 /* OpenCE matrix4x3_rotation_from_quaternion: forward, left and up are the images of the x, y, z axes (columns here); not-quite-unit
  * quaternions are fine, the matrix is scaled by 2/|q|^2 as there. */
-static void mat_from(const float q[4], const float t[3], anim_mat_t *m) {
+void anim_mat_from(const float q[4], const float t[3], anim_mat_t *m) {
     shz_vec4_t rotation = shz_vec4_init(q[0], q[1], q[2], q[3]);
     float n2 = shz_vec4_dot(rotation, rotation);
     float s = n2 > 1e-12f ? 2.0f * shz_invf_fsrra(n2) : 0.0f;
@@ -175,11 +216,11 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
                 rr[k] = r[k] * (1.0f / 32767.0f);
             }
             if (blend) {   /* OpenCE quaternions_interpolate: the shortest way round */
-                float dot = shz_vec4_dot(shz_vec4_init(o->rot[0], o->rot[1], o->rot[2], o->rot[3]),
-                                          shz_vec4_init(rr[0], rr[1], rr[2], rr[3]));
-                float sgn = dot < 0 ? -1.0f : 1.0f;
-                for (int k = 0; k < 4; k++)
-                    o->rot[k] += (rr[k] * sgn - o->rot[k]) * fr;
+                shz_quat_t rotation = shz_quat_lerp(
+                    shz_quat_init(o->rot[3], o->rot[0], o->rot[1], o->rot[2]),
+                    shz_quat_init(rr[3], rr[0], rr[1], rr[2]), fr);
+                o->rot[0] = rotation.x; o->rot[1] = rotation.y;
+                o->rot[2] = rotation.z; o->rot[3] = rotation.w;
             }
             p0 += 8; p1 += 8;
         }
@@ -187,8 +228,11 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
             float a[3], b[3];
             memcpy(a, p0, 12);
             memcpy(b, p1, 12);
-            for (int k = 0; k < 3; k++)
-                o->pos[k] = blend ? a[k] + (b[k] - a[k]) * fr : a[k];
+            if (blend) {
+                shz_vec3_t position = shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
+                                                    shz_vec3_init(b[0], b[1], b[2]), fr);
+                o->pos[0] = position.x; o->pos[1] = position.y; o->pos[2] = position.z;
+            } else memcpy(o->pos, a, sizeof(a));
             p0 += 12; p1 += 12;
         }
     }
@@ -216,44 +260,44 @@ void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale
             int16_t q16[4];
             memcpy(q16, p, 8);
             p += 8;
-            float q[4], v = 1.0f - scale, t = q16[3] < 0 ? -scale : scale;   /* interpolate from the identity: shortest way */
-            for (int k = 0; k < 3; k++)
-                q[k] = q16[k] * (1.0f / 32767.0f) * t;
-            q[3] = v + q16[3] * (1.0f / 32767.0f) * t;
+            shz_quat_t overlay = shz_quat_lerp(shz_quat_identity(),
+                shz_quat_init(q16[3] * (1.0f / 32767.0f),
+                              q16[0] * (1.0f / 32767.0f),
+                              q16[1] * (1.0f / 32767.0f),
+                              q16[2] * (1.0f / 32767.0f)), scale);
+            float q[4] = { overlay.x, overlay.y, overlay.z, overlay.w };
             quat_mul(q, o->rot, o->rot);
         }
         if (d.flags[n] & 2) {
             float tr[3];
             memcpy(tr, p, 12);
             p += 12;
-            for (int k = 0; k < 3; k++)
-                o->pos[k] += tr[k] * scale;
+            shz_vec3_t position = shz_vec3_add(shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]),
+                                               shz_vec3_scale(shz_vec3_init(tr[0], tr[1], tr[2]), scale));
+            o->pos[0] = position.x; o->pos[1] = position.y; o->pos[2] = position.z;
         }
     }
 }
 
 void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count, float f) {
-    float g = 1.0f - f;
     for (int n = 0; n < count; n++) {
         const float *a = from[n].rot;
         float *b = io[n].rot;
-        float dot = shz_vec4_dot(shz_vec4_init(a[0], a[1], a[2], a[3]), shz_vec4_init(b[0], b[1], b[2], b[3]));
-        float t = dot < 0 ? -f : f, q[4];
-        for (int k = 0; k < 4; k++)
-            q[k] = a[k] * g + b[k] * t;
-        shz_vec4_t v = shz_vec4_init(q[0], q[1], q[2], q[3]);
-        float inv = shz_inv_sqrtf(shz_vec4_dot(v, v));
-        for (int k = 0; k < 4; k++)
-            b[k] = q[k] * inv;
-        for (int k = 0; k < 3; k++)
-            io[n].pos[k] = from[n].pos[k] * g + io[n].pos[k] * f;
+        shz_quat_t rotation = shz_quat_normalize_safe(shz_quat_lerp(
+            shz_quat_init(a[3], a[0], a[1], a[2]),
+            shz_quat_init(b[3], b[0], b[1], b[2]), f));
+        b[0] = rotation.x; b[1] = rotation.y; b[2] = rotation.z; b[3] = rotation.w;
+        shz_vec3_t position = shz_vec3_lerp(
+            shz_vec3_init(from[n].pos[0], from[n].pos[1], from[n].pos[2]),
+            shz_vec3_init(io[n].pos[0], io[n].pos[1], io[n].pos[2]), f);
+        io[n].pos[0] = position.x; io[n].pos[1] = position.y; io[n].pos[2] = position.z;
     }
 }
 
 void anim_world(const anim_set_t *set, const anim_orient_t o[], const anim_mat_t *root, anim_mat_t world[]) {
     for (int n = 0; n < set->node_count; n++) {
         anim_mat_t local;
-        mat_from(o[n].rot, o[n].pos, &local);
+        anim_mat_from(o[n].rot, o[n].pos, &local);
         int p = set->parent[n];
         if (n == 0 || p < 0 || p >= n)
             anim_mat_mul(root, &local, &world[n]);
@@ -277,7 +321,7 @@ int rig_init(rig_t *rig, const uint8_t *nodes, int count, const uint8_t *map) {
         memcpy(&parent, n, 2);
         memcpy(t, n + 8, 12);
         memcpy(q, n + 20, 16);
-        mat_from(q, t, &local);
+        anim_mat_from(q, t, &local);
         if (parent >= 0 && parent < i)
             anim_mat_mul(&world[parent], &local, &world[i]);
         else

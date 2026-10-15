@@ -1,0 +1,242 @@
+/* gcc -std=c11 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/impostor_test.c src/impostor.c -lm   [impostors.pak]
+ * Card choice, view pick, card geometry; with an impostors.pak argument every blob in it must parse. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "impostor.h"
+
+static int failures;
+#define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void put(uint8_t *b, unsigned off, const void *v, unsigned n) { memcpy(b + off, v, n); }
+
+/* A blob like bake_impostors.py writes: two side views and one from above, 2 x 2 grid. */
+static unsigned make_blob(uint8_t *b) {
+    uint16_t version = 1, cels = 3, side = 256, grid = 2;
+    float half = 0.8f, radius = 0.6f, cutoff = 5.0f, centre[3] = { 0, 0, 0.3f };
+    uint32_t tex_offset = 160, tex_size = 64;
+    const float cel[3][9] = {
+        { 1, 0, 0,  0, -1, 0,  0, 0, 1 },   /* camera in front (+x): image right -y, up +z */
+        { 0, 1, 0,  1, 0, 0,   0, 0, 1 },   /* camera on the left (+y) */
+        { 0, 0, 1,  0, -1, 0,  1, 0, 0 },   /* camera above: up +x */
+    };
+    memset(b, 0, 256);
+    memcpy(b, "DCIM", 4);
+    put(b, 4, &version, 2); put(b, 6, &cels, 2); put(b, 8, &side, 2); put(b, 10, &grid, 2);
+    b[12] = 0; b[13] = 7; b[14] = 9;
+    put(b, 16, &half, 4); put(b, 20, &radius, 4); put(b, 24, &cutoff, 4); put(b, 28, centre, 12);
+    put(b, 40, &tex_offset, 4); put(b, 44, &tex_size, 4);
+    put(b, 48, cel, sizeof(cel));
+    return 224;
+}
+
+static int near(float a, float b) { return fabsf(a - b) < 1e-4f; }
+
+static void test_parse_and_pick(void) {
+    uint8_t b[256];
+    unsigned size = make_blob(b);
+    impostor_t im;
+    CHECK(impostor_parse(&im, b, size) == 0, "valid blob parses");
+    CHECK(im.cels == 3 && im.side == 256 && im.grid == 2 && near(im.half, 0.8f) && near(im.cutoff0, 5.0f) &&
+          near(im.centre[2], 0.3f), "header fields");
+    CHECK(impostor_parse(&im, b, 47) < 0, "short blob refused");
+    b[4] = 2;
+    CHECK(impostor_parse(&im, b, size) < 0, "unknown version refused");
+    b[4] = 1;
+    uint32_t odd = 161;
+    put(b, 40, &odd, 4);
+    CHECK(impostor_parse(&im, b, size) < 0, "unaligned texture refused");
+    make_blob(b);
+    impostor_parse(&im, b, size);
+    CHECK(impostor_pick(&im, (const float[3]){ 5, 0.5f, 1 }) == 0, "front");
+    CHECK(impostor_pick(&im, (const float[3]){ 0.2f, 3, 0 }) == 1, "left");
+    CHECK(impostor_pick(&im, (const float[3]){ 0.1f, 0.1f, 9 }) == 2, "above");
+    float uv[4];
+    impostor_uv(&im, 2, uv);
+    CHECK(near(uv[0], 0) && near(uv[1], 0.5f) && near(uv[2], 0.5f) && near(uv[3], 1), "cell (0, 1) of a 2 x 2 grid");
+}
+
+static void test_card(void) {
+    float q[4][3];
+    const float centre[3] = { 0, 0, 10 }, up[3] = { 0, 1, 0 }, right[3] = { 1, 0, 0 };
+    CHECK(impostor_card(centre, up, right, 1, 0, 0.0625f, q), "card in front");
+    CHECK(near(q[0][0], -1) && near(q[0][1], 1) && near(q[3][0], 1) && near(q[3][1], -1) && near(q[0][2], 10),
+          "upright: TL (-1, 1), BR (1, -1)");
+    /* seen from above: the view's up (model forward) lies in the screen plane, rotated 90 degrees */
+    const float up_side[3] = { -1, 0, 0 };
+    impostor_card(centre, up_side, right, 1, 0, 0.0625f, q);
+    CHECK(near(q[0][0], -1) && near(q[0][1], -1), "rolled: top-left corner follows the view's up, got %f %f", q[0][0], q[0][1]);
+    /* up straight along the eye ray: right decides */
+    const float up_ray[3] = { 0, 0, 1 }, right_down[3] = { 0, -1, 0 };
+    impostor_card(centre, up_ray, right_down, 1, 0, 0.0625f, q);
+    CHECK(near(q[1][0] - q[0][0], 0) && near(q[1][1] - q[0][1], -2), "top edge follows the view's right: %f %f",
+          q[1][0] - q[0][0], q[1][1] - q[0][1]);
+    /* bias: pulled 2 units toward the eye, shrunk to keep its size on screen */
+    impostor_card(centre, up, right, 1, 2, 0.0625f, q);
+    CHECK(near(q[0][2], 8) && near(q[3][0], 0.8f), "bias 2: depth 8, half 0.8; got %f %f", q[0][2], q[3][0]);
+    CHECK(near(q[3][0] / q[3][2], 0.1f), "same screen size");
+    const float behind[3] = { 0, 0, 0.05f };
+    CHECK(!impostor_card(behind, up, right, 1, 0, 0.0625f, q), "inside the near plane: nothing");
+}
+
+static void test_choose(void) {
+    impostor_choice_t c = { .has_card = 1, .radius_px = 60, .budget = 1000 };
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "big and cheap: near mesh");
+    c.animated = 1; c.distance_sq = 15.0f * 15.0f;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "posed marine at 15 world units keeps mesh");
+    c.distance_sq = 15.01f * 15.01f;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "posed marine beyond 15 world units uses card");
+    c.animated = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "object beyond 15 world units uses card");
+    c.locked = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "distance cannot flatten cinematic hero or space geometry");
+    c.locked = 0; c.has_card = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "missing distant card retains mesh fallback");
+    c.has_card = 1; c.distance_sq = 0;
+    c.force_card = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "parked hangar vehicle: card even nearby");
+    c.locked = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "moving hero keeps mesh despite card policy");
+    c.locked = 0; c.has_card = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "required missing card never falls back to mesh");
+    c.force_card = 0; c.has_card = 1;
+    c.radius_px = 40;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "under the LOD size: far mesh");
+    c.radius_px = 20;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "small on screen: card");
+    c.animated = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "an animating biped keeps its mesh");
+    c.animated = 0; c.radius_px = 60; c.spent = 1001;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "budget spent: the farther objects go flat");
+    c.spent = 200; c.pressure = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "pressure: the nearest keep their near mesh");
+    c.spent = 300;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "pressure: half the budget, far after a quarter");
+    c.spent = 600;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "pressure: card after half");
+    c.spent = 0; c.pressure = 0; c.beyond_mesh = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "past MODEL_FAR: card");
+    c.has_card = 0;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "past MODEL_FAR without a card: not drawn (old rule)");
+    c.beyond_mesh = 0; c.pressure = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_FAR, "no card, pressure: far unless a hero (old rule)");
+    c.hero = 1; c.spent = 400;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "no card hero under pressure: near until half the full budget");
+    c.list_full = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "list full, no card: dropped (old rule)");
+    c.has_card = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "list full with a card: card instead of nothing");
+    c.locked = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "locked never a card");
+    c.list_full = 0; c.radius_px = 1;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "locked: near at any size");
+}
+
+static void test_pak(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { CHECK(0, "cannot open %s", path); return; }
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *d = malloc((size_t)size);
+    CHECK(d && fread(d, 1, (size_t)size, f) == (size_t)size, "read pak");
+    fclose(f);
+    uint32_t count;
+    memcpy(&count, d + 4, 4);
+    CHECK(!memcmp(d, "DCIP", 4) && count > 0, "pak header");
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t row[3];
+        memcpy(row, d + 8 + 12 * i, 12);
+        impostor_t im;
+        CHECK(row[1] % 32 == 0 && row[1] + row[2] <= (uint32_t)size, "entry %u in bounds", i);
+        CHECK(impostor_parse(&im, d + row[1], row[2]) == 0, "entry %u (tag %u) parses", i, row[0]);
+        CHECK(im.tex_offset + im.tex_size <= row[2], "entry %u texture inside its blob", i);
+        float len = sqrtf(im.cel[0][0] * im.cel[0][0] + im.cel[0][1] * im.cel[0][1] + im.cel[0][2] * im.cel[0][2]);
+        CHECK(near(len, 1), "entry %u unit view direction", i);
+    }
+    free(d);
+}
+
+static void test_motion(void) {
+    uint8_t b[512] = {0};
+    uint16_t head[] = {1, 2, 2, 8};
+    uint32_t offsets[] = {128, 32, 88, 0, 0};
+    memcpy(b, "DCIA", 4); memcpy(b + 4, head, 8); memcpy(b + 12, offsets, 20);
+    float roots[] = {0,0,0,1, 1,2,3, 0,0,0,-1, 5,6,7};
+    float poses[] = {0,1, 0,0,0, 1,2, 1,2,3};
+    memcpy(b + 32, roots, sizeof(roots)); memcpy(b + 88, poses, sizeof(poses));
+    uint8_t *atlas = b + 128;
+    memcpy(atlas, "DCIM", 4);
+    uint16_t dimensions[] = {1, 8, 512, 16};
+    memcpy(atlas + 4, dimensions, 8); atlas[13] = 7; atlas[14] = 10;
+    float half = 1; memcpy(atlas + 16, &half, 4);
+    uint32_t texture[] = {352, 89430}; memcpy(atlas + 40, texture, 8);
+    impostor_motion_t motion;
+    CHECK(impostor_motion_parse(&motion, b, 480) == 0, "motion metadata parses without texture");
+    impostor_sample_t sample;
+    impostor_motion_sample(&motion, .25f, &sample);
+    CHECK(near(sample.translation[0], 2) && near(sample.translation[2], 4), "source-rate root interpolation");
+    CHECK(near(sample.rotation[3], 1), "opposite quaternion signs interpolate without collapse");
+    CHECK(sample.first_cell == 0 && near(sample.half, 1), "first limb sample before midpoint");
+    impostor_motion_sample(&motion, .5f, &sample);
+    CHECK(sample.first_cell == 8 && near(sample.centre[2], 3), "next limb sample at midpoint");
+    impostor_motion_sample(&motion, -10, &sample);
+    CHECK(near(sample.translation[0], 1) && sample.first_cell == 0, "negative time clamps to start");
+    impostor_motion_sample(&motion, 100, &sample);
+    CHECK(near(sample.translation[0], 5) && sample.first_cell == 8, "completion clamps to final pose");
+    roots[10] = 0; roots[9] = 1;
+    memcpy(b + 32, roots, sizeof(roots));
+    impostor_motion_sample(&motion, .5f, &sample);
+    CHECK(near(sample.rotation[2], sqrtf(.5f)) && near(sample.rotation[3], sqrtf(.5f)), "root turning quaternion");
+    CHECK(impostor_motion_parse(&motion, b, 479) < 0, "truncated metadata refused");
+    b[8] = 33;
+    CHECK(impostor_motion_parse(&motion, b, sizeof(b)) < 0, "too many poses refused");
+    b[8] = 2; b[20] = 0xff;
+    CHECK(impostor_motion_parse(&motion, b, sizeof(b)) < 0, "bad pose offset refused");
+    b[20] = 88;
+    float invalid = NAN; memcpy(b + 32, &invalid, 4);
+    CHECK(impostor_motion_parse(&motion, b, sizeof(b)) < 0, "nonfinite root refused");
+    CHECK(impostor_crc32("123456789", 9) == 0xcbf43926u, "standard CRC32 matches bake graph identity");
+}
+
+static void test_motion_pak(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { CHECK(0, "cannot open motion pack"); return; }
+    fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *data = malloc((size_t)size);
+    if (!data) { fclose(f); CHECK(0, "motion pack allocation"); return; }
+    CHECK(fread(data, 1, (size_t)size, f) == (size_t)size, "read motion pack");
+    fclose(f);
+    uint32_t count; memcpy(&count, data + 4, 4);
+    CHECK(!memcmp(data, "DCSP", 4), "motion pack magic");
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t row[3]; memcpy(row, data + 8 + i * 12, 12);
+        impostor_motion_t motion;
+        CHECK(row[1] + row[2] <= (uint32_t)size, "motion blob bounds");
+        int parsed = impostor_motion_parse(&motion, data + row[1], row[2]);
+        CHECK(parsed == 0, "motion clip %u parses", row[0]);
+        if (parsed) continue;
+        CHECK(motion.texture_offset + motion.atlas.tex_size <= row[2], "motion texture bounds");
+        for (unsigned frame = 0; frame < motion.frames; frame++) {
+            impostor_sample_t sample;
+            impostor_motion_sample(&motion, (float)frame + .5f, &sample);
+            CHECK(sample.first_cell + motion.atlas.cels <= (unsigned)motion.atlas.grid * motion.atlas.grid,
+                  "pose/view fits atlas");
+        }
+    }
+    free(data);
+}
+
+int main(int argc, char **argv) {
+    test_parse_and_pick();
+    test_card();
+    test_choose();
+    test_motion();
+    if (argc > 1) test_pak(argv[1]);
+    if (argc > 2) test_motion_pak(argv[2]);
+    if (failures) { printf("%d failures\n", failures); return 1; }
+    printf("impostor ok\n");
+    return 0;
+}

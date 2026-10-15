@@ -47,6 +47,10 @@ int anim_set_init(anim_set_t *set, const void *blob, size_t size);   /* 0 ok */
 int anim_find(const anim_set_t *set, const char *name);              /* -1 if missing */
 int anim_slot(const anim_set_t *set, int slot);                      /* the graph's animation for a weapon slot, -1 */
 int anim_find_idle(const anim_set_t *set);                           /* best standing idle for a biped */
+/* Find a clip in the idle's seat/weapon-class family (e.g. stand rifle idle ->
+ * stand rifle move-front). action may include a weapon type, e.g. "ar fire-1".
+ * Returns -1 when that exact family has no clip; %N permutations are accepted. */
+int anim_find_related(const anim_set_t *set, int idle, const char *action);
 int anim_frame_count(const anim_set_t *set, int anim);
 int anim_loop_frame(const anim_set_t *set, int anim);
 int anim_is_overlay(const anim_set_t *set, int anim);
@@ -75,6 +79,7 @@ int rig_init(rig_t *rig, const uint8_t *model_nodes, int count, const uint8_t *m
 /* skin[i] = world[map[i]] * inv_bind[i] for every model node: model space of the bind pose -> where the graph put it. */
 void rig_skin(const rig_t *rig, const anim_mat_t world[], anim_mat_t skin[]);
 
+void anim_mat_from(const float q[4], const float t[3], anim_mat_t *m);
 void anim_mat_identity(anim_mat_t *m);
 void anim_mat_mul(const anim_mat_t *a, const anim_mat_t *b, anim_mat_t *out);   /* out = a * b */
 

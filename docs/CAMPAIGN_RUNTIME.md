@@ -76,12 +76,36 @@ and power flags behind player.
   timeouts, conditional branches and per-thread instruction position.
 - Scoped AI datum encoding: encounter, platoon and squad stay distinct. Living
   counts use persistent activation/death ledger, including nonresident actors.
+- `ai_strength` uses body vitality, excluding shields: each active body's health
+  fraction contributes to the original actor count, with OpenCE's 0.001 bias.
+  Scripted erase and death leave zero contributions in that denominator.
+  Checkpoints retain the fractions even when actors leave the 32 resident slots.
 - Explicit spawn/erase/kill, door position/power/automatic mode, equipment,
   objective, scene, teleport, checkpoint and win events.
 - Event ID remains stable until acknowledgement. Failed asset/scene work must
   leave event pending. Checkpoint event must be acknowledged before snapshot.
 - `sleep` evaluates duration once on entry. Sound-duration queries use remaining
-  countdown; source first-permutation duration baked offline.
+  countdown from the source `snd!` longest-permutation timer, in 30 Hz ticks.
+- Reduced `ai_conversation` lines now wait for each source sound timer before
+  counting that line's post-speech delay and starting the next line. OpenCE
+  `source/ai/ai_script.c:ai_scripting_conversation` starts the conversation;
+  `source/ai/ai_communication.c:ai_conversation_line_begin` sets its delay timer,
+  `ai_conversation_line_perform` waits for spoken audio to finish, then counts
+  down that delay before advancing. `ai_conversation_status` reports active
+  states 1-4, unable-to-begin 5, successful completion 6 and interrupted 7.
+  The previous compiler queued all lines immediately and folded status to 5,
+  letting mission waits pass before speech. The reduced sequence now substitutes
+  6 after its compiled sound waits.
+- `mission_containment_1` closes `containment_1_door_3`, then tests whether a
+  repeated close returns false while waiting for `moving_crouch_success`.
+  OpenCE `source/hs/hs.c:device_set_desired_position_evaluate` calls
+  `source/devices/devices.c:device_set_desired_position`, which returns
+  `device_group_change`'s boolean. That function returns false when the group's
+  value already equals the requested zero. The compiler now folds this one
+  source node to false after verifying the prior close event in the same track;
+  other side-effecting predicate nodes fail conversion. The port does not model
+  an automatic reopen between those two source calls, so this is a bounded
+  Dreamcast script adaptation rather than a general device-set predicate.
 - Single-player `volume_test_objects_all(players)` equals player volume test.
   No co-op claim.
 
@@ -101,19 +125,47 @@ support for all 189 opcodes in the original mission closure.
   See per-node audit before adding another shortcut.
 - 233 starts are asset records. Maximum 32 combat actors resident at once;
   distant actor state survives unloading. Original spawn counts use deterministic
-  source start selection with maximum listed difficulty count.
+  source start selection with maximum listed difficulty count. `ai_erase`
+  discards resident and dormant state; a later `ai_place` creates a fresh actor
+  at that start and advances the original actor count. A repeated place while
+  the same start remains alive cannot add a second simultaneous actor, unlike
+  OpenCE's full encounter allocator.
+- Moving residents select a cached `move-front` clip matching their idle
+  seat/weapon entry; missing clips fall back to idle. OpenCE
+  `source/units/bipeds.c` selects movement animation from throttle in its biped
+  update, and `source/units/units.c` (`unit_animation_set_state`) resolves the
+  matching state. The Dreamcast runtime uses DCN2 clip-name lookup and only a
+  forward movement state. Turn, fire and death animation overlays remain absent.
+- Body health and damage still use bounded kind defaults rather than per-tag
+  OpenCE damage profiles. This Dreamcast combat simplification can change when
+  the three a10 `ai_strength` waits trip, though they now respond to wounds as
+  well as deaths. The source path is `source/hs/hs.c` (`ai_strength_definition`),
+  `source/ai/ai_script.c` (`ai_scripting_strength`,
+  `ai_scripting_count_internal`) and `source/ai/encounters.c`
+  (`encounter_update_status`, `encounter_detach_actor`), plus
+  `source/ai/actors.c` (`actor_erase`, `actor_died`). The source computes
+  average body vitality and subtracts 0.001. Scripted erase routes through
+  actor death and keeps original count. The a10 airlock waits are in
+  `assets_build/a10/campaign/scripts.json`.
 - Bridge crew placements retained; captain staging handled by reduced cinematic.
   Runtime grants pistol after x20; original shooting-area equipment event remains.
-- Door collider uses rigid model bounds, not original animated collision.
-  Named source IDs retained; unnamed door IDs occupy 379..505. Flag bit 0 means
-  door collider, bit 1 means initially automatic. Other machines carry state
-  without becoming door panels. Missing position group defaults closed;
-  missing power group defaults powered, then source flags override.
+- Door collision uses baked `campaign/doorcoll.pak` collision-model nodes in
+  their default pose. A missing baked model keeps the whole-bounds fallback;
+  node collision does not yet animate with the door. Named source IDs retained;
+  unnamed door IDs occupy 379..505. Flag bit 0 means door collider, bit 1 means
+  initially automatic. Other machines carry state without becoming door panels.
+  Missing position group defaults closed; missing power group defaults powered,
+  then source flags override.
 - Scripted position changes do not disable automatic operation. Required example:
   tunnel door 68 closes, then proximity opens it; source track waits for position
   above 0.25. Integration must publish actual door position back to campaign.
-- Conversation variant 1 chosen; dialogue queue can change timing relative to
-  source first-permutation sound timers. Music alternate layers omitted.
+- Conversation variant 1 chosen; the compiler serializes lines with source
+  longest-permutation timers because the Dreamcast voice stream does not expose
+  OpenCE's actor speech status. This can hold a script longer than an actual
+  chosen permutation, and the source call's asynchronous overlap with later
+  script actions is reduced. Actor selection/interrupts remain omitted; status
+  still folds to completed after the compiled line sequence. Music alternate
+  layers omitted.
   Original spoken subtitle transcript not reconstructed from tag filenames.
 - Scene camera keys, BSP changes and audio use source evidence; static actor
   poses, attachment/choreography omissions remain visible. `CAMP_MOVIE` is legacy

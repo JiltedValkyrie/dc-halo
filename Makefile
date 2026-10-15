@@ -11,6 +11,8 @@ SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
 MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 NAME    = halo-dce
 TARGET  = $(DC_OUT)/$(NAME).elf
+CDI_OUT ?= $(DC_OUT)/$(NAME).cdi
+CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 MKDCDISC ?= $(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc)
@@ -31,8 +33,8 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: $(TARGET)
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
-	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" -o "$(DC_OUT)/$(NAME).tmp.cdi" -n "HALO DCE" --allow-overwrite
-	mv -f "$(DC_OUT)/$(NAME).tmp.cdi" "$(DC_OUT)/$(NAME).cdi"
+	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" -o "$(CDI_TMP)" -n "HALO DCE" --allow-overwrite
+	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
 clean:
 	rm -f $(OBJS) $(OBJS:.o=.d) "$(TARGET)" "$(DC_OUT)/$(NAME).cdi"

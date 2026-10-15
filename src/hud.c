@@ -3,21 +3,19 @@
 #include <string.h>
 #include "hud.h"
 #include "font.h"
-/* Glyph atlas rendered from Halo's own large UI font: 16x20 cells, 16 per row, ASCII 32..126. */
+/* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
 #define CELL_W 16
 #define CELL_H 20
 #define CELL_PAD 1       /* pen offset inside a cell so left-bearing ink is not clipped */
 #define CELL_BASE 14     /* baseline row inside a cell */
 #define ATLAS_W 256
 #define ATLAS_H 128
-#define HUD_FONT FONT_LARGE
 #define SIZE_BOOST 1.5f  /* callers' scale 1 was a 24px BIOS cell; Halo's glyphs are ~13px tall */
-static pvr_ptr_t atlas;
-static pvr_poly_hdr_t header;
+typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
+static text_atlas_t fonts[2];
 static float aspect=1;
-static uint8_t advance[95];
 void hud_set_aspect(float squeeze) { aspect=squeeze; }
-int hud_init(void) {
+static int make_atlas(text_atlas_t *out,font_id_t font) {
     if(!font_ready()) return -1;
     uint16_t *pixels=memalign(32,ATLAS_W*ATLAS_H*2);
     if(!pixels) return -1;
@@ -26,13 +24,13 @@ int hud_init(void) {
         unsigned cell=c-32;
         uint16_t tile[CELL_W*CELL_H]={0};
         char text[2]={(char)c,0};
-        font_draw(HUD_FONT,FONT_ARGB4444,tile,CELL_W,CELL_W,CELL_H,CELL_PAD,CELL_BASE-font_ascent(HUD_FONT),0xffff,text);
-        const font_glyph_t *g=font_glyph(HUD_FONT,(unsigned char)c,NULL,NULL);
-        advance[cell]=g?g->advance:0;
+        font_draw(font,FONT_ARGB4444,tile,CELL_W,CELL_W,CELL_H,CELL_PAD,CELL_BASE-font_ascent(font),0xffff,text);
+        const font_glyph_t *g=font_glyph(font,(unsigned char)c,NULL,NULL);
+        out->advance[cell]=g?g->advance:0;
         uint16_t *dst=pixels+(cell/16)*CELL_H*ATLAS_W+(cell%16)*CELL_W;
         for(unsigned row=0;row<CELL_H;row++) memcpy(dst+row*ATLAS_W,tile+row*CELL_W,CELL_W*2);
     }
-    atlas=pvr_mem_malloc(ATLAS_W*ATLAS_H*2);
+    pvr_ptr_t atlas=out->atlas=pvr_mem_malloc(ATLAS_W*ATLAS_H*2);
     if(atlas) {
         pvr_txr_load(pixels,atlas,ATLAS_W*ATLAS_H*2);
         pvr_poly_cxt_t ctx;
@@ -40,19 +38,28 @@ int hud_init(void) {
         ctx.gen.culling=PVR_CULLING_NONE;
         ctx.depth.comparison=PVR_DEPTHCMP_ALWAYS;
         ctx.depth.write=PVR_DEPTHWRITE_DISABLE;
-        pvr_poly_compile(&header,&ctx);
+        pvr_poly_compile(&out->header,&ctx);
     }
     free(pixels);
     return atlas?0:-1;
 }
-void hud_shutdown(void) { if(atlas) pvr_mem_free(atlas); atlas=NULL; }
-void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
-    if(!atlas || !text || !max_columns) return;
-    float k=scale*SIZE_BOOST,left=x; unsigned column=0;
-    pvr_prim(&header,sizeof(header));
+int hud_init(void) {
+    for (int i=0;i<2;i++) {
+        if(make_atlas(&fonts[i],i?FONT_SMALL:FONT_LARGE)<0) { hud_shutdown();return -1; }
+    }
+    return 0;
+}
+void hud_shutdown(void) {
+    for(int i=0;i<2;i++) { if(fonts[i].atlas) pvr_mem_free(fonts[i].atlas); fonts[i].atlas=NULL; }
+}
+static void text_draw(int small,float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
+    const text_atlas_t *font=&fonts[small];
+    if(!font->atlas || !text || !max_columns) return;
+    float k=scale*(small?1.0f:SIZE_BOOST),left=x; unsigned column=0;
+    pvr_prim(&font->header,sizeof(font->header));
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
-        if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(HUD_FONT)*k;column=0;if(c=='\n') continue; }
+        if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
         if(c<32 || c>126) c='?';
         unsigned cell=c-32;
         /* Sample inside glyph cell; bilinear filtering must not bleed neighbours. */
@@ -67,6 +74,13 @@ void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,
         v.x=draw_x+w;v.u=u+du;pvr_prim(&v,sizeof(v));
         v.x=draw_x;v.y=y+h;v.u=u;v.v=vv+dv;pvr_prim(&v,sizeof(v));
         v.flags=PVR_CMD_VERTEX_EOL;v.x=draw_x+w;v.u=u+du;pvr_prim(&v,sizeof(v));
-        x+=advance[cell]*k;column++;
+        x+=font->advance[cell]*k;column++;
     }
+}
+
+void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
+    text_draw(0,x,y,text,scale,max_columns,color);
+}
+void hud_small_text(float x,float y,const char *text,uint32_t color) {
+    text_draw(1,x,y,text,1.0f,100,color);
 }

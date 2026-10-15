@@ -9,7 +9,13 @@ typedef struct {
     float position[3], yaw, pitch, roll, scale;
     uint32_t kind; /* same placement kind as DCPL */
     int32_t animation_index; /* -1: default pose; else selected DCN2 clip index */
+    uint32_t parent_object; /* UINT32_MAX when detached */
+    float attachment[8]; /* local xyz, quaternion xyzw, parent node */
     float animation_start;   /* source timeline seconds; independent of load time */
+    int16_t variant;         /* scenario desired permutation (OpenCE object variant_number); 0 none */
+    uint32_t recording_token; /* source recording lifecycle; controls need full unit simulation */
+    uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
+    uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
@@ -18,6 +24,7 @@ typedef struct {
     const cinematic_actor_t *actors;
     uint32_t actor_count;
     float elapsed, duration;
+    float motion_elapsed; /* x10 presentation counter begins at first moving camera */
 } cinematic_frame_t;
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4 } cinematic_event_type_t;
@@ -26,6 +33,7 @@ typedef struct { cinematic_event_type_t type; uint32_t tag; int volume; } cinema
 /* Reduced in-engine source timeline. Camera/flags/audio/custom animations remain
  * from the owned scenario; cinematic_anims.pak is keyed (scene << 16) | model_tag.
  * load(NULL) reads /cd/a10/campaign/cinematics.bin. No GPU/audio ownership here. */
+void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll);
 int cinematic_load(const char *path);
 void cinematic_unload(void);
 int cinematic_start(unsigned scene); /* 0 x10, 1 x20, 2 x30. -1 missing/invalid */
@@ -36,5 +44,6 @@ void cinematic_stop(void); /* clear actors/events for skipped + watched paths */
 size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity);
 size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);
+size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacity);
 
 #endif

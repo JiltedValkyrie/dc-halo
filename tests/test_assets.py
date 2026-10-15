@@ -121,6 +121,49 @@ class ModelTests(unittest.TestCase):
             kept.update(map(tuple, out["p"][part[2]:part[2] + part[3]]))
         self.assertTrue({tuple(verts["p"][i]) for i in boundary} <= kept)
 
+    def test_cryotube_chief_is_cinematic_only(self):
+        verts = np.zeros(3, dtype=models.VOUT)
+        verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        verts["n"][:, 2] = 127
+        verts["n1"] = 255
+        verts["w"] = 32767
+        tris = [0, 1, 2]
+        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+                "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
+        perm = {"name": "base", "markers": [], "flags": 0,
+                **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
+        shader = lambda index, path: {"shader": SimpleNamespace(path=path, tag=SimpleNamespace(index=index)), "permutation": 0}
+        parts = [{"vertex count": 3, "triangle count": 1, "shader index": s, "flags": 0, "centroid": (0, 0, 0)} for s in (0, 1)]
+        tag = SimpleNamespace(index=7, path="levels\\a10\\devices\\cryotube\\cryotube", node={"base map u scale": 1,
+            "base map v scale": 1, "nodes": [node], "regions": [{"name": "base", "permutations": [perm]}],
+            "shaders": [shader(1, "vehicles\\lifepod\\shaders\\lifepod_hull"), shader(2, "characters\\cyborg\\shaders\\armor")],
+            "geometries": [{"parts": parts}]})
+        with patch.object(models, "BUDGETS", {}), patch.object(models, "DECIMATE", None), \
+                patch.object(models, "OVERRIDE", {}), patch.object(models, "read_part", return_value=(verts, tris)), \
+                patch.object(models.cb, "base_map", return_value=(None, 0)), patch.object(models.cb, "two_sided", return_value=False):
+            blob, _, (_, _, out) = models.convert(None, tag)
+        self.assertEqual([(sh, fl & models.PART_CINEMATIC_ONLY) for sh, fl, *_ in out], [(0, 0), (1, models.PART_CINEMATIC_ONLY)])
+        impostors = load("bake_impostors")
+        self.assertEqual([s for s, _, _ in impostors.parse_dcmd(blob)["pieces"]], [0])
+
+    def test_permutation_variant_is_stored(self):
+        verts = np.zeros(3, dtype=models.VOUT)
+        verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        verts["n"][:, 2] = 127
+        verts["n1"] = 255
+        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+                "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
+        perm = lambda name, number: {"name": name, "markers": [], "flags": 0, "permutation number": number,
+                                     **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
+        tag = SimpleNamespace(index=7, path="fixture", node={"base map u scale": 1, "base map v scale": 1, "nodes": [node],
+            "shaders": [], "regions": [{"name": "head", "permutations": [perm("__base", 0), perm("sgt_johnson-100", 100)]}],
+            "geometries": [{"parts": [{"vertex count": 3, "triangle count": 1, "shader index": -1, "flags": 0,
+                                       "centroid": (0, 0, 0)}]}]})
+        with patch.object(models, "BUDGETS", {}), patch.object(models, "DECIMATE", None),                 patch.object(models, "OVERRIDE", {}), patch.object(models, "read_part", return_value=(verts, [0, 1, 2])):
+            blob, _, _ = models.convert(None, tag)
+        perms = struct.unpack_from("<9I", blob, 36)[2]
+        self.assertEqual([struct.unpack_from("<h", blob, perms + 48 * i + 44)[0] for i in range(2)], [0, 100])
+
 
 class ShaderTests(unittest.TestCase):
     @staticmethod

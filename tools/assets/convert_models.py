@@ -15,12 +15,13 @@ Model blob (little endian):
               (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS)
   node   44B : parent s16, child s16, sibling s16, pad s16, translation 3f, rotation quat xyzw 4f, dist f32, pad 4
   region 40B : name[32], first_perm u16, perm_count u16, pad 4
-  perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32, pad 4
+  perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32 (bit 0 cannot be chosen randomly),
+              variant s16 (OpenCE model_region_permutation.variant_number, tag "permutation number"), pad 2
   marker 68B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling)
   geom    8B : first_part u16, part_count u16, pad 4
-  part   40B : shader s16, flags u16, first_vertex u32, vertex_count u32, first_index u32, index_count u32,
+  part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
   vertex 24B : x y z f32, nx ny nz s8, pad u8, u v s16 (value/32767 * uscale), node0 u8, node1 u8, weight0 u16 (/32767)
   index  u16 triangle list relative to part.first_vertex"""
@@ -128,6 +129,12 @@ BUDGETS = {}   # model tag index -> near budget, filled in by main()
 # Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
 # (the lifepod: 4370 triangles near, a whole list's object share for one model).
 FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
+# Parts drawn only in cutscenes (part flag PART_CINEMATIC_ONLY, level.c draw_regions): model path -> shader paths. OpenCE
+# (models.c render_model) draws every part of the chosen detail level, so every a10 cryotube shows the Chief baked into its near
+# geometry (1833 of its 2960 vertices). Port departure: the player never sees him in a tube in gameplay, and eight tubes in one room
+# spent the object vertex budget on him.
+PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
+CINEMATIC_ONLY = {"levels\\a10\\devices\\cryotube\\cryotube": {"characters\\cyborg\\shaders\\armor"}}
 
 
 def decimate_to(v, tris, target, lock_open=True):
@@ -250,7 +257,10 @@ def convert(m, tag, only_low=False):
                 w[0] += weak
                 w[1] += len(tris) // 3
             nv = len(v)
-            parts.append((p["shader index"], p["flags"], vcount, nv, icount, len(tris), p["centroid"]))
+            flags = p["flags"] if isinstance(p["flags"], int) else 0
+            if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
+                flags |= PART_CINEMATIC_ONLY
+            parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
             V.append(v)
             I.append(np.array(tris, np.uint16))
             vcount += nv
@@ -272,7 +282,8 @@ def convert(m, tag, only_low=False):
     sec["regions"] = b"".join(name32(nm) + struct.pack("<HH4x", f, c) for nm, f, c in regions)
     b = bytearray()
     for p, best, low, fm, mc in perms:
-        b += name32(p["name"]) + struct.pack("<hhHHI4x", geom_map.get((best, "near"), -1), geom_map.get((low, "far"), -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0)
+        b += name32(p["name"]) + struct.pack("<hhHHIh2x", geom_map.get((best, "near"), -1), geom_map.get((low, "far"), -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0,
+                                                 p.get("permutation number", 0) or 0)
     sec["perms"] = bytes(b)
     sec["markers"] = b"".join(name32(mk["name"]) + struct.pack("<hxx4f3f4x", mk["node index"], *mk["rotation"], *mk["translation"]) for mk in markers)
     def sides(i, s):

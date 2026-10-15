@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 
 /* Header followed by nine tightly packed tables; all disk scalars little endian. */
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], reserved[3]; } disk_header_t;
@@ -36,11 +37,12 @@ void campaign_free(campaign_t *c) {
 
 /* Open interval matches Halo's scenario_trigger_volume_test_point. */
 int campaign_contains(const campaign_volume_t *v, const float p[3]) {
-    float d[3] = { p[0]-v->origin[0], p[1]-v->origin[1], p[2]-v->origin[2] };
+    shz_vec3_t d = shz_vec3_sub(shz_vec3_init(p[0], p[1], p[2]),
+                                shz_vec3_init(v->origin[0], v->origin[1], v->origin[2]));
     unsigned i;
     for (i=0; i<3; ++i) {
         const float *axis = v->basis + i*3;
-        float projection = axis[0]*d[0] + axis[1]*d[1] + axis[2]*d[2];
+        float projection = shz_vec3_dot(shz_vec3_init(axis[0], axis[1], axis[2]), d);
         if (!finite_float(projection) || projection <= 0.0f || projection >= v->extent[i]) return 0;
     }
     return 1;
@@ -62,22 +64,46 @@ static void bit_set(uint32_t *bits, uint32_t id, int value) {
 }
 
 void campaign_set_dead(campaign_t *c, uint32_t id) {
-    if (id < c->spawn_count) bit_set(c->state.spawn_dead, id, 1);
+    if (id < c->spawn_count) {
+        bit_set(c->state.spawn_dead, id, 1);
+        c->state.spawn_body_vitality[id] = 0.0f;
+    }
+}
+
+void campaign_set_body_vitality(campaign_t *c, uint32_t id, float fraction) {
+    if (id >= c->spawn_count || !finite_float(fraction) || fraction < 0.0f || fraction > 1.0f ||
+        !bit_get(c->state.spawn_active, id) || bit_get(c->state.spawn_dead, id)) return;
+    c->state.spawn_body_vitality[id] = fraction;
 }
 
 int campaign_spawn_alive(const campaign_t *c, uint32_t id) {
     return id < c->spawn_count && bit_get(c->state.spawn_active, id) && !bit_get(c->state.spawn_dead, id);
 }
 
-static float living_count(const campaign_t *c, uint32_t datum, int strength) {
-    uint32_t i, alive=0, active=0;
+static float living_count(const campaign_t *c, uint32_t datum) {
+    uint32_t i, alive=0;
     for (i=0; i<c->spawn_count; ++i) {
         if (!campaign_spawn_matches(c->spawns+i, datum) || !bit_get(c->state.spawn_active,i)) continue;
-        ++active;
         if (!bit_get(c->state.spawn_dead,i)) ++alive;
     }
-    /* At most 512, only tested by script scheduler; no per-actor frame division. */
-    return strength ? (active ? (float)alive / active : 0.0f) : (float)alive;
+    return (float)alive;
+}
+
+/* OpenCE encounters.c accumulates each living actor's body vitality, divides by
+ * original_count, then subtracts 0.001 to avoid an exact 1.0 result. Scripted
+ * erase goes through actor_died and keeps original_count, same as death. */
+static float body_strength(const campaign_t *c, uint32_t datum) {
+    uint32_t i, original=0;
+    float vitality=0.0f;
+    for (i=0; i<c->spawn_count; ++i) {
+        if (!campaign_spawn_matches(c->spawns+i, datum)) continue;
+        original+=c->state.spawn_original_count[i];
+        if (bit_get(c->state.spawn_active,i) && !bit_get(c->state.spawn_dead,i))
+            vitality+=c->state.spawn_body_vitality[i];
+    }
+    if (!original) return 0.0f;
+    vitality=vitality/(float)original-0.001f;
+    return vitality>0.0f ? vitality : 0.0f;
 }
 
 static int validate_expression(const campaign_t *c, uint32_t start, uint32_t count) {
@@ -128,8 +154,8 @@ static float evaluate(const campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_GLOBAL: a=c->state.globals[p->arg]; break;
             case CAMP_P_VOLUME: a=(float)campaign_contains(c->volumes+p->arg,c->position); break;
             case CAMP_P_BSP: a=(float)c->state.bsp; break;
-            case CAMP_P_LIVING: a=living_count(c,p->arg,0); break;
-            case CAMP_P_STRENGTH: a=living_count(c,p->arg,1); break;
+            case CAMP_P_LIVING: a=living_count(c,p->arg); break;
+            case CAMP_P_STRENGTH: a=body_strength(c,p->arg); break;
             case CAMP_P_DEVICE: a=c->state.door_position[p->arg]; break;
             case CAMP_P_DIFFICULTY: a=(float)c->state.difficulty; break;
             case CAMP_P_SOUND_TIME: {
@@ -380,8 +406,19 @@ int campaign_ack(campaign_t *c, uint32_t id) {
     }
     case CAMP_SPAWN: case CAMP_ERASE: case CAMP_KILL:
         for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
-            if (event->type==CAMP_KILL) bit_set(c->state.spawn_dead,i,1);
-            else bit_set(c->state.spawn_active,i,event->type==CAMP_SPAWN);
+            if (event->type==CAMP_KILL) campaign_set_dead(c,i);
+            else if (event->type==CAMP_SPAWN) {
+                if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
+                    c->state.spawn_body_vitality[i]=1.0f;
+                    if (c->state.spawn_original_count[i]<UINT16_MAX)
+                        ++c->state.spawn_original_count[i];
+                }
+                bit_set(c->state.spawn_dead,i,0);
+                bit_set(c->state.spawn_active,i,1);
+            } else {
+                bit_set(c->state.spawn_active,i,0);
+                c->state.spawn_body_vitality[i]=0.0f;
+            }
         }
         break;
     default: break;
@@ -406,6 +443,9 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
             !finite_float(saved->wait[i]) || saved->wait[i]<0 || !finite_float(saved->delay_target[i]) || saved->delay_target[i]<-1) return -1;
     for (i=0;i<c->global_count;++i) if (!finite_float(saved->globals[i])) return -1;
     for (i=0;i<32;++i) if (!finite_float(saved->sound_remaining[i]) || saved->sound_remaining[i]<0) return -1;
+    for (i=0;i<c->spawn_count;++i)
+        if (!finite_float(saved->spawn_body_vitality[i]) || saved->spawn_body_vitality[i]<0.0f ||
+            saved->spawn_body_vitality[i]>1.0f) return -1;
     for (i=0;i<CAMPAIGN_MAX_OBJECTS;++i)
         if (!finite_float(saved->door_position[i]) || !finite_float(saved->door_power[i]) ||
             saved->door_position[i]<0 || saved->door_position[i]>1 || saved->door_power[i]<0 || saved->door_power[i]>1) return -1;

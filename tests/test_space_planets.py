@@ -54,6 +54,9 @@ class SpacePlanetTests(unittest.TestCase):
         sky = game.tags[15]
         self.assertEqual(sky.path, "sky\\sky_x10\\sky_x10")
         node = sky.node
+        scenario = game.by_id[game.scenario_id].node
+        interior = scenario["skies"][0]["sky"].tag.node["model"].tag
+        self.assertEqual(interior.path, "sky\\space\\space")
         directions = []
         for geometry, shader, bitmap in ((2, 18, 7), (3, 19, 9)):
             with self.subTest(bitmap=bitmap):
@@ -73,6 +76,16 @@ class SpacePlanetTests(unittest.TestCase):
                 self.assertEqual(int(alpha.max()), 255)
                 self.assertGreater(len(np.unique(alpha)), 2)
                 directions.append(verts["p"].astype(np.float64))
+                # Interior sky cards use the same shapes/UVs, rotated +90 Z.
+                interior_parts = [p for g in interior.node["geometries"]
+                                  for p in g["parts"] if p["shader index"] == part["shader index"]]
+                self.assertEqual(len(interior_parts), 1)
+                iv, it = models.read_part(game, interior_parts[0])
+                rotated = verts["p"][:, [1, 0, 2]].copy()
+                rotated[:, 0] *= -1
+                np.testing.assert_allclose(iv["p"], rotated, atol=.002)
+                np.testing.assert_array_equal(iv["uv"], verts["uv"])
+                self.assertEqual(it, triangles)
 
         # First x10 shot faces -Y. Threshold crosses the eye plane, requiring
         # clipping before projection; Basis lies behind the opening camera.

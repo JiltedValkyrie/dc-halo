@@ -46,8 +46,9 @@ void devices_update(devices_t *d, float dt, const float eye[3]) {
     for(unsigned i=0;i<d->count;i++) {
         const device_box_t *b=&d->boxes[i]; unsigned id=b->id;
         if(d->automatic[id] && d->power[id]>0) {
-            float dx=eye[0]-b->pos[0],dy=eye[1]-b->pos[1],dz=eye[2]-b->pos[2];
-            d->target[id]=dx*dx+dy*dy+dz*dz<2.25f ? 1 : 0;
+            float distance_sq=shz_vec3_distance_sqr(shz_vec3_init(eye[0],eye[1],eye[2]),
+                                                     shz_vec3_init(b->pos[0],b->pos[1],b->pos[2]));
+            d->target[id]=distance_sq<2.25f ? 1 : 0;
         }
         float delta=d->target[id]-d->position[id], step=dt*2.0f*d->power[id];
         d->position[id]+=delta>step?step:delta< -step?-step:delta;

@@ -104,6 +104,8 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed);
 void gameplay_clear_actors(gameplay_t *g);
 /* Free one resident slot without erasing its persistent state. */
 void gameplay_suspend_actor(gameplay_t *g, int actor);
+/* Source ai_erase deletes an actor, including its dormant state. */
+void gameplay_forget_actor(gameplay_t *g, uint32_t id);
 int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw);
@@ -114,6 +116,8 @@ void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const 
 unsigned gameplay_take_events(gameplay_t *g);
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world);
 void gameplay_damage_actor(gameplay_t *g, int actor, float damage, const gameplay_world_t *world);
+/* Normalized body health for the campaign ai_strength predicate; shields excluded. */
+float gameplay_actor_body_vitality(const gameplay_actor_t *actor);
 /* Unit or non-unit dir accepted. Returns nearest actor slot, -1 for miss/wall.
  * Allies block shots; damage follows g->friendly_fire (off by default). */
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],

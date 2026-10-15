@@ -16,8 +16,12 @@ typedef struct {
     uint32_t tag, offset, size, samples;
     uint16_t rate;
     uint8_t channels, pak;
-    uint16_t gain, reserved;
+    uint16_t gain, skip;
 } entry_t;
+typedef struct {
+    uint32_t tag, first, mask;
+    uint16_t count, previous;
+} selection_t;
 typedef struct {
     uint32_t tag, start, loop, stop;
     uint16_t gain, reserved;
@@ -38,7 +42,8 @@ static channel_t channels[2];
 static void *index_blob;
 static entry_t *entries;
 static loop_t *loops;
-static uint32_t entry_count, loop_count, rng;
+static selection_t *selections;
+static uint32_t entry_count, loop_count, selection_count, rng;
 static const loop_t *music_loop;
 static int initialized, last_error, voice_master = 255, music_master = 255;
 static char directory[160];
@@ -48,6 +53,15 @@ static unsigned queue_read, queue_write;
 
 static int clamp_volume(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
+static selection_t *find_selection(uint32_t tag) {
+    uint32_t lo = 0, hi = selection_count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (selections[mid].tag < tag) lo = mid + 1; else hi = mid;
+    }
+    return lo < selection_count && selections[lo].tag == tag ? &selections[lo] : NULL;
+}
+
 static const entry_t *find_entry(uint32_t tag, int randomize) {
     uint32_t lo = 0, hi = entry_count;
     while (lo < hi) {
@@ -56,10 +70,31 @@ static const entry_t *find_entry(uint32_t tag, int randomize) {
     }
     if (lo == entry_count || entries[lo].tag != tag) return NULL;
     if (randomize) {
-        uint32_t end = lo + 1;
-        while (end < entry_count && entries[end].tag == tag) ++end;
+        selection_t *s = find_selection(tag);
+        if (!s) return NULL;
+        uint32_t all = s->count == 32 ? UINT32_MAX : (1u << s->count) - 1;
+        if ((s->mask & all) == all) {
+            s->mask = s->count > 1 && s->previous < s->count ? 1u << s->previous : 0;
+        }
         rng = rng * 1664525u + 1013904223u;
-        lo += (rng >> 8) % (end - lo);
+        uint32_t pick = (rng >> 8) % s->count;
+        unsigned attempts = 0;
+        for (;;) {
+            if (!(s->mask & (1u << pick))) {
+                s->mask |= 1u << pick;
+                /* OpenCE tests each new candidate's skip fraction, then
+                 * advances; the 17th usable candidate must play. */
+                rng = rng * 1664525u + 1013904223u;
+                if (attempts++ == 16 || (entries[s->first + pick].skip != 65535 &&
+                    (rng >> 16) >= entries[s->first + pick].skip)) break;
+            }
+            pick = (pick + 1) % s->count;
+            if ((s->mask & all) == all) {
+                s->mask = s->count > 1 && s->previous < s->count ? 1u << s->previous : 0;
+            }
+        }
+        s->previous = (uint16_t)pick;
+        lo = s->first + pick;
     }
     return &entries[lo];
 }
@@ -166,7 +201,7 @@ int dialogue_init(const char *base_dir) {
     if (!file) return last_error = DIALOGUE_MISSING;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCDL", 4) ||
-        head[1] != 1 || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
+        (head[1] != 1 && head[1] != 2) || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
         fclose(file);
         return last_error = DIALOGUE_INVALID;
     }
@@ -183,7 +218,7 @@ int dialogue_init(const char *base_dir) {
         bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || e->pak > 2 ||
               e->channels < 1 || e->channels > 2 || e->rate < 4000 || e->rate > 48000 ||
               !e->samples || e->samples > (uint32_t)e->rate * 3600 || e->gain > 256 ||
-              e->reserved || (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
+              (head[1] == 1 && e->skip) || (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
               e->size > INT32_MAX - e->offset || (e->channels == 2 && (e->size & 1)) ||
               (uint64_t)e->samples * e->channels != (uint64_t)e->size * 2;
     }
@@ -195,6 +230,24 @@ int dialogue_init(const char *base_dir) {
               (l->stop != NO_TAG && !find_entry(l->stop, 0));
     }
     if (bad) { dialogue_shutdown(); return last_error = DIALOGUE_INVALID; }
+    for (uint32_t i = 0; i < entry_count;) {
+        uint32_t j = i + 1;
+        while (j < entry_count && entries[j].tag == entries[i].tag) ++j;
+        if (j - i > 32) { dialogue_shutdown(); return last_error = DIALOGUE_INVALID; }
+        ++selection_count;
+        i = j;
+    }
+    selections = calloc(selection_count, sizeof(*selections));
+    if (!selections) { dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE; }
+    for (uint32_t i = 0, group = 0; i < entry_count; ++group) {
+        uint32_t j = i + 1;
+        while (j < entry_count && entries[j].tag == entries[i].tag) ++j;
+        selections[group].tag = entries[i].tag;
+        selections[group].first = i;
+        selections[group].count = (uint16_t)(j - i);
+        selections[group].previous = UINT16_MAX;
+        i = j;
+    }
     if (snd_stream_init_ex(2, CHANNEL_BYTES) < 0) {
         dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE;
     }
@@ -222,8 +275,10 @@ void dialogue_shutdown(void) {
     memset(channels, 0, sizeof(channels));
     channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
     free(index_blob);
+    free(selections);
     index_blob = NULL; entries = NULL; loops = NULL; music_loop = NULL;
-    initialized = 0; entry_count = loop_count = 0;
+    selections = NULL;
+    initialized = 0; entry_count = loop_count = selection_count = 0;
     queue_read = queue_write = 0;
 }
 
@@ -308,3 +363,6 @@ void dialogue_poll(void) {
 }
 
 int dialogue_last_error(void) { return last_error; }
+uint32_t dialogue_aica_reserved_bytes(void) {
+    return initialized ? 2u * 2u * CHANNEL_BYTES : 0;
+}

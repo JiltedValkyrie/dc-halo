@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +23,16 @@ def fixture():
 
 
 class DialogueTests(unittest.TestCase):
+    def test_index_carries_source_skip_fraction(self):
+        data = fixture()
+        data["entries"][0]["skip"] = 0.5
+        blob = module.build_index(data, dict(dialog=1648))
+        self.assertEqual(struct.unpack_from("<I", blob, 4)[0], 2)
+        self.assertEqual(module.ENTRY.unpack_from(blob, 24)[-1], 32768)
+        data["entries"][0]["skip"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "skip"):
+            module.build_index(data, dict(dialog=1648))
+
     def test_generator_rejects_bad_ranges_and_missing_loop(self):
         data = fixture()
         with self.assertRaisesRegex(ValueError, "range"):
