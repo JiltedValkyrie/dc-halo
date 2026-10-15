@@ -3072,7 +3072,9 @@ static void render(void) {
         uint64_t now_ms = timer_ms_gettime64();
         if (now_ms >= vmu_next_ms) {
             vmu_next_ms = now_ms + 500;
-            vmu_diag_update(frame_triangles, frame_vertices, cam[0], cam[1], cam[2], yaw);
+            unsigned ram, vram;
+            sys_usage(&ram, &vram);
+            vmu_diag_update(frame_triangles, frame_vertices, ram, vram, cam[0], cam[1], cam[2], yaw);
         }
     }
     uint64_t end=timer_us_gettime64();

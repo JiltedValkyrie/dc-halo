@@ -36,6 +36,18 @@ VMU TRIS and VERT count submitted world, model and particle triangles and vertic
 Vertices count strip sharing and particle quads directly. HUD and backdrop geometry
 are excluded from these geometry counters.
 
+VMU1 (first LCD in Maple enumeration) keeps title/TRIS/VERT, then RAM/VRAM
+percentages from the same `sys_usage` sampler as the screen overlay. VMU2 shows
+four rows: `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus only for negative values).
+XYZ are camera coordinates rounded to one decimal; R is yaw in degrees, wrapped
+to 0–359.9. Updates remain twice per second. Missing LCDs are skipped.
+No log files written.
+
+Source: OpenCE `source/render/render_debug.c`, `render_debug` calls
+`render_debug_camera`, which displays `render.camera.position` for diagnosis.
+VMU layout is a Dreamcast diagnostic adaptation for memory/culling investigation;
+simulation unchanged. SH4ZAM `SHZ_RAD_TO_DEG` and `shz_fmodf` handle yaw conversion.
+
 Check a10a, a10f and a10g at spawn, in a long corridor, and in the biggest room.
 Emulator host CPU usage is not Dreamcast CPU load; compare on hardware when possible.
 
