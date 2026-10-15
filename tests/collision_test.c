@@ -11,7 +11,7 @@ static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
 /* Corridor x>=0 has a 0.65-wu ceiling and optional 0.08-wu step.
- * Standing body is 0.75 wu tall; crouching body is 0.50 wu tall. */
+ * Standing body is 0.70 wu tall (OpenCE cyborg); crouching body is 0.50 wu tall. */
 static int write_tunnel(const char *path, float step) {
     const uint32_t header[4]={0x42434344u,2,4,4}; /* DCCB */
     const uint32_t nodes[4][3]={
@@ -64,8 +64,45 @@ static void crouch_regression(const char *program_path) {
     CHECK(remove(path)==0,"remove synthetic collision fixture");
 }
 
+static void sheet_regression(const char *program_path) {
+    char path[1024];
+    snprintf(path,sizeof(path),"%s.sheet-test.dcc",program_path);
+    const uint32_t header[]={0x42434344u,3,1,1};
+    const uint32_t node[]={0,0x80000000u,0x80000000u,0};
+    const float plane[]={0,0,1,0};
+    const uint32_t count[]={1,0,0,0};
+    const float sheet[]={-1,-1,0, 2,0,0, 0,2,0, 0,0,1,0, -1,-1,0, 1,1,0, 0};
+    FILE *f=fopen(path,"wb");
+    CHECK(f!=NULL,"open thin-sheet fixture");
+    if(!f) return;
+    fwrite(header,sizeof(header),1,f);fwrite(node,sizeof(node),1,f);
+    fwrite(plane,sizeof(plane),1,f);fwrite(count,sizeof(count),1,f);fwrite(sheet,sizeof(sheet),1,f);fclose(f);
+    CHECK(coll_load(path)==0,"load thin-sheet fixture");
+    float a[]={-.3f,-.3f,1}, b[]={-.3f,-.3f,-1};
+    coll_trace_t t;
+    CHECK(coll_trace(a,b,.2f,&t) && fabsf(t.fraction-.399f)<.001f && t.normal[2]>.99f,"sphere lands on sheet");
+    CHECK(coll_trace(b,a,.2f,&t) && t.normal[2]<-.99f,"sheet blocks underside");
+    CHECK(coll_trace(a,b,0,&t) && fabsf(t.fraction-.499f)<.001f,"point hits thin sheet");
+    a[0]=b[0]=a[1]=b[1]=.8f;
+    CHECK(!coll_trace(a,b,0,&t),"triangle bounds do not create phantom floor");
+    a[0]=b[0]=a[1]=b[1]=-.3f; b[2]=a[2];b[0]=.3f;
+    CHECK(!coll_trace(a,b,.2f,&t),"parallel motion above sheet stays clear");
+    coll_free();remove(path);
+}
+
+/* OpenCE a10 cyborg camera: 0.62 standing, 0.35 crouched, blended with crouch (feet sphere centre is 0.2 over the floor). */
+static void eye_regression(void) {
+    float mid=(COLL_HEAD+COLL_CROUCH_HEAD)*.5f;
+    CHECK(fabsf(coll_eye_offset(COLL_HEAD)+COLL_RADIUS-.62f)<1e-5f,"standing eye %.4f",coll_eye_offset(COLL_HEAD)+COLL_RADIUS);
+    CHECK(fabsf(coll_eye_offset(COLL_CROUCH_HEAD)+COLL_RADIUS-.35f)<1e-5f,"crouched eye");
+    CHECK(fabsf(coll_eye_offset(mid)+COLL_RADIUS-.485f)<1e-5f,"half crouched eye");
+    CHECK(fabsf(coll_eye_offset(COLL_HEAD+.5f)-coll_eye_offset(COLL_HEAD))<1e-5f,"eye above standing clamps");
+}
+
 int main(int argc, char **argv) {
+    eye_regression();
     crouch_regression(argv[0]);
+    sheet_regression(argv[0]);
     if(argc>1 && !strcmp(argv[1],"--synthetic-only")) {
         printf(failures ? "FAILED (%d)\n" : "crouch regression passed\n",failures);
         return failures!=0;
@@ -78,6 +115,12 @@ int main(int argc, char **argv) {
     CHECK(coll_load(path) == 0, "load %s", path);
     if (failures)
         return 1;
+
+    if(strstr(path,"a10a.dcc")) {
+        float a[]={-54,0,1},b[]={-54,0,-1};coll_trace_t glass;
+        CHECK(coll_trace(a,b,.2f,&glass) && glass.normal[2]>.9f && glass.fraction<.41f,
+              "authored cryo glass floor missing");
+    }
 
     float pos[3] = { eye[0], eye[1], eye[2] - COLL_HEAD };   /* feet sphere centre */
     coll_trace_t t;

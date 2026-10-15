@@ -4,7 +4,7 @@
   python tools/assets/build_a10.py [--skip-audio] [--skip-video] [--only campaign,campaign-runtime,cinematics,dialogue]
   python tools/assets/build_a10.py --stage-only
 
-Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), video, audio (existing tools/audio/convert_audio.py,
+Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio (existing tools/audio/convert_audio.py,
 only if assets_build/audio is missing or --force-audio), sfx (residency groups, needs audio + bsp).  Stages assets_build/disc/ (= menu files + a10/) and writes
 a10/index.json with sizes and a budget report.  `make disc` uses assets_build/disc automatically afterwards.
 
@@ -16,6 +16,7 @@ Disc layout (assets_build/disc/):
   a10/bitmaps.pak + bitmaps.json   PVR textures (twiddled/mipmapped/VQ)
   a10/models.pak                   skinned DCMD models
   a10/anims.pak                    baked antr animations per model (DCAP/DCAN, tools/assets/convert_anims.py)
+  a10/impostors.pak                object impostor atlases (DCIP, tools/assets/bake_impostors.py, docs/IMPOSTORS.md)
   a10/bsp/*.dcb, *.pl, *.dcc      render chunks per BSP + object placements + collision BSP (+ bsp_index.json)
   a10/audio/{music,dialog,cutscene}.bin + audio_manifest.json    AICA ADPCM (streamed)
   a10/audio/dialogue_index.bin     bounded voice/music index
@@ -48,13 +49,16 @@ STEPS = {
     "tags": ["tools/assets/export_tags.py"],
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
+    "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
     "anims": ["tools/assets/convert_anims.py"],   # needs tags and models
+    "impostors": ["tools/assets/bake_impostors.py"],   # needs models and anims
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/audio/convert_audio.py"],
     "stitch-music": ["tools/audio/stitch_music.py"],
     "dialogue": ["tools/assets/build_dialogue.py"],
     "campaign-runtime": ["tools/assets/convert_campaign.py"],
     "cinematics": ["tools/assets/build_cinematics.py"],
+    "scripted-impostors": ["tools/assets/bake_scripted_impostors.py"],  # needs cinematic graphs + models
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 SOUND_RAM = 2 * 1024 * 1024  # AICA
@@ -311,7 +315,7 @@ def main(argv):
         if f.is_file():
             copy(f, DISC / f.name)
     a = B / "a10"
-    for name in ("tagindex.bin", "tags.pak", "bitmaps.pak", "bitmaps.json", "models.pak", "anims.pak"):
+    for name in ("tagindex.bin", "tags.pak", "bitmaps.pak", "bitmaps.json", "models.pak", "anims.pak", "impostors.pak"):
         if (a / name).exists():
             copy(a / name, A10 / name)
     for f in (a / "bsp").glob("*"):
@@ -320,7 +324,8 @@ def main(argv):
     for f in (a / "video").glob("*"):
         if f.is_file():
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "cinematics.bin", "cinematics_report.json", "cinematic_anims.pak", "cinematic_anims.json"):
+    for name in ("a10.dccp", "cinematics.bin", "cinematics_report.json", "cinematic_anims.pak", "cinematic_anims.json",
+                 "scripted_impostors.pak", "scripted_impostors.json", "doorcoll.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

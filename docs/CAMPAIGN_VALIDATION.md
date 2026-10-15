@@ -1,5 +1,44 @@
 # Campaign build validation — 2026-10-14
 
+## Non-collision campaign pass in progress
+
+The user assigned collision and crouch work to Claude. The following campaign
+changes are source-traced code edits awaiting the next combined build and host
+test run; they are not a new visual or hardware acceptance claim.
+
+- A failed campaign asset/scene load now clears the active session and checkpoint
+  after recording the error, so the title cannot offer a broken resume. OpenCE
+  `source/main/main.c:main_new_map` treats failed `game_load` as an error;
+  `main_new_map`/`main_change_map` dispose and unload the old map before a new
+  one. The Dreamcast frontend keeps its title alive, so it must drop this
+  failed campaign state itself.
+- Gameplay actor poses now use a matching `move-front` graph clip when the actor
+  is moving. OpenCE `source/units/bipeds.c:biped_update_animation` chooses a
+  movement state from throttle; `source/units/units.c:unit_animation_set_state`
+  resolves the clip in the current seat/weapon class. The converted graph keeps
+  clip names but omits that slot hierarchy, so the port caches a same-family
+  name lookup and falls back to idle if absent. Turning, firing, hit and death
+  overlays are still absent in gameplay.
+- `ai_strength` now uses the active actors' body vitality over original placed
+  count, instead of a living-head count. OpenCE `source/ai/ai_script.c`
+  `ai_scripting_strength` reads the fraction maintained by
+  `source/ai/encounters.c:encounter_update_status`; `source/hs/hs.c` exposes it
+  to scenario script. The port uses its existing kind-based health values, so
+  damage thresholds may still differ from original tag profiles.
+- Scripted erase now discards resident and dormant combat state; later place
+  starts a fresh actor. OpenCE `source/ai/ai_script.c:ai_scripting_erase`
+  reaches `actor_erase`/`actor_died` and a later `ai_place` creates a new one.
+  The port retains one fixed start per extracted actor ID, so repeated-place
+  multiplicity still differs. Scripted sound replays of the same streamed tag
+  stop its prior queued/playing instance; OpenCE `source/sound/game_sound.c`
+  `scripted_sound_new` stops that definition's previous impulse and uses its
+  longest permutation length for script time. Conversation lines remain queued.
+- VERBOSE now records sampled RAM, VRAM and tracked AICA high-water values
+  across a campaign. The AICA sum includes SFX and two KOS stream buffers,
+  excluding driver/allocator overhead. OpenCE `source/render/render.c:render_window`
+  separates diagnostic render passes; these counters change no game behavior.
+  Actual device readings and transient allocation peaks still need a full run.
+
 Code and local disc built. Physical campaign acceptance still open.
 
 Outputs: `out/halo-dce.elf` and `out/halo-dce.cdi`.
@@ -80,3 +119,156 @@ visual collision review. Probe success does not establish complete navigation.
 
 RAM checkpoints survive pause and area loads. They do not survive executable
 exit; VMU campaign saves remain absent. Missing VMU does not block campaign.
+
+## Screenshot bug log — 2026-10-14
+
+Seven user screenshots; order below matches chat attachments. Notes only, no
+runtime/assets changed. Visible symptoms confirmed; causes still unverified.
+IDE log `logs/halo-dce-20261014-213820.log` absent during review. Only
+`logs/halo-dce-20261014-220635.log` present, zero bytes. No log correlation possible.
+Frames below mean source timeline frames, not rendered-frame counts.
+
+| ID / priority | Evidence | Finding / investigation needed |
+| --- | --- | --- |
+| VIS-01 / high | Shot 2, frame 1701, 56.7s, BSP 1 | Bridge floor/console area contains broad black gaps; chairs and consoles appear unsupported. Some wall/window areas also black. Check missing surfaces, culling and lighting separately; black pixels alone cannot prove missing geometry. |
+| VIS-02 / high | Shots 2–3, frames 1701/3132, BSP 1 | Seated crew appear sunk into floor or detached from chairs; visible upper bodies/hands lack plausible seat alignment. Check actor origins, root transforms and missing cinematic choreography. Existing static/idle-pose limitation above does not establish exact cause. |
+| VIS-03 / high | Shot 3, frame 3132, 104.4s, BSP 1 | Huge skin/face-like strips and shoulder surfaces surround camera, obscuring scene. Possible camera inside actor with near-plane/backface exposure, or broken skinning/transform. Still image cannot distinguish these. Nearest overlay: obj 205, tag 390, distance 0.52, anim -1; proximity does not identify offending mesh. |
+| VIS-04 / critical visual | Shots 4–5, frames 4005/4195, 133.5/139.9s, BSP 8 | Hangar severely torn: oversized diagonal surfaces, black triangular gaps, broken wall/ceiling panels and jagged walkway/floor edges. Shot 5 mostly obscured by large surfaces. Check converted topology, imported replacements, strip indices/winding, bounds/culling and camera placement. More than merely hairline cracks. |
+| VIS-05 / high | Shot 4, frame 4005, BSP 8 | Tank silhouettes look flattened/distorted around turrets and hull sections. Possible model/transform or occlusion fault; compare original model before declaring individual parts missing. Separate from BSP damage. |
+| VIS-06 / high | Shot 5, frame 4195, BSP 8 | Several personnel show only heads/upper torsos above floor; left vehicle also appears partly buried/occluded. Check actor/vehicle elevation against rendered and collision floors. Shot alone cannot distinguish bad placement from bad floor geometry. |
+| VIS-07 / high | Shot 6, frame 6352, 211.8s, BSP 0 | Green armored character at right appears cut off at floor, upper body/arm visible without lower body. Check placement/pose and floor occlusion. Issue reaches cryo BSP, so hangar-only rebuild cannot explain whole set. |
+| VIS-08 / medium | Shots 2–7, especially 6 | Flat/patchy lighting, coarse repeated floor texture and stretched/aliased grate detail. Check UVs, material assignment, filtering and baked vertex lighting against source assets. Exact fidelity loss not measured; reduced-resolution capture may amplify artifacts. |
+| TIME-01 / high | Shots 1–6 | Reported wall/timeline drift grows +0.1s -> +2.7s -> +3.4s; late counter 167 -> 341 -> 851 -> 1131 -> 1205 -> 1976. Investigate loading stalls/timeline accounting. No audible evidence supplied: lip-sync or dialogue desync not confirmed. |
+| DIAG-01 / medium | All six cinematic shots | `worst 0ms` stays zero despite growing late counter and drift. Suspect missing/reset cinematic frame-time measurement; verify counter definitions before treating as contradiction. Gameplay shot reports `worst 66ms`. |
+| PERF-01 / high | Shot 7; all shots CPU~ 100% | Gameplay overlay reports 16 fps, worst 66ms, GPU 9%; emulator title reports FPS 60 / RPS 17. Visible performance problem; emulator presentation FPS not game throughput. CPU~ estimated occupancy, not proof of CPU hardware saturation. Cutscene GPU 6–11%, RAM 43–65%, VRAM 80–84%; no leak/exhaustion established. See profiling deferred investigation. |
+
+Other review flags; not confirmed bugs from these stills:
+
+- Shot 1, frame 976, 32.6s, BSP 7: ship very dark, large, almost vertical in
+  composition; planet has visible dark limb. Need source camera/model/lighting
+  comparison before calling orientation, scale or planet shading wrong.
+- Shot 7: crew member holds one arm out. Could be authored gesture, idle fallback
+  or frozen animation; motion cannot be judged from still. `armed 0` means absent
+  first-person weapon and displayed ammo `0` alone do not prove weapon failure.
+- Scene title and START SKIP persist across cinematic shots. Timing/layout need
+  OpenCE trace before claiming UI bug. Debug overlay enabled intentionally.
+
+Hangar rebuild hypothesis: plausible, not proven. Current
+`tools/assets/convert_bsp.py` sets `BSP_RATIO = {"x10hangar": 0.4}` and
+`FREE_BOUNDARY = {"x10hangar"}`. Comments describe ~10,000-triangle PVR list
+constraint, reduction to ~6,947 triangles, boundary cracks and texture slivers
+from decimation. Converter also supports imported chunk replacements. This
+establishes risky conversion settings, not which settings/assets produced these
+screenshots, nor a fault in Halo-64 itself. Preserve build/asset provenance and
+compare original vs converted hangar chunks before assigning cause.
+
+Next diagnosis: first isolate hangar geometry corruption, then shared actor/root
+placement and camera intersection, then timing/performance. Before any behavior
+fix, trace relevant functions/callers in authoritative
+`D:/Workspace-Claude/game-decomps/xbox/OpenCE`; record evidence and smallest
+necessary Dreamcast adaptation. No OpenCE fidelity claim made by this visual
+inventory. Halo-64 cannot establish intended behavior.
+
+### Repair pass
+
+- Hangar automatic 0.4/free-boundary decimation removed. Rebuilt `x10hangar.dcb`
+  with source positions/UVs/surfaces: 18,940 packed triangles including weak-winding
+  reverse faces, 35,146 strip vertices, 1,005,836 bytes. No imported override used.
+  Regression compares every triangle's positions/UVs to source, not just counts.
+  OpenCE `source/render/render.c:render_window` calls
+  `source/structures/structure_render.c:structure_render_preprocess`, which builds
+  source-visible surface arrays for `structure_render_lightmaps`; no topology
+  simplification there. DC adaptation remains strip packing, baked vertex lighting,
+  culling and bounded submission. Restored geometry increases RAM/submission work;
+  actual camera views still need list-budget and visual confirmation.
+- Source `vehicle_load_magic` and `objects_attach` now emit parent/node/marker
+  transforms, rather than dropping them. OpenCE `source/units/units.c:unit_enter_seat`
+  chooses seat marker and calls `object_attach_to_marker`; `unit_set_seat` changes
+  the animation label, not an invented height offset. OpenCE
+  `source/objects/objects.c:objects_scripting_attach` -> `object_attach_to_marker`
+  aligns child marker to parent marker, then attaches to parent node;
+  `object_compute_node_matrices_recursive` updates children. Port resolves parents
+  first and samples their animated node matrices. Chair seats and rotated cryotube
+  driver marker now place crew/Chief correctly by source coordinates. Child named
+  marker alignment uses bind pose (current named-marker children are props);
+  detach retains last rendered pose, not a separately simulated subframe pose.
+- Removed unused per-frame cinematic cluster-reach rebuilding; cinematic drawing
+  already bypasses those masks. No visibility behavior change.
+- Real-time cinematic clock no longer discards elapsed time above five seconds
+  during loading. Bound is scene end; audio continues across loads as before.
+  Initial wall/timeline baseline set after initial model preparation. This repairs
+  the port's internal clock mismatch; no claim of complete Xbox script scheduling.
+- CPU~ retained; VERBOSE gains exclusive job milliseconds, frame busy percent,
+  unclamped worst-frame measurement and draw/budget counters. See PROFILING.md.
+
+Still not visually accepted: camera/actor intersection, all bridge black surfaces,
+tank silhouette, lighting/UV appearance and measured runtime hotspots. Recorded
+movement remains unimplemented: OpenCE `source/game/game.c` updates recorded
+animations, `source/cutscene/recorded_animations.c` drives playback, and
+`recorded_animation_playback_v1.c` decodes unit-control/throttle/facing events,
+not a simple list of world positions. Guessing replacement paths would violate
+source fidelity. Remaining animation seat labels and asynchronous script threads
+also remain reported in `cinematics_report.json`. Screenshot inventory not closed
+merely because build/tests pass.
+
+Validation for this pass: 73 Python-discovered tests pass (including native C
+fixtures, real source timeline playback, marker transforms, cycle rejection,
+hangar surface/UV equivalence and exclusive profiler accounting). Dreamcast ELF
+and CDI build pass; restored hangar staged hash matches conversion output.
+Playable output: `out/halo-dce.cdi`. No emulator visual acceptance performed in
+this pass; CPU hotspot and restored hangar's actual submission budget unmeasured.
+# 2026-10-14 visibility and thin-floor repair
+
+OpenCE trace:
+
+- `source/rasterizer/xbox/rasterizer_xbox_transparent_geometry.c` transparent shader path calls
+  `rasterizer_set_framebuffer_blend_function` in `rasterizer_xbox.c`. Its `add` entry uses ONE/ONE;
+  generic shader preprocessing treats `alpha_multiply_add` separately. Owned Cortana hair/body/teeth tags use `add`.
+  Port now uses ONE/ONE for Cortana and removes invented vertex alpha/tint attenuation. Existing single-texture body-map
+  approximation remains: Dreamcast lacks the Xbox register-combiner pipeline; animated noise/particle stages still omitted.
+- `source/render/render_objects.c` `render_object_list` calls `object_get_level_of_detail_pixels`; cinematic movie stars
+  get maximum detail. `source/objects/objects.c` `object_compute_node_matrices` updates bounding centre from animated nodes.
+  Port previously culled walking clips against bind-pose origin/radius. Cinematic clips now retain per-triangle clipping
+  without that invalid coarse rejection; soldiers submit before props spend the fixed PVR object vertex budget.
+- `source/physics/collision_bsp.c` `collision_bsp_test_vector` -> `collision_bsp_test_vector_recursive` ->
+  `collision_leaf_test_vector` tests leaf BSP2D surface references. `collision_surface_test_sphere` also tests surface edges.
+  `collision_bsp_definitions.h` establishes surface/edge/vertex layout. Owned a10a surface 120, among others, is a two-sided
+  cryo floor near (-54, 0, 0). Old DCCB v2 discarded all such surfaces; empty-to-empty hull traversal missed it.
+
+Dreamcast adaptations:
+
+- Screenshots show CPU saturated and model work around 58-68 ms. Stationary hangar vehicles now use Claude's existing
+  baked cards even nearby; animated actors, including arriving Warthog, retain meshes. Only hangar vehicle atlases load in
+  cutscenes, inside existing VRAM cap/reserve and loading boundary. Cards remain flat, fixed-pose approximations with view
+  transitions and approximate depth. No authored spawn/destruction events changed.
+- DCCB v3 adds bounded triangles for authored two-sided surfaces, preserving v2 hull support. Sphere-face sweeps supplement
+  existing ring-sampled solid hull. This avoids a full Xbox collision rewrite; exact rounded triangle-edge contacts and
+  breakable-surface state remain unimplemented. Solid sheets remain solid; no synthetic floor added.
+- Soldier budget starvation and stale animated bounds are confirmed code defects. Whether these explain every reported
+  disappearance still needs emulator replay. No visual fidelity or frame-time improvement claimed without capture.
+
+Validation: native collision regression covers both sides of a thin sheet, sphere/point hits, triangle-bounds false
+positives, parallel motion, old crouch/step tests, and the owned cryo floor. Impostor tests cover forced parked cards,
+locked hero meshes, and missing-card fallback. Dreamcast ELF builds successfully. Visual replay remains required.
+
+## Half-closed gate crouch (2026-10-14)
+
+- Report: Chief could not crouch under the half-closed gate after the cryo tube exit. Door table: `door blast half` (model tag
+  2268, object 195, bsp a10a, starts position 0 power 0).
+- Confirmed cause: `level.c` gave every door one box over the whole model bounds, so the gap under the gate was solid.
+- OpenCE evidence: `bipeds.c biped_get_physics_pill` collides the player pill at a height that lerps standing -> crouching by
+  `crouch` (0..1; ~3925 moves it by `runtime_crouch_transition_velocity`, 0.2 s), width = `collision_radius`. a10
+  `characters\cyborg\cyborg`: standing collision height 0.70, crouching 0.50, radius 0.20 (camera 0.62 / 0.35). Machines carry
+  their own `coll` tag (objects `collision_model`): the half gate's has a sill z -0.593..0.007 and a notched panel from
+  z 0.55 to 1.3, so the gap is 0.55 over the door origin beside the 0.50 crouched pill.
+- Fix, OpenCE collision baked unchanged: `tools/assets/convert_door_collision.py` writes `campaign/doorcoll.pak`, one DCCB per
+  coll node of every a10 door machine (same BSP + two sided surface format as level collision), with the model-space ->
+  node-space matrix from the model's default pose. Bake fails if a coll vertex lies outside the model bounds. Runtime:
+  `collision.c coll_model_parse / coll_model_trace`, `devices.c devices_add_model`, `level.c add_door_boxes`. A door without a
+  baked model keeps the old whole-bounds box.
+- Standing collision height set to OpenCE's 0.70 (`COLL_HEAD` 0.30; was 0.75).
+- Crouch blend and camera (OpenCE `bipeds.c` ~3925 crouch toward its target by `runtime_crouch_transition_velocity`, 0.2 s; `bipeds.c` ~1063 camera = lerp(standing 0.62, crouching 0.35, crouch) over the floor): `level.c` moves the head sphere (pill height) by (0.30 - 0.10) / 0.2 per second toward the target, held back by the ceiling trace while standing up, and `coll_eye_offset` places the eye at the OpenCE camera height (feet sphere centre is 0.2 over the floor). Eye is no longer the head sphere.
+- Remaining differences: walk speed uses a flat 0.55 crouch factor, not the blended sneak speeds; the crouch input is a 0.3 s Y hold, not OpenCE's crouch control; door collision is the default (closed) pose and disappears when the door is open (position >= 0.9), not animated per node.
+- Validation: `tests/test_door_collision.py` sweeps the real baked gate (feet and crouched head pass, standing head blocked,
+  closed door blocks). Collision, devices and campaign integration tests pass; level, devices and collision compile for
+  Dreamcast. Eye height test added to `collision_test.c`. Full Dreamcast ELF builds. Emulator replay required.

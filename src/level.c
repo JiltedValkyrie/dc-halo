@@ -3,8 +3,12 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
+#include <kos/mm.h>
+#include <arch/stack.h>
 #include <string.h>
 #include "level.h"
+#include "frame_profile.h"
 #include "audio.h"
 #include "collision.h"
 #include "sfx.h"
@@ -18,8 +22,10 @@
 #include "devices.h"
 #include "dialogue.h"
 #include "hud.h"
+#include "settings.h"
 #include "cinematic.h"
 #include "loading.h"
+#include "impostor.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 
@@ -49,6 +55,7 @@ static float death_timer, melee_timer;
 static float player_head=COLL_HEAD,player_fall;
 static int player_grounded;
 static int tutorial_stage;
+static float tutorial_time;
 static float tutorial_origin[3];
 static unsigned sound_fire[2]={2190,2190},sound_reload[2]={2151,2151};
 static int loading_error;
@@ -90,7 +97,7 @@ typedef struct {
 
 typedef struct {
     pvr_ptr_t mem;
-    pvr_poly_hdr_t op, tr, add;
+    pvr_poly_hdr_t op, tr, add, add_full;
     int tried;
 } gpu_texture;
 
@@ -112,8 +119,10 @@ static pak_texture *entries;
 static uint32_t entry_count;
 static gpu_texture *textures;          /* per pak entry */
 static int *material_texture;   /* pak entry index, -1 none */
+static int sky_available, sky_index = -1, space_exterior;
 static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
 static int space_threshold = -1, space_basis = -1;
+static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load_sky_mesh) */
 static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
 static uint32_t space_engine_shader = UINT32_MAX;
 static pvr_poly_hdr_t space_engine_header;
@@ -158,14 +167,37 @@ static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex *
 static float right_axis[3], up_axis[3], fwd_axis[3];
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
 static float brightness = 1.0f;   /* multiplies baked vertex colours */
+static menu_t *pause_menu;
+static void (*pause_draw)(const menu_t *, int, uint64_t);
+static int pause_active;
+void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t)) {
+    pause_menu=menu;pause_draw=draw;
+}
+static uint64_t stats_previous_end, stats_rtt_ns;
+static unsigned stats_cpu, stats_gpu;
+static int stats_valid;
+static unsigned stats_scene;
 static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a hidden debug mode */
 static int loading_textures;
-static uint32_t frame_triangles, visible_clusters;
+void level_set_debug_info(int level) { show_stats=level<0?0:level>2?2:level; }   /* 0 off, 1 simple, 2 verbose */
+static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
 /* profiling counters shown by draw_stats(): see docs/PROFILING.md for the row layout */
+static uint32_t frame_transforms, frame_budget_start;
 static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits, prof_peak_tris;
-static uint32_t prof_worst_ms_win;
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
+/* Resource high-water marks for one campaign run. AICA counts tracked SFX and
+ * stream buffers; the KOS driver and allocator overhead are outside this sum. */
+static size_t resource_peak_ram, resource_peak_vram;
+static uint32_t resource_peak_audio;
+static frame_profile_t frame_profile;
+static void sample_resource_peaks(void);
+#define PROFILE_JOB(job, statement) do { \
+    unsigned saved_job = frame_profile_enter(&frame_profile, job, timer_us_gettime64()); \
+    statement; \
+    frame_profile_enter(&frame_profile, saved_job, timer_us_gettime64()); \
+} while (0)
+
 static int use_lighting = 1;   /* baked vertex colours (X toggles) */
 
 static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
@@ -222,6 +254,9 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     c.blend.dst = PVR_BLEND_ONE;
     c.txr.env = PVR_TXRENV_MODULATEALPHA;
     pvr_poly_compile(&t->add, &c);
+    /* OpenCE distinguishes add from alpha_multiply_add. Cortana uses add. */
+    c.blend.src = PVR_BLEND_ONE;
+    pvr_poly_compile(&t->add_full, &c);
 }
 
 static void make_glass_header(void) {
@@ -248,7 +283,7 @@ static gpu_texture *texture_for(int entry) {
     if (!t->tried) {
         t->tried = 1;
         uint64_t t0 = timer_us_gettime64();
-        t->mem = upload_texture(&entries[entry]);
+        PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         prof_uploads++;
         if (t->mem)
@@ -275,8 +310,15 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 }
 
 static int load_models(const char *name);
+static void load_sky_mesh(int sky, const char *name);
+static int sky_mesh_backdrop(void);
+static int sky_mesh_detail(void);
+static void load_cards(void);
+static void preload_model_textures(void);
 static int cluster_at(const float p[3]);
 static void reset_fx_headers(void);
+static void trim_scene_textures(void);
+static int preload_scene_model_data(unsigned scene, unsigned bsp);
 
 static int load_assets(const char *name) {
     char path[96];
@@ -309,16 +351,18 @@ static int load_assets(const char *name) {
     if (counts[1] > 256)
         return -1;
 
-    loading_show("Loading texture index","bitmaps.pak");
-    pak = fopen("/cd/a10/bitmaps.pak", "rb");
-    uint32_t head[2];
-    if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
-        return -1;
-    entry_count = head[1];
-    entries = malloc(entry_count * sizeof(pak_texture));
-    textures = calloc(entry_count, sizeof(gpu_texture));
-    if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
-        return -1;
+    if (!pak) {
+        loading_show("Loading texture index","bitmaps.pak");
+        pak = fopen("/cd/a10/bitmaps.pak", "rb");
+        uint32_t head[2];
+        if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
+            return -1;
+        entry_count = head[1];
+        entries = malloc(entry_count * sizeof(pak_texture));
+        textures = calloc(entry_count, sizeof(gpu_texture));
+        if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
+            return -1;
+    }
     make_glass_header();
 
     material_texture = malloc(counts[0] * sizeof(int));
@@ -326,7 +370,57 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; i < counts[0]; i++) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
-    asset_tagindex_open("/cd/a10/tagindex.bin");   /* Names for loading progress and model lookup. */
+    for (uint32_t c = 0; c < counts[1]; c++) {
+        for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f; cluster_hi[c][k] = -1e30f; }
+    }
+    for (uint32_t i = 0; i < counts[2]; i++) {
+        if (chunks[i].vertex_count > max_chunk_vertices)
+            max_chunk_vertices = chunks[i].vertex_count;
+        if (chunks[i].cluster >= counts[1])
+            continue;
+        for (int k = 0; k < 3; k++) {
+            if (chunks[i].lo[k] < cluster_lo[chunks[i].cluster][k]) cluster_lo[chunks[i].cluster][k] = chunks[i].lo[k];
+            if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
+        }
+    }
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcv", name);
+    {
+        FILE *pf = fopen(path, "rb");
+        uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
+        if (pf && fread(head, 4, 3, pf) == 3 && !memcmp(head, "DCPV", 4) && head[1] <= 256 && head[2] == (head[1] + 31) / 32 &&
+            (pvs = malloc((size_t)head[1] * head[2] * 4)) && fread(pvs, 4, (size_t)head[1] * head[2], pf) == (size_t)head[1] * head[2]) {
+            pvs_count = head[1];
+            pvs_words = head[2];
+        } else {
+            free(pvs);
+            pvs = NULL;
+        }
+        if (pf) fclose(pf);
+    }
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dco", name);
+    {
+        FILE *of = fopen(path, "rb");
+        uint32_t head[2];
+        if (of && fread(head, 4, 2, of) == 2 && !memcmp(head, "DCOW", 4) && head[1] == counts[2] &&
+            (chunk_owner = malloc((size_t)head[1] * 8)) && fread(chunk_owner, 8, head[1], of) == head[1]) {
+        } else {
+            free(chunk_owner);
+            chunk_owner = NULL;
+        }
+        if (of) fclose(of);
+    }
+    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcc", name);
+    loading_show("Loading collision",path);
+    coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
+    if (!asset_tag_count()) asset_tagindex_open("/cd/a10/tagindex.bin");
+    if (load_models(name) < 0)
+        return -1;
+    if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
+    sky_available = 0;
+    space_exterior = !strcmp(name, "a10_space");
+    for (uint32_t c = 0; c < counts[1]; c++)
+        if (clusters[c].sky >= 0) sky_available = 1;
+    trim_scene_textures();
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     if (!strcmp(name, "a10_space")) {
@@ -372,16 +466,18 @@ static int load_assets(const char *name) {
             break;
         }
     }
-    /* The space BSP has no sky triangles. Keep its actual Halo sky bitmaps in VRAM
-     * before the cutscene starts, so the first shot needs no disc access. */
+    /* Both interior window clusters and exterior shots reference scenario skies. */
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
-    if (!strcmp(name, "a10_space")) {
+    if (sky_available) {
+        loading_show("Loading space backdrop", "sky\\sky_x10\\sky_x10");
+        load_sky_mesh(0, "sky\\space\\space");
+        load_sky_mesh(1, "sky\\sky_x10\\sky_x10");
         space_stars = find_entry(5, 0);   /* sky\space\bitmaps\stars */
         space_threshold = find_entry(7, 0); /* sky\planets\threshold space */
         space_basis = find_entry(9, 0);     /* sky\planets\basis space */
         space_galaxy = find_entry(11, 0); /* sky\sky_x10\bitmaps\galaxy */
-        space_nebula = find_entry(17, 0); /* sky\sky_x10\bitmaps\space */
+        space_nebula = space_exterior ? find_entry(17, 0) : -1; /* sky\sky_x10\bitmaps\space */
         if (space_nebula >= 0) {
             loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\space");
             if (!texture_for(space_nebula)) space_nebula = -1;
@@ -405,51 +501,12 @@ static int load_assets(const char *name) {
             if (!texture_for(space_basis)) space_basis = -1;
         }
     }
+    if (!cinema_mode) {
+        preload_model_textures();   /* before the cards take VRAM: these would otherwise upload when first seen */
+        load_cards();
+    }
     loading_textures = 0;
-    for (uint32_t c = 0; c < counts[1]; c++) {
-        for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f; cluster_hi[c][k] = -1e30f; }
-    }
-    for (uint32_t i = 0; i < counts[2]; i++) {
-        if (chunks[i].vertex_count > max_chunk_vertices)
-            max_chunk_vertices = chunks[i].vertex_count;
-        if (chunks[i].cluster >= counts[1])
-            continue;
-        for (int k = 0; k < 3; k++) {
-            if (chunks[i].lo[k] < cluster_lo[chunks[i].cluster][k]) cluster_lo[chunks[i].cluster][k] = chunks[i].lo[k];
-            if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
-        }
-    }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcv", name);
-    {
-        FILE *pf = fopen(path, "rb");
-        uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
-        if (pf && fread(head, 4, 3, pf) == 3 && !memcmp(head, "DCPV", 4) && head[1] <= 256 && head[2] == (head[1] + 31) / 32 &&
-            (pvs = malloc((size_t)head[1] * head[2] * 4)) && fread(pvs, 4, (size_t)head[1] * head[2], pf) == (size_t)head[1] * head[2]) {
-            pvs_count = head[1];
-            pvs_words = head[2];
-        } else {
-            free(pvs);
-            pvs = NULL;
-        }
-        if (pf) fclose(pf);
-    }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dco", name);
-    {
-        FILE *of = fopen(path, "rb");
-        uint32_t head[2];
-        if (of && fread(head, 4, 2, of) == 2 && !memcmp(head, "DCOW", 4) && head[1] == counts[2] &&
-            (chunk_owner = malloc((size_t)head[1] * 8)) && fread(chunk_owner, 8, head[1], of) == head[1]) {
-        } else {
-            free(chunk_owner);
-            chunk_owner = NULL;
-        }
-        if (of) fclose(of);
-    }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcc", name);
-    loading_show("Loading collision",path);
-    coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
-    if (load_models(name) < 0)
-        return -1;
+
     if (max_part_vertices > max_chunk_vertices)
         max_chunk_vertices = max_part_vertices;
     xf = malloc((size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
@@ -460,28 +517,39 @@ static int load_assets(const char *name) {
         if(path && !strcmp(path,"sound\\sfx\\weapons\\assault rifle\\fire")) sound_fire[WPN_RIFLE]=i;
         if(path && !strcmp(path,"sound\\sfx\\weapons\\weapon_anims\\ar_reload")) sound_reload[WPN_RIFLE]=i;
     }
+    if(xf && xf_out && chunk_order && campaign_mode) sample_resource_peaks();
     return xf && xf_out && chunk_order ? 0 : -1;
 }
 
 static void unload_models(void);
 
-static void unload_assets(void) {
+static void unload_bsp(void) {
     reset_fx_headers();
-    unload_models();
     coll_free();
-    if (textures)
-        for (uint32_t i = 0; i < entry_count; i++)
-            if (textures[i].mem)
-                pvr_mem_free(textures[i].mem);
-    if (pak)
-        fclose(pak);
-    free(bsp); free(entries); free(textures); free(material_texture); free(xf); free(xf_out); free(chunk_order); free(pvs); pvs = NULL; pvs_count = pvs_words = 0; free(chunk_owner); chunk_owner = NULL;
-    bsp = NULL; entries = NULL; textures = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; chunk_order = NULL; chunk_order_count = 0;
-    pak = NULL; max_chunk_vertices = max_part_vertices = 0;
+    free(bsp); free(material_texture); free(xf); free(xf_out); free(chunk_order);
+    free(pvs); free(chunk_owner);
+    bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL;
+    chunk_order = NULL; chunk_order_count = 0;
+    pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
+    max_chunk_vertices = 0;
+    sky_available = 0; sky_index = -1;
+    sky_mesh_ready[0] = sky_mesh_ready[1] = 0;
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
+}
+
+static void unload_assets(void) {
+    unload_bsp();
+    unload_models();
+    if (textures)
+        for (uint32_t i = 0; i < entry_count; i++)
+            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+    if (pak) fclose(pak);
+    free(entries); free(textures);
+    entries = NULL; textures = NULL; pak = NULL; entry_count = 0;
+    max_part_vertices = 0;
 }
 
 /* Which clusters to draw: the cluster containing the camera plus whatever portals reach within three hops
@@ -690,6 +758,7 @@ static void emit(const float *a, const float *b, const float *c) {
         pvr_prim(&out, sizeof(out));
     }
     verts_left = verts_left > 3 ? verts_left - 3 : 0;
+    frame_vertices += 3;
     frame_triangles++;
 }
 
@@ -800,6 +869,7 @@ static void strip_put(const float *v) {
     strip_pending.v = v[4];
     strip_open = 1;
     verts_left = verts_left > 1 ? verts_left - 1 : 0;
+    frame_vertices++;
 }
 
 /* Back-face test in view space (eye at the origin; x right, y up, z forward is left-handed, the world is right-handed): a triangle
@@ -813,6 +883,7 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
+    frame_transforms += c->vertex_count;
     const bsp_vertex *src = &vertices[c->first_vertex];
     shz_xmtrx_load_3x4(&view_mat);
     for (uint32_t i = 0; i < c->vertex_count; i++) {
@@ -913,6 +984,10 @@ static void set_camera(void) {
 #define MODEL_FAR 40.0f
 #define MODEL_LOD_PIXELS 48.0f    /* an object whose bounding radius is under this many pixels on screen uses its far version */
 #define MODEL_ANIM_FAR 22.0f   /* animated bipeds beyond this stay in the bind pose */
+/* Impostor cards (impostor.c, docs/IMPOSTORS.md): an object with one is drawn out to the far plane instead of MODEL_FAR, as a
+ * card once it is small on screen, past MODEL_FAR, or behind the objects that spent the mesh budget (impostor_choose). */
+#define CARD_FAR 88.0f
+#define CARD_BIAS 0.5f   /* cards are pulled this much of their half size toward the eye: objects set in walls stay whole */
 /* Objects are drawn before the world but may spend only this many of a list's vertices: a room of cryotubes (1600 triangles each
  * near) took the whole budget and the floor, sorted last, was dropped. Nearest first; once half of it is spent the rest are drawn
  * in their far versions (a quarter of the polygons), then nothing. */
@@ -927,7 +1002,23 @@ static int lod_pressure, lod_calm_frames;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
 static const char *const HERO_MODELS[] = {
     "characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
+    "scenery\\halo\\halo",
 };
+
+/* Model part flag (convert_models.py CINEMATIC_ONLY): drawn in cutscenes only. OpenCE models.c draws every part of the chosen
+ * detail level; the port drops the Chief baked into every a10 cryotube in gameplay, where he is never in one and eight tubes in a
+ * room spent the object vertex budget on him. */
+#define PART_CINEMATIC_ONLY 0x8000u
+
+typedef struct motion_card {
+    struct motion_card *next;
+    unsigned clip;
+    uint8_t *data;
+    impostor_motion_t motion;
+    pvr_ptr_t mem;
+    pvr_poly_hdr_t hdr;
+    uint32_t bytes, metadata_bytes;
+} motion_card_t;
 
 typedef struct {
     uint8_t *data;
@@ -941,17 +1032,29 @@ typedef struct {
     struct graph *graph;        /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
     rig_t *rig;
     uint8_t *cinema_blob;       /* source cutscene clips, separate from gameplay idle graph */
+    uint32_t cinema_crc;
+    uint32_t model_crc;
     anim_set_t cinema_set;
     rig_t *cinema_rig;
     int idle;                   /* animation index of the standing idle, -1 none */
+    int move;                   /* matching seat/weapon move-front, -1 none */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
+    uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t cortana;            /* additive hologram keeps its source colour */
+    uint8_t vehicle;            /* includes vehicle models placed as scenery */
+    uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
+    impostor_t *card;           /* baked views (impostor.c); NULL: no card, the mesh rules alone */
+    pvr_ptr_t card_mem;         /* its atlas in VRAM, card_bytes long */
+    uint32_t card_bytes;
+    pvr_poly_hdr_t card_hdr;    /* translucent list, blended */
+    motion_card_t *motion_cards;
+    uint8_t motion_tried;
 } model_t;
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
 #define MAX_GRAPHS 12
-typedef struct { uint16_t model; int16_t cluster, device, actor; uint8_t hidden, kind, cinema_anim; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
 static FILE *model_pak;
@@ -967,11 +1070,25 @@ static placement_t *placements;
 static uint32_t placement_count;
 static uint32_t static_placement_count;
 static chunk_key_t *placement_order;   /* this pass's candidate objects, nearest first */
+static uint16_t *card_queue;           /* this frame's objects drawn as cards (opaque pass decides, translucent list draws) */
+static uint8_t *placement_card;        /* per placement: a card this frame, so the translucent pass skips its mesh parts */
+static uint32_t card_count;
 
 static graph_t graphs[MAX_GRAPHS];
 static int graph_count;
 
+static uint32_t card_vram;   /* bytes of impostor atlases resident */
+static uint32_t motion_card_ram;
 static void free_model(model_t *m) {
+    while (m->motion_cards) {
+        motion_card_t *card = m->motion_cards;
+        m->motion_cards = card->next;
+        pvr_mem_free(card->mem); card_vram -= card->bytes;
+        motion_card_ram -= card->metadata_bytes;
+        free(card->data); free(card);
+    }
+    if (m->card_mem) { pvr_mem_free(m->card_mem); card_vram -= m->card_bytes; }
+    free(m->card);
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->rig);
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
@@ -990,12 +1107,35 @@ static void unload_models(void) {
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     graph_count = 0;
-    free(models); free(placements); free(placement_order);
-    models = NULL; placements = NULL; placement_order = NULL;
+    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card);
+    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL;
+    card_count = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
     static_placement_count=0;
     model_capacity=placement_capacity=0;
+}
+
+/* Keep shared model/sky textures, discard only outgoing BSP-only textures.
+ * Incoming actor models are discovered BEFORE this sweep, so their shared
+ * textures survive even when first encountered as a previous BSP material. */
+static void trim_scene_textures(void) {
+    for (uint32_t i = 0; i < entry_count; i++) {
+        uint32_t tag = entries[i].tag;
+        int keep = tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17;
+        for (uint32_t j = 0; !keep && j < counts[0]; j++)
+            keep = material_texture[j] == (int)i;
+        for (uint32_t j = 0; !keep && j < model_count; j++)
+            for (unsigned k = 0; !keep && k < models[j].shaders; k++)
+                keep = models[j].tex[k] == (int)i;
+        if (!keep) {
+            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            memset(&textures[i], 0, sizeof(textures[i]));
+        } else if (!textures[i].mem) {
+            /* A previous allocation failure is not a resident texture. */
+            textures[i].tried = 0;
+        }
+    }
 }
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
@@ -1012,6 +1152,7 @@ static FILE *anim_pak;
 static uint32_t anim_count, *anim_table;   /* {model tag, offset, size} x anim_count */
 
 static void open_anims(void) {
+    if (anim_pak) return;
     uint32_t head[2];
     loading_show("Opening animation index","anims.pak");
     anim_pak = fopen("/cd/a10/anims.pak", "rb");
@@ -1066,7 +1207,7 @@ static graph_t *load_graph(uint32_t antr_tag) {
 static void load_anims(model_t *m, uint32_t key) {
     uint32_t size, offset;
     uint8_t map[ANIM_MAX_NODES + 12];
-    m->idle = -1;
+    m->idle = m->move = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
     uint32_t antr;
@@ -1084,6 +1225,7 @@ static void load_anims(model_t *m, uint32_t key) {
     }
     m->graph = g;
     m->idle = anim_find_idle(&g->set);
+    m->move = anim_find_related(&g->set, m->idle, "move-front");
 }
 
 static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
@@ -1091,6 +1233,7 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     if (!m->data || !loading_read(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
         return -1;
     const uint8_t *d = m->data;
+    m->model_crc = impostor_crc32(d, size);
     uint16_t h[8];
     memcpy(h, d + 4, sizeof(h));
     m->nodes = h[0]; m->markers = h[1]; m->regions = h[2]; m->perms = h[3]; m->shaders = h[4]; m->geoms = h[5]; m->parts = h[6];
@@ -1157,6 +1300,8 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
+    m->vehicle = name && !strncmp(name, "vehicles\\", 9);
+    m->distant = name && !strcmp(name, "scenery\\halo\\halo");
     model_count++;
     return m;
 }
@@ -1190,6 +1335,61 @@ static void placement_visibility(placement_t *p) {
     }
 }
 
+/* Door collision: each door machine's OpenCE coll tag, baked by tools/assets/convert_door_collision.py into doorcoll.pak
+ * ('DCDC' | n | n x {model tag, first part, part count} | parts x {to_node 3x4, offset, size} | DCCB blobs). OpenCE collides the
+ * machine's own collision model (objects collision_model; bipeds.c biped_fix_position sweeps the pill, height from
+ * biped_get_physics_pill), so the gap under the half-closed gate (door blast half) is whatever the tag leaves. */
+typedef struct { uint32_t tag, first, count; } door_coll_entry_t;
+typedef struct { float to_node[12]; uint32_t offset, size; } door_coll_part_t;
+static uint8_t *door_coll;
+static const door_coll_entry_t *door_coll_entries;
+static const door_coll_part_t *door_coll_parts;
+static coll_model_t *door_coll_models;
+static uint32_t door_coll_count;
+
+static void door_collision_free(void) {
+    free(door_coll);free(door_coll_models);
+    door_coll=NULL;door_coll_models=NULL;door_coll_entries=NULL;door_coll_parts=NULL;door_coll_count=0;
+}
+
+static int door_collision_load(const char *path) {
+    door_collision_free();
+    FILE *f=fopen(path,"rb");
+    if(!f) return -1;
+    fseek(f,0,SEEK_END);long size=ftell(f);fseek(f,0,SEEK_SET);
+    uint8_t *buf=size>=8?memalign(32,(size_t)size):NULL;
+    uint32_t count=0,parts=0;
+    int ok=buf && fread(buf,1,(size_t)size,f)==(size_t)size && !memcmp(buf,"DCDC",4);
+    fclose(f);
+    if(ok) { memcpy(&count,buf+4,4);ok=count<=64 && 8+(size_t)count*12<=(size_t)size; }
+    if(ok) {
+        const door_coll_entry_t *e=(const door_coll_entry_t *)(buf+8);
+        for(uint32_t i=0;i<count;i++) if(e[i].first+e[i].count>parts) parts=e[i].first+e[i].count;
+        ok=parts<=256 && 8+(size_t)count*12+(size_t)parts*sizeof(door_coll_part_t)<=(size_t)size;
+    }
+    coll_model_t *models=ok?calloc(parts?parts:1,sizeof(*models)):NULL;
+    const door_coll_part_t *p=ok?(const door_coll_part_t *)(buf+8+count*12):NULL;
+    for(uint32_t i=0;ok && i<parts;i++)
+        ok=(size_t)p[i].offset+p[i].size<=(size_t)size && coll_model_parse(buf+p[i].offset,p[i].size,&models[i])==0;
+    if(!ok) { free(buf);free(models);return -1; }
+    door_coll=buf;door_coll_models=models;door_coll_entries=(const door_coll_entry_t *)(buf+8);
+    door_coll_parts=p;door_coll_count=count;
+    return 0;
+}
+
+static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const float rot[9]) {
+    float lo[3],hi[3];   /* early-out bounds only; the sweep is the coll tag's */
+    for(int k=0;k<3;k++) { lo[k]=m->lo[k]-.1f;hi[k]=m->hi[k]+.1f; }
+    for(uint32_t i=0;i<door_coll_count;i++) {
+        const door_coll_entry_t *e=&door_coll_entries[i];
+        if(e->tag!=m->tag) continue;
+        for(uint32_t j=0;j<e->count;j++)
+            devices_add_model(&devices,id,pos,rot,lo,hi,&door_coll_models[e->first+j],door_coll_parts[e->first+j].to_node);
+        return;
+    }
+    devices_add(&devices,id,pos,rot,m->lo,m->hi);   /* no baked collision for this model: whole bounds, as before */
+}
+
 static int load_models(const char *name) {
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -1198,7 +1398,7 @@ static int load_models(const char *name) {
     int16_t *loaded_as = NULL;
     int result = -1;
     uint32_t head[2], pak_head[2];
-    loading_show("Loading model and animation index","models.pak / anims.pak");
+    loading_show("Preparing object placements",name);
     open_anims();
     snprintf(path, sizeof(path), "/cd/a10/bsp/%s.pl", name);
     loading_show("Opening object placements",path);
@@ -1212,27 +1412,38 @@ static int load_models(const char *name) {
     if (!loading_read(pl, 8, rows, (size_t)pcount * 32)) goto done;
     fclose(pl);
     pl = NULL;
-    loading_show("Opening model index","models.pak");
-    pakf = fopen("/cd/a10/models.pak", "rb");
-    if (!pakf)
-        goto done;
-    loading_show("Reading model header","models.pak");
-    if (!read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || pak_head[1] > 1024)
-        goto done;
-    uint32_t mcount = pak_head[1];
-    model_capacity=mcount+MODEL_EXTRA;placement_capacity=pcount+CINEMATIC_MAX_ACTORS+1;
-    loading_show("Allocating model index","models.pak");
-    table = malloc((size_t)mcount * 12 + 4);
-    models = calloc(mcount + MODEL_EXTRA, sizeof(model_t));
-    placements = calloc(pcount+CINEMATIC_MAX_ACTORS+1, sizeof(placement_t));
-    placement_order = malloc((pcount+CINEMATIC_MAX_ACTORS+1) * sizeof(chunk_key_t));
-    loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));   /* pak slot -> models[] index */
-    if (!table || !models || !placements || !placement_order || !loaded_as)
-        goto fail;
-    loading_show("Loading model index","models.pak");
-    if(!loading_read(pakf,8,table,mcount*12))
-        goto fail;
-    for (uint32_t i = 0; i < mcount; i++) loaded_as[i] = -1;
+    uint32_t mcount;
+    if (model_pak) {
+        pakf = model_pak; model_pak = NULL;
+        table = model_index; model_index = NULL;
+        mcount = model_index_count;
+    } else {
+        loading_show("Opening model index","models.pak");
+        pakf = fopen("/cd/a10/models.pak", "rb");
+        if (!pakf || !read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || pak_head[1] > 1024)
+            goto done;
+        mcount = pak_head[1];
+        model_capacity = mcount + MODEL_EXTRA;
+        table = malloc((size_t)mcount * 12 + 4);
+        models = calloc(model_capacity, sizeof(model_t));
+        if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
+    }
+    free(placements); free(placement_order); free(card_queue); free(placement_card);
+    placement_count = static_placement_count = 0;
+    card_count = 0;
+    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1;
+    placements = calloc(placement_capacity, sizeof(placement_t));
+    placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
+    card_queue = malloc(placement_capacity * sizeof(uint16_t));
+    placement_card = calloc(placement_capacity, 1);
+    loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
+    if (!placements || !placement_order || !card_queue || !placement_card || !loaded_as) goto fail;
+    /* Reuse models by tag, independent of changed placement/cluster indices. */
+    for (uint32_t i = 0; i < mcount; i++) {
+        loaded_as[i] = -1;
+        for (uint32_t j = 0; j < model_count; j++)
+            if (models[j].tag == table[i * 3]) { loaded_as[i] = (int16_t)j; break; }
+    }
     for (uint32_t i = 0; i < pcount; i++) {
         const uint8_t *r = rows + i * 32;
         uint32_t tag;
@@ -1259,6 +1470,8 @@ static int load_models(const char *name) {
                 if (!strcmp(tn, HERO_MODELS[h]))
                     models[model_count].hero = 1;
             models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
+            models[model_count].vehicle = tn && !strncmp(tn, "vehicles\\", 9);
+            models[model_count].distant = tn && !strcmp(tn, "scenery\\halo\\halo");
             loaded_as[slot] = (int16_t)model_count++;
         }
         placement_t *p = &placements[placement_count++];
@@ -1290,8 +1503,7 @@ static int load_models(const char *name) {
                     devices.power[d->object_name]=d->power;
                     devices.automatic[d->object_name]=(d->flags&2)!=0;
                 }
-                /* The model includes the frame. A thin central panel blocks the passage. */
-                devices_add(&devices,d->object_name,p->pos,p->r,m->lo,m->hi);
+                add_door_boxes(m,d->object_name,p->pos,p->r);
                 break;
             }
         }
@@ -1323,7 +1535,7 @@ static int load_models(const char *name) {
      * the next shot while the music is already playing. */
     if (!cinema_mode) load_viewmodel(pakf, table, mcount);
     static_placement_count=placement_count;
-    /* Later actors in this same BSP use the same model/animation archives.
+    /* Later actors and BSP shots use the same model/animation archives.
      * Keep their already-open handles and index: reopening models.pak while
      * the soundtrack streams can stall GD-ROM access in Demul. */
     model_pak=pakf;pakf=NULL;
@@ -1388,6 +1600,7 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
     uint32_t first_vertex, vertex_count, first_index, index_count;
     memcpy(&first_vertex, part + 4, 4);
     memcpy(&vertex_count, part + 8, 4);
+    frame_transforms += vertex_count;
     memcpy(&first_index, part + 12, 4);
     memcpy(&index_count, part + 16, 4);
     const draw_ctx_t *c = &draw_ctx;
@@ -1423,6 +1636,7 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
         float *o = &xf[i * XF_STRIDE];
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         xf_out[i] = outcode(p.x, p.y, p.z);
+        if (m->distant) xf_out[i] &= ~(1u << 1); /* retain near/side clipping */
         o[3] = uv[0] * us;
         o[4] = uv[1] * vs_;
         float shade = 1.0f;
@@ -1431,16 +1645,14 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
             float lit = d > 0 ? d : 0;
             /* Space shots have no local lightmap. Lift the ship's ambient term
              * so its dark Xbox texture remains visible against the sky. */
-            shade = cinema_mode && space_stars >= 0
+            shade = cinema_mode && space_exterior
                   ? (0.65f + 0.35f * lit) * 1.3f * brightness
                   : (0.45f + 0.55f * lit) * brightness;
         }
         if (draw_kind == 4) {
             o[5] = .65f; o[6] = .78f; o[7] = .90f;
         } else if (m->cortana && draw_kind == 2) {
-            o[5] = .70f * brightness;
-            o[6] = .82f * brightness;
-            o[7] = 1.0f * brightness;
+            o[5] = o[6] = o[7] = brightness;
         } else {
             o[5] = o[6] = o[7] = shade;
         }
@@ -1457,15 +1669,35 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
     }
 }
 
-static void draw_regions(const model_t *m, int lod, int translucent) {
+/* A region's permutation for an object of this variant, as OpenCE objects.c object_select_random_region_permutations_by_variant:
+ * one of the variant's permutations not flagged "cannot be chosen randomly", else one of variant 0's. OpenCE picks among several
+ * at random; the port takes the first, and an object without a variant keeps the region's first permutation. */
+static unsigned region_permutation(const model_t *m, unsigned first, unsigned count, int variant) {
+    if (variant <= 0)
+        return first;
+    for (int want = variant; want >= 0; want = want ? 0 : -1)
+        for (unsigned k = first; k < first + count && k < m->perms; k++) {
+            const uint8_t *perm = m->data + m->off[2] + k * 48;
+            uint32_t flags;
+            int16_t v;
+            memcpy(&flags, perm + 40, 4);
+            memcpy(&v, perm + 44, 2);
+            if (!(flags & 1) && v == want)
+                return k;
+        }
+    return first;
+}
+
+static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
         memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
         memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms)
             continue;
+        unsigned perm = region_permutation(m, first_perm, perm_count, variant);
         int16_t geom[2];
-        memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
+        memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
         if (g < 0 || g >= m->geoms)
             continue;
@@ -1475,16 +1707,20 @@ static void draw_regions(const model_t *m, int lod, int translucent) {
         for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
             const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
             int16_t shader;
+            uint16_t part_flags;
             memcpy(&shader, part, 2);
+            memcpy(&part_flags, part + 2, 2);
             if (shader < 0 || shader >= m->shaders || (m->kind[shader] != 0) != translucent)
+                continue;
+            if (!cinema_mode && (part_flags & PART_CINEMATIC_ONLY))
                 continue;
             uint8_t kind = m->kind[shader];
             gpu_texture *t = texture_for(m->tex[shader]);
             if (!t && kind != 4) continue;
             draw_kind = kind;
-            draw_alpha = kind == 4 ? 72 : kind == 2 && m->cortana ? 192 : 255;
+            draw_alpha = kind == 4 ? 72 : 255;
             const pvr_poly_hdr_t *header = !t ? &glass_header :
-                !translucent ? &t->op : kind == 2 ? &t->add : &t->tr;
+                !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : &t->tr;
             pvr_prim(header, sizeof(*header));
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_alpha = 255;
@@ -1507,17 +1743,55 @@ static void pose_placement(const model_t *m, const animator_t *a, int cinema_ani
 
 static int chunk_key_cmp(const void *a, const void *b);
 
+/* Root remains source-rate motion; only the root-relative limb picture is sampled.
+ * Return world centre/basis so view selection, distance and drawing share the same transform. */
+static void card_root_transform(const placement_t *pl, const anim_mat_t *root, const float local_centre[3],
+                                float centre[3], float r[9]) {
+    for (int row = 0; row < 3; row++) {
+        for (int col = 0; col < 3; col++)
+            r[row * 3 + col] = pl->r[row * 3] * root->elem[col * 3] +
+                              pl->r[row * 3 + 1] * root->elem[col * 3 + 1] +
+                              pl->r[row * 3 + 2] * root->elem[col * 3 + 2];
+        centre[row] = pl->pos[row] + pl->scale *
+            (pl->r[row * 3] * root->elem[9] + pl->r[row * 3 + 1] * root->elem[10] +
+             pl->r[row * 3 + 2] * root->elem[11] + r[row * 3] * local_centre[0] +
+             r[row * 3 + 1] * local_centre[1] + r[row * 3 + 2] * local_centre[2]);
+    }
+}
+
+static const motion_card_t *placement_motion(const model_t *m, const placement_t *pl,
+                                            impostor_sample_t *sample, float centre[3], float r[9]) {
+    if (!pl->cinema_anim || pl->anim.anim < 0) return NULL;
+    const motion_card_t *card = m->motion_cards;
+    while (card && card->clip != (unsigned)pl->anim.anim) card = card->next;
+    if (!card) return NULL;
+    impostor_motion_sample(&card->motion, pl->anim.t, sample);
+    anim_mat_t root;
+    anim_mat_from(sample->rotation, sample->translation, &root);
+    card_root_transform(pl, &root, sample->centre, centre, r);
+    /* Eight yaw views have no high/low elevation picture. Preserve the mesh there. */
+    float delta[3] = {cam[0] - centre[0], cam[1] - centre[1], cam[2] - centre[2]};
+    float up = r[2] * delta[0] + r[5] * delta[1] + r[8] * delta[2];
+    float distance = delta[0]*delta[0] + delta[1]*delta[1] + delta[2]*delta[2];
+    return card->motion.atlas.cels > 8 || up * up <= distance * .25f ? card : NULL;
+}
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
+    if (!translucent) {
+        card_count = 0;
+        if (placement_card) memset(placement_card, 0, placement_count);
+    }
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
         const model_t *m = &models[pl->model];
-        if (!(translucent ? m->has_translucent : m->has_opaque))
+        if (!(translucent ? m->has_translucent : m->has_opaque) || (translucent && placement_card[k]))
             continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
-        if (!cinema_mode && dist2 > MODEL_FAR * MODEL_FAR)
+        float reach = !translucent && m->card_mem ? CARD_FAR : MODEL_FAR;
+        if (!cinema_mode && !m->distant && dist2 > reach * reach)
             continue;
         /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
         {
@@ -1525,7 +1799,7 @@ static void draw_models(int translucent) {
             for (int w = 0; w < 8; w++) any |= pl->reach[w] & vis_bits[w];
             int has_cluster = 0;
             for (int w = 0; w < 8; w++) has_cluster |= pl->reach[w] != 0;
-            if (!cinema_mode && (has_cluster ? !any : dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))
+            if (!cinema_mode && !m->distant && (has_cluster ? !any : dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))
                 continue;
         }
         shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
@@ -1534,33 +1808,307 @@ static void draw_models(int translucent) {
             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
         float x = eye.x, y = eye.y, z = eye.z;
         float rad = m->radius*pl->scale;
-        if (z < -rad || (x > (z + rad) * frustum_x + rad) || (x < -(z + rad) * frustum_x - rad) ||
-            (y > (z + rad) * frustum_y + rad) || (y < -(z + rad) * frustum_y - rad))
+        /* OpenCE updates bounds from animated object nodes. Our cached radius
+         * and placement origin describe the bind pose, not a walking clip.
+         * Until animated bounds are exported, clip these actors per triangle. */
+        if (!pl->cinema_anim && (z < -rad || (x > (z + rad) * frustum_x + rad) || (x < -(z + rad) * frustum_x - rad) ||
+            (y > (z + rad) * frustum_y + rad) || (y < -(z + rad) * frustum_y - rad)))
+            continue;
+        /* OpenCE render_model: nothing below detail_cutoff_pixels[0] (projected diameter, render_frustum_sphere_diameter_in_pixels);
+         * the value travels in impostors.pak, so only models with a card know it. Zero for most a10 models. */
+        if (!pl->cinema_anim && m->card && m->card->cutoff0 > 0.0f && focal * 2.0f * rad < m->card->cutoff0 * (z > 0.1f ? z : 0.1f))
             continue;
         placement_order[n].d = dist2;
         placement_order[n++].i = (uint16_t)k;
     }
     qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
+    /* Reserve submission for Halo and soldiers before nearer props spend the list.
+     * PVR depth still resolves ship/ring occlusion normally. */
+    uint32_t priority = 0;
+    for (uint32_t k = 0; k < n; k++) {
+        if (models[placements[placement_order[k].i].model].distant ||
+            placements[placement_order[k].i].kind == 1) {
+            chunk_key_t key = placement_order[k];
+            memmove(&placement_order[priority + 1], &placement_order[priority],
+                    (k - priority) * sizeof(*placement_order));
+            placement_order[priority++] = key;
+        }
+    }
     uint32_t start = verts_left, floor = verts_left > OBJECT_VERTEX_BUDGET ? verts_left - OBJECT_VERTEX_BUDGET : 0;
-    for (uint32_t k = 0; k < n && verts_left > floor + 60; k++) {
+    for (uint32_t k = 0; k < n; k++) {
         const placement_t *pl = &placements[placement_order[k].i];
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
+        impostor_sample_t motion_sample;
+        float motion_centre[3], motion_basis[9];
+        const motion_card_t *motion = placement_motion(m, pl, &motion_sample, motion_centre, motion_basis);
+        if (motion) {
+            float dx = motion_centre[0] - cam[0], dy = motion_centre[1] - cam[1], dz = motion_centre[2] - cam[2];
+            dist2 = dx*dx + dy*dy + dz*dz;
+        }
         anim_mat_t skin[ANIM_MAX_NODES];
         int posed = pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
                     (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR);
-        if (posed)
-            pose_placement(m, &pl->anim, pl->cinema_anim, skin);
-        build_ctx(m, pl, posed ? skin : NULL);
         /* the far version (a quarter of the polygons, see convert_models.py) once the object is small on screen (Halo's
-         * detail_cutoff_pixels), once half of the objects' share of the list is spent, or under LOD pressure unless a hero */
+         * detail_cutoff_pixels), once half of the objects' share of the list is spent, or under LOD pressure unless a hero;
+         * with a card, the card past that (impostor_choose): nearest objects keep their meshes, the farthest go flat */
         float size = m->radius * pl->scale * focal;
-        int far = (!cinema_mode || !m->hero) &&
-                  (size * size < MODEL_LOD_PIXELS * MODEL_LOD_PIXELS * dist2 ||
-                   start - verts_left > OBJECT_VERTEX_BUDGET / 2 || (lod_pressure && !m->hero));
-        draw_regions(m, far, translucent);
+        impostor_choice_t choice = {
+            .has_card = !translucent && (motion != NULL ||
+                        ((!pl->cinema_anim || (cinema_mode && loading_bsp == 8 && m->vehicle)) && m->card_mem != NULL)),
+            .force_card = cinema_mode && loading_bsp == 8 && m->vehicle,
+            /* Missing scripted actor atlas keeps its mesh. Hangar vehicles explicitly retain their static card fallback. */
+            .locked = m->distant || (cinema_mode && m->hero) ||
+                      (pl->cinema_anim && !motion && !(cinema_mode && loading_bsp == 8 && m->vehicle && m->card_mem)),
+            .animated = posed,
+            .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
+            .list_full = verts_left <= floor + 60,
+            .pressure = lod_pressure,
+            .hero = m->hero,
+            .radius_px = dist2 > 1e-6f ? size * shz_inv_sqrtf(dist2) : 1e9f,
+            .distance_sq = dist2,
+            .spent = start - verts_left,
+            .budget = OBJECT_VERTEX_BUDGET,
+        };
+        int mode = impostor_choose(&choice);
+        if (mode == IMPOSTOR_DRAW_CARD) {
+            card_queue[card_count++] = placement_order[k].i;
+            placement_card[placement_order[k].i] = 1;
+            continue;
+        }
+        if (mode == IMPOSTOR_DRAW_NONE)
+            continue;
+        if (posed)
+            PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
+        build_ctx(m, pl, posed ? skin : NULL);
+        draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
     }
+}
+
+/* The cards the opaque pass chose, in the translucent list (blended ARGB1555 cut-outs; this PVR setup has no punch-through
+ * list). Each faces the screen with the baked view nearest to the camera (impostor_pick), its up rolled from that view. */
+static uint32_t frame_cards;
+static void draw_cards(void) {
+    frame_cards = 0;
+    float b = brightness < 1.0f ? brightness : 1.0f;
+    uint32_t grey = (uint32_t)(b * 255.0f);
+    uint32_t argb = 0xff000000u | grey << 16 | grey << 8 | grey;
+    for (uint32_t k = 0; k < card_count && verts_left > 12; k++) {
+        const placement_t *pl = &placements[card_queue[k]];
+        const model_t *m = &models[pl->model];
+        const impostor_t *im = m->card;
+        const float *r = pl->r, s = pl->scale;
+        float centre[3], to_cam[3], local[3], up[3], right[3], view[3], vu[3], vr[3], q[4][3], uv[4];
+        impostor_sample_t sample;
+        float basis[9];
+        const motion_card_t *motion = placement_motion(m, pl, &sample, centre, basis);
+        if (!motion && (!im || (pl->cinema_anim && !(cinema_mode && loading_bsp == 8 && m->vehicle)))) continue;
+        if (motion) { im = &motion->motion.atlas; r = basis; }
+        else if (pl->cinema_anim && m->cinema_rig && m->nodes) {
+            /* Explicit all-hangar-vehicles card policy: preserve source root even if the animated atlas cannot fit.
+             * This fallback holds the static limb pose; normal scripted actors retain meshes instead. */
+            anim_orient_t orientations[ANIM_MAX_NODES];
+            anim_mat_t root, delta;
+            anim_orient_base(&m->cinema_set, pl->anim.anim, pl->anim.t, orientations);
+            anim_mat_from(orientations[0].rot, orientations[0].pos, &root);
+            anim_mat_mul(&root, &m->cinema_rig->inv_bind[0], &delta);
+            card_root_transform(pl, &delta, im->centre, centre, basis);
+            r = basis;
+        }
+        else for (int i = 0; i < 3; i++)   /* world = r * model (row major) */
+                centre[i] = pl->pos[i] + (r[i * 3] * im->centre[0] + r[i * 3 + 1] * im->centre[1] + r[i * 3 + 2] * im->centre[2]) * s;
+        for (int i = 0; i < 3; i++) to_cam[i] = cam[i] - centre[i];
+        for (int j = 0; j < 3; j++)   /* model = r^T * world */
+            local[j] = r[j] * to_cam[0] + r[3 + j] * to_cam[1] + r[6 + j] * to_cam[2];
+        unsigned cel = impostor_pick(im, local);
+        const float *c = im->cel[cel];
+        for (int i = 0; i < 3; i++) {
+            right[i] = r[i * 3] * c[3] + r[i * 3 + 1] * c[4] + r[i * 3 + 2] * c[5];
+            up[i] = r[i * 3] * c[6] + r[i * 3 + 1] * c[7] + r[i * 3 + 2] * c[8];
+        }
+        const float *axes[3] = { right_axis, up_axis, fwd_axis };
+        for (int a = 0; a < 3; a++) {
+            const float *e = axes[a];
+            view[a] = -(to_cam[0] * e[0] + to_cam[1] * e[1] + to_cam[2] * e[2]);
+            vr[a] = right[0] * e[0] + right[1] * e[1] + right[2] * e[2];
+            vu[a] = up[0] * e[0] + up[1] * e[1] + up[2] * e[2];
+        }
+        float half = (motion ? sample.half : im->half) * s;
+        if (view[2] - half > FAR_Z || !impostor_card(view, vu, vr, half, half * CARD_BIAS, near_z, q))
+            continue;
+        impostor_uv(im, cel + (motion ? sample.first_cell : 0), uv);
+        pvr_prim(motion ? &motion->hdr : &m->card_hdr, sizeof(m->card_hdr));
+        for (int i = 0; i < 4; i++) {   /* TL, TR, BL, BR */
+            float inv = shz_invf_fsrra(q[i][2]);
+            pvr_vertex_t v;
+            v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.oargb = 0;
+            v.argb = argb;
+            v.x = 320.0f * rscale + q[i][0] * inv * focal * xsq * rscale;
+            v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
+            v.z = inv;
+            v.u = (i & 1) ? uv[2] : uv[0];
+            v.v = (i & 2) ? uv[3] : uv[1];
+            pvr_prim(&v, sizeof(v));
+        }
+        verts_left = verts_left > 4 ? verts_left - 4 : 0;
+        frame_vertices += 4;
+        frame_triangles += 2;
+        frame_cards++;
+    }
+}
+
+/* Upload the impostor atlases of the loaded models, most placed first, while VRAM stays above CARD_VRAM_RESERVE (model and
+ * particle textures still upload lazily during play) and the atlases under CARD_VRAM_MAX. A model left without one keeps
+ * the old mesh rules. Cutscenes load object cards at their existing loading boundary. */
+#define CARD_VRAM_RESERVE (768u * 1024u)
+#define CARD_VRAM_MAX (2048u * 1024u)
+static void load_motion_cards(void);
+static void load_cards(void) {
+    if (!model_count)
+        return;
+    uint32_t head[2], *table = NULL;
+    uint16_t *uses = NULL;
+    uint8_t *blob = NULL, *tex = NULL;
+    FILE *f = fopen("/cd/a10/impostors.pak", "rb");
+    if (!f || !read_at(f, 0, head, 8) || memcmp(head, "DCIP", 4) || head[1] > 1024 ||
+        !(table = malloc(head[1] * 12 + 4)) || !(uses = calloc(model_count, sizeof(uint16_t))) ||
+        !(blob = malloc(IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES)) ||
+        !loading_read(f, 8, table, head[1] * 12))
+        goto done;
+    for (uint32_t i = 0; i < placement_count; i++)
+        if (uses[placements[i].model] < UINT16_MAX) uses[placements[i].model]++;
+    for (int pass = 0; pass < 2; pass++) {
+      for (;;) {
+        int pick = -1;
+        for (uint32_t i = 0; i < model_count; i++)
+            if (!models[i].card_tried && (cinema_mode && models[i].vehicle ? 0 : 1) == pass &&
+                (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
+        if (pick < 0)
+            break;
+        model_t *m = &models[pick];
+        m->card_tried = 1;
+        /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
+        if (m->distant || (cinema_mode && m->hero))
+            continue;
+        uint32_t row = 0;
+        while (row < head[1] && table[row * 3] != m->tag) row++;
+        if (row == head[1])
+            continue;
+        uint32_t offset = table[row * 3 + 1], size = table[row * 3 + 2];
+        uint32_t want = size < IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES ? size
+                      : IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES;
+        impostor_t *im = malloc(sizeof(impostor_t));
+        const char *label = asset_tag_name(m->tag);
+        loading_show("Loading object card", label ? label : "impostors.pak");
+        if (!im || !loading_read(f, offset, blob, want) || impostor_parse(im, blob, want) < 0 ||
+            im->tex_offset + im->tex_size > size) {
+            free(im);
+            continue;
+        }
+        uint32_t bytes = (im->tex_size + 31) & ~31u;
+        pvr_ptr_t mem = NULL;
+        if (card_vram + bytes <= CARD_VRAM_MAX && pvr_mem_available() >= bytes + CARD_VRAM_RESERVE &&
+            (tex = memalign(32, bytes)) && loading_read(f, offset + im->tex_offset, tex, im->tex_size) &&
+            (mem = pvr_mem_malloc(bytes)))
+            pvr_txr_load(tex, mem, bytes);
+        free(tex);
+        tex = NULL;
+        if (!mem) {
+            printf("Object card skipped (VRAM): tag %lu, %lu KB resident\n", (unsigned long)m->tag, (unsigned long)(card_vram / 1024));
+            free(im);
+            continue;
+        }
+        pak_texture e;
+        memset(&e, 0, sizeof(e));
+        e.side = im->side; e.fmt = im->fmt; e.flags = im->flags; e.mips = im->mips;
+        gpu_texture t;
+        memset(&t, 0, sizeof(t));
+        t.mem = mem;
+        make_headers(&t, &e);
+        m->card = im;
+        m->card_mem = mem;
+        m->card_bytes = bytes;
+        m->card_hdr = t.tr;
+        card_vram += bytes;
+      }
+      if (pass == 0) load_motion_cards(); /* vehicle cards first, scripted motion second, other static cards last */
+    }
+done:
+    free(table); free(uses); free(blob);
+    if (f) fclose(f);
+    load_motion_cards(); /* also handles a missing static pack; per-model guards avoid duplicate uploads */
+}
+
+/* Scene/clip keyed atlases: all I/O and uploads at loading boundaries. Missing, stale,
+ * unsupported or over-budget clips retain skeletal meshes instead of a static card. */
+#define MOTION_CARD_RAM_MAX (256u * 1024u)
+static void load_motion_cards(void) {
+    if (!cinema_mode) return;
+    FILE *f = fopen("/cd/a10/campaign/scripted_impostors.pak", "rb");
+    uint32_t head[2], *table = NULL;
+    if (!f) return;
+    if (!read_at(f, 0, head, 8) || memcmp(head, "DCSP", 4) || head[1] > 4096 ||
+        !(table = malloc(head[1] * 12 + 4)) || !loading_read(f, 8, table, head[1] * 12) ||
+        fseek(f, 0, SEEK_END)) goto done;
+    long length = ftell(f);
+    if (length < 0) goto done;
+    for (uint32_t i = 0; i < model_count; i++) {
+        model_t *m = &models[i];
+        if (!m->cinema_blob || m->motion_tried || m->hero || m->distant) continue;
+        m->motion_tried = 1;
+        unsigned loaded = 0;
+        for (uint32_t j = 0; j < head[1]; j++) {
+            uint32_t key = table[j*3], offset = table[j*3+1], size = table[j*3+2];
+            unsigned clip = (key >> 16) & 255u;
+            if (key >> 24 != stats_scene || (key & 65535u) != m->tag || clip >= m->cinema_set.anim_count) continue;
+            if (size < 32 || size > 256u * 1024u || offset < 8 + head[1] * 12 ||
+                offset > (uint32_t)length || size > (uint32_t)length - offset) continue;
+            uint8_t *blob = memalign(32, (size + 31) & ~31u);
+            motion_card_t *card = calloc(1, sizeof(*card));
+            if (!blob || !card) { free(blob); free(card); break; }
+            loading_show("Loading scripted object card", asset_tag_name(m->tag));
+            int valid = loading_read(f, offset, blob, size) &&
+                        impostor_motion_parse(&card->motion, blob, size) == 0;
+            uint32_t bytes = (card->motion.atlas.tex_size + 31) & ~31u;
+            uint32_t metadata = card->motion.texture_offset;
+            if (!valid || card->motion.graph_crc != m->cinema_crc || card->motion.model_crc != m->model_crc ||
+                card->motion.frames != anim_frame_count(&m->cinema_set, (int)clip) ||
+                metadata > size || card->motion.atlas.tex_size > size - metadata ||
+                bytes + card_vram > CARD_VRAM_MAX || pvr_mem_available() < bytes + CARD_VRAM_RESERVE ||
+                metadata + sizeof(*card) + motion_card_ram > MOTION_CARD_RAM_MAX ||
+                !(card->data = malloc(metadata)) || !(card->mem = pvr_mem_malloc(bytes))) {
+                free(card->data); free(card); free(blob); continue;
+            }
+            /* Texture DMA includes alignment padding at the end of our allocation. */
+            memset(blob + size, 0, ((size + 31) & ~31u) - size);
+            pvr_txr_load(blob + metadata, card->mem, bytes);
+            memcpy(card->data, blob, metadata);
+            free(blob);
+            /* Rebind borrowed root/pose pointers to retained metadata. */
+            if (impostor_motion_parse(&card->motion, card->data, metadata) < 0) {
+                pvr_mem_free(card->mem); free(card->data); free(card); continue;
+            }
+            pak_texture entry;
+            memset(&entry, 0, sizeof(entry));
+            entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
+            entry.flags = card->motion.atlas.flags; entry.mips = card->motion.atlas.mips;
+            gpu_texture texture;
+            memset(&texture, 0, sizeof(texture)); texture.mem = card->mem;
+            make_headers(&texture, &entry);
+            card->hdr = texture.tr; card->bytes = bytes;
+            card->metadata_bytes = metadata + sizeof(*card);
+            card->clip = clip; card->next = m->motion_cards; m->motion_cards = card;
+            card_vram += bytes; motion_card_ram += card->metadata_bytes;
+            loaded++;
+        }
+        printf("Scripted cards: scene %u model %lu clips %u/%u, atlas %lu KB metadata %lu KB\n",
+               stats_scene, (unsigned long)m->tag, loaded, m->cinema_set.anim_count,
+               (unsigned long)(card_vram / 1024), (unsigned long)(motion_card_ram / 1024));
+    }
+done:
+    free(table); fclose(f);
 }
 
 /* First-person weapon: the engine's own state machine and overlays (fp_weapon.c) over the pistol's graph, drawn as the pistol
@@ -1626,18 +2174,18 @@ static void draw_viewmodel(int translucent) {
     if (fp_ready) {
         rig_skin(viewmodel->rig, fp_world, skin);
         build_ctx(viewmodel, &pl, skin);
-        draw_regions(viewmodel, 0, translucent);
+        draw_regions(viewmodel, 0, translucent, 0);
         if (armsmodel && armsmodel->rig) {
             rig_skin(armsmodel->rig, fp_world, skin);
             build_ctx(armsmodel, &pl, skin);
-            draw_regions(armsmodel, 0, translucent);
+            draw_regions(armsmodel, 0, translucent, 0);
         }
     } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
         pl.scale = 1.5f;
         for (int i = 0; i < 3; i++)
             pl.pos[i] = cam[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
         build_ctx(viewmodel, &pl, NULL);
-        draw_regions(viewmodel, 0, translucent);
+        draw_regions(viewmodel, 0, translucent, 0);
     }
     near_z = NEAR_Z_WORLD;
 }
@@ -1717,6 +2265,7 @@ static void draw_fx(void) {
             pvr_prim(&v, sizeof(v));
         }
         verts_left = verts_left > 4 ? verts_left - 4 : 0;
+        frame_vertices += 4;
         frame_triangles += 2;
     }
 }
@@ -1724,9 +2273,10 @@ static void draw_fx(void) {
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     verts_left = LIST_VERTEX_BUDGET;
-    draw_viewmodel(translucent);   /* first: the vertex budget must not starve it */
+    PROFILE_JOB(FP_MODELS, draw_viewmodel(translucent));   /* first: the vertex budget must not starve it */
     if (!translucent)
-        draw_models(0);            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
+        PROFILE_JOB(FP_MODELS, draw_models(0));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
+    unsigned bsp_job = frame_profile_enter(&frame_profile, FP_BSP, timer_us_gettime64());
     for (uint32_t k = 0; k < chunk_order_count; k++) {   /* nearest chunks first for the same reason */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
@@ -1743,9 +2293,11 @@ static void draw_list(int translucent) {
         draw_alpha = 255;
         frame_chunks++;
     }
+    frame_profile_enter(&frame_profile, bsp_job, timer_us_gettime64());
     if (translucent) {
-        draw_models(1);            /* blended things go over the world */
-        draw_fx();
+        PROFILE_JOB(FP_MODELS, draw_models(1));            /* blended things go over the world */
+        draw_cards();
+        PROFILE_JOB(FP_FX, draw_fx());
     }
     if (verts_left <= 6)
         prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
@@ -1778,6 +2330,10 @@ static void rect(float x, float y, float w, float h, uint32_t argb) {
     v.flags = PVR_CMD_VERTEX_EOL; v.x = x + w; pvr_prim(&v, sizeof(v));
 }
 
+void level_menu_rect(float x,float y,float w,float h,uint32_t color) {
+    rect(x,y,w,h,color);
+}
+
 static void digit(float x, float y, int d, uint32_t argb) {
     /* bit order a..g = top, upper right, lower right, bottom, lower left, upper left, middle */
     static const uint8_t m[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
@@ -1799,61 +2355,144 @@ static void number(float x, float y, unsigned value, int width, uint32_t argb) {
     }
 }
 
-/* small signed number in tenths of a unit (minus sign as a bar), digits scaled to k of the full-size ones */
-static void small_signed(float x, float y, float value, float k, uint32_t argb) {
-    int v = (int)(value * 10.0f + (value < 0 ? -0.5f : 0.5f));
-    unsigned u = (unsigned)(v < 0 ? -v : v);
-    int n = 1;
-    for (unsigned t = u / 10; t; t /= 10) n++;
-    if (n < 2) n = 2;   /* at least one whole digit and a tenth */
-    float pitch = 14 * k;
-    if (v < 0)
-        rect(x, y + 8 * k, 8 * k, 2, argb);
-    x += pitch;
-    for (int i = n - 1; i >= 0; i--) {
-        static const uint8_t m[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
-        uint8_t b = m[u % 10];
-        const float w = 10 * k, h = 18 * k, t = 1.5f;
-        float dx = x + i * pitch;
-        if (b & 1)  rect(dx, y, w, t, argb);
-        if (b & 2)  rect(dx + w - t, y, t, h / 2, argb);
-        if (b & 4)  rect(dx + w - t, y + h / 2, t, h / 2, argb);
-        if (b & 8)  rect(dx, y + h - t, w, t, argb);
-        if (b & 16) rect(dx, y + h / 2, t, h / 2, argb);
-        if (b & 32) rect(dx, y, t, h / 2, argb);
-        if (b & 64) rect(dx, y + h / 2 - t / 2, w, t, argb);
-        if (i == n - 2)
-            rect(dx + w + 1, y + h - 2, 2, 2, argb);   /* decimal point after the last whole digit */
-        u /= 10;
+/* CPU is frame wall time excluding explicit PVR waits, an estimate of main-loop
+ * occupancy. GPU is completed PVR render time, including both RTT passes. */
+static unsigned stats_percent(uint64_t used,uint64_t total) {
+    if(!total) return 0;
+    return used>=total?100:(unsigned)((used*100+total/2)/total);
+}
+
+static void sys_usage(unsigned *ram_pct,unsigned *vram_pct) {
+    struct mallinfo mi=mallinfo();
+    uintptr_t heap_end=(uintptr_t)mm_sbrk(0);
+    size_t total=HW_MEMSIZE;
+    size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
+    size_t free_ram=mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
+    size_t used_ram=total-(free_ram>total?total:free_ram);
+    *ram_pct=stats_percent(used_ram,total);
+    size_t free_vram=pvr_mem_available(),vram_total=8u*1024*1024;
+    size_t used_vram=vram_total-(free_vram>vram_total?vram_total:free_vram);
+    *vram_pct=stats_percent(used_vram,vram_total);
+    if(used_ram>resource_peak_ram) resource_peak_ram=used_ram;
+    if(used_vram>resource_peak_vram) resource_peak_vram=used_vram;
+    uint32_t audio=sfx_resident_bytes()+dialogue_aica_reserved_bytes();
+    if(audio>resource_peak_audio) resource_peak_audio=audio;
+}
+
+static void sample_resource_peaks(void) {
+    unsigned ram,vram;
+    sys_usage(&ram,&vram);
+}
+
+/* Late-frame counter for the VERBOSE cutscene row. */
+static uint64_t diag_cut_start_ms;  /* wall clock when the cutscene timeline started */
+static uint32_t diag_cut_late_total;
+static void diag_track(uint64_t frame_us) {
+    if(cinema_mode && frame_us>50000) diag_cut_late_total++;
+}
+
+/* VERBOSE rows: only what is needed to place a fault. Cutscene: timeline vs
+ * wall clock (missed cues), camera and the actor nearest to it (camera inside
+ * a head), actor ground height (sunk models). Gameplay: position/ground,
+ * tutorial and script gate, voice/music, actors, frame spikes. */
+static void verbose_row(float y,const char *line) {
+    hud_small_text(19,y+1,line,0xe0000000);
+    hud_small_text(18,y,line,0xffffe8a0);
+}
+
+static void draw_verbose(float y) {
+    char line[160];
+    if(frame_profile.valid) {
+        const double *m=frame_profile.mean;
+        double busy=100.0*(frame_profile.frame_ms-m[FP_WAIT])/frame_profile.frame_ms;
+        snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms);
+        verbose_row(y,line);
+        snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION]);
+        verbose_row(y+14,line);
+        snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER]);
+        verbose_row(y+28,line);
+        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX]);
+        verbose_row(y+42,line);
+    } else verbose_row(y,"FRAME timing warming up");
+    snprintf(line,sizeof(line),"DRAW chunks %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
+             (unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
+    verbose_row(y+56,line);
+    snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  tracked AICA %lu KB",
+             (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
+             (unsigned long)(resource_peak_audio/1024));
+    verbose_row(y+70,line);
+    y+=84;
+    unsigned long worst=prof_worst_ms;
+    if(cinema_mode) {
+        const cinematic_frame_t *f=cinematic_frame();
+        if(!f) return;
+        float wall=(timer_ms_gettime64()-diag_cut_start_ms)*.001f;
+        snprintf(line,sizeof(line),"SYNC wall %.1fs  timeline %.1fs  drift %+.1fs  late %lu  worst %lums  dlg %s",
+                 wall,f->elapsed,wall-f->elapsed,(unsigned long)diag_cut_late_total,worst,dialogue_busy()?"playing":"idle");
+        verbose_row(y,line);
+        snprintf(line,sizeof(line),"CAM %.2f %.2f %.2f  yaw %.2f pit %.2f  fov %.2f  bsp %u",
+                 cam[0],cam[1],cam[2],yaw,pitch,f->fov,(unsigned)f->bsp);
+        verbose_row(y+14,line);
+        int best=-1;float best_d=1e30f;
+        for(uint32_t i=0;i<f->actor_count;i++) {
+            const float *p=f->actors[i].position;
+            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+            if(d<best_d) { best_d=d;best=(int)i; }
+        }
+        if(best>=0) {
+            const cinematic_actor_t *a=&f->actors[best];
+            snprintf(line,sizeof(line),"NEAR obj %lu tag %lu  dist %.2f  at %.2f %.2f %.2f  anim %ld  actors %lu",
+                     (unsigned long)a->object_index,(unsigned long)a->model_tag,sqrtf(best_d),a->position[0],a->position[1],a->position[2],
+                     (long)a->animation_index,(unsigned long)f->actor_count);
+        } else snprintf(line,sizeof(line),"NEAR none  actors 0");
+        verbose_row(y+28,line);
+    } else {
+        int live=0;
+        float near_d=1e30f;
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied) {
+            live++;
+            const float *p=gameplay.actors[i].pos;
+            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+            if(d<near_d) near_d=d;
+        }
+        snprintf(line,sizeof(line),"POS %.2f %.2f %.2f  yaw %.2f pit %.2f  ground %d  hp %.0f sh %.0f",
+                 cam[0],cam[1],cam[2],yaw,pitch,player_grounded,gameplay.player.health,gameplay.player.shield);
+        verbose_row(y,line);
+        snprintf(line,sizeof(line),"SCRIPT tut %d (%.0fs)  armed %d  event %s  voiceq %u  dlg %s  music %ld",
+                 tutorial_stage,tutorial_time,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
+                 dialogue_busy()?"playing":"idle",(long)campaign_music);
+        verbose_row(y+14,line);
+        if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,sqrtf(near_d),fps_shown,worst);
+        else snprintf(line,sizeof(line),"ACTORS none live  fps %.0f  worst %lums",fps_shown,worst);
+        verbose_row(y+28,line);
+        unsigned carded=0;
+        for(uint32_t i=0;i<model_count;i++) carded+=models[i].card_mem!=NULL || models[i].motion_cards!=NULL;
+        snprintf(line,sizeof(line),"CARDS %lu drawn  %u models  %lu KB  pressure %d",
+                 (unsigned long)frame_cards,carded,(unsigned long)(card_vram/1024),lod_pressure);
+        verbose_row(y+42,line);
     }
 }
 
 static void draw_stats(void) {
-    rect(8, 8, 150, 220, 0x90000000);
-    /* rows (top to bottom): fps | triangles | clusters, brightness | CPU submit ms, GPU wait ms | free VRAM KB |
-     * chunks drawn, worst frame ms | textures uploaded, failed, upload ms last frame | peak triangles, list-budget hits */
-    number(14, 98, prof_submit_us / 1000, 3, 0xffffff80);
-    number(70, 98, prof_wait_us / 1000, 2, 0xffff8080);
-    number(14, 122, pvr_mem_available() / 1024, 5, 0xff80ffff);
-    number(14, 146, frame_chunks, 4, 0xffc0c0ff);
-    number(84, 146, prof_worst_ms, 3, 0xffffa0a0);
-    number(14, 170, prof_uploads, 3, 0xffa0ffa0);
-    number(70, 170, prof_upload_fails, 2, prof_upload_fails ? 0xffff4040 : 0xffa0a0a0);
-    number(110, 170, frame_upload_us / 1000, 2, 0xffffc060);
-    small_signed(14, 196, cam[0], 0.5f, 0xffe0e0e0);   /* camera x, y, z in world units (tenths) */
-    small_signed(58, 196, cam[1], 0.5f, 0xffe0e0e0);
-    small_signed(102, 196, cam[2], 0.5f, 0xffe0e0e0);
-    rect(14, 164, 134.0f * (prof_peak_tris > 60000 ? 1.0f : prof_peak_tris / 60000.0f), 3, 0xff80ff80);   /* peak triangles, full bar = 60k */
-    if (prof_budget_hits)
-        rect(140, 98, 8, 18, 0xffff4040);   /* red: vertex budget was exhausted at least once */
-    if (lod_pressure)
-        rect(150, 98, 8, 18, 0xffffd040);   /* yellow: LOD pressure, objects other than heroes in their far versions */
-    rect(14, 88, 134.0f * sfx_resident_bytes() / SFX_BUDGET_BYTES, 4, 0xffff8040);   /* AICA RAM used by effects */
-    number(14, 14, (unsigned)(fps_shown + 0.5f), 2, 0xffffffff);          /* fps */
-    number(14, 38, frame_triangles, 5, 0xff80ff80);                       /* triangles submitted */
-    number(14, 62, visible_clusters, 2, 0xff80c0ff);                      /* clusters drawn */
-    number(100, 62, (unsigned)(brightness * 10 + 0.5f), 2, 0xffffc060);   /* brightness x10 */
-    rect(100, 14, 12, 18, walk_mode ? 0xff40ff40 : 0xffff4040);           /* green = walk, red = fly */
+    char line[160],load[64];
+    unsigned ram,vram;sys_usage(&ram,&vram);
+    if(stats_valid) snprintf(load,sizeof(load),"CPU~ %u%%  GPU %u%%",stats_cpu,stats_gpu);
+    else snprintf(load,sizeof(load),"CPU~ --%%  GPU --%%");
+    snprintf(line,sizeof(line),"%s  RAM %u%%  VRAM %u%%  Tris %lu",load,ram,vram,(unsigned long)frame_triangles);
+    /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
+    float y=cinema_mode?2:94;
+    hud_small_text(19,y+1,line,0xe0000000);
+    hud_small_text(18,y,line,0xffd0e8ff);
+    if(cinema_mode) {
+        const cinematic_frame_t *f=cinematic_frame();
+        if(f) {
+            snprintf(line,sizeof(line),"Scene %u/3: %.65s  Frame %lu",stats_scene+1,f->title?f->title:"",
+                     (unsigned long)(f->elapsed*30.0f));
+            hud_small_text(19,y+21,line,0xe0000000);
+            hud_small_text(18,y+20,line,0xffd0e8ff);
+        }
+    }
+    if(show_stats>=2) draw_verbose(y+(cinema_mode?44:20));
 }
 
 /* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
@@ -2000,23 +2639,24 @@ static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z
 }
 
 static void draw_space_backdrop(void) {
-    if (space_nebula < 0 && space_stars < 0) return;
+    if (sky_index < 0 || (space_nebula < 0 && space_stars < 0) || sky_mesh_backdrop()) return;
+    /* fallback without the sky model: a screen-space strip scrolled by the view */
     float u = yaw * (1.0f / 6.2831853f);
     float v = pitch * 0.12f;
     int entry = space_nebula >= 0 ? space_nebula : space_stars;
-    space_quad(&textures[entry].op, 0, 480, 0.00050f, u, v, u + 1, v + 1, 0xffffffff);
+    space_quad(&textures[entry].op, 0, 480, 1e-12f, u, v, u + 1, v + 1, 0xffffffff);
 }
 
 static void draw_space_detail(void) {
-    if (space_nebula < 0) return;
+    if (sky_index < 0 || sky_mesh_detail()) return;
     /* Additive black pixels disappear; far depth keeps sky behind Halo and PoA. */
     float u = yaw * (1.0f / 6.2831853f);
     float v = pitch * 0.12f;
-    if (space_stars >= 0)
-        space_quad(&space_stars_header, 0, 480, 0.00051f, u, v, u + 1, v + 1, 0xffd0e4ff);
+    if (space_nebula >= 0 && space_stars >= 0)
+        space_quad(&space_stars_header, 0, 480, 2e-12f, u, v, u + 1, v + 1, 0xffd0e4ff);
     if (space_galaxy >= 0)
         space_quad(&space_galaxy_header, 160 - pitch * 45, 320 - pitch * 45,
-                   0.00052f, u, 0, u + 1, 1, 0xffc0dfff);
+                   3e-12f, u, 0, u + 1, 1, 0xffc0dfff);
 }
 
 /* The two planet cards are geometry in Halo's sky_x10 model, rather than BSP
@@ -2037,7 +2677,78 @@ static const float sky_planet_vertices[2][4][5] = {
     }
 };
 
-static void space_planet_triangle(const float *a, const float *b, const float *c) {
+/* OpenCE render_sky.c render_sky: the sky is its model (sky 0 sky\space\space, sky 1 sky\sky_x10\sky_x10), its nodes at the
+ * camera position and drawn before the objects, so it turns with the view. The port keeps the model's star sphere and galaxy
+ * band (regions 01.space, 02.galaxy) from models.pak at unit radius, rotated by the camera axes and never translated. */
+#define SKY_MAX_VERTICES 288
+#define SKY_MAX_INDICES 1536   /* a10 skies: 199 vertices, 1008 indices */
+typedef struct {
+    uint16_t sphere, galaxy;                 /* index counts: sphere first, then the band */
+    float v[SKY_MAX_VERTICES][5];            /* unit-radius position, u v (with the model's base map scale) */
+    uint16_t idx[SKY_MAX_INDICES];
+} sky_mesh_t;
+static sky_mesh_t sky_mesh[2];
+
+static void load_sky_mesh(int sky, const char *name) {
+    sky_mesh_ready[sky] = 0;
+    if (!model_pak || !model_index) return;
+    uint32_t k = find_tag(model_index, model_index_count, name);
+    if (k == model_index_count) return;
+    uint32_t size = model_index[k * 3 + 2];
+    uint8_t *d = malloc(size);
+    if (!d || !loading_read(model_pak, model_index[k * 3 + 1], d, size) || size < 72 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    uint16_t h[8];
+    uint32_t off[9], vcount;
+    float us, vs;
+    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    sky_mesh_t *s = &sky_mesh[sky];
+    unsigned nv = 0, ni = 0;
+    float radius = 0;
+    s->sphere = s->galaxy = 0;
+    for (int want = 0; want < 2; want++)
+        for (unsigned r = 0; r < h[2]; r++) {
+            const uint8_t *region = d + off[1] + r * 40;
+            if (!strstr((const char *)region, want ? "galaxy" : "space")) continue;
+            uint16_t first_perm;
+            int16_t g;
+            memcpy(&first_perm, region + 32, 2);
+            if (first_perm >= h[3]) continue;
+            memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);
+            if (g < 0 || g >= h[5]) continue;
+            uint16_t first_part, part_count;
+            memcpy(&first_part, d + off[5] + g * 8, 2);
+            memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
+            for (unsigned q = 0; q < part_count && first_part + q < h[6]; q++) {
+                uint32_t p[4];
+                memcpy(p, d + off[6] + (first_part + q) * 40 + 4, 16);   /* first vertex, count, first index, count */
+                if (p[0] + p[1] > vcount || nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) continue;
+                for (uint32_t i = 0; i < p[1]; i++) {
+                    const uint8_t *src = d + off[7] + (p[0] + i) * 24;
+                    int16_t uv[2];
+                    memcpy(s->v[nv + i], src, 12);
+                    memcpy(uv, src + 16, 4);
+                    s->v[nv + i][3] = uv[0] * (us / 32767.0f);
+                    s->v[nv + i][4] = uv[1] * (vs / 32767.0f);
+                    float l = shz_sqrtf(shz_vec3_dot(shz_vec3_init(s->v[nv + i][0], s->v[nv + i][1], s->v[nv + i][2]),
+                                                     shz_vec3_init(s->v[nv + i][0], s->v[nv + i][1], s->v[nv + i][2])));
+                    if (!want && l > radius) radius = l;
+                }
+                const uint16_t *src = (const uint16_t *)(d + off[8]) + p[2];
+                for (uint32_t i = 0; i + 2 < p[3]; i += 3)
+                    if (src[i] < p[1] && src[i + 1] < p[1] && src[i + 2] < p[1])
+                        for (int c = 0; c < 3; c++) s->idx[ni++] = (uint16_t)(nv + src[i + c]);
+                nv += p[1];
+            }
+            if (want) s->galaxy = (uint16_t)(ni - s->sphere); else s->sphere = (uint16_t)ni;
+        }
+    free(d);
+    if (!s->sphere || radius <= 0) return;
+    for (unsigned i = 0; i < nv; i++)
+        for (int c = 0; c < 3; c++) s->v[i][c] /= radius;
+    sky_mesh_ready[sky] = 1;
+}
+
+static void space_planet_triangle(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
     const float *in[3] = { a, b, c };
     float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
     int count = 0;
@@ -2072,10 +2783,14 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
             float inv = shz_invf_fsrra(v[2]);
             pvr_vertex_t out = { 0 };
             out.flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            out.argb = 0xffffffff;
+            out.argb = argb;
             out.x = (320.0f + v[0] * inv * focal * xsq) * rscale;
             out.y = (240.0f - v[1] * inv * focal) * rscale;
-            out.z = .00053f;
+            /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
+             * A constant makes the card affine (warps at its diagonal). Scale
+             * all reciprocals equally: preserve UVs, keep sky behind space
+             * models. With z >= .001, sky reciprocal depth stays <= 1e-6. */
+            out.z = inv * depth;
             out.u = v[3]; out.v = v[4];
             pvr_prim(&out, sizeof(out));
         }
@@ -2083,6 +2798,7 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
 }
 
 static void draw_space_planets(void) {
+    if (sky_index < 0) return;
     const int planet[2] = { space_threshold, space_basis };
     for (int p = 0; p < 2; p++) {
         if (planet[p] < 0) continue;
@@ -2091,33 +2807,96 @@ static void draw_space_planets(void) {
             const float *s = sky_planet_vertices[p][i];
             for (int k = 0; k < 3; k++) {
                 const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
-                v[i][k] = s[0] * axis[0] + s[1] * axis[1] + s[2] * axis[2];
+                /* Source sky\space planet cards are sky_x10 rotated +90 degrees. */
+                float x = sky_index == 0 ? -s[1] : s[0];
+                float y = sky_index == 0 ? s[0] : s[1];
+                v[i][k] = x * axis[0] + y * axis[1] + s[2] * axis[2];
             }
             v[i][3] = s[3]; v[i][4] = s[4];
         }
         pvr_prim(&textures[planet[p]].tr, sizeof(textures[planet[p]].tr));
-        space_planet_triangle(v[0], v[1], v[2]);
-        space_planet_triangle(v[2], v[1], v[3]);
+        space_planet_triangle(v[0], v[1], v[2], 0xffffffff, 1e-9f);
+        space_planet_triangle(v[2], v[1], v[3], 0xffffffff, 1e-9f);
     }
 }
 
+/* One shader layer over the sky mesh: camera rotation only, map scale (us, vs) on the model UVs. Depth is depth / view z;
+ * unit radius keeps it under 1e-9 / z, so the layers stay behind the planet cards and every object. */
+static void sky_layer(const sky_mesh_t *s, unsigned first, unsigned count, const pvr_poly_hdr_t *header,
+                      float us, float vs, uint32_t argb, float depth) {
+    static float xv[SKY_MAX_VERTICES][XF_STRIDE];
+    static uint8_t done[SKY_MAX_VERTICES];
+    memset(done, 0, sizeof(done));
+    pvr_prim(header, sizeof(*header));
+    for (unsigned t = first; t + 2 < first + count; t += 3) {
+        for (int c = 0; c < 3; c++) {
+            unsigned i = s->idx[t + c];
+            if (done[i]) continue;
+            done[i] = 1;
+            for (int k = 0; k < 3; k++) {
+                const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
+                xv[i][k] = s->v[i][0] * axis[0] + s->v[i][1] * axis[1] + s->v[i][2] * axis[2];
+            }
+            xv[i][3] = s->v[i][3] * us;
+            xv[i][4] = s->v[i][4] * vs;
+        }
+        const float *a = xv[s->idx[t]], *b = xv[s->idx[t + 1]], *c = xv[s->idx[t + 2]];
+        if (a[2] < .001f && b[2] < .001f && c[2] < .001f) continue;   /* behind the eye */
+        space_planet_triangle(a, b, c, argb, depth);
+    }
+}
+
+/* sky\sky_x10\shaders\space (chicago): star mask x3 multiply, stars x16 x10 add, nebula x1 add. sky\space\shaders\space: star
+ * mask x3, stars x16 x10. The port draws the nebula opaque (else the stars), the stars added over it, and leaves out the mask. */
+static int sky_mesh_backdrop(void) {
+    if (sky_index < 0 || sky_index > 1 || !sky_mesh_ready[sky_index]) return 0;
+    const sky_mesh_t *s = &sky_mesh[sky_index];
+    if (space_nebula < 0 && space_stars < 0) return 1;
+    if (space_nebula >= 0)
+        sky_layer(s, 0, s->sphere, &textures[space_nebula].op, 1, 1, 0xffffffff, 1e-12f);
+    else
+        sky_layer(s, 0, s->sphere, &textures[space_stars].op, 16, 10, 0xffffffff, 1e-12f);
+    return 1;
+}
+
+static int sky_mesh_detail(void) {
+    if (sky_index < 0 || sky_index > 1 || !sky_mesh_ready[sky_index]) return 0;
+    const sky_mesh_t *s = &sky_mesh[sky_index];
+    if (space_nebula >= 0 && space_stars >= 0)
+        sky_layer(s, 0, s->sphere, &space_stars_header, 16, 10, 0xffd0e4ff, 2e-12f);
+    if (space_galaxy >= 0 && s->galaxy)   /* sky\sky_x10\shaders\galaxy: one map, x1 */
+        sky_layer(s, s->sphere, s->galaxy, &space_galaxy_header, 1, 1, 0xffc0dfff, 3e-12f);
+    return 1;
+}
+
 static void render(void) {
+    frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     set_camera();
     compute_visibility();
+    int sky_cluster = cluster_at(cam);
+    sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
         visible_clusters += visible[c];
     frame_triangles = 0;
+    frame_vertices = 0;
     frame_chunks = 0;
+    frame_transforms = 0;frame_budget_start = prof_budget_hits;
     frame_upload_us = 0;
+    frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     uint64_t t_wait = timer_us_gettime64();
-    pvr_wait_ready();
+    PROFILE_JOB(FP_WAIT, pvr_wait_ready());
     uint64_t t_submit = timer_us_gettime64();
     prof_wait_us = (uint32_t)(t_submit - t_wait);
+    pvr_stats_t gpu_stats;
+    uint64_t gpu_ns=stats_rtt_ns;
+    int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
+    if(gpu_valid) gpu_ns+=gpu_stats.rnd_last_time;
+    stats_rtt_ns=0;
     if (use_rtt) {
         /* pass 1: the world at reduced resolution into a texture; pass 2 stretches it over the screen and draws the HUD */
-        pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw);
+        PROFILE_JOB(FP_PRESENT, pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw));
         pvr_list_begin(PVR_LIST_OP_POLY);
         draw_space_backdrop();
         draw_list(0);
@@ -2127,9 +2906,13 @@ static void render(void) {
         draw_space_planets();
         draw_list(1);
         pvr_list_finish();
-        pvr_scene_finish();
-        pvr_wait_ready();   /* the vertex buffer is single-buffered: the texture must be rendered before pass 2 reuses it */
-        pvr_scene_begin();
+        PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+        uint64_t rtt_wait=timer_us_gettime64();
+        PROFILE_JOB(FP_WAIT, pvr_wait_ready());   /* the vertex buffer is single-buffered: the texture must be rendered before pass 2 reuses it */
+        prof_wait_us+=(uint32_t)(timer_us_gettime64()-rtt_wait);
+        if(pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL)
+            stats_rtt_ns=gpu_stats.rnd_last_time;
+        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
         pvr_list_begin(PVR_LIST_OP_POLY);
         pvr_vertex_t v = { 0 };
         v.argb = 0xffffffff;
@@ -2143,7 +2926,7 @@ static void render(void) {
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);
     } else {
-        pvr_scene_begin();
+        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
         pvr_list_begin(PVR_LIST_OP_POLY);
         draw_space_backdrop();
         draw_list(0);
@@ -2153,7 +2936,9 @@ static void render(void) {
         draw_space_planets();
         draw_list(1);
     }
-    draw_weapon_effects();
+    frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
+    if(!pause_active) {
+    PROFILE_JOB(FP_FX, draw_weapon_effects());
     if(campaign_mode && !cinema_mode) {
         rect(30,40,150,8,0x80001020);
         rect(30,40,1.5f*gameplay.player.shield,8,0xe080c8ff);
@@ -2190,18 +2975,81 @@ static void render(void) {
         for (unsigned remaining = fps / 10; remaining; remaining /= 10) digits++;
         number(6, 6, fps, digits, 0xc0ffffff);
     }
+    } else {
+        rect(0,0,640,480,0xb0000810);
+        if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
+    }
+    frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
     if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
-    pvr_scene_finish();
+    PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+    if(campaign_mode) sample_resource_peaks();
     {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
         uint64_t now_ms = timer_ms_gettime64();
         if (now_ms >= vmu_next_ms) {
             vmu_next_ms = now_ms + 500;
-            vmu_diag_update(frame_triangles, frame_triangles * 3, cam[0], cam[1], cam[2], yaw);
+            vmu_diag_update(frame_triangles, frame_vertices, cam[0], cam[1], cam[2], yaw);
         }
     }
+    uint64_t end=timer_us_gettime64();
+    uint64_t elapsed=end-stats_previous_end;
+    stats_valid=stats_previous_end && elapsed<1000000 && gpu_valid;
+    if(stats_valid) {
+        stats_cpu=stats_percent(elapsed>prof_wait_us?elapsed-prof_wait_us:0,elapsed);
+        stats_gpu=stats_percent(gpu_ns,elapsed*1000);
+    }
+    diag_track(stats_previous_end?elapsed:0);
+    stats_previous_end=end;
+    frame_profile_finish(&frame_profile,end);
+    if(frame_profile.valid) {
+        prof_worst_ms=(uint32_t)(frame_profile.worst_ms+.5);
+        fps_shown=(float)(1000.0/frame_profile.frame_ms);
+    }
+}
+
+/* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
+ * not map residency. Only explicit restart/quit returns to the campaign driver. */
+static int resident_pause(void) {
+    video_t old_video=pause_menu->video;
+    pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;
+    pause_menu->campaign_active=1;pause_menu->launch_level=0;
+    pause_menu->debug_info=show_stats;
+    pause_menu->previous=~0u;pause_menu->direction=0;
+    pause_active=1;
+    while(!pause_menu->launch_level) {
+        maple_device_t *dev=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
+        cont_state_t *st=dev?maple_dev_status(dev):NULL;
+        unsigned input=0;
+        controller_missing=st==NULL;
+        if(st) {
+            if((st->buttons&CONT_DPAD_UP)||st->joyy<-48) input|=INPUT_UP;
+            if((st->buttons&CONT_DPAD_DOWN)||st->joyy>48) input|=INPUT_DOWN;
+            if((st->buttons&CONT_DPAD_LEFT)||st->joyx<-48) input|=INPUT_LEFT;
+            if((st->buttons&CONT_DPAD_RIGHT)||st->joyx>48) input|=INPUT_RIGHT;
+            if(st->buttons&(CONT_A|CONT_START)) input|=INPUT_ACCEPT;
+            if(st->buttons&CONT_B) input|=INPUT_BACK;
+        }
+        menu_update(pause_menu,input,timer_ms_gettime64());
+        /* The resident regular menu's campaign entry returns to the pause page. */
+        if(pause_menu->page==PAGE_CAMPAIGN) pause_menu->page=PAGE_PAUSE;
+        show_stats=pause_menu->debug_info;
+        if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());
+        render();
+    }
+    int action=pause_menu->launch_level;pause_menu->launch_level=0;
+    pvr_wait_ready();
+    if(action==2 && memcmp(&old_video,&pause_menu->video,sizeof(old_video))) {
+        if(rtt_tex) pvr_mem_free(rtt_tex);
+        video_setup(&pause_menu->video);
+    }
+    if(pause_menu->dirty) {
+        settings_save(pause_menu);pause_menu->dirty=0;
+    }
+    dialogue_set_volumes(255,pause_menu->music_enabled?pause_menu->music_volume*255/10:0);
+    pause_active=0;stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+    return action;
 }
 
 static void save_checkpoint(void) {
@@ -2227,8 +3075,10 @@ static int restore_checkpoint(void) {
 }
 
 static float world_trace(void *user,const float a[3],const float b[3],float radius) {
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,timer_us_gettime64());
     (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
     float n[3];float f=devices_trace(&devices,a,b,radius,n);
+    frame_profile_enter(&frame_profile,job,timer_us_gettime64());
     return f<t.fraction?f:t.fraction;
 }
 
@@ -2255,9 +3105,11 @@ static int move_body(float pos[3],const float delta[3],float head) {
 }
 
 static int actor_move(void *user,float pos[3],const float delta[3]) {
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,timer_us_gettime64());
     (void)user;pos[2]+=COLL_RADIUS;
     int blocked=move_body(pos,delta,COLL_HEAD);
     coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    frame_profile_enter(&frame_profile,job,timer_us_gettime64());
     return blocked;
 }
 
@@ -2313,7 +3165,10 @@ static void sync_actor_models(void) {
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
         memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
-        p->anim.anim=models[model].idle;
+        /* OpenCE biped_update_animation chooses move-front when throttle is
+         * forward; unit_animation_set_state resolves that slot in the same
+         * seat/weapon family. DCN2 retains clip names, not the slot hierarchy. */
+        p->anim.anim=a->state==GP_MOVE && models[model].move>=0 ? models[model].move : models[model].idle;
         if(p->anim.anim>=0) {
             p->anim.looping=1;
             int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
@@ -2324,7 +3179,7 @@ static void sync_actor_models(void) {
 }
 
 static void populate_pickups(void) {
-    float feet[3]={cam[0],cam[1],cam[2]-player_head-COLL_RADIUS};
+    float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
     for(unsigned i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
@@ -2350,7 +3205,7 @@ static void populate_pickups(void) {
 }
 
 static void campaign_voice_poll(void) {
-    dialogue_poll();
+    PROFILE_JOB(FP_AUDIO, dialogue_poll());
     if(voice_read==voice_write) return;
     if(voice_started && !dialogue_busy()) { voice_read++;voice_started=0; }
     if(voice_read!=voice_write && !voice_started && !dialogue_busy()) {
@@ -2376,7 +3231,7 @@ static int campaign_events(float dt) {
             if(e.arg>=campaign.point_count) return -1;
             const campaign_point_t *p=&campaign.points[e.arg];
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) return 2;
-            memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+player_head;yaw=p->yaw;pitch=p->pitch;
+            memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;
         } else if(e.type==CAMP_DOOR) {
             if(e.aux==1) devices_set_power(&devices,e.arg,e.value);
@@ -2387,15 +3242,35 @@ static int campaign_events(float dt) {
             weapon_give(&weapon,WPN_PISTOL,60);
             gameplay.player.grenades=2;
         } else if(e.type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
-            if(tutorial_stage==0 && pitch>.3f) tutorial_stage=1;
-            else if(tutorial_stage==1 && pitch<-.3f) { tutorial_stage=2;gameplay.player.shield=0;gameplay.player.hurt_delay=0; }
-            else if(tutorial_stage==2 && gameplay.player.shield>=90) { tutorial_stage=3;memcpy(tutorial_origin,cam,12); }
+            int prev_stage=tutorial_stage;
+            tutorial_time+=dt;
+            /* Each stage also times out so a blocked door or slow shield
+             * regen can never freeze the whole campaign. */
+            if(tutorial_stage==0 && (pitch>.3f || tutorial_time>15.f)) tutorial_stage=1;
+            else if(tutorial_stage==1 && (pitch<-.3f || tutorial_time>15.f)) { tutorial_stage=2;gameplay.player.shield=0;gameplay.player.hurt_delay=0; }
+            else if(tutorial_stage==2 && (gameplay.player.shield>=90 || tutorial_time>10.f)) { tutorial_stage=3;memcpy(tutorial_origin,cam,12); }
             else if(tutorial_stage==3) {
                 float dx=cam[0]-tutorial_origin[0],dy=cam[1]-tutorial_origin[1];
-                if(dx*dx+dy*dy>1) tutorial_stage=4;
+                if(dx*dx+dy*dy>.25f || tutorial_time>10.f) tutorial_stage=4;
             }
+            if(tutorial_stage!=prev_stage) tutorial_time=0;
             if(tutorial_stage<4) return 0;
         } else if(e.type==CAMP_DIALOGUE) {
+            /* OpenCE game_sound.c:scripted_sound_new stops an earlier impulse
+             * of this sound definition before restarting it. Conversation
+             * lines (aux 0) remain ordered; the port serializes one voice. */
+            if(e.aux==1 && dialogue_duration_ms(e.arg)) {
+                if(voice_started && voice_read!=voice_write && voice_queue[voice_read%32].tag==e.arg) {
+                    dialogue_stop();voice_read++;voice_started=0;
+                }
+                unsigned write=voice_read;
+                for(unsigned read=voice_read;read<voice_write;read++) {
+                    if(voice_queue[read%32].tag==e.arg) continue;
+                    voice_queue[write%32]=voice_queue[read%32];
+                    write++;
+                }
+                voice_write=write;
+            }
             if(voice_write-voice_read>=32) return 0;
             voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);voice_write++;
         } else if(e.type==CAMP_MUSIC) {
@@ -2405,12 +3280,22 @@ static int campaign_events(float dt) {
                 dialogue_music_start(campaign_music,campaign_music_volume);
             }
         }
+        if(e.type==CAMP_SPAWN) {
+            /* ai_place creates a fresh actor after erase/death. A live actor
+             * in a repeated place keeps its current combat state. */
+            for(uint32_t id=0;id<campaign.spawn_count;id++)
+                if(campaign_spawn_matches(&campaign.spawns[id],e.arg) && !campaign_spawn_alive(&campaign,id))
+                    gameplay_forget_actor(&gameplay,id);
+        }
         if(campaign_ack(&campaign,e.id)<0) return -1;
-        if(e.type==CAMP_ERASE || e.type==CAMP_KILL) {
+        if(e.type==CAMP_ERASE) {
+            for(uint32_t id=0;id<campaign.spawn_count;id++)
+                if(campaign_spawn_matches(&campaign.spawns[id],e.arg)) gameplay_forget_actor(&gameplay,id);
+        }
+        if(e.type==CAMP_KILL) {
             for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id<campaign.spawn_count &&
                 campaign_spawn_matches(&campaign.spawns[gameplay.actors[i].id],e.arg)) {
-                if(e.type==CAMP_KILL) gameplay_damage_actor(&gameplay,i,10000,NULL);
-                else gameplay_suspend_actor(&gameplay,i);
+                gameplay_damage_actor(&gameplay,i,10000,NULL);
             }
         }
         if(e.type==CAMP_CHECKPOINT) save_checkpoint();
@@ -2436,6 +3321,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
     pvr_shutdown();
     pvr_init(&level_pvr);
+    stats_previous_end=stats_rtt_ns=0;stats_valid=0;
     {
         pvr_poly_cxt_t c;
         pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
@@ -2458,7 +3344,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
         if(!coll_loaded()) { paused=-1;goto cleanup; }
         loading_error=0;
-        populate_actors();populate_pickups();sync_actor_models();
+        PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups());PROFILE_JOB(FP_ACTORS, sync_actor_models());
         if(loading_error) { paused=-1;goto cleanup; }
     } else if (resume) {
         memcpy(cam, saved_cam, sizeof(cam)); yaw = saved_yaw; pitch = saved_pitch;
@@ -2502,10 +3388,9 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         fps_acc += dt; fps_frames++;
-        if (dt * 1000 > prof_worst_ms_win) prof_worst_ms_win = (uint32_t)(dt * 1000);
-        if (fps_acc >= 0.5f) { fps_shown = fps_frames / fps_acc; fps_acc = 0; fps_frames = 0; prof_worst_ms = prof_worst_ms_win; prof_worst_ms_win = 0; }
+        if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controller_missing=st==NULL;
-        if(campaign_mode && controller_missing) { dialogue_poll();render();continue; }
+        if(campaign_mode && controller_missing) { PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
         if (st) {
             unsigned pressed = st->buttons & ~previous;
             if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
@@ -2525,8 +3410,17 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 }
             }
             if ((st->buttons & CONT_START) && !(previous & CONT_START) && walk_mode && code_progress != 10) {
-                paused = 1;   /* START pauses: back to the game menu, CAMPAIGN there says RESUME */
-                break;
+                if(pause_menu && pause_draw) {
+                    int action=resident_pause();
+                    if(action==3) { paused=5;break; }
+                    if(action==4) { paused=6;break; }
+                    look_scale=0.4f+0.12f*ctl->look_sens;
+                    pitch_sign=ctl->invert_y?-1.0f:1.0f;
+                    last=timer_ms_gettime64();previous=~0u;previous_grenade=1;
+                    swap_hold=0;fps_acc=0;fps_frames=0;
+                    continue;
+                }
+                paused=1;break; /* Standalone viewer without frontend binding. */
             }
             if(campaign_mode && gameplay.player.dead) { previous=st->buttons;goto after_input; }
             if(campaign_mode) {
@@ -2535,12 +3429,16 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     if(swap_hold>0 && swap_hold<.3f && campaign_armed && weapon_switch(&weapon)) viewmodel_init();
                     swap_hold=0;
                 }
-                float desired=swap_hold>=.3f?COLL_CROUCH_HEAD:COLL_HEAD;
+                /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
+                 * camera height following it (a10 cyborg: 0.2 s). Standing is held back while the head sphere would hit a ceiling. */
+                float target=swap_hold>=.3f?COLL_CROUCH_HEAD:COLL_HEAD,step=(COLL_HEAD-COLL_CROUCH_HEAD)*dt*(1.0f/COLL_CROUCH_TIME);
+                float desired=player_head<target?fminf(player_head+step,target):fmaxf(player_head-step,target);
+                float eye=coll_eye_offset(player_head),feet_z=cam[2]-eye;
                 if(desired>player_head) {
-                    float end[3]={cam[0],cam[1],cam[2]+desired-player_head};
-                    if(world_trace(NULL,cam,end,COLL_RADIUS)<1) desired=player_head;
+                    float from[3]={cam[0],cam[1],feet_z+player_head},end[3]={cam[0],cam[1],feet_z+desired};
+                    if(world_trace(NULL,from,end,COLL_RADIUS)<1) desired=player_head;
                 }
-                cam[2]+=desired-player_head;player_head=desired;
+                player_head=desired;cam[2]=feet_z+coll_eye_offset(player_head);
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
             if(campaign_mode && campaign_armed) {
@@ -2562,7 +3460,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if (st->buttons & CONT_DPAD_DOWN) brightness -= 0.6f * dt;
                 if (brightness < 0.3f) brightness = 0.3f;
                 if (brightness > 3.0f) brightness = 3.0f;
-                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats ^= 1;
+                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats = (show_stats + 1) % 3;
             }
             /* world units / s: 1 wu is ~3 m. Walking is the Chief's run, about 1.6 wu/s (4.9 m/s). */
             float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
@@ -2593,15 +3491,15 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
             float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
             if (walk_mode && coll_loaded()) {
-                /* body = two spheres (feet at pos, head COLL_HEAD above, the eye is the head sphere); walls and ceilings
+                /* body = two spheres (feet at pos, head COLL_HEAD above; the eye is OpenCE's camera height, coll_eye_offset); walls and ceilings
                  * come from the collision BSP, gravity 3.2 wu/s^2 (9.8 m/s^2) */
-                float head=campaign_mode?player_head:COLL_HEAD;
-                float feet[3] = { cam[0], cam[1], cam[2] - head };
+                float head=campaign_mode?player_head:COLL_HEAD,eye=coll_eye_offset(head);
+                float feet[3] = { cam[0], cam[1], cam[2] - eye };
                 float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
                 if (flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
-                    move_body(feet, move,head);
+                    PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
                 }
                 if ((st->buttons & CONT_A) && !(previous & CONT_A) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
                     fall_speed = -1.4f;
@@ -2610,12 +3508,12 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 fall_speed += 3.2f * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
                 coll_trace_t t;
-                coll_trace_body_height(feet, end,head, &t);
+                PROFILE_JOB(FP_PHYSICS, coll_trace_body_height(feet, end,head, &t));
                 feet[2] += (end[2] - feet[2]) * t.fraction;
                 grounded = t.fraction < 1.0f && t.normal[2] >= 0.7f;
                 if (t.fraction < 1.0f)
                     fall_speed = 0;
-                cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + head;
+                cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
                 float flat2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
@@ -2661,21 +3559,29 @@ after_input:
             }
             if (ev & WPN_EV_DRY) sfx_play(2199, 200, 128);        /* dryfire */
             if (ev & WPN_EV_RELOAD) sfx_play(sound_reload[weapon.kind],200,128);
-            viewmodel_update(dt, ev, mag_before, !was_walking);
+            PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
         }
-        fx_update(&fx_pool, dt);
+        PROFILE_JOB(FP_FX, fx_update(&fx_pool, dt));
         was_walking = walk_mode;
         airborne = walk_mode && !grounded;
         if(campaign_mode) {
             player_fall=fall_speed;player_grounded=grounded;
-            float feet[3]={cam[0],cam[1],cam[2]-player_head-COLL_RADIUS};
+            float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
             if(melee_timer>0) melee_timer-=dt;
-            devices_update(&devices,dt,cam);
+            PROFILE_JOB(FP_PHYSICS, devices_update(&devices,dt,cam));
             for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.known[i]) {
                 campaign.state.door_position[i]=devices.position[i];campaign.state.door_power[i]=devices.power[i];
             }
             gameplay.player.invulnerable=!campaign_armed;
-            gameplay_update(&gameplay,dt,feet,&combat_world);
+            PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            /* OpenCE ai_scripting_strength reads encounter body vitality, not
+             * just living count. Keep the script ledger current before its
+             * next predicate evaluation; suspended actors retain last value. */
+            for(int i=0;i<GP_MAX_ACTORS;i++) {
+                const gameplay_actor_t *a=&gameplay.actors[i];
+                if(a->occupied && a->id<campaign.spawn_count)
+                    campaign_set_body_vitality(&campaign,a->id,gameplay_actor_body_vitality(a));
+            }
             gameplay_collected_t pickup;
             gameplay_inventory_room_t room;
             for(unsigned k=0;k<WPN_TYPES;k++) { room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_pickup_room(&weapon,k); }
@@ -2687,17 +3593,17 @@ after_input:
             }
             if(gameplay.player.dead) { death_timer+=dt;if(death_timer>=2.5f) { paused=5;break; } }
             else {
-                campaign_update(&campaign,dt,cam);
-                int transition=campaign_events(dt);
+                PROFILE_JOB(FP_SCRIPT, campaign_update(&campaign,dt,cam));
+                int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
                 fall_speed=player_fall;grounded=player_grounded;
                 if(transition) { paused=transition;break; }
                 if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
             }
-            if((gameplay.tick&7)==0) { populate_actors();populate_pickups(); }
-            sync_actor_models();
+            if((gameplay.tick&7)==0) { PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
+            PROFILE_JOB(FP_ACTORS, sync_actor_models());
             if(loading_error) { paused=-1;break; }
-            campaign_voice_poll();
-        } else audio_poll();
+            PROFILE_JOB(FP_AUDIO, campaign_voice_poll());
+        } else PROFILE_JOB(FP_AUDIO, audio_poll());
         render();
     }
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
@@ -2715,6 +3621,63 @@ cleanup:
 
 /* Lazily fetch scene-created actors at script boundaries. No gameplay frame
  * loads models; a cinematic loading boundary may deliberately pause its clock. */
+/* OpenCE objects.c object_attach_to_marker / object_compute_node_matrices_recursive:
+ * parent world node * marker alignment. Resolve parents first, even after actor
+ * destroy/swap reorders the timeline array. Parent animation remains live. */
+static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t state[]) {
+    if(state[i]==2) return 0;
+    if(state[i]==1) return -1;
+    state[i]=1;
+    const cinematic_actor_t *a=&frame->actors[i];
+    if(a->parent_object!=UINT32_MAX) {
+        unsigned j=0;
+        while(j<frame->actor_count && frame->actors[j].object_index!=a->parent_object) j++;
+        if(j<frame->actor_count) {
+            if(cinematic_mount(frame,j,state)<0) return -1;
+            placement_t *p=&placements[static_placement_count+i];
+            const placement_t *parent=&placements[static_placement_count+j];
+            const model_t *m=&models[parent->model];
+            int node=(int)a->attachment[7];
+            anim_mat_t place,local,node_world,aligned,result;
+            for(int c=0;c<3;c++) for(int r=0;r<3;r++)
+                place.elem[c*3+r]=parent->r[r*3+c]*parent->scale;
+            memcpy(place.elem+9,parent->pos,12);
+            anim_mat_identity(&node_world);
+            if(node>=0) {
+                if(node>=m->nodes) return -1;
+                anim_mat_t bind[ANIM_MAX_NODES];
+                for(unsigned k=0;k<m->nodes;k++) {
+                    const uint8_t *n=m->data+m->off[0]+44*k;
+                    int16_t ancestor;memcpy(&ancestor,n,2);
+                    float q[4],t[3];memcpy(t,n+8,12);memcpy(q,n+20,16);
+                    anim_mat_from(q,t,&local);
+                    if(ancestor>=0 && ancestor<(int)k) anim_mat_mul(&bind[ancestor],&local,&bind[k]);
+                    else bind[k]=local;
+                }
+                node_world=bind[node];
+                if(parent->anim.anim>=0 && (parent->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
+                    anim_mat_t skin[ANIM_MAX_NODES];
+                    PROFILE_JOB(FP_ANIMATION, pose_placement(m,&parent->anim,parent->cinema_anim,skin));
+                    anim_mat_mul(&skin[node],&bind[node],&node_world);
+                }
+            }
+            anim_mat_from(a->attachment+3,a->attachment,&local);
+            anim_mat_mul(&node_world,&local,&aligned);
+            anim_mat_mul(&place,&aligned,&result);
+            memcpy(p->pos,result.elem+9,12);
+            float scale=parent->scale;
+            if(scale<=0) scale=1;
+            for(int c=0;c<3;c++) for(int r=0;r<3;r++) p->r[r*3+c]=result.elem[c*3+r]/scale;
+            p->scale*=parent->scale;
+            float pitch=asinf(fmaxf(-1,fminf(1,-p->r[6])));
+            float yaw=atan2f(p->r[3],p->r[0]),roll=atan2f(p->r[7],p->r[8]);
+            cinematic_actor_pose(a->object_index,p->pos,yaw,pitch,roll);
+        }
+    }
+    state[i]=2;
+    return 0;
+}
+
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) return -1;
     placement_count=static_placement_count;
@@ -2724,7 +3687,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if(model==model_count || placement_count>=placement_capacity) return -1;
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
-        p->kind=(uint8_t)a->kind;
+        p->kind=(uint8_t)a->kind;p->variant=a->variant;
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
         if (a->animation_index >= 0 && models[model].cinema_rig &&
             a->animation_index < models[model].cinema_set.anim_count) {
@@ -2741,12 +3704,15 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
             p->anim.looping=1;p->anim.t=frames>0?(float)(((unsigned)(frame->elapsed*30))%(unsigned)frames):0;
         }
-        placement_visibility(p);
+        /* Cinematic draw_models bypasses cluster reach; do not rebuild unused masks. */
+        p->cluster=-1;
         for(unsigned j=0;j<static_placement_count;j++) if(placements[j].model==model) {
             float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
             if(dx*dx+dy*dy+dz*dz<.01f) placements[j].hidden=1;
         }
     }
+    uint8_t state[CINEMATIC_MAX_ACTORS]={0};
+    for(unsigned i=0;i<frame->actor_count;i++) if(cinematic_mount(frame,i,state)<0) return -1;
     return 0;
 }
 
@@ -2816,6 +3782,7 @@ static void preload_scene_animations(unsigned scene) {
                 m->cinema_set.node_count == m->nodes &&
                 rig_init(rig, m->data + m->off[0], m->nodes, NULL) == 0) {
                 m->cinema_blob = blob;
+                m->cinema_crc = impostor_crc32(blob, size);
                 m->cinema_rig = rig;
             } else {
                 free(rig);
@@ -2827,7 +3794,7 @@ static void preload_scene_animations(unsigned scene) {
     }
 }
 
-static int preload_scene_models(unsigned scene,unsigned bsp) {
+static int preload_scene_model_data(unsigned scene,unsigned bsp) {
     uint32_t tags[CINEMATIC_MAX_ACTORS];
     size_t count=cinematic_model_tags(scene,bsp,tags,CINEMATIC_MAX_ACTORS);
     if(!count) return 0;
@@ -2849,12 +3816,10 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
     }
     if(failed) return -1;
     preload_scene_animations(scene);
-    if(max_part_vertices>max_chunk_vertices) {
-        free(xf);free(xf_out);max_chunk_vertices=max_part_vertices;
-        xf=malloc((size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
-        if(!xf || !xf_out) return -1;
-    }
-    loading_textures=1;
+    return 0;
+}
+
+static void preload_model_textures(void) {
     for(uint32_t i=0;i<model_count;i++) for(unsigned shader=0;shader<models[i].shaders;shader++) {
         int entry=models[i].tex[shader];
         if(entry<0 || textures[entry].tried) continue;
@@ -2864,6 +3829,18 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
         loading_show("Loading actor texture",name);
         texture_for(entry);
     }
+}
+
+static int preload_scene_models(unsigned scene,unsigned bsp) {
+    if (preload_scene_model_data(scene, bsp) < 0) return -1;
+    if(max_part_vertices>max_chunk_vertices) {
+        free(xf);free(xf_out);max_chunk_vertices=max_part_vertices;
+        xf=malloc((size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
+        if(!xf || !xf_out) return -1;
+    }
+    loading_textures=1;
+    preload_model_textures();
+    load_cards();
     loading_textures=0;
     return 0;
 }
@@ -2873,23 +3850,26 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) return -1;
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
-    cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0;
+    stats_scene=scene;stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+    memset(&frame_profile,0,sizeof(frame_profile));
+    cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     uint64_t last=timer_ms_gettime64();
     for(;;) {
-        uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;if(dt>.1f) dt=.1f;
+        uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
         if(st && (st->buttons&~previous&CONT_START)) break;
         previous=st?st->buttons:0;
-        int playing=cinematic_update(dt);
+        int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
         if(playing<0) { result=-1;break; }
         if(!playing) break;
         const cinematic_frame_t *frame=cinematic_frame();
         if(!frame || frame->bsp>=9) { result=-1;break; }
         int first_frame = frame->bsp != current;
         if(frame->bsp!=current) {
-            if(loaded) { pvr_wait_ready();unload_assets();hud_shutdown();loaded=0; }
-            pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init();
+            if(loaded) { pvr_wait_ready();unload_bsp(); }
+            else { pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init(); }
+            stats_previous_end=stats_rtt_ns=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
@@ -2913,19 +3893,23 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
                 sfx_checked=1;
             }
+            /* Only the first load restarts the clock; later loads leave it
+             * running so visuals skip ahead to match audio already playing. */
+            if(current==CAMPAIGN_NONE) { last=timer_ms_gettime64();diag_cut_start_ms=last;diag_cut_late_total=0; }
             current=frame->bsp;
-            last=timer_ms_gettime64();
         }
         if(first_frame) loading_show("Preparing scene models",names[frame->bsp]);
-        unsigned before_models=model_count;
-        if(cinematic_models(frame)<0) { result=-1;break; }
-        if(model_count!=before_models) last=timer_ms_gettime64(); /* Deliberate loading pause. */
+        int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
+        if(model_result<0) { result=-1;break; }
+        /* Audio has not started yet on the first frame, so restart the clock once. */
+        if(!loaded_once) { last=timer_ms_gettime64();diag_cut_start_ms=last-(uint64_t)(frame->elapsed*1000); }
+        loaded_once=1;
         cinematic_event_t event;
         while(cinematic_pop_event(&event)) {
             if(event.type==CINEMATIC_SOUND) {
                 /* Halo uses zero-volume impulses for timing. Starting each
                  * one was cutting off real audio and sounding like a loop. */
-                if(event.volume>0) { dialogue_stop();dialogue_play(event.tag,event.volume); }
+                if(event.volume>0) { dialogue_stop();PROFILE_JOB(FP_AUDIO, dialogue_play(event.tag,event.volume)); }
             }
             else if(event.type==CINEMATIC_MUSIC) {
                 if(first_frame) {
@@ -2933,16 +3917,16 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                     snprintf(label,sizeof(label),"music tag %lu",(unsigned long)event.tag);
                     loading_show("Starting cutscene music",label);
                 }
-                dialogue_music_start(event.tag,event.volume);
+                PROFILE_JOB(FP_AUDIO, dialogue_music_start(event.tag,event.volume));
             }
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop();
-            else if(event.type==CINEMATIC_SFX && event.volume>0) sfx_play(event.tag,event.volume,128);
+            else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
         }
         memcpy(cam,frame->eye,12);yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
         float fov=frame->fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         shz_sincos_t sc=shz_sincosf(fov*.5f);focal=320*sc.cos*shz_invf(sc.sin);
         if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
-        dialogue_poll();render();
+        PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { pvr_wait_ready();unload_assets();hud_shutdown(); }
     close_scene_animations();
@@ -2966,7 +3950,7 @@ static void campaign_thanks(void) {
         hud_text(205,180,"THANK YOU",1.5f,24,0xffd8ecff);
         hud_text(140,250,"PILLAR OF AUTUMN COMPLETE",1,32,0xffa0c8e8);
         hud_text(200,330,"A / START: TITLE",.85f,32,0xffa0c8e8);
-        pvr_list_finish();pvr_scene_finish();dialogue_poll();
+        pvr_list_finish();pvr_scene_finish();PROFILE_JOB(FP_AUDIO, dialogue_poll());
     }
     pvr_wait_ready();hud_shutdown();
 }
@@ -2976,20 +3960,23 @@ const char *level_campaign_error(void) { return campaign_error; }
 
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     campaign_error[0]=0;
+    loading_error=0;
     if(action==4) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
     campaign_mode=1;int result=-1;
     if(action==1 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
+        resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;
         loading_show("Loading campaign","a10.dccp");
         if(campaign_load(&campaign,"/cd/a10/campaign/a10.dccp")<0) goto done;
+        door_collision_load("/cd/a10/campaign/doorcoll.pak");   /* missing: doors fall back to their whole bounds */
         campaign_start(&campaign,difficulty);gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
-        campaign_armed=0;tutorial_stage=0;death_timer=melee_timer=0;
+        campaign_armed=0;tutorial_stage=0;tutorial_time=0;death_timer=melee_timer=0;
         player_head=COLL_HEAD;player_fall=0;player_grounded=0;
         voice_read=voice_write=0;voice_started=0;
         campaign_music=CAMPAIGN_NONE;
         const campaign_point_t *p=campaign_start_point(&campaign,0);
         if(!p) goto done;
-        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+COLL_HEAD;yaw=p->yaw;pitch=p->pitch;
+        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);yaw=p->yaw;pitch=p->pitch;
         campaign_valid=1;
     } else if(action==3 && restore_checkpoint()<0) goto done;
     loading_show("Loading dialogue and music","dialogue_index.bin");
@@ -3017,6 +4004,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
             loading_bsp=(int)campaign.points[event->arg].bsp;
         const char *name=campaign_bsp_name((unsigned)loading_bsp);if(!name) goto done;
         int status=level_view(name,controls,video,1);
+        if(status==6) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
         if(status==5) {
@@ -3033,6 +4021,11 @@ done:
     if(result<0) {
         snprintf(campaign_error,sizeof(campaign_error),"%s",campaign.error[0]?campaign.error:loading_error?"Actor model unavailable":"Campaign assets unavailable");
         printf("Campaign: %s\n",campaign_error);
+        /* A failed map/scene load cannot leave a resumable game behind. OpenCE
+         * main_new_map reports game_load failure; map replacement tears down
+         * the previous game through game_dispose_from_old_map/game_unload. */
+        campaign_free(&campaign);
+        campaign_valid=checkpoint_valid=0;
     }
     return result;
 }
