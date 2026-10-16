@@ -40,7 +40,7 @@ typedef struct {
 #define HUD_MARGIN_DEFAULT 2
 #define VIDEO_RES_COUNT 6
 #define VIDEO_RES_DEFAULT 5   /* 100%; the lower steps render the world into a texture (level.c render, pipelined RTT) */
-extern const int video_res_percent[VIDEO_RES_COUNT];   /* 25 33 50 66 80 100; 50% is labelled 320x240 */
+extern const int video_res_percent[VIDEO_RES_COUNT];   /* 25 33 50 66 80 100; the menu shows the percentage and a note with the approximate size */
 #define VIDEO_DRAW_COUNT 3
 #define VIDEO_DRAW_DEFAULT 2
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.6 0.8 1.0 */
