@@ -268,6 +268,48 @@ static void quat_mul(const float a[4], const float b[4], float out[4]) {
     out[0] = r.x; out[1] = r.y; out[2] = r.z; out[3] = r.w;
 }
 
+/* One overlay frame onto the orientations.  p0 is the frame's per-node data; p1 the next frame's when interpolating (continuous),
+ * else NULL (OpenCE overlay_animation_apply[_scaled]).  Continuous follows overlay_animation_apply_continuous: quaternions
+ * interpolated and normalised, translations lerped, then added (the DCN2 bake has no scale channel). */
+static void overlay_nodes(const anim_set_t *set, const adata_t *d, const uint8_t *p0, const uint8_t *p1, float f, float scale,
+                          anim_orient_t io[]) {
+    for (int n = 0; n < set->node_count; n++) {
+        anim_orient_t *o = &io[n];
+        if (d->flags[n] & 1) {
+            int16_t q16[4];
+            memcpy(q16, p0, 8);
+            p0 += 8;
+            shz_quat_t overlay = shz_quat_init(q16[3] * (1.0f / 32767.0f), q16[0] * (1.0f / 32767.0f),
+                                               q16[1] * (1.0f / 32767.0f), q16[2] * (1.0f / 32767.0f));
+            if (p1) {
+                int16_t r16[4];
+                memcpy(r16, p1, 8);
+                p1 += 8;
+                overlay = shz_quat_nlerp(overlay, shz_quat_init(r16[3] * (1.0f / 32767.0f), r16[0] * (1.0f / 32767.0f),
+                                                                r16[1] * (1.0f / 32767.0f), r16[2] * (1.0f / 32767.0f)), f);
+            }
+            if (!p1 || scale != 1.0f)
+                overlay = shz_quat_lerp(shz_quat_identity(), overlay, scale);
+            float q[4] = { overlay.x, overlay.y, overlay.z, overlay.w };
+            quat_mul(q, o->rot, o->rot);
+        }
+        if (d->flags[n] & 2) {
+            float tr[3];
+            memcpy(tr, p0, 12);
+            p0 += 12;
+            shz_vec3_t t = shz_vec3_init(tr[0], tr[1], tr[2]);
+            if (p1) {
+                float nx[3];
+                memcpy(nx, p1, 12);
+                p1 += 12;
+                t = shz_vec3_lerp(t, shz_vec3_init(nx[0], nx[1], nx[2]), f);
+            }
+            shz_vec3_t position = shz_vec3_add(shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]), shz_vec3_scale(t, scale));
+            o->pos[0] = position.x; o->pos[1] = position.y; o->pos[2] = position.z;
+        }
+    }
+}
+
 void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale, anim_orient_t io[]) {
     if (!anim_is_overlay(set, anim))
         return;
@@ -275,30 +317,37 @@ void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale
     if (frame < 0 || frame >= e->frames)
         return;
     adata_t d = adata(set, e);
-    const uint8_t *p = d.frames + (size_t)frame * d.stride;
-    for (int n = 0; n < set->node_count; n++) {
-        anim_orient_t *o = &io[n];
-        if (d.flags[n] & 1) {
-            int16_t q16[4];
-            memcpy(q16, p, 8);
-            p += 8;
-            shz_quat_t overlay = shz_quat_lerp(shz_quat_identity(),
-                shz_quat_init(q16[3] * (1.0f / 32767.0f),
-                              q16[0] * (1.0f / 32767.0f),
-                              q16[1] * (1.0f / 32767.0f),
-                              q16[2] * (1.0f / 32767.0f)), scale);
-            float q[4] = { overlay.x, overlay.y, overlay.z, overlay.w };
-            quat_mul(q, o->rot, o->rot);
-        }
-        if (d.flags[n] & 2) {
-            float tr[3];
-            memcpy(tr, p, 12);
-            p += 12;
-            shz_vec3_t position = shz_vec3_add(shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]),
-                                               shz_vec3_scale(shz_vec3_init(tr[0], tr[1], tr[2]), scale));
-            o->pos[0] = position.x; o->pos[1] = position.y; o->pos[2] = position.z;
-        }
+    overlay_nodes(set, &d, d.frames + (size_t)frame * d.stride, NULL, 0.0f, scale, io);
+}
+
+void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame, float scale, anim_orient_t io[]) {
+    if (!anim_is_overlay(set, anim))
+        return;
+    const entry_t *e = entry(set, anim);
+    int count = e->frames;
+    if (count <= 0 || !(frame >= 0.0f))   /* also rejects NaN */
+        return;
+    int i = (int)frame;
+    float f = frame - (float)i;
+    if (i >= count) { i = count - 1; f = 1.0f; }
+    int next = i + 1 == count ? 0 : i + 1;   /* wraps to frame 0 after the last, as OpenCE does */
+    adata_t d = adata(set, e);
+    overlay_nodes(set, &d, d.frames + (size_t)i * d.stride, d.frames + (size_t)next * d.stride, f, scale, io);
+}
+
+void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]) {
+    for (int n = 0; n < count; n++) {   /* DCMD node: translation at +8, rotation quat xyzw at +20 (as rig_init) */
+        memcpy(out[n].pos, model_nodes + 44 * n + 8, 12);
+        memcpy(out[n].rot, model_nodes + 44 * n + 20, 16);
     }
+}
+
+int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *power) {
+    const uint8_t *b = blob;
+    if (!b || size < 8 || memcmp(b, "DCDV", 4)) return -1;
+    memcpy(position, b + 4, 2);
+    memcpy(power, b + 6, 2);
+    return 0;
 }
 
 void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count, float f) {

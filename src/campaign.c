@@ -4,12 +4,13 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 
-/* Header followed by nine tightly packed tables; all disk scalars little endian. */
+/* Header followed by nine tightly packed tables and the group table (reserved[0] rows); all disk scalars little endian. */
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } disk_header_t;
 typedef char check_header_size[sizeof(disk_header_t) == 64 ? 1 : -1];
 typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
 typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* version 2: + flags */
-typedef char check_door_size[sizeof(campaign_door_t) == 48 ? 1 : -1];
+typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
+typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -211,10 +212,22 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->door_count; ++i) {
         campaign_door_t *d=c->doors+i;
         if (d->object_name>=CAMPAIGN_MAX_OBJECTS || (d->bsp>=CAMPAIGN_MAX_BSPS && d->bsp!=CAMPAIGN_NONE)) return 0;
+        if (d->type>2 || (d->power_group>=c->group_count && d->power_group!=CAMPAIGN_NONE) ||
+            (d->position_group>=c->group_count && d->position_group!=CAMPAIGN_NONE)) return 0;
+        {
+            const float *tune=&d->v_pow;   /* v_pow .. delay_ticks: seven finite non-negative floats */
+            for (j=0;j<7;++j) if (!finite_float(tune[j]) || tune[j]<0) return 0;
+        }
+        for (j=0;j<3;++j) if (!finite_float(d->bound_offset[j])) return 0;
+        if (!finite_float(d->bound_radius) || d->bound_radius<=0 || !finite_float(d->activation_radius) || d->activation_radius<0) return 0;
         for (j=0;j<3;++j) if (!finite_float(d->pos[j])) return 0;
         if (!finite_float(d->yaw) || !finite_float(d->radius) || d->radius<=0 ||
             !finite_float(d->height) || d->height<=0 || !finite_float(d->position) ||
             !finite_float(d->power) || d->position<0 || d->position>1 || d->power<0 || d->power>1) return 0;
+    }
+    for (i=0;i<c->group_count;++i) {
+        const campaign_group_t *g=c->groups+i;
+        if (!memchr(g->name,0,32) || !finite_float(g->initial) || g->initial<0 || g->initial>1 || (g->flags&~1u)) return 0;
     }
     for (i=0;i<c->global_count;++i) if (!finite_float(c->initial_globals[i])) return 0;
     for (i=0; i<c->track_count; ++i) {
@@ -233,7 +246,8 @@ static int validate(campaign_t *c) {
                 if (in->a>CAMP_RUMBLE_STOP) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>2) return 0;
-                if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>2 || in->value<0 || in->value>1)) return 0;
+                if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_GROUP_IMMEDIATE || in->value<0 || in->value>1)) return 0;
+                if (in->a==CAMP_DOOR && (in->c==CAMP_DOOR_GROUP || in->c==CAMP_DOOR_GROUP_IMMEDIATE) && in->b>=c->group_count) return 0;
             }
         }
         if (c->instructions[t->start+t->count-1].op!=CAMP_OP_END) return 0;
@@ -250,6 +264,7 @@ int campaign_load(campaign_t *c, const char *path) {
     unsigned char *data,*cursor;
     size_t bytes=64;
     uint32_t i;
+    uint32_t groups;
     campaign_free(c);
     file=fopen(path,"rb");
     if (!file) return failure(c,"Campaign package missing");
@@ -257,12 +272,15 @@ int campaign_load(campaign_t *c, const char *path) {
         h.version!=CAMPAIGN_VERSION || h.bytes>1048576u || h.bytes<64u) {
         fclose(file); return failure(c,"Campaign header invalid");
     }
+    groups=h.reserved[0];
+    if (groups>CAMPAIGN_MAX_GROUPS) { fclose(file); return failure(c,"Campaign table oversized"); }
     for (i=0;i<9;++i) {
         if (h.count[i] > 16384 || h.count[i]*sizes[i] > 1048576-bytes) {
             fclose(file); return failure(c,"Campaign table oversized");
         }
         bytes+=h.count[i]*sizes[i];
     }
+    bytes+=groups*sizeof(campaign_group_t);
     if (bytes!=h.bytes || h.count[3]>CAMPAIGN_MAX_SPAWNS || h.count[4]>CAMPAIGN_MAX_OBJECTS ||
         !h.count[5] || h.count[5]>CAMPAIGN_MAX_TRACKS || h.count[8]!=CAMPAIGN_MAX_GLOBALS) {
         fclose(file); return failure(c,"Campaign table counts invalid");
@@ -285,6 +303,7 @@ int campaign_load(campaign_t *c, const char *path) {
     TABLE(predicates,predicate_count,campaign_predicate_t,7);
     TABLE(initial_globals,global_count,float,8);
 #undef TABLE
+    c->groups=(campaign_group_t *)cursor; c->group_count=groups; cursor+=groups*sizeof(campaign_group_t);
     if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
     campaign_start(c,1);
     return 0;
@@ -301,10 +320,12 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     c->state.generation=c->package_id;
     for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
     for (i=0;i<c->track_count;++i) { c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1; }
+    /* OpenCE devices.c device_add_scenario_information: a grouped device takes its group's initial value, the placement flags
+     * only decide an ungrouped one. The row already holds this (convert_campaign.py); recomputing keeps the two from drifting. */
     for (i=0;i<c->door_count;++i) {
         const campaign_door_t *d=c->doors+i;
-        c->state.door_position[d->object_name]=d->position;
-        c->state.door_power[d->object_name]=d->power;
+        c->state.door_position[d->object_name]=d->position_group!=CAMPAIGN_NONE ? c->groups[d->position_group].initial : (d->device_flags&1 ? 1.0f : 0.0f);
+        c->state.door_power[d->object_name]=d->power_group!=CAMPAIGN_NONE ? c->groups[d->power_group].initial : (d->device_flags&2 ? 0.0f : 1.0f);
     }
     c->error[0]=0;
 }
@@ -402,8 +423,14 @@ int campaign_ack(campaign_t *c, uint32_t id) {
     case CAMP_OBJECTIVE: c->state.objective=event->arg; break;
     case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
     case CAMP_DOOR:
-        if (event->aux==1) c->state.door_power[event->arg]=event->value;
-        else if (event->aux==0) c->state.door_position[event->arg]=event->value;
+        /* Only writes that are certain at ack time: power is immediate (devices.c device_set_power) and a snap sets the
+         * position. A desired position (aux 0, 4) is a group target the runtime eases toward; the real position comes back
+         * from the device write-back every frame. aux 2 (operates automatically) is device state, not campaign state. */
+        if (event->aux==CAMP_DOOR_POWER) c->state.door_power[event->arg]=event->value;
+        else if (event->aux==CAMP_DOOR_POSITION_IMMEDIATE) c->state.door_position[event->arg]=event->value;
+        else if (event->aux==CAMP_DOOR_GROUP_IMMEDIATE)
+            for (i=0;i<c->door_count;++i)
+                if (c->doors[i].position_group==event->arg) c->state.door_position[c->doors[i].object_name]=event->value;
         break;
     case CAMP_DIALOGUE: {
         float duration=0;

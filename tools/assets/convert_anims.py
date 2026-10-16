@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the antr animation graphs used by the a10 bipeds and first-person weapons for the engine's own scheme.
+"""Bake the antr animation graphs used by the bipeds, first-person weapons and device machines for the engine's own scheme.
 
   python tools/assets/convert_anims.py [--map a10]
 
@@ -13,6 +13,8 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   key model tag index                      'DCAR' model map of a biped / first-person weapon  (its graph: antr tag in the blob)
   key 0x40000000 | fp weapon model tag     'DCAR' map of the first-person hands over that weapon's graph
   key 0xC0000000 | antr tag index          'DCWC' the biped graph's `stand` seat weapon classes (stance clips)
+  key 0x20000000 | antr tag index          'DCDV' a machine's device animations: 'DCDV' | int16 position_anim | int16 power_anim,
+                                           DCN2 animation indices of antr devices[0].animations[0] / [1] (-1 none)
 'DCN2' (little endian):
   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28] (first person weapon animation slot -> animation, -1),
   64 parents int16[node_count] (root -1, parent < node; padded to 4), then anim_count x 48:
@@ -26,6 +28,12 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
         unit_set_or_test_seat_and_weapon_label). The runtime picks an actor's stance from its weapon's label (src/anim.c
         anim_stance_find).
 Compressed animations (the cinematic graphs) are skipped.
+Machine graphs (every `scnr` machine palette entry with a model and an animation graph: doors, platforms, lights, cryotubes): a
+door's antr has no node list of its own, OpenCE poses the model's own nodes (devices.c device_preprocess_node_orientations: the
+model's default node orientations, then the position/power overlay), so for an empty antr node list the graph nodes are the model's
+(anim_lib.load_antr model_nodes) and the DCAR map is the identity.  A clip is baked only when its node count equals the graph's;
+the report lists dropped clips and whether each baked clip starts at the identity (an overlay's frame 0 is "closed"; the DCN2 bake
+keeps per-frame data only for nodes that change, so a constant non-identity offset would be lost).  DCN2 layout unchanged.
 """
 import json
 import struct
@@ -39,7 +47,7 @@ import anim_lib as al  # noqa: E402
 import halotags as ht  # noqa: E402
 from convert_collision import read_pak  # noqa: E402
 
-GRAPH_KEY, ARMS_KEY, STANCE_KEY = 0x80000000, 0x40000000, 0xC0000000
+GRAPH_KEY, ARMS_KEY, STANCE_KEY, DEVICE_KEY = 0x80000000, 0x40000000, 0xC0000000, 0x20000000
 STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
 SLOTS = 28
 ARMS = "characters\\cyborg\\fp\\fp"   # the first-person hands, over every weapon's graph
@@ -62,14 +70,17 @@ def slots_of(blob):
     return out
 
 
-def bake_graph(blob):
+def bake_graph(blob, model_nodes=None):
     """antr blob -> ('DCN2' bytes, animation count, node names)"""
-    nodes, anims = al.load_antr(blob)
-    return bake_values(nodes, anims, slots_of(blob))
+    nodes, anims = al.load_antr(blob, model_nodes=model_nodes)
+    return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None)
 
 
-def bake_values(nodes, anims, source_slots=None):
-    """Bake already decoded clips, including offline cinematic retargeting."""
+def bake_values(nodes, anims, source_slots=None, overlay_offsets=False):
+    """Bake already decoded clips, including offline cinematic retargeting.
+
+    overlay_offsets (machine graphs only): an overlay clip adds its values to the node's orientation, so a node whose value is
+    constant but not the identity must still be kept (the usual rule keeps only nodes that change between frames)."""
     nn = len(nodes)
     parents = [(-1 if p == i or p < 0 else p) for i, (_, p) in enumerate(nodes)]
     assert all(p < i for i, p in enumerate(parents)), "graph nodes are not parent-first"
@@ -90,6 +101,11 @@ def bake_values(nodes, anims, source_slots=None):
                 flags[n] |= 1
             if np.ptp(a.pos[:, n], axis=0).max() > 1e-5:
                 flags[n] |= 2
+            if overlay_offsets and a.type == 1:
+                if np.abs(np.abs(a.rot[:, n, 3]) - 1.0).max() > 1e-4:
+                    flags[n] |= 1
+                if np.abs(a.pos[:, n]).max() > 1e-5:
+                    flags[n] |= 2
             defaults += q16(a.rot[0, n]).tobytes() + np.asarray(a.pos[0, n], "<f4").tobytes()
         data += flags + defaults
         for f in range(a.frames):
@@ -130,11 +146,31 @@ def bake_stances(antr, index):
     return blob, rows
 
 
-def bake_map(antr_tag, graph_names, model_nodes):
+def bake_devices(position, power, index):
+    """'DCDV' blob from antr animation indices (-1 none) and usable_index."""
+    pick = lambda a: index.get(a, -1) if a >= 0 else -1  # noqa: E731
+    return b"DCDV" + struct.pack("<hh", pick(position), pick(power))
+
+
+def device_report(anims, index):
+    """per clip: frames, baked or not, and whether frame 0 is the identity on every node (rotation +-(0,0,0,1), translation 0)"""
+    rows = []
+    for i, a in enumerate(anims):
+        row = {"name": a.name, "type": a.type, "frames": a.frames, "baked": i in index}
+        if a.data is not None and a.frames > 0:
+            q = np.asarray(a.rot[0])
+            row["frame0_identity"] = bool(np.all(np.abs(np.abs(q[:, 3]) - 1.0) < 1e-3) and np.abs(q[:, :3]).max() < 1e-3
+                                          and np.abs(a.pos[0]).max() < 1e-5)
+        rows.append(row)
+    return rows
+
+
+def bake_map(antr_tag, graph_names, model_nodes, identity=False):
+    """identity: the graph's nodes ARE the model's (synthesised), so model node i is graph node i even with repeated names"""
     idx = {}
     for i, n in enumerate(graph_names):
         idx.setdefault(n, i)
-    mapping = [idx.get(n["name"], 255) for n in model_nodes]
+    mapping = [i if identity else idx.get(n["name"], 255) for i, n in enumerate(model_nodes)]
     raw = struct.pack("<4sIHH", b"DCAR", antr_tag, len(mapping), 0) + bytes(mapping)
     return raw + b"\0" * (-len(raw) % 4), sum(1 for m in mapping if m == 255)
 
@@ -165,9 +201,18 @@ def main(argv):
             weapon_models[o["first person model"].tag.index] = o["first person animations"].tag.index
     arms = [t.index for t in m.tags if t.cls == "mode" and t.path == ARMS]
 
+    machines = {}   # machine model tag -> antr tag (scenario machine palette: doors, platforms, lights, cryotubes)
+    for e in scn["machine palette"]:
+        o = e["name"].tag.node
+        if o["model"] and o["animation graph"]:
+            machines[o["model"].tag.index] = o["animation graph"].tag.index
+    for mt in [k for k in machines if k in pairs or k in weapon_models]:
+        del machines[mt]   # a model already baked as a biped / weapon keeps that role
+
     jobs = [(mt, mt, at) for mt, at in sorted(pairs.items())] + [(wm, wm, at) for wm, at in sorted(weapon_models.items())]
     jobs += [(ARMS_KEY | wm, arms[0], at) for wm, at in sorted(weapon_models.items()) if arms]
-    graphs, rows, blobs, report = {}, [], bytearray(), {}
+    jobs += [(mt, mt, at) for mt, at in sorted(machines.items())]
+    graphs, rows, blobs, report, device_done = {}, [], bytearray(), {}, set()
 
     def add(key, blob):
         while len(blobs) % 32:
@@ -178,8 +223,13 @@ def main(argv):
     for key, mt, at in jobs:
         if mt not in models or at not in pak:
             continue
+        device = key in machines
+        if device and at in graphs and len(graphs[at]) != len(by_index[mt].node["nodes"]):
+            print(f"  SKIP  {by_index[mt].path}: graph {by_index[at].path} was baked for another node layout")
+            report[f"device {by_index[mt].path}"] = {"model_tag": mt, "antr_tag": at, "skipped": "graph node count differs from the model"}
+            continue
         if at not in graphs:
-            blob, count, names = bake_graph(pak[at][1])
+            blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None)
             graphs[at] = names
             add(GRAPH_KEY | at, blob)
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob)}
@@ -188,11 +238,26 @@ def main(argv):
                 stance, stance_rows = bake_stances(by_index[at].node, usable_index(al.load_antr(pak[at][1])[1]))
                 add(STANCE_KEY | at, stance)
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
-        mapped, missing = bake_map(at, graphs[at], by_index[mt].node["nodes"])
+        synthesised = device and not len(by_index[at].node["nodes"])
+        mapped, missing = bake_map(at, graphs[at], by_index[mt].node["nodes"], identity=synthesised)
         add(key, mapped)
         label = by_index[mt].path + (f" (hands for {key & 0xFFFFFF})" if key & ARMS_KEY else "")
         report[label] = {"model_tag": mt, "antr_tag": at, "unmapped_nodes": missing}
         print(f"  map   {label:48} {len(by_index[mt].node['nodes']):3} nodes, {missing} without a graph node")
+        if device and at not in device_done:
+            device_done.add(at)
+            _, anims = al.load_antr(pak[at][1], model_nodes=by_index[mt].node["nodes"])
+            index = usable_index(anims)
+            position, power = al.device_animations(by_index[at].node)
+            add(DEVICE_KEY | at, bake_devices(position, power, index))
+            clips = device_report(anims, index)
+            p_new, w_new = (index.get(x, -1) if x >= 0 else -1 for x in (position, power))
+            report[f"device {by_index[at].path}"] = {"antr_tag": at, "model_tag": mt, "synthesised_nodes": synthesised,
+                                                     "position_anim": p_new, "power_anim": w_new, "clips": clips}
+            dropped = [c["name"] for c in clips if not c["baked"]]
+            moved = [c["name"] for c in clips if c.get("frame0_identity") is False]
+            print(f"  device {by_index[at].path:47} position {p_new} power {w_new}"
+                  + (f" DROPPED {dropped}" if dropped else "") + (f" FRAME0 NOT IDENTITY {moved}" if moved else ""))
     hdr = (8 + 12 * len(rows) + 31) & ~31
     out = bytearray(b"DCAP" + struct.pack("<I", len(rows)))
     for key, off, size in rows:

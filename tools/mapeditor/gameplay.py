@@ -213,12 +213,27 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
         out.append(make(f"gp:point:{pi}", "start" if start else "flag", label, (x, y, z), (yaw, pitch, 0.0), marker))
     # -- doors ----------------------------------------------------------------------------------------------------
     door_pos = {}
-    for di, (object_name, model, bsp, flags, x, y, z, yaw, radius, height, position, power) in enumerate(package.get("doors", [])):
+    groups = package.get("groups", [])
+    machine_types = ("door", "platform", "gear")
+
+    def group_label(index):
+        if index == 0xFFFFFFFF or index >= len(groups):
+            return "none"
+        return f"{cstr(groups[index][0])} (initial {groups[index][1]:.2f})"
+    for di, row in enumerate(package.get("doors", [])):
+        object_name, model, bsp, flags, x, y, z, yaw, radius, height, position, power = row[:12]   # v4 rows carry more, see DOOR_ROW
         nm = object_names[object_name]["name"] if object_name < len(object_names) else f"device {object_name}"
         bsps = _bsp_of((x, y, z), bsp, bsps_of_point)
         details = [("Device", nm), ("Object id", object_name), ("Door collider", "yes" if flags & 1 else "no"),
                    ("Automatic", "yes" if flags & 2 else "no"), ("Initial position", f"{position:.2f}"), ("Power", f"{power:.2f}"),
                    ("Collider", f"radius {radius:.2f}, height {height:.2f} wu"), ("Model", model_names.get(model, str(model)))]
+        if len(row) >= 32:   # DCAM v4: the machine tag and placement
+            mtype, mflags, dflags, power_group, position_group = row[12], row[13], row[14], row[16], row[17]
+            details[3] = ("Automatic", "yes" if mtype == 0 and not mflags & 1 else "no")
+            details += [("Type", machine_types[mtype] if mtype < len(machine_types) else str(mtype)),
+                        ("Groups", f"power {group_label(power_group)}, position {group_label(position_group)}"),
+                        ("Placement", ", ".join(n for bit, n in ((1, "initially open"), (2, "initially off"), (4, "change once"),
+                                                               (8, "reversed"), (16, "not usable")) if dflags & bit) or "default")]
         marker = Marker("doors", ("Doors",) if flags & 1 else ("Devices",), details, "DOOR" if flags & 1 else "DEVICE",
                         COLOR["doors"], lmin=(-radius, -radius, 0.0), lmax=(radius, radius, height), bsps=tuple(bsps))
         door_pos[object_name] = ((x, y, z), bsps[0] if bsps else None)

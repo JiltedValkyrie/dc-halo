@@ -62,11 +62,21 @@ class Reach:
 
 
 def chunk_boxes(path):
-    """(lo, hi) arrays of every render chunk of a converted BSP (DCBS): placement-in-BSP test."""
+    """(lo, hi) arrays, one box per cluster of a converted BSP (DCBS): the union of the cluster's render chunk AABBs, the
+    placement-in-BSP test. Per cluster, not per chunk: chunks are subcluster cells (convert_bsp.cell_partition), and a
+    placement on a floor need not lie within 0.5 wu of any single cell's box."""
     d = path.read_bytes()
     n, off = struct.unpack_from("<I", d, 16)[0], struct.unpack_from("<I", d, 72)[0]
     boxes = np.frombuffer(d, dtype=np.dtype([("h", "<u2", 2), ("i", "<u4", 4), ("lo", "<f4", 3), ("hi", "<f4", 3), ("p", "<u4")]), count=n, offset=off)
-    return boxes["lo"], boxes["hi"]
+    return cluster_union(boxes["h"][:, 0], boxes["lo"], boxes["hi"])
+
+
+def cluster_union(cluster, lo, hi):
+    """Per cluster (in ascending cluster order) the union box of the chunks with that cluster index -> (lo (C,3), hi (C,3))."""
+    ids = np.unique(cluster)
+    ulo = np.array([lo[cluster == c].min(0) for c in ids]).reshape(-1, 3)
+    uhi = np.array([hi[cluster == c].max(0) for c in ids]).reshape(-1, 3)
+    return ulo, uhi
 
 
 def node_deps(m, node):

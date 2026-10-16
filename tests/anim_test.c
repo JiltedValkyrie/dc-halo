@@ -1,6 +1,6 @@
 /* Host test for src/anim.c and src/fp_weapon.c (SH4ZAM's software back-end off the Dreamcast):
- *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c -lm -o anim_test
- * Run from the repo root after python tools/assets/build_a10.py.  Expected bounds come from tools/assets/preview_anim.py (marine) and from
+ *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_test
+ * synthetic_device() (device overlays, DCDV) needs no assets; the rest needs them.  Run from the repo root after python tools/assets/build_a10.py.  Expected bounds come from tools/assets/preview_anim.py (marine) and from
  * the same skinning in float in Python (the first-person gun and hands over the pistol's graph). */
 #include <math.h>
 #include <stdio.h>
@@ -76,8 +76,97 @@ static void check_bounds(const char *what, const float lo[3], const float hi[3],
         CHECK(fabsf(lo[k] - elo[k]) < 0.01f && fabsf(hi[k] - ehi[k]) < 0.01f, "%s differs from the reference on axis %d", what, k);
 }
 
+/* ---- device overlays on synthetic data (no assets): the position clip of a 2 node machine, 3 frames ----
+ * node 0 rotates about z by 0, 60, 120 degrees, node 1 slides in x by 0, 0.5, 1 (OpenCE model_animations.c
+ * overlay_animation_apply_continuous, devices.c device_preprocess_node_orientations). */
+static void put16(uint8_t *b, size_t at, uint16_t v) { memcpy(b + at, &v, 2); }
+static void put32(uint8_t *b, size_t at, uint32_t v) { memcpy(b + at, &v, 4); }
+
+static float zrot(const float q[4]) { return 2.0f * atan2f(q[2], q[3]); }   /* angle about z of a z-axis quaternion */
+
+static void synthetic_device(void) {
+    static uint8_t blob[512] __attribute__((aligned(4)));
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, "DCN2", 4);
+    put16(blob, 4, 2); put16(blob, 6, 1);
+    for (int i = 0; i < 28; i++) put16(blob, 8 + 2 * i, 0xFFFF);
+    put16(blob, 64, 0xFFFF); put16(blob, 66, 0);                 /* parents -1, 0 */
+    const size_t table = 68, data = table + 48;
+    memcpy(blob + table, "device position", 15);
+    put16(blob, table + 32, 3); put16(blob, table + 34, 0); put16(blob, table + 36, 0xFFFF); put16(blob, table + 38, 1);   /* overlay */
+    put32(blob, table + 40, (uint32_t)data);
+    blob[data] = 1; blob[data + 1] = 2;                           /* node 0 rotation, node 1 translation */
+    const float deg60 = 3.14159265f / 3.0f;
+    for (int f = 0; f < 3; f++) {
+        uint8_t *p = blob + data + 4 + 40 + 20 * f;              /* flags (4) + defaults (2 x 20) */
+        float half = 0.5f * deg60 * f;
+        int16_t q[4] = { 0, 0, (int16_t)lrintf(sinf(half) * 32767.0f), (int16_t)lrintf(cosf(half) * 32767.0f) };
+        float t[3] = { 0.5f * f, 0, 0 };
+        memcpy(p, q, 8); memcpy(p + 8, t, 12);
+    }
+    anim_set_t set;
+    CHECK(anim_set_init(&set, blob, sizeof(blob)) == 0, "synthetic set");
+
+    uint8_t nodes[88];                                            /* DCMD nodes: translation +8, rotation xyzw +20 */
+    memset(nodes, 0, sizeof(nodes));
+    float bind_t1[3] = { 0, 2, 0 }, ident[4] = { 0, 0, 0, 1 };
+    memcpy(nodes + 8, (float[3]){ 0 }, 12); memcpy(nodes + 20, ident, 16);
+    memcpy(nodes + 44 + 8, bind_t1, 12); memcpy(nodes + 44 + 20, ident, 16);
+    anim_orient_t o[2], bind[2];
+    anim_orient_bind(nodes, 2, bind);
+    CHECK(bind[1].pos[1] == 2.0f && bind[0].rot[3] == 1.0f, "bind orientations");
+
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 0.0f, 1.0f, o);
+    CHECK(fabsf(o[0].rot[2]) < 1e-3f && fabsf(o[0].rot[3] - 1.0f) < 1e-3f && o[1].pos[0] == 0.0f && o[1].pos[1] == 2.0f,
+          "frame 0 is the bind pose");
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 2.0f, 1.0f, o);       /* N - 1: the full offset */
+    CHECK(fabsf(zrot(o[0].rot) - 2.0f * deg60) < 2e-3f && fabsf(o[1].pos[0] - 1.0f) < 1e-5f && o[1].pos[1] == 2.0f,
+          "last frame is the full offset (%.3f rad, x %.3f)", zrot(o[0].rot), o[1].pos[0]);
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 0.5f, 1.0f, o);       /* midway between frames 0 and 1 */
+    float qa[4] = { 0, 0, 0, 1 }, half = 0.5f * deg60, qb[4] = { 0, 0, sinf(half), cosf(half) };
+    float mid[4], len = 0;
+    for (int k = 0; k < 4; k++) { mid[k] = 0.5f * (qa[k] + qb[k]); len += mid[k] * mid[k]; }
+    len = sqrtf(len);
+    CHECK(fabsf(o[0].rot[2] - mid[2] / len) < 2e-3f && fabsf(o[0].rot[3] - mid[3] / len) < 2e-3f && fabsf(o[1].pos[0] - 0.25f) < 1e-5f,
+          "midway frame (rot z %.4f, x %.4f)", o[0].rot[2], o[1].pos[0]);
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 2.5f, 1.0f, o);       /* loops: the last frame blends back into frame 0 */
+    CHECK(fabsf(o[1].pos[0] - 0.5f) < 1e-5f, "loop wrap blends the last frame into frame 0 (x %.4f)", o[1].pos[0]);
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 3.0f, 1.0f, o);       /* frame >= N: last frame, fraction 1 -> frame 0 */
+    CHECK(fabsf(o[1].pos[0]) < 1e-5f && fabsf(o[0].rot[2]) < 1e-3f, "frame N wraps to frame 0 (x %.4f)", o[1].pos[0]);
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, -1.0f, 1.0f, o);      /* out of range input leaves the pose alone */
+    CHECK(o[1].pos[0] == 0.0f && o[0].rot[3] == 1.0f, "negative frame ignored");
+
+    /* discrete == continuous on a whole frame; the overlay multiplies the bind rotation (overlay * bind) and adds the translation */
+    anim_orient_t d[2];
+    memcpy(o, bind, sizeof(o)); memcpy(d, bind, sizeof(d));
+    float turned[4] = { 0, 0, sinf(3.14159265f / 4.0f), cosf(3.14159265f / 4.0f) };   /* bind: 90 degrees about z */
+    memcpy(o[0].rot, turned, 16); memcpy(d[0].rot, turned, 16);
+    anim_orient_overlay_continuous(&set, 0, 1.0f, 1.0f, o);
+    anim_orient_overlay(&set, 0, 1, 1.0f, d);
+    CHECK(fabsf(zrot(o[0].rot) - (3.14159265f / 2.0f + deg60)) < 3e-3f, "overlay composes with the bind rotation (%.3f)", zrot(o[0].rot));
+    CHECK(fabsf(o[0].rot[2] - d[0].rot[2]) < 1e-3f && fabsf(o[1].pos[0] - d[1].pos[0]) < 1e-6f && fabsf(o[1].pos[0] - 0.5f) < 1e-5f,
+          "discrete and continuous agree on a whole frame");
+    memcpy(o, bind, sizeof(o));
+    anim_orient_overlay_continuous(&set, 0, 2.0f, 0.5f, o);       /* power style scale 0.5: half the offset */
+    CHECK(fabsf(o[1].pos[0] - 0.5f) < 1e-5f, "scale applies to the translation (%.4f)", o[1].pos[0]);
+
+    /* DCDV */
+    uint8_t dcdv[8] = { 'D', 'C', 'D', 'V', 0, 0, 0xFF, 0xFF };
+    int16_t position = 9, power = 9;
+    CHECK(anim_device_find(dcdv, sizeof(dcdv), &position, &power) == 0 && position == 0 && power == -1, "DCDV blob");
+    dcdv[0] = 'X';
+    CHECK(anim_device_find(dcdv, sizeof(dcdv), &position, &power) == -1 && anim_device_find(dcdv, 4, &position, &power) == -1, "bad DCDV rejected");
+}
+
 int main(int argc, char **argv) {
     size_t mn, an;
+    synthetic_device();
     models_pak = slurp(argc > 1 ? argv[1] : "assets_build/a10/models.pak", &mn);
     anims_pak = slurp(argc > 2 ? argv[2] : "assets_build/a10/anims.pak", &an);
     if (!models_pak || !anims_pak) { puts("FAIL: paks"); return 1; }

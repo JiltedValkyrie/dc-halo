@@ -65,6 +65,7 @@ BSP_RATIO = {}
 FREE_BOUNDARY = set()
 PRESERVE_BOUNDARY = True
 QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thin triangles
+CELL_MIN_TRIS = 48  # subcluster cells with fewer triangles merge into their nearest neighbour (cell_partition)
 LM_GAIN = 1.6     # lightmap -> vertex colour gain (--lm-gain)
 CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecimated chunk (tools/assets/export_3d.py)
 OVERRIDE = {}     # (cluster, material) -> callable(v, idx) -> (v, idx): hand-decimated replacement (import/3d, see import_3d.py)
@@ -262,6 +263,50 @@ def unpack_normal(packed):
         m = 1 << (bits - 1)
         return ((v ^ m) - m) / float(m - 1)
     return np.stack([sx(packed & 0x7FF, 11), sx((packed >> 11) & 0x7FF, 11), sx((packed >> 22) & 0x3FF, 10)], -1)
+
+
+def subcluster_bounds(cluster):
+    """(S,6) lo xyz, hi xyz of a cluster's subclusters (sbsp cluster -> subclusters -> world bounds x/y/z, the
+    structure_visibility_subcluster world_bounds OpenCE culls by)."""
+    rows = []
+    for sc in cluster["subclusters"]:
+        bx, by, bz = sc["world bounds x"], sc["world bounds y"], sc["world bounds z"]
+        rows.append((min(bx), min(by), min(bz), max(bx), max(by), max(bz)))
+    return np.array(rows, np.float32).reshape(-1, 6)
+
+
+def cell_partition(bounds, pos, idx):
+    """Triangle index arrays, one per cell: each triangle goes to the subcluster whose world bounds hold its centroid (the
+    nearest bounds when none does), then cells under CELL_MIN_TRIS triangles merge into the nearest cell so the runtime's
+    per-chunk tests stay cheap. The runtime culls chunks against the frustum and the cluster's portal rectangle, so a room
+    cut into cells drops the parts off screen or outside the portal; one chunk per material drew the whole room."""
+    n = len(idx)
+    if n == 0 or len(bounds) <= 1:
+        return [np.arange(n)]
+    cen = pos[idx].mean(1)                                              # (T,3)
+    lo, hi = bounds[:, :3], bounds[:, 3:]
+    eps = 1e-3
+    inside = np.all((cen[:, None, :] >= lo[None] - eps) & (cen[:, None, :] <= hi[None] + eps), 2)   # (T,S)
+    cell = np.argmax(inside, 1)
+    miss = ~inside.any(1)
+    if miss.any():
+        mid = (lo + hi) * 0.5
+        d = ((cen[miss][:, None, :] - mid[None]) ** 2).sum(2)
+        cell[miss] = d.argmin(1)
+    while True:
+        ids, counts = np.unique(cell, return_counts=True)
+        if len(ids) <= 1:
+            break
+        small = ids[counts < CELL_MIN_TRIS]
+        if not len(small):
+            break
+        s = small[counts[np.searchsorted(ids, small)].argmin()]        # the smallest cell first
+        mine = cell == s
+        others = ids[ids != s]
+        c_mine = cen[mine].mean(0)
+        c_other = np.array([cen[cell == o].mean(0) for o in others])
+        cell[mine] = others[((c_other - c_mine) ** 2).sum(1).argmin()]
+    return [np.nonzero(cell == c)[0] for c in np.unique(cell)]
 
 
 def nearest_index(src, dst):
@@ -670,6 +715,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
     owner[owner < 0] = 0  # unreferenced surfaces fall into cluster 0 (rare; reported)
 
     cl_count = len(n["clusters"])
+    sub_bounds = [subcluster_bounds(cl) for cl in n["clusters"]]
     out_verts, out_idx, chunks = [], [], []
     vbase = ibase = 0
     tri_count = strip_count = 0
@@ -710,20 +756,28 @@ def convert(m, entry, tag_by_id, with_obj=False):
             idx, *w = orient(v[:, :3], idx, vn_out, not mat["two_sided"])
             mat["wind"] = [a + b for a, b in zip(mat["wind"], w)]
             tri_count += len(idx)
-            idx, n_strips = strip_indices(idx)
-            strip_count += n_strips
-            used = v
-            if len(used) > 65535:
-                raise ValueError("chunk exceeds 16-bit vertex range")
             owners = 0
             for s_ in ss:
                 owners |= listed_by.get(int(s_), 1 << ci)
-            chunks.append(dict(cluster=ci, material=mi, first_index=ibase, index_count=idx.size, first_vertex=vbase,
-                               vertex_count=len(used), lo=v[:, :3].min(0), hi=v[:, :3].max(0), owners=owners))
-            out_verts.append(v)
-            out_idx.append(idx.reshape(-1))
-            vbase += len(used)
-            ibase += idx.size
+            # one chunk per subcluster cell (OpenCE structure_visibility_traverse_subclusters tests each subcluster's
+            # world_bounds against the cluster's frustum); a hand-imported chunk stays whole
+            cells = [np.arange(len(idx))] if (ci, mi) in OVERRIDE else cell_partition(sub_bounds[ci], v[:, :3], idx)
+            for sel_t in cells:
+                cidx = idx[sel_t]
+                used_c = np.unique(cidx)
+                remap = np.zeros(len(v), np.int64)
+                remap[used_c] = np.arange(len(used_c))
+                cv, cidx = v[used_c], remap[cidx]
+                cidx, n_strips = strip_indices(cidx)
+                strip_count += n_strips
+                if len(cv) > 65535:
+                    raise ValueError("chunk exceeds 16-bit vertex range")
+                chunks.append(dict(cluster=ci, material=mi, first_index=ibase, index_count=cidx.size, first_vertex=vbase,
+                                   vertex_count=len(cv), lo=cv[:, :3].min(0), hi=cv[:, :3].max(0), owners=owners))
+                out_verts.append(cv)
+                out_idx.append(cidx.reshape(-1))
+                vbase += len(cv)
+                ibase += cidx.size
     split_in = sum(sp.stats[0] for sp in splitters if sp)
     split_out = sum(sp.stats[1] for sp in splitters if sp)
     V = np.concatenate(out_verts) if out_verts else np.zeros((0, 10), np.float32)

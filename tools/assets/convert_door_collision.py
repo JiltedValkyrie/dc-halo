@@ -4,15 +4,18 @@
   python tools/assets/convert_door_collision.py [assets_build/a10 | --map X]
 
 Output: <dir>/campaign/doorcoll.pak
-  'DCDC' | model_count u32 | model_count x { model_tag u32, first_part u32, part_count u32 }
-  | part_total x { to_node 3x4 f32 (row major: node = M * (x y z 1)), blob_offset u32, blob_size u32 } | DCCB blobs
+  'DCD2' | model_count u32 | model_count x { model_tag u32, first_part u32, part_count u32 }
+  | part_total x { to_node 3x4 f32 (row major: node = M * (x y z 1)), blob_offset u32, blob_size u32 (at +48, +52),
+                   node s32, pad u32, lo[3] f32, hi[3] f32 } (88 B, collision_parts.PART_DOOR) | DCCB blobs
   (blobs 16 byte aligned, offsets from the file start)
 
 OpenCE (objects collision_model, bipeds.c biped_fix_position) collides a machine's own `coll` tag: per coll node with a valid
 region, ONE collision BSP (collision_models.c collision_model_test_vector, see collision_parts.py; Dreamcast: permutation 0,
 bsps[0]), in that node's space. Each part here is one such node's BSP (convert_collision.py DCCB, unchanged) with the matrix
-taking model space (the door model's default pose, as drawn) into the node's space.  Door animation (open / closed) is not
-baked: the runtime hides a door's collision once it is open, as it already hides the model.
+taking model space (the door model's default pose) into the node's space, plus the model node index and the bind-space
+bounds (lo / hi) of that node's collision vertices. The runtime poses the node with the device animation (the same pose
+that draws the panel) and multiplies to_node by the inverse of the posed node matrix, so the collision follows the panels
+(OpenCE tests each node's BSP in that node's current matrix space). Door animation itself lives in anims.pak (DCDV).
 """
 import struct
 import sys
@@ -23,6 +26,7 @@ import collision_parts as cparts  # noqa: E402
 import convert_campaign as cc  # noqa: E402
 
 BOUNDS_SLACK = 0.05
+points_bounds = cparts.points_bounds
 
 
 def bake(directory):
@@ -58,13 +62,13 @@ def bake(directory):
         if not found:
             raise ValueError(f"{label}: no collision bsp")
         models[model] = (len(parts), len(found))
-        parts += [(matrix, blob) for _, matrix, blob, _ in found]
+        parts += [(matrix, blob, n, 0, *points_bounds(points)[0], *points_bounds(points)[1]) for n, matrix, blob, points in found]
     pack.stream.close()
     head = b"".join(struct.pack("<3I", tag, f, c) for tag, (f, c) in sorted(models.items()))
-    table, pad, body = cparts.pack_parts(parts, 8 + len(head) + len(parts) * cparts.PART.size)
+    table, pad, body = cparts.pack_parts(parts, 8 + len(head) + len(parts) * cparts.PART_DOOR.size, cparts.PART_DOOR)
     target = directory / "campaign" / "doorcoll.pak"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(b"DCDC" + struct.pack("<I", len(models)) + head + table + pad + body)
+    target.write_bytes(b"DCD2" + struct.pack("<I", len(models)) + head + table + pad + body)
     return target, len(models), len(parts)
 
 

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "loading.h"
+#include "hud.h"
 #include "font.h"
 static char current_stage[96], current_asset[128];
 static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
@@ -43,6 +44,7 @@ static void line(uint16_t *pixels, unsigned y, const char *text, font_id_t font)
 
 static void quad(float x,float y,float w,float h,float z,uint32_t color) {
     pvr_vertex_t v={0};
+    x*=hud_scale;y*=hud_scale;w*=hud_scale;h*=hud_scale;
     v.flags=PVR_CMD_VERTEX;v.x=x;v.y=y;v.z=z;v.argb=color;
     pvr_prim(&v,sizeof(v));
     v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));

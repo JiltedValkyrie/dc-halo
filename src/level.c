@@ -64,6 +64,7 @@ static uint32_t verts_left;
 static campaign_t campaign;
 static gameplay_t gameplay;
 static devices_t devices;
+_Static_assert(DEVICE_NAMES==CAMPAIGN_MAX_OBJECTS,"devices and campaign object tables must match");
 static weapon_t weapon;
 static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
 static unsigned particle_cap = FX_MAX;   /* VIDEO MORE particles (video_apply_options), re-applied after fx_init */
@@ -230,8 +231,10 @@ static int portal_incomplete;
 static float cam[3], yaw, pitch, focal = 320.0f / 0.70020753821f;   /* tan(35 degrees) horizontal half fov */
 static float camera_roll;
 /* Video options. xsq 0.75 = widescreen: 16:9 content squeezed into the 4:3 frame (same vertical fov, wider horizontal one).
- * rscale < 1 renders the world into a smaller texture that is stretched over the screen; HUD stays full resolution. */
+ * rscale 0.5 is the 320x240 video mode (VIDEO resolution): world and HUD both draw in 320x240 pixels, the video hardware doubles
+ * them. HUD code keeps 640x480 coordinates and scales through hud_scale (hud.h). */
 static float xsq = 1.0f, rscale = 1.0f;
+static int screen_low;   /* the 320x240 video mode is active */
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
 static float right_axis[3], up_axis[3], fwd_axis[3];
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
@@ -252,15 +255,9 @@ static int pause_active;
 void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t)) {
     pause_menu=menu;pause_draw=draw;
 }
-static uint64_t stats_previous_end, stats_rtt_ns;
-static uint64_t stats_world_ns, stats_present_ns;   /* last GPU render times (VERBOSE): RTT world pass, and the screen pass */
+static uint64_t stats_previous_end;
+static uint64_t stats_present_ns;   /* last GPU render time (VERBOSE) */
 static unsigned stats_cpu, stats_gpu;
-/* render-to-texture target for the resolution scale (use_rtt). rtt_primed: rtt_tex holds a finished world image from this level,
- * so render() may present it and pipeline the next world render (see render()). */
-static pvr_ptr_t rtt_tex;
-static pvr_poly_hdr_t rtt_header;
-static uint32_t rtt_w, rtt_h, rtt_tw, rtt_th;
-static int use_rtt, rtt_primed;
 static int stats_valid;
 static unsigned stats_scene;
 static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a hidden debug mode */
@@ -1338,6 +1335,7 @@ typedef struct {
     rig_t *cinema_rig;
     int idle;                   /* animation index of the standing idle, -1 none */
     int move;                   /* matching seat/weapon move-front, -1 none */
+    int16_t device_position_anim, device_power_anim;   /* machine graphs: DCN2 overlay indices (anims.pak DCDV), -1 none */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
@@ -1368,7 +1366,7 @@ typedef struct {
 } model_t;
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
-#define MAX_GRAPHS 12
+#define MAX_GRAPHS 32   /* a10 + machine graphs; the largest anims.pak (d40) holds 28 graphs in all */
 typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
 
 static model_t *models;
@@ -1559,6 +1557,7 @@ static void load_anims(model_t *m, uint32_t key) {
     uint32_t size, offset;
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
+    m->device_position_anim = m->device_power_anim = -1;
     for (int k = 0; k <= WPN_TYPES; k++) m->stance_idle[k] = m->stance_move[k] = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
@@ -1578,6 +1577,14 @@ static void load_anims(model_t *m, uint32_t key) {
     m->graph = g;
     m->idle = anim_find_idle(&g->set);
     m->move = anim_find_related(&g->set, m->idle, "move-front");
+    /* A machine's devices[0] position and power overlays (DCDV, OpenCE devices.c device_preprocess_node_orientations). */
+    uint8_t dv[16];
+    int16_t dpos, dpow;
+    if (anim_entry(ANIM_DEVICE_KEY | antr, &size, &offset) && size <= sizeof(dv) && read_at(anim_pak, offset, dv, size) &&
+        anim_device_find(dv, size, &dpos, &dpow) == 0) {
+        if (dpos >= 0 && dpos < g->set.anim_count) m->device_position_anim = dpos;
+        if (dpow >= 0 && dpow < g->set.anim_count) m->device_power_anim = dpow;
+    }
     /* The stand seat's weapon class clips by weapon label (anims.pak DCWC, units.c:8151): an actor holding a rifle stands and
      * walks in the rifle class. m->idle / m->move stay the defaults (static placements, cutscenes, card bakes use them). */
     static uint8_t stance[1024];
@@ -1710,8 +1717,7 @@ static uint32_t find_tag(const uint32_t *table, uint32_t mcount, const char *nam
 static int prop_requires_card(const char *name) {
     return name && (!strncmp(name, "vehicles\\", 9) ||
         !strncmp(name, "scenery\\vehicles\\", 17) ||
-        !strncmp(name, "scenery\\h_barricade", 19) ||
-        (strstr(name, "\\devices\\doors\\") && !strstr(name, "collision")));
+        !strncmp(name, "scenery\\h_barricade", 19));   /* doors follow the .pl representation byte: they animate, a card is closed only */
 }
 
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key);
@@ -1790,9 +1796,75 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     viewmodel=gun_models[0];armsmodel=hand_models[0];
 }
 
+/* OpenCE structures.c sphere_intersects_cluster_portal: the sphere cuts the portal's plane, and the circle it leaves on that plane
+ * is not wholly outside any edge of the portal polygon (geometry.c convex_hull2d_test_circle: a circle centre farther than
+ * the radius beyond one edge line fails). The plane comes from the portal's first three corners (the tag's plane index is not
+ * on the disc); the polygon test is done in 3D with the plane normal instead of a dropped-axis projection: same half-spaces. */
+static int sphere_meets_portal(const bsp_portal *pt, const float pos[3], float rad) {
+    if (pt->vert_count < 3 || pt->first_vert + pt->vert_count > counts[6]) return 0;
+    const float *pv = &portal_verts[pt->first_vert * 3];
+    shz_vec3_t p0 = shz_vec3_init(pv[0], pv[1], pv[2]);
+    shz_vec3_t p1 = shz_vec3_init(pv[3], pv[4], pv[5]);
+    shz_vec3_t p2 = shz_vec3_init(pv[6], pv[7], pv[8]);
+    shz_vec3_t nrm = shz_vec3_normalize_safe(shz_vec3_cross(shz_vec3_sub(p1, p0), shz_vec3_sub(p2, p0)));
+    if (shz_vec3_magnitude_sqr(nrm) < 0.5f) return 0;   /* degenerate portal */
+    shz_vec3_t c = shz_vec3_init(pos[0], pos[1], pos[2]);
+    float dist = shz_vec3_dot(nrm, shz_vec3_sub(c, p0));
+    if (!(fabsf(dist) < rad)) return 0;
+    float r2 = rad * rad - dist * dist;   /* the circle on the plane */
+    shz_vec3_t q = shz_vec3_sub(c, shz_vec3_scale(nrm, dist));
+    shz_vec3_t cen = shz_vec3_init(pt->centroid[0], pt->centroid[1], pt->centroid[2]);   /* inside the convex polygon: fixes the winding */
+    float inside_sign = 0.0f;
+    for (uint32_t k = 0; k < pt->vert_count; k++) {
+        const float *a = &pv[k * 3], *b = &pv[((k + 1) % pt->vert_count) * 3];
+        shz_vec3_t va = shz_vec3_init(a[0], a[1], a[2]);
+        shz_vec3_t edge = shz_vec3_sub(shz_vec3_init(b[0], b[1], b[2]), va);
+        float len2 = shz_vec3_magnitude_sqr(edge);
+        if (len2 == 0.0f) continue;
+        if (inside_sign == 0.0f) {
+            float cs = shz_vec3_dot(shz_vec3_cross(edge, shz_vec3_sub(cen, va)), nrm);
+            inside_sign = cs < 0.0f ? -1.0f : 1.0f;
+        }
+        /* signed distance of q from the edge line (times the edge length), in the plane; negative = outside this edge */
+        float cross = inside_sign * shz_vec3_dot(shz_vec3_cross(edge, shz_vec3_sub(q, va)), nrm);
+        if (cross < 0.0f && cross * cross > len2 * r2) return 0;
+    }
+    return 1;
+}
+
+/* OpenCE structures.c structure_clusters_in_sphere: the home cluster, then through every portal the sphere meets into the
+ * cluster beyond, recursively (cluster_partitions.c cluster_partition_reconnect, called from object_reconnect_to_map). An
+ * object is drawn from each cluster it reaches; a wall between two clusters has no portal, so nothing leaks through it. */
+static void clusters_in_sphere(int home, const float pos[3], float rad, uint32_t reach[8]) {
+    uint8_t stack[256];
+    int top = 0;
+    memset(reach, 0, 8 * sizeof(uint32_t));
+    if (home < 0 || home >= (int)counts[1] || counts[1] > 256) return;
+    reach[home >> 5] |= 1u << (home & 31);
+    stack[top++] = (uint8_t)home;
+    while (top) {
+        int ci = stack[--top];
+        if (rad <= 0.0f) break;
+        for (uint32_t p = 0; p < counts[5]; p++) {
+            const bsp_portal *pt = &portals[p];
+            int other = pt->front == ci ? pt->back : pt->back == ci ? pt->front : -1;
+            if (other < 0 || other >= (int)counts[1] || (reach[other >> 5] >> (other & 31) & 1)) continue;
+            if (!sphere_meets_portal(pt, pos, rad)) continue;
+            reach[other >> 5] |= 1u << (other & 31);
+            if (top < 256) stack[top++] = (uint8_t)other;
+        }
+    }
+}
+
+/* Which clusters draw this object. With the leaf table (DCLF) this is OpenCE's portal flood from the object's own cluster;
+ * legacy assets, and a position outside every leaf (a dropship over the void), keep the old cluster-box overlap. */
 static void placement_visibility(placement_t *p) {
     p->cluster=(int16_t)cluster_at(p->pos);
     float rad=models[p->model].radius*p->scale;
+    if (leaf_clusters && p->cluster >= 0) {
+        clusters_in_sphere(p->cluster, p->pos, rad, p->reach);
+        return;
+    }
     memset(p->reach,0,sizeof(p->reach));
     for(uint32_t c=0;c<counts[1];c++) {
         int hit=1;
@@ -1802,11 +1874,12 @@ static void placement_visibility(placement_t *p) {
 }
 
 /* Door collision: each door machine's OpenCE coll tag, baked by tools/assets/convert_door_collision.py into doorcoll.pak
- * ('DCDC' | n | n x {model tag, first part, part count} | parts x {to_node 3x4, offset, size} | DCCB blobs). OpenCE collides the
+ * ('DCD2' | n | n x {model tag, first part, part count} | parts x {to_node 3x4, offset, size, node, pad, lo, hi} | DCCB blobs). OpenCE collides the
  * machine's own collision model (objects collision_model; bipeds.c biped_fix_position sweeps the pill, height from
  * biped_get_physics_pill), so the gap under the half-closed gate (door blast half) is whatever the tag leaves. */
 typedef struct { uint32_t tag, first, count; } door_coll_entry_t;
-typedef struct { float to_node[12]; uint32_t offset, size; } door_coll_part_t;
+typedef struct { float to_node[12]; uint32_t offset, size; int32_t node; uint32_t pad; float lo[3], hi[3]; } door_coll_part_t;   /* node: the coll node = model node that moves the panel; lo/hi: bind-space bounds of its vertices */
+_Static_assert(sizeof(door_coll_part_t)==88,"DCD2 part is 88 bytes");
 static uint8_t *door_coll;
 static const door_coll_entry_t *door_coll_entries;
 static const door_coll_part_t *door_coll_parts;
@@ -1825,7 +1898,7 @@ static int door_collision_load(const char *path) {
     fseek(f,0,SEEK_END);long size=ftell(f);fseek(f,0,SEEK_SET);
     uint8_t *buf=size>=8?memalign(32,(size_t)size):NULL;
     uint32_t count=0,parts=0;
-    int ok=buf && fread(buf,1,(size_t)size,f)==(size_t)size && !memcmp(buf,"DCDC",4);
+    int ok=buf && fread(buf,1,(size_t)size,f)==(size_t)size && !memcmp(buf,"DCD2",4);
     fclose(f);
     if(ok) { memcpy(&count,buf+4,4);ok=count<=64 && 8+(size_t)count*12<=(size_t)size; }
     if(ok) {
@@ -1844,16 +1917,88 @@ static int door_collision_load(const char *path) {
 }
 
 static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const float rot[9]) {
-    float lo[3],hi[3];   /* early-out bounds only; the sweep is the coll tag's */
-    for(int k=0;k<3;k++) { lo[k]=m->lo[k]-.1f;hi[k]=m->hi[k]+.1f; }
     for(uint32_t i=0;i<door_coll_count;i++) {
         const door_coll_entry_t *e=&door_coll_entries[i];
         if(e->tag!=m->tag) continue;
-        for(uint32_t j=0;j<e->count;j++)
-            devices_add_model(&devices,id,pos,rot,lo,hi,&door_coll_models[e->first+j],door_coll_parts[e->first+j].to_node);
+        for(uint32_t j=0;j<e->count;j++) {
+            const door_coll_part_t *part=&door_coll_parts[e->first+j];
+            float lo[3],hi[3];   /* the node's vertex bounds (early-out only; the sweep is the coll tag's), padded like before */
+            for(int k=0;k<3;k++) { lo[k]=part->lo[k]-.1f;hi[k]=part->hi[k]+.1f; }
+            devices_add_model(&devices,id,pos,rot,&door_coll_models[e->first+j],part->to_node,part->node,lo,hi);
+        }
         return;
     }
     devices_add(&devices,id,pos,rot,m->lo,m->hi);   /* no baked collision for this model: whole bounds, as before */
+}
+
+/* A machine model that can be posed: a device graph over exactly its nodes (convert_anims.py synthesises the graph's nodes from
+ * the model's) with a position overlay. Without one the machine stays in the bind pose, as OpenCE for a graph-less door. */
+static int device_posable(const model_t *m) {
+    return m->graph && m->rig && m->device_position_anim >= 0 && m->graph->set.node_count == m->nodes && m->nodes <= ANIM_MAX_NODES;
+}
+
+/* OpenCE devices.c device_preprocess_node_orientations + objects.c object_compute_node_matrices: the model's default node
+ * orientations (no base animation), the position overlay at frame = (reversed ? 1 - position : position) * (loops ? N : N - 1),
+ * then the power overlay at N * power (always overlay_animation_apply_continuous); the position overlay uses whole frames when
+ * the device's animation is not interpolated. skin[i] = model space of the bind pose -> where the machine has it. One function serves
+ * drawing and collision (devices_refresh_poses). Machines never interpolate between ticks. */
+static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_mat_t world[ANIM_MAX_NODES], root;
+    const anim_set_t *set = &m->graph->set;
+    anim_orient_bind(m->data + m->off[0], m->nodes, o);
+    int n = anim_frame_count(set, m->device_position_anim);
+    if (n > 0) {
+        float p = dev->dflags & DEVICE_F_REVERSED ? 1.0f - dev->position : dev->position;
+        float frame = p * (float)((dev->dflags & DEVICE_F_LOOPS) ? n : n - 1);
+        if (dev->dflags & DEVICE_F_DISCRETE) anim_orient_overlay(set, m->device_position_anim, (int)frame, 1.0f, o);
+        else anim_orient_overlay_continuous(set, m->device_position_anim, frame, 1.0f, o);
+    }
+    n = m->device_power_anim >= 0 ? anim_frame_count(set, m->device_power_anim) : 0;
+    if (n > 0) {
+        float frame = (float)n * dev->power;
+        anim_orient_overlay_continuous(set, m->device_power_anim, frame, 1.0f, o);   /* OpenCE: power is always continuous; not_interpolated gates position only */
+    }
+    anim_mat_identity(&root);
+    anim_world(set, o, &root, world);
+    rig_skin(m->rig, world, skin);
+}
+
+/* Off the bind pose: moving or open, or (with a power overlay) not fully powered. A closed, resting, powered machine is what its
+ * impostor card shows. */
+static int device_posed(const model_t *m, const placement_t *pl) {
+    if (pl->device < 0 || !device_posable(m)) return 0;
+    const device_t *dev = &devices.dev[pl->device];
+    return dev->position != 0.0f || dev->position_velocity != 0.0f || (dev->power != 1.0f && m->device_power_anim >= 0);
+}
+
+/* Re-pose the collision of every bound device whose position or power changed (all: also the unchanged ones, after
+ * load_models or a checkpoint restore). to_node = to_node_bind * inverse(skin of the part's node), D5. Cost: only devices
+ * that moved this frame. SH4ZAM has only shz_mat4x4_inverse; skin is rigid, so its inverse is the transpose and -R^T t
+ * (the rig_init rule). */
+static void devices_refresh_poses(int all) {
+    for(uint32_t i=0;i<placement_count;i++) {
+        const placement_t *pl=&placements[i];
+        if(pl->kind!=5 || pl->device<0 || pl->device>=DEVICE_NAMES) continue;
+        device_t *dev=&devices.dev[pl->device];
+        if(!dev->valid || !dev->bound || !(dev->changed || all)) continue;
+        dev->changed=0;
+        anim_mat_t skin[ANIM_MAX_NODES];
+        const model_t *dm=&models[pl->model];
+        if(!device_posable(dm)) continue;   /* graph-less: its collision stays at the bind pose */
+        int nodes=(int)dm->nodes;
+        pose_device(dm,dev,skin);
+        for(unsigned b=0;b<devices.count;b++) {
+            const device_box_t *box=&devices.boxes[b];
+            if(box->id!=pl->device || !box->model || box->node<0 || box->node>=nodes) continue;
+            const float *m=skin[box->node].elem;   /* column major: axes 0..8, position 9..11 */
+            float row[12],inv[12];
+            for(int r=0;r<3;r++) { for(int c=0;c<3;c++) row[r*4+c]=m[c*3+r]; row[r*4+3]=m[9+r]; }
+            for(int r=0;r<3;r++) for(int c=0;c<3;c++) inv[r*4+c]=row[c*4+r];
+            for(int r=0;r<3;r++) inv[r*4+3]=-(inv[r*4]*row[3]+inv[r*4+1]*row[7]+inv[r*4+2]*row[11]);
+            devices_box_pose(&devices,b,inv,row);
+        }
+    }
 }
 
 /* Scenery collision (objcoll.pak, loaded per map with doorcoll.pak): one instance per scenery (.pl kind 0), control (6) and
@@ -1985,12 +2130,15 @@ static int load_models(const char *name) {
         p->representation = placement_representation(r[29]);
         if (p->representation == 2 || (models[p->model].vehicle && p->representation != 1)) models[p->model].placement_card = 1;
         else models[p->model].placement_mesh = 1;
+        /* A machine opens: off its bind pose it is always a mesh (draw_models device_posed), so even a card-only door keeps its
+         * mesh textures (model_mesh_requested: the mixed card + mesh model). */
+        if (p->kind == 5) models[p->model].placement_mesh = 1;
         /* DCPL bytes 30-31 (profile cull_distance): draw distance in tenths of a world unit, 0 = the defaults below
          * (placement_reach). OpenCE has no per-object draw distance (render_objects.c: detail_cutoff_pixels per model only);
          * this is the user's Dreamcast vertex-budget adaptation, chosen per placement in dce-map-editor. Old files hold zeros. */
         p->cull = (uint16_t)(r[30] | r[31] << 8);
         p->anim.anim = -1;
-        if (models[p->model].idle >= 0) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
+        if (models[p->model].idle >= 0 && p->kind != 5) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
             anim_play(&p->anim, models[p->model].idle, 1);
             p->anim.t = (float)(((uint32_t)(f[0] * 977.0f) ^ (uint32_t)(f[1] * 613.0f)) % 997u) * 0.001f *
                         (float)anim_frame_count(&models[p->model].graph->set, models[p->model].idle);
@@ -2003,19 +2151,16 @@ static int load_models(const char *name) {
             if(p->kind!=5) continue;
             for(uint32_t j=0;j<campaign.door_count;j++) {
                 const campaign_door_t *d=&campaign.doors[j];
-                if(!(d->flags&1) || d->model_tag!=m->tag || d->object_name>=DEVICE_NAMES) continue;
+                if(d->model_tag!=m->tag || d->object_name>=DEVICE_NAMES) continue;
                 float dx=d->pos[0]-p->pos[0],dy=d->pos[1]-p->pos[1],dz=d->pos[2]-p->pos[2];
                 if(dx*dx+dy*dy+dz*dz>.001f) continue;
                 p->device=(int16_t)d->object_name;
-                if(!devices.known[d->object_name]) {
-                    devices.position[d->object_name]=devices.target[d->object_name]=d->position;
-                    devices.power[d->object_name]=d->power;
-                    devices.automatic[d->object_name]=(d->flags&2)!=0;
-                }
-                add_door_boxes(m,d->object_name,p->pos,p->r);
+                devices_bind(&devices,d->object_name,p->pos,p->r);   /* every machine binds (gears, lights); only door colliders get boxes */
+                if(d->flags&1) add_door_boxes(m,d->object_name,p->pos,p->r);
                 break;
             }
         }
+        devices_refresh_poses(1);   /* boxes start at the restored/initial positions, not the bind pose */
         add_object_collision();
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
@@ -2030,19 +2175,8 @@ static int load_models(const char *name) {
             }
         }
     }
-    for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the cluster they stand in, not the whole level at once */
-    {
-        placements[i].cluster = (int16_t)cluster_at(placements[i].pos);
-        /* every cluster its bounding sphere reaches (Halo draws an object from each: by its own cluster alone, things near a portal vanish) */
-        float rad = models[placements[i].model].radius;
-        memset(placements[i].reach, 0, sizeof(placements[i].reach));
-        for (uint32_t c = 0; c < counts[1] && c < 256; c++) {
-            int hit = 1;
-            for (int k = 0; k < 3; k++)
-                if (placements[i].pos[k] + rad < cluster_lo[c][k] || placements[i].pos[k] - rad > cluster_hi[c][k]) { hit = 0; break; }
-            if (hit) placements[i].reach[c >> 5] |= 1u << (c & 31);
-        }
-    }
+    for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the clusters their bounding sphere reaches (placement_visibility) */
+        placement_visibility(&placements[i]);
     /* A cinematic has no first-person weapon or hands.  In particular these
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
@@ -2433,6 +2567,13 @@ static int placement_may_card(const model_t *m, const placement_t *pl) {
     return (vehicle_card(m) && pl->representation != 1) || pl->representation == 2;
 }
 
+/* A live actor engaging the player (gameplay.c: GP_ATTACK with the player as target). */
+static int placement_shooter(const placement_t *pl) {
+    if (cinema_mode || pl->actor < 0) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    return a->occupied && a->state == GP_ATTACK && a->target == -1;
+}
+
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
@@ -2479,6 +2620,28 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
 }
 
+/* The object's bounding sphere, as the screen rectangle of its box, against the portal rectangle of each visible cluster it
+ * reaches (compute_visibility's cluster_rect). 1 when the box reaches the eye (no rectangle, as chunk_in_view). */
+static int placement_in_rects(const placement_t *pl, float rad) {
+    float q[8][3], r[4];
+    shz_xmtrx_load_3x4(&view_mat);
+    for (int i = 0; i < 8; i++) {
+        shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(pl->pos[0] + (i & 1 ? rad : -rad), pl->pos[1] + (i & 2 ? rad : -rad),
+                                                                pl->pos[2] + (i & 4 ? rad : -rad)));
+        q[i][0] = v.x; q[i][1] = v.y; q[i][2] = v.z;
+    }
+    if (!screen_rect((const float (*)[3])q, 8, r))
+        return 1;
+    for (uint32_t k = 0; k < counts[1] && k < 256; k++) {
+        if (!(pl->reach[k >> 5] >> (k & 31) & 1) || !has_rect[k])
+            continue;
+        const float *cr = cluster_rect[k];
+        if (r[0] < cr[2] && r[2] > cr[0] && r[1] < cr[3] && r[3] > cr[1])
+            return 1;
+    }
+    return 0;
+}
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -2490,16 +2653,18 @@ static void draw_models(int translucent) {
     }
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
-        if(pl->hidden || (pl->device>=0 && devices.position[pl->device]>=.9f)) continue;
+        if(pl->hidden) continue;
         const model_t *m = &models[pl->model];
-        if (placement_may_card(m, pl)) {
-            if (translucent) continue; /* one card, even for a model with only translucent shaders */
+        if (placement_may_card(m, pl) && !device_posed(m, pl)) {
+            if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
         } else if (!(translucent ? m->has_translucent : m->has_opaque) ||
                    (translucent && placement_card[k])) continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
-        if (!cinema_mode && !m->distant && dist2 > reach * reach)
+        /* A live actor shooting at the player is never culled for range (unfair otherwise): card, else far mesh, any quality. */
+        int shooter = placement_shooter(pl);
+        if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach)
             continue;
         /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
         {
@@ -2507,7 +2672,12 @@ static void draw_models(int translucent) {
             for (int w = 0; w < 8; w++) any |= pl->reach[w] & vis_bits[w];
             int has_cluster = 0;
             for (int w = 0; w < 8; w++) has_cluster |= pl->reach[w] != 0;
-            if (!cinema_mode && !m->distant && (has_cluster ? !any : dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))
+            if (!cinema_mode && !m->distant && (has_cluster ? !any : (!shooter && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f))))
+                continue;
+            /* OpenCE structure_visibility_find_objects: the sphere against the frustum of each rendered cluster it is in
+             * (render_frustum_sphere_visible), the frustum being what that cluster shows through its portals. Here: the
+             * sphere's screen rectangle against the cluster's portal rectangle (chunk_in_view does the same for the world). */
+            if (!cinema_mode && !m->distant && has_cluster && portal_rects_on && !placement_in_rects(pl, m->radius * pl->scale))
                 continue;
         }
         shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
@@ -2555,9 +2725,11 @@ static void draw_models(int translucent) {
             dist2 = dx*dx + dy*dy + dz*dz;
         }
         anim_mat_t skin[ANIM_MAX_NODES];
-        int posed = pl->anim.anim >= 0 &&
+        /* A machine off its bind pose (device_posed) is posed at any range: an open door far away stays open. */
+        int posed_device = !cinema_mode && device_posed(m, pl);
+        int posed = posed_device || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR);
+                    (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));
         /* Cinematics keep character/prop meshes and use cards only for vehicles.
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
@@ -2570,7 +2742,8 @@ static void draw_models(int translucent) {
             .force_mesh = pl->representation == 1,
             /* Never replace source limb animation with an idle picture. */
             .locked = m->distant || (cinema_mode && pl->representation != 2 && (!m->vehicle || pl->representation == 1)) ||
-                      (pl->cinema_anim && !motion && !cinema_mode),
+                      (pl->cinema_anim && !motion && !cinema_mode) ||
+                      posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
             .list_full = verts_left <= floor + 60,
@@ -2584,6 +2757,10 @@ static void draw_models(int translucent) {
             .lod_pixels = cinema_mode ? 0.0f : object_detail->lod_pixels,
             .card_pixels = cinema_mode ? 0.0f : object_detail->card_pixels,
             .card_distance = cinema_mode ? 0.0f : object_detail->card_distance,
+            .actor = pl->actor >= 0,
+            .shooter = placement_shooter(pl),
+            .all_cards = !cinema_mode && object_detail->all_cards,
+            .always_far = !cinema_mode && object_detail->always_far,
         };
         int mode = impostor_choose(&choice);
         if (mode == IMPOSTOR_DRAW_CARD) {
@@ -2595,7 +2772,9 @@ static void draw_models(int translucent) {
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
         }
-        if (posed)
+        if (posed_device)
+            PROFILE_JOB(FP_ANIMATION, pose_device(m, &devices.dev[pl->device], skin));
+        else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
         build_ctx(m, pl, posed ? skin : NULL);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
@@ -3246,6 +3425,7 @@ static void rect(float x, float y, float w, float h, uint32_t argb) {
         x = 320.0f + (x - 320.0f) * xsq;
         w *= xsq;
     }
+    x *= hud_scale; y *= hud_scale; w *= hud_scale; h *= hud_scale;
     pvr_vertex_t v = { 0 };
     v.argb = argb;
     v.z = 1000.0f;
@@ -3347,10 +3527,7 @@ static void draw_verbose(float y) {
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
              (unsigned long)(resource_peak_audio/1024));
     verbose_row(y+70,line);
-    /* GPU render times, last frame: the reduced-resolution world pass and the screen pass apart; "sync" while unprimed */
-    if(use_rtt) snprintf(line,sizeof(line),"GPU world %.1fms (%lux%lu RTT%s)  present %.1fms",stats_world_ns*1e-6,
-                         (unsigned long)rtt_w,(unsigned long)(rtt_h-1),rtt_primed?" pipelined":" sync",stats_present_ns*1e-6);
-    else snprintf(line,sizeof(line),"GPU screen %.1fms (640x480 direct)",stats_present_ns*1e-6);
+    snprintf(line,sizeof(line),"GPU screen %.1fms (%s direct)",stats_present_ns*1e-6,screen_low?"320x240":"640x480");
     verbose_row(y+84,line);
     y+=98;
     unsigned long worst=prof_worst_ms;
@@ -3557,12 +3734,6 @@ static void draw_weapon_effects(void) {
     hud_game_frame(&f);
 }
 
-static uint32_t pow2_at_least(uint32_t n) {
-    uint32_t p = 8;
-    while (p < n) p <<= 1;
-    return p;
-}
-
 static int video_option(int value, int count, int fallback) { return value >= 0 && value < count ? value : fallback; }
 
 /* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
@@ -3586,31 +3757,33 @@ static void video_apply_options(const video_t *video) {
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
 }
 
-/* The 3D resolution: allocates the render-to-texture target. 100% (or no VRAM for the target) renders straight to the screen
- * as before. The old target must be gone (rtt_drain, pvr_mem_free) or never allocated (a fresh pvr_init). */
+/* The 3D resolution is the video mode: index 0 is 320x240 (the video hardware doubles the pixels), 1 is 640x480. Everything, HUD
+ * included, draws in the mode's pixels; the world through rscale, the 640x480 HUD code through hud_scale. A change applies when
+ * the next level or cutscene starts (the PVR is re-initialised), not from the pause menu. */
+static int video_low(const video_t *video) {
+    return video && video->res_index == 0;
+}
+
 static void video_setup_target(const video_t *video) {
-    int index = video ? video->res_index : VIDEO_RES_DEFAULT;
-    if (index < 0 || index >= VIDEO_RES_COUNT) index = VIDEO_RES_DEFAULT;
-    rscale = 1.0f;
-    use_rtt = 0;
-    rtt_primed = 0;
-    rtt_tex = NULL;
-    if (video_res_percent[index] >= 100)
-        return;
-    rtt_w = ((uint32_t)(640.0f * video_res_percent[index] / 100.0f) + 3) & ~3u;   /* stride must be a multiple of 4 */
-    rtt_h = (uint32_t)(480.0f * rtt_w / 640.0f) + 1;
-    rtt_tw = pow2_at_least(rtt_w);
-    rtt_th = pow2_at_least(rtt_h);
-    rtt_tex = pvr_mem_malloc(rtt_tw * rtt_th * 2);
-    if (!rtt_tex)
-        return;
-    pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, rtt_tw, rtt_th, rtt_tex, PVR_FILTER_BILINEAR);
-    c.gen.culling = PVR_CULLING_NONE;
-    c.txr.uv_clamp = PVR_UVCLAMP_UV;
-    pvr_poly_compile(&rtt_header, &c);
-    rscale = rtt_w / 640.0f;
-    use_rtt = 1;
+    rscale = screen_low ? 0.5f : 1.0f;
+    hud_scale = rscale;
+    (void)video;
+}
+
+/* Level PVR set-up and tear-down: the video mode first (pvr_shutdown before vid_set_mode), then the PVR. */
+static void level_pvr_start(const video_t *video) {
+    pvr_shutdown();
+    screen_low = video_low(video);
+    vid_set_mode(screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
+    pvr_init(&level_pvr);
+}
+
+static void menu_pvr_start(void) {
+    pvr_shutdown();
+    screen_low = 0;
+    rscale = hud_scale = 1.0f;
+    vid_set_mode(DM_640x480, PM_RGB565);
+    pvr_init_defaults();
 }
 
 static void video_setup(const video_t *video) {
@@ -3633,26 +3806,9 @@ static uint64_t last_render_ns(void) {
     return pvr_get_stats(&s) == 0 && s.rnd_last_time < 1000000000ULL ? s.rnd_last_time : 0;
 }
 
-/* Stretches the world texture over the screen (opaque list, already open). */
-static void present_rtt(void) {
-    pvr_vertex_t v = { 0 };
-    v.argb = 0xffffffff;
-    v.z = 1.0f;
-    float u = (float)rtt_w / rtt_tw, vv = 480.0f * rtt_w / 640.0f / rtt_th;
-    pvr_prim(&rtt_header, sizeof(rtt_header));
-    v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = 0; v.u = 0; v.v = 0; pvr_prim(&v, sizeof(v));
-    v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
-    v.x = 0; v.y = 480; v.u = 0; v.v = vv; pvr_prim(&v, sizeof(v));
-    v.flags = PVR_CMD_VERTEX_EOL; v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
-}
-
-/* Before VRAM is freed or the PVR shut down. KOS pvr_wait_ready only waits until the last scene *starts* rendering; pipelined
- * RTT leaves a world render writing rtt_tex after render() returns, so wait for that render to end as well. The texture is
- * then stale: the next frame is unprimed. At 100% this is the old pvr_wait_ready alone. */
-static void rtt_drain(void) {
+/* Before VRAM is freed or the PVR shut down: KOS pvr_wait_ready waits until the last scene starts rendering. */
+static void render_drain(void) {
     pvr_wait_ready();
-    if (use_rtt) pvr_wait_render_done();
-    rtt_primed = 0;
 }
 
 static void frame_counters_reset(void) {
@@ -4084,67 +4240,26 @@ static void render(void) {
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
         visible_clusters += visible[c];
-    /* Pipelined RTT (Dreamcast departure, docs/PROFILING.md): present the world rendered into rtt_tex last frame with this frame's
-     * HUD, then submit this frame's world after the HUD and return without waiting, so its render overlaps update() like the 100%
-     * screen render does. One texture, no extra VRAM: KOS orders the renders (the RTT scene's first list waits for the present
-     * render, which reads rtt_tex, to finish). The world image lags input by one frame; the HUD does not. The first frame after
-     * video_setup or rtt_drain has no world image yet and takes the synchronous path once. The HUD's stats then show the counters
-     * of last frame's world, so they are reset just before the world is submitted. */
-    int pipelined = use_rtt && rtt_primed;
-    if (!pipelined) frame_counters_reset();
+    frame_counters_reset();
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     uint64_t t_wait = timer_us_gettime64();
     PROFILE_JOB(FP_WAIT, pvr_wait_ready());
     uint64_t t_submit = timer_us_gettime64();
     prof_wait_us = (uint32_t)(t_submit - t_wait);
     pvr_stats_t gpu_stats;
-    uint64_t gpu_ns=stats_rtt_ns;
+    uint64_t gpu_ns=0;
     int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
     if(gpu_valid) gpu_ns+=gpu_stats.rnd_last_time;
-    stats_rtt_ns=0;
-    if (pipelined) {
-        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-        scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's world render, which ran during update() */
-        stats_world_ns = last_render_ns();
-        present_rtt();
-        pvr_list_finish();
-        pvr_list_begin(PVR_LIST_TR_POLY);
-    } else if (use_rtt) {
-        /* synchronous (unprimed) frame: pass 1 renders the world at reduced resolution into the texture; pass 2 stretches it over
-         * the screen and draws the HUD */
-        PROFILE_JOB(FP_PRESENT, pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw));
-        scene_first_list(PVR_LIST_OP_POLY);
-        draw_space_backdrop();
-        draw_list(0);
-        pvr_list_finish();
-        pvr_list_begin(PVR_LIST_TR_POLY);
-        draw_space_detail();
-        draw_space_planets();
-        draw_list(1);
-        pvr_list_finish();
-        PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
-        uint64_t rtt_wait=timer_us_gettime64();
-        PROFILE_JOB(FP_WAIT, pvr_wait_ready());   /* returns when pass 1 starts rendering; the wait for it to finish is in the next list begin */
-        prof_wait_us+=(uint32_t)(timer_us_gettime64()-rtt_wait);
-        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-        scene_first_list(PVR_LIST_OP_POLY);   /* the whole pass 1 render: the CPU idles here (single vertex buffer) */
-        stats_rtt_ns=stats_world_ns=last_render_ns();
-        present_rtt();
-        pvr_list_finish();
-        pvr_list_begin(PVR_LIST_TR_POLY);
-        rtt_primed=1;
-    } else {
-        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-        scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's screen render, which ran during update() */
-        stats_world_ns=0;stats_present_ns=last_render_ns();
-        draw_space_backdrop();
-        draw_list(0);
-        pvr_list_finish();
-        pvr_list_begin(PVR_LIST_TR_POLY);
-        draw_space_detail();
-        draw_space_planets();
-        draw_list(1);
-    }
+    PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
+    scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
+    stats_present_ns=last_render_ns();
+    draw_space_backdrop();
+    draw_list(0);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    draw_space_detail();
+    draw_space_planets();
+    draw_list(1);
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */
     if(!pause_active) {
@@ -4184,27 +4299,6 @@ static void render(void) {
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
     if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
-    if (pipelined) {   /* this frame's world into rtt_tex; it renders while the next update() runs and is presented next frame */
-        frame_counters_reset();
-        uint64_t t_world = timer_us_gettime64();
-        uint32_t wait_before = prof_wait_us;
-        PROFILE_JOB(FP_PRESENT, pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw));
-        scene_first_list(PVR_LIST_OP_POLY);   /* waits for the present render above (it samples rtt_tex) */
-        stats_present_ns = last_render_ns();
-        draw_space_backdrop();
-        draw_list(0);
-        pvr_list_finish();
-        pvr_list_begin(PVR_LIST_TR_POLY);
-        draw_space_detail();
-        draw_space_planets();
-        draw_list(1);
-        frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
-        pvr_list_finish();
-        if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
-        PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
-        prof_submit_us += (uint32_t)(timer_us_gettime64() - t_world) - (prof_wait_us - wait_before);
-        gpu_ns = stats_world_ns + stats_present_ns;   /* last frame's world + this frame's present */
-    }
     if(campaign_mode) sample_resource_peaks();
     {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
@@ -4243,7 +4337,6 @@ static void render(void) {
 /* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
  * not map residency. Only explicit restart/quit returns to the campaign driver. */
 static int resident_pause(void) {
-    video_t old_video=pause_menu->video;
     pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;
     pause_menu->campaign_active=1;pause_menu->launch_level=0;
     pause_menu->debug_info=show_stats;
@@ -4265,19 +4358,14 @@ static int resident_pause(void) {
     }
     int action=pause_menu->launch_level;pause_menu->launch_level=0;
     pvr_wait_ready();
-    /* Only a new resolution reallocates the render target (and drains the pipeline); the other video options apply on every
-     * resume without a stall. */
-    if(action==2 && old_video.res_index!=pause_menu->video.res_index) {
-        rtt_drain();   /* the pipelined world render may still be writing rtt_tex */
-        if(rtt_tex) pvr_mem_free(rtt_tex);
-        video_setup_target(&pause_menu->video);
-    }
+    /* The video mode (resolution) changes the PVR set-up, so it applies when the next level or cutscene starts; the other video
+     * options apply on every resume without a stall. */
     video_apply_options(&pause_menu->video);
     if(pause_menu->dirty) {
         settings_save(pause_menu);pause_menu->dirty=0;
     }
     dialogue_set_volumes(255,pause_menu->music_enabled?pause_menu->music_volume*255/10:0);
-    pause_active=0;stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+    pause_active=0;stats_previous_end=0;stats_valid=0;
     return action;
 }
 
@@ -4496,9 +4584,12 @@ static int campaign_events(float dt) {
             memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;
         } else if(e.type==CAMP_DOOR) {
-            if(e.aux==1) devices_set_power(&devices,e.arg,e.value);
-            else if(e.aux==2 && e.arg<DEVICE_NAMES) devices.automatic[e.arg]=e.value!=0;
-            else devices_set_position(&devices,e.arg,e.value,1);
+            if(e.aux==CAMP_DOOR_POWER) devices_set_power(&devices,e.arg,e.value);
+            else if(e.aux==CAMP_DOOR_AUTOMATIC) devices_set_automatic(&devices,e.arg,e.value!=0);
+            else if(e.aux==CAMP_DOOR_POSITION_IMMEDIATE) devices_set_actual_position(&devices,e.arg,e.value);
+            else if(e.aux==CAMP_DOOR_GROUP) devices_group_set(&devices,e.arg,e.value);
+            else if(e.aux==CAMP_DOOR_GROUP_IMMEDIATE) devices_group_set_immediate(&devices,e.arg,e.value);
+            else devices_set_desired_position(&devices,e.arg,e.value);
         } else if(e.type==CAMP_EQUIPMENT) {
             campaign_armed=1;
             weapon_give(&weapon,WPN_PISTOL,60);
@@ -4610,9 +4701,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     controls_state_reset(&cstate);
     int previous_start=1;
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
-    pvr_shutdown();
-    pvr_init(&level_pvr);
-    stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+    level_pvr_start(video);
+    stats_previous_end=0;stats_valid=0;
     {
         pvr_poly_cxt_t c;
         pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
@@ -4626,8 +4716,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     if (load_assets(name) < 0) {
         unload_assets();
         hud_shutdown();
-        pvr_shutdown();
-        pvr_init_defaults();
+        menu_pvr_start();
         return -1;
     }
     vmu_icon_show();
@@ -4960,9 +5049,20 @@ after_input:
             player_fall=fall_speed;player_grounded=grounded;
             float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
             if(melee_timer>0) melee_timer-=dt;
-            PROFILE_JOB(FP_PHYSICS, devices_update(&devices,dt,cam));
-            for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.known[i]) {
-                campaign.state.door_position[i]=devices.position[i];campaign.state.door_power[i]=devices.power[i];
+            {   /* OpenCE order: devices tick, then the pose follows (collision sees this frame's panels), then script state reads them */
+                device_biped_t list[1+GP_MAX_ACTORS];unsigned listed=0;
+                memcpy(list[0].centre,feet,12);list[0].radius=DEVICE_BIPED_RADIUS;list[0].enemy=0;listed++;
+                for(int i=0;i<GP_MAX_ACTORS;i++) {
+                    const gameplay_actor_t *a=&gameplay.actors[i];
+                    if(!a->occupied || a->state==GP_DEAD) continue;
+                    memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
+                    list[listed].enemy=(uint8_t)(a->faction>=GP_COVENANT);listed++;
+                }
+                PROFILE_JOB(FP_PHYSICS, devices_update(&devices,dt,list,listed));
+                devices_refresh_poses(0);
+                for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
+                    campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
+                }
             }
             gameplay.player.invulnerable=god_mode || !campaign_armed;
             gameplay.player.god_mode=(uint8_t)god_mode;
@@ -5011,14 +5111,13 @@ after_input:
 cleanup:
     rumble_clear();
     rumble_shutdown();
-    rtt_drain();
+    render_drain();
     vmu_icon_clear();
     sfx_shutdown();
     if(campaign_mode && paused!=1) gameplay_clear_actors(&gameplay);
     unload_assets();
     hud_shutdown();
-    pvr_shutdown();
-    pvr_init_defaults();
+    menu_pvr_start();
     return paused;
 }
 
@@ -5319,7 +5418,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) return -1;
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
-    stats_scene=scene;stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+    stats_scene=scene;stats_previous_end=0;stats_valid=0;
     memset(&frame_profile,0,sizeof(frame_profile));
     cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     uint64_t last=timer_ms_gettime64();
@@ -5341,9 +5440,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
              * must go too: keeping every earlier shot's atlases exhausts
              * the PVR's 8 MB before the bridge/hangar transition. The scene
              * animation preload and audio live outside unload_assets. */
-            if(loaded) { rtt_drain();unload_assets(); }
-            else { pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init(); }
-            stats_previous_end=stats_rtt_ns=0;stats_valid=0;
+            if(loaded) { render_drain();unload_assets(); }
+            else { level_pvr_start(video);video_setup(video);hud_init(); }
+            stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
@@ -5409,10 +5508,10 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
-    if(loaded) { rtt_drain();unload_assets();hud_shutdown(); }
+    if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
     if(sfx_loaded) sfx_shutdown();
-    pvr_shutdown();pvr_init_defaults();
+    menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
     memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
@@ -5497,7 +5596,7 @@ static void give_starting_profile(void) {
 
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
-    gameplay_init(&gameplay,difficulty,7);devices_init(&devices);weapon_init(&weapon);
+    gameplay_init(&gameplay,difficulty,7);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;

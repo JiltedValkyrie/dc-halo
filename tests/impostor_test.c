@@ -138,14 +138,16 @@ static void test_choose(void) {
 static void test_detail_levels(void) {
     const impostor_detail_t *lo = &impostor_detail_levels[0], *med = &impostor_detail_levels[1],
                             *hi = &impostor_detail_levels[2];
-    CHECK(hi->lod_pixels == 48 && hi->card_pixels == 3 && hi->card_distance == 15, "high: today's thresholds");
+    CHECK(hi->lod_pixels < 0.01f && hi->card_pixels == 3 && hi->card_distance > 1e8f && !hi->all_cards && !hi->always_far, "fidelity: near mesh at any size or range, cards only by budget");
     CHECK(med->lod_pixels == 64 && med->card_pixels == 4 && med->card_distance == 12, "medium thresholds");
-    CHECK(lo->lod_pixels == 96 && lo->card_pixels == 6 && lo->card_distance == 9, "low thresholds");
+    CHECK(lo->lod_pixels == 96 && lo->card_pixels == 6 && lo->card_distance == 9, "performance thresholds");
+    CHECK(lo->all_cards && lo->always_far && !med->all_cards && !med->always_far, "only performance forces actor cards and the lowest LOD");
     const impostor_detail_t *levels[3] = { lo, med, hi };
     int far_at_60[3], card_at_3px[3], card_at_10wu[3], card_at_13wu[3];
     for (int i = 0; i < 3; i++) {
         impostor_choice_t c = { .has_card = 1, .radius_px = 60, .budget = 1000, .lod_pixels = levels[i]->lod_pixels,
-                                .card_pixels = levels[i]->card_pixels, .card_distance = levels[i]->card_distance };
+                                .card_pixels = levels[i]->card_pixels, .card_distance = levels[i]->card_distance,
+                                .all_cards = levels[i]->all_cards, .always_far = levels[i]->always_far };
         far_at_60[i] = impostor_choose(&c) == IMPOSTOR_DRAW_FAR;
         c.radius_px = 3.5f;
         card_at_3px[i] = impostor_choose(&c) == IMPOSTOR_DRAW_CARD;
@@ -158,6 +160,31 @@ static void test_detail_levels(void) {
     CHECK(card_at_3px[0] && card_at_3px[1] && !card_at_3px[2], "3.5 px: card on low and medium only");
     CHECK(card_at_10wu[0] && !card_at_10wu[1] && !card_at_10wu[2], "10 wu: card on low only");
     CHECK(card_at_13wu[0] && card_at_13wu[1] && !card_at_13wu[2], "13 wu: card on low and medium");
+    /* Performance: an actor with a card is a card at any range; one without, or a prop, the lowest LOD. Fidelity keeps LOD0 until the budget says otherwise. */
+    impostor_choice_t p = { .has_card = 1, .actor = 1, .radius_px = 200, .budget = 1000, .all_cards = 1, .always_far = 1 };
+    CHECK(impostor_choose(&p) == IMPOSTOR_DRAW_CARD, "performance: actor with a card, close and big, still a card");
+    p.has_card = 0;
+    CHECK(impostor_choose(&p) == IMPOSTOR_DRAW_FAR, "performance: actor without a card, lowest LOD");
+    p.has_card = 1; p.actor = 0;
+    CHECK(impostor_choose(&p) == IMPOSTOR_DRAW_FAR, "performance: a prop with a card, lowest LOD (never LOD0)");
+    p.actor = 1; p.force_mesh = 1;
+    CHECK(impostor_choose(&p) == IMPOSTOR_DRAW_FAR, "performance: mesh-forced actor, lowest LOD");
+    p.force_mesh = 0; p.locked = 1;
+    CHECK(impostor_choose(&p) == IMPOSTOR_DRAW_NEAR, "performance: locked hero keeps the near mesh");
+    impostor_choice_t f = { .has_card = 1, .actor = 1, .radius_px = 5, .budget = 1000, .lod_pixels = hi->lod_pixels,
+                            .card_pixels = hi->card_pixels, .card_distance = hi->card_distance, .distance_sq = 200 * 200 };
+    CHECK(impostor_choose(&f) == IMPOSTOR_DRAW_NEAR, "fidelity: far away but affordable, still LOD0");
+    f.spent = 600;
+    CHECK(impostor_choose(&f) == IMPOSTOR_DRAW_FAR, "fidelity: budget half spent, far mesh");
+    f.spent = 1001;
+    CHECK(impostor_choose(&f) == IMPOSTOR_DRAW_CARD, "fidelity: budget spent, card");
+    /* A shooter past the mesh range is still drawn, on any quality: card with one, else the far mesh. */
+    impostor_choice_t s = { .has_card = 1, .actor = 1, .shooter = 1, .beyond_mesh = 1, .radius_px = 2, .budget = 1000 };
+    CHECK(impostor_choose(&s) == IMPOSTOR_DRAW_CARD, "shooter beyond range with a card: card");
+    s.has_card = 0;
+    CHECK(impostor_choose(&s) == IMPOSTOR_DRAW_FAR, "shooter beyond range without a card: far mesh");
+    s.shooter = 0;
+    CHECK(impostor_choose(&s) == IMPOSTOR_DRAW_NONE, "same actor not shooting: culled as before");
     impostor_choice_t c = { .has_card = 1, .radius_px = 40, .budget = 1000, .force_mesh = 1, .lod_pixels = 30 };
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh obeys the chosen LOD size too");
     c.has_card = 0; c.force_mesh = 0; c.distance_sq = 10 * 10; c.card_distance = 9;

@@ -46,6 +46,25 @@ compatible image writer for a real console, or open it in Demul (the launcher's 
 
 Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
+## Video settings
+
+VIDEO > QUALITY sets the resolution and every performance option at once. Change any one and the label reads CUSTOM;
+pick a preset again, or RESTORE DEFAULTS (Balanced), to set them all. Widescreen and HUD margin are never part of a preset.
+
+| Option | Performance | Balanced (default) | Fidelity |
+|---|---|---|---|
+| Resolution | 320x240 | 640x480 | 640x480 |
+| Draw distance | 60% | 80% | 100% |
+| Object detail | Performance | Balanced | Fidelity |
+| Particles | 32 | 64 | 128 |
+| Flashlight on objects | off | on | on |
+| Detail distance | off | 9 wu | 24 wu |
+
+320x240 is the real Dreamcast video mode (the hardware doubles the pixels, HUD included), applied when a level starts.
+Object detail Performance draws actors as cards and everything else in its lowest LOD; Fidelity keeps the full model
+while the vertex budget allows. Actors shooting at you are always drawn, as a card or lowest LOD when far.
+Details: [docs/CONTROLS.md](docs/CONTROLS.md), [docs/CULLING.md](docs/CULLING.md).
+
 ## dce-map-editor
 
 ![dce-map-editor: level a10a with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)

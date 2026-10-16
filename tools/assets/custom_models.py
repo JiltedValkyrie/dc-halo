@@ -468,7 +468,7 @@ def apply(root: Path, library: Library | None = None) -> dict:
     first = library.data["first_tag"]
     models = [(t, b) for t, b in read_models((root / "models.pak").read_bytes()) if t < first]
     bitmaps = [r for r in read_bitmaps((root / "bitmaps.pak").read_bytes()) if r[0] < first]
-    anims = [(k, b) for k, b in read_anims((root / "anims.pak").read_bytes()) if not (k < 0x40000000 and k >= first)]
+    anims = [(k, b) for k, b in read_anims((root / "anims.pak").read_bytes()) if not (k < 0x20000000 and k >= first)]   # rig records are plain tag indices; 0x20000000 DCDV, 0x40000000 arms and the graph/stance keys stay
     tagindex = read_tagindex((root / "tagindex.bin").read_bytes())
     if len(tagindex) < first:
         raise CustomModelError(f"tagindex.bin has {len(tagindex)} tags but the library starts at {first}; rebuild tags")

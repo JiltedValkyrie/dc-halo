@@ -17,21 +17,45 @@ static void controls_defaults(menu_t *m) {
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
 }
 
-const int video_res_percent[VIDEO_RES_COUNT] = { 25, 33, 50, 66, 80, 100 };
+const int video_res_width[VIDEO_RES_COUNT] = { 320, 640 };
 /* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.6f, 0.8f, 1.0f };
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128 };
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 
+/* Performance: the cheapest of everything. Balanced: 640x480, 80% draw distance, 64 particles, medium object detail, detail maps
+ * to 9 wu, flashlight on objects. Fidelity: the most of everything (detail maps to 24 wu). */
+const video_preset_t video_presets[VIDEO_PRESETS] = {
+    { 0, 0, 0, 0, 0, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT },
+    { 1, 2, 2, 2, 1, 6 },
+};
+
+int video_preset_of(const video_t *v) {
+    for (int i = 0; i < VIDEO_PRESETS; i++) {
+        const video_preset_t *p = &video_presets[i];
+        if (v->res_index == p->res_index && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
+            v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance)
+            return i;
+    }
+    return VIDEO_PRESET_CUSTOM;
+}
+
+void video_apply_preset(video_t *v, int preset) {
+    if (preset < 0 || preset >= VIDEO_PRESETS) return;
+    const video_preset_t *p = &video_presets[preset];
+    v->res_index = p->res_index;
+    v->draw_distance = p->draw_distance;
+    v->object_detail = p->object_detail;
+    v->particles = p->particles;
+    v->flash_objects = p->flash_objects;
+    v->detail_distance = p->detail_distance;
+}
+
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
-    m->video.res_index = VIDEO_RES_DEFAULT;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
-    m->video.draw_distance = VIDEO_DRAW_DEFAULT;
-    m->video.object_detail = VIDEO_DETAIL_DEFAULT;
-    m->video.particles = VIDEO_PARTICLE_DEFAULT;
-    m->video.flash_objects = 1;
-    m->video.detail_distance = VIDEO_DETAIL_DISTANCE_DEFAULT;
+    video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
 void menu_init(menu_t *m) {
@@ -221,30 +245,43 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (!accept && !horizontal) return MENU_SILENT;
     if (m->page == PAGE_VIDEO) {
         switch (*row) {
-            case 0: m->video.widescreen ^= 1; break;
-            case 1: {
+            case 0: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
+                int current = video_preset_of(&m->video), next;
+                if (current == VIDEO_PRESET_CUSTOM) next = VIDEO_PRESET_DEFAULT;
+                else {
+                    next = current + ((movement & INPUT_LEFT) ? -1 : 1);
+                    if (next < 0 || next >= VIDEO_PRESETS) {
+                        if (!accept || horizontal) return MENU_SILENT;
+                        next = 0;
+                    }
+                }
+                video_apply_preset(&m->video, next);
+                break;
+            }
+            case 1: m->video.widescreen ^= 1; break;
+            case 2: {
                 if (!horizontal) return MENU_SILENT;
                 int index = m->video.res_index + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (index < 0 || index >= VIDEO_RES_COUNT) return MENU_SILENT;
                 m->video.res_index = index;
                 break;
             }
-            case 2: {
+            case 3: {
                 if (!horizontal && !accept) return MENU_SILENT;
                 int margin = m->video.hud_margin + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (margin < 0 || margin > HUD_MARGIN_MAX) { if (!accept) return MENU_SILENT; margin = margin < 0 ? HUD_MARGIN_MAX : 0; }
                 m->video.hud_margin = margin;
                 break;
             }
-            case 3:
+            case 4:
                 if (!step_option(&m->video.draw_distance, VIDEO_DRAW_COUNT, movement, accept)) return MENU_SILENT;
                 break;
-            case 4:
+            case 5:
                 if (!accept) return MENU_SILENT;
                 m->page = PAGE_VIDEO_MORE;
                 m->video_more_row = 0;
                 break;
-            case 5:   /* every video option, the VIDEO MORE page's included */
+            case 6:   /* every video option, the VIDEO MORE page's included */
                 if (!accept) return MENU_SILENT;
                 video_defaults(m);
                 break;

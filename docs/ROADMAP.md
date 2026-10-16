@@ -4,7 +4,7 @@ Start here after a context reset. This file is the live status of the full-game 
 sub-phase (status, date, what the user verified on boot, what comes next).
 
 - Full plan (approved 2026-10-15, background and per-milestone design): [plans/FULL_GAME_PLAN.md](plans/FULL_GAME_PLAN.md)
-- Current spec in progress: [plans/weapons/SPEC.md](plans/weapons/SPEC.md)
+- Current specs in progress: [plans/weapons/SPEC.md](plans/weapons/SPEC.md), [plans/doors/SPEC.md](plans/doors/SPEC.md)
 - Rules: [../AGENTS.md](../AGENTS.md) (OpenCE authoritative, SH4ZAM math, dev image only, never boot the emulator)
 
 Status words: **todo**, **next**, **wip**, **coded** (host tests pass, in dev image), **booted** (user booted the dev image and
@@ -18,6 +18,7 @@ accepted it), **promoted** (copied to `out/halo-dce.cdi`, only on the user's wor
 | M1 | Model markers, weapons.bin (DCWP v2), variant table, per-weapon sounds, pickups by tag | coded, in dev image | [WEAPON_AUDIT.md](WEAPON_AUDIT.md) M1 |
 | M2 | NPCs hold weapons as cards at the hand marker; stance clips by weapon class | booted 2026-10-15 ("fine") | [IMPOSTORS.md](IMPOSTORS.md) Held weapons, [WEAPON_AUDIT.md](WEAPON_AUDIT.md) M2 |
 | M7 | All 10 maps, level select, Alpha banner, map.bin v2, generic sky, DCAM v3, sbsp strip, dialogue 11025 Hz, PC-only files kept off disc | booted 2026-10-16 (user booted the dev image) | [MAPS.md](MAPS.md), [AUDIO.md](AUDIO.md) |
+| D | Doors and device machines as OpenCE: groups, tag speeds, script events, animated panels, collision follows the panels. A10 and all ten maps (same converter) | **coded** (host tested, in dev image out/halo-dce-dev.cdi) | [plans/doors/SPEC.md](plans/doors/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) Devices |
 | W | All 8 player weapons (sniper, shotgun, rocket, needler + the 4 a10 ones), 2-slot inventory, projectile pool. Pulled forward from M3 by the user | **next** (phase W1) | [plans/weapons/SPEC.md](plans/weapons/SPEC.md) |
 | M3 | Rest of M3: FP throw/melee/overheat states, grenade models + bounce, tag-driven fx baker, material impacts, enemy fire effects | todo (after W) | plan M3 |
 | M4 | Death and ping anims, persistent per-actor animator, corpse pool | todo | plan M4 |
@@ -51,6 +52,30 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
 | W8 | AI projectiles behind `GP_AI_PROJECTILES` | todo |
 | W9 | Tests, docs (departures into WEAPON_AUDIT.md) | todo |
 
+## Doors and device machines (D)
+
+Spec: [plans/doors/SPEC.md](plans/doors/SPEC.md) (OpenCE evidence table, as-built differences). Done in code: DCAM v4, OpenCE group
+model in `devices.c`, six script events, `DCDV` + machine graphs, `pose_device` drawing, `DCD2` collision with live pose. Not done:
+rebuild every map, stage, dev image, user boot. Do not build the dev image before the maps are rebuilt (`campaign_load` rejects v3).
+
+Rebuild: `python tools/assets/build_a10.py --only campaign-runtime,door-collision,anims`, then
+`python tools/assets/build_map.py --all --only campaign-runtime,door-collision,anims`, then `build_a10.py --stage-only`.
+
+To check on boot: small doors open when approached (0.8 s) and close about 1.5 s after the player leaves; blast doors stay as
+scripts leave them and take 14 s when scripted; the half gate stays half and is crouchable; a closed door blocks, an open one does
+not, a moving one blocks where its panels are; doors behind the player stay shut after `mission_bsp`; a `space_battle` machine
+must not open from far away (radius 100 rule unchecked); doors really animate (the baked clip must be an overlay, unverified).
+
+Follow-ups (out of scope for D):
+
+- F1 controls (`ctrl`): action key, `device_frontfacing`, `device_can_change_position`, `control_toggle` on the position group.
+  Maps a30, a50, b30, b40, c10, c40, d40 (a10 has none).
+- F2 elevators (`mach` flag bit2): carry bipeds by the elevator node delta (`units/bipeds.c:3003-3030`).
+- F3 door effects: open/close/opened/closed/depowered/repowered effects via positional `sfx_play`; the `locked` cue.
+- F4 `objcoll` wiring is separate work; do not break it.
+- F5 `device_group_change_only_once_more_set`, `device_one_sided_set`, `device_set_never_appears_locked` events when a map's
+  scripts need them (a10 does not); non-door machine collision.
+
 ## Open items carried forward
 
 - Start points for non-start BSPs on Alpha maps are not floor-snapped.
@@ -59,13 +84,19 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
   blended ground single layer, tree boughs none. Far ground ~3.5% dark from 565 grey (unverified).
 - Detail slider + fade and object detail (DCMD v2, coded, not booted): needs models.pak v2 and a card rebake. Check on a30/b30
   boulders and pine trunks for z-fighting or floating detail, and the fade band at several DETAIL DISTANCE values.
-- Pipelined RTT below 100% ([PROFILING.md](PROFILING.md)): default resolution now 100%. Compare VERBOSE `FP_WAIT` and the GPU row at
-  320x240 vs 100%. World image is one frame behind the HUD; same-frame VRAM frees can glitch one world frame (unverified).
+- Resolution and quality presets (2026-10-16, booted and approved, promoted): the render-to-texture scaler is removed (it ran slower than 640x480: 26 fps at 100%,
+  21 at 25%). VIDEO > RESOLUTION is now 640x480 or the real 320x240 video mode ([CONTROLS.md](CONTROLS.md), `level_pvr_start`). Check on
+  hardware and in the emulator: the switch at level and cutscene start, HUD/text/pause menu/loading screens at 320x240, fps, HALOCFG v4
+  migration. Option on the table: more modes (768x480 interlaced exists in KOS; 800x600 does not on real hardware).
 - VIDEO MORE options and HALOCFG v3 ([CONTROLS.md](CONTROLS.md)): check they apply after resume and survive a VMU save and reload.
   Draw distance 60% may show the background colour sooner on fog-matched maps.
 - Object collision ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md), coded, not booted): build and stage `objcoll.pak` (v2) for every
   map. Check blocked by rocks and trees, standing on boulders, walking through shrubs, a10 barricades and doorways. Perm 0 instead
   of OpenCE's random permutation; script-created placements never become solid.
+- Culling pass ([CULLING.md](CULLING.md) 2026-10-16, booted and approved 2026-10-16, promoted to halo-dce.cdi): objects take OpenCE's portal-flood
+  cluster list and a portal-rectangle test; BSP chunks split per sbsp subcluster cell (a10a 218 -> 642 chunks). User: cutscenes
+  at 100% resolution and max settings now beat the old 50% with lower settings. Approved in play 2026-10-16 (was to check: actors no longer drawn
+  through walls, Tris facing a wall, no popping of objects at doorways or of world pieces at room edges).
 - Release build: two CDIs (Makefile `DISC=1/2`), `mkdcdisc -N` to drop padding, fail if a disc payload > 680 MB.
 - All work since commit `f8c265a` is uncommitted. Commit only when the user asks.
 
@@ -98,3 +129,5 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
   128 px faded detail maps, TR multiply layers); not booted. Later: pipelined RTT and wait accounting, default 100%, VIDEO MORE
   page (HALOCFG v3), detail distance slider with fade, object detail (DCMD v2), scenery collision (objcoll.pak, DCOC v2) and the
   door collision region fix. All coded and host tested, ELF links, assets not rebuilt, not booted.
+- 2026-10-16: doors pass (D) coded: DCAM v4, OpenCE device model, `DCDV` animation, DCD2 collision. Host tests green except one
+  pre-existing editor texture test; dev image built 2026-10-16, not booted.

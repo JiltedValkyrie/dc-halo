@@ -12,7 +12,7 @@ int main(void) {
     controls_bind(&a.controls.maps[SCHEME_FACE_MOVE], ACT_JUMP, 1, IN_KEY + KEY_SPACE);
     controls_bind(&a.controls.maps[SCHEME_KEY_MOUSE], ACT_FIRE, 0, IN_MOUSE + MOUSE_BTN_MIDDLE);
     a.video.hud_margin = 3;
-    a.video.widescreen = 1; a.video.res_index = 5; a.debug_info = 2;
+    a.video.widescreen = 1; a.video.res_index = 0; a.debug_info = 2;
     uint8_t blob[SETTINGS_SIZE];
     settings_pack(&a, blob);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
@@ -21,7 +21,7 @@ int main(void) {
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
-    assert(b.video.widescreen && b.video.res_index == 5 && b.debug_info == 2);
+    assert(b.video.widescreen && b.video.res_index == 0 && b.debug_info == 2);   /* 320x240 round trips */
 
     /* garbage values are clamped, bad magic/version/size is rejected and leaves the menu alone */
     blob[12] = 200; blob[10] = 0; blob[6] = 99;
@@ -55,7 +55,7 @@ int main(void) {
     a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
     a.video.detail_distance = 6;
     settings_pack(&a, blob);
-    assert(blob[4] == 3 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6);
+    assert(blob[4] == 4 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
@@ -68,21 +68,28 @@ int main(void) {
     /* a version 2 save keeps its bindings and leaves the new options at their defaults (whatever lies at 304) */
     a.video.res_index = 1;
     settings_pack(&a, blob);
-    blob[4] = 2;
+    blob[4] = 2; blob[12] = 5;   /* version 2 stored the render scale index: 5 = 100% */
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(b.video.res_index == 1 && !memcmp(&a.controls, &b.controls, sizeof(a.controls)));
     assert(b.video.draw_distance == VIDEO_DRAW_DEFAULT && b.video.object_detail == VIDEO_DETAIL_DEFAULT &&
            b.video.particles == VIDEO_PARTICLE_DEFAULT && b.video.flash_objects == 1 &&
            b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT);
-    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 1.0f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 128 &&
-           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 12.0f && video_detail_distance[0] == 0.0f);
-    /* versions 1-2 holding the old default resolution (66%, index 3) move to the new default; version 3 keeps 66% */
+    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.8f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&
+           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 9.0f && video_detail_distance[0] == 0.0f);
+    /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
+     * default (index 3, versions 1-2) becomes 640x480 */
     blob[12] = 3;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_DEFAULT);
     blob[4] = 3;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 3);
-    blob[4] = 4;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
+    blob[12] = 5;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
+    blob[4] = 4; blob[12] = 0;   /* version 4 holds the new index as is */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
+    blob[12] = 1;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
+    blob[4] = 5;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);

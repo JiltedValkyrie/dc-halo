@@ -32,8 +32,8 @@ The frontend draws the existing menu with resident glyph atlases over the world;
 no menu scene, menu music, level assets or sound indexes are reloaded.
 
 Resume resets frame timing and suppresses held controller buttons. Controls take
-new values immediately; video changes recreate only the RTT target after PVR idle,
-not the level. Settings retain existing VMU persistence. The regular menu remains
+new values immediately; a resolution change waits for the next level or cutscene start (it
+re-initialises the PVR), not the level. Settings retain existing VMU persistence. The regular menu remains
 available; its campaign entry returns to the pause page. Checkpoint restart and quit
 leave the resident loop explicitly. Quit uses its own status, not campaign completion.
 After campaign exit, the frontend verifies that its title UI texture was
@@ -50,8 +50,6 @@ reducing Dreamcast campaign RAM use; repeated title returns recreate the images.
   dialogue/music while the simulation is paused. Exact sound cursor pause/resume is
   still unsupported; this change does not stop/restart clips or pretend muting pauses them.
 - This port has session checkpoints, not OpenCE persistent solo saves on quit.
-- Video target allocation can fall back to full resolution when VRAM is insufficient,
-  as in the existing video setup path.
 - The standalone viewer without frontend binding retains its legacy START exit.
 
 ## Validation

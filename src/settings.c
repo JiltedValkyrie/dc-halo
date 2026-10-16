@@ -1,13 +1,14 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 3
+#define VERSION 4
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
 #define VIDEO_MORE_AT 304   /* version 3: draw distance, object detail, particles, flashlight on objects, detail distance */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
 _Static_assert(VIDEO_MORE_AT + 5 <= SETTINGS_SIZE, "version 3 video options past the blob");
 #define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
+#define OLD_RES_FULL 5      /* versions 1-3: index 5 was 100%; 0-4 were the render-to-texture scales, now the 320x240 video mode */
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
@@ -47,7 +48,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
     int version = data[4];
-    if (version >= 2 && size < SETTINGS_SIZE) return -1;   /* versions 2 and 3 share the 320 byte blob */
+    if (version >= 2 && size < SETTINGS_SIZE) return -1;   /* versions 2 to 4 share the 320 byte blob */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];
@@ -55,9 +56,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->controls.invert_y = data[9];
     m->controls.look_sens = data[10];
     m->video.widescreen = data[11];
-    /* An old save holding the old default (66%) moves to the new default (100%): 66% was nobody's choice, and before pipelined
-     * RTT it was slower than 100% (level.c render). */
-    m->video.res_index = version < 3 && data[12] == OLD_RES_DEFAULT ? VIDEO_RES_DEFAULT : data[12];
+    /* Versions 1-3 stored a render scale index (25 33 50 66 80 100%). The scaler is gone: 100% is 640x480, any lower scale the
+     * 320x240 video mode. An old save holding the old default (66%) was nobody's choice and becomes 640x480. */
+    int res = data[12];
+    if (version < 3 && res == OLD_RES_DEFAULT) res = OLD_RES_FULL;
+    m->video.res_index = version < 4 ? (res >= OLD_RES_FULL ? 1 : 0) : res;
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
         m->video.draw_distance = data[VIDEO_MORE_AT + 0];

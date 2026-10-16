@@ -97,12 +97,31 @@ def compressed_frames(data, count, frames, rotation_flags, translation_flags, sc
     return output[0], output[1], output[2][:, :, 0]
 
 
-def load_antr(blob, decode_compressed=False):
-    """-> (nodes[(name, parent)], [Anim]) with Anim.name, type, frames, loop, next, flags, info (dx dy dyaw..), data"""
+def device_animations(antr):
+    """antr node (halotags) -> (position, power) antr animation indices of devices[0] (-1 none).  OpenCE devices.c
+    device_preprocess_node_orientations: animations[0] is the position overlay, [1] the power overlay."""
+    devices = antr["devices"]
+    if not len(devices):
+        return -1, -1
+    slots = [x["animation"] for x in devices[0]["animations"]]
+    pick = lambda k: slots[k] if k < len(slots) and slots[k] is not None and slots[k] >= 0 else -1  # noqa: E731
+    return pick(0), pick(1)
+
+
+def load_antr(blob, decode_compressed=False, model_nodes=None):
+    """-> (nodes[(name, parent)], [Anim]) with Anim.name, type, frames, loop, next, flags, info (dx dy dyaw..), data
+
+    model_nodes: the model's node dicts (halotags `nodes`, with "name" and "parent node index").  Machine graphs (doors) have no
+    node list of their own: OpenCE animates the model's own nodes, so when the antr list is empty the graph's nodes are
+    synthesised from the model's (names and parents) and the clips' node_count is checked against that."""
     nn, no, _ = struct.unpack_from("<III", blob, RF["nodes"][0])
+    synth = None
+    if nn == 0 and model_nodes is not None and len(model_nodes):
+        synth = [(n["name"], int(n["parent node index"]) if n["parent node index"] is not None and n["parent node index"] >= 0 else -1) for n in model_nodes]
+        nn = len(synth)
     na, ao, _ = struct.unpack_from("<III", blob, RF["animations"][0])
-    nodes = []
-    for i in range(nn):
+    nodes = list(synth) if synth else []
+    for i in range(0 if synth else nn):
         b = no + NODE_SIZE * i
         nodes.append((cstr(blob[b:b + 32]), struct.unpack_from("<h", blob, b + 36)[0]))
     anims = []

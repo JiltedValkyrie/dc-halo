@@ -2,29 +2,77 @@
 #define HALO_DEVICES_H
 #include <stdint.h>
 #include "collision.h"
-#define DEVICE_MAX 256
-#define DEVICE_NAMES 512
+#include "campaign.h"
+/* OpenCE machines (devices/devices.c, device_machines.c): every machine is a device with a power group and a position group.
+ * Scripts and the auto-open rule set a GROUP's value; each member then eases toward it (accelerate_to_position). */
+#define DEVICE_NAMES 640                                  /* == CAMPAIGN_MAX_OBJECTS (level.c asserts it) */
+#define DEVICE_MAX 512                                    /* boxes per BSP: door placements x parts (a blast door is 4) */
+#define DEVICE_GROUPS (CAMPAIGN_MAX_GROUPS + 2 * DEVICE_NAMES)   /* scenario groups, then up to two runtime groups per device */
+#define DEVICE_TICK (1.0f / 30.0f)
+#define DEVICE_MAX_TICKS 4                                /* sim ticks per devices_update call (mirrors gameplay GP_MAX_STEPS) */
+/* characters\cyborg\cyborg bounding radius (elite .44, grunt .48, captain .40). OpenCE tests the biped's bounding sphere
+ * (centre = root node + tag offset, x offset <= .15 ignored here) against the door's sphere. */
+#define DEVICE_BIPED_RADIUS 0.45f
+enum { DEVICE_GROUP_ONCE = 1, DEVICE_GROUP_CHANGED = 2 };   /* flags: can change only once, changed once */
+enum { DEVICE_F_REVERSED = 1, DEVICE_F_NOT_USABLE = 2, DEVICE_F_LOOPS = 4, DEVICE_F_DISCRETE = 8 };   /* dflags */
+typedef struct { float value; uint8_t flags; } device_group_t;
+typedef struct {
+    float position, position_velocity, power, power_velocity;
+    float v_pow, a_pow, v_pos, a_pos, v_dep, a_dep, delay_max, activation_radius, bound_radius, bound_offset[3];
+    int32_t door_open_ticks, open_max;
+    int16_t delay_ticks, power_group, position_group;
+    uint8_t type;       /* 0 door, 1 platform, 2 gear (spins) */
+    uint8_t mflags;     /* placement machine flags: bit0 does not operate automatically, bit1 one sided */
+    uint8_t dflags;     /* DEVICE_F_* */
+    uint8_t valid, bound, changed;   /* changed: position or power moved since the pose was last refreshed */
+    float centre[3], forward[3];     /* world, set by devices_bind */
+    uint32_t graph_tag;
+} device_t;
 typedef struct {
     uint16_t id;
+    int16_t node;                /* model node whose collision tree this part is (pose_device skin index) */
     float pos[3], rotation[9], lo[3], hi[3], world_lo[3], world_hi[3];
     const coll_model_t *model;   /* the machine's OpenCE collision node (NULL: lo..hi is a plain box) */
-    float to_node[12];           /* model space -> that node's space, 3x4 row major */
+    float to_node_bind[12];      /* model space -> that node's bind space, 3x4 row major */
+    float to_node[12];           /* model space -> that node's CURRENT space (to_node_bind * inverse skin) */
 } device_box_t;
 typedef struct {
-    float position[DEVICE_NAMES], target[DEVICE_NAMES], power[DEVICE_NAMES];
-    uint8_t known[DEVICE_NAMES], automatic[DEVICE_NAMES];
+    device_t dev[DEVICE_NAMES];
+    device_group_t groups[DEVICE_GROUPS];
+    unsigned group_count;
     device_box_t boxes[DEVICE_MAX];
     unsigned count;
+    float accumulator;
+    uint32_t tick;
 } devices_t;
+typedef struct { float centre[3], radius; uint8_t enemy; } device_biped_t;
 void devices_init(devices_t *d);
+/* Drops the collision boxes only; device and group state persists across BSPs. */
 void devices_clear_area(devices_t *d);
+/* Builds groups and devices from the package: scenario groups first (index = scenario index), then per row its groups, or a
+ * new runtime group (initial from the placement flags). position/power take the group's value; velocities start at 0. */
+void devices_load_scenario(devices_t *d, const campaign_door_t *rows, unsigned n, const campaign_group_t *groups, unsigned ngroups);
+/* Places a device in the world (bounding sphere centre, forward axis); only bound devices auto-open. -1 when unknown. */
+int devices_bind(devices_t *d, unsigned id, const float pos[3], const float rotation[9]);
+/* Whole-bounds box (node 0). Both return -1 (and print) when DEVICE_MAX is hit. */
 int devices_add(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3]);
-/* Same, but the door blocks where its OpenCE collision model does (lo/hi only bound it for the early out). */
-int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3],
-                      const coll_model_t *model, const float to_node[12]);
-void devices_set_position(devices_t *d, unsigned id, float value, int immediate);
+/* The door blocks where its OpenCE collision node does. lo/hi bound that node in its bind space (early out). */
+int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const coll_model_t *model,
+                      const float to_node_bind[12], int node, const float lo[3], const float hi[3]);
+/* device_set_power: the device's power at once, plus its power group (a group change). */
 void devices_set_power(devices_t *d, unsigned id, float value);
-void devices_update(devices_t *d, float dt, const float eye[3]);
+/* device_set_position: a group change; returns 1 when the group value changed. */
+int devices_set_desired_position(devices_t *d, unsigned id, float value);
+/* device_set_position_immediate: snaps the position group and all its members. */
+void devices_set_actual_position(devices_t *d, unsigned id, float value);
+int devices_group_set(devices_t *d, unsigned group, float value);
+void devices_group_set_immediate(devices_t *d, unsigned group, float value);
+void devices_set_automatic(devices_t *d, unsigned id, int on);
+float devices_group_get(const devices_t *d, unsigned group);
+/* Fixed 30 Hz ticks (at most DEVICE_MAX_TICKS per call): device_update then machine_update for every device. */
+void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsigned n);
+/* Re-poses one box. skin / inv_skin: the node's current skin matrix and its rigid inverse, 3x4 row major. */
+void devices_box_pose(devices_t *d, unsigned box, const float inv_skin[12], const float skin[12]);
 /* Expanded oriented box sweep. Returns fraction, writes world normal on a hit. */
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
 #endif

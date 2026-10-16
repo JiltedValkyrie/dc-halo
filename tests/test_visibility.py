@@ -90,3 +90,53 @@ int main(void) {
             exe = Path(tmp) / 'visibility.exe'
             subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', str(path), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_object_clusters_flood_through_portals(self):
+        """OpenCE structure_clusters_in_sphere: an object belongs to its own cluster and to every cluster its bounding sphere
+        reaches through a portal polygon; a cluster box that merely overlaps the sphere (a room behind a wall) is not reached."""
+        cc = shutil.which(os.environ.get('CC', 'gcc'))
+        if not cc:
+            self.skipTest('host compiler unavailable')
+        source = (ROOT / 'src/level.c').read_text()
+        body = source[source.index('static int sphere_meets_portal('):source.index('static void placement_visibility(')]
+        harness = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+typedef struct {float x,y,z;} shz_vec3_t;
+static shz_vec3_t shz_vec3_init(float x,float y,float z) {return (shz_vec3_t){x,y,z};}
+static shz_vec3_t shz_vec3_sub(shz_vec3_t a,shz_vec3_t b) {return (shz_vec3_t){a.x-b.x,a.y-b.y,a.z-b.z};}
+static shz_vec3_t shz_vec3_scale(shz_vec3_t a,float s) {return (shz_vec3_t){a.x*s,a.y*s,a.z*s};}
+static float shz_vec3_dot(shz_vec3_t a,shz_vec3_t b) {return a.x*b.x+a.y*b.y+a.z*b.z;}
+static float shz_vec3_magnitude_sqr(shz_vec3_t a) {return shz_vec3_dot(a,a);}
+static shz_vec3_t shz_vec3_cross(shz_vec3_t a,shz_vec3_t b) {return (shz_vec3_t){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
+static shz_vec3_t shz_vec3_normalize_safe(shz_vec3_t a) {float m=sqrtf(shz_vec3_dot(a,a)); return m>0?shz_vec3_scale(a,1/m):a;}
+typedef struct { int16_t front, back; uint32_t first_vert, vert_count; float centroid[3]; uint32_t pad; } bsp_portal;
+/* three rooms in a row along x: 0 | portal at x=1 | 1 | portal at x=3 | 2 ; room 3 beside room 1 with no portal */
+static bsp_portal portals[2]={{0,1,0,4,{1,0,0},0},{1,2,4,4,{3,0,0},0}};
+static float verts[24]={1,-1,-1, 1,1,-1, 1,1,1, 1,-1,1,   3,1,-1, 3,-1,-1, 3,-1,1, 3,1,1};   /* second one wound the other way */
+static const float *portal_verts=verts;
+static uint32_t counts[7]={0,4,0,0,0,2,8};
+'''
+        harness += body + r'''
+int main(void) {
+    uint32_t reach[8];
+    float p[3]={0,0,0};
+    clusters_in_sphere(1,p,0.5f,reach); assert(reach[0]==2u);               /* small, in room 1 only */
+    p[0]=1.2f; clusters_in_sphere(1,p,0.5f,reach); assert(reach[0]==3u);     /* through the x=1 portal into room 0 */
+    p[0]=2.8f; clusters_in_sphere(1,p,0.5f,reach); assert(reach[0]==6u);     /* the other winding: room 2 */
+    p[0]=2.0f; clusters_in_sphere(1,p,1.5f,reach); assert(reach[0]==7u);     /* both, never room 3 (no portal) */
+    p[0]=1.2f; p[1]=1.8f; clusters_in_sphere(1,p,0.5f,reach); assert(reach[0]==2u);   /* beside the opening: plane cut, polygon missed */
+    p[1]=1.3f; clusters_in_sphere(1,p,0.5f,reach); assert(reach[0]==3u);     /* circle clips the edge */
+    clusters_in_sphere(-1,p,0.5f,reach); assert(reach[0]==0u);
+    clusters_in_sphere(1,p,0.0f,reach); assert(reach[0]==2u);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'clusters.c'
+            path.write_text(harness)
+            exe = Path(tmp) / 'clusters.exe'
+            subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', str(path), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)

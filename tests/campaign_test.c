@@ -217,12 +217,13 @@ static void simulate_frame(campaign_t *c,float position[3],float dt,unsigned mov
     unsigned budget=128,i;
     /* Backend actors die once their combat encounter has been completed. */
     for(i=0;i<c->spawn_count;++i) if(c->spawns[i].faction==2 && campaign_spawn_alive(c,i)) campaign_set_dead(c,i);
-    /* Ordinary powered doors operate on proximity. Explicit automatic overrides
-     * aren't needed at the itinerary's tunnel reopen point. */
+    /* Backend device model (the real one is src/devices.c): a powered type-door machine that operates automatically opens
+     * when a biped overlaps its bounding sphere (OpenCE machine_update). Platforms move only by script (below). */
     for(i=0;i<c->door_count;++i) {
         const campaign_door_t *d=c->doors+i;
-        float dx=d->pos[0]-position[0],dy=d->pos[1]-position[1],dz=d->pos[2]-position[2];
-        if((d->flags&2) && c->state.door_power[d->object_name]>0 && dx*dx+dy*dy+dz*dz<2.25f)
+        float dx=d->pos[0]+d->bound_offset[0]-position[0],dy=d->pos[1]+d->bound_offset[1]-position[1],dz=d->pos[2]+d->bound_offset[2]-position[2];
+        float reach=d->bound_radius+0.45f;
+        if(d->type==0 && !(d->machine_flags&1) && c->state.door_power[d->object_name]>0 && dx*dx+dy*dy+dz*dz<reach*reach)
             c->state.door_position[d->object_name]=1;
     }
     campaign_update(c,dt,position);
@@ -231,6 +232,10 @@ static void simulate_frame(campaign_t *c,float position[3],float dt,unsigned mov
         if(e.type==CAMP_MOVIE) ++movies[e.arg];
         if(e.type==CAMP_TELEPORT) { memcpy(position,c->points[e.arg].pos,12);position[2]+=.55f; }
         CHECK(campaign_ack(c,e.id)==0);
+        /* The backend reaches a desired position at once (campaign_ack leaves aux 0 and 4 to the device runtime). */
+        if(e.type==CAMP_DOOR && e.aux==CAMP_DOOR_POSITION) c->state.door_position[e.arg]=e.value;
+        if(e.type==CAMP_DOOR && e.aux==CAMP_DOOR_GROUP)
+            for(unsigned d=0;d<c->door_count;++d) if(c->doors[d].position_group==e.arg) c->state.door_position[c->doors[d].object_name]=e.value;
         if(e.type==CAMP_CHECKPOINT) {
             campaign_snapshot_t saved;
             ++*checkpoints;

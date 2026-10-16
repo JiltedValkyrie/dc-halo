@@ -852,7 +852,8 @@ class Catalog:
         self._placements = [self._entity_from_object(d) for d in rows]
         explicit = {e.key: d.get("bsps") for e, d in zip(self._placements, rows)}
         campaign = {e.key: d.get("in_campaign") for e, d in zip(self._placements, rows)}
-        # membership: placement position inside a BSP render chunk AABB +-0.5 wu (convert_placements.py, what the .pl holds)
+        # membership: placement position inside a BSP cluster AABB (union of its render chunks) +-0.5 wu (convert_placements.py,
+        # what the .pl holds)
         positions = np.array([e.position for e in self._placements], np.float64).reshape(-1, 3)
         members = []
         for b in range(len(self.bsp_names)):
@@ -890,7 +891,7 @@ class Catalog:
         return list(self._placement_bsps.get(key, []))
 
     def bsps_of_point(self, pos):
-        """BSP indices whose render chunks hold `pos` (the test convert_placements.py uses for the .pl, 0.5 wu slack)."""
+        """BSP indices whose cluster boxes hold `pos` (the test convert_placements.py uses for the .pl, 0.5 wu slack)."""
         p = np.asarray(pos, np.float64).reshape(3)
         out = []
         for b in range(len(self.bsp_names)):
