@@ -94,7 +94,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 ## Video settings (main menu > VIDEO)
 
 - **Widescreen 16:9**: the picture is still 640x480, but 16:9 content is squeezed into it (wider field of view, narrower HUD and menu). Stretch it to fit on the TV or monitor. Intro movie and menu are centred at 4:3 proportions.
-- **3D resolution**: 25, 33, 320x240 (50%), 66, 80 or 100 % (default). Below 100% the level is drawn into a smaller texture and stretched to the screen; the HUD stays sharp. That world image is one frame behind (it renders while the next frame updates, [PROFILING.md](PROFILING.md)). 100% draws straight to the screen.
+- **3D resolution**: 25, 33, 50, 66, 80 or 100 % (default); the help line under the list gives the approximate 3D size (50% is about 320x240) and says the HUD stays 640x480. Below 100% the level is drawn into a smaller texture and stretched to the screen; the HUD stays sharp. That world image is one frame behind (it renders while the next frame updates, [PROFILING.md](PROFILING.md)). 100% draws straight to the screen.
 - **HUD margin**: NONE, SMALL, MEDIUM (default) or LARGE: the HUD keeps 0, 12, 24 or 36 pixels from the left and right edges and 0, 9, 18 or 27 from the top and bottom (`hud_game_set_margin`), because a TV overscans. NONE is OpenCE's own edge placement.
 - **Draw distance**: 60, 80 or 100 % (default). Scales the map's gameplay far clip and the model and card far distances. Cutscenes and per-placement editor distances are not scaled.
 - **MORE...**: opens MORE VIDEO SETTINGS (below). B or BACK returns.

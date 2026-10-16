@@ -140,7 +140,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VIDEO);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_percent[m.video.res_index] == 100);
-    assert(video_res_percent[2] == 50);   /* main.c labels this step 320x240 */
+    assert(video_res_percent[2] == 50);   /* 320x240 world size; the menu note names it */
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(m.video.widescreen && m.dirty);

@@ -193,9 +193,12 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
         char res[40];
-        /* 50% renders the world at 320x240 (the HUD stays at 640x480), so it is named by its size */
-        if (video_res_percent[m->video.res_index] == 50) snprintf(res, sizeof(res), "< 320x240 >");
-        else snprintf(res, sizeof(res), "< %d%% >", video_res_percent[m->video.res_index]);
+        int pct = video_res_percent[m->video.res_index];
+        snprintf(res, sizeof(res), "< %d%% >", pct);
+        /* the percentage scales only the 3D view; level.c video_setup draws it at about (640 x pct) x (480 x pct) and stretches it */
+        char res_note[96];
+        if (pct >= 100) snprintf(res_note, sizeof(res_note), "Full 640x480 3D. Lower is faster but softer.");
+        else snprintf(res_note, sizeof(res_note), "3D at ~%dx%d, scaled up. HUD stays 640x480.", (640 * pct / 100 + 3) & ~3, 480 * pct / 100);
         heading(64, 140, "VIDEO SETTINGS", dim);
         static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
         char draw[24];
@@ -207,11 +210,11 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         item(316, "MORE...", m->video_row == 4, now);
         item(350, "RESTORE DEFAULTS", m->video_row == 5, now);
         static const char *notes[] = {
-            "Stretch picture on TV to 16:9.", "Lower is faster but softer.", "Keeps the HUD off the screen edges.",
+            "Stretch picture on TV to 16:9.", "", "Keeps the HUD off the screen edges.",
             "Shorter is faster; far objects pop in sooner.", "Object detail, particles, flashlight, detail maps.",
             "All video options, MORE... included."
         };
-        small(64, 380, notes[m->video_row], dim);
+        small(64, 380, m->video_row == 1 ? res_note : notes[m->video_row], dim);
         small(64, 400, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO_MORE) {
