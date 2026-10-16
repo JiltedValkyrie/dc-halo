@@ -17,7 +17,7 @@ accepted it), **promoted** (copied to `out/halo-dce.cdi`, only on the user's wor
 | M0 | HUD meter: per-round thresholds from byte 0, OpenCE combiner colours | coded, in dev image | [HUD.md](HUD.md) adaptation 2 |
 | M1 | Model markers, weapons.bin (DCWP v2), variant table, per-weapon sounds, pickups by tag | coded, in dev image | [WEAPON_AUDIT.md](WEAPON_AUDIT.md) M1 |
 | M2 | NPCs hold weapons as cards at the hand marker; stance clips by weapon class | booted 2026-10-15 ("fine") | [IMPOSTORS.md](IMPOSTORS.md) Held weapons, [WEAPON_AUDIT.md](WEAPON_AUDIT.md) M2 |
-| M7 | All 10 maps, level select, Alpha banner, map.bin v2, generic sky, DCAM v3, sbsp strip, dialogue 11025 Hz, PC-only files kept off disc | coded, in dev image, not booted yet | [MAPS.md](MAPS.md), [AUDIO.md](AUDIO.md) |
+| M7 | All 10 maps, level select, Alpha banner, map.bin v2, generic sky, DCAM v3, sbsp strip, dialogue 11025 Hz, PC-only files kept off disc | booted 2026-10-16 (user booted the dev image) | [MAPS.md](MAPS.md), [AUDIO.md](AUDIO.md) |
 | W | All 8 player weapons (sniper, shotgun, rocket, needler + the 4 a10 ones), 2-slot inventory, projectile pool. Pulled forward from M3 by the user | **next** (phase W1) | [plans/weapons/SPEC.md](plans/weapons/SPEC.md) |
 | M3 | Rest of M3: FP throw/melee/overheat states, grenade models + bounce, tag-driven fx baker, material impacts, enemy fire effects | todo (after W) | plan M3 |
 | M4 | Death and ping anims, persistent per-actor animator, corpse pool | todo | plan M4 |
