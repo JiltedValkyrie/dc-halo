@@ -65,8 +65,11 @@ static int hud_silences;
 static void hud_game_silence(void) { assert(pause_active);hud_silences++; }
 static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
+static void rtt_drain(void) { assert(0); }   /* only before freeing the render target (video changed) */
 static void pvr_mem_free(void *p) { (void)p;assert(0); }
-static void video_setup(const video_t *v) { (void)v;video_changes++; }
+static void video_setup_target(const video_t *v) { (void)v;video_changes++; }   /* only a new resolution */
+static unsigned option_applies;
+static void video_apply_options(const video_t *v) { assert(v==&menu.video);option_applies++; }   /* every resume */
 static int settings_save(menu_t *m) { (void)m;saves++;return 0; }
 static void dialogue_set_volumes(int a,int b) { assert(a==255);assert(b>=0 && b<=255); }
 """
@@ -74,7 +77,7 @@ static void dialogue_set_volumes(int a,int b) { assert(a==255);assert(b>=0 && b<
 static void input(unsigned key) { sequence[length++]=key; }
 static void tap(unsigned key) { input(0);input(key); }
 static void begin(void) {
-    menu_init(&menu);length=cursor=draws=polls=saves=video_changes=0;
+    menu_init(&menu);length=cursor=draws=polls=saves=video_changes=option_applies=0;
     show_stats=0;stats_previous_end=88;stats_rtt_ns=99;stats_valid=1;
     input(CONT_START);input(CONT_START); /* Opening START still held. */
 }
@@ -83,7 +86,7 @@ static void check(int action) {
     assert(hud_silences==1);hud_silences=0; /* HUD alarm loops stop when the pause opens */
     assert(!pause_active && !menu.launch_level);
     assert(!stats_previous_end && !stats_rtt_ns && !stats_valid);
-    assert(rtt_tex==(void *)1234 && !video_changes);
+    assert(rtt_tex==(void *)1234 && !video_changes && option_applies==1);
     assert(draws==length && polls==length);
     assert(saves==(show_stats!=0)); /* Debug setting now persists through settings_save. */
 }
@@ -96,6 +99,16 @@ int main(void) {
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
     tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
     tap(CONT_B);check(2);
+    /* VIDEO MORE from the resident menu: an option change applies on resume without touching the render target */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
+    tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);            /* VIDEO */
+    tap(CONT_DPAD_UP);tap(CONT_DPAD_UP);tap(CONT_A);                /* MORE... */
+    tap(CONT_DPAD_DOWN);tap(CONT_DPAD_LEFT);                        /* particles 128 -> 64 */
+    tap(CONT_B);tap(CONT_B);tap(CONT_B);tap(CONT_B);                /* VIDEO, main menu, pause, resume */
+    assert(resident_pause()==2);
+    assert(menu.video.particles==VIDEO_PARTICLE_DEFAULT-1 && menu.page==PAGE_PAUSE);
+    assert(rtt_tex==(void *)1234 && !video_changes && option_applies==1 && saves==1 && !menu.dirty);
+    assert(draws==length && !pause_active);
     return 0;
 }
 """

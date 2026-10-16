@@ -9,10 +9,11 @@ Output: assets_build/<map>/models.pak ('DCMP' | count | count x {tag u32, offset
         assets_build/<map>/models.json (per-model stats)
 LODs: each region permutation keeps two geometries, [0] best detail, [1] lowest detail (identical geometry shared).
 Model blob (little endian):
-  header 72B (data from 96): 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, version u16
-              (1: triangles wound front = (b-a)x(c-a) along the vertex normals, see orient()),
-              vertex_count u32, index_count u32, uscale f32, vscale f32, 6 x u32 section offsets
-              (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS)
+  header 80B (data from 96): 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, version u16
+              (1: triangles wound front = (b-a)x(c-a) along the vertex normals, see orient(); 2: plus the detail table),
+              vertex_count u32, index_count u32, uscale f32, vscale f32, 9 x u32 section offsets
+              (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS),
+              v2: @72 detail_off u32, @76 detail_count u32 (= shaders; v1 blobs, e.g. custom_models.py, leave both 0)
   node   44B : parent s16, child s16, sibling s16, pad s16, translation 3f, rotation quat xyzw 4f, dist f32, pad 4
   region 40B : name[32], first_perm u16, perm_count u16, pad 4
   perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32 (bit 0 cannot be chosen randomly),
@@ -28,8 +29,12 @@ Model blob (little endian):
   part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
   vertex 24B : x y z f32, nx ny nz s8, pad u8, u v s16 (value/32767 * uscale), node0 u8, node1 u8, weight0 u16 (/32767)
-  index  u16 triangle list relative to part.first_vertex"""
+  index  u16 triangle list relative to part.first_vertex
+  detail 20B (v2, after the indices, 32 B aligned, one per shader in shader order): detail bitmap tag u32 (0xFFFFFFFF none),
+              su f32, sv f32, far_sq f32, func u8 (0 2ab, 1 ab, 2 a+2b-1), mask u8 (ShaderModelDetailMask, 0 none),
+              flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry()"""
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -182,6 +187,97 @@ def name32(s):
     return s.encode("latin-1")[:31].ljust(32, b"\0")
 
 
+# ---- detail maps on objects (DCMD v2) ----
+# OpenCE rasterizer_xbox_models.c model pass (:2107-2109): c[-84] = (detail_map_scale, detail_map_scale*detail_map_v_scale, 1, 1),
+# c[-83] / c[-82] = shader_texture_animation_evaluate(base_map_scale * map_u_scale, base_map_scale.j * map_v_scale) rows.
+# The model vertex programs (rasterizer_xbox_vertex_shaders_data.inc 9, 10, 17, 27; disassembled with the nv2a_vsh.c field
+# layout) do  t = (dph(texcoord, c[-83]), dph(texcoord, c[-82]));  oT0.xy = t;  oT1.xy = t * c[-84].xy.  So c[-84] (the block's c0) multiplies the
+# base map's MAP-SCALED (and animated) texcoord, not the raw one: detail uv = raw uv * model base map scale * shader map scale *
+# detail scale. The runtime's base uv is raw * the model's base map scale (header uscale / vscale) and leaves out the shader's
+# map u / v scale, so su / sv fold that in: su = detail scale * map u scale, sv = detail scale * detail v scale * map v scale.
+# Dreamcast departure: the base map's texture animation (scrolling, rotation) is not carried into the detail uv.
+DETAIL_ENTRY = struct.Struct("<I3fBBH")   # 20 B
+DETAIL_ELIGIBLE = 1
+DETAIL_FUNCS = ("double biased multiply", "multiply", "double biased add")   # ShaderDetailFunction, OpenCE :214-252
+DETAIL_MASKS = ("none", "reflection mask inverse", "reflection mask", "self illumination mask inverse", "self illumination mask",
+                "change color mask inverse", "change color mask", "auxiliary mask inverse", "auxiliary mask")   # ShaderModelDetailMask
+DETAIL_EMPTY = (0xFFFFFFFF, 0.0, 0.0, 0.0, 0, 0, 0)
+
+
+def enum_index(value, names):
+    """halotags decodes an enum to its name (or the raw number past the table) -> the number."""
+    return names.index(value) if value in names else int(value) if isinstance(value, int) else 255
+
+
+def detail_entry(shader, kind, ratio):
+    """-> (DETAIL_ENTRY tuple, reason). reason None when eligible; else why the runtime draws no detail layer.
+    Eligible only for a soso shader with a detail bitmap, drawn opaque (kind 0), func 2ab or ab, mask none. Dreamcast departures
+    (see docs/DETAIL_MAPS.md): masks need the multipurpose map, which the port does not load (cyborg, vehicles, grunts); kinds 1-4
+    draw in the TR list without z write, where a detail layer would multiply the background; a+2b-1 has no PVR blend.
+    far_sq: convert_bsp.detail_far (the Xbox tool's grey mip fade) at ratio = world units per runtime base uv unit."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "soso":
+        return DETAIL_EMPTY, "not soso"
+    n = shader.tag.node
+    dep = n["detail map"]
+    if not dep or not dep.tag or cb.bitmap_size(dep.tag) is None:
+        return DETAIL_EMPTY, "no detail map"
+    func = enum_index(n["detail function"], DETAIL_FUNCS)
+    mask = enum_index(n["detail mask"], DETAIL_MASKS)
+    scale = float(n["detail map scale"])
+    su = scale * float(n["map u scale"])
+    sv = scale * float(n["detail map v scale"]) * float(n["map v scale"])
+    row = [dep.tag.index, su, sv, 0.0, min(func, 255), min(mask, 255), 0]
+    if kind != 0:
+        return tuple(row), f"kind {kind}"
+    if func not in (cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, cb.DETAIL_FUNC_MULTIPLY):
+        return tuple(row), "func a+2b-1"
+    if mask != 0:
+        return tuple(row), "mask"
+    far = cb.detail_far(dep.tag, max(abs(su), abs(sv)), ratio, func)   # the denser axis reaches the grey mip first
+    if far <= 0:
+        return tuple(row), "grey"
+    row[3], row[6] = min(far * far, cb.DETAIL_FAR_UNLIMITED), DETAIL_ELIGIBLE
+    return tuple(row), None
+
+
+def detail_far_text(entry):
+    """An eligible entry's fade-out distance for models.json / the census: world units, or '-' when never grey."""
+    return "-" if entry[3] >= cb.DETAIL_FAR_UNLIMITED else round(math.sqrt(entry[3]), 2)
+
+
+def detail_census(infos):
+    """Print per map which object shaders carry a detail map and whether the runtime draws it (one line per shader)."""
+    seen = {}
+    for info in infos:
+        for d in info.get("detail", ()):
+            row = seen.setdefault(d["shader"], dict(d, models=0))
+            row["models"] += 1
+            if d["reason"] is None and row["reason"] is not None:   # grey depends on the model's uv density
+                row.update(reason=None, far=d["far"])
+            elif d["reason"] is None and d["far"] != "-" and (row["far"] == "-" or d["far"] < row["far"]):
+                row["far"] = d["far"]   # the nearest fade over the models sharing the shader
+    eligible = [r for r in seen.values() if r["reason"] is None]
+    reasons = {}
+    for r in seen.values():
+        if r["reason"] is not None:
+            key = r["reason"].split()[0]
+            reasons[key] = reasons.get(key, 0) + 1
+    print(f"detail census: {len(seen)} object shaders with a detail map, {len(eligible)} eligible"
+          + "".join(f", {k} {v}" for k, v in sorted(reasons.items())))
+    for r in sorted(seen.values(), key=lambda r: (r["reason"] is not None, r["shader"])):
+        state = f"far {r['far']}" if r["reason"] is None else f"no ({r['reason']})"
+        print(f"  detail {state:24} models {r['models']:<3} {r['shader']}")
+
+
+def shader_uv_ratio(Va, Ia, parts, shader, uscale, vscale):
+    """convert_bsp.uv_ratio over every stored part of one shader, in runtime base uv (raw / 32767 * u/vscale)."""
+    tris = [Ia[fi:fi + ni].reshape(-1, 3).astype(np.int64) + fv for sh, _, fv, _, fi, ni, _ in parts if sh == shader and ni >= 3]
+    if not tris or not len(Va):
+        return 0.0
+    uv = Va["uv"].astype(np.float64) * (np.array([uscale, vscale]) / 32767.0)
+    return cb.uv_ratio(Va["p"].astype(np.float64), uv, np.concatenate(tris))
+
+
 def convert(m, tag, only_low=False):
     n = tag.node
     uscale, vscale = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
@@ -318,21 +414,28 @@ def convert(m, tag, only_low=False):
     sec["parts"] = b"".join(struct.pack("<hHIIII3f8x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c) for sh, fl, fv, nv_, fi, ni, c in parts)
     sec["vertices"] = Va.tobytes()
     sec["indices"] = Ia.astype("<u2").tobytes()
-    order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices"]
+    details = []
+    for i, s in enumerate(shaders):
+        entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, parts, i, uscale, vscale))
+        details.append((entry, reason))
+    sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
+    order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
         offs.append(pos)
         pos += len(sec[k])
-    hdr = b"DCMD" + struct.pack("<8H2I2f9I", len(nodes), len(markers), len(regions), len(perms), len(shaders), len(out_geoms), len(parts), 1,
-                                len(Va), len(Ia), uscale, vscale, *offs)
+    hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", len(nodes), len(markers), len(regions), len(perms), len(shaders), len(out_geoms), len(parts), 2,
+                                len(Va), len(Ia), uscale, vscale, *offs[:9], offs[9], len(shaders))
     out = bytearray(hdr)
     for k, o in zip(order, offs):
         out += b"\0" * (o - len(out))
         out += sec[k]
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=len(Va), triangles=len(Ia) // 3, bytes=len(out),
-                 shaders=[s["shader"].path for s in shaders if s["shader"]])
+                 shaders=[s["shader"].path for s in shaders if s["shader"]],
+                 detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
+                         for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF])
     obj = None
     return bytes(out), stats, (Va, Ia, parts)
 
@@ -442,6 +545,7 @@ def main(argv):
     print(f"{label}, {sum(i['vertices'] for i in ok)} verts, {sum(i['triangles'] for i in ok)} tris, pak {len(pak) / 1048576:.2f} MB")
     for i in sorted(ok, key=lambda i: -i["triangles"])[:8]:
         print(f"  {i['name']:50} tris {i['triangles']:6} nodes {i['nodes']}")
+    detail_census(ok)
 
 
 if __name__ == "__main__":

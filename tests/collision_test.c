@@ -94,6 +94,55 @@ static void sheet_regression(const char *program_path) {
     coll_free();remove(path);
 }
 
+/* coll_set_extra: the hook runs once per coll_trace (re-entry through coll_trace is guarded), never from coll_model_trace,
+ * and the nearer of BSP and hook wins. */
+static int hook_calls;
+static float hook_fraction;
+static int hook(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    coll_trace_t inner;
+    (void)radius;
+    hook_calls++;
+    coll_trace(a, b, radius, &inner);
+    t->fraction = hook_fraction; t->normal[0] = 1; t->normal[1] = t->normal[2] = 0;
+    return hook_fraction < 1;
+}
+
+static void hook_regression(const char *program_path) {
+    /* DCCB v3 unit box 0..1 as a collision model: six outward planes chained by their back sides */
+    static uint32_t blob[52] __attribute__((aligned(16)));
+    const uint32_t header[4] = { 0x42434344u, 3, 6, 6 };
+    const float planes[6][4] = { {1,0,0,1}, {-1,0,0,0}, {0,1,0,1}, {0,-1,0,0}, {0,0,1,1}, {0,0,-1,0} };
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, header, 16);
+    for (uint32_t i = 0; i < 6; i++) { blob[4+i*3] = i; blob[5+i*3] = i < 5 ? i+1 : 0xFFFFFFFFu; blob[6+i*3] = 0x80000000u; }
+    memcpy(blob + 24, planes, sizeof(planes));
+    coll_model_t m;
+    CHECK(coll_model_parse(blob, sizeof(blob), &m) == 0, "parse box model");
+    float a[3] = { -1, .5f, .5f }, b[3] = { 3, .5f, .5f };
+    coll_trace_t t;
+    coll_set_extra(hook);
+    hook_fraction = .5f; hook_calls = 0;
+    CHECK(coll_trace(a, b, .2f, &t) && hook_calls == 1 && t.fraction == .5f, "hook once without BSP (%d calls)", hook_calls);
+    hook_calls = 0;
+    CHECK(coll_model_trace(&m, a, b, .2f, &t) && hook_calls == 0 && fabsf(t.fraction - .2f) < .01f,
+          "coll_model_trace called the hook (%d) or missed the box (%.3f)", hook_calls, t.fraction);
+
+    char path[1024];
+    snprintf(path, sizeof(path), "%s.hook-test.dcc", program_path);
+    CHECK(write_tunnel(path, 0) == 0 && coll_load(path) == 0, "load tunnel for hook");
+    float sa[3] = { -1, 0, COLL_RADIUS + .002f }, sb[3] = { 1, 0, COLL_RADIUS + .002f + .6f };   /* tunnel ceiling hit near x 0 */
+    hook_fraction = .1f; hook_calls = 0;
+    CHECK(coll_trace(sa, sb, .2f, &t) && t.fraction == .1f && t.normal[0] == 1 && hook_calls == 1, "nearer hook lost");
+    hook_fraction = .99f;
+    CHECK(coll_trace(sa, sb, .2f, &t) && t.fraction < .9f && t.normal[0] != 1, "farther hook won");
+    hook_fraction = 1; hook_calls = 0;
+    CHECK(coll_trace_body(sa, sb, &t) && hook_calls == 2, "body trace hook calls %d", hook_calls);
+    coll_set_extra(NULL); hook_calls = 0;
+    coll_trace(sa, sb, .2f, &t);
+    CHECK(hook_calls == 0, "cleared hook called");
+    coll_free(); remove(path);
+}
+
 /* OpenCE a10 cyborg camera: 0.62 standing, 0.35 crouched, blended with crouch (feet sphere centre is 0.2 over the floor). */
 static void eye_regression(void) {
     float mid=(COLL_HEAD+COLL_CROUCH_HEAD)*.5f;
@@ -107,6 +156,7 @@ int main(int argc, char **argv) {
     eye_regression();
     crouch_regression(argv[0]);
     sheet_regression(argv[0]);
+    hook_regression(argv[0]);
     if(argc>1 && !strcmp(argv[1],"--synthetic-only")) {
         printf(failures ? "FAILED (%d)\n" : "crouch regression passed\n",failures);
         return failures!=0;

@@ -4,6 +4,10 @@ Status (2026-10-16): coded, host tests pass, `out/halo-dce.elf` links. Not boote
 yet, so `.dcb` files on disk are still v4 and draw no detail. Fill-rate is not measured. This is campaign validation item
 VIS-08 ("coarse repeated floor texture", [CAMPAIGN_VALIDATION.md](CAMPAIGN_VALIDATION.md)).
 
+Later the same day: VIDEO > MORE > DETAIL DISTANCE drives the cutoff, the layer fades out instead of cutting off, and opaque
+model shaders (`soso`, boulders, pine trunks) get detail from a DCMD v2 table (sections below). Also coded, not booted;
+`models.pak` must be rebuilt as v2 (and cards rebaked, the model CRC changes) before object detail shows.
+
 Halo's environment shaders (`senv`) multiply the base map by up to three tiling detail maps. Up close they add grain that the
 128 px base map lacks. The port drew none of them before this change.
 
@@ -108,13 +112,15 @@ Each is a departure from OpenCE, with the platform constraint and what still dif
    secondary map's mean alpha for `normal`, the base map's for `blended*`. A missing secondary weighs 1; picking a missing map
    gives no layer (default texture assumed neutral, see above). Remaining difference: ground that blends rock and grass by the
    base alpha shows one detail pattern everywhere. A per-chunk pick is a later option.
-3. **Opaque senv only (kind 0).** Constraint: alpha-tested surfaces (kind 3, trees) draw blended in the TR list (no
-   punch-through list), so an equal-z multiply over them is not reliable. Adaptation: no detail on kind 1-4 materials, on
-   `soso` shaders, or on models. Remaining difference: trees, glass and objects have no detail.
+3. **Opaque surfaces only (kind 0).** Constraint: alpha-tested surfaces (kind 3, trees) draw blended in the TR list (no
+   punch-through list), so an equal-z multiply over them is not reliable. Adaptation: no detail on kind 1-4 materials or
+   model shaders. Opaque `soso` model shaders do get detail (see Object detail). Remaining difference: tree boughs, glass,
+   alpha-tested and animated-base objects have no detail.
 4. **Distance cutoff.** Constraint: fill-rate and TR list vertices. Adaptation: `draw_detail` walks `chunk_order` nearest
-   first (squared distance to the chunk box), breaks past `DETAIL_FAR`, and skips a layer past its converter `far_sq`. Past
-   the cutoff Xbox would draw grey mips (no visible change for `2ab`) only beyond `far`; between `DETAIL_FAR` and `far` the
-   port shows plain base map where Xbox still shows faded detail.
+   first (squared distance to the chunk box), breaks past `detail_far` (the menu slider), and skips a layer past its
+   converter `far_sq`. Inside the cutoff the layer fades to neutral (next section), so the cut is not seen. Past the cutoff
+   Xbox would draw grey mips (no visible change for `2ab`) only beyond `far`; between `detail_far` and `far` the port shows
+   plain base map where Xbox still shows faded detail.
 5. **Vertex budget.** Constraint: shared 30000-vertex TR list. `draw_detail` runs last in `draw_list(1)`, never takes the
    last `DETAIL_RESERVE` vertices, spends at most `DETAIL_VERTEX_BUDGET`, and never counts as a list-full hit
    (`prof_budget_hits`). Chunks the opaque pass skipped (no base texture) or did not finish (`op_world_end`) get no detail, so
@@ -162,12 +168,86 @@ depend on the stride). The 7 v4 section offsets are unchanged.
 | Name | Value | Meaning |
 |---|---|---|
 | `DETAIL_PASS` | 1 | 0 compiles the pass out (A/B profiling) |
-| `DETAIL_FAR` | 12.0 wu | fill-rate cap on top of the converter's far. Placeholder, tune on hardware |
+| `DETAIL_FAR` | 12.0 wu | start value of `detail_far`; `video_apply_options` sets it from the DETAIL DISTANCE slider |
 | `DETAIL_RESERVE` | 2000 | TR list vertices the pass never takes |
-| `DETAIL_VERTEX_BUDGET` | 8000 | most TR list vertices the pass spends per frame |
+| `DETAIL_VERTEX_BUDGET` | 8000 | most TR list vertices the pass spends per frame (objects + BSP) |
+| `MODEL_DETAIL_VERTEX_BUDGET` | 3000 | object detail's share, spent first, inside `DETAIL_VERTEX_BUDGET` |
+| `MODEL_DETAIL_MAX` | 64 | most placements queued for object detail per frame (nearest first) |
 
 Profiling: bucket `FP_DETAIL` and the DRAW row's `detail` count, see [PROFILING.md](PROFILING.md).
 RAM: `gpu_texture` grows by two `pvr_poly_hdr_t` (64 B) per pak entry.
+
+## Detail distance slider and fade (Dreamcast departure)
+
+OpenCE has neither: `rasterizer_xbox_environment.c` draws every detail layer at every distance and only the tool-baked grey
+mips fade it. The slider exists for fill-rate; the fade hides the cut the slider makes.
+
+- Slider: VIDEO > MORE > DETAIL DISTANCE, OFF, 3, 6, 9, 12 (default, the old `DETAIL_FAR`), 16 or 24 wu
+  (`menu.c video_detail_distance`, saved in HALOCFG v3, [CONTROLS.md](CONTROLS.md)). OFF makes `draw_detail` return at once.
+- Fade (`src/detail_fade.h`, pure and host tested): `f = saturate(r/(0.3 D) - 0.7/0.3)`, so full detail up to 0.7 D, neutral
+  at D. `r` is eye distance (`shz_vec3_magnitude` of the view position), not view depth: chunks are dropped by their nearest
+  box point, so every vertex of a dropped chunk has `r > D` and is already neutral, while its depth can be under D
+  off-axis and would leave a seam.
+- How a multiply fades on the PVR: vertex colour `c = 1 - f` (MODULATE, tex x c) plus a specular offset
+  `o = n f` per channel, so the layer outputs `tex (1 - f) + n f`. `n` is the layer's neutral value: 0.5 for `2ab`
+  (`DETAIL_NEUTRAL_MUL2`, then `2 x 0.5 x dst = dst`), 1.0 for `ab` (`DETAIL_NEUTRAL_MUL`).
+  - KOS: `pvr_poly_compile` puts `gen.specular` into the TA command (`pvr_prim.c`); `make_headers` turns it on for the
+    `detail_mul2` / `detail_mul` headers only (every other context is memset to off). The offset sits in
+    `pvr_vertex_t.oargb`; its alpha is ignored and fog is off on these headers.
+  - `emit` and `strip_put` write `oargb = detail_fade_offset(colour, n)` while `detail_offset_n > 0` (set per layer by
+    `draw_detail`, back to 0 after). The offset is built from the vertex colour they receive, which `clip_emit` has
+    already interpolated, so clipped vertices stay exactly `tex (1 - f) + n f`.
+  - The second layer of a chunk reuses the cached colours (the fade depends only on distance); only `n` changes.
+- Remaining differences: a fully faded `2ab` layer uses offset 128, i.e. `dst x 1.004` (clamped), and the colour byte
+  truncates like `pack_color`; both are under one step of 8-bit colour. A layer whose converter `far_sq` is below
+  `detail_far^2` still hard-cuts at its grey-mip distance, as before (it relies on those mips already being neutral).
+
+## Object detail (`soso` model shaders)
+
+OpenCE (confirmed in source): `source/rasterizer/xbox/rasterizer_xbox_models.c` draws a model shader's detail map in the same
+pass as its base map. The vertex programs (`rasterizer_xbox_vertex_shaders_data.inc` programs 9, 10, 17, 27) compute
+`t = (dph(texcoord, c[-83]), dph(texcoord, c[-82]))`, `oT0 = t`, `oT1 = t x c[-84].xy`.
+`c[-83]/c[-82]` are `shader_texture_animation_evaluate(base map scale x map u scale, ... x map v scale)` (:2129-2141) and
+`c[-84] = (detail map scale, detail map scale x detail map v scale, 1, 1)` (:2107-2109). So the detail uv is the
+map-scaled, animated base uv times the detail scale. The combine follows `detail function` and `detail mask`
+(:214-252), same enum as senv.
+
+Pipeline:
+
+1. `tools/assets/convert_models.py` writes DCMD v2: one 20 B detail entry per shader ([ASSETS.md](ASSETS.md) has the layout).
+   `detail_entry` marks an entry eligible only for a `soso` shader with a detail bitmap that has data, base kind 0, func 0
+   or 1, mask 0 and a far distance > 0. `su = detail scale x map u scale`, `sv = detail scale x detail v scale x map v
+   scale`: the port's runtime base uv (`raw/32767 x header uscale/vscale`) lacks the shader map scale, so the converter
+   folds it in. `far_sq` comes from `convert_bsp.detail_far` with the shader's uv density (`shader_uv_ratio`), as for BSP
+   materials; multiply is unlimited. a30 scenery census: 12 shaders with a detail map, 7 eligible (granite boulders small,
+   large and gigantic, pine trunk and bark, light frame, lifepod seats); pine boughs (kind 3) and the masked lifepod
+   shaders are rejected. `models.json` lists each entry with its reason (PC only).
+2. `src/level.c` `load_model_detail` reads the table only when version >= 2, count == shaders, the offset is past the
+   indices and the table fits; it re-checks the converter's rules per entry and returns NULL (draw as before) when nothing
+   is eligible. v1 blobs (custom models) never get detail. Detail textures follow the base textures through
+   `preload_model_textures` and `trim_scene_textures`.
+3. `draw_models(0)` queues, nearest first, up to `MODEL_DETAIL_MAX` placements that have detail, are unposed meshes (not
+   cards), were drawn whole (`verts_left > 6` after their opaque draw) and reach inside `detail_far` (eye distance minus
+   radius). Each entry keeps the LOD it drew and its squared near distance.
+4. `draw_detail` draws `draw_model_detail()` first, within `MODEL_DETAIL_VERTEX_BUDGET`, then the BSP chunks. a10 has no
+   senv detail but still runs the object pass. `draw_model_detail` calls `build_ctx` and `draw_regions(m, lod, 0, variant)`
+   per queued placement, so permutation, LOD, parts, cinematic-only skip, cull and clip match the opaque pass.
+   `draw_regions` in detail mode draws only parts whose shader has a layer and a base texture, and skips a shader whose
+   `far_sq` is below the placement's near distance.
+5. `draw_part` (now `static __attribute__((noinline))`) shares the position, outcode and distant-model code with the opaque
+   pass, then in detail mode writes uv = base uv x (su, sv) minus the whole texels of the part's first vertex (same trick as
+   `draw_chunk`), and colour = the distance fade, with no lighting or flashlight. The fade offset works as for the BSP.
+
+Departures (Dreamcast):
+
+- Same as BSP adaptations 1, 4, 5, 9: one TR multiply pass per layer at equal z, distance cutoff and fade, a vertex
+  sub-budget (farthest objects drop first), no fog or light on the layer.
+- Eligibility: kind 0, func 0/1 and no mask only. `a + 2b - 1`, masked and alpha-tested shaders get no detail.
+- Base texture animation is not carried into the detail uv (OpenCE's `c[-83]/c[-82]` animate both).
+- Only unposed placements (scenery, static devices); skinned actors and cards get none.
+- Equal z depends on both passes running the same instructions: one noinline `draw_part`; the build has
+  `-ffp-contract=fast` and `-O2` does not unswitch loops. Not verified on hardware: look for z-fighting or detail
+  floating on boulders and trunks.
 
 ## Checking it
 
@@ -175,4 +255,8 @@ RAM: `gpu_texture` grows by two `pvr_poly_hdr_t` (64 B) per pak entry.
   (565). The convert summary prints per-material far values.
 - Boot a30 or b30 (a10 has no detail maps): ground and walls up close, VERBOSE `detail` ms, list-full hits, OPB overflow.
   Tune `DETAIL_FAR` and the budget from that, then decide on per-chunk blended pick, trees and models.
-- Host tests: `tests/test_detail_fade.py`, `tests/test_detail_layers.py`.
+- Object detail: rebuild `models.pak` (v2) and rebake cards, then check boulders and pine trunks on a30 up close.
+- Detail distance: walk away from a detailed surface at several slider values; the layer should thin out between 0.7 D
+  and D with no line. OFF must remove the pass (VERBOSE `detail` near 0).
+- Host tests: `tests/test_detail_fade.py` (also runs `tests/detail_fade_test.c`), `tests/test_detail_layers.py`,
+  `tests/test_model_detail.py` (converter), `tests/test_object_detail_runtime.py` (table parser, draw wiring).

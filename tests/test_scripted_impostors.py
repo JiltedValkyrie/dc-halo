@@ -58,6 +58,7 @@ class ScriptedTests(unittest.TestCase):
 #include "impostor.h"
 #define MODEL_FAR 40.0f
 #define CARD_FAR 88.0f
+static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];   /* VIDEO MORE: high */
 #define OBJECT_VERTEX_BUDGET 1000u
 static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles may own an atlas too */
 typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;

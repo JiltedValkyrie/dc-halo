@@ -16,7 +16,8 @@ the top cutscene letterbox.
   divided by frame wall time. Includes simulation, submission and other work; this
   is not a hardware CPU utilization counter. Other blocking I/O is included.
 - GPU: completed PowerVR rendering time divided by frame wall time. Reduced-resolution
-  rendering includes the world RTT pass plus the final screen pass. CPU and GPU
+  rendering includes the world RTT pass plus the final screen pass (pipelined, see the
+  RTT section at the end). CPU and GPU
   overlap, so their percentages do not sum to 100. Timings show the preceding sample;
   unavailable/initial samples show dashes and percentages clamp to 0-100.
 - RAM: used fraction of hardware system RAM, including code/static storage, heap
@@ -93,7 +94,8 @@ Exclusive buckets sum to frame time; nested work charged once:
   name it `detail`.
 - Audio: stream polling, cinematic cue starts and campaign voice polling.
 - Upload: texture upload, including read time; excluded from the drawing caller.
-- Wait: explicit PVR ready waits, including reduced-resolution second pass.
+- Wait: the first `pvr_list_begin` of every scene (`scene_first_list`), where KOS blocks
+  for the previous render. Pipelined RTT frames wait twice (see the RTT section).
 - Present: scene begin/finish calls. HUD: HUD/debug/pause drawing. Other: remaining
   renderer work, sky, PVR list setup, VMU work and profiling overhead.
 
@@ -107,6 +109,43 @@ the base pass positions and do not add to transformed; the detail pass never
 counts as list-full; processed geometry can
 greatly exceed visible/submitted triangles. Instrumentation is wall-clock sampling,
 not an assertion that the named job spent every measured microsecond executing.
+
+## Reduced-resolution RTT: wait accounting and pipelining (2026-10-16)
+
+KOS (`kernel/arch/dreamcast/hardware/pvr`), checked in source:
+
+- `pvr_scene.c` `pvr_start_ta_rendering`: the first `pvr_list_begin` after a `pvr_scene_begin*` calls `pvr_wait_ready`,
+  then `pvr_wait_render_done` when the vertex buffer is not double-buffered. `level_pvr` disables double buffering and
+  DMA, so the block happens at that first list begin, not at `pvr_scene_begin`.
+- `pvr_wait_ready` waits only for `ta_busy`, and `pvr_irq.c` `pvr_render_lists` clears `ta_busy` when a render
+  **starts**. So `pvr_wait_ready` alone does not mean the last render is done.
+- A render to texture starts without waiting for vblank; a screen render waits for the last flip.
+
+Old behaviour: the screen pass's list begin waited out the whole world RTT render with the CPU idle, and `stats_rtt_ns`
+was read straight after `pvr_wait_ready`, so it showed the previous render's time.
+
+Now (`src/level.c` `render`):
+
+- Every scene's first list goes through `scene_first_list`, booked as `FP_WAIT` and `prof_wait_us`, on all three paths.
+- 100% (default): one direct screen scene, unchanged apart from the timing calls.
+- Below 100%, once primed (`rtt_primed`): screen scene first, `present_rtt` draws the previous frame's world texture, the
+  HUD draws, scene finish; then counters reset, `pvr_scene_begin_rtt`, this frame's world lists, scene finish, and
+  `render` returns. The world renders while the next `update()` runs. One texture, no extra VRAM.
+  - Cost: the world image lags input by one frame; the HUD, letterbox and screen markers do not. HUD stats show the
+    previous frame's world counters (the reset moves to just before the world submit).
+  - Remaining stall: the RTT scene's first list waits for the short present render (stretched quad plus HUD), which reads
+    `rtt_tex`. It shows in `FP_WAIT` and cannot go with a single vertex buffer.
+  - Draw order departure (Dreamcast only; OpenCE has no RTT): the HUD, and with it `flashlight_update`, runs before the
+    world submit, so world vertex flash uses this frame's state.
+- The first frame after `video_setup_target` or `rtt_drain` takes the old synchronous path once and primes.
+- `rtt_drain()` (`pvr_wait_ready`, plus `pvr_wait_render_done` when RTT is on, then unprimed) runs before every VRAM free
+  or PVR shutdown while a level runs: `play_level` cleanup, campaign BSP switch and exit, and the pause path when the
+  resolution changed (before `pvr_mem_free(rtt_tex)`). A resume with the same resolution keeps the pipeline primed.
+- VERBOSE row: `GPU world X ms (WxH RTT pipelined|sync) present Y ms` with RTT on, or `GPU screen X ms (640x480 direct)`
+  at 100%. Times come from `rnd_last_time` (`last_render_ns`).
+- Open: same-frame VRAM frees during play (sky swaps, texture trim) can race the in-flight world render, as they race
+  the screen render at 100%; worst case a one-frame glitch. Check `FP_WAIT` and the GPU row at 320x240 vs 100% on
+  hardware.
 
 Source trace: OpenCE `source/render/render.c:render_window` separates visibility,
 objects and structure passes; `source/structures/structure_render.c` uses

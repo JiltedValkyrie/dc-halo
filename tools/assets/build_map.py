@@ -10,7 +10,7 @@ holds every map that has been built. An Alpha map loads and is walkable: its BSP
 create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
 
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models, placements (--skip-not-automatic),
-weapons, map-info, collision, door-collision, anims, impostors, audio (sound effects only), sfx, campaign (inspect_campaign),
+weapons, map-info, collision, door-collision, object-collision, anims, impostors, audio (sound effects only), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
 
 Staging copies only what the runtime reads, and leaves the sbsp blobs out of tags.pak: the console reads the BSPs from
@@ -50,6 +50,7 @@ def steps(name):
         "map-info": [T + "export_map_info.py", *m],
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
+        "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
         "anims": [T + "convert_anims.py", *m],
         "impostors": [T + "bake_impostors.py", *m],
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
@@ -135,7 +136,7 @@ def stage_map(name, disc):
     for f in (src / "bsp").glob("*"):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco"):
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak"):
+    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak"):
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in (src / "sfx").glob("*.bin"):

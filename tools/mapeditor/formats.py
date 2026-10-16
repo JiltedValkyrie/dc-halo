@@ -175,6 +175,11 @@ class Dcmd:
     uscale: float
     vscale: float
     version: int
+    details: list = field(default_factory=list)   # v2, one per shader: (bitmap_tag, su, sv, far_sq, func, mask, flags)
+
+
+DCMD_DETAIL = struct.Struct("<I3fBBH")   # convert_models.DETAIL_ENTRY
+DCMD_DETAIL_ELIGIBLE = 1
 
 
 def _cstr(raw):
@@ -220,8 +225,14 @@ def parse_dcmd_blob(b):
         part_rows.append((shader, flags, fv, nv, fi, ni, struct.unpack_from("<3f", b, base + 24)))
     verts = np.frombuffer(b, dtype=bi.VDT, count=vcount, offset=off[7]) if vcount else np.zeros(0, bi.VDT)
     indices = np.frombuffer(b, dtype="<u2", count=icount, offset=off[8]) if icount else np.zeros(0, "<u2")
+    details = []
+    if version >= 2:   # detail table after the indices (convert_models.py doc); v1 blobs (custom models) have none
+        detail_off, detail_count = struct.unpack_from("<II", b, 72)
+        if detail_count != shaders or detail_off < off[8] + 2 * icount or detail_off + DCMD_DETAIL.size * detail_count > len(b):
+            raise ValueError("DCMD detail table out of bounds")
+        details = [DCMD_DETAIL.unpack_from(b, detail_off + DCMD_DETAIL.size * i) for i in range(detail_count)]
     return Dcmd(node_rows, links, region_rows, perm_rows, marker_rows, shader_rows, geom_rows, part_rows, verts, indices,
-                uscale, vscale, version)
+                uscale, vscale, version, details)
 
 
 def region_permutation(d, region, variant):

@@ -41,6 +41,20 @@ int main(void) {
     for (int i = 0; i < FX_MAX; i++)
         CHECK(isfinite(fx.p[i].pos[0]) && isfinite(fx.p[i].pos[2]), "finite positions");
 
+    /* VIDEO MORE particles: a cap of 32 wraps the ring at 32 and kills what lay past it */
+    CHECK(fx.cap == FX_MAX, "fx_init: the whole pool");
+    fx_set_cap(&fx, 32);
+    CHECK(fx.cap == 32 && fx.next < 32 && fx_live(&fx) <= 32, "cap 32: live %u next %u", fx_live(&fx), fx.next);
+    for (int i = 0; i < 500; i++)
+        fx_explosion(&fx, origin, 1.0f);
+    CHECK(fx_live(&fx) == 32, "cap 32 full, got %u", fx_live(&fx));
+    for (int i = 32; i < FX_MAX; i++)
+        CHECK(!fx.p[i].live, "nothing past the cap (%d)", i);
+    fx_set_cap(&fx, 0);
+    CHECK(fx.cap == 1, "cap clamps to 1");
+    fx_set_cap(&fx, 9999);
+    CHECK(fx.cap == FX_MAX, "cap clamps to FX_MAX");
+
     /* fade and size stay in range over a particle's life */
     fx_particle_t p = fx.p[0];
     p.live = 1; p.age = 0; p.life = 1; p.size0 = 1; p.size1 = 3;

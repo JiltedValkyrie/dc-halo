@@ -212,8 +212,9 @@ static void trace_sheets(const float a[3], const float b[3], float radius, coll_
 }
 
 /* A sphere is approximated by a ring of points around its equator plus the two poles, each swept as an exact point.
- * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points. */
-int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+ * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points.
+ * Sweeps only the tree currently swapped in (the level BSP, or a collision model inside coll_model_trace). */
+static int trace_tree(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;
     if (!nodes)
@@ -250,6 +251,29 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
     return t->fraction < 1.0f;
 }
 
+static coll_extra_fn extra_fn;
+static int extra_depth;
+
+void coll_set_extra(coll_extra_fn fn) { extra_fn = fn; }
+
+/* The level BSP, then the extra hook (placed scenery: objcoll.c), keeping the nearer hit. OpenCE physics/collisions.c
+ * collision_test_vector tests the structure BSP, then the objects up to the structure hit, and returns the first hit
+ * (bipeds: _collision_test_for_bipeds_living_flags 0x20C3A0 = structure | objects | scenery, vehicles, machines...).
+ * The depth counter stops a hook that sweeps through coll_trace from re-entering itself. */
+int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    int hit = trace_tree(a, b, radius, t);
+    if (extra_fn && !extra_depth) {
+        coll_trace_t e;
+        extra_depth++;
+        if (extra_fn(a, b, radius, &e) && e.fraction < t->fraction) {
+            *t = e;
+            hit = 1;
+        }
+        extra_depth--;
+    }
+    return hit;
+}
+
 /* Sweep against one baked collision model (a machine's coll node) by running the level trace with its tree swapped in. */
 int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], float radius, coll_trace_t *t) {
     node_t *saved_nodes = nodes;
@@ -258,7 +282,7 @@ int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], 
     uint32_t saved_sheet_count = sheet_count;
     nodes = (node_t *)m->nodes; planes = (plane_t *)m->planes;
     sheets = m->sheets; sheet_count = m->sheet_count;
-    int hit = coll_trace(a, b, radius, t);
+    int hit = trace_tree(a, b, radius, t);   /* never the extra hook: the hook itself sweeps models through here */
     nodes = saved_nodes; planes = saved_planes;
     sheets = saved_sheets; sheet_count = saved_sheet_count;
     return hit;
