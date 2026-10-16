@@ -183,8 +183,9 @@ runtime allocations, scratch buffers and renderer buffers; **not measured peak
 RAM**. Staging report (PC only, not on the disc): `assets_build/disc_report/a10_index.json`.
 
 AI uses authored waypoints and local sidesteps. Covenant shots use hitscan.
-Grenades settle on first world collision. Doors use model bounds and become
-passable/hidden near fully open. Cinematic actors use static/idle poses;
+Grenades settle on first world collision. Doors collide where their OpenCE collision nodes are
+(baked DCD2 nodes, posed with the door animation) and are drawn open, not hidden; a door without a baked model keeps a
+whole-bounds box. See [runtime](CAMPAIGN_RUNTIME.md) Devices. Cinematic actors use static/idle poses;
 compressed cinematic animation, attachments and full choreography absent.
 No spoken subtitle transcript reconstructed. One voice plus one music/foley
 stream; simultaneous background layers approximate each other.
@@ -357,7 +358,33 @@ locked hero meshes, and missing-card fallback. Dreamcast ELF builds successfully
   baked model keeps the old whole-bounds box.
 - Standing collision height set to OpenCE's 0.70 (`COLL_HEAD` 0.30; was 0.75).
 - Crouch blend and camera (OpenCE `bipeds.c` ~3925 crouch toward its target by `runtime_crouch_transition_velocity`, 0.2 s; `bipeds.c` ~1063 camera = lerp(standing 0.62, crouching 0.35, crouch) over the floor): `level.c` moves the head sphere (pill height) by (0.30 - 0.10) / 0.2 per second toward the target, held back by the ceiling trace while standing up, and `coll_eye_offset` places the eye at the OpenCE camera height (feet sphere centre is 0.2 over the floor). Eye is no longer the head sphere.
-- Remaining differences: walk speed uses a flat 0.55 crouch factor, not the blended sneak speeds; the crouch input on a button shared with weapon swap is a 0.3 s hold (`CONTROLS_TAP_TIME`), not OpenCE's crouch control; door collision is the default (closed) pose and disappears when the door is open (position >= 0.9), not animated per node.
+- Remaining differences: walk speed uses a flat 0.55 crouch factor, not the blended sneak speeds; the crouch input on a button shared with weapon swap is a 0.3 s hold (`CONTROLS_TAP_TIME`), not OpenCE's crouch control; door collision followed only the closed pose until the 2026-10-16 doors pass (below), which poses each collision node with the door animation. Still open: a door without an animation graph (`door blast closed`, `door blast half`) keeps its bind collision, as OpenCE; the baked clip being an overlay is unverified in game.
 - Validation: `tests/test_door_collision.py` sweeps the real baked gate (feet and crouched head pass, standing head blocked,
   closed door blocks). Collision, devices and campaign integration tests pass; level, devices and collision compile for
   Dreamcast. Eye height test added to `collision_test.c`. Full Dreamcast ELF builds. Emulator replay required.
+
+## Doors and device machines (2026-10-16)
+
+- Report: doors and barriers in a10 did not open. Causes (data from `inventory.json` and `tags.pak`): only `door small`, `door jeff
+  tube` and `door jeff tube burnt` are machine type 0 (door); `door blast`, `door small no glass`, `door airlock`, `door cryo
+  chamber`, `door blast closed`, `door blast half` are type 1 (platform), which OpenCE never auto-opens. The port treated all 196
+  doors as proximity doors with a 1.5 wu rule, slammed about 89 open-at-start doors shut, closed script-opened platforms again,
+  ignored groups (`ship_power` is shared by 44 machines), ignored tag speeds and let the placement flags override the group
+  initial value (OpenCE does the opposite).
+- OpenCE evidence: `devices/devices.c` (`device_group_change`, `device_group_set_actual_value`, `device_add_scenario_information`,
+  `device_update`), `math/real_math.c` `accelerate_to_position`, `devices/device_machines.c` `machine_update`, `objects.c`
+  `object_compute_node_matrices`, `models/model_animations.c` overlay apply, `physics/collision_models.c`. Full table in
+  [plans/doors/SPEC.md](plans/doors/SPEC.md).
+- Fix: DCAM v4 (machine rows, group table), `devices.c` ported to the OpenCE group model, six `CAMP_DOOR` aux events, `DCDV`
+  device animation blobs, `anim_orient_overlay_continuous`, `pose_device` for drawing, `DCD2` door collision with per-node bounds,
+  live pose refresh of the boxes. Adaptations 1-8: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) Devices.
+- Validation run (host): `devices_test.c` passes (door small 0 -> 1 in 23 ticks, airlock 149, close 48 ticks after the biped
+  leaves); `test_campaign_integration` drives all six aux events through the real `campaign_events`; `test_door_collision` and
+  `door_collision_test.c` against the baked DCD2 gate (standing blocked closed, crouched passes, lifted panels pass, blast door
+  blocks); a10 route at difficulty 1 and 3 passes (21 checkpoints). Full suite: 682 tests, one error left
+  (`test_mapeditor_core.RealTextures.test_pak_decode_matches_the_exported_png`, a `decode_pvr` buffer error present before this
+  work). `kos-cc -O2 -Wall -Wextra` compiles `devices.c`, `level.c`, `anim.c`, `campaign.c` with no warnings.
+- Not done: Dreamcast link, dev image, any in-game check. Unverified: that the door position clip is an overlay; a10
+  `space_battle` machines (radius 100) may auto-open from far away; the 15 unbound a10 rows.
+- Remaining differences: biped spheres use the feet and one radius (0.45), only the player and the 32 resident actors open
+  doors, every machine ticks (no PVS activity), no `locked` function, no door sounds or effects, no elevator carry, no controls.

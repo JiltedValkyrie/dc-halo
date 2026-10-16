@@ -64,7 +64,11 @@ class GameplayLayerTests(unittest.TestCase):
         wps = [3, 0, 0, 6, 0, 0] + [0] * 18
         spawns = [struct.pack(cc.SPAWN_ROW, 0, 0, 0, 0xFFFFFFFF, 208, 207, 0, 2, 2, 5, 5, 0, 1.0, 2, *wps, 0),
                   struct.pack(cc.SPAWN_ROW, 1, 0, 1, 0xFFFFFFFF, 2000, 2001, 1, 1, 1, 50, 5, 0, 0.0, 0, *[0] * 24, cc.SPAWN_FLAG_DISABLED)]
-        door = struct.pack("<4I8f", 2, 900, 0xFFFFFFFF, 1 | 2, 7, 7, 0, 0, 0.6, 1.8, 0, 1)
+        # DOOR_ROW: a type-door machine (0) in power group 0, ungrouped position, tag velocities, bound sphere, no graph
+        door = struct.pack(cc.DOOR_ROW, 2, 900, 0xFFFFFFFF, 1 | 2, 7, 7, 0, 0, 0.6, 1.8, 0, 1,
+                           0, 0, 0, 0, 0, 0xFFFFFFFF, 0.0417, 0.0, 0.0417, 0.1667, 0.0, 0.0, 0.0, 45,
+                           0.0, 0.0, 0.55, 0.9, 0.0, 0xFFFFFFFF)
+        groups = [struct.pack(cc.GROUP_ROW, name("ship_power"), 1.0, 0)]
         tracks = [struct.pack("<3I32s", 0, 4, 1, name("mission_a"))]
         instr = [struct.pack("<4If", cc.OPS["wait"], 0, 1, 0, -1), struct.pack("<4If", cc.OPS["event"], cc.EVENT["spawn"], 0, 0, 0),
                  struct.pack("<4If", cc.OPS["event"], cc.EVENT["checkpoint"], 0, 0, 0), struct.pack("<4If", cc.OPS["end"], 0, 0, 0, 0)]
@@ -72,7 +76,8 @@ class GameplayLayerTests(unittest.TestCase):
         globs = [struct.pack("<f", 0)] * 128
         parts = [[volume], [switch], points, spawns, [door], tracks, instr, preds, globs]
         body = b"".join(r for p in parts for r in p)
-        return struct.pack(cc.HEADER, b"DCAM", cc.VERSION, 64 + len(body), cc.fnv1a(body), *[len(p) for p in parts], 0, 0, 0) + body
+        body += b"".join(groups)
+        return struct.pack(cc.HEADER, b"DCAM", cc.VERSION, 64 + len(body), cc.fnv1a(body), *[len(p) for p in parts], 0, len(groups), 0) + body
 
     def test_read_package_and_entities(self):
         from tools.mapeditor import ensure_asset_tools
@@ -83,7 +88,8 @@ class GameplayLayerTests(unittest.TestCase):
             path = Path(tmp) / "a10.dccp"
             path.write_bytes(self.package())
             pkg = cc.read_package(path)
-        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (3, 2, 1, 4))
+        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (4, 2, 1, 4))
+        self.assertEqual((len(pkg["doors"][0]), pkg["groups"][0][1:]), (32, (1.0, 0)))
         self.assertEqual(pkg["spawns"][1][-1], cc.SPAWN_FLAG_DISABLED)
         audit = {"spawns": [{"id": 0, "encounter": "cryo", "squad": "grunts", "unit": "characters\\grunt\\grunt", "model": 208, "bsp": 0},
                             {"id": 1, "encounter": "cryo", "squad": "marines", "unit": "characters\\marine\\marine", "model": 2000, "bsp": 1}]}
@@ -112,6 +118,9 @@ class GameplayLayerTests(unittest.TestCase):
         self.assertEqual(by["gp:point:0"].bsp, 0)                                   # NONE in the package: by the chunk boxes
         d = by["gp:door:0"]
         self.assertEqual((d.label, d.marker.text), ("door_1", "DOOR"))
+        details = dict(d.marker.details)
+        self.assertEqual((details["Type"], details["Automatic"]), ("door", "yes"))
+        self.assertIn("power ship_power (initial 1.00), position none", details["Groups"])
         np.testing.assert_allclose(d.marker.lmax, (0.6, 0.6, 1.8), rtol=1e-6)
         e1, e2 = by["gp:event:1"], by["gp:event:2"]
         self.assertEqual((dict(e1.marker.details)["Event"], e1.position), ("spawn", (5.0, 5.0, 0.0)))    # at the encounter's first spawn

@@ -1,111 +1,334 @@
 #include "devices.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 
+/* Port of OpenCE source/devices/devices.c (device_update, groups) and device_machines.c (machine_update). Dreamcast
+ * departures are listed in docs/CAMPAIGN_RUNTIME.md: biped spheres are the player and resident actors only, every device
+ * ticks at 30 Hz regardless of PVS, and only machines bound into the loaded BSP can auto-open. */
+
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+
+/* math/real_math.c accelerate_to_position, minimum 0 and maximum 1. OpenCE NAMES the 4th and 5th parameters
+ * (maximum_velocity, acceleration) but device_update passes (acceleration, velocity) in that slot order: the 4th is the
+ * per-tick ACCELERATION limit `a` (it clamps the velocity step) and the 5th is the maximum VELOCITY `v` (the cruise speed).
+ * Keep the call-site meaning; swapping them breaks every door. Returns 1 on arrival. */
+static int accelerate_to_position(float *position, float *velocity, float target, float a, float v, int periodic) {
+    float pos = *position, vel = *velocity, delta = target - pos, out;
+    if (periodic) {
+        if (delta > .5f) delta -= 1.0f;
+        else if (delta < -.5f) delta += 1.0f;
+    }
+    int arrived = 0;
+    if (fabsf(delta - vel) <= (a < v ? a : v)) {
+        vel = 0;
+        out = clamp01(target);
+        arrived = 1;
+    } else {
+        float braking = (a + a) * fabsf(delta), speed = braking >= v * v ? v : shz_sqrtf(braking), step;
+        if (delta < 0) speed = -speed;
+        step = speed - vel;
+        if (fabsf(step) > a) step = step < 0 ? -a : a;
+        vel += step;
+        out = step * .5f + vel + pos;
+        if (periodic) {
+            if (out < 0) out += 1.0f;
+            else if (out > 1) out -= 1.0f;
+        }
+        out = clamp01(out);
+    }
+    *velocity = vel;
+    *position = out;
+    return arrived;
+}
+
 void devices_init(devices_t *d) {
     memset(d, 0, sizeof(*d));
-    for (unsigned i=0;i<DEVICE_NAMES;i++) { d->power[i]=1; d->automatic[i]=1; }
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) { d->dev[i].power_group = d->dev[i].position_group = -1; d->dev[i].power = 1; }
 }
-void devices_clear_area(devices_t *d) { d->count=0; }
-int devices_add(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3]) {
-    if(id>=DEVICE_NAMES || d->count>=DEVICE_MAX) return -1;
-    device_box_t *b=&d->boxes[d->count++]; b->id=(uint16_t)id;
-    memcpy(b->pos,pos,12); memcpy(b->rotation,rotation,36); memcpy(b->lo,lo,12); memcpy(b->hi,hi,12);
-    for(int k=0;k<3;k++) {
-        float center=pos[k],extent=0;
-        for(int j=0;j<3;j++) {
-            center+=rotation[k*3+j]*(lo[j]+hi[j])*.5f;
-            extent+=fabsf(rotation[k*3+j])*(hi[j]-lo[j])*.5f;
-        }
-        b->world_lo[k]=center-extent;b->world_hi[k]=center+extent;
+/* Boxes go, and so does every binding: only machines placed in the loaded BSP may tick their auto-open check. */
+void devices_clear_area(devices_t *d) {
+    d->count = 0;
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) d->dev[i].bound = 0;
+}
+
+static int new_group(devices_t *d, float value, uint8_t flags) {
+    if (d->group_count >= DEVICE_GROUPS) return -1;
+    d->groups[d->group_count].value = value;
+    d->groups[d->group_count].flags = flags;
+    return (int)d->group_count++;
+}
+
+void devices_load_scenario(devices_t *d, const campaign_door_t *rows, unsigned n, const campaign_group_t *groups, unsigned ngroups) {
+    d->group_count = 0;
+    for (unsigned i = 0; i < ngroups && i < CAMPAIGN_MAX_GROUPS; i++)
+        new_group(d, clamp01(groups[i].initial), (groups[i].flags & 1) ? DEVICE_GROUP_ONCE : 0);
+    unsigned scenario = d->group_count;
+    for (unsigned i = 0; i < n; i++) {
+        const campaign_door_t *r = &rows[i];
+        if (r->object_name >= DEVICE_NAMES) continue;
+        device_t *dev = &d->dev[r->object_name];
+        memset(dev, 0, sizeof(*dev));
+        int pg = r->power_group < scenario ? (int)r->power_group : -1;
+        int ng = r->position_group < scenario ? (int)r->position_group : -1;
+        if (pg < 0) pg = new_group(d, (r->device_flags & 2) ? 0.0f : 1.0f, 0);
+        if (ng < 0) ng = new_group(d, (r->device_flags & 1) ? 1.0f : 0.0f, (r->device_flags & 4) ? DEVICE_GROUP_ONCE : 0);
+        if (pg < 0 || ng < 0) { printf("devices: group table full\n"); continue; }
+        dev->power_group = (int16_t)pg;
+        dev->position_group = (int16_t)ng;
+        dev->power = d->groups[pg].value;
+        dev->position = d->groups[ng].value;
+        dev->v_pow = r->v_pow; dev->a_pow = r->a_pow; dev->v_pos = r->v_pos; dev->a_pos = r->a_pos;
+        dev->v_dep = r->v_dep; dev->a_dep = r->a_dep;
+        dev->delay_max = r->delay_ticks; dev->activation_radius = r->activation_radius; dev->bound_radius = r->bound_radius;
+        memcpy(dev->bound_offset, r->bound_offset, sizeof(dev->bound_offset));
+        dev->open_max = (int32_t)r->door_open_ticks;
+        dev->type = (uint8_t)r->type;
+        dev->mflags = (uint8_t)r->machine_flags;
+        dev->dflags = (uint8_t)(((r->device_flags & 8) ? DEVICE_F_REVERSED : 0) | ((r->device_flags & 16) ? DEVICE_F_NOT_USABLE : 0) |
+                                ((r->tag_flags & 1) ? DEVICE_F_LOOPS : 0) | ((r->tag_flags & 2) ? DEVICE_F_DISCRETE : 0));
+        dev->graph_tag = r->graph_tag;
+        dev->valid = 1;
     }
-    b->model=NULL;
-    d->known[id]=1;
+}
+
+int devices_bind(devices_t *d, unsigned id, const float pos[3], const float rotation[9]) {
+    if (id >= DEVICE_NAMES || !d->dev[id].valid) return -1;
+    device_t *dev = &d->dev[id];
+    shz_vec3_t off = shz_vec3_init(dev->bound_offset[0], dev->bound_offset[1], dev->bound_offset[2]);
+    for (int k = 0; k < 3; k++)
+        dev->centre[k] = pos[k] + shz_vec3_dot(shz_vec3_init(rotation[k * 3], rotation[k * 3 + 1], rotation[k * 3 + 2]), off);
+    dev->forward[0] = rotation[0]; dev->forward[1] = rotation[3]; dev->forward[2] = rotation[6];   /* column 0 */
+    dev->bound = 1;
     return 0;
 }
-int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3],
-                      const coll_model_t *model, const float to_node[12]) {
-    if(devices_add(d,id,pos,rotation,lo,hi)) return -1;
-    device_box_t *b=&d->boxes[d->count-1];
-    b->model=model; memcpy(b->to_node,to_node,sizeof(b->to_node));
+
+/* World bounds of lo..hi: through skin (node bind space -> model space, 3x4 row major) when given, then the placement. */
+static void box_bounds(device_box_t *b, const float skin[12]) {
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+    for (int c = 0; c < 8; c++) {
+        float p[3] = { c & 1 ? b->hi[0] : b->lo[0], c & 2 ? b->hi[1] : b->lo[1], c & 4 ? b->hi[2] : b->lo[2] };
+        float q[3];
+        if (skin) {
+            shz_vec4_t v = shz_vec4_init(p[0], p[1], p[2], 1.0f);
+            for (int r = 0; r < 3; r++) q[r] = shz_vec4_dot(shz_vec4_init(skin[r * 4], skin[r * 4 + 1], skin[r * 4 + 2], skin[r * 4 + 3]), v);
+        } else memcpy(q, p, sizeof(q));
+        for (int k = 0; k < 3; k++) {
+            float w = b->pos[k] + shz_vec3_dot(shz_vec3_init(b->rotation[k * 3], b->rotation[k * 3 + 1], b->rotation[k * 3 + 2]),
+                                               shz_vec3_init(q[0], q[1], q[2]));
+            if (w < lo[k]) lo[k] = w;
+            if (w > hi[k]) hi[k] = w;
+        }
+    }
+    memcpy(b->world_lo, lo, sizeof(lo));
+    memcpy(b->world_hi, hi, sizeof(hi));
+}
+
+int devices_add(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3]) {
+    if (id >= DEVICE_NAMES) return -1;
+    if (d->count >= DEVICE_MAX) { printf("devices: DEVICE_MAX boxes reached, door %u has no collision\n", id); return -1; }
+    device_box_t *b = &d->boxes[d->count++];
+    memset(b, 0, sizeof(*b));
+    b->id = (uint16_t)id;
+    memcpy(b->pos, pos, 12); memcpy(b->rotation, rotation, 36); memcpy(b->lo, lo, 12); memcpy(b->hi, hi, 12);
+    box_bounds(b, NULL);
     return 0;
 }
-void devices_set_position(devices_t *d, unsigned id, float v, int immediate) {
-    if(id>=DEVICE_NAMES) return;
-    d->known[id]=1; d->target[id]=clamp01(v);
-    if(immediate) d->position[id]=d->target[id];
+int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const coll_model_t *model,
+                      const float to_node_bind[12], int node, const float lo[3], const float hi[3]) {
+    if (devices_add(d, id, pos, rotation, lo, hi)) return -1;
+    device_box_t *b = &d->boxes[d->count - 1];
+    b->model = model; b->node = (int16_t)node;
+    memcpy(b->to_node_bind, to_node_bind, sizeof(b->to_node_bind));
+    memcpy(b->to_node, to_node_bind, sizeof(b->to_node));
+    return 0;
+}
+
+/* to_node = to_node_bind * inv_skin (3x4 row-major affine product): a point of the posed model, unposed, then into the
+ * node's bind space, which is where the baked collision tree lives. */
+void devices_box_pose(devices_t *d, unsigned box, const float inv_skin[12], const float skin[12]) {
+    if (box >= d->count) return;
+    device_box_t *b = &d->boxes[box];
+    if (!b->model) return;
+    const float *a = b->to_node_bind;
+    for (int r = 0; r < 3; r++) {
+        shz_vec4_t row = shz_vec4_init(a[r * 4], a[r * 4 + 1], a[r * 4 + 2], a[r * 4 + 3]);
+        for (int c = 0; c < 4; c++)
+            b->to_node[r * 4 + c] = shz_vec4_dot(row, shz_vec4_init(inv_skin[c], inv_skin[4 + c], inv_skin[8 + c], c == 3 ? 1.0f : 0.0f));
+    }
+    box_bounds(b, skin);
+}
+
+/* ---- groups ---- */
+static int group_change(devices_t *d, int g, float value) {   /* devices.c device_group_change */
+    if (g < 0 || (unsigned)g >= d->group_count) return 0;
+    value = clamp01(value);
+    device_group_t *grp = &d->groups[g];
+    if (grp->value == value || ((grp->flags & DEVICE_GROUP_ONCE) && (grp->flags & DEVICE_GROUP_CHANGED))) return 0;
+    grp->value = value;
+    grp->flags |= DEVICE_GROUP_CHANGED;
+    return 1;
+}
+static void group_snap(devices_t *d, int g, float value) {   /* devices.c device_group_set_actual_value: no change-once check */
+    if (g < 0 || (unsigned)g >= d->group_count) return;
+    value = clamp01(value);
+    d->groups[g].value = value;
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) {
+        device_t *dev = &d->dev[i];
+        if (!dev->valid) continue;
+        if (dev->power_group == g) { dev->changed = 1; dev->power = value; dev->power_velocity = 0; }
+        if (dev->position_group == g) { dev->changed = 1; dev->position = value; dev->position_velocity = 0; }
+    }
 }
 void devices_set_power(devices_t *d, unsigned id, float v) {
-    if(id<DEVICE_NAMES) { d->known[id]=1; d->power[id]=clamp01(v); }
+    if (id >= DEVICE_NAMES || !d->dev[id].valid) return;
+    d->dev[id].power = clamp01(v);
+    d->dev[id].changed = 1;
+    group_change(d, d->dev[id].power_group, v);
 }
-void devices_update(devices_t *d, float dt, const float eye[3]) {
-    if(!(dt>0)) return;
-    if(dt>.1f) dt=.1f;
-    for(unsigned i=0;i<d->count;i++) {
-        const device_box_t *b=&d->boxes[i]; unsigned id=b->id;
-        if(d->automatic[id] && d->power[id]>0) {
-            float distance_sq=shz_vec3_distance_sqr(shz_vec3_init(eye[0],eye[1],eye[2]),
-                                                     shz_vec3_init(b->pos[0],b->pos[1],b->pos[2]));
-            d->target[id]=distance_sq<2.25f ? 1 : 0;
+int devices_set_desired_position(devices_t *d, unsigned id, float v) {
+    return id < DEVICE_NAMES && d->dev[id].valid ? group_change(d, d->dev[id].position_group, v) : 0;
+}
+void devices_set_actual_position(devices_t *d, unsigned id, float v) {
+    if (id < DEVICE_NAMES && d->dev[id].valid) group_snap(d, d->dev[id].position_group, v);
+}
+int devices_group_set(devices_t *d, unsigned g, float v) { return g < d->group_count ? group_change(d, (int)g, v) : 0; }
+void devices_group_set_immediate(devices_t *d, unsigned g, float v) { if (g < d->group_count) group_snap(d, (int)g, v); }
+void devices_set_automatic(devices_t *d, unsigned id, int on) {
+    if (id < DEVICE_NAMES) d->dev[id].mflags = (uint8_t)(on ? d->dev[id].mflags & ~1u : d->dev[id].mflags | 1u);
+}
+float devices_group_get(const devices_t *d, unsigned g) { return g < d->group_count ? d->groups[g].value : 0; }
+
+/* ---- per tick ---- */
+static void device_tick(devices_t *d, device_t *dev) {   /* devices.c device_update */
+    if (dev->power_group >= 0) {
+        float target = d->groups[dev->power_group].value;
+        if (target != dev->power || dev->power_velocity != 0) {
+            float old = dev->power;
+            accelerate_to_position(&dev->power, &dev->power_velocity, target, dev->a_pow, dev->v_pow, 0);
+            if (old != dev->power) dev->changed = 1;
         }
-        float delta=d->target[id]-d->position[id], step=dt*2.0f*d->power[id];
-        d->position[id]+=delta>step?step:delta< -step?-step:delta;
+    }
+    if (dev->position_group >= 0) {
+        float target = d->groups[dev->position_group].value;
+        if (target != dev->position || dev->position_velocity != 0) {
+            float a = (1 - dev->power) * dev->a_dep + dev->power * dev->a_pos;
+            float v = (1 - dev->power) * dev->v_dep + dev->power * dev->v_pos;
+            int forward = dev->position_velocity > 0;
+            if (!((float)dev->delay_ticks >= dev->delay_max) && dev->position == 0 && !(target < dev->position)) {
+                dev->delay_ticks++;
+            } else {
+                float old = dev->position;
+                if (fabsf(dev->position_velocity) > v) dev->position_velocity = forward ? v : -v;
+                accelerate_to_position(&dev->position, &dev->position_velocity, target, a, v, (dev->dflags & DEVICE_F_LOOPS) != 0);
+                if (old != dev->position) dev->changed = 1;
+            }
+        } else dev->delay_ticks = 0;
     }
 }
+
+static void machine_tick(devices_t *d, unsigned id, device_t *dev, const device_biped_t *bipeds, unsigned n) {   /* device_machines.c machine_update */
+    if (dev->type == 2) {   /* spins: position advances by the powered/depowered velocity, wraps, mirrors into its group */
+        dev->position += (1 - dev->power) * dev->v_dep + dev->power * dev->v_pos;
+        if (dev->position >= 1.0f) dev->position -= 1.0f;
+        dev->position_velocity = 0;
+        dev->changed = 1;
+        if (dev->position_group >= 0) d->groups[dev->position_group].value = dev->position;
+    }
+    if (dev->type != 0) return;
+    if (dev->bound && !(dev->mflags & 1) && ((d->tick + id) & 3) == 0) {
+        float r = dev->activation_radius < 1e-6f ? dev->bound_radius : dev->activation_radius;
+        int activate = 0;
+        shz_vec3_t c = shz_vec3_init(dev->centre[0], dev->centre[1], dev->centre[2]);
+        for (unsigned i = 0; i < n; i++) {
+            const device_biped_t *b = &bipeds[i];
+            shz_vec3_t bc = shz_vec3_init(b->centre[0], b->centre[1], b->centre[2]);
+            float reach = r + b->radius;
+            if (!(shz_vec3_distance_sqr(c, bc) < reach * reach)) continue;
+            if ((dev->mflags & 2) && dev->position == 0 && !b->enemy &&
+                shz_vec3_dot(shz_vec3_sub(bc, c), shz_vec3_init(dev->forward[0], dev->forward[1], dev->forward[2])) > 0) continue;
+            activate = 1;
+        }
+        if (activate) {
+            group_change(d, dev->position_group, 1.0f);
+            dev->door_open_ticks = -3;
+        }
+    }
+    if (dev->position == 1.0f) {
+        if (++dev->door_open_ticks > dev->open_max) group_change(d, dev->position_group, 0.0f);
+    } else dev->door_open_ticks = 0;
+}
+
+void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsigned n) {
+    if (!(dt > 0)) return;
+    d->accumulator += dt;
+    if (d->accumulator > DEVICE_TICK * DEVICE_MAX_TICKS) d->accumulator = DEVICE_TICK * DEVICE_MAX_TICKS;
+    for (int steps = 0; d->accumulator + 0.000001f >= DEVICE_TICK && steps < DEVICE_MAX_TICKS; steps++) {
+        d->accumulator -= DEVICE_TICK;
+        for (unsigned i = 0; i < DEVICE_NAMES; i++) {
+            device_t *dev = &d->dev[i];
+            if (!dev->valid) continue;
+            device_tick(d, dev);
+            machine_tick(d, i, dev, bipeds, n);
+        }
+        d->tick++;
+    }
+}
+
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) {
-    float best=1;
-    for(unsigned i=0;i<d->count;i++) {
-        const device_box_t *box=&d->boxes[i];
-        if(d->position[box->id]>=.9f) continue;
-        int outside=0;
-        for(int k=0;k<3;k++) if((a[k]<box->world_lo[k]-radius && b[k]<box->world_lo[k]-radius) ||
-                               (a[k]>box->world_hi[k]+radius && b[k]>box->world_hi[k]+radius)) { outside=1;break; }
-        if(outside) continue;
-        float p[3],v[3];
-        for(int k=0;k<3;k++) {
-            p[k]=v[k]=0;
-            for(int j=0;j<3;j++) {
-                p[k]+=(a[j]-box->pos[j])*box->rotation[j*3+k];
-                v[k]+=(b[j]-a[j])*box->rotation[j*3+k];
+    float best = 1;
+    for (unsigned i = 0; i < d->count; i++) {
+        const device_box_t *box = &d->boxes[i];
+        int outside = 0;
+        for (int k = 0; k < 3; k++) if ((a[k] < box->world_lo[k] - radius && b[k] < box->world_lo[k] - radius) ||
+                                       (a[k] > box->world_hi[k] + radius && b[k] > box->world_hi[k] + radius)) { outside = 1; break; }
+        if (outside) continue;
+        float p[3], v[3];
+        for (int k = 0; k < 3; k++) {
+            p[k] = v[k] = 0;
+            for (int j = 0; j < 3; j++) {
+                p[k] += (a[j] - box->pos[j]) * box->rotation[j * 3 + k];
+                v[k] += (b[j] - a[j]) * box->rotation[j * 3 + k];
             }
         }
-        if(box->model) {   /* OpenCE collision model: sweep the sphere through the node's own tree */
-            float na[3],nb[3];
-            shz_vec4_t from=shz_vec4_init(p[0],p[1],p[2],1.0f),to=shz_vec4_init(p[0]+v[0],p[1]+v[1],p[2]+v[2],1.0f);
-            for(int r=0;r<3;r++) {   /* row r of the 3x4 . (x y z 1): one FIPR each */
-                shz_vec4_t row=shz_vec4_init(box->to_node[r*4],box->to_node[r*4+1],box->to_node[r*4+2],box->to_node[r*4+3]);
-                na[r]=shz_vec4_dot(row,from);
-                nb[r]=shz_vec4_dot(row,to);
+        if (box->model) {   /* OpenCE collision model: sweep the sphere through the node's own tree, in the node's current space */
+            float na[3], nb[3];
+            shz_vec4_t from = shz_vec4_init(p[0], p[1], p[2], 1.0f), to = shz_vec4_init(p[0] + v[0], p[1] + v[1], p[2] + v[2], 1.0f);
+            for (int r = 0; r < 3; r++) {   /* row r of the 3x4 . (x y z 1): one FIPR each */
+                shz_vec4_t row = shz_vec4_init(box->to_node[r * 4], box->to_node[r * 4 + 1], box->to_node[r * 4 + 2], box->to_node[r * 4 + 3]);
+                na[r] = shz_vec4_dot(row, from);
+                nb[r] = shz_vec4_dot(row, to);
             }
             coll_trace_t t;
-            if(coll_model_trace(box->model,na,nb,radius,&t) && t.fraction<best) {
-                best=t.fraction;
-                shz_vec3_t node_n=shz_vec3_init(t.normal[0],t.normal[1],t.normal[2]),model_n;   /* node -> model space is the rotation's transpose */
+            if (coll_model_trace(box->model, na, nb, radius, &t) && t.fraction < best) {
+                best = t.fraction;
+                shz_vec3_t node_n = shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]);
                 float mn[3];
-                for(int j=0;j<3;j++) mn[j]=shz_vec3_dot(shz_vec3_init(box->to_node[j],box->to_node[4+j],box->to_node[8+j]),node_n);
-                model_n=shz_vec3_init(mn[0],mn[1],mn[2]);
-                for(int k=0;k<3;k++) normal[k]=shz_vec3_dot(shz_vec3_init(box->rotation[k*3],box->rotation[k*3+1],box->rotation[k*3+2]),model_n);
+                for (int j = 0; j < 3; j++) mn[j] = shz_vec3_dot(shz_vec3_init(box->to_node[j], box->to_node[4 + j], box->to_node[8 + j]), node_n);   /* node -> model space is the rotation's transpose */
+                shz_vec3_t model_n = shz_vec3_init(mn[0], mn[1], mn[2]);
+                for (int k = 0; k < 3; k++) normal[k] = shz_vec3_dot(shz_vec3_init(box->rotation[k * 3], box->rotation[k * 3 + 1], box->rotation[k * 3 + 2]), model_n);
             }
             continue;
         }
-        float enter=0,leave=1,sgn=0; int axis=-1,miss=0,inside=1;
-        for(int k=0;k<3;k++) {
-            float lo=box->lo[k]-radius,hi=box->hi[k]+radius;
-            if(p[k]<lo || p[k]>hi) inside=0;
-            if(fabsf(v[k])<1e-8f) { if(p[k]<lo || p[k]>hi) miss=1; continue; }
-            float inv=copysignf(shz_invf(fabsf(v[k])),v[k]);
-            float t0=(lo-p[k])*inv,t1=(hi-p[k])*inv,sign=-1;
-            if(t0>t1) { float swap=t0;t0=t1;t1=swap;sign=1; }
-            if(t0>enter) { enter=t0;axis=k;sgn=sign; }
-            if(t1<leave) leave=t1;
-            if(enter>leave) miss=1;
+        /* Plain box (no baked collision, never re-posed): an open door (position >= .9) lets the player through, as before. */
+        if (box->id < DEVICE_NAMES && d->dev[box->id].position >= .9f) continue;
+        float enter = 0, leave = 1, sgn = 0; int axis = -1, miss = 0, inside = 1;
+        for (int k = 0; k < 3; k++) {
+            float lo = box->lo[k] - radius, hi = box->hi[k] + radius;
+            if (p[k] < lo || p[k] > hi) inside = 0;
+            if (fabsf(v[k]) < 1e-8f) { if (p[k] < lo || p[k] > hi) miss = 1; continue; }
+            float inv = copysignf(shz_invf(fabsf(v[k])), v[k]);
+            float t0 = (lo - p[k]) * inv, t1 = (hi - p[k]) * inv, sign = -1;
+            if (t0 > t1) { float swap = t0; t0 = t1; t1 = swap; sign = 1; }
+            if (t0 > enter) { enter = t0; axis = k; sgn = sign; }
+            if (t1 < leave) leave = t1;
+            if (enter > leave) miss = 1;
         }
         /* Let a player already inside a closing door escape instead of trapping them. */
-        if(inside || miss || axis<0 || leave<0 || enter<0 || enter>=best) continue;
-        best=enter>.001f?enter-.001f:0;
-        for(int k=0;k<3;k++) normal[k]=box->rotation[k*3+axis]*sgn;
+        if (inside || miss || axis < 0 || leave < 0 || enter < 0 || enter >= best) continue;
+        best = enter > .001f ? enter - .001f : 0;
+        for (int k = 0; k < 3; k++) normal[k] = box->rotation[k * 3 + axis] * sgn;
     }
     return best;
 }

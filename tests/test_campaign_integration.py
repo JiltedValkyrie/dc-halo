@@ -153,19 +153,21 @@ int main(int argc,char **argv) {
     campaign.pending_valid=0;campaign.state.status=CAMP_PLAYING;
     gameplay.rng=0x12345678;gameplay.player.health=37;gameplay.player.grenades=3;
     weapon.mag=7;weapon.reserve=19;weapon.reload_t=.75f;
-    devices.position[3]=.4f;devices.target[3]=.8f;devices.power[3]=1;
+    devices.dev[3].valid=1;devices.dev[3].position=.4f;devices.dev[3].position_velocity=.01f;devices.dev[3].power=1;
+    devices.groups[0].value=.8f;devices.group_count=1;devices.dev[3].position_group=0;devices.tick=77;
     campaign_armed=1;cam[0]=12;cam[1]=34;cam[2]=56;yaw=.4f;pitch=-.2f;
     player_head=COLL_CROUCH_HEAD;player_fall=-.7f;player_grounded=1;gameplay.player.crouched=1;
     save_checkpoint();assert(checkpoint_valid);
     gameplay.rng=1;gameplay.player.health=0;gameplay.player.dead=1;
     player_head=COLL_HEAD;player_fall=3;player_grounded=0;gameplay.player.crouched=0;
     weapon.mag=0;weapon.reserve=0;weapon.reload_t=0;
-    devices.position[3]=0;devices.target[3]=0;campaign_armed=0;
+    devices.dev[3].position=0;devices.dev[3].position_velocity=0;devices.groups[0].value=0;devices.tick=0;campaign_armed=0;
     cam[0]=0;yaw=0;pitch=0;death_timer=3;melee_timer=2;voice_read=5;voice_write=7;voice_started=1;
     assert(restore_checkpoint()==0);
     assert(!memcmp(&gameplay,&checkpoint.combat,sizeof(gameplay)));
     assert(!memcmp(&weapon,&checkpoint.weapon,sizeof(weapon)));
     assert(!memcmp(&devices,&checkpoint.doors,sizeof(devices)));
+    assert(devices.dev[3].position==.4f && devices.dev[3].position_velocity==.01f && devices.groups[0].value==.8f && devices.tick==77);
     assert(!memcmp(&campaign.state,&checkpoint.script,sizeof(campaign.state)));
     assert(cam[0]==12 && cam[1]==34 && cam[2]==56 && yaw==.4f && pitch==-.2f && campaign_armed);
     assert(player_head==COLL_CROUCH_HEAD && player_fall==-.7f && player_grounded==1 && gameplay.player.crouched==1);
@@ -188,6 +190,24 @@ int main(int argc,char **argv) {
     campaign.pending_valid=1;campaign.pending=(campaign_event_t){903,CAMP_CHECKPOINT,0,0,0};
     gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && checkpoint.combat.rng==77);
     assert(campaign_ack(&campaign,903)==-1);
+    /* every script door event reaches the OpenCE group model: group change, power, snap, automatic flag */
+    devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);
+    assert(campaign.door_count && campaign.group_count);
+    {
+        unsigned id=campaign.doors[0].object_name;
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){950,CAMP_DOOR,id,CAMP_DOOR_POSITION_IMMEDIATE,.5f};
+        assert(campaign_events(0)==0 && devices.dev[id].position==.5f && devices.dev[id].position_velocity==0);
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){951,CAMP_DOOR,id,CAMP_DOOR_POWER,0};
+        assert(campaign_events(0)==0 && devices.dev[id].power==0);
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){952,CAMP_DOOR,id,CAMP_DOOR_AUTOMATIC,0};
+        assert(campaign_events(0)==0 && (devices.dev[id].mflags&1));
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){953,CAMP_DOOR,0,CAMP_DOOR_GROUP_IMMEDIATE,.25f};
+        assert(campaign_events(0)==0 && devices.groups[0].value==.25f);
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){954,CAMP_DOOR,0,CAMP_DOOR_GROUP,.75f};
+        assert(campaign_events(0)==0 && devices.groups[0].value==.75f);
+        campaign.pending_valid=1;campaign.pending=(campaign_event_t){955,CAMP_DOOR,id,CAMP_DOOR_POSITION,1};
+        assert(campaign_events(0)==0 && devices.groups[devices.dev[id].position_group].value==1);
+    }
     /* A second scripted impulse replaces the same currently playing sound
        and any queued repeat, while an unrelated conversation line stays. */
     voice_read=0;voice_write=3;voice_started=1;

@@ -17,8 +17,8 @@ Halo script fidelity or measured 30 FPS.
   checkpoint/death/retry, cinematic handoff and Thank You.
 - `src/gameplay.c,h`: health/shields, bounded combat actors, factions, hitscan,
   grenades, pickups and persistent actor state.
-- `src/devices.c,h`: oriented moving-door collision approximation, power,
-  automatic operation and checkpoint state.
+- `src/devices.c,h`: the OpenCE device model (groups, power, position, machines,
+  moving-panel collision) and checkpoint state. See Devices below.
 - `src/cinematic.c,h`: reduced source camera/object/audio timelines, rendered
   in-engine. Compressed actor choreography still replaced by static poses.
 - `src/dialogue.c,h`: streamed dialogue/music; `src/hud.c,h`: runtime text.
@@ -32,9 +32,9 @@ Halo script fidelity or measured 30 FPS.
 - `src/map.c,h`: per-map disc root (`/cd/<map>`); the runtime reads the package
   from `<root>/campaign/<map>.dccp`.
 
-Current `assets_build/a10/campaign/a10.dccp`: DCAM version 3, 90,664 bytes,
+Current `assets_build/a10/campaign/a10.dccp`: DCAM version 4, 111,392 bytes,
 28 independent tracks, 126 oriented trigger volumes, 12 BSP switches, 233 source
-actor starts, 229 named devices/unnamed doors. Its header flags word sets
+actor starts, one row per machine placement (named and unnamed), device group table. Its header flags word sets
 `CAMPAIGN_FLAG_A10_STAGES` (cryo and bridge stage gates hold BSP switches).
 Runtime load checks version, table sizes, checksum, geometry, expression stack
 depth, jump bounds and event operands.
@@ -159,21 +159,15 @@ support for all 189 opcodes in the original mission closure.
   `assets_build/a10/campaign/scripts.json`.
 - Bridge crew placements retained; captain staging handled by reduced cinematic.
   Runtime grants pistol after x20; original shooting-area equipment event remains.
-- Door collision uses baked `campaign/doorcoll.pak` collision-model nodes in
-  their default pose. Per node the converter takes one BSP as OpenCE
-  `physics/collision_models.c` `collision_model_test_vector` (:184-221) does:
-  nodes with an invalid region (NONE, or 8+ per `collision_node_region_valid`)
-  are skipped, the permutation is 0 (see Object collision), an empty bsp3d is
-  skipped. The a10 doors already had one BSP per node, so the rebaked pak is
-  byte-identical. A missing baked model keeps the whole-bounds fallback;
-  node collision does not yet animate with the door. Named source IDs retained;
-  unnamed door IDs occupy 379..505. Flag bit 0 means door collider, bit 1 means
-  initially automatic. Other machines carry state without becoming door panels.
-  Missing position group defaults closed; missing power group defaults powered,
-  then source flags override.
-- Scripted position changes do not disable automatic operation. Required example:
-  tunnel door 68 closes, then proximity opens it; source track waits for position
-  above 0.25. Integration must publish actual door position back to campaign.
+- Door collision uses baked `campaign/doorcoll.pak` (DCD2) collision-model nodes, posed with the door (see Devices). Per node
+  the converter takes one BSP as OpenCE `physics/collision_models.c` `collision_model_test_vector` (:184-221) does:
+  nodes with an invalid region (NONE, or 8+ per `collision_node_region_valid`) are skipped, the permutation is 0 (see Object
+  collision), an empty bsp3d is skipped. A missing baked model keeps the whole-bounds fallback (node 0, no animation).
+  Named source IDs retained; unnamed machine IDs follow the named ones (a10 needs 522 of 640). Flag bit 0 means door
+  collider (path has `\doors\`), bit 1 means not machine flag bit0 (kept for the editor; the runtime uses `type` and
+  `machine_flags`).
+- Script position changes do not disable automatic operation (OpenCE has no such rule). Tunnel door 68 closes by script,
+  then proximity opens it again. The runtime writes the actual position back to the campaign state every frame.
 - Conversation variant 1 chosen; the compiler serializes lines with source
   longest-permutation timers because the Dreamcast voice stream does not expose
   OpenCE's actor speech status. This can hold a script longer than an actual
@@ -188,6 +182,89 @@ support for all 189 opcodes in the original mission closure.
 - Checkpoints are RAM snapshots. VMU campaign persistence not implemented
   (planned as M6, see ROADMAP.md); absence of VMU does not block play.
   Settings persistence remains separate.
+
+## Devices (doors, platforms, gears)
+
+Status (2026-10-16): coded, host tests green except one pre-existing editor texture-pak test (unrelated), Dreamcast compile of `devices.c`, `level.c`, `anim.c` and `campaign.c` clean. Dev
+image `out/halo-dce-dev.cdi` built, not booted. Spec and OpenCE evidence table: [plans/doors/SPEC.md](plans/doors/SPEC.md).
+
+OpenCE (confirmed in source, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`):
+
+- `devices/devices.c` `device_group_change` (:756-801) and `device_group_set_actual_value` (:592-628): a group has one value.
+  The "desired" path stores it (false if unchanged or change-once already used) and members ease toward it; the "actual" path
+  snaps every member (position = value, velocity = 0).
+- `device_add_scenario_information` (:1028-1073): the group's initial value wins. Placement flags (initially open, initially
+  off) only seed ungrouped devices, through a new runtime group. Scenario group i is runtime group i.
+- `device_update` (:426-540) and `math/real_math.c:3051-3141` `accelerate_to_position`: power eases by `A_pow/V_pow`, position
+  by `lerp(dep, pos, power)` velocities, after `delay_ticks`. Depowered velocity 0 freezes a door (OpenCE's only lock). The call
+  passes (A, V) into parameters named (maximum velocity, acceleration); the port keeps the call-site meaning and says so in a comment.
+- `devices/device_machines.c` `machine_update` (:184-358): gear spin; type-door auto-open every 4th tick (`(tick + id) & 3`)
+  by bounding-sphere overlap with root bipeds; one-sided rule; close after `door_open_ticks` at exactly 1.0. Platforms (type 1)
+  never auto-open; only scripts and groups move them.
+- `objects/objects.c` `object_compute_node_matrices`, `devices.c` `device_preprocess_node_orientations` (:352-424),
+  `models/model_animations.c:1297-1337`: pose = default node orientations plus the device overlay (antr `devices[0]`: position
+  clip, power clip) at `frame = (reversed ? 1 - pos : pos) * (loops ? N : N - 1)`.
+- `physics/collision_models.c`: each collision node is tested in its current matrix space, so panels collide where drawn.
+- `game/game.c:357-391` `game_tick`: `hs_update` (scripts set groups) runs before `objects_update` (device and machine updates).
+
+Port:
+
+- Package: DCAM v4 (see [ASSETS.md](ASSETS.md)). A row carries type, flags, groups, the tag's per-tick velocities, delay, open
+  ticks, bound offset and radius, activation radius and graph tag. `devices_load_scenario` (called from `campaign_begin_state`)
+  builds the scenario groups first, then a runtime power group and position group per ungrouped device (initial from the
+  placement flags). Position and power take the group value.
+- `src/devices.c`: `device_tick` (power ease, A/V lerp by power, delay ticks, velocity clamp, `accelerate_to_position`) and
+  `machine_tick` for every valid device at 30 Hz, at most 4 ticks per `devices_update`. Auto-open needs `bound` (placed in the
+  loaded BSP). `devices_trace` no longer skips an open door; boxes use the live `to_node`.
+- Events (`CAMP_DOOR`, `campaign_event_t.aux`):
+
+| aux | Script call | Runtime |
+| --- | --- | --- |
+| 0 | `device_set_position` | `devices_set_desired_position` (group change) |
+| 1 | `device_set_power` | `devices_set_power` (device and power group) |
+| 2 | `device_operates_automatically_set` | `devices_set_automatic` (machine flag bit0) |
+| 3 | `device_set_position_immediate` | `devices_set_actual_position` (group snap) |
+| 4 | `device_group_set` (b = group) | `devices_group_set` |
+| 5 | `device_group_set_immediate` (b = group) | `devices_group_set_immediate` |
+
+  `campaign_ack` writes only certain values: aux 1 power, aux 3 and 5 position. Positions from aux 0 and 4 come back from the
+  per-frame write-back of `devices.dev[]` into `campaign.state`.
+- Frame order in `level.c`: build the biped list (player plus living actors), `devices_update`, `devices_refresh_poses`,
+  write-back, then `gameplay_update`, then `campaign_update` / `campaign_events`.
+- Posing: `load_anims` reads a `DCDV` blob (key `0x20000000 | antr`) per machine graph. `pose_device` = `anim_orient_bind`
+  (model default orientations), position overlay (`anim_orient_overlay` when the tag says not interpolated, else
+  `anim_orient_overlay_continuous`), power overlay at `N * power`, `anim_world`, `rig_skin`. One function serves drawing and
+  collision. `devices_refresh_poses` re-poses the boxes of devices whose position changed, and once for all after `load_models`.
+- Drawing: a device is a mesh whenever it is not at rest, closed and powered (`device_posed`); the old "hide at 0.9" rule is gone.
+  Posed devices are `locked` so the impostor chooser never turns them into a card. `prop_requires_card` no longer matches doors.
+
+Dreamcast adaptations:
+
+1. Biped spheres for auto-open: centre = biped origin (feet), radius `DEVICE_BIPED_RADIUS` 0.45 (cyborg; elite .44, grunt .48,
+   captain .40; tag x offsets <= 0.15 ignored). Only the player and the 32 resident `gameplay.actors[]` open doors (OpenCE: every
+   root biped). Constraint: actors are slots without tag data. Enemy for the one-sided rule: faction >= `GP_COVENANT`.
+2. Every valid machine ticks at 30 Hz (OpenCE ticks PVS-active objects only), so a far scripted door finishes sooner.
+   Constraint: no object activity model.
+3. No `locked` shader function, no door effects or sounds (F3), no elevator riding (F2), no controls (F1).
+4. A door model is a card only at rest, closed and powered, otherwise a mesh. A posed door between `MODEL_FAR` and `CARD_FAR`
+   still draws as near mesh. Constraint: PVR vertex budget (door meshes 888-2016 triangles).
+5. DCN2 has rotation and translation only; the d40 bashed door's scale channel is dropped (one melee door).
+6. Node collision is refreshed only on ticks where a device moved (OpenCE relinks the same way). A door without a graph
+   (`door blast closed`, `door blast half`) keeps its bind collision, as OpenCE.
+7. Script events apply at the next 30 Hz device tick (one tick later than OpenCE's `hs_update` -> `objects_update`).
+8. Non-door machines get no collision (`doorcoll.pak` bakes `\doors\` models only); OpenCE collides every machine's coll tag.
+
+Smaller differences: `devices_set_power` clamps to 0..1 (OpenCE stores it raw). A model whose graph node count differs from its
+model stays in bind pose. 15 a10 door rows (ids 413-427, 462-465) lie in no BSP chunk bounds, have no `.pl` row and stay unbound.
+
+Open (see ROADMAP D): a10 `space_battle` type-door machines (bounding radius 100) auto-open whenever the player is within about
+100 wu (placement flags unchecked). The baked door clip must be an overlay (`anim_is_overlay`) or the pose silently stays bind.
+Node and clip correspondence is unverified in game. Follow-ups F1-F5 are in the ROADMAP.
+
+Tests: `tests/devices_test.c` (accelerate values, delay, auto-open, stagger, close after open ticks, shared groups, change-once,
+snap, one-sided, biped cap, live `to_node` trace), `tests/campaign_test.c` (the route driver owns the proximity rule),
+`tests/test_campaign_integration.py` (all six aux events through the real `campaign_events`), `tests/door_collision_test.c` and
+`tests/test_door_collision.py` (DCD2, 88 B parts, synthetic lift skins), `tests/anim_test.c`, `tests/test_scripted_impostors.py`.
 
 ## Flashlight
 

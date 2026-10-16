@@ -22,7 +22,7 @@ typedef struct {
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
 typedef struct {
     int widescreen;   /* 16:9 content squeezed into the 4:3 frame; the user stretches it on the TV */
-    int res_index;    /* index into video_res_percent[]: 3D render resolution */
+    int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes */
     int hud_margin;   /* 0..3: how far the HUD keeps from the screen edges (a TV overscans, the HUD is anchored to the corners) */
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
@@ -34,24 +34,35 @@ typedef struct {
 } video_t;
 #define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
 #define SETTINGS_ROWS 6 /* music, volume, menu sounds, debug info, god mode, defaults */
-#define VIDEO_ROWS 6  /* widescreen, resolution, HUD margin, draw distance, more..., restore defaults (all video options) */
+#define VIDEO_ROWS 7  /* quality preset, widescreen, resolution, HUD margin, draw distance, more..., restore defaults (all video options) */
 #define VIDEO_MORE_ROWS 5   /* object detail, particles, flashlight on objects, detail distance, back */
 #define HUD_MARGIN_MAX 3
 #define HUD_MARGIN_DEFAULT 2
-#define VIDEO_RES_COUNT 6
-#define VIDEO_RES_DEFAULT 5   /* 100%; the lower steps render the world into a texture (level.c render, pipelined RTT) */
-extern const int video_res_percent[VIDEO_RES_COUNT];   /* 25 33 50 66 80 100; the menu shows the percentage and a note with the approximate size */
+#define VIDEO_RES_COUNT 2
+#define VIDEO_RES_DEFAULT 1   /* 640x480 (the Balanced preset); 0 is the 320x240 video mode (level.c level_pvr_start), applied when a level starts */
+extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows WxH, 3:4 height */
 #define VIDEO_DRAW_COUNT 3
-#define VIDEO_DRAW_DEFAULT 2
+#define VIDEO_DRAW_DEFAULT 1   /* 80%: the Balanced preset */
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.6 0.8 1.0 */
 #define VIDEO_DETAIL_LEVELS 3
-#define VIDEO_DETAIL_DEFAULT 2   /* high */
+#define VIDEO_DETAIL_DEFAULT 1   /* balanced */
 #define VIDEO_PARTICLE_COUNT 3
-#define VIDEO_PARTICLE_DEFAULT 2
+#define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 (fx.h FX_MAX) */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
-#define VIDEO_DETAIL_DISTANCE_DEFAULT 4
+#define VIDEO_DETAIL_DISTANCE_DEFAULT 3   /* 9 wu */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
+
+/* Quality presets (VIDEO page, first row): one choice sets the resolution and every performance option. Widescreen and the HUD
+ * margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
+ * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
+#define VIDEO_PRESETS 3
+#define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
+#define VIDEO_PRESET_DEFAULT 1   /* Balanced */
+typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance; } video_preset_t;
+extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity */
+int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
+void video_apply_preset(video_t *video, int preset);
 
 typedef struct {
     menu_page_t page;

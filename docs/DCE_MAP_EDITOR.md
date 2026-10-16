@@ -99,7 +99,7 @@ and off; hidden layers leave the viewport, the Outliner and the selection:
 | **Encounters** | every AI spawn of the package: encounter > squad > starting location, with the unit's model | the unit's model at its start, yaw as placed; its first command-list points as a dashed path |
 | **Trigger volumes** | the scenario's trigger volumes and the BSP-switch volumes | wireframe box in the volume's own frame (`campaign_contains` test); click inside it to select |
 | **Script events** | the `event` instructions of the compiled tracks (spawn, erase, kill, checkpoint, teleport, door, movie, music, ...) | a marker at what the event acts on (the encounter's first spawn, the teleport point, the door), else at the track's last trigger volume; events before any anchor are not shown |
-| **Doors and devices** | the device machines (`campaign_door_t`) | a cylinder-sized marker (collider radius / height) |
+| **Doors and devices** | every machine placement of the package (`campaign_door_t`, DCAM v4: doors, platforms, gears, 245 rows on a10) | a cylinder-sized marker (collider radius / height). Details add Type (door, platform, gear), Groups (power and position group with the group's initial value) and the Placement flags; *Automatic* is now true only for a type-door machine that is not flagged as not operating automatically. Read-only; the editor unpacks the first 12 fields of each row and the extra v4 fields by index |
 | **Start points and flags** | the per-BSP player starts and the cutscene flags (teleport targets) | a small marker |
 
 Details shows the package rows read-only (encounter, squad, unit, faction, waypoints, which tracks use a volume, the event's

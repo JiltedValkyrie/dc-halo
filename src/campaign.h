@@ -3,13 +3,15 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 3u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs */
+#define CAMPAIGN_VERSION 4u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
+                               * 4: machine rows (type, groups, tag velocities, bounds), device group table */
 #define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
 #define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
 #define CAMPAIGN_MAX_TRACKS 32
 #define CAMPAIGN_MAX_GLOBALS 128
 #define CAMPAIGN_MAX_ENCOUNTERS 64
-#define CAMPAIGN_MAX_OBJECTS 512
+#define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
+#define CAMPAIGN_MAX_GROUPS 32     /* scenario device groups (a50 has 26) */
 #define CAMPAIGN_MAX_SPAWNS 512
 #define CAMPAIGN_NONE 0xffffffffu
 #define CAMPAIGN_GLOBAL_STAGE 127u
@@ -42,11 +44,30 @@ typedef struct {
     float waypoints[8][3];
     uint32_t flags;
 } campaign_spawn_t;
+/* One row per machine placement (door, platform or gear), 128 bytes. The first 12 fields are the v1-3 row (the editor unpacks
+ * row[:12]). position/power are the initial values: the group's initial value when grouped, else the placement flags
+ * (OpenCE devices.c device_add_scenario_information). Velocities are the tag's per-tick values (OpenCE names in comments). */
 typedef struct {
     uint32_t object_name, model_tag, bsp, flags;
     float pos[3], yaw, radius, height, position, power;
+    uint32_t type;          /* mach machine type: 0 door, 1 platform, 2 gear */
+    uint32_t machine_flags; /* placement: bit0 does not operate automatically, bit1 one sided, bit2 never appears locked, bit3 opened by melee */
+    uint32_t device_flags;  /* placement: bit0 initially open, bit1 initially off, bit2 can change only once, bit3 position reversed, bit4 not usable */
+    uint32_t tag_flags;     /* devi: bit0 position loops, bit1 animation not interpolated */
+    uint32_t power_group, position_group;   /* scenario group index or CAMPAIGN_NONE */
+    float v_pow, a_pow;     /* inverse power transition / acceleration time */
+    float v_pos, a_pos;     /* inverse position transition / acceleration time */
+    float v_dep, a_dep;     /* inverse depowered position transition / acceleration time */
+    float delay_ticks;
+    uint32_t door_open_ticks;
+    float bound_offset[3], bound_radius, activation_radius;
+    uint32_t graph_tag;     /* antr tag index or CAMPAIGN_NONE */
 } campaign_door_t;
-/* Door flags: bit0 door collider, bit1 initially automatic; source flags in high words. */
+/* Door flags: bit0 door collider (path has \doors\), bit1 not machine bit0 (operates automatically); placement flags in high words. */
+typedef struct { char name[32]; float initial; uint32_t flags; } campaign_group_t;   /* flags bit0 can change only once */
+/* CAMP_DOOR aux (campaign_event_t.aux): 0 device_set_position (group change), 1 device_set_power, 2 device_operates_automatically_set,
+ * 3 device_set_position_immediate (group snap), 4 device_group_set (arg = group index), 5 device_group_set_immediate. */
+enum { CAMP_DOOR_POSITION, CAMP_DOOR_POWER, CAMP_DOOR_AUTOMATIC, CAMP_DOOR_POSITION_IMMEDIATE, CAMP_DOOR_GROUP, CAMP_DOOR_GROUP_IMMEDIATE };
 typedef struct { uint32_t start, count, gate; char name[32]; } campaign_track_t;
 typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
 typedef struct { uint32_t op, arg; float value; } campaign_predicate_t;
@@ -71,7 +92,7 @@ typedef struct {
 
 typedef struct {
     void *storage;
-    uint32_t volume_count, switch_count, point_count, spawn_count, door_count;
+    uint32_t volume_count, switch_count, point_count, spawn_count, door_count, group_count;
     uint32_t track_count, instruction_count, predicate_count, global_count;
     uint32_t package_id;
     uint32_t flags;               /* CAMPAIGN_FLAG_*, from the package header */
@@ -80,6 +101,7 @@ typedef struct {
     campaign_point_t *points;
     campaign_spawn_t *spawns;
     campaign_door_t *doors;
+    campaign_group_t *groups;     /* group_count rows after the globals */
     campaign_track_t *tracks;
     campaign_instruction_t *instructions;
     campaign_predicate_t *predicates;

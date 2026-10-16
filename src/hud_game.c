@@ -143,8 +143,8 @@ static void quad_verts(const float x[4], const float y[4], float u0, float v0, f
     next_z += 0.01f;
     for (int k = 0; k < 4; k++) {   /* top left, top right, bottom left, bottom right */
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.x = 320.0f + (x[k] - 320.0f) * squeeze;
-        v.y = y[k];
+        v.x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale;
+        v.y = y[k] * hud_scale;
         v.u = (k & 1) ? u1 : u0;
         v.v = (k & 2) ? v1 : v0;
         v.argb = (k & 1) ? argb_right : argb_left;

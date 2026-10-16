@@ -193,32 +193,34 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
         char res[40];
-        int pct = video_res_percent[m->video.res_index];
-        snprintf(res, sizeof(res), "< %d%% >", pct);
-        /* the percentage scales only the 3D view; level.c video_setup draws it at about (640 x pct) x (480 x pct) and stretches it */
+        int width = video_res_width[m->video.res_index];
+        snprintf(res, sizeof(res), "< %dx%d >", width, width * 3 / 4);
+        /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
         char res_note[96];
-        if (pct >= 100) snprintf(res_note, sizeof(res_note), "Full 640x480 3D. Lower is faster but softer.");
-        else snprintf(res_note, sizeof(res_note), "3D at ~%dx%d, scaled up. HUD stays 640x480.", (640 * pct / 100 + 3) & ~3, 480 * pct / 100);
+        if (width >= 640) snprintf(res_note, sizeof(res_note), "Full 640x480. Sharp; applies when a level starts.");
+        else snprintf(res_note, sizeof(res_note), "320x240, pixel doubled: faster, HUD softer. Applies at level start.");
         heading(64, 140, "VIDEO SETTINGS", dim);
         static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
         char draw[24];
         snprintf(draw, sizeof(draw), "< %d%% >", (int)(video_draw_scale[m->video.draw_distance] * 100.0f + 0.5f));
-        item_value(180, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 0, now);
-        item_value(214, "3D RESOLUTION", res, m->video_row == 1, now);
-        item_value(248, "HUD MARGIN", margins[m->video.hud_margin], m->video_row == 2, now);
-        item_value(282, "DRAW DISTANCE", draw, m->video_row == 3, now);
-        item(316, "MORE...", m->video_row == 4, now);
-        item(350, "RESTORE DEFAULTS", m->video_row == 5, now);
+        static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< CUSTOM >" };
+        item_value(168, "QUALITY", presets[video_preset_of(&m->video)], m->video_row == 0, now);
+        item_value(198, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 1, now);
+        item_value(228, "RESOLUTION", res, m->video_row == 2, now);
+        item_value(258, "HUD MARGIN", margins[m->video.hud_margin], m->video_row == 3, now);
+        item_value(288, "DRAW DISTANCE", draw, m->video_row == 4, now);
+        item(318, "MORE...", m->video_row == 5, now);
+        item(348, "RESTORE DEFAULTS", m->video_row == 6, now);
         static const char *notes[] = {
-            "Stretch picture on TV to 16:9.", "", "Keeps the HUD off the screen edges.",
-            "Shorter is faster; far objects pop in sooner.", "Object detail, particles, flashlight, detail maps.",
-            "All video options, MORE... included."
+            "Sets resolution and the options below. Changing one reads CUSTOM.", "Stretch picture on TV to 16:9.", "",
+            "Keeps the HUD off the screen edges.", "Shorter is faster; far objects pop in sooner.",
+            "Object detail, particles, flashlight, detail maps.", "Balanced quality, all video options."
         };
-        small(64, 380, m->video_row == 1 ? res_note : notes[m->video_row], dim);
-        small(64, 400, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small(64, 384, m->video_row == 2 ? res_note : notes[m->video_row], dim);
+        small(64, 404, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO_MORE) {
-        static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >" };
+        static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
         char particles[24], detail[24];
         snprintf(particles, sizeof(particles), "< %d >", video_particle_cap[m->video.particles]);
         if (video_detail_distance[m->video.detail_distance] <= 0.0f) snprintf(detail, sizeof(detail), "< OFF >");

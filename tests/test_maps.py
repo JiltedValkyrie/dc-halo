@@ -104,7 +104,7 @@ class AlphaPackageTests(unittest.TestCase):
     def test_a30_package(self):
         import convert_campaign as cc
         p = cc.read_package(B / "a30/campaign/a30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (3, 0, 0, 1, 128))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (4, 0, 0, 1, 128))
         self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual(names, [b"__start_0", b"__start_1"])         # a start point per BSP
@@ -116,7 +116,7 @@ class AlphaPackageTests(unittest.TestCase):
         if not path.exists():
             self.skipTest("a10 not built")
         p = cc.read_package(path)
-        self.assertEqual((p["version"], p["flags"]), (3, cc.FLAG_A10_STAGES))
+        self.assertEqual((p["version"], p["flags"]), (4, cc.FLAG_A10_STAGES))
 
 
 @unittest.skipUnless((B / "a30/map.bin").exists(), "a30 map.bin not built")

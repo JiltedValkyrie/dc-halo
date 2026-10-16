@@ -44,3 +44,78 @@ unloaded leaf queries. Converter test checks row preservation, leaf ordering and
 invalid cluster rejection. All nine a10 BSP visibility tables regenerated and staged; the `collision` step of
 `build_map.py` writes the same tables for the other maps.
 Dev disc only; emulator triangle reduction and visual boundaries await user run.
+
+## Objects through walls, whole rooms per chunk (2026-10-16)
+
+Symptoms: actors drawn behind walls; ~12k triangles submitted while facing a wall.
+
+Causes found in `src/level.c`:
+
+- `placement_visibility` gave an object every cluster whose bounding box overlapped
+  its sphere. Cluster boxes are the union of chunk boxes and overlap heavily on a10
+  (corridors above and beside rooms), so an actor in the next room was "in" the
+  visible cluster too, and `draw_models` only asked whether any reached cluster was
+  visible, never where on screen that cluster is seen.
+- One chunk per (cluster, material): `chunk_in_view` tested a box the size of the
+  whole room against the frustum and the cluster's portal rectangle, so facing one
+  wall transformed and submitted the entire room, and the entire next room through
+  any portal rectangle it overlapped.
+
+Source trace (OpenCE):
+
+- `source/objects/objects.c` `object_reconnect_to_map`: the object's cluster from
+  `scenario_location_from_point` (leaf), then `cluster_partition_reconnect`
+  (`source/structures/cluster_partitions.c`) which calls
+  `structure_clusters_in_sphere` (`source/structures/structures.c`): the home cluster,
+  then recursively through every portal `sphere_intersects_cluster_portal` accepts
+  (sphere cuts the portal plane, centre within the portal's bounding radius, and the
+  circle on the plane passes `convex_hull2d_test_circle` in `source/math/geometry.c`:
+  the centre is not farther than the radius beyond any polygon edge).
+- `source/structures/structure_visibility.c` `structure_visibility_find_objects`:
+  per rendered cluster, each object in it passes `render_frustum_sphere_visible`
+  against that cluster's own frustum (`rendered_cluster->frustum`, from its portal
+  clip bounds).
+- `structure_visibility_traverse_subclusters` (same file): per rendered cluster, each
+  `structure_visibility_subcluster` has `world_bounds` tested with
+  `render_frustum_cube_visible` against that cluster's frustum; only the surfaces of
+  passing subclusters are drawn. The sbsp tag carries these (invader
+  `ScenarioStructureBSPSubcluster`: world bounds x/y/z, surface indices). a10a has
+  675 subclusters over 33 clusters, median 64 surfaces each.
+- halo-64 `port/n64/game/n64_render_game.c` `object_reaches_visible_cluster` uses the
+  same object cluster list against the PVS; `port/n64/src/n64_render.c` splits
+  clusters over 32 batches into groups of 16 by halving the longest side and
+  frustum-tests group then batch (its own spatial split, not the tag's).
+
+Changes:
+
+- `clusters_in_sphere` / `sphere_meets_portal` (level.c): the OpenCE flood over the
+  portals on the disc. The portal plane is taken from the first three corners (the
+  tag's plane index is not exported); the polygon test runs in 3D with the plane
+  normal, with the polygon winding fixed from the stored centroid, which is the
+  same half-space test as the dropped-axis projection. The bounding-radius early-out
+  is skipped (no stored radius; the edge test is exact enough). Legacy assets
+  without the leaf table, and positions outside every leaf, keep the box overlap.
+  Static placements and actors both go through `placement_visibility`.
+- `placement_in_rects` (level.c): when portal rectangles are on, an object's box
+  rectangle must meet the portal rectangle of a visible cluster it reaches, the same
+  test `chunk_in_view` applies to world chunks. A box reaching the eye is drawn.
+- `tools/assets/convert_bsp.py` `cell_partition`: a chunk per (cluster, material,
+  subcluster cell). Each final triangle goes to the subcluster whose world bounds
+  hold its centroid (nearest bounds otherwise, after lightmap splitting and any
+  decimation moved it), cells under `CELL_MIN_TRIS` (48) merge into the nearest cell.
+  Chunk boxes come from the cell's own vertices. Hand-imported chunks
+  (`import/3d`, keyed by cluster and material) stay whole. DCBS layout and version
+  are unchanged; `.dco` owners repeat per cell.
+
+Dreamcast adaptations: cells are merged below 48 triangles to bound the per-chunk
+8-corner transform and sort; OpenCE tests every subcluster. Object rectangles are
+box rectangles against portal rectangles rather than a sphere against a portal-hull
+frustum (as the world already was). Behaviour difference: a merged cell can draw a
+few more triangles than OpenCE's subcluster test; nothing is drawn that OpenCE
+would hide, beyond what the rectangle approximation already allowed.
+
+Validation: `tests/test_visibility.py` flood harness (own cluster, through a portal
+of either winding, two hops, a room with no portal never reached, sphere beside the
+opening rejected, clipping an edge accepted); `tests/test_bsp_cells.py` partition
+(split by bounds, small cell merge, gap fallback, single subcluster). All BSPs
+regenerated. Triangle counts and the wall case await the user's dev image boot.

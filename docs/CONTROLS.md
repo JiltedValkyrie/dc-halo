@@ -94,7 +94,18 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 ## Video settings (main menu > VIDEO)
 
 - **Widescreen 16:9**: the picture is still 640x480, but 16:9 content is squeezed into it (wider field of view, narrower HUD and menu). Stretch it to fit on the TV or monitor. Intro movie and menu are centred at 4:3 proportions.
-- **3D resolution**: 25, 33, 50, 66, 80 or 100 % (default); the help line under the list gives the approximate 3D size (50% is about 320x240) and says the HUD stays 640x480. Below 100% the level is drawn into a smaller texture and stretched to the screen; the HUD stays sharp. That world image is one frame behind (it renders while the next frame updates, [PROFILING.md](PROFILING.md)). 100% draws straight to the screen.
+- **Quality** (first row): PERFORMANCE, BALANCED (default) or FIDELITY sets the resolution and every performance option at once (`menu.c video_presets`). The label reads CUSTOM whenever the options do not match a preset exactly (any one changed, or a saved combination that matches none); LEFT/RIGHT/A on CUSTOM gives Balanced, RESTORE DEFAULTS gives Balanced and also resets widescreen and HUD margin. Widescreen and HUD margin are the player's display and are never part of a preset. Nothing is stored for the label: it is derived from the options, so the saved format did not change.
+
+  | Option | Performance | Balanced | Fidelity |
+  |---|---|---|---|
+  | Resolution | 320x240 | 640x480 | 640x480 |
+  | Draw distance | 60% | 80% | 100% |
+  | Object detail | PERFORMANCE | BALANCED | FIDELITY |
+  | Particles | 32 | 64 | 128 |
+  | Flashlight on objects | off | on | on |
+  | Detail distance | off | 9 wu | 24 wu |
+
+- **Resolution**: 640x480 (default) or 320x240. This is the real video mode of levels and cutscenes (`level.c level_pvr_start`: `pvr_shutdown`, `vid_set_mode(DM_320x240 | DM_640x480, PM_RGB565)`, `pvr_init`); the video hardware doubles the pixels of 320x240, so world and HUD both render at the lower size (cheaper fill and tile work, a softer, chunkier HUD, about 1 MB more VRAM). Menus, the title and movies always run at 640x480. The mode changes the PVR set-up, so it applies when the next level or cutscene starts, not from the pause menu; the picture re-syncs on each switch. HUD code keeps 640x480 coordinates and scales them through `hud_scale` (`hud.h`).
 - **HUD margin**: NONE, SMALL, MEDIUM (default) or LARGE: the HUD keeps 0, 12, 24 or 36 pixels from the left and right edges and 0, 9, 18 or 27 from the top and bottom (`hud_game_set_margin`), because a TV overscans. NONE is OpenCE's own edge placement.
 - **Draw distance**: 60, 80 or 100 % (default). Scales the map's gameplay far clip and the model and card far distances. Cutscenes and per-placement editor distances are not scaled.
 - **MORE...**: opens MORE VIDEO SETTINGS (below). B or BACK returns.
@@ -102,13 +113,13 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 
 MORE VIDEO SETTINGS:
 
-- **Object detail**: LOW, MEDIUM or HIGH (default). Pixel sizes at which models switch to their far LOD and to cards, and the card distance (`impostor_detail_levels`: Low 96 px / 6 px / 9 wu, Medium 64 / 4 / 12, High 48 / 3 / 15, High = the old fixed values). Gameplay only; cutscenes keep High.
+- **Object detail**: PERFORMANCE (old LOW), BALANCED (old MEDIUM) or FIDELITY (default; old HIGH, but LOD0 at any distance while the vertex budget allows, then far mesh, then cards). PERFORMANCE draws every actor that has a card as a card and every other model in its lowest LOD (never LOD0); actors without a card use the lowest LOD. Pixel sizes at which models switch to their far LOD and to cards, and the card distance (`impostor_detail_levels`: Performance 96 px / 6 px / 9 wu plus all-actor cards and lowest LOD only, Balanced 64 / 4 / 12, Fidelity ~0 / 3 / unlimited). Gameplay only; cutscenes keep the old High values.
 - **Particles**: 32, 64 or 128 (default) live effect particles (`fx_set_cap`; the spawn ring wraps at the cap).
 - **Flashlight on objects**: ON (default) or OFF. OFF keeps the beam on the BSP only (actors and scenery stay unlit).
 - **Detail distance**: OFF, 3, 6, 9, 12 (default), 16 or 24 world units: range of the detail map pass, which fades out over the last 30% ([DETAIL_MAPS.md](DETAIL_MAPS.md)).
 
-LEFT/RIGHT stops at the ends of a list, A cycles and wraps. Changes made from the pause menu apply on resume; only a resolution change reallocates the render target. All of these are Dreamcast-only options (OpenCE has none of them); each default is the behaviour before the option existed, except resolution.
+LEFT/RIGHT stops at the ends of a list, A cycles and wraps. Changes made from the pause menu apply on resume; a resolution change waits for the next level or cutscene start. All of these are Dreamcast-only options (OpenCE has none of them); the defaults are the Balanced preset (the old defaults were Fidelity-like: 100% draw distance, high object detail, 128 particles, detail 12 wu).
 
 Music, controls and video settings are saved to the first VMU (file `HALOCFG`, one block) when you leave the settings pages, and loaded at start-up. Without a VMU they apply to the current session only.
 
-HALOCFG is version 3 (`src/settings.c`; 320 B blob, versions 2 and 3 share the size). Version 3 adds bytes 304-308: draw distance, object detail, particles, flashlight on objects, detail distance (a static assert keeps the bindings, which end at 304, clear of them). Versions 1-3 load, 4 and later are refused. A version 1-2 save leaves the new options at their defaults, and a stored resolution index 3 (the old 66% default) loads as 100%; a version 3 save keeps 66% if chosen.
+HALOCFG is version 4 (`src/settings.c`; 320 B blob, versions 2 to 4 share the size). Versions 1-3 stored a render scale index; on load 100% (index 5) becomes 640x480 and every lower scale 320x240; the old 66% default of versions 1-2 (index 3) becomes 640x480. Version 3 adds bytes 304-308: draw distance, object detail, particles, flashlight on objects, detail distance (a static assert keeps the bindings, which end at 304, clear of them). Versions 1-4 load, 5 and later are refused. A version 1-2 save leaves the new options at their defaults.

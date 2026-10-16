@@ -43,6 +43,8 @@ THREADS = (
 )
 
 
+DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
+              "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
 CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
 
 
@@ -327,10 +329,10 @@ class Compiler:
             self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill"}[name], self.nodes[args[0]]["data"])
         elif name in ("game_save", "game_save_no_timeout", "game_save_totally_unsafe"):
             self.event("checkpoint")
-        elif name in ("device_set_power", "device_set_position", "device_set_position_immediate"):
-            self.event("door", self.nodes[args[0]]["data"] & 0xffff, int(name == "device_set_power"), self.constant(args[1]))
-        elif name == "device_operates_automatically_set":
-            self.event("door", self.nodes[args[0]]["data"] & 0xffff, 2, self.constant(args[1]))
+        elif name in DEVICE_AUX:
+            # aux: 0 set_position (group change), 1 set_power, 2 operates_automatically_set, 3 set_position_immediate (group snap),
+            # 4 device_group_set (arg = group index), 5 device_group_set_immediate. hs.c:7594-7648.
+            self.event("door", self.nodes[args[0]]["data"] & 0xffff, DEVICE_AUX[name], self.constant(args[1]))
         elif name == "player_add_equipment":
             if self.parse(args[0])[0] == "player0":
                 self.event("equipment", self.nodes[args[1]]["data"] & 0xffff)
@@ -378,7 +380,7 @@ class Compiler:
                         "ai_migrate", "ai_defend", "ai_retreat", "ai_force_active", "ai_try_to_fight",
                         "ai_try_to_fight_player", "ai_magically_see_players", "ai_dialogue_triggers", "ai_free",
                         "ai_braindead", "ai_timer_expire", "ai_follow_target_players", "ai_follow_target_disable",
-                        "ai_try_to_fight_nothing", "device_operates_automatically_set", "object_pvs_set_object",
+                        "ai_try_to_fight_nothing", "object_pvs_set_object",
                         "object_pvs_clear", "player_effect_set_max_translation", "player_effect_set_max_rotation",
                         "activate_team_nav_point_flag", "deactivate_team_nav_point_flag", "display_scenario_help",
                         "ai_conversation_stop", "cinematic_skip_stop", "fade_out", "print", "sound_looping_set_alternate", "vehicle_load_magic"}
@@ -461,31 +463,49 @@ class Compiler:
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
 SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
 HEADER = "<4s15I"
-VERSION = 3   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15
+VERSION = 4   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count)
+MAX_OBJECTS = 640    # src/campaign.h CAMPAIGN_MAX_OBJECTS
+MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
+# src/campaign.h campaign_door_t, 128 bytes. Field order:
+#   object_name, model_tag, bsp, flags, pos[3], yaw, radius, height, position, power        (4I8f, the v1-3 row, 48 B)
+#   type, machine_flags, device_flags, tag_flags, power_group, position_group               (6I)
+#   v_pow, a_pow, v_pos, a_pos, v_dep, a_dep, delay_ticks                                   (7f)
+#   door_open_ticks                                                                         (I)
+#   bound_offset[3], bound_radius, activation_radius                                        (5f)
+#   graph_tag                                                                               (I)
+DOOR_ROW = "<4I8f6I7fI5fI"
+GROUP_ROW = "<32sfI"    # src/campaign.h campaign_group_t, 40 bytes: name, initial value, flags (bit0 can change only once)
+MACHINE_TYPES = {"door": 0, "platform": 1, "gear": 2}
 FLAG_A10_STAGES = 1   # src/campaign.h CAMPAIGN_FLAG_A10_STAGES
 MAX_BSPS = 16
-SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, "<4I8f", "<3I32s", "<4If", "<2If", "<f")
+SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, DOOR_ROW, "<3I32s", "<4If", "<2If", "<f")
 SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "instructions", "predicates", "globals")
 
 
 def read_package(path):
     """Parse a DCAM package back into dicts of tuples (the editor's gameplay view reads the Dreamcast file, not a second
-    interpretation). Version 1 (no spawn flags) and 2 both load; a v1 spawn gets flags 0."""
+    interpretation). Versions 1-4 load: a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
+    (v4: reserved[0] rows after the globals) is empty before v4."""
     data = Path(path).read_bytes()
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
-    if magic != b"DCAM" or version not in (1, 2, 3):
-        raise ValueError(f"not a DCAM v1-v3 package: {path}")
+    if magic != b"DCAM" or version not in (1, 2, 3, 4):
+        raise ValueError(f"not a DCAM v1-v4 package: {path}")
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]
     rows = list(SECTION_ROWS)
     if version == 1:
         rows[3] = "<9I4fI24f"
+    if version < 4:
+        rows[4] = "<4I8f"
     out, offset = {}, 64
     for name, fmt, count in zip(SECTION_NAMES, rows, counts):
         s = struct.Struct(fmt)
         out[name] = [s.unpack_from(data, offset + i * s.size) for i in range(count)]
         offset += count * s.size
+    group_count = rest[10] if version >= 4 else 0
+    s = struct.Struct(GROUP_ROW)
+    out["groups"] = [s.unpack_from(data, offset + i * s.size) for i in range(group_count)]
     out["version"] = version
     out["flags"] = rest[9] if version >= 3 else FLAG_A10_STAGES
     return out
@@ -504,6 +524,60 @@ def spawn_model_overrides(profile):
         return {}
     return {int(r["id"]): int(r["model_tag"]) for r in profile.get("spawns", [])
             if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("model_tag") is not None}
+
+
+def group_rows(inv):
+    """Scenario device groups, index = scenario index (runtime group i == scenario group i, devices.c create_initial_device_groups)."""
+    groups = inv["device groups"]
+    if len(groups) > MAX_GROUPS:
+        raise ValueError(f"{len(groups)} device groups (max {MAX_GROUPS})")
+    return [struct.pack(GROUP_ROW, name32(g["name"]), min(max(g["initial value"], 0.0), 1.0), g["flags"] & 1) for g in groups]
+
+
+def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats):
+    """One DCAM v4 machine row. Initial state follows OpenCE device_add_scenario_information: a grouped device takes its
+    group's initial value, the placement flags (bit0 initially open, bit1 initially off) only decide an ungrouped device."""
+    groups = inv["device groups"]
+    node = pack.node(obj)
+    model = pack.dep(node, "model")
+    kind = node["machine type"]
+    if kind not in MACHINE_TYPES:
+        raise ValueError(f"{pack.tags[obj].path}: unknown machine type {kind!r}")
+    pg, ng = placement["power group"], placement["position group"]
+    pg = pg if 0 <= pg < len(groups) else NONE
+    ng = ng if 0 <= ng < len(groups) else NONE
+    dflags, mflags = placement["device flags"] & 0xff, placement["machine flags"] & 0xff
+    position = groups[ng]["initial value"] if ng != NONE else (1.0 if dflags & 1 else 0.0)
+    power = groups[pg]["initial value"] if pg != NONE else (0.0 if dflags & 2 else 1.0)
+    position, power = min(max(position, 0.0), 1.0), min(max(power, 0.0), 1.0)
+    graph = pack.dep(node, "animation graph")
+    radius = node["bounding radius"]
+    if not radius > 0:
+        raise ValueError(f"{pack.tags[obj].path}: bounding radius {radius}")
+    off = node["bounding offset"]
+    flags = int(is_door) | (0 if mflags & 1 else 2) | dflags << 8 | mflags << 16
+    stats["types"][kind] = stats["types"].get(kind, 0) + 1
+    if graph == NONE:
+        stats["no_graph"] += 1
+    if bsp == NONE:
+        stats["no_bsp"] += 1
+    return struct.pack(DOOR_ROW, name_index, model, bsp, flags, *placement["position"], placement["rotation"][0],
+                       0.6, 1.8, position, power,
+                       MACHINE_TYPES[kind], mflags, dflags, int(node["device flags"]) & 0xff, pg, ng,
+                       node["inverse power transition time"], node["inverse power acceleration time"],
+                       node["inverse position transition time"], node["inverse position acceleration time"],
+                       node["inverse depowered position transition time"], node["inverse depowered position acceleration time"],
+                       node["delay time ticks"], int(node["door open time ticks"]),
+                       *off, radius, node["automatic activation radius"], graph)
+
+
+def new_stats():
+    return {"types": {}, "no_graph": 0, "no_bsp": 0}
+
+
+def stats_line(stats, rows):
+    kinds = ", ".join(f"{n} {k}" for k, n in sorted(stats["types"].items()))
+    return f"machine rows {rows}: {kinds}; {stats['no_graph']} without an animation graph; {stats['no_bsp']} with no single BSP (no .pl row)"
 
 
 def package(directory, profile=None):
@@ -571,8 +645,10 @@ def package(directory, profile=None):
                                        "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags),
                                        "model_original":original_model})
     if len(spawns) > 512: raise ValueError("too many spawn records")
-    # Preserve script object-name IDs; synthetic IDs fill spare namespace for unnamed doors.
+    # Preserve script object-name IDs; unnamed machines take spare ids above the object names. Every machine placement
+    # gets a row (OpenCE ticks every machine, not only doors): a gear or light is not a collider but still has a position.
     doors = []
+    stats = new_stats()
     named_machines={n["object index"]:i for i,n in enumerate(inv["object names"]) if n["object type"]=="device machine"}
     next_object_id=len(inv["object names"])
     boxes=[chunk_bounds(directory / "bsp" / f"a10{chr(97+bsp)}.dcb") for bsp in range(7)]
@@ -581,24 +657,13 @@ def package(directory, profile=None):
         is_door="\\doors\\" in pack.tags[obj].path.lower()
         name_index=named_machines.get(placement_index)
         if name_index is None:
-            if not is_door: continue
             name_index=next_object_id; next_object_id+=1
-        if name_index>=512: raise ValueError("device namespace exhausted")
-        node = pack.node(obj); model = pack.dep(node, "model")
-        # Script state starts from the scenario device groups, not invented all-open doors.
-        groups = inv["device groups"]
-        def initial(key, default):
-            index = placement[key]
-            return groups[index]["initial value"] if 0 <= index < len(groups) else default
-        position, power = initial("position group",0.0), initial("power group",1.0)
-        if placement["device flags"]&1: position=1.0
-        if placement["device flags"]&2: power=0.0
+        if name_index>=MAX_OBJECTS: raise ValueError("device namespace exhausted")
         containing=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=placement["position"][j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
         bsp=containing[0] if len(containing)==1 else NONE
-        flags=int(is_door) | (0 if placement["machine flags"]&1 else 2) | placement["device flags"]<<8 | placement["machine flags"]<<16
-        doors.append(struct.pack("<4I8f", name_index, model, bsp, flags,
-                                 *placement["position"], placement["rotation"][0],
-                                 0.6, 1.8, position, power))
+        doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
+    groups = group_rows(inv)
+    print(stats_line(stats, len(doors)))
     points = []
     for p in inv["cutscene flags"]:
         # The scenario's own developer teleports ("cheat_*" cutscene flags) are the mid-mission entry points of the level select.
@@ -628,11 +693,11 @@ def package(directory, profile=None):
         [struct.pack("<2If", *p) for p in compiler.pred],
         [struct.pack("<f", v) for v in compiler.initial],
     ]
-    body = b"".join(row for section in parts for row in section)
+    body = b"".join(row for section in parts for row in section) + b"".join(groups)
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], FLAG_A10_STAGES, 0, 0)
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], FLAG_A10_STAGES, len(groups), 0)
     target = source / "a10.dccp"
     target.write_bytes(header+body)
     audit = {
@@ -684,33 +749,23 @@ def alpha_package(directory, name):
         hit = [b for b, bounds in enumerate(boxes) if any(all(box[j] - .5 <= pos[j] <= box[j + 3] + .5 for j in range(3)) for box in bounds)]
         return hit
     doors = []
+    stats = new_stats()
     named_machines = {n["object index"]: i for i, n in enumerate(inv["object names"]) if n["object type"] == "device machine"}
     next_object_id = len(inv["object names"])
-    groups = inv["device groups"]
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
         is_door = "\\doors\\" in pack.tags[obj].path.lower() or "door" in pack.tags[obj].path.lower().split("\\")[-1]
         name_index = named_machines.get(placement_index)
         if name_index is None:
-            if not is_door:
-                continue
             name_index = next_object_id
             next_object_id += 1
-        if name_index >= 512:
+        if name_index >= MAX_OBJECTS:
             break   # CAMPAIGN_MAX_OBJECTS: the rest keep their placement only
-        model = pack.dep(pack.node(obj), "model")
-
-        def initial(key, default):
-            index = placement[key]
-            return groups[index]["initial value"] if 0 <= index < len(groups) else default
-        position, power = initial("position group", 0.0), initial("power group", 1.0)
-        if placement["device flags"] & 1: position = 1.0
-        if placement["device flags"] & 2: power = 0.0
         containing = bsp_of(placement["position"])
         bsp = containing[0] if len(containing) == 1 else NONE
-        flags = int(is_door) | (0 if placement["machine flags"] & 1 else 2) | placement["device flags"] << 8 | placement["machine flags"] << 16
-        doors.append(struct.pack("<4I8f", name_index, model, bsp, flags, *placement["position"], placement["rotation"][0],
-                                 0.6, 1.8, min(max(position, 0.0), 1.0), min(max(power, 0.0), 1.0)))
+        doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
+    groups = group_rows(inv)
+    print(f"{name}: {stats_line(stats, len(doors))}")
     points = []
     switches = inv["bsp switch trigger volumes"]
     for bsp in range(len(names)):
@@ -737,8 +792,8 @@ def alpha_package(directory, name):
         [],
         [struct.pack("<f", 0.0) for _ in range(128)],
     ]
-    body = b"".join(row for section in parts for row in section)
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(s) for s in parts], 0, 0, 0)
+    body = b"".join(row for section in parts for row in section) + b"".join(groups)
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(s) for s in parts], 0, len(groups), 0)
     target = source / f"{name}.dccp"
     target.write_bytes(header + body)
     pack.stream.close()

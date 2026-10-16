@@ -649,12 +649,17 @@ def read_dcb_header(f):
 
 
 def read_dcb_chunk_boxes(path):
-    """(lo (C,3), hi (C,3)) chunk AABBs only (what convert_placements/sfx_areas test placements against)."""
+    """(lo (C,3), hi (C,3)) one AABB per cluster, the union of its chunks (what convert_placements/sfx_areas test placements
+    against: sfx_areas.chunk_boxes; chunks are subcluster cells, too small for the 0.5 wu placement test)."""
     with open(path, "rb") as f:
         version, counts, lo, hi, lm, offs, start = read_dcb_header(f)
         f.seek(offs[2])
         chunks = np.frombuffer(f.read(counts[2] * BSP_CHUNK.itemsize), BSP_CHUNK)
-    return chunks["lo"].astype(np.float64), chunks["hi"].astype(np.float64)
+    cl = chunks["cluster"]
+    ids = np.unique(cl)
+    ulo = np.array([chunks["lo"][cl == c].min(0) for c in ids], np.float64).reshape(-1, 3)
+    uhi = np.array([chunks["hi"][cl == c].max(0) for c in ids], np.float64).reshape(-1, 3)
+    return ulo, uhi
 
 
 def read_dcb(path):

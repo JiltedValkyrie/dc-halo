@@ -15,6 +15,7 @@ counts the nodes with more than one.
 A part is (to_node 3x4 row major: node = M * (x y z 1) from model space in the bind pose, DCCB v3 blob from
 convert_collision.convert_bsp, unchanged). The part table + blob layout is the same in doorcoll.pak and objcoll.pak:
   part (56 B): to_node 12 f32, blob_offset u32 (from file start), blob_size u32;  blobs 16 byte aligned (FIPR plane reads).
+doorcoll.pak parts are PART_DOOR (88 B): the same 56 bytes, then node s32, pad u32, lo[3], hi[3] f32.
 """
 import struct
 import sys
@@ -25,6 +26,9 @@ import convert_collision as coll  # noqa: E402
 
 MAXIMUM_REGIONS_PER_OBJECT = 8   # OpenCE objects/object_definitions.h
 PART = struct.Struct("<12f2I")
+# Door part (doorcoll.pak 'DCD2'): to_node 12 f32, blob offset, blob size, node s32 (coll node = model node, the node whose
+# animated matrix moves the panel), pad u32, lo[3] / hi[3] = bind-space bounds of that node's collision vertices.
+PART_DOOR = struct.Struct("<12f2IiI6f")
 
 
 def model_blobs(directory):
@@ -123,12 +127,12 @@ def points_bounds(points):
     return [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
 
 
-def pack_parts(parts, tables_end):
-    """Part table + blob area for [(to_node, blob)] whose table ends at byte `tables_end` of the file:
-    returns (table, padding, body); the first blob starts 16 byte aligned."""
+def pack_parts(parts, tables_end, fmt=PART):
+    """Part table + blob area for [(to_node, blob, *extra)] whose table ends at byte `tables_end` of the file:
+    returns (table, padding, body); the first blob starts 16 byte aligned. `extra` values follow offset and size in `fmt`."""
     at = (tables_end + 15) & ~15
     table, body = b"", b""
-    for matrix, blob in parts:
-        table += PART.pack(*[x for row in matrix for x in row], at + len(body), len(blob))
+    for matrix, blob, *extra in parts:
+        table += fmt.pack(*[x for row in matrix for x in row], at + len(body), len(blob), *extra)
         body += blob + b"\0" * (-len(blob) % 16)
     return table, b"\0" * (at - tables_end), body

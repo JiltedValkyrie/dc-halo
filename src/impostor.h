@@ -76,13 +76,17 @@ typedef struct {
     float lod_pixels;    /* below this projected radius the far mesh */
     float card_pixels;   /* below this projected radius a card replaces a static mesh */
     float card_distance; /* beyond this world distance a card replaces any non-forced mesh */
+    int actor;           /* a placement bound to an actor (biped) */
+    int all_cards;       /* Performance: every actor with a card is a card at any range */
+    int always_far;      /* Performance: the lowest LOD always, never the near mesh */
+    int shooter;         /* a live actor firing at the player: never culled for range, whatever the quality (card, else far mesh) */
 } impostor_choice_t;
 #define IMPOSTOR_PIXELS 3.0f      /* Dreamcast: below this projected radius a card replaces a static mesh */
 #define IMPOSTOR_LOD_PIXELS 48.0f /* below this the far mesh (level.c MODEL_LOD_PIXELS, Halo's detail_cutoff_pixels idea) */
 #define IMPOSTOR_DISTANCE 15.0f /* beyond this world distance, cards also replace posed non-heroes */
 int impostor_choose(const impostor_choice_t *c);
-/* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 low, 1 medium, 2 high (the defaults above). */
-typedef struct { float lod_pixels, card_pixels, card_distance; } impostor_detail_t;
+/* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 performance (actor cards, lowest LOD), 1 balanced, 2 fidelity (near mesh always while the budget allows). */
+typedef struct { float lod_pixels, card_pixels, card_distance; int all_cards, always_far; } impostor_detail_t;
 #define IMPOSTOR_DETAIL_LEVELS 3
 extern const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS];
 

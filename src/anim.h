@@ -56,6 +56,10 @@ int anim_find_related(const anim_set_t *set, int idle, const char *action);
  * (case-insensitive). label may be unterminated within label_len. 0 found, -1 absent or malformed. */
 #define ANIM_STANCE_KEY 0xC0000000u
 int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move);
+/* 'DCDV' (convert_anims.py, anims.pak key ANIM_DEVICE_KEY | antr tag): a machine graph's device animations (antr devices[0]) as DCN2
+ * indices, -1 none: `position` (overlay on the position) and `power` (overlay on power).  0 found, -1 absent or malformed. */
+#define ANIM_DEVICE_KEY 0x20000000u
+int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *power);
 int anim_frame_count(const anim_set_t *set, int anim);
 int anim_loop_frame(const anim_set_t *set, int anim);
 int anim_is_overlay(const anim_set_t *set, int anim);
@@ -67,6 +71,12 @@ void anim_update(const anim_set_t *set, animator_t *a, float dt);
 void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t out[]);
 /* Add an overlay animation frame at `scale` to the orientations (OpenCE overlay_animation_apply_scaled). */
 void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale, anim_orient_t io[]);
+/* The same at a fractional frame (OpenCE overlay_animation_apply_continuous): frame i = (int)frame blends into i + 1, the last frame
+ * into frame 0, frame >= frame count clamps to the last frame with fraction 1.  Machines (devices.c device_preprocess_node_orientations). */
+void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame, float scale, anim_orient_t io[]);
+/* Model default node orientations (OpenCE object_compute_node_matrices without a base animation): a device pose starts here.
+ * model_nodes: DCMD nodes as rig_init. */
+void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]);
 /* io = from * (1 - f) + io * f, rotations normalised (OpenCE interpolate_node_orientations). */
 void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count, float f);
 /* Matrices of the graph's nodes: the tree walked from `root` (OpenCE animation_graph_node_matrices_from_orientations). */

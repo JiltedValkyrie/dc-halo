@@ -110,7 +110,12 @@ counts as list-full; processed geometry can
 greatly exceed visible/submitted triangles. Instrumentation is wall-clock sampling,
 not an assertion that the named job spent every measured microsecond executing.
 
-## Reduced-resolution RTT: wait accounting and pipelining (2026-10-16)
+## Reduced-resolution RTT: wait accounting and pipelining (2026-10-16, REMOVED the same day)
+
+**Removed.** Measured on hardware: 26 fps at 100% against 21 fps at 25%. The second scene (stretched world texture plus HUD) and its
+wait cost more than the fill rate saved. The resolution option is now the real 320x240 video mode ([CONTROLS.md](CONTROLS.md)); the
+VERBOSE row reads `GPU screen X ms (WxH direct)`. What follows is the history of the old path and the KOS facts it established
+(the first-list wait still applies to every scene).
 
 KOS (`kernel/arch/dreamcast/hardware/pvr`), checked in source:
 
