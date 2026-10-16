@@ -1,11 +1,12 @@
-/* PVR sink for the OpenCE HUD walker (hud_layout.c). Tags come from /cd/a10/tags.pak, sprite rectangles and meter pip tables from
- * /cd/a10/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/HUD.md */
+/* PVR sink for the OpenCE HUD walker (hud_layout.c). Tags come from <map>/tags.pak, sprite rectangles and meter pip tables from
+ * <map>/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/HUD.md */
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
 #include "hud.h"
+#include "map.h"
 #include "hud_game.h"
 #include "hud_layout.h"
 #include "hud_sound.h"
@@ -34,7 +35,7 @@ static int ready, tried;
 static float squeeze = 1.0f;
 static float next_z;
 
-static uint32_t wphi_for[2] = { HUD_NONE, HUD_NONE };   /* WPN_PISTOL, WPN_RIFLE */
+static uint32_t wphi_for[WPN_TYPES];                     /* each weapon's hud interface (weapons.bin) */
 static uint32_t wphi_empty = HUD_NONE;                   /* ui\hud\empty: hudg defaults.default_weapon_hud, a unit with no weapon */
 static const char *fail_reason;
 static uint32_t unhi_tag = HUD_NONE, grhi_tag = HUD_NONE, digits_tag = HUD_NONE, hudg_tag = HUD_NONE;
@@ -84,7 +85,9 @@ static void load_tag(const asset_pak *pak, uint32_t index, int weapon_chain) {
 }
 
 static int load_sprites(void) {
-    FILE *f = fopen("/cd/a10/hud_sprites.pak", "rb");
+    char path[64];
+    snprintf(path, sizeof(path), "%s/hud_sprites.pak", map_root());
+    FILE *f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
@@ -122,8 +125,6 @@ static const meter_t *meter_for(int sprite) {
     return NULL;
 }
 
-static uint32_t with_alpha(uint32_t argb, uint32_t a) { return (argb & 0xffffff) | (a << 24); }
-
 static uint32_t lerp_rgb(uint32_t a, uint32_t b, float t) {
     uint32_t out = 0xff000000u;
     for (int shift = 16; shift >= 0; shift -= 8) {
@@ -157,12 +158,30 @@ static void quad(const pvr_poly_hdr_t *hdr, const float x[4], const float y[4], 
     quad_verts(x, y, u0, v0, u1, v1, argb_left, argb_right);
 }
 
-/* The pips of one meter with a threshold alpha in (above, up_to], as flat quads inside the sprite's screen quad (x, y: its corners).
- * gradient: the colour runs from `min` at the sprite's left edge to `max` at its right, else `min` is a flat colour. */
-static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], uint32_t min, uint32_t max, int gradient) {
+/* OpenCE's meter blend (rasterizer_xbox_dynavobgeom.c:433-436): src * tint (1 - opacity, folded into the pip colour) + dst * src alpha,
+ * so a lit pip dims what is behind it to `fade` and the background to 255 - empty alpha. Flat: the pip colour is the combiner's output. */
+static const pvr_poly_hdr_t *meter_header(void) {
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_ONE;
+        c.blend.dst = PVR_BLEND_SRCALPHA;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+
+/* The pips of one meter with a threshold alpha in (above, up_to], as flat quads inside the sprite's screen quad (x, y: its corners),
+ * each in its own combiner colour (hud_meter_pip_argb: gradient and flash by the pip's intensity, scaled by its coverage). */
+static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], const hud_draw_t *d) {
     uint32_t first, n = hud_pip_range(&spr.pips[mt->first], mt->count, above, up_to, &first);   /* ascending alphas: a binary search */
     if (!n) return;
-    const pvr_poly_hdr_t *hdr = level_hud_flat();
+    const pvr_poly_hdr_t *hdr = meter_header();
     pvr_prim((void *)hdr, sizeof(*hdr));   /* one header for the whole range: a pip is just its four vertices */
     for (uint32_t k = 0; k < n; k++) {
         const pip_t *p = &spr.pips[mt->first + first + k];
@@ -173,12 +192,8 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
             px[i] = tx + (bx - tx) * fy[i];
             py[i] = ty + (by - ty) * fy[i];
         }
-        uint32_t left = min, right = min;
-        if (gradient) {
-            left = lerp_rgb(min, max, (p->xl0 + p->xl1) * 0.5f);
-            right = lerp_rgb(min, max, (p->xr0 + p->xr1) * 0.5f);
-        }
-        quad_verts(px, py, 0, 0, 0, 0, left, right);
+        uint32_t argb = hud_meter_pip_argb(d, p->alpha, p->coverage);
+        quad_verts(px, py, 0, 0, 0, 0, argb, argb);
     }
 }
 
@@ -211,21 +226,16 @@ static void sink_draw(void *user, const hud_draw_t *d) {
         quad(hdr, x, y, u0, v0, u1, v1, c, c);
         return;
     }
-    /* meter: the texel alpha is the fill threshold (rasterizer_xbox_dynavobgeom.c:422); the PVR cannot test it per texel, so the
-     * exporter's pip bands draw exactly the texels that pass: lit up to alpha_lit, the flash band up to alpha_flash, the rest empty */
+    /* meter: the texel intensity is the fill threshold (rasterizer_xbox_dynavobgeom.c:422); the PVR cannot test it per texel, so the
+     * exporter's pip bands draw exactly the texels that pass: up to alpha_flash lit (gradient, flash), the rest the background */
     const meter_t *mt = meter_for(sp);
-    uint32_t empty = with_alpha(d->argb_empty, 0xff), flash = with_alpha(d->argb_flash, 0xff);
     if (!mt) {   /* no pip table: one piece, lit */
         if (d->alpha_lit > 0) quad(level_hud_flat(), x, y, 0, 0, 0, 0, lerp_rgb(d->argb_min, d->argb_max, 0.0f), lerp_rgb(d->argb_min, d->argb_max, 1.0f));
         return;
     }
     hud_meter_band_t bands[3];
     int count = hud_meter_bands(d, bands);
-    for (int i = 0; i < count; i++) {
-        const hud_meter_band_t *b = &bands[i];
-        if (b->kind == HUD_BAND_LIT) draw_pips(mt, b->above, b->up_to, x, y, d->argb_min, d->argb_max, 1);
-        else draw_pips(mt, b->above, b->up_to, x, y, b->kind == HUD_BAND_FLASH ? flash : empty, 0, 0);
-    }
+    for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d);
 }
 
 static const hud_sink_t sink = { NULL, tag_blob, frame_count, sink_draw };
@@ -234,25 +244,34 @@ int hud_game_ready(void) {
     if (ready) return 0;
     if (tried) return -1;
     tried = 1;
-    if (!asset_tag_count() && asset_tagindex_open("/cd/a10/tagindex.bin") < 0) { fail_reason = "tagindex.bin"; return -1; }
+    char path[64];
+    snprintf(path, sizeof(path), "%s/tagindex.bin", map_root());
+    if (!asset_tag_count() && asset_tagindex_open(path) < 0) { fail_reason = "tagindex.bin"; return -1; }
     asset_pak pak;
-    if (asset_pak_open(&pak, "/cd/a10/tags.pak") < 0) { fail_reason = "tags.pak"; return -1; }
-    /* the cyborg HUD, the default frag grenade HUD, the pistol / rifle weapon HUDs (a10 has no other player weapons) and the globals */
+    snprintf(path, sizeof(path), "%s/tags.pak", map_root());
+    if (asset_pak_open(&pak, path) < 0) { fail_reason = "tags.pak"; return -1; }
+    /* the cyborg HUD, the default frag grenade HUD, every weapon's HUD (weapons.bin hud interface) and the globals */
     unhi_tag = find_tag("ihnu", "ui\\hud\\cyborg");
     grhi_tag = find_tag("ihrg", "ui\\hud\\default");
     digits_tag = find_tag("#duh", "ui\\hud\\counter");
     hudg_tag = find_tag("gduh", "ui\\hud\\default");
-    wphi_for[WPN_PISTOL] = find_tag("ihpw", "weapons\\pistol\\pistol");
-    wphi_for[WPN_RIFLE] = find_tag("ihpw", "weapons\\assault rifle\\assault rifle");
-    hmt_level_tag = find_tag(" tmh", "levels\\a10\\hud messages");
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        uint32_t tag = weapon_def(k)->hud_interface;
+        wphi_for[k] = tag == WPN_NONE ? HUD_NONE : tag;
+    }
+    if (map_data()->loaded && map_data()->hud_messages != 0xFFFFFFFFu) hmt_level_tag = map_data()->hud_messages;
+    else {   /* levels\<map>\hud messages */
+        char name[64];
+        snprintf(name, sizeof(name), "levels\\%s\\hud messages", map_info(map_current())->id);
+        hmt_level_tag = find_tag(" tmh", name);
+    }
     blip_tag = find_tag("mtib", "ui\\hud\\bitmaps\\hud_sensor_blip");
     load_tag(&pak, unhi_tag, 0);
     load_tag(&pak, grhi_tag, 0);
     load_tag(&pak, digits_tag, 0);
     load_tag(&pak, hudg_tag, 0);
     load_tag(&pak, hmt_level_tag, 0);
-    load_tag(&pak, wphi_for[WPN_PISTOL], 1);
-    load_tag(&pak, wphi_for[WPN_RIFLE], 1);
+    for (unsigned k = 0; k < WPN_TYPES; k++) load_tag(&pak, wphi_for[k], 1);
     wphi_empty = find_tag("ihpw", "ui\\hud\\empty");
     load_tag(&pak, wphi_empty, 1);
     uint32_t size;
@@ -643,7 +662,7 @@ void hud_game_frame(const hud_frame_t *f) {
     unit_state.blink_shield = (f->blink & HUD_PIECE_SHIELD) != 0;
     unit_state.blink_motion = (f->blink & HUD_PIECE_MOTION) != 0;
 
-    uint32_t wphi = f->weapon_kind >= 0 && f->weapon_kind < 2 ? wphi_for[f->weapon_kind] : wphi_empty;
+    uint32_t wphi = f->weapon_kind >= 0 && f->weapon_kind < WPN_TYPES ? wphi_for[f->weapon_kind] : wphi_empty;
     if (wphi != HUD_NONE) hud_weapon_update(&state, &sink, wphi, &weapon_state, now);
     hud_unit_update(&state, &unit_state, now);
     play_hud_sounds(f);   /* after the update: the flags read the held last_shield (hud.c:1441 vs hud_unit.c:776 order does not change it) */

@@ -125,10 +125,14 @@ def bake(directory):
         table += struct.pack("<12f2I", *flat, at + len(body), len(blob))
         body += blob + b"\0" * (-len(blob) % 16)
     target = directory / "campaign" / "doorcoll.pak"
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(b"DCDC" + struct.pack("<I", len(models)) + head + table + b"\0" * (at - tables) + body)
     return target, len(models), len(parts)
 
 
 if __name__ == "__main__":
-    out, count, total = bake(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "assets_build" / "a10")
+    args = sys.argv[1:]
+    root = Path(__file__).resolve().parents[2] / "assets_build"
+    target = root / args[args.index("--map") + 1] if "--map" in args else Path(args[0]) if args else root / "a10"
+    out, count, total = bake(target)
     print(f"{out}: {count} door collision models, {total} node bsps, {out.stat().st_size} bytes")

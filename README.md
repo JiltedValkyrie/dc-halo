@@ -1,17 +1,14 @@
 # Halo: Dreamcast Evolved (Halo: DCE)
 
-Dreamcast port of Halo: Combat Evolved (Xbox), vertical slice for Sega Dreamcast. Title, settings,
-cutscene, Pillar of Autumn, end cutscene, Thank You, back to title.
+Dreamcast port of Halo: Combat Evolved (Xbox) for Sega Dreamcast. Title, settings, and a level select
+with all ten campaign maps. The Pillar of Autumn (a10) is the full campaign: cutscenes, combat, doors,
+checkpoints, ending, Thank You, back to title. The other nine are **Alpha maps**: they load and are
+walkable, with placed objects, pickups and the HUD, but no AI, scripts, vehicles or cutscenes yet
+(see [maps](docs/MAPS.md)). Original music, sounds, logo, models and camera paths come from
+your Xbox disc. Story scenes use source cameras/audio with simplified actor poses
+([presentation limitations](docs/CAMPAIGN_PRESENTATION.md)).
 
-**Campaign adaptation implemented; hardware acceptance pending.** Full a10 event
-route, combat, doors, checkpoints, in-engine scenes and ending now integrated.
-Original title music, menu sounds, logo, sky/ring models and camera path come from
-your Xbox disc. Story scenes use source cameras/audio with simplified actor poses.
-Host tests cover progression and state restoration; full rendered playthrough,
-Dreamcast memory and frame timing remain unverified. Earlier menu CDI boot/audio
-was checked in Demul; that does not validate this campaign build.
-See [campaign status](docs/CAMPAIGN_IMPLEMENTATION_PLAN.md) and
-[presentation limitations](docs/CAMPAIGN_PRESENTATION.md).
+Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
 Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
@@ -38,10 +35,11 @@ python launcher/launcher.py run       # or double-click dc-halo.bat
 Set `HALO_XISO` to your Xbox disc image (in `config/config.local` or the environment). In an MSYS2 shell, source KOS
 `environ.sh` first so `kos-cc` is found.
 
-**Campaign (level a10) disc**
+**Campaign disc (all ten maps)**
 ```
-python tools/assets/build_a10.py      # converts models, textures, levels, audio, campaign; needs HALO_XISO
-.\tools\build-game.ps1                # PowerShell: bakes the editor's pinned version, builds the dev image
+python tools/assets/build_map.py --all   # converts the nine Alpha maps; needs HALO_XISO
+python tools/assets/build_a10.py         # converts a10 (models, textures, levels, audio, campaign), stages every built map
+.\tools\build-game.ps1                   # PowerShell: bakes the editor's pinned version, builds the dev image
 ```
 The output is `out/halo-dce-dev.cdi`. Copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI with a
 compatible image writer for a real console, or open it in Demul (the launcher's **Use latest build** picks the newer image).
@@ -64,6 +62,6 @@ No Halo game files here. You must own Xbox Halo CE and supply your own disc
 image via launcher. Halo is Microsoft IP. This project distributes only original code/tools.
 
 ## Approach
-Halo CE Xbox decomp (halo-re/halo) is incomplete (~7% code matched) and x86/64MB RAM, so
-direct recompile to SH4 (16MB RAM) is not realistic. We build a DC-native KallistiOS
-engine plus asset converter that reads YOUR disc. Decomp is reference only. See docs/DESIGN.md.
+A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc.
+The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine follows it and
+records each Dreamcast departure (see [AGENTS.md](AGENTS.md)). See docs/DESIGN.md.

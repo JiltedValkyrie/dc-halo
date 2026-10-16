@@ -1,5 +1,6 @@
 /* Bounded pre-encoded PowerVR frames + PCM. Playback follows elapsed time;
  * late frames are skipped, not queued. CPU never decodes video. */
+#include "map.h"
 #include <kos.h>
 #include <dc/sound/stream.h>
 #include <limits.h>
@@ -41,9 +42,9 @@ static video_result_t open_movie(const char *name, FILE **video, FILE **sound, u
     char path[80];
     *video = *sound = NULL;
     if (!valid_name(name)) return VIDEO_INVALID;
-    snprintf(path, sizeof(path), "/cd/a10/video/%s.vqv", name);
+    snprintf(path, sizeof(path), "%s/video/%s.vqv", map_root(), name);
     *video = fopen(path, "rb");
-    snprintf(path, sizeof(path), "/cd/a10/video/%s.pcm", name);
+    snprintf(path, sizeof(path), "%s/video/%s.pcm", map_root(), name);
     *sound = fopen(path, "rb");
     if (!*video || !*sound) return VIDEO_MISSING;
     if (fread(head, 1, 32, *video) != 32 || memcmp(head, "DCVV", 4)) return VIDEO_INVALID;

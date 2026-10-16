@@ -146,6 +146,8 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
+    a->weapon = kind == GP_CREW ? GP_NO_WEAPON : GP_WEAPON_UNKNOWN;   /* the caller sets the variant's weapon */
+    a->grenade_type = GP_NO_WEAPON;
     a->health = actor_max_body_health(kind);
     if (kind == GP_GRUNT) { a->height = 0.38f; a->radius = 0.16f; }
     if (kind == GP_JACKAL) { a->shield = 35.0f; }
@@ -314,7 +316,7 @@ static int target_position(const gameplay_t *g, const gameplay_actor_t *a, float
 }
 
 static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
-    if (a->kind == GP_CREW || a->faction == GP_NEUTRAL) return;
+    if (a->weapon == GP_NO_WEAPON || a->faction == GP_NEUTRAL) return;   /* an unarmed actor never fights */
     float best = 18.0f * 18.0f;
     int target = -2;
     if (!g->player.dead && hostile(a->faction, GP_HUMAN)) {
@@ -374,7 +376,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
 }
 
 static void attack(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
-    if (a->cooldown > 0.0f || a->last_seen <= 0.0f || a->kind == GP_CREW) return;
+    if (a->cooldown > 0.0f || a->last_seen <= 0.0f || a->weapon == GP_NO_WEAPON) return;
     float to[3];
     if (!target_position(g, a, to)) { a->target = -2; return; }
     float from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
@@ -502,7 +504,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
 
 int gameplay_spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
                           unsigned kind, unsigned amount, const float pos[3]) {
-    if (id == GP_INVALID_ID || kind > GP_PICKUP_RIFLE_AMMO || !amount || !valid_pos(pos)) return GP_SPAWN_INVALID;
+    if (id == GP_INVALID_ID || kind >= GP_PICKUP_KINDS || !amount || !valid_pos(pos)) return GP_SPAWN_INVALID;
     int slot = -1, record = -1;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (g->pickups[i].occupied && g->pickups[i].id == id) return i;
@@ -552,7 +554,8 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
 
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world) {
-    gameplay_inventory_room_t room = {{ammo_room, ammo_room}, {ammo_room, ammo_room}};
+    gameplay_inventory_room_t room;
+    for (int k = 0; k < GP_WEAPON_KINDS; k++) room.ammo[k] = room.weapon[k] = ammo_room;
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
 
@@ -566,35 +569,25 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
         if (trace(world, from, to, 0.0f) < 0.999f) continue;
         unsigned take = p->amount;
-        switch (p->kind) {
-            case GP_PICKUP_HEALTH:
-                if (g->player.health >= 100.0f) continue;
-                g->player.health += take;
-                if (g->player.health > 100.0f) g->player.health = 100.0f;
-                break;
-            case GP_PICKUP_SHIELD:
-                if (g->player.shield >= 100.0f) continue;
-                g->player.shield += take;
-                if (g->player.shield > 100.0f) g->player.shield = 100.0f;
-                break;
-            case GP_PICKUP_AMMO:
-            case GP_PICKUP_PISTOL_AMMO:
-                if (take > room->ammo[0]) take = room->ammo[0];
-                break;
-            case GP_PICKUP_RIFLE_AMMO:
-                if (take > room->ammo[1]) take = room->ammo[1];
-                break;
-            case GP_PICKUP_PISTOL:
-                if (take > room->weapon[0]) take = room->weapon[0];
-                break;
-            case GP_PICKUP_RIFLE:
-                if (take > room->weapon[1]) take = room->weapon[1];
-                break;
-            case GP_PICKUP_GRENADE:
-                if (take > (unsigned)(4 - g->player.grenades)) take = 4 - g->player.grenades;
-                g->player.grenades += (uint8_t)take;
-                break;
-            default: break;
+        if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
+            unsigned room_left = room->ammo[p->kind - GP_PICKUP_AMMO];
+            if (take > room_left) take = room_left;
+        } else if (p->kind >= GP_PICKUP_WEAPON) {
+            unsigned room_left = room->weapon[p->kind - GP_PICKUP_WEAPON];
+            if (take > room_left) take = room_left;
+        } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */
+            uint8_t *count = p->kind == GP_PICKUP_GRENADE ? &g->player.grenades : &g->player.plasma_grenades;
+            unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
+            if (take > room_left) take = room_left;
+            *count += (uint8_t)take;
+        } else if (p->kind == GP_PICKUP_HEALTH) {
+            if (g->player.health >= 100.0f) continue;
+            g->player.health += take;
+            if (g->player.health > 100.0f) g->player.health = 100.0f;
+        } else {
+            if (g->player.shield >= 100.0f) continue;
+            g->player.shield += take;
+            if (g->player.shield > 100.0f) g->player.shield = 100.0f;
         }
         if (!take) continue;
         p->amount -= (uint16_t)take;

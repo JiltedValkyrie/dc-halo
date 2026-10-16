@@ -1,3 +1,4 @@
+#include "map.h"
 #include <kos.h>
 #include <dc/sound/sfxmgr.h>
 #include <malloc.h>
@@ -34,7 +35,9 @@ static uint32_t next_random(void) {
 
 int sfx_init(void) {
     sfx_shutdown();
-    FILE *f = fopen("/cd/a10/sfx/sfx_index.bin", "rb");
+    char index_path[64];
+    snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
+    FILE *f = fopen(index_path, "rb");
     if (!f)
         return -1;
     fseek(f, 0, SEEK_END);
@@ -84,7 +87,7 @@ static FILE *group_stream(unsigned group) {
         return NULL;
     if (!group_file[group]) {
         char path[64];
-        snprintf(path, sizeof(path), "/cd/a10/sfx/sfx_%s.bin", group_names[group]);
+        snprintf(path, sizeof(path), "%s/sfx/sfx_%s.bin", map_root(), group_names[group]);
         group_file[group] = fopen(path, "rb");
     }
     return group_file[group];

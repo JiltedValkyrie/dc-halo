@@ -47,3 +47,9 @@ returns. This guards the `game_state_revert` reset behavior.
 including a manual checkpoint restart with no valid snapshot. It reuses the
 loaded package and cinematic assets, then restarts the opening scene; unlike
 OpenCE `main_reset_map`, it does not reread the map from disc.
+
+Alpha maps (docs/MAPS.md) have no scripts, so no checkpoint event ever fires
+there: every death takes the same no-checkpoint path, and
+`campaign_begin_state` puts the player back at the chosen start point with the
+map's starting profile. Campaign VMU saves are planned as M6
+([ROADMAP.md](ROADMAP.md)).

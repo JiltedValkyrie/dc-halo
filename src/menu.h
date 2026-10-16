@@ -40,7 +40,8 @@ typedef struct {
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     int campaign_active, difficulty; /* session only; no settings save migration */
-    int start_section;               /* level select (campaign.h CAMPAIGN_SECTIONS), session only */
+    int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
+    int start_section;               /* a10: campaign.h CAMPAIGN_SECTIONS; an Alpha map: its start BSP (map_start_count), session only */
     controls_t controls;
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */

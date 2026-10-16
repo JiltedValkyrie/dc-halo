@@ -9,11 +9,15 @@ Output (assets_build/<map>/):
   preview/*.png  (with --preview) decoded base level as PNG for eyeballing
 
 Entry (32 bytes, little endian): tag_index u32, offset u32, size u32, orig_w u16, orig_h u16, side u16,
-  fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8, reserved 10.
+  fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8,
+  height u16 (0: square, the texture is side x side; else side x height, a rectangle without mips), reserved 8.
 Textures are square (side x side): non-square sources are resampled, the engine keeps UVs normalized.
 Layouts follow the PowerVR conventions (twiddle: x on odd bits, y on even; mip chain stored smallest first;
-VQ: 2KB codebook of 256 x 2x2 texels, then one index byte per 2x2 block)."""
+VQ: 2KB codebook of 256 x 2x2 texels, then one index byte per 2x2 block). A rectangle (sky bitmaps keep their aspect:
+clouds are 1024x128) is twiddled as a row or column of squares of its shorter side, and carries no mips (the PVR mips only
+squares)."""
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -90,7 +94,64 @@ def cbm_decode_mask(m, tag, size):
     return np.asarray(img)[..., 2].astype(np.float32) / 255.0
 
 
-LIMIT = {"default": 128, "detail": 64, "sprite": 64, "interface": 256, "cube": 64, "env": 128}
+# Xbox alpha-tests an environment shader on its bump map's alpha, not the base map's (OpenCE rasterizer_xbox_environment.c
+# environment pass: D3DRS_ALPHATESTENABLE from _shader_environment_alpha_tested_bit, texture stage 0 = bump map unless
+# _shader_environment_bump_map_is_specular_mask_bit).  A p8 bump pixel's alpha is global_vector_palette[i] >> 24
+# (OpenCE bitmaps.c: entries 250..255 are alpha 0).  The DC draws the base map alone, so bake the bump alpha into it:
+# base tag index -> bump tag.  Kind 3 materials (convert_bsp.base_map) then cut on that alpha.
+ALPHA_FROM_BUMP = {}
+
+
+def bump_alpha_table(m):
+    out = {}
+    for t in m.find("senv"):
+        n = t.node
+        flags = n["shader environment flags"]
+        if not flags & 1 or flags & 2 or not n["base map"] or not n["bump map"]:
+            continue
+        base, bump = n["base map"].tag, n["bump map"].tag
+        if n["bump map scale"] not in (0, 1):
+            print(f"  WARNING {t.path}: bump map scale {n['bump map scale']} != 1, alpha mask baked at base map scale")
+        prev = out.get(base.index)
+        if prev is not None and prev.index != bump.index:
+            print(f"  WARNING {base.path}: alpha-tested with bumps {prev.path} and {bump.path}, keeping the first")
+            continue
+        out[base.index] = bump
+    return out
+
+
+def bump_alpha(m, tag, size):
+    """Alpha (H,W uint8) of a bump bitmap's base level as the Xbox alpha test sees it, resized to size, or None."""
+    bd = tag.node["bitmap data"][0]
+    w, h = bd["width"], bd["height"]
+    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+    if bd["format"] == "p8 bump":
+        px = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else \
+            np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
+        a = np.where(px >= 250, 0, 255).astype(np.uint8)
+    else:
+        img = decode(m, bd)
+        if img is None:
+            return None
+        a = np.asarray(img)[..., 3]
+    img = Image.fromarray(a, "L")
+    if img.size != size:
+        img = img.resize(size, Image.NEAREST)
+    return np.asarray(img)
+
+
+def apply_bump_alpha(m, img, bump):
+    a = bump_alpha(m, bump, img.size)
+    if a is None:
+        return img
+    rgba = np.asarray(img).copy()
+    rgba[..., 3] = np.minimum(rgba[..., 3], a)
+    return Image.fromarray(rgba, "RGBA")
+
+
+# detail 128: our mip 0 stands for Xbox mip shift = log2(orig/side), already part-faded to grey (detail_fade); 128 keeps
+# shift at 1 for the 256 px micro detail maps of the outdoor levels.
+LIMIT = {"default": 128, "detail": 128, "sprite": 64, "interface": 256, "cube": 64, "env": 128, "sky": 512}
 
 
 def morton_unswizzle(data, w, h, bpp):
@@ -163,11 +224,14 @@ def spread(v):
     return v
 
 
-def twiddle_order(side):
-    """Linear index list so that out[twiddle(x,y)] = img[y,x]  (x on odd bits, y on even bits)."""
-    ys, xs = np.mgrid[0:side, 0:side]
-    t = (spread(xs) << 1) | spread(ys)
-    return t.reshape(-1), (ys * side + xs).reshape(-1)
+def twiddle_order(w, h=None):
+    """Linear index list so that out[twiddle(x,y)] = img[y,x]  (x on odd bits, y on even bits). A rectangle is a row (w > h) or
+    column (h > w) of twiddled squares of the shorter side, each square contiguous."""
+    h = w if h is None else h
+    s = min(w, h)
+    ys, xs = np.mgrid[0:h, 0:w]
+    t = (spread(xs % s) << 1) | spread(ys % s) | ((xs // s + ys // s) * s * s)
+    return t.reshape(-1), (ys * w + xs).reshape(-1)
 
 
 def pack_pixels(rgba, fmt):
@@ -191,20 +255,50 @@ def unpack_vec(px, fmt):
 
 
 def twiddled_bytes(px16):
-    side = int(np.sqrt(px16.size))
-    t, lin = twiddle_order(side)
+    t, lin = twiddle_order(px16.shape[1], px16.shape[0])
     out = np.empty(px16.size, dtype=np.uint16)
     out[t] = px16.reshape(-1)[lin]
     return out.astype("<u2").tobytes()
 
 
-def mip_chain(img, side):
-    levels = [img.resize((side, side), Image.LANCZOS) if img.size != (side, side) else img]
+def mip_chain(img, side, height=None):
+    """Largest first. A rectangle (height given) is a single level: the PVR mips only squares."""
+    size = (side, height or side)
+    levels = [img.resize(size, Image.LANCZOS) if img.size != size else img]
     s = side
-    while s > 1:
+    while s > 1 and height is None:
         s //= 2
         levels.append(levels[-1].resize((s, s), Image.BOX))
     return levels  # largest first
+
+
+DETAIL_GREY = 0x7F   # OpenCE bitmap_extract.c: bitmap_fade(mipmap_bitmap, 0xFF7F7F7F, ...)
+
+
+def detail_fade(levels, orig_mips, fade, shift):
+    """Fade a detail map's mips toward grey like the Xbox tool (OpenCE bitmaps/bitmap_extract.c, detail map usage).
+    levels: PIL RGBA images largest first; our level i stands for Xbox mip i + shift.  Per Xbox mip index j
+    f = PIN(j / (mipmap_count*(1-detail_fade) + detail_fade), 0, 1), mipmap_count = Xbox mips past the base (loop 0..count
+    inclusive), then bitmap_utilities.c bitmap_fade: a = floor(f*256+.5), out = (in*(256-a) + c*a + 0x7F) >> 8 with
+    c = 0x7F colour, 0xFF alpha.  The Xbox fades every mip of an unfaded shrink of the source; mip_chain box-filters each
+    level from the one above, so fade only after the whole chain is built."""
+    denom = orig_mips * (1.0 - fade) + fade
+    fill = np.array([DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF], np.int32)
+    out = []
+    for i, img in enumerate(levels):
+        j = i + shift
+        if denom > 0:
+            f = min(max(j / denom, 0.0), 1.0)
+        else:  # C float: 0/0 is NaN (bitmap_fade skips it), j/0 is +inf (PIN -> 1)
+            f = 1.0 if j > 0 else 0.0
+        if f <= 0.0:   # bitmap_fade: "if (fade_amount > 0.f)"
+            out.append(img)
+            continue
+        a = int(math.floor(f * 256.0 + 0.5))
+        px = np.asarray(img).astype(np.int32)
+        px = (px * (256 - a) + fill * a + 0x7F) >> 8
+        out.append(Image.fromarray(px.astype(np.uint8), "RGBA"))
+    return out
 
 
 def nearest(vecs, centers, step=2048):
@@ -216,28 +310,38 @@ def nearest(vecs, centers, step=2048):
     return out
 
 
-def kmeans(vecs, k=256, iters=10, seed=1):
+def kmeans(vecs, k=256, iters=10, seed=1, fixed=None):
+    """fixed: optional vector pinned as center 0 (never moved; ties in nearest() go to the lowest index)."""
     rng = np.random.default_rng(seed)
     n = len(vecs)
     uniq = np.unique(vecs, axis=0)
-    if len(uniq) <= k:
+    lead = 0
+    if fixed is not None:
+        fixed = np.asarray(fixed, np.float32)
+        uniq = uniq[~(uniq == fixed).all(1)]
+        lead = 1
+    if len(uniq) <= k - lead:
         cb = np.zeros((k, vecs.shape[1]), np.float32)
-        cb[:len(uniq)] = uniq
+        cb[lead:lead + len(uniq)] = uniq
         centers = cb
     else:
-        centers = uniq[rng.choice(len(uniq), k, replace=False)].astype(np.float32)
+        centers = np.zeros((k, vecs.shape[1]), np.float32)
+        centers[lead:] = uniq[rng.choice(len(uniq), k - lead, replace=False)]
+    if fixed is not None:
+        centers[0] = fixed
     assign = np.zeros(n, np.int32)
     for _ in range(iters):
         assign = nearest(vecs, centers)
-        for c in range(k):
+        for c in range(lead, k):
             sel = assign == c
             if sel.any():
                 centers[c] = vecs[sel].mean(0)
     return centers, nearest(vecs, centers)
 
 
-def vq_encode(levels_px, fmt):
-    """levels_px: list of (side x side) uint16 arrays, largest first. Returns bytes (codebook + mip indices)."""
+def vq_encode(levels_px, fmt, fixed_px=None):
+    """levels_px: list of (h x w) uint16 arrays, largest first. Returns bytes (codebook + mip indices).
+    fixed_px: optional 16-bit pixel forced as codebook entry 0 (a flat 2x2 block of exactly that pixel)."""
     blocks_per_level = []
     for lv in levels_px:
         s = lv.shape[0]
@@ -249,7 +353,8 @@ def vq_encode(levels_px, fmt):
         blocks_per_level.append(b)
     all_blocks = np.concatenate([b.reshape(-1, 4) for b in blocks_per_level])
     vecs = unpack_vec(all_blocks, fmt).reshape(len(all_blocks), 16)
-    centers, assign = kmeans(vecs)
+    fixed = None if fixed_px is None else unpack_vec(np.full(4, fixed_px, np.uint16), fmt).reshape(16)
+    centers, assign = kmeans(vecs, fixed=fixed)
     # codebook entries: re-quantise the cluster mean back to the nearest member pixel format by rounding
     cb = np.zeros((256, 4), np.uint16)
     for i, c in enumerate(centers):
@@ -261,6 +366,8 @@ def vq_encode(levels_px, fmt):
         else:
             cb[i] = (np.clip(c[:, 3] / 2, 0, 15).astype(np.uint16) << 12) | (np.clip(c[:, 0] / 2, 0, 15).astype(np.uint16) << 8) | \
                     (np.clip(c[:, 1] / 2, 0, 15).astype(np.uint16) << 4) | np.clip(c[:, 2] / 2, 0, 15).astype(np.uint16)
+    if fixed_px is not None:
+        cb[0] = fixed_px   # exact: requantising the center would lose 565 green's low bit (unpack_vec halves it)
     out = bytearray(cb.astype("<u2").tobytes())
     pos = 0
     pieces = []
@@ -268,9 +375,8 @@ def vq_encode(levels_px, fmt):
         n = b.shape[0] * b.shape[1]
         idx = assign[pos:pos + n].reshape(b.shape[0], b.shape[1]).astype(np.uint8)
         pos += n
-        bs = idx.shape[0]
-        t, lin = twiddle_order(bs)
-        tw = np.empty(bs * bs, np.uint8)
+        t, lin = twiddle_order(idx.shape[1], idx.shape[0])
+        tw = np.empty(idx.size, np.uint8)
         tw[t] = idx.reshape(-1)[lin]
         pieces.append(tw.tobytes())
     # smallest first; 1x1 and 2x2 levels both have a single index
@@ -307,6 +413,8 @@ def choose(bm, bd, path):
         return None, 0
     if bd["type"] == "cube map":
         return "cube", LIMIT["cube"]
+    if path.startswith("sky\\"):   # the sky fills the screen: larger, and rectangles keep their aspect (clouds are 1024x128)
+        return "sky", LIMIT["sky"]
     if usage == "detail map":
         return "detail", LIMIT["detail"]
     if btype == "sprites":
@@ -320,6 +428,12 @@ def side_for(w, h, limit):
     while s < g and s < limit:
         s *= 2
     return min(max(s, 8), limit)
+
+
+def rect_for(w, h, limit):
+    """(width, height) keeping the aspect of a power-of-two bitmap, the longer side at most limit, the shorter at least 8."""
+    scale = min(1.0, limit / max(w, h))
+    return max(int(w * scale), 8), max(int(h * scale), 8)
 
 
 def convert_tag(m, tag):
@@ -348,30 +462,44 @@ def convert_tag(m, tag):
             continue
         if bi == 0 and tag.index in TINT:
             img = apply_tint(m, img, TINT[tag.index])
+        if bi == 0 and tag.index in ALPHA_FROM_BUMP:
+            img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
-        side = side_for(bd["width"], bd["height"], limit)
+        side, height = side_for(bd["width"], bd["height"], limit), 0
+        if cat == "sky" and bd["width"] != bd["height"]:
+            side, height = rect_for(bd["width"], bd["height"], limit)
         a = np.asarray(img)[..., 3]
-        if a.min() >= 250:
+        if cat == "detail":
+            fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
+        elif a.min() >= 250:
             fmt = FMT_565
         elif ((a < 8) | (a > 247)).mean() > 0.98:
             fmt = FMT_1555
         else:
             fmt = FMT_4444
-        levels = mip_chain(img, side)
+        levels = mip_chain(img, side, height or None)
         if cat == "interface":
             levels = levels[:1]  # UI: no mips
+        grey_px = None
+        if cat == "detail":
+            shift = int(round(math.log2(bd["width"] / side))) if bd["width"] > 0 else 0
+            levels = detail_fade(levels, bd["mipmap count"], node["detail fade factor"], shift)
+            # VQ shares one codebook over all levels; force the exact 565 grey block as entry 0 so the fully faded far
+            # mips stay neutral under the double biased multiply instead of taking a tinted cluster mean.  Kept VQ over
+            # raw for VRAM (~8 KB vs ~43 KB a 128 px detail map, 4-5 per outdoor map).
+            grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         px = [pack_pixels(np.asarray(l), fmt) for l in levels]
-        use_vq = side >= 32 and cat != "interface"
+        use_vq = side * (height or side) >= 32 * 32 and cat != "interface"
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
-            blob = vq_encode(px, fmt)
+            blob = vq_encode(px, fmt, grey_px)
             flags |= F_VQ
         else:
             blob = raw_encode(px) if len(levels) > 1 else twiddled_bytes(px[0])
-        sub.update(side=side, fmt=fmt, flags=flags, mips=len(levels), bytes=len(blob), cat=cat)
+        sub.update(side=side, height=height, fmt=fmt, flags=flags, mips=len(levels), bytes=len(blob), cat=cat)
         info.setdefault("data", []).append(sub)
-        entries.append((tag.index, bd["width"], bd["height"], side, fmt, flags, len(levels), blob, img))
+        entries.append((tag.index, bd["width"], bd["height"], side, height, fmt, flags, len(levels), blob, img))
     return info, entries
 
 
@@ -386,6 +514,9 @@ def main(argv):
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
     TINT.update(tint_table(m))
     print(f"  {len(TINT)} bitmaps tinted (change color baked)")
+    ALPHA_FROM_BUMP.clear()
+    ALPHA_FROM_BUMP.update(bump_alpha_table(m))
+    print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
     tags = m.find("bitm")
     if "--limit" in argv:
         tags = tags[:int(argv[argv.index("--limit") + 1])]
@@ -401,10 +532,10 @@ def main(argv):
         for bi, e in enumerate(ents):
             if e is None:
                 continue
-            idx, ow, oh, side, fmt, flags, mips, blob, img = e
+            idx, ow, oh, side, height, fmt, flags, mips, blob, img = e
             while len(blobs) % 32:
                 blobs.append(0)
-            rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, fmt, flags, mips))
+            rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
             blobs += blob
             if preview:
                 p = out / "preview"
@@ -415,8 +546,8 @@ def main(argv):
     hdr = 8 + 32 * len(rows)
     hdr = (hdr + 31) & ~31
     pak = bytearray(b"DCBM" + struct.pack("<I", len(rows)))
-    for idx, bi, off, size, ow, oh, side, fmt, flags, mips in rows:
-        pak += struct.pack("<IIIHHHBBBB10x", idx, hdr + off, size, ow, oh, side, fmt, flags, mips, bi)
+    for idx, bi, off, size, ow, oh, side, height, fmt, flags, mips in rows:
+        pak += struct.pack("<IIIHHHBBBBH8x", idx, hdr + off, size, ow, oh, side, fmt, flags, mips, bi, height)
     pak += b"\0" * (hdr - len(pak))
     pak += blobs
     (out / "bitmaps.pak").write_bytes(pak)

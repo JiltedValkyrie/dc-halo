@@ -118,12 +118,19 @@ def write_index(path, groups, preload, areas):
     path.write_bytes(bytes(out))
 
 
+def bsp_node_surfaces(entry):
+    """The BSP's surface count (convert_bsp.py skips a BSP without surfaces)."""
+    import convert_bsp as cbsp
+    return len(cbsp.bsp_node(entry["structure bsp"].tag.m, entry)["surfaces"])
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     budget = int(argv[argv.index("--budget") + 1]) * 1024 if "--budget" in argv else 1800 * 1024
     root = ht.ROOT / "assets_build"
-    manifest = json.loads((root / "audio" / "audio_manifest.json").read_text())
-    sfx_bin = (root / "audio" / "sfx.bin").read_bytes()
+    audio = ht.audio_dir(name)
+    manifest = json.loads((audio / "audio_manifest.json").read_text())
+    sfx_bin = (audio / "sfx.bin").read_bytes()
     index = json.loads((root / name / "bsp" / "bsp_index.json").read_text())
     by_tag = {}
     for e in manifest["entries"]:
@@ -158,6 +165,8 @@ def main(argv):
         short = entry["structure bsp"].path.split("\\")[-1]
         info = index.get(short)
         if not info:
+            if not bsp_node_surfaces(entry):   # an empty BSP (d40_space) is not converted: no area of its own
+                continue
             sys.exit(f"{short} missing in bsp_index.json (run convert_bsp.py without --bsp)")
         lo, hi = chunk_boxes(root / name / "bsp" / f"{short}.dcb")
         tags = []

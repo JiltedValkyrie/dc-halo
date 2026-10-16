@@ -1,5 +1,8 @@
 # Intro space rendering
 
+This space backdrop is a10 only (`level.c` `draw_space_backdrop`/`draw_space_detail` take it when
+`map_current() == MAP_A10`); every other map draws its own sky model, see [MAPS.md](MAPS.md) "Sky (any map but a10)".
+
 OpenCE trace (2026-10-14):
 
 - `source/render/render.c`, `render_window`: calls `render_sky` before
@@ -132,10 +135,11 @@ Port changes:
   memory. Cache lifetime is one cinematic playback, not the whole campaign.
 
 Dreamcast constraint: retain common assets, not every BSP's geometry. The staged
-model archive is about 2.42 MiB and the animation archive about 2.37 MiB; only
-requested models/graphs are loaded. Camera cluster lookup still uses the port's
-bounding-box approximation rather than OpenCE's collision leaf traversal.
-Sky backdrop rendering remains the existing simplified card implementation.
+a10 model archive is about 2.78 MiB and the animation archive about 2.37 MiB; only
+requested models/graphs are loaded. Camera cluster lookup now uses the collision
+leaf to cluster table (DCLF, see [CULLING.md](CULLING.md)); the bounding-box
+approximation remains only for assets without that table. Planet cards remain
+cards; the star sphere and galaxy band come from the sky model ("Sky sphere follows the camera").
 
 Validation: Dreamcast ELF/CDI build; host tests execute actual texture trimming,
 BSP-only cleanup, full cleanup and partial-load failure cleanup; cinematic

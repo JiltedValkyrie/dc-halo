@@ -463,21 +463,77 @@ static void test_pip_range(void) {
     n = hud_pip_range(p, 6, 0, 9, &first); CHECK(n == 0);
     n = hud_pip_range(p, 0, 0, 255, &first); CHECK(n == 0);
 
-    hud_draw_t d;                                   /* the sink's split: lit, then the flash ghost, then the empty colour; each pip once */
+    hud_draw_t d;                                   /* the sink's split: lit, then the flash band, then the background; each pip once */
     memset(&d, 0, sizeof(d));
     hud_meter_band_t b[3];
-    d.alpha_lit = 100; d.alpha_flash = 100; d.argb_flash = 0xff0000; d.argb_empty = 0;
+    d.alpha_lit = 100; d.alpha_flash = 100; d.argb_flash = 0xff0000; d.argb_empty = 0xff000000u;   /* black background, keeps dst: no-op */
     CHECK(hud_meter_bands(&d, b) == 1 && b[0].kind == HUD_BAND_LIT && b[0].above == 0 && b[0].up_to == 100);
     d.alpha_flash = 180;
     CHECK(hud_meter_bands(&d, b) == 2 && b[1].kind == HUD_BAND_FLASH && b[1].above == 100 && b[1].up_to == 180);
-    d.argb_flash = 0;   /* an invisible flash colour draws no ghost */
-    CHECK(hud_meter_bands(&d, b) == 1);
+    d.argb_flash = 0;   /* stage 3 lights every texel below max_alpha, flash colour or not */
+    CHECK(hud_meter_bands(&d, b) == 2);
     d.argb_empty = 0x00112233u;
-    CHECK(hud_meter_bands(&d, b) == 2 && b[1].kind == HUD_BAND_EMPTY && b[1].above == 100 && b[1].up_to == 255);
-    d.argb_flash = 0xff0000;
-    CHECK(hud_meter_bands(&d, b) == 3 && b[2].kind == HUD_BAND_EMPTY && b[2].above == 180 && b[2].up_to == 255);
+    CHECK(hud_meter_bands(&d, b) == 3 && b[2].kind == HUD_BAND_EMPTY && b[2].above == 180 && b[2].up_to == 256);
+    d.argb_empty = 0x80000000u;   /* a black background that dims the destination still draws */
+    CHECK(hud_meter_bands(&d, b) == 3);
     d.alpha_lit = -4;   /* a negative threshold lights nothing */
     CHECK(hud_meter_bands(&d, b) >= 1 && b[0].up_to == 0);
+
+    /* pip colours: the combiner at the pip's intensity (alpha - 1) */
+    memset(&d, 0, sizeof(d));
+    d.meter_fade = 0.75f; d.meter_intensity = 1.0f;
+    d.alpha_lit = d.alpha_flash = 242;   /* a10 rifle, 60 rounds: am 4, ab 2 */
+    d.argb_min = (242u << 24) | 0x002896ffu; d.argb_max = 0x002896ffu; d.argb_flash = 242u << 24; d.argb_empty = 0xff00254au;
+    CHECK(hud_meter_pip_argb(&d, 241, 255) == 0xbf2896ffu);   /* lit: tag colour, alpha fade (dst * 0.75) */
+    CHECK(hud_meter_pip_argb(&d, 5, 255) == 0xbf2896ffu);     /* min = max: no gradient, every round the same colour */
+    CHECK(hud_meter_pip_argb(&d, 245, 255) == 0xff00254au);   /* empty: background colour, dst kept */
+    CHECK(hud_meter_pip_argb(&d, 241, 0) == 0xbf000000u);     /* coverage scales rgb only */
+    d.meter_intensity = 0.5f;                                 /* opacity 0.5 halves the source */
+    CHECK((hud_meter_pip_argb(&d, 241, 255) & 255) == 128);
+    memset(&d, 0, sizeof(d));
+    d.meter_fade = 1.0f; d.meter_intensity = 1.0f; d.argb_empty = 0xff000000u;
+    d.alpha_lit = d.alpha_flash = 255; d.argb_max = 0x0000ffu;   /* gradient by intensity, not position */
+    CHECK((hud_meter_pip_argb(&d, 52, 255) & 255) == 51);
+    d.argb_max = 0; d.alpha_lit = 128; d.alpha_flash = 200; d.argb_flash = (200u << 24) | 0xff0000u;
+    CHECK(((hud_meter_pip_argb(&d, 129, 255) >> 16) & 255) == 255);   /* at the lit threshold: full flash */
+    uint32_t glow = (hud_meter_pip_argb(&d, 113, 255) >> 16) & 255;      /* 16 levels below: half */
+    CHECK(glow > 120 && glow < 135);
+    CHECK(((hud_meter_pip_argb(&d, 97, 255) >> 16) & 255) == 0);       /* 32 below: none */
+}
+
+/* One round fired turns off exactly one bullet: the lit pips of an n-round magazine cover n distinct thresholds, and the lit colour does
+ * not change with the count (the meter must not fade as it empties). */
+static void test_ammo_rounds(uint32_t wphi, int capacity) {
+    uint32_t lit_colour = 0;
+    for (int n = capacity; n >= 0; n--) {
+        hud_state_t s;
+        log_t l = { .n = 0 };
+        hud_sink_t sink = make_sink(&l);
+        hud_state_init(&s);
+        hud_weapon_state_t w = pistol_state(n, 48);
+        w.mag[0].rounds_loaded_max = capacity;
+        hud_weapon_update(&s, &sink, wphi, &w, 100);
+        l.n = 0;
+        hud_weapon_render(&s, &sink, wphi, &w, 100, COUNTER_DIGITS);
+        const hud_draw_t *d = NULL;
+        for (int i = 0; i < l.n && !d; i++) if (l.d[i].meter) d = &l.d[i];
+        CHECK(d != NULL);
+        if (!d) return;
+        const hud_spr_meter_t *mt = meter_of(d);
+        CHECK(mt != NULL);
+        if (!mt) return;
+        uint32_t first, count = hud_pip_range(&spr.pips[mt->first], mt->count, 0, d->alpha_flash, &first);
+        int distinct = 0, last = -1;
+        for (uint32_t k = 0; k < count; k++) {
+            const hud_pip_t *p = &spr.pips[mt->first + first + k];
+            if (p->alpha != last) { distinct++; last = p->alpha; }
+            uint32_t c = hud_meter_pip_argb(d, p->alpha, 255);
+            if (!lit_colour) lit_colour = c;
+            CHECK(c == lit_colour);
+        }
+        if (distinct != n) printf("FAIL weapon %u: %d rounds light %d thresholds\n", wphi, n, distinct);
+        CHECK(distinct == n);
+    }
 }
 
 static void test_sprite_pak(void) {
@@ -539,6 +595,8 @@ static void test_sprite_pak(void) {
     CHECK(lit > 0.0f && ghost > 0.0f && lit < shield_full);
     printf("pips: health %u of %u (full %u, half %u), shield %u (full %u, half %u), ghost lit %u + flash %u + empty %u\n", hm->count, spr.pip_count,
            full_lit, half_lit, sm->count, sfull, shalf, counts[0], counts[1], counts[2]);
+    test_ammo_rounds(1212u, 60);
+    test_ammo_rounds(PISTOL_WPHI, 12);
 }
 
 /* ---- warning sounds: the flag word and the per-flag player (hud_sound.c) ---- */

@@ -16,7 +16,7 @@ the D-pad at one fixed speed. All of that is replaced.
 | `src/hud_sensor.c,h` | Portable. Motion sensor history ring and blip placement. |
 | `src/hud_game.c,h` | PVR sink: sprite lookup, meters, messages, item log, motion tracker and damage drawing, per-frame update. |
 | `src/aim.c,h` | Portable. Autoaim/magnetism target selection, projectile bend, look function, yaw acceleration, autocenter, zoom, tag readers. |
-| `src/aim_tags.c,h` | Loads the pistol/rifle `weap` tags and the globals player control from `tags.pak`. |
+| `src/aim_tags.c,h` | Loads the `weap` tag of every `weapons.bin` weapon (by tag index; pistol and rifle required) and the globals player control from the current map's `tags.pak` (`map_root()`); `aim_tags_reset` on a map change. |
 | `tools/assets/export_hud_sprites.py` | `hud_sprites.pak`: sprite rectangles and meter pip tables (see Adaptations). |
 | `tests/hud_test.c`, `tests/aim_test.c`, `tests/test_hud.py` | Host tests against the real a10 tags. `build/hud_test --dump pistol` prints a frame's draws for compositing a preview. |
 
@@ -83,32 +83,58 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    bound to a button or key (the CLASSIC scheme's D-pad) gets a full-scale input that ramps 0.3 -> 1.0 over half a second held
    (`aim_pitch_input`), so a tap is a fine adjustment and a hold is full speed; the ramp constants are mine, not OpenCE's. OpenCE
    autocenter (walking forward with no pitch input and no magnetism) eases the view level, which takes load off the D-pad.
-2. **Meters.** OpenCE's pixel shader lights texels whose alpha is within the meter value; the PVR cannot test alpha per texel.
-   The a10 meter bitmaps hold their pips as slanted stripes (and, for health, a snaking path), one texel alpha per pip, so a
-   column or right-edge table cannot reproduce them (an earlier version did that and every meter read empty or full).
-   `export_hud_sprites.py` groups the texels of one alpha (neighbours within 1 are DXT noise) into pips and fits each pip with
-   straight-edged bands (least squares per row edge, <= 1.2 px error, retried at 1.8, 2.7 and a hard 4 px for a sprite over 500
-   bands; thresholds are never merged, the runtime tests each pip's own alpha). `hud_game.c` draws the pips as flat additive quads
-   (`level_hud_flat`) in three groups, each pip once (`hud_meter_bands`, `hud_pip_range` in `hud_layout.c`): alpha <= lit in the
-   gradient colour (vertex colour min -> max across the sprite), lit < alpha <= flash in the flash colour, the rest in the empty colour.
-   Flat, because the `add` header multiplies by texel alpha and the threshold alphas (21..255) would dim low pips. Differences: the exact
-   shader combiner (`rasterizer_xbox_dynavobgeom.c`:447+) was not decoded, so the lit threshold (`alpha <= am*value+bias`) and the
-   gradient direction are inferred and unverified; pip edges are not antialiased (the bitmap's own smoothing is gone).
-   **Cost (TA bandwidth, not measured on hardware).** The tolerance retry cannot reach 500 on a10: a stripe profile is one pip per
-   (stripe, alpha), so the count is the connected pieces, not the edge error (the a10 rifle ammo meter has 1122 pips at any tolerance,
-   shield 219, health 435; the pak is unchanged by the 4 px cap). The worst frame is about 1776 pips, each four 32 byte vertices on the
-   translucent list; the polygon header is submitted once per band, not per pip, and the range of a band is found by binary search
-   (`test_pip_budget` bounds the tables). Profile with docs/PROFILING.md on the dev image before trusting the number; if it hurts, the
-   lever is fewer pips for a meter whose reachable thresholds are sparser (not done: it would change which texels light).
-   **Meter tint not applied.** OpenCE sets `tint_color = alpha_intensity(fade, 1-opacity)` (`hud_draw.c:1959`) and uses it as BLENDCOLOR
-   (SRCBLEND=CONSTANTCOLOR, DESTBLEND=SRCALPHA) and `constant_1[3]` (`rasterizer_xbox_dynavobgeom.c:437,474`). With opacity 0 (a10) the
-   source factor is 1, so only `fade` (a10 shield 0.5, health 0.75) could differ, through the stage 3 alpha (fade + empty alpha, partly
-   decoded). The port ignores both `fade` and `opacity` (`hud_meter_t`); the effect is unverified, so the pip colour is not scaled.
-   **Rounding.** The shield, maximum shield and flashlight meter values round to nearest like OpenCE's `fast_ftol` (`hud_unit.c:1012`,
-   `:1315`); health truncates like `fast_ftol_C` (`hud_unit.c:1102`; its body is a stub in the OpenCE listing, the truncation is assumed).
-   **Observation, unverified.** a10's shield sprite carries texel alphas only between 126 and 192 (`a8y8`), so with the inferred test the
-   shield bar lights none of its area below value 71 of 198 and all of it from value 137: half shield lights about 14% of the area,
-   health 50% lights about half. If the shield looks wrong in game, the combiner decode above is the place to look.
+2. **Meters.** OpenCE's meter combiner (`hud_draw.c:1863 hud_draw_meter`, register words at `rasterizer_xbox_dynavobgeom.c:422-481`,
+   decoded with the NV2A combiner layout) works per texel of the `a8y8` meter bitmap, with I = byte 0 (intensity) and C = byte 1
+   (coverage):
+   - **Lit test, stage 3 mux on `I + 0.5 - max_alpha`.** A texel is lit when I < max_alpha, else it is background. The intensity byte
+     holds one threshold per round: the a10 rifle has exactly 60 (4*n) and the pistol 12 (20*n+10). With am/ab from the tag, one
+     shot turns off one bullet.
+   - **Lit colour, stages 0-2.** `lerp(gradient_min, gradient_max, I)`, so the gradient runs by intensity, not position. Stage 2 adds
+     the flash colour scaled by `clamp(1 - 2*clamp(4*(min_alpha - I)))`: full at and above min_alpha, fading out 32 levels below it.
+     Lit alpha is the tint alpha `fade`.
+   - **Background colour.** `empty_color` rgb, with alpha 255 - empty alpha.
+   - **Final combiner.** rgb x C; texels with C = 0 are killed.
+   - **Blend.** `src*(1 - opacity) + dst*src.a`. So a lit round dims what is behind it to `fade` (a10 weapons 0.75).
+
+   **The PVR cannot run this test per texel.** `export_hud_sprites.py` groups the texels of one threshold into pips and fits each pip
+   with straight-edged bands:
+   - neighbours within 1 count as DXT noise;
+   - least squares per row edge, at most 1.2 px error; a sprite over 500 bands is retried at 1.8, 2.7 and a hard 4 px;
+   - thresholds are never merged.
+   A pip stores `alpha = I + 1`, so the runtime's `alpha <= lit` is OpenCE's strict `I < lit` and I = 0 stays a pip. It also stores the
+   mean coverage of its texels. Texels with C < 64 are antialiasing fringe and are left out of the shape.
+
+   `hud_game.c` draws each pip once, as a flat quad (`hud_meter_bands`, `hud_pip_range` in `hud_layout.c`), in three bands:
+   below min_alpha, min..max (the flash band), and the background when it draws anything. The pip colour is the combiner evaluated at
+   the pip's intensity and coverage (`hud_meter_pip_argb`). The blend is src ONE, dst SRCALPHA, which is OpenCE's blend with
+   `1 - opacity` folded into the colour.
+
+   **Differences from OpenCE:**
+   - Pip edges are hard, not antialiased.
+   - Coverage is one mean per pip, not per texel. This keeps the shield bar at its tag translucency: C ~ 145..192 throughout.
+   - Flash glow and gradient are exact per threshold.
+
+   **Fixed 2026-10-15.** The exporter used to threshold on byte 1 (coverage). The rifle got about 16 coverage classes instead of
+   60 rounds, so firing switched off antialiasing edges across every bullet at once: no single bullet went out, and the whole meter
+   faded. The gradient also ran by x, and the flash band dropped the gradient. The old note that "the shield lights nothing below
+   71" came from the same bug.
+
+   **Cost (TA bandwidth, not measured on hardware).** Pip counts on a10:
+   | Meter | Pips | Before the fix |
+   | --- | --- | --- |
+   | Rifle | 90 | 1122 |
+   | Pistol | 129 | |
+   | Densest ammo meter (seq 3) | 495 | |
+   | Shield | 754 | |
+   | Health | 11 | |
+   The worst frame is about 1260 pips, each four 32 byte vertices on the translucent list, with one polygon header per band and a
+   binary search per band. `test_pip_budget` bounds the tables, and `tests/hud_test.c test_ammo_rounds` checks that every magazine
+   count lights exactly that many rounds in one colour.
+
+   **Rounding.** The shield, maximum shield and flashlight meter values round to nearest like OpenCE's `fast_ftol`
+   (`hud_unit.c:1012`, `:1315`). Health truncates like `fast_ftol_C` (`hud_unit.c:1102`; its body is a stub in the OpenCE listing,
+   so the truncation is assumed).
+
    The sprite size of a meter comes from `level_hud_size` (no texture upload): a meter never depends on its bitmap's VRAM copy.
 3. **Colour alpha 0 means opaque.** `ui\hud\cyborg`, the pistol reticle etc. store colours like `0x002896ff` (alpha 0). Taken
    literally the pistol reticle would never show, so tag colours with alpha 0 are drawn with alpha 255 and non-zero alphas
@@ -137,8 +163,8 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    The damage arrows' last shown `hit_serial` is resynced on level entry (`last_hit_serial`), so a checkpoint restore or a new campaign
    shows no stale arrow.
 6. **Controls.** The pad has four face buttons and two triggers, OpenCE binds more. By default L is the zoom control (OpenCE
-   `_button_scope_zoom`, toggle), melee button + L throws a grenade, melee button + R is the grenade type switch (the port has only frag
-   grenades, so it does nothing yet), a melee tap fires on release so a chord does not strike, and R is ignored while the chord's
+   `_button_scope_zoom`, toggle), melee button + L throws a grenade, melee button + R is the grenade type switch (the port counts plasma
+   grenades on pickup but throws only frags, so it does nothing yet), a melee tap fires on release so a chord does not strike, and R is ignored while the chord's
    modifier is held. Four schemes and a remap page change all of it: docs/CONTROLS.md, `controls.c`.
    **Requested but not done:** zoom on "every gun". OpenCE gives zoom only to weapons whose tag has zoom levels (pistol 2x;
    the assault rifle has none). Extending it to the rifle is a departure; it is one `aim_weapon_t.zoom_levels` value away if wanted.
@@ -166,7 +192,9 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 ## Not implemented, or unverified
 
 * **HUD warning sounds** are done for shield hit/charge/low/depleted and the low-health heartbeat (`play_hud_sounds`, `hud_game.c`;
-  OpenCE `hud_unit.c:399`, `hud_sounds.c:55`; the five `snd!` tags are in the `common` sfx group). The flag word and the per-flag player
+  OpenCE `hud_unit.c:399`, `hud_sounds.c:55`; the five `snd!` tags are in the `common` sfx group). The tag numbers below are a10's
+  (the built-in default in `hud_sound.c`); every map's own five come from `map.bin` (`hud_sounds`, set by `hud_sound_set_tags` in
+  `level.c`), as do the HUD messages tag (docs/MAPS.md). The flag word and the per-flag player
   are portable and host tested (`hud_sound.c`, `tests/hud_test.c`). Confirmed against OpenCE and a10's `ui\hud\cyborg` unhi sounds
   block: flags 1 shield charging -> 1418, 2 shield damage -> 1416 (impulse, once per rising edge), 4 shield low -> 1420, 8 shield empty
   -> 1422, 16 health low -> 1424 (loops); shield damage is `last_shield_vitality > shield_vitality`, the held memory of
@@ -211,7 +239,4 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 * `build/hud_test --dump pistol|rifle` prints each draw of a frame (bitmap, sequence, placement, colour); compositing those onto a
   screenshot shows the layout without hardware.
 * Full suite (`python -m unittest discover -s tests`, Windows: Python 3.12 and MinGW `gcc` first in `PATH`; without `gcc` the
-  compile-based tests skip): 97 tests ran, 95 passed, 2 errored when this was written (the count grows with every test added). The two
-  that do not, `test_level_regressions` and `test_cinematic_residency`, compile functions extracted from `level.c` whose harness does
-  not define `leaf_clusters` / `cluster_at`, which `level.c` at HEAD already uses (the visibility work), not this change.
-  `test_pause_residency` and `test_campaign_integration` also extract `level.c` text and pass (the latter gained HUD stubs).
+  compile-based tests skip): the command and the current count are in docs/ROADMAP.md, "How to build and test".

@@ -13,23 +13,24 @@ read read-only; nothing here writes assets_editable/. Run it with the Windows Py
 
 Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio (existing tools/audio/convert_audio.py,
 only if assets_build/audio is missing or --force-audio), sfx (residency groups, needs audio + bsp).  Stages assets_build/disc/ (= menu files + a10/) and writes
-a10/index.json with sizes and a budget report.  `make disc` uses assets_build/disc automatically afterwards.
+disc_report/a10_index.json (PC only, never on the disc) with sizes and a budget report.  `make disc` uses assets_build/disc automatically afterwards.
 
 Disc layout (assets_build/disc/):
   <menu files>                     unchanged (music.dat, scene.bin, logo.argb, *.pcm)
-  a10/index.json                   file list + sizes + budgets
+  (disc_report/a10_index.json      file list + sizes + budgets: PC only)
   a10/tagindex.bin                 tag index: class + name for all 3357 tags (tag indices are used by every pak)
   a10/tags.pak                     relocatable tag blobs (scenario, scripts, shaders, objects, effects, UI, collision, ...)
-  a10/bitmaps.pak + bitmaps.json   PVR textures (twiddled/mipmapped/VQ)
+  a10/bitmaps.pak                  PVR textures (twiddled/mipmapped/VQ)
   a10/models.pak                   skinned DCMD models
   a10/anims.pak                    baked antr animations per model (DCAP/DCAN, tools/assets/convert_anims.py)
   a10/impostors.pak                object impostor atlases (DCIP, tools/assets/bake_impostors.py, docs/IMPOSTORS.md)
-  a10/bsp/*.dcb, *.pl, *.dcc      render chunks per BSP + object placements + collision BSP (+ bsp_index.json)
-  a10/audio/{music,dialog,cutscene}.bin + audio_manifest.json    AICA ADPCM (streamed)
+  a10/bsp/*.dcb, *.pl, *.dcc      render chunks per BSP + object placements + collision BSP
+  a10/audio/{music,dialog,cutscene}.bin + dialogue_index.bin    AICA ADPCM (streamed)
   a10/audio/dialogue_index.bin     bounded voice/music index
   a10/campaign/a10.dccp            campaign predicates, tracks, actors, doors
   a10/campaign/cinematics.bin      in-engine cinematic cameras/actors/audio cues
-  a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_areas.json         AICA ADPCM effects split by residency group
+  a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_index.bin          AICA ADPCM effects split by residency group
+  (json reports, previews and the PC map editor's files never go on the disc: build_map.disc_file)
   a10/video/intro.{m1v,adpcm,json}
 """
 import json
@@ -46,6 +47,9 @@ B = ROOT / "assets_build"
 DISC = B / "disc"
 A10 = DISC / "a10"
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_map  # noqa: E402  (Alpha map staging)
+
 STEPS = {
     "loading": ["tools/assets/convert_loading.py"],
     "fonts": ["tools/assets/convert_fonts.py"],   # fonts.pak at the disc root, needs only the map
@@ -55,6 +59,8 @@ STEPS = {
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
     "tags": ["tools/assets/export_tags.py"],
+    "weapons": ["tools/assets/export_weapons.py"],   # weapons.bin: weapon / grenade / actor variant / pickup tables, needs only the map
+    "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/MAPS.md)
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
     "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
@@ -79,7 +85,7 @@ SOUND_RAM = 2 * 1024 * 1024  # AICA
 def run(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
-    command = [sys.executable, *[str(ROOT / s) for s in STEPS[step]]]
+    command = [sys.executable, *[s if s.startswith("-") else str(ROOT / s) for s in STEPS[step]]]   # flags stay flags
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
@@ -134,8 +140,7 @@ def card_report(profile_path):
 
 
 def copy(src, dst):
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dst)
+    build_map.copy(src, dst)   # refuses PC-only files (reports, previews, editor data): the disc carries runtime files only
 
 
 def pak_entries(path, magic):
@@ -383,28 +388,31 @@ def main(argv):
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
     for f in (B / "menu").glob("*"):
-        if f.is_file():
+        if f.is_file() and build_map.disc_file(f):
             copy(f, DISC / f.name)
     a = B / "a10"
-    for name in ("tagindex.bin", "tags.pak", "bitmaps.pak", "bitmaps.json", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak"):
+    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak",
+                 "weapons.bin", "map.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
+    if (a / "tags.pak").exists():   # without the sbsp blobs: the console reads the BSPs from bsp/*.dcb/.dcc/.dcv (build_map.py)
+        A10.mkdir(parents=True, exist_ok=True)
+        (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".json", ".pl", ".dcc", ".dcv", ".dco"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco"):
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
-        if f.is_file():
+        if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "cinematics.bin", "cinematics_report.json", "cinematic_anims.pak", "cinematic_anims.json",
-                 "scripted_impostors.pak", "scripted_impostors.json", "doorcoll.pak"):
+    for name in ("a10.dccp", "cinematics.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()
-    for name in ("sfx.bin", "music.bin", "dialog.bin", "cutscene.bin", "audio_manifest.json", "dialogue_index.bin"):
+    for name in ("sfx.bin", "music.bin", "dialog.bin", "cutscene.bin", "dialogue_index.bin"):
         if (B / "audio" / name).exists() and not (name == "sfx.bin" and have_sfx):   # sfx.bin is replaced by the group paks
             copy(B / "audio" / name, A10 / "audio" / name)
     if have_sfx:
-        for f in (a / "sfx").glob("*"):
+        for f in (a / "sfx").glob("*.bin"):
             copy(f, A10 / "sfx" / f.name)
 
     dependency_report = campaign_dependencies(a, A10)
@@ -412,7 +420,7 @@ def main(argv):
     total = sum(files.values())
     menu_total = sum(p.stat().st_size for p in DISC.glob("*") if p.is_file())
     sfx = files.get("audio/sfx.bin", 0) or sum(v for n, v in files.items() if n.startswith("sfx/") and n.endswith(".bin"))
-    areas = json.loads((A10 / "sfx" / "sfx_areas.json").read_text())["preload"] if have_sfx else {}
+    areas = json.loads((a / "sfx" / "sfx_areas.json").read_text())["preload"] if have_sfx else {}
     bsp_sizes = {n: s for n, s in files.items() if n.startswith("bsp/") and n.endswith(".dcb")}
     budget = {
         "disc_total_mb": round((total + menu_total) / 1048576, 1),
@@ -430,12 +438,15 @@ def main(argv):
             "BSP geometry is Halo's own (not decimated, as halo-64), lighting baked to vertex colour, strips; 39-62k tris per section, PVS + portal rectangles + back faces do the culling.",
         ],
     }
-    cinema_report = A10 / "campaign" / "cinematics_report.json"
+    cinema_report = a / "campaign" / "cinematics_report.json"
     selected_profile = json.loads(cinema_report.read_text(encoding="utf-8")).get("cutscene_profile") if cinema_report.exists() else None
-    (A10 / "index.json").write_text(json.dumps({"files": files, "budget": budget,
+    build_map.REPORTS.mkdir(parents=True, exist_ok=True)
+    (build_map.REPORTS / "a10_index.json").write_text(json.dumps({"files": files, "budget": budget,
                                                  "cutscene_profile": selected_profile}, indent=1))
     print(json.dumps(budget, indent=1))
     print(f"staged {DISC}  ({len(files)} a10 files)")
+    # the dev image holds every map: the Alpha maps built so far (tools/assets/build_map.py, docs/MAPS.md)
+    build_map.stage_alpha_maps(DISC)
 
 
 if __name__ == "__main__":

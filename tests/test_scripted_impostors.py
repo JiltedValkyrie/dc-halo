@@ -50,6 +50,7 @@ class ScriptedTests(unittest.TestCase):
         classifier = re.search(r"static int prop_requires_card\(.*?^\}", source, re.S | re.M).group()
         policy = "\n".join(re.search(rf"^static [^\n]*\b{name}\(.*?^\}}", source, re.S | re.M).group()
                            for name in ("placement_may_card", "placement_reach", "placement_motion"))
+        cull_unit = re.search(r"^#define CULL_UNIT .*$", source, re.M).group()
         fixture = '#include <string.h>\n' + classifier + r'''
 #include <assert.h>
 #include <math.h>
@@ -61,7 +62,8 @@ class ScriptedTests(unittest.TestCase):
 static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles may own an atlas too */
 typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;
 typedef struct { int card_required,distant,hero,has_opaque,card_only,character,vehicle; void *card_mem; motion_card_t *motion_cards; } model_t;
-typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; } placement_t;
+typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; } placement_t;
+static int vehicle_card(const model_t *m) { return m->vehicle; }   /* level.c: a vehicle model with no placement asking for its mesh */
 typedef struct { float m[12]; } anim_mat_t;
 static int cinema_mode, samples;
 static float cam[3];
@@ -72,11 +74,11 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
     for (int i = 0; i < 3; i++) out[i] = 0;
     for (int i = 0; i < 9; i++) basis[i] = i % 4 == 0;
 }
-''' + policy + r'''
+''' + cull_unit + '\n' + policy + r'''
 static int select_card(int cinema_mode, int loading_bsp, int vehicle, int scripted,
                        int animated_atlas, int static_atlas, int hero, int movie_star, float distance) {
     model_t model = {vehicle,0,hero,1,static_atlas!=0,0,vehicle,static_atlas>0&&(vehicle||g_card_any)?(void*)1:0,0}, *m=&model;
-    placement_t placement = {scripted,movie_star,0,g_rep,{0,0}}, *pl=&placement;
+    placement_t placement = {scripted,movie_star,0,g_rep,{0,0},0}, *pl=&placement;
     void *motion=animated_atlas&&vehicle?(void*)1:0;
     int translucent=0,posed=scripted,lod_pressure=0;
     (void)loading_bsp;
@@ -117,7 +119,7 @@ int main(void) {
     assert(select_card(0,0,0,0,0,1,0,0,200)==IMPOSTOR_DRAW_NONE);
     g_rep=1;
     assert(select_card(0,0,0,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* mesh override: the mesh, whatever the distance */
-    assert(select_card(0,0,1,0,0,1,0,0,20)==IMPOSTOR_DRAW_CARD);   /* a vehicle keeps its card: its mesh override is ignored */
+    assert(select_card(0,0,1,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* a vehicle set to Model is a mesh (user's choice, vehicle_card) */
     assert(select_card(1,8,0,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* cutscene mesh actor */
     assert(select_card(0,0,0,0,0,1,0,0,50)==IMPOSTOR_DRAW_NONE);   /* mesh placement beyond the mesh range */
     g_rep=2;
@@ -131,15 +133,17 @@ int main(void) {
     {   /* which placements are card-capable, how far they reach, and which pay for a card pose */
         int one;
         model_t veh = {0,0,0,1,0,0,1,&one,0}, prop = {0,0,0,1,0,0,0,&one,0}, bare = {0,0,0,1,0,0,0,0,0};
-        placement_t d = {0,0,0,0,{0,0}}, mesh = {0,0,0,1,{0,0}}, card = {0,0,0,2,{0,0}};
-        assert(placement_may_card(&veh, &d) && placement_may_card(&veh, &mesh) && placement_may_card(&prop, &card));
+        placement_t d = {0,0,0,0,{0,0},0}, mesh = {0,0,0,1,{0,0},0}, card = {0,0,0,2,{0,0},0}, near = {0,0,0,2,{0,0},55};
+        assert(placement_may_card(&veh, &d) && placement_may_card(&prop, &card));
+        assert(!placement_may_card(&veh, &mesh));   /* a vehicle placement set to Model is a mesh */
         assert(!placement_may_card(&prop, &d) && !placement_may_card(&prop, &mesh));
         assert(placement_reach(&veh, &d, 0) == CARD_FAR && placement_reach(&prop, &card, 0) == CARD_FAR);
         assert(placement_reach(&prop, &d, 0) == MODEL_FAR && placement_reach(&prop, &mesh, 0) == MODEL_FAR);
         assert(placement_reach(&prop, &card, 1) == MODEL_FAR && placement_reach(&bare, &card, 0) == MODEL_FAR);
+        assert(fabsf(placement_reach(&veh, &near, 0) - 5.5f) < 1e-4f);   /* a .pl draw distance overrides both ranges */
         motion_card_t clip = {0, 0, {{8}}};
         prop.motion_cards = &clip; veh.motion_cards = &clip; cinema_mode = 1;
-        placement_t actor_default = {1,0,0,0,{0,0}}, actor_card = {1,0,0,2,{0,0}};
+        placement_t actor_default = {1,0,0,0,{0,0},0}, actor_card = {1,0,0,2,{0,0},0};
         float centre[3], basis[9]; impostor_sample_t sample;
         assert(!placement_motion(&prop, &actor_default, &sample, centre, basis) && samples == 0);   /* mesh twin: no work */
         assert(placement_motion(&prop, &actor_card, &sample, centre, basis) == &clip && samples == 1);

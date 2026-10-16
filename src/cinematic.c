@@ -1,3 +1,4 @@
+#include "map.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -289,7 +290,9 @@ static int validate_event(const event_t *e) {
 
 int cinematic_load(const char *path) {
     cinematic_unload();
-    FILE *file = fopen(path ? path : "/cd/a10/campaign/cinematics.bin", "rb");
+    char fallback[64];
+    snprintf(fallback, sizeof(fallback), "%s/campaign/cinematics.bin", map_root());
+    FILE *file = fopen(path ? path : fallback, "rb");
     if (!file) return -1;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCCI", 4) ||

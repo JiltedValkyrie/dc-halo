@@ -590,6 +590,9 @@ BSP_CHUNK = np.dtype([("cluster", "<u2"), ("material", "<u2"), ("first_index", "
                       ("first_vertex", "<u4"), ("vertex_count", "<u4"), ("lo", "<f4", 3), ("hi", "<f4", 3), ("pad", "<u4")])
 BSP_MATERIAL = np.dtype([("shader", "<u4"), ("lightmap", "<i2"), ("flags", "<u2"), ("base", "<u4"), ("kind", "<u2"),
                          ("two_sided", "<u2")])
+# DCBS v5 side blob (convert_bsp.py layout): per material 2 layers {bitmap_tag u32 (0xFFFFFFFF none), scale_u, scale_v,
+# far_sq f32, func u32}; layer 0 primary/secondary detail map, layer 1 micro. Read-only here: the editor never writes DCBS.
+BSP_DETAIL_LAYER = np.dtype([("bitmap", "<u4"), ("scale", "<f4", 2), ("far_sq", "<f4"), ("func", "<u4")])
 
 
 @dataclass
@@ -605,6 +608,18 @@ class Dcb:
     vertices: np.ndarray
     indices: np.ndarray      # u16 strip stream, chunk relative
     portal_count: int
+    detail_layers: np.ndarray = None   # (materials, 2) BSP_DETAIL_LAYER; all none for v2-4 files
+
+
+def read_dcb_detail(data, version, materials):
+    """(materials, 2) BSP_DETAIL_LAYER from a DCBS file's bytes: offset / count in the header's spare words at 108 / 112
+    (version 5+); every layer none (bitmap 0xFFFFFFFF) for older files or a count that does not match the materials."""
+    off, count = struct.unpack_from("<II", data, 108) if version >= 5 and len(data) >= 116 else (0, 0)
+    if off and count == materials and off + count * 2 * BSP_DETAIL_LAYER.itemsize <= len(data):
+        return np.frombuffer(data, BSP_DETAIL_LAYER, count * 2, off).reshape(count, 2)
+    out = np.zeros((materials, 2), BSP_DETAIL_LAYER)
+    out["bitmap"] = 0xFFFFFFFF
+    return out
 
 
 def read_dcb_header(f):
@@ -641,7 +656,7 @@ def read_dcb(path):
                np.frombuffer(data, "<u4", nc * 8, offs[1]).reshape(nc, 8) if nc else np.zeros((0, 8), "<u4"),
                np.frombuffer(data, BSP_CHUNK, nk, offs[2]),
                np.frombuffer(data, BSP_VERTEX, nv, offs[3]),
-               np.frombuffer(data, "<u2", ni, offs[4]), npo)
+               np.frombuffer(data, "<u2", ni, offs[4]), npo, read_dcb_detail(data, version, nm))
 
 
 def dcb_triangles(dcb):

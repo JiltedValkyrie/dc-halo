@@ -1,5 +1,9 @@
 # Campaign build validation
 
+Dated a10 campaign build/test record (2026-10-14 to 2026-10-15). Test counts, image
+sizes and hashes below are historical. Current status, test count and dev image:
+[ROADMAP.md](ROADMAP.md). Builds now go to `out/halo-dce-dev.cdi` first.
+
 ## 2026-10-15 SH4ZAM audit and refreshed image
 
 The runtime math review checked SH4ZAM's quaternion, vector, scalar reciprocal,
@@ -132,7 +136,8 @@ No emulator launched during this work.
 Implemented route: opening x10 -> cryo controls exercise -> bridge x20 ->
 combat across a10a..a10g -> lifeboat escape x30 -> Thank You -> title.
 New campaign, difficulty, pause/resume, checkpoint retry and abandon connected.
-Hold Y crouches; tap Y swaps owned weapons. Standing blocked by low ceiling.
+Where crouch and weapon swap share a button (`controls.c`), a hold crouches and a
+tap swaps. Standing blocked by low ceiling.
 
 ## Checks passed
 
@@ -175,7 +180,7 @@ grenades and AI state. Dropped ammo survives area unloading.
 
 Asset-only main-RAM floor peaks around 7.32 MiB. This excludes executable,
 runtime allocations, scratch buffers and renderer buffers; **not measured peak
-RAM**. Staging report: `assets_build/disc/a10/index.json`.
+RAM**. Staging report (PC only, not on the disc): `assets_build/disc_report/a10_index.json`.
 
 AI uses authored waypoints and local sidesteps. Covenant shots use hitscan.
 Grenades settle on first world collision. Doors use model bounds and become
@@ -221,7 +226,7 @@ Frames below mean source timeline frames, not rendered-frame counts.
 | VIS-05 / high | Shot 4, frame 4005, BSP 8 | Tank silhouettes look flattened/distorted around turrets and hull sections. Possible model/transform or occlusion fault; compare original model before declaring individual parts missing. Separate from BSP damage. |
 | VIS-06 / high | Shot 5, frame 4195, BSP 8 | Several personnel show only heads/upper torsos above floor; left vehicle also appears partly buried/occluded. Check actor/vehicle elevation against rendered and collision floors. Shot alone cannot distinguish bad placement from bad floor geometry. |
 | VIS-07 / high | Shot 6, frame 6352, 211.8s, BSP 0 | Green armored character at right appears cut off at floor, upper body/arm visible without lower body. Check placement/pose and floor occlusion. Issue reaches cryo BSP, so hangar-only rebuild cannot explain whole set. |
-| VIS-08 / medium | Shots 2–7, especially 6 | Flat/patchy lighting, coarse repeated floor texture and stretched/aliased grate detail. Check UVs, material assignment, filtering and baked vertex lighting against source assets. Exact fidelity loss not measured; reduced-resolution capture may amplify artifacts. |
+| VIS-08 / medium | Shots 2–7, especially 6 | Flat/patchy lighting, coarse repeated floor texture and stretched/aliased grate detail. Check UVs, material assignment, filtering and baked vertex lighting against source assets. Exact fidelity loss not measured; reduced-resolution capture may amplify artifacts. 2026-10-16: detail map pass coded ([DETAIL_MAPS.md](DETAIL_MAPS.md)); Xbox census shows no senv detail maps on a10, so shots on a10 BSPs will not change; the coarse floor there stays open. Not booted. |
 | TIME-01 / high | Shots 1–6 | Reported wall/timeline drift grows +0.1s -> +2.7s -> +3.4s; late counter 167 -> 341 -> 851 -> 1131 -> 1205 -> 1976. Investigate loading stalls/timeline accounting. No audible evidence supplied: lip-sync or dialogue desync not confirmed. |
 | DIAG-01 / medium | All six cinematic shots | `worst 0ms` stays zero despite growing late counter and drift. Suspect missing/reset cinematic frame-time measurement; verify counter definitions before treating as contradiction. Gameplay shot reports `worst 66ms`. |
 | PERF-01 / high | Shot 7; all shots CPU~ 100% | Gameplay overlay reports 16 fps, worst 66ms, GPU 9%; emulator title reports FPS 60 / RPS 17. Visible performance problem; emulator presentation FPS not game throughput. CPU~ estimated occupancy, not proof of CPU hardware saturation. Cutscene GPU 6–11%, RAM 43–65%, VRAM 80–84%; no leak/exhaustion established. See profiling deferred investigation. |
@@ -237,9 +242,9 @@ Other review flags; not confirmed bugs from these stills:
 - Scene title and START SKIP persist across cinematic shots. Timing/layout need
   OpenCE trace before claiming UI bug. Debug overlay enabled intentionally.
 
-Hangar rebuild hypothesis: plausible, not proven. Current
-`tools/assets/convert_bsp.py` sets `BSP_RATIO = {"x10hangar": 0.4}` and
-`FREE_BOUNDARY = {"x10hangar"}`. Comments describe ~10,000-triangle PVR list
+Hangar rebuild hypothesis: plausible, not proven. At the time
+`tools/assets/convert_bsp.py` set `BSP_RATIO = {"x10hangar": 0.4}` and
+`FREE_BOUNDARY = {"x10hangar"}` (both now empty; see Repair pass). Comments describe ~10,000-triangle PVR list
 constraint, reduction to ~6,947 triangles, boundary cracks and texture slivers
 from decimation. Converter also supports imported chunk replacements. This
 establishes risky conversion settings, not which settings/assets produced these
@@ -346,13 +351,13 @@ locked hero meshes, and missing-card fallback. Dreamcast ELF builds successfully
   their own `coll` tag (objects `collision_model`): the half gate's has a sill z -0.593..0.007 and a notched panel from
   z 0.55 to 1.3, so the gap is 0.55 over the door origin beside the 0.50 crouched pill.
 - Fix, OpenCE collision baked unchanged: `tools/assets/convert_door_collision.py` writes `campaign/doorcoll.pak`, one DCCB per
-  coll node of every a10 door machine (same BSP + two sided surface format as level collision), with the model-space ->
+  coll node of every door machine (a10, and each Alpha map through `build_map.py` step `door-collision`) (same BSP + two sided surface format as level collision), with the model-space ->
   node-space matrix from the model's default pose. Bake fails if a coll vertex lies outside the model bounds. Runtime:
   `collision.c coll_model_parse / coll_model_trace`, `devices.c devices_add_model`, `level.c add_door_boxes`. A door without a
   baked model keeps the old whole-bounds box.
 - Standing collision height set to OpenCE's 0.70 (`COLL_HEAD` 0.30; was 0.75).
 - Crouch blend and camera (OpenCE `bipeds.c` ~3925 crouch toward its target by `runtime_crouch_transition_velocity`, 0.2 s; `bipeds.c` ~1063 camera = lerp(standing 0.62, crouching 0.35, crouch) over the floor): `level.c` moves the head sphere (pill height) by (0.30 - 0.10) / 0.2 per second toward the target, held back by the ceiling trace while standing up, and `coll_eye_offset` places the eye at the OpenCE camera height (feet sphere centre is 0.2 over the floor). Eye is no longer the head sphere.
-- Remaining differences: walk speed uses a flat 0.55 crouch factor, not the blended sneak speeds; the crouch input is a 0.3 s Y hold, not OpenCE's crouch control; door collision is the default (closed) pose and disappears when the door is open (position >= 0.9), not animated per node.
+- Remaining differences: walk speed uses a flat 0.55 crouch factor, not the blended sneak speeds; the crouch input on a button shared with weapon swap is a 0.3 s hold (`CONTROLS_TAP_TIME`), not OpenCE's crouch control; door collision is the default (closed) pose and disappears when the door is open (position >= 0.9), not animated per node.
 - Validation: `tests/test_door_collision.py` sweeps the real baked gate (feet and crouched head pass, standing head blocked,
   closed door blocks). Collision, devices and campaign integration tests pass; level, devices and collision compile for
   Dreamcast. Eye height test added to `collision_test.c`. Full Dreamcast ELF builds. Emulator replay required.

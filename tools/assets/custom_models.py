@@ -166,23 +166,23 @@ def _write_simple(magic: bytes, rows) -> bytes:
     return bytes(table) + b"\0" * (head - len(table)) + bytes(blobs)
 
 
-BITMAP_ROW = struct.Struct("<IIIHHHBBBB10x")
+BITMAP_ROW = struct.Struct("<IIIHHHBBBBH8x")
 
 
 def read_bitmaps(data: bytes) -> list:
-    """[(tag, data_index, ow, oh, side, fmt, flags, mips, blob)]"""
+    """[(tag, data_index, ow, oh, side, fmt, flags, mips, blob, height)]; height 0 is a side x side square"""
     out = []
-    for idx, off, size, ow, oh, side, fmt, flags, mips, di in _read_rows(data, b"DCBM", BITMAP_ROW, "bitmaps.pak"):
-        out.append((idx, di, ow, oh, side, fmt, flags, mips, data[off:off + size]))
+    for idx, off, size, ow, oh, side, fmt, flags, mips, di, height in _read_rows(data, b"DCBM", BITMAP_ROW, "bitmaps.pak"):
+        out.append((idx, di, ow, oh, side, fmt, flags, mips, data[off:off + size], height))
     return out
 
 
 def write_bitmaps(rows) -> bytes:
     head = (8 + 32 * len(rows) + 31) & ~31
     table, blobs = bytearray(b"DCBM" + struct.pack("<I", len(rows))), bytearray()
-    for idx, di, ow, oh, side, fmt, flags, mips, blob in rows:
+    for idx, di, ow, oh, side, fmt, flags, mips, blob, *height in rows:
         blobs += b"\0" * (-len(blobs) % 32)
-        table += BITMAP_ROW.pack(idx, head + len(blobs), len(blob), ow, oh, side, fmt, flags, mips, di)
+        table += BITMAP_ROW.pack(idx, head + len(blobs), len(blob), ow, oh, side, fmt, flags, mips, di, height[0] if height else 0)
         blobs += blob
     return bytes(table) + b"\0" * (head - len(table)) + bytes(blobs)
 
@@ -285,7 +285,7 @@ def donor_parts(blob: bytes) -> dict:
         name = mk[:32]
         if name not in seen:
             seen.add(name)
-            unique.append(mk)
+            unique.append(mk[:34] + b"\xff\xff" + mk[36:])   # one region, one permutation: the marker is always present
     return dict(nodes=blob[offs[0]:offs[0] + 44 * nn], node_count=nn, markers=b"".join(unique), marker_count=len(unique),
                 verts=np.frombuffer(blob, cm.VOUT, nv, offs[7]))
 

@@ -3,7 +3,9 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 2u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns) */
+#define CAMPAIGN_VERSION 3u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs */
+#define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
+#define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
 #define CAMPAIGN_MAX_TRACKS 32
 #define CAMPAIGN_MAX_GLOBALS 128
 #define CAMPAIGN_MAX_ENCOUNTERS 64
@@ -72,6 +74,7 @@ typedef struct {
     uint32_t volume_count, switch_count, point_count, spawn_count, door_count;
     uint32_t track_count, instruction_count, predicate_count, global_count;
     uint32_t package_id;
+    uint32_t flags;               /* CAMPAIGN_FLAG_*, from the package header */
     campaign_volume_t *volumes;
     campaign_switch_t *switches;
     campaign_point_t *points;

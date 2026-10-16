@@ -49,12 +49,26 @@ class PakFormats(unittest.TestCase):
         rows = [(5, b"a" * 40), (900, b"b" * 7), (3115, b"")]
         self.assertEqual(cu.read_models(cu.write_models([(t, b"DCMD" + b) for t, b in rows])), [(t, b"DCMD" + b) for t, b in rows])
         self.assertEqual(cu.read_anims(cu.write_anims([(0x80000001, b"xy"), (7, b"z" * 33)])), [(0x80000001, b"xy"), (7, b"z" * 33)])
-        bm = [(2, 0, 64, 64, 64, 0, 3, 7, b"q" * 100), (2, 1, 8, 8, 8, 1, 1, 1, b"r" * 5)]
+        bm = [(2, 0, 64, 64, 64, 0, 3, 7, b"q" * 100, 0), (2, 1, 8, 8, 8, 1, 1, 1, b"r" * 5, 0), (9, 0, 1024, 128, 512, 2, 3, 1, b"s" * 9, 64)]
         self.assertEqual(cu.read_bitmaps(cu.write_bitmaps(bm)), bm)
+        self.assertEqual(cu.read_bitmaps(cu.write_bitmaps([r[:9] for r in bm[:2]])), bm[:2])   # rows without a height: squares
         ti = [(b"edom", "characters\\grunt\\grunt", 1), (b"\0\0\0\0", "custom\\unused", 0)]
         self.assertEqual(cu.read_tagindex(cu.write_tagindex(ti)), ti)
         with self.assertRaises(cu.CustomModelError):
             cu.read_models(b"nope")
+
+    def test_borrowed_markers_lose_the_donor_region(self):
+        """A custom model has one region and one permutation: a donor marker instance tied to a head permutation must stay present."""
+        rec = lambda name, region, perm: name.ljust(32, b"\0") + struct.pack("<hBB4f3f4x", 3, region, perm, 0, 0, 0, 1, 0, 0, 0)
+        markers = rec(b"head", 1, 7) + rec(b"head", 1, 2) + rec(b"right hand", 0, 0)
+        header = b"DCMD" + struct.pack("<8H2I2f9I", 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 1.0, 1.0, 96, 96, 96, 96, 96, 96, 96, 96 + len(markers), 96 + len(markers))
+        blob = header + b"\0" * (96 - len(header)) + markers
+        parts = cu.donor_parts(blob)
+        self.assertEqual(parts["marker_count"], 2)   # one record per name
+        got = [parts["markers"][68 * i: 68 * (i + 1)] for i in range(2)]
+        self.assertEqual([g[:32].rstrip(b"\0") for g in got], [b"head", b"right hand"])
+        self.assertTrue(all(g[34:36] == b"\xff\xff" for g in got))
+        self.assertEqual([struct.unpack_from("<h", g, 32)[0] for g in got], [3, 3])
 
     def test_obj_parser_groups_by_material_and_fans_polygons(self):
         groups = cu.parse_obj_materials(CUBE)

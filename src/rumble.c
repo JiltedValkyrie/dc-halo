@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include "map.h"
 #include <kos.h>
 #include <dc/maple/purupuru.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -171,8 +173,11 @@ void rumble_init(void) {
     memset(damage_cache, 0, sizeof(damage_cache));
     memset(variant_cache, 0, sizeof(variant_cache));
     damage_cursor = variant_cursor = 0;
-    if (!asset_tag_count()) asset_tagindex_open("/cd/a10/tagindex.bin");
-    if (asset_pak_open(&tags, "/cd/a10/tags.pak") == 0) tags_open = 1;
+    char path[64];
+    snprintf(path, sizeof(path), "%s/tagindex.bin", map_root());
+    if (!asset_tag_count()) asset_tagindex_open(path);
+    snprintf(path, sizeof(path), "%s/tags.pak", map_root());
+    if (asset_pak_open(&tags, path) == 0) tags_open = 1;
     frag_explosion_tag = named_damage_tag("weapons\\frag grenade\\explosion");
     pack = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
     pack_was_valid = pack && pack->valid;

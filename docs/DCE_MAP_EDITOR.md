@@ -104,10 +104,12 @@ and off; hidden layers leave the viewport, the Outliner and the selection:
 
 Details shows the package rows read-only (encounter, squad, unit, faction, waypoints, which tracks use a volume, the event's
 track and instruction index). Pickups are the equipment / weapon placements the level already lists; their Details row
-*Pickup at runtime* applies the `src/level.c populate_pickups` substring rule, so a weapon the runtime ignores says so.
+*Pickup at runtime* applies the old model-name substring rule (`tools/mapeditor/gameplay.py pickup_kind`). The runtime
+(`src/level.c populate_pickups`) now matches the `weapons.bin` item table by model tag, so the row can disagree with the game.
 
 **Disable a spawn** (Details, *Exists on the Dreamcast*, AI spawns only): the profile's `spawns` row makes
-`convert_campaign.py` write `CAMPAIGN_SPAWN_DISABLED` into that spawn's flags (DCAM version 2). The runtime never activates
+`convert_campaign.py` write `CAMPAIGN_SPAWN_DISABLED` into that spawn's flags (added in DCAM version 2; the package is now
+version 3). The runtime never activates
 it, so `living`/`strength` predicates count it as never placed and a script waiting for the squad to die proceeds. This is a
 user departure from OpenCE (`ai/encounters.c` places every squad); the Issues dock lists each one. **Replace an actor's model** (Details, *Model*, AI spawns that share one model): the profile's `spawns[].model_tag` makes
 `convert_campaign.py` write that model into the spawn row (and the audit manifest the disc staging reads), so the runtime
@@ -214,11 +216,11 @@ remembered; *View > Reset layout* undoes the layout.
 
 | What | How it is drawn | Same as the Dreamcast? |
 |---|---|---|
-| BSP light | The baked vertex colour, unchanged. *View > BSP light*: **As the game (per view)** (default) is no lift in a cutscene and on the `a10_space` BSP and the 0.10 campaign floor for level placements (`src/level.c:215 flash_active`: the floor exists in campaign walk mode only); **Dreamcast, no lift**; **Campaign walk floor (0.10)**; **Editor assist (0.45)**, which brightens dark areas for editing and is not what the game shows. The status bar names the mode. | yes, except Editor assist |
+| BSP light | The baked vertex colour, unchanged. *View > BSP light*: **As the game (per view)** (default) is no lift in a cutscene and on the `a10_space` BSP and the 0.10 campaign floor for level placements (`src/level.c:224 flash_active`: the floor exists in campaign walk mode only); **Dreamcast, no lift**; **Campaign walk floor (0.10)**; **Editor assist (0.45)**, which brightens dark areas for editing and is not what the game shows. The status bar names the mode. | yes, except Editor assist |
 | Textures | The Dreamcast textures (VQ, at most 128 px) from `bitmaps.pak`. *View > Full-resolution textures* switches to the `export/3d` PNGs when they exist. | yes, unless the switch is on |
-| Model light | `0.45 + 0.55 n.sun`; in a cutscene on the `a10_space` BSP `(0.65 + 0.35 n.sun) * 1.3` (`src/level.c:1853`). | yes |
-| Alpha-tested (kind 3) | Blended by the texture alpha, as the console does (no punch-through list, `level.c:2636`). | yes |
-| Glass (kind 4) | The texture times the constant tint (models `0.65 0.78 0.90`, BSP `0.68 0.78 0.88`) at alpha 72 times the texture alpha (`level.c:1857`, `1995`). | yes |
+| Model light | `0.45 + 0.55 n.sun`; in a cutscene on the `a10_space` BSP `(0.65 + 0.35 n.sun) * 1.3` (`src/level.c:1936`). | yes |
+| Alpha-tested (kind 3) | Blended by the texture alpha, as the console does (no punch-through list, `level.c:2846`). | yes |
+| Glass (kind 4) | The texture times the constant tint (models `0.65 0.78 0.90`, BSP `0.68 0.78 0.88`) at alpha 72 times the texture alpha (`level.c:1940`, `1033`). | yes |
 | Unused rows | Level `.pl` biped and vehicle rows, which the campaign never loads, are drawn at 40 % brightness and badged *unused*. | marks, not game |
 | Cutscene props | A cutscene also shows the BSP's static `.pl` rows (`level.c` keeps `static_placement_count` rows in cinematics and only hides a row whose model equals an actor's within 0.1 wu). They are scene dressing: no pick, no label, not in the Outliner, not counted; *View > Show > Cutscene scene props* switches them off. A placement override (Card/Model) applies to them like it does in the level view. | yes |
 | Card of an animated actor | The static idle cel, labelled `[CARD, static idle view]`. The game draws the baked motion card of the clip frame, which the editor does not play back. | **no** (cel only) |
@@ -226,7 +228,7 @@ remembered; *View > Reset layout* undoes the layout.
 
 ## Versions, pin, dirty
 
-Same semantics as before (see `docs/CUTSCENE_EDITOR.md`): *Save as version* writes an immutable snapshot, *Load* copies one into
+Same semantics as before (details, project files and the build pin: `docs/CUTSCENE_EDITOR.md`): *Save as version* writes an immutable snapshot, *Load* copies one into
 the working copy, *Reset to source defaults* resets the working copy (neither touches saved versions), *Build with this
 version* pins one. Load and Reset are undoable. Old schema-1 versions (including your `x10-alt`) load unchanged; actors saved as
 `source` show as Default.
@@ -258,7 +260,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | Camera interpolation | cheap Euler keys | linear Euler interpolation (`src/cinematic.c sample_camera`) | OpenCE interpolates forward/up. |
 | Field of view | `src/level.c` treats fov as horizontal without the 0.85 adjustment | Pilot camera shows the port's fov | Differs from OpenCE (`'opence'` mode exists in `camera.py`). To be decided by the runtime owner. |
 | `src/level.c rotation()` | existing runtime code | the editor shows the OpenCE rotation | The runtime rotation differs for pitch and roll (70 scenery, 6 vehicle, 2 weapon, 7 equipment, 5 machine placements and 10 of 274 cutscene events at 1e-6, see the runtime report); a tilted prop may look different in game. Not changed here. |
-| `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | none yet | 256 placements are always present on the Dreamcast though OpenCE creates them from scripts; shown as *script created*. |
+| `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | a10: none (its campaign package handles them); Alpha maps: `convert_placements.py --skip-not-automatic` leaves the rows out | On a10, 256 placements are always present on the Dreamcast though OpenCE creates them from scripts; shown as *script created*. |
 | **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
 | **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
@@ -284,8 +286,8 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 
 ```text
 tools/mapeditor/   state.py (EditorState), bake.py, app.py (window), viewport.py + render/, catalog.py, gameplay.py (layers),
-                   timeline.py, camera.py, formats.py
+                   actors.py (export/import), timeline.py, camera.py, formats.py, paths.py, snapshot.py
 assets_editable/dce-map-editor/    project.json, working.json, versions/<id>.json, defaults/<hash>.json   (git-ignored;
                                    an old assets_editable/cutscene-editor/ is moved here once on first open)
-tests/test_mapeditor_*.py          core, camera, state, ui (offscreen), render
+tests/test_mapeditor_*.py          core, camera, state, ui (offscreen), render; tests/test_custom_models.py (imported actors)
 ```

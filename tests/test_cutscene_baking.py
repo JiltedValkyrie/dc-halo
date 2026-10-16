@@ -418,6 +418,15 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         self.builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.builder)
 
+    def test_step_flags_are_passed_as_flags(self):
+        """`impostors` runs bake_impostors.py --preview: the flag must not be turned into a path under the repo."""
+        seen = []
+        with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda command, check: seen.append(command)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.builder.run("impostors")
+        self.assertEqual(seen[0][-1], "--preview")
+        self.assertTrue(seen[0][1].endswith("bake_impostors.py"))
+
     def test_profile_bake_group_has_the_explicit_order(self):
         self.assertEqual(self.builder.expand_steps(["profile-bake"]),
                          ["custom-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"])
@@ -430,6 +439,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         for after in ("campaign-runtime", "cinematics", "scripted-impostors"):
             self.assertLess(order.index("custom-models"), order.index(after), after)
         self.assertTrue(set(self.builder.PROFILE_STEPS) <= set(self.builder.STEPS))
+        self.assertLess(order.index("weapons"), order.index("custom-models"))   # weapons.bin comes with the converted tags
         self.assertLess(list(self.builder.STEPS).index("placements"), list(self.builder.STEPS).index("cinematics"))
         self.assertLess(list(self.builder.STEPS).index("cinematics"), list(self.builder.STEPS).index("scripted-impostors"))
 
@@ -478,6 +488,8 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             self.assertTrue({"impostors.pak", "models.pak", "bsp/a10a.pl", "bsp/a10a.dcb", "campaign/cinematics.bin",
                              "campaign/scripted_impostors.pak"} <= staged, staged)
             self.assertNotIn("placements.json", staged)   # host-only editor database stays off the disc
+            on_disc = [p for p in disc.rglob("*") if p.is_file()]
+            self.assertFalse([p for p in on_disc if p.suffix in (".json", ".png", ".obj", ".md", ".txt")])   # PC only
 
     def test_no_project_means_no_pin(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cp, "PROJECT", Path(tmp) / "none"):

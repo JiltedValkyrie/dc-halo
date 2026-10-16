@@ -5,6 +5,7 @@
 #include "loading.h"
 #include "font.h"
 static char current_stage[96], current_asset[128];
+static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
 /* CPU copy survives PVR resets; upload only while displaying a loading screen. */
 static void *art_pixels;
 static int art_checked;
@@ -83,6 +84,7 @@ static void progress(size_t done,size_t total,int known) {
     else
         status[0]=0;
     line(pixels,64,status,FONT_SMALL);
+    if(banner[0]) line(pixels,96,banner,FONT_SMALL);
     pvr_ptr_t texture=pvr_mem_malloc(512*128*2);
     if(!texture) { free(pixels);return; }
     pvr_txr_load(pixels,texture,512*128*2);
@@ -137,6 +139,8 @@ static void progress(size_t done,size_t total,int known) {
     pvr_mem_free(texture);
     if(art) pvr_mem_free(art);
 }
+
+void loading_set_banner(const char *text) { snprintf(banner,sizeof(banner),"%s",text ? text : ""); }
 
 void loading_show(const char *stage,const char *asset) {
     snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");

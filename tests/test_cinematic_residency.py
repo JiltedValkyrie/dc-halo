@@ -42,7 +42,7 @@ typedef struct {
     uint32_t tag;
     uint8_t vehicle, character, hero, distant, movie_star_model, scene_actor_model, card_required, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
-            motion_tried;
+            motion_tried, held_card;
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
     unsigned shaders; int *tex;
@@ -228,6 +228,10 @@ class CinematicResidencyTests(unittest.TestCase):
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
 typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; int vehicle; } model_t;
+#define MAP_A10 0
+static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
+static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
+static void gsky_free(void) {}
 /* The vehicle policy helpers trim_scene_textures consults (level.c): here a vehicle is a card and nothing asks for a mesh. */
 static int vehicle_card(const model_t *m) { return m->vehicle; }
 static int model_mesh_requested(const model_t *m) { (void)m; return 0; }
@@ -241,6 +245,8 @@ static gpu_texture *textures;
 static FILE *pak;
 static void *bsp,*xf,*xf_out,*chunk_order,*pvs,*chunk_owner;
 static int *material_texture;
+static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
+static void *detail_layers;
 static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;
 static int sky_available,sky_index,space_stars,space_galaxy,space_nebula;
 static int sky_mesh_ready[2];
@@ -339,7 +345,7 @@ typedef struct { unsigned anim_count; } anim_set_t;
 typedef struct {
     uint32_t tag;
     uint8_t vehicle, hero, distant, card_required, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
-            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried;
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
 } model_t;
@@ -355,6 +361,7 @@ static FILE *fake_fopen(const char *path, const char *mode) {
     return real ? fopen(real, mode) : NULL;
 }
 #define fopen(p, m) fake_fopen(p, m)
+static const char *map_file(const char *rel) { return rel; }   /* level.c: <map>/rel; fake_fopen keys on the name */
 #define memalign(a, n) malloc(n)
 static uint32_t vram_free; static unsigned grants;
 static uint32_t pvr_mem_available(void) { return vram_free; }
@@ -408,6 +415,21 @@ int main(int argc, char **argv) {
       assert(models[1].card_fail == 0 && !models[0].motion_cards && !models[1].motion_cards);   /* gameplay: no scripted clips */
       assert(!models[0].motion_tried && !models[1].motion_tried);
       teardown(); }
+    /* Gameplay: a weapon an armed actor holds (held_card, M2) gets its atlas though no placement asks for a card. */
+    vram_free = 8u << 20;
+    { uint32_t tags[] = {1, 2}; int veh[] = {0, 0}, req[] = {0, 0};
+      build(tags, veh, req, 2); models[1].held_card = 1;
+      load_cards();
+      assert(models[1].card_mem && models[1].card && !models[0].card_tried && grants == 1);
+      teardown(); }
+    /* ... but not in a cutscene, where actors do not hold cards */
+    cinema_mode = 1; stats_scene = 0;
+    { uint32_t tags[] = {1, 2}; int veh[] = {0, 0}, req[] = {0, 0};
+      build(tags, veh, req, 2); models[1].held_card = 1;
+      load_cards();
+      assert(!models[1].card_mem && grants == 0);
+      teardown(); }
+    cinema_mode = 0;
     /* Cutscene: the scripted pass runs after the static one and spends nothing on a model without its static atlas. */
     cinema_mode = 1; stats_scene = 0; vram_free = 8u << 20;
     { uint32_t tags[] = {1, 2, 5, 6}; int veh[] = {1, 0, 0, 0}, req[] = {0, 1, 1, 1};
@@ -463,7 +485,7 @@ int main(int argc, char **argv) {
             bin_path.write_bytes(mixed_fixture_bin())
             c.write_text(MIXED_HARNESS + functions + MIXED_CASES)
             subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(c),
-                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/impostor.c"),
+                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/impostor.c"), str(ROOT / "src/map.c"),
                             "-I", str(ROOT / "third_party/sh4zam/include"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(bin_path)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

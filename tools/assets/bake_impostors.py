@@ -440,7 +440,19 @@ def read_pak(data):
 # --- command line (not part of the cache fingerprint: only code above this line can change a baked clip) ---
 
 
+def held_weapon_models(out):
+    """Third person models of the weapons actors hold (weapons.json, export_weapons.py). M2 draws them as a card at an actor's
+    hand marker (docs/IMPOSTORS.md, held weapons), close to the camera, so they get the 512 atlas (64 px cells) that larger
+    props get instead of the 256 one their small reach would give."""
+    path = out / "weapons.json"
+    if not path.exists():
+        print("weapons.json missing: held weapons keep the small-prop atlas", file=sys.stderr)
+        return set()
+    return {w["model"] for w in json.loads(path.read_text(encoding="utf-8"))["weapons"]}
+
+
 def main(argv=None):
+    global SMALL_RADIUS
     import argparse
     import zlib
     import halotags as ht
@@ -462,6 +474,7 @@ def main(argv=None):
     anims = read_anims(out / "anims.pak")
     m = ht.load_map(args.map)
     tint = cbm.tint_table(m)
+    held = held_weapon_models(out)
     rows, infos = [], []
     count = struct.unpack_from("<I", data, 4)[0]
     todo = [i for i in range(count) if only is None or struct.unpack_from("<III", data, 8 + 12 * i)[0] in only]
@@ -482,7 +495,13 @@ def main(argv=None):
         # OpenCE model_definitions.h: detail_cutoff_pixels[0] is the struct's first cutoff (halotags calls it
         # "super high detail cutoff"); render_model draws nothing below it.
         cutoff0 = float(m.tags[tag].node["super high detail cutoff"] or 0.0)
-        baked = bake(model, load_textures(m, model, tint), cutoff0)
+        small = SMALL_RADIUS
+        try:
+            if tag in held:
+                SMALL_RADIUS = 0.0   # bake() picks its side from this global: held weapons always get 64 px cells
+            baked = bake(model, load_textures(m, model, tint), cutoff0)
+        finally:
+            SMALL_RADIUS = small
         if baked is None:
             infos.append({"tag": tag, "name": path, "skipped": "no opaque textured surface", "model_crc": crc})
             progress.emit("static", model=tag, done=n + 1, total=len(todo), status="skipped", reason="no opaque textured surface")
@@ -495,7 +514,7 @@ def main(argv=None):
         side = struct.unpack_from("<H", blob, 8)[0]
         infos.append({"tag": tag, "name": path, "side": side, "radius": round(model["radius"], 3),
                       "half": round(struct.unpack_from("<f", blob, 16)[0], 3), "cutoff0": cutoff0, "bytes": len(blob),
-                      "model_crc": crc})
+                      "model_crc": crc, **({"held": True} if tag in held else {})})
         progress.log(f"  {path[-50:]:50} r {model['radius']:6.2f}  {side}  {len(blob) // 1024} KB")
         progress.emit("static", model=tag, done=n + 1, total=len(todo), status="baked", bytes=len(blob))
     if only is not None:

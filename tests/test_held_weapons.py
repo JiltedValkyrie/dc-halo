@@ -1,0 +1,216 @@
+"""M2 held weapons: the stance table (anims.pak DCWC), the hand marker lookup and bind matrix copied from src/level.c, and the
+64 px atlases of held weapons (impostors.pak)."""
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets_build/a10"
+sys.path.insert(0, str(ROOT / "tools/assets"))
+
+
+def compile_run(source, extra_sources=(), args=()):
+    cc = shutil.which(os.environ.get("CC", "gcc"))
+    if not cc:
+        raise unittest.SkipTest("host gcc unavailable")
+    with tempfile.TemporaryDirectory() as tmp:
+        c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
+        c.write_text(source, encoding="utf-8")
+        subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
+                        "-I", str(ROOT / "third_party/sh4zam/include"), str(c), *[str(ROOT / "src" / s) for s in extra_sources], str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                        "-lm", "-o", str(exe)], check=True)
+        return subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, check=True).stdout
+
+
+def level_function(name):
+    source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+    match = re.search(r"^static [^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
+    if not match:
+        raise AssertionError(f"{name} not found in level.c")
+    return match.group()
+
+
+class StanceTests(unittest.TestCase):
+    def test_anim_stance_find(self):
+        out = compile_run(r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "anim.h"
+static unsigned char blob[8 + 3 * 20];
+static void row(int i, const char *label, short idle, short move) {
+    memset(blob + 8 + i * 20, 0, 16); memcpy(blob + 8 + i * 20, label, strlen(label));
+    memcpy(blob + 8 + i * 20 + 16, &idle, 2); memcpy(blob + 8 + i * 20 + 18, &move, 2);
+}
+int main(void) {
+    memcpy(blob, "DCWC", 4); unsigned short n = 3; memcpy(blob + 4, &n, 2);
+    row(0, "ar", 151, 155); row(1, "hp", 126, 130); row(2, "", 55, 130);
+    int16_t idle = -9, move = -9;
+    assert(anim_stance_find(blob, sizeof(blob), "ar", 2, &idle, &move) == 0 && idle == 151 && move == 155);
+    char label[4] = { 'H', 'P', 0, 0 };   /* wpn_def_t.label: case-insensitive like units.c:8151 */
+    assert(anim_stance_find(blob, sizeof(blob), label, sizeof(label), &idle, &move) == 0 && idle == 126);
+    char full[4] = { 'a', 'r', 'x', 'y' };   /* unterminated within its length */
+    assert(anim_stance_find(blob, sizeof(blob), full, sizeof(full), &idle, &move) < 0);
+    assert(anim_stance_find(blob, sizeof(blob), "", 0, &idle, &move) == 0 && idle == 55);   /* unarmed */
+    assert(anim_stance_find(blob, sizeof(blob), "pp", 2, &idle, &move) < 0);
+    assert(anim_stance_find(blob, sizeof(blob) - 1, "ar", 2, &idle, &move) < 0);   /* truncated */
+    blob[0] = 'X';
+    assert(anim_stance_find(blob, sizeof(blob), "ar", 2, &idle, &move) < 0);
+    puts("stance ok");
+    return 0;
+}
+''', ["anim.c"])
+        self.assertIn("stance ok", out)
+
+    @unittest.skipUnless((ASSETS / "anims.pak").exists(), "anims.pak not built")
+    def test_baked_stance_rows(self):
+        """The stand seat weapon classes of the a10 biped graphs (antr 239 marine/crewman, 2438 elite, 2664 grunt)."""
+        data = (ASSETS / "anims.pak").read_bytes()
+        count = struct.unpack_from("<I", data, 4)[0]
+        entries = {struct.unpack_from("<III", data, 8 + 12 * i)[0]: struct.unpack_from("<III", data, 8 + 12 * i)[1:]
+                   for i in range(count)}
+
+        def rows(antr):
+            off, size = entries[0xC0000000 | antr]
+            blob = data[off:off + size]
+            self.assertEqual(blob[:4], b"DCWC")
+            n = struct.unpack_from("<H", blob, 4)[0]
+            return {blob[8 + 20 * i:24 + 20 * i].rstrip(b"\0").decode(): struct.unpack_from("<hh", blob, 24 + 20 * i)
+                    for i in range(n)}
+
+        marine = rows(239)
+        self.assertEqual((marine["ar"], marine["hp"], marine[""]), ((151, 155), (126, 130), (55, 130)))
+        self.assertEqual(rows(2438)["pr"], (92, 97))
+        self.assertEqual(rows(2664)["pp"], (72, 76))
+
+        def names(antr):   # DCN2 clip names, to check the indices point at the class clips
+            off, _ = entries[0x80000000 | antr]
+            nn, na = struct.unpack_from("<HH", data, off + 4)
+            table = off + 64 + ((nn * 2 + 3) & ~3)
+            return [data[table + 48 * i: table + 48 * i + 32].split(b"\0")[0].decode() for i in range(na)]
+        n239 = names(239)
+        self.assertEqual((n239[151], n239[155], n239[126]), ("stand rifle idle", "stand rifle move-front", "stand pistol idle"))
+        self.assertTrue("idle" in names(2438)[92] and "move-front" in names(2664)[76])   # "stand pistol idle%0": a permutation
+
+    def test_custom_models_keeps_the_stance_key(self):
+        """custom_models.apply drops anims.pak rows of imported model tags (< 0x40000000): the stance key is above that range."""
+        self.assertGreaterEqual(0xC0000000 & 0xFFFFFFFF, 0x40000000)
+        import convert_anims as ca
+        self.assertEqual(ca.STANCE_KEY, 0xC0000000)
+
+
+@unittest.skipUnless((ASSETS / "models.pak").exists(), "models.pak not built")
+class HandMarkerTests(unittest.TestCase):
+    def test_hand_markers_on_the_real_models(self):
+        """level.c model_marker / model_node_bind against models.pak: the stand class hand markers of the a10 actors."""
+        harness = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include "anim.h"
+typedef struct { uint8_t *data; uint16_t nodes, markers, regions, perms; uint32_t off[9]; } model_t;
+''' + level_function("region_permutation") + "\n" + level_function("model_marker") + "\n" + level_function("model_node_bind") + r'''
+static uint8_t *pak; static long pak_size;
+static int load(uint32_t tag, model_t *m) {
+    uint32_t count; memcpy(&count, pak + 4, 4);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t row[3]; memcpy(row, pak + 8 + 12 * i, 12);
+        if (row[0] != tag) continue;
+        m->data = pak + row[1];
+        memcpy(&m->nodes, m->data + 4, 2); memcpy(&m->markers, m->data + 6, 2);
+        memcpy(&m->regions, m->data + 8, 2); memcpy(&m->perms, m->data + 10, 2);
+        memcpy(m->off, m->data + 36, 36);
+        return 1;
+    }
+    return 0;
+}
+/* cinematic_mount's bind[] over every node, the reference for model_node_bind */
+static void bind_all(const model_t *m, unsigned node, anim_mat_t *out) {
+    anim_mat_t bind[ANIM_MAX_NODES], local;
+    for (unsigned k = 0; k < m->nodes; k++) {
+        const uint8_t *n = m->data + m->off[0] + 44 * k;
+        int16_t parent; memcpy(&parent, n, 2);
+        float q[4], t[3]; memcpy(t, n + 8, 12); memcpy(q, n + 20, 16);
+        anim_mat_from(q, t, &local);
+        if (parent >= 0 && parent < (int)k) anim_mat_mul(&bind[parent], &local, &bind[k]); else bind[k] = local;
+    }
+    *out = bind[node];
+}
+static void check(uint32_t tag, const char *name, unsigned want) {
+    model_t m; assert(load(tag, &m));
+    unsigned node; anim_mat_t mk, bind, ref, hand;
+    assert(model_marker(&m, name, 0, &node, &mk) && node == want);
+    model_node_bind(&m, node, &bind); bind_all(&m, node, &ref);
+    for (int i = 0; i < 12; i++) assert(fabsf(bind.elem[i] - ref.elem[i]) < 1e-4f);
+    anim_mat_mul(&bind, &mk, &hand);
+    printf("%lu %s node %u hand %.3f %.3f %.3f\n", (unsigned long)tag, name, node, hand.elem[9], hand.elem[10], hand.elem[11]);
+    assert(fabsf(hand.elem[9]) < 1.0f && fabsf(hand.elem[10]) < 1.0f && hand.elem[11] > 0.1f && hand.elem[11] < 1.3f);
+    assert(!model_marker(&m, "no such marker", 0, &node, &mk));
+}
+int main(int argc, char **argv) {
+    FILE *f = fopen(argv[1], "rb"); assert(f && argc == 2);
+    fseek(f, 0, SEEK_END); pak_size = ftell(f); fseek(f, 0, SEEK_SET);
+    pak = malloc(pak_size); assert(fread(pak, 1, pak_size, f) == (size_t)pak_size); fclose(f);
+    check(420, "right hand", 19);         /* marine */
+    check(208, "RIGHT HAND", 19);         /* crewman, case-insensitive like models.c:763 */
+    check(2415, "right hand elite", 21);  /* elite */
+    check(2651, "right hand", 16);        /* grunt */
+    puts("hands ok");
+    return 0;
+}
+'''
+        out = compile_run(harness, ["anim.c"], [ASSETS / "models.pak"])
+        self.assertIn("hands ok", out, out)
+
+    @unittest.skipUnless((ASSETS / "weapons.json").exists(), "weapons.json not built")
+    def test_every_armed_variant_has_its_hand_marker(self):
+        data = (ASSETS / "models.pak").read_bytes()
+        count = struct.unpack_from("<I", data, 4)[0]
+        blobs = {struct.unpack_from("<I", data, 8 + 12 * i)[0]: struct.unpack_from("<II", data, 12 + 12 * i) for i in range(count)}
+
+        def markers(tag):
+            off, _ = blobs[tag]
+            n = struct.unpack_from("<H", data, off + 6)[0]
+            at = off + struct.unpack_from("<9I", data, off + 36)[3]
+            return {data[at + 68 * i: at + 68 * i + 32].split(b"\0")[0].decode().lower() for i in range(n)
+                    if data[at + 68 * i + 34] != 0xFF}
+        # the a10 actor variants' unit models, by the character folder of the variant path
+        model_of = {"crewman": 208, "marine": 420, "elite": 2415, "grunt": 2651, "captain": 402}
+        info = json.loads((ASSETS / "weapons.json").read_text(encoding="utf-8"))
+        weapons = {w["tag"] for w in info["weapons"]}
+        armed = [v for v in info["variants"] if v["weapon"] in weapons]
+        self.assertEqual(len(armed), 8)   # security crewman, marine and its major, three elites, grunt and its major
+        for v in armed:
+            folder = v["path"].split("\\")[1]
+            model = next(m for k, m in model_of.items() if folder.startswith(k))
+            self.assertIn(v["hand"].lower(), markers(model), v["path"])
+
+
+@unittest.skipUnless((ASSETS / "impostors.json").exists(), "impostors.json not built")
+class HeldAtlasTests(unittest.TestCase):
+    def test_held_weapons_get_64px_cells(self):
+        rows = {r["tag"]: r for r in json.loads((ASSETS / "impostors.json").read_text(encoding="utf-8"))}
+        for tag in (29, 1165, 2513, 2748):   # pistol, assault rifle, plasma rifle, plasma pistol third person models
+            self.assertEqual(rows[tag].get("side"), 512, tag)
+            self.assertTrue(rows[tag].get("held"), tag)
+
+    def test_held_rule_is_outside_the_cache_fingerprint(self):
+        """bake_scripted_impostors hashes bake_impostors.py above the command line marker: the held rule lives below it."""
+        source = (ROOT / "tools/assets/bake_impostors.py").read_text(encoding="utf-8")
+        above = source.split("# --- command line")[0]
+        self.assertNotIn("weapons.json", above)
+        self.assertNotIn("held", above)
+
+
+if __name__ == "__main__":
+    unittest.main()

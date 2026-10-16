@@ -29,6 +29,11 @@ from halomap import HaloMap  # noqa: E402
 from xiso import XIso  # noqa: E402
 
 
+def audio_dir(name):
+    """tools/assets/halotags.py audio_dir: a10 keeps assets_build/audio, any other map assets_build/<map>/audio."""
+    return ROOT / "assets_build" / "audio" if name == "a10" else ROOT / "assets_build" / name / "audio"
+
+
 def config():
     cfg = {}
     p = ROOT / "config" / "config.local"
@@ -92,6 +97,10 @@ def main():
     ap.add_argument("--map", default="a10")
     ap.add_argument("--max-rate", type=int, default=22050)
     ap.add_argument("--sfx-rate", type=int, default=11025, help="max rate for sound effects (half of 22050 by default)")
+    ap.add_argument("--dialog-rate", type=int, default=11025,
+                    help="max rate for dialogue (disc capacity: half of 22050 by default, docs/AUDIO.md)")
+    ap.add_argument("--categories", default="sfx,music,dialog,cutscene",
+                    help="comma-separated paks to convert (an Alpha map without scripts needs only sfx)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
@@ -102,8 +111,8 @@ def main():
     wav2adpcm = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
     if not wav2adpcm.exists():
         wav2adpcm = wav2adpcm.with_suffix("")
-    out = Path(a.out) if a.out else Path(cfg.get("DC_OUT", ROOT / "out")).parent / "assets_build" / "audio"
-    out = out if a.out else ROOT / "assets_build" / "audio"
+    out = Path(a.out) if a.out else audio_dir(a.map)
+    wanted = {c.strip() for c in a.categories.split(",") if c.strip()}
     out.mkdir(parents=True, exist_ok=True)
 
     m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
@@ -115,8 +124,11 @@ def main():
                 continue
             key = f"{s['index']}_{pi}"
             raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
+            kind = category(s["name"])
+            if kind not in wanted:
+                continue
             jobs.append((key, raw, p["compression"], s["rate"], s["channels"],
-                         a.sfx_rate if category(s["name"]) == "sfx" else a.max_rate))
+                         a.sfx_rate if kind == "sfx" else a.dialog_rate if kind == "dialog" else a.max_rate))
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
                              skip=round(p["skip_fraction"], 6), pak=category(s["name"]))
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")

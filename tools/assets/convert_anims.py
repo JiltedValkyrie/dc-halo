@@ -12,6 +12,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   key 0x80000000 | antr tag index          'DCN2' graph blob
   key model tag index                      'DCAR' model map of a biped / first-person weapon  (its graph: antr tag in the blob)
   key 0x40000000 | fp weapon model tag     'DCAR' map of the first-person hands over that weapon's graph
+  key 0xC0000000 | antr tag index          'DCWC' the biped graph's `stand` seat weapon classes (stance clips)
 'DCN2' (little endian):
   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28] (first person weapon animation slot -> animation, -1),
   64 parents int16[node_count] (root -1, parent < node; padded to 4), then anim_count x 48:
@@ -19,6 +20,11 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   animation data: node flags (1 byte per node, padded to 4; bit0 rotation, bit1 translation animated),
                   defaults per node {int16 quat xyzw /32767 x4, f32 pos x3}, then per frame the animated nodes' {rot 8 B, pos 12 B}
 'DCAR': 'DCAR', antr_tag u32, count u16, pad u16, map u8[count] (graph node index, 255 none), padded to 4.
+'DCWC': 'DCWC', count u16, pad u16, count x {weapon type label char[16] (NUL padded, "" = unarmed), idle s16, move s16}: for each
+        weapon type label of the `stand` seat's weapon classes, the class's idle (slot 0) and move-front (slot 8, units.h) clip as
+        DCN2 animation indices (-1 none). A label in several classes keeps the last class (units.c:8151
+        unit_set_or_test_seat_and_weapon_label). The runtime picks an actor's stance from its weapon's label (src/anim.c
+        anim_stance_find).
 Compressed animations (the cinematic graphs) are skipped.
 """
 import json
@@ -33,7 +39,8 @@ import anim_lib as al  # noqa: E402
 import halotags as ht  # noqa: E402
 from convert_collision import read_pak  # noqa: E402
 
-GRAPH_KEY, ARMS_KEY = 0x80000000, 0x40000000
+GRAPH_KEY, ARMS_KEY, STANCE_KEY = 0x80000000, 0x40000000, 0xC0000000
+STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
 SLOTS = 28
 ARMS = "characters\\cyborg\\fp\\fp"   # the first-person hands, over every weapon's graph
 WEAPONS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle")
@@ -97,6 +104,32 @@ def bake_values(nodes, anims, source_slots=None):
     return head + b"".join(table) + bytes(data), len(usable), [n for n, _ in nodes]
 
 
+def usable_index(anims):
+    """antr animation index -> DCN2 animation index (bake_values keeps only the clips with data, in order)."""
+    usable = [i for i, a in enumerate(anims) if a.data is not None and a.frames > 0]
+    return {old: new for new, old in enumerate(usable)}
+
+
+def bake_stances(antr, index):
+    """antr node (units -> stand seat -> weapon classes) + usable_index -> 'DCWC' blob, rows {label: (idle, move)}."""
+    rows = {}
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        for cls in seat["weapons"]:
+            slots = [x["animation"] for x in cls["animations"]]
+            pick = lambda k: index.get(slots[k], -1) if k < len(slots) and slots[k] is not None and slots[k] >= 0 else -1
+            for wt in cls["weapon types"]:
+                label = (wt["label"] or "").lower()
+                if len(label) >= 16:
+                    raise ValueError(f"weapon type label too long: {label!r}")
+                rows[label] = (pick(STANCE_IDLE), pick(STANCE_MOVE))
+    blob = b"DCWC" + struct.pack("<HH", len(rows), 0)
+    for label, (idle, move) in rows.items():
+        blob += label.encode("latin-1").ljust(16, b"\0") + struct.pack("<hh", idle, move)
+    return blob, rows
+
+
 def bake_map(antr_tag, graph_names, model_nodes):
     idx = {}
     for i, n in enumerate(graph_names):
@@ -151,6 +184,10 @@ def main(argv):
             add(GRAPH_KEY | at, blob)
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob)}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB")
+            if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
+                stance, stance_rows = bake_stances(by_index[at].node, usable_index(al.load_antr(pak[at][1])[1]))
+                add(STANCE_KEY | at, stance)
+                report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
         mapped, missing = bake_map(at, graphs[at], by_index[mt].node["nodes"])
         add(key, mapped)
         label = by_index[mt].path + (f" (hands for {key & 0xFFFFFF})" if key & ARMS_KEY else "")

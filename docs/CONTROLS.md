@@ -7,8 +7,8 @@
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
 - A/START: toggle the selected setting or restore defaults.
 - B: back. Credits/guide: A/START returns.
-- Campaign: NEW CAMPAIGN plus difficulty (left/right, Easy through Legendary).
-- Active campaign adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON.
+- Campaign: START (the chosen level), LEVEL (left/right, all ten maps), DIFFICULTY (left/right, Easy through Legendary) and START POINT.
+- Active campaign adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON TO TITLE.
 - Difficulty selection applies to new campaign. Resume keeps current difficulty.
 - Controller may be connected after boot. Title stays running until reset.
 
@@ -59,15 +59,18 @@ collect nearby. Shield recharges after four seconds without damage. Death uses
 checkpoint retry. Session checkpoints survive pause and BSP loading; no VMU
 campaign save yet. Settings VMU save remains separate.
 
-Campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
+The a10 campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
 watched paths keep same mission handoff. Hardware input/timing checks still needed.
 
 Compatible second stick needs adapter exposing Maple second-stick axes.
 
 # Level select
 
-CAMPAIGN > START POINT (below DIFFICULTY, LEFT/RIGHT) picks where a NEW CAMPAIGN begins: BEGINNING, BRIDGE, AIRLOCK, LIFEPOD, TUNNEL or
-FINAL. The points are a10's own developer teleports, the `cheat_bridge_flag`, `cheat_airlock_1_flag`, `cheat_lifepod_1_flag`,
+CAMPAIGN > LEVEL (LEFT/RIGHT) picks the map a new campaign loads: all ten, in OpenCE order. The nine maps other than a10 are Alpha
+maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them START POINT picks the BSP the map starts in. See docs/MAPS.md.
+
+On a10, CAMPAIGN > START POINT (below DIFFICULTY, LEFT/RIGHT) picks where a NEW CAMPAIGN begins: BEGINNING, BRIDGE, AIRLOCK, LIFEPOD,
+TUNNEL or FINAL. The points are a10's own developer teleports, the `cheat_bridge_flag`, `cheat_airlock_1_flag`, `cheat_lifepod_1_flag`,
 `cheat_tunnel_flag_1` and `cheat_final_flag` cutscene flags. The player arrives armed (pistol, and the rifle from AIRLOCK on) with
 grenades and the full HUD, the cryo tutorial and the bridge scripts counted as done, and the later mission scripts running. Retrying
 before the first checkpoint restarts at the same point. Scripts that depend on flags set earlier in the mission (an encounter that was

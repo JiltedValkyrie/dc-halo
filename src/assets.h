@@ -27,6 +27,7 @@ const asset_entry *asset_pak_find(const asset_pak *pak, uint32_t tag_index);
 void *asset_pak_load(const asset_pak *pak, const asset_entry *entry);
 
 /* tagindex.bin */
+void asset_tagindex_close(void);   /* a map change: the next open reads the new map's index */
 int asset_tagindex_open(const char *path);
 const char *asset_tag_name(uint32_t tag_index);
 const char *asset_tag_class(uint32_t tag_index);   /* 4 chars, not NUL terminated; NULL if out of range */

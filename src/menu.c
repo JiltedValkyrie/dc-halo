@@ -1,3 +1,4 @@
+#include "map.h"
 #include "menu.h"
 #include "campaign.h"
 #include <string.h>
@@ -108,12 +109,25 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN) {
-        int rows=m->campaign_active?6:3;
-        int difficulty_row=m->campaign_active?3:1,section_row=m->campaign_active?4:2;
+        /* idle: START, LEVEL, DIFFICULTY, START POINT; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL,
+         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/MAPS.md). */
+        int rows=m->campaign_active?7:4;
+        int level_row=m->campaign_active?3:1,difficulty_row=m->campaign_active?4:2,section_row=m->campaign_active?5:3;
         if(m->campaign_row>=rows) m->campaign_row=0;
+        if(m->level<0 || m->level>=MAP_COUNT) m->level=0;
+        int sections=(int)map_start_count((unsigned)m->level);
+        if(m->start_section<0 || m->start_section>=sections) m->start_section=0;
         if(movement&(INPUT_UP|INPUT_DOWN)) {
             m->campaign_row=(m->campaign_row+((movement&INPUT_DOWN)?1:rows-1))%rows;
             return MENU_MOVE;
+        }
+        if(m->campaign_row==level_row) {
+            if(movement&(INPUT_LEFT|INPUT_RIGHT)) {
+                m->level=(m->level+((movement&INPUT_RIGHT)?1:MAP_COUNT-1))%MAP_COUNT;
+                m->start_section=0;   /* the start points are the new map's */
+                return MENU_MOVE;
+            }
+            return MENU_SILENT;
         }
         if(m->campaign_row==difficulty_row) {
             if(movement&(INPUT_LEFT|INPUT_RIGHT)) {
@@ -124,12 +138,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if(m->campaign_row==section_row) {   /* level select: wraps */
             if(movement&(INPUT_LEFT|INPUT_RIGHT)) {
-                m->start_section=(m->start_section+((movement&INPUT_RIGHT)?1:CAMPAIGN_SECTIONS-1))%CAMPAIGN_SECTIONS;
+                m->start_section=(m->start_section+((movement&INPUT_RIGHT)?1:sections-1))%sections;
                 return MENU_MOVE;
             }
             return MENU_SILENT;
         }
         if(pressed&INPUT_ACCEPT) {
+            /* only the action rows get here (LEVEL / DIFFICULTY / START POINT returned above): resume 2, checkpoint 3, new 1, abandon 4 */
             m->launch_level=m->campaign_active?(m->campaign_row==0?2:m->campaign_row==1?3:m->campaign_row==2?1:4):1;
             m->page=PAGE_MAIN;
             return MENU_ACCEPT;

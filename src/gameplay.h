@@ -17,15 +17,23 @@
 #define GP_PLAYER_CROUCH_HEIGHT 0.30f
 #define GP_PLAYER_RADIUS 0.20f
 #define GP_INVALID_ID UINT32_MAX
+#define GP_WEAPON_KINDS 4          /* == WPN_TYPES (weapon.h), checked in level.c */
+#define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */
+#define GP_GRENADE_MAX 4           /* matg grenades[].maximum count (a10: 4 of each) */
+#define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
+#define GP_WEAPON_UNKNOWN 0xFEu    /* armed, weapon not given by the caller (tests, actors without a variant row) */
 
 enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL };
 enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER };
 enum { GP_IDLE, GP_MOVE, GP_ATTACK, GP_DEAD };
 /* gameplay_actor_t.aim_flags: biped tag unit flag bits the aim assist reads (unit_definitions.h:42,44) */
 enum { GP_AIM_INCONSEQUENTIAL = 1, GP_AIM_IGNORED = 2 };
-enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_AMMO,
-       GP_PICKUP_GRENADE, GP_PICKUP_PISTOL, GP_PICKUP_RIFLE,
-       GP_PICKUP_PISTOL_AMMO, GP_PICKUP_RIFLE_AMMO };
+/* Pickup kinds carry the grenade type / weapon kind: GP_PICKUP_GRENADE + type, GP_PICKUP_WEAPON + kind, GP_PICKUP_AMMO + kind
+ * (kind = WPN_* of weapon.h, the weapons.bin record order). */
+enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
+       GP_PICKUP_WEAPON = GP_PICKUP_GRENADE + GP_GRENADE_TYPES,
+       GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
+       GP_PICKUP_KINDS = GP_PICKUP_AMMO + GP_WEAPON_KINDS };
 enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32 };
@@ -42,6 +50,9 @@ typedef struct {
     int16_t target; /* -2 none, -1 player, otherwise actor slot. */
     uint8_t waypoint_count, waypoint, sidestep;
     uint8_t aim_flags;     /* GP_AIM_*: _unit_is_inconsequential_bit (19), _unit_ignored_by_autoaiming_bit (21) of the biped tag unit flags (0x17c) */
+    uint8_t weapon;        /* WPN_* kind the actor variant carries (actors.c:2440 actor_customize_unit), GP_NO_WEAPON, GP_WEAPON_UNKNOWN */
+    uint8_t grenades, grenade_type;   /* actors.c:2459: grenade count and type (GP_NO_WEAPON: none) */
+    uint8_t pad;
     float waypoints[GP_MAX_WAYPOINTS][3], last_target[3];
 } gameplay_actor_t;
 
@@ -72,8 +83,8 @@ typedef struct {
 
 typedef struct {
     float health, shield, hurt_delay, damage_flash;
-    uint8_t dead, invulnerable, grenades, crouched;
-    uint8_t god_mode;
+    uint8_t dead, invulnerable, grenades, crouched;   /* grenades: human fragmentation */
+    uint8_t god_mode, plasma_grenades;
     /* last damage: where it came from (the HUD's damage arrows, OpenCE player_effects.c:1282) and a counter that changes with each hit */
     float hit_source[3];
     uint32_t hit_serial;
@@ -106,8 +117,8 @@ typedef struct {
 } gameplay_t;
 
 typedef struct { unsigned kind, amount; uint32_t id; } gameplay_collected_t;
-/* Index 0 pistol, 1 rifle. Unowned ammo room=0; weapon room includes magazine. */
-typedef struct { unsigned ammo[2], weapon[2]; } gameplay_inventory_room_t;
+/* Indexed by weapon kind. Unowned ammo room=0; weapon room includes magazine. */
+typedef struct { unsigned ammo[GP_WEAPON_KINDS], weapon[GP_WEAPON_KINDS]; } gameplay_inventory_room_t;
 
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed);
 /* Preserve persistent actor/pickup history and player inventory across BSP loads.

@@ -461,7 +461,9 @@ class Compiler:
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
 SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
 HEADER = "<4s15I"
-VERSION = 2
+VERSION = 3   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15
+FLAG_A10_STAGES = 1   # src/campaign.h CAMPAIGN_FLAG_A10_STAGES
+MAX_BSPS = 16
 SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, "<4I8f", "<3I32s", "<4If", "<2If", "<f")
 SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "instructions", "predicates", "globals")
 
@@ -471,8 +473,8 @@ def read_package(path):
     interpretation). Version 1 (no spawn flags) and 2 both load; a v1 spawn gets flags 0."""
     data = Path(path).read_bytes()
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
-    if magic != b"DCAM" or version not in (1, 2):
-        raise ValueError(f"not a DCAM v1/v2 package: {path}")
+    if magic != b"DCAM" or version not in (1, 2, 3):
+        raise ValueError(f"not a DCAM v1-v3 package: {path}")
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]
@@ -485,6 +487,7 @@ def read_package(path):
         out[name] = [s.unpack_from(data, offset + i * s.size) for i in range(count)]
         offset += count * s.size
     out["version"] = version
+    out["flags"] = rest[9] if version >= 3 else FLAG_A10_STAGES
     return out
 
 
@@ -629,7 +632,7 @@ def package(directory, profile=None):
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], 0,0,0)
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], FLAG_A10_STAGES, 0, 0)
     target = source / "a10.dccp"
     target.write_bytes(header+body)
     audit = {
@@ -658,13 +661,103 @@ def package(directory, profile=None):
     return target, [len(s) for s in parts], len(compiler.audit)
 
 
+def bsp_names(pack, scn):
+    """The scenario's structure bsps in order: the BSP index every table uses."""
+    return [pack.tags[pack.dep(e, "structure bsp")].path.split("\\")[-1] for e in scn["structure bsps"]]
+
+
+def alpha_package(directory, name):
+    """A scriptless map's package (docs/MAPS.md, Alpha maps): its trigger and BSP switch volumes (players.c:5072 switches BSP on
+    its own), its doors from the scenario device groups, one start point per BSP and a single track that ends at once. No
+    spawns, no scripts. Flags 0: BSP switches are not held by a10's stages."""
+    source = directory / "campaign"
+    inv = json.loads((source / "inventory.json").read_text())
+    pack = Pack(directory)
+    scenario_tag = next(i for i, t in pack.tags.items() if t.cls == "scnr")
+    scn = pack.node(scenario_tag)
+    names = bsp_names(pack, scn)
+    if len(names) > MAX_BSPS:
+        raise ValueError(f"{name}: {len(names)} BSPs (max {MAX_BSPS})")
+    boxes = [chunk_bounds(directory / "bsp" / f"{b}.dcb") if (directory / "bsp" / f"{b}.dcb").exists() else [] for b in names]   # an empty BSP (d40_space) is not converted
+
+    def bsp_of(pos):
+        hit = [b for b, bounds in enumerate(boxes) if any(all(box[j] - .5 <= pos[j] <= box[j + 3] + .5 for j in range(3)) for box in bounds)]
+        return hit
+    doors = []
+    named_machines = {n["object index"]: i for i, n in enumerate(inv["object names"]) if n["object type"] == "device machine"}
+    next_object_id = len(inv["object names"])
+    groups = inv["device groups"]
+    for placement_index, placement in enumerate(inv["machines"]):
+        obj = pack.dep(scn["machine palette"][placement["type"]], "name")
+        is_door = "\\doors\\" in pack.tags[obj].path.lower() or "door" in pack.tags[obj].path.lower().split("\\")[-1]
+        name_index = named_machines.get(placement_index)
+        if name_index is None:
+            if not is_door:
+                continue
+            name_index = next_object_id
+            next_object_id += 1
+        if name_index >= 512:
+            break   # CAMPAIGN_MAX_OBJECTS: the rest keep their placement only
+        model = pack.dep(pack.node(obj), "model")
+
+        def initial(key, default):
+            index = placement[key]
+            return groups[index]["initial value"] if 0 <= index < len(groups) else default
+        position, power = initial("position group", 0.0), initial("power group", 1.0)
+        if placement["device flags"] & 1: position = 1.0
+        if placement["device flags"] & 2: power = 0.0
+        containing = bsp_of(placement["position"])
+        bsp = containing[0] if len(containing) == 1 else NONE
+        flags = int(is_door) | (0 if placement["machine flags"] & 1 else 2) | placement["device flags"] << 8 | placement["machine flags"] << 16
+        doors.append(struct.pack("<4I8f", name_index, model, bsp, flags, *placement["position"], placement["rotation"][0],
+                                 0.6, 1.8, min(max(position, 0.0), 1.0), min(max(power, 0.0), 1.0)))
+    points = []
+    switches = inv["bsp switch trigger volumes"]
+    for bsp in range(len(names)):
+        starts = [p for p in inv["player starting locations"] if p["bsp index"] == bsp]
+        if starts:
+            pos, yaw = starts[0]["position"], starts[0]["facing"]
+        else:   # the middle of a switch volume into this BSP (spawn_points.py snaps it to the floor at build time)
+            switch = next((s for s in switches if s["destination"] == bsp), None)
+            if switch is None:
+                continue
+            v = inv["trigger volumes"][switch["trigger volume"]]
+            f, u = v["rotation vector forward"], v["rotation vector up"]
+            left = (u[1]*f[2]-u[2]*f[1], u[2]*f[0]-u[0]*f[2], u[0]*f[1]-u[1]*f[0])
+            pos = [v["starting corner"][j] + sum(axis[j]*size*0.5 for axis, size in zip((f, left, u), v["ending corner offset"])) for j in range(3)]
+            yaw = math.atan2(f[1], f[0])
+        points.append(struct.pack("<32s5fI", name32(f"__start_{bsp}"), *pos, yaw, 0.0, bsp))
+    parts = [
+        [volume_record(v) for v in inv["trigger volumes"]],
+        [struct.pack("<3I", s["trigger volume"], s["source"], s["destination"]) for s in switches
+         if s["source"] < len(names) and s["destination"] < len(names)],
+        points, [], doors,
+        [struct.pack("<3I32s", 0, 1, 0, name32("dc_alpha"))],
+        [struct.pack("<4If", OPS["end"], 0, 0, 0, 0.0)],
+        [],
+        [struct.pack("<f", 0.0) for _ in range(128)],
+    ]
+    body = b"".join(row for section in parts for row in section)
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(s) for s in parts], 0, 0, 0)
+    target = source / f"{name}.dccp"
+    target.write_bytes(header + body)
+    pack.stream.close()
+    return target, [len(s) for s in parts]
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--map", default="a10", choices=["a10"])
+    parser.add_argument("--map", default="a10")
+    parser.add_argument("--alpha", action="store_true", help="a scriptless map: volumes, switches, doors, start points only")
     parser.add_argument("--profile", type=Path, help="frozen dce-map-editor profile snapshot (default: the pinned build version); its `spawns` rows disable spawns")
     args=parser.parse_args(argv)
     import cutscene_profiles as cp
     root = ht.ROOT / "assets_build" / args.map
+    if args.alpha or args.map != "a10":
+        target, counts = alpha_package(root, args.map)
+        print(f"{target}: {target.stat().st_size:,} bytes (alpha), {counts[0]} volumes, {counts[1]} switches, "
+              f"{counts[2]} start points, {counts[4]} devices")
+        return
     if args.profile:
         profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
     else:

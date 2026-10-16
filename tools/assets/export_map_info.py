@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Export the per-map facts the runtime needs at load as map.bin (docs/MAPS.md).
+
+  python tools/assets/export_map_info.py [--map a30]
+
+Output: assets_build/<map>/map.bin ('DCMI'), map.json (the same, readable)
+
+The runtime used to carry a10's tag numbers (hud warning sounds, the hud messages tag); tag indices differ per map, so they are
+resolved here by tag path. The starting profile is the scenario's `player starting profile` 0, which OpenCE applies when a
+single player spawns (game/players.c:1491-1510 player_add_equipment).
+
+Layout (little endian, NONE = 0xFFFFFFFF), 228 bytes:
+  'DCMI', version u16 (2), flags u16 (bit 0: Alpha map: no scripts / AI / vehicles yet),
+  primary weapon tag u32, primary rounds loaded s16, reserved s16, secondary weapon tag u32, loaded s16, reserved s16,
+  frag grenades u8, plasma grenades u8, pad u16, health modifier f32, shield modifier f32,
+  hud messages tag u32 (levels\\<map>\\hud messages), hud warning sounds u32[5] (shield charge, shield hit, shield low,
+  shield depleted, health low heart: src/hud_sound.c order), far clip f32 (world units; 0: the port default),
+  sky count u32, 8 x {sky model tag u32, outdoor fog colour rgb f32[3], outdoor fog opaque distance f32}: the scenario `skies`
+  (the cluster sky index of the BSP). OpenCE render_sky.c draws the sky model at the camera; the port clears to the fog colour
+  behind it. An Alpha map's far clip is its skies' largest fog opaque distance, within [90, 400] world units (docs/MAPS.md).
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import halotags as ht  # noqa: E402
+
+NONE = 0xFFFFFFFF
+VERSION = 2   # 2: skies
+MAX_SKIES = 8
+SKY = "<I3ff"
+FORMAT = "<4sHHIhhIhhBBHff6If"
+assert struct.calcsize(FORMAT) == 64 and struct.calcsize(SKY) == 20
+SIZE = 64 + 4 + MAX_SKIES * 20
+CAMPAIGN = {"a10"}
+HUD_SOUNDS = ("sound\\sfx\\ui\\shield_charge", "sound\\sfx\\ui\\shield_hit", "sound\\sfx\\ui\\shield_low",
+              "sound\\sfx\\ui\\shield_depleted", "sound\\sfx\\ui\\health_low_heart")
+
+
+def find(m, cls, path):
+    return next((t.index for t in m.tags if t.cls == cls and t.path == path), NONE)
+
+
+def build(m, name):
+    scn = m.by_id[m.scenario_id].node
+    profiles = scn["player starting profile"]
+    p = profiles[0] if profiles else None
+    dep = lambda d: d.tag.index if d else NONE
+    get = lambda k, default=0: p[k] if p is not None else default
+    info = dict(map=name, alpha=name not in CAMPAIGN,
+                primary=dep(get("primary weapon", None)), primary_rounds=(get("primary rounds loaded"), get("primary rounds reserved")),
+                secondary=dep(get("secondary weapon", None)),
+                secondary_rounds=(get("secondary rounds loaded"), get("secondary rounds reserved")),
+                frag=get("starting fragmentation grenade count"), plasma=get("starting plasma grenade count"),
+                health=float(get("starting health modifier", 1.0)) or 1.0, shield=float(get("starting shield modifier", 1.0)) or 1.0,
+                hud_messages=find(m, "hmt ", f"levels\\{name}\\hud messages"),
+                hud_sounds=[find(m, "snd!", s) for s in HUD_SOUNDS], far_clip=0.0, skies=[])
+    for entry in list(scn["skies"])[:MAX_SKIES]:
+        sky = entry["sky"]
+        n = sky.tag.node if sky else None
+        model = n["model"].tag.index if n is not None and n["model"] else NONE
+        fog = tuple(float(c) for c in n["outdoor fog color"]) if n is not None else (0.0, 0.0, 0.0)
+        far = float(n["outdoor fog opaque distance"]) if n is not None else 0.0
+        info["skies"].append(dict(model=model, fog=fog, fog_far=far, path=sky.tag.path if sky else None))
+    if info["alpha"]:   # no fog on the Dreamcast yet: draw out to where OpenCE's outdoor fog turns opaque
+        far = max((s["fog_far"] for s in info["skies"]), default=0.0)
+        info["far_clip"] = min(max(far, 90.0), 400.0)
+    blob = struct.pack(FORMAT, b"DCMI", VERSION, int(info["alpha"]), info["primary"], *info["primary_rounds"],
+                       info["secondary"], *info["secondary_rounds"], min(info["frag"], 255), min(info["plasma"], 255), 0,
+                       info["health"], info["shield"], info["hud_messages"], *info["hud_sounds"], info["far_clip"])
+    blob += struct.pack("<I", len(info["skies"]))
+    for s in info["skies"] + [dict(model=NONE, fog=(0.0, 0.0, 0.0), fog_far=0.0)] * (MAX_SKIES - len(info["skies"])):
+        blob += struct.pack(SKY, s["model"], *s["fog"], s["fog_far"])
+    assert len(blob) == SIZE
+    return blob, info
+
+
+def main(argv):
+    name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    out = ht.ROOT / "assets_build" / name
+    blob, info = build(ht.load_map(name), name)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "map.bin").write_bytes(blob)
+    (out / "map.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    print(f"map.bin {name}: {json.dumps(info)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

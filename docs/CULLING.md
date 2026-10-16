@@ -41,5 +41,6 @@ Validation: host regression executes actual cluster lookup, PVS selection and
 portal traversal with overlapping rooms, leaf changes, rearward/forward/eye-crossing
 portals, invalid camera and legacy assets. Collision test covers empty/solid and
 unloaded leaf queries. Converter test checks row preservation, leaf ordering and
-invalid cluster rejection. All nine map visibility tables regenerated and staged.
+invalid cluster rejection. All nine a10 BSP visibility tables regenerated and staged; the `collision` step of
+`build_map.py` writes the same tables for the other maps.
 Dev disc only; emulator triangle reduction and visual boundaries await user run.

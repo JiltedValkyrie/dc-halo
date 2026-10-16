@@ -303,6 +303,12 @@ def config():
     return cfg
 
 
+def audio_dir(name="a10"):
+    """Where convert_audio.py writes a map's audio: a10 keeps the original shared folder (its campaign tools read it there),
+    every other map its own assets_build/<map>/audio."""
+    return ROOT / "assets_build" / "audio" if name == "a10" else ROOT / "assets_build" / name / "audio"
+
+
 def load_map(name="a10"):
     """Decompressed map is cached next to build output (reading 175MB from the ISO is slow)."""
     image = config().get("HALO_XISO") or sys.exit("HALO_XISO not set (config/config.local)")

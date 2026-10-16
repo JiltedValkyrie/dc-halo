@@ -1,10 +1,11 @@
 # Campaign runtime handoff
 
-2026-10-14. User authorized all remaining campaign phases. Later instruction:
-story cutscenes render in-engine. Scope: full a10 escape, x10 -> seven playable
-BSPs -> x20 bridge handoff -> x30 -> Thank You -> title.
+Scope: the full a10 escape, x10 -> seven playable BSPs -> x20 bridge handoff ->
+x30 -> Thank You -> title, with story cutscenes rendered in-engine. The other
+nine maps load scriptless Alpha packages (docs/MAPS.md). Project status:
+[ROADMAP.md](ROADMAP.md).
 
-Code now covers this flow as a Dreamcast adaptation. Host route checks pass.
+Code covers this flow as a Dreamcast adaptation. Host route checks pass.
 Full physical playthrough and hardware budgets still open. No claim of original
 Halo script fidelity or measured 30 FPS.
 
@@ -26,11 +27,17 @@ Halo script fidelity or measured 30 FPS.
   and zoom. Source trace and departures: docs/HUD.md.
 - `tools/assets/convert_campaign.py`: compiler from inspector evidence and
   relocated tag dependencies. No retail cache reread; no raw tag pack on device.
+  A frozen dce-map-editor profile can disable or re-model spawns
+  (`--profile`; `CAMPAIGN_SPAWN_DISABLED`).
+- `src/map.c,h`: per-map disc root (`/cd/<map>`); the runtime reads the package
+  from `<root>/campaign/<map>.dccp`.
 
-Current `assets_build/a10/campaign/a10.dccp`: 88,896 bytes, 28 independent tracks,
-126 oriented trigger volumes, 12 BSP switches, 233 source actor starts, 229 named
-devices/unnamed doors. Runtime load checks version, table sizes, checksum,
-geometry, expression stack depth, jump bounds and event operands.
+Current `assets_build/a10/campaign/a10.dccp`: DCAM version 3, 90,664 bytes,
+28 independent tracks, 126 oriented trigger volumes, 12 BSP switches, 233 source
+actor starts, 229 named devices/unnamed doors. Its header flags word sets
+`CAMPAIGN_FLAG_A10_STAGES` (cryo and bridge stage gates hold BSP switches).
+Runtime load checks version, table sizes, checksum, geometry, expression stack
+depth, jump bounds and event operands.
 
 Generated host audit: `assets_build/a10/campaign/runtime_audit.json`.
 Contains source-node substitutions, actor bindings, thread gates and sound/music
@@ -173,8 +180,9 @@ support for all 189 opcodes in the original mission closure.
 - Scene camera keys, BSP changes and audio use source evidence; static actor
   poses, attachment/choreography omissions remain visible. `CAMP_MOVIE` is legacy
   enum spelling for in-engine scene handoff; campaign does not require video.
-- Checkpoints are RAM snapshots. VMU campaign persistence not implemented;
-  absence of VMU does not block play. Settings persistence remains separate.
+- Checkpoints are RAM snapshots. VMU campaign persistence not implemented
+  (planned as M6, see ROADMAP.md); absence of VMU does not block play.
+  Settings persistence remains separate.
 
 ## Flashlight
 
@@ -208,7 +216,7 @@ Dreamcast adaptations, all because the PVR has no per-pixel or dynamic lights an
   walk mode only: cinematics, the debug fly viewer and the space exterior render the baked colours unchanged.
 - State resets on level entry (`flashlight_reset`; a checkpoint retry re-enters `level_view`, so it resets too), and the frame timer restarts after pause (`render` zeroes `flash_last_ms` while `pause_active`) so the first frame back has dt 0: power does
   not advance while paused, as in OpenCE.
-- The HUD flashlight meter (`hud_layout.c:687`) draws, full, once the power has ramped to 1 (`hud_unit.c:879`: `integrated_light_power == 1`),
+- The HUD flashlight meter (`hud_layout.c:763`) draws, full, once the power has ramped to 1 (`hud_unit.c:879`: `integrated_light_power == 1`),
   so it lags the switch by up to 6 ticks and vanishes as soon as the power starts to fall, as in OpenCE.
 
 Constants to tune on hardware: `FLASHLIGHT_*` in `flashlight.h`.
@@ -224,12 +232,14 @@ python -m unittest discover -s tests -p test_campaign_conversion.py -v
 Converter also needs converted BSP chunk bounds and audio manifest. Full builder
 orders those dependencies and validates staged assets.
 
-Seven campaign test cases pass. Actual C runtime compiled with `-O2`,
+Eleven campaign test cases pass. Actual C runtime compiled with `-O2`,
 `-ffast-math`, `-Wall`, `-Wextra`, `-Werror`. Coverage:
 
 - Rotated trigger geometry and degenerate rejection.
 - Exact AI scope encoding, unknown required predicate rejection and sound-tag
-  class binding.
+  class binding; scripted sound waits from the source tag timer; conversation
+  line waits; the containment repeated-close fold.
+- Editor profile spawn overrides (disabled and re-modelled spawns).
 - Deterministic real-source package; truncation, checksum and NaN rejection.
 - Pending event stability, duplicate/wrong acknowledgement rejection, branch
   gates, snapshot restore/rejection and fresh campaign reset.
@@ -237,6 +247,8 @@ Seven campaign test cases pass. Actual C runtime compiled with `-O2`,
 - Real a10 route on Normal and Legendary, no manual stage/PC changes: all seven
   BSPs, 22 acknowledged checkpoints per run, all three scenes exactly once,
   final win. Save/restore performed at every checkpoint.
+- Level select: sections 1-5 of the real package each start on their own BSP
+  with the earlier scripts finished.
 
 Route driver visits source trigger centers and supplies simulated completed
 combat, automatic door proximity and acknowledged presentation. It proves script
@@ -246,5 +258,5 @@ real enemy behavior, scene images, audio timing or Dreamcast frame rate.
 Dreamcast ELF integration build passed during implementation. Hardware/emulator
 acceptance still needed: uninterrupted title-to-escape run, death/retry under
 combat, watched/skipped scenes, two consecutive campaigns, door/crouch passages,
-peak RAM/VRAM/AICA use and worst encounter frame time. Final plan gates remain
-open until that evidence exists.
+peak RAM/VRAM/AICA use and worst encounter frame time. Status of that
+evidence: [ROADMAP.md](ROADMAP.md).
