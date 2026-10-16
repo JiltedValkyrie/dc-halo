@@ -5,14 +5,12 @@ Source: owned Xbox scenario, extracted camera points, object flags, sound tags.
 
 | Scene | Camera keys | Timeline events | Duration | Peak named actors |
 |---|---:|---:|---:|---:|
-| x10 opening | 65 | 498 | 212.0 s | 39 |
-| x20 bridge | 59 | 151 | 129.1 s | 8 |
-| x30 escape | 46 | 153 | 77.6 s | 22 |
+| x10 opening | 65 | 748 | 225.8 s | 39 |
+| x20 bridge | 59 | 191 | 139.5 s | 8 |
+| x30 escape | 46 | 264 | 83.6 s | 22 |
 
-These figures describe the previously generated reduced timeline. The recording
-and sound timing changes below require an asset rebuild after all phase edits;
-the table will then need refreshing. They do not claim exact Xbox timing.
-Normal difficulty speech branch baked for every gameplay difficulty.
+Figures from the current `cinematics_report.json`. They do not claim exact Xbox
+timing. Normal difficulty speech branch baked for every gameplay difficulty.
 
 ## What works
 
@@ -58,7 +56,7 @@ missing when the family has no matching action.
 
 No spoken subtitle transcript found in extracted a10 scenario/string tags. Scene labels are titles, not subtitles. HUD help strings exist; no invented spoken text added.
 
-Only one voice stream plus one background stream. Concurrent music/foley replace each other. First loop track supported; alternate/multiple tracks not mixed. ADPCM clips restart decoder at loop boundaries; small scheduling gaps possible. Streamed versions now use the source played mask and skip fractions (DCDL v2); exact source pitch selection and random seed still differ. Real hardware audio timing still needs checking.
+Dialogue is converted at 11025 Hz (docs/AUDIO.md). Only one voice stream plus one background stream. Concurrent music/foley replace each other. First loop track supported; alternate/multiple tracks not mixed. ADPCM clips restart decoder at loop boundaries; small scheduling gaps possible. Streamed versions now use the source played mask and skip fractions (DCDL v2); exact source pitch selection and random seed still differ. Real hardware audio timing still needs checking.
 
 ## Asset and runtime contract
 
@@ -67,12 +65,13 @@ python tools/assets/build_dialogue.py
 python tools/assets/build_cinematics.py
 ```
 
-Stage `audio/dialogue_index.bin` beside existing music/dialog/cutscene paks.
-Stage `campaign/cinematics.bin` and `campaign/cinematics_report.json`.
+Staging puts `audio/dialogue_index.bin` beside the music/dialog/cutscene paks
+and `campaign/cinematics.bin` under the a10 disc folder (`/cd/a10`).
+`cinematics_report.json` is a PC-only build report and is not staged.
 No JSON parsing or full sound loading during gameplay.
 
-Current audio index: 5,600 clips, 24 background loops, 135,000 bytes.
-Previous generated cinematic binary: 38,568 bytes (before pending asset rebuild).
+Current audio index (DCDL v2): 4,730 clips, 24 background loops, 114,120 bytes.
+Current cinematic binary: 57,816 bytes.
 
 Hard limits: 8,192 audio entries, 256 loops; two 16 KB/channel streams, 64 KB AICA reservation total. Main RAM includes 64 KB stream callback storage plus KOS stereo separation buffers and compact index. Optional `dialogue_enqueue()` FIFO holds 16 pending lines. Root campaign queue separately owns pause/resume policy.
 

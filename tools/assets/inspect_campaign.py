@@ -296,7 +296,7 @@ def analyze(scenario):
                                    "Embedded script tag datums retain original Xbox IDs; do not use as pak indices.")
 
 
-def closure(inventory, scripts, root_name):
+def closure(inventory, scripts, root_name, lenient=False):
     """Static call closure from one script, with its opcode table.
 
     Entry scripts outside the closure (startup/continuous) and global initializers are
@@ -306,7 +306,9 @@ def closure(inventory, scripts, root_name):
     by_index = {r["index"]: r for r in rows}
     roots = [r["index"] for r in rows if r["name"] == root_name]
     if not roots:
-        raise ValueError(f"root script not found: {root_name}")
+        if not lenient:
+            raise ValueError(f"root script not found: {root_name}")
+        print(f"  root script {root_name} not found: the slice holds the automatic entry points only")
 
     def reach(starts):
         seen, pending = set(), list(starts)
@@ -374,12 +376,14 @@ def main():
     parser.add_argument("--input", type=Path, help="directory containing tags.pak and tagindex.bin")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--root", default="mission_a10", help="script whose static closure defines the slice")
+    parser.add_argument("--lenient-root", action="store_true",
+                        help="a missing root script is not an error (an Alpha map needs only inventory.json)")
     args = parser.parse_args()
     directory = args.input or ht.ROOT / "assets_build" / args.map
     output = args.out or directory / "campaign"
     scenario, tag, blob = load_scenario(directory)
     inventory, scripts = analyze(scenario)
-    scripts["slice"] = slice_ = closure(inventory, scripts, args.root)
+    scripts["slice"] = slice_ = closure(inventory, scripts, args.root, args.lenient_root)
     inventory["provenance"] = dict(scenario=tag.path, tag_index=tag.index,
                                    scenario_sha256=hashlib.sha256(blob).hexdigest(),
                                    scope="entire scenario; slice = full escape through x30/game_won")

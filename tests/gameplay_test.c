@@ -159,6 +159,22 @@ static void ai(void) {
     ticks(300, &w);
     CHECK(game.actors[grunt].health < 45, "marine attacks hostile actors");
 
+    /* actors.c:2440 actor_customize_unit: an actor fights with its variant's weapon; crew without one never shoot */
+    gameplay_init(&game, 1, 3);
+    int unarmed = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, marine_pos, 0);
+    grunt = gameplay_spawn(&game, 2, 2, 2, GP_GRUNT, GP_COVENANT, enemy, 0);
+    game.actors[grunt].cooldown = 1000;   /* the grunt holds its fire */
+    CHECK(game.actors[unarmed].weapon == GP_NO_WEAPON && game.actors[grunt].weapon == GP_WEAPON_UNKNOWN, "default arming by kind");
+    ticks(300, &w);
+    CHECK(game.actors[grunt].health == 45, "unarmed crew never attack");
+    game.actors[unarmed].weapon = 0;   /* crewman security pistol */
+    ticks(300, &w);
+    CHECK(game.actors[grunt].health < 45, "armed crew attack");
+    game.actors[grunt].weapon = GP_NO_WEAPON; game.actors[grunt].cooldown = 0;
+    float before = game.player.shield;
+    ticks(300, &w);
+    CHECK(game.player.shield == before, "an unarmed enemy does not shoot");
+
     gameplay_init(&game, 1, 4);
     float waypoints[2][3] = {{1, 0, 0}, {1, 1, 0}};
     int crew = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, player, 0);
@@ -211,21 +227,21 @@ static void pickups_and_grenades(void) {
 
     gameplay_clear_actors(&game);
     gameplay_inventory_room_t room = {{0, 7}, {0, 7}};
-    gameplay_spawn_pickup(&game, 3, 1, GP_PICKUP_PISTOL_AMMO, 12, player);
-    gameplay_spawn_pickup(&game, 4, 1, GP_PICKUP_RIFLE_AMMO, 30, player);
+    gameplay_spawn_pickup(&game, 3, 1, GP_PICKUP_AMMO + 0, 12, player);
+    gameplay_spawn_pickup(&game, 4, 1, GP_PICKUP_AMMO + 1, 30, player);
     CHECK(gameplay_collect_inventory(&game, player, &room, &got, NULL) &&
-          got.kind == GP_PICKUP_RIFLE_AMMO && got.amount == 7, "typed ammo uses matching weapon capacity");
+          got.kind == GP_PICKUP_AMMO + 1 && got.amount == 7, "typed ammo uses matching weapon capacity");
     room.ammo[1] = room.weapon[1] = 0;
-    gameplay_spawn_pickup(&game, 5, 1, GP_PICKUP_RIFLE, 60, player);
+    gameplay_spawn_pickup(&game, 5, 1, GP_PICKUP_WEAPON + 1, 60, player);
     CHECK(!gameplay_collect_inventory(&game, player, &room, &got, NULL), "full duplicate weapon stays on ground");
     room.weapon[1] = 660;
-    CHECK(gameplay_collect_inventory(&game, player, &room, &got, NULL) && got.kind == GP_PICKUP_RIFLE,
+    CHECK(gameplay_collect_inventory(&game, player, &room, &got, NULL) && got.kind == GP_PICKUP_WEAPON + 1,
           "unowned weapon can be picked up while loose ammo remains");
 
     gameplay_clear_actors(&game);
     float remote[3] = {50, 0, 0};
     for (unsigned i = 0; i < GP_MAX_PICKUPS; i++)
-        CHECK(gameplay_spawn_pickup(&game, 100 + i, 0, GP_PICKUP_PISTOL_AMMO, 12, remote) >= 0, "drop capacity %u", i);
+        CHECK(gameplay_spawn_pickup(&game, 100 + i, 0, GP_PICKUP_AMMO + 0, 12, remote) >= 0, "drop capacity %u", i);
     gameplay_update_pickup_residency(&game, player, 4.0f);
     CHECK(gameplay_spawn_pickup(&game, 200, 1, GP_PICKUP_HEALTH, 100, player) >= 0, "far drops free health pickup slot");
     gameplay_update_pickup_residency(&game, remote, 4.0f);
@@ -237,6 +253,23 @@ static void pickups_and_grenades(void) {
     gameplay_clear_actors(&game);
     gameplay_update_pickup_residency(&game, remote, 4.0f);
     CHECK(gameplay_collect(&game, remote, 5, &got, NULL) && got.amount == 5, "drop survives BSP unload");
+
+    /* players.c:4229: a grenade pickup adds one, per type, up to the matg maximum count (4) */
+    gameplay_clear_actors(&game);
+    game.player.grenades = 3; game.player.plasma_grenades = 0;
+    gameplay_spawn_pickup(&game, 300, 1, GP_PICKUP_GRENADE, 1, player);
+    CHECK(gameplay_collect(&game, player, 0, &got, NULL) && game.player.grenades == 4 && got.kind == GP_PICKUP_GRENADE, "frag pickup adds one");
+    gameplay_spawn_pickup(&game, 301, 1, GP_PICKUP_GRENADE, 1, player);
+    CHECK(!gameplay_collect(&game, player, 0, &got, NULL) && game.player.grenades == 4, "frag pickup stops at four");
+    game.pickups[0].occupied = 0;
+    gameplay_spawn_pickup(&game, 302, 1, GP_PICKUP_GRENADE + 1, 1, player);
+    CHECK(gameplay_collect(&game, player, 0, &got, NULL) && game.player.plasma_grenades == 1 && game.player.grenades == 4,
+          "plasma grenades count separately");
+    CHECK(gameplay_spawn_pickup(&game, 303, 1, GP_PICKUP_KINDS, 1, player) == GP_SPAWN_INVALID, "unknown pickup kind refused");
+    room.ammo[3] = 2; room.ammo[1] = 0;
+    gameplay_spawn_pickup(&game, 304, 1, GP_PICKUP_AMMO + 3, 30, player);
+    CHECK(gameplay_collect_inventory(&game, player, &room, &got, NULL) && got.kind == GP_PICKUP_AMMO + 3 && got.amount == 2,
+          "ammo room is per weapon kind");
 
     gameplay_clear_actors(&game);
     int actor = gameplay_spawn(&game, 1, 1, 1, GP_GRUNT, GP_COVENANT, enemy, 0);

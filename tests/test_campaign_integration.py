@@ -23,7 +23,8 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("save_checkpoint", "restore_checkpoint", "campaign_events", "campaign_begin_state", "level_campaign"):
+        for name in ("map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "campaign_events",
+                     "campaign_begin_state", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
             functions.append(match.group())
@@ -42,6 +43,9 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include "weapon.h"
 #include "collision.h"
 #include "menu.h"
+#include "map.h"
+#define map_data_load() 0   /* the a10 package needs no map.bin here: the harness passes its own paths */
+static void loading_set_banner(const char *text) { (void)text; }
 static campaign_t campaign;
 static gameplay_t gameplay;
 static devices_t devices;
@@ -70,6 +74,9 @@ static void hud_game_clear(void) {}
 static void hud_game_item(int string_index,int quantity,int ticks) { (void)string_index;(void)quantity;(void)ticks; }
 static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
+static void rumble_scripted_values(float low,float high) { (void)low;(void)high; }
+static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
+static void rumble_scripted_stop(float duration) { (void)duration; }
 float coll_eye_offset(float head) { return head+.12f; }
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {
     (void)a;(void)b;(void)radius;trace->fraction=1;return 0; /* no firing in these lifecycle tests */
@@ -222,7 +229,7 @@ int main(int argc,char **argv) {
             subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
                             "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),
                             *[str(ROOT / "src" / name) for name in ("campaign.c", "cinematic.c", "gameplay.c",
-                                                                    "devices.c", "weapon.c")],
+                                                                    "devices.c", "weapon.c", "map.c")],
                             "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe), str(package), str(scene_data)], check=True)
 

@@ -31,7 +31,7 @@ adaptation: OpenCE has no impostors.
 
 ## What cards change
 
-- A card-capable object (a vehicle, or a placement whose representation is Card) with a resident card is drawn out to `CARD_FAR` (88 wu, inside `FAR_Z` 90), beyond the 15 wu mesh cutoff. For static card-capable models, the Dreamcast projected-radius card transition is 3 px; animated actors keep meshes so cards do not freeze their movement.
+- A card-capable object (a vehicle, or a placement whose representation is Card) with a resident card is drawn out to `CARD_FAR` (88 wu; a10's gameplay far clip is 90, other maps take theirs from map.bin), beyond the 15 wu mesh cutoff. For static card-capable models, the Dreamcast projected-radius card transition is 3 px; animated actors keep meshes so cards do not freeze their movement.
 - Objects are sorted nearest first (`draw_models`, as before). By default only
   vehicles enter `impostor_choose` with a resident atlas (a placement marked Card in the map editor does too); they use that atlas at every
   distance and disappear if upload fails. Marines, other characters, props,
@@ -41,7 +41,7 @@ adaptation: OpenCE has no impostors.
 - OpenCE's `detail_cutoff_pixels[0]` is now applied to models whose card carries it.
 - A carded object skips its translucent mesh parts that frame.
 
-## Bake (`tools/assets/bake_impostors.py`, step `impostors` of `build_a10.py`)
+## Bake (`tools/assets/bake_impostors.py`, step `impostors` of `build_a10.py` and `build_map.py`)
 
 - Method after oot-sat (`saturn-homebrew/oot-sat/game/tools/build_npc_sprites.py`, `src/npc_sprite.c`): the converted
   model is rendered offline, orthographic and z-buffered, from fixed directions. At runtime the view nearest the camera
@@ -151,7 +151,7 @@ rotation relative to that basis, then placement rotation/scale/translation. Root
 
 Pipeline step `scripted-impostors` runs after `cinematics` in full `build_a10.py` builds. Direct rebuild:
 `python tools/assets/bake_scripted_impostors.py --preview`. Outputs `assets_build/a10/campaign/scripted_impostors.pak`
-and `.json`; `build_a10.py --stage-only` copies both into disc assets. Generated cache/PNGs stay under `assets_build`.
+and `.json`; `build_a10.py --stage-only` copies only the `.pak` into disc assets. The `.json`, cache and PNGs stay under `assets_build`.
 Cache depends on model, graph, bitmap pack and bake code; unchanged clips reuse output.
 
 Format: DCSP uses the usual 12-byte pack index with key `(scene << 24) | (clip << 16) | model_tag`.
@@ -245,3 +245,62 @@ SH4ZAM check: `third_party/sh4zam/include/sh4zam/{shz_quat,shz_vector,shz_scalar
 length, nlerp, interpolation, inverse, asin and atan2 functions now used for card sampling and attachment Euler angles.
 No hand-written vector/quaternion math added. Host tests cover card selection, source movie-star event propagation,
 missing-card no-mesh rule and BSP/sky retention while releasing mesh textures. Hardware/emulator picture still needs replay.
+
+## Held weapons (M2, 2026-10-15)
+
+Actors hold their weapon as a card at the hand.
+
+**What OpenCE does.**
+- `ai/actors.c:2440 actor_customize_unit` creates the variant's weapon.
+- `units/units.c:7639 unit_ready_desired_weapon` attaches it: `object_attach_to_marker(unit, weapon_class->hand_marker_name, weapon,
+  weapon_class->grip_marker_name)` (`objects/objects.c:3969`).
+- The hand marker comes from the seat's weapon class whose weapon type label matches the weapon's label (`units.c:8151`, the last
+  matching class wins).
+- Every a10 class has an empty grip marker, so the weapon's origin sits at the hand marker.
+
+**What the port does.**
+- `weapons.bin` (`export_weapons.py`) gives each actor variant its weapon and the hand marker of the `stand` seat's class:
+  - marine and crewman: `right hand`, node 19
+  - elite: `right hand elite`, node 21
+  - grunt: `right hand`, node 16
+- At BSP load, `level.c hold_weapon`:
+  - resolves that marker on the actor model (`model_marker`, OpenCE `models.c:832 model_get_marker_by_name`);
+  - stores `bind[node] * marker`;
+  - loads the weapon's third person model and makes its atlas resident (`load_cards`, `held_card`). The mesh textures stay
+    unloaded unless a pickup of that weapon lies in the BSP.
+- Each frame:
+  - The opaque model pass captures the hand of every drawn armed actor: `world = place * skin[node] * bind[node] * marker`, the
+    composition `cinematic_mount` uses for cutscene attachments. Without a pose it uses the bind pose.
+  - The translucent list then draws one card per held weapon (`draw_held_cards`). Its basis is the hand matrix, so `impostor_pick`
+    chooses the view from the camera direction in weapon space.
+- The actor's idle and move-front clips come from the same class (anims.pak `DCWC` stance table, `anim_stance_find`): rifle class
+  for an assault rifle, pistol class for the security crewmen.
+
+**Dreamcast departures:**
+1. **A card instead of the attached weapon object.** This is the user's choice, made because of the vertex budget: an armed actor
+   would add 600-700 mesh triangles at about 16 fps today.
+2. **Bias 0.** The card sits at the weapon's own depth and is depth-tested against the body, so parts behind the torso are hidden.
+   Static cards are pulled forward by `CARD_BIAS`; held cards are not.
+3. **Lighting.** The sun is baked into the atlas in weapon space, so it turns with the gun. There is no flashlight term.
+4. **No weapon on a dead actor.** OpenCE drops the weapon object on death (`units.c:2842`); the dropped weapon comes with M3.
+5. **No weapon when the body is not drawn** (culled, beyond reach, or the object list is full).
+6. **Stand seat only.** The hand marker and the stance always come from the stand seat; OpenCE uses the current seat (alert, crouch
+   and flee classes may differ). The class clip is played as is, with no random permutation (`model_animations.c:692`).
+7. **A missing marker draws no card.** OpenCE falls back to node 0 (`objects.c:1979`). Only model-level markers are matched, as in
+   OpenCE.
+8. **64 px cells.** Held weapons get 512 px atlases with 64 px cells (`bake_impostors.py held_weapon_models`, from
+   `weapons.json`); other small props keep 256 px atlases with 32 px cells.
+
+**Budget.**
+- VRAM: 4 atlases x about 89 KB = 349 KB, only for the weapon kinds carried in the current BSP.
+- Vertices: 4 per held weapon on the translucent list (at most 32 weapons = 128 vertices).
+- CPU: two 3x4 multiplies and one transpose per armed actor drawn.
+
+**Tests:** `tests/test_held_weapons.py`:
+- `anim_stance_find`;
+- the baked stance rows;
+- the real `models.pak` hand markers through the `level.c` code;
+- every armed variant's marker;
+- the 64 px atlases.
+
+`tests/test_cinematic_residency.py` checks that a held atlas is resident in gameplay and not in cutscenes.

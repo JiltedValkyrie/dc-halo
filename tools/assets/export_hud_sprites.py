@@ -17,15 +17,17 @@ Layout (little endian):
   seq_count x { first_sprite u32, sprite_count u32 }
   sprite_count x { data_index u16, pad u16, left, top, right, bottom, reg_x, reg_y f32 }   (28 bytes)
   meter_count u32, meter_count x { sprite_index u32, first_pip u32, pip_count u32 }, then pips x
-      { xl0, xr0, y0, xl1, xr1, y1 f32, alpha u16, pad u16 }                                 (28 bytes)
+      { xl0, xr0, y0, xl1, xr1, y1 f32, alpha u16, coverage u16 }                            (28 bytes)
 
-Meter bitmaps (hud_unit_meters, hud_ammo_meters) carry the fill threshold in the texel alpha: OpenCE's meter pixel shader
-(hud_draw_meter, interface/hud_draw.c:1863, rasterizer_xbox_dynavobgeom.c) lights a texel when its alpha is within the
-alpha computed from the meter value (alpha_multiplier * value + alpha_bias).  The PVR cannot threshold per texel, so the
-tool turns each threshold's texels (a pip, mostly a slanted stripe) into a few straight-edged bands. A pip is a quad
-(xl0, xr0) at y0 and (xl1, xr1) at y1, all 0..1 of the sprite rectangle, with its threshold alpha. The runtime draws the
-pips whose alpha is within the lit alpha as flat quads, those up to the flash alpha in the flash colour, and every pip in
-the empty colour: exactly OpenCE's texel test, with the shape coming from geometry.
+Meter bitmaps (hud_unit_meters, hud_ammo_meters, a8y8) carry the fill threshold in the texel intensity (byte 0) and the shape
+coverage in the texel alpha (byte 1). OpenCE's meter combiner (hud_draw_meter, interface/hud_draw.c:1863;
+rasterizer_xbox_dynavobgeom.c:422-481, stage 0 compares min_alpha with T0.rgb, stage 3 muxes on T0.blue + 0.5 - max_alpha, the
+final combiner multiplies by T0.alpha) lights a texel when its intensity is below the alpha computed from the meter value
+(alpha_multiplier * value + alpha_bias), colours it by its intensity, and scales it by its coverage. The PVR cannot test per
+texel, so the tool turns each threshold's texels (a pip, mostly a slanted stripe: one round of an ammo meter) into a few
+straight-edged bands. A pip is a quad (xl0, xr0) at y0 and (xl1, xr1) at y1, all 0..1 of the sprite rectangle, with
+alpha = intensity + 1 (so "alpha <= lit" is OpenCE's strict "intensity < lit", and intensity 0 stays a pip) and the mean
+coverage of its texels. Texels under COVERAGE_MIN are antialiasing fringe and left out of the shape.
 
 Cost: a pip is four vertices on the TA every frame. An over-MAX_QUADS sprite is refitted with a looser edge tolerance (x1.5 per try,
 at most HARD_TOLERANCE px), never by merging thresholds. On a10 this does not lower the counts (the pieces of one alpha are
@@ -47,6 +49,7 @@ CLASS_REACH = 1         # texel alphas this close to a pip's commonest alpha bel
 EDGE_TOLERANCE = 1.2    # pixels a row edge may stray from the band's straight edge
 MAX_QUADS = 500         # per sprite; over it the edge tolerance is loosened, step by step up to HARD_TOLERANCE
 HARD_TOLERANCE = 4.0    # pixels: never coarser, whatever the count (docs/HUD.md, TA bandwidth adaptation)
+COVERAGE_MIN = 64       # texel alpha (coverage) below this is antialiasing fringe, not part of a pip's flat shape
 
 
 def wanted(name):
@@ -103,8 +106,9 @@ def fit_bands(rows, tolerance):
     return bands
 
 
-def pips_of(a, tolerance=EDGE_TOLERANCE, reach=CLASS_REACH):
-    """a: 2D int array of texel alphas -> [(alpha, xl0, xr0, y0, xl1, xr1, y1)] ascending alpha, coordinates 0..1."""
+def pips_of(a, tolerance=EDGE_TOLERANCE, reach=CLASS_REACH, coverage=None):
+    """a: 2D int array of texel thresholds (0: no texel) -> [(alpha, xl0, xr0, y0, xl1, xr1, y1, coverage)] ascending alpha,
+    coordinates 0..1. coverage: optional 2D array of texel coverage 0..255; a pip carries the mean over its texels (255 without)."""
     sh, sw = a.shape
     values, counts = np.unique(a[a > 0], return_counts=True)
     klass = alpha_classes({int(v): int(c) for v, c in zip(values, counts)}, reach)
@@ -119,7 +123,7 @@ def pips_of(a, tolerance=EDGE_TOLERANCE, reach=CLASS_REACH):
             e = x
             while e < sw and a[y, e] > 0 and klass[int(a[y, e])] == c:
                 e += 1
-            runs.append((y, x, e, c))
+            runs.append((y, x, e, c, int(coverage[y, x:e].sum()) if coverage is not None else 255 * (e - x)))
             x = e
     parent = list(range(len(runs)))
 
@@ -141,6 +145,7 @@ def pips_of(a, tolerance=EDGE_TOLERANCE, reach=CLASS_REACH):
         comps.setdefault(find(i), []).append(runs[i])
     out = []
     for comp in comps.values():
+        cov = int(round(sum(r[4] for r in comp) / sum(r[2] - r[1] for r in comp)))
         rows = sorted(comp)
         ys = [r[0] for r in rows]
         if ys == list(range(ys[0], ys[0] + len(ys))):
@@ -154,9 +159,9 @@ def pips_of(a, tolerance=EDGE_TOLERANCE, reach=CLASS_REACH):
                     xl0, xr0 = max(xl0 - 0.25, 0.0), min(xr0 + 0.25, float(sw))
                 if xr1 - xl1 < 0.5:
                     xl1, xr1 = max(xl1 - 0.25, 0.0), min(xr1 + 0.25, float(sw))
-                out.append((rows[0][3], xl0 / sw, xr0 / sw, y0 / sh, xl1 / sw, xr1 / sw, y1 / sh))
+                out.append((rows[0][3], xl0 / sw, xr0 / sw, y0 / sh, xl1 / sw, xr1 / sw, y1 / sh, cov))
     if len(out) > MAX_QUADS and tolerance < HARD_TOLERANCE:   # coarser edges, never merged thresholds
-        return pips_of(a, min(tolerance * 1.5, HARD_TOLERANCE), reach)
+        return pips_of(a, min(tolerance * 1.5, HARD_TOLERANCE), reach, coverage)
     out.sort()
     return out
 
@@ -166,13 +171,15 @@ def meter_pips(m, sprite, bd):
     img = cb.decode(m, bd)
     if img is None:
         return []
-    a = np.asarray(img)[..., 3].astype(int)
-    h, w = a.shape
+    px = np.asarray(img)   # a8y8 decodes as RGB = byte 0 (intensity: the threshold), A = byte 1 (coverage)
+    h, w = px.shape[:2]
     x0, x1 = int(round(sprite[1] * w)), int(round(sprite[3] * w))
     y0, y1 = int(round(sprite[2] * h)), int(round(sprite[4] * h))
     if x1 <= x0 or y1 <= y0:
         return []
-    return pips_of(a[y0:y1, x0:x1])
+    intensity = px[y0:y1, x0:x1, 0].astype(int)
+    coverage = px[y0:y1, x0:x1, 3].astype(int)
+    return pips_of(np.where(coverage >= COVERAGE_MIN, intensity + 1, 0), coverage=coverage)
 
 
 def build(infos, m=None):
@@ -213,8 +220,8 @@ def build(infos, m=None):
         out += struct.pack("<III", idx, first, len(pips))
         first += len(pips)
     for _, pips in meters:
-        for alpha, xl0, xr0, y0, xl1, xr1, y1 in pips:
-            out += struct.pack("<ffffffHH", xl0, xr0, y0, xl1, xr1, y1, alpha, 0)
+        for alpha, xl0, xr0, y0, xl1, xr1, y1, cov in pips:
+            out += struct.pack("<ffffffHH", xl0, xr0, y0, xl1, xr1, y1, alpha, cov)
     return bytes(out), len(tags), len(seqs), len(sprites), len(meters)
 
 

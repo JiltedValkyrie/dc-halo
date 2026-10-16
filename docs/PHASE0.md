@@ -25,7 +25,10 @@ Needs `HALO_DECOMP` (OpenCE checkout) and `KOS_BASE`. Results go to `build/phase
 | `game/game_engine.c`, `ui_widget.c` | incomplete type (Winsock stand-in) |
 | `bungie_net/.../transport_endpoint_set_winsock.c` | Winsock fd_set size |
 
-## Next hurdles (not tested yet)
+## Next hurdles (not pursued)
+The game is built as a DC-native engine in `src/` that follows OpenCE behaviour instead (see [DESIGN.md](DESIGN.md));
+this survey and the prefix headers stay as reference.
+
 1. Platform layer: OpenCE `port/linux/src` (D3D8 on GL, DirectSound, XInput, files, threads, memory) must be
    replaced by a KOS layer (GLdc + AICA + Maple + CD). This is most of the work.
 2. Link: game uses x86 inline asm / MSVC intrinsics in places not seen by syntax check.

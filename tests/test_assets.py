@@ -54,6 +54,30 @@ class TextureTests(unittest.TestCase):
         blocks = sum(max(1, (s // 2)) ** 2 for s in (32, 16, 8, 4, 2, 1))
         self.assertEqual(len(blob), 2048 + blocks)
 
+    def test_rect_twiddle_is_a_row_of_squares(self):
+        # a 16x8 texture is two 8x8 twiddled squares, left then right (PVR rectangle layout)
+        t, lin = bitmaps.twiddle_order(16, 8)
+        self.assertEqual(sorted(t.tolist()), list(range(128)))
+        sq, sq_lin = bitmaps.twiddle_order(8)
+        left = {int(lin[i]): int(t[i]) for i in range(128) if lin[i] % 16 < 8}
+        self.assertEqual(left, {int(y * 16 + x): int(sq[i]) for i, (y, x) in enumerate(divmod(int(v), 8) for v in sq_lin)})
+        self.assertTrue(all(t[i] >= 64 for i in range(128) if lin[i] % 16 >= 8))
+        self.assertEqual(bitmaps.rect_for(1024, 128, 512), (512, 64))
+        self.assertEqual(bitmaps.rect_for(256, 64, 512), (256, 64))
+        self.assertEqual(bitmaps.rect_for(1024, 4, 512), (512, 8))
+
+    def test_alpha_tested_environment_takes_bump_alpha(self):
+        # p8 bump indices 250..255 are the zero-alpha global_vector_palette entries (OpenCE bitmaps.c)
+        from PIL import Image
+        idx = np.array([[0, 249], [250, 255]], np.uint8)
+        bd = {"width": 2, "height": 2, "format": "p8 bump", "flags": 0, "pixel data offset": 0, "pixel data size": 4}
+        m = SimpleNamespace(data=idx.tobytes())
+        bump = SimpleNamespace(node={"bitmap data": [bd]})
+        base = Image.fromarray(np.full((4, 4, 4), 200, np.uint8), "RGBA")
+        out = np.asarray(bitmaps.apply_bump_alpha(m, base, bump))
+        self.assertEqual(out[..., 3].tolist(), [[200, 200, 200, 200]] * 2 + [[0, 0, 0, 0]] * 2)
+        self.assertTrue((out[..., :3] == 200).all())
+
     def test_side_for_clamps(self):
         self.assertEqual(bitmaps.side_for(512, 512, 128), 128)
         self.assertEqual(bitmaps.side_for(60, 30, 128), 64)
@@ -164,6 +188,41 @@ class ModelTests(unittest.TestCase):
         perms = struct.unpack_from("<9I", blob, 36)[2]
         self.assertEqual([struct.unpack_from("<h", blob, perms + 48 * i + 44)[0] for i in range(2)], [0, 100])
 
+    def test_model_level_markers_keep_every_instance(self):
+        """gbxmodel markers (OpenCE models.c:832 model_get_marker_by_name): every instance with its region and the region's
+        permutation; permutation markers come first and are always present (0xFF)."""
+        verts = np.zeros(3, dtype=models.VOUT)
+        verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        verts["n"][:, 2] = 127
+        verts["n1"] = 255
+        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+                "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
+        old = {"name": "old", "node index": 0, "rotation": (0, 0, 0, 1), "translation": (1, 2, 3)}
+        perm = lambda name, markers: {"name": name, "markers": markers, "flags": 0,
+                                      **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
+        inst = lambda region, permutation, node_index: {"region index": region, "permutation index": permutation, "node index": node_index,
+                                                        "rotation": (0, 0, 0.5, 0.5), "translation": (0.25, 0, 0)}
+        tag = SimpleNamespace(index=7, path="fixture", node={"base map u scale": 1, "base map v scale": 1, "nodes": [node, node],
+            "shaders": [], "regions": [{"name": "body", "permutations": [perm("base", [old])]},
+                                       {"name": "head", "permutations": [perm("a", []), perm("b", [])]}],
+            "markers": [{"name": "head", "instances": [inst(1, 0, 1), inst(1, 1, 1)]}, {"name": "right hand", "instances": [inst(0, 0, 1)]}],
+            "geometries": [{"parts": [{"vertex count": 3, "triangle count": 1, "shader index": -1, "flags": 0, "centroid": (0, 0, 0)}]}]})
+        with patch.object(models, "BUDGETS", {}), patch.object(models, "DECIMATE", None), \
+                patch.object(models, "OVERRIDE", {}), patch.object(models, "read_part", return_value=(verts, [0, 1, 2])):
+            blob, _, _ = models.convert(None, tag)
+        count = struct.unpack_from("<2H", blob, 4)[1]
+        at = struct.unpack_from("<9I", blob, 36)[3]
+        recs = [struct.unpack_from("<32shBB4f3f", blob, at + 68 * i) for i in range(count)]
+        self.assertEqual([(r[0].rstrip(b"\0"), r[1], r[2], r[3]) for r in recs],
+                         [(b"old", 0, 255, 255), (b"head", 1, 1, 0), (b"head", 1, 1, 1), (b"right hand", 1, 0, 0)])
+        self.assertEqual(recs[3][4:8], (0, 0, 0.5, 0.5))
+        self.assertEqual(recs[3][8:11], (0.25, 0, 0))
+        tag.node["markers"][1]["instances"][0]["node index"] = 2   # past the node table: refused, not packed
+        with patch.object(models, "BUDGETS", {}), patch.object(models, "DECIMATE", None), \
+                patch.object(models, "OVERRIDE", {}), patch.object(models, "read_part", return_value=(verts, [0, 1, 2])):
+            with self.assertRaises(ValueError):
+                models.convert(None, tag)
+
 
 class ShaderTests(unittest.TestCase):
     @staticmethod
@@ -194,6 +253,21 @@ class ShaderTests(unittest.TestCase):
     def test_uniform_patches_use_alpha(self):
         shader = self.shader("soso", **{"base map": self.bitmap(30), "shader model flags": 8})
         self.assertEqual(models.cb.base_map(shader), (30, 1))
+
+    def test_model_alpha_test_needs_cut_texels_and_no_opt_out(self):
+        # OpenCE model pass: alpha test on base map alpha (> 0x7F) unless "not alpha tested" (bit 2)
+        from PIL import Image
+        alpha = {50: np.array([[255, 127]], np.uint8), 51: np.array([[255, 128]], np.uint8)}
+        def bitmap(index):
+            return SimpleNamespace(tag=SimpleNamespace(m=None, index=index, node={"bitmap data": [index]}))
+        def decode(m, bd):
+            rgba = np.zeros((1, 2, 4), np.uint8)
+            rgba[..., 3] = alpha[bd]
+            return Image.fromarray(rgba, "RGBA")
+        with patch.object(models.cb.cbm, "decode", decode), patch.dict(models.cb._ALPHA_CUTS, clear=True):
+            self.assertEqual(models.cb.base_map(self.shader("soso", **{"base map": bitmap(50), "shader model flags": 0})), (50, 3))
+            self.assertEqual(models.cb.base_map(self.shader("soso", **{"base map": bitmap(50), "shader model flags": 4})), (50, 0))
+            self.assertEqual(models.cb.base_map(self.shader("soso", **{"base map": bitmap(51), "shader model flags": 0})), (51, 0))
 
     def test_chicago_extended_stage_and_flags(self):
         shader = self.shader("scex", **{

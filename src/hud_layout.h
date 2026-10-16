@@ -168,8 +168,9 @@ typedef struct {
     int reticle;             /* crosshair that follows view fov in the port, kept 1.0 on the DC (fixed 70 degrees except zoom) */
     /* meter */
     int meter;               /* 0 plain, 1 meter */
-    int alpha_lit, alpha_flash;      /* texel alpha thresholds (hud_draw_meter min_alpha / max_alpha) */
+    int alpha_lit, alpha_flash;      /* texel intensity thresholds (hud_draw_meter min_alpha / max_alpha) */
     uint32_t argb_min, argb_max, argb_flash, argb_empty;
+    float meter_fade, meter_intensity;   /* hud_draw_meter tint_color: alpha PIN(fade), intensity PIN(1 - opacity) */
 } hud_draw_t;
 
 typedef struct hud_sink {
@@ -184,8 +185,9 @@ typedef struct { uint32_t tag, first_seq, seq_count; } hud_spr_sheet_t;
 typedef struct { uint32_t first, count; } hud_spr_seq_t;
 typedef struct { uint16_t bitmap, pad; float left, top, right, bottom, reg_x, reg_y; } hud_spr_sprite_t;
 typedef struct { uint32_t sprite, first, count; } hud_spr_meter_t;
-/* One meter threshold's band, 0..1 of the sprite: a quad (xl0, xr0) at y0 and (xl1, xr1) at y1, lit when its alpha <= the meter's. */
-typedef struct { float xl0, xr0, y0, xl1, xr1, y1; uint16_t alpha, pad; } hud_pip_t;
+/* One meter threshold's band, 0..1 of the sprite: a quad (xl0, xr0) at y0 and (xl1, xr1) at y1. alpha = texel intensity + 1, so it is
+ * lit when alpha <= the meter's (OpenCE: intensity < threshold); coverage = mean texel alpha 0..255 of the pip. */
+typedef struct { float xl0, xr0, y0, xl1, xr1, y1; uint16_t alpha, coverage; } hud_pip_t;
 typedef struct {
     const hud_spr_sheet_t *sheets; uint32_t sheet_count;
     const hud_spr_seq_t *seqs; uint32_t seq_count;
@@ -198,11 +200,16 @@ int hud_sprites_parse(const uint8_t *data, uint32_t size, hud_sprites_t *out);
 /* The pips of a meter table (ascending alpha) with alpha in (above, up_to]: [*first, *first + result). */
 uint32_t hud_pip_range(const hud_pip_t *pips, uint32_t count, int above, int up_to, uint32_t *first);
 
-/* How a meter draw splits its pips (hud_draw_meter's texel alpha test, :1863): lit up to alpha_lit in the min..max gradient, the
- * flash band (alpha_lit, alpha_flash] in the flash colour when it is visible, the rest in the empty colour when that is visible. */
+/* How a meter draw splits its pips (hud_draw_meter :1863, combiner rasterizer_xbox_dynavobgeom.c:422-481): pips below alpha_lit,
+ * the flash band (alpha_lit, alpha_flash] (texels between min_alpha and max_alpha: gradient plus the full flash colour), and the
+ * empty rest (alpha_flash, 256] when the background draws anything. Each pip is in one band. */
 enum { HUD_BAND_LIT, HUD_BAND_FLASH, HUD_BAND_EMPTY };
 typedef struct { int kind, above, up_to; } hud_meter_band_t;
 int hud_meter_bands(const hud_draw_t *d, hud_meter_band_t out[3]);   /* count of bands, in drawing order */
+/* The vertex colour of one pip, OpenCE's combiner evaluated at the pip's intensity: lit = (lerp(min, max, I) + flash * glow) *
+ * coverage * (1 - opacity) with alpha fade; empty = background rgb * coverage * (1 - opacity) with alpha 255 - empty alpha. Drawn with
+ * src ONE, dst SRCALPHA (OpenCE: src CONSTANTCOLOR = 1 - opacity, folded into the rgb; dst SRCALPHA). */
+uint32_t hud_meter_pip_argb(const hud_draw_t *d, int alpha, int coverage);
 
 /* ---- pure helpers ---- */
 const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned element_size, int index);

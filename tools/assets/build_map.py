@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Build and stage the campaign maps (docs/MAPS.md).
+
+  python tools/assets/build_map.py --map a30 [--only step,step] [--skip-audio]   convert one Alpha map into assets_build/<map>
+  python tools/assets/build_map.py --all [--skip-audio]                            convert every Alpha map
+  python tools/assets/build_map.py --stage [DIR] [--disc N]                        stage built maps into DIR (default assets_build/disc)
+
+a10, the full campaign, is still built and staged by build_a10.py; it calls stage_alpha_maps() at the end so a disc folder always
+holds every map that has been built. An Alpha map loads and is walkable: its BSPs, placed objects (minus the ones only scripts
+create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
+
+Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models, placements (--skip-not-automatic),
+weapons, map-info, collision, door-collision, anims, impostors, audio (sound effects only), sfx, campaign (inspect_campaign),
+campaign-runtime (convert_campaign --alpha).
+
+Staging copies only what the runtime reads, and leaves the sbsp blobs out of tags.pak: the console reads the BSPs from
+bsp/*.dcb / .dcc / .dcv, only the host collision converter reads sbsp from tags.pak (about 30 MB on a10, 10 MB on a30).
+"""
+import argparse
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[2]
+B = ROOT / "assets_build"
+T = "tools/assets/"
+
+# OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
+MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
+CAMPAIGN = {"a10"}
+ALPHA = [m for m in MAPS if m not in CAMPAIGN]
+
+
+def steps(name):
+    """step -> command (argv after the python executable), in build order."""
+    m = ["--map", name]
+    return {
+        "tags": [T + "export_tags.py", *m],
+        "bitmaps": [T + "convert_bitmaps.py", *m],
+        "hud-sprites": [T + "export_hud_sprites.py", *m],
+        "bsp": [T + "convert_bsp.py", *m],
+        "models": [T + "convert_models.py", *m],
+        "placements": [T + "convert_placements.py", *m, "--skip-not-automatic"],
+        "weapons": [T + "export_weapons.py", *m],
+        "map-info": [T + "export_map_info.py", *m],
+        "collision": [T + "convert_collision.py", *m],
+        "door-collision": [T + "convert_door_collision.py", *m],
+        "anims": [T + "convert_anims.py", *m],
+        "impostors": [T + "bake_impostors.py", *m],
+        "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
+        "sfx": [T + "sfx_areas.py", *m],
+        "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
+        "campaign-runtime": [T + "convert_campaign.py", *m, "--alpha"],
+    }
+
+
+def run(command):
+    argv = [sys.executable, *[c if c.startswith("-") or not c.endswith(".py") else str(ROOT / c) for c in command]]
+    subprocess.run(argv, check=True, cwd=ROOT)
+
+
+def build(name, only=None, skip_audio=False):
+    if name in CAMPAIGN:
+        raise SystemExit(f"{name} is the full campaign: build it with tools/assets/build_a10.py")
+    table = steps(name)
+    unknown = set(only or ()) - table.keys()
+    if unknown:
+        raise SystemExit(f"unknown steps: {', '.join(sorted(unknown))}")
+    for step, command in table.items():
+        if only and step not in only:
+            continue
+        if skip_audio and step == "audio" and (B / name / "audio" / "audio_manifest.json").exists():
+            continue
+        t = time.time()
+        print(f"== {name} {step}", flush=True)
+        run(command)
+        print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
+
+
+# The disc carries only what the Dreamcast reads. Reports, previews and anything of the PC map editor (dce-map-editor,
+# assets_editable/) stay on the PC: the runtime opens no json, and the editor never runs on the Dreamcast.
+PC_ONLY_SUFFIXES = {".json", ".png", ".obj", ".md", ".txt", ".py"}
+REPORTS = B / "disc_report"
+
+
+def disc_file(src):
+    """True when a file may go on the disc."""
+    src = Path(src)
+    return src.suffix.lower() not in PC_ONLY_SUFFIXES and "assets_editable" not in src.parts
+
+
+def copy(src, dst):
+    if not disc_file(src) or not disc_file(dst):
+        raise ValueError(f"PC-only file must not go on the disc: {src}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+
+
+def strip_sbsp(data):
+    """tags.pak without the sbsp blobs ('DCTG' | count | count x {index, class[4], offset, size} | blobs)."""
+    if data[:4] != b"DCTG":
+        raise ValueError("tags.pak: bad magic")
+    count = struct.unpack_from("<I", data, 4)[0]
+    rows = [struct.unpack_from("<I4sII", data, 8 + 16 * i) for i in range(count)]
+    keep = [r for r in rows if r[1][::-1] != b"sbsp"]
+    head = 8 + 16 * len(keep)
+    at = (head + 3) & ~3
+    table, body = bytearray(), bytearray()
+    for index, cls, offset, size in keep:
+        while (at + len(body)) % 4:
+            body.append(0)
+        table += struct.pack("<I4sII", index, cls, at + len(body), size)
+        body += data[offset:offset + size]
+    return b"DCTG" + struct.pack("<I", len(keep)) + bytes(table) + b"\0" * (at - head) + bytes(body)
+
+
+def stage_map(name, disc):
+    """Copy one built map's runtime files into disc/<name>; returns the staged byte count."""
+    src, dst = B / name, disc / name
+    if dst.exists():
+        if dst.resolve().parent != disc.resolve():
+            raise ValueError("staging path escapes the disc folder")
+        shutil.rmtree(dst)
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin"):
+        if (src / f).exists():
+            copy(src / f, dst / f)
+    if (src / "tags.pak").exists():
+        dst.mkdir(parents=True, exist_ok=True)
+        (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
+    for f in (src / "bsp").glob("*"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco"):
+            copy(f, dst / "bsp" / f.name)
+    for f in (f"{name}.dccp", "doorcoll.pak"):
+        if (src / "campaign" / f).exists():
+            copy(src / "campaign" / f, dst / "campaign" / f)
+    for f in (src / "sfx").glob("*.bin"):
+        copy(f, dst / "sfx" / f.name)
+    return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
+
+
+def built(name):
+    return all((B / name / f).exists() for f in ("map.bin", "tags.pak", "models.pak", f"campaign/{name}.dccp"))
+
+
+def stage_alpha_maps(disc, maps=None):
+    """Stage every built Alpha map (or `maps`) into disc; returns {map: bytes}."""
+    sizes = {}
+    for name in maps or ALPHA:
+        if built(name):
+            sizes[name] = stage_map(name, disc)
+            print(f"staged {name}: {sizes[name] / 1048576:.1f} MB")
+        else:
+            print(f"  {name}: not built, not staged")
+    return sizes
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--map", choices=ALPHA)
+    parser.add_argument("--all", action="store_true", help="every Alpha map")
+    parser.add_argument("--only", help="comma-separated steps")
+    parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio")
+    parser.add_argument("--stage", nargs="?", const=str(B / "disc"), help="stage the built Alpha maps into this disc folder")
+    parser.add_argument("--disc", type=int, choices=(1, 2), help="with --stage: only that release disc's maps")
+    args = parser.parse_args(argv)
+    only = set(args.only.split(",")) if args.only else None
+    for name in ALPHA if args.all else [args.map] if args.map else []:
+        build(name, only, args.skip_audio)
+    if args.stage:
+        maps = [m for m in ALPHA if args.disc is None or MAPS[m] == args.disc]
+        sizes = stage_alpha_maps(Path(args.stage), maps)
+        print(json.dumps({k: round(v / 1048576, 1) for k, v in sizes.items()}))
+
+
+if __name__ == "__main__":
+    main()

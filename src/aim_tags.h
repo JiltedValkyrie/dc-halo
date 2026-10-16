@@ -4,9 +4,11 @@
 
 #include "aim.h"
 
-/* Loads on first use. Returns 0 when ready; the getters then never return NULL for WPN_PISTOL / WPN_RIFLE. */
+/* Loads on first use, every weapon of weapons.bin by tag index (load weapons.bin first). Returns 0 when ready; the getters then
+ * never return NULL for WPN_PISTOL / WPN_RIFLE, and return NULL for a weapon whose tag is absent. */
 int aim_tags_load(void);
 const aim_weapon_t *aim_tags_weapon(unsigned weapon_kind);
 const aim_control_t *aim_tags_control(void);
+void aim_tags_reset(void);   /* a map change: the next load reads the new map's tags */
 
 #endif

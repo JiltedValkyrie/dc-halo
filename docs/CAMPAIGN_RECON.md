@@ -3,7 +3,7 @@
 Checked 2026-10-14. User authorized code changes for inspection/extraction.
 Historical inspection record. Later user authorized all remaining phases.
 Current implementation and validation: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)
-and [CAMPAIGN_IMPLEMENTATION_PLAN.md](CAMPAIGN_IMPLEMENTATION_PLAN.md).
+and [CAMPAIGN_IMPLEMENTATION_PLAN.md](CAMPAIGN_IMPLEMENTATION_PLAN.md). Project status: [ROADMAP.md](ROADMAP.md).
 
 Follow-up review fixes: `level.c` fallback floor now reads both triangle lists and
 v4 strip streams, skips invalid vertex indices, and stops on truncated strips.
@@ -58,11 +58,16 @@ Outputs, local/generated/git-ignored:
   entrypoints outside closure and their extra opcodes, global-initializer-only opcodes.
 - `assets_build/a10/campaign/REPORT.md`: counts, switches, script-operation table.
 
-`build_a10.py` now runs campaign inspection after tags in full builds. Inspection
+`build_a10.py` runs campaign inspection (step `campaign`) after tags in full builds;
+`build_map.py` runs it for the other maps with `--root mission_<map> --lenient-root`
+(an Alpha map without that script still gets `inventory.json`). Inspection
 artifacts stay host-side; not staged into Dreamcast disc. Standalone command above
 avoids existing build wrapper's full disc restaging.
 
-## Current implementation, verified from source
+## Implementation at inspection time (2026-10-14)
+
+Snapshot before phases 3-12; every gap below has since been worked. Current state:
+[CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md).
 
 | System | Exists | Campaign gap |
 | --- | --- | --- |
@@ -75,8 +80,6 @@ avoids existing build wrapper's full disc restaging.
 | Pause | Camera/yaw/pitch restored | `weapon_init()` runs on reentry; not full campaign resume |
 | Assets | Scenario/scripts preserved in tags pack | No runtime HSC interpreter, encounter controller or checkpoint state |
 
-README/ASSETS claims that animation and collision absent are stale. Do not redo
-working systems from those claims.
 
 ## Extracted scenario facts
 
@@ -170,10 +173,10 @@ conditions. Use `events.json` plus full syntax graph for nested predicates/timeo
   `ai_actors` 159, `object_destroy` 150, `object_teleport` 130. Full table: `slice.json`.
 - Cinematic-only opcodes (`camera_set`, `cinematic_*`, `custom_animation`, `recording_play`,
   `object_beautify`, many `effect_new`) are mostly inside `x10`/`x20`/`x30` and their
-  helper threads. With video cutscenes, these can be no-ops only after confirming each
-  call site is inside a skipped cinematic body. Do not blanket-stub by name.
+  helper threads. Cutscenes now render in-engine, so these run through the cinematic
+  timeline rather than being stubbed; do not blanket-stub by name.
 - Bomber/hangar/autumn/atmos/lifeboat scripts belong to `x10`/`x30` cinematic support
-  (BSPs `a10_space`, `x10hangar`). Likely unneeded with video; confirm in the audit.
+  (BSPs `a10_space`, `x10hangar`); the in-engine scenes use those BSPs.
 
 ## Implementation cautions from extraction
 
@@ -214,7 +217,5 @@ slice closure.
 Real a10 export succeeds, validates all roots and 12 BSP-switch references.
 No Dreamcast rebuild needed: Python tools/docs only. No emulator launched.
 
-Next: audit threads in closure. Split cinematic bodies (video-replaced) from gameplay
-threads; annotate gameplay threads with complete predicates, actions, completion and
-persistence. Declare supported opcode table from the gameplay set; fail loudly on
-unsupported required operations. Step 3 campaign lifecycle follows after audit.
+Follow-up done: the thread audit, supported-operation table (unsupported required
+operations rejected) and phases 3-12 landed; see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md).

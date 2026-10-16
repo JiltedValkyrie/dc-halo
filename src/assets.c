@@ -78,6 +78,13 @@ void *asset_pak_load(const asset_pak *pak, const asset_entry *entry) {
     return mem;
 }
 
+void asset_tagindex_close(void) {
+    free(tag_index);
+    tag_index = NULL;
+    tag_index_size = 0;
+    tag_total = 0;
+}
+
 int asset_tagindex_open(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f)

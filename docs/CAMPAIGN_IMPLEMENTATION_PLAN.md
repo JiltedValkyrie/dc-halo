@@ -10,6 +10,8 @@ implemented behavior, deliberate approximations and test evidence:
 [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md). Extraction evidence:
 [CAMPAIGN_RECON.md](CAMPAIGN_RECON.md).
 Final build/test record: [CAMPAIGN_VALIDATION.md](CAMPAIGN_VALIDATION.md).
+Full-game status (all maps, weapons, perf gate, VMU save) now lives in
+[ROADMAP.md](ROADMAP.md); this file covers the a10 vertical slice only.
 
 | Phase | Current evidence | Gate still open |
 | --- | --- | --- |

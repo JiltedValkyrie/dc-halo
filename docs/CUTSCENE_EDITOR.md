@@ -15,8 +15,8 @@ This page keeps what still applies unchanged: how versions and the build pin beh
 - **Reset to source defaults** resets the working copy to the source baseline (undoable). It does not change saved versions
   or the baseline backup.
 - **Build with this version** pins one saved version for builds. The build snapshots that immutable version when cinematic
-  conversion starts and writes its name, ID, source fingerprint, profile fingerprint and overrides to the cinematic report and
-  `a10/index.json`.
+  conversion starts and writes its name, ID, source fingerprint, profile fingerprint and overrides to the cinematic report
+  (`assets_build/a10/campaign/cinematics_report.json`) and `assets_build/disc_report/a10_index.json` (both PC only).
 - Editing the working copy does not change the build pin. Save as a new version and pin that version to change what the next
   build uses. The editor's chip says whether the working copy equals the pin.
 - A model-swap bake from the editor rebuilds `cinematics.bin` from the **working** profile (the swap exists only there).
@@ -35,7 +35,8 @@ project.json                      # version list and build-version pin
 
 Profile schema 3 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation) and
 `placements` (level overrides: kind, block index, model tag and position as staleness checks, representation,
-`cull_distance` in world units, `disabled`). Schema-1 and schema-2 files load unchanged (no placements; `source` means
+`cull_distance` in world units, `disabled`) and `spawns` (AI spawn rows of `campaign/a10.dccp`: `disabled`, optional model
+tag; see DCE_MAP_EDITOR.md, Gameplay layers). Schema-1 and schema-2 files load unchanged (a missing list means none; `source` means
 Default) and are never rewritten on open. The source fingerprint hashes
 only the scenario identity (`campaign/inventory.json`, `campaign/scripts.json`), so baking a card or reconverting a model
 never makes a saved version stale. A version is **stale** only when an actor/placement no longer matches the scenario

@@ -51,7 +51,7 @@ class DialogueTests(unittest.TestCase):
             (tmp / "dialog.bin").write_bytes(b"\x12" * 1248 + b"\xa0\xc0" * 200)
             exe = tmp / "dialogue_test.exe"
             subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/dialogue_test.c"),
-                            "-o", str(exe)], check=True)
+                            str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
             subprocess.run([str(exe), str(tmp)], check=True)
 
 

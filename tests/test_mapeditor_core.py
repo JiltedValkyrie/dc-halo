@@ -83,7 +83,7 @@ class GameplayLayerTests(unittest.TestCase):
             path = Path(tmp) / "a10.dccp"
             path.write_bytes(self.package())
             pkg = cc.read_package(path)
-        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (2, 2, 1, 4))
+        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (3, 2, 1, 4))
         self.assertEqual(pkg["spawns"][1][-1], cc.SPAWN_FLAG_DISABLED)
         audit = {"spawns": [{"id": 0, "encounter": "cryo", "squad": "grunts", "unit": "characters\\grunt\\grunt", "model": 208, "bsp": 0},
                             {"id": 1, "encounter": "cryo", "squad": "marines", "unit": "characters\\marine\\marine", "model": 2000, "bsp": 1}]}
@@ -1201,15 +1201,24 @@ class RealPlacements(unittest.TestCase):
         self.assertTrue(all(e.default_shown_as == "card" for e in veh))
         self.assertTrue(all(e.default_shown_as == "model" for e in pl if not K.is_vehicle_name(e.model_name)))
 
+    def disabled_keys(self):
+        """Placements the pinned profile disables: convert_placements.py leaves them out of the .pl (placements.json pl_disabled)."""
+        pj = ASSETS / "placements.json"
+        if not pj.exists():
+            return set()
+        return {"pl:" + r["id"] for r in json.loads(pj.read_text(encoding="utf-8")) if r.get("pl_disabled")}
+
     def test_bsp_filter_matches_the_pl_files(self):
-        """Per BSP the editor lists exactly what convert_placements.py wrote into <bsp>.pl (position in a render chunk +-0.5)."""
+        """Per BSP the editor lists exactly what convert_placements.py wrote into <bsp>.pl (position in a render chunk +-0.5),
+        apart from the placements the pinned profile disables."""
         total_rows = 0
+        disabled = self.disabled_keys()
         for i, name in enumerate(self.cat.bsp_names):
             pl_path = ASSETS / "bsp" / f"{name}.pl"
             if not pl_path.exists():
                 continue
             rows = F.parse_dcpl(pl_path.read_bytes())
-            ents = self.cat.placements(name)
+            ents = [e for e in self.cat.placements(name) if e.key not in disabled]
             self.assertTrue(all(e.bsp == i and e.bsp_name == name for e in ents))
             self.assertEqual(len(ents), len(rows), name)
             mine = sorted((e.model_tag, round(e.position[0], 3), round(e.position[1], 3), round(e.position[2], 3)) for e in ents)
@@ -1259,10 +1268,13 @@ class RealPlacements(unittest.TestCase):
         other = cat2.placements()
         self.assertEqual({e.key for e in other}, {e.key for e in direct})
         by = {e.key: e for e in other}
+        disabled = self.disabled_keys()
         for e in direct:
             o = by[e.key]
+            # a disabled placement is in no .pl: placements.json says it is not loaded by the campaign
+            in_campaign = False if e.key in disabled else e.in_campaign
             self.assertEqual((o.model_tag, o.label, o.script_created, o.in_campaign, o.bsp, o.variant),
-                             (e.model_tag, e.label, e.script_created, e.in_campaign, e.bsp, e.variant), e.key)
+                             (e.model_tag, e.label, e.script_created, in_campaign, e.bsp, e.variant), e.key)
             np.testing.assert_allclose(o.position, e.position, atol=1e-5)
             np.testing.assert_allclose(o.rotation, e.rotation, atol=1e-5)
         for name in cat2.bsp_names:

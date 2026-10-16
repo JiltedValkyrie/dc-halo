@@ -34,7 +34,7 @@ source equations with SH4ZAM math, so table quantization differs slightly.
 
 The Xbox ISO `maps/a10.map` confirms the current campaign inputs. Runtime follows
 each source actor variant's `weapon -> trigger -> projectile -> impact damage`
-references in `/cd/a10/tags.pak`; weaponless variants use their biped melee
+references in the current map's `tags.pak` (`map_root()`, `/cd/<map>/tags.pak`); weaponless variants use their biped melee
 damage tag. Player grenade self-damage uses
 `weapons\\frag grenade\\explosion`. The pistol/plasma projectiles author a
 0.5 low channel for 0.3 seconds and a 0.75 high channel for 0.15 seconds;

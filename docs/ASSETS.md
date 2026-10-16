@@ -3,12 +3,18 @@
 All assets are converted from the user's own Xbox disc (`HALO_XISO` in `config/config.local`); nothing is committed.
 
 ```
-python tools/assets/build_a10.py          # everything, stages assets_build/disc/ (menu files + a10/)
-make disc                                  # (or tools/build-game.ps1) uses assets_build/disc when present
+python tools/assets/build_a10.py          # everything, stages assets_build/disc/ (menu files + a10/ + every built Alpha map)
+make disc                                  # (or tools/build-game.ps1) uses assets_build/disc when assets_build/disc/a10/map.bin exists
 ```
+
+The other nine maps are built by `tools/assets/build_map.py` (docs/MAPS.md). The runtime reads every map from
+`map_root()` (`/cd/<map>`, `src/map.c`); the table below is a10's.
 
 Individual steps (all take `--map a10`): `halotags.py inventory|dump`, `convert_bitmaps.py [--preview]`,
 `convert_bsp.py [--obj]`, `convert_models.py [--obj]`, `export_tags.py`, `convert_video.py`, `tools/audio/convert_audio.py`.
+
+Staging copies only runtime files: `build_map.disc_file` refuses `.json`, `.png`, `.obj`, `.md`, `.txt` and `.py` files and
+anything under `assets_editable`. The json files named below stay in `assets_build/<map>/` for the PC tools and the map editor.
 Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader's definition JSON in
 `build/invader-reference/src/tag/hek/definition/`).
 
@@ -16,29 +22,46 @@ Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader'
 | --- | --- | --- |
 | `tagindex.bin` | all 3357 tags | `DCTI` + `{class[4], name_off, reachable}` + names. **Tag index is the id used by every pak.** |
 | `fonts.pak` (disc root, `/cd/fonts.pak`) | 4 `font` (`ui\interstate`, `ui\large_ui`, `ui\small_ui`, `old tags\internal system plain`) | `DCFT`: per font metrics, Latin-1 map, glyph table, 8-bit coverage atlas (`convert_fonts.py`, format in its docstring). Drawn by `src/font.c` for the menu, loading screen and HUD text; the BIOS font is only a fallback. |
-| `bitmaps.pak` (+ `.json`) | 485 `bitm` | `DCBM`, 32-byte entries, PVR textures: twiddled, mipmapped, VQ (≥32px), RGB565/ARGB1555/ARGB4444; max 128px (64 detail/sprite/cube, 256 UI/lightmap). Sprite sequences in json. 3D textures and P8 bump/height maps skipped (32 data elements). |
-| `bsp/*.dcb` | 9 `sbsp` | `DCBS` v4 render chunks per cluster x material, Halo's own triangles as halo-64 keeps them (`--ratio < 1` decimates, but MeshLab collapses stretch textures), wound for back-face culling, stored as strips (~1.9 vertices per triangle), lightmaps baked into vertex colour (`--lm-gain`), 32-byte PVR-ready vertices, portals, player start. |
-| `models.pak` | 76 `mode` | `DCMD` skinned models: nodes, regions/permutations (best + lowest LOD), markers, 24-byte vertices, per-shader base bitmap and blend kind. Part flag bit 15 = cinematic only (see below). |
+| `bitmaps.pak` (+ `bitmaps.json`, PC only) | 485 `bitm` | `DCBM`, 32-byte entries, PVR textures: twiddled, mipmapped, VQ (≥32px), RGB565/ARGB1555/ARGB4444; max 128px (64 sprite/cube, 256 UI/lightmap, 512 sky). Detail maps: 128px, always RGB565, mips faded to grey like the Xbox tool (`detail_fade`, OpenCE `bitmap_extract.c`), VQ codebook entry 0 pinned to exact grey ([DETAIL_MAPS.md](DETAIL_MAPS.md)). Sky bitmaps keep their aspect: a rectangle (row `height` != 0) is a row or column of twiddled squares, no mips. Sprite sequences in json. 3D textures and P8 bump/height maps skipped (32 data elements). |
+| `bsp/*.dcb` | 9 `sbsp` | `DCBS` v5 render chunks per cluster x material, Halo's own triangles as halo-64 keeps them (`--ratio < 1` decimates, but MeshLab collapses stretch textures), wound for back-face culling, stored as strips (~1.9 vertices per triangle), lightmaps baked into vertex colour (`--lm-gain`), 32-byte PVR-ready vertices, portals, player start. v5 adds a `detail_layers` side blob (header words 108/112; 2 layers x 20 B per material: detail bitmap, uv scale, far distance, blend function; [DETAIL_MAPS.md](DETAIL_MAPS.md)). Older v2-4 files load without detail. |
+| `models.pak` | 76 `mode` | `DCMD` skinned models: nodes, regions/permutations (best + lowest LOD), markers (every instance of the model-level markers with its region and permutation, e.g. "right hand", "primary trigger"; 388 on a10), 24-byte vertices, per-shader base bitmap and blend kind. Part flag bit 15 = cinematic only (see below). |
+| `weapons.bin` | 4 `weap`, 2 grenades, 14 `actv`, 7 palette items | `DCWP` version 2: weapon / trigger / grenade / actor variant / pickup tables (`export_weapons.py`, docs/WEAPON_AUDIT.md M1). |
+| `map.bin` | `scnr` starting profile, skies, hud messages and hud warning sound tags | `DCMI` version 2, 228 bytes: the per-map facts the runtime once hard-coded for a10 (`export_map_info.py`, docs/MAPS.md). |
+| `anims.pak` `DCWC` | 4 biped `antr` | key `0xC0000000 | antr`: the `stand` seat's weapon classes, label -> idle / move-front clip (`convert_anims.py bake_stances`); the actor stance by weapon (docs/IMPOSTORS.md held weapons). Held weapon models get 512 px impostor atlases (`bake_impostors.py`, from `weapons.json`). |
 | `anims.pak` | 9 antr graphs (marine/crewman/captain, cortana, pilot, grunt, elite, pistol and rifle first person) + 12 model maps | `DCAP` of `DCN2` graph blobs (key `0x80000000 \| antr tag`: node tree, animations, first-person slot table) and `DCAR` maps (key = model tag, or `0x40000000 \| fp weapon model tag` for the Chief's hands: model node -> graph node by name). Built as the engine does it (OpenCE `model_animations.c`, `first_person_weapons.c`): graph matrices from the graph's own tree, then `skin = graph[map[i]] * inverse bind`. Runtime: `src/anim.c`, `src/fp_weapon.c` (state machine, move/turn/push-back overlays, cross-fades), SH4ZAM XMTRX math. Compressed (cinematic) graphs are skipped. |
 | `hud_sprites.pak` | the `ui\hud` / scope `bitm` sprite sequences of `bitmaps.json` | `DCHS`: per bitmap the sequences, the sprite rectangles (plain bitmap sequences become whole-bitmap sprites) and, for the meter bitmaps, pip band tables (one threshold alpha per pip, straight-edged quads). `tools/assets/export_hud_sprites.py`, read by `src/hud_game.c`. docs/HUD.md. |
-| `tags.pak` | scnr, matg, shaders, objects, actors, dialogue, animations, collision, effects, UI, sbsp logic data, ... (1191 tags) | `DCTG`; original Xbox struct layout with rebased pointers (see header of `export_tags.py`). Scripts (hsc) are the scenario's syntax-node and string data, untouched. |
+| `tags.pak` | scnr, matg, shaders, objects, actors, dialogue, animations, collision, effects, UI, ... (1191 tags) | `DCTG`; original Xbox struct layout with rebased pointers (see header of `export_tags.py`). Scripts (hsc) are the scenario's syntax-node and string data, untouched. Staging strips the `sbsp` blobs (`build_map.strip_sbsp`): the console reads BSPs from `bsp/*.dcb/.dcc/.dcv`, so the staged a10 `tags.pak` is 7.4 MB instead of 38 MB. |
 | `bsp/<name>.dcc` | collision BSP of each sbsp (nodes + planes only, 110-320 KB) | `DCCB` v2: solid-leaf tree, planes 16-byte aligned for FIPR, see `tools/assets/convert_collision.py`. Runtime: `src/collision.c` (exact point sweeps, sphere approximated by 14 sample points; walls, ceilings, slopes, stairs). |
-| `audio/{music,dialog,cutscene}.bin` + manifest | 1468 `snd!` | AICA ADPCM paks (streamed from CD; sfx 11025 Hz, rest 22050 Hz), see `docs/AUDIO.md`. |
-| `sfx/sfx_{common,script,<bsp>}.bin` + `sfx_index.bin` + `sfx_areas.json` | sfx-category `snd!` | The sound effects split by residency group (`tools/assets/sfx_areas.py`: tag dependency walk from globals, scenario and per-BSP placements) with per-area preload lists. |
-| `bsp/*.pl` | scenario placements | `DCPL` per BSP: model tag, position, yaw/pitch/roll for scenery, bipeds, vehicles, equipment, weapons, machines, controls, light fixtures (1126 placements, rest pose). Byte 29 of each row is the representation chosen in the map editor (0 default, 1 model, 2 card); `placements.json` lists every placement with its stable id. |
+| `audio/{music,dialog,cutscene}.bin` | 1468 `snd!` | AICA ADPCM paks (streamed from CD; sfx and dialogue 11025 Hz, music and cutscene 22050 Hz), see `docs/AUDIO.md`. The manifest stays on the PC. |
+| `sfx/sfx_{common,script,<bsp>}.bin` + `sfx_index.bin` | sfx-category `snd!` | The sound effects split by residency group (`tools/assets/sfx_areas.py`: tag dependency walk from globals, scenario and per-BSP placements) with per-area preload lists (`sfx_areas.json`, PC only). |
+| `bsp/*.pl` | scenario placements | `DCPL` per BSP: model tag, position, yaw/pitch/roll for scenery, bipeds, vehicles, equipment, weapons, machines, controls, light fixtures (1126 placements, rest pose). Byte 29 of each row is the representation chosen in the map editor (0 default, 1 model, 2 card), bytes 30-31 the draw distance; `placements.json` (PC only) lists every placement with its stable id. |
 | `video/intro.{vqv,pcm}` | `bink/intro.bik` | Optional generic movie playback. Campaign story scenes use in-engine timelines instead. |
 | `campaign/a10.dccp` | inspected scenario scripts, triggers, encounters and devices | Compact checked event tracks, predicates and persistent identifiers; `convert_campaign.py`. |
 | `campaign/cinematics.bin` | x10/x20/x30 camera, object and audio operations | Reduced in-engine timelines; `build_cinematics.py`. Static/idle actor approximation. |
 | `audio/dialogue_index.bin` | converted audio manifest and looping sound tags | Bounded streamed dialogue/music index; `build_dialogue.py`. |
 
 Runtime access: `src/assets.c` (`asset_pak_open/find/load`, `asset_tagindex_open`). `src/level.c` now integrates campaign gameplay and the optional debug viewer: CPU transform, cluster/portal visibility, PVR textures and baked vertex lighting. It re-initialises PVR with a 2 MB vertex buffer and has no punch-through list, so alpha-tested surfaces are drawn blended.
+
+Alpha-tested environment shaders (senv flag `alpha tested`, e.g. a30 `trees_filler` tree lines) test the **bump map's** alpha on
+Xbox, not the base map's: OpenCE `rasterizer_xbox_environment.c` environment pass sets `D3DRS_ALPHATESTENABLE` from
+`_shader_environment_alpha_tested_bit` with texture stage 0 = bump map (none when `bump map is specular mask`). A p8 bump pixel's
+alpha is `global_vector_palette[i] >> 24` (OpenCE `bitmaps.c`: entries 250..255 have alpha 0). The DC draws only the base map, so
+`convert_bitmaps.py` (`ALPHA_FROM_BUMP`) bakes that alpha into the base map, which then packs as ARGB1555/4444. DC difference: the
+mask is resampled to the base map's size and UVs; a shader with `bump map scale` != 1 prints a warning (its mask would tile
+differently on Xbox).
+
+Model shaders (soso: scenery trees, boughs) alpha-test the **base map's** alpha by default: OpenCE `rasterizer_xbox_models.c`
+model pass sets `D3DRS_ALPHATESTENABLE` unless `_shader_model_not_alpha_tested_bit` (flags bit 2) or an alpha-blended decal,
+`ALPHAREF 0x7F` (`ALPHAFUNC GREATER`, `rasterizer_xbox.c`). `convert_bsp.base_map` gives such a shader kind 3 (tested), but only when
+its base map has texels at alpha <= 0x7F (`alpha_cuts`): an all-solid base cuts nothing on Xbox either, and kind 3 would move it
+to the translucent list for no visible change. `refresh_materials.py --map X` re-binds the kinds without rebuilding geometry.
 `python tools/assets/preview_bsp.py a10a` renders a quick software preview on the PC.
 `src/video.c` plays the intro. `src/sfx.c` loads only sounds selected for the current gameplay area or cinematic before rendering starts. Playback uses resident AICA handles and never seeks the CD. Stereo and >65534-sample effects remain unplayable.
 Current controls: [CONTROLS.md](CONTROLS.md). Gameplay has collision, crouch, skinned idle/first-person animations, bounded AI and weapon state. Full script fidelity and cinematic actor choreography remain approximations. Build/test evidence: [CAMPAIGN_VALIDATION.md](CAMPAIGN_VALIDATION.md).
 
-## Budgets (current numbers in `a10/index.json`)
-- Disc: ~183 MB total. Textures 7.3 MB for the whole level (not all resident). Models 2.7 MB. BSP render data 20.7 MB (max 3.3 MB per section). Tag blobs 36.6 MB (30 MB are `sbsp` collision/pathfinding/nodes, streamed per section).
-- Sound RAM: all effects are 7 MB against ~1.8 MB usable AICA RAM. The converter's broad dependency list selected 600 possible clips for `a10_space`; the runtime now preloads only effects it can actually trigger (weapon fire/reload/dryfire, script fallbacks, and cinematic SFX for the current BSP). Unselected effects stay silent instead of causing a CD seek during play.
+## Budgets (current numbers in `assets_build/disc_report/a10_index.json`, PC only)
+- Disc (staged 2026-10-16, decimal MB): a10 about 130 MB. Textures 7.7 MB for the whole level (not all resident). Models 2.9 MB. BSP render data 21.3 MB (max 3.4 MB per section). Tag blobs 7.4 MB (the `sbsp` blobs are stripped at staging). Streamed audio 60.4 MB (dialogue at 11025 Hz).
+- Sound RAM: all effects are 7.4 MB against ~1.8 MB usable AICA RAM. The converter's broad dependency list selected 600 possible clips for `a10_space`; the runtime now preloads only effects it can actually trigger (weapon fire/reload/dryfire, script fallbacks, and cinematic SFX for the current BSP). Unselected effects stay silent instead of causing a CD seek during play.
 
 ## Cinematic-only model parts (departure)
 - OpenCE `source/models/models.c` `render_model`: picks one geometry per region permutation by `detail_cutoff_pixels`
@@ -66,7 +89,6 @@ Current controls: [CONTROLS.md](CONTROLS.md). Gameplay has collision, crouch, sk
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](CAMPAIGN_IMPLEMENTATION_PLAN.md).
 - BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions.
-- Viewer is untested on hardware and only partly on Demul (first boot looped the title music and crashed because the PT list was not enabled and the music stream was not polled; both fixed, not re-tested).
 - Stereo SFX, skipped bitmaps (3D, bump), `antr` keyframe quantization (animations are raw tag data, 4.5 MB).
 - `credits.bik` and attract videos (intentionally skipped).
 - Xbox-only `Soul` tag class has no struct mapping (1 tag, unreachable).

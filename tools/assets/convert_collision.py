@@ -125,8 +125,9 @@ def convert_pvs(blob):
             + b"DCLF" + struct.pack("<I", leaves) + struct.pack(f"<{leaves}h", *clusters))
 
 
-def main():
-    d = ROOT / "assets_build" / "a10"
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    d = ROOT / "assets_build" / (argv[argv.index("--map") + 1] if "--map" in argv else "a10")
     index, pak = read_index(d), read_pak(d)
     for idx, (cls, blob) in sorted(pak.items()):
         if cls != "sbsp":

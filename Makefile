@@ -17,8 +17,8 @@ SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 MKDCDISC ?= $(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc)
 MENU_ASSETS ?= assets_build/menu
-# python tools/assets/build_a10.py stages menu files + a10/ here; the disc uses it when present
-DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/index.json),assets_build/disc,$(MENU_ASSETS))
+# python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
+DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/map.bin),assets_build/disc,$(MENU_ASSETS))
 
 all: $(TARGET)
 

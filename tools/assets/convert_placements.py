@@ -25,8 +25,9 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 written), pl_cull (bytes 30-31
   written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty).
 
-Fidelity note (reported, not changed): placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at
-level load; scripts create it later) is NOT applied here, so those rows are still written to the .pl as always-present.
+placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
+later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10,
+whose campaign package handles them) they are still written as always-present.
 `not_automatic` is exported so the editor can show them as script-created."""
 import argparse
 import json
@@ -176,6 +177,8 @@ def main(argv=None):
     parser.add_argument("--map", default="a10")
     parser.add_argument("--assets", type=Path, help="asset root holding bsp/*.dcb; .pl and placements.json go here (default assets_build/<map>)")
     parser.add_argument("--profile", type=Path, help="frozen editor profile snapshot (default: the pinned build version)")
+    parser.add_argument("--skip-not-automatic", action="store_true",
+                        help="leave out the rows scripts create (OpenCE object_new_from_scenario skips them): Alpha maps")
     args = parser.parse_args(argv)
     import halotags as ht
     import sfx_areas as sa
@@ -198,7 +201,13 @@ def main(argv=None):
     boxes = {}
     for entry in scn["structure bsps"]:
         short = entry["structure bsp"].path.split("\\")[-1]
+        if not (root / "bsp" / f"{short}.dcb").exists():   # an empty BSP (d40_space) is not converted: no .pl
+            continue
         boxes[short] = sa.chunk_boxes(root / "bsp" / f"{short}.dcb")
+    if args.skip_not_automatic:
+        for r in records:
+            if r.get("not_automatic"):
+                r["pl_disabled"] = True   # never created without a script: no .pl row, listed as such
     pl = build_pl(records, boxes)
     overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"]]
     for record in overridden:

@@ -1,0 +1,143 @@
+"""M7: every campaign map (docs/MAPS.md). The runtime map table, map.bin, the Alpha package, build_map staging."""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+B = ROOT / "assets_build"
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import build_map as bm  # noqa: E402
+
+
+class MapTableTests(unittest.TestCase):
+    def test_map_c(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "map_test.exe"
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/map_test.c"),
+                            str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe), str(B)], capture_output=True, text=True, check=True).stdout
+        self.assertIn("map_test: ok", out)
+
+    def test_runtime_table_matches_the_build(self):
+        """src/map.c's BSP names are each built map's scenario structure bsps (bsp/<name>.dcb)."""
+        import re
+        source = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        rows = re.findall(r'\{ "(\w+)", "[^"]+", (\d), (\d), (\d+),(?:\s*/\*.*?\*/)?\s*\{([^}]*)\} \}', source)
+        self.assertEqual([r[0] for r in rows], list(bm.MAPS))
+        for name, disc, alpha, count, bsps in rows:
+            names = re.findall(r'"(\w+)"', bsps)
+            self.assertEqual((int(disc), int(alpha), int(count)), (bm.MAPS[name], int(name not in bm.CAMPAIGN), len(names)), name)
+            if bm.built(name):   # a map being converted has only some of its BSPs yet
+                self.assertEqual(sorted(names), sorted(p.stem for p in (B / name / "bsp").glob("*.dcb")), name)
+
+
+class StagingTests(unittest.TestCase):
+    def test_strip_sbsp_keeps_every_other_blob(self):
+        rows = [(3, b"rncs"[::-1][::-1], b"scnr-blob"), (5, b"psbs", b"sbsp-big-blob" * 10), (9, b"paew", b"weap")]
+        head = 8 + 16 * len(rows)
+        table, body = b"", b""
+        for index, cls, blob in rows:
+            table += struct.pack("<I4sII", index, cls, head + len(body), len(blob))
+            body += blob + b"\0" * (-len(blob) % 4)
+        data = b"DCTG" + struct.pack("<I", len(rows)) + table + body
+        out = bm.strip_sbsp(data)
+        count = struct.unpack_from("<I", out, 4)[0]
+        kept = {}
+        for i in range(count):
+            index, cls, offset, size = struct.unpack_from("<I4sII", out, 8 + 16 * i)
+            self.assertEqual(offset % 4, 0)
+            kept[index] = out[offset:offset + size]
+        self.assertEqual(kept, {3: b"scnr-blob", 9: b"weap"})
+        with self.assertRaises(ValueError):
+            bm.strip_sbsp(b"XXXX" + data[4:])
+
+    def test_steps_are_per_map_and_alpha_only(self):
+        table = bm.steps("b40")
+        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "b40" for c in table.values()))
+        self.assertIn("--skip-not-automatic", table["placements"])
+        self.assertEqual(table["audio"][-2:], ["--categories", "sfx"])
+        self.assertIn("--alpha", table["campaign-runtime"])
+        with self.assertRaises(SystemExit):
+            bm.build("a10")
+
+    def test_pc_only_files_never_reach_the_disc(self):
+        """The disc carries runtime files only: no json reports, previews or PC map editor files (the editor is PC only)."""
+        for name in ("placements.json", "x/preview.png", "index.json", "notes.md"):
+            self.assertFalse(bm.disc_file(Path(name)), name)
+        self.assertFalse(bm.disc_file(ROOT / "assets_editable/dce-map-editor/project.bin"))
+        self.assertTrue(bm.disc_file(Path("a10/models.pak")))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            bm.copy(Path(tmp) / "x.json", Path(tmp) / "disc/x.json")
+        disc = B / "disc"
+        if disc.is_dir():
+            bad = [p for p in disc.rglob("*") if p.is_file() and not bm.disc_file(p)]
+            self.assertEqual(bad, [], "PC-only files on the staged disc")
+
+    def test_staging_writes_only_its_map(self):
+        if not bm.built("a30"):
+            self.skipTest("a30 not built")
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = Path(tmp)
+            (disc / "a10").mkdir()
+            (disc / "a10" / "keep.bin").write_bytes(b"x")
+            size = bm.stage_map("a30", disc)
+            self.assertTrue((disc / "a10" / "keep.bin").exists())    # another map is never touched
+            files = {str(p.relative_to(disc / "a30")).replace("\\", "/") for p in (disc / "a30").rglob("*") if p.is_file()}
+            self.assertTrue({"map.bin", "tags.pak", "models.pak", "bsp/a30_a.dcb", "campaign/a30.dccp"} <= files)
+            self.assertFalse(any(f.endswith(".json") for f in files))
+            tags = (disc / "a30" / "tags.pak").read_bytes()
+            classes = {struct.unpack_from("<I4sII", tags, 8 + 16 * i)[1][::-1] for i in range(struct.unpack_from("<I", tags, 4)[0])}
+            self.assertNotIn(b"sbsp", classes)
+            self.assertGreater(size, 1 << 20)
+
+
+@unittest.skipUnless((B / "a30/campaign/a30.dccp").exists(), "a30 not built")
+class AlphaPackageTests(unittest.TestCase):
+    def test_a30_package(self):
+        import convert_campaign as cc
+        p = cc.read_package(B / "a30/campaign/a30.dccp")
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (3, 0, 0, 1, 128))
+        self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
+        names = [r[0].split(b"\0")[0] for r in p["points"]]
+        self.assertEqual(names, [b"__start_0", b"__start_1"])         # a start point per BSP
+        self.assertEqual(p["instructions"][0][0], cc.OPS["end"])
+
+    def test_a10_package_keeps_its_gates(self):
+        import convert_campaign as cc
+        path = B / "a10/campaign/a10.dccp"
+        if not path.exists():
+            self.skipTest("a10 not built")
+        p = cc.read_package(path)
+        self.assertEqual((p["version"], p["flags"]), (3, cc.FLAG_A10_STAGES))
+
+
+@unittest.skipUnless((B / "a30/map.bin").exists(), "a30 map.bin not built")
+class MapInfoTests(unittest.TestCase):
+    def test_map_bin(self):
+        import export_map_info as mi
+        for name, alpha in (("a10", 0), ("a30", 1)):
+            path = B / name / "map.bin"
+            if not path.exists():
+                continue
+            v = struct.unpack_from(mi.FORMAT, path.read_bytes())
+            self.assertEqual((v[0], v[1], v[2], len(path.read_bytes())), (b"DCMI", 2, alpha, mi.SIZE), name)
+        data = (B / "a30/map.bin").read_bytes()
+        v = struct.unpack_from(mi.FORMAT, data)
+        self.assertGreaterEqual(v[-1], 90.0)                              # an Alpha map's far clip: its skies' fog distance
+        skies = struct.unpack_from("<I", data, 64)[0]
+        models = [struct.unpack_from(mi.SKY, data, 68 + 20 * i)[0] for i in range(skies)]
+        self.assertTrue(skies >= 2 and all(m != 0xFFFFFFFF for m in models[1:]))   # a30 skydusk0 / skydusk1
+        self.assertEqual((v[4], v[5], v[7], v[8]), (60, 120, 12, 64))   # AR 60/120, pistol 12/64 (players.c:1491)
+        self.assertNotIn(0xFFFFFFFF, v[14:19])                            # every hud warning sound resolved on a30
+
+
+if __name__ == "__main__":
+    unittest.main()

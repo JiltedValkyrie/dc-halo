@@ -173,7 +173,9 @@ class CinematicTests(unittest.TestCase):
         models = {r["tag"]: r["name"] for r in json.loads((real / "models.json").read_text())}
         vehicle_creates = {e[2] for e in out["legacy"] if e[1] == 3 and models.get(e[3], "").startswith(("vehicles" + chr(92), "scenery" + chr(92) + "vehicles"))}
         dropped = [e for e in out["legacy"] if e not in out["default"]]
-        self.assertTrue(all(e[1] == 18 and e[2] in vehicle_creates for e in dropped), dropped[:3])
+        # only REPRESENTATION events that repeat the object's default are dropped: Card (2) on a vehicle, Model (1) on anything
+        # else (build_cinematics.py: a profile may name the default explicitly, e.g. a crewman set to Model)
+        self.assertTrue(all(e[1] == 18 and e[3] == (2 if e[2] in vehicle_creates else 1) for e in dropped), dropped[:3])
         self.assertEqual([e for e in out["legacy"] if e in out["default"]], out["default"])
         report = out["default_report"]["cutscene_profile"]
         self.assertEqual(report["representation_events_suppressed_as_default"], len(dropped))
@@ -232,7 +234,7 @@ class CinematicTests(unittest.TestCase):
             path.write_bytes(fixture())
             exe = tmp / "cinematic_test.exe"
             subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/cinematic_test.c"),
-                            str(ROOT / "src/cinematic.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe), str(path)], check=True)
             stalled = bytearray(fixture())
             for scene in range(3):

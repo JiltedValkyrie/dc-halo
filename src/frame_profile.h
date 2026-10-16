@@ -5,7 +5,7 @@
 
 /* Exclusive wall-clock buckets. Nested work suspends its caller's bucket. */
 enum frame_job { FP_UPDATE, FP_VISIBILITY, FP_BSP, FP_MODELS, FP_ANIMATION,
-    FP_AUDIO, FP_UPLOAD, FP_WAIT, FP_PRESENT, FP_HUD, FP_OTHER, FP_AI, FP_PHYSICS, FP_SCRIPT, FP_ACTORS, FP_FX, FP_JOBS };
+    FP_AUDIO, FP_UPLOAD, FP_WAIT, FP_PRESENT, FP_HUD, FP_OTHER, FP_AI, FP_PHYSICS, FP_SCRIPT, FP_ACTORS, FP_FX, FP_DETAIL, FP_JOBS };
 /* A frame longer than this is a hitch: its buckets are kept (hitch_us) for the caller to log. Diagnostics only. */
 #define FRAME_HITCH_US 100000
 typedef struct {

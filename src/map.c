@@ -1,0 +1,95 @@
+#include <stdio.h>
+#include <string.h>
+#include "map.h"
+
+#define A10_SECTIONS 6   /* campaign.h CAMPAIGN_SECTIONS: BEGINNING .. FINAL */
+
+static const map_info_t maps[MAP_COUNT] = {
+    { "a10", "THE PILLAR OF AUTUMN", 1, 0, 9,
+      { "a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar" } },
+    { "a30", "HALO", 1, 1, 2, { "a30_a", "a30_b" } },
+    { "a50", "THE TRUTH AND RECONCILIATION", 1, 1, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
+    { "b30", "THE SILENT CARTOGRAPHER", 1, 1, 2, { "b30a", "b30b" } },
+    { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 1, 13,
+      { "b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2" } },
+    { "c10", "343 GUILTY SPARK", 2, 1, 6,
+      { "c10_exteriora", "c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriorb" } },
+    { "c20", "THE LIBRARY", 2, 1, 4, { "c20_1", "c20_2", "c20_3", "c20_4" } },
+    { "c40", "TWO BETRAYALS", 2, 1, 13,
+      { "c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2" } },
+    { "d20", "KEYES", 2, 1, 5, { "d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control" } },
+    { "d40", "THE MAW", 2, 1, 9,   /* d40_space (BSP 9) has no surfaces: the final cutscene's set, not converted */
+      { "d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain" } },
+};
+
+static unsigned current = MAP_A10;
+static map_data_t data;
+static char root[16] = "/cd/a10";
+
+const map_info_t *map_info(unsigned map) { return map < MAP_COUNT ? &maps[map] : NULL; }
+unsigned map_current(void) { return current; }
+const char *map_root(void) { return root; }
+
+int map_select(unsigned map) {
+    if (map >= MAP_COUNT) map = MAP_A10;
+    if (map == current) return 0;
+    current = map;
+    snprintf(root, sizeof(root), "/cd/%s", maps[map].id);
+    memset(&data, 0, sizeof(data));
+    return 1;
+}
+
+const map_data_t *map_data(void) { return &data; }
+
+int map_data_parse(map_data_t *out, const void *blob, size_t size) {
+    const uint8_t *b = blob;
+    uint16_t version, flags;
+    memset(out, 0, sizeof(*out));
+    if (!b || size != MAP_DATA_SIZE || memcmp(b, "DCMI", 4)) return -1;
+    memcpy(&version, b + 4, 2); memcpy(&flags, b + 6, 2);
+    if (version != 2) return -1;
+    memcpy(&out->primary, b + 8, 4); memcpy(&out->primary_loaded, b + 12, 2); memcpy(&out->primary_reserved, b + 14, 2);
+    memcpy(&out->secondary, b + 16, 4); memcpy(&out->secondary_loaded, b + 20, 2); memcpy(&out->secondary_reserved, b + 22, 2);
+    out->frag = b[24]; out->plasma = b[25];
+    memcpy(&out->health, b + 28, 4); memcpy(&out->shield, b + 32, 4);
+    memcpy(&out->hud_messages, b + 36, 4); memcpy(out->hud_sounds, b + 40, 20); memcpy(&out->far_clip, b + 60, 4);
+    if (!(out->health > 0.0f && out->health < 16.0f) || !(out->shield > 0.0f && out->shield < 16.0f) ||
+        !(out->far_clip >= 0.0f && out->far_clip < 100000.0f)) return -1;
+    uint32_t skies;
+    memcpy(&skies, b + 64, 4);
+    if (skies > MAP_MAX_SKIES) return -1;
+    out->sky_count = skies;
+    for (unsigned i = 0; i < MAP_MAX_SKIES; i++) {
+        memcpy(&out->skies[i], b + 68 + i * 20, 20);
+        for (int c = 0; c < 3; c++)
+            if (!(out->skies[i].fog[c] >= 0.0f && out->skies[i].fog[c] <= 1.0f)) out->skies[i].fog[c] = 0.0f;
+    }
+    out->alpha = flags & 1;
+    out->loaded = 1;
+    return 0;
+}
+
+int map_data_load(void) {
+    char path[64];
+    uint8_t blob[MAP_DATA_SIZE];
+    snprintf(path, sizeof(path), "%s/map.bin", root);
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    size_t n = fread(blob, 1, sizeof(blob), f);
+    int extra = fgetc(f) != EOF;
+    fclose(f);
+    return extra ? -1 : map_data_parse(&data, blob, n);
+}
+
+const char *map_bsp_name(unsigned bsp) {
+    const map_info_t *m = &maps[current];
+    if (bsp >= m->bsp_count) return NULL;
+    /* a10: the campaign loads only the gameplay sections (a10_space and x10hangar are cutscene sets) */
+    if (current == MAP_A10 && bsp >= 7) return NULL;
+    return m->bsps[bsp];
+}
+
+unsigned map_start_count(unsigned map) {
+    const map_info_t *m = map_info(map);
+    return !m ? 1 : m->alpha ? m->bsp_count : A10_SECTIONS;
+}

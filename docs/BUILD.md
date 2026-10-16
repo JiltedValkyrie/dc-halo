@@ -20,6 +20,10 @@ disc image, and Demul (or real DC).
    Launcher selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup`. Close an existing Demul game first.
    CLI: `python launcher/launcher.py run` or `run "path/to/game.cdi"`.
+6. Campaign maps: `python tools/assets/build_map.py --all` converts the nine Alpha maps into `assets_build/<map>`
+   (`--map a30` for one, `--skip-audio` to keep converted audio), then `python tools/assets/build_a10.py` converts a10 and
+   stages every built map into `assets_build/disc` (`--stage-only` restages without converting). See [MAPS.md](MAPS.md).
+   Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the dev image.
 
 Outputs: `out/halo-dce.elf` and the dev image **`out/halo-dce-dev.cdi`** (or configured DC_OUT). `out/halo-dce.cdi` is the
 promoted image: copy the dev image over it by hand once it looks good. The launcher's **Use latest build** picks the newer of
@@ -36,9 +40,10 @@ camera_set/sleep commands drive a smooth camera loop. Fixed-function materials
 approximate Xbox shaders; reflections and original shader effects are not exact.
 Editable Dreamcast text is composed into a transparent 640x480 overlay.
 
-Audio extraction is reusable groundwork: XISO lookup, Xbox map decompression,
-sound-tag lookup, permutation-chain assembly, Xbox ADPCM decoding. The current
-command selects only title music and UI sounds; it is not a whole-game converter.
+Menu audio extraction (`tools/extract-menu-audio.py`) does XISO lookup, Xbox map
+decompression, sound-tag lookup, permutation-chain assembly and Xbox ADPCM decoding.
+It selects only title music and UI sounds; map audio is converted by
+`tools/audio/convert_audio.py` (see [AUDIO.md](AUDIO.md)).
 `python tools/extract-menu-audio.py --source path/to/ui.map` also accepts a map
 directly. FFmpeg converts the chant and Halo theme to 22050 Hz stereo PCM16.
 The chant plays once (33.3s), then the theme loops (108.3s). Music streams from CD;
@@ -51,12 +56,17 @@ then rebuild. It is created only when missing and never overwritten by extractio
 Keep `halo-logo-original.png` as the untouched reference. Both assets_editable/
 and assets_build/ contain private game-derived files and are git-ignored.
 
-Direct make users must run both extraction commands first. The disc packs the
-contents of assets_build/menu at its root using mkdcdisc `-D`.
+Direct make users must run both extraction commands first. The disc packs
+`assets_build/disc` at its root using mkdcdisc `-D` once `assets_build/disc/a10/map.bin`
+is staged, otherwise `assets_build/menu`. Staging copies runtime files only: it refuses
+PC-only files (json, png, obj, md, txt, py) and anything from assets_editable/. Size and
+budget reports go to `assets_build/disc_report/` (a10's index is `disc_report/a10_index.json`)
+and never reach the disc.
 
-Host checks: `python -m unittest discover -s tests -v` and
-`gcc -std=c11 -Wall -Wextra -Werror -Isrc tests/menu_test.c src/menu.c -o build/menu-test`
-followed by `build/menu-test`. Tests use synthetic data, not game files.
+Host checks: `python -m unittest discover -s tests -v`. The Python suites also compile
+and run the C tests (`tests/*_test.c`) with the host `gcc`, so MinGW `gcc` must be on `PATH`;
+the editor suites need `QT_QPA_PLATFORM=offscreen`. Most tests use synthetic data; some
+read the built assets in `assets_build/` and skip when they are missing.
 
 All paths live in `config/config.local` or env vars (KOS_BASE, KOS_CC_BASE, HALO_XISO, DC_EMU,
 DC_BIOS_DIR, DC_OUT). Never commit that file.

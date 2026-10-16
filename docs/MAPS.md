@@ -1,0 +1,113 @@
+# All campaign maps (M7)
+
+All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn) is the full campaign; the other nine are
+**Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
+generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
+
+| Map | Title | Release disc | BSPs |
+| --- | --- | --- | --- |
+| a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |
+| a30 | Halo | 1 | 2 |
+| a50 | The Truth and Reconciliation | 1 | 4 |
+| b30 | The Silent Cartographer | 1 | 2 |
+| b40 | Assault on the Control Room | 1 | 13 |
+| c10 | 343 Guilty Spark | 2 | 6 |
+| c20 | The Library | 2 | 4 |
+| c40 | Two Betrayals | 2 | 13 |
+| d20 | Keyes | 2 | 5 |
+| d40 | The Maw | 2 | 10 |
+
+The map order and ids are OpenCE's (`main/main.c:712` scenario_paths, `interface/ui_widget.c:1520`). The runtime table is
+`src/map.c`. The dev image holds every map on one CD; the release build splits them over two discs (see below).
+
+## What an Alpha map does
+
+**It has:**
+- every BSP, with the scenario's own BSP switch volumes. OpenCE switches BSP when the player stands in a switch volume of the
+  current BSP (`game/players.c:5072-5114`); this is engine behaviour, not script, so it works on Alpha maps from the first tick.
+- the placed scenery, machines, doors (from the scenario device groups), weapons and equipment, minus the objects only
+  scripts create (`placement_flags` bit 0; OpenCE `objects.c` object_new_from_scenario skips them at level load).
+- pickups for the supported weapon kinds, ammo, frag grenades and health.
+- the starting profile 0 of the scenario (`game/players.c:1491-1510` player_add_equipment): weapons, rounds, grenades.
+- the HUD, motion sensor, damage, death and respawn at the chosen start point.
+- the map's own sky model (below) and area sound effects.
+
+**It does not have (yet):** enemies or allies, script triggers, objectives, cutscenes, checkpoints (death restarts at the start
+point), dialogue, music, vehicles, an ending.
+
+## Level select
+
+The campaign page has LEVEL (all ten maps, in OpenCE order), DIFFICULTY and START POINT. On a10 the start point is the existing
+campaign section. On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
+(`hs/hs.c:14990`); OpenCE itself always starts at BSP 0 (`scenario/scenario.c:1211`). Some BSPs are joined only by scripts
+(a50 0->1, d20 0/1->2, d40 7->8->9), so START POINT is the only way into them until the script milestones land.
+
+On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, scripts, vehicles or cutscenes yet".
+
+## Build
+
+- `tools/assets/build_map.py --map X` (or `--all`) converts an Alpha map into `assets_build/X`. Its steps are tags, bitmaps,
+  hud sprites, bsp, models, placements (`--skip-not-automatic`), weapons, map info, collision, door collision, anims, impostors,
+  audio (sound effects only), sfx areas, the scenario inventory, and the Alpha campaign package. It takes about 2-3 minutes per
+  map.
+- a10 is still built by `tools/assets/build_a10.py`. Its staging step then also stages every built Alpha map into the same
+  disc folder (`build_map.stage_alpha_maps`).
+- `map.bin` (`export_map_info.py`, `DCMI` version 2, 228 bytes) carries what used to be a10 constants in the runtime: the starting profile, the HUD messages
+  tag, the five HUD warning sounds (tag numbers differ per map: a30's shield-hit sound is tag 1288, not a10's 1416), the skies
+  and the far clip.
+- The Alpha campaign package (`convert_campaign.py --alpha`, DCAM version 3) holds the trigger and switch volumes, doors, one
+  start point per BSP and a single track that ends at once. Its header flags word is 0. a10's package sets
+  `CAMPAIGN_FLAG_A10_STAGES`, which keeps its cryo and bridge stage gates on BSP switching.
+- Staging leaves the `sbsp` blobs out of `tags.pak`. The console reads BSPs from `bsp/*.dcb/.dcc/.dcv`, so the blobs are dead
+  weight on the disc: a10's staged `tags.pak` drops from 38 MB to 7.4 MB.
+- Staging copies runtime files only (`build_map.disc_file`): `.json`, `.png`, `.obj`, `.md`, `.txt` and `.py` files and
+  anything under `assets_editable` never reach the disc. Build reports go to `assets_build/disc_report/` (a10's file list and
+  budgets: `disc_report/a10_index.json`). `make disc` uses the staged folder when `assets_build/disc/a10/map.bin` exists.
+
+## Sky (any map but a10)
+
+OpenCE `render/render_sky.c` draws the sky's model at the camera, before the world, so it turns with the view and never moves.
+
+The port does the same:
+- It loads the current cluster's sky model (from map.bin's skies, in scenario order: the cluster sky index) out of models.pak.
+- It draws every region's best geometry, each part with its shader's base map, scaled to unit radius.
+- Opaque parts go on the opaque list first, alpha and additive parts on the translucent list. Later regions sit in front of
+  earlier ones (00.sky, then land, clouds, rings).
+- The screen clears to the sky tag's outdoor fog colour (black when the cluster has no sky).
+- One sky is resident at a time and reloads when the cluster's sky changes.
+- a10 keeps its hand-tuned space backdrop.
+
+## Dreamcast departures
+
+1. **All ten levels are unlocked.** OpenCE unlocks a level by profile progress (`ui_widget_event_handler_functions.c:4224, 4349`).
+2. **START POINT picks the start BSP on an Alpha map.** Modelled on OpenCE's `switch_bsp` dev command.
+3. **Two release discs.** A CD-R holds about 700 MB:
+   - disc 1: a10, a30, a50, b30, b40;
+   - disc 2: c10, c20, c40, d20, d40;
+   - both will also carry multiplayer.
+
+   A map on the other disc reports "<title> is on disc N". Disc swapping comes with the VMU save (M6).
+4. **Alpha maps run no scripts.** They have no AI, vehicles, cutscenes, dialogue or music, and leave out the objects only
+   scripts create.
+5. **Sky shading.** Each sky part is drawn with its base map only; the multi-stage sky shaders (cloud scroll, horizon blend)
+   are not reproduced. Sky bitmaps are converted larger than the rest (512 px, [ASSETS.md](ASSETS.md)) and a rectangle keeps
+   its aspect without mips, so the 1024x128 cloud strips are not crushed square.
+6. **No atmospheric fog.** Instead the far clip is the sky's outdoor fog opaque distance, within 90-400 world units: past it,
+   OpenCE's fog is opaque anyway.
+7. **Dialogue at 11025 Hz** (`convert_audio.py --dialog-rate`). This is for disc capacity; sound effects were already 11025 Hz.
+8. **No sbsp on the disc** (see Build).
+9. **Weapons the port cannot use yet are skipped** in the starting profile and pickups, e.g. a50's sniper rifle and c40's
+   shotgun. The weapon milestone adds them.
+
+## Tests
+
+- `tests/test_maps.py`:
+  - `map_test.c` (the table, `map_select`, start counts, `map.bin` parsing against the a10 and a30 exports);
+  - the runtime BSP names against each built map;
+  - sbsp stripping;
+  - PC-only files never reach the disc;
+  - per-map build steps;
+  - staging touches only its own map;
+  - the a30 Alpha package and a10's v3 flags;
+  - `map.bin` values.
+- `tests/menu_test.c`: LEVEL wraps over ten maps, START POINT wraps per map and resets with the level.

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Convert scenario_structure_bsp tags to Dreamcast-ready render chunks ('DCBS').
 
-  python tools/assets/convert_bsp.py [--map a10] [--obj] [--ratio 1] [--lm-gain 1.0] [--no-import]
+  python tools/assets/convert_bsp.py [--map a10] [--obj] [--ratio 1] [--lm-gain 1.0] [--split-depth 2] [--no-import]
 
 Output: assets_build/<map>/bsp/<bsp name>.dcb  (+ .obj preview with --obj) and bsp/bsp_index.json
 
 Layout (little endian, every section 32-byte aligned):
-  header 128B: 'DCBS', version u32=4 (3: triangles wound front = (b-a)x(c-a) along the surface normal, see orient();
-              4: indices are strips, see below), counts: materials, clusters, chunks, vertices, indices, portals, portal_verts (7 x u32),
-              bounds min xyz max xyz (6 x f32), lightmap_bitmap_tag_index u32, 7 section offsets u32
+  header 128B: 'DCBS', version u32=5 (3: triangles wound front = (b-a)x(c-a) along the surface normal, see orient();
+              4: indices are strips, see below; 5: detail_layers side blob), counts: materials, clusters, chunks, vertices, indices,
+              portals, portal_verts (7 x u32), bounds min xyz max xyz (6 x f32), lightmap_bitmap_tag_index u32, 7 section offsets u32
               (materials, clusters, chunks, vertices, indices, portals, portal_verts),
-              start position xyz f32 + yaw f32 (player start inside this BSP, else centre of cluster 0), reserved
+              start position xyz f32 + yaw f32 (player start inside this BSP, else centre of cluster 0),
+              @108 detail_layers offset u32, @112 detail_layers count u32 (= materials; both 0 in v2-4 files), reserved
   material 16B : shader_tag_index u32, lightmap_index s16 (index into the lightmap bitmap's data list, -1 none), flags u16,
                  base_bitmap_tag_index u32 (0xFFFFFFFF none), kind u16 (0 opaque, 1 alpha, 2 additive, 3 punch-through, 4 glass),
                  two_sided u16 (1: drawn without back-face culling)
@@ -21,13 +22,30 @@ Layout (little endian, every section 32-byte aligned):
                  sampled per vertex = baked lighting, ready for the PVR vertex colour)  -- the PVR 32-byte vertex slot
   Chunks keep Halo's own triangles (as halo-64 does: --ratio < 1 decimates with quadric edge collapse, but MeshLab's collapses
   leave stretched texture slivers) and are lit per vertex, so no lightmap texture or second pass is needed at runtime.
+  Level triangles are split where the lightmap changes across them (halo-64 split_by_lightmap, --split-depth, 0 = off), so
+  vertex colour can follow shadow edges.
   index    u16 strips, relative to the chunk's first_vertex: per strip its length n then n vertex indices; triangle k of a strip is
            (s[k], s[k+1], s[k+2]), every other one turned round (s[k+1], s[k], s[k+2]) (halo-64 triangle_strips); index_count
            counts every u16 including the lengths
   portal   28B : front s16, back s16, first_vert u32, vert_count u32, centroid 3 x f32, reserved 4
   portal vertex 12B: x y z
+  detail_layers 40B per material (same order as the material table; a side blob so material stays 16 B for the runtime alias,
+                 refresh_materials.py and mapeditor/formats.py): 2 layers x 20 B
+                 {bitmap_tag u32 (0xFFFFFFFF none), scale_u f32, scale_v f32, far_sq f32, func u32}
+                 layer 0 = primary or secondary detail map, layer 1 = micro detail map (OpenCE rasterizer_xbox_environment.c
+                 _rasterizer_environment_diffuse_texture_draw: t1 primary, t2 secondary, t3 micro over t0 base). Only senv kind 0.
+                 detail uv = base uv * (scale_u, scale_v); scale already holds the tag scale times the 'rescale detail maps' factor
+                 base_size / detail_size per axis (original Xbox sizes).
+                 func = OpenCE detail map function enum value, kept 1:1:
+                   DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY 0  C = 2*C*D   (PVR blend DESTCOLOR/SRCCOLOR)
+                   DETAIL_FUNC_MULTIPLY               1  C = C*D     (PVR blend DESTCOLOR/ZERO)
+                   (2 double biased add has no PVR blend: such a layer is stored as none.)
+                 far_sq = squared world-unit distance past which the layer samples only its fully grey (faded) mip, i.e. draws
+                 nothing visible for func 0; DETAIL_FAR_UNLIMITED (3.4e38) when no grey mip is reached or func 1 (grey is not
+                 neutral under multiply). Compare against the eye-to-chunk squared distance (world units).
 World units are Halo world units (1 wu = 10 feet); the engine scales."""
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -52,6 +70,19 @@ CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecima
 OVERRIDE = {}     # (cluster, material) -> callable(v, idx) -> (v, idx): hand-decimated replacement (import/3d, see import_3d.py)
 
 
+_ALPHA_CUTS = {}
+
+
+def alpha_cuts(tag):
+    """Whether a bitmap's base level has texels the Xbox alpha test drops (alpha <= 0x7F)."""
+    key = (id(tag.m), tag.index)
+    if key not in _ALPHA_CUTS:
+        bds = tag.node["bitmap data"]
+        img = cbm.decode(tag.m, bds[0]) if bds else None
+        _ALPHA_CUTS[key] = img is not None and bool((np.asarray(img)[..., 3] <= 0x7F).any())
+    return _ALPHA_CUTS[key]
+
+
 def base_map(shader):
     """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass."""
     if not shader or not shader.tag:
@@ -68,7 +99,13 @@ def base_map(shader):
         return first("base map", "primary detail map", "secondary detail map"), (3 if tested else 0)
     if cls in ("soso",):
         # Uniform patches are decals over the body, not opaque rectangles.
-        return first("base map"), (1 if n["shader model flags"] & 8 else 0)
+        flags = n["shader model flags"]
+        if flags & 8:
+            return first("base map"), 1
+        # OpenCE rasterizer_xbox_models.c model pass: alpha test on the base map's alpha (ALPHAREF 0x7F, GREATER) unless
+        # "not alpha tested" (bit 2) or a decal. Tested only where the base map cuts, so solid bodies stay in the opaque list.
+        bm = n["base map"].tag if n["base map"] else None
+        return first("base map"), (3 if bm is not None and not flags & 4 and alpha_cuts(bm) else 0)
     if cls in ("schi", "scex", "sotr"):
         maps = (n["maps 4 stage"] or n["maps 2 stage"]) if cls == "scex" else n["maps"]
         flags = n[{"schi": "shader transparent chicago flags", "scex": "shader transparent chicago extended flags",
@@ -95,6 +132,113 @@ def base_map(shader):
     if cls == "swat":
         return first("base map", "reflection map"), 1
     return None, 1
+
+
+# Detail layers (DCBS v5). func values are OpenCE's detail map function enum (rasterizer_xbox_environment.c :251-257).
+DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY = 0   # rgb_inputs 0x080C080C: C = 2*C*D
+DETAIL_FUNC_MULTIPLY = 1                 # rgb_inputs 0x080C0000: C = C*D
+DETAIL_FUNCS = {"double biased multiply": DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, "multiply": DETAIL_FUNC_MULTIPLY}
+DETAIL_NONE = (0xFFFFFFFF, 0.0, 0.0, 0.0, 0)
+DETAIL_FAR_UNLIMITED = 3.4e38            # far_sq when the layer never turns neutral: the runtime's DETAIL_FAR governs
+DETAIL_LAYER = struct.Struct("<I3fI")    # 20 B, two per material
+FOCAL = 320.0 / 0.70020753821            # src/level.c focal: 320 / tan(35 degrees), BASE_HALF_FOV horizontal half fov
+
+_MEAN_ALPHA = {}
+
+
+def mean_alpha(tag):
+    """Mean alpha (0..1) of a bitmap's first image; 1 when it cannot be decoded."""
+    key = (id(tag.m), tag.index)
+    if key not in _MEAN_ALPHA:
+        bds = tag.node["bitmap data"]
+        img = cbm.decode(tag.m, bds[0]) if bds else None
+        _MEAN_ALPHA[key] = 1.0 if img is None else float(np.asarray(img)[..., 3].mean()) / 255.0
+    return _MEAN_ALPHA[key]
+
+
+def bitmap_size(tag):
+    """(width, height) of a bitmap's first image as stored on the Xbox (what rasterizer_set_texture returns), or None."""
+    bds = tag.node["bitmap data"] if tag is not None else None
+    return (bds[0]["width"], bds[0]["height"]) if bds else None
+
+
+def detail_far(tag, scale, ratio, func):
+    """World distance past which a detail layer samples only fully grey texels.
+    Xbox tool fade (OpenCE bitmaps/bitmap_extract.c:1669-1678): mip i is faded by PIN(i / (count*(1-fade) + fade), 0, 1),
+    count = the bitmap data's mipmap count, so the first fully grey Xbox mip is ceil(count*(1-fade) + fade). convert_bitmaps
+    shrinks detail maps to `side` (its mip 0 = Xbox mip `shift`). Texels per pixel at distance d is side*scale/ratio * d/focal,
+    so mip L is sampled from d = 2^L * ratio * focal / (side*scale).  -> 0: already grey at mip 0 (drop the layer);
+    DETAIL_FAR_UNLIMITED: never grey, unknown, or func multiply (grey 0x7F halves under C*D, so it is not neutral)."""
+    bds = tag.node["bitmap data"]
+    count = bds[0]["mipmap count"] if bds else 0
+    if func != DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY or not count or not ratio > 0 or not scale > 0:
+        return DETAIL_FAR_UNLIMITED
+    w, h = bds[0]["width"], bds[0]["height"]
+    side = cbm.side_for(w, h, cbm.LIMIT["detail"])
+    shift = max(0, int(round(math.log2(w / side))))
+    fade = float(tag.node["detail fade factor"])
+    grey = math.ceil(count * (1.0 - fade) + fade) - shift
+    if grey <= 0:
+        return 0.0
+    if grey > math.log2(side):   # past our last mip: never fully grey
+        return DETAIL_FAR_UNLIMITED
+    return (2.0 ** grey) * ratio * FOCAL / (side * scale)
+
+
+def detail_layers(shader, kind, ratio):
+    """[layer 0, layer 1] (DETAIL_LAYER tuples) for one BSP material. OpenCE _rasterizer_environment_diffuse_texture_draw
+    (rasterizer_xbox_environment.c:1469-1754): D = mix(secondary, primary) by the secondary map's alpha (type normal,
+    rgb_inputs[0] 0x3A0A1A09) or by the base map's alpha (blended types, 0x380A1809); C = f(base, D); C = g(C, micro).
+    Dreamcast adaptation (PVR: no multitexture, one blend pass per layer): layer 0 is ONE of primary / secondary -- primary
+    when the mix weight's mean alpha >= 0.5 else secondary, none when the picked map is missing; layer 1 = micro.
+    Double biased add (a + 2b - 1) has no PVR blend: that layer is none. Only senv in the opaque list (kind 0); alpha-tested
+    kind 3 (drawn blended, no punch-through list) gets none. ratio = world units per base UV unit (uv_ratio)."""
+    none = [DETAIL_NONE, DETAIL_NONE]
+    if not shader or not shader.tag or shader.cls != "senv" or kind != 0:
+        return none
+    n = shader.tag.node
+    base = n["base map"].tag if n["base map"] else None
+    base_size = bitmap_size(base)
+    rescale = n["diffuse flags"] & 1   # 'rescale detail maps'
+
+    def layer(dep, tag_scale, func_name):
+        func = DETAIL_FUNCS.get(func_name)
+        size = bitmap_size(dep.tag) if dep else None
+        if func is None or size is None:
+            return DETAIL_NONE
+        ku = kv = 1.0
+        if rescale and base_size:   # OpenCE :1567-1611: base_map_size / detail_map_size per axis
+            ku, kv = base_size[0] / size[0], base_size[1] / size[1]
+        su, sv = float(tag_scale) * ku, float(tag_scale) * kv
+        far = detail_far(dep.tag, max(abs(su), abs(sv)), ratio, func)   # the denser axis reaches the grey mip first
+        if far <= 0:
+            return DETAIL_NONE
+        return (dep.tag.index, su, sv, min(far * far, DETAIL_FAR_UNLIMITED), func)
+
+    # Mix weight toward primary: secondary alpha (normal) or base alpha (blended). A missing map binds the default 2d
+    # detail texture (OpenCE rasterizer_xbox.c rasterizer_set_texture: default_textures[type], bitmap = usage 2), grey 128
+    # alpha 255: neutral under 2ab, so a missing secondary weighs 1 and picking a missing map means no detail at all.
+    prim, sec = n["primary detail map"], n["secondary detail map"]
+    if n["shader environment type"] == "normal":
+        w = mean_alpha(sec.tag) if sec and sec.tag else 1.0
+    else:
+        w = mean_alpha(base) if base is not None else 1.0
+    pick = (prim, n["primary detail map scale"]) if w >= 0.5 else (sec, n["secondary detail map scale"])
+    first = layer(pick[0], pick[1], n["detail map function"]) if pick[0] else DETAIL_NONE
+    micro = layer(n["micro detail map"], n["micro detail map scale"], n["micro detail map function"])
+    return [first, micro]
+
+
+def uv_ratio(pos, uv, tris):
+    """Median world units per base UV unit over a material's triangles (sqrt(world area / uv area)); 0 when unknown."""
+    if not len(tris):
+        return 0.0
+    p, t = pos[tris], uv[tris]
+    world = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    e1, e2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    tex = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+    ok = (tex > 1e-12) & (world > 1e-12)
+    return float(np.median(np.sqrt(world[ok] / tex[ok]))) if ok.any() else 0.0
 
 
 def two_sided(shader):
@@ -217,6 +361,120 @@ def sample(img, u, v):
             img[y1, x0] * (1 - fx) * fy + img[y1, x1] * fx * fy)
 
 
+# Lightmap-driven triangle split (halo-64 tools/n64/level.py split_by_lightmap / lightmap_wants_split / midpoint, CC0): a triangle is
+# split where its lightmap changes across it (shadow edges, pools of light), because one colour per vertex cannot show that.
+# An edge splits at its midpoint when it spans more than SPLIT_TEXELS lightmap texels and the lightmap there differs from its ends'
+# average by more than SPLIT_DIFFERENCE; decisions are per edge (shared by both neighbours, across chunks) so no crack opens.
+# Each split costs triangles: --split-depth 0 turns it off (Halo's own triangles).
+SPLIT_DEPTH = 2
+SPLIT_TEXELS = 4.0
+SPLIT_DIFFERENCE = 0.1
+LIGHTMAP_FILL = ((255, 255, 0), (255, 0, 0))   # what Halo fills a lightmap page's unused texels with
+
+
+class LightPage:
+    """One lightmap page for the split test: its texels (0..1) and which are padding (LIGHTMAP_FILL)."""
+
+    def __init__(self, img):
+        self.img = img
+        self.height, self.width = img.shape[:2]
+        px = np.rint(img * 255).astype(np.int32)
+        self.fill = np.zeros(img.shape[:2], bool)
+        for f in LIGHTMAP_FILL:
+            self.fill |= (px == np.array(f)).all(-1)
+
+    def colour(self, u, v):
+        """halo-64 sample_lightmap: the texels within 1.5 (else 3) texels weighted by distance, padding left out (a vertex is often
+        on the edge of its chart); None if there are none."""
+        x, y = u * self.width - 0.5, v * self.height - 0.5
+        for radius in (1.5, 3.0):
+            x0, x1 = max(int(np.floor(x - radius)), 0), min(int(np.ceil(x + radius)), self.width - 1)
+            y0, y1 = max(int(np.floor(y - radius)), 0), min(int(np.ceil(y + radius)), self.height - 1)
+            if x0 > x1 or y0 > y1:
+                continue
+            gy, gx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+            d = np.hypot(gx - x, gy - y)
+            w = np.where((d <= radius) & ~self.fill[y0:y1 + 1, x0:x1 + 1], radius - d + 0.25, 0.0)
+            total = w.sum()
+            if total > 0:
+                return (self.img[y0:y1 + 1, x0:x1 + 1] * w[..., None]).sum((0, 1)) / total
+        return None
+
+
+class LightSplitter:
+    """Splits the triangles of one material's chunks.  Edge decisions are kept per BSP material so the chunks sharing an edge agree."""
+
+    def __init__(self, page, depth):
+        self.page, self.depth = page, depth
+        self.edges = {}
+        self.stats = [0, 0]   # triangles in, triangles out
+
+    def wants(self, p, q):
+        """Whether edge p-q (vertex rows x y z u v lu lv r g b) crosses a lightmap change."""
+        key = tuple(sorted((tuple(np.round(p[:3], 4)), tuple(np.round(q[:3], 4)))))
+        if key not in self.edges:
+            pg = self.page
+            texels = np.hypot((p[5] - q[5]) * pg.width, (p[6] - q[6]) * pg.height)
+            mid = pg.colour((p[5] + q[5]) / 2, (p[6] + q[6]) / 2) if texels > SPLIT_TEXELS else None
+            a, b = (pg.colour(p[5], p[6]), pg.colour(q[5], q[6])) if mid is not None else (None, None)
+            # an end on padding has no colour of its own: its baked one stands in
+            a = p[7:10] / LM_GAIN if mid is not None and a is None else a
+            b = q[7:10] / LM_GAIN if mid is not None and b is None else b
+            self.edges[key] = mid is not None and bool(np.abs(mid - (a + b) / 2).max() > SPLIT_DIFFERENCE)
+        return self.edges[key]
+
+    def split(self, v, idx, vn):
+        """v (N,10), idx (T,3), vn (N,3) -> the same with split triangles and their new midpoint vertices."""
+        verts, norms = list(v), list(vn)
+        mids = {}
+        img = self.page.img
+
+        def midpoint(i, j):
+            k = (i, j) if i < j else (j, i)
+            if k not in mids:
+                p, q = verts[i], verts[j]
+                m = (p + q) / 2
+                c = self.page.colour(m[5], m[6])
+                if c is not None:   # lit from the lightmap there (the same bake as the vertices')
+                    m[7:10] = np.clip(sample(img, np.array([m[5]]), np.array([m[6]]))[0] * LM_GAIN, 0, 1)
+                n = norms[i] + norms[j]
+                verts.append(m.astype(np.float32))
+                norms.append(n / (np.linalg.norm(n) or 1.0))
+                mids[k] = len(verts) - 1
+            return mids[k]
+
+        def recurse(a, b, c, depth):
+            if depth >= self.depth:
+                return [(a, b, c)]
+            s = [self.wants(verts[a], verts[b]), self.wants(verts[b], verts[c]), self.wants(verts[c], verts[a])]
+            if not any(s):
+                return [(a, b, c)]
+            mab = midpoint(a, b) if s[0] else None
+            mbc = midpoint(b, c) if s[1] else None
+            mca = midpoint(c, a) if s[2] else None
+            if sum(s) == 3:
+                kids = [(a, mab, mca), (mab, b, mbc), (mca, mbc, c), (mab, mbc, mca)]
+            elif sum(s) == 1:
+                if mab is not None:
+                    kids = [(a, mab, c), (mab, b, c)]
+                elif mbc is not None:
+                    kids = [(a, b, mbc), (a, mbc, c)]
+                else:
+                    kids = [(a, b, mca), (mca, b, c)]
+            elif mab is None:    # two edges: the corner between them, and the rest in two
+                kids = [(c, mca, mbc), (a, b, mbc), (a, mbc, mca)]
+            elif mbc is None:
+                kids = [(a, mab, mca), (b, c, mca), (b, mca, mab)]
+            else:
+                kids = [(b, mbc, mab), (c, a, mab), (c, mab, mbc)]
+            return [t for k in kids for t in recurse(*k, depth + 1)]
+
+        out = [t for a, b, c in idx.tolist() for t in recurse(a, b, c, 0)]
+        self.stats[0] += len(idx)
+        self.stats[1] += len(out)
+        return np.array(verts, np.float32), np.array(out, np.int64).reshape(-1, 3), np.array(norms, np.float32)
+
+
 _SCRATCH = []
 
 
@@ -319,6 +577,26 @@ def player_start(m, lo, hi, chunks):
     return (float(c[0]), float(c[1]), float(c[2]), 0.0)
 
 
+DCBS_ORDER = ["materials", "clusters", "chunks", "vertices", "indices", "portals", "portal_verts", "detail_layers"]
+
+
+def pack_dcbs(blobs, counts, lo, hi, lightmap_tag, start):
+    """Header + 32-byte aligned sections (layout in the module docstring). The 7 section offsets name the v4 sections;
+    detail_layers' offset and count (= materials) sit in the header's spare words at 108 / 112."""
+    hdr_size = 128
+    offs, pos = [], hdr_size
+    for k in DCBS_ORDER:
+        pos = (pos + 31) & ~31
+        offs.append(pos)
+        pos += len(blobs[k])
+    header = b"DCBS" + struct.pack("<I7I6fI7I4fII", 5, *counts, *lo, *hi, lightmap_tag, *offs[:7], *start, offs[7], counts[0])
+    out = bytearray(header)
+    out += bytes(hdr_size - len(out))
+    for k, off in zip(DCBS_ORDER, offs):
+        out += bytes(off - len(out))
+        out += blobs[k]
+    return out
+
 def convert(m, entry, tag_by_id, with_obj=False):
     n = bsp_node(m, entry)
     surf = n["surfaces"]
@@ -327,6 +605,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
     mats, mat_of_surface = [], np.full(len(surf), -1, np.int32)
     verts = []  # per material: (N,10) float32  x y z u v lu lv r g b (baked lightmap colour)
     norms = []  # per material: (N,3) vertex normals (winding, orient())
+    splitters = []  # per material: LightSplitter, or None (no lightmap / splitting off)
+    pages = {}
     lm_imgs = lightmap_images(m, n["lightmaps bitmap"])
     for lm_i, lm in enumerate(n["lightmaps"]):
         for mat in lm["materials"]:
@@ -355,11 +635,19 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mat_of_surface[first:first + count] = len(mats)
             shader = mat["shader"]
             bm, kind = base_map(shader)
-            mats.append(dict(shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mtri = tri[first:first + count].astype(np.int64)
+            mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
+            ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
+            mats.append(dict(detail=detail_layers(shader, kind, ratio), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
             norms.append(nrm)
+            lit = has_lm and cnt and lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None
+            if lit and SPLIT_DEPTH > 0:
+                splitters.append(LightSplitter(pages.setdefault(lm_i, LightPage(lm_imgs[lm_i])), SPLIT_DEPTH))
+            else:
+                splitters.append(None)
     # cluster -> surfaces via subclusters
     cluster_surfaces = []
     owner = np.full(len(surf), -1, np.int32)
@@ -403,19 +691,22 @@ def convert(m, entry, tag_by_id, with_obj=False):
             v = verts[mi][used]
             vn = norms[mi][used]
             idx = inv.reshape(-1, 3)
-            v_in = v
+            v_in, vn_in = v, vn
             if CAPTURE:
                 CAPTURE(ci, mi, mat, v, idx)
             if (ci, mi) in OVERRIDE:
                 v, idx = OVERRIDE[(ci, mi)](v, idx)
             else:
+                if splitters[mi]:
+                    v, idx, vn = splitters[mi].split(v, idx, vn)
+                    v_in, vn_in = v, vn
                 v, idx = decimate(v, idx, RATIO)
             used_v = np.unique(idx)               # drop vertices orphaned by the collapse
             remap = np.zeros(len(v), np.int64)
             remap[used_v] = np.arange(len(used_v))
             v, idx = v[used_v], remap[idx]
             # winding from the source normals (decimated / imported vertices take their nearest source vertex's)
-            vn_out = vn[nearest_index(v[:, :3], v_in[:, :3])]
+            vn_out = vn_in[nearest_index(v[:, :3], v_in[:, :3])]
             idx, *w = orient(v[:, :3], idx, vn_out, not mat["two_sided"])
             mat["wind"] = [a + b for a, b in zip(mat["wind"], w)]
             tri_count += len(idx)
@@ -433,6 +724,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
             out_idx.append(idx.reshape(-1))
             vbase += len(used)
             ibase += idx.size
+    split_in = sum(sp.stats[0] for sp in splitters if sp)
+    split_out = sum(sp.stats[1] for sp in splitters if sp)
     V = np.concatenate(out_verts) if out_verts else np.zeros((0, 10), np.float32)
     I = np.concatenate(out_idx) if out_idx else np.zeros(0, np.uint16)
 
@@ -480,30 +773,24 @@ def convert(m, entry, tag_by_id, with_obj=False):
         b += struct.pack("<hhII3f4x", fr, bk, first, cnt, *cen)
     blobs["portals"] = bytes(b)
     blobs["portal_verts"] = b"".join(struct.pack("<3f", *p) for p in pverts)
+    blobs["detail_layers"] = b"".join(DETAIL_LAYER.pack(*ly) for mt in mats for ly in mt["detail"])
 
-    order = ["materials", "clusters", "chunks", "vertices", "indices", "portals", "portal_verts"]
     counts = [len(mats), cl_count, len(chunks), len(V), len(I), len(portals), len(pverts)]
-    hdr_size = 128
-    offs, pos = [], hdr_size
-    for k in order:
-        pos = (pos + 31) & ~31
-        offs.append(pos)
-        pos += len(blobs[k])
     start = player_start(m, lo, hi, chunks)
-    header = b"DCBS" + struct.pack("<I7I6fI7I4f", 4, *counts, *lo, *hi, lmdep.tag.index if lmdep and lmdep.tag else 0xFFFFFFFF, *offs, *start)
-    out = bytearray(header)
-    out += bytes(hdr_size - len(out))
-    for k in order:
-        while len(out) < offs[order.index(k)]:
-            out.append(0)
-        out += blobs[k]
+    out = pack_dcbs(blobs, counts, lo, hi, lmdep.tag.index if lmdep and lmdep.tag else 0xFFFFFFFF, start)
     chunk_owners = [c["owners"] & 0xFFFFFFFFFFFFFFFF for c in chunks]   # clusters 0..63
     wind = np.sum([mt["wind"] for mt in mats], 0) if mats else np.zeros(3, int)
-    stats = dict(chunk_owners=chunk_owners, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
+    stats = dict(chunk_owners=chunk_owners, split_from=split_in, split_to=split_out, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
                  two_sided_materials=sum(1 for mt in mats if mt["two_sided"]), materials=len(mats), clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count,
                  strip_vertices=len(I) - strip_count,
                  portals=len(portals), orphan_surfaces=orphan, bytes=len(out), lo=[float(x) for x in lo], hi=[float(x) for x in hi],
-                 lightmap_bitmap=lmdep.path if lmdep else None, start=[float(x) for x in start], shaders=sorted({mt["shader_path"] for mt in mats if mt["shader_path"]}))
+                 lightmap_bitmap=lmdep.path if lmdep else None,
+                 detail=[dict(material=i, shader=mt["shader_path"], uv_ratio=round(mt["uv_ratio"], 4),
+                              layers=[dict(bitmap=ly[0], scale=[round(ly[1], 3), round(ly[2], 3)], func=ly[4],
+                                           far=None if ly[3] >= DETAIL_FAR_UNLIMITED else round(math.sqrt(ly[3]), 2))
+                                      if ly[0] != 0xFFFFFFFF else None for ly in mt["detail"]])
+                         for i, mt in enumerate(mats) if any(ly[0] != 0xFFFFFFFF for ly in mt["detail"])],
+                 start=[float(x) for x in start], shaders=sorted({mt["shader_path"] for mt in mats if mt["shader_path"]}))
     obj = None
     if with_obj:
         # indices are chunk-local, emit with per-chunk offsets
@@ -521,10 +808,11 @@ def convert(m, entry, tag_by_id, with_obj=False):
 
 
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
+    SPLIT_DEPTH = int(argv[argv.index("--split-depth") + 1]) if "--split-depth" in argv else SPLIT_DEPTH
     want_obj = "--obj" in argv
     out = ht.ROOT / "assets_build" / name / "bsp"
     out.mkdir(parents=True, exist_ok=True)
@@ -545,6 +833,9 @@ def main(argv):
         OVERRIDE.clear()
         if "--no-import" not in argv:
             OVERRIDE.update(i3.bsp_overrides(short))
+        if not bsp_node(m, entry)["surfaces"]:   # d40_space: an empty set the final cutscene flies through; nothing to draw or walk
+            print(f"{short:10} no surfaces: skipped")
+            continue
         blob, stats, obj = convert(m, entry, m.by_id, want_obj)
         (out / f"{short}.dcb").write_bytes(blob)
         # chunk owners (OpenCE-less, after halo-64 tools/n64/level.py surface_homes): a surface where clusters meet is listed by several of
@@ -558,7 +849,11 @@ def main(argv):
         total += len(blob)
         print(f"{short:10} tris {stats['triangles']:6} strip verts {stats['strip_vertices']:6} verts {stats['vertices']:6} chunks {stats['chunks']:4} "
               f"clusters {stats['clusters']:3} orphans {stats['orphan_surfaces']:4} {len(blob) / 1048576:.2f} MB  "
-              f"wind kept {stats['wound_as_stored']} flipped {stats['wound_flipped']} weak {stats['wound_weak']} two-sided mats {stats['two_sided_materials']}")
+              f"split {stats['split_from']}->{stats['split_to']} wind kept {stats['wound_as_stored']} flipped {stats['wound_flipped']} weak {stats['wound_weak']} two-sided mats {stats['two_sided_materials']}")
+        for d in stats["detail"]:   # per material detail layers: bitmap tag, scale, func, far (world units; '-' = unlimited)
+            desc = ["none" if ly is None else f"bm {ly['bitmap']} x{ly['scale'][0]:g}/{ly['scale'][1]:g} f{ly['func']} far "
+                    f"{'-' if ly['far'] is None else ly['far']}" for ly in d["layers"]]
+            print(f"  detail m{d['material']:<3} wu/uv {d['uv_ratio']:<8g} L0 {desc[0]:40} L1 {desc[1]:40} {d['shader']}")
     (out / "bsp_index.json").write_text(json.dumps(index, indent=1))
     print(f"total {total / 1048576:.2f} MB")
 

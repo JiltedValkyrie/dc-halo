@@ -26,6 +26,8 @@ Authoritative checkout: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`.
 `level_view` opens `resident_pause` inside the loaded game loop. Only menu input,
 rendering and existing audio-stream servicing run during this loop. Physics,
 AI, campaign scripts, particles, placement animation and weapon updates do not run.
+Looping HUD warning sounds (low shield, heartbeat) are stopped on entry
+(`hud_game_silence`); the frame loop re-triggers them after resume.
 The frontend draws the existing menu with resident glyph atlases over the world;
 no menu scene, menu music, level assets or sound indexes are reloaded.
 

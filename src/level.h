@@ -16,6 +16,8 @@ void level_set_god_mode(int enabled);
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
 void level_set_start_section(int section);
+/* Level select (map.h): the map the next new campaign loads. A different map drops the current game and every per-map table. */
+void level_set_map(unsigned map);
 /* Shared menu state and resident overlay renderer; callback runs in translucent list. */
 void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t));
 void level_menu_rect(float x, float y, float w, float h, uint32_t color);

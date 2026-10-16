@@ -57,10 +57,10 @@ class ControlsTests(unittest.TestCase):
         self.assertIn("controls_test: ok", self.run_c("controls_test.c", ["controls.c"]))
 
     def test_menu_and_remap(self):
-        self.run_c("menu_test.c", ["menu.c", "controls.c"])
+        self.run_c("menu_test.c", ["menu.c", "controls.c", "map.c"])
 
     def test_settings_blob(self):
-        self.run_c("settings_test.c", ["settings.c", "menu.c", "controls.c"])
+        self.run_c("settings_test.c", ["settings.c", "menu.c", "controls.c", "map.c"])
 
 
 class HudSoundAssetTests(unittest.TestCase):
@@ -130,17 +130,35 @@ class SpriteTableTests(unittest.TestCase):
             _, first, count = struct.unpack_from("<III", data, o + i * 12)
             pips = [struct.unpack_from("<ffffffHH", data, pip_base + (first + k) * 28) for k in range(count)]
             self.assertEqual([p[6] for p in pips], sorted(p[6] for p in pips))
-            for xl0, xr0, y0, xl1, xr1, y1, alpha, _ in pips:
-                self.assertTrue(0 < alpha <= 255 and y0 < y1)
+            for xl0, xr0, y0, xl1, xr1, y1, alpha, coverage in pips:
+                self.assertTrue(0 < alpha <= 256 and y0 < y1)   # texel intensity + 1
+                self.assertTrue(0 < coverage <= 255)
                 self.assertTrue(-0.05 <= min(xl0, xl1) and max(xr0, xr1) <= 1.05 and xl0 < xr0 and xl1 < xr1)
             most = max(most, len({p[6] for p in pips}))
         self.assertGreaterEqual(most, 20)   # a health / shield meter has a threshold per pip, not one fill step
 
     @unittest.skipUnless(SPRITES.exists(), "hud_sprites.pak not exported")
+    def test_ammo_meters_have_a_threshold_per_round(self):
+        """The a8y8 meter's intensity byte holds one threshold per round (rifle 4*n, pistol 20*n+10): one bullet per shot."""
+        data = SPRITES.read_bytes()
+        tags, seqs, sprites = struct.unpack_from("<III", data, 4)
+        sheets = {struct.unpack_from("<III", data, 16 + i * 12)[0]: struct.unpack_from("<III", data, 16 + i * 12)[1:] for i in range(tags)}
+        seq = [struct.unpack_from("<II", data, 16 + tags * 12 + i * 8) for i in range(seqs)]
+        o = 16 + tags * 12 + seqs * 8 + sprites * 28
+        meter_count = struct.unpack_from("<I", data, o)[0]
+        meters = {struct.unpack_from("<III", data, o + 4 + i * 12)[0]: struct.unpack_from("<III", data, o + 4 + i * 12)[1:] for i in range(meter_count)}
+        pip_base = o + 4 + meter_count * 12
+
+        def thresholds(k):
+            first, count = meters[seq[sheets[1220][0] + k][0]]
+            return sorted({struct.unpack_from("<ffffffHH", data, pip_base + (first + j) * 28)[6] - 1 for j in range(count)})
+        self.assertEqual(thresholds(1), [4 * n for n in range(1, 61)])         # assault rifle
+        self.assertEqual(thresholds(5), [20 * n + 10 for n in range(12)])     # pistol
+
+    @unittest.skipUnless(SPRITES.exists(), "hud_sprites.pak not exported")
     def test_pip_budget(self):
         """Every pip is four 32 byte vertices on the TA each frame (one header per meter band): bound what a frame can cost.
-        The exporter cannot reach MAX_QUADS on a10's stripe-profile meters (the count is the connected pieces of one alpha, not edge
-        error), so the bound is the measured worst case plus a little: a regression that doubles a table fails here."""
+        The bound is the measured worst case plus a little: a regression that doubles a table fails here."""
         data = SPRITES.read_bytes()
         tags, seqs, sprites = struct.unpack_from("<III", data, 4)
         sheets = [struct.unpack_from("<III", data, 16 + i * 12) for i in range(tags)]
@@ -152,7 +170,7 @@ class SpriteTableTests(unittest.TestCase):
         for i in range(meter_count):
             sprite, _, count = struct.unpack_from("<III", data, o + 4 + i * 12)
             meters[sprite] = count
-            self.assertLessEqual(count, 1200)
+            self.assertLessEqual(count, 800)
         total = 0
         for tag, first_seq, seq_count in sheets:
             if tag in (1220, 1415):
@@ -165,7 +183,7 @@ class SpriteTableTests(unittest.TestCase):
         ammo = max(count_of(1220, k) for k in range(by_tag[1220][1]))
         frame = ammo + count_of(1415, 0) + count_of(1415, 2)
         self.assertGreater(frame, 0)
-        self.assertLessEqual(frame, 1800, "pips per worst-case HUD frame")
+        self.assertLessEqual(frame, 1400, "pips per worst-case HUD frame")
 
     def test_edge_tolerance_loosens_to_a_hard_cap(self):
         import numpy as np
@@ -201,6 +219,19 @@ class SpriteTableTests(unittest.TestCase):
         finally:
             ex.MAX_QUADS = old
         self.assertEqual(ex.HARD_TOLERANCE, 4.0)
+
+    def test_pips_carry_mean_coverage(self):
+        import numpy as np
+        import export_hud_sprites as ex
+        a = np.zeros((4, 10), dtype=int)
+        a[:, 2:6] = 41
+        cov = np.zeros((4, 10), dtype=int)
+        cov[:, 2:4] = 255
+        cov[:, 4:6] = 101
+        pips = ex.pips_of(a, coverage=cov)
+        self.assertEqual({p[0] for p in pips}, {41})
+        self.assertEqual({p[7] for p in pips}, {178})   # (255 + 101) / 2
+        self.assertEqual({p[7] for p in ex.pips_of(a)}, {255})
 
     def test_meter_pips_follow_slanted_stripes(self):
         import numpy as np

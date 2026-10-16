@@ -9,7 +9,7 @@ Output: assets_build/<map>/models.pak ('DCMP' | count | count x {tag u32, offset
         assets_build/<map>/models.json (per-model stats)
 LODs: each region permutation keeps two geometries, [0] best detail, [1] lowest detail (identical geometry shared).
 Model blob (little endian):
-  header 48B: 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, version u16
+  header 72B (data from 96): 'DCMD', nodes u16, markers u16, regions u16, perms u16, shaders u16, geoms u16, parts u16, version u16
               (1: triangles wound front = (b-a)x(c-a) along the vertex normals, see orient()),
               vertex_count u32, index_count u32, uscale f32, vscale f32, 6 x u32 section offsets
               (nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices -> stored after header; see SECTIONS)
@@ -17,7 +17,10 @@ Model blob (little endian):
   region 40B : name[32], first_perm u16, perm_count u16, pad 4
   perm   48B : name[32], lod0 s16, lod1 s16, first_marker u16, marker_count u16, flags u32 (bit 0 cannot be chosen randomly),
               variant s16 (OpenCE model_region_permutation.variant_number, tag "permutation number"), pad 2
-  marker 68B : name[32], node s16, pad 2, rotation 4f, translation 3f, pad 4
+  marker 68B : name[32], node s16, region u8, permutation u8, rotation 4f, translation 3f, pad 4
+               permutation markers first (region/permutation 0xFF: always present), then every instance of the model-level
+               markers (gbxmodel `markers`, sorted by name as in the tag) with the region and the permutation index local to it:
+               OpenCE models.c:832 model_get_marker_by_name keeps an instance when the region's chosen permutation is that one
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
                picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation)
@@ -205,6 +208,13 @@ def convert(m, tag, only_low=False):
             if best >= 0: need.add((best, "near"))
             if low >= 0: need.add((low, "far"))
         regions.append((r["name"], first, len(perms) - first))
+    for mk in (n.get("markers") or []):   # model-level markers (where "right hand", "primary trigger" live)
+        for inst in mk["instances"]:
+            region, perm, node = inst["region index"], inst["permutation index"], inst["node index"]
+            if not (0 <= region < 255 and 0 <= perm < 255 and 0 <= node < len(nodes)):
+                raise ValueError(f"{tag.path}: marker {mk['name']} instance region {region} permutation {perm} node {node}")
+            markers.append({"name": mk["name"], "node index": node, "region": region, "permutation": perm,
+                            "rotation": inst["rotation"], "translation": inst["translation"]})
 
     budget = None if (DECIMATE or only_low or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     read = {}   # geometry index -> [(part, vertices, triangles)] as stored
@@ -297,7 +307,8 @@ def convert(m, tag, only_low=False):
         b += name32(p["name"]) + struct.pack("<hhHHIh2x", geom_map.get((best, "near"), -1), geom_map.get((low, "far"), -1), fm, mc, p["flags"] if isinstance(p["flags"], int) else 0,
                                                  p.get("permutation number", 0) or 0)
     sec["perms"] = bytes(b)
-    sec["markers"] = b"".join(name32(mk["name"]) + struct.pack("<hxx4f3f4x", mk["node index"], *mk["rotation"], *mk["translation"]) for mk in markers)
+    sec["markers"] = b"".join(name32(mk["name"]) + struct.pack("<hBB4f3f4x", mk["node index"], mk.get("region", 0xFF), mk.get("permutation", 0xFF),
+                                                               *mk["rotation"], *mk["translation"]) for mk in markers)
     def sides(i, s):
         weak, total = wind.get(i, (0, 0))
         return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))

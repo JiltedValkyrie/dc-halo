@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "map.h"
 #include "menu.h"
 #include "audio.h"
 #include "scene.h"
@@ -174,7 +175,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         static const char *labels[] = {"CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS"};
         for (int i = 0; i < MAIN_ROWS; ++i) item(184 + i * 34, i == 0 && (level_paused || resident_menu) ? "RESUME" : labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
-            "Pillar of Autumn campaign.", "Audio and on-screen debug info.",
+            "Campaign: choose any level.", "Audio and on-screen debug info.",
             "Widescreen and 3D resolution.", "Dreamcast controller guide.", "The people behind Halo."
         };
         small(64, 356, descriptions[m->main_row], dim);
@@ -208,21 +209,33 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     } else if (m->page == PAGE_CAMPAIGN) {
         heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);
         static const char *const names[]={"EASY","NORMAL","HEROIC","LEGENDARY"};
-        char difficulty[40],section[40];snprintf(difficulty,sizeof(difficulty),"< %s >",names[m->difficulty]);
-        snprintf(section,sizeof(section),"< %s >",campaign_section_name((unsigned)m->start_section));
+        const map_info_t *level=map_info((unsigned)m->level);
+        if(!level) level=map_info(MAP_A10);
+        char difficulty[40],section[48],map_name[56],start[64];
+        snprintf(difficulty,sizeof(difficulty),"< %s >",names[m->difficulty]);
+        if(level->alpha) {   /* an Alpha map's start points are its BSPs (upper case, as the menu font shows them) */
+            char bsp[32];snprintf(bsp,sizeof(bsp),"%s",level->bsps[m->start_section<level->bsp_count?m->start_section:0]);
+            for(char *c=bsp;*c;c++) if(*c>='a' && *c<='z') *c=(char)(*c-32);
+            snprintf(section,sizeof(section),"< %s >",bsp);
+        } else snprintf(section,sizeof(section),"< %s >",campaign_section_name((unsigned)m->start_section));
+        snprintf(map_name,sizeof(map_name),"< %s >",level->title);
+        snprintf(start,sizeof(start),"START %s",level->title);
         if(m->campaign_active) {
-            const char *labels[]={"RESUME","RESTART CHECKPOINT","NEW CAMPAIGN","DIFFICULTY","START POINT","ABANDON TO TITLE"};
-            for(int i=0;i<6;i++) {
-                if(i==3) item_value(172+i*32,labels[i],difficulty,i==m->campaign_row,now);
-                else if(i==4) item_value(172+i*32,labels[i],section,i==m->campaign_row,now);
-                else item(172+i*32,labels[i],i==m->campaign_row,now);
+            const char *labels[]={"RESUME","RESTART CHECKPOINT","NEW CAMPAIGN","LEVEL","DIFFICULTY","START POINT","ABANDON TO TITLE"};
+            for(int i=0;i<7;i++) {
+                if(i==3) item_value(166+i*30,labels[i],map_name,i==m->campaign_row,now);
+                else if(i==4) item_value(166+i*30,labels[i],difficulty,i==m->campaign_row,now);
+                else if(i==5) item_value(166+i*30,labels[i],section,i==m->campaign_row,now);
+                else item(166+i*30,labels[i],i==m->campaign_row,now);
             }
         } else {
-            item(200,"START PILLAR OF AUTUMN",m->campaign_row==0,now);
-            item_value(242,"DIFFICULTY",difficulty,m->campaign_row==1,now);
-            item_value(284,"START POINT",section,m->campaign_row==2,now);
+            item(186,start,m->campaign_row==0,now);
+            item_value(224,"LEVEL",map_name,m->campaign_row==1,now);
+            item_value(262,"DIFFICULTY",difficulty,m->campaign_row==2,now);
+            item_value(300,"START POINT",section,m->campaign_row==3,now);
         }
-        small(64,372,"Start point: begin later in the mission (new campaign).",dim);
+        if(level->alpha) small(64,386,"ALPHA: map only - no AI, scripts, vehicles or cutscenes yet.",dim);
+        else small(64,386,"Start point: begin later in the mission (new campaign).",dim);
     } else if (m->page == PAGE_CONTROLS) {
         char sens[32];
         snprintf(sens, sizeof(sens), "< %d >", m->controls.look_sens);
@@ -356,6 +369,7 @@ int main(int argc, char **argv) {
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
             level_set_god_mode(menu.god_mode);
+            if(action==1) level_set_map((unsigned)menu.level);   /* resume / checkpoint keep the running map */
             level_set_start_section(menu.start_section);
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
                            menu.music_enabled?menu.music_volume*255/10:0);

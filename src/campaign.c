@@ -5,7 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 
 /* Header followed by nine tightly packed tables; all disk scalars little endian. */
-typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], reserved[3]; } disk_header_t;
+typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } disk_header_t;
 typedef char check_header_size[sizeof(disk_header_t) == 64 ? 1 : -1];
 typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
 typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* version 2: + flags */
@@ -191,17 +191,17 @@ static int validate(campaign_t *c) {
     }
     for (i=0; i<c->switch_count; ++i) {
         campaign_switch_t *s=c->switches+i;
-        if (s->volume >= c->volume_count || s->source>6 || s->destination>6) return 0;
+        if (s->volume >= c->volume_count || s->source>=CAMPAIGN_MAX_BSPS || s->destination>=CAMPAIGN_MAX_BSPS) return 0;
     }
     for (i=0; i<c->point_count; ++i) {
         campaign_point_t *p=c->points+i;
-        if (!memchr(p->name,0,32) || (p->bsp>6 && p->bsp!=CAMPAIGN_NONE)) return 0;
+        if (!memchr(p->name,0,32) || (p->bsp>=CAMPAIGN_MAX_BSPS && p->bsp!=CAMPAIGN_NONE)) return 0;
         for (j=0;j<3;++j) if (!finite_float(p->pos[j])) return 0;
         if (!finite_float(p->yaw) || !finite_float(p->pitch)) return 0;
     }
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
-        if (s->id!=i || s->bsp>6 || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
+        if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
         if (s->flags&~CAMPAIGN_SPAWN_DISABLED) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
@@ -210,7 +210,7 @@ static int validate(campaign_t *c) {
     }
     for (i=0; i<c->door_count; ++i) {
         campaign_door_t *d=c->doors+i;
-        if (d->object_name>=CAMPAIGN_MAX_OBJECTS || (d->bsp>6 && d->bsp!=CAMPAIGN_NONE)) return 0;
+        if (d->object_name>=CAMPAIGN_MAX_OBJECTS || (d->bsp>=CAMPAIGN_MAX_BSPS && d->bsp!=CAMPAIGN_NONE)) return 0;
         for (j=0;j<3;++j) if (!finite_float(d->pos[j])) return 0;
         if (!finite_float(d->yaw) || !finite_float(d->radius) || d->radius<=0 ||
             !finite_float(d->height) || d->height<=0 || !finite_float(d->position) ||
@@ -273,7 +273,7 @@ int campaign_load(campaign_t *c, const char *path) {
         fclose(file); free(data); return failure(c,"Campaign truncated or checksum mismatch");
     }
     fclose(file);
-    c->storage=data; c->package_id=h.hash; cursor=data;
+    c->storage=data; c->package_id=h.hash; c->flags=h.flags; cursor=data;
 #define TABLE(field,numfield,type,index) c->field=(type *)cursor; c->numfield=h.count[index]; cursor+=h.count[index]*sizeof(type)
     TABLE(volumes,volume_count,campaign_volume_t,0);
     TABLE(switches,switch_count,campaign_switch_t,1);
@@ -372,12 +372,15 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
         }
 blocked: ;
     }
-    if (!c->state.stage) return;
+    /* players.c:5072-5114: the player inside a switch volume of the current BSP switches BSP. a10's port gates them by its
+     * cryo / bridge stages; an Alpha package (no scripts) switches from the start, as OpenCE does. */
+    int gated=(c->flags&CAMPAIGN_FLAG_A10_STAGES)!=0;
+    if (gated && !c->state.stage) return;
     for (i=0;i<c->switch_count;++i) {
         campaign_switch_t *s=c->switches+i;
         if (!campaign_contains(c->volumes+s->volume,c->position)) continue;
         in_switch=1;
-        if (c->state.transition_latch || s->source!=c->state.bsp || (c->state.stage<2 && s->destination>1)) continue;
+        if (c->state.transition_latch || s->source!=c->state.bsp || (gated && c->state.stage<2 && s->destination>1)) continue;
         c->pending.id=0x80000000u|i; c->pending.type=CAMP_BSP;
         c->pending.arg=s->destination; c->pending.aux=s->source; c->pending.value=0;
         c->pending_track=CAMPAIGN_NONE; c->pending_valid=1;
@@ -448,7 +451,7 @@ void campaign_save(const campaign_t *c, campaign_snapshot_t *out) { *out=c->stat
 
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     uint32_t i;
-    if (!c->storage || saved->generation!=c->package_id || saved->bsp>6 || saved->stage>3 ||
+    if (!c->storage || saved->generation!=c->package_id || saved->bsp>=CAMPAIGN_MAX_BSPS || saved->stage>3 ||
         saved->difficulty>3 || saved->status>CAMP_FINISHED) return -1;
     for (i=0;i<c->track_count;++i)
         if (saved->pc[i]<c->tracks[i].start || saved->pc[i]>=c->tracks[i].start+c->tracks[i].count ||
@@ -482,6 +485,7 @@ const char *campaign_bsp_name(unsigned bsp) {
 }
 
 const char *campaign_objective(const campaign_t *c) {
+    if (!(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* an Alpha map runs no mission script: no objective */
     if (!c->state.stage) return "Complete cryo training";
     if (c->state.stage==1) return "Find Captain Keyes on the bridge";
     if (c->state.stage==2) return "Reach the lifeboats and escape";

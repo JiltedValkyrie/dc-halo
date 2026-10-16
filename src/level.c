@@ -16,6 +16,7 @@
 #include "collision.h"
 #include "sfx.h"
 #include "assets.h"
+#include "map.h"
 #include "weapon.h"
 #include "fx.h"
 #include "anim.h"
@@ -38,13 +39,16 @@
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
 /* Exterior x10 shots span the ship and ring. Keep their distant geometry in
  * the frustum; the interior/gameplay limits still bound PVR list work. */
-#define FAR_Z (cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : 90.0f)
+static float far_gameplay = 90.0f;   /* map.bin far clip (an Alpha map's sky fog distance), else a10's 90 */
+#define FAR_Z (cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay)
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
 
 /* The default PVR setup has no punch-through list and only a 512 KB vertex buffer (about 5k triangles). */
 static const pvr_init_params_t level_pvr = {
-    .opb_sizes = { PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_0 },   /* opaque tiles hold 32 primitives: busy views overflowed 16 and dropped triangles */
+    /* opaque tiles hold 32 primitives: busy views overflowed 16 and dropped triangles. Translucent 16 -> 32 for the detail pass
+     * (DETAIL_PASS): each ground tile gains up to two TR primitives per chunk. */
+    .opb_sizes = { PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_0 },
     .vertex_buf_size = 2 * 1024 * 1024,
     .opb_overflow_count = 6,
     .vbuf_doublebuf_disabled = 1
@@ -57,6 +61,14 @@ static weapon_t weapon;
 static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
 static int god_mode;
+/* A file of the current map: map_root()/rel. Several may be in use in one expression, so it rotates four buffers. */
+static const char *map_file(const char *rel) {
+    static char paths[4][96];
+    static unsigned next;
+    char *p = paths[next++ & 3];
+    snprintf(p, sizeof(paths[0]), "%s/%s", map_root(), rel);
+    return p;
+}
 static int campaign_valid, checkpoint_valid;
 static char campaign_error[128];
 static float death_timer, melee_timer;
@@ -65,7 +77,6 @@ static int player_grounded;
 static int tutorial_stage;
 static float tutorial_time;
 static float tutorial_origin[3];
-static unsigned sound_fire[2]={2190,2190},sound_reload[2]={2151,2151};
 static int loading_error;
 static struct { uint32_t tag; int volume; } voice_queue[32];
 static unsigned voice_read,voice_write;
@@ -117,14 +128,34 @@ typedef struct {
     uint32_t tag, offset, size;
     uint16_t w, h, side;
     uint8_t fmt, flags, mips, data_index;
-    uint8_t pad[10];
+    uint16_t height;   /* 0: side x side; else side x height, a rectangle without mips (sky clouds keep their aspect) */
+    uint8_t pad[8];
 } pak_texture;
+
+#define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
 
 typedef struct {
     pvr_ptr_t mem;
     pvr_poly_hdr_t op, tr, add, add_full;
+    pvr_poly_hdr_t detail_mul2, detail_mul;   /* detail map layer: double biased multiply, multiply (make_headers) */
     int tried;
 } gpu_texture;
+
+/* ---- detail maps (docs/DETAIL_MAPS.md) ----
+ * OpenCE rasterizer_xbox_environment.c _rasterizer_environment_diffuse_texture_draw: base x primary/secondary detail x micro
+ * detail in one multitexture pass, DESTCOLOR/ZERO over the lightmap, ZFUNC EQUAL, no z write. Dreamcast adaptation: the PVR has
+ * no multitexture, so each layer is its own TR-list pass over the chunk with the base pass's exact positions (same z). DCBS v5
+ * side blob (convert_bsp.py): per material 2 layers, 0 = primary or secondary detail, 1 = micro detail. */
+#define DETAIL_PASS 1                /* 0 drops the pass (A/B profiling) */
+#define DETAIL_FAR 12.0f             /* world units: fill-rate cap on top of the converter's grey-mip distance; tune on hardware */
+#define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
+#define DETAIL_VERTEX_BUDGET 8000    /* most TR list vertices the detail pass spends per frame */
+#define DETAIL_NONE 0xFFFFFFFFu
+#define DETAIL_FUNC_MUL2 0           /* double biased multiply 2ab: blend DESTCOLOR / SRCCOLOR */
+#define DETAIL_FUNC_MUL 1            /* multiply ab: blend DESTCOLOR / ZERO */
+/* KOS names PVR blend code 2 DESTCOLOR only; as the destination factor the hardware reads it as the source colour. */
+#define DETAIL_BLEND_SRCCOLOR PVR_BLEND_DESTCOLOR
+typedef struct { uint32_t tag; float su, sv, far_sq; uint32_t func; } bsp_detail_layer;
 
 static uint8_t *bsp;
 static int bsp_wound;   /* version 3: triangles wound front = (b-a)x(c-a) along the normal, back faces are culled (back_facing) */
@@ -144,6 +175,8 @@ static pak_texture *entries;
 static uint32_t entry_count;
 static gpu_texture *textures;          /* per pak entry */
 static int *material_texture;   /* pak entry index, -1 none */
+static bsp_detail_layer *detail_layers;   /* DCBS v5: 2 per material, aliases the file; NULL before v5 */
+static int (*material_detail_texture)[2];   /* pak entry per material and layer, -1 none; NULL without detail_layers */
 static int sky_available, sky_index = -1, space_exterior;
 static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
 static int space_threshold = -1, space_basis = -1;
@@ -218,7 +251,7 @@ void level_set_debug_info(int level) { show_stats=level<0?0:level>2?2:level; }  
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
 /* profiling counters shown by draw_stats(): see docs/PROFILING.md for the row layout */
-static uint32_t frame_transforms, frame_budget_start;
+static uint32_t frame_transforms, frame_budget_start, frame_detail_chunks;
 static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits, prof_peak_tris;
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 /* Resource high-water marks for one campaign run. AICA counts tracked SFX and
@@ -276,11 +309,11 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     pvr_poly_cxt_t c;
     int filter = PVR_FILTER_BILINEAR;
     uint32_t fmt = pvr_format(e);
-    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, fmt, e->side, e->side, t->mem, filter);
+    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, fmt, e->side, TEX_H(e), t->mem, filter);
     c.gen.culling = PVR_CULLING_NONE;
     c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
     pvr_poly_compile(&t->op, &c);
-        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, e->side, t->mem, filter);
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, filter);
     c.gen.culling = PVR_CULLING_NONE;
     c.depth.write = PVR_DEPTHWRITE_DISABLE;
     c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
@@ -292,6 +325,20 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     /* OpenCE distinguishes add from alpha_multiply_add. Cortana uses add. */
     c.blend.src = PVR_BLEND_ONE;
     pvr_poly_compile(&t->add_full, &c);
+    /* Detail layers (OpenCE rasterizer_xbox_environment.c :1447-1462: no z write, blend over the frame). The TR list sorts by
+     * depth and draws equal z, so the layer lands exactly on the base pass. Fog is already in the base pass. */
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, filter);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.blend.src = PVR_BLEND_DESTCOLOR;
+    c.blend.dst = DETAIL_BLEND_SRCCOLOR;   /* src*dst + dst*src = 2ab, OpenCE double biased multiply */
+    pvr_poly_compile(&t->detail_mul2, &c);
+    c.blend.dst = PVR_BLEND_ZERO;          /* ab, OpenCE multiply */
+    pvr_poly_compile(&t->detail_mul, &c);
 }
 
 static void make_glass_header(void) {
@@ -372,7 +419,7 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
     const pak_texture *e = &entries[entry];
     gpu_texture *t = &textures[entry];
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side,
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e),
                      t->mem, PVR_FILTER_BILINEAR);
     c.gen.culling = PVR_CULLING_NONE;
     c.depth.write = PVR_DEPTHWRITE_DISABLE;
@@ -385,6 +432,8 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
+static void gsky_free(void);
+static int gsky_uses(int entry);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
@@ -399,7 +448,7 @@ static int preload_scene_model_data(unsigned scene, unsigned bsp);
 
 static int load_assets(const char *name) {
     char path[96];
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcb", name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
     loading_show("Loading level geometry",path);
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -408,7 +457,7 @@ static int load_assets(const char *name) {
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     bsp = memalign(32, (size_t)n);
-    if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 4) {
+    if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 5) {
         fclose(f);
         return -1;
     }
@@ -427,10 +476,21 @@ static int load_assets(const char *name) {
     portal_verts = (const float *)(bsp + offsets[6]);
     if (counts[1] > 256)
         return -1;
+    {
+        /* v5 detail layer blob: offset at byte 108, count (= materials) at 112, 40 bytes per material. Older files, or a blob that
+         * does not fit, draw no detail. */
+        uint32_t detail_off, detail_count;
+        memcpy(&detail_off, bsp + 108, 4);
+        memcpy(&detail_count, bsp + 112, 4);
+        detail_layers = NULL;
+        if (*(uint32_t *)(bsp + 4) >= 5 && detail_off && !(detail_off & 3) && detail_count == counts[0] &&
+            detail_off <= (uint32_t)n && (uint32_t)n - detail_off >= detail_count * 2 * sizeof(bsp_detail_layer))
+            detail_layers = (bsp_detail_layer *)(bsp + detail_off);
+    }
 
     if (!pak) {
         loading_show("Loading texture index","bitmaps.pak");
-        pak = fopen("/cd/a10/bitmaps.pak", "rb");
+        pak = fopen(map_file("bitmaps.pak"), "rb");
         uint32_t head[2];
         if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
             return -1;
@@ -447,6 +507,15 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; i < counts[0]; i++) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
+    if (detail_layers && counts[0]) {
+        material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
+        if (!material_detail_texture) return -1;
+        for (uint32_t i = 0; i < counts[0]; i++)
+            for (int l = 0; l < 2; l++) {
+                const bsp_detail_layer *d = &detail_layers[i * 2 + l];
+                material_detail_texture[i][l] = d->tag == DETAIL_NONE || d->func > DETAIL_FUNC_MUL ? -1 : find_entry(d->tag, 0);
+            }
+    }
     for (uint32_t c = 0; c < counts[1]; c++) {
         for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f; cluster_hi[c][k] = -1e30f; }
     }
@@ -460,7 +529,7 @@ static int load_assets(const char *name) {
             if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
         }
     }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcv", name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcv", map_root(), name);
     {
         FILE *pf = fopen(path, "rb");
         uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
@@ -487,7 +556,7 @@ static int load_assets(const char *name) {
         }
         if (pf) fclose(pf);
     }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dco", name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dco", map_root(), name);
     {
         FILE *of = fopen(path, "rb");
         uint32_t head[2];
@@ -499,10 +568,17 @@ static int load_assets(const char *name) {
         }
         if (of) fclose(of);
     }
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.dcc", name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
     coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
-    if (!asset_tag_count()) asset_tagindex_open("/cd/a10/tagindex.bin");
+    if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
+    if (!map_data()->loaded && map_data_load() == 0 && map_data()->hud_sounds[0] != WPN_NONE)
+        hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
+    far_gameplay = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
+    /* weapon, grenade, actor variant and pickup tables (tools/assets/export_weapons.py); without the file the built-in a10
+     * pistol and rifle stand in. Before load_models: the first-person models are found by weapons.bin's tags. */
+    if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0)
+        printf("weapons.bin missing or bad: built-in pistol and rifle only\n");
     if (load_models(name) < 0)
         return -1;
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
@@ -535,6 +611,14 @@ static int load_assets(const char *name) {
         loading_show("Loading level texture", name);
         texture_for(entry);
     }
+    for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
+        for (int l = 0; l < 2; l++) {
+            int entry = material_detail_texture[i][l];
+            if (entry < 0 || textures[entry].tried) continue;
+            const char *name = asset_tag_name(entries[entry].tag);
+            loading_show("Loading detail texture", name ? name : "detail map");
+            texture_for(entry);
+        }
     if (space_engine_shader != UINT32_MAX) {
         for (uint32_t i = 0; i < counts[0]; i++) {
             if (materials[i].shader != space_engine_shader) continue;
@@ -543,7 +627,7 @@ static int load_assets(const char *name) {
             if (t) {
                 const pak_texture *e = &entries[entry];
                 pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side,
+                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e),
                                  t->mem, PVR_FILTER_BILINEAR);
                 c.gen.culling = PVR_CULLING_NONE;
                 c.depth.write = PVR_DEPTHWRITE_DISABLE;
@@ -559,7 +643,7 @@ static int load_assets(const char *name) {
     /* Both interior window clusters and exterior shots reference scenario skies. */
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
-    if (sky_available) {
+    if (sky_available && map_current() == MAP_A10) {   /* a10's space backdrop: its own tag numbers */
         loading_show("Loading space backdrop", "sky\\sky_x10\\sky_x10");
         load_sky_mesh(0, "sky\\space\\space");
         load_sky_mesh(1, "sky\\sky_x10\\sky_x10");
@@ -603,11 +687,6 @@ static int load_assets(const char *name) {
     xf = malloc((size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
     xf_out = malloc(max_chunk_vertices);
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
-    for(uint32_t i=0;i<asset_tag_count();i++) {
-        const char *path=asset_tag_name(i);
-        if(path && !strcmp(path,"sound\\sfx\\weapons\\assault rifle\\fire")) sound_fire[WPN_RIFLE]=i;
-        if(path && !strcmp(path,"sound\\sfx\\weapons\\weapon_anims\\ar_reload")) sound_reload[WPN_RIFLE]=i;
-    }
     if(xf && xf_out && chunk_order && campaign_mode) sample_resource_peaks();
     return xf && xf_out && chunk_order ? 0 : -1;
 }
@@ -618,13 +697,15 @@ static void unload_bsp(void) {
     reset_fx_headers();
     coll_free();
     free(bsp); free(material_texture); free(xf); free(xf_out); free(chunk_order);
-    free(pvs); free(chunk_owner);
+    free(pvs); free(chunk_owner); free(material_detail_texture);
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL;
+    material_detail_texture = NULL; detail_layers = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
     max_chunk_vertices = 0;
     sky_available = 0; sky_index = -1;
+    gsky_free();   /* its texture headers point into the textures this unload frees */
     sky_mesh_ready[0] = sky_mesh_ready[1] = 0;
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
@@ -999,42 +1080,75 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
     return shz_vec3_dot(shz_vec3_init(a[0],a[1],a[2]),normal) <= 0.0f;
 }
 
+/* Detail mode (draw_detail): the chunk again under a detail layer header. UVs are the base UVs times the layer scale, less the
+ * whole texels of the chunk's first vertex (floats lose UV precision at scale 300; the map repeats, so the offset is invisible).
+ * White vertex colour, no flashlight (the base pass already lit it: sampling again would double-count the light around the
+ * player). Positions and clipping are the base pass's, so z matches it exactly. detail_xf_chunk: xf already holds this chunk's
+ * view-space vertices (the second layer only rewrites the UVs). */
+static int detail_mode;
+static float detail_su, detail_sv;
+static const bsp_chunk *detail_xf_chunk;
+
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
-    frame_transforms += c->vertex_count;
     const bsp_vertex *src = &vertices[c->first_vertex];
-    const int additive = materials[c->material].kind == 2;
-    const int floor_on = flash_active();
-    shz_xmtrx_load_3x4(&view_mat);
-    for (uint32_t i = 0; i < c->vertex_count; i++) {
-        float *o = &xf[i * XF_STRIDE];
-        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-        o[0] = p.x; o[1] = p.y; o[2] = p.z;
-        xf_out[i] = outcode(p.x, p.y, p.z);
-        o[3] = src[i].u;
-        o[4] = src[i].v;
-        if (materials[c->material].kind == 4) {
-            /* Reflection-only glass has no 2D texture.  Its faint tint lets
-             * the bridge beyond the window remain visible. */
-            o[5] = .68f; o[6] = .78f; o[7] = .88f;
-        } else if (space_engine_ready && materials[c->material].shader == space_engine_shader) {
-            /* Halo's volumetric engine exhaust is self-lit, not baked BSP light. */
-            o[5] = 0.56f; o[6] = 0.83f; o[7] = 1.0f;
-        } else if (use_lighting) {
-            float r = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
-            float g = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
-            float b = (src[i].argb & 255) * (brightness / 255.0f);
-            if (!additive) {   /* additive surfaces keep their baked colour: black adds nothing */
-                flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
-                if (floor_on) flashlight_floor(&r, &g, &b);
-                if (flash.power > 0.0f) {
-                    float f = flashlight_term(&flash, p.x, p.y, p.z);
-                    r += f; g += f; b += f;   /* the ligh tag colour is white */
-                }
+    if (detail_mode) {
+        frame_detail_chunks++;
+        float fu = floorf(src[0].u * detail_su), fv = floorf(src[0].v * detail_sv);
+        if (detail_xf_chunk == c) {
+            for (uint32_t i = 0; i < c->vertex_count; i++) {
+                float *o = &xf[i * XF_STRIDE];
+                o[3] = src[i].u * detail_su - fu;
+                o[4] = src[i].v * detail_sv - fv;
             }
-            o[5] = r; o[6] = g; o[7] = b;
         } else {
-            o[5] = o[6] = o[7] = 1.0f;
+            shz_xmtrx_load_3x4(&view_mat);
+            for (uint32_t i = 0; i < c->vertex_count; i++) {
+                float *o = &xf[i * XF_STRIDE];
+                shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+                o[0] = p.x; o[1] = p.y; o[2] = p.z;
+                xf_out[i] = outcode(p.x, p.y, p.z);
+                o[3] = src[i].u * detail_su - fu;
+                o[4] = src[i].v * detail_sv - fv;
+                o[5] = o[6] = o[7] = 1.0f;
+            }
+            detail_xf_chunk = c;
+        }
+    } else {
+        frame_transforms += c->vertex_count;
+        const int additive = materials[c->material].kind == 2;
+        const int floor_on = flash_active();
+        shz_xmtrx_load_3x4(&view_mat);
+        for (uint32_t i = 0; i < c->vertex_count; i++) {
+            float *o = &xf[i * XF_STRIDE];
+            shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+            o[0] = p.x; o[1] = p.y; o[2] = p.z;
+            xf_out[i] = outcode(p.x, p.y, p.z);
+            o[3] = src[i].u;
+            o[4] = src[i].v;
+            if (materials[c->material].kind == 4) {
+                /* Reflection-only glass has no 2D texture.  Its faint tint lets
+                 * the bridge beyond the window remain visible. */
+                o[5] = .68f; o[6] = .78f; o[7] = .88f;
+            } else if (space_engine_ready && materials[c->material].shader == space_engine_shader) {
+                /* Halo's volumetric engine exhaust is self-lit, not baked BSP light. */
+                o[5] = 0.56f; o[6] = 0.83f; o[7] = 1.0f;
+            } else if (use_lighting) {
+                float r = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
+                float g = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
+                float b = (src[i].argb & 255) * (brightness / 255.0f);
+                if (!additive) {   /* additive surfaces keep their baked colour: black adds nothing */
+                    flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
+                    if (floor_on) flashlight_floor(&r, &g, &b);
+                    if (flash.power > 0.0f) {
+                        float f = flashlight_term(&flash, p.x, p.y, p.z);
+                        r += f; g += f; b += f;   /* the ligh tag colour is white */
+                    }
+                }
+                o[5] = r; o[6] = g; o[7] = b;
+            } else {
+                o[5] = o[6] = o[7] = 1.0f;
+            }
         }
     }
     const uint16_t *idx = &indices[c->first_index];
@@ -1197,6 +1311,10 @@ typedef struct {
     pvr_poly_hdr_t card_hdr;    /* translucent list, blended */
     motion_card_t *motion_cards;
     uint8_t motion_tried;
+    uint8_t held_card;          /* gameplay: an armed actor of this BSP holds this weapon model (its atlas is made resident) */
+    uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
+    anim_mat_t hand_local;
+    int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
 } model_t;
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
@@ -1209,8 +1327,16 @@ static uint32_t *model_index;
 static uint32_t model_index_count;
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
-#define MODEL_EXTRA 4          /* two first-person weapons and their separately mapped hands */
-static model_t *gun_models[2], *hand_models[2];
+#define FP_KINDS 2             /* first-person rigs loaded: pistol and rifle (the plasma rigs come with the player plasma weapons) */
+#define MODEL_EXTRA (2 * FP_KINDS)   /* first-person weapons and their separately mapped hands */
+static model_t *gun_models[WPN_TYPES], *hand_models[WPN_TYPES];
+_Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by weapon kind");
+/* Held weapons (docs/IMPOSTORS.md): each weapon kind's third person model as actors carry it (-1 none in this BSP), and this
+ * frame's held cards, captured by the opaque model pass at the actor's hand, drawn on the translucent list. */
+static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1 };
+typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
+static held_card_t held_cards[GP_MAX_ACTORS];
+static uint32_t held_count;
 static uint32_t model_count;
 static uint32_t model_capacity,placement_capacity;
 static placement_t *placements;
@@ -1266,6 +1392,8 @@ static void unload_models(void) {
     card_count = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
+    for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
+    held_count=0;
     static_placement_count=0;
     model_capacity=placement_capacity=0;
 }
@@ -1279,9 +1407,11 @@ static int model_mesh_requested(const model_t *m);
 static void trim_scene_textures(void) {
     for (uint32_t i = 0; i < entry_count; i++) {
         uint32_t tag = entries[i].tag;
-        int keep = tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17;
+        int keep = (map_current() == MAP_A10 && (tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17)) ||   /* a10 space backdrop */
+                   gsky_uses((int)i);   /* the resident sky model's textures */
         for (uint32_t j = 0; !keep && j < counts[0]; j++)
-            keep = material_texture[j] == (int)i;
+            keep = material_texture[j] == (int)i ||
+                   (material_detail_texture && (material_detail_texture[j][0] == (int)i || material_detail_texture[j][1] == (int)i));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && (!vehicle_card(&models[j]) || model_mesh_requested(&models[j])) && k < models[j].shaders; k++)
                 keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag);   /* digit and compass frames stay resident: no upload burst after a trim */
@@ -1316,7 +1446,7 @@ static void open_anims(void) {
     if (anim_pak) return;
     uint32_t head[2];
     loading_show("Opening animation index","anims.pak");
-    anim_pak = fopen("/cd/a10/anims.pak", "rb");
+    anim_pak = fopen(map_file("anims.pak"), "rb");
     if (!anim_pak || !read_at(anim_pak, 0, head, 8) || memcmp(head, "DCAP", 4) || head[1] > 256 ||
         !(anim_table = malloc(head[1] * 12 + 4)) || !loading_read(anim_pak, 8, anim_table, head[1] * 12)) {
         if (anim_pak) fclose(anim_pak);
@@ -1369,6 +1499,7 @@ static void load_anims(model_t *m, uint32_t key) {
     uint32_t size, offset;
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
+    for (int k = 0; k <= WPN_TYPES; k++) m->stance_idle[k] = m->stance_move[k] = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
     uint32_t antr;
@@ -1387,6 +1518,19 @@ static void load_anims(model_t *m, uint32_t key) {
     m->graph = g;
     m->idle = anim_find_idle(&g->set);
     m->move = anim_find_related(&g->set, m->idle, "move-front");
+    /* The stand seat's weapon class clips by weapon label (anims.pak DCWC, units.c:8151): an actor holding a rifle stands and
+     * walks in the rifle class. m->idle / m->move stay the defaults (static placements, cutscenes, card bakes use them). */
+    static uint8_t stance[1024];
+    if (!anim_entry(ANIM_STANCE_KEY | antr, &size, &offset) || size > sizeof(stance) || !read_at(anim_pak, offset, stance, size))
+        return;
+    for (unsigned k = 0; k <= WPN_TYPES; k++) {
+        const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
+        if (d && d->tag == WPN_NONE) continue;   /* no such weapon in this table: its empty label is not "unarmed" */
+        int16_t idle, move;
+        if (anim_stance_find(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move) < 0) continue;
+        if (idle >= 0 && idle < g->set.anim_count) m->stance_idle[k] = idle;
+        if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
+    }
 }
 
 static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
@@ -1476,6 +1620,40 @@ static int prop_requires_card(const char *name) {
         (strstr(name, "\\devices\\doors\\") && !strstr(name, "collision")));
 }
 
+static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key);
+static int model_marker(const model_t *m, const char *name, int variant, unsigned *node, anim_mat_t *local);
+static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out);
+static void placement_matrix(const placement_t *pl, anim_mat_t *place);
+
+/* units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker for a spawn: the variant's weapon goes in the
+ * hand marker of its stand weapon class (weapons.bin, export_weapons.py). Resolves that hand on the actor model once and loads
+ * the weapon's third person model, whose card (not its mesh: docs/IMPOSTORS.md held weapons) the actor will hold. */
+static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as, model_t *m, uint32_t variant_tag) {
+    const wpn_variant_t *v = weapon_variant(variant_tag);
+    int k = v ? weapon_kind_for_tag(v->weapon_tag) : -1;
+    if (k < 0) return;
+    if (!m->hand_ok && v->hand_marker[0]) {
+        unsigned node;
+        anim_mat_t marker, bind;
+        if (model_marker(m, v->hand_marker, 0, &node, &marker)) {
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &m->hand_local);
+            m->hand_node = (uint8_t)node;
+            m->hand_ok = 1;
+        } else
+            printf("Hand marker %s missing on model %lu\n", v->hand_marker, (unsigned long)m->tag);
+    }
+    uint32_t weapon_model = weapon_def((unsigned)k)->model_tag;
+    for (uint32_t slot = 0; slot < mcount; slot++) if (table[slot * 3] == weapon_model) {
+        if (loaded_as[slot] < 0) {
+            model_t *w = load_slot(pakf, table, slot, weapon_model);
+            if (w) loaded_as[slot] = (int16_t)(w - models);
+        }
+        if (loaded_as[slot] >= 0) { models[loaded_as[slot]].held_card = 1; held_models[k] = loaded_as[slot]; }
+        break;
+    }
+}
+
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     if(!models || model_count>=model_capacity) return NULL;
     loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
@@ -1504,10 +1682,10 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
  * ARMS_KEY | the weapon model's tag. */
 #define ARMS_KEY 0x40000000u
 static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
-    static const char *const paths[]={"weapons\\pistol\\fp\\fp","weapons\\assault rifle\\fp\\fp"};
     uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
-    for(unsigned w=0;w<2;w++) {
-        uint32_t gun=find_tag(table,mcount,paths[w]);
+    for(unsigned w=0;w<FP_KINDS;w++) {   /* weapons.bin first person model of each weapon kind */
+        uint32_t gun=mcount;
+        for(uint32_t k=0;k<mcount && weapon_def(w)->fp_model!=WPN_NONE;k++) if(table[k*3]==weapon_def(w)->fp_model) { gun=k;break; }
         if(gun==mcount || model_count+2>mcount+MODEL_EXTRA) continue;
         gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
         if(gun_models[w] && hands!=mcount) {
@@ -1594,7 +1772,7 @@ static int load_models(const char *name) {
     uint32_t head[2], pak_head[2];
     loading_show("Preparing object placements",name);
     open_anims();
-    snprintf(path, sizeof(path), "/cd/a10/bsp/%s.pl", name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
     loading_show("Opening object placements",path);
     pl = fopen(path, "rb");
     if (!pl || !read_at(pl, 0, head, 8) || memcmp(head, "DCPL", 4) || head[1] > 4096)
@@ -1613,7 +1791,7 @@ static int load_models(const char *name) {
         mcount = model_index_count;
     } else {
         loading_show("Opening model index","models.pak");
-        pakf = fopen("/cd/a10/models.pak", "rb");
+        pakf = fopen(map_file("models.pak"), "rb");
         if (!pakf || !read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || pak_head[1] > 1024)
             goto done;
         mcount = pak_head[1];
@@ -1626,7 +1804,8 @@ static int load_models(const char *name) {
     placement_count = static_placement_count = 0;
     card_count = 0;
     for (uint32_t j = 0; j < model_count; j++)
-        models[j].placement_card = models[j].placement_mesh = 0;
+        models[j].placement_card = models[j].placement_mesh = models[j].held_card = 0;
+    for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1;
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
@@ -1722,9 +1901,12 @@ static int load_models(const char *name) {
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
             if(s->bsp!=(unsigned)loading_bsp) continue;
-            for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==s->model_tag && loaded_as[slot]<0) {
-                model_t *m=load_slot(pakf,table,slot,s->model_tag);
-                if(m) loaded_as[slot]=(int16_t)(m-models);
+            for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==s->model_tag) {
+                if(loaded_as[slot]<0) {
+                    model_t *m=load_slot(pakf,table,slot,s->model_tag);
+                    if(m) loaded_as[slot]=(int16_t)(m-models);
+                }
+                if(loaded_as[slot]>=0) hold_weapon(pakf,table,mcount,loaded_as,&models[loaded_as[slot]],s->variant_tag);
                 break;
             }
         }
@@ -1779,13 +1961,7 @@ static draw_ctx_t draw_ctx;
 /* place = scale * r (row-major rotation, model -> world) and pos; skin NULL: the bind pose. */
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     anim_mat_t place, base;
-    float *e = place.elem;
-    for (int k = 0; k < 3; k++) {   /* columns: the images of the model's x, y, z axes */
-        e[k * 3 + 0] = pl->r[k] * pl->scale;
-        e[k * 3 + 1] = pl->r[3 + k] * pl->scale;
-        e[k * 3 + 2] = pl->r[6 + k] * pl->scale;
-    }
-    e[9] = pl->pos[0]; e[10] = pl->pos[1]; e[11] = pl->pos[2];
+    placement_matrix(pl, &place);
     anim_mat_mul(&view_mat, &place, &base);
     /* the sun in model space: r^T * sun (normals are rotated by r only) */
     const float sx = -0.30f, sy = -0.40f, sz = 0.86f;
@@ -1905,6 +2081,61 @@ static unsigned region_permutation(const model_t *m, unsigned first, unsigned co
     return first;
 }
 
+/* models.c:832 model_get_marker_by_name for one instance: the model-level marker `name` (case-insensitive) whose instance's
+ * region shows that permutation for `variant`. -> its node and the marker's local matrix. 0 when there is none (OpenCE's
+ * node 0 fallback, objects.c:1979, only counts for an empty name). */
+static int model_marker(const model_t *m, const char *name, int variant, unsigned *node, anim_mat_t *local) {
+    for (unsigned i = 0; i < m->markers; i++) {
+        const uint8_t *r = m->data + m->off[3] + i * 68;
+        if (r[34] == 0xFF || strncasecmp((const char *)r, name, 32)) continue;   /* 0xFF: a permutation marker */
+        int16_t nd;
+        uint16_t first, count;
+        memcpy(&nd, r + 32, 2);
+        if (nd < 0 || nd >= m->nodes || r[34] >= m->regions) continue;
+        memcpy(&first, m->data + m->off[1] + r[34] * 40 + 32, 2);
+        memcpy(&count, m->data + m->off[1] + r[34] * 40 + 34, 2);
+        if (!count || region_permutation(m, first, count, variant) - first != r[35]) continue;
+        float q[4], t[3];
+        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        *node = (unsigned)nd;
+        anim_mat_from(q, t, local);
+        return 1;
+    }
+    return 0;
+}
+
+/* A node's bind pose in model space: the default transforms down its parent chain (as cinematic_mount's bind[]). */
+static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) {
+    unsigned chain[ANIM_MAX_NODES], n = 0;
+    for (int k = (int)node; k >= 0 && n < ANIM_MAX_NODES && k < m->nodes; ) {
+        chain[n++] = (unsigned)k;
+        int16_t parent;
+        memcpy(&parent, m->data + m->off[0] + 44 * k, 2);
+        k = parent >= 0 && parent < k ? parent : -1;
+    }
+    anim_mat_identity(out);
+    while (n--) {
+        const uint8_t *nd = m->data + m->off[0] + 44 * chain[n];
+        float q[4], t[3];
+        anim_mat_t local, next;
+        memcpy(t, nd + 8, 12); memcpy(q, nd + 20, 16);
+        anim_mat_from(q, t, &local);
+        anim_mat_mul(out, &local, &next);
+        *out = next;
+    }
+}
+
+/* A placement's model -> world matrix (row-major r, scale, position) as anim_mat_t. */
+static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
+    float *e = place->elem;
+    for (int k = 0; k < 3; k++) {   /* columns: the images of the model's x, y, z axes */
+        e[k * 3 + 0] = pl->r[k] * pl->scale;
+        e[k * 3 + 1] = pl->r[3 + k] * pl->scale;
+        e[k * 3 + 2] = pl->r[6 + k] * pl->scale;
+    }
+    e[9] = pl->pos[0]; e[10] = pl->pos[1]; e[11] = pl->pos[2];
+}
+
 /* scnr local_north (scenario_definitions.h:253), read once from tags.pak: the struct is 3 tag references (16 each), the sky block (12),
  * type + flags (4), the scenario references block (12), then local_north at byte 76. a10's is 0.0 (checked in the shipped tags.pak);
  * 0 is also the fallback when the pak cannot be read. */
@@ -1914,7 +2145,7 @@ static float scenario_local_north(void) {
     if (done)
         return north;
     done = 1;
-    if (!asset_tag_count() && asset_tagindex_open("/cd/a10/tagindex.bin") < 0)
+    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0)
         return north;
     uint32_t index = UINT32_MAX;
     for (uint32_t i = 0; i < asset_tag_count() && index == UINT32_MAX; i++) {
@@ -1923,7 +2154,7 @@ static float scenario_local_north(void) {
             index = i;
     }
     asset_pak pak;
-    if (index == UINT32_MAX || asset_pak_open(&pak, "/cd/a10/tags.pak") < 0)
+    if (index == UINT32_MAX || asset_pak_open(&pak, map_file("tags.pak")) < 0)
         return north;
     const asset_entry *e = asset_pak_find(&pak, index);
     float value;
@@ -1947,7 +2178,8 @@ static int numeric_entry(const model_t *m, unsigned shader) {
     int frames = m->num_frames[shader];
     if (frames <= 0)
         return m->tex[shader];
-    int held = m == gun_models[0] || m == gun_models[1] || m == hand_models[0] || m == hand_models[1];
+    int held = 0;
+    for (unsigned k = 0; k < WPN_TYPES; k++) held |= m == gun_models[k] || m == hand_models[k];
     float value;
     if (frames == 8) {
         static float last_compass = 0.5f;
@@ -2080,10 +2312,29 @@ static const motion_card_t *placement_motion(const model_t *m, const placement_t
 }
 
 static uint32_t frame_card_missing;
+/* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
+ * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:3969). */
+static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
+    int w = held_models[a->weapon];
+    if (w < 0 || !models[w].card_mem || !models[w].card) return;
+    anim_mat_t place, local, world;
+    placement_matrix(pl, &place);
+    if (skin) anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
+    else local = m->hand_local;
+    anim_mat_mul(&place, &local, &world);
+    held_card_t *h = &held_cards[held_count++];
+    h->model = (uint16_t)w;
+    memcpy(h->pos, world.elem + 9, 12);
+    shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+}
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
         card_count = 0;
+        held_count = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
     }
@@ -2194,12 +2445,75 @@ static void draw_models(int translucent) {
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
         build_ctx(m, pl, posed ? skin : NULL);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
     }
 }
 
 /* The cards the opaque pass chose, in the translucent list (blended ARGB1555 cut-outs; this PVR setup has no punch-through
  * list). Each faces the screen with the baked view nearest to the camera (impostor_pick), its up rolled from that view. */
 static uint32_t frame_cards;
+/* One impostor card: the view nearest the camera (impostor_pick, in model space through rot), its quad facing the camera at
+ * `centre`, pulled toward the camera by `bias` (impostor_card), on the translucent list. 0 when culled. */
+static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_hdr_t *hdr, const float centre[3],
+                     const shz_mat3x3_t *rot, float half, float bias, uint32_t argb) {
+    float local[3], view[3], vu[3], vr[3], q[4][3], uv[4];
+    shz_vec3_t offset = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]),
+                                     shz_vec3_init(centre[0], centre[1], centre[2]));
+    shz_vec3_t in_model = shz_mat3x3_transform_vec3(rot, offset);   /* model = r^T * world */
+    local[0] = in_model.x; local[1] = in_model.y; local[2] = in_model.z;
+    unsigned cel = impostor_pick(im, local);
+    const float *c = im->cel[cel];
+    shz_vec3_t card_right = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[3], c[4], c[5]));
+    shz_vec3_t card_up = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[6], c[7], c[8]));
+    shz_vec3_t axis_r = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
+    shz_vec3_t axis_u = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
+    shz_vec3_t axis_f = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+    shz_vec3_t in_view = shz_vec3_neg(shz_vec3_dot3(offset, axis_r, axis_u, axis_f));
+    shz_vec3_t in_right = shz_vec3_dot3(card_right, axis_r, axis_u, axis_f);
+    shz_vec3_t in_up = shz_vec3_dot3(card_up, axis_r, axis_u, axis_f);
+    view[0] = in_view.x; view[1] = in_view.y; view[2] = in_view.z;
+    vr[0] = in_right.x; vr[1] = in_right.y; vr[2] = in_right.z;
+    vu[0] = in_up.x; vu[1] = in_up.y; vu[2] = in_up.z;
+    if (view[2] - half > FAR_Z || !impostor_card(view, vu, vr, half, bias, near_z, q))
+        return 0;
+    impostor_uv(im, cel + first_cell, uv);
+    pvr_prim((void *)hdr, sizeof(*hdr));
+    for (int i = 0; i < 4; i++) {   /* TL, TR, BL, BR */
+        float inv = shz_invf_fsrra(q[i][2]);
+        pvr_vertex_t v;
+        v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0;
+        v.argb = argb;
+        v.x = 320.0f * rscale + q[i][0] * inv * focal * xsq * rscale;
+        v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
+        v.z = inv;
+        v.u = (i & 1) ? uv[2] : uv[0];
+        v.v = (i & 2) ? uv[3] : uv[1];
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+    return 1;
+}
+
+/* The weapons armed actors hold (capture_held): Dreamcast departure, a card instead of OpenCE's attached weapon object, with no
+ * bias (the gun sits at its own depth against the hand and body, docs/IMPOSTORS.md held weapons). */
+static void draw_held_cards(uint32_t argb) {
+    for (uint32_t k = 0; k < held_count && verts_left > 12; k++) {
+        const held_card_t *h = &held_cards[k];
+        const model_t *m = &models[h->model];
+        const impostor_t *im = m->card;
+        if (!im || !m->card_mem) continue;
+        const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
+        shz_vec3_t world = shz_vec3_add(shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]),
+            shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(im->centre[0], im->centre[1], im->centre[2])));
+        float centre[3] = { world.x, world.y, world.z };
+        if (emit_card(im, 0, &m->card_hdr, centre, rot, im->half, 0.0f, argb))
+            frame_cards++;
+    }
+}
+
 static void draw_cards(void) {
     frame_cards = 0;
     float b = brightness < 1.0f ? brightness : 1.0f;
@@ -2210,7 +2524,7 @@ static void draw_cards(void) {
         const model_t *m = &models[pl->model];
         const impostor_t *im = m->card;
         const float *r = pl->r, s = pl->scale;
-        float centre[3], local[3], view[3], vu[3], vr[3], q[4][3], uv[4];
+        float centre[3];
         impostor_sample_t sample;
         float basis[9];
         const motion_card_t *motion = placement_motion(m, pl, &sample, centre, basis);
@@ -2224,46 +2538,12 @@ static void draw_cards(void) {
                     shz_vec3_init(im->centre[0], im->centre[1], im->centre[2])), s));
             centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
         }
-        shz_vec3_t offset = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]),
-                                         shz_vec3_init(centre[0], centre[1], centre[2]));
-        shz_vec3_t in_model = shz_mat3x3_transform_vec3(rot, offset);   /* model = r^T * world */
-        local[0] = in_model.x; local[1] = in_model.y; local[2] = in_model.z;
-        unsigned cel = impostor_pick(im, local);
-        const float *c = im->cel[cel];
-        shz_vec3_t card_right = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[3], c[4], c[5]));
-        shz_vec3_t card_up = shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(c[6], c[7], c[8]));
-        shz_vec3_t axis_r = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
-        shz_vec3_t axis_u = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
-        shz_vec3_t axis_f = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
-        shz_vec3_t in_view = shz_vec3_neg(shz_vec3_dot3(offset, axis_r, axis_u, axis_f));
-        shz_vec3_t in_right = shz_vec3_dot3(card_right, axis_r, axis_u, axis_f);
-        shz_vec3_t in_up = shz_vec3_dot3(card_up, axis_r, axis_u, axis_f);
-        view[0] = in_view.x; view[1] = in_view.y; view[2] = in_view.z;
-        vr[0] = in_right.x; vr[1] = in_right.y; vr[2] = in_right.z;
-        vu[0] = in_up.x; vu[1] = in_up.y; vu[2] = in_up.z;
         float half = (motion ? sample.half : im->half) * s;
-        if (view[2] - half > FAR_Z || !impostor_card(view, vu, vr, half, half * CARD_BIAS, near_z, q))
-            continue;
-        impostor_uv(im, cel + (motion ? sample.first_cell : 0), uv);
-        pvr_prim(motion ? &motion->hdr : &m->card_hdr, sizeof(m->card_hdr));
-        for (int i = 0; i < 4; i++) {   /* TL, TR, BL, BR */
-            float inv = shz_invf_fsrra(q[i][2]);
-            pvr_vertex_t v;
-            v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = 0;
-            v.argb = argb;
-            v.x = 320.0f * rscale + q[i][0] * inv * focal * xsq * rscale;
-            v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
-            v.z = inv;
-            v.u = (i & 1) ? uv[2] : uv[0];
-            v.v = (i & 2) ? uv[3] : uv[1];
-            pvr_prim(&v, sizeof(v));
-        }
-        verts_left = verts_left > 4 ? verts_left - 4 : 0;
-        frame_vertices += 4;
-        frame_triangles += 2;
-        frame_cards++;
+        if (emit_card(im, motion ? sample.first_cell : 0, motion ? &motion->hdr : &m->card_hdr, centre, rot, half,
+                      half * CARD_BIAS, argb))
+            frame_cards++;
     }
+    draw_held_cards(argb);
 }
 
 /* Upload the impostor atlases of the loaded models, most placed first, while VRAM stays above CARD_VRAM_RESERVE (model and
@@ -2309,7 +2589,7 @@ static void load_cards(void) {
     uint32_t head[2], *table = NULL;
     uint16_t *uses = NULL;
     uint8_t *blob = NULL, *tex = NULL;
-    FILE *f = fopen("/cd/a10/impostors.pak", "rb");
+    FILE *f = fopen(map_file("impostors.pak"), "rb");
     if (!f || !read_at(f, 0, head, 8) || memcmp(head, "DCIP", 4) || head[1] > 1024 ||
         !(table = malloc(head[1] * 12 + 4)) || !(uses = calloc(model_count, sizeof(uint16_t))) ||
         !(blob = malloc(IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES)) ||
@@ -2325,9 +2605,10 @@ static void load_cards(void) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
             int requested = model_card_requested(&models[i]) && !vehicle_card(&models[i]);
-            int eligible = vehicle_card(&models[i]) || requested;
+            int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
+            int eligible = vehicle_card(&models[i]) || requested || held;
             if (eligible && !models[i].card_tried &&
-                (requested || (cinema_mode && models[i].scene_actor_model) ? 0 :
+                (requested || held || (cinema_mode && models[i].scene_actor_model) ? 0 :
                                           cinema_mode && models[i].card_required ? 1 : 2) == pass &&
                 (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
         }
@@ -2403,7 +2684,7 @@ done:
 #define MOTION_CARD_RAM_MAX (256u * 1024u)
 static void load_motion_cards(void) {
     if (!cinema_mode) return;
-    FILE *f = fopen("/cd/a10/campaign/scripted_impostors.pak", "rb");
+    FILE *f = fopen(map_file("campaign/scripted_impostors.pak"), "rb");
     uint32_t head[2], *table = NULL;
     if (!f) return;
     if (!read_at(f, 0, head, 8) || memcmp(head, "DCSP", 4) || head[1] > 4096 ||
@@ -2599,7 +2880,7 @@ static int fx_sheet_ready(unsigned sheet) {
             const pak_texture *e = &entries[entry];
             for (int additive = 0; additive < 2; additive++) {
                 pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, e->side, t->mem, PVR_FILTER_BILINEAR);
+                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
                 c.gen.culling = PVR_CULLING_NONE;
                 c.depth.write = PVR_DEPTHWRITE_DISABLE;
                 c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
@@ -2663,6 +2944,55 @@ static void draw_fx(void) {
     }
 }
 
+#if DETAIL_PASS
+/* chunk_order index where the opaque world pass ran out of vertex budget (that chunk may be cut short, those after it were
+ * not drawn): draw_detail stops there, or its GEQUAL no-z-write layer would land on what lies behind the missing surface. */
+static uint32_t op_world_end;
+
+/* Detail layers over the opaque world (kind 0 only: alpha-tested and blended surfaces get none in this phase), nearest chunks
+ * first, in the TR list. Stops at DETAIL_FAR, and per layer at the converter's far distance (past it the PVR samples the grey
+ * mips: 2 x grey x dst = dst). Spends at most DETAIL_VERTEX_BUDGET and never the last DETAIL_RESERVE vertices of the list, so
+ * it can never be what drops geometry (it does not count as a list-full hit). */
+static void draw_detail(void) {
+    if (!material_detail_texture || verts_left <= DETAIL_RESERVE + 6)
+        return;
+    uint32_t avail = verts_left - DETAIL_RESERVE;
+    if (avail > DETAIL_VERTEX_BUDGET + 6)
+        avail = DETAIL_VERTEX_BUDGET + 6;
+    uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
+    verts_left = avail;
+    detail_mode = 1;
+    detail_xf_chunk = NULL;
+    draw_alpha = 255;
+    for (uint32_t k = 0; k < chunk_order_count && verts_left > 6; k++) {
+        float d = chunk_order[k].d;
+        if (d > DETAIL_FAR * DETAIL_FAR)
+            break;   /* sorted nearest first: everything after is farther */
+        const bsp_chunk *c = &chunks[chunk_order[k].i];
+        if (k >= op_world_end)
+            break;   /* the opaque pass drew nothing from here on */
+        if (materials[c->material].kind != 0 || !texture_for(material_texture[c->material]))
+            continue;   /* draw_list(0) skipped it (no base texture): no surface to lay detail on */
+        for (int l = 0; l < 2 && verts_left > 6; l++) {
+            const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
+            if (material_detail_texture[c->material][l] < 0 || d > layer->far_sq)
+                continue;
+            gpu_texture *t = texture_for(material_detail_texture[c->material][l]);
+            if (!t)
+                continue;
+            detail_su = layer->su;
+            detail_sv = layer->sv;
+            const pvr_poly_hdr_t *header = layer->func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
+            pvr_prim(header, sizeof(*header));
+            draw_chunk(c);
+        }
+    }
+    detail_mode = 0;
+    detail_xf_chunk = NULL;
+    verts_left += held;
+}
+#endif
+
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     verts_left = LIST_VERTEX_BUDGET;
@@ -2670,6 +3000,10 @@ static void draw_list(int translucent) {
     if (!translucent)
         PROFILE_JOB(FP_MODELS, draw_models(0));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
     unsigned bsp_job = frame_profile_enter(&frame_profile, FP_BSP, timer_us_gettime64());
+#if DETAIL_PASS
+    if (!translucent)
+        op_world_end = chunk_order_count;
+#endif
     for (uint32_t k = 0; k < chunk_order_count; k++) {   /* nearest chunks first for the same reason */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
@@ -2685,12 +3019,19 @@ static void draw_list(int translucent) {
         draw_chunk(c);
         draw_alpha = 255;
         frame_chunks++;
+#if DETAIL_PASS
+        if (!translucent && verts_left <= 6 && op_world_end == chunk_order_count)
+            op_world_end = k;   /* this chunk may be cut short: draw_detail stops before it */
+#endif
     }
     frame_profile_enter(&frame_profile, bsp_job, timer_us_gettime64());
     if (translucent) {
         PROFILE_JOB(FP_MODELS, draw_models(1));            /* blended things go over the world */
         draw_cards();
         PROFILE_JOB(FP_FX, draw_fx());
+#if DETAIL_PASS
+        PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
+#endif
     }
     if (verts_left <= 6)
         prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
@@ -2804,11 +3145,11 @@ static void draw_verbose(float y) {
         verbose_row(y+14,line);
         snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER]);
         verbose_row(y+28,line);
-        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX]);
+        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL]);
         verbose_row(y+42,line);
     } else verbose_row(y,"FRAME timing warming up");
-    snprintf(line,sizeof(line),"DRAW chunks %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
-             (unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
+    snprintf(line,sizeof(line),"DRAW chunks %lu detail %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
+             (unsigned long)frame_detail_chunks,(unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
     verbose_row(y+56,line);
     snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  tracked AICA %lu KB",
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
@@ -3095,7 +3436,10 @@ static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z
     v.flags = PVR_CMD_VERTEX_EOL; v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
 }
 
+static void gsky_draw(int blended);
+
 static void draw_space_backdrop(void) {
+    if (map_current() != MAP_A10) { gsky_draw(0); return; }   /* any other map: its own sky model */
     if (sky_index < 0 || (space_nebula < 0 && space_stars < 0) || sky_mesh_backdrop()) return;
     /* fallback without the sky model: a screen-space strip scrolled by the view */
     float u = yaw * (1.0f / 6.2831853f);
@@ -3105,6 +3449,7 @@ static void draw_space_backdrop(void) {
 }
 
 static void draw_space_detail(void) {
+    if (map_current() != MAP_A10) { gsky_draw(1); return; }
     if (sky_index < 0 || sky_mesh_detail()) return;
     /* Additive black pixels disappear; far depth keeps sky behind Halo and PoA. */
     float u = yaw * (1.0f / 6.2831853f);
@@ -3316,6 +3661,138 @@ static int sky_mesh_backdrop(void) {
     return 1;
 }
 
+/* Any map but a10 (docs/MAPS.md): OpenCE render_sky.c draws the sky's model at the camera, before the world, so it turns with the
+ * view and never moves. The port loads the current cluster's sky model (map.bin skies) from models.pak: every region's best
+ * geometry, each part with its shader's base map (convert_models.py), scaled to unit radius; opaque parts go on the opaque list
+ * first, alpha / additive parts on the translucent list, each later region in front of the earlier ones (00.sky, then land,
+ * clouds, rings...). One sky resident; it reloads when the cluster's sky changes. */
+#define GSKY_MAX_PARTS 48
+typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count; uint8_t blended; } gsky_part_t;
+static struct {
+    int sky;
+    uint16_t nv, ni, np;
+    float (*v)[5];
+    float (*xv)[XF_STRIDE];
+    uint16_t *idx;
+    gsky_part_t part[GSKY_MAX_PARTS];
+} gsky = { .sky = -1 };
+
+static void gsky_free(void) {
+    free(gsky.v); free(gsky.xv); free(gsky.idx);
+    memset(&gsky, 0, sizeof(gsky));
+    gsky.sky = -1;
+}
+
+static int gsky_uses(int entry) {
+    for (unsigned i = 0; i < gsky.np; i++) if (gsky.part[i].entry == entry) return 1;
+    return 0;
+}
+
+static void gsky_load(int sky) {
+    gsky_free();
+    gsky.sky = sky;   /* tried: a sky that cannot load is not retried every frame */
+    const map_data_t *md = map_data();
+    if (sky < 0 || (unsigned)sky >= md->sky_count || md->skies[sky].model == WPN_NONE || !model_pak || !model_index) return;
+    uint32_t k = 0;
+    while (k < model_index_count && model_index[k * 3] != md->skies[sky].model) k++;
+    if (k == model_index_count) return;
+    uint32_t size = model_index[k * 3 + 2];
+    uint8_t *d = malloc(size);
+    /* read_at, not loading_read: this runs in play (a new cluster's sky), never with a loading screen */
+    if (!d || !read_at(model_pak, model_index[k * 3 + 1], d, size) || size < 96 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    uint16_t h[8];
+    uint32_t off[9], vcount, icount;
+    float us, vs;
+    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4);
+    memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    gsky.v = malloc(vcount * sizeof(*gsky.v));
+    gsky.idx = malloc((icount ? icount : 1) * sizeof(*gsky.idx));
+    gsky.xv = malloc(vcount * sizeof(*gsky.xv));
+    if (!gsky.v || !gsky.idx || !gsky.xv || vcount > 65535) { free(d); gsky_free(); gsky.sky = sky; return; }
+    float radius = 0.0f;
+    unsigned nv = 0, ni = 0;
+    for (unsigned r = 0; r < h[2] && gsky.np < GSKY_MAX_PARTS; r++) {
+        const uint8_t *region = d + off[1] + r * 40;
+        uint16_t first_perm;
+        int16_t g;
+        memcpy(&first_perm, region + 32, 2);
+        if (first_perm >= h[3]) continue;
+        memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);   /* the best geometry */
+        if (g < 0 || g >= h[5]) continue;
+        uint16_t first_part, part_count;
+        memcpy(&first_part, d + off[5] + g * 8, 2);
+        memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
+        for (unsigned q = 0; q < part_count && first_part + q < h[6] && gsky.np < GSKY_MAX_PARTS; q++) {
+            const uint8_t *part = d + off[6] + (first_part + q) * 40;
+            int16_t shader;
+            uint32_t p[4];
+            memcpy(&shader, part, 2);
+            memcpy(p, part + 4, 16);   /* first vertex, count, first index, count */
+            if (shader < 0 || shader >= h[4] || p[0] + p[1] > vcount || nv + p[1] > vcount || ni + p[3] > icount) continue;
+            const uint8_t *sh = d + off[4] + shader * 16;
+            uint16_t kind;
+            uint32_t base;
+            memcpy(&kind, sh + 6, 2); memcpy(&base, sh + 8, 4);
+            int entry = base == WPN_NONE ? -1 : find_entry(base, 0);
+            gpu_texture *t = texture_for(entry);
+            if (!t) continue;
+            gsky_part_t *gp = &gsky.part[gsky.np];
+            gp->entry = entry;
+            gp->blended = kind != 0 && kind != 3;   /* opaque and alpha tested on the opaque list */
+            gp->hdr = kind == 2 ? t->add : gp->blended ? t->tr : t->op;
+            gp->first = (uint16_t)ni;
+            for (uint32_t i = 0; i < p[1]; i++) {
+                const uint8_t *src = d + off[7] + (p[0] + i) * 24;
+                int16_t uv[2];
+                memcpy(gsky.v[nv + i], src, 12);
+                memcpy(uv, src + 16, 4);
+                gsky.v[nv + i][3] = uv[0] * (us / 32767.0f);
+                gsky.v[nv + i][4] = uv[1] * (vs / 32767.0f);
+                shz_vec3_t pos = shz_vec3_init(gsky.v[nv + i][0], gsky.v[nv + i][1], gsky.v[nv + i][2]);
+                float l = shz_sqrtf(shz_vec3_dot(pos, pos));
+                if (l > radius) radius = l;
+            }
+            const uint16_t *src = (const uint16_t *)(d + off[8]) + p[2];
+            for (uint32_t i = 0; i + 2 < p[3]; i += 3)
+                if (src[i] < p[1] && src[i + 1] < p[1] && src[i + 2] < p[1])
+                    for (int c = 0; c < 3; c++) gsky.idx[ni++] = (uint16_t)(nv + src[i + c]);
+            gp->count = (uint16_t)(ni - gp->first);
+            nv += p[1];
+            gsky.np++;
+        }
+    }
+    free(d);
+    if (radius <= 0.0f || !ni) { gsky_free(); gsky.sky = sky; return; }
+    float inv = shz_invf(radius);
+    for (unsigned i = 0; i < nv; i++)
+        for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+    gsky.nv = (uint16_t)nv;
+    gsky.ni = (uint16_t)ni;
+}
+
+static void gsky_draw(int blended) {
+    if (!gsky.nv || sky_index != gsky.sky) return;
+    for (unsigned i = 0; i < gsky.nv; i++) {   /* camera rotation only: the sky never moves */
+        for (int k = 0; k < 3; k++) {
+            const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
+            gsky.xv[i][k] = gsky.v[i][0] * axis[0] + gsky.v[i][1] * axis[1] + gsky.v[i][2] * axis[2];
+        }
+        gsky.xv[i][3] = gsky.v[i][3];
+        gsky.xv[i][4] = gsky.v[i][4];
+    }
+    for (unsigned p = 0; p < gsky.np; p++) {
+        const gsky_part_t *gp = &gsky.part[p];
+        if (gp->blended != blended || !gp->count) continue;
+        float depth = (float)(p + 1) * 1e-12f;   /* later regions in front, all behind the world */
+        pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
+        for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
+            const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
+            if (a[2] < .001f && b[2] < .001f && c[2] < .001f) continue;   /* behind the eye */
+            space_planet_triangle(a, b, c, 0xffffffff, depth);
+        }
+    }
+}
+
 static int sky_mesh_detail(void) {
     if (sky_index < 0 || sky_index > 1 || !sky_mesh_ready[sky_index]) return 0;
     const sky_mesh_t *s = &sky_mesh[sky_index];
@@ -3332,6 +3809,14 @@ static void render(void) {
     compute_visibility();
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
+    if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+        if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
+        const map_data_t *md = map_data();
+        if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
+            pvr_set_bg_color(md->skies[sky_index].fog[0], md->skies[sky_index].fog[1], md->skies[sky_index].fog[2]);
+        else
+            pvr_set_bg_color(0.0f, 0.0f, 0.0f);
+    }
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
@@ -3339,7 +3824,7 @@ static void render(void) {
     frame_triangles = 0;
     frame_vertices = 0;
     frame_chunks = 0;
-    frame_transforms = 0;frame_budget_start = prof_budget_hits;
+    frame_transforms = 0;frame_detail_chunks = 0;frame_budget_start = prof_budget_hits;
     frame_upload_us = 0;
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     uint64_t t_wait = timer_us_gettime64();
@@ -3454,7 +3939,7 @@ static void render(void) {
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
     if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
-        static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx"};
+        static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail"};
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
         for(unsigned i=0;i<FP_JOBS&&n>0&&n<(int)sizeof(buf);i++)
             if(frame_profile.hitch_us[i]>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",names[i],(unsigned long)(frame_profile.hitch_us[i]/1000));
@@ -3580,7 +4065,15 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* Ammo drops use the same persistent ID after reload/revisit. */
         gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
     }
-    if(kind==GP_EVENT_ACTOR_SHOT) sfx_play(2190,100,128);
+    if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2591) */
+        uint32_t sound=weapon_trigger(WPN_PISTOL,0) ? weapon_trigger(WPN_PISTOL,0)->effects[0].fire_sound : WPN_NONE;
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
+            const wpn_trigger_def_t *t=gameplay.actors[i].weapon<WPN_TYPES ? weapon_trigger(gameplay.actors[i].weapon,0) : NULL;
+            if(t && t->effects[0].fire_sound!=WPN_NONE) sound=t->effects[0].fire_sound;
+            break;
+        }
+        sfx_play(sound,100,128);
+    }
     if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,2.5f);   /* gameplay.c explosion radius */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
 }
@@ -3607,8 +4100,19 @@ static void populate_actors(void) {
         const campaign_spawn_t *s=&campaign.spawns[candidates[j].i];
         int slot=gameplay_spawn(&gameplay,s->id,(uint16_t)s->encounter,s->model_tag,(uint8_t)s->kind,(uint8_t)s->faction,s->pos,s->yaw);
         if(slot>=0 && gameplay.actors[slot].variant_tag==GP_INVALID_ID) {
+            gameplay_actor_t *a=&gameplay.actors[slot];
             gameplay_set_waypoints(&gameplay,slot,s->waypoints,s->waypoint_count);
-            gameplay.actors[slot].variant_tag=s->variant_tag;
+            a->variant_tag=s->variant_tag;
+            /* actors.c:2440 actor_customize_unit: the variant's weapon and grenades. The grenade count is OpenCE's random range,
+             * drawn from the spawn id so a revisit gives the same actor the same count. */
+            const wpn_variant_t *v=weapon_variant(s->variant_tag);
+            if(v) {
+                int k=weapon_kind_for_tag(v->weapon_tag);
+                a->weapon=v->weapon_tag==WPN_NONE ? GP_NO_WEAPON : k>=0 ? (uint8_t)k : GP_WEAPON_UNKNOWN;
+                a->grenade_type=v->grenade_type<GP_GRENADE_TYPES ? (uint8_t)v->grenade_type : GP_NO_WEAPON;
+                unsigned span=v->grenade_max>=v->grenade_min ? v->grenade_max-v->grenade_min+1u : 1u;
+                a->grenades=a->grenade_type==GP_NO_WEAPON ? 0 : (uint8_t)(v->grenade_min+(s->id*2654435761u>>16)%span);
+            }
         }
     }
 }
@@ -3629,7 +4133,11 @@ static void sync_actor_models(void) {
         /* OpenCE biped_update_animation chooses move-front when throttle is
          * forward; unit_animation_set_state resolves that slot in the same
          * seat/weapon family. DCN2 retains clip names, not the slot hierarchy. */
-        p->anim.anim=a->state==GP_MOVE && models[model].move>=0 ? models[model].move : models[model].idle;
+        const model_t *mm=&models[model];
+        int stance=a->weapon<WPN_TYPES ? (int)a->weapon : a->weapon==GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
+        int idle=stance>=0 && mm->stance_idle[stance]>=0 ? mm->stance_idle[stance] : mm->idle;
+        int move=stance>=0 && mm->stance_move[stance]>=0 ? mm->stance_move[stance] : mm->move;
+        p->anim.anim=a->state==GP_MOVE && move>=0 ? move : idle;
         if(p->anim.anim>=0) {
             p->anim.looping=1;
             int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
@@ -3645,14 +4153,15 @@ static void populate_pickups(void) {
     for(unsigned i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         if(p->kind!=3 && p->kind!=4) continue;
-        const char *name=asset_tag_name(models[p->model].tag);if(!name) continue;
-        unsigned kind,amount;
-        if(strstr(name,"health")) { kind=GP_PICKUP_HEALTH;amount=100; }
-        else if(strstr(name,"grenade")) { kind=GP_PICKUP_GRENADE;amount=2; }
-        else if(strstr(name,"assault rifle ammo")) { kind=GP_PICKUP_RIFLE_AMMO;amount=60; }
-        else if(strstr(name,"pistol ammo")) { kind=GP_PICKUP_PISTOL_AMMO;amount=12; }
-        else if(strstr(name,"assault rifle")) { kind=GP_PICKUP_RIFLE;amount=180; }
-        else if(strstr(name,"pistol")) { kind=GP_PICKUP_PISTOL;amount=48; }
+        /* weapons.bin items: the scenario weapon / equipment palette by model tag. Over shield and other powerups are not in
+         * the port yet (the old name match never recognised the over shield either). */
+        const wpn_item_t *item=weapon_item(models[p->model].tag);
+        if(!item) continue;
+        unsigned kind,amount=item->amount;
+        if(item->kind==WPN_ITEM_HEALTH) kind=GP_PICKUP_HEALTH;
+        else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) kind=GP_PICKUP_GRENADE+item->grenade_type;
+        else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_TYPES) kind=GP_PICKUP_WEAPON+item->weapon_kind;
+        else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_TYPES) kind=GP_PICKUP_AMMO+item->weapon_kind;
         else continue;
         uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)p->pos;
         for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
@@ -3852,9 +4361,15 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         sfx_enter_area(name);
         /* These are the effects gameplay can emit. Load their short clips before
          * the first frame so firing/reloading never seeks the CD mid-combat. */
-        const uint32_t needed[] = { sound_fire[WPN_PISTOL], sound_fire[WPN_RIFLE],
-            sound_reload[WPN_PISTOL], sound_reload[WPN_RIFLE], 2199 };
-        for (unsigned i=0;i<sizeof(needed)/sizeof(needed[0]);i++) preload_sound(needed[i]);
+        for (unsigned k=0;k<WPN_TYPES;k++) {   /* every weapon's firing / empty / reload sounds (actors fire the plasma ones) */
+            const wpn_def_t *d=weapon_def(k);
+            for (unsigned t=0;t<d->trigger_count;t++) for (unsigned e=0;e<2;e++) {
+                const wpn_effect_t *x=&weapon_trigger(k,t)->effects[e];
+                if (x->fire_sound!=WPN_NONE) preload_sound(x->fire_sound);
+                if (x->empty_sound!=WPN_NONE) preload_sound(x->empty_sound);
+            }
+            for (unsigned s=WFP_RELOAD_EMPTY;s<=WFP_RELOAD_FULL;s++) if (d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);
+        }
         if (campaign_mode)   /* shield hit / charge / low / depleted and the low-health heartbeat (hud_game.c) */
             for (unsigned i=0;i<5;i++) preload_sound(hud_game_sound_tags[i]);
         if (campaign_mode) {
@@ -4127,7 +4642,7 @@ after_input:
             }
             int ev = weapon_update(&weapon, dt, fire_held, (co.held >> ACT_RELOAD) & 1u, cam, fire_dir);
             if (ev & WPN_EV_FIRE) {
-                sfx_play(sound_fire[weapon.kind],220,128);
+                if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
                 float muzzle[3];   /* barrel tip of the first-person gun */
                 for (int k = 0; k < 3; k++)
                     muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * 0.10f - up_axis[k] * 0.06f;
@@ -4136,10 +4651,12 @@ after_input:
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
                     fx_impact(&fx_pool, im->pos, im->normal);
                 }
-                if(campaign_mode) gameplay_hitscan(&gameplay,cam,fire_dir,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
+                /* bullets are hitscan (export_weapons.py HITSCAN_VELOCITY); plasma bolts need the projectile pool (not yet) */
+                if(campaign_mode && weapon_hitscan(&weapon))
+                    gameplay_hitscan(&gameplay,cam,fire_dir,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
             }
-            if (ev & WPN_EV_DRY) sfx_play(2199, 200, 128);        /* dryfire */
-            if (ev & WPN_EV_RELOAD) sfx_play(sound_reload[weapon.kind],200,128);
+            if ((ev & WPN_EV_DRY) && weapon_empty_sound(&weapon)!=WPN_NONE) sfx_play(weapon_empty_sound(&weapon), 200, 128);   /* the trigger's empty effect */
+            if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
             PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
         }
         PROFILE_JOB(FP_FX, fx_update(&fx_pool, dt));
@@ -4171,20 +4688,16 @@ after_input:
             if(campaign_armed && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
-                    switch(pickup.kind) {
-                    case GP_PICKUP_HEALTH: hud_game_item(36,0,ticks);break;
-                    case GP_PICKUP_SHIELD: hud_game_item(38,0,ticks);break;
-                    case GP_PICKUP_GRENADE: hud_game_item(amount>1?3:2,amount,ticks);break;
-                    case GP_PICKUP_AMMO: case GP_PICKUP_PISTOL_AMMO: hud_game_item(21,amount,ticks);break;
-                    case GP_PICKUP_RIFLE_AMMO: hud_game_item(5,amount,ticks);break;
-                    case GP_PICKUP_PISTOL: hud_game_item(20,0,ticks);break;
-                    case GP_PICKUP_RIFLE: hud_game_item(4,0,ticks);break;
-                    }
+                    /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:757). Health 36,
+                     * over shield 38, frag 2 / plasma 40 (+1 for several) are the a10 equipment tags' indices. */
+                    unsigned k=pickup.kind;
+                    if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
+                    else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
+                    else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
+                    else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
-                if(pickup.kind==GP_PICKUP_AMMO || pickup.kind==GP_PICKUP_PISTOL_AMMO) weapon_add_ammo(&weapon,WPN_PISTOL,pickup.amount);
-                if(pickup.kind==GP_PICKUP_RIFLE_AMMO) weapon_add_ammo(&weapon,WPN_RIFLE,pickup.amount);
-                if(pickup.kind==GP_PICKUP_PISTOL || pickup.kind==GP_PICKUP_RIFLE)
-                    weapon_give(&weapon,pickup.kind==GP_PICKUP_PISTOL?WPN_PISTOL:WPN_RIFLE,pickup.amount);
+                if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
+                else if(pickup.kind>=GP_PICKUP_WEAPON) weapon_give(&weapon,pickup.kind-GP_PICKUP_WEAPON,pickup.amount);
             }
             if(gameplay.player.dead) { death_timer+=dt;if(death_timer>=2.5f) { paused=5;break; } }
             else {
@@ -4334,7 +4847,7 @@ static void close_scene_animations(void) {
 static void open_scene_animations(unsigned scene) {
     close_scene_animations();
     loading_show("Opening cutscene animation index", "cinematic_anims.pak");
-    FILE *f = fopen("/cd/a10/campaign/cinematic_anims.pak", "rb");
+    FILE *f = fopen(map_file("campaign/cinematic_anims.pak"), "rb");
     uint32_t head[2], *table = NULL;
     if (!f) return;
     if (!read_at(f, 0, head, sizeof(head)) || memcmp(head, "DCAP", 4) ||
@@ -4433,6 +4946,8 @@ static int cinematic_card_complete(const model_t *m) {
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (models[i].vehicle && !model_mesh_requested(&models[i])) continue;   /* a vehicle only loads mesh textures when asked for its mesh */
+      /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP */
+      if (!cinema_mode && models[i].held_card && !models[i].placement_mesh && !models[i].placement_card) continue;
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
@@ -4644,8 +5159,46 @@ const char *level_campaign_error(void) { return campaign_error; }
 /* OpenCE game_state_revert calls main_reset_map when no valid save exists.
  * Reinitialize the loaded mission in place so repeated early deaths cannot
  * grow the stack or return the player to the title. */
-static int start_section;   /* level select: CAMPAIGN_SECTIONS index a new campaign (and a retry before any checkpoint) begins at */
-void level_set_start_section(int section) { start_section = section < 0 || section >= CAMPAIGN_SECTIONS ? 0 : section; }
+static int start_section;   /* level select: a10's CAMPAIGN_SECTIONS index, an Alpha map's start BSP (map_start_count) */
+void level_set_start_section(int section) {
+    start_section = section < 0 || section >= (int)map_start_count(map_current()) ? 0 : section;
+}
+
+/* Level select: the map a new campaign loads (map.h). Another map than the current one drops every per-map table (tag index,
+ * weapons.bin, HUD and aim tags, rumble, sound index, models and animations) and any game in progress: OpenCE
+ * main_new_map / game_dispose_from_old_map tear the old map down before the next one loads. */
+void level_set_map(unsigned map) {
+    if (!map_select(map)) return;
+    unload_models();
+    hud_game_release();
+    rumble_shutdown();
+    sfx_shutdown();
+    asset_tagindex_close();
+    weapon_defs_reset();
+    aim_tags_reset();
+    campaign_free(&campaign);
+    campaign_valid = checkpoint_valid = 0;
+}
+
+/* game/players.c:1491-1510: a single player spawns with the scenario's starting profile 0 (map.bin). Weapons the port cannot
+ * use yet (docs/MAPS.md) are skipped. */
+static void give_starting_profile(void) {
+    const map_data_t *d = map_data();
+    int first = -1;
+    weapon.slots[WPN_PISTOL].owned = 0;   /* weapon_init's a10 pistol */
+    weapon.mag = weapon.reserve = 0;
+    const struct { uint32_t tag; int loaded, reserved; } slot[2] = {
+        { d->primary, d->primary_loaded, d->primary_reserved }, { d->secondary, d->secondary_loaded, d->secondary_reserved } };
+    for (int i = 0; i < 2; i++) {
+        int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
+        if (k < 0) continue;
+        if (first < 0) { first = k; weapon.kind = (unsigned)k; }
+        weapon_give(&weapon, (unsigned)k, (unsigned)(slot[i].loaded + slot[i].reserved));
+    }
+    if (first < 0) { weapon.kind = WPN_PISTOL; weapon_give(&weapon, WPN_PISTOL, WPN_MAG + WPN_RESERVE); }
+    gameplay.player.grenades = d->frag > GP_GRENADE_MAX ? GP_GRENADE_MAX : d->frag;
+    gameplay.player.plasma_grenades = d->plasma > GP_GRENADE_MAX ? GP_GRENADE_MAX : d->plasma;
+}
 
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
@@ -4658,6 +5211,17 @@ static int campaign_begin_state(unsigned difficulty) {
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
     campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
+    if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
+        const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);
+        if(!p) p=campaign_start_point(&campaign,0);
+        if(!p || p->bsp==CAMPAIGN_NONE) return -1;
+        campaign.state.bsp=p->bsp;
+        campaign_armed=1;tutorial_stage=5;tutorial_hud_started=1;
+        give_starting_profile();
+        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
+        yaw=p->yaw;pitch=p->pitch;
+        return 0;
+    }
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
     const campaign_point_t *section=campaign_begin_at(&campaign,(unsigned)start_section);
@@ -4681,19 +5245,30 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     if(action==1 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
         resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;
-        loading_show("Loading campaign","a10.dccp");
-        if(campaign_load(&campaign,"/cd/a10/campaign/a10.dccp")<0) goto done;
-        door_collision_load("/cd/a10/campaign/doorcoll.pak");   /* missing: doors fall back to their whole bounds */
+        char package[64];
+        snprintf(package,sizeof(package),"campaign/%s.dccp",map_info(map_current())->id);
+        loading_show("Loading campaign",package);
+        if(!map_data()->loaded && map_data_load()<0) {   /* not on this disc (release discs: a10-b40 / c10-d40) */
+            const map_info_t *mi=map_info(map_current());
+            snprintf(campaign_error,sizeof(campaign_error),"%s is on disc %u",mi->title,(unsigned)mi->disc);
+            goto done;
+        }
+        if(campaign_load(&campaign,map_file(package))<0) goto done;
+        door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
         if(campaign_begin_state(difficulty)<0) goto done;
         campaign_valid=1;
     } else if(action==3 && restore_checkpoint()<0) {
         if(campaign_begin_state(campaign.state.difficulty)<0) goto done;
     }
-    loading_show("Loading dialogue and music","dialogue_index.bin");
-    if(dialogue_init(NULL)<0) goto done;
-    loading_set_tick(dialogue_poll);
-    loading_show("Loading in-engine cutscenes","cinematics.bin");
-    if(cinematic_load(NULL)<0) goto done;
+    int alpha=map_info(map_current())->alpha;
+    loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : NULL);
+    if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md) */
+        loading_show("Loading dialogue and music","dialogue_index.bin");
+        if(dialogue_init(NULL)<0) goto done;
+        loading_set_tick(dialogue_poll);
+        loading_show("Loading in-engine cutscenes","cinematics.bin");
+        if(cinematic_load(NULL)<0) goto done;
+    }
     dialogue_set_volumes(255,music_volume);
     voice_started=0;
     if(campaign_music!=CAMPAIGN_NONE) dialogue_music_start(campaign_music,campaign_music_volume);
@@ -4712,7 +5287,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         if(event && event->type==CAMP_BSP) loading_bsp=(int)event->arg;
         if(event && event->type==CAMP_TELEPORT && event->arg<campaign.point_count && campaign.points[event->arg].bsp!=CAMPAIGN_NONE)
             loading_bsp=(int)campaign.points[event->arg].bsp;
-        const char *name=campaign_bsp_name((unsigned)loading_bsp);if(!name) goto done;
+        const char *name=map_bsp_name((unsigned)loading_bsp);if(!name) goto done;
         int status=level_view(name,controls,video,1);
         if(status==6) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
@@ -4731,6 +5306,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     }
 done:
     loading_set_tick(NULL);
+    loading_set_banner(NULL);
     cinematic_unload();dialogue_shutdown();campaign_mode=0;
     if(result<0) {
         if (!campaign_error[0])

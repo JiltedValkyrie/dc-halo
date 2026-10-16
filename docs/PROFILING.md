@@ -1,11 +1,12 @@
 # On-screen profiling
 
-Press START during gameplay to open PAUSED. Set DEBUG INFO to ON, then RESUME GAME
-(or B). Pause/resume keeps the loaded level, models, textures and sound resources
-resident; simulation does not advance while the menu is open. The session-only toggle also applies to subsequent cutscenes. SETTINGS /
+Press START during gameplay to open PAUSED. Set DEBUG INFO to SIMPLE or VERBOSE, then
+RESUME GAME (or B). Pause/resume keeps the loaded level, models, textures and sound resources
+resident; simulation does not advance while the menu is open. The setting also applies to
+subsequent cutscenes, is in SETTINGS too, and is saved with the settings on the VMU. SETTINGS /
 MAIN MENU opens the regular Halo menu; B there returns to PAUSED. Restart checkpoint
 and quit to title remain explicit pause actions. The hidden fly-mode stats shortcut
-also toggles this overlay.
+also cycles this overlay (OFF, SIMPLE, VERBOSE).
 
 The overlay uses Halo's small UI font at native resolution, including when the
 world renders at reduced resolution. It sits below the gameplay objective or in
@@ -17,7 +18,7 @@ the top cutscene letterbox.
 - GPU: completed PowerVR rendering time divided by frame wall time. Reduced-resolution
   rendering includes the world RTT pass plus the final screen pass. CPU and GPU
   overlap, so their percentages do not sum to 100. Timings show the preceding sample;
-  unavailable/initial samples show dashes and percentages clamp to 0?100.
+  unavailable/initial samples show dashes and percentages clamp to 0-100.
 - RAM: used fraction of hardware system RAM, including code/static storage, heap
   allocations and reserved kernel stack. Free heap blocks and untouched heap space
   count as free. Allocator fragmentation can still prevent a large allocation.
@@ -41,7 +42,8 @@ percentages from the same `sys_usage` sampler as the screen overlay. VMU2 shows
 four rows: `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus only for negative values).
 XYZ are camera coordinates rounded to one decimal; R is yaw in degrees, wrapped
 to 0–359.9. Updates remain twice per second. Missing LCDs are skipped.
-No log files written.
+No log files written. A frame over 100 ms prints a `Hitch #n` line with its buckets of 1 ms or more
+to the console (first 40 hitches only).
 
 Source: OpenCE `source/render/render_debug.c`, `render_debug` calls
 `render_debug_camera`, which displays `render.camera.position` for diagnosis.
@@ -85,6 +87,10 @@ Exclusive buckets sum to frame time; nested work charged once:
   motion/traces, actor movement/traces and device update. Script: campaign events
   and cinematic timeline. Actors: actor residency/synchronization and cinematic
   placements/mounts. FX: particle update/draw and weapon effects.
+- Detail (`FP_DETAIL`): the BSP detail map pass (`draw_detail`, end of the translucent
+  list; [DETAIL_MAPS.md](DETAIL_MAPS.md)). Shown as `detail` on the AI/physics row.
+  Build with `DETAIL_PASS 0` in `src/level.c` for an A/B comparison. Hitch lines
+  name it `detail`.
 - Audio: stream polling, cinematic cue starts and campaign voice polling.
 - Upload: texture upload, including read time; excluded from the drawing caller.
 - Wait: explicit PVR ready waits, including reduced-resolution second pass.
@@ -94,8 +100,11 @@ Exclusive buckets sum to frame time; nested work charged once:
 Worst frame now uses the same unclamped completed-frame interval in gameplay and
 cinematics; old cinematic `worst 0ms` came from gameplay-only accounting. Loading
 stalls remain visible. Initial incomplete frame excluded. GPU work overlaps CPU
-work and is not added to these buckets. DRAW row counts current-frame transformed
-vertices, submitted vertices, chunks and exhausted lists; processed geometry can
+work and is not added to these buckets. DRAW row counts current-frame chunks, detail layer
+draws (`frame_detail_chunks`: one per chunk per layer, so up to two per chunk),
+transformed vertices, submitted vertices and exhausted lists. Detail draws reuse
+the base pass positions and do not add to transformed; the detail pass never
+counts as list-full; processed geometry can
 greatly exceed visible/submitted triangles. Instrumentation is wall-clock sampling,
 not an assertion that the named job spent every measured microsecond executing.
 

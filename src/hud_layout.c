@@ -110,11 +110,13 @@ uint32_t hud_pip_range(const hud_pip_t *pips, uint32_t count, int above, int up_
 }
 
 int hud_meter_bands(const hud_draw_t *d, hud_meter_band_t out[3]) {
-    int flash_on = (d->argb_flash & 0xffffff) != 0, empty_on = (d->argb_empty & 0xffffff) != 0;
+    /* stage 3 mux: intensity >= max_alpha is background, else the stage 2 colour; the background is a no-op when its rgb is black and
+     * its alpha (255 - empty alpha) keeps the destination */
+    int empty_on = (d->argb_empty & 0xffffff) != 0 || (d->argb_empty >> 24) != 255;
     int lit = d->alpha_lit < 0 ? 0 : d->alpha_lit, top = d->alpha_flash > lit ? d->alpha_flash : lit, n = 0;
     out[n++] = (hud_meter_band_t){ HUD_BAND_LIT, 0, lit };
-    if (flash_on && top > lit) out[n++] = (hud_meter_band_t){ HUD_BAND_FLASH, lit, top };
-    if (empty_on) out[n++] = (hud_meter_band_t){ HUD_BAND_EMPTY, flash_on ? top : lit, 255 };   /* each pip is drawn once: the PVR adds overlaps */
+    if (top > lit) out[n++] = (hud_meter_band_t){ HUD_BAND_FLASH, lit, top };
+    if (empty_on) out[n++] = (hud_meter_band_t){ HUD_BAND_EMPTY, top, 256 };   /* each pip is drawn once: the PVR adds overlaps */
     return n;
 }
 
@@ -131,6 +133,26 @@ static uint32_t pack(const float v[4]) {
         out = (out << 8) | (uint32_t)(f * 255.0f + 0.5f);
     }
     return out;
+}
+
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+uint32_t hud_meter_pip_argb(const hud_draw_t *d, int alpha, int coverage) {
+    float scale = clamp01((float)coverage * (1.0f / 255.0f)) * clamp01(d->meter_intensity), out[4];
+    if (alpha > d->alpha_flash) {   /* background: constant_0[3] rgb, alpha 255 - empty alpha */
+        unpack(d->argb_empty, out);
+        out[1] *= scale; out[2] *= scale; out[3] *= scale;
+        return pack(out);
+    }
+    float lo[4], hi[4], fl[4];
+    unpack(d->argb_min, lo); unpack(d->argb_max, hi); unpack(d->argb_flash, fl);
+    float y = (float)(alpha - 1) * (1.0f / 255.0f), lit = (float)d->alpha_lit * (1.0f / 255.0f);
+    /* stage 1 alpha: 1 - 2 * clamp(4 * (min_alpha - I)); stage 2 adds the flash scaled by its unsigned clamp: full at and above the
+     * lit threshold, fading out 32 levels below it */
+    float glow = clamp01(1.0f - 2.0f * clamp01(4.0f * (lit - y)));
+    for (int i = 1; i < 4; i++) out[i] = clamp01(shz_lerpf(lo[i], hi[i], y) + fl[i] * glow) * scale;
+    out[0] = clamp01(d->meter_fade);
+    return pack(out);
 }
 
 static float fmodf_pos(float a, float b) {   /* no SH4ZAM fmod */
@@ -264,6 +286,7 @@ static void draw_meter(const hud_sink_t *sink, int corner, const hud_meter_t *m,
     d.alpha_lit = min_alpha; d.alpha_flash = max_alpha;
     d.argb_min = gmin; d.argb_max = gmax; d.argb_flash = gflash;
     d.argb_empty = ((255u - (m->empty_color >> 24)) << 24) | (m->empty_color & 0xffffff);
+    d.meter_fade = m->fade; d.meter_intensity = 1.0f - m->opacity;   /* tint_color, clamped by hud_meter_pip_argb */
     sink->draw(sink->user, &d);
 }
 

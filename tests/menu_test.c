@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "menu.h"
 #include "campaign.h"
+#include "map.h"
 
 static uint64_t now;
 static menu_sound_t tap(menu_t *m, unsigned key) {
@@ -173,6 +174,17 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CAMPAIGN && !m.launch_level);
+    /* idle rows: START, LEVEL, DIFFICULTY, START POINT */
+    tap(&m, INPUT_DOWN);
+    assert(m.campaign_row == 1 && m.level == 0);             /* level select: OpenCE map order, a10 first */
+    tap(&m, INPUT_RIGHT);
+    assert(m.level == 1 && m.start_section == 0);            /* a30 */
+    tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
+    assert(m.level == MAP_COUNT - 1);                        /* wraps to d40 */
+    tap(&m, INPUT_RIGHT);
+    assert(m.level == 0);
+    tap(&m, INPUT_ACCEPT);
+    assert(!m.launch_level && m.page == PAGE_CAMPAIGN);      /* the level row never launches */
     tap(&m, INPUT_DOWN);
     for (int i = 0; i < 8; i++) tap(&m, INPUT_RIGHT);
     assert(m.difficulty == 3 && !m.dirty);
@@ -181,20 +193,32 @@ int main(void) {
     for (int i = 0; i < 8; i++) tap(&m, INPUT_LEFT);
     assert(m.difficulty == 0);
     tap(&m, INPUT_DOWN);
-    assert(m.campaign_row == 2 && m.start_section == 0);   /* level select row */
+    assert(m.campaign_row == 3 && m.start_section == 0);   /* start point row */
     tap(&m, INPUT_RIGHT);
     tap(&m, INPUT_RIGHT);
     assert(m.start_section == 2);
     tap(&m, INPUT_ACCEPT);
     assert(!m.launch_level && m.page == PAGE_CAMPAIGN);    /* like difficulty, never launches */
     for (int i = 0; i < 3; i++) tap(&m, INPUT_LEFT);
-    assert(m.start_section == CAMPAIGN_SECTIONS - 1);      /* wraps */
+    assert(m.start_section == CAMPAIGN_SECTIONS - 1);      /* wraps over a10's sections */
+    /* an Alpha map's start points are its BSPs: a30 has two; changing the level resets the start point */
+    m.campaign_row = 1;
+    tap(&m, INPUT_RIGHT);
+    assert(m.level == 1 && m.start_section == 0);
+    m.campaign_row = 3;
+    tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 1);
+    tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 0);                          /* wraps by map_start_count */
+    m.level = 0;
     m.start_section = 0;
     tap(&m, INPUT_DOWN);
+    assert(m.campaign_row == 0);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 1 && m.page == PAGE_MAIN);
     m.launch_level = 0;
     m.campaign_active = 1;
+    /* a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, START POINT, ABANDON */
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 2); /* Resume preserves active state. */
@@ -210,9 +234,7 @@ int main(void) {
     assert(m.launch_level == 1); /* Explicit new campaign. */
     m.launch_level = 0;
     tap(&m, INPUT_ACCEPT);
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_DOWN);   /* past difficulty and start point */
+    for (int i = 0; i < 4; i++) tap(&m, INPUT_DOWN);   /* past level, difficulty and start point */
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 4); /* Explicit abandon. */
     m.launch_level = 0;

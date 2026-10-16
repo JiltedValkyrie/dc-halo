@@ -76,6 +76,28 @@ int anim_find_idle(const anim_set_t *s) {
     return -1;
 }
 
+int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move) {
+    const uint8_t *b = blob;
+    char want[16];
+    size_t n = 0;
+    while (label && n < label_len && n < sizeof(want) && label[n]) n++;
+    if (!b || size < 8 || memcmp(b, "DCWC", 4) || n == sizeof(want)) return -1;
+    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);
+    uint16_t count;
+    memcpy(&count, b + 4, 2);
+    if (8 + (size_t)count * 20 > size) return -1;
+    for (unsigned i = 0; i < count; i++) {
+        const uint8_t *row = b + 8 + i * 20;
+        size_t len = 0;
+        while (len < 16 && row[len]) len++;
+        if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
+        memcpy(idle, row + 16, 2);
+        memcpy(move, row + 18, 2);
+        return 0;
+    }
+    return -1;
+}
+
 int anim_find_related(const anim_set_t *s, int idle, const char *action) {
     if (!s || idle < 0 || idle >= s->anim_count || !action || !*action)
         return -1;

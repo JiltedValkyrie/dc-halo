@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dialogue.h"
+#include "map.h"
 
 #define CHANNEL_BYTES (16 * 1024)
 #define NO_TAG UINT32_MAX
@@ -192,7 +193,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
 
 int dialogue_init(const char *base_dir) {
     dialogue_shutdown();
-    const char *base = base_dir ? base_dir : "/cd/a10/audio";
+    char fallback[64];
+    snprintf(fallback, sizeof(fallback), "%s/audio", map_root());
+    const char *base = base_dir ? base_dir : fallback;
     if (strlen(base) >= sizeof(directory)) return last_error = DIALOGUE_INVALID;
     strcpy(directory, base);
     char path[192];
