@@ -139,7 +139,8 @@ int main(void) {
     tap(&m, INPUT_UP);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VIDEO);
-    assert(!m.video.widescreen && m.video.res_index == 3 && video_res_percent[m.video.res_index] == 66);
+    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_percent[m.video.res_index] == 100);
+    assert(video_res_percent[2] == 50);   /* main.c labels this step 320x240 */
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(m.video.widescreen && m.dirty);
@@ -156,13 +157,61 @@ int main(void) {
     assert(m.video.hud_margin == HUD_MARGIN_MAX);
     for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_margin == 0);
+    /* draw distance: defaults to the farthest step (the behaviour before the option), steps stop at the ends */
     tap(&m, INPUT_DOWN);
+    assert(m.video_row == 3 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 1.0f);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1);
+    for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.draw_distance == 0 && video_draw_scale[0] == 0.6f);
+    /* MORE...: its own page; B and BACK return to VIDEO, not the main menu */
+    tap(&m, INPUT_DOWN);
+    assert(m.video_row == 4 && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_VIDEO_MORE && m.video_more_row == 0);
+    assert(m.video.object_detail == VIDEO_DETAIL_DEFAULT && m.video.particles == VIDEO_PARTICLE_DEFAULT &&
+           m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT);
+    assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 128 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 12.0f);
+    tap(&m, INPUT_UP);
+    assert(m.video_more_row == VIDEO_MORE_ROWS - 1);
+    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_LEFT);
+    assert(m.video.object_detail == 1);
+    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps */
     tap(&m, INPUT_ACCEPT);
-    assert(!m.video.widescreen && m.video.res_index == 3 && m.video.hud_margin == HUD_MARGIN_DEFAULT);
+    assert(m.video.object_detail == 0);
+    tap(&m, INPUT_DOWN);
+    for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.particles == 0 && video_particle_cap[0] == 32);
+    tap(&m, INPUT_DOWN);
+    m.dirty = 0;
+    tap(&m, INPUT_ACCEPT);
+    assert(!m.video.flash_objects && m.dirty);
+    tap(&m, INPUT_DOWN);
+    for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.detail_distance == 0 && video_detail_distance[0] == 0.0f);   /* off */
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.detail_distance == 1);
+    tap(&m, INPUT_BACK);
+    assert(m.page == PAGE_VIDEO && m.video_row == 4);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.page == PAGE_VIDEO_MORE && m.video_more_row == 0);
+    tap(&m, INPUT_UP);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_BACK && m.page == PAGE_VIDEO);   /* the BACK row */
+    /* RESTORE DEFAULTS restores the VIDEO MORE options too */
+    tap(&m, INPUT_DOWN);
+    assert(m.video_row == 5);
+    tap(&m, INPUT_ACCEPT);
+    assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT);
+    assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_DETAIL_DEFAULT &&
+           m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
+           m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT);
     m.video.res_index = 99;
     m.video.hud_margin = 99;
+    m.video.draw_distance = -4; m.video.object_detail = 9; m.video.particles = 9; m.video.flash_objects = 5;
+    m.video.detail_distance = 99;
     menu_sanitize(&m);
     assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
+    assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
+           m.video.particles == VIDEO_PARTICLE_COUNT - 1 && m.video.flash_objects == 1 &&
+           m.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 2);
     tap(&m, INPUT_DOWN);

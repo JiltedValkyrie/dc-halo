@@ -14,8 +14,12 @@ void coll_free(void);
 int coll_loaded(void);
 int coll_point_leaf(const float p[3]);            /* BSP leaf index, -1 for solid/unavailable */
 
-/* Sweep a sphere of `radius` from a to b. Returns 1 when something was hit before b. */
+/* Sweep a sphere of `radius` from a to b against the level BSP and the extra hook. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
+/* Extra world geometry swept by every coll_trace after the BSP (objcoll_trace: placed scenery). Fill t (fraction 1 on a miss),
+ * return 1 on a hit; the nearer of BSP and hook wins. Not called from inside itself or from coll_model_trace. NULL clears it. */
+typedef int (*coll_extra_fn)(const float a[3], const float b[3], float radius, coll_trace_t *t);
+void coll_set_extra(coll_extra_fn fn);
 
 /* One OpenCE collision model baked by tools/assets/convert_door_collision.py (a machine's coll node, DCCB v3), swept like the level. */
 typedef struct { const void *nodes, *planes, *sheets; uint32_t sheet_count; } coll_model_t;

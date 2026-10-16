@@ -160,7 +160,12 @@ support for all 189 opcodes in the original mission closure.
 - Bridge crew placements retained; captain staging handled by reduced cinematic.
   Runtime grants pistol after x20; original shooting-area equipment event remains.
 - Door collision uses baked `campaign/doorcoll.pak` collision-model nodes in
-  their default pose. A missing baked model keeps the whole-bounds fallback;
+  their default pose. Per node the converter takes one BSP as OpenCE
+  `physics/collision_models.c` `collision_model_test_vector` (:184-221) does:
+  nodes with an invalid region (NONE, or 8+ per `collision_node_region_valid`)
+  are skipped, the permutation is 0 (see Object collision), an empty bsp3d is
+  skipped. The a10 doors already had one BSP per node, so the rebaked pak is
+  byte-identical. A missing baked model keeps the whole-bounds fallback;
   node collision does not yet animate with the door. Named source IDs retained;
   unnamed door IDs occupy 379..505. Flag bit 0 means door collider, bit 1 means
   initially automatic. Other machines carry state without becoming door panels.
@@ -220,6 +225,60 @@ Dreamcast adaptations, all because the PVR has no per-pixel or dynamic lights an
   so it lags the switch by up to 6 ticks and vanishes as soon as the power starts to fall, as in OpenCE.
 
 Constants to tune on hardware: `FLASHLIGHT_*` in `flashlight.h`.
+
+## Object collision (scenery, controls, light fixtures)
+
+Status (2026-10-16): coded, host tests pass, ELF links. Not booted; `objcoll.pak` must be built (`object-collision` step in
+`build_map.py` / `build_a10.py`) and staged first. Without the pak scenery stays walk-through, as before.
+
+OpenCE (confirmed in source):
+
+- `physics/collisions.c` `collision_test_vector`: structure first, then objects; the nearest hit wins. Player and biped
+  traces include objects (`collisions.h` `_collision_test_for_bipeds_living_flags` 0x20C3A0).
+- `physics/collision_models.c` `collision_model_test_vector` (:184-221): per node with a valid region, one BSP
+  `bsps[PIN(region_permutations[region], 0, count - 1)]`, skipped when its bsp3d has no nodes. Node count is
+  min(collision nodes, object node matrices) (`collision_model_instance_new`, :60-79).
+- `objects/objects.c:3931` `object_new_from_scenario` skips placements with `_scenario_object_placement_not_automatic_bit`;
+  only a script's `object_create` makes them.
+
+Port:
+
+- `tools/assets/convert_object_collision.py` bakes each palette object of kind 0, 6 or 7 that has a collision model into
+  `campaign/objcoll.pak` (layout in [ASSETS.md](ASSETS.md)), keyed by render model tag, and prints a census per palette
+  object (placements, coll tag or "none (walk-through)", parts, multi-permutation nodes). Scratch census: a10 10 models /
+  14 parts, a30 7 / 14 (pines, granite boulders), b30 17 / 23. Shrubs, saplings and `tree_leafy_medium` have no coll tag
+  and stay walk-through, as in OpenCE. When two palette objects share a model with different coll tags the first wins.
+- `src/collision.c`: `coll_trace` runs the level BSP (`trace_tree`), then an optional hook (`coll_set_extra`) and keeps the
+  nearer hit. So `coll_trace_body*`, `coll_slide*`, `coll_ground`, `world_trace` and weapon hitscan all see objects. The
+  hook also runs with no level BSP loaded; it never runs inside itself or from `coll_model_trace`.
+- `src/objcoll.c` (host testable): loads the pak (every blob bounds-checked and parsed), keeps instances
+  `{pos, world->model rotation, 1/scale, world AABB}`, buckets them in a 4 wu XY grid (`OBJCOLL_CELL`) and walks only the
+  cells the swept sphere reaches. A trace goes to model space, through each part's `to_node`, into `coll_model_trace`, and
+  the normal back. SH4ZAM dot, FIPR, inverse and floor.
+- `src/level.c`: `level_campaign` loads the pak after `doorcoll.pak` (a10 and Alpha maps). `add_object_collision` runs in
+  `load_models` inside the campaign, non-cinema block after the door boxes: each static placement of kind 0/6/7 whose
+  model has an entry is added with its position, rotation and scale, hidden placements are mirrored, then the grid is
+  built and the hook set. `unload_bsp` clears the hook and instances; `level_set_map` frees the pak.
+- Machines keep `doorcoll.pak` through `devices_trace`. `door_blast_collision` (a10, b30) is scenery, so it collides through
+  objcoll; it is a different object from the doors, nothing counts twice.
+
+Departures (Dreamcast):
+
+- Permutation 0 per region, to match the renderer. OpenCE picks a random permutation per region at `object_new`
+  (`objects.c:3627` -> `object_choose_random_region_permutations`). Real cases: the a30 granite boulders and
+  `c_field_generator` (5 permutations); the census flags them.
+- Script-created (`not automatic`) placements: the port has no `object_create`, so they stay drawn but never become
+  solid. The pak lists them (model tag + position, matched within 0.001 squared) and `add_object_collision` skips them.
+  On a10 that is 23 rows with collision (barricade, pelican, `door_blast_collision`, x10 props). Alpha maps already drop
+  them at conversion (`--skip-not-automatic`).
+- Hidden state is mirrored once at build. Only pickups and cutscene stand-ins hide at run time, neither collidable. A
+  future feature that hides kind 0/6/7 placements must call `objcoll_set_hidden`.
+- Campaign gameplay only, like doors; the debug viewer and cutscenes have none. No collision for the editor's model swap
+  unless the new model is some palette object's model with a coll tag.
+- Uniform placement scale only (`placement_t.scale`); the sweep is exact in scaled space.
+
+Tests: `tests/test_object_collision.py` (`object_collision_test.c`), `tests/test_object_collision_convert.py`,
+`tests/test_object_collision_level.py`, `tests/test_collision.py` (hook), `tests/test_door_collision.py`.
 
 ## Verification
 

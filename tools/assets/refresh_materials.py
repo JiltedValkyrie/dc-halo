@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import convert_bsp
 import halotags
 
+DETAIL_SIZE = 20   # convert_models.DETAIL_ENTRY "<I3fBBH"
+
 
 def span(data, offset, count, stride, minimum=0):
     if offset < minimum or offset + count * stride > len(data):
@@ -40,8 +42,18 @@ def refresh_models(data, lookup):
         if size < 96 or blob[:4] != b"DCMD":
             raise ValueError("invalid DCMD model")
         shaders, = struct.unpack_from("<H", blob, 12)
+        version, = struct.unpack_from("<H", blob, 18)
         table, = struct.unpack_from("<I", blob, 52)
         span(blob, table, shaders, 16, 96)
+        detail = None
+        if version >= 2:   # convert_models.py DCMD v2: per-shader detail table after the indices, kept byte-identical
+            detail, detail_count = struct.unpack_from("<II", blob, 72)
+            indices, = struct.unpack_from("<I", blob, 24)
+            index_off, = struct.unpack_from("<I", blob, 68)
+            if detail_count != shaders:
+                raise ValueError("DCMD detail table count differs from shader count")
+            span(blob, detail, shaders, DETAIL_SIZE, index_off + 2 * indices)
+            detail_before = bytes(data[offset + detail:offset + detail + DETAIL_SIZE * shaders])
         for j in range(shaders):
             at = offset + table + 16 * j
             tag, = struct.unpack_from("<I", data, at)
@@ -49,9 +61,15 @@ def refresh_models(data, lookup):
             if values is None:
                 continue
             base, kind = values
+            if detail is not None and kind != 0 and struct.unpack_from("<H", blob, detail + DETAIL_SIZE * j + 18)[0] & 1:
+                # Eligibility (and far_sq) are the converter's (convert_models.detail_entry: opaque kind only): a shader that
+                # leaves the opaque list needs the model table rebuilt, not just its binding.
+                raise ValueError(f"shader {tag:#x} turns kind {kind} under an eligible detail layer: rebuild models")
             old = bytes(out[at + 6:at + 12])
             struct.pack_into("<HI", out, at + 6, kind, base)
             changed += old != bytes(out[at + 6:at + 12])
+        if detail is not None:
+            assert bytes(out[offset + detail:offset + detail + DETAIL_SIZE * shaders]) == detail_before
     return bytes(out), changed
 
 

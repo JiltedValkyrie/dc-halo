@@ -28,6 +28,7 @@ Disc layout (assets_build/disc/):
   a10/audio/{music,dialog,cutscene}.bin + dialogue_index.bin    AICA ADPCM (streamed)
   a10/audio/dialogue_index.bin     bounded voice/music index
   a10/campaign/a10.dccp            campaign predicates, tracks, actors, doors
+  a10/campaign/doorcoll.pak, objcoll.pak   door / scenery collision models (convert_door_collision.py, convert_object_collision.py)
   a10/campaign/cinematics.bin      in-engine cinematic cameras/actors/audio cues
   a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_index.bin          AICA ADPCM effects split by residency group
   (json reports, previews and the PC map editor's files never go on the disc: build_map.disc_file)
@@ -64,6 +65,7 @@ STEPS = {
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
     "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
+    "object-collision": ["tools/assets/convert_object_collision.py"],   # scenery / control / light fixture coll tags, needs tags + models
     "anims": ["tools/assets/convert_anims.py"],   # needs tags and models
     "impostors": ["tools/assets/bake_impostors.py", "--preview"],   # needs models and anims; editor card previews
     "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
@@ -404,7 +406,7 @@ def main(argv):
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "cinematics.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak"):
+    for name in ("a10.dccp", "cinematics.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

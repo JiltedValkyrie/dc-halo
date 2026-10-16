@@ -18,11 +18,20 @@ static void controls_defaults(menu_t *m) {
 }
 
 const int video_res_percent[VIDEO_RES_COUNT] = { 25, 33, 50, 66, 80, 100 };
+/* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
+const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.6f, 0.8f, 1.0f };
+const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128 };
+const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.res_index = VIDEO_RES_DEFAULT;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
+    m->video.draw_distance = VIDEO_DRAW_DEFAULT;
+    m->video.object_detail = VIDEO_DETAIL_DEFAULT;
+    m->video.particles = VIDEO_PARTICLE_DEFAULT;
+    m->video.flash_objects = 1;
+    m->video.detail_distance = VIDEO_DETAIL_DISTANCE_DEFAULT;
 }
 
 void menu_init(menu_t *m) {
@@ -47,6 +56,22 @@ void menu_sanitize(menu_t *m) {
     m->video.widescreen = m->video.widescreen != 0;
     m->video.res_index = clamp(m->video.res_index, 0, VIDEO_RES_COUNT - 1);
     m->video.hud_margin = clamp(m->video.hud_margin, 0, HUD_MARGIN_MAX);
+    m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_COUNT - 1);
+    m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_DETAIL_LEVELS - 1);
+    m->video.particles = clamp(m->video.particles, 0, VIDEO_PARTICLE_COUNT - 1);
+    m->video.flash_objects = m->video.flash_objects != 0;
+    m->video.detail_distance = clamp(m->video.detail_distance, 0, VIDEO_DETAIL_DISTANCE_COUNT - 1);
+}
+
+/* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
+static int step_option(int *value, int count, unsigned movement, int accept) {
+    int v = *value + ((movement & INPUT_LEFT) ? -1 : 1);
+    if (v < 0 || v >= count) {
+        if (!accept || (movement & (INPUT_LEFT|INPUT_RIGHT))) return 0;
+        v = 0;
+    }
+    *value = v;
+    return 1;
 }
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
@@ -85,7 +110,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
-        m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS : PAGE_MAIN;
+        m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
+                  m->page == PAGE_VIDEO_MORE ? PAGE_VIDEO : PAGE_MAIN;
         return MENU_BACK;
     }
     if (m->page == PAGE_TITLE) {
@@ -166,16 +192,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->remap_capture = 1;
         return MENU_ACCEPT;
     }
-    if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO) {   /* campaign, credits, guide: A leaves */
+    if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO &&
+        m->page != PAGE_VIDEO_MORE) {   /* campaign, credits, guide: A leaves */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->page == PAGE_CAMPAIGN) m->launch_level = 1;
         m->page = m->page == PAGE_GUIDE ? PAGE_CONTROLS : PAGE_MAIN;
         return MENU_BACK;
     }
     int *row = m->page == PAGE_MAIN ? &m->main_row : m->page == PAGE_SETTINGS ? &m->settings_row :
-               m->page == PAGE_VIDEO ? &m->video_row : &m->controls_row;
+               m->page == PAGE_VIDEO ? &m->video_row : m->page == PAGE_VIDEO_MORE ? &m->video_more_row : &m->controls_row;
     if (movement & (INPUT_UP|INPUT_DOWN)) {
         int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO ? VIDEO_ROWS :
+                   m->page == PAGE_VIDEO_MORE ? VIDEO_MORE_ROWS :
                    m->page == PAGE_MAIN ? MAIN_ROWS : m->page == PAGE_SETTINGS ? SETTINGS_ROWS : 5;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         return MENU_MOVE;
@@ -209,9 +237,36 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
             case 3:
+                if (!step_option(&m->video.draw_distance, VIDEO_DRAW_COUNT, movement, accept)) return MENU_SILENT;
+                break;
+            case 4:
+                if (!accept) return MENU_SILENT;
+                m->page = PAGE_VIDEO_MORE;
+                m->video_more_row = 0;
+                break;
+            case 5:   /* every video option, the VIDEO MORE page's included */
                 if (!accept) return MENU_SILENT;
                 video_defaults(m);
                 break;
+        }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_VIDEO_MORE) {
+        switch (*row) {
+            case 0:
+                if (!step_option(&m->video.object_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+                break;
+            case 1:
+                if (!step_option(&m->video.particles, VIDEO_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
+                break;
+            case 2: m->video.flash_objects ^= 1; break;
+            case 3:
+                if (!step_option(&m->video.detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
+                break;
+            case 4:
+                if (!accept) return MENU_SILENT;
+                m->page = PAGE_VIDEO;
+                return MENU_BACK;
         }
         return MENU_ACCEPT;
     }

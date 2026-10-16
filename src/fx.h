@@ -27,10 +27,13 @@ typedef struct {
 typedef struct {
     fx_particle_t p[FX_MAX];
     unsigned next;           /* ring cursor: oldest particle is recycled when the pool is full */
+    unsigned cap;            /* particles in use, 1..FX_MAX: the ring wraps here (VIDEO MORE particles, a Dreamcast option) */
     uint32_t rng;
 } fx_t;
 
-void fx_init(fx_t *fx);
+void fx_init(fx_t *fx);      /* cap = FX_MAX */
+/* Pool size (clamped to 1..FX_MAX). Particles at or past the new cap die; the ring restarts inside it. */
+void fx_set_cap(fx_t *fx, unsigned cap);
 void fx_update(fx_t *fx, float dt);
 unsigned fx_live(const fx_t *fx);
 

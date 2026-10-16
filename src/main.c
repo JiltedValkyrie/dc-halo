@@ -176,7 +176,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         for (int i = 0; i < MAIN_ROWS; ++i) item(184 + i * 34, i == 0 && (level_paused || resident_menu) ? "RESUME" : labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
             "Campaign: choose any level.", "Audio and on-screen debug info.",
-            "Widescreen and 3D resolution.", "Dreamcast controller guide.", "The people behind Halo."
+            "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
         };
         small(64, 356, descriptions[m->main_row], dim);
     } else if (m->page == PAGE_SETTINGS) {
@@ -193,18 +193,45 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
         char res[40];
-        snprintf(res, sizeof(res), "< %d%% >", video_res_percent[m->video.res_index]);
+        /* 50% renders the world at 320x240 (the HUD stays at 640x480), so it is named by its size */
+        if (video_res_percent[m->video.res_index] == 50) snprintf(res, sizeof(res), "< 320x240 >");
+        else snprintf(res, sizeof(res), "< %d%% >", video_res_percent[m->video.res_index]);
         heading(64, 140, "VIDEO SETTINGS", dim);
         static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-        item_value(192, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 0, now);
-        item_value(226, "3D RESOLUTION", res, m->video_row == 1, now);
-        item_value(260, "HUD MARGIN", margins[m->video.hud_margin], m->video_row == 2, now);
-        item(294, "RESTORE DEFAULTS", m->video_row == 3, now);
+        char draw[24];
+        snprintf(draw, sizeof(draw), "< %d%% >", (int)(video_draw_scale[m->video.draw_distance] * 100.0f + 0.5f));
+        item_value(180, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 0, now);
+        item_value(214, "3D RESOLUTION", res, m->video_row == 1, now);
+        item_value(248, "HUD MARGIN", margins[m->video.hud_margin], m->video_row == 2, now);
+        item_value(282, "DRAW DISTANCE", draw, m->video_row == 3, now);
+        item(316, "MORE...", m->video_row == 4, now);
+        item(350, "RESTORE DEFAULTS", m->video_row == 5, now);
         static const char *notes[] = {
-            "Stretch picture on TV to 16:9.", "Lower is faster but softer.", "Keeps the HUD off the screen edges.", "Widescreen off, 66%, medium margin."
+            "Stretch picture on TV to 16:9.", "Lower is faster but softer.", "Keeps the HUD off the screen edges.",
+            "Shorter is faster; far objects pop in sooner.", "Object detail, particles, flashlight, detail maps.",
+            "All video options, MORE... included."
         };
-        small(64, 342, notes[m->video_row], dim);
-        small(64, 366, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small(64, 380, notes[m->video_row], dim);
+        small(64, 400, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        hint = "LEFT/RIGHT: ADJUST   B: BACK";
+    } else if (m->page == PAGE_VIDEO_MORE) {
+        static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >" };
+        char particles[24], detail[24];
+        snprintf(particles, sizeof(particles), "< %d >", video_particle_cap[m->video.particles]);
+        if (video_detail_distance[m->video.detail_distance] <= 0.0f) snprintf(detail, sizeof(detail), "< OFF >");
+        else snprintf(detail, sizeof(detail), "< %d >", (int)video_detail_distance[m->video.detail_distance]);
+        heading(64, 140, "MORE VIDEO SETTINGS", dim);
+        item_value(186, "OBJECT DETAIL", levels[m->video.object_detail], m->video_more_row == 0, now);
+        item_value(220, "PARTICLES", particles, m->video_more_row == 1, now);
+        item_value(254, "FLASHLIGHT ON OBJECTS", m->video.flash_objects ? "ON" : "OFF", m->video_more_row == 2, now);
+        item_value(288, "DETAIL DISTANCE", detail, m->video_more_row == 3, now);
+        item(322, "BACK", m->video_more_row == 4, now);
+        static const char *notes[] = {
+            "Lower uses simpler models and cards sooner.", "Most effect sprites at once.",
+            "Off: the flashlight lights the world only.", "Detail texture range, world units.", "Back to VIDEO SETTINGS."
+        };
+        small(64, 366, notes[m->video_more_row], dim);
+        small(64, 390, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_CAMPAIGN) {
         heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);

@@ -56,7 +56,16 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
 - Start points for non-start BSPs on Alpha maps are not floor-snapped.
 - Outdoor map performance not measured; sky parts use the base map only.
 - Detail pass ([DETAIL_MAPS.md](DETAIL_MAPS.md), coded 2026-10-16, not booted; a30/b30 not rebuilt as DCBS v5 yet): fill-rate unmeasured,
-  blended ground single layer, trees/models none. `DETAIL_FAR` 12 wu is a placeholder; far ground ~3.5% dark from 565 grey (unverified).
+  blended ground single layer, tree boughs none. Far ground ~3.5% dark from 565 grey (unverified).
+- Detail slider + fade and object detail (DCMD v2, coded, not booted): needs models.pak v2 and a card rebake. Check on a30/b30
+  boulders and pine trunks for z-fighting or floating detail, and the fade band at several DETAIL DISTANCE values.
+- Pipelined RTT below 100% ([PROFILING.md](PROFILING.md)): default resolution now 100%. Compare VERBOSE `FP_WAIT` and the GPU row at
+  320x240 vs 100%. World image is one frame behind the HUD; same-frame VRAM frees can glitch one world frame (unverified).
+- VIDEO MORE options and HALOCFG v3 ([CONTROLS.md](CONTROLS.md)): check they apply after resume and survive a VMU save and reload.
+  Draw distance 60% may show the background colour sooner on fog-matched maps.
+- Object collision ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md), coded, not booted): build and stage `objcoll.pak` (v2) for every
+  map. Check blocked by rocks and trees, standing on boulders, walking through shrubs, a10 barricades and doorways. Perm 0 instead
+  of OpenCE's random permutation; script-created placements never become solid.
 - Release build: two CDIs (Makefile `DISC=1/2`), `mkdcdisc -N` to drop padding, fail if a disc payload > 680 MB.
 - All work since commit `f8c265a` is uncommitted. Commit only when the user asks.
 
@@ -86,4 +95,6 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
 - 2026-10-15: plan approved; M0, M1, M2 coded; M2 booted "fine".
 - 2026-10-16: M7 coded (all 10 maps, 574 MB staged); PC-only files removed from the disc; weapon spec approved; this file added. All 24 hand-written docs
   audited against the code and brought up to date (none obsolete enough to delete). Detail map pass coded (VIS-08, DCBS v5,
-  128 px faded detail maps, TR multiply layers); not booted.
+  128 px faded detail maps, TR multiply layers); not booted. Later: pipelined RTT and wait accounting, default 100%, VIDEO MORE
+  page (HALOCFG v3), detail distance slider with fade, object detail (DCMD v2), scenery collision (objcoll.pak, DCOC v2) and the
+  door collision region fix. All coded and host tested, ELF links, assets not rebuilt, not booted.

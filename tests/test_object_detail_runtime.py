@@ -1,0 +1,133 @@
+"""Object detail runtime (DCMD v2, src/level.c): the detail table parser on synthetic blobs, and the draw wiring that keeps the
+detail layer on the opaque pass's exact parts and z. No assets needed."""
+import os
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRY = struct.Struct("<I3fBBH")   # convert_models.py DETAIL_ENTRY
+NONE = 0xFFFFFFFF
+
+
+def blob(version, entries, detail_off=None, count=None, size=None):
+    """A DCMD header (80 B) with only what load_model_detail reads, the table at detail_off (default 96)."""
+    off = 96 if detail_off is None else detail_off
+    head = bytearray(b"DCMD" + struct.pack("<8H", 0, 0, 0, 0, len(entries), 0, 0, version) + bytes(80 - 20))
+    struct.pack_into("<II", head, 72, off, len(entries) if count is None else count)
+    data = bytes(head) + bytes(max(0, off - 80)) + b"".join(ENTRY.pack(*e) for e in entries)
+    return data if size is None else data[:size]
+
+
+def extract(source, pattern):
+    m = re.search(pattern, source, re.M | re.S)
+    assert m, pattern
+    return m.group(0)
+
+
+class ObjectDetailRuntimeTests(unittest.TestCase):
+    def level(self):
+        return (ROOT / "src/level.c").read_text(encoding="utf8")
+
+    def body(self, text, signature):
+        start = text.index(signature)
+        depth, i = 0, text.index("{", start)
+        while True:
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+            if depth == 0:
+                return text[start:i]
+
+    def test_table_parser(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        src = self.level()
+        parts = [extract(src, r"^#define MODEL_DETAIL_ENTRY .*?$"), extract(src, r"^#define MODEL_DETAIL_ELIGIBLE .*?$"),
+                 extract(src, r"^typedef struct \{ int tex; float su, sv, far_sq; uint8_t func; \} model_detail_t;"),
+                 extract(src, r"^static model_detail_t \*load_model_detail\(.*?^\}")]
+        good = (1005, 30.0, 45.0, 64.0, 0, 0, 1)
+        cases = {   # name: (blob, kinds)
+            "v1": (blob(1, [good]), [0]),
+            "mixed": (blob(2, [good,
+                                (1006, 8.0, 8.0, 25.0, 1, 0, 1),     # ab: eligible
+                                (1007, 8.0, 8.0, 25.0, 0, 0, 1),     # kind 3 below: no
+                                (1008, 8.0, 8.0, 25.0, 2, 0, 1),     # a+2b-1: no
+                                (1009, 8.0, 8.0, 25.0, 0, 2, 1),     # masked: no
+                                (1010, 8.0, 8.0, 25.0, 0, 0, 0),     # not flagged eligible: no
+                                (NONE, 0.0, 0.0, 0.0, 0, 0, 0),      # no detail map
+                                (5, 8.0, 8.0, 25.0, 0, 0, 1)]),      # bitmap not in the pak: no
+                      [0, 0, 3, 0, 0, 0, 0, 0]),
+            "count": (blob(2, [good, good], count=1), [0, 0]),
+            "bounds": (blob(2, [good, good], size=96 + 30), [0, 0]),
+            "offset": (blob(2, [good], detail_off=40), [0]),
+            "none": (blob(2, [(1010, 8.0, 8.0, 25.0, 0, 0, 0)]), [0]),
+        }
+        c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>",
+             "#define DETAIL_NONE 0xFFFFFFFFu", "#define DETAIL_FUNC_MUL 1",
+             "static int find_entry(uint32_t tag, int data_index) { return data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
+        c += parts
+        main = ["int main(void) {"]
+        for name, (data, kinds) in cases.items():
+            c.append(f"static const uint8_t blob_{name}[] = {{{','.join(str(b) for b in data)}}};")
+            c.append(f"static const uint8_t kind_{name}[] = {{{','.join(str(k) for k in kinds)}}};")
+            version = struct.unpack_from("<H", data, 18)[0]
+            main.append(f"  {{ model_detail_t *d = load_model_detail(blob_{name}, sizeof(blob_{name}), {version}, {len(kinds)}, kind_{name});")
+            main.append(f'    printf("{name}");')
+            main.append(f'    for (unsigned i = 0; d && i < {len(kinds)}; i++) printf(" %d:%g:%g:%g:%u", d[i].tex, d[i].su, d[i].sv, d[i].far_sq, d[i].func);')
+            main.append('    printf(d ? "\\n" : " NULL\\n"); free(d); }')
+        main.append("  return 0;\n}")
+        with tempfile.TemporaryDirectory() as tmp:
+            path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
+            path.write_text("\n".join(c + main) + "\n", encoding="utf-8")
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)], check=True)
+            out = dict(line.split(" ", 1) for line in
+                       subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines())
+        self.assertEqual(out["v1"], "NULL")            # v1 blobs keep drawing with no detail layer
+        rows = out["mixed"].split()
+        self.assertEqual(rows[0], "5:30:45:64:0")      # eligible 2ab: pak entry, su, sv, far_sq, func
+        self.assertEqual(rows[1].split(":")[0], "6")    # eligible ab
+        self.assertEqual([r.split(":")[0] for r in rows[2:]], ["-1"] * 6)
+        for name in ("count", "bounds", "offset", "none"):
+            self.assertEqual(out[name], "NULL", name)
+
+    def test_draw_part_detail_branch_keeps_positions(self):
+        text = self.level()
+        self.assertIn("static __attribute__((noinline)) void draw_part(", text)
+        body = self.body(text, "static __attribute__((noinline)) void draw_part(")
+        branch = body.index("if (detail_mode) {", body.index("xf_out[i] = outcode(p.x, p.y, p.z);"))
+        self.assertLess(body.index("o[0] = p.x; o[1] = p.y; o[2] = p.z;"), branch)   # positions written before the branch
+        self.assertIn("o[3] = uv[0] * du - fu;", body)
+        self.assertIn("du = us * detail_su; dv = vs_ * detail_sv;", body)          # runtime base uv x su / sv
+        self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)))", body)
+        self.assertEqual(text.count("draw_part("), text.count("draw_part(m, part,") + 1)   # one definition, no second copy
+
+    def test_detail_regions_and_queue(self):
+        text = self.level()
+        regions = self.body(text, "static void draw_regions(const model_t *m, int lod")
+        self.assertIn("model_detail_near_sq > dt->far_sq", regions)
+        self.assertIn("detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;", regions)
+        models = self.body(text, "static void draw_models(int translucent) {")
+        self.assertIn("model_detail_count = 0;", models)
+        self.assertRegex(models, r"!translucent && m->detail && !posed && verts_left > 6")
+        queue = self.body(text, "static void draw_model_detail(void) {")
+        self.assertIn("build_ctx(m, pl, NULL);", queue)                 # bind pose, as the queued opaque draw
+        self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", queue)
+        detail = self.body(text, "static void draw_detail(void) {")
+        self.assertLess(detail.index("draw_model_detail();"), detail.index("for (uint32_t k = 0; material_detail_texture"))
+        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_model_detail();"))
+        self.assertIn("(!material_detail_texture && !model_detail_count)", detail)   # a10: object detail without BSP detail
+
+    def test_residency(self):
+        text = self.level()
+        self.assertIn("models[j].detail[k].tex == (int)i", self.body(text, "static void trim_scene_textures(void) {"))
+        self.assertIn("models[i].detail[shader].tex", self.body(text, "static void preload_model_textures(int heroes_only) {"))
+        self.assertIn("free(m->detail);", self.body(text, "static void free_model(model_t *m) {"))
+
+
+if __name__ == "__main__":
+    unittest.main()

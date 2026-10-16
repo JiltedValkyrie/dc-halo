@@ -24,6 +24,7 @@
 #include "campaign.h"
 #include "gameplay.h"
 #include "devices.h"
+#include "objcoll.h"
 #include "dialogue.h"
 #include "hud.h"
 #include "settings.h"
@@ -31,6 +32,7 @@
 #include "loading.h"
 #include "impostor.h"
 #include "flashlight.h"
+#include "detail_fade.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "rumble.h"
@@ -39,7 +41,12 @@
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
 /* Exterior x10 shots span the ship and ring. Keep their distant geometry in
  * the frustum; the interior/gameplay limits still bound PVR list work. */
-static float far_gameplay = 90.0f;   /* map.bin far clip (an Alpha map's sky fog distance), else a10's 90 */
+static float map_far = 90.0f;        /* map.bin far clip (an Alpha map's sky fog distance), else a10's 90 */
+/* VIDEO draw distance (video_apply_options), Dreamcast fill/vertex option, not OpenCE: scales the gameplay far clip and the
+ * object ranges (MODEL_FAR, CARD_FAR). 1.0, the default, is the behaviour before the option. Per-placement .pl cull distances
+ * stay absolute (the map maker's choice). */
+static float draw_scale = 1.0f;
+static float far_gameplay = 90.0f;   /* map_far x draw_scale */
 #define FAR_Z (cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay)
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
@@ -59,6 +66,7 @@ static gameplay_t gameplay;
 static devices_t devices;
 static weapon_t weapon;
 static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
+static unsigned particle_cap = FX_MAX;   /* VIDEO MORE particles (video_apply_options), re-applied after fx_init */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
 static int god_mode;
 /* A file of the current map: map_root()/rel. Several may be in use in one expression, so it rotates four buffers. */
@@ -147,7 +155,10 @@ typedef struct {
  * no multitexture, so each layer is its own TR-list pass over the chunk with the base pass's exact positions (same z). DCBS v5
  * side blob (convert_bsp.py): per material 2 layers, 0 = primary or secondary detail, 1 = micro detail. */
 #define DETAIL_PASS 1                /* 0 drops the pass (A/B profiling) */
-#define DETAIL_FAR 12.0f             /* world units: fill-rate cap on top of the converter's grey-mip distance; tune on hardware */
+#define DETAIL_FAR 12.0f             /* world units: default detail distance (menu.h video_detail_distance default) */
+/* VIDEO MORE detail distance (video_apply_options; 0 = off), a Dreamcast fill-rate option on top of the converter's grey-mip
+ * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). */
+static float detail_far = DETAIL_FAR;
 #define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
 #define DETAIL_VERTEX_BUDGET 8000    /* most TR list vertices the detail pass spends per frame */
 #define DETAIL_NONE 0xFFFFFFFFu
@@ -232,6 +243,9 @@ static float brightness = 1.0f;   /* multiplies baked vertex colours */
 static flashlight_t flash;
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 static int flash_models = 1;         /* lights actors and scenery; the first-person gun and arms are skipped (Dreamcast choice, see docs) */
+/* VIDEO MORE flashlight on objects (video_apply_options): 0 keeps flash_models off, so the beam lights the world only. Dreamcast
+ * option (OpenCE lights every object in the cone); 1, the default, is the behaviour before it. */
+static int flash_objects = 1;
 static menu_t *pause_menu;
 static void (*pause_draw)(const menu_t *, int, uint64_t);
 static int pause_active;
@@ -239,7 +253,14 @@ void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64
     pause_menu=menu;pause_draw=draw;
 }
 static uint64_t stats_previous_end, stats_rtt_ns;
+static uint64_t stats_world_ns, stats_present_ns;   /* last GPU render times (VERBOSE): RTT world pass, and the screen pass */
 static unsigned stats_cpu, stats_gpu;
+/* render-to-texture target for the resolution scale (use_rtt). rtt_primed: rtt_tex holds a finished world image from this level,
+ * so render() may present it and pipeline the next world render (see render()). */
+static pvr_ptr_t rtt_tex;
+static pvr_poly_hdr_t rtt_header;
+static uint32_t rtt_w, rtt_h, rtt_tw, rtt_th;
+static int use_rtt, rtt_primed;
 static int stats_valid;
 static unsigned stats_scene;
 static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a hidden debug mode */
@@ -334,6 +355,9 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
     c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
     c.txr.env = PVR_TXRENV_MODULATE;
+    /* Offset colour on (Dreamcast departure, detail_fade.h): MODULATE + offset = tex * colour + oargb fades the layer to its
+     * neutral value at the detail distance. KOS pvr_prim.c pvr_poly_compile puts gen.specular in PVR_TA_CMD_SPECULAR. */
+    c.gen.specular = PVR_SPECULAR_ENABLE;
     c.blend.src = PVR_BLEND_DESTCOLOR;
     c.blend.dst = DETAIL_BLEND_SRCCOLOR;   /* src*dst + dst*src = 2ab, OpenCE double biased multiply */
     pvr_poly_compile(&t->detail_mul2, &c);
@@ -574,7 +598,8 @@ static int load_assets(const char *name) {
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
     if (!map_data()->loaded && map_data_load() == 0 && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
-    far_gameplay = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
+    map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
+    far_gameplay = map_far * draw_scale;
     /* weapon, grenade, actor variant and pickup tables (tools/assets/export_weapons.py); without the file the built-in a10
      * pistol and rifle stand in. Before load_models: the first-person models are found by weapons.bin's tags. */
     if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0)
@@ -696,6 +721,8 @@ static void unload_models(void);
 static void unload_bsp(void) {
     reset_fx_headers();
     coll_free();
+    coll_set_extra(NULL);   /* scenery instances belong to this BSP's placements (load_models builds them) */
+    objcoll_clear();
     free(bsp); free(material_texture); free(xf); free(xf_out); free(chunk_order);
     free(pvs); free(chunk_owner); free(material_detail_texture);
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
@@ -932,6 +959,12 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
     return 0;
 }
 
+/* Detail layer fade (draw_detail, detail_fade.h): detail_offset_n is the current layer's neutral value while draw_detail runs
+ * (0.5 for 2ab, 1.0 for ab) and 0 otherwise; emit and strip_put then write oargb = n (1 - colour). detail_fade_p maps eye
+ * distance to the fade, set from detail_far each frame. */
+static float detail_offset_n;
+static detail_fade_t detail_fade_p;
+
 static uint32_t pack_color(const float *v) {
     float r = v[5] > 1 ? 1 : v[5], g = v[6] > 1 ? 1 : v[6], b = v[7] > 1 ? 1 : v[7];
     return ((uint32_t)draw_alpha << 24) | ((uint32_t)(r * 255.0f) << 16) |
@@ -941,11 +974,11 @@ static uint32_t pack_color(const float *v) {
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };
     pvr_vertex_t out;
-    out.oargb = 0;
     for (int i = 0; i < 3; i++) {
         float inv = shz_invf_fsrra(v[i][2]);   /* fsrra: 1/sqrt(z^2) */
         out.flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out.argb = pack_color(v[i]);
+        out.oargb = detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
         out.x = 320.0f * rscale + v[i][0] * inv * focal * xsq * rscale;
         out.y = 240.0f * rscale - v[i][1] * inv * focal * rscale;
         out.z = inv;
@@ -1057,7 +1090,7 @@ static void strip_put(const float *v) {
     float inv = shz_invf_fsrra(v[2]);
     strip_pending.flags = PVR_CMD_VERTEX;
     strip_pending.argb = pack_color(v);
-    strip_pending.oargb = 0;
+    strip_pending.oargb = detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;
     strip_pending.x = 320.0f * rscale + v[0] * inv * focal * xsq * rscale;
     strip_pending.y = 240.0f * rscale - v[1] * inv * focal * rscale;
     strip_pending.z = inv;
@@ -1082,9 +1115,10 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
 
 /* Detail mode (draw_detail): the chunk again under a detail layer header. UVs are the base UVs times the layer scale, less the
  * whole texels of the chunk's first vertex (floats lose UV precision at scale 300; the map repeats, so the offset is invisible).
- * White vertex colour, no flashlight (the base pass already lit it: sampling again would double-count the light around the
- * player). Positions and clipping are the base pass's, so z matches it exactly. detail_xf_chunk: xf already holds this chunk's
- * view-space vertices (the second layer only rewrites the UVs). */
+ * Vertex colour 1 - f (detail_fade.h: white up to 0.7 x detail_far, then fading to the offset), no flashlight (the base pass
+ * already lit it: sampling again would double-count the light around the player). Positions and clipping are the base pass's,
+ * so z matches it exactly. detail_xf_chunk: xf already holds this chunk's view-space vertices (the second layer only rewrites
+ * the UVs; the fade colour depends on distance alone, so it stays, and the layer's n goes in through detail_offset_n). */
 static int detail_mode;
 static float detail_su, detail_sv;
 static const bsp_chunk *detail_xf_chunk;
@@ -1110,7 +1144,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 xf_out[i] = outcode(p.x, p.y, p.z);
                 o[3] = src[i].u * detail_su - fu;
                 o[4] = src[i].v * detail_sv - fv;
-                o[5] = o[6] = o[7] = 1.0f;
+                o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
             }
             detail_xf_chunk = c;
         }
@@ -1226,12 +1260,19 @@ static void set_camera(void) {
 
 
 /* ---- placed models, rest pose (tools/assets/convert_models.py, convert_placements.py) ---- */
-#define MODEL_FAR 15.0f
+/* MODEL_FAR and CARD_FAR are the base ranges times the VIDEO draw distance (video_apply_options). */
+#define MODEL_FAR_BASE 15.0f
+static float model_far = MODEL_FAR_BASE;
+#define MODEL_FAR model_far
 #define MODEL_LOD_PIXELS 48.0f    /* an object whose bounding radius is under this many pixels on screen uses its far version */
 #define MODEL_ANIM_FAR 22.0f   /* animated bipeds beyond this stay in the bind pose */
 /* Impostor cards (impostor.c, docs/IMPOSTORS.md): an object with one is drawn out to the far plane instead of MODEL_FAR, as a
  * card once it is small on screen, past MODEL_FAR, or behind the objects that spent the mesh budget (impostor_choose). */
-#define CARD_FAR 88.0f
+#define CARD_FAR_BASE 88.0f
+static float card_far = CARD_FAR_BASE;
+#define CARD_FAR card_far
+/* VIDEO MORE object detail (video_apply_options): far mesh and card thresholds for impostor_choose. High is the old fixed set. */
+static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];
 #define CARD_BIAS 0.5f   /* cards are pulled this much of their half size toward the eye: objects set in walls stay whole */
 /* Objects are drawn before the world but may spend only this many of a list's vertices: a room of cryotubes (1600 triangles each
  * near) took the whole budget and the floor, sorted last, was dropped. Nearest first; once half of it is spent the rest are drawn
@@ -1265,6 +1306,14 @@ typedef struct motion_card {
     uint32_t bytes, metadata_bytes;
 } motion_card_t;
 
+/* DCMD v2 detail table (convert_models.py detail_entry; docs/DETAIL_MAPS.md): one per shader, resolved at load. OpenCE
+ * rasterizer_xbox_models.c:214-252 draws a soso shader's detail map in the model pass, uv = the map-scaled base uv times
+ * (detail_map_scale, detail_map_scale * v_scale) (:2107-2109); su / sv fold the shader's map scale in, so the runtime takes the
+ * base uv it already draws times su / sv. Only eligible entries (kind 0, 2ab or ab, no mask) get a pak entry. */
+#define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
+#define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
+typedef struct { int tex; float su, sv, far_sq; uint8_t func; } model_detail_t;
+
 typedef struct {
     uint8_t *data;
     uint16_t nodes, markers, regions, perms, shaders, geoms, parts;
@@ -1279,6 +1328,7 @@ typedef struct {
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
     int *num_first;             /* per shader: pak entry of the first of them */
+    model_detail_t *detail;     /* per shader detail layer (tex -1: none); NULL for v1 blobs and models without an eligible one */
     struct graph *graph;        /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
     rig_t *rig;
     uint8_t *cinema_blob;       /* source cutscene clips, separate from gameplay idle graph */
@@ -1346,6 +1396,14 @@ static chunk_key_t *placement_order;   /* this pass's candidate objects, nearest
 static uint16_t *card_queue;           /* this frame's objects drawn as cards (opaque pass decides, translucent list draws) */
 static uint8_t *placement_card;        /* per placement: a card this frame, so the translucent pass skips its mesh parts */
 static uint32_t card_count;
+/* Object detail (draw_detail): placements the opaque model pass drew whole as unposed meshes within the detail distance, nearest
+ * first, with the LOD it drew. draw_detail lays the detail layers over exactly those parts (same draw_part, same z). */
+#define MODEL_DETAIL_MAX 64
+#define MODEL_DETAIL_VERTEX_BUDGET 3000   /* TR list vertices object detail may spend, ahead of the BSP detail */
+typedef struct { uint16_t placement; uint8_t lod; float near_sq; } model_detail_queue_t;
+static model_detail_queue_t model_detail_queue[MODEL_DETAIL_MAX];
+static uint32_t model_detail_count;
+static float model_detail_near_sq;   /* the placement being drawn: squared distance to its bounding sphere (per-shader far_sq cut) */
 
 static graph_t graphs[MAX_GRAPHS];
 static int graph_count;
@@ -1369,7 +1427,7 @@ static void free_cards(model_t *m) {
 
 static void free_model(model_t *m) {
     free_cards(m);
-    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->rig);
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->rig);
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
 }
@@ -1390,6 +1448,7 @@ static void unload_models(void) {
     free(models); free(placements); free(placement_order); free(card_queue); free(placement_card);
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL;
     card_count = 0;
+    model_detail_count = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
@@ -1414,7 +1473,8 @@ static void trim_scene_textures(void) {
                    (material_detail_texture && (material_detail_texture[j][0] == (int)i || material_detail_texture[j][1] == (int)i));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && (!vehicle_card(&models[j]) || model_mesh_requested(&models[j])) && k < models[j].shaders; k++)
-                keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag);   /* digit and compass frames stay resident: no upload burst after a trim */
+                keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag) ||   /* digit and compass frames stay resident: no upload burst after a trim */
+                       (models[j].detail && models[j].detail[k].tex == (int)i);   /* DCMD v2 object detail layers */
         if (!keep) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
             memset(&textures[i], 0, sizeof(textures[i]));
@@ -1533,6 +1593,39 @@ static void load_anims(model_t *m, uint32_t key) {
     }
 }
 
+/* DCMD version 2: @72 detail_off, @76 detail_count (= shaders), MODEL_DETAIL_ENTRY bytes each. -> the per shader layers with
+ * their pak entries, or NULL: a v1 blob (custom_models.py), a table out of bounds or no eligible entry, and the model draws as
+ * before with no detail layer. The converter's eligibility is checked again (kind 0, the opaque pass; 2ab or ab; no mask). */
+static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, const uint8_t *kind) {
+    uint32_t detail_off = 0, detail_count = 0;
+    if (version >= 2 && size >= 80) {
+        memcpy(&detail_off, d + 72, 4);
+        memcpy(&detail_count, d + 76, 4);
+    }
+    if (!detail_count || detail_count != shaders || detail_off < 80 || detail_off > size ||
+        (size - detail_off) / MODEL_DETAIL_ENTRY < detail_count)
+        return NULL;
+    model_detail_t *dt = malloc(shaders * sizeof(model_detail_t));
+    int any = 0;
+    for (unsigned i = 0; dt && i < shaders; i++) {
+        const uint8_t *e = d + detail_off + i * MODEL_DETAIL_ENTRY;
+        uint32_t tag;
+        uint16_t flags;
+        memcpy(&tag, e, 4);
+        memcpy(&dt[i].su, e + 4, 4);
+        memcpy(&dt[i].sv, e + 8, 4);
+        memcpy(&dt[i].far_sq, e + 12, 4);
+        dt[i].func = e[16];
+        memcpy(&flags, e + 18, 2);
+        int ok = (flags & MODEL_DETAIL_ELIGIBLE) && tag != DETAIL_NONE && dt[i].func <= DETAIL_FUNC_MUL && e[17] == 0 &&
+                 kind[i] == 0 && dt[i].far_sq > 0.0f;
+        dt[i].tex = ok ? find_entry(tag, 0) : -1;
+        any |= dt[i].tex >= 0;
+    }
+    if (!any) { free(dt); dt = NULL; }
+    return dt;
+}
+
 static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->data = memalign(32, (size + 31) & ~31u);
     if (!m->data || !loading_read(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
@@ -1587,6 +1680,7 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
     }
+    m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
     m->radius = 0.1f;
     for(int k=0;k<3;k++) { m->lo[k]=1e20f;m->hi[k]=-1e20f; }
     for (uint32_t i = 0; i < vcount; i++) {
@@ -1762,6 +1856,30 @@ static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const
     devices_add(&devices,id,pos,rot,m->lo,m->hi);   /* no baked collision for this model: whole bounds, as before */
 }
 
+/* Scenery collision (objcoll.pak, loaded per map with doorcoll.pak): one instance per scenery (.pl kind 0), control (6) and
+ * light fixture (7) placement whose model has a baked coll tag, then the grid, then the coll_trace hook. A placement the pak
+ * lists as 'not automatic' gets none: OpenCE objects.c object_new_from_scenario does not create it at level load, only a
+ * script's object_create does (a10's door_blast_collision seals). Dreamcast gap: no object_create yet, so such a .pl row
+ * stays drawn but is never solid (it would otherwise block its doorway from the start). OpenCE
+ * physics/collisions.c collision_test_vector tests the structure, then objects; bipeds, line of sight and projectiles all
+ * include scenery (collisions.h flags), so the hook serves player/actor movement, world_trace and hitscan alike. Machines
+ * (kind 5) keep doorcoll.pak through devices_trace. Editor-disabled placements are not in the .pl at all; a hidden
+ * placement is mirrored here (only pickups and cutscene stand-ins hide at run time, neither of them these kinds). */
+static void add_object_collision(void) {
+    objcoll_clear();
+    if(!objcoll_loaded()) return;
+    for(uint32_t i=0;i<placement_count;i++) {
+        const placement_t *p=&placements[i];
+        if(p->kind!=0 && p->kind!=6 && p->kind!=7) continue;
+        int entry=objcoll_find_model(models[p->model].tag);
+        if(entry<0) continue;   /* no coll tag: walk-through (shrubs, saplings), as in OpenCE */
+        if(objcoll_script_created(models[p->model].tag,p->pos)) continue;
+        int instance=objcoll_add(entry,p->pos,p->r,p->scale,(int)i);
+        if(instance>=0 && p->hidden) objcoll_set_hidden(instance,1);
+    }
+    if(objcoll_count() && objcoll_build()==0) coll_set_extra(objcoll_trace);
+}
+
 static int load_models(const char *name) {
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -1898,6 +2016,7 @@ static int load_models(const char *name) {
                 break;
             }
         }
+        add_object_collision();
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
             if(s->bsp!=(unsigned)loading_bsp) continue;
@@ -1984,7 +2103,11 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
     }
 }
 
-static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
+/* One part through draw_ctx. Detail mode (draw_detail, object detail): the same part again under a detail layer header, the
+ * base pass's exact transform, outcodes, cull and clip (noinline: one copy of the position code, so z matches the opaque pass
+ * bit for bit); only the UV (the base uv times detail_su / sv, less the first vertex's whole texels, as draw_chunk) and the
+ * colour (detail_fade.h 1 - f, no lighting or flashlight: the base pass has them) differ. */
+static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     memcpy(&first_vertex, part + 4, 4);
     memcpy(&vertex_count, part + 8, 4);
@@ -1994,6 +2117,12 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
     const draw_ctx_t *c = &draw_ctx;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
+    float du = 0.0f, dv = 0.0f, fu = 0.0f, fv = 0.0f;
+    if (detail_mode && vertex_count) {
+        const int16_t *uv0 = (const int16_t *)(src + 16);
+        du = us * detail_su; dv = vs_ * detail_sv;
+        fu = floorf(uv0[0] * du); fv = floorf(uv0[1] * dv);
+    }
     int loaded = -1;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
@@ -2025,6 +2154,12 @@ static void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cu
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         xf_out[i] = outcode(p.x, p.y, p.z);
         if (m->distant) xf_out[i] &= ~(1u << 1); /* retain near/side clipping */
+        if (detail_mode) {
+            o[3] = uv[0] * du - fu;
+            o[4] = uv[1] * dv - fv;
+            o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
+            continue;
+        }
         o[3] = uv[0] * us;
         o[4] = uv[1] * vs_;
         float shade = 1.0f;
@@ -2226,6 +2361,20 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             if (!cinema_mode && (part_flags & PART_CINEMATIC_ONLY))
                 continue;
+            if (detail_mode) {   /* object detail (draw_detail): the parts the opaque pass drew, under their shader's detail layer */
+                const model_detail_t *dt = m->detail ? &m->detail[shader] : NULL;
+                if (!dt || dt->tex < 0 || m->num_limit[shader] || model_detail_near_sq > dt->far_sq || !texture_for(m->tex[shader]))
+                    continue;   /* no layer, past its grey mips, or the opaque pass skipped the part (no base texture) */
+                gpu_texture *dtex = texture_for(dt->tex);
+                if (!dtex) continue;
+                detail_su = dt->su;
+                detail_sv = dt->sv;
+                const pvr_poly_hdr_t *header = dt->func == DETAIL_FUNC_MUL ? &dtex->detail_mul : &dtex->detail_mul2;
+                detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
+                pvr_prim(header, sizeof(*header));
+                draw_part(m, part, 0, m->cull[shader]);
+                continue;
+            }
             uint8_t kind = m->kind[shader];
             gpu_texture *t = texture_for(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader]);
             if (!t && m->num_limit[shader]) t = texture_for(m->tex[shader]);   /* digit upload failed: the static bitmap, not a blank part */
@@ -2335,6 +2484,7 @@ static void draw_models(int translucent) {
     if (!translucent) {
         card_count = 0;
         held_count = 0;
+        model_detail_count = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
     }
@@ -2430,6 +2580,10 @@ static void draw_models(int translucent) {
             .distance_sq = dist2,
             .spent = start - verts_left,
             .budget = OBJECT_VERTEX_BUDGET,
+            /* VIDEO MORE object detail is gameplay only, like draw distance: cutscenes keep the High set (0 = defaults). */
+            .lod_pixels = cinema_mode ? 0.0f : object_detail->lod_pixels,
+            .card_pixels = cinema_mode ? 0.0f : object_detail->card_pixels,
+            .card_distance = cinema_mode ? 0.0f : object_detail->card_distance,
         };
         int mode = impostor_choose(&choice);
         if (mode == IMPOSTOR_DRAW_CARD) {
@@ -2446,6 +2600,19 @@ static void draw_models(int translucent) {
         build_ctx(m, pl, posed ? skin : NULL);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
+#if DETAIL_PASS
+        /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
+         * whatever lies behind a missing triangle) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z). */
+        if (!translucent && m->detail && !posed && verts_left > 6 && model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f) {
+            float rad = m->radius * pl->scale, d = shz_sqrtf(dist2) - rad;
+            if (d < detail_far) {
+                model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
+                q->placement = placement_order[k].i;
+                q->lod = mode == IMPOSTOR_DRAW_FAR;
+                q->near_sq = d > 0.0f ? d * d : 0.0f;
+            }
+        }
+#endif
     }
 }
 
@@ -2861,7 +3028,7 @@ static void draw_viewmodel(int translucent) {
         draw_regions(viewmodel, 0, translucent, 0);
     }
     near_z = NEAR_Z_WORLD;
-    flash_models = 1;
+    flash_models = flash_objects;
 }
 
 /* ---- weapon/impact/explosion particles (fx.c): camera-facing quads from the Halo particle sheets in bitmaps.pak ----
@@ -2949,12 +3116,31 @@ static void draw_fx(void) {
  * not drawn): draw_detail stops there, or its GEQUAL no-z-write layer would land on what lies behind the missing surface. */
 static uint32_t op_world_end;
 
+/* Object detail (DCMD v2), ahead of the BSP's within MODEL_DETAIL_VERTEX_BUDGET: each queued placement's bind-pose draw_ctx again
+ * and draw_regions in detail mode, so the region permutation, LOD, parts, cull and clip are the opaque pass's. */
+static void draw_model_detail(void) {
+    uint32_t sub = verts_left > MODEL_DETAIL_VERTEX_BUDGET + 6 ? MODEL_DETAIL_VERTEX_BUDGET + 6 : verts_left;
+    uint32_t rest = verts_left - sub;
+    verts_left = sub;
+    for (uint32_t k = 0; k < model_detail_count && verts_left > 6; k++) {
+        const model_detail_queue_t *q = &model_detail_queue[k];
+        if (q->placement >= placement_count) continue;
+        const placement_t *pl = &placements[q->placement];
+        const model_t *m = &models[pl->model];
+        model_detail_near_sq = q->near_sq;
+        build_ctx(m, pl, NULL);
+        draw_regions(m, q->lod, 0, pl->variant);
+    }
+    verts_left += rest;
+}
+
 /* Detail layers over the opaque world (kind 0 only: alpha-tested and blended surfaces get none in this phase), nearest chunks
- * first, in the TR list. Stops at DETAIL_FAR, and per layer at the converter's far distance (past it the PVR samples the grey
- * mips: 2 x grey x dst = dst). Spends at most DETAIL_VERTEX_BUDGET and never the last DETAIL_RESERVE vertices of the list, so
- * it can never be what drops geometry (it does not count as a list-full hit). */
+ * first, in the TR list. Stops at detail_far (VIDEO MORE detail distance, 0 = off) with the layer faded to neutral by then
+ * (detail_fade.h), and per layer at the converter's far distance (past it the PVR samples the grey mips: 2 x grey x dst = dst). Spends at most DETAIL_VERTEX_BUDGET and never the last DETAIL_RESERVE vertices of the list, so
+ * it can never be what drops geometry (it does not count as a list-full hit). Object detail (draw_model_detail) goes first, inside
+ * that budget. */
 static void draw_detail(void) {
-    if (!material_detail_texture || verts_left <= DETAIL_RESERVE + 6)
+    if ((!material_detail_texture && !model_detail_count) || detail_far <= 0.0f || verts_left <= DETAIL_RESERVE + 6)
         return;
     uint32_t avail = verts_left - DETAIL_RESERVE;
     if (avail > DETAIL_VERTEX_BUDGET + 6)
@@ -2962,11 +3148,15 @@ static void draw_detail(void) {
     uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
     verts_left = avail;
     detail_mode = 1;
-    detail_xf_chunk = NULL;
+    detail_fade_p = detail_fade_init(detail_far);
     draw_alpha = 255;
-    for (uint32_t k = 0; k < chunk_order_count && verts_left > 6; k++) {
+    draw_kind = 0;
+    draw_model_detail();   /* objects first: they are the nearer, smaller set (rocks, trunks) */
+    detail_xf_chunk = NULL;   /* draw_part reused xf */
+    const float far_sq = detail_far * detail_far;
+    for (uint32_t k = 0; material_detail_texture && k < chunk_order_count && verts_left > 6; k++) {
         float d = chunk_order[k].d;
-        if (d > DETAIL_FAR * DETAIL_FAR)
+        if (d > far_sq)
             break;   /* sorted nearest first: everything after is farther */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if (k >= op_world_end)
@@ -2983,10 +3173,12 @@ static void draw_detail(void) {
             detail_su = layer->su;
             detail_sv = layer->sv;
             const pvr_poly_hdr_t *header = layer->func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
+            detail_offset_n = layer->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
             pvr_prim(header, sizeof(*header));
             draw_chunk(c);
         }
     }
+    detail_offset_n = 0.0f;
     detail_mode = 0;
     detail_xf_chunk = NULL;
     verts_left += held;
@@ -3155,7 +3347,12 @@ static void draw_verbose(float y) {
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
              (unsigned long)(resource_peak_audio/1024));
     verbose_row(y+70,line);
-    y+=84;
+    /* GPU render times, last frame: the reduced-resolution world pass and the screen pass apart; "sync" while unprimed */
+    if(use_rtt) snprintf(line,sizeof(line),"GPU world %.1fms (%lux%lu RTT%s)  present %.1fms",stats_world_ns*1e-6,
+                         (unsigned long)rtt_w,(unsigned long)(rtt_h-1),rtt_primed?" pipelined":" sync",stats_present_ns*1e-6);
+    else snprintf(line,sizeof(line),"GPU screen %.1fms (640x480 direct)",stats_present_ns*1e-6);
+    verbose_row(y+84,line);
+    y+=98;
     unsigned long worst=prof_worst_ms;
     if(cinema_mode) {
         const cinematic_frame_t *f=cinematic_frame();
@@ -3360,27 +3557,43 @@ static void draw_weapon_effects(void) {
     hud_game_frame(&f);
 }
 
-/* render-to-texture target for the resolution scale (use_rtt) */
-static pvr_ptr_t rtt_tex;
-static pvr_poly_hdr_t rtt_header;
-static uint32_t rtt_w, rtt_h, rtt_tw, rtt_th;
-static int use_rtt;
-
 static uint32_t pow2_at_least(uint32_t n) {
     uint32_t p = 8;
     while (p < n) p <<= 1;
     return p;
 }
 
-/* Applies the VIDEO options. 100% (or no VRAM for the target) renders straight to the screen as before. */
-static void video_setup(const video_t *video) {
-    int index = video ? video->res_index : VIDEO_RES_DEFAULT;
-    if (index < 0 || index >= VIDEO_RES_COUNT) index = VIDEO_RES_DEFAULT;
+static int video_option(int value, int count, int fallback) { return value >= 0 && value < count ? value : fallback; }
+
+/* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
+ * detail, particles, flashlight on objects, detail distance). Level start and every resume; NULL = the defaults. */
+static void video_apply_options(const video_t *video) {
     xsq = video && video->widescreen ? 0.75f : 1.0f;
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
+    draw_scale = video_draw_scale[video_option(video ? video->draw_distance : -1, VIDEO_DRAW_COUNT, VIDEO_DRAW_DEFAULT)];
+    far_gameplay = map_far * draw_scale;
+    model_far = MODEL_FAR_BASE * draw_scale;
+    card_far = CARD_FAR_BASE * draw_scale;
+    object_detail = &impostor_detail_levels[video_option(video ? video->object_detail : -1, IMPOSTOR_DETAIL_LEVELS,
+                                                         IMPOSTOR_DETAIL_LEVELS - 1)];
+    particle_cap = (unsigned)video_particle_cap[video_option(video ? video->particles : -1, VIDEO_PARTICLE_COUNT,
+                                                             VIDEO_PARTICLE_DEFAULT)];
+    fx_set_cap(&fx_pool, particle_cap);
+    flash_objects = video ? video->flash_objects != 0 : 1;
+    flash_models = flash_objects;
+    detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
+                                                    VIDEO_DETAIL_DISTANCE_DEFAULT)];
+}
+
+/* The 3D resolution: allocates the render-to-texture target. 100% (or no VRAM for the target) renders straight to the screen
+ * as before. The old target must be gone (rtt_drain, pvr_mem_free) or never allocated (a fresh pvr_init). */
+static void video_setup_target(const video_t *video) {
+    int index = video ? video->res_index : VIDEO_RES_DEFAULT;
+    if (index < 0 || index >= VIDEO_RES_COUNT) index = VIDEO_RES_DEFAULT;
     rscale = 1.0f;
     use_rtt = 0;
+    rtt_primed = 0;
     rtt_tex = NULL;
     if (video_res_percent[index] >= 100)
         return;
@@ -3398,6 +3611,56 @@ static void video_setup(const video_t *video) {
     pvr_poly_compile(&rtt_header, &c);
     rscale = rtt_w / 640.0f;
     use_rtt = 1;
+}
+
+static void video_setup(const video_t *video) {
+    video_setup_target(video);
+    video_apply_options(video);
+}
+
+/* Opens the first list of a scene and books the time as PVR wait. KOS pvr_scene.c pvr_start_ta_rendering: with
+ * vbuf_doublebuf_disabled the first pvr_list_begin after a pvr_scene_begin* blocks in pvr_wait_render_done until the previous
+ * render has finished (the TA and the renderer share the one vertex buffer). Before this was booked here it hid in FP_OTHER. */
+static void scene_first_list(pvr_list_t list) {
+    uint64_t t = timer_us_gettime64();
+    PROFILE_JOB(FP_WAIT, pvr_list_begin(list));
+    prof_wait_us += (uint32_t)(timer_us_gettime64() - t);
+}
+
+/* GPU time of the render that finished last (KOS pvr_misc.c: rnd_last_time is stamped at RENDERDONE), 0 if unknown. */
+static uint64_t last_render_ns(void) {
+    pvr_stats_t s;
+    return pvr_get_stats(&s) == 0 && s.rnd_last_time < 1000000000ULL ? s.rnd_last_time : 0;
+}
+
+/* Stretches the world texture over the screen (opaque list, already open). */
+static void present_rtt(void) {
+    pvr_vertex_t v = { 0 };
+    v.argb = 0xffffffff;
+    v.z = 1.0f;
+    float u = (float)rtt_w / rtt_tw, vv = 480.0f * rtt_w / 640.0f / rtt_th;
+    pvr_prim(&rtt_header, sizeof(rtt_header));
+    v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = 0; v.u = 0; v.v = 0; pvr_prim(&v, sizeof(v));
+    v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
+    v.x = 0; v.y = 480; v.u = 0; v.v = vv; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
+}
+
+/* Before VRAM is freed or the PVR shut down. KOS pvr_wait_ready only waits until the last scene *starts* rendering; pipelined
+ * RTT leaves a world render writing rtt_tex after render() returns, so wait for that render to end as well. The texture is
+ * then stale: the next frame is unprimed. At 100% this is the old pvr_wait_ready alone. */
+static void rtt_drain(void) {
+    pvr_wait_ready();
+    if (use_rtt) pvr_wait_render_done();
+    rtt_primed = 0;
+}
+
+static void frame_counters_reset(void) {
+    frame_triangles = 0;
+    frame_vertices = 0;
+    frame_chunks = 0;
+    frame_transforms = 0;frame_detail_chunks = 0;frame_budget_start = prof_budget_hits;
+    frame_upload_us = 0;
 }
 
 static int chunk_key_cmp(const void *a, const void *b) {
@@ -3821,11 +4084,14 @@ static void render(void) {
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
         visible_clusters += visible[c];
-    frame_triangles = 0;
-    frame_vertices = 0;
-    frame_chunks = 0;
-    frame_transforms = 0;frame_detail_chunks = 0;frame_budget_start = prof_budget_hits;
-    frame_upload_us = 0;
+    /* Pipelined RTT (Dreamcast departure, docs/PROFILING.md): present the world rendered into rtt_tex last frame with this frame's
+     * HUD, then submit this frame's world after the HUD and return without waiting, so its render overlaps update() like the 100%
+     * screen render does. One texture, no extra VRAM: KOS orders the renders (the RTT scene's first list waits for the present
+     * render, which reads rtt_tex, to finish). The world image lags input by one frame; the HUD does not. The first frame after
+     * video_setup or rtt_drain has no world image yet and takes the synchronous path once. The HUD's stats then show the counters
+     * of last frame's world, so they are reset just before the world is submitted. */
+    int pipelined = use_rtt && rtt_primed;
+    if (!pipelined) frame_counters_reset();
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     uint64_t t_wait = timer_us_gettime64();
     PROFILE_JOB(FP_WAIT, pvr_wait_ready());
@@ -3836,10 +4102,18 @@ static void render(void) {
     int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
     if(gpu_valid) gpu_ns+=gpu_stats.rnd_last_time;
     stats_rtt_ns=0;
-    if (use_rtt) {
-        /* pass 1: the world at reduced resolution into a texture; pass 2 stretches it over the screen and draws the HUD */
+    if (pipelined) {
+        PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
+        scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's world render, which ran during update() */
+        stats_world_ns = last_render_ns();
+        present_rtt();
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+    } else if (use_rtt) {
+        /* synchronous (unprimed) frame: pass 1 renders the world at reduced resolution into the texture; pass 2 stretches it over
+         * the screen and draws the HUD */
         PROFILE_JOB(FP_PRESENT, pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw));
-        pvr_list_begin(PVR_LIST_OP_POLY);
+        scene_first_list(PVR_LIST_OP_POLY);
         draw_space_backdrop();
         draw_list(0);
         pvr_list_finish();
@@ -3850,26 +4124,19 @@ static void render(void) {
         pvr_list_finish();
         PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
         uint64_t rtt_wait=timer_us_gettime64();
-        PROFILE_JOB(FP_WAIT, pvr_wait_ready());   /* the vertex buffer is single-buffered: the texture must be rendered before pass 2 reuses it */
+        PROFILE_JOB(FP_WAIT, pvr_wait_ready());   /* returns when pass 1 starts rendering; the wait for it to finish is in the next list begin */
         prof_wait_us+=(uint32_t)(timer_us_gettime64()-rtt_wait);
-        if(pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL)
-            stats_rtt_ns=gpu_stats.rnd_last_time;
         PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-        pvr_list_begin(PVR_LIST_OP_POLY);
-        pvr_vertex_t v = { 0 };
-        v.argb = 0xffffffff;
-        v.z = 1.0f;
-        float u = (float)rtt_w / rtt_tw, vv = 480.0f * rtt_w / 640.0f / rtt_th;
-        pvr_prim(&rtt_header, sizeof(rtt_header));
-        v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = 0; v.u = 0; v.v = 0; pvr_prim(&v, sizeof(v));
-        v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
-        v.x = 0; v.y = 480; v.u = 0; v.v = vv; pvr_prim(&v, sizeof(v));
-        v.flags = PVR_CMD_VERTEX_EOL; v.x = 640; v.u = u; pvr_prim(&v, sizeof(v));
+        scene_first_list(PVR_LIST_OP_POLY);   /* the whole pass 1 render: the CPU idles here (single vertex buffer) */
+        stats_rtt_ns=stats_world_ns=last_render_ns();
+        present_rtt();
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);
+        rtt_primed=1;
     } else {
         PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-        pvr_list_begin(PVR_LIST_OP_POLY);
+        scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's screen render, which ran during update() */
+        stats_world_ns=0;stats_present_ns=last_render_ns();
         draw_space_backdrop();
         draw_list(0);
         pvr_list_finish();
@@ -3917,6 +4184,27 @@ static void render(void) {
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
     if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+    if (pipelined) {   /* this frame's world into rtt_tex; it renders while the next update() runs and is presented next frame */
+        frame_counters_reset();
+        uint64_t t_world = timer_us_gettime64();
+        uint32_t wait_before = prof_wait_us;
+        PROFILE_JOB(FP_PRESENT, pvr_scene_begin_rtt(rtt_tex, rtt_w, rtt_h, rtt_tw));
+        scene_first_list(PVR_LIST_OP_POLY);   /* waits for the present render above (it samples rtt_tex) */
+        stats_present_ns = last_render_ns();
+        draw_space_backdrop();
+        draw_list(0);
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+        draw_space_detail();
+        draw_space_planets();
+        draw_list(1);
+        frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
+        pvr_list_finish();
+        if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
+        PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+        prof_submit_us += (uint32_t)(timer_us_gettime64() - t_world) - (prof_wait_us - wait_before);
+        gpu_ns = stats_world_ns + stats_present_ns;   /* last frame's world + this frame's present */
+    }
     if(campaign_mode) sample_resource_peaks();
     {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
@@ -3977,10 +4265,14 @@ static int resident_pause(void) {
     }
     int action=pause_menu->launch_level;pause_menu->launch_level=0;
     pvr_wait_ready();
-    if(action==2 && memcmp(&old_video,&pause_menu->video,sizeof(old_video))) {
+    /* Only a new resolution reallocates the render target (and drains the pipeline); the other video options apply on every
+     * resume without a stall. */
+    if(action==2 && old_video.res_index!=pause_menu->video.res_index) {
+        rtt_drain();   /* the pipelined world render may still be writing rtt_tex */
         if(rtt_tex) pvr_mem_free(rtt_tex);
-        video_setup(&pause_menu->video);
+        video_setup_target(&pause_menu->video);
     }
+    video_apply_options(&pause_menu->video);
     if(pause_menu->dirty) {
         settings_save(pause_menu);pause_menu->dirty=0;
     }
@@ -4388,6 +4680,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     if(!campaign_mode && !resume) weapon_init(&weapon);
     viewmodel_init();
     fx_init(&fx_pool);
+    fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
@@ -4718,7 +5011,7 @@ after_input:
 cleanup:
     rumble_clear();
     rumble_shutdown();
-    pvr_wait_ready();
+    rtt_drain();
     vmu_icon_clear();
     sfx_shutdown();
     if(campaign_mode && paused!=1) gameplay_clear_actors(&gameplay);
@@ -4954,8 +5247,9 @@ static void preload_model_textures(int heroes_only) {
       if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model && !models[i].card_degraded &&
           !model_mesh_requested(&models[i]) && (models[i].card_required || models[i].card_only)) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
-      for(unsigned shader=0;shader<models[i].shaders;shader++) {
-        int entry=models[i].tex[shader];
+      for(unsigned slot=0;slot<2u*models[i].shaders;slot++) {   /* base textures, then the DCMD v2 detail layers */
+        unsigned shader=slot%models[i].shaders;
+        int entry=slot<models[i].shaders ? models[i].tex[shader] : models[i].detail ? models[i].detail[shader].tex : -1;
         if(entry<0 || textures[entry].tried) continue;
         char fallback[32];
         const char *name=asset_tag_name(entries[entry].tag);
@@ -5047,7 +5341,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
              * must go too: keeping every earlier shot's atlases exhausts
              * the PVR's 8 MB before the bridge/hangar transition. The scene
              * animation preload and audio live outside unload_assets. */
-            if(loaded) { pvr_wait_ready();unload_assets(); }
+            if(loaded) { rtt_drain();unload_assets(); }
             else { pvr_shutdown();pvr_init(&level_pvr);video_setup(video);hud_init(); }
             stats_previous_end=stats_rtt_ns=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
@@ -5115,7 +5409,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
-    if(loaded) { pvr_wait_ready();unload_assets();hud_shutdown(); }
+    if(loaded) { rtt_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
     if(sfx_loaded) sfx_shutdown();
     pvr_shutdown();pvr_init_defaults();
@@ -5170,6 +5464,7 @@ void level_set_start_section(int section) {
 void level_set_map(unsigned map) {
     if (!map_select(map)) return;
     unload_models();
+    objcoll_free();   /* the old map's objcoll.pak */
     hud_game_release();
     rumble_shutdown();
     sfx_shutdown();
@@ -5255,6 +5550,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         }
         if(campaign_load(&campaign,map_file(package))<0) goto done;
         door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
+        objcoll_load(map_file("campaign/objcoll.pak"));   /* missing: scenery is walk-through, as before */
         if(campaign_begin_state(difficulty)<0) goto done;
         campaign_valid=1;
     } else if(action==3 && restore_checkpoint()<0) {

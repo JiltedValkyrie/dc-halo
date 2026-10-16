@@ -1,7 +1,13 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 2
+#define VERSION 3
+/* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
+#define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
+#define VIDEO_MORE_AT 304   /* version 3: draw distance, object detail, particles, flashlight on objects, detail distance */
+_Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
+_Static_assert(VIDEO_MORE_AT + 5 <= SETTINGS_SIZE, "version 3 video options past the blob");
+#define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
@@ -30,13 +36,18 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
             uint16_t v = m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier;
             *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
         }
+    out[VIDEO_MORE_AT + 0] = (uint8_t)m->video.draw_distance;
+    out[VIDEO_MORE_AT + 1] = (uint8_t)m->video.object_detail;
+    out[VIDEO_MORE_AT + 2] = (uint8_t)m->video.particles;
+    out[VIDEO_MORE_AT + 3] = (uint8_t)m->video.flash_objects;
+    out[VIDEO_MORE_AT + 4] = (uint8_t)m->video.detail_distance;
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
-    if (!data || size < 16 || memcmp(data, "HALO", 4) || (data[4] != 1 && data[4] != VERSION))
+    if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
     int version = data[4];
-    if (version == VERSION && size < SETTINGS_SIZE) return -1;
+    if (version >= 2 && size < SETTINGS_SIZE) return -1;   /* versions 2 and 3 share the 320 byte blob */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];
@@ -44,9 +55,18 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->controls.invert_y = data[9];
     m->controls.look_sens = data[10];
     m->video.widescreen = data[11];
-    m->video.res_index = data[12];
+    /* An old save holding the old default (66%) moves to the new default (100%): 66% was nobody's choice, and before pipelined
+     * RTT it was slower than 100% (level.c render). */
+    m->video.res_index = version < 3 && data[12] == OLD_RES_DEFAULT ? VIDEO_RES_DEFAULT : data[12];
     m->debug_info = data[13];
-    if (version == VERSION) {
+    if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
+        m->video.draw_distance = data[VIDEO_MORE_AT + 0];
+        m->video.object_detail = data[VIDEO_MORE_AT + 1];
+        m->video.particles = data[VIDEO_MORE_AT + 2];
+        m->video.flash_objects = data[VIDEO_MORE_AT + 3];
+        m->video.detail_distance = data[VIDEO_MORE_AT + 4];
+    }
+    if (version >= 2) {
         m->video.hud_margin = data[14];
         const uint8_t *p = data + 16;
         for (int s = 0; s < CONTROLS_SCHEMES; s++)

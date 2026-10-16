@@ -49,6 +49,43 @@ int main(void) {
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(b.controls.scheme == CONTROLS_SCHEMES - 1 && b.controls.maps[0].slot[0][0].input == 0);
+
+    /* version 3: the video options at byte 304 round trip, past the last binding byte */
+    menu_init(&a);
+    a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
+    a.video.detail_distance = 6;
+    settings_pack(&a, blob);
+    assert(blob[4] == 3 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+    assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
+    assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));
+    blob[304] = 9; blob[305] = 9; blob[306] = 9; blob[307] = 9; blob[308] = 99;   /* clamped */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+    assert(b.video.draw_distance == VIDEO_DRAW_COUNT - 1 && b.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
+           b.video.particles == VIDEO_PARTICLE_COUNT - 1 && b.video.flash_objects == 1 &&
+           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1);
+    /* a version 2 save keeps its bindings and leaves the new options at their defaults (whatever lies at 304) */
+    a.video.res_index = 1;
+    settings_pack(&a, blob);
+    blob[4] = 2;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+    assert(b.video.res_index == 1 && !memcmp(&a.controls, &b.controls, sizeof(a.controls)));
+    assert(b.video.draw_distance == VIDEO_DRAW_DEFAULT && b.video.object_detail == VIDEO_DETAIL_DEFAULT &&
+           b.video.particles == VIDEO_PARTICLE_DEFAULT && b.video.flash_objects == 1 &&
+           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT);
+    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 1.0f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 128 &&
+           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 12.0f && video_detail_distance[0] == 0.0f);
+    /* versions 1-2 holding the old default resolution (66%, index 3) move to the new default; version 3 keeps 66% */
+    blob[12] = 3;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_DEFAULT);
+    blob[4] = 3;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 3);
+    blob[4] = 4;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
+    blob[4] = 2;
+    assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

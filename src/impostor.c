@@ -180,7 +180,16 @@ int impostor_card(const float c[3], const float up[3], const float right[3], flo
  * become cards first and the nearest keep their meshes; one without a card keeps the old rule (far unless a hero).
  * force_mesh (the object's representation is "mesh": OpenCE's only behaviour) skips every card rule but still obeys the
  * list (full: not drawn, never a card) and the mesh range, and is treated like an object without a card. */
+const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS] = {
+    { 96.0f, 6.0f, 9.0f },                                         /* low */
+    { 64.0f, 4.0f, 12.0f },                                        /* medium */
+    { IMPOSTOR_LOD_PIXELS, IMPOSTOR_PIXELS, IMPOSTOR_DISTANCE },   /* high: the thresholds before the option */
+};
+
 int impostor_choose(const impostor_choice_t *c) {
+    float lod_pixels = c->lod_pixels > 0.0f ? c->lod_pixels : IMPOSTOR_LOD_PIXELS;
+    float card_pixels = c->card_pixels > 0.0f ? c->card_pixels : IMPOSTOR_PIXELS;
+    float card_distance = c->card_distance > 0.0f ? c->card_distance : IMPOSTOR_DISTANCE;
     if (c->force_card && !c->locked)
         return c->has_card ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
     if (c->list_full)
@@ -191,17 +200,17 @@ int impostor_choose(const impostor_choice_t *c) {
         if (c->beyond_mesh)
             return IMPOSTOR_DRAW_NONE;
         uint32_t half = c->budget / 2;
-        int far = c->radius_px < IMPOSTOR_LOD_PIXELS || c->spent > half || (c->pressure && !c->hero);
+        int far = c->radius_px < lod_pixels || c->spent > half || (c->pressure && !c->hero);
         return far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;
     }
-    if (c->has_card && (c->force_card || c->distance_sq > IMPOSTOR_DISTANCE * IMPOSTOR_DISTANCE))
+    if (c->has_card && (c->force_card || c->distance_sq > card_distance * card_distance))
         return IMPOSTOR_DRAW_CARD;
     uint32_t budget = c->pressure && c->has_card ? c->budget / 2 : c->budget;
-    if (c->has_card && (c->beyond_mesh || c->spent > budget || (!c->animated && c->radius_px < IMPOSTOR_PIXELS)))
+    if (c->has_card && (c->beyond_mesh || c->spent > budget || (!c->animated && c->radius_px < card_pixels)))
         return IMPOSTOR_DRAW_CARD;
     if (c->beyond_mesh)
         return IMPOSTOR_DRAW_NONE;
-    int far = c->radius_px < IMPOSTOR_LOD_PIXELS || c->spent > budget / 2 || (c->pressure && !c->hero && !c->has_card);
+    int far = c->radius_px < lod_pixels || c->spent > budget / 2 || (c->pressure && !c->hero && !c->has_card);
     return far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;
 }
 

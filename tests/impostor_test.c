@@ -134,6 +134,36 @@ static void test_choose(void) {
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "locked: near at any size");
 }
 
+/* VIDEO MORE object detail: High is the old fixed thresholds (and an unset choice), Med and Low switch sooner. */
+static void test_detail_levels(void) {
+    const impostor_detail_t *lo = &impostor_detail_levels[0], *med = &impostor_detail_levels[1],
+                            *hi = &impostor_detail_levels[2];
+    CHECK(hi->lod_pixels == 48 && hi->card_pixels == 3 && hi->card_distance == 15, "high: today's thresholds");
+    CHECK(med->lod_pixels == 64 && med->card_pixels == 4 && med->card_distance == 12, "medium thresholds");
+    CHECK(lo->lod_pixels == 96 && lo->card_pixels == 6 && lo->card_distance == 9, "low thresholds");
+    const impostor_detail_t *levels[3] = { lo, med, hi };
+    int far_at_60[3], card_at_3px[3], card_at_10wu[3], card_at_13wu[3];
+    for (int i = 0; i < 3; i++) {
+        impostor_choice_t c = { .has_card = 1, .radius_px = 60, .budget = 1000, .lod_pixels = levels[i]->lod_pixels,
+                                .card_pixels = levels[i]->card_pixels, .card_distance = levels[i]->card_distance };
+        far_at_60[i] = impostor_choose(&c) == IMPOSTOR_DRAW_FAR;
+        c.radius_px = 3.5f;
+        card_at_3px[i] = impostor_choose(&c) == IMPOSTOR_DRAW_CARD;
+        c.radius_px = 200; c.distance_sq = 10 * 10;
+        card_at_10wu[i] = impostor_choose(&c) == IMPOSTOR_DRAW_CARD;
+        c.distance_sq = 13 * 13;
+        card_at_13wu[i] = impostor_choose(&c) == IMPOSTOR_DRAW_CARD;
+    }
+    CHECK(far_at_60[0] && far_at_60[1] && !far_at_60[2], "60 px: far mesh on low and medium, near on high");
+    CHECK(card_at_3px[0] && card_at_3px[1] && !card_at_3px[2], "3.5 px: card on low and medium only");
+    CHECK(card_at_10wu[0] && !card_at_10wu[1] && !card_at_10wu[2], "10 wu: card on low only");
+    CHECK(card_at_13wu[0] && card_at_13wu[1] && !card_at_13wu[2], "13 wu: card on low and medium");
+    impostor_choice_t c = { .has_card = 1, .radius_px = 40, .budget = 1000, .force_mesh = 1, .lod_pixels = 30 };
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "force_mesh obeys the chosen LOD size too");
+    c.has_card = 0; c.force_mesh = 0; c.distance_sq = 10 * 10; c.card_distance = 9;
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "no card: the card distance does not drop the mesh");
+}
+
 static void test_force_mesh(void) {
     impostor_choice_t c = { .has_card = 1, .radius_px = 60, .budget = 1000, .force_mesh = 1 };
     /* The card rules are off: a posed object far away, a small one, a spent budget all keep a mesh. */
@@ -338,6 +368,7 @@ int main(int argc, char **argv) {
     test_parse_and_pick();
     test_card();
     test_choose();
+    test_detail_levels();
     test_force_mesh();
     test_card_policy();
     test_motion();

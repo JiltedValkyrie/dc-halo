@@ -24,6 +24,15 @@ static float frange(fx_t *fx, float lo, float hi) { return lo + (hi - lo) * fran
 void fx_init(fx_t *fx) {
     memset(fx, 0, sizeof(*fx));
     fx->rng = 0x9e3779b9u;
+    fx->cap = FX_MAX;
+}
+
+void fx_set_cap(fx_t *fx, unsigned cap) {
+    fx->cap = cap < 1 ? 1 : cap > FX_MAX ? FX_MAX : cap;
+    for (unsigned i = fx->cap; i < FX_MAX; i++)
+        fx->p[i].live = 0;
+    if (fx->next >= fx->cap)
+        fx->next = 0;
 }
 
 unsigned fx_live(const fx_t *fx) {
@@ -35,7 +44,7 @@ unsigned fx_live(const fx_t *fx) {
 
 static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const float pos[3], float life, float size0, float size1) {
     fx_particle_t *p = &fx->p[fx->next];
-    fx->next = (fx->next + 1) % FX_MAX;
+    fx->next = fx->cap ? (fx->next + 1) % fx->cap : 0;   /* cap 0: a pool zeroed without fx_init, slot 0 only */
     memset(p, 0, sizeof(*p));
     memcpy(p->pos, pos, sizeof(p->pos));
     p->life = life;

@@ -119,6 +119,7 @@ static void campaign_thanks(void) {}
 #define campaign_load load_package
 static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
 static int door_collision_load(const char *path) { (void)path;return 0; }
+static int objcoll_load(const char *path) { (void)path;return 0; }
 #define cinematic_load load_scenes
 '''
         main = r'''

@@ -72,11 +72,19 @@ typedef struct {
     float distance_sq;   /* camera to placement, world units squared */
     uint32_t spent;      /* list vertices the objects drawn so far used */
     uint32_t budget;     /* the objects' share of the list (OBJECT_VERTEX_BUDGET) */
+    /* VIDEO MORE object detail (impostor_detail_levels); 0 = the High default below */
+    float lod_pixels;    /* below this projected radius the far mesh */
+    float card_pixels;   /* below this projected radius a card replaces a static mesh */
+    float card_distance; /* beyond this world distance a card replaces any non-forced mesh */
 } impostor_choice_t;
 #define IMPOSTOR_PIXELS 3.0f      /* Dreamcast: below this projected radius a card replaces a static mesh */
 #define IMPOSTOR_LOD_PIXELS 48.0f /* below this the far mesh (level.c MODEL_LOD_PIXELS, Halo's detail_cutoff_pixels idea) */
 #define IMPOSTOR_DISTANCE 15.0f /* beyond this world distance, cards also replace posed non-heroes */
 int impostor_choose(const impostor_choice_t *c);
+/* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 low, 1 medium, 2 high (the defaults above). */
+typedef struct { float lod_pixels, card_pixels, card_distance; } impostor_detail_t;
+#define IMPOSTOR_DETAIL_LEVELS 3
+extern const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS];
 
 /* Card residency policy of one model, a pure seam over level.c so it is host-testable. OpenCE draws every object as a mesh
  * (render_objects.c render_object_list), so a card is a Dreamcast adaptation and a card request that cannot be satisfied

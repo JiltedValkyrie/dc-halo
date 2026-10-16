@@ -46,6 +46,7 @@ typedef struct {
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
     unsigned shaders; int *tex;
+    struct { int tex; } *detail;   /* level.c model_detail_t: DCMD v2 object detail layers, none here */
 } model_t;
 typedef struct { uint16_t model; uint8_t representation; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
@@ -227,7 +228,7 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <string.h>
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
-typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; int vehicle; } model_t;
+typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; int vehicle; struct { int tex; } *detail; } model_t;
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
@@ -255,12 +256,16 @@ static uint32_t space_engine_shader;
 static unsigned gpu_frees,model_unloads;
 static void reset_fx_headers(void) {}
 static void coll_free(void) {}
+static int extra_set=1,objcoll_clears;
+static void coll_set_extra(void *fn) { extra_set=fn!=NULL; }   /* collision.h hook; the objcoll trace in the game */
+static void objcoll_clear(void) { objcoll_clears++; }
 static void unload_models(void) { model_unloads++; }
 static void pvr_mem_free(void *p) { assert(p);gpu_frees++;free(p); }
 '''
         cases = r'''
 int main(void) {
     int shader=2; uint8_t limit=0; uint32_t base=0; models[0].shaders=1; models[0].tex=&shader; models[0].num_limit=&limit; models[0].num_base=&base;
+    struct { int tex; } detail = { 3 }; models[0].detail=(void *)&detail;   /* DCMD v2 object detail layer in slot 3 */
     entries=calloc(entry_count,sizeof(*entries));
     textures=calloc(entry_count,sizeof(*textures));
     for(unsigned i=0;i<entry_count;i++) {
@@ -270,21 +275,22 @@ int main(void) {
     free(textures[4].mem); textures[4].mem=NULL; /* failed upload */
     material_texture=malloc(2*sizeof(int));
     material_texture[0]=1; material_texture[1]=4; counts[0]=2;
-    void *sky=textures[0].mem,*shared=textures[1].mem,*actor=textures[2].mem;
+    void *sky=textures[0].mem,*shared=textures[1].mem,*actor=textures[2].mem,*detail_map=textures[3].mem;
     pak=tmpfile(); assert(pak); FILE *archive=pak;
     trim_scene_textures();
-    assert(gpu_frees==3); /* outgoing BSP-only slots 3,5,6 */
-    assert(textures[0].mem==sky && textures[1].mem==shared && textures[2].mem==actor);
+    assert(gpu_frees==2); /* outgoing BSP-only slots 5,6; slot 3 is a model's detail layer */
+    assert(textures[0].mem==sky && textures[1].mem==shared && textures[2].mem==actor && textures[3].mem==detail_map);
     assert(!textures[4].tried); /* retry failure, don't poison next shot */
     cinema_mode=1; loading_bsp=8;
     trim_scene_textures();
-    assert(gpu_frees==4 && !textures[2].mem && !textures[2].tried);
+    assert(gpu_frees==4 && !textures[2].mem && !textures[2].tried && !textures[3].mem); /* model textures, detail layers too */
     assert(textures[0].mem==sky && textures[1].mem==shared);
     textures[2].mem=actor=malloc(4); /* mesh fallback reload */
     bsp=malloc(4);xf=malloc(4);xf_out=malloc(4);chunk_order=malloc(4);
     pvs=malloc(4);chunk_owner=malloc(4);max_part_vertices=99;
     unload_bsp();
     assert(!bsp && !xf && !xf_out && !chunk_order && !pvs && !chunk_owner);
+    assert(!extra_set && objcoll_clears==1);   /* scenery collision goes with the BSP */
     assert(!material_texture && !model_unloads && pak==archive);
     assert(textures[0].mem==sky && textures[1].mem==shared && textures[2].mem==actor);
     assert(max_part_vertices==99 && sky_index==-1);
