@@ -19,7 +19,8 @@ def fixture():
     entries.append(dict(tag=15, offset=1248, size=400, samples=400, rate=8000,
                         channels=2, gain=1, pak="dialog"))
     return dict(entries=entries, loops=[dict(tag=20, name="levels\\a10\\music\\a10_01",
-                tracks=[dict(start=12, loop=13, stop=14, gain=1)])])
+                tracks=[dict(start=12, loop=13, stop=14, gain=1)]),
+                dict(tag=21, name="levels/a10/music/alt", tracks=[dict(start=None, loop=12, stop=None, gain=1, alt_loop=13, alt_stop=14)])])
 
 
 class DialogueTests(unittest.TestCase):
@@ -27,7 +28,7 @@ class DialogueTests(unittest.TestCase):
         data = fixture()
         data["entries"][0]["skip"] = 0.5
         blob = module.build_index(data, dict(dialog=1648))
-        self.assertEqual(struct.unpack_from("<I", blob, 4)[0], 2)
+        self.assertEqual(struct.unpack_from("<I", blob, 4)[0], 3)   # v3: alternate loops follow the loop table
         self.assertEqual(module.ENTRY.unpack_from(blob, 24)[-1], 32768)
         data["entries"][0]["skip"] = float("nan")
         with self.assertRaisesRegex(ValueError, "skip"):

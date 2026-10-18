@@ -42,7 +42,7 @@ typedef struct {
     uint32_t tag;
     uint8_t vehicle, character, hero, distant, movie_star_model, scene_actor_model, card_required, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
-            motion_tried, held_card;
+            motion_tried, held_card, machine;
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
     unsigned shaders; int *tex;
@@ -351,7 +351,7 @@ typedef struct { unsigned anim_count; } anim_set_t;
 typedef struct {
     uint32_t tag;
     uint8_t vehicle, hero, distant, card_required, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
-            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card;
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
 } model_t;

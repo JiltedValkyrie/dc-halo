@@ -1,0 +1,352 @@
+/* Host test of src/sfx.c: budget, index versions 1/2, group cap, block preload (one sequential read), per-tag no-repeat pick,
+ * looping voices (quantised updates, packet cap, ramped stop, teardown before eviction and before shutdown).
+ * The hardware seam (hw_*) is faked: the test defines SFX_HW_EXTERNAL and includes sfx.c, so it also sees its statics.
+ *   gcc -std=gnu11 -Wall -Wextra -Werror -I src tests/sfx_test.c -o out/sfx_test.exe
+ * Run from the folder tests/test_sfx.py fills: sfx_test <v2 dir> <v1 dir> <wide dir> <bad dir> (relative names: sfx.c keeps
+ * 64 byte path buffers). tests/test_sfx.py builds the fixtures with tools/assets/sfx_areas.py. */
+#undef NDEBUG
+#include <assert.h>
+#include <malloc.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define memalign(a, n) malloc(n)
+#define SFX_HW_EXTERNAL 1
+#define SFX_LOOP_PACKETS_PER_TICK 2
+
+typedef uint32_t sfxhnd_t;
+#define SFXHND_INVALID 0
+
+enum { E_LOAD = 1, E_UNLOAD, E_STOP, E_STOPALL, E_CHFREE, E_UPDATE, E_LOOPPLAY, E_PLAY, E_CHALLOC };
+typedef struct { int type, a, b, c; } ev_t;
+static ev_t ev[8192];
+static int nev;
+static void note(int type, int a, int b, int c) {
+    assert(nev < 8192);
+    ev[nev++] = (ev_t){type, a, b, c};
+}
+static int count_ev(int type) {
+    int n = 0;
+    for (int i = 0; i < nev; i++) n += ev[i].type == type;
+    return n;
+}
+static int find_ev(int type, int a) {   /* index of the first event, -1 none */
+    for (int i = 0; i < nev; i++) if (ev[i].type == type && ev[i].a == a) return i;
+    return -1;
+}
+
+static struct { uint8_t first, last; size_t size; uint32_t rate; int live; } hn[512];
+static uint32_t next_handle = 1;
+static uint32_t reserved;
+static int next_chan = 50, chan_exhausted, play_chan = 3, last_vol, last_pan, last_loopend, last_freq;
+static uint32_t last_play_handle;
+
+static sfxhnd_t hw_load(const void *adpcm, size_t padded, uint32_t rate) {
+    uint32_t h = next_handle++;
+    hn[h].first = ((const uint8_t *)adpcm)[0];
+    hn[h].last = ((const uint8_t *)adpcm)[padded - 1];
+    hn[h].size = padded;
+    hn[h].rate = rate;
+    hn[h].live = 1;
+    note(E_LOAD, (int)h, (int)padded, 0);
+    return h;
+}
+static void hw_unload(sfxhnd_t h) { assert(hn[h].live); hn[h].live = 0; note(E_UNLOAD, (int)h, 0, 0); }
+static int hw_play(sfxhnd_t h, int vol, int pan) {
+    assert(hn[h].live);
+    last_play_handle = h; last_vol = vol; last_pan = pan;
+    note(E_PLAY, (int)h, vol, pan);
+    return play_chan;
+}
+static void hw_stop(int chan) { note(E_STOP, chan, 0, 0); }
+static void hw_stop_all(void) { note(E_STOPALL, 0, 0, 0); }
+static int hw_chn_alloc(void) {
+    if (chan_exhausted) return -1;
+    note(E_CHALLOC, next_chan, 0, 0);
+    return next_chan++;
+}
+static void hw_chn_free(int chan) { note(E_CHFREE, chan, 0, 0); }
+static uint32_t hw_reserved_bytes(void) { return reserved; }
+static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
+    assert(hn[h].live);
+    last_vol = vol; last_pan = pan; last_loopend = (int)loopend; last_freq = (int)rate;
+    note(E_LOOPPLAY, chan, (int)h, vol);
+    return chan;
+}
+static void hw_chan_update(int chan, int vol, int pan) { note(E_UPDATE, chan, vol, pan); }
+
+static int reads;
+static long last_read_offset;
+static size_t last_read_bytes;
+static char root[64];
+const char *map_root(void) { return root; }
+int loading_read(FILE *file, long offset, void *data, size_t bytes) {
+    ++reads;
+    last_read_offset = offset;
+    last_read_bytes = bytes;
+    if (fseek(file, offset, SEEK_SET)) return 0;
+    return fread(data, 1, bytes, file) == bytes;
+}
+void loading_show(const char *a, const char *b) { (void)a; (void)b; }
+
+#include "../src/sfx.c"
+
+static void use(const char *dir) {
+    snprintf(root, sizeof(root), "%s", dir);
+}
+static uint32_t entry_of(uint32_t tag, uint32_t perm) {
+    const tag_row *t = find_tag(tag);
+    assert(t && perm < t->count);
+    return t->first + perm;
+}
+static uint8_t fill_of(uint32_t tag, uint32_t perm) { return (uint8_t)(tag + perm); }   /* tests/test_sfx.py fixture pattern */
+
+static void test_budget(void) {
+    reserved = 0;
+    assert(sfx_budget_bytes() == 1792u * 1024u);          /* Alpha map: no dialogue streams */
+    reserved = 64 * 1024;
+    assert(sfx_budget_bytes() == 1728u * 1024u);          /* campaign map: two 16 KB x 2 streams */
+    reserved = 4u * 1024 * 1024;
+    assert(sfx_budget_bytes() == 0);                      /* never wraps */
+    reserved = 0;
+}
+
+static void test_blocks_and_mask(const char *dir) {
+    use(dir);
+    assert(sfx_init() == 0);
+    assert(index_version == 2 && group_count == 5 && block_count == 3);
+    sfx_block_t steps, amb, voice;
+    assert(sfx_block_find("steps", &steps) == 0 && sfx_block_find("amb", &amb) == 1 && sfx_block_find("voice", &voice) == 2);
+    assert(sfx_block_find("nope", NULL) == -1);
+    assert(steps.count == 5 && steps.area_mask == 0xffffffffu && !steps.loop);
+    assert(amb.count == 2 && amb.loop && amb.area_mask == 1u);        /* area "a" is index 0 */
+    assert(voice.area_mask == 2u);
+    assert(entries[steps.first].group == group_count - 1);             /* the play group is last */
+    assert(sfx_enter_area("a") == 0);
+    assert(sfx_block_in_area(0) && sfx_block_in_area(1) && !sfx_block_in_area(2));
+    assert(sfx_enter_area("b") == 0);
+    assert(sfx_block_in_area(0) && !sfx_block_in_area(1) && sfx_block_in_area(2));
+    assert(sfx_enter_area("missing") == -1 && !sfx_block_in_area(1) && sfx_block_in_area(0));
+    assert(sfx_enter_area("a") == 0);
+
+    /* one sequential read for the whole block, entries uploaded from RAM in file order, tails zeroed */
+    reads = 0; nev = 0;
+    assert(sfx_preload_block(steps.first, steps.count) == 5);
+    assert(reads == 1);
+    assert(last_read_offset == (long)entries[steps.first].offset);
+    assert(last_read_bytes == entries[steps.first + 4].offset + entries[steps.first + 4].size - entries[steps.first].offset);
+    assert(count_ev(E_LOAD) == 5);
+    uint32_t bytes = 0;
+    for (uint32_t i = 0; i < steps.count; i++) {
+        const sfx_entry *e = &entries[steps.first + i];
+        assert(slots[steps.first + i].handle && slots[steps.first + i].pinned);
+        sfxhnd_t h = slots[steps.first + i].handle;
+        assert(hn[h].first == fill_of(e->tag, e->perm));
+        assert(hn[h].size == ((e->size + 31u) & ~31u));
+        assert(hn[h].last == (e->size == hn[h].size ? fill_of(e->tag, e->perm) : 0));   /* the pad past the data is zero */
+        if (i) assert(slots[steps.first + i].handle > slots[steps.first + i - 1].handle);   /* file order */
+        bytes += e->size;
+    }
+    assert(sfx_resident_bytes() == bytes);
+    reads = 0;
+    assert(sfx_preload_block(steps.first, steps.count) == 5 && reads == 0);   /* already resident: no read */
+    assert(sfx_preload_block(steps.first, 0) == -1);
+    assert(sfx_preload_block(entry_count, 1) == -1);
+    assert(sfx_preload_block(steps.first, entry_count) == -1);
+
+    /* per-tag no-repeat mask (OpenCE try_to_reset_permutations): the first three plays are all different; after a reset the
+     * previous pick counts as played, so every play differs from the one before and every window of three from the last
+     * reset holds all three permutations */
+    int played[300];
+    uint32_t h100[3], prev = 0;
+    for (int p = 0; p < 3; p++) h100[p] = slots[entry_of(100, (uint32_t)p)].handle;
+    for (int k = 0; k < 300; k++) {
+        assert(sfx_play(100, 200, 128) == play_chan);
+        assert(last_play_handle != prev);
+        prev = last_play_handle;
+        played[k] = -1;
+        for (int p = 0; p < 3; p++) if (h100[p] == last_play_handle) played[k] = p;
+        assert(played[k] >= 0);
+        if (k == 2) assert(played[0] != played[1] && played[1] != played[2] && played[0] != played[2]);
+        if (k >= 4 && k % 2 == 0) assert(played[k - 2] != played[k - 1] && played[k - 1] != played[k] && played[k - 2] != played[k]);
+    }
+    uint32_t h101a = slots[entry_of(101, 0)].handle, h101b = slots[entry_of(101, 1)].handle;
+    prev = 0;
+    for (int k = 0; k < 40; k++) {                    /* two permutations alternate strictly */
+        assert(sfx_play(101, 100, 128) == play_chan);
+        assert(last_play_handle == h101a || last_play_handle == h101b);
+        assert(last_play_handle != prev);
+        prev = last_play_handle;
+    }
+    assert(sfx_play(5, 100, 128) == -1);              /* not resident */
+    assert(sfx_play(77777, 100, 128) == -1);          /* unknown tag */
+    sfx_play(100, 999, -5);
+    assert(last_vol == 255 && last_pan == 0);         /* clamped */
+    sfx_play(100, -3, 400);
+    assert(last_vol == 0 && last_pan == 255);
+
+    /* the per-entry path still reads once per permutation; unplayable (stereo) entries never load */
+    reads = 0;
+    assert(sfx_preload(5) == 3 && reads == 3);
+    assert(sfx_preload(9) == -1);
+    assert(sfx_preload(11) == 1);
+
+    /* a block that does not fit loads nothing at all */
+    sfx_shutdown();
+    assert(sfx_init() == 0);
+    reserved = SFX_AICA_POOL_BYTES - SFX_MARGIN_BYTES - 300;   /* budget 300 bytes; the steps block is 314 */
+    reads = 0; nev = 0;
+    assert(sfx_block_find("steps", &steps) == 0);
+    assert(sfx_preload_block(steps.first, steps.count) == -1);
+    assert(sfx_resident_bytes() == 0 && count_ev(E_LOAD) == 0 && reads == 0);
+    reserved = 0;
+    sfx_shutdown();
+}
+
+static void test_loops(const char *dir) {
+    use(dir);
+    assert(sfx_init() == 0 && sfx_enter_area("a") == 0);
+    sfx_block_t amb, steps;
+    assert(sfx_block_find("amb", &amb) == 1 && sfx_block_find("steps", &steps) == 0);
+    assert(sfx_loop_start(amb.first, 100, 128) == -1);        /* not resident */
+    assert(sfx_preload_block(amb.first, amb.count) == 2);
+    assert(sfx_preload_block(steps.first, steps.count) == 5);
+    assert(sfx_loop_start(steps.first, 100, 128) == -1);      /* resident but not a loop entry */
+    assert(count_ev(E_CHALLOC) == 0);
+
+    nev = 0;
+    uint32_t le = entry_of(200, 0);
+    assert(entries[le].flags & SFX_ENTRY_LOOP);
+    int c0 = sfx_loop_start(le, 101, 130);
+    assert(c0 >= 50 && sfx_loop_count() == 1);
+    assert(last_loopend == (int)entries[le].samples && last_freq == (int)entries[le].rate);
+    assert(ev[find_ev(E_LOOPPLAY, c0)].c == 100);              /* start volume quantised to steps of 4 */
+
+    sfx_loop_set(c0, 100, 128);
+    assert(sfx_loop_update() == 0);                            /* same quantised volume and pan: no packet */
+    sfx_loop_set(c0, 101, 131);
+    assert(sfx_loop_update() == 0);                            /* still the same quantised volume (steps of 4) and pan (steps of 8) */
+    sfx_loop_set(c0, 140, 200);
+    nev = 0;
+    assert(sfx_loop_update() == 1 && count_ev(E_UPDATE) == 1);
+    assert(ev[0].a == c0 && ev[0].b == 140 && ev[0].c == 200);
+    assert(sfx_loop_update() == 0);
+    sfx_loop_set(c0 + 99, 5, 5);                               /* unknown channel: ignored */
+
+    /* the packet cap spreads a burst over several ticks and starves nobody */
+    int c[4];
+    c[0] = c0;
+    for (int i = 1; i < 4; i++) c[i] = sfx_loop_start(entry_of(i & 1 ? 201 : 200, 0), 0, 128);
+    assert(sfx_loop_count() == 4);
+    for (int i = 0; i < 4; i++) { assert(c[i] >= 0); sfx_loop_set(c[i], 40 + 40 * i, 128); }
+    nev = 0;
+    assert(sfx_loop_update() == 2);
+    assert(sfx_loop_update() == 2);
+    assert(sfx_loop_update() == 0);
+    for (int i = 0; i < 4; i++) assert(find_ev(E_UPDATE, c[i]) >= 0);
+
+    /* stop: ramp to 0, then key off and free, then the channel is reusable */
+    for (int i = 1; i < 4; i++) sfx_loop_kill(c[i]);
+    assert(sfx_loop_count() == 1);
+    sfx_loop_set(c[0], 200, 128);
+    assert(sfx_loop_update() == 1);
+    nev = 0;
+    sfx_loop_stop(c[0]);
+    sfx_loop_set(c[0], 255, 128);                              /* a stopping loop ignores new targets */
+    int guard = 0, last = 1000;
+    while (sfx_loop_count() && guard++ < 20) {
+        int before = nev;
+        sfx_loop_update();
+        for (int i = before; i < nev; i++)
+            if (ev[i].type == E_UPDATE) { assert(ev[i].b < last); last = ev[i].b; }
+    }
+    assert(sfx_loop_count() == 0 && last == 0);
+    assert(guard == 5);                                        /* 200 -> 136 -> 72 -> 8 -> 0, then key off */
+    assert(find_ev(E_STOP, c[0]) > find_ev(E_UPDATE, c[0]) && find_ev(E_CHFREE, c[0]) > find_ev(E_STOP, c[0]));
+
+    /* no channel left: the start fails cleanly and leaves no loop behind */
+    chan_exhausted = 1;
+    assert(sfx_loop_start(le, 100, 128) == -1 && sfx_loop_count() == 0);
+    chan_exhausted = 0;
+    int all[SFX_MAX_LOOPS + 1];
+    for (int i = 0; i < SFX_MAX_LOOPS; i++) assert((all[i] = sfx_loop_start(le, 50, 128)) >= 0);
+    assert(sfx_loop_start(le, 50, 128) == -1);                 /* out of loop slots */
+    for (int i = 0; i < SFX_MAX_LOOPS; i++) sfx_loop_kill(all[i]);
+    assert(sfx_loop_count() == 0);
+
+
+    /* an eviction of the clip a loop plays stops the loop first */
+    sfx_enter_area("a");                                        /* unpin everything */
+    sfxhnd_t loop_clip = slots[le].handle;
+    assert(loop_clip);
+    int lc = sfx_loop_start(le, 90, 128);
+    assert(lc >= 0);
+    assert(sfx_preload(11) == 1);                               /* pinned */
+    uint32_t seven = entries[entry_of(7, 0)].size;
+    reserved = SFX_AICA_POOL_BYTES - SFX_MARGIN_BYTES - (64 + seven);   /* room for the pinned clip and tag 7 only */
+    nev = 0;
+    assert(sfx_preload(7) == 1);
+    assert(!hn[loop_clip].live && sfx_loop_count() == 0);
+    int stop_at = find_ev(E_STOP, lc), unload_at = find_ev(E_UNLOAD, (int)loop_clip);
+    assert(stop_at >= 0 && unload_at > stop_at && find_ev(E_CHFREE, lc) > stop_at);
+    reserved = 0;
+
+    /* shutdown: loops first (key off + free), then stop_all, then the unloads */
+    sfx_enter_area("a");
+    assert(sfx_preload_block(amb.first, amb.count) == 2);
+    int l1 = sfx_loop_start(le, 90, 128), l2 = sfx_loop_start(entry_of(201, 0), 90, 128);
+    assert(l1 >= 0 && l2 >= 0 && sfx_loop_count() == 2);
+    nev = 0;
+    sfx_shutdown();
+    assert(sfx_loop_count() == 0);
+    int all_at = -1, first_unload = -1;
+    for (int i = 0; i < nev; i++) {
+        if (ev[i].type == E_STOPALL && all_at < 0) all_at = i;
+        if (ev[i].type == E_UNLOAD && first_unload < 0) first_unload = i;
+    }
+    assert(find_ev(E_CHFREE, l1) >= 0 && find_ev(E_CHFREE, l2) >= 0);
+    assert(find_ev(E_CHFREE, l1) < all_at && find_ev(E_CHFREE, l2) < all_at && all_at < first_unload);
+    assert(find_ev(E_STOP, l1) < find_ev(E_CHFREE, l1) && find_ev(E_STOP, l2) < find_ev(E_CHFREE, l2));
+    for (uint32_t h = 1; h < next_handle; h++) assert(!hn[h].live);   /* nothing leaked */
+}
+
+static void test_versions(const char *v1, const char *wide, const char *bad, const char *bad2, const char *bad3) {
+    use(v1);
+    assert(sfx_init() == 0 && index_version == 1 && block_count == 0);   /* an older index still loads */
+    assert(sfx_block_find("steps", NULL) == -1 && sfx_block_count() == 0);
+    reads = 0;
+    assert(sfx_preload(5) == 3 && reads == 3);
+    assert(sfx_play(5, 100, 128) == play_chan);
+    sfx_shutdown();
+
+    use(wide);                                                  /* 24 groups: the new cap */
+    assert(sfx_init() == 0 && group_count == SFX_MAX_GROUPS);
+    sfx_block_t w;
+    assert(sfx_block_find("w", &w) == 0);
+    assert(entries[w.first].group == SFX_MAX_GROUPS - 1);
+    reads = 0;
+    assert(sfx_preload_block(w.first, w.count) == 2 && reads == 1);
+    assert(sfx_play(900, 100, 128) == play_chan);
+    sfx_shutdown();
+
+    use(bad);                                                   /* version 2 without its block count */
+    assert(sfx_init() == -1 && entry_count == 0);
+    use(bad2);                                                  /* 25 groups */
+    assert(sfx_init() == -1 && entry_count == 0);
+    use(bad3);                                                  /* an entry count whose table size wraps a 32 bit size_t */
+    assert(sfx_init() == -1 && entry_count == 0 && !blob);
+    use("no_such_dir");
+    assert(sfx_init() == -1);
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 7);
+    test_budget();
+    test_blocks_and_mask(argv[1]);
+    test_loops(argv[1]);
+    test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);
+    puts("sfx_test: ok");
+    return 0;
+}

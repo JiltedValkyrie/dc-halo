@@ -37,7 +37,7 @@ class HostTests(unittest.TestCase):
         self.assertNotIn("FAIL", out)
 
     def test_aim_against_real_tags(self):
-        self.assertIn("aim_test: ok", build_and_run("aim_test.c", ["aim.c", "gameplay.c"]))
+        self.assertIn("aim_test: ok", build_and_run("aim_test.c", ["aim.c", "gameplay.c", "weapon.c", "collision.c"], extra=["-Dmemalign(a,n)=malloc(n)"]))
 
 
 class ControlsTests(unittest.TestCase):

@@ -5,7 +5,7 @@
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_VIDEO_MORE } menu_page_t;
+               PAGE_VIDEO_MORE, PAGE_HELP } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32 };
 typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
@@ -71,13 +71,16 @@ typedef struct {
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     int campaign_active, difficulty; /* session only; no settings save migration */
+    char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
+    char objective[96];              /* the current objective's text (the level sets it when the pause screen opens), empty: none */
     int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
     int start_section;               /* a10: campaign.h CAMPAIGN_SECTIONS; an Alpha map: its start BSP (map_start_count), session only */
     controls_t controls;
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
     int music_enabled, music_volume, effects_enabled;
-    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon */
+    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save */
+    int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at;
 } menu_t;

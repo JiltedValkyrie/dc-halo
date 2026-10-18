@@ -71,6 +71,10 @@ void campaign_set_dead(campaign_t *c, uint32_t id) {
     }
 }
 
+int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id) {
+    return spawn_id < c->spawn_count && bit_get(c->state.spawn_active, spawn_id);
+}
+
 void campaign_set_body_vitality(campaign_t *c, uint32_t id, float fraction) {
     if (id >= c->spawn_count || !finite_float(fraction) || fraction < 0.0f || fraction > 1.0f ||
         !bit_get(c->state.spawn_active, id) || bit_get(c->state.spawn_dead, id)) return;
@@ -107,18 +111,79 @@ static float body_strength(const campaign_t *c, uint32_t datum) {
     return vitality>0.0f ? vitality : 0.0f;
 }
 
+/* volume_test_objects (hs_library_external.c:205) over the living units of an ai reference: any of them inside the volume, or every
+ * one (_all). An empty list is FALSE for any and TRUE for all. `index` >= 0 selects the nth living unit (list_get). */
+static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code) {
+    uint32_t i, volume=(code>>1)&255u, all=code&1u, index=(code>>9)-1u, seen=0, inside=0, total=0;
+    int whole=(code>>9)==0;
+    for (i=0; i<c->spawn_count; ++i) {
+        const float *pos=c->spawn_pos ? c->spawn_pos[i] : c->spawns[i].pos;
+        int in;
+        if (!campaign_spawn_matches(c->spawns+i, datum) || !bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) continue;
+        if (!whole && seen++ != index) continue;
+        in=campaign_contains(c->volumes+volume, pos);
+        ++total; inside+=in!=0;
+    }
+    return all ? (float)(inside==total) : (float)(inside>0);
+}
+
+/* hs_unit_can_see_object / _flag -> unit_can_see_point (units.c:2927): the direction from the head to the point against the looking
+ * vector, inside the cone of `degrees`; no line of sight test, no range. An unresolvable target (a machine that is not in the package,
+ * a unit that is dead or not placed) is not seen, except that a missing machine counts as seen so a wait on it cannot hang. */
+static float can_see(const campaign_t *c, uint32_t target, uint32_t code) {
+    float point[3];
+    uint32_t i, n=(code>>10);
+    float degrees=(float)(code&1023u);
+    int found=0;
+    if (target>=CAMP_SEE_DOOR) {
+        if ((target&0xff000000u)==CAMP_SEE_FLAG) {
+            memcpy(point,c->points[target&0xffffu].pos,sizeof(point));
+            found=1;
+        } else {
+            for (i=0;i<c->door_count;++i) if (c->doors[i].object_name==(target&0xffffu)) {
+                memcpy(point,c->doors[i].pos,sizeof(point));
+                point[2]+=c->doors[i].height*0.5f;
+                found=1;
+                break;
+            }
+            if (!found) return 1.0f;
+        }
+    } else {
+        uint32_t seen=0;
+        for (i=0;i<c->spawn_count && !found;++i) {
+            if (!campaign_spawn_matches(c->spawns+i,target) || !bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) continue;
+            if (seen++!=(n?n-1u:0u)) continue;
+            memcpy(point,c->spawn_pos ? c->spawn_pos[i] : c->spawns[i].pos,sizeof(point));
+            point[2]+=0.5f;   /* the head of a standing biped: campaign data has no unit height */
+            found=1;
+        }
+        if (!found) return 0.0f;
+    }
+    if (c->player_absent) return 0.0f;   /* no player unit, nothing sees */
+    {
+        shz_vec3_t d=shz_vec3_sub(shz_vec3_init(point[0],point[1],point[2]),shz_vec3_init(c->view_eye[0],c->view_eye[1],c->view_eye[2]));
+        float len2=shz_vec3_dot(d,d);
+        if (len2<1e-12f) return 1.0f;
+        d=shz_vec3_scale(d,shz_inv_sqrtf(len2));
+        return (float)(shz_vec3_dot(d,shz_vec3_init(c->view_dir[0],c->view_dir[1],c->view_dir[2]))>shz_cosf(degrees*(3.14159265f/180.0f)));
+    }
+}
+
 static int validate_expression(const campaign_t *c, uint32_t start, uint32_t count) {
     uint32_t i;
     int depth=0;
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_RANDOM_RANGE || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_JOYSTICK_NORMAL || !finite_float(p->value)) return 0;
+        if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
+        if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
+        if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
         if (p->op == CAMP_P_GLOBAL && p->arg >= c->global_count) return 0;
         if (p->op == CAMP_P_VOLUME && p->arg >= c->volume_count) return 0;
         if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
-        else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE) {
+        else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT) {
             if (depth<2) return 0;
             --depth;
         }
@@ -149,6 +214,12 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_SUB: a-=b; break;
             case CAMP_P_MUL: a*=b; break;
             case CAMP_P_MAX: if (b>a) a=b; break;
+            case CAMP_P_RANDOM_INT: {   /* random_range (hs_library_external.c): integer a <= n < b */
+                c->state.random_seed = c->state.random_seed * 1664525u + 1013904223u;
+                float random = (float)(c->state.random_seed >> 16) * (1.0f / 65536.0f);
+                a = shz_floorf(a + (b - a) * random);
+                break;
+            }
             case CAMP_P_RANDOM_RANGE: {
                 c->state.random_seed = c->state.random_seed * 1664525u + 1013904223u;
                 float random = (float)(c->state.random_seed >> 16) * (1.0f / 65535.0f);
@@ -162,9 +233,20 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             switch (p->op) {
             case CAMP_P_CONST: a=p->value; break;
             case CAMP_P_GLOBAL: a=c->state.globals[p->arg]; break;
-            case CAMP_P_VOLUME: a=(float)campaign_contains(c->volumes+p->arg,c->position); break;
+            case CAMP_P_VOLUME: a=(float)(!c->player_absent && campaign_contains(c->volumes+p->arg,c->position)); break;
             case CAMP_P_BSP: a=(float)c->state.bsp; break;
             case CAMP_P_LIVING: a=living_count(c,p->arg); break;
+            case CAMP_P_ACTORS_VOLUME: a=actors_in_volume(c,p->arg,(uint32_t)p->value); break;
+            case CAMP_P_CAN_SEE: a=can_see(c,p->arg,(uint32_t)p->value); break;
+            case CAMP_P_QUIET: a=(float)!c->busy; break;
+            case CAMP_P_GRENADES: a=c->player_grenades; break;
+            case CAMP_P_SAVING: a=(float)(c->saving!=0); break;
+            case CAMP_P_SHIELD: a=c->player_shield; break;
+            case CAMP_P_CONV_STATUS: a=(float)c->state.conv_status[p->arg]; break;
+            case CAMP_P_LOOK_INVERTED: a=(float)(c->look_inverted!=0); break;
+            case CAMP_P_JOYSTICK_NORMAL: a=(float)(c->joystick_normal!=0); break;
+            case CAMP_P_CL_STATUS: a=c->cl_status ? (float)c->cl_status(c->cl_user,p->arg) : 1.0f; break;
+            case CAMP_P_ACTION: a=(float)((c->state.action_flags&p->arg)==p->arg); break;
             case CAMP_P_STRENGTH: a=body_strength(c,p->arg); break;
             case CAMP_P_DEVICE: a=c->state.door_position[p->arg]; break;
             case CAMP_P_DIFFICULTY: a=(float)c->state.difficulty; break;
@@ -243,7 +325,19 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_RUMBLE_STOP) return 0;
+                if (in->a>CAMP_CAMERA) return 0;
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_RUMBLE || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                                           !(in->value>=0.0f) || in->value>65535.0f)) return 0;
+                if (in->a==CAMP_CAMERA && in->c>CAMP_CAMERA_SET) return 0;
+                if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
+                if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || in->value<0.0f || in->value>16777215.0f)) return 0;
+                if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
+                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=32.0f)) return 0;
+                if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
+                if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
+                if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
+                if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_HEALTH || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
+                if ((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF || in->a==CAMP_EFFECT) && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>2) return 0;
                 if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_GROUP_IMMEDIATE || in->value<0 || in->value>1)) return 0;
@@ -317,6 +411,7 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
     c->state.difficulty=difficulty>3 ? 1 : difficulty;
     c->state.random_seed=7u;
+    c->state.help_message=-1;
     c->state.generation=c->package_id;
     for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
     for (i=0;i<c->track_count;++i) { c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1; }
@@ -399,7 +494,7 @@ blocked: ;
     if (gated && !c->state.stage) return;
     for (i=0;i<c->switch_count;++i) {
         campaign_switch_t *s=c->switches+i;
-        if (!campaign_contains(c->volumes+s->volume,c->position)) continue;
+        if (c->player_absent || !campaign_contains(c->volumes+s->volume,c->position)) continue;   /* a dead player is in no players-list volume */
         in_switch=1;
         if (c->state.transition_latch || s->source!=c->state.bsp || (gated && c->state.stage<2 && s->destination>1)) continue;
         c->pending.id=0x80000000u|i; c->pending.type=CAMP_BSP;
@@ -421,6 +516,21 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         if (c->points[event->arg].bsp!=CAMPAIGN_NONE) c->state.bsp=c->points[event->arg].bsp;
         break;
     case CAMP_OBJECTIVE: c->state.objective=event->arg; break;
+    case CAMP_NAV_ON: {
+        /* hud_activate_nav_point (hud_nav_points.c): the same reference updates in place, else the first free slot; none free is an
+         * OpenCE error() and the point is dropped */
+        int slot=-1;
+        for (i=0;i<CAMPAIGN_MAX_NAV;++i)
+            if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) { slot=(int)i; break; }
+        for (i=0;slot<0 && i<CAMPAIGN_MAX_NAV;++i)
+            if (!c->state.nav[i].used) slot=(int)i;
+        if (slot>=0) { c->state.nav[slot].used=1; c->state.nav[slot].flag=event->arg; c->state.nav[slot].arrow=event->aux; c->state.nav[slot].z=event->value; }
+        break;
+    }
+    case CAMP_NAV_OFF:
+        for (i=0;i<CAMPAIGN_MAX_NAV;++i)
+            if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) memset(&c->state.nav[i],0,sizeof(c->state.nav[i]));
+        break;
     case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
     case CAMP_DOOR:
         /* Only writes that are certain at ack time: power is immediate (devices.c device_set_power) and a snap sets the
@@ -445,6 +555,33 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         c->state.sound_remaining[slot]=duration;
         break;
     }
+    case CAMP_OBJECT:
+        if (event->arg<CAMPAIGN_MAX_OBJECTS) {
+            bit_set(c->state.object_touched,event->arg,1);
+            bit_set(c->state.object_alive,event->arg,event->aux==CAMP_OBJECT_CREATE);
+        }
+        break;
+    case CAMP_CONVERSATION:
+        if (event->arg<CAMPAIGN_MAX_CONVERSATIONS) {
+            if (event->aux==0) { if (c->state.conv_status[event->arg]!=5) c->state.conv_status[event->arg]=1; }   /* the level may have set 5 */
+            else if (c->state.conv_status[event->arg]==1) c->state.conv_status[event->arg]=6;
+        }
+        break;
+    case CAMP_HELP:
+        if (event->aux==CAMP_HELP_SHOW) c->state.help_show=event->arg!=0;
+        else if (event->aux==CAMP_HELP_FLASH) c->state.help_flash=event->arg!=0;
+        else if (event->aux==CAMP_HELP_TEXT) { if (c->state.help_show) c->state.help_message=(int32_t)event->arg; }
+        else if (event->aux==CAMP_ACTION_RESET) c->state.action_flags=0;
+        break;
+    case CAMP_ACTOR:
+        for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
+            uint8_t *flags=c->state.spawn_flags+i;
+            if (event->aux==CAMP_ACTOR_INVULNERABLE) *flags|=CAMPAIGN_SPAWN_F_INVULNERABLE;
+            else if (event->aux==CAMP_ACTOR_VULNERABLE) *flags&=(uint8_t)~CAMPAIGN_SPAWN_F_INVULNERABLE;
+            else if (event->aux==CAMP_ACTOR_NO_DROP) *flags|=CAMPAIGN_SPAWN_F_NO_DROP;
+            else { *flags|=CAMPAIGN_SPAWN_F_HEALTH; c->state.spawn_health[i]=event->value; }
+        }
+        break;
     case CAMP_SPAWN: case CAMP_ERASE: case CAMP_KILL:
         for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
             if (event->type==CAMP_KILL) campaign_set_dead(c,i);
@@ -452,6 +589,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
                 if (c->spawns[i].flags&CAMPAIGN_SPAWN_DISABLED) continue;   /* editor-disabled: never placed, never counted */
                 if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
                     c->state.spawn_body_vitality[i]=1.0f;
+                    c->state.spawn_flags[i]=0;   /* a freshly placed unit carries none of the old object flags */
                     if (c->state.spawn_original_count[i]<UINT16_MAX)
                         ++c->state.spawn_original_count[i];
                 }
@@ -491,12 +629,21 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     for (i=0;i<CAMPAIGN_MAX_OBJECTS;++i)
         if (!finite_float(saved->door_position[i]) || !finite_float(saved->door_power[i]) ||
             saved->door_position[i]<0 || saved->door_position[i]>1 || saved->door_power[i]<0 || saved->door_power[i]>1) return -1;
+    if (saved->help_message<-1 || saved->help_message>255) return -1;
+    for (i=0;i<c->spawn_count;++i) if (!finite_float(saved->spawn_health[i])) return -1;
     c->state=*saved;
     if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */
     c->pending_valid=0;
     c->error[0]=0;
     return 0;
 }
+
+int campaign_object_alive(const campaign_t *c, uint32_t name, int initially) {
+    if (name>=CAMPAIGN_MAX_OBJECTS || !bit_get(c->state.object_touched,name)) return initially;
+    return bit_get(c->state.object_alive,name)!=0;
+}
+
+void campaign_note_actions(campaign_t *c, uint32_t bits) { c->state.action_flags|=bits&(CAMP_ACT_PRIMARY|CAMP_ACT_GRENADE|CAMP_ACT_JUMP|CAMP_ACT_ACTION|CAMP_ACT_ZOOM|CAMP_ACT_LOOK_ALL|CAMP_ACT_ACCEPT|CAMP_ACT_BACK); }
 
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) {
     uint32_t i;
@@ -509,14 +656,6 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) 
 const char *campaign_bsp_name(unsigned bsp) {
     static const char *names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};
     return bsp<7 ? names[bsp] : NULL;
-}
-
-const char *campaign_objective(const campaign_t *c) {
-    if (!(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* an Alpha map runs no mission script: no objective */
-    if (!c->state.stage) return "Complete cryo training";
-    if (c->state.stage==1) return "Find Captain Keyes on the bridge";
-    if (c->state.stage==2) return "Reach the lifeboats and escape";
-    return "Pillar of Autumn complete";
 }
 
 static const struct { const char *label, *flag; unsigned stage; } sections[CAMPAIGN_SECTIONS] = {
@@ -542,6 +681,7 @@ const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section) {
         if (!strcmp(c->points[i].name, sections[section].flag)) { p = c->points + i; break; }
     if (!p || p->bsp == CAMPAIGN_NONE) return NULL;
     c->state.stage = sections[section].stage;
+    c->state.objective = c->state.stage >= 2 ? 27 : 26;   /* mission_a10 hud_set_objective_text: obj_escape after the bridge, else obj_bridge */
     c->state.globals[CAMPAIGN_GLOBAL_STAGE] = (float)c->state.stage;
     c->state.bsp = p->bsp;
     finish_track(c, "dc_opening");   /* movie, cryo tutorial, first objective */

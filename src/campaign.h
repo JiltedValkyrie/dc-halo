@@ -7,7 +7,7 @@
                                * 4: machine rows (type, groups, tag velocities, bounds), device group table */
 #define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
 #define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
-#define CAMPAIGN_MAX_TRACKS 32
+#define CAMPAIGN_MAX_TRACKS 96   /* 28 mission/music tracks, the continuous hint and flavor scripts and the dormant scripts they wake */
 #define CAMPAIGN_MAX_GLOBALS 128
 #define CAMPAIGN_MAX_ENCOUNTERS 64
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
@@ -15,11 +15,52 @@
 #define CAMPAIGN_MAX_SPAWNS 512
 #define CAMPAIGN_NONE 0xffffffffu
 #define CAMPAIGN_GLOBAL_STAGE 127u
+#define CAMPAIGN_MAX_NAV 4   /* OpenCE MAXIMUM_NUMBER_OF_NAV_POINTS (hud_nav_points.c) per player */
 
 enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_EQUIPMENT, CAMP_TELEPORT, CAMP_DOOR, CAMP_DIALOGUE, CAMP_WIN,
        CAMP_BSP, CAMP_TUTORIAL, CAMP_KILL, CAMP_MUSIC,
-       CAMP_RUMBLE_SET, CAMP_RUMBLE_START, CAMP_RUMBLE_STOP };
+       CAMP_RUMBLE_SET, CAMP_RUMBLE_START, CAMP_RUMBLE_STOP,
+       CAMP_NAV_ON, CAMP_NAV_OFF,     /* NAV_ON: arg cutscene flag, aux hudg arrow, value z offset; NAV_OFF: arg cutscene flag */
+       CAMP_EFFECT,                   /* effect_new at a cutscene flag: arg flag, aux the effect's snd! tag (CAMPAIGN_NONE none), value fireball radius */
+       CAMP_ACTOR,                    /* staging op on an ai reference: arg the ai ref, aux CAMP_ACTOR_*, value the absolute health for CAMP_ACTOR_HEALTH */
+       CAMP_HELP,                     /* scripted HUD help: aux CAMP_HELP_*, arg the bool / message index / help screen */
+       CAMP_OBJECT,                   /* object_create (aux 0) / object_destroy (aux 1) of the named scenario object arg (hs_library_external.c:446, :474) */
+       CAMP_AI,                       /* scripted AI order (src/ai.h AI_OP_*, the event value): arg an ai reference, aux the second reference, a list or a flag */
+       CAMP_CONVERSATION,             /* ai_conversation arg: aux 0 begins (the level decides conv_status: 1 plays, 5 unable), aux 1 ends (status 6) */
+       CAMP_SCREEN,                   /* presentation: aux CAMP_SCREEN_*, arg the flag / string index / ticks, value the packed rgb of a fade */
+       CAMP_SHAKE,                    /* player_effect_set_max_translation (aux 0) / _rotation (aux 1): arg the first of three consecutive globals */
+       CAMP_PLAYER,                   /* the player's unit and controls: aux CAMP_PLAYER_*, arg and value as listed there */
+       CAMP_CAMERA };                 /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */
+/* CAMP_PLAYER aux. INPUT: arg 0 / 1, player_enable_input (players.c:893). HUD_SHOW / HUD_BLINK: arg the CAMP_HUD_* piece, value 0 / 1 (hud_show_*, hud_blink_*,
+ * hud.c). MAX: unit_set_maximum_vitality (unit_scripting_commands.c:21), value the body maximum, arg the shield maximum (0 takes the shield away).
+ * CURRENT: unit_set_current_vitality (:46), value the body, arg the shield, both absolute. INVERT_PITCH: arg 0 / 1 (player0_look_invert_pitch).
+ * RUMBLE: one motor impulse, value the scale, arg = ticks | motor << 16 (0 low frequency, 1 high). */
+enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAYER_MAX, CAMP_PLAYER_CURRENT, CAMP_PLAYER_INVERT_PITCH, CAMP_PLAYER_RUMBLE };
+enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
+/* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
+ * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
+ * (camera_scripting.c:277). */
+enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET };
+enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FADE_IN, CAMP_SCREEN_FADE_OUT,
+       CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
+/* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
+ * (player_effects.c:432, :448; arg = ticks, value = r << 16 | g << 8 | b) */
+#define CAMPAIGN_MAX_CONVERSATIONS 32   /* a10 has 20 */
+enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
+/* show_hud_help_text, enable_hud_help_flash, hud_set_help_text (hud_messaging.c:610,629: the message only takes while help is shown),
+ * display_scenario_help (a modal help screen, ui_widget.c:4703) and player_action_test_reset (player_control.c:1611) */
+enum { CAMP_HELP_SHOW, CAMP_HELP_FLASH, CAMP_HELP_TEXT, CAMP_HELP_SCREEN, CAMP_ACTION_RESET };
+/* player_control_action_test_*: the actions seen since the last reset (player_control.c:1740 player_control_action_test_note) */
+enum { CAMP_ACT_PRIMARY = 1, CAMP_ACT_GRENADE = 2, CAMP_ACT_JUMP = 4, CAMP_ACT_ACTION = 8, CAMP_ACT_ZOOM = 16,
+       CAMP_ACT_LOOK_LEFT = 32, CAMP_ACT_LOOK_RIGHT = 64, CAMP_ACT_LOOK_UP = 128, CAMP_ACT_LOOK_DOWN = 256,
+       CAMP_ACT_LOOK_ALL = 32 | 64 | 128 | 256, CAMP_ACT_ACCEPT = 512, CAMP_ACT_BACK = 1024 };
+/* object_cannot_take_damage / object_can_take_damage (damage.c:758), unit_doesnt_drop_items (units.c:2268),
+ * units_set_current_vitality (unit_scripting_commands.c:103, shield 0 only) on the units of an ai reference. */
+enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_ACTOR_HEALTH };
+#define CAMPAIGN_SPAWN_F_INVULNERABLE 1u
+#define CAMPAIGN_SPAWN_F_NO_DROP 2u
+#define CAMPAIGN_SPAWN_F_HEALTH 4u   /* spawn_health is waiting for an actor that has not been created yet */
 enum { CAMP_PLAYING, CAMP_CINEMATIC, CAMP_FINISHED, CAMP_FAILED };
 enum { CAMP_OP_END, CAMP_OP_WAIT, CAMP_OP_DELAY, CAMP_OP_SET, CAMP_OP_EVENT,
        CAMP_OP_BRANCH, CAMP_OP_JUMP };
@@ -27,7 +68,23 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_DEVICE, CAMP_P_DIFFICULTY, CAMP_P_NOT, CAMP_P_AND, CAMP_P_OR,
        CAMP_P_EQ, CAMP_P_NE, CAMP_P_LT, CAMP_P_LE, CAMP_P_GT, CAMP_P_GE,
        CAMP_P_ADD, CAMP_P_SUB, CAMP_P_MUL, CAMP_P_MAX, CAMP_P_STRENGTH, CAMP_P_SOUND_TIME,
-       CAMP_P_RANDOM_RANGE };
+       CAMP_P_RANDOM_RANGE,
+       CAMP_P_ACTORS_VOLUME,     /* volume_test_objects(_all) on (ai_actors arg) [list_get n]: value = ((n + 1) * 256 + volume) * 2 + all, n + 1 = 0 the whole list */
+       CAMP_P_CAN_SEE,           /* objects_can_see_object / _flag from the player: see CAMP_SEE_* for arg, value = (n + 1) * 1024 + degrees */
+       CAMP_P_QUIET,             /* game_all_quiet: not campaign_t.busy, published by the level */
+       CAMP_P_ACTION,            /* player_action_test_*: every CAMP_ACT_ bit of arg has been seen since the last reset */
+       CAMP_P_GRENADES,          /* unit_get_total_grenade_count of the player: campaign_t.player_grenades */
+       CAMP_P_SAVING,            /* game_saving: campaign_t.saving, a checkpoint request is waiting for a safe moment */
+       CAMP_P_CL_STATUS,         /* ai_command_list_status of the units of an ai reference: campaign_t.cl_status (1 finished, 2 waiting, 3 running) */
+       CAMP_P_SHIELD,            /* unit_get_shield of the player: campaign_t.player_shield, 0..1 (above 1 is overcharge) */
+       CAMP_P_RANDOM_INT,        /* binary: random_range a b, the integer in [a, b) */
+       CAMP_P_CONV_STATUS,       /* ai_conversation_status (ai_communication.c:2570): 0 not begun, 1 running, 5 unable to begin, 6 finished */
+       CAMP_P_LOOK_INVERTED,     /* player0_look_pitch_is_inverted: campaign_t.look_inverted, set by the level */
+       CAMP_P_JOYSTICK_NORMAL }; /* player0_joystick_set_is_normal: campaign_t.joystick_normal (a look stick of its own), set by the level */
+/* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
+/* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
+#define CAMP_SEE_DOOR 0xC0000000u   /* | object name: a placed machine (hs_unit_can_see_object: the object's centre) */
+#define CAMP_SEE_FLAG 0xC1000000u   /* | cutscene flag index (hs_unit_can_see_flag) */
 
 typedef struct { char name[32]; float origin[3], basis[9], extent[3]; } campaign_volume_t;
 typedef struct { uint32_t volume, source, destination; } campaign_switch_t;
@@ -70,6 +127,8 @@ typedef struct { char name[32]; float initial; uint32_t flags; } campaign_group_
 enum { CAMP_DOOR_POSITION, CAMP_DOOR_POWER, CAMP_DOOR_AUTOMATIC, CAMP_DOOR_POSITION_IMMEDIATE, CAMP_DOOR_GROUP, CAMP_DOOR_GROUP_IMMEDIATE };
 typedef struct { uint32_t start, count, gate; char name[32]; } campaign_track_t;
 typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
+/* One HUD nav point (hud_nav_point_datum): used 0 free; a cutscene flag reference, the hudg arrow, the script's z offset. */
+typedef struct { uint32_t used, flag, arrow; float z; } campaign_nav_t;
 typedef struct { uint32_t op, arg; float value; } campaign_predicate_t;
 typedef struct {
     uint32_t id, type, arg, aux;
@@ -88,6 +147,13 @@ typedef struct {
     uint32_t sound_tags[32];
     float sound_remaining[32]; /* ticks, retained across checkpoint */
     uint32_t bsp, stage, difficulty, status, objective, generation, transition_latch, random_seed;
+    campaign_nav_t nav[CAMPAIGN_MAX_NAV];
+    uint32_t help_show, help_flash, action_flags;   /* scripted help text shown / flashing; CAMP_ACT_* latched since the last reset */
+    int32_t help_message;                           /* hmt message index, -1 none */
+    uint32_t object_touched[CAMPAIGN_MAX_OBJECTS / 32], object_alive[CAMPAIGN_MAX_OBJECTS / 32];   /* by object name: scripted create / destroy */
+    uint8_t conv_status[CAMPAIGN_MAX_CONVERSATIONS];
+    uint8_t spawn_flags[CAMPAIGN_MAX_SPAWNS];     /* CAMPAIGN_SPAWN_F_*: scripted object flags of the current generation of each spawn */
+    float spawn_health[CAMPAIGN_MAX_SPAWNS];      /* absolute health a CAMP_ACTOR_HEALTH op set (valid with CAMPAIGN_SPAWN_F_HEALTH or a live actor) */
 } campaign_snapshot_t;
 
 typedef struct {
@@ -111,6 +177,18 @@ typedef struct {
     uint32_t pending_track, pending_valid;
     uint32_t living[CAMPAIGN_MAX_ENCOUNTERS];
     float position[3];
+    const float (*spawn_pos)[3];  /* per spawn id, set by the level each frame: where the unit is (NULL: its start position) */
+    float view_eye[3], view_dir[3];   /* the player's head and looking vector, set by the level each frame (unit_can_see_point) */
+    int saving;                   /* main_saving_map: set by the level each frame */
+    int (*cl_status)(void *user, uint32_t ref);   /* src/ai.c ai_command_list_status; NULL (no AI): every list is finished */
+    void *cl_user;
+    float player_grenades;        /* the player's grenades of every type, set by the level each frame */
+    float player_shield;          /* the player's shield, 0..1, set by the level each frame */
+    int joystick_normal;          /* the control scheme has a look stick or a mouse (Halo's normal joystick set), else the legacy one (the stick turns and walks) */
+    int look_inverted;            /* the player's pitch is inverted (the profile setting, or what player0_look_invert_pitch set), set by the level each frame */
+    int player_absent;            /* the player has no unit (dead: players.c:815 unit_index NONE, so hs_players lists nobody, hs_library_external.c:184-203): the
+                                   * volume tests over the player and its can-see predicates are false. The level sets it each frame; 0 when never set */
+    int busy;                     /* not game_all_quiet (game.c:518): the level sets it each frame; 0 (quiet) when never set */
     char error[128];
 } campaign_t;
 
@@ -128,11 +206,15 @@ void campaign_set_dead(campaign_t *c, uint32_t spawn_id);
 /* Publish resident actor body vitality after combat; dormant actors retain last value. */
 void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction);
 int campaign_spawn_alive(const campaign_t *c, uint32_t spawn_id);
+int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place has made it (dead or alive) */
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
+/* The level reports the actions the player took this frame (CAMP_ACT_* bits); they stay latched until a player_action_test_reset. */
+void campaign_note_actions(campaign_t *c, uint32_t bits);
+/* Whether the named scenario object exists: a script's object_create / object_destroy decides, else `initially` (an automatic placement). */
+int campaign_object_alive(const campaign_t *c, uint32_t name, int initially);
 const char *campaign_bsp_name(unsigned bsp);
-const char *campaign_objective(const campaign_t *c);
 /* Level select: where a new campaign may begin. Section 0 is the beginning; the others are the scenario's own developer teleports
  * (the cheat_* cutscene flags of a10) with the mission scripts of the earlier parts skipped. */
 #define CAMPAIGN_SECTIONS 6

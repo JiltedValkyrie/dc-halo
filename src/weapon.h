@@ -1,5 +1,8 @@
 /* Player weapon inventory, triggers, reload, heat and BSP impacts, driven by weapons.bin (tools/assets/export_weapons.py: the
- * a10 weapon tags flattened). Pointer-free state may be copied for pause/checkpoints. Actor damage belongs to gameplay.c.
+ * map's weapon tags flattened). Pointer-free state may be copied for pause/checkpoints. Actor damage belongs to gameplay.c.
+ * weapons.bin version 4 also carries the data the difficulty, AI fire and damage model reads (wpn_difficulty, wpn_ai_fire_t,
+ * wpn_damage_def_t material modifiers, wpn_body_t collision bodies): the readers are at the end of this file; all of it is the
+ * tags' numbers, resolved at export time. Version 3 files are refused (weapon_defs_load).
  * OpenCE: items/weapons.c weapon_update :3016, weapon_trigger_begin_firing :2864, weapon_trigger_fire :2591,
  * weapon_trigger_can_fire_again :1935, weapon_magazine_start_reload :1713. */
 #ifndef WEAPON_H
@@ -16,17 +19,80 @@
 
 enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
        WPN_EV_MISFIRE = 16, WPN_EV_OVERHEAT = 32, WPN_EV_CHARGED = 64, WPN_EV_FIRE2 = 128 };
-/* Record order of weapons.bin. */
-enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_TYPES };
-/* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 12, 21, 22, 26). */
-enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_OVERCHARGED,
-       WFP_OVERHEATING, WFP_OVERHEATING_AGAIN, WFP_OVERHEATED_EXIT, WFP_COUNT };
+/* Record order of weapons.bin: every map writes all eight; a weapon the map lacks has tag NONE and no triggers. */
+enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };
+/* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 11, 12, 21, 22, 23, 24, 25, 26). */
+enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWAY, WFP_OVERCHARGED,
+       WFP_OVERHEATING, WFP_OVERHEATING_AGAIN, WFP_SHOTGUN_ENTER, WFP_SHOTGUN_EXIT_EMPTY, WFP_SHOTGUN_EXIT_FULL,
+       WFP_OVERHEATED_EXIT, WFP_COUNT };
 enum { WPN_ITEM_HEALTH, WPN_ITEM_SHIELD, WPN_ITEM_GRENADE, WPN_ITEM_WEAPON, WPN_ITEM_AMMO, WPN_ITEM_POWERUP };
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_LOCKED };
 #define WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE (1u << 11)   /* weapon flags */
 #define WPN_TRIGGER_RANDOM_EFFECTS (1u << 1)              /* trigger flags (weapon_definitions.h:49) */
 #define WPN_TRIGGER_PARTIAL_AMMUNITION (1u << 2)
 #define WPN_TRIGGER_LATCHED (1u << 3)
+#define WPN_TRIGGER_USE_ERROR_WHEN_UNZOOMED (1u << 10)
+#define WPN_NO_PROJECTILE 0xFFFFu   /* projectile_def: no projectile (also the built-in hitscan fallback: flat damage) */
+#define WPN_NO_TRIGGER 0xFFFFu      /* wpn_variant_t.ai_trigger: the actor is unarmed or its weapon has no trigger */
+#define WPN_MATERIALS 33           /* material responses per projectile (the shipped tags: up to 33) */
+/* projectile_def.render_class */
+enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE };
+/* wpn_response_t default / potential actions (items/projectiles.c :1591-1800) */
+enum { WPN_RESP_DISAPPEAR, WPN_RESP_DETONATE, WPN_RESP_REFLECT, WPN_RESP_OVERPENETRATE, WPN_RESP_ATTACH };
+
+/* ---- weapons.bin v4: difficulty, AI fire, damage materials, bodies ---- */
+#define WPN_DIFFICULTIES 4   /* easy, normal, hard, impossible: the matg difficulty columns (game_difficulty_level_get 0..3) */
+/* matg `difficulty` rows (game/game_globals.c game_difficulty_get_value_by_difficulty reads values[row][level]); the order of the
+ * export (export_weapons.py DIFF_ROWS). The tag's `friend damage` (never read in OpenCE: damage.c:1513 tests the attacker's team
+ * only), `target tracking` / `target leading` (only gate the actv fractions, actor_combat.c:2169-2212), `overcharge chance` and
+ * `special fire delay` (computed, never read: actor_combat.c:1771,1780) and `infection forms` rows are not exported. */
+enum { WPN_DIFF_ENEMY_DAMAGE,       /* x on total damage whose owner team is an enemy of the player (damage.c:1513) */
+       WPN_DIFF_ENEMY_VITALITY,     /* x on max body of enemy-team objects (damage.c:457 via game_difficulty_get_team_value) */
+       WPN_DIFF_ENEMY_SHIELD,       /* x on max shield (damage.c:470) */
+       WPN_DIFF_ENEMY_RECHARGE,     /* x on shield recharge velocity (damage.c:2087) */
+       WPN_DIFF_FRIEND_VITALITY,    /* the same three for the player's team and its allies */
+       WPN_DIFF_FRIEND_SHIELD,
+       WPN_DIFF_FRIEND_RECHARGE,
+       WPN_DIFF_RATE_OF_FIRE,       /* actor_combat.c:2390 */
+       WPN_DIFF_PROJECTILE_ERROR,   /* :1270 */
+       WPN_DIFF_BURST_ERROR,        /* :1400,1406 */
+       WPN_DIFF_NEW_TARGET_DELAY,   /* :1231 */
+       WPN_DIFF_BURST_SEPARATION,   /* :603 */
+       WPN_DIFF_GUIDANCE_VS_PLAYER, /* projectiles.c:769, read WITHOUT a team */
+       WPN_DIFF_GRENADE_CHANCE,     /* actions.c:3379 */
+       WPN_DIFF_GRENADE_TIMER,      /* actions.c:2090 */
+       WPN_DIFF_MELEE_DELAY_BASE,   /* actions.c:2301, read WITHOUT a team: base + scale * the actor's melee attack delay */
+       WPN_DIFF_MELEE_DELAY_SCALE,  /* actions.c:2299 */
+       WPN_DIFF_MAJOR_UPGRADE,      /* ai.c:618 */
+       WPN_DIFF_MAJOR_UPGRADE_1,    /* ai.c:608 */
+       WPN_DIFF_MAJOR_UPGRADE_2,    /* ai.c:613 */
+       WPN_DIFF_ROWS };
+/* wpn_projectile_damage_t.damage[]: the projectile tag's four damage effects (impact damage, attached detonation damage, the
+ * detonation effect's first damaging jpt!, the super detonation's) */
+enum { WPN_DAMAGE_IMPACT, WPN_DAMAGE_ATTACHED, WPN_DAMAGE_AREA, WPN_DAMAGE_SUPER, WPN_DAMAGE_SLOTS };
+#define WPN_NO_DAMAGE 0xFFu         /* wpn_projectile_damage_t.damage[]: the projectile has no such damage effect */
+#define WPN_DAMAGE_CAN_CAUSE_HEADSHOTS (1u << 1)   /* wpn_damage_def_t.flags (damage.c:220 _damage_can_cause_headshots_bit; pistol, sniper) */
+#define WPN_DAMAGE_CAN_CAUSE_MULTIPLAYER_HEADSHOTS (1u << 11)   /* damage.c:230, multiplayer only: unused in the campaign */
+/* wpn_damage_def_t.side_effect (damage.c:247) */
+enum { WPN_SIDE_EFFECT_NONE, WPN_SIDE_EFFECT_HARMLESS, WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING, WPN_SIDE_EFFECT_EMP };
+/* the 33 material types (game/game_globals.h _material_*; damage jpt! modifier index, coll material `material type`,
+ * a unit's `shield material type`, a projectile's material response index) */
+enum { WPN_MAT_DIRT, WPN_MAT_SAND, WPN_MAT_STONE, WPN_MAT_SNOW, WPN_MAT_WOOD, WPN_MAT_HOLLOW_METAL, WPN_MAT_THIN_METAL,
+       WPN_MAT_THICK_METAL, WPN_MAT_RUBBER, WPN_MAT_GLASS, WPN_MAT_FORCE_FIELD, WPN_MAT_GRUNT, WPN_MAT_HUNTER_ARMOR,
+       WPN_MAT_HUNTER_SKIN, WPN_MAT_ELITE, WPN_MAT_JACKAL, WPN_MAT_JACKAL_ENERGY_SHIELD, WPN_MAT_ENGINEER,
+       WPN_MAT_ENGINEER_FORCE_FIELD, WPN_MAT_FLOOD_COMBAT_FORM, WPN_MAT_FLOOD_CARRIER_FORM, WPN_MAT_CYBORG,
+       WPN_MAT_CYBORG_ENERGY_SHIELD, WPN_MAT_ARMORED_HUMAN, WPN_MAT_HUMAN, WPN_MAT_SENTINEL, WPN_MAT_MONITOR,
+       WPN_MAT_PLASTIC, WPN_MAT_WATER, WPN_MAT_LEAVES, WPN_MAT_ELITE_ENERGY_SHIELD, WPN_MAT_ICE, WPN_MAT_HUNTER_SHIELD,
+       WPN_MAT_COUNT };
+#define WPN_BODY_MATERIALS 8        /* collision materials per body (the shipped coll tags: up to 4) */
+#define WPN_BODY_BANDS 8            /* height bands per view */
+#define WPN_NO_BODY 0xFFFFu         /* wpn_ai_fire_t.body, the header's player body: no collision model */
+#define WPN_NO_MATERIAL 0xFFu       /* wpn_body_t.head_material: the body has no head material */
+#define WPN_MATERIAL_HEAD 1u        /* wpn_body_material_t.flags (damage.c:181 _damage_material_head_bit) */
+/* wpn_body_t views: the side a shot comes from, in the order of gameplay.h GP_SIDE_FRONT / LEFT / RIGHT / BACK */
+enum { WPN_VIEW_FRONT, WPN_VIEW_LEFT, WPN_VIEW_RIGHT, WPN_VIEW_BACK, WPN_VIEWS };
+/* wpn_ai_fire_t.special_fire_mode (actor_variant_definition special_fire_mode) */
+enum { WPN_SPECIAL_NONE, WPN_SPECIAL_OVERCHARGE, WPN_SPECIAL_SECONDARY_TRIGGER };
 
 /* weapons.bin records; the layouts are documented in tools/assets/export_weapons.py and size-checked in weapon.c. */
 typedef struct {
@@ -42,6 +108,9 @@ typedef struct {
     uint16_t fp_ticks[WFP_COUNT];
     uint32_t fp_sound[WFP_COUNT];
     uint32_t melee_damage, model_tag;
+    uint8_t zoom_levels, pad[3];                 /* weapons.c:1218: levels step from zoom_mag_lo to zoom_mag_hi, geometrically */
+    float zoom_mag_lo, zoom_mag_hi;
+    uint32_t reserved;
 } wpn_def_t;
 
 typedef struct {
@@ -58,7 +127,8 @@ typedef struct {
     uint16_t charging_ticks, charged_ticks; uint8_t overcharged_action, firing_noise;
     uint16_t spew_ticks, overload_ticks, effect_count;
     float heat_per_round, age_per_round, illumination_recovery;
-    uint32_t projectile, damage;
+    uint16_t projectile_def, pad2;   /* wpn_projectile_def_t index (weapon_projectile), WPN_NO_PROJECTILE: none */
+    uint32_t damage;
     float velocity_initial, velocity_final, gravity_scale, guided_angular_velocity, maximum_range;
     uint32_t projectile_flags;
     float damage_min, damage_lo, damage_hi;
@@ -72,6 +142,7 @@ typedef struct {
     uint32_t detonation_effect, attached_damage, explosion_damage;
     float radius_lo, radius_hi, damage_min, damage_lo, damage_hi;
     uint32_t explosion_sound;
+    uint16_t projectile_def, pad;   /* wpn_projectile_def_t index */
 } wpn_grenade_def_t;
 
 typedef struct {
@@ -81,7 +152,9 @@ typedef struct {
     uint16_t drop_ammo_lo, drop_ammo_hi;
     float body_vitality, shield_vitality;
     uint32_t dialogue_count, dialogue[6];   /* released maps use at most 6 (unit_dialogue.c:1124) */
-    char weapon_label[32], hand_marker[32];
+    uint16_t ai_trigger, pad;               /* first trigger of the actor's weapon (weapon_trigger_at), WPN_NO_PROJECTILE: unarmed */
+    float unit_grenade_velocity;            /* world units per second: units.c:11870 throws at aim * velocity / 30 */
+    char weapon_label[24], hand_marker[32];
 } wpn_variant_t;
 
 typedef struct {
@@ -89,6 +162,114 @@ typedef struct {
     uint8_t kind, weapon_kind, grenade_type, powerup;
     uint16_t amount, message;   /* message: hud item message string (ammo: the weapon's + 1, hud.c:757) */
 } wpn_item_t;
+
+/* One projectile tag, flattened (items/projectiles.c projectile_new :521, projectile_calculate_deceleration :1165). Velocities
+ * are world units per tick; a zero timer / arming delta means the timer is off. */
+typedef struct {
+    uint32_t tag, flags;                                  /* projectile flags: 0 oriented, 1 ballistic aim, 2 max time if attached,
+                                                           * 3 super combining, 4 combine with parent velocity */
+    float v0, vf, vmin, max_range;                        /* max_range 0: unlimited */
+    float grav_per_tick2, decel, decel_timer_delta, max_dmg_dist;   /* decel = (v0^2 - vf^2) / (2 * range span) */
+    float guided_rad_per_tick, collision_radius;
+    float arming_delta, timer_delta_lo, timer_delta_hi;
+    float dmg_dist_lo, dmg_dist_hi;                       /* air damage range */
+    float impact_min, impact_lo, impact_hi; uint32_t impact_flags;
+    float attached_min, attached_lo, attached_hi;
+    float area_min, area_lo, area_hi, area_falloff, area_cutoff, area_core; uint32_t area_flags;
+    float super_min, super_lo, super_hi, super_falloff, super_cutoff;
+    uint32_t model_tag, contrail_tag, detonation_sound;
+    uint16_t light_rgb565; uint8_t timer_starts, render_class;
+    uint8_t response_index[WPN_MATERIALS], pad[3];
+} wpn_projectile_def_t;
+
+/* One material response (projectile_material_response_definition), shared between projectiles. */
+typedef struct {
+    uint8_t default_action, potential_action, potential_flags, scale_by, flags, pad[3];   /* WPN_RESP_* */
+    float skip, angle_lo, angle_hi, velocity_lo, velocity_hi;
+    float angular_noise, velocity_noise, initial_friction, parallel_friction, perpendicular_friction;
+} wpn_response_t;
+
+/* matg difficulty: rows[WPN_DIFF_*][easy, normal, hard, impossible] */
+typedef struct { float rows[WPN_DIFF_ROWS][WPN_DIFFICULTIES]; } wpn_difficulty_t;
+
+/* One firing pattern modifier set (actor_firing_pattern); 0 = leave the value unchanged (actor_start_burst :1227,1262). */
+typedef struct { float duration, separation, rate_of_fire, error; } wpn_ai_pattern_t;
+
+/* The AI fire block of one actor variant, parallel to wpn_variant_t (same index). Seconds and radians as in the actv tag, ranges in
+ * world units. Ranged combat fields come from firing_tag: the weapon's `actor firing parameters` when it has any, else the
+ * variant itself (ai/actor_combat.c:441 actor_combat_get_firing_variant_definition); melee and grenade fields are the variant's own
+ * (actions.c:2089,3378,2299). Vitality is the pair the object really gets: actors.c:2400 actor_customize_unit hands the variant's
+ * body AND shield to damage.c:414 object_initialize_vitality when EITHER is above zero (so 30 / 0 means no shield even where the
+ * collision model has one), else the unit's collision model values stay. These are the unscaled maxima; the enemy / friend
+ * vitality and shield rows multiply them at use time (damage.c:457,470). */
+typedef struct {
+    uint32_t firing_tag;                 /* the actv tag the ranged combat fields were read from */
+    uint16_t body, pad0;                 /* wpn_body_t index of the unit's collision model, WPN_NO_BODY */
+    uint8_t gp_kind, special_fire_mode, pad1[2];   /* gp_kind: gameplay.h GP_CREW..GP_HUNTER by convert_campaign.py:1028's unit path rule */
+    float body_vitality, shield_vitality;
+    float maximum_firing_range;          /* world units */
+    float rate_of_fire;                  /* shots per second; the delay is max(2, 30 / (rate * diff rate * pattern rate)) ticks (:2371-2404) */
+    float projectile_error;              /* radians; x diff projectile error x pattern error; 0: the weapon trigger's own error (weapons.c:2531) */
+    float first_burst_delay_lo, first_burst_delay_hi, new_target_pattern_time;   /* s; the pattern lasts time x diff new target delay */
+    float target_track_fraction, target_lead_fraction;   /* actor_combat.c:2160-2212 */
+    float weapon_damage_modifier;        /* ai.c:625 ai_adjust_damage on weapon projectile impacts; 0: damage_per_second sets it (:1285-1345) */
+    float damage_per_second, special_damage_modifier, special_projectile_error;
+    float burst_origin_radius, burst_origin_angle;           /* world units, radians (:1360-1470) */
+    float burst_return_lo, burst_return_hi, burst_return_angle;
+    float burst_duration_lo, burst_duration_hi;              /* s */
+    float burst_separation_lo, burst_separation_hi;          /* s; x diff burst separation x pattern separation */
+    float burst_max_angular_velocity;
+    wpn_ai_pattern_t new_target, moving, berserk;            /* actor_combat_get_firing_parameters :466: berserk, else new target, else moving */
+    float melee_range, melee_abort_range, berserk_melee_range, berserk_melee_abort_range;
+    float melee_attack_delay;            /* the actor definition's `melee attack delay` (actions.c:2297) */
+    float grenade_chance, grenade_check_time, encounter_grenade_timeout;
+    uint32_t reserved;
+} wpn_ai_fire_t;
+
+/* One damage effect (jpt!) a projectile uses. material_modifier[type] scales the SHIELD part by the unit's shield material type
+ * (damage.c:918) and the BODY part by the struck collision material's type (:1222); a type past WPN_MAT_COUNT has none. */
+typedef struct {
+    uint8_t side_effect, category, pad[2];   /* WPN_SIDE_EFFECT_* (EMP forces the shield down, damage.c:931), damage category */
+    uint32_t flags;                          /* damage flags (WPN_DAMAGE_CAN_CAUSE_HEADSHOTS ...) */
+    float material_modifier[WPN_MAT_COUNT];
+} wpn_damage_def_t;
+
+/* Per wpn_projectile_def_t (same index): which wpn_damage_def_t each of its four damage effects is. */
+typedef struct { uint8_t damage[WPN_DAMAGE_SLOTS]; } wpn_projectile_damage_t;
+
+/* One collision material of a body (damage_resistance_material): what damage.c reads once the struck surface is known. */
+typedef struct {
+    uint8_t type, flags, pad[2];             /* type: WPN_MAT_*; flags: WPN_MATERIAL_HEAD */
+    float shield_leak;                       /* the part of the damage that skips the shield (damage.c:859 `shield leak percentage`) */
+    float shield_mult, body_mult;            /* `shield damage multiplier`, `body damage multiplier` */
+    float z_lo, z_hi;                        /* vertical extent of the material's surfaces in the bind pose, as fractions of standing_height;
+                                              * z_lo > z_hi: no surface uses it */
+} wpn_body_material_t;
+
+/* One height band: from z_lo (a fraction of standing_height) up to the next band, the hit lands on `material`. */
+typedef struct { float z_lo; uint8_t material, pad[3]; } wpn_body_band_t;
+
+/* The collision body of one unit (the cyborg, an elite, a grunt ...): coll tag resistance + materials + bind pose bands. Max body /
+ * shield are the collision model's; an actor variant may override both (wpn_ai_fire_t.body_vitality). The materials and bands come
+ * from the bind pose surfaces of the first bsp of each collision node: `z_lo` / `z_hi` per material are exact, the bands are a
+ * height-only estimate per VIEW (the side of the shot, the nearest surface of rays across the body) and a material that owns no band
+ * (arms next to a torso) is HYPOTHESIS territory: OpenCE resolves the exact surface (collision_models.c). z fractions are of the
+ * unit's `standing collision height` (the biped tag, OpenCE's cylinder; 0 for a unit without one: then of the model's top). */
+typedef struct {
+    uint32_t coll_tag;
+    float max_body, max_shield;
+    float shield_recharge_velocity;          /* fraction of max shield per tick (damage.c:2085 runtime_shield_recharge_velocity) x diff recharge */
+    float shield_recharge_time;              /* s, informational (the velocity is what the engine uses) */
+    float shield_stun_time;                  /* s the shield waits after a hit before it recharges (damage.c:1003-1008) */
+    float minimum_shield_stun_damage;        /* a shield hit below this does not restart the wait */
+    float shield_failure_threshold, shield_failure_leak, friendly_damage_resistance;   /* damage.c:861-870, :1202 */
+    float standing_height, crouching_height; /* the unit's collision cylinder heights, world units */
+    uint32_t flags;                          /* resistance flags (damage.c:236 _damage_resistance_* bits) */
+    uint8_t shield_material_type, indirect_material, shield_failure_function, material_count, head_material, pad[3];
+    uint8_t band_count[WPN_VIEWS];
+    wpn_body_material_t materials[WPN_BODY_MATERIALS];
+    wpn_body_band_t bands[WPN_VIEWS][WPN_BODY_BANDS];
+} wpn_body_t;
 
 typedef struct { float pos[3], normal[3], age; } wpn_impact;
 typedef struct { int mag, reserve, owned, overheated; float heat, age; } weapon_slot_t;
@@ -118,7 +299,42 @@ const wpn_trigger_def_t *weapon_trigger(unsigned kind, unsigned trigger);   /* N
 const wpn_grenade_def_t *weapon_grenade(unsigned type);              /* NULL when absent */
 const wpn_variant_t *weapon_variant(uint32_t actor_variant_tag);     /* NULL when absent */
 const wpn_item_t *weapon_item(uint32_t model_tag);                   /* NULL when absent */
+const wpn_trigger_def_t *weapon_trigger_at(unsigned index);          /* by table index (wpn_variant_t.ai_trigger); NULL when absent */
+const wpn_projectile_def_t *weapon_projectile(unsigned index);       /* NULL when absent (WPN_NO_PROJECTILE, the built-in table) */
+const wpn_response_t *weapon_projectile_response(const wpn_projectile_def_t *p, unsigned material);   /* NULL past WPN_MATERIALS */
+unsigned weapon_projectile_count(void);
+/* The loaded projectile and response blocks, as arrays (gameplay_set_projectile_defs); NULL and 0 until a weapons.bin loads. */
+void weapon_projectile_tables(const wpn_projectile_def_t **defs, unsigned *def_count, const wpn_response_t **responses, unsigned *response_count);
 int weapon_kind_for_tag(uint32_t weapon_tag);                        /* -1 when absent */
+
+/* ---- weapons.bin v4 readers. All bounds-checked; pointers are into the loaded table, nothing is copied. Until a weapons.bin loads
+ * (the host tests, a missing file) the difficulty rows read 1.0, every other lookup NULL / neutral. ---- */
+/* The difficulty value of a row (WPN_DIFF_*) at a level (0..3, clamped; game_difficulty_get_value). */
+float wpn_difficulty(unsigned row, int difficulty);
+/* game_difficulty_get_team_value (game/game_globals.c:203): an enemy-of-the-player team reads the row at the level; the player's team
+ * and allies map enemy damage / vitality / shield / recharge to the friend rows (damage: never asked by OpenCE, 1.0) and read the
+ * NORMAL column of every other row. */
+float wpn_difficulty_team(unsigned row, int difficulty, int team_is_enemy_of_player);
+const float *wpn_difficulty_row(unsigned row);           /* the four values, NULL until loaded / row out of range */
+const wpn_ai_fire_t *wpn_variant_ai_fire(uint32_t actor_variant_tag);   /* NULL when absent (same variants as weapon_variant) */
+const wpn_ai_fire_t *wpn_ai_fire_at(unsigned variant_index);            /* by the variant table index; NULL when absent */
+const wpn_variant_t *wpn_variant_at(unsigned variant_index);
+unsigned wpn_variant_count(void);
+const wpn_damage_def_t *wpn_projectile_damage(const wpn_projectile_def_t *p, unsigned slot);   /* WPN_DAMAGE_*; NULL when none */
+/* The modifier an impact (else attached) damage of the projectile applies against a material type; 1.0 for no projectile, no
+ * damage effect or a type past WPN_MAT_COUNT (damage.c:918,1222 ports: a missing modifier is no modifier). */
+float wpn_material_modifier(const wpn_projectile_def_t *p, unsigned material_type);
+float wpn_material_modifier_slot(const wpn_projectile_def_t *p, unsigned slot, unsigned material_type);
+float wpn_damage_material_modifier(const wpn_damage_def_t *d, unsigned material_type);   /* 1.0 for NULL / out of range */
+/* The projectile's impact damage can kill an unshielded head hit outright (damage.c:1229-1252): impact damage flags bit 1. */
+int wpn_can_cause_headshots(const wpn_projectile_def_t *p);
+const wpn_body_t *wpn_body_at(unsigned index);           /* NULL when absent */
+const wpn_body_t *wpn_player_body(void);                 /* the cyborg of matg `player information`; NULL when absent */
+unsigned wpn_body_count(void);
+const wpn_body_material_t *wpn_body_material(const wpn_body_t *b, unsigned index);   /* NULL past material_count */
+/* The collision material a hit at height z (a fraction of standing_height; feet 0, shot from `view`) lands on, per the baked bands:
+ * its index in b->materials, or -1 when the body has no bands for that view. */
+int wpn_body_band_material(const wpn_body_t *b, unsigned view, float z_fraction);
 
 void weapon_init(weapon_t *w);
 /* Advance one frame. eye/dir: where the player looks (dir unit length). Returns WPN_EV_* bits. */
@@ -127,6 +343,17 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
 float weapon_lowered(const weapon_t *w);
 int weapon_select(weapon_t *w, unsigned kind);
 int weapon_switch(weapon_t *w);
+/* The player carries two weapons (units.c MAXIMUM_WEAPONS_PER_UNIT). weapon_give adds one by rounds (starting profiles, debug; 0 when
+ * two are carried), weapon_take adds a dropped or placed one with its exact rounds and battery age and puts it in hand. */
+int weapon_has(const weapon_t *w, unsigned kind);
+unsigned weapon_count(const weapon_t *w);
+int weapon_can_autopick(const weapon_t *w, unsigned kind);          /* players.c:4318: a free slot, not already carried */
+int weapon_can_swap(const weapon_t *w, unsigned kind, float age);   /* units.c:1941 unit_approve_weapon_swap */
+int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age);   /* 1 taken, 0 refused */
+/* Remove the weapon in hand (units.c:7743 unit_drop_selected_weapon): the other becomes current. 1 = a fireable weapon to drop
+ * with these values, 0 = its battery is spent, so it is deleted (units.c:7760), -1 = it is the only weapon: nothing happens. */
+int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age);
+void weapon_refill(weapon_t *w);                                    /* every carried weapon full: god mode, debug */
 unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds);
 unsigned weapon_add_ammo(weapon_t *w, unsigned kind, unsigned rounds);
 unsigned weapon_ammo_room(const weapon_t *w, unsigned kind);
@@ -134,6 +361,11 @@ unsigned weapon_pickup_room(const weapon_t *w, unsigned kind);
 int weapon_mag_capacity(const weapon_t *w);
 float weapon_damage(const weapon_t *w);
 float weapon_range(const weapon_t *w);
+/* The directions of the shot just fired (WPN_EV_FIRE / FIRE2): trigger projectiles_per_shot of them, each the aim direction turned by a
+ * random angle between the trigger's inner error and lerp(error_lo, error_hi, the trigger's error ramp) (weapons.c:2514-2556
+ * trigger_create_projectiles, random_vector_in_cone). Zoomed with the "use error when unzoomed" flag (bit 10, the sniper) there is no
+ * error. Returns how many were written (at most max). dir is unit length. */
+int weapon_shot_directions(weapon_t *w, const float dir[3], int zoomed, float out[][3], int max);
 int weapon_hitscan(const weapon_t *w);                   /* the last fired trigger's projectile counts as hitscan */
 uint32_t weapon_fire_sound(const weapon_t *w);           /* of the last shot (trigger and firing effect) */
 uint32_t weapon_empty_sound(const weapon_t *w);

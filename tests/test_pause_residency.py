@@ -64,10 +64,17 @@ static int hud_silences;
 static void hud_game_silence(void) { assert(pause_active);hud_silences++; }
 static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
+static struct { struct { uint32_t objective; } state; } campaign;   /* the objective the pause screen names (hud_game.c hud_game_message_text) */
+static int hud_game_message_text(int index,char *out,int cap) { (void)index;(void)cap;out[0]=0;return 0; }
 static unsigned option_applies;
 static void video_apply_options(const video_t *v) { assert(v==&menu.video);option_applies++; }   /* every resume */
 static int settings_save(menu_t *m) { (void)m;saves++;return 0; }
 static void dialogue_set_volumes(int a,int b) { assert(a==255);assert(b>=0 && b<=255); }
+static int ambient_state;   /* the ambient loops go silent with the pause and come back with the resume, in strict pairs */
+static void ambient_set_paused(int paused) { assert(pause_active);assert(paused==!ambient_state);ambient_state=paused; }
+static int aivox;   /* the enemy and ally voices (src/aivox.c) are stopped when the pause opens */
+static int aivox_silences;
+static void aivox_silence(int *a) { assert(pause_active);assert(a==&aivox);aivox_silences++; }
 """
         cases = r"""
 static void input(unsigned key) { sequence[length++]=key; }

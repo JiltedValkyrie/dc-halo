@@ -115,8 +115,17 @@ typedef struct {
     float state_color[4], text_color[4]; float spacing; hud_ref_t item_messages, icons, alternate_icon_text; hud_block_t button_icons;
     hud_color_t color; hud_ref_t messages; hud_color_t objective_color;
 } hud_messaging_t;                                                                          /* 0x120 */
+/* hud_waypoint_definition (hud_definitions.h:90) and hud_waypoint_arrow (hud_nav_points.c:177) */
 typedef struct {
-    hud_messaging_t messaging; uint8_t waypoint[0x9c]; uint8_t multiplayer[0x104];
+    char name[32]; int32_t unused0[2]; uint32_t color; float opacity, fade; int16_t sequence[3], pad; int32_t unused1[4]; uint32_t flags;
+    int32_t unused2[6];
+} hud_waypoint_arrow_t;                                                                     /* 0x68 */
+typedef struct { float top, bottom, left, right; int32_t unused0[8]; hud_ref_t arrow_bitmap; hud_block_t arrows; int32_t unused1[20]; } hud_waypoint_t;   /* 0x9c */
+enum { HUD_WAYPOINT_ON_SCREEN, HUD_WAYPOINT_OFF_SCREEN, HUD_WAYPOINT_OCCLUDED };
+enum { HUD_WAYPOINT_DONT_ROTATE_OFFSCREEN = 1 };
+
+typedef struct {
+    hud_messaging_t messaging; hud_waypoint_t waypoint; uint8_t multiplayer[0x104];
     hud_ref_t default_weapon_hud; float motion_sensor_range, motion_sensor_velocity_sensitivity, motion_sensor_scale; int16_t title_bounds[4]; int32_t unused[11];
     int16_t dmg_top, dmg_bottom, dmg_left, dmg_right; int32_t dmg_unused[8]; hud_ref_t dmg_bitmap; int16_t dmg_sequence, dmg_mp_sequence; uint32_t dmg_color; int32_t dmg_unused2[4];
     uint8_t timer[0x68]; hud_ref_t carnage; int16_t loading_begin, loading_end, checkpoint_begin, checkpoint_end; hud_ref_t checkpoint_sound; int32_t unused2[24];
@@ -178,6 +187,8 @@ typedef struct hud_sink {
     const uint8_t *(*tag)(void *user, uint32_t tag_index, uint32_t *size);     /* blob of a tag, NULL if absent */
     int (*frame_count)(void *user, uint32_t bitmap, int sequence);              /* sprites in the sequence, 0 none */
     void (*draw)(void *user, const hud_draw_t *d);
+    /* pixel size of sprite `frame` of a sequence, 0 when unknown (optional: nav point distance numbers sit by the arrow's size) */
+    int (*sprite_size)(void *user, uint32_t bitmap, int sequence, int frame, float *w, float *h);
 } hud_sink_t;
 
 /* ---- hud_sprites.pak (tools/assets/export_hud_sprites.py): sprite rectangles and meter pip tables, parsed in place ---- */
@@ -257,10 +268,27 @@ void hud_damage_hit(hud_state_t *s, int32_t now, const float eye[3], const float
 /* hudg blob: draws the arrows still showing (up to a second). */
 void hud_damage_render(hud_state_t *s, const hud_sink_t *sink, uint32_t hudg, int32_t now);
 
+/* ---- nav points (interface/hud_nav_points.c) ---- */
+/* One active nav point, resolved by the caller: its world position with the script's z offset applied, the hudg arrow index, and the
+ * line-of-sight result (hud_get_nav_point_render_type: something other than the target blocks the view from the head). */
+typedef struct { float pos[3]; int arrow; int occluded; } hud_nav_point_t;
+/* Camera for the 640x480 HUD space: unit axes, and the focal length in HUD pixels (320 / tan(half horizontal fov)). */
+typedef struct { float eye[3], right[3], forward[3], up[3], focal; } hud_nav_view_t;
+/* custom_render_nav_point :678 up to the draw: the arrow's HUD position (centre anchored), rotation, scale and waypoint type. Returns 0
+ * when the arrow index is out of range. `radii` are the clamp ellipse's horizontal and vertical radii. */
+typedef struct { float x, y, theta, scale, distance; int type; } hud_nav_place_t;
+void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float horizontal_radius, float vertical_radius, int dont_rotate,
+                   hud_nav_place_t *out);
+/* hud_render_nav_points :900 for the points the caller resolved. */
+void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, const hud_nav_view_t *view, const hud_nav_point_t *points, int count);
+
 /* ---- hud message text (hmt tag): a named message as text and icon runs ---- */
 typedef struct { int icon; const uint16_t *text; int length; } hud_run_t;   /* icon < 0: a text run of `length` UTF-16 units */
 /* Finds message `name`; returns the number of runs (0 if absent). Text keeps the tag's |n line breaks. */
 int hud_message_find(const uint8_t *hmt, uint32_t size, const char *name, hud_run_t *runs, int max_runs);
+
+/* The name of message `index` of an hmt tag (the index hud_set_objective_text / hud_set_help_text pass); 0 when out of range. */
+int hud_message_name(const uint8_t *hmt, uint32_t size, int index, char name[33]);
 
 /* ustr (string list) tag: string `index` as UTF-16 (the tag's terminating 0 not counted). Returns 0 when absent. */
 int hud_string_get(const uint8_t *ustr, uint32_t size, int index, const uint16_t **text, int *length);

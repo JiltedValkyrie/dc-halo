@@ -30,6 +30,8 @@ SZ_ASSERT(hud_aux_meter_t, 0x144);
 SZ_ASSERT(hud_unhi_t, 0x56c);
 SZ_ASSERT(hud_messaging_t, 0x120);
 SZ_ASSERT(hud_globals_t, 0x450);
+SZ_ASSERT(hud_waypoint_arrow_t, 0x68);
+SZ_ASSERT(hud_waypoint_t, 0x9c);
 SZ_ASSERT(hud_spr_sheet_t, 12);
 SZ_ASSERT(hud_spr_seq_t, 8);
 SZ_ASSERT(hud_spr_sprite_t, 28);   /* the exporter's records: <HHffffff, <III, <ffffffHH */
@@ -821,6 +823,93 @@ void hud_damage_render(hud_state_t *s, const hud_sink_t *sink, uint32_t hudg, in
     }
 }
 
+/* ---- nav points ---- */
+/* custom_render_nav_point (hud_nav_points.c:678). OpenCE view space is x right, y up and the screen is y down, so an off-screen point
+ * (or one behind the camera) uses (x, -y) as its screen direction. */
+void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float horizontal_radius, float vertical_radius, int dont_rotate,
+                   hud_nav_place_t *out) {
+    shz_vec3_t d = shz_vec3_sub(shz_vec3_init(p->pos[0], p->pos[1], p->pos[2]), shz_vec3_init(view->eye[0], view->eye[1], view->eye[2]));
+    float distance = shz_sqrtf(shz_vec3_dot(d, d));
+    /* pow(): SH4ZAM has no equivalent; once per active nav point per frame */
+    float scale = distance > 15.0f ? 0.5f : powf(1.0f - distance * (1.0f / 15.0f), 0.7f) + 0.5f;
+    float vx = shz_vec3_dot(d, shz_vec3_init(view->right[0], view->right[1], view->right[2]));
+    float vy = shz_vec3_dot(d, shz_vec3_init(view->up[0], view->up[1], view->up[2]));
+    float depth = shz_vec3_dot(d, shz_vec3_init(view->forward[0], view->forward[1], view->forward[2]));
+    int type = p->occluded ? HUD_WAYPOINT_OCCLUDED : HUD_WAYPOINT_ON_SCREEN;
+    float sx, sy, theta = 0.0f;
+    if (depth > 1e-3f) {
+        float inv = shz_invf(depth);
+        sx = vx * inv * view->focal;
+        sy = -vy * inv * view->focal;
+    } else {
+        sx = vx; sy = -vy;
+        type = HUD_WAYPOINT_OFF_SCREEN;
+    }
+    float product = vertical_radius * horizontal_radius;
+    float vc = vertical_radius * sx, hc = horizontal_radius * sy;
+    float edge = vc * vc + hc * hc;
+    if (type == HUD_WAYPOINT_OFF_SCREEN || product * product <= edge) {
+        if (edge > 1e-12f) {
+            float k = shz_sqrtf(product * product * shz_invf(edge));
+            sx *= k; sy *= k;
+        } else {
+            sx = 0.0f; sy = vertical_radius;   /* straight behind: the bottom of the ellipse */
+        }
+        type = HUD_WAYPOINT_OFF_SCREEN;
+        if (!dont_rotate) theta = -shz_atan2f(sx, sy);
+    }
+    out->x = sx + (float)(HUD_WIDTH / 2); out->y = sy + (float)(HUD_HEIGHT / 2);
+    out->theta = theta; out->scale = scale; out->distance = distance; out->type = type;
+}
+
+/* hud_render_nav_points :900 and the draw half of custom_render_nav_point :800-891. The hudg waypoint offsets shrink the clamp ellipse;
+ * the port's HUD margin (docs/HUD.md) shrinks it further so a television's overscan cannot hide an off-screen arrow. */
+void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, const hud_nav_view_t *view, const hud_nav_point_t *points,
+                    int count) {
+    uint32_t size;
+    const uint8_t *blob = hudg == HUD_NONE ? NULL : sink->tag(sink->user, hudg, &size);
+    if (!blob || size < sizeof(hud_globals_t)) return;
+    const hud_globals_t *g = (const hud_globals_t *)blob;
+    const hud_waypoint_t *w = &g->waypoint;
+    if (w->arrow_bitmap.index == HUD_NONE) return;
+    float hr = ((float)HUD_WIDTH - (w->right + w->left) - (float)(2 * inset_x)) * 0.5f;
+    float vr = ((float)HUD_HEIGHT - (w->bottom + w->top) - (float)(2 * inset_y)) * 0.5f;
+    for (int i = 0; i < count; i++) {
+        const hud_nav_point_t *p = &points[i];
+        const hud_waypoint_arrow_t *arrow = hud_block_at(blob, &w->arrows, sizeof(hud_waypoint_arrow_t), p->arrow);
+        if (!arrow) continue;
+        hud_nav_place_t at;
+        hud_nav_place(view, p, hr, vr, (arrow->flags & HUD_WAYPOINT_DONT_ROTATE_OFFSCREEN) != 0, &at);
+        float fade = 1.0f - arrow->fade;
+        fade = fade < 0.0f ? 0.0f : fade > 1.0f ? 1.0f : fade;
+        float opacity = arrow->opacity * 255.0f;
+        uint32_t alpha = (uint32_t)(opacity < 0.0f ? 0.0f : opacity > 255.0f ? 255.0f : opacity);
+        uint32_t rgb = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) rgb |= (uint32_t)((float)((arrow->color >> shift) & 255) * fade) << shift;
+        uint32_t argb = (alpha << 24) | rgb;
+        int px = (int)at.x, py = (int)at.y;
+        hud_draw_t dr;
+        memset(&dr, 0, sizeof(dr));
+        dr.bitmap = w->arrow_bitmap.index; dr.sequence = arrow->sequence[at.type]; dr.frame = 0;
+        dr.corner = HUD_ANCHOR_CENTER; dr.has_point = 1; dr.px = px; dr.py = py; dr.scale = at.scale; dr.theta = at.theta;
+        dr.argb = argb;
+        sink->draw(sink->user, &dr);
+        if (at.type == HUD_WAYPOINT_OFF_SCREEN) continue;
+        /* distance in metres, 3 digits and 1 decimal with the trailing m, by the arrow's lower right (:839-890) */
+        float sw = 32.0f, sh = 32.0f;
+        if (sink->sprite_size) sink->sprite_size(sink->user, dr.bitmap, dr.sequence, 0, &sw, &sh);
+        hud_number_t n;
+        memset(&n, 0, sizeof(n));
+        n.colors.color = n.colors.flash_color = argb;
+        n.digits = 3; n.fractional_digits = 1; n.flags = NUM_SHOW_ALL_LEADING_ZEROS | NUM_SHOW_TRAILING_M;
+        n.placement.x = (int16_t)(int)(sw * 0.5f * at.scale * 0.33000001f + (float)px) - (int16_t)inset_x;   /* hud_calculate_point adds the inset */
+        n.placement.y = (int16_t)(int)(sh * 0.5f * at.scale * 0.66000003f + (float)py) - (int16_t)inset_y;
+        float metres = at.distance * 3.0480001f;
+        float frac = fmodf(fabsf(10000.0f * metres), 10000.0f);
+        draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0);
+    }
+}
+
 /* ---- hud message text ---- */
 int hud_message_find(const uint8_t *b, uint32_t size, const char *name, hud_run_t *runs, int max_runs) {
     if (!b || size < 0x80) return 0;
@@ -852,6 +941,16 @@ int hud_message_find(const uint8_t *b, uint32_t size, const char *name, hud_run_
         return out;
     }
     return 0;
+}
+
+int hud_message_name(const uint8_t *b, uint32_t size, int index, char name[33]) {
+    if (!b || size < 0x80 || index < 0) return 0;
+    uint32_t message_count, message_off;
+    memcpy(&message_count, b + 0x20, 4); memcpy(&message_off, b + 0x24, 4);
+    if ((uint32_t)index >= message_count || (uint64_t)message_off + (uint64_t)message_count * 0x40 > size) return 0;
+    memcpy(name, b + message_off + (uint32_t)index * 0x40, 32);
+    name[32] = 0;
+    return 1;
 }
 
 int hud_string_get(const uint8_t *b, uint32_t size, int index, const uint16_t **text, int *length) {

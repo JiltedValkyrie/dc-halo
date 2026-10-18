@@ -51,7 +51,7 @@ a claim that every encounter happens sequentially.
 | Phase | Evidence retained | Runtime completion |
 | --- | --- | --- |
 | x10/opening | Source cinematic timeline; scenario player start; initially created encounter flags | Acknowledged scene, cryo teleport, cryo-tech spawn |
-| Setup | Normal difficulty selects tutorial; other difficulties select fast branch | Controls exercise/briefing, correct setup global, bridge objective, checkpoint |
+| Setup | Normal difficulty wakes `tutorial_setup`, any other `fast_setup` (mission_a10) | The scripts themselves, compiled (see "The opening: tutorial_setup and fast_setup"), then the bridge objective and a checkpoint |
 | a10a | Cryo explosion, containment and first-contact player volume waits | Independent source tracks; door actions and scoped actor placement |
 | a10b/bridge | `bridge_trigger_1`, `bridge_all`, two-second delay, then `bridge_trigger_3` OR leaving `bridge_all` | x20, original `chief_basea10` teleport, bridge globals, escape objective |
 | a10b/escape | Shooting and cafeteria trigger/AI predicates | Equipment event, encounters and checkpoint events |
@@ -125,8 +125,7 @@ support for all 189 opcodes in the original mission closure.
 
 ## Approximation limits
 
-- Tutorial is look/shield/movement exercise. Original cryotube, assistant death,
-  prompts and per-actor tutorial choreography not fully reproduced.
+- The tutorial and fast_setup run as scripted (see "The opening" below); the cryo tube and the cyborg's exit animation are not drawn.
 - NPC command-list arrival and witness/visibility checks can complete early.
   Player volume tests stay exact. Initial movement commands provide at most eight
   source waypoints per actor; later tactical routes and full navigation absent.
@@ -145,7 +144,7 @@ support for all 189 opcodes in the original mission closure.
   `source/units/bipeds.c` selects movement animation from throttle in its biped
   update, and `source/units/units.c` (`unit_animation_set_state`) resolves the
   matching state. The Dreamcast runtime uses DCN2 clip-name lookup and only a
-  forward movement state. Turn, fire and death animation overlays remain absent.
+  forward movement state. The turn overlay remains absent; the fire overlay, pings and death clips are M4 (see "Actor and player death (M4)").
 - Body health and damage still use bounded kind defaults rather than per-tag
   OpenCE damage profiles. This Dreamcast combat simplification can change when
   the three a10 `ai_strength` waits trip, though they now respond to wounds as
@@ -173,15 +172,109 @@ support for all 189 opcodes in the original mission closure.
   OpenCE's actor speech status. This can hold a script longer than an actual
   chosen permutation, and the source call's asynchronous overlap with later
   script actions is reduced. Actor selection/interrupts remain omitted; status
-  still folds to completed after the compiled line sequence. Music alternate
-  layers omitted.
+  still folds to completed after the compiled line sequence. Music alternates
+  are played (see the table below).
   Original spoken subtitle transcript not reconstructed from tag filenames.
 - Scene camera keys, BSP changes and audio use source evidence; static actor
   poses, attachment/choreography omissions remain visible. `CAMP_MOVIE` is legacy
   enum spelling for in-engine scene handoff; campaign does not require video.
-- Checkpoints are RAM snapshots. VMU campaign persistence not implemented
-  (planned as M6, see ROADMAP.md); absence of VMU does not block play.
-  Settings persistence remains separate.
+- Checkpoints are RAM snapshots; quitting to the title, abandoning and winning write the last one to the VMU (`HALOSAV`, [SAVEGAME.md](SAVEGAME.md)),
+  and CONTINUE reads it back. Absence of a VMU does not block play. Settings persistence (`HALOCFG`) remains separate.
+
+## Actor and player death (M4)
+
+Status (2026-10-16): coded and host tested; goes into the dev image at the next rebuild, waiting for the user's boot test (ROADMAP.md
+"Death, pings and corpses"). OpenCE evidence, adaptations and the departure list: [WEAPON_AUDIT.md](WEAPON_AUDIT.md) "M4 (2026-10-16)". This
+section is the runtime state and the lifetimes.
+
+**Actor death.** `gameplay_damage_actor_ex` (`src/gameplay.c`) takes a `gameplay_hit_t` (travel direction, point, part, kind, flags, source);
+`gameplay_damage_actor` is the NULL-context wrapper (tests, `CAMP_KILL`, `AI_ATOM_DIE`: a scripted kill records no direction, side BACK,
+part gut, and the body is not turned, as OpenCE's zeroed `damage_data` does). `CAMP_KILL` and `AI_ATOM_DIE` (through `ai_world_t.combat`) pass
+the level's combat world, so the death event reaches `combat_event` and a scripted kill gets its corpse, death clip and weapon drop. A lethal hit
+that depletes the shield or carries `GP_HITF_FORCE_HARD` is a hard kill (`units.c:6582`). On a kill the death record (`death_dir`, `death_side`,
+`death_part`, `death_hard`, `death_kind`, `death_flags`, `death_source`) is stored on the actor **before** `GP_EVENT_ACTOR_DEAD` is emitted.
+`combat_event` then calls `actor_death_start` -> `body_start` (`src/level.c`): table row `((2 + hard)*4 + side)*11 + part` of the actor's
+`DCDA`, the permutation walked once with the gameplay random stream (`anim_damage_pick`), the direction reset to FRONT when the clip is the
+front entry's chain, the facing turned to the damage, a 3-tick blend from the pose the unit was in, a body added to the corpse pool. Where the
+table has no clip (or a silent / no-ping kill, which nothing sets yet) the stand seat's `landing-dead` clip plays with the 6-tick state blend
+and the weapon falls at once. A model with no `DCDA` row keeps the old death: the idle pose rolled 90 degrees, gone after 1 s.
+
+**Dying time.** The four hard-coded one-second constants are gone. `gameplay_set_death_duration` sets the actor's `death_duration` to the clip
+length (frames / 30). `gameplay_actor_dying` (dead and `death_age < death_duration`) drives `gameplay_danger_near_player` (and so
+`game_all_quiet` and the autosave gate, OpenCE `any_unit_is_dangerous`, `units.c:2322`); `gameplay_actor_death_done` frees the slot
+(`gameplay_spawn` reuse, `populate_actors` suspend). Clip lengths on a10: marine s-kill 40-68 frames, h-kill 40-60, elite s-kill 66 (back and
+front) / 37 / 42, h-kill 44-54, grunt s-kill 40-41, h-kill 30-50, i.e. 1.0-2.3 s.
+
+**Hold and slide.** The body plays its clip once and rests on frame `count - 2` (`corpse_hold_time`); frame `count - 1` is never shown
+(`units.c:10351-10391`). `corpse_step` applies the clip's `frame_info` once per 30 Hz tick for frames 0..count-2 (dx forward, dy left, dyaw;
+world units per tick) through `actor_move`, so a falling body slides along the BSP and doors; the last frame's info is never applied.
+The player's body does not slide (`uses_player_physics`).
+
+**Fire overlay.** On `GP_EVENT_ACTOR_SHOT` (`actor_fire_start`) an actor whose graph has a `DCFA` row plays its weapon label's fire-1
+overlay (full weight, frames 0..count-2, one frame per tick); it is refused while the actor is in a hard ping or dead, restarts on the next shot,
+and loops while the actor moves (OpenCE `unit_animation_overlay_action_loops`, CONFIRMED as code). Elite rifles, the needler and the sword have
+no fire-1 clip and show none.
+
+**Pings.** `GP_EVENT_ACTOR_PING` marks a pending ping; `sync_actor_models` starts it at its own tick. Soft ping: an overlay at frame 0, full
+weight, cleared when its counter reaches the last frame, with the per-biped interrupt gate (marine 0, elite 0, cyborg 9 ticks). Hard ping: the
+base clip with a 3-tick blend, the unit turned to the damage, back to idle or move at the end of the clip with a 6-tick blend; the
+gate (marine 9, elite 15, grunt 6 ticks) is freed with `gameplay_ping_finished`. Which hits ping (OpenCE `unit_ping_animation` :6542-6586):
+`current_body_damage` (fraction of max vitality, +damage/max, clamped to 1.0, falls 1/60 per tick from the tick after the hit; shield
+damage is 1.0 while the shield holds) above the soft threshold, hard above the hard threshold (marine 0 = any body damage; elite 0.3 or a
+broken shield; grunt 0.25; grunts have no soft ping clip, the cyborg no hard ping clip), forced hard by a shield break.
+
+**Animators.** Each actor owns a 28 B animator inside `gameplay_actor_t` (base clip, overlay, blend). `sync_actor_models` advances it by the
+gameplay tick delta (no `tick % frames`); idle <-> move blends over 6 ticks (new: before, the clip switched), loops use the clip's loop
+frame, a clip starts at frame 0 on a switch. A mid-fight suspend by `populate_actors` restarts the animator in idle.
+
+**Weapon drop.** `weapon_drop_delay_ticks = max(1, random_range(n/4, n/2 + n/4))` with n the clip's frame count (0 for the seat fallback);
+`level.c` queues the drop (`weapon_drops[]`, one per actor slot) and spawns the pickup when due; a BSP unload spawns the pending ones, a
+revert or new game discards them. The port has no other items to drop.
+
+**Corpse life.** The pool holds 16 bodies, slot 15 reserved for the player, 15 for actors. A body stays until the pool needs its slot (the
+oldest body that was not drawn in the last 8 frames first, else the oldest), a BSP unload, a checkpoint restore or a new game
+(CHECKPOINT_AUDIT.md). A `CAMP_SPAWN` that re-places the id of a body replaces that body in place instead of deleting it. Bodies are drawn
+as extra placements (never as cards, no 22 wu bind-pose fallback, they obey the normal draw range), skipped by `update_placement_anims` and
+`capture_held`, and do not take part in any gameplay test: a dead actor is out of hit tests, aim, AI and doors (OpenCE keeps hitscan and
+projectile hits on corpses; not ported).
+
+**Player death.** On `GP_EVENT_PLAYER_DEAD` (`player_died` in `level.c`, in the tick of the death) the first-person weapon, input and HUD
+panels stop at once (messages stay), the lethal hit's flash and rumble are wiped, and the player's body (the Chief,
+`characters\cyborg\cyborg`, graph 1393, loaded with the BSP: 824 KB) is added to the reserved pool slot and plays the cyborg's s-kill row (always
+s-kill: `hard_death_threshold` 0; front gut = clip 102, 69 frames) of the damage's side, part gut. The world and `campaign_step` keep running
+while the player is dead (OpenCE `game_tick` has no gate; the port skipped them before); autosave stays blocked. A dead player has no unit
+(`players.c:815`, `hs_players` lists nobody), so `campaign_t.player_absent` makes the player volume tests, the BSP switch volumes and the can-see
+predicates false, and a pending BSP / movie / win / teleport event waits for the revert. A body killed in the air is snapped to the floor. The dead camera
+(`src/deadcam.c`, `dead_camera_frame`, drawn by `render()` in place of the first-person view): runs in **real** frame seconds; focus = the body's
+pelvis (node 0 times (-0.02, 0, 0), the bounding-sphere centre) every frame; the first frame snaps to distance 0.5, then eases (the observer's
+quintic, closed form `10u^3 - 15u^4 + 6u^5`) to a random 2..6 wu over 3 s; fixed random yaw, pitch 27..63 degrees down, FOV 70; the
+distance is clamped by a ray from the focus with 0.02 spare. The revert is a **game tick counter** (`src/death_timer.h`, on
+`gameplay.tick`): 92 ticks (3.067 s) from the death tick (`main.c:main_death_timer_expired`), counting only while the game runs (a pause
+extends it), reset by `player_death_reset` (a god-mode revive, every restore, a new game, a BSP unload, leaving the level); then level
+status 5 runs `restore_checkpoint`, or `campaign_begin_state` when there is none. The two timers (real-time camera, 92-tick revert) can
+drift by about 0.07 s, as in OpenCE. "YOU DIED - RETRYING" and the red rectangle are removed (OpenCE has neither). If the Chief's body
+cannot be loaded (no cyborg tags, no `DCDA` row on a map not rebuilt, `MAX_GRAPHS`, RAM) the camera-only dead camera runs, focused on the
+eye the player died at, and the console says so.
+
+Remaining differences from OpenCE (the full list is in WEAPON_AUDIT.md): the part comes from the hit height, not the struck collision node;
+no limp body physics; no airborne death; no root motion for a hard ping; a body carries no fire overlay (OpenCE clears it at death too) and no
+soft ping (OpenCE keeps it); bodies are not checkpointed and cannot be hit.
+
+## Actor and player vitality (2026-10-17)
+
+Evidence, numbers and departures: [WEAPON_AUDIT.md](WEAPON_AUDIT.md) "Difficulty, enemy fire and headshots (2026-10-17)". The campaign layer sees
+these changes (CONFIRMED by reading `level.c`; coded and host tested, not booted):
+
+- **A campaign needs `weapons.bin` v4.** `level_set_map` refuses a campaign whose `weapons.bin` is missing or not v4 ("weapons.bin missing or
+  outdated: restage the assets"); the non-campaign test maps keep the built-in pistol and rifle. Restage after the v4 export.
+- **Every spawned actor is linked to its variant** (`gameplay_set_actor_variant_tag` in `populate_actors`, also on a respawn after a suspend):
+  max body and shield are the variant's resolved vitality times the enemy or friend row. `CAMP_ACTOR_HEALTH` (`units_set_current_vitality` on an actor)
+  is the absolute value over the unscaled variant maximum, capped, times that row (`scripted_actor_health`); the shield is set to 0. Actor health in
+  `gameplay_actor_t` and in the persistent records is therefore in scaled units; an older save is clamped to the new maximum on link.
+- **The player's maxima.** `CAMP_PLAYER_MAX` sets `gameplay_set_player_max`; a new game, map reset or `campaign_begin_state` returns to the cyborg's
+  75 / 75; a save restore passes the saved maxima. The percent math of `CAMP_PLAYER_CURRENT` divides by the unscaled script maxima, as
+  `unit_scripting_commands.c:93` does.
+- **Instant kills.** A pistol or sniper head shot sets `GP_HITF_KILLED_INSTANTLY` in the actor's `death_flags`; `aivox` reads it for the death line.
 
 ## Devices (doors, platforms, gears)
 
@@ -396,3 +489,148 @@ acceptance still needed: uninterrupted title-to-escape run, death/retry under
 combat, watched/skipped scenes, two consecutive campaigns, door/crouch passages,
 peak RAM/VRAM/AICA use and worst encounter frame time. Status of that
 evidence: [ROADMAP.md](ROADMAP.md).
+
+## Player collision: flank bumps (src/collision.c `trace_tree`, `slide`)
+
+OpenCE evidence: `units/bipeds.c` `biped_update_physics` (:2371) calls `physics/collisions.c` `collision_move_pill` (:1553),
+which gathers `collision_features.c` features: vertex spheres, edge cylinders and surface prisms. `collision_features_from_edge`
+(:362-385) keeps only convex edges, so concave seams never catch. A pill therefore deflects off a rib, a bulkhead frame or the
+far jamb of a recess instead of stopping on its face. OpenCE has no step-up height.
+
+Port problem: the sphere is 12 ring points plus two poles, each a point walk on the BSP, and the hit normal is the plane normal.
+A flank point meeting a shallow rib or a recess jamb head-on gave a normal square to the travel, so the slide had no tangential
+part and the player stopped (a10 jeffrey tubes, ribs between bulkhead frames).
+
+Dreamcast adaptation (concrete limit: no per-feature sphere/cylinder sweep in the per-frame budget, and the DCCB data has no
+edge or surface data to build features from). Two rules, both only for ring points 60 degrees or more off the horizontal travel
+direction and only when the hit normal is within ~37 degrees of square to it:
+
+1. The point retries pulled in to 70% of the radius. Bumps up to 0.06 wu (0.18 m) deep slide past. Front points and the
+   start-in-solid test are unchanged, so walls still stop the body at the full radius and diagonal pressing cannot ratchet in.
+2. If the retry still hits (a recess or deep frame), the trace reports `push` (away from that flank) and `slide()` moves the
+   body sideways by that move's length once per slide, like an edge cylinder pushing OpenCE's sphere off.
+
+Remaining differences: no real edge normals, scenery (`objcoll.c`) gets rule 1 but not rule 2 (the push is model space), and
+rule 2 needs a few frames to clear a recess. `COLL_STEP` step-up is untouched. Tests: `tests/collision_test.c`
+`wall_bump_regression` (rib, recess, deep rib still blocks).
+
+
+## a10 script gaps filled (events and predicates added after `CAMP_RUMBLE_STOP`)
+
+`convert_campaign.py` used to drop about 50 hs operations (`optional` allowlist, `runtime_audit.json`). These are now real. Each row:
+OpenCE source, what the port does, what stays different.
+
+| Op | OpenCE | Port | Difference |
+| --- | --- | --- | --- |
+| `activate/deactivate_team_nav_point_flag` | `hud_nav_points.c` :140, :639, :678, :900; `hs.c` :14672 | `CAMP_NAV_ON/OFF`, 4 slots in `campaign_snapshot_t`, `hud_nav_place`/`hud_nav_render` (docs/HUD.md) | flag kind only; the object kind (a30, a50, b30) waits for the generic compiler |
+| `effect_new` | `hs_library_external.c` :717 | `CAMP_EFFECT`: the effect tag's first `snd!` and damaging `jpt!` cutoff radius are resolved by the converter; `fx_explosion` plus `sfx_play` (volume and pan by the flag's place) | one fireball per effect; no shock wave, decal, debris, light or damage (the a10 scripts `ai_kill` the staged crew themselves). `lifepod device explosion` and `space beam` effects are only reached by the woken lifepod scripts |
+| `object_cannot_take_damage`, `object_can_take_damage`, `unit_doesnt_drop_items`, `units_set_current_vitality` | `damage.c` :758; `units.c` :2268, :12104; `unit_scripting_commands.c` :103 | `CAMP_ACTOR` on an `ai_actors` reference; flags per spawn in the snapshot, mirrored to `gameplay_actor_t.flags`; `ai_kill` bypasses, a fresh `ai_place` clears them | only `ai_actors` lists, shield must be 0 |
+| `wake` | `hs_runtime.c` :972, :1280 | a woken dormant script becomes a track (limit raised to 48) waiting for its wake global; a script that already is a track needs nothing | lifepod set-piece, `containment_1_slam` and the two `_post` scripts now run |
+| `volume_test_objects(_all)` on `ai_actors` / `list_get` | `hs_library_external.c` :205 | `CAMP_P_ACTORS_VOLUME` over the living units of a reference; positions from `campaign_t.spawn_pos` (live actor, persistent record or start point) | real only under `or` / `not` (the cafeteria door, the cryo explosion); an arrival wait stays "complete" until units can walk to it (command lists) |
+| `objects_can_see_object/flag` | `hs_library_external.c` :307-360, `units.c` :2927 | `CAMP_P_CAN_SEE`: head to point against the looking vector, a cone, no line of sight, no range | a unit's head is 0.5 wu over its feet; a machine's centre is its origin plus half its height; a machine missing from the package counts as seen |
+| `game_all_quiet` | `game.c` :518 | `CAMP_P_QUIET` = not (`gameplay_enemies_endanger_player` or `gameplay_danger_near_player`) | OpenCE's dangerous items and effects are not modelled; "dying" is the actor's death clip length (M4: `death_duration` = frames / 30 of the chosen `DCDA` clip, OpenCE `any_unit_is_dangerous` `units.c:2322`; the old one-second guess only remains for a model with no `DCDA` row); the aware-enemy test uses the actor's `target == -1` and sight memory |
+| `show_hud_help_text`, `enable_hud_help_flash`, `hud_set_help_text`, `display_scenario_help`, `player_action_test_*`, `unit_get_total_grenade_count` | `hud_messaging.c` :610, :629, :1408; `hud.c` :293; `ui_widget.c` :4703; `player_control.c` :1611-1740 | `CAMP_HELP`, `CAMP_P_ACTION` (latched since `player_action_test_reset`), `CAMP_P_GRENADES`; the help screen is a modal `PAGE_HELP` | `accept`/`back` action tests are not mapped; the Xbox control names in the help text become the current scheme's bindings |
+| `hud_set_objective_text` | `hud_messaging.c` :657 | `state.objective` indexes the level hmt; shown as a 4 s help banner (what `mission_a10` does with `show_hud_help_text` / `sleep 120`) and in the pause screen (`solo_game_objective_text`); the old permanent HUD line is gone | `dc_opening` sets message 28 for the Normal tutorial then 26, as `tutorial_setup` and `mission_a10` do |
+| `cinematic_show_letterbox`, `show_hud`, `cinematic_set_title`, `fade_in`, `fade_out` | `cinematics.c` :295, :509; `hud.c` :299; `player_effects.c` :432, :448; scenario `cutscene titles` | `CAMP_SCREEN` (aux letterbox / hud / title / fade in / fade out); `hud_game_screen` draws them over the HUD even when it is hidden: bars of 12.5% growing over a second, the title right justified at 425..446 by 597 (white clamped to 0.8, black shadow, fade in 30, up 120, out 30 ticks), a fade quad with source alpha | the converter refuses a chapter title with another layout (all three of a10 share this one); the fade is a screen quad, not a post effect on the 3D view only; the title is drawn with the HUD font at message scale |
+| `random_range` (integer) | `hs_library_external.c` | `CAMP_P_RANDOM_INT`, a LCG kept in the campaign state | the sequence differs from OpenCE's seeded generator |
+| `sound_looping_set_alternate` | `game_sound.c` :688; `sound_manager.c` :2711 | DCDL v3 carries the alternate loop and stop per looping sound; `CAMP_MUSIC` aux 2 calls `dialogue_music_set_alternate` | the alternate (and its stop tail) is used when the current loop next starts; no cross fade |
+| `ai_conversation`, `ai_conversation_stop` | `ai/ai_script.c` (conversation functions) | `CAMP_CONVERSATION`: begin asks the level (`ai_conversation_begin`: status 1 plays, 5 unable when a required participant is dead), end sets status 6 | actors do not run to the player; their speech does not interrupt |
+| `player_effect_set_max_translation/rotation`, `player_effect_rumble`, `player_effect_impact` | `player_effects.c` :672, :397, :900-990 | `CAMP_SHAKE` (aux 0 translation, 1 rotation; three scratch globals 116..121) and the two static scripts compiled in place; `set_camera` draws the shake with the same ramp as the rumble (`rumble_scripted_scale`): roll, pitch, yaw, depth, horizontal, vertical as randoms in [-1, 1] times the maxima and intensity, one draw a tick (seed from the tick), translation as the source assigns it (x forward = vertical, y left = horizontal, z up = depth) | the view only: aim, collision and the weapon do not move; the rotation is a first order rotation of the axes (the angles are fractions of a degree); the random sequence is not OpenCE's |
+
+### The opening: `tutorial_setup` and `fast_setup`
+
+`mission_a10` (a10 script 100) wakes `tutorial_setup` on Normal and `fast_setup` otherwise, then waits for `mark_tutorial_setup` or `mark_fast_setup`
+(`dc_opening`: white `fade_out`, the wake, the same wait). Both are woken dormant scripts, so they are tracks that run beside `dc_opening`; the hand-built
+stand-in (`CAMP_TUTORIAL`, the stage machine in `level.c`) is gone. What the compiled scripts use:
+
+| Op | OpenCE | Port |
+| --- | --- | --- |
+| `player_enable_input` | `players.c` :893, :4856 ("the player can still free-look, but nothing else") | `CAMP_PLAYER_INPUT`; `level.c` masks every action but the four looks; the scripts' action tests still read the unmasked input (`player_control.c` :1805) |
+| `hud_show_*`, `hud_blink_*` | `hud.c`, `hud_unit.c` | `CAMP_PLAYER_HUD_SHOW/BLINK` on the existing `hud_hide` / `hud_blink` bits (saved in checkpoints) |
+| `unit_set_maximum_vitality`, `unit_set_current_vitality` (player) | `unit_scripting_commands.c` :21, :46; `damage.c` :414 | `CAMP_PLAYER_MAX/CURRENT`: the maximums, then the fractions of them; a shield maximum of 0 sets `gameplay_player_t.shield_off` (no absorb, no recharge). Since 2026-10-17 the maximum also calls `gameplay_set_player_max` (the pools damage divides by) and the script maximums default to the cyborg's 75 / 75 (only the a10 Normal tutorial sets 100 / 75) |
+| `damage_new` of the zapper | `hs_library_external.c`; `player_effects.c` :530 (flash), the jpt! fields | the jpt is read at conversion: yellow additive screen flash (`CAMP_SCREEN_FLASH`, linear fade over the effect's duration), high-frequency rumble impulse and the sound; applied unconditionally (the flag lies inside `yellow_square`, where the player is held) |
+| `cinematic_start/stop`, `camera_control`, `camera_set` | `cinematics.c` :188, :242; `camera_scripting.c` :277 | `CAMP_CAMERA`: input off or on and the letterbox; the scripted camera is a pose at a cutscene camera point (`campaign/cameras.bin`, DCCM) eased to the next over the transition with the observer's rest-to-rest quintic (`observer.c` :540); `render()` draws the world from it and hides the viewmodel and HUD; gameplay never sees it |
+| `player_action_test_accept/back`, look tests | `player_control.c` :1621, :1816 | `CAMP_ACT_ACCEPT/BACK` from the pad's A and B; actions are noted while unarmed too |
+| `player0_look_pitch_is_inverted`, `player0_look_invert_pitch` | profile look setting | the control scheme's setting; the script's override lasts for the session (OpenCE changes the profile) |
+| `player0_joystick_set_is_normal` | profile joystick set | true for the dual stick and keyboard schemes (a look stick or a mouse), false for the single stick schemes: the tutorial then shows the legacy messages |
+| `sound_impulse_stop` | `game_sound.c` | `CAMP_DIALOGUE` aux 3 drops the line from the voice queue and stops it if it plays |
+| `sound_looping_start/stop` of an sfx-only loop | | omitted (the plasma charging hum): the console's looping voices belong to the ambience bank |
+| `object_teleport` (player) | | the existing teleport event to the cutscene flag |
+| `test_looking_tech` | static script | its body is compiled into the callers |
+| the continuous look-test scripts (`test_looking_cycle*`, `test_looking_choose_cycle`) | | tracks that run from the start (gate 0) |
+
+No counterpart (noted in `runtime_audit.json`): `unit_enter_vehicle`, `unit_exit_vehicle`, `unit_open`, `unit_close` and `object_beautify` of the cryo tube and the
+player's body (the tube is not drawn in campaign mode and the package has no cyborg exit animation), `player_camera_control` (it only gates the zoom rotation),
+`ai_grenades` (actors do not throw grenades), `game_skip_ticks` (hides a load stutter), and the screen filters of `cinematic_screen_effect_*` (a post pass the
+console cannot afford). The marines speak from nowhere: `sound_impulse_start` with an actor as source plays the line without placing it.
+
+A host check (`tests/campaign_test.c` `settle_opening`) walks the compiled package with a backend that looks, presses every control, visits `yellow_square`,
+`red_square`, `moving_1_trigger_1` and `moving_2_trigger_1` and answers `ai_command_list_status`: Normal settles in 4675 ticks (about 156 s) with 40 voice lines,
+the HUD pieces coming on one by one, the zap, the cryo exit camera and the teleport; the other difficulties in 347 ticks.
+
+The tutorial hint scripts `tutorial_moving_jump`, `tutorial_moving_crouch`, `tutorial_ladder`, `test_melee`, `tutorial_light`, `tutorial_weapon`
+are tracks gated like their wake points (jump and crouch after the tutorial, light after the bridge scene); `tutorial_melee`, `tutorial_grenade` and
+`tutorial_motiontracker` are woken by the `tutorial_setup` track itself when the bridge scene is done (so on Normal only, as in OpenCE).
+
+Exact no-ops (nothing to play or no state to keep): `print`, `objects_predict`, `object_pvs_*`, `game_is_cooperative`, `ai_berserk` (every a10 call turns it off),
+`ai_dialogue_triggers` (the port has no actor chatter).
+
+### Scripted objects (`object_create`, `object_destroy`)
+
+OpenCE `hs_library_external.c` :446 / :916 / :474. `campaign/objects.bin` ('DCOB', count, rows of name, `.pl` kind, model tag, position, flags;
+`convert_campaign.py` `object_table`) says which `.pl` row a scenario object name is (scenery, equipment, weapon, machine, control; found by
+model tag and position, as the machine and scenery-collision matches already do). `CAMP_OBJECT` sets `object_touched` / `object_alive` bits in
+the campaign snapshot; a placement is *absent* until created when it is 'not automatic' (OpenCE `object_new_from_scenario` skips those at level
+load) and after it is destroyed. An absent placement is not drawn, not solid (its `objcoll` instance is hidden, no longer skipped at load), and
+gives no pickup (the cafeteria rifle). The cinematic scenes keep the `.pl` as it was (their props come from the scene data).
+Differences: bipeds and vehicles have no `.pl` row in campaign mode (the lifepod chairs, the bridge bodies), so creating them changes nothing;
+emitter scenery (steam, sparks, flames) is a 3 vertex marker mesh and has no particle emitter; a machine that is destroyed stays in the device
+table (its collision box, if it is a door collider, remains).
+
+### Checkpoints (`src/autosave.c`)
+
+OpenCE `main.c` :1609 `main_save_map_safe`, :1624 `main_save_map_no_timeout`, :987 `main_save_map_nonsafe`, :915 `main_save_cancel`, :2079
+`main_save_map_private`, :2070 `main_saving_map_private`, `game.c` :533 `game_safe_to_save`, `hud.c` :867 `hud_autosave`. `game_save*` events are
+requests: a check every 11 ticks, the fourth safe check in a row meets it ("Checkpoint..." and the hudg checkpoint sound), the state is written the
+next tick ("Checkpoint... done"); `game_save` gives up after 240 ticks. `game_saving` is real. Safe means no aware enemy, nothing dangerous in flight or
+dying (`gameplay_enemies_endanger_player`, `gameplay_danger_near_player`), the player on the ground and alive. a10's `cinematic_skip_start`
+(`game_save_totally_unsafe`) is a checkpoint request just before the bridge and final scenes. Death reverts after 92 game ticks (`main_death_timer_expired`,
+`src/death_timer.h`; M4: the clock counts `gameplay.tick`, it used to count real seconds), not 2.5 s. The checkpoint is written to the VMU on quit and win ([SAVEGAME.md](SAVEGAME.md)).
+
+
+### AI orders, command lists, squads and navigation (`src/ai.c`, `src/ai_nav.c`, `campaign/ai.bin`)
+
+OpenCE sources: `ai/action_obey.c` (command list executor: `action_obey_command_begin` :1674, `_perform` :2502, `_end` :1325,
+`action_obey_individual_perform` :2802), `ai/ai_script.c` (the hs functions: `ai_migrate` :2558, `ai_defend` :1204, `ai_command_list` :3923,
+`ai_magically_see_encounter` :3689, `ai_command_list_status` :4354), `ai/encounters.c` (platoon rules :3268, :3514, maneuvers :3899, follow :3594),
+`ai/actor_firing_position.c` (firing groups), `ai/ai_scenario_definitions.h` (atoms, squad and platoon flags). `tools/assets/convert_ai.py` bakes the
+scenario's command lists (124, 558 atoms), squads (144, seven firing-group masks each), platoons (41) and firing positions (2381) into `ai.bin`, and the
+command list every spawn row starts with. `CAMP_AI` carries the hs orders (`ai_magically_see_encounter/players`, `ai_try_to_fight*`, `ai_braindead`,
+`ai_playfight`, `ai_force_active`, `ai_free`, `ai_migrate`, `ai_defend/attack/retreat`, `ai_follow_target_players/disable`, `ai_timer_expire`,
+`ai_command_list`, `_advance`, `_by_unit`); `CAMP_P_CL_STATUS` is the real `ai_command_list_status` (max over the units: 1 finished or none, 2 waiting for the
+advance, 3 running, 1 for 150 ticks after a list). The state (`ai_state_t`: the unit's current encounter, squad, platoon, list, firing position) is saved in the
+checkpoint.
+
+* **Command lists** run for units that have an actor, one tick at a time, with OpenCE's begin / perform / end split: an atom that cannot begin is skipped, a
+  `loop` repeats at most 10 times per perform and `until told to advance` holds the unit (status 2). Done: pause, go to (stop at the point: 10 ticks of
+  stillness; keep moving), go to and face, look*, move immediate, shoot, grenade, set radius, wait (alerted, visible enemy, told to advance), loop, die,
+  teleport, animation mode, crouch, targeting, initiative. Skipped as invalid (nothing to play them): animate, action, vocalize, vehicle, jumps, scripts,
+  recordings. A go to that has not arrived in 20 s ends where it is told to, so a script waiting on the unit cannot hang.
+* **Navigation** replaces OpenCE's `ai/path.c` search over up to 131072 surfaces (too much memory and CPU for the console, and not exported): A* over the BSP's
+  cluster and portal graph, the portal centres as waypoints, waypoints skipped when the next is in plain sight, `gameplay.c` `move_actor` steering with the
+  collision slide. A unit with no route walks straight.
+* **Squads**: a unit takes a firing position of its encounter whose group is in its squad's mask (attacking / defending by the platoon, search / guard by its state,
+  the plain mask while it fights), the nearest one nobody holds, with a clear line to the target while it fights; it holds there and shoots, and gives a position
+  up after 4 s without getting nearer. Platoons toggle attacking / defending on their dead or strength rule (once) and by `ai_defend` / `ai_attack`. `ai_retreat`
+  migrates the platoon to each squad's `maneuver to squad`. Squads with `automatic migration` follow the player with `ai_follow_target_players` (the squad whose
+  positions are nearest, 2 wu of hysteresis). `ai_migrate` moves units to the target squad (the same squad index in another encounter when the reference is not a squad).
+* **Stances**: braindead units do not sense, move or fire; playfighting units fire 1.7 times as seldom; `ai_try_to_fight` prefers its target (a quarter of the distance);
+  `ai_magically_see_encounter/players` makes the sides targets of each other and refreshes it every second for a minute (OpenCE keeps the prop until it is lost).
+* **Squad delays**: a squad with a delay or `delay forever` has no actor until the delay ends or `ai_timer_expire` (reinforcements are not visible, hittable or
+  targetable); `magic sight after timer` points the released squad at the player. The delay always starts at `ai_place` (OpenCE: with the encounter's first
+  contact unless `timer starts immediately`).
+
+Differences from OpenCE that remain: no vehicles, swarms (Flood) or Sentinels; only the 32 units nearest the player run (the rest keep their last place); `ai_living_count`
+and `ai_strength` use the unit's *scenario* squad (no a10 script reads them after a migration); no cover seeking, grenade avoidance, flee behaviour (fleeing squads
+stand) or dialogue triggers (`ai_dialogue_triggers` is a no-op); firing position choice is a simplified `actor_select_firing_position` (distance, a free position,
+line of sight while fighting). `ai_force_active` is accepted and ignored (the nearest 32 units are always active).

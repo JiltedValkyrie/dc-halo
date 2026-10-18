@@ -17,6 +17,12 @@ typedef struct {
     uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
     uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
+    /* A biped under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
+     * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
+    int16_t path;            /* index of the baked path, -1 none */
+    float path_start, path_origin[3];
+    const char *locomotion_clip;
+    float locomotion_frame;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;

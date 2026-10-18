@@ -52,6 +52,10 @@ CULL_UNIT = 0.1          # .pl bytes 30-31: u16 in tenths of a world unit (0 = d
 CULL_MAX = 65535 * CULL_UNIT
 # Kinds the scripts address by object name (devices): removing one would strand a door/control event. Validator error.
 NEVER_DISABLE_KINDS = ("machine", "control")
+# Only characters, vehicles and props are ever cards. Doors, gates, lifts and the other device machines and controls are always
+# meshes: the editor refuses Card for them, a profile that holds one is corrected when it loads (upgrade_profile), and the .pl
+# writer stores Model for every such placement (convert_placements.py), src/level.c ignores a card request for them as well.
+NEVER_CARD_KINDS = NEVER_DISABLE_KINDS
 SCENES = ("x10", "x20", "x30")
 IDENTITY_FILES = ("campaign/inventory.json", "campaign/scripts.json")
 LEGACY_FILES = ("campaign/inventory.json", "campaign/scripts.json", "models.json", "bitmaps.json", "impostors.json")
@@ -257,6 +261,8 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
         if isinstance(row, dict):
             if row.get("representation") in (None, "", "source", "default"):
                 row.pop("representation", None)
+            if row.get("kind") in NEVER_CARD_KINDS and row.get("representation") in ("card", "Card"):
+                row["representation"] = "mesh"   # saved with a card before this rule: overridden to Model
             if row.get("cull_distance") in (None, 0, 0.0):
                 row.pop("cull_distance", None)
             if not row.get("disabled"):
@@ -344,6 +350,8 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     if int(block_index) < 0:
         raise ValueError("block_index must be >= 0")
     rep = normalize_representation(representation)
+    if rep == "card" and kind in NEVER_CARD_KINDS:
+        rep = "mesh"   # a door, gate or other machine is never a card
     cull = normalize_cull_distance(cull_distance)
     off = bool(disabled)
     clear_placement_override(profile, kind, block_index)

@@ -1,0 +1,326 @@
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "footstep.h"
+#include "collision.h"
+#include "sfx.h"
+
+/* footsteps.bin ('DCFS', tools/assets/export_footsteps.py): 112 byte header, feet (u16 snd[6][32]), bipeds, sounds. */
+#define HEADER_BYTES 112u
+#define FOOT_BYTES (FOOT_EVENTS * FOOT_MATERIALS * 2u)
+#define BIPD_BYTES 8u
+#define SND_BYTES 8u
+#define NO_FOOT 255
+#define TICK (1.0f / 30.0f)
+#define MOVING_MAGNITUDE2 0.25f       /* bipeds.c:2043 magnitude_squared3d(throttle) > 0.25 */
+#define STATE_MAGNITUDE2 0.01f        /* bipeds.c:4300 a throttle under 0.1 is zeroed: the unit is not in a move state */
+#define STOP_TICKS 3                  /* bipeds.c:2089 ++stop_ticks > 3 */
+#define PAN_SCALE 0.75f               /* port/linux/src/dsound_sdl.c spatialize: pan *= 0.75 */
+#define DEFAULT_CLIP_MS 400u          /* a clip whose length the sound index does not know */
+
+typedef struct {
+    uint8_t *buf;
+    unsigned foot_count, bipd_count, snd_count;
+    int player_foot;
+    float landing[5];             /* minimum soft / hard / maximum hard landing velocity (wu/s), soft / hard landing time (s) */
+    uint8_t clips[16][4];         /* frames, loop frame, left foot, right foot */
+    const uint8_t *feet, *bipds, *snds;
+} tables_t;
+
+static tables_t T;
+static footstep_stats_t stats;
+static float eye[3], forward_axis[3], right_axis[3];
+static uint32_t now_ms;
+static float ms_fraction;
+
+typedef struct { uint32_t tag; int chan; uint32_t start, end; } live_t;
+static live_t live[FOOT_MAX_LIVE];
+static unsigned live_count;
+
+typedef struct { uint32_t id; uint32_t last_tick; uint8_t moving; } actor_t;
+static actor_t actors[FOOT_ACTOR_SLOTS];
+
+static struct {
+    float seconds;                /* accumulated time not yet replayed as 30 Hz ticks */
+    int clip, frame;              /* the move clip of the hidden foot clock (-1 none) and its frame index */
+    int stop_ticks;               /* bipeds.c biped.stop_ticks */
+    int land_ticks;               /* ticks until the landing sound, 0 none */
+    int land_hold;                /* ticks left in the landing state: not a move state, bipeds.c:2186 forces land_soft / land_hard */
+    float land_feet[3];
+    footstep_player_t in;
+} player = { .clip = -1 };
+
+/* ---- tables ---- */
+
+void footstep_free(void) {
+    free(T.buf);
+    memset(&T, 0, sizeof(T));
+    T.player_foot = -1;
+    live_count = 0;
+}
+
+int footstep_loaded(void) { return T.buf != NULL; }
+
+static uint16_t foot_snd(unsigned foot, unsigned event, unsigned material) {
+    uint16_t v;
+    memcpy(&v, T.feet + foot * FOOT_BYTES + (event * FOOT_MATERIALS + material) * 2u, 2);
+    return v;
+}
+
+int footstep_load(const char *path) {
+    footstep_free();
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = n >= (long)HEADER_BYTES ? malloc((size_t)n) : NULL;
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); return -1; }
+    fclose(f);
+    uint16_t version, feet, bipds, snds;
+    memcpy(&version, buf + 4, 2); memcpy(&feet, buf + 6, 2); memcpy(&bipds, buf + 8, 2); memcpy(&snds, buf + 10, 2);
+    size_t want = HEADER_BYTES + (size_t)feet * FOOT_BYTES + (size_t)bipds * BIPD_BYTES + (size_t)snds * SND_BYTES;
+    if (memcmp(buf, "DCFS", 4) || version != 1 || (size_t)n != want || (buf[12] != NO_FOOT && buf[12] >= feet)) { free(buf); return -1; }
+    T.buf = buf;
+    T.foot_count = feet; T.bipd_count = bipds; T.snd_count = snds;
+    T.player_foot = buf[12] == NO_FOOT ? -1 : buf[12];
+    memcpy(T.landing, buf + 16, sizeof(T.landing));
+    memcpy(T.clips, buf + 36, sizeof(T.clips));
+    T.feet = buf + HEADER_BYTES;
+    T.bipds = T.feet + (size_t)feet * FOOT_BYTES;
+    T.snds = T.bipds + (size_t)bipds * BIPD_BYTES;
+    for (unsigned i = 0; i < feet; i++)   /* every sound index must exist: the runtime never range checks again */
+        for (unsigned e = 0; e < FOOT_EVENTS; e++)
+            for (unsigned m = 0; m < FOOT_MATERIALS; m++) {
+                uint16_t s = foot_snd(i, e, m);
+                if (s != FOOT_NO_SND && s >= snds) { footstep_free(); return -1; }
+            }
+    for (unsigned i = 0; i < bipds; i++)
+        if (T.bipds[i * BIPD_BYTES + 4] >= feet) { footstep_free(); return -1; }
+    return 0;
+}
+
+int footstep_preload(void) {
+    if (!T.buf) return 0;
+    sfx_block_t b;
+    int index = sfx_block_find(FOOT_BLOCK, &b);
+    if (index < 0 || !sfx_block_in_area((uint32_t)index)) return 0;
+    return sfx_preload_block(b.first, b.count);
+}
+
+int footstep_foot_for_model(uint32_t model_tag) {
+    for (unsigned i = 0; i < T.bipd_count; i++) {
+        uint32_t tag;
+        memcpy(&tag, T.bipds + i * BIPD_BYTES, 4);
+        if (tag == model_tag) return T.bipds[i * BIPD_BYTES + 4];
+    }
+    return -1;
+}
+
+void footstep_reset(void) {
+    live_count = 0;
+    memset(&stats, 0, sizeof(stats));
+    memset(actors, 0, sizeof(actors));
+    memset(&player, 0, sizeof(player));
+    player.clip = -1;
+    now_ms = 0;
+    ms_fraction = 0;
+}
+
+const footstep_stats_t *footstep_stats(void) { return &stats; }
+
+/* ---- listener and clock ---- */
+
+void footstep_frame(float dt, const float e[3], const float f[3], const float r[3]) {
+    memcpy(eye, e, sizeof(eye)); memcpy(forward_axis, f, sizeof(forward_axis)); memcpy(right_axis, r, sizeof(right_axis));
+    if (dt > 0) {
+        ms_fraction += dt * 1000.0f;
+        uint32_t whole = (uint32_t)ms_fraction;
+        now_ms += whole;
+        ms_fraction -= (float)whole;
+    }
+}
+
+/* ---- playing ---- */
+
+/* small and out of line: sh-elf-gcc ices on long chains of shz_vec3 temporaries in one function */
+static __attribute__((noinline)) float distance_sqr_to_eye(const float p[3]) {
+    return shz_vec3_distance_sqr(shz_vec3_init(eye[0], eye[1], eye[2]), shz_vec3_init(p[0], p[1], p[2]));
+}
+
+/* DS3D inverse distance beyond the minimum distance (port/linux/src/dsound_sdl.c distance_attenuation, rolloff 1): min / d.
+ * The pan is the side component over the horizontal one in the listener frame, shrunk inside the minimum distance and by 0.75
+ * (spatialize). The clamp keeps both ears alive, as there. */
+static __attribute__((noinline)) void spatial(const float p[3], float *fade, int *pan) {
+    shz_vec3_t rel = shz_vec3_sub(shz_vec3_init(p[0], p[1], p[2]), shz_vec3_init(eye[0], eye[1], eye[2]));
+    float d2 = shz_vec3_dot(rel, rel);
+    float d = d2 > 1e-12f ? d2 * shz_inv_sqrtf(d2) : 0.0f;
+    *fade = d > FOOT_MIN_DISTANCE ? FOOT_MIN_DISTANCE * shz_invf(d) : 1.0f;
+    float side = shz_vec3_dot(rel, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]));
+    float ahead = shz_vec3_dot(rel, shz_vec3_init(forward_axis[0], forward_axis[1], forward_axis[2]));
+    float h2 = side * side + ahead * ahead;
+    float pn = h2 > 1e-8f ? side * shz_inv_sqrtf(h2) : 0.0f;
+    if (d < FOOT_MIN_DISTANCE) pn *= d * shz_invf(FOOT_MIN_DISTANCE);
+    pn *= PAN_SCALE;
+    int v = 128 + (int)(pn * 127.0f + (pn >= 0 ? 0.5f : -0.5f));
+    *pan = v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+static void live_remove(unsigned i) { live[i] = live[--live_count]; }
+
+static void live_expire(void) {
+    for (unsigned i = 0; i < live_count;)
+        if ((int32_t)(live[i].end - now_ms) <= 0) live_remove(i); else i++;
+}
+
+/* sound_classes[18]: 4 live per sound definition; a 5th replaces the oldest only when that one started 200 ms or more ago
+ * (sound_find_like_channel, preemption time), else it is dropped. FOOT_MAX_LIVE is the Dreamcast channel cap. */
+static void start_clip(uint32_t tag, int volume, int pan) {
+    live_expire();
+    unsigned same = 0, oldest = ~0u;
+    for (unsigned i = 0; i < live_count; i++)
+        if (live[i].tag == tag) {
+            same++;
+            if (oldest == ~0u || (int32_t)(live[i].start - live[oldest].start) < 0) oldest = i;
+        }
+    if (same >= FOOT_MAX_PER_TAG) {
+        if (now_ms - live[oldest].start < FOOT_PREEMPT_MS) { stats.dropped++; return; }
+        sfx_stop(live[oldest].chan);
+        live_remove(oldest);
+        stats.preempted++;
+    }
+    if (live_count >= FOOT_MAX_LIVE) { stats.dropped++; return; }
+    int chan = sfx_play(tag, volume, pan);
+    if (chan < 0) { stats.dropped++; return; }
+    uint32_t ms = sfx_duration_ms(tag);
+    live[live_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS) };
+    stats.played++;
+}
+
+/* material_effect_visible, then biped_make_footstep -> material_effect_new_from_point -> material_effect_new for one foot. */
+static void emit(int foot, int event, const float pos[3]) {
+    stats.events++;
+    if (foot < 0 || (unsigned)foot >= T.foot_count) return;
+    if (distance_sqr_to_eye(pos) >= FOOT_CULL_DISTANCE * FOOT_CULL_DISTANCE) { stats.culled++; return; }
+    float a[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP }, b[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP - FOOT_PROBE_LENGTH };
+    coll_trace_t t;
+    if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; return; }
+    if (t.material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
+    uint16_t snd = foot_snd((unsigned)foot, (unsigned)event, t.material);
+    if (snd == FOOT_NO_SND) { stats.silent++; return; }
+    uint32_t tag;
+    memcpy(&tag, T.snds + snd * SND_BYTES, 4);
+    float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
+                    a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* the sound sits at the hit point + 0.01 * normal */
+    float fade;
+    int pan;
+    spatial(at, &fade, &pan);
+    int volume = (int)((float)T.snds[snd * SND_BYTES + 4] * fade + 0.5f);   /* snd! gain modifier (cyborg 0.5) x distance fade */
+    if (volume <= 0) { stats.silent++; return; }
+    start_clip(tag, volume, pan);
+}
+
+static void emit_both(int foot, int event, const float pos[3]) {
+    emit(foot, event, pos);   /* contact point 0 and 1: jump, land and shuffle sound on both feet */
+    emit(foot, event, pos);
+}
+
+/* ---- the player ---- */
+
+/* bipeds.c:3624 the move state from the throttle: front/back when |i| >= |j|, else left/right (j is left) */
+static int player_clip(const footstep_player_t *in) {
+    float f = in->throttle[0], l = in->throttle[1];
+    int dir = fabsf(f) >= fabsf(l) ? (f >= 0.0f ? 0 : 1) : (l >= 0.0f ? 2 : 3);
+    return ((in->crouched ? 1 : 0) * 2 + (in->armed ? 1 : 0)) * 4 + dir;
+}
+
+static void player_tick(void) {
+    const footstep_player_t *in = &player.in;
+    if (player.land_ticks > 0 && --player.land_ticks == 0 && !in->dead)
+        emit_both(T.player_foot, FOOT_LAND, player.land_feet);
+    if (in->dead) { player.clip = -1; player.stop_ticks = 0; player.land_ticks = 0; return; }
+    if (!in->grounded) { player.clip = -1; player.stop_ticks = 0; player.land_hold = 0; return; }   /* airborne: not a move state, bipeds.c:4343 */
+    if (player.land_hold > 0) { player.land_hold--; player.clip = -1; player.stop_ticks = 0; return; }   /* recovering: no steps, no scuff */
+    float m2 = in->throttle[0] * in->throttle[0] + in->throttle[1] * in->throttle[1];
+    if (m2 >= STATE_MAGNITUDE2) {
+        int clip = player_clip(in);
+        if (clip != player.clip) { player.clip = clip; player.frame = 0; }   /* a new animation state starts at its first frame */
+        const uint8_t *c = T.clips[clip];
+        unsigned frames = c[0], left = c[2], right = c[3];
+        if (m2 > MOVING_MAGNITUDE2 && frames && (left || right)) {
+            if ((unsigned)player.frame == left || (unsigned)player.frame == right)   /* one foot per frame; both feet share a point here */
+                /* the stand seat plays the run event, every other seat the walk event (bipeds.c:2081) */
+                emit(T.player_foot, in->crouched ? FOOT_WALK : FOOT_RUN, in->feet);
+        }
+        if (frames && ++player.frame >= (int)frames) player.frame = c[1];   /* loop_frame_index, 0 when the clip has none */
+        player.stop_ticks = 1;
+    } else {
+        player.clip = -1;
+        if (player.stop_ticks > 0 && ++player.stop_ticks > STOP_TICKS) {   /* bipeds.c:2089 the stopping scuff, both feet */
+            emit_both(T.player_foot, FOOT_SHUFFLE, in->feet);
+            player.stop_ticks = 0;
+        }
+    }
+}
+
+void footstep_player_update(float dt, const footstep_player_t *in) {
+    player.in = *in;
+    if (!T.buf || T.player_foot < 0) return;
+    player.seconds += dt > 0 ? dt : 0;
+    int ticks = 0;
+    while (player.seconds >= TICK) {
+        player.seconds -= TICK;
+        if (ticks < FOOT_MAX_TICKS) { player_tick(); ticks++; }   /* a long hitch replays at most FOOT_MAX_TICKS */
+    }
+}
+
+void footstep_player_jump(const float feet[3]) {
+    if (!T.buf || T.player_foot < 0) return;
+    emit_both(T.player_foot, FOOT_JUMP, feet);
+    player.clip = -1;
+    player.stop_ticks = 0;
+    player.land_ticks = 0;
+    player.land_hold = 0;
+}
+
+/* bipeds.c biped_start_landing (:893): below the minimum soft landing velocity nothing happens; a soft landing scales its recovery
+ * time by (v - soft minimum) / (hard minimum - soft minimum), a hard one by v / (maximum hard - hard minimum) (OpenCE's own range),
+ * both pinned to 0..1; a zero range sets no landing at all. biped_update_landing then raises the land event when the recovery
+ * counter reaches 2, or on the first update when the recovery time is under 2 ticks. */
+void footstep_player_land(float speed, const float feet[3]) {
+    if (!T.buf || T.player_foot < 0 || speed < T.landing[0]) return;
+    float velocity, range, time;
+    if (speed < T.landing[1]) { velocity = speed - T.landing[0]; range = T.landing[1] - T.landing[0]; time = T.landing[3]; }
+    else { velocity = speed; range = T.landing[2] - T.landing[1]; time = T.landing[4]; }
+    if (range <= 0.0f) return;
+    float k = shz_clampf(velocity * shz_invf(range), 0.0f, 1.0f);
+    int recovery = (int)(time * 30.0f * k);
+    memcpy(player.land_feet, feet, sizeof(player.land_feet));
+    player.land_ticks = recovery < 2 ? 1 : 2;
+    player.land_hold = recovery < 1 ? 1 : recovery;   /* biped_update_landing sets the land state for max(recovery time, 1) updates */
+}
+
+/* ---- actors ---- */
+
+void footstep_actor_stop(int slot) {
+    if (slot >= 0 && slot < FOOT_ACTOR_SLOTS) actors[slot].moving = 0;
+}
+
+void footstep_actor_step(int slot, uint32_t id, int foot, const float feet[3], unsigned frames, unsigned left, unsigned right, uint32_t tick) {
+    if (slot < 0 || slot >= FOOT_ACTOR_SLOTS) return;
+    actor_t *a = &actors[slot];
+    if (!T.buf || foot < 0 || !frames || !(left || right)) { a->moving = 0; return; }
+    if (!a->moving || a->id != id || tick < a->last_tick) {   /* just started moving, a new actor in the slot, or the clock went back */
+        a->moving = 1; a->id = id; a->last_tick = tick;
+        return;
+    }
+    uint32_t n = tick - a->last_tick;
+    if (n > FOOT_MAX_TICKS) n = FOOT_MAX_TICKS;
+    for (uint32_t k = n; k > 0; k--) {
+        unsigned frame = (tick - k + 1) % frames;   /* the frame sync_actor_models poses for that tick */
+        if (frame == left || frame == right) emit(foot, FOOT_RUN, feet);
+    }
+    a->last_tick = tick;
+}

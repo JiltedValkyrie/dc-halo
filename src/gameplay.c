@@ -1,10 +1,26 @@
 #include <string.h>
+#define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "gameplay.h"
 
 #define GP_SENSE_BUDGET 4
 #define GP_MOVE_GROUPS 4 /* Eight actors move per tick; 7.5 Hz each. */
 #define GP_MAX_STEPS 4
+
+/* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1712 collision_node->runtime_damage_part; the node ->
+ * part table is tag data, not in the source). The Dreamcast has no per-region collision, so the part is a band of the hit point's
+ * height over the body (DC adaptation; HYPOTHESIS: a biped's head is its top fifth, the chest the band under it down to mid body,
+ * everything lower is gut; the limb parts 3..10 are never produced). */
+#define GP_PART_HEAD_FRAC 0.78f    /* hit height / body height at or above: head (part 2) */
+#define GP_PART_CHEST_FRAC 0.50f   /* at or above: chest (part 1), below: gut (part 0) */
+#define GP_PART_COUNT 11           /* OpenCE unit damage parts per direction row (model_animations.c:365) */
+/* objects/damage.c:2129 object_damage_update: current damage falls 1/60 per tick from the tick after a hit, recent damage after 2 s */
+#define GP_DAMAGE_DECAY 0.016666668f
+#define GP_RECENT_DECAY_TICKS 60   /* TICKS_PER_SECOND * 2 */
+/* units.c:768 UNIT_DAMAGE_REAR_CONE_ANGLE / FRONT_CONE_ANGLE */
+#define GP_SIDE_REAR_CONE 0.7853981852531433f
+#define GP_SIDE_FRONT_CONE 2.159845009446144f
+#define GP_AGE_NONE 255
 
 static int finite_float(float value) {
     uint32_t bits;
@@ -48,11 +64,7 @@ static float trace(const gameplay_world_t *w, const float a[3], const float b[3]
     return fraction > 1.0f ? 1.0f : fraction;
 }
 
-static uint32_t random_next(gameplay_t *g) {
-    uint32_t x = g->rng;
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    return g->rng = x;
-}
+static uint32_t random_next(gameplay_t *g) { return aif_next(&g->rng); }   /* ai_fire.h: one xorshift stream for the whole simulation */
 
 static int hostile(unsigned a, unsigned b) {
     if (!a || !b || a == b) return 0;
@@ -78,7 +90,7 @@ static float actor_max_body_health(unsigned kind) {
 
 float gameplay_actor_body_vitality(const gameplay_actor_t *actor) {
     if (!actor || !actor->occupied || actor->state == GP_DEAD || !finite_float(actor->health)) return 0.0f;
-    float maximum = actor_max_body_health(actor->kind);
+    float maximum = actor->max_body > 0.0f ? actor->max_body : actor_max_body_health(actor->kind);   /* damage.c:449: the scaled maximum */
     if (maximum <= 0.0f || actor->health <= 0.0f) return 0.0f;
     float fraction = actor->health / maximum;
     return fraction < 1.0f ? fraction : 1.0f;
@@ -104,7 +116,7 @@ void gameplay_clear_actors(gameplay_t *g) {
         if (g->actors[i].occupied) remember(g, &g->actors[i]);
     memset(g->actors, 0, sizeof(g->actors));
     memset(g->pickups, 0, sizeof(g->pickups));
-    memset(g->grenades, 0, sizeof(g->grenades));
+    memset(g->projectiles, 0, sizeof(g->projectiles));
     g->accumulator = 0.0f;
 }
 
@@ -133,7 +145,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
         if (a->occupied && a->id == id) return a->state == GP_DEAD ? GP_SPAWN_DEAD : i;
-        if (slot < 0 && (!a->occupied || (a->state == GP_DEAD && a->death_age > 1.0f))) slot = i;
+        if (slot < 0 && (!a->occupied || gameplay_actor_death_done(a))) slot = i;
     }
     for (int i = 0; i < g->persistent_count; i++) {
         if (g->persistent[i].id == id) { record = i; break; }
@@ -146,13 +158,22 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
+    a->prefer = GP_PREFER_NONE;
+    a->body_decay_timer = a->shield_decay_timer = -1;
+    a->soft_age = a->hard_age = GP_AGE_NONE;
+    a->death_duration = GP_DEATH_DURATION_DEFAULT;
+    a->death_source = a->ping_source = GP_TARGET_NONE;
+    a->anim.base.anim = a->anim.overlay.anim = a->anim.blend.prev_anim = -1;
     a->weapon = kind == GP_CREW ? GP_NO_WEAPON : GP_WEAPON_UNKNOWN;   /* the caller sets the variant's weapon */
     a->grenade_type = GP_NO_WEAPON;
+    a->ai_trigger = WPN_NO_TRIGGER;
     a->health = actor_max_body_health(kind);
     if (kind == GP_GRUNT) { a->height = 0.38f; a->radius = 0.16f; }
     if (kind == GP_JACKAL) { a->shield = 35.0f; }
     if (kind == GP_ELITE) { a->shield = 70.0f; a->height = 0.72f; }
     if (kind == GP_HUNTER) { a->height = 0.90f; a->radius = 0.28f; }
+    a->max_body = a->health; a->max_shield = a->shield;   /* the old kind numbers until gameplay_set_actor_variant links the variant row */
+    a->fire_target = -2;
     /* a10 biped tags, autoaim_width at 0x458: elite .07, grunt .07, cyborg .08, marine .06. Jackal/crew/hunter not read: radius. */
     a->autoaim_width = kind == GP_ELITE || kind == GP_GRUNT ? 0.07f : kind == GP_MARINE ? 0.06f : a->radius;
     /* a10 biped tags, unit flags at 0x17c (tools/assets/halotags.py, Biped "unit flags"): elite 0x440000, grunt 0x40000, marine_armored
@@ -166,13 +187,13 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
         memcpy(a->pos, p->pos, sizeof(a->pos));
         a->yaw = p->yaw; a->health = p->health; a->shield = p->shield;
         a->waypoint = p->waypoint;
+        a->from_record = 1;
     } else {
         record = free_record >= 0 ? free_record : g->persistent_count++;
         g->persistent[record].id = id;
     }
     a->persist = (uint16_t)record;
-    /* Stagger opening shots; simultaneous encounter activation has no instant volley. */
-    a->cooldown = 0.3f + (float)(random_next(g) & 255u) * (1.0f / 256.0f);
+    /* Opening shots are staggered by the first burst delay (ai_fire.h, actor_combat.c:648): an encounter that wakes up has no instant volley. */
     remember(g, a);
     return slot;
 }
@@ -190,6 +211,29 @@ int gameplay_set_waypoints(gameplay_t *g, int slot, const float (*points)[3], un
     return 1;
 }
 
+/* ai_enemies_endanger_player(FALSE) reduced to the port's actor awareness: OpenCE walks the enemies' props of the player (visible in the
+ * last 90 ticks, or nearer than 4 wu, or targeted and acknowledged). An actor with `target == -1` and sight memory is the port's version. */
+int gameplay_enemies_endanger_player(const gameplay_t *g) {
+    if (g->player.dead) return 0;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &g->actors[i];
+        if (!a->occupied || a->state == GP_DEAD || !hostile(a->faction, GP_HUMAN)) continue;
+        if ((a->target == -1 && a->last_seen > 0.0f) || distance2(a->pos, g->player_pos) < 16.0f) return 1;
+    }
+    return 0;
+}
+
+/* dangerous_projectiles_near_player: any projectile object at all (projectiles.c:450). any_unit_is_dangerous: a unit in its dying
+ * animation (units.c:2322; the dying time is the actor's death_duration, the death clip's length once level.c sets it, one second
+ * before that: hypothesis) or throwing a grenade (the grenade is a projectile from the release, which the first test covers). */
+int gameplay_danger_near_player(const gameplay_t *g) {
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++)
+        if (g->projectiles[i].active) return 1;
+    for (int i = 0; i < GP_MAX_ACTORS; i++)
+        if (g->actors[i].occupied && gameplay_actor_dying(&g->actors[i])) return 1;
+    return 0;
+}
+
 int gameplay_living_count(const gameplay_t *g, uint16_t encounter) {
     int count = 0;
     for (int i = 0; i < GP_MAX_ACTORS; i++)
@@ -197,11 +241,41 @@ int gameplay_living_count(const gameplay_t *g, uint16_t encounter) {
     return count;
 }
 
+/* Unit travel direction of `in` (units.c:7117 normalize2d keeps the vector; the 3D unit vector is stored): zero for a null or zero vector. */
+static void unit_dir(const float in[3], float out[3]) {
+    float l2 = in && valid_pos(in) ? length2(in) : 0.0f;
+    if (l2 < 1.0e-12f) { out[0] = out[1] = out[2] = 0.0f; return; }
+    float inv = shz_inv_sqrtf(l2);
+    out[0] = in[0] * inv; out[1] = in[1] * inv; out[2] = in[2] * inv;
+}
+
+static uint8_t resolve_part(unsigned part) { return part < GP_PART_COUNT ? (uint8_t)part : GP_PART_GUT; }   /* NONE -> 0 (units.c:6588) */
+
+/* The kill, recorded before GP_EVENT_ACTOR_DEAD (units.c unit_damage_aftermath: unit_ping_animation runs before unit_died). hit NULL is
+ * a scripted kill: OpenCE's unit_kill / actor_kill set the act-of-god bit and objects_update (damage.c:1983) deals the falling-damage
+ * effect with kill_instantly and a zeroed damage_data, so no direction (angle 0: BACK), body_part NONE (gut). */
+static void record_death(gameplay_actor_t *a, const gameplay_hit_t *hit, int shield_depleted) {
+    unit_dir(hit ? hit->dir : NULL, a->death_dir);
+    a->death_kind = hit && hit->kind <= GP_HIT_SCRIPTED ? hit->kind : GP_HIT_SCRIPTED;
+    a->death_part = resolve_part(hit ? hit->part : GP_PART_UNKNOWN);
+    a->death_flags = hit ? hit->flags : 0;
+    a->death_source = hit ? hit->source : GP_TARGET_NONE;
+    a->death_side = (uint8_t)gameplay_damage_side(a->death_dir, a->yaw);
+    /* units.c:6542-6560: a killed unit is a hard kill only with a hard_death_threshold and more current body damage than it; then :6582
+     * unit_ping_animation applies force_hard_ping AFTER the killed branch, so a lethal hit whose damage flags carry the shield depletion or
+     * force_hard_ping (UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK :771, animation_flag :7141) is a hard kill too. A scripted kill (hit NULL) has
+     * no such flags here (HYPOTHESIS: damage.c kill_instantly may still deplete a shield, not traced; unchanged). */
+    int forced = hit && (shield_depleted || (hit->flags & GP_HITF_FORCE_HARD));
+    a->death_hard = (a->hard_death > 0.0f && a->current_body_damage > a->hard_death) || forced;
+    a->ping_kind = GP_PING_NONE;
+    a->soft_age = a->hard_age = GP_AGE_NONE;
+}
+
 void gameplay_remove_encounter(gameplay_t *g, uint16_t encounter, int killed) {
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
         if (!a->occupied || a->encounter != encounter) continue;
-        if (killed) { a->health = a->shield = 0.0f; a->state = GP_DEAD; }
+        if (killed) { a->health = a->shield = 0.0f; a->state = GP_DEAD; record_death(a, NULL, 0); }
         remember(g, a); a->occupied = 0;
     }
 }
@@ -212,45 +286,454 @@ unsigned gameplay_take_events(gameplay_t *g) {
     return events;
 }
 
-static void damage_player_from(gameplay_t *g, float damage, const float source[3],
-                               uint32_t rumble_source, float rumble_scale, const gameplay_world_t *world) {
-    gameplay_player_t *p = &g->player;
-    if (p->god_mode) return;   /* local debug cheat (pause menu): damage does nothing. It used to kill, so one hit ended every god mode run. */
-    if (p->dead || p->invulnerable || !finite_float(damage) || damage <= 0.0f) return;
-    p->hurt_delay = 4.0f; p->damage_flash = 0.5f;
-    memcpy(p->hit_source, source ? source : g->player_pos, sizeof(p->hit_source));
-    p->hit_serial++;
-    if (p->shield >= damage) p->shield -= damage;
-    else { p->health -= damage - p->shield; p->shield = 0.0f; }
-    emit_player_hurt(g, world, rumble_source, rumble_scale);
-    if (p->health <= 0.0f) {
-        p->health = 0.0f; p->dead = 1;
-        emit(g, world, GP_EVENT_PLAYER_DEAD, GP_INVALID_ID, g->player_pos, g->player_pos);
+/* ---- difficulty tables, vitality and the one damage chain (OpenCE objects/damage.c; weapons.bin v4 through weapon.c's wpn_* readers) ---- */
+#define GP_EPSILON 1.0e-4f                         /* _real_epsilon (damage.c:925) */
+#define GP_DMGF_ONLY_HURTS_SHIELDS (1u << 6)       /* damage.c _damage_only_hurts_shields_bit */
+#define GP_DMGF_SKIPS_SHIELDS (1u << 9)            /* _damage_skips_shields_bit */
+#define GP_RES_ALWAYS_SHIELDS_FRIENDLY (1u << 2)   /* _damage_resistance_always_shields_friendly_damage_bit */
+#define GP_LEGACY_STUN 4.0f                        /* seconds: the old fixed recharge delay, used only without the cyborg table */
+#define GP_LEGACY_RECHARGE (1.0f / 120.0f)         /* per tick: the old flat 25 percent a second (= the cyborg's, 4 s) */
+#ifndef GP_HEADSHOT_EXTENT
+#define GP_HEADSHOT_EXTENT 0   /* 0: the head is where the baked height bands put it (what a ray from that side hits first); 1: anywhere in the head material's vertical extent */
+#endif
+
+/* One damage, as damage.c's object_cause_damage sees it. */
+typedef struct {
+    float amount;                 /* the rolled damage ((1 - s) * minimum + random * s, damage.c:1471), before any modifier */
+    int attacker;                 /* the owner object: -1 the player, an actor slot, GP_TARGET_NONE nobody (falling, scripts) */
+    uint8_t attacker_faction;     /* the owner team: GP_NEUTRAL = none (damage.c:1510 `owner_team_index != NONE`) */
+    uint8_t slot;                 /* WPN_DAMAGE_*: which of the projectile's four damage effects `proj` stands for */
+    uint8_t weapon;               /* _damage_from_weapon_bit: projectile impact and attached detonation damage, not an area blast */
+    uint8_t falling;              /* damage.c:836: falling damage on the player skips the friend vitality / shield rows */
+    uint8_t raw;                  /* no collision materials (scripted and API damage) */
+    uint8_t has_z;                /* point_z is the world height of the hit (a body hit); else the indirect damage material */
+    const wpn_projectile_def_t *proj;
+    float point_z;
+    const float *dir;             /* travel direction of the damage: the side of the body it arrives from */
+    float scale;                  /* area blasts: the falloff scale (rumble); 0: 1 */
+} dmg_t;
+
+static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
+                         uint32_t rumble_source, const gameplay_world_t *world);
+
+static int combat_tables = 1;
+
+void gameplay_set_combat_tables(int enable) { combat_tables = enable != 0; }
+
+/* The v4 data is in use: switched on (the default) and a weapons.bin has been loaded. */
+static int tables_on(void) { return combat_tables && weapon_defs_loaded(); }
+
+/* game_difficulty_get_team_value (game_globals.c:203) for a team that is / is not an enemy of the player; 1.0 without the tables. */
+static float team_row(const gameplay_t *g, unsigned row, int enemy) {
+    return tables_on() ? wpn_difficulty_team(row, g->difficulty, enemy) : 1.0f;
+}
+
+/* The player's team in the port is GP_HUMAN (the marines share it). GP_SENTINEL is not hostile to it (hostile() above), so it reads the
+ * friend rows: HYPOTHESIS, OpenCE decides by the allegiance of the sentinel team. */
+static int enemy_of_player(unsigned faction) { return hostile(faction, GP_HUMAN); }
+
+/* The collision body (materials, head, bands, shield stun and recharge) of a linked actor. */
+static const wpn_body_t *actor_body(const gameplay_actor_t *a) {
+    if (a->vlink != GP_VLINK_LINKED || !tables_on()) return NULL;
+    const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
+    return f ? wpn_body_at(f->body) : NULL;
+}
+
+/* damage.c:449-473 the player's maximum body / shield: the cyborg 75 / 75 (or gameplay_set_player_max) x the friend vitality / shield
+ * rows; falling damage skips the rows (damage.c:836-841, :1186-1191). A player without a shield (the a10 tutorial) has 0. */
+static void player_pools(const gameplay_t *g, int falling, float *body, float *shield) {
+    const gameplay_player_t *p = &g->player;
+    const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
+    float b = p->max_set ? p->max_body : c ? c->max_body : 100.0f;
+    float s = p->max_set ? p->max_shield : c ? c->max_shield : 100.0f;
+    if (!falling) { b *= team_row(g, WPN_DIFF_ENEMY_VITALITY, 0); s *= team_row(g, WPN_DIFF_ENEMY_SHIELD, 0); }
+    *body = b; *shield = p->shield_off ? 0.0f : s;
+}
+
+void gameplay_player_pools(const gameplay_t *g, float *body, float *shield) { player_pools(g, 0, body, shield); }
+
+int gameplay_set_player_max(gameplay_t *g, float body, float shield) {
+    if (body == -1.0f && shield == -1.0f) {   /* back to the default: the cyborg of weapons.bin */
+        g->player.max_body = g->player.max_shield = 0.0f; g->player.max_set = 0;
+        g->player.shield_off = 0;
+        return 1;
     }
+    if (!finite_float(body) || !finite_float(shield) || body < 0.0f || shield < 0.0f) return 0;
+    g->player.max_body = body; g->player.max_shield = shield; g->player.max_set = 1;
+    g->player.shield_off = shield <= 0.0f;
+    return 1;
 }
 
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
-    damage_player_from(g, damage, NULL, GP_INVALID_ID, 1.0f, world);
+    dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+    cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
-void gameplay_damage_actor(gameplay_t *g, int slot, float damage, const gameplay_world_t *world) {
-    if (slot < 0 || slot >= GP_MAX_ACTORS || !finite_float(damage) || damage <= 0.0f) return;
+unsigned gameplay_damage_side(const float dir[3], float yaw) {
+    if (!dir || !valid_pos(dir) || !finite_float(yaw)) return GP_SIDE_BACK;
+    shz_vec2_t d = shz_vec2_init(dir[0], dir[1]);
+    if (shz_vec2_magnitude_sqr(d) < 1.0e-12f) return GP_SIDE_BACK;   /* direction_valid FALSE: the angle stays 0 (units.c:7115) */
+    shz_sincos_t sc = shz_sincosf(yaw);
+    shz_vec2_t forward = shz_vec2_init(sc.cos, sc.sin);
+    d = shz_vec2_normalize(d);
+    /* signed_angle_between_vectors2d(damage direction, forward) (real_math.c:2158): acos(dot), negated when the cross product is
+     * negative, which is atan2(cross, dot) for unit vectors */
+    float angle = shz_atan2f(shz_vec2_cross(d, forward), shz_vec2_dot(d, forward));
+    float magnitude = shz_fabsf(angle);
+    if (magnitude < GP_SIDE_REAR_CONE) return GP_SIDE_BACK;
+    if (magnitude > GP_SIDE_FRONT_CONE) return GP_SIDE_FRONT;
+    return angle > 0.0f ? GP_SIDE_LEFT : GP_SIDE_RIGHT;
+}
+
+unsigned gameplay_weapon_drop_delay(gameplay_t *g, unsigned frame_count, int instant) {
+    if (instant) return 0;
+    unsigned quarter = frame_count >> 2, upper = (frame_count >> 1) + quarter;
+    /* random_range(quarter, upper): the end is taken as exclusive (HYPOTHESIS: random_range's definition is not in the source tree;
+     * ai/actors.c:2461 calls it as random_range(lo, hi + 1) for an inclusive bound) */
+    unsigned delay = upper > quarter ? quarter + random_next(g) % (upper - quarter) : quarter;
+    return delay < 1u ? 1u : delay;
+}
+
+int gameplay_actor_dying(const gameplay_actor_t *a) { return a->state == GP_DEAD && a->death_age < a->death_duration; }
+int gameplay_actor_death_done(const gameplay_actor_t *a) { return a->state == GP_DEAD && a->death_age > a->death_duration; }
+
+int gameplay_set_actor_thresholds(gameplay_t *g, int slot, float soft, float hard, float hard_death, unsigned hard_interrupt_ticks, unsigned flags) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return 0;
+    if (!finite_float(soft) || !finite_float(hard) || !finite_float(hard_death) || soft < 0.0f || hard < 0.0f || hard_death < 0.0f) return 0;
     gameplay_actor_t *a = &g->actors[slot];
-    if (!a->occupied || a->state == GP_DEAD) return;
+    a->soft_ping = soft; a->hard_ping = hard; a->hard_death = hard_death;
+    a->hard_interrupt = (uint8_t)(hard_interrupt_ticks > 254u ? 254u : hard_interrupt_ticks);   /* 255 is the "no ping runs" age */
+    a->ping_flags = (uint8_t)flags;
+    a->ping_enabled = 1;
+    return 1;
+}
+
+int gameplay_set_actor_soft_interrupt(gameplay_t *g, int slot, unsigned ticks) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return 0;
+    g->actors[slot].soft_interrupt = (uint8_t)(ticks > 254u ? 254u : ticks);
+    return 1;
+}
+
+void gameplay_ping_finished(gameplay_t *g, int slot, unsigned kind) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return;
+    gameplay_actor_t *a = &g->actors[slot];
+    if (kind == GP_PING_SOFT) a->soft_age = GP_AGE_NONE;
+    else if (kind == GP_PING_HARD) a->hard_age = GP_AGE_NONE;
+    else return;
+    if (a->ping_kind == kind) a->ping_kind = GP_PING_NONE;
+}
+
+int gameplay_set_death_duration(gameplay_t *g, int slot, float seconds) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied || !finite_float(seconds) || seconds < 0.0f) return 0;
+    g->actors[slot].death_duration = seconds;
+    return 1;
+}
+
+/* Per tick, before anything else: objects/damage.c:2129 object_damage_update. The decay timer counts ticks since the last hit
+ * (a hit sets it to 0); once it is >= 0 current damage falls 1/60 per tick, recent damage after 60 ticks; both zero: stops (NONE).
+ * The shield side keeps only the current damage (the ping rule reads no recent shield damage). The ping ages count too. */
+static void tick_damage(gameplay_actor_t *a) {
+    if (a->body_decay_timer >= 0) {
+        if (a->body_decay_timer < INT16_MAX) a->body_decay_timer++;
+        a->current_body_damage -= GP_DAMAGE_DECAY;
+        if (a->body_decay_timer >= GP_RECENT_DECAY_TICKS) a->recent_body_damage -= GP_DAMAGE_DECAY;
+        if (a->current_body_damage < 0.0f) a->current_body_damage = 0.0f;
+        if (a->recent_body_damage < 0.0f) a->recent_body_damage = 0.0f;
+        if (a->current_body_damage == 0.0f && a->recent_body_damage == 0.0f) a->body_decay_timer = -1;
+    }
+    if (a->shield_decay_timer >= 0) {
+        if (a->shield_decay_timer < INT16_MAX) a->shield_decay_timer++;
+        a->current_shield_damage -= GP_DAMAGE_DECAY;
+        if (a->current_shield_damage <= 0.0f) { a->current_shield_damage = 0.0f; a->shield_decay_timer = -1; }
+    }
+    if (a->soft_age < GP_AGE_NONE) a->soft_age++;
+    if (a->hard_age < GP_AGE_NONE) a->hard_age++;
+}
+
+/* units.c:6564 unit_ping_animation for a hit that did not kill. ping: current body or shield damage over the soft threshold; hard:
+ * current body damage over the hard threshold, dropped by resists_pings / ignore_hard_pings; a depleted shield or a forced hard ping
+ * make both true (:6582). A soft ping is dropped while the previous one is at most soft_interrupt ticks old (:6630); a hard ping while
+ * a hard ping is at most hard_interrupt ticks old (:6703 with unit_animation_state_interruptable :7965: a unit in the hard ping
+ * state is not interruptable, only past the minimum interrupt ticks). Other states that refuse a ping (entering a seat, turning) are
+ * the level's to veto: it just does not play the clip. */
+static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit_t *hit, int shield_depleted, const gameplay_world_t *world) {
+    if (!a->ping_enabled || (hit->flags & (GP_HITF_NO_PING | GP_HITF_SILENT))) return;   /* :7090, :7099 */
+    int resists = (a->ping_flags & GP_UNIT_RESISTS_PINGS) && !(hit->flags & GP_HITF_PINGS_RESISTANT);   /* :7126 */
+    int ping = a->current_body_damage > a->soft_ping || a->current_shield_damage > a->soft_ping;
+    int hard = a->current_body_damage > a->hard_ping;
+    if (resists || (a->ping_flags & GP_UNIT_IGNORE_HARD_PINGS)) hard = 0;
+    if (shield_depleted || (hit->flags & GP_HITF_FORCE_HARD)) ping = hard = 1;   /* UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK :771 */
+    if (!ping) return;
+    if (hard ? a->hard_age <= a->hard_interrupt : a->soft_age <= a->soft_interrupt) return;
+    unit_dir(hit->dir, a->ping_dir);
+    a->ping_kind = hard ? GP_PING_HARD : GP_PING_SOFT;
+    a->ping_part = resolve_part(hit->part);
+    a->ping_side = (uint8_t)gameplay_damage_side(a->ping_dir, a->yaw);
+    a->ping_source = hit->source;
+    a->ping_serial++;
+    if (hard) a->hard_age = 0; else a->soft_age = 0;
+    emit(g, world, GP_EVENT_ACTOR_PING, a->id, a->pos, a->ping_dir);
+}
+
+/* GP_EVENT_ACTOR_HURT: units.c:7195 unit_make_damage_sound runs for every damage that is not silent (_damage_silent_bit) and hurt the body
+ * or the shield; this is its alive branch (src/aivox.c aivox_hurt reads recent body damage and this hit's body damage fraction). */
+static void emit_hurt(gameplay_t *g, const gameplay_actor_t *a, float body_fraction, const gameplay_hit_t *hit, const gameplay_world_t *world) {
+    if (hit && (hit->flags & GP_HITF_SILENT)) return;
+    float info[3] = { a->recent_body_damage, body_fraction, 0.0f };
+    emit(g, world, GP_EVENT_ACTOR_HURT, a->id, a->pos, info);
+}
+
+/* THE damage chain: objects/damage.c object_cause_damage :1430 -> object_damage_shield :816 -> object_damage_body :1158 -> units.c
+ * unit_damage_aftermath :6955, for ANY victim: an actor (body = its slot) or the player (-1). Every damage in the port comes through here
+ * (hitscan, bolt impact, blast, attached needle, the actors' own shots, melee, the API calls), so there is one place where the numbers meet.
+ * CONFIRMED order (damage.c): the roll `amount` :1471 -> x the attacker's weapon damage modifier (ai.c:625 ai_adjust_damage, projectile
+ * impact and attached detonation only, :636) -> x playfighting 0.3 (:643) -> x matg enemy damage when the OWNER team is an enemy of the
+ * player team (:1510; hits the player AND allies; nothing for the player, allies, falls and scripts) -> the shield step (:859 leak,
+ * :861-870 failure, :906-918 shield damage multiplier x the damage's modifier for the shield material type, :930 depletion with the excess
+ * going to the body, :1003 stun restart) -> the body step (:1173 collision material body multiplier, :1199-1209 friendly resistance and the
+ * enemy-damage divide for a victim friendly to the attacker, :1211 / the SCALED maximum, :1222 modifier for the struck material type,
+ * :1229-1252 the headshot rule). Victim maxima are scaled at use: enemy teams x enemy vitality / shield rows, the player and allies x the
+ * friend rows (:449-473). Fractions (current / recent body damage, pings) divide by the scaled maximum.
+ * Dreamcast adaptations: the struck material comes from the baked height band at the hit height (a fraction of the capsule: the capsule
+ * stands for the unit's standing collision height, so z / height is the tag fraction; the cyborg is looked at from the front, the port
+ * does not know its facing); an area blast and an attached needle have no struck node: the body's indirect damage material. Only the
+ * linear shield failure function is evaluated (the shipped marines use it). */
+static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
+                         uint32_t rumble_source, const gameplay_world_t *world) {
+    gameplay_player_t *pl = &g->player;
+    gameplay_actor_t *a = NULL;
+    if (body < 0) {
+        if (pl->god_mode || pl->dead || pl->invulnerable) return;   /* local debug cheat: damage does nothing */
+    } else {
+        if (body >= GP_MAX_ACTORS) return;
+        a = &g->actors[body];
+        if (!a->occupied || a->state == GP_DEAD || (a->flags & GP_ACTOR_INVULNERABLE)) return;
+    }
+    if (!finite_float(d->amount) || d->amount <= 0.0f) return;
+
+    float total = d->amount;
+    if (d->attacker >= 0 && d->attacker < GP_MAX_ACTORS) {
+        const gameplay_actor_t *k = &g->actors[d->attacker];
+        if (d->weapon && k->fire.damage_mod > 0.0f) total *= k->fire.damage_mod;   /* ai.c:636 the burst's damage modifier */
+        if (k->ai_flags & GP_AI_PLAYFIGHT) total *= 0.3f;                          /* ai.c:643 */
+    }
+    int enemy_attack = d->attacker_faction != GP_NEUTRAL && enemy_of_player(d->attacker_faction);
+    float enemy_damage = 1.0f;
+    if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
+    if (!(total > 0.0f)) return;
+
+    unsigned victim_faction = a ? a->faction : GP_HUMAN;
+    int friendly = d->attacker_faction != GP_NEUTRAL && !hostile(d->attacker_faction, victim_faction);   /* damage.c:1723: owner team not an enemy of the victim */
+    const wpn_damage_def_t *def = d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
+    const wpn_body_t *bt = NULL;   /* the victim's resistance: shield stun, failure, friendly resistance; its materials only when the damage is not raw */
+    if (tables_on()) bt = a ? actor_body(a) : wpn_player_body();
+
+    float max_body, max_shield, shield_abs, feet_z, height, yaw = 0.0f;
+    if (a) {
+        max_body = a->max_body; max_shield = a->max_shield; shield_abs = a->shield;
+        feet_z = a->pos[2]; height = a->height; yaw = a->yaw;
+    } else {
+        player_pools(g, d->falling, &max_body, &max_shield);
+        shield_abs = pl->shield * max_shield / 100.0f;
+        feet_z = g->player_pos[2]; height = player_eye_height(g) + GP_PLAYER_RADIUS;
+    }
+
+    /* the struck collision material (damage.c:1742 material_index, else :1747 the indirect material, else the default one) */
+    float leak = 0.0f, shield_mult = 1.0f, body_mult = 1.0f;
+    unsigned material_type = 0xFFFFu;
+    int head = 0;
+    float z_fraction = height > 0.0f ? (d->point_z - feet_z) / height : 0.0f;
+    if (bt && !d->raw) {
+        int index = -1;
+        if (d->has_z) index = wpn_body_band_material(bt, a ? gameplay_damage_side(d->dir, yaw) : (unsigned)WPN_VIEW_FRONT, z_fraction);
+        if (index < 0 && bt->indirect_material != 0xFFu) index = bt->indirect_material;
+        const wpn_body_material_t *m = index >= 0 ? wpn_body_material(bt, (unsigned)index) : NULL;
+        if (m) {
+            leak = m->shield_leak; shield_mult = m->shield_mult; body_mult = m->body_mult;
+            material_type = m->type; head = (m->flags & WPN_MATERIAL_HEAD) != 0;
+        }
+#if GP_HEADSHOT_EXTENT
+        if (d->has_z) {   /* the permissive reading (weapons.bin caveat): anywhere in the head material's vertical extent */
+            const wpn_body_material_t *hm = wpn_body_material(bt, bt->head_material);
+            if (hm && z_fraction >= hm->z_lo && z_fraction <= hm->z_hi) head = 1;
+        }
+#endif
+    }
+
+    /* ---- the shield step (damage.c:816) ---- */
+    float shield_new = shield_abs, shield_damage = 0.0f;
+    int shield_hit = 0, shield_depleted = 0, stun = 0;
+    if (max_shield > 0.0f && !(def && (def->flags & GP_DMGF_SKIPS_SHIELDS))) {
+        if (shield_abs > 0.0f) {
+            shield_damage = total;
+            if (!(friendly && bt && (bt->flags & GP_RES_ALWAYS_SHIELDS_FRIENDLY))) {
+                shield_damage = (1.0f - leak) * total;                                  /* :859 */
+                if (bt && bt->shield_failure_threshold > 0.0f) {                       /* :860-873 (linear) */
+                    float vitality = shield_abs / max_shield;
+                    if (vitality <= bt->shield_failure_threshold) {
+                        float x = vitality / bt->shield_failure_threshold;
+                        shield_damage *= (1.0f - bt->shield_failure_leak) * (x > 1.0f ? 1.0f : x) + bt->shield_failure_leak;
+                    }
+                }
+            }
+            if (shield_damage < 0.0f) shield_damage = 0.0f;
+            total -= shield_damage;                                                     /* :890 */
+            if (friendly && enemy_attack && enemy_damage > 0.0f) shield_damage /= enemy_damage;   /* :892-904 */
+            float actual = shield_mult * shield_damage *
+                           wpn_damage_material_modifier(def, bt ? bt->shield_material_type : 0xFFFFu);   /* :906-920 */
+            int emp = def && def->side_effect == WPN_SIDE_EFFECT_EMP;
+            if (actual > shield_abs || emp) {                                           /* :930 */
+                float excess = actual - shield_abs;
+                if (excess > 0.0f) total += excess;
+                shield_new = 0.0f; shield_depleted = 1;
+            } else { shield_new = shield_abs - actual; shield_hit = 1; }
+            if (actual < GP_EPSILON) shield_hit = shield_depleted = 0;                  /* :925 negligible: no shield damage bookkeeping */
+        }
+        float minimum_stun = bt ? bt->minimum_shield_stun_damage : 0.0f;                  /* :1003 */
+        stun = shield_damage >= minimum_stun || shield_new <= 0.0f;                      /* :1003 */
+    }
+
+    /* ---- the body step (damage.c:1158) ---- */
+    float body_loss = 0.0f, body_fraction = 0.0f;
+    int killed_instantly = 0;
+    if (!(def && (def->flags & GP_DMGF_ONLY_HURTS_SHIELDS))) {
+        float damage_amount = body_mult * total;                                         /* :1173 */
+        float actual = damage_amount;
+        if (friendly) {                                                                  /* :1200 */
+            actual = (1.0f - (bt ? bt->friendly_damage_resistance : 0.0f)) * damage_amount;
+            if (enemy_attack && enemy_damage > 0.0f) actual /= enemy_damage;
+        }
+        actual *= wpn_damage_material_modifier(def, material_type);                      /* :1222 */
+        /* :1229-1252 the headshot rule: damage reached the body, the struck material is a head, the damage can cause headshots and the
+         * victim is not a player's unit (the campaign) */
+        if (a && damage_amount > 0.0f && head && def && (def->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS)) killed_instantly = 1;
+        if (max_body > 0.0f) { body_loss = actual; body_fraction = actual / max_body; }
+    }
+
+    if (!a) {
+        pl->damage_flash = 0.5f;
+        memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
+        pl->hit_serial++;
+        if (max_shield > 0.0f) pl->shield = shield_new * 100.0f / max_shield;
+        if (stun) {
+            const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
+            float seconds = c ? c->shield_stun_time : GP_LEGACY_STUN;
+            pl->shield_stun = (uint16_t)(seconds * 30.0f);
+            pl->hurt_delay = (float)pl->shield_stun * GP_STEP;
+        }
+        if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
+        emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
+        if (pl->health <= 0.0f) {
+            pl->health = 0.0f; pl->dead = 1;
+            emit(g, world, GP_EVENT_PLAYER_DEAD, GP_INVALID_ID, g->player_pos, g->player_pos);
+        }
+        return;
+    }
+
     a->hurt = 0.2f;
-    if (a->shield >= damage) a->shield -= damage;
-    else { a->health -= damage - a->shield; a->shield = 0.0f; }
+    a->shield = shield_new;
+    if (shield_hit || shield_depleted) {
+        a->shield_decay_timer = 0;
+        if (shield_hit) a->current_shield_damage = 1.0f;   /* :988: not set by the hit that depleted the shield */
+    }
+    if (stun) {
+        const wpn_body_t *c = bt;
+        a->shield_stun = (uint16_t)((c ? c->shield_stun_time : GP_LEGACY_STUN) * 30.0f);
+    }
+    if (killed_instantly) a->health = 0.0f;
+    else a->health -= body_loss;
+    if (body_fraction > 0.0f) {
+        a->current_body_damage += body_fraction;
+        a->recent_body_damage += body_fraction;
+        if (a->current_body_damage > 1.0f) a->current_body_damage = 1.0f;
+        if (a->recent_body_damage > 1.0f) a->recent_body_damage = 1.0f;
+    }
+    a->body_decay_timer = 0;   /* damage.c:1294: every damage that reaches the body step restarts the decay clock */
     if (a->health <= 0.0f) {
         a->health = 0.0f; a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
+        gameplay_hit_t record;
+        const gameplay_hit_t *death = hit;
+        if (killed_instantly) {
+            if (hit) record = *hit;
+            else { memset(&record, 0, sizeof(record)); record.kind = GP_HIT_SCRIPTED; record.source = GP_TARGET_NONE; }
+            record.flags |= GP_HITF_KILLED_INSTANTLY;
+            death = &record;
+        }
+        record_death(a, death, shield_depleted);
         emit(g, world, GP_EVENT_ACTOR_DEAD, a->id, a->pos, a->pos);
+    } else {
+        emit_hurt(g, a, body_fraction, hit, world);
+        if (hit) classify_ping(g, a, hit, shield_depleted, world);
     }
     remember(g, a);
 }
 
+/* A damage with no attacker and no collision material (scripts, the API, the tests): shield first, the rest to the body, the fractions of
+ * the SCALED maximum. The weapons' shots do not come through here: they carry their owner, their damage effect and the hit height. */
+void gameplay_damage_actor_ex(gameplay_t *g, int slot, float damage, const gameplay_hit_t *hit, const gameplay_world_t *world) {
+    dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1 };
+    cause_damage(g, slot, &d, hit, NULL, GP_INVALID_ID, world);
+}
+
+int gameplay_variant_index(uint32_t variant_tag) {
+    const wpn_variant_t *v = weapon_variant(variant_tag), *base = wpn_variant_at(0);
+    return v && base ? (int)(v - base) : -1;
+}
+
+/* actors.c:2400 actor_customize_unit hands the variant's body and shield to damage.c:414 object_initialize_vitality (weapons.bin v4 resolved
+ * them: the collision model's where the variant has none), then every use multiplies by the team row (:449). */
+int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return 0;
+    gameplay_actor_t *a = &g->actors[slot];
+    const wpn_ai_fire_t *f = tables_on() && index >= 0 && index < 255 ? wpn_ai_fire_at((unsigned)index) : NULL;
+    if (!f) { a->vlink = GP_VLINK_NONE; return 1; }
+    const wpn_body_t *b = wpn_body_at(f->body);
+    float body = f->body_vitality, shield = f->shield_vitality;
+    if (!(body > 0.0f) && !(shield > 0.0f) && b) { body = b->max_body; shield = b->max_shield; }
+    int enemy = enemy_of_player(a->faction);
+    float max_body = body * team_row(g, WPN_DIFF_ENEMY_VITALITY, enemy);
+    float max_shield = shield * team_row(g, WPN_DIFF_ENEMY_SHIELD, enemy);
+    /* a fresh actor (still at the spawn numbers) starts full; one restored from its record, hurt or given a health keeps it */
+    int fresh = a->vlink == GP_VLINK_UNSET && !a->from_record && a->health == a->max_body && a->shield == a->max_shield;
+    a->max_body = max_body; a->max_shield = max_shield;
+    a->variant = (uint8_t)index; a->vlink = GP_VLINK_LINKED;
+    if (fresh) { a->health = max_body; a->shield = max_shield; }
+    else {
+        if (a->health > max_body) a->health = max_body;
+        if (a->shield > max_shield) a->shield = max_shield;
+    }
+    remember(g, a);
+    return 1;
+}
+
+int gameplay_set_actor_variant_tag(gameplay_t *g, int slot, uint32_t variant_tag) {
+    return gameplay_set_actor_variant(g, slot, tables_on() ? gameplay_variant_index(variant_tag) : -1);
+}
+
+void gameplay_damage_actor(gameplay_t *g, int slot, float damage, const gameplay_world_t *world) {
+    gameplay_damage_actor_ex(g, slot, damage, NULL, world);
+}
+
+/* The part of a hit on a body from the height of the hit point (the DC adaptation above); GP_PART_UNKNOWN without a usable height. */
+static uint8_t body_part(float z, const float feet[3], float height) {
+    if (!(height > 0.0f) || !finite_float(z)) return GP_PART_UNKNOWN;
+    float fraction = (z - feet[2]) / height;
+    return fraction >= GP_PART_HEAD_FRAC ? GP_PART_HEAD : fraction >= GP_PART_CHEST_FRAC ? GP_PART_CHEST : GP_PART_GUT;
+}
+
+/* A hit context; dir need not be unit. */
+static void fill_hit(gameplay_hit_t *h, unsigned kind, const float dir[3], const float point[3], unsigned part, int source) {
+    memset(h, 0, sizeof(*h));
+    unit_dir(dir, h->dir);
+    if (point) memcpy(h->point, point, sizeof(h->point));
+    h->part = (uint8_t)part; h->kind = (uint8_t)kind; h->source = (int16_t)source;
+}
+
 /* Three overlapping spheres approximate a body capsule. Only fired shots do the
- * square roots; broad-phase squared bounds reject most actors first. */
+ * square roots; broad-phase squared bounds reject most actors first. sphere (optional) gets the sphere that was hit first
+ * (0 legs, 1 gut, 2 head); the damage part comes from the hit point's height band instead (body_part), the spheres overlap. */
 static float body_hit(const float origin[3], const float dir[3], const float feet[3],
-                      float height, float radius, float limit) {
+                      float height, float radius, float limit, int *sphere) {
     float nearest = limit;
     shz_vec3_t ray_origin = shz_vec3_init(origin[0], origin[1], origin[2]);
     shz_vec3_t ray_dir = shz_vec3_init(dir[0], dir[1], dir[2]);
@@ -263,13 +746,18 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
         if (radial2 > rr || along + radius < 0.0f || along - radius >= nearest) continue;
         float hit = along - shz_sqrtf(rr - radial2);
         if (hit < 0.0f) hit = 0.0f;
-        if (hit < nearest) nearest = hit;
+        if (hit < nearest) { nearest = hit; if (sphere) *sphere = s; }
     }
     return nearest;
 }
 
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float direction[3],
                      float range, float damage, const gameplay_world_t *world) {
+    return gameplay_hitscan_kind(g, origin, direction, range, damage, GP_HIT_BULLET, world);
+}
+
+int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float direction[3],
+                          float range, float damage, unsigned kind, const gameplay_world_t *world) {
     if (!valid_pos(origin) || !valid_pos(direction) || !finite_float(range) || range <= 0.0f) return -1;
     float d2 = length2(direction);
     if (d2 < 1.0e-8f || !finite_float(d2)) return -1;
@@ -281,13 +769,18 @@ int gameplay_hitscan(gameplay_t *g, const float origin[3], const float direction
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
         if (!a->occupied || a->state == GP_DEAD) continue;
-        float d = body_hit(origin, dir, a->pos, a->height, a->radius, nearest);
+        float d = body_hit(origin, dir, a->pos, a->height, a->radius, nearest, NULL);
         if (d < nearest) { nearest = d; hit = i; }
     }
     if (hit >= 0) {
         gameplay_actor_t *a = &g->actors[hit];
         if (hostile(GP_HUMAN, a->faction) || g->friendly_fire) {
-            gameplay_damage_actor(g, hit, damage, world);
+            float point[3] = { origin[0] + dir[0] * nearest, origin[1] + dir[1] * nearest, origin[2] + dir[2] * nearest };
+            gameplay_hit_t ctx;
+            fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, a->height), -1);
+            dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+                           .has_z = 1, .point_z = point[2], .dir = dir };
+            cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(GP_HUMAN, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
@@ -315,18 +808,24 @@ static int target_position(const gameplay_t *g, const gameplay_actor_t *a, float
     return 0;
 }
 
+/* ai_try_to_fight (ai_script.c:3570 external_orders.desired_target_*): a target the unit was told to fight scores as if it were a
+ * quarter as far, so it is picked over a nearer one, but only inside the sensing range. */
+#define PREFERRED_TARGET_SCALE 0.0625f   /* squared distance */
+
 static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
-    if (a->weapon == GP_NO_WEAPON || a->faction == GP_NEUTRAL) return;   /* an unarmed actor never fights */
+    if (a->weapon == GP_NO_WEAPON || a->faction == GP_NEUTRAL || (a->ai_flags & GP_AI_BRAINDEAD)) return;   /* an unarmed actor never fights */
     float best = 18.0f * 18.0f;
     int target = -2;
     if (!g->player.dead && hostile(a->faction, GP_HUMAN)) {
         float d2 = distance2(a->pos, g->player_pos);
+        if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = -1; }
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *b = &g->actors[i];
         if (!b->occupied || b->state == GP_DEAD || !hostile(a->faction, b->faction)) continue;
         float d2 = distance2(a->pos, b->pos);
+        if (a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = i; }
     }
     if (target == -2) { if (a->last_seen <= 0.0f) a->target = -2; return; }
@@ -342,7 +841,13 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
 
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
-    if (a->last_seen > 0.0f && a->target != -2) {
+    if (a->ai_flags & GP_AI_BRAINDEAD) { a->state = GP_IDLE; return; }
+    if (a->goal_valid) {
+        goal = a->goal;   /* src/ai.c: a command list's destination, a path point or a firing position */
+    } else if ((a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD))) {
+        a->state = a->state == GP_ATTACK ? GP_ATTACK : GP_IDLE;   /* holds its place; it still shoots (attack()) */
+        return;
+    } else if (a->last_seen > 0.0f && a->target != -2) {
         float d2 = distance2(a->pos, a->last_target);
         if (d2 > 4.0f * 4.0f) goal = a->last_target;
     } else if (a->waypoint < a->waypoint_count) {
@@ -364,6 +869,8 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
     a->yaw = shz_atan2f(dy, dx); a->state = GP_MOVE;
+    a->moving = 8;   /* control.moving for the next burst's pattern: two move groups */
+    for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / GP_MOVE_GROUPS);
     if (world && world->move) {
         if (world->move(world->user, a->pos, delta)) {
             /* Collision-safe sidestep; authored waypoints handle larger detours. */
@@ -375,96 +882,943 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     remember(g, a);
 }
 
-static void attack(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
-    if (a->cooldown > 0.0f || a->last_seen <= 0.0f || a->weapon == GP_NO_WEAPON) return;
-    float to[3];
-    if (!target_position(g, a, to)) { a->target = -2; return; }
-    float from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
-    float d2 = distance2(from, to);
-    if (d2 > 14.0f * 14.0f) return;
-    /* Recheck at fire time: stale sensing never shoots through a closing door. */
-    a->cooldown = 0.20f;
-    if (trace(world, from, to, 0.0f) < 0.999f) return;
-    a->cooldown = a->kind == GP_HUNTER ? 2.0f : a->kind == GP_MARINE ? 0.35f : 0.75f;
-    a->cooldown += (float)(random_next(g) & 127u) * (0.4f / 128.0f);
-    a->flash = 0.12f; a->state = GP_ATTACK;
-    emit(g, world, GP_EVENT_ACTOR_SHOT, a->id, from, to);
-    unsigned accuracy = 40 + 12 * g->difficulty;
-    if (a->faction == GP_HUMAN) accuracy = 60;
-    if (d2 < 2.0f * 2.0f) accuracy += 20;
-    if (random_next(g) % 100u >= accuracy) return;
+/* ---- the AI fire model: OpenCE's burst machine (src/ai_fire.h) feeding the actors' weapons ----
+ * Every armed actor, whatever its weapon, runs ai_fire_step each tick it perceives a target: holding (first burst delay) -> bursting
+ * (a trigger pull every max(2, 30 / rate) ticks at a burst target that starts off the target by the burst origin radius and returns by
+ * the return length, tracking and leading it) -> pausing (burst separation), with the new-target and moving patterns and the difficulty
+ * rows of the actor's team (allies read Normal). The shot's direction is the burst target turned by the weapon's cone (inner error to the
+ * burst error, weapons.c:2543). A hit is then an actual hit: a bolt, a bullet ray or the flat fallback ray meeting the body. There is no
+ * accuracy roll and no hit probability anywhere: a miss is geometry (actor_combat.c / digest), as in OpenCE.
+ * Dreamcast adaptations (CONFIRMED where it is the code, HYPOTHESIS marked):
+ *   - actors turn instantly (sense() sets the facing), so OpenCE's alignment gate (:2010, weapon vector . aim >= 0.97, relaxed under 1.5 wu)
+ *     is always met and is not evaluated;
+ *   - the firing decision (target in range, line of sight) is sampled every fourth tick (staggered by the slot) while not bursting, and the
+ *     line of fire to the burst target is traced only on the ticks the trigger is ready (OpenCE traces every bursting tick: world traces
+ *     are the port's expensive call). A blocked line extends the burst timer on those ticks only;
+ *   - the weapon's own cadence is one number (its trigger's rate), no heat, no battery, no magazine for actors;
+ *   - no berserk emotion, bombardment or special fire; the position of the firing hand is the head position (no gun offset);
+ *   - a trigger with an error of 0 (the burst error is 0: jackal major) uses the middle of the trigger's error range, not its ramp. */
+#define GP_FLAT_REACH 14.3f   /* the flat hitscan fallback's reach: the old 14 wu firing range and 0.3 more */
+
+/* What an actor fires with when no variant row is linked (a host test without a bin, an actor whose variant the bin lacks): a10's numbers
+ * per kind, the old flat hitscan damage and no damage modifier. */
+static const wpn_ai_fire_t fallback_fire[GP_HUNTER + 1] = {
+    [GP_CREW] = { .maximum_firing_range = 14.0f, .projectile_error = 0.0349f, .new_target_pattern_time = 1.0f,
+                  .target_track_fraction = 0.8f, .target_lead_fraction = 0.5f, .burst_duration_lo = 0.20f, .burst_duration_hi = 0.60f,
+                  .burst_separation_lo = 0.20f, .burst_separation_hi = 0.60f,
+                  .new_target = { 1.5f, 0.75f, 0.0f, 2.0f }, .moving = { 1.0f, 1.5f, 1.0f, 2.0f } },
+    [GP_MARINE] = { .maximum_firing_range = 14.0f, .rate_of_fire = 10.0f, .projectile_error = 0.0349f,
+                    .first_burst_delay_lo = 0.25f, .first_burst_delay_hi = 0.75f, .target_track_fraction = 1.0f, .target_lead_fraction = 0.8f,
+                    .burst_origin_radius = 0.25f, .burst_origin_angle = 0.087f, .burst_return_lo = 0.20f, .burst_return_hi = 0.35f,
+                    .burst_return_angle = 0.262f, .burst_duration_lo = 0.15f, .burst_duration_hi = 0.35f,
+                    .burst_separation_lo = 1.0f, .burst_separation_hi = 1.2f },
+    [GP_GRUNT] = { .maximum_firing_range = 14.0f, .rate_of_fire = 5.0f, .projectile_error = 0.0524f,
+                   .first_burst_delay_lo = 0.5f, .first_burst_delay_hi = 0.9f, .new_target_pattern_time = 11.0f,
+                   .target_track_fraction = 0.5f, .target_lead_fraction = 0.5f,
+                   .burst_origin_radius = 0.4f, .burst_return_lo = 0.2f, .burst_return_hi = 0.5f, .burst_return_angle = 0.262f,
+                   .burst_duration_lo = 0.25f, .burst_duration_hi = 0.7f, .burst_separation_lo = 1.2f, .burst_separation_hi = 1.7f,
+                   .new_target = { 1.0f, 1.25f, 0.75f, 2.0f }, .moving = { 0.75f, 0.0f, 0.0f, 2.0f } },
+    [GP_JACKAL] = { .maximum_firing_range = 14.0f, .rate_of_fire = 6.0f, .projectile_error = 0.0087f,
+                    .first_burst_delay_lo = 0.4f, .first_burst_delay_hi = 0.8f, .new_target_pattern_time = 7.0f,
+                    .target_track_fraction = 0.5f, .target_lead_fraction = 0.5f,
+                    .burst_origin_radius = 0.5f, .burst_return_lo = 0.45f, .burst_return_hi = 0.6f, .burst_return_angle = 0.175f,
+                    .burst_duration_lo = 0.4f, .burst_duration_hi = 0.85f, .burst_separation_lo = 1.5f, .burst_separation_hi = 2.0f,
+                    .new_target = { 2.0f, 1.25f, 0.5f, 2.0f }, .moving = { 0.5f, 0.5f, 0.0f, 2.0f } },
+    [GP_ELITE] = { .maximum_firing_range = 13.0f, .rate_of_fire = 5.0f, .projectile_error = 0.0262f,
+                   .first_burst_delay_lo = 0.25f, .first_burst_delay_hi = 1.25f, .new_target_pattern_time = 5.0f,
+                   .target_track_fraction = 0.9f, .target_lead_fraction = 0.5f,
+                   .burst_origin_radius = 0.3f, .burst_origin_angle = 0.087f, .burst_return_lo = 0.275f, .burst_return_hi = 0.5f,
+                   .burst_return_angle = 0.175f, .burst_duration_lo = 0.75f, .burst_duration_hi = 1.1f,
+                   .burst_separation_lo = 0.5f, .burst_separation_hi = 1.5f,
+                   .new_target = { 0.75f, 1.5f, 0.75f, 2.0f }, .moving = { 0.75f, 1.5f, 0.75f, 2.0f } },
+    [GP_HUNTER] = { .maximum_firing_range = 14.0f, .rate_of_fire = 0.5f, .projectile_error = 0.02f,
+                    .first_burst_delay_lo = 0.5f, .first_burst_delay_hi = 0.5f, .target_track_fraction = 0.5f, .target_lead_fraction = 0.5f,
+                    .burst_origin_radius = 0.2f, .burst_return_lo = 0.2f, .burst_return_hi = 0.3f,
+                    .burst_separation_lo = 1.8f, .burst_separation_hi = 2.2f },
+};
+
+static const wpn_ai_fire_t *fire_profile(const gameplay_actor_t *a) {
+    if (a->vlink == GP_VLINK_LINKED && tables_on()) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
+        if (f) return f;
+    }
+    return &fallback_fire[a->kind <= GP_HUNTER ? a->kind : GP_GRUNT];
+}
+
+static const wpn_projectile_def_t *pdef(unsigned index);
+
+typedef struct { const gameplay_world_t *world; float from[3]; } fire_line_t;
+
+/* ai_test_line_of_fire from the muzzle to the burst target (a door that closed since the sighting still blocks the shot) */
+static int fire_line_clear(void *user, const float to[3]) {
+    const fire_line_t *l = user;
+    return trace(l->world, l->from, to, 0.0f) >= 0.999f;
+}
+
+/* The flat hitscan fallback (no projectile weapon): the first body on the ray takes the old per-kind damage (8, elite 12, hunter 45)
+ * through the damage chain. */
+static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float from[3], const float dir[3], const gameplay_world_t *world) {
     float damage = a->kind == GP_HUNTER ? 45.0f : a->kind == GP_ELITE ? 12.0f : 8.0f;
-    /* Characters also occlude fire: never damage a target through its ally. */
-    float inv = d2 > 0.000001f ? shz_inv_sqrtf(d2) : 0.0f;
-    float dir[3] = { (to[0] - from[0]) * inv, (to[1] - from[1]) * inv, (to[2] - from[2]) * inv };
-    float nearest = d2 * inv + 0.3f;
+    float end[3] = { from[0] + dir[0] * GP_FLAT_REACH, from[1] + dir[1] * GP_FLAT_REACH, from[2] + dir[2] * GP_FLAT_REACH };
+    float nearest = GP_FLAT_REACH * trace(world, from, end, 0.0f);
     int hit = -2;
     if (!g->player.dead) {
-        float d = body_hit(from, dir, g->player_pos, player_eye_height(g) + GP_PLAYER_RADIUS, GP_PLAYER_RADIUS, nearest);
+        float d = body_hit(from, dir, g->player_pos, player_eye_height(g) + GP_PLAYER_RADIUS, GP_PLAYER_RADIUS, nearest, NULL);
         if (d < nearest) { nearest = d; hit = -1; }
     }
-    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {   /* characters also occlude fire: never damage a target through its ally */
         gameplay_actor_t *other = &g->actors[i];
         if (other == a || !other->occupied || other->state == GP_DEAD) continue;
-        float d = body_hit(from, dir, other->pos, other->height, other->radius, nearest);
+        float d = body_hit(from, dir, other->pos, other->height, other->radius, nearest, NULL);
         if (d < nearest) { nearest = d; hit = i; }
     }
+    float point[3] = { from[0] + dir[0] * nearest, from[1] + dir[1] * nearest, from[2] + dir[2] * nearest };
+    dmg_t d = { .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+                .has_z = 1, .point_z = point[2], .dir = dir };
     if (hit == -1 && (hostile(a->faction, GP_HUMAN) || g->friendly_fire)) {
-        damage *= 0.65f + 0.25f * g->difficulty;
-        damage_player_from(g, damage, a->pos, a->variant_tag, 1.0f, world);
-    } else if (hit >= 0 && (hostile(a->faction, g->actors[hit].faction) || g->friendly_fire))
-        gameplay_damage_actor(g, hit, damage, world);
+        cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
+    } else if (hit >= 0 && (hostile(a->faction, g->actors[hit].faction) || g->friendly_fire)) {
+        gameplay_hit_t ctx;
+        fill_hit(&ctx, GP_HIT_BULLET, dir, point, body_part(point[2], g->actors[hit].pos, g->actors[hit].height), slot);
+        cause_damage(g, hit, &d, &ctx, a->pos, a->variant_tag, world);
+    }
 }
 
-static void explosion(gameplay_t *g, gameplay_grenade_t *grenade, const gameplay_world_t *world) {
-    const float radius = 2.5f, radius2 = 6.25f;
-    emit(g, world, GP_EVENT_EXPLOSION, GP_INVALID_ID, grenade->pos, grenade->pos);
-    for (int i = 0; i < GP_MAX_ACTORS; i++) {
-        gameplay_actor_t *a = &g->actors[i];
-        if (!a->occupied || a->state == GP_DEAD ||
-            (!g->friendly_fire && !hostile(grenade->faction, a->faction))) continue;
-        float to[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.5f };
-        float d2 = distance2(to, grenade->pos);
-        if (d2 >= radius2 || trace(world, grenade->pos, to, 0.0f) < 0.999f) continue;
-        float damage = 180.0f * (1.0f - shz_sqrtf(d2) * (1.0f / radius));
-        gameplay_damage_actor(g, i, damage, world);
+/* One trigger pull (weapons.c:2480 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
+ * direction turned by a random angle between the trigger's inner error and the burst error. A hitscan trigger traces its bullet now,
+ * a projectile trigger enters the pool (homing on the target), no trigger is the flat fallback ray. */
+static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const float from[3], const float aim[3],
+                        const wpn_trigger_def_t *t, const gameplay_world_t *world) {
+    a->flash = 0.12f; a->state = GP_ATTACK;
+    emit(g, world, GP_EVENT_ACTOR_SHOT, a->id, from, aim);
+    float toward[3] = { aim[0] - from[0], aim[1] - from[1], aim[2] - from[2] };
+    float l2 = length2(toward);
+    if (l2 < 1.0e-8f) return;
+    float inv = shz_inv_sqrtf(l2);
+    shz_vec3_t forward = shz_vec3_init(toward[0] * inv, toward[1] * inv, toward[2] * inv);
+    float error = a->fire.error, inner = t ? t->error_inner : 0.0f;
+    if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2531: the trigger's own error */
+    int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
+    if (n > 4) n = 4;
+    int hitscan = t && t->hitscan && t->projectile_def != WPN_NO_PROJECTILE && pdef(t->projectile_def);
+    int bolt = 0, flying = 0;
+#if GP_AI_PROJECTILES
+    bolt = t && !t->hitscan && t->projectile_def != WPN_NO_PROJECTILE;
+#endif
+    if (bolt) for (int i = 0; i < GP_MAX_PROJECTILES; i++) flying += g->projectiles[i].active && g->projectiles[i].owner == slot;
+    for (int i = 0; i < n; i++) {
+        shz_vec3_t shot = ai_fire_cone(&g->rng, forward, inner, error);
+        float dir[3] = { shot.x, shot.y, shot.z };
+        if (hitscan) gameplay_hitscan_def(g, t->projectile_def, from, dir, slot, world, NULL);
+        else if (bolt) {
+            if (flying + i >= GP_AI_MAX_IN_FLIGHT) continue;
+            float origin[3] = { from[0] + dir[0] * 0.3f, from[1] + dir[1] * 0.3f, from[2] + dir[2] * 0.3f };
+            gameplay_fire_projectile(g, t->projectile_def, origin, dir, slot, a->target >= -1 ? a->target : GP_TARGET_NONE);
+        } else flat_shot(g, a, slot, from, dir, world);
     }
-    /* Own grenades can hurt the player even when friendly fire is disabled. */
-    float to[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] + player_eye_height(g) };
-    float d2 = distance2(to, grenade->pos);
-    if (d2 < radius2 && trace(world, grenade->pos, to, 0.0f) >= 0.999f) {
-        float falloff = 1.0f - shz_sqrtf(d2) * (1.0f / radius);
-        damage_player_from(g, 180.0f * falloff, grenade->pos, GP_DAMAGE_SOURCE_FRAG_GRENADE, falloff, world);
-    }
-    grenade->active = 0;
 }
 
-static void update_grenades(gameplay_t *g, const gameplay_world_t *world) {
-    unsigned exploded = 0;
-    for (int i = 0; i < GP_MAX_GRENADES; i++) {
-        gameplay_grenade_t *p = &g->grenades[i];
-        if (!p->active) continue;
-        p->fuse -= GP_STEP;
-        if (p->fuse <= 0.0f) {
-            if (!exploded++) explosion(g, p, world);
-            continue; /* At most one radial damage scan per simulation tick. */
+static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
+    if (a->cooldown > 0.0f) return;   /* held back by the caller (a scripted hold-off, the host tests): the model does not run */
+    float to[3];
+    if (a->last_seen <= 0.0f || !target_position(g, a, to)) {   /* no perceived target: the fire state goes back to none (actor_combat.c:2033) */
+        if (a->last_seen > 0.0f) a->target = -2;
+        ai_fire_reset(&a->fire); a->vis = 0; a->target_ticks = 0; a->fire_target = -2;
+        return;
+    }
+    if (a->fire_target != a->target) { a->fire_target = a->target; a->target_ticks = 0; }   /* :1698 target_changed */
+    else if (a->target_ticks < 0xFFFFu) a->target_ticks++;                                  /* :1659 */
+    const wpn_ai_fire_t *p = fire_profile(a);
+    float from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
+    int fire = 1;
+    if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
+        if (((g->tick + (unsigned)slot) & 3u) == 0) {
+            float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
+            a->vis = distance2(from, to) < maximum * maximum && trace(world, from, to, 0.0f) >= 0.999f;
         }
-        p->velocity[2] -= 3.2f * GP_STEP;
-        float end[3];
-        for (int k = 0; k < 3; k++) end[k] = p->pos[k] + p->velocity[k] * GP_STEP;
-        float fraction = trace(world, p->pos, end, 0.04f);
-        for (int k = 0; k < 3; k++) p->pos[k] += (end[k] - p->pos[k]) * fraction;
+        fire = a->vis;
+    }
+    const wpn_trigger_def_t *t = a->ai_trigger != WPN_NO_TRIGGER ? weapon_trigger_at(a->ai_trigger) : NULL;
+    const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? pdef(t->projectile_def) : NULL;
+    int enemy = enemy_of_player(a->faction);
+    ai_fire_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.p = p; in.fire = fire;
+    in.rows.rate_of_fire = team_row(g, WPN_DIFF_RATE_OF_FIRE, enemy);
+    in.rows.projectile_error = team_row(g, WPN_DIFF_PROJECTILE_ERROR, enemy);
+    in.rows.burst_error = team_row(g, WPN_DIFF_BURST_ERROR, enemy);
+    in.rows.new_target_delay = team_row(g, WPN_DIFF_NEW_TARGET_DELAY, enemy);
+    in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
+    in.moving = a->moving > 0;
+    in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
+    in.target_ticks = a->target_ticks;
+    memcpy(in.head, from, sizeof(in.head));
+    memcpy(in.target, to, sizeof(in.target));
+    if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
+    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
+    if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(from, to)) / pd->v0;   /* projectile_estimate_time_to_target: range / initial velocity */
+    if (t) {
+        float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
+        in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+    }
+    fire_line_t line = { world, { from[0], from[1], from[2] } };
+    float aim[3];
+    if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) actor_shoot(g, a, slot, from, aim, t, world);
+}
+
+/* ---- projectiles (OpenCE items/projectiles.c; docs/plans/weapons/SPEC.md W4, docs/WEAPON_AUDIT.md W4) ----
+ * One pool carries every player shot, actor shot and grenade. Velocities are world units per 30 Hz tick, so one update is OpenCE's
+ * time_remaining = 1 loop. The definitions are weapons.bin records (weapon.h), set by the caller. */
+#define GP_GRENADE_SPEED (10.0f / 30.0f)   /* units.c:11870: aim * unit grenade velocity / 30; the cyborg's is 10 world units per second */
+#define GP_GRENADE_RISE 0.05f              /* matg grenade_origin (0, 0.05, 0) along up, applied to world up */
+#define GP_COMBINE_MAX 6                   /* projectiles.c:250 MAXIMUM_COMBINING_PROJECTILES */
+#define GP_MAT_STONE 2                     /* the world's surface: the BSP carries no material yet (docs/WEAPON_AUDIT.md) */
+
+/* materials of the projectile response table (damage_effect order: dirt, sand, stone, snow, wood, metal hollow / thin / thick,
+ * rubber, glass, force field, grunt, hunter armor, hunter skin, elite, jackal, jackal energy shield, engineer skin, engineer force
+ * field, flood combat form, flood carrier form, cyborg armor, cyborg energy shield, human armor, human skin, sentinel, monitor,
+ * plastic, water, leaves, elite energy shield, ice, hunter shield) */
+enum { MAT_GRUNT = 11, MAT_HUNTER_ARMOR = 12, MAT_ELITE = 14, MAT_JACKAL = 15, MAT_JACKAL_SHIELD = 16, MAT_FLOOD = 19,
+       MAT_CYBORG_ARMOR = 21, MAT_CYBORG_SHIELD = 22, MAT_HUMAN_SKIN = 24, MAT_SENTINEL = 25, MAT_ELITE_SHIELD = 30 };
+
+static const wpn_projectile_def_t *proj_defs;
+static unsigned proj_def_count;
+static const wpn_response_t *proj_resp;
+static unsigned proj_resp_count;
+static unsigned grenade_defs[GP_GRENADE_TYPES] = { WPN_NO_PROJECTILE, WPN_NO_PROJECTILE };
+
+void gameplay_set_projectile_defs(const wpn_projectile_def_t *defs, unsigned def_count, const wpn_response_t *responses, unsigned response_count) {
+    proj_defs = defs; proj_def_count = defs ? def_count : 0;
+    proj_resp = responses; proj_resp_count = responses ? response_count : 0;
+}
+
+void gameplay_set_grenade_defs(unsigned frag, unsigned plasma) { grenade_defs[0] = frag; grenade_defs[1] = plasma; }
+
+static const wpn_projectile_def_t *pdef(unsigned index) { return index < proj_def_count ? &proj_defs[index] : NULL; }
+
+static const wpn_response_t *response_for(const wpn_projectile_def_t *d, unsigned material) {
+    static const wpn_response_t none = { 0 };   /* projectile_definitions.c:26 default_projectile_material_response: all zero, disappear */
+    if (material >= WPN_MATERIALS) return &none;
+    unsigned index = d->response_index[material];
+    return index < proj_resp_count ? &proj_resp[index] : &none;
+}
+
+static float frand(gameplay_t *g) { return (float)(random_next(g) >> 8) * (1.0f / 16777216.0f); }
+
+/* objects/damage.c:1471: ((1 - s) * lower + random(lo, hi) * s), s the speed or distance scale. */
+static float damage_amount(gameplay_t *g, float lower, float lo, float hi, float scale) {
+    return (1.0f - scale) * lower + (lo + (hi - lo) * frand(g)) * scale;
+}
+
+static unsigned actor_material(const gameplay_actor_t *a) {
+    switch (a->kind) {
+    case GP_GRUNT: return MAT_GRUNT;
+    case GP_JACKAL: return a->shield > 0.0f ? MAT_JACKAL_SHIELD : MAT_JACKAL;
+    case GP_ELITE: return a->shield > 0.0f ? MAT_ELITE_SHIELD : MAT_ELITE;
+    case GP_HUNTER: return MAT_HUNTER_ARMOR;
+    default: return a->faction == GP_SENTINEL ? MAT_SENTINEL : a->faction == GP_FLOOD ? MAT_FLOOD : MAT_HUMAN_SKIN;
+    }
+}
+
+/* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
+typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; } hit_t;
+enum { HIT_NONE, HIT_WORLD, HIT_BODY };
+
+/* The nearest thing on the segment from -> to: the world (one swept trace) and the bodies (the player is -1), skipping the owner and
+ * the body to ignore. */
+__attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ignore, const float from[3], const float to[3], float radius,
+                     const gameplay_world_t *world, int world_trace, hit_t *hit) {
+    float seg[3] = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
+    float len2 = length2(seg);
+    memset(hit, 0, sizeof(*hit));
+    if (len2 < 1.0e-12f) return;
+    float inv = shz_inv_sqrtf(len2), len = len2 * inv;
+    float dir[3] = { seg[0] * inv, seg[1] * inv, seg[2] * inv };
+    hit->dist = len;
+    if (world_trace) {
+        float n[3] = { -dir[0], -dir[1], -dir[2] }, fraction;
+        if (world && world->trace_n) {
+            fraction = world->trace_n(world->user, from, to, radius, n);
+            if (!finite_float(fraction) || fraction < 0.0f) fraction = 0.0f;
+            if (fraction > 1.0f) fraction = 1.0f;
+        } else fraction = trace(world, from, to, radius);
         if (fraction < 1.0f) {
-            /* Settle on first collision. No expensive multi-plane bounce solve. */
-            memset(p->velocity, 0, sizeof(p->velocity));
+            hit->kind = HIT_WORLD; hit->dist = len * fraction; hit->material = GP_MAT_STONE;
+            float nl = length2(n);
+            if (nl > 1.0e-8f) { float ni = shz_inv_sqrtf(nl); for (int k = 0; k < 3; k++) hit->normal[k] = n[k] * ni; }
+            else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
         }
     }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &g->actors[i];
+        if (!a->occupied || a->state == GP_DEAD || i == owner || i == ignore) continue;
+        int sphere = 0;
+        float d = body_hit(from, dir, a->pos, a->height, a->radius + radius, hit->dist, &sphere);
+        if (d < hit->dist) { hit->dist = d; hit->kind = HIT_BODY; hit->body = i; hit->material = actor_material(a); hit->sphere = (uint8_t)sphere; }
+    }
+    if (owner != -1 && ignore != -1 && !g->player.dead) {
+        float d = body_hit(from, dir, g->player_pos, player_eye_height(g) + GP_PLAYER_RADIUS, GP_PLAYER_RADIUS + radius, hit->dist, NULL);
+        if (d < hit->dist) {
+            hit->dist = d; hit->kind = HIT_BODY; hit->body = -1;
+            hit->material = g->player.shield > 0.0f ? MAT_CYBORG_SHIELD : MAT_CYBORG_ARMOR;
+        }
+    }
+    for (int k = 0; k < 3; k++) hit->point[k] = from[k] + dir[k] * hit->dist;
+    if (hit->kind == HIT_BODY) {   /* the normal of a body: away from its centre line */
+        const float *feet = hit->body < 0 ? g->player_pos : g->actors[hit->body].pos;
+        float h = hit->body < 0 ? player_eye_height(g) : g->actors[hit->body].height;
+        float away[3] = { hit->point[0] - feet[0], hit->point[1] - feet[1], hit->point[2] - (feet[2] + h * 0.5f) };
+        float l2 = length2(away);
+        if (l2 > 1.0e-8f) { float ni = shz_inv_sqrtf(l2); for (int k = 0; k < 3; k++) hit->normal[k] = away[k] * ni; }
+        else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
+        hit->part = hit->body < 0 ? GP_PART_UNKNOWN : body_part(hit->point[2], feet, h);
+    }
+}
+
+static int body_faction(const gameplay_t *g, int body) { return body < 0 ? GP_HUMAN : g->actors[body].faction; }
+
+/* player_effects.c:1301-1319: the damage arrows point at object_get_origin(damage->owner_object_index), the attacker, not at the
+ * projectile or the epicenter. owner: the player (-1) or an actor slot; `fallback` when the owner is gone or invalid. */
+static const float *owner_origin(const gameplay_t *g, int owner, const float *fallback) {
+    if (owner < 0) return g->player_pos;
+    if (owner < GP_MAX_ACTORS && g->actors[owner].occupied) return g->actors[owner].pos;
+    return fallback;
+}
+
+/* ---- hitscan: a fast projectile shot as a ray ---- */
+int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner,
+                         const gameplay_world_t *world, gameplay_shot_t *shot) {
+    const wpn_projectile_def_t *d = pdef(def);
+    gameplay_shot_t local;
+    if (!shot) shot = &local;
+    memset(shot, 0, sizeof(*shot));
+    if (!d || !valid_pos(origin) || !valid_pos(direction)) return -1;
+    float d2 = length2(direction);
+    if (d2 < 1.0e-8f || !finite_float(d2)) return -1;
+    float inv = shz_inv_sqrtf(d2);
+    float dir[3] = { direction[0] * inv, direction[1] * inv, direction[2] * inv };
+    float range = d->max_range > 0.0f ? d->max_range : WPN_NO_RANGE;
+    if (owner >= GP_MAX_ACTORS) return -1;
+    unsigned faction = owner < 0 ? GP_HUMAN : g->actors[owner].faction;
+    float from[3] = { origin[0], origin[1], origin[2] };
+    float travelled = 0.0f;
+    int first = -1, got = 0, ignore = owner;
+    for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
+        float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
+        hit_t hit;
+        find_hit(g, owner, ignore, from, to, 0.0f, world, 1, &hit);
+        if (hit.kind == HIT_NONE) break;
+        float at = travelled + hit.dist;
+        if (hit.kind == HIT_WORLD) {
+            memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+            shot->hit_world = 1;
+            break;
+        }
+        /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1110) */
+        float scale = 1.0f;
+        if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+        int friendly = !hostile(faction, body_faction(g, hit.body)) && !g->friendly_fire;
+        if (!friendly && d->impact_hi > 0.0f) {
+            gameplay_hit_t ctx;
+            fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, hit.part, owner);
+            dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+                         .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
+                         .point_z = hit.point[2], .dir = dir };
+            cause_damage(g, hit.body, &dm, &ctx, owner_origin(g, owner, hit.point), GP_INVALID_ID, world);
+            if (hit.body >= 0 && g->actors[hit.body].state != GP_DEAD && owner < 0 && hostile(GP_HUMAN, g->actors[hit.body].faction)) {
+                gameplay_actor_t *a = &g->actors[hit.body];
+                a->target = -1; a->last_seen = 2.0f;
+                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+            }
+        }
+        if (!got) { first = hit.body; got = 1; }
+        shot->bodies++;
+        memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+        const wpn_response_t *r = response_for(d, hit.material);
+        if (friendly || r->default_action != WPN_RESP_OVERPENETRATE) break;   /* allies block shots; only flesh that lets it through passes */
+        travelled = at; ignore = hit.body;
+        for (int k = 0; k < 3; k++) from[k] = hit.point[k] + dir[k] * 0.001f;
+        travelled += 0.001f;
+    }
+    return first;
+}
+
+/* ---- pool ---- */
+static int free_projectile_slot(gameplay_t *g) {
+    int slot = -1, oldest = -1;
+    uint32_t oldest_serial = UINT32_MAX;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+        const gameplay_projectile_t *p = &g->projectiles[i];
+        if (!p->active) { slot = i; break; }
+        const wpn_projectile_def_t *d = pdef(p->def);
+        /* a full pool drops the oldest actor shot still flying; grenades, player shots and anything attached stay */
+        if (p->owner >= 0 && !(p->flags & (GP_PF_ATTACHED | GP_PF_AT_REST)) && !(d && d->render_class == WPN_RENDER_GRENADE) && p->serial < oldest_serial) {
+            oldest_serial = p->serial; oldest = i;
+        }
+    }
+    return slot >= 0 ? slot : oldest;
+}
+
+int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner, int target) {
+    const wpn_projectile_def_t *d = pdef(def);
+    if (!d || !valid_pos(origin) || !valid_pos(direction)) return -2;
+    float d2 = length2(direction);
+    if (d2 < 1.0e-8f || !finite_float(d2)) return -2;
+    if (owner >= GP_MAX_ACTORS) return -2;
+    int slot = free_projectile_slot(g);
+    if (slot < 0) return -1;
+    gameplay_projectile_t *p = &g->projectiles[slot];
+    memset(p, 0, sizeof(*p));
+    float inv = shz_inv_sqrtf(d2);
+    for (int k = 0; k < 3; k++) { p->pos[k] = p->prev[k] = origin[k]; p->vel[k] = direction[k] * inv * d->v0; }
+    p->active = 1; p->def = (uint8_t)def;
+    p->owner = (int16_t)(owner < -1 ? GP_TARGET_NONE : owner);
+    p->ignore = p->owner;   /* projectile_new :541: the shooter's own body is ignored */
+    p->target = (int16_t)(target < -1 ? GP_TARGET_NONE : target);
+    p->attached = GP_TARGET_NONE;
+    p->faction = (uint8_t)(owner == -1 ? GP_HUMAN : owner >= 0 ? g->actors[owner].faction : GP_NEUTRAL);
+    p->serial = ++g->projectile_serial;
+    /* projectile_new :544-562: the detonation timer lasts the lower bound with "max time if attached", else a random time between the
+     * bounds; the export holds 1 / ticks for each (0: no timer) */
+    float lo_ticks = d->timer_delta_lo > 0.0f ? 1.0f / d->timer_delta_lo : 0.0f, hi_ticks = d->timer_delta_hi > 0.0f ? 1.0f / d->timer_delta_hi : 0.0f;
+    float ticks = (d->flags & 4u) ? lo_ticks : lo_ticks + (hi_ticks - lo_ticks) * frand(g);
+    p->timer_delta = ticks >= 1.0f ? 1.0f / ticks : 0.0f;
+    p->decel_timer = d->decel_timer_delta > 0.0f ? 0.0f : 1.0f;   /* projectile_calculate_deceleration :1210 */
+    return slot;
+}
+
+static void remove_projectile(gameplay_t *g, gameplay_projectile_t *p) { (void)g; p->active = 0; }
+
+/* The point a homing projectile steers for: a body's centre of mass. */
+static int homing_point(const gameplay_t *g, int target, float out[3]) {
+    if (target == -1) {
+        if (g->player.dead) return 0;
+        memcpy(out, g->player_pos, 3 * sizeof(float));
+        out[2] += player_eye_height(g) * 0.8f;
+        return 1;
+    }
+    if (target >= 0 && target < GP_MAX_ACTORS) {
+        const gameplay_actor_t *a = &g->actors[target];
+        if (!a->occupied || a->state == GP_DEAD) return 0;
+        memcpy(out, a->pos, 3 * sizeof(float));
+        out[2] += a->height * 0.6f;
+        return 1;
+    }
+    return 0;
+}
+
+/* v rotated about the unit axis (rotate_vector_about_axis). The cross and dot products are written out: with shz_vec3_cross and
+ * shz_vec3_dot next to the sine and cosine, the toolchain's sh-elf-gcc dies with an internal error in gen_reg_rtx (the only
+ * hand-written vector math in the projectile code; SH4ZAM has the operations but the compiler cannot build this function with them). */
+static shz_vec3_t rotate_about(shz_vec3_t v, shz_vec3_t axis, float angle) {
+    float c = shz_cosf(angle), sn = shz_sinf(angle);
+    float cx = axis.y * v.z - axis.z * v.y, cy = axis.z * v.x - axis.x * v.z, cz = axis.x * v.y - axis.y * v.x;
+    float along = (axis.x * v.x + axis.y * v.y + axis.z * v.z) * (1.0f - c);
+    return shz_vec3_init(v.x * c + cx * sn + axis.x * along, v.y * c + cy * sn + axis.y * along, v.z * c + cz * sn + axis.z * along);
+}
+
+/* random_vector_in_cone3d about v: a random direction within `angle` of it, the speed kept. */
+static shz_vec3_t cone_about(gameplay_t *g, shz_vec3_t v, float angle) {
+    float speed = shz_vec3_magnitude(v);
+    if (speed < 1.0e-9f || angle <= 0.0f) return v;
+    shz_vec3_t forward = shz_vec3_scale(v, 1.0f / speed);
+    shz_vec3_t helper = shz_fabsf(forward.z) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
+    shz_vec3_t u = shz_vec3_normalize(shz_vec3_cross(forward, helper)), w = shz_vec3_cross(forward, u);
+    float tilt = angle * frand(g), around = 6.2831853f * frand(g);
+    shz_sincos_t t = shz_sincosf(tilt), a = shz_sincosf(around);
+    shz_vec3_t out = shz_vec3_add(shz_vec3_scale(forward, t.cos),
+                                  shz_vec3_scale(shz_vec3_add(shz_vec3_scale(u, a.cos), shz_vec3_scale(w, a.sin)), t.sin));
+    return shz_vec3_scale(out, speed);
+}
+
+/* Area damage around `at` (objects/damage.c area_of_effect_cause_damage :1929 and ..._to_object :2369): each body inside the cutoff
+ * takes ((1 - s) * lower + random(lo, hi) * s) with s falling from 1 at the falloff radius to 0 at the cutoff, if one line of sight
+ * reaches it (OpenCE casts 8 rays past a unit's core radius; the port tries the direct ray and one offset by the core). */
+__attribute__((noinline)) static void area_damage(gameplay_t *g, const gameplay_projectile_t *p, const float at[3], float lower, float lo, float hi,
+                        float falloff, float cutoff, float core, uint32_t flags, unsigned damage_slot, const gameplay_world_t *world) {
+    if (cutoff <= 0.0f) return;
+    float delta = cutoff - falloff, limit2 = cutoff * cutoff;
+    uint32_t source = GP_INVALID_ID;
+    const wpn_projectile_def_t *def = pdef(p->def);
+    if (def && def->render_class == WPN_RENDER_GRENADE && p->owner == -1) source = GP_DAMAGE_SOURCE_FRAG_GRENADE;
+    for (int body = -1; body < GP_MAX_ACTORS; body++) {
+        float centre[3], height;
+        if (body < 0) {
+            if (g->player.dead) continue;
+            memcpy(centre, g->player_pos, sizeof(centre));
+            height = player_eye_height(g);
+        } else {
+            const gameplay_actor_t *a = &g->actors[body];
+            if (!a->occupied || a->state == GP_DEAD) continue;
+            memcpy(centre, a->pos, sizeof(centre));
+            height = a->height;
+        }
+        centre[2] += height * 0.5f;
+        if (flags & 1u && body == p->owner) continue;                                  /* does not hurt owner (bit 0) */
+        int friendly = !hostile(p->faction, body_faction(g, body));
+        if (flags & 8u && friendly) continue;                                          /* does not hurt friends (bit 3) */
+        /* Allies take explosions only with friendly fire on; the player's own blast always hurts the player (as the grenades did). */
+        if (friendly && !g->friendly_fire && !(body < 0 && p->owner == -1) && body != p->owner) continue;
+        float d2 = distance2(centre, at);
+        if (d2 >= limit2) continue;
+        float d = shz_sqrtf(d2);
+        float scale = delta > 0.0f ? 1.0f - (d - falloff) / delta : 1.0f;
+        scale = fminf(fmaxf(scale, 0.0f), 1.0f);
+        if (scale <= 0.0f) continue;
+        if (trace(world, at, centre, 0.0f) < 0.999f) {
+            int seen = 0;
+            if (core > 0.0f && d > 1.0e-4f) {   /* the second ray: from a point one core radius off the blast, perpendicular to the line */
+                float axis[3] = { centre[0] - at[0], centre[1] - at[1], centre[2] - at[2] };
+                float off[3] = { -axis[1], axis[0], 0.0f };
+                float l2 = length2(off);
+                if (l2 > 1.0e-8f) {
+                    float s = core * shz_inv_sqrtf(l2), from[3] = { at[0] + off[0] * s, at[1] + off[1] * s, at[2] };
+                    seen = trace(world, from, centre, 0.0f) >= 0.999f;
+                }
+            }
+            if (!seen) continue;
+        }
+        /* damage.c:2560: the direction is the epicenter -> the body centre, normalized (travel away from the blast); the part is NONE (gut) */
+        float away[3] = { centre[0] - at[0], centre[1] - at[1], centre[2] - at[2] };
+        gameplay_hit_t ctx;
+        fill_hit(&ctx, GP_HIT_EXPLOSION, away, at, GP_PART_UNKNOWN, p->owner);
+        /* the blast is not "from weapon" (ai.c:636 is for impacts and attached detonations): only the enemy-damage row reaches it; no struck
+         * node, so the body's indirect damage material (damage.c:1747) */
+        dmg_t dm = { .amount = damage_amount(g, lower, lo, hi, scale), .attacker = p->owner, .attacker_faction = p->faction, .slot = (uint8_t)damage_slot,
+                     .proj = def, .scale = scale };
+        cause_damage(g, body, &dm, &ctx, owner_origin(g, p->owner, at), source, world);
+    }
+}
+
+/* projectile_detonate :1337. Returns 1 when it ran (the caller removes the projectile). */
+__attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const gameplay_world_t *world) {
+    float at[3] = { p->pos[0], p->pos[1], p->pos[2] };
+    float min = d->area_min, lo = d->area_lo, hi = d->area_hi, falloff = d->area_falloff, cutoff = d->area_cutoff, core = d->area_core;
+    uint32_t flags = d->area_flags;
+    int parent = (p->flags & GP_PF_ATTACHED) ? p->attached : GP_TARGET_NONE, super_done = 0;
+    if ((d->flags & 8u) && !(p->flags & GP_PF_SUPER_DONE) && parent >= 0) {   /* super combining: needles on an actor (never the player) */
+        int count = 0;
+        for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+            const gameplay_projectile_t *c = &g->projectiles[i];
+            count += c->active && c->def == p->def && (c->flags & GP_PF_ATTACHED) && c->attached == parent && !(c->flags & GP_PF_SUPER_DONE);
+        }
+        if (count > GP_COMBINE_MAX) {
+            for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+                gameplay_projectile_t *c = &g->projectiles[i];
+                if (!c->active || c->def != p->def || !(c->flags & GP_PF_ATTACHED) || c->attached != parent || (c->flags & GP_PF_SUPER_DONE)) continue;
+                if (count <= GP_COMBINE_MAX) { c->flags |= GP_PF_SUPER_DONE; c->timer *= frand(g); c->arming *= frand(g); }
+                else { c->timer = 0.0f; c->arming = 0.0f; }
+                count--;
+            }
+            min = d->super_min; lo = d->super_lo; hi = d->super_hi; falloff = d->super_falloff; cutoff = d->super_cutoff; core = 0.0f; flags = 0;
+            const gameplay_actor_t *pa = &g->actors[parent];
+            at[0] = pa->pos[0]; at[1] = pa->pos[1]; at[2] = pa->pos[2];   /* the parent's origin (:1394); the projectile is detached, so no attached damage */
+            super_done = 1;
+        }
+    }
+    area_damage(g, p, at, min, lo, hi, falloff, cutoff, core, flags, super_done ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA, world);
+    if (cutoff > 0.0f) {
+        float info[3] = { cutoff, 0.0f, 0.0f };
+        emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
+    }
+    if (!super_done && parent != GP_TARGET_NONE && (d->attached_hi > 0.0f || d->attached_lo > 0.0f)) {   /* :1449 attached damage goes to the parent */
+        /* projectiles.c:1456: the damage direction is the projectile's orientation, flying into the parent; an attached projectile has no
+         * velocity left, so the port uses the line from where it stuck to the parent's centre (HYPOTHESIS) */
+        gameplay_hit_t ctx;
+        float into[3] = { 0.0f, 0.0f, 0.0f };
+        if (parent >= 0) {
+            const gameplay_actor_t *pa = &g->actors[parent];
+            into[0] = pa->pos[0] - at[0]; into[1] = pa->pos[1] - at[1]; into[2] = pa->pos[2] + pa->height * 0.5f - at[2];
+        }
+        fill_hit(&ctx, GP_HIT_PROJECTILE, into, at, GP_PART_UNKNOWN, p->owner);
+        dmg_t dm = { .amount = damage_amount(g, d->attached_min, d->attached_lo, d->attached_hi, 1.0f), .attacker = p->owner,
+                     .attacker_faction = p->faction, .slot = WPN_DAMAGE_ATTACHED, .weapon = 1, .proj = d };   /* projectiles.c:1455: from weapon */
+        cause_damage(g, parent, &dm, &ctx, owner_origin(g, p->owner, at), GP_INVALID_ID, world);
+    }
+}
+
+/* projectile_collision :1501 for one hit. Updates the velocity and flags; may set the action. */
+__attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const hit_t *hit, shz_vec3_t *velocity,
+                    const gameplay_world_t *world) {
+    shz_vec3_t normal = shz_vec3_init(hit->normal[0], hit->normal[1], hit->normal[2]);
+    float speed = shz_vec3_magnitude(*velocity), damage_scale = 1.0f;
+    if (d->vf != d->v0) damage_scale = fminf(fmaxf((speed - d->vf) / (d->v0 - d->vf), 0.0f), 1.0f);
+    int hit_unit = hit->kind == HIT_BODY;
+    if (hit_unit && d->impact_hi > 0.0f) {
+        int friendly = !hostile(p->faction, body_faction(g, hit->body)) && !g->friendly_fire;
+        if (!friendly) {
+            /* projectiles.c:1563: damage.direction = the velocity into the surface (travel), before the response changes it */
+            gameplay_hit_t ctx;
+            float travel[3] = { velocity->x, velocity->y, velocity->z };
+            fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, hit->part, p->owner);
+            dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
+                         .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
+                         .point_z = hit->point[2], .dir = ctx.dir };   /* projectiles.c:1556: from weapon */
+            cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
+            if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(GP_HUMAN, g->actors[hit->body].faction)) {
+                gameplay_actor_t *a = &g->actors[hit->body];
+                a->target = -1; a->last_seen = 2.0f;
+                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+            }
+        }
+    }
+    const wpn_response_t *r = response_for(d, hit->material);
+    float impact_velocity = -shz_vec3_dot(*velocity, normal) - frand(g) * r->velocity_noise;
+    float cosine = speed > 1.0e-9f ? shz_vec3_dot(*velocity, normal) / speed : 0.0f;
+    float impact_angle = shz_acosf(fminf(fmaxf(cosine, -1.0f), 1.0f)) - 1.5707963f + (frand(g) * 2.0f - 1.0f) * r->angular_noise;
+    unsigned response;
+    if (r->potential_action &&
+        (r->angle_hi == 0.0f || (impact_angle >= r->angle_lo && impact_angle <= r->angle_hi)) &&
+        (r->velocity_hi == 0.0f || (impact_velocity >= r->velocity_lo && impact_velocity <= r->velocity_hi)) &&
+        (!(r->potential_flags & 1u) || hit_unit) && frand(g) >= r->skip)
+        response = r->potential_action;
+    else response = r->default_action;
+    if (response == WPN_RESP_OVERPENETRATE) {
+        if (hit_unit) {
+            *velocity = shz_vec3_scale(*velocity, 1.0f - r->initial_friction);
+            p->ignore = (int16_t)hit->body;
+        } else if (d->timer_delta_hi > 0.0f || d->timer_delta_lo > 0.0f) {
+            p->flags |= GP_PF_COLLIDED_ONCE | GP_PF_STOPPED;
+            response = WPN_RESP_ATTACH;
+        } else response = WPN_RESP_DETONATE;
+    }
+    if (response == WPN_RESP_REFLECT) {
+        float along = shz_vec3_dot(*velocity, normal);
+        shz_vec3_t parallel = shz_vec3_scale(normal, along), perpendicular = shz_vec3_sub(*velocity, parallel);
+        *velocity = shz_vec3_sub(shz_vec3_scale(perpendicular, 1.0f - r->perpendicular_friction), shz_vec3_scale(parallel, 1.0f - r->parallel_friction));
+    } else if (response != WPN_RESP_OVERPENETRATE) *velocity = shz_vec3_init(0, 0, 0);
+    if (r->angular_noise != 0.0f) *velocity = cone_about(g, *velocity, r->angular_noise);
+    if (r->velocity_noise != 0.0f) {
+        float magnitude = shz_vec3_magnitude(*velocity);
+        if (magnitude > 0.0f) *velocity = shz_vec3_scale(*velocity, (magnitude + (frand(g) * 2.0f - 1.0f) * r->velocity_noise) / magnitude);
+    }
+    float speed2 = shz_vec3_dot(*velocity, *velocity);
+    if (response != WPN_RESP_ATTACH && speed2 < d->vmin * d->vmin) p->action = GP_PA_DETONATE;
+    if (speed2 < 1.0e-4f) {   /* _real_epsilon (real_math.h:17) */
+        p->flags |= GP_PF_STOPPED;
+        if (hit->normal[2] > 0.3f) {
+            p->flags |= GP_PF_AT_REST;
+            if (d->timer_delta_hi == 0.0f && d->timer_delta_lo == 0.0f) p->action = GP_PA_DETONATE;
+        }
+    }
+    float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
+    emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def, hit->point, info);
+    switch (response) {
+    case WPN_RESP_DISAPPEAR: p->action = GP_PA_DISAPPEAR; break;
+    case WPN_RESP_DETONATE: p->action = GP_PA_DETONATE; break;
+    case WPN_RESP_ATTACH: {
+        if (hit_unit && (d->flags & 8u)) {   /* :1800 super combining: each hit restarts the siblings' fuse; the sixth arms the explosion */
+            int count = 0;
+            for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+                gameplay_projectile_t *c = &g->projectiles[i];
+                if (!c->active || c == p || c->def != p->def || !(c->flags & GP_PF_ATTACHED) || c->attached != hit->body || (c->flags & GP_PF_SUPER_DONE)) continue;
+                c->arming = 0.0f; c->timer = 0.0f;
+                if (++count >= GP_COMBINE_MAX) { p->flags |= GP_PF_WILL_SUPER; break; }
+            }
+        }
+        *velocity = shz_vec3_init(0, 0, 0);
+        p->flags |= GP_PF_ATTACHED | GP_PF_AT_REST;
+        memcpy(p->pos, hit->point, sizeof(p->pos));
+        p->attached = hit_unit ? (int16_t)hit->body : (int16_t)GP_TARGET_NONE;
+        if (hit_unit) {
+            const float *feet = hit->body < 0 ? g->player_pos : g->actors[hit->body].pos;
+            float yaw = hit->body < 0 ? 0.0f : g->actors[hit->body].yaw;
+            shz_sincos_t sc = shz_sincosf(-yaw);
+            float rel[3] = { p->pos[0] - feet[0], p->pos[1] - feet[1], p->pos[2] - feet[2] };
+            p->attach_off[0] = rel[0] * sc.cos - rel[1] * sc.sin; p->attach_off[1] = rel[0] * sc.sin + rel[1] * sc.cos; p->attach_off[2] = rel[2];
+        }
+        if (d->flags & 4u) {   /* max time if attached: the upper bound from here on */
+            float ticks = d->timer_delta_hi > 0.0f ? 1.0f / d->timer_delta_hi : 0.0f;
+            if (ticks >= 1.0f) p->timer_delta = 1.0f / ticks;
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+/* One tick of one projectile: projectile_update :665. `budget` is the world traces left this tick; `detonations` the area scans. */
+/* projectiles.c:753-814 homing: the velocity turned toward the target by the definition's guided angular velocity. */
+__attribute__((noinline)) static void steer(gameplay_t *g, const gameplay_projectile_t *p, const wpn_projectile_def_t *d, shz_vec3_t v, shz_vec3_t *new_v) {
+    float tp[3];
+    if (p->target != GP_TARGET_NONE && d->guided_rad_per_tick > 0.0f && homing_point(g, p->target, tp)) {
+        static const float guidance[4] = { 0.5f, 0.5f, 0.75f, 1.0f };   /* matg guidance vs player, a10 by difficulty: the fallback without a weapons.bin */
+        float vs_player = tables_on() ? wpn_difficulty(WPN_DIFF_GUIDANCE_VS_PLAYER, g->difficulty) : guidance[g->difficulty & 3u];   /* projectiles.c:769 */
+        float angular = d->guided_rad_per_tick * (p->target == -1 ? vs_player : 1.0f);
+        float dx = tp[0] - p->pos[0], dy = tp[1] - p->pos[1], dz = tp[2] - p->pos[2];
+        float distance = shz_sqrtf(dx * dx + dy * dy + dz * dz), wander_scale = distance > 10.0f ? 1.0f : distance > 2.0f ? (distance - 2.0f) * 0.125f : 0.0f;
+        /* the wander is a deterministic function of the tick and the projectile (projectiles.c:790 uses periodic_function wander) */
+        float phase_a = (float)((g->tick + 3u * p->serial) & 0xffffu) * (1.0f / 90.0f), phase_b = (float)((g->tick + 7u * p->serial) & 0xffffu) * (1.0f / 90.0f);
+        float pitch = 3.14159265f - shz_sinf(phase_a * 6.2831853f) * 1.5707963f, yaw = shz_sinf(phase_b * 6.2831853f) * 6.2831853f;
+        float cp = shz_cosf(pitch), sp = shz_sinf(pitch), cy = shz_cosf(yaw), sy = shz_sinf(yaw);
+        tp[0] += cp * cy * wander_scale; tp[1] += cp * sy * wander_scale; tp[2] += sp * wander_scale;
+        shz_vec3_t to_target = shz_vec3_init(tp[0] - p->pos[0], tp[1] - p->pos[1], tp[2] - p->pos[2]);
+        shz_vec3_t axis = shz_vec3_cross(v, to_target);
+        float axis_len = shz_vec3_magnitude(axis);
+        if (shz_vec3_dot(to_target, v) > 0.0f && axis_len > 1.0e-9f)
+            *new_v = rotate_about(v, shz_vec3_scale(axis, 1.0f / axis_len), angular);
+    }
+}
+
+typedef struct { float new_v[3], to[3], speed, final_speed; } step_t;
+
+/* One movement step of `t` ticks (the body of projectile_update's loop before the collision test): homing :753, deceleration :822,
+ * gravity :872 and the range limit :885. Fills the new velocity, the end of the segment and the speeds the collision gives back. */
+__attribute__((noinline)) static void plan_step(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, float t, step_t *out) {
+    shz_vec3_t v = shz_vec3_init(p->vel[0], p->vel[1], p->vel[2]);
+    float speed = shz_vec3_magnitude(v);
+    shz_vec3_t new_v = v, average_v = v;
+    float final_speed = speed, average_speed = speed;
+    steer(g, p, d, v, &new_v);
+    /* the disappear branch retires plasma rifle bolts at their final speed */
+    if (p->decel_timer >= 1.0f) {
+        if (speed > d->vf && d->decel != 0.0f) {
+            final_speed = speed - d->decel * t;
+            if (final_speed <= d->vf) {
+                float fraction = (speed - d->vf) / (d->decel * t);
+                final_speed = d->vf * 0.99f;
+                average_speed = (final_speed + speed) * fraction * 0.5f + (1.0f - fraction) * d->vf;
+                new_v = shz_vec3_scale(new_v, final_speed / speed);
+                average_v = shz_vec3_add(shz_vec3_scale(shz_vec3_add(new_v, v), fraction * 0.5f), shz_vec3_scale(new_v, 1.0f - fraction));
+            } else {
+                average_speed = speed - d->decel * t * 0.5f;
+                new_v = shz_vec3_scale(new_v, final_speed / speed);
+                average_v = shz_vec3_scale(shz_vec3_add(new_v, v), 0.5f);
+            }
+        } else if (d->max_range == 0.0f && d->timer_delta_hi == 0.0f && d->timer_delta_lo == 0.0f && d->vmin <= d->vf &&
+                   (d->decel != 0.0f || p->odometer >= d->max_dmg_dist)) {
+            p->action = GP_PA_DISAPPEAR;
+        } else if (speed < d->vf && speed > 0.0f) {
+            new_v = shz_vec3_scale(new_v, d->vf / speed * 0.99f);
+        }
+    }
+    new_v.z -= d->grav_per_tick2 * t;
+    average_v.z -= d->grav_per_tick2 * t * 0.5f;
+    float distance_fraction = 1.0f;
+    if (d->max_range != 0.0f && average_speed * t + p->odometer > d->max_range) {
+        distance_fraction = average_speed != 0.0f ? (d->max_range - p->odometer) / (average_speed * t) : 0.0f;
+        if (distance_fraction < 0.0f) distance_fraction = 0.0f;
+        p->action = GP_PA_DETONATE;
+    }
+    out->new_v[0] = new_v.x; out->new_v[1] = new_v.y; out->new_v[2] = new_v.z;
+    out->to[0] = p->pos[0] + average_v.x * distance_fraction * t;
+    out->to[1] = p->pos[1] + average_v.y * distance_fraction * t;
+    out->to[2] = p->pos[2] + average_v.z * distance_fraction * t;
+    out->speed = speed; out->final_speed = final_speed;
+}
+
+/* Where an attached projectile is: on its parent. */
+static void follow_parent(gameplay_t *g, gameplay_projectile_t *p) {
+    if (p->attached >= 0) {
+        const gameplay_actor_t *a = &g->actors[p->attached];
+        if (!a->occupied) p->action = GP_PA_DETONATE;   /* the parent was suspended: go off where it hangs */
+        else {
+            shz_sincos_t sc = shz_sincosf(a->yaw);
+            p->pos[0] = a->pos[0] + p->attach_off[0] * sc.cos - p->attach_off[1] * sc.sin;
+            p->pos[1] = a->pos[1] + p->attach_off[0] * sc.sin + p->attach_off[1] * sc.cos;
+            p->pos[2] = a->pos[2] + p->attach_off[2];
+        }
+    } else if (p->attached == -1) {
+        for (int k = 0; k < 3; k++) p->pos[k] = g->player_pos[k] + p->attach_off[k];
+    }
+}
+
+/* A projectile stuck to a living actor: the actor screams (units.c unit_scream, action_flee.c:707 while it flees from the grenade attached
+ * to it). The port has no flee action, so the event goes out every tick the projectile hangs there; the speech rules (aivox.c) drop it
+ * while a scream plays, as OpenCE's repeated unit_scream calls are dropped. */
+__attribute__((noinline)) static void scream_attached(gameplay_t *g, const gameplay_projectile_t *p, const gameplay_world_t *world) {
+    if (p->attached < 0 || p->attached >= GP_MAX_ACTORS) return;
+    const gameplay_actor_t *a = &g->actors[p->attached];
+    if (!a->occupied || a->state == GP_DEAD) return;
+    float info[3] = { (float)GP_SCREAM_GRENADE_ATTACHED, 0.0f, 0.0f };
+    emit(g, world, GP_EVENT_ACTOR_SCREAM, a->id, a->pos, info);
+}
+
+/* One tick of one projectile: projectile_update :665. `budget` is the world traces left this tick; `detonations` the area scans. */
+__attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world, unsigned *budget, unsigned *detonations) {
+    const wpn_projectile_def_t *d = pdef(p->def);
+    if (!d) { p->active = 0; return; }
+    memcpy(p->prev, p->pos, sizeof(p->prev));
+    p->arming += d->arming_delta;
+    p->decel_timer += d->decel_timer_delta;
+    /* :685-707 the detonation timer starts at once, after the first bounce or when at rest. "After the first bounce" is a fall through
+     * in OpenCE, so it ends up as "when at rest": kept. */
+    int running = (d->timer_starts == 1 || d->timer_starts == 2) ? (p->flags & GP_PF_STOPPED) != 0 : 1;
+    if (p->flags & (GP_PF_COUNTING | GP_PF_ATTACHED)) running = 1;
+    if (running) {
+        p->flags |= GP_PF_COUNTING;
+        p->timer += p->timer_delta;
+        if (p->timer >= 1.0f) p->action = GP_PA_DETONATE;
+    }
+    if (p->flags & GP_PF_ATTACHED) {
+        follow_parent(g, p);
+        scream_attached(g, p, world);
+    }
+    float remaining = 1.0f + (float)p->deferred;   /* a projectile that waited for the trace budget moves the time it missed */
+    unsigned collisions = 0;
+    int traced = 0;
+    while (remaining > 0.0f &&
+           (p->action == GP_PA_NONE || (p->action == GP_PA_DETONATE && d->arming_delta != 0.0f && p->arming < 1.0f)) &&
+           !(p->flags & (GP_PF_ATTACHED | GP_PF_AT_REST))) {
+        if (!traced && *budget == 0) { if (p->deferred < 3) p->deferred++; return; }   /* later: one segment with a trace */
+        float t = remaining;   /* the time left this tick, plus the ticks a deferred projectile missed: one segment, one trace */
+        step_t step;
+        plan_step(g, p, d, t, &step);
+        if (collisions >= GP_PROJ_MAX_SUBSTEPS) break;   /* the port's cap: the projectile stays where it is (OpenCE detonates it at 10 collisions) */
+        hit_t hit;
+        int collided = 0;
+        if (p->action != GP_PA_DISAPPEAR) {
+            if (!traced) { traced = 1; (*budget)--; }
+            find_hit(g, p->owner, p->ignore, p->pos, step.to, d->collision_radius, world, 1, &hit);
+            collided = hit.kind != HIT_NONE;
+        }
+        float seg = shz_sqrtf(distance2(p->pos, step.to));
+        if (!collided) {
+            p->odometer += seg;
+            memcpy(p->pos, step.to, sizeof(p->pos));
+            memcpy(p->vel, step.new_v, sizeof(p->vel));
+            break;
+        }
+        float used = (seg > 1.0e-9f ? hit.dist / seg : 0.0f) * t, left = t - used;
+        remaining -= used;
+        step.new_v[2] += d->grav_per_tick2 * left;   /* :925 give back the gravity and the deceleration of the unused part of the tick */
+        if (step.final_speed != 0.0f) {
+            float restored = left * d->decel + step.final_speed;
+            if (restored > step.speed) restored = step.speed;
+            for (int k = 0; k < 3; k++) step.new_v[k] *= restored / step.final_speed;
+        }
+        if (hit.normal[2] > 0.3f) p->flags |= GP_PF_COLLIDED_ONCE;
+        p->ignore = GP_TARGET_NONE;
+        p->odometer += shz_sqrtf(distance2(p->pos, hit.point));
+        memcpy(p->pos, hit.point, sizeof(p->pos));
+        shz_vec3_t carried = shz_vec3_init(step.new_v[0], step.new_v[1], step.new_v[2]);
+        collide(g, p, d, &hit, &carried, world);
+        p->vel[0] = carried.x; p->vel[1] = carried.y; p->vel[2] = carried.z;
+        collisions++;
+        if (p->flags & GP_PF_ATTACHED) break;
+    }
+    p->deferred = 0;
+    if (p->action == GP_PA_DETONATE) {
+        if (d->arming_delta != 0.0f && p->arming < 1.0f) return;   /* :1084 it goes off once armed */
+        if (*detonations >= GP_MAX_DETONATIONS_PER_TICK) return;   /* the rest wait for the next tick */
+        (*detonations)++;
+        detonate(g, p, d, world);
+        remove_projectile(g, p);
+    } else if (p->action == GP_PA_DISAPPEAR) remove_projectile(g, p);
+}
+
+__attribute__((noinline)) static void update_projectiles(gameplay_t *g, const gameplay_world_t *world) {
+    unsigned budget = GP_PROJ_TRACE_BUDGET, detonations = 0;
+    uint64_t late = 0;   /* the ones that waited last tick go first, so no projectile starves */
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) if (g->projectiles[i].active && g->projectiles[i].deferred) late |= 1ull << i;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+            gameplay_projectile_t *p = &g->projectiles[i];
+            if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) update_projectile(g, p, world, &budget, &detonations);
+        }
+}
+
+int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) {
+    if (g->player.dead || !valid_pos(eye) || !valid_pos(direction)) return 0;
+    unsigned type = g->player.grenade_type < GP_GRENADE_TYPES ? g->player.grenade_type : 0;
+    uint8_t *count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
+    if (!*count) {   /* the selected type ran out: the other one is thrown if there is one */
+        type ^= 1u;
+        count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
+        if (!*count) return 0;
+    }
+    float origin[3] = { eye[0], eye[1], eye[2] + GP_GRENADE_RISE };
+    const wpn_projectile_def_t *d = pdef(grenade_defs[type]);
+    int slot = free_projectile_slot(g);
+    if (slot < 0 || !d) return 0;
+    /* a grenade carries no initial velocity of its own (the thrower gives it): spawn it, then set the throw speed */
+    int made = gameplay_fire_projectile(g, grenade_defs[type], origin, direction, -1, GP_TARGET_NONE);
+    if (made < 0) return 0;
+    float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
+    gameplay_projectile_t *p = &g->projectiles[made];
+    for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * GP_GRENADE_SPEED;
+    (*count)--;
+    g->player.grenade_type = (uint8_t)type;
+    if (!*count && (type == 0 ? g->player.plasma_grenades : g->player.grenades)) g->player.grenade_type = (uint8_t)(type ^ 1u);   /* switch on empty */
+    return 1;
+}
+
+int gameplay_switch_grenade(gameplay_t *g) {
+    unsigned other = (g->player.grenade_type ^ 1u) & 1u;
+    unsigned have = other == 0 ? g->player.grenades : g->player.plasma_grenades;
+    if (!have) return 0;
+    g->player.grenade_type = (uint8_t)other;
+    return 1;
+}
+
+/* The sighting memory of one living actor, once per tick, and its last_seen countdown. An actor perceives an enemy while last_seen > 0
+ * (sense() and being shot refresh it to 2 s). The tick that starts perceiving after not doing so raises GP_EVENT_ACTOR_SIGHTED
+ * (actor_stimulus.c:1040 actor_stimulus_prop_sighted): sighted_enemy for the first enemy the actor ever saw, found_enemy for one seen again
+ * once out of sight GP_SIGHT_LOST_TICKS (ai_communication.c:6054 enemy_status_enabled[2]); a short loss raises nothing. The Dreamcast port has
+ * no prop memory, so every enemy counts as the same prop (docs/AUDIO.md, Vocals). */
+__attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
+    if (a->last_seen > 0.0f) {
+        if (!a->sighted) {
+            a->sighted = 1;
+            if (!a->seen_ever || a->unseen >= GP_SIGHT_LOST_TICKS) {
+                float info[3] = { a->seen_ever ? (float)GP_SIGHT_AGAIN : (float)GP_SIGHT_FIRST, a->seen_ever ? (float)a->unseen : 65535.0f, 0.0f };
+                emit(g, world, GP_EVENT_ACTOR_SIGHTED, a->id, a->pos, info);
+            }
+            a->seen_ever = 1;
+        }
+        a->unseen = 0;
+        a->last_seen -= GP_STEP;
+        if (a->last_seen <= 0.0f) { a->sighted = 0; a->unseen = 60; }   /* the two seconds of memory that just ran down */
+    } else if (a->sighted) { a->sighted = 0; a->unseen = 60; }   /* the target was dropped (gameplay_suspend_actor) */
+    else if (a->seen_ever && a->unseen < 0xFFFEu) a->unseen++;
+}
+
+/* The player's velocity per tick from the feet of two updates (the shots at the player lead it, actor_combat.c:2196): low-passed and
+ * clamped, a teleport (a checkpoint, a cutscene) must not aim a whole burst at nothing. */
+static void track_player_velocity(gameplay_t *g, const float previous[3], float dt) {
+    float v[3], scale = 1.0f / (dt * 30.0f), m2 = 0.0f;
+    for (int k = 0; k < 3; k++) { v[k] = (g->player_pos[k] - previous[k]) * scale; m2 += v[k] * v[k]; }
+    if (m2 > 0.2f * 0.2f) { float s = 0.2f * shz_inv_sqrtf(m2); for (int k = 0; k < 3; k++) v[k] *= s; }
+    for (int k = 0; k < 3; k++) g->player_vel[k] = g->player_vel[k] * 0.5f + v[k] * 0.5f;
+}
+
+/* damage.c:2080-2126 object_damage_update, the shield half, for the player: after the stun the shield gains the cyborg's recharge velocity
+ * (1/120 of its maximum a tick) x the friend recharge row (:2084-2089); the stun counts down only while the shield is below full. */
+static void tick_player_shield(gameplay_t *g) {
+    gameplay_player_t *p = &g->player;
+    float body, shield;
+    player_pools(g, 0, &body, &shield);
+    if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
+        if (p->shield_stun) p->shield_stun--;
+        else {
+            const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
+            p->shield += (c ? c->shield_recharge_velocity : GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f;
+            if (p->shield > 100.0f) p->shield = 100.0f;
+        }
+    }
+    p->hurt_delay = (float)p->shield_stun * GP_STEP;   /* seconds, for the HUD's shield-charging test */
+}
+
+/* One living actor's per-tick vitality: the moving memory, the late variant link, the shield recharge (the same rule as the player's,
+ * with the enemy or friend recharge row of its team). A variant tag set after the spawn and never linked is linked here. */
+static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
+    if (a->moving && !--a->moving) a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+    if (a->vlink == GP_VLINK_UNSET && a->variant_tag != GP_INVALID_ID) gameplay_set_actor_variant_tag(g, slot, a->variant_tag);
+    if (a->vlink != GP_VLINK_LINKED || !(a->max_shield > 0.0f) || a->shield >= a->max_shield) return;
+    if (a->shield_stun) { a->shield_stun--; return; }
+    const wpn_body_t *b = actor_body(a);
+    if (!b) return;
+    a->shield += b->shield_recharge_velocity * team_row(g, WPN_DIFF_ENEMY_RECHARGE, enemy_of_player(a->faction)) * a->max_shield;
+    if (a->shield > a->max_shield) a->shield = a->max_shield;
 }
 
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
+    float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
     memcpy(g->player_pos, feet, sizeof(g->player_pos));
     if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
+    if (g->tick) track_player_velocity(g, previous, dt);
     g->accumulator += dt;
     unsigned steps = 0;
     while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
@@ -473,19 +1827,17 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         g->tick++;
         gameplay_player_t *p = &g->player;
         if (p->damage_flash > 0.0f) p->damage_flash -= GP_STEP;
-        if (p->hurt_delay > 0.0f) p->hurt_delay -= GP_STEP;
-        else if (!p->dead && p->shield < 100.0f) {
-            p->shield += 25.0f * GP_STEP;
-            if (p->shield > 100.0f) p->shield = 100.0f;
-        }
+        tick_player_shield(g);
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
             if (a->state == GP_DEAD) { a->death_age += GP_STEP; continue; }
+            tick_damage(a);
+            tick_actor_vitality(g, a, i);
             a->cooldown -= GP_STEP;
             if (a->flash > 0.0f) a->flash -= GP_STEP;
             if (a->hurt > 0.0f) a->hurt -= GP_STEP;
-            if (a->last_seen > 0.0f) a->last_seen -= GP_STEP;
+            track_sight(g, a, world);
         }
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];
@@ -496,15 +1848,19 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied || a->state == GP_DEAD) continue;
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
-            attack(g, a, world);
+            attack(g, a, i, world);
         }
-        update_grenades(g, world);
+        update_projectiles(g, world);
     }
 }
 
-int gameplay_spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
-                          unsigned kind, unsigned amount, const float pos[3]) {
-    if (id == GP_INVALID_ID || kind >= GP_PICKUP_KINDS || !amount || !valid_pos(pos)) return GP_SPAWN_INVALID;
+static int is_weapon_pickup(unsigned kind) { return kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO; }
+
+static int spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned kind, unsigned amount,
+                        unsigned loaded, unsigned age_q, const float pos[3]) {
+    if (id == GP_INVALID_ID || kind >= GP_PICKUP_KINDS || !valid_pos(pos)) return GP_SPAWN_INVALID;
+    if (is_weapon_pickup(kind)) amount += 1;   /* reserve + 1: a weapon without spare rounds is still there */
+    else if (!amount) return GP_SPAWN_INVALID;
     int slot = -1, record = -1;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (g->pickups[i].occupied && g->pickups[i].id == id) return i;
@@ -520,14 +1876,63 @@ int gameplay_spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
         g->pickup_save[record].remaining = amount > 65535 ? 65535 : (uint16_t)amount;
         g->pickup_save[record].model_tag = model_tag;
         g->pickup_save[record].kind = (uint8_t)kind;
+        g->pickup_save[record].loaded = (uint16_t)loaded;
+        g->pickup_save[record].age_q = (uint8_t)age_q;
         memcpy(g->pickup_save[record].pos, pos, sizeof(g->pickup_save[record].pos));
     }
     if (slot < 0) return GP_SPAWN_FULL; /* Keep drop history until a resident slot is available. */
     gameplay_pickup_t *p = &g->pickups[slot];
     p->id = id; p->model_tag = model_tag; p->occupied = 1; p->kind = (uint8_t)kind;
     p->amount = g->pickup_save[record].remaining;
+    p->loaded = g->pickup_save[record].loaded;
+    p->age_q = g->pickup_save[record].age_q;
     memcpy(p->pos, pos, sizeof(p->pos));
     return slot;
+}
+
+int gameplay_spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
+                          unsigned kind, unsigned amount, const float pos[3]) {
+    return spawn_pickup(g, id, model_tag, kind, amount, GP_LOADED_FULL, 0, pos);
+}
+
+int gameplay_spawn_weapon_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned weapon_kind,
+                                 unsigned reserve, unsigned loaded, unsigned age_q, const float pos[3]) {
+    if (weapon_kind >= GP_WEAPON_KINDS) return GP_SPAWN_INVALID;
+    return spawn_pickup(g, id, model_tag, GP_PICKUP_WEAPON + weapon_kind, reserve, loaded > 0xFFFEu ? 0xFFFEu : loaded,
+                        age_q > 255u ? 255u : age_q, pos);
+}
+
+void gameplay_remove_pickup(gameplay_t *g, int slot) {
+    if (slot < 0 || slot >= GP_MAX_PICKUPS || !g->pickups[slot].occupied) return;
+    gameplay_pickup_t *p = &g->pickups[slot];
+    p->occupied = 0;
+    p->amount = 0;
+    for (unsigned k = 0; k < g->pickup_save_count; k++)
+        if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = 0; break; }
+    emit(g, NULL, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+}
+
+int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach, gameplay_collected_t *out,
+                            const gameplay_world_t *world) {
+    if (!valid_pos(pos) || !out || g->player.dead || !finite_float(reach) || reach <= 0.0f) return -1;
+    int best = -1;
+    float best_d2 = reach * reach;
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        const gameplay_pickup_t *p = &g->pickups[i];
+        if (!p->occupied || !is_weapon_pickup(p->kind)) continue;
+        float d2 = distance2(pos, p->pos);
+        if (d2 > best_d2) continue;
+        float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+        float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
+        if (trace(world, from, to, 0.0f) < 0.999f) continue;
+        best = i; best_d2 = d2;
+    }
+    if (best >= 0) {
+        const gameplay_pickup_t *p = &g->pickups[best];
+        out->kind = p->kind; out->amount = p->amount ? p->amount - 1u : 0u; out->id = p->id;
+        out->loaded = p->loaded; out->age_q = p->age_q;
+    }
+    return best;
 }
 
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
@@ -548,13 +1953,15 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
         if (p->model_tag || !p->remaining || distance2(p->pos, pos) > radius2) continue;
         int present = 0;
         for (int k = 0; k < GP_MAX_PICKUPS; k++) present |= g->pickups[k].occupied && g->pickups[k].id == p->id;
-        if (!present && gameplay_spawn_pickup(g, p->id, p->model_tag, p->kind, p->remaining, p->pos) >= 0) drops++;
+        if (!present && spawn_pickup(g, p->id, p->model_tag, p->kind, is_weapon_pickup(p->kind) ? p->remaining - 1u : p->remaining,
+                                     p->loaded, p->age_q, p->pos) >= 0) drops++;
     }
 }
 
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world) {
     gameplay_inventory_room_t room;
+    memset(&room, 0, sizeof(room));
     for (int k = 0; k < GP_WEAPON_KINDS; k++) room.ammo[k] = room.weapon[k] = ammo_room;
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
@@ -569,11 +1976,35 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
         if (trace(world, from, to, 0.0f) < 0.999f) continue;
         unsigned take = p->amount;
+        if (is_weapon_pickup(p->kind)) {
+            unsigned k = p->kind - GP_PICKUP_WEAPON;
+            unsigned reserve = p->amount - 1u, magazine = p->loaded == GP_LOADED_FULL ? 0u : p->loaded;
+            if (room->carried[k]) {   /* weapons.c:1080: a weapon of a kind the player carries gives its rounds, and stays until empty */
+                unsigned pool = reserve + magazine, grab = pool < room->ammo[k] ? pool : room->ammo[k];
+                if (!grab) continue;
+                unsigned from_reserve = grab < reserve ? grab : reserve;
+                reserve -= from_reserve;
+                magazine -= grab - from_reserve;
+                out->kind = GP_PICKUP_AMMO + k; out->amount = grab; out->id = p->id; out->loaded = 0; out->age_q = 0;
+                p->amount = (uint16_t)(reserve + 1u);
+                if (p->loaded != GP_LOADED_FULL) p->loaded = (uint16_t)magazine;
+                if (!reserve && !magazine) p->amount = 0;
+                p->occupied = p->amount != 0;
+                for (unsigned s = 0; s < g->pickup_save_count; s++)
+                    if (g->pickup_save[s].id == p->id) { g->pickup_save[s].remaining = p->amount; g->pickup_save[s].loaded = p->loaded; break; }
+                emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+                return 1;
+            }
+            if (!room->weapon[k]) continue;   /* two weapons carried: the swap prompt handles it */
+            out->kind = p->kind; out->amount = reserve; out->id = p->id; out->loaded = p->loaded; out->age_q = p->age_q;
+            p->amount = 0; p->occupied = 0;
+            for (unsigned s = 0; s < g->pickup_save_count; s++)
+                if (g->pickup_save[s].id == p->id) { g->pickup_save[s].remaining = 0; break; }
+            emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+            return 1;
+        }
         if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
             unsigned room_left = room->ammo[p->kind - GP_PICKUP_AMMO];
-            if (take > room_left) take = room_left;
-        } else if (p->kind >= GP_PICKUP_WEAPON) {
-            unsigned room_left = room->weapon[p->kind - GP_PICKUP_WEAPON];
             if (take > room_left) take = room_left;
         } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */
             uint8_t *count = p->kind == GP_PICKUP_GRENADE ? &g->player.grenades : &g->player.plasma_grenades;
@@ -594,26 +2025,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         p->occupied = p->amount != 0;
         for (int k = 0; k < g->pickup_save_count; k++)
             if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = p->amount; break; }
-        out->kind = p->kind; out->amount = take; out->id = p->id;
+        out->kind = p->kind; out->amount = take; out->id = p->id; out->loaded = 0; out->age_q = 0;
         emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
         return 1;
     }
     return 0;
-}
-
-int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) {
-    if (g->player.dead || !g->player.grenades || !valid_pos(eye) || !valid_pos(direction)) return 0;
-    float d2 = length2(direction);
-    if (d2 < 1.0e-8f || !finite_float(d2)) return 0;
-    int slot = -1;
-    for (int i = 0; i < GP_MAX_GRENADES; i++) if (!g->grenades[i].active) { slot = i; break; }
-    if (slot < 0) return 0;
-    gameplay_grenade_t *p = &g->grenades[slot];
-    float inv = shz_inv_sqrtf(d2);
-    memcpy(p->pos, eye, sizeof(p->pos));
-    for (int k = 0; k < 3; k++) p->velocity[k] = direction[k] * inv * 4.0f;
-    p->velocity[2] += 1.0f;
-    p->fuse = 2.0f; p->active = 1; p->faction = GP_HUMAN;
-    g->player.grenades--;
-    return 1;
 }

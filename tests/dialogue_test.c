@@ -58,6 +58,18 @@ int main(int argc, char **argv) {
     assert(starts[1] == 4); /* stop track */
     clock_ms = 400; dialogue_poll();
     assert(starts[1] == 4 && !channels[1].active);
+    /* sound_looping_set_alternate: the alternate loop plays at once, comes back at each loop end, and the tail is the alternate's */
+    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[1].entry->tag == 12 && !music_alternate);
+    dialogue_music_set_alternate(20, 1);   /* another looping sound, or none: nothing happens */
+    assert(channels[1].entry->tag == 12 && !music_alternate);
+    dialogue_music_set_alternate(21, 1);
+    assert(channels[1].entry->tag == 13 && music_alternate);
+    clock_ms += 200; dialogue_poll();
+    assert(channels[1].entry->tag == 13);
+    dialogue_music_stop();
+    assert(channels[1].entry->tag == 14 && !music_alternate);
+    clock_ms += 200; dialogue_poll();
+    assert(!channels[1].active);
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);

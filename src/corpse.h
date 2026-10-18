@@ -1,0 +1,96 @@
+/* The dead-body pool of M4: a fixed ring of cosmetic corpses that outlive the 32 gameplay actor slots. Standalone and asset-free: it
+ * knows no model, graph or clip data, only model TAGS, clip indices and frame counts the level hands in. Every struct is pointer-free
+ * so the pool could be checkpointed later; it is NOT checkpointed now (level.c clears it on restore and on BSP unload).
+ *
+ * OpenCE basis (CONFIRMED, paths relative to OpenCE/source):
+ *  - objects/objects.c:objects_garbage_collection 4104-4252: a dead unit stays a persistent object; garbage is collected only under
+ *    pressure (free memory / object count / active garbage count), from the END of the garbage list (oldest first), and never while
+ *    object_visible_to_any_player() is true (4208-4213). Nothing is collected on a timer.
+ *  - units/units.c:unit_update_animation case _unit_state_dying 10351-10391: the clip plays once, then ignore_translation is set and
+ *    the last frame is held forever (--frame_index replays it each tick).
+ *  - units/bipeds.c:biped_update_moving 3635-3715: while ignore_translation is clear, the clip's frame_info[frame_index] (dx, dy, dyaw)
+ *    moves and turns the body each tick, in the body's own forward/left frame.
+ * DC departures (concrete reason: no object memory pool, 16 MB RAM): 16 slots instead of the object pool, and when every slot is
+ * recently rendered the OLDEST non-player one is evicted anyway, where OpenCE would simply decline to collect. */
+#ifndef CORPSE_H
+#define CORPSE_H
+
+#include <stdint.h>
+
+#define CORPSE_MAX 16
+#define CORPSE_PLAYER_SLOT (CORPSE_MAX - 1)     /* reserved: only a player corpse lives here, only a player corpse replaces it */
+#define CORPSE_ACTOR_SLOTS (CORPSE_MAX - 1)     /* slots 0..CORPSE_ACTOR_SLOTS-1 are for actor corpses */
+#ifndef CORPSE_SEEN_FRAMES
+#define CORPSE_SEEN_FRAMES 8                    /* "rendered recently": drawn within the last N frames (object_visible_to_any_player) */
+#endif
+#define CORPSE_NO_ACTOR 0xFFFFFFFFu             /* actor_id of a corpse with no source actor (the player's) */
+
+/* What the level fills in when something dies. The module owns everything else. */
+typedef struct {
+    uint32_t model_tag;     /* the biped's model TAG (not a models[] index: those are rebuilt per BSP) */
+    uint32_t actor_id;      /* persistent id of the source actor, CORPSE_NO_ACTOR if none */
+    float pos[3];           /* feet at death */
+    float yaw;
+    uint32_t start_tick;    /* gameplay tick the death clip started */
+    int16_t clip;           /* DCN2 clip index of the death clip, <0: none (the body is posed at frame 0 and never moves) */
+    uint16_t clip_frames;   /* frame count of that clip, 30 frames per second, one per tick */
+    uint8_t is_player;      /* the player's Chief body: goes to the reserved slot */
+} corpse_spawn_t;
+
+typedef struct {
+    uint32_t model_tag, actor_id, start_tick;
+    uint32_t visible_stamp; /* render frame number of the last corpse_mark_visible */
+    uint32_t seq;           /* insertion order: the age used for "oldest" */
+    float pos[3];
+    float yaw;
+    int16_t clip;
+    uint16_t clip_frames;
+    uint16_t next_frame;    /* root-motion frames already consumed: frame_info[0..next_frame-1] has been applied */
+    uint8_t used, done, is_player, seen;    /* done: the clip is over, the body holds its last frame and no longer moves */
+    uint16_t reserved;
+} corpse_t;
+
+typedef struct {
+    corpse_t c[CORPSE_MAX];
+    uint32_t next_seq;
+} corpse_pool_t;
+
+/* The frame_info of one clip frame (animation_get_frame_info): out = {dx, dy, dyaw}, dx forward and dy left in the body's own frame,
+ * world units and radians for THIS tick (the caller applies movement_scale, bipeds.c:3709). Return 0 for "this clip has no motion". */
+typedef int (*corpse_motion_fn)(void *user, uint32_t model_tag, int clip, int frame, float out[3]);
+
+void corpse_init(corpse_pool_t *p);
+void corpse_clear(corpse_pool_t *p);
+
+/* Adds a body and returns its slot, or -1 for bad input (NULL, non-finite position). `frame` is the current render frame number.
+ * Policy: the same actor_id already resident is replaced in place; a player body always takes CORPSE_PLAYER_SLOT (replacing an older
+ * player body); an actor body takes the lowest free actor slot, else the oldest body not rendered in the last CORPSE_SEEN_FRAMES
+ * frames, else (DC departure) the oldest actor body. The player body is never evicted by an actor body.
+ * A new body counts as rendered on `frame` (it is drawn on the next one). */
+int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame);
+
+/* Stamps a body as rendered on `frame` (call from the draw loop for every corpse that passed the cull). Bad slots are ignored. */
+void corpse_mark_visible(corpse_pool_t *p, int slot, uint32_t frame);
+
+/* Slot of the live body of this actor, -1 if none (CORPSE_NO_ACTOR never matches). The player body is not found this way. */
+int corpse_find_by_actor(const corpse_pool_t *p, uint32_t actor_id);
+int corpse_find_player(const corpse_pool_t *p);
+const corpse_t *corpse_get(const corpse_pool_t *p, int slot);   /* NULL for a bad or empty slot */
+
+/* Clip time in frames at `tick`: (tick - start_tick), clamped to [0, clip_frames-1] so the last frame is held (units.c:10351-10391).
+ * 0 for a body without a clip. HYPOTHESIS: OpenCE may hold frame_count-2 because of the decrement; open question, one frame. */
+float corpse_pose_time(const corpse_t *c, uint32_t tick);
+
+/* Advances root motion to `tick`: for each body whose clip is not over, consumes the frame_info frames up to corpse_pose_time(tick) in
+ * order (frame 0 included, each exactly once), turning by dyaw and then moving by (dx, dy) rotated by the new yaw. After the last
+ * frame the body is `done` and never moves again (ignore_translation). `fn` may be NULL. Returns how many bodies moved or turned. */
+int corpse_step(corpse_pool_t *p, uint32_t tick, corpse_motion_fn fn, void *user);
+
+/* Drops every body of this model tag (the BSP that owned the model is going away). Returns how many. The player body goes too. */
+int corpse_remove_model(corpse_pool_t *p, uint32_t model_tag);
+void corpse_remove(corpse_pool_t *p, int slot);
+
+int corpse_count(const corpse_pool_t *p);           /* resident bodies */
+int corpse_count_actors(const corpse_pool_t *p);    /* resident actor bodies (not the player's) */
+
+#endif

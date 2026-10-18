@@ -283,12 +283,24 @@ class ProfileDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cp.set_actor_override(profile, "x10", 1, "a", None, None, "wireframe")
 
+    def test_machines_are_never_cards(self):
+        """Only characters, vehicles and props are cards: a door / gate / control row saved as Card is corrected to Model."""
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "machine", 1, 900, [0, 0, 0], "card")
+        cp.set_placement_override(profile, "control", 2, 901, [0, 0, 0], "card")
+        cp.set_placement_override(profile, "scenery", 3, 902, [0, 0, 0], "card")
+        self.assertEqual({r["kind"]: r["representation"] for r in profile["placements"]},
+                         {"machine": "mesh", "control": "mesh", "scenery": "card"})
+        old = {"schema": 3, "actors": [], "spawns": [], "placements": [
+            {"kind": "machine", "block_index": 7, "model_tag": 5, "pos": [0, 0, 0], "representation": "card"}]}
+        self.assertEqual(cp.upgrade_profile(old)["placements"][0]["representation"], "mesh")   # a map saved before the rule
+
     def test_placement_override_crud_and_keys(self):
         profile = cp.default_profile()
         cp.set_placement_override(profile, "machine", 9, 900, [1, 2, 3], "card", "door_1")
         cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), "mesh")
         self.assertEqual([(r["kind"], r["block_index"]) for r in profile["placements"]], [("scenery", 3), ("machine", 9)])
-        self.assertEqual(cp.placement_representation_byte(profile, "machine", 9), 2)
+        self.assertEqual(cp.placement_representation_byte(profile, "machine", 9), 1)   # a machine is never a card: Card is stored as Model
         self.assertEqual(cp.placement_representation_byte(profile, "scenery", 3), 1)
         self.assertEqual(cp.placement_representation_byte(profile, "scenery", 4), 0)
         cp.set_placement_override(profile, "machine", 9, 900, [1, 2, 3], None)   # Default removes the row

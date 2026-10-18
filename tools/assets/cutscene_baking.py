@@ -197,7 +197,8 @@ def missing_static_cards(profile: dict, ctx: cp.ProfileContext) -> list[int]:
             if tag is not None and not ctx.is_vehicle(tag):
                 tags.add(int(tag))
     for row in profile.get("placements", []):
-        if cp.normalize_representation(row.get("representation")) == "card" and row.get("model_tag") is not None:
+        if cp.normalize_representation(row.get("representation")) == "card" and row.get("model_tag") is not None \
+                and row.get("kind") not in cp.NEVER_CARD_KINDS:
             tags.add(int(row["model_tag"]))
     return sorted(t for t in tags if ctx.card_status(t).state == cp.NEEDS_STATIC_BAKE)
 

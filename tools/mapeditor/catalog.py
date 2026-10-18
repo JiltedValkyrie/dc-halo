@@ -120,6 +120,8 @@ class Entity:
 
     @property
     def shown_as(self):
+        if self.source != "cutscene" and self.kind in ("machine", "control"):
+            return "model"   # never a card (cutscene_profiles.NEVER_CARD_KINDS), whatever an old profile says
         return {"card": "card", "mesh": "model", None: self.default_shown_as}[self.override]
 
     def matrix(self):

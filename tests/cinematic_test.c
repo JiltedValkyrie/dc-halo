@@ -78,6 +78,26 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "path")) {
+        /* tests/test_cinematic.py path_fixture: actor 5 created at (1, 2, 3), a 10 sample path from tick 2 walking +0.5 wu a tick along x in clip 1
+         * (frames 0..9), turning from 0 to 90 degrees, then holding its last sample; a second path from tick 12 starts where the first ended */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->path == -1 && !actor_of(5)->locomotion_clip);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(!actor_of(5)->locomotion_clip && fabsf(actor_of(5)->position[0] - 1.0f) < 1e-4f);
+        assert(cinematic_update(1.0f / 30.0f) == 1);   /* tick 2: the path begins */
+        assert(actor_of(5)->path == 0 && !strcmp(actor_of(5)->locomotion_clip, "alert pistol move-front") && actor_of(5)->locomotion_frame < 0.01f);
+        assert(cinematic_update(2.5f / 30.0f) == 1);   /* tick 4.5: 2.5 samples in */
+        const cinematic_actor_t *a = actor_of(5);
+        assert(fabsf(a->position[0] - (1.0f + 1.25f)) < 1e-3f && fabsf(a->position[1] - 2.0f) < 1e-4f && fabsf(a->position[2] - 3.0f) < 1e-4f);
+        assert(fabsf(a->yaw - 3.14159265f * 0.5f * (2.5f / 9.0f)) < 2e-3f);
+        assert(a->locomotion_frame > 2.4f && a->locomotion_frame < 2.6f);
+        assert(cinematic_update(8.0f / 30.0f) == 1);   /* tick 12.5: the first path ended at tick 11 at x = 5.5, the second began there and is half a tick in */
+        a = actor_of(5);
+        assert(a->path == 1 && fabsf(a->position[0] - (1.0f + 4.5f + 0.25f)) < 2e-3f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "mixed")) {
         for (unsigned scene = 0; scene < 3; ++scene) check_mixed(scene);
         /* The runtime keeps the per-actor representation: card, default (CREATE resets), explicit mesh. */

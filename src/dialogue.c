@@ -43,6 +43,9 @@ static channel_t channels[2];
 static void *index_blob;
 static entry_t *entries;
 static loop_t *loops;
+typedef struct { uint32_t alt_loop, alt_stop; } alt_t;
+static alt_t *alts;           /* per loop (DCDL v3): the alternate loop and its stop (sound_looping_set_alternate) */
+static int music_alternate;   /* the playing looping sound is on its alternate */
 static selection_t *selections;
 static uint32_t entry_count, loop_count, selection_count, rng;
 static const loop_t *music_loop;
@@ -204,11 +207,11 @@ int dialogue_init(const char *base_dir) {
     if (!file) return last_error = DIALOGUE_MISSING;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCDL", 4) ||
-        (head[1] != 1 && head[1] != 2) || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
+        (head[1] != 1 && head[1] != 2 && head[1] != 3) || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
         fclose(file);
         return last_error = DIALOGUE_INVALID;
     }
-    size_t bytes = ((size_t)head[2] + head[3]) * 24;
+    size_t bytes = ((size_t)head[2] + head[3]) * 24 + (head[1] == 3 ? (size_t)head[3] * sizeof(alt_t) : 0);
     index_blob = malloc(bytes);
     if (!index_blob) { fclose(file); return last_error = DIALOGUE_RESOURCE; }
     int bad = fread(index_blob, 1, bytes, file) != bytes || fgetc(file) != EOF || ferror(file);
@@ -216,6 +219,7 @@ int dialogue_init(const char *base_dir) {
     entry_count = head[2]; loop_count = head[3];
     entries = index_blob;
     loops = (loop_t *)(entries + entry_count);
+    alts = head[1] == 3 ? (alt_t *)(loops + loop_count) : NULL;
     for (uint32_t i = 0; i < entry_count && !bad; ++i) {
         const entry_t *e = &entries[i];
         bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || e->pak > 2 ||
@@ -232,6 +236,8 @@ int dialogue_init(const char *base_dir) {
               (l->start != NO_TAG && !find_entry(l->start, 0)) ||
               (l->stop != NO_TAG && !find_entry(l->stop, 0));
     }
+    for (uint32_t i = 0; alts && i < loop_count && !bad; ++i)
+        bad = (alts[i].alt_loop != NO_TAG && !find_entry(alts[i].alt_loop, 0)) || (alts[i].alt_stop != NO_TAG && !find_entry(alts[i].alt_stop, 0));
     if (bad) { dialogue_shutdown(); return last_error = DIALOGUE_INVALID; }
     for (uint32_t i = 0; i < entry_count;) {
         uint32_t j = i + 1;
@@ -279,7 +285,7 @@ void dialogue_shutdown(void) {
     channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
     free(index_blob);
     free(selections);
-    index_blob = NULL; entries = NULL; loops = NULL; music_loop = NULL;
+    index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; music_loop = NULL; music_alternate = 0;
     selections = NULL;
     initialized = 0; entry_count = loop_count = selection_count = 0;
     queue_read = queue_write = 0;
@@ -318,17 +324,44 @@ int dialogue_music_start(uint32_t tag, int volume) {
         if (loops[i].tag == tag) { selected = &loops[i]; break; }
     uint32_t sound = selected ? (selected->start == NO_TAG ? selected->loop : selected->start) : tag;
     int result = start_channel(1, sound, volume, selected ? selected->gain : 256);
-    if (result == DIALOGUE_OK) music_loop = selected;
+    if (result == DIALOGUE_OK) { music_loop = selected; music_alternate = 0; }
     return result;
+}
+
+/* The loop to play next and the tail to play at the end: the alternate ones while sound_looping_set_alternate is on and the sound has them. */
+static uint32_t current_loop_sound(void) {
+    const alt_t *a = alts && music_loop ? &alts[music_loop - loops] : NULL;
+    return music_alternate && a && a->alt_loop != NO_TAG ? a->alt_loop : music_loop->loop;
+}
+
+static uint32_t current_stop_sound(const loop_t *l) {
+    const alt_t *a = alts && l ? &alts[l - loops] : NULL;
+    return music_alternate && a && a->alt_stop != NO_TAG ? a->alt_stop : l->stop;
+}
+
+void dialogue_music_set_alternate(uint32_t tag, int on) {
+    if (!initialized || !music_loop || music_loop->tag != tag) return;
+    on = on != 0;
+    if (on == music_alternate) return;
+    const alt_t *a = alts ? &alts[music_loop - loops] : NULL;
+    if (!a || a->alt_loop == NO_TAG) return;   /* this sound has no alternate */
+    music_alternate = on;
+    if (channels[1].active) {   /* OpenCE crossfades; one music stream here, so the swap is a cut at once */
+        int volume = channels[1].volume;
+        stop_channel(&channels[1]);
+        if (start_channel(1, current_loop_sound(), volume, music_loop->gain) < 0) music_loop = NULL;
+    }
 }
 
 void dialogue_music_stop(void) {
     if (!initialized) return;
     const loop_t *old = music_loop;
+    uint32_t stop = old ? current_stop_sound(old) : NO_TAG;
     music_loop = NULL;
     int volume = channels[1].volume;
     stop_channel(&channels[1]);
-    if (old && old->stop != NO_TAG) start_channel(1, old->stop, volume, old->gain);
+    music_alternate = 0;
+    if (old && stop != NO_TAG) start_channel(1, stop, volume, old->gain);
 }
 
 void dialogue_music_kill(void) {
@@ -350,7 +383,7 @@ void dialogue_poll(void) {
         if (now >= c->end) {
             int volume = c->volume;
             stop_channel(c);
-            if (i && music_loop && start_channel(1, music_loop->loop, volume, music_loop->gain) < 0)
+            if (i && music_loop && start_channel(1, current_loop_sound(), volume, music_loop->gain) < 0)
                 music_loop = NULL;
         } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
             stop_channel(c);

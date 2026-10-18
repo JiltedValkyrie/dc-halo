@@ -4,7 +4,7 @@
 
 /* Sheet tags and sprite rectangles are from assets_build/a10/bitmaps.json (the first sequence of each Halo particle bitmap):
  * flash h generic muzzle, sparks impact, smoke cloud, fire cloud. */
-static const uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83 };
+static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83 };   /* a10; tag indices differ per map: fx_set_sheet_tag */
 static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
     { { 0.0f, 0.40625f, 0.390625f, 0.8046875f }, { 0.0f, 0.0f, 0.390625f, 0.3984375f }, { 0.390625f, 0.0f, 0.78125f, 0.3984375f } },
     { { 0.5625f, 0.0f, 0.96875f, 0.40625f }, { 0.0f, 0.0f, 0.53125f, 0.5f }, { 0.0f, 0.5f, 0.453125f, 0.9375f } },
@@ -96,6 +96,13 @@ void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
     tint(s, 0.5f, 0.46f, 0.4f);
 }
 
+void fx_trail(fx_t *fx, const float pos[3]) {
+    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.6f, 0.012f, 0.04f);
+    s->drag = 2.0f;
+    s->spin = frange(fx, -1.0f, 1.0f);
+    tint(s, 0.62f, 0.6f, 0.58f);
+}
+
 void fx_explosion(fx_t *fx, const float pos[3], float radius) {
     static const float up[3] = { 0, 0, 1 };
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
@@ -143,6 +150,8 @@ void fx_update(fx_t *fx, float dt) {
         p->rot += p->spin * dt;
     }
 }
+
+void fx_set_sheet_tag(unsigned sheet, uint32_t tag) { if (sheet < FX_SHEETS) sheet_tag[sheet] = tag; }
 
 uint32_t fx_sheet_tag(unsigned sheet) { return sheet < FX_SHEETS ? sheet_tag[sheet] : 0; }
 

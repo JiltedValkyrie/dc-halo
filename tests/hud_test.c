@@ -3,6 +3,7 @@
  *       src/hud_sound.c -lm -o build/hud_test
  *   build/hud_test [assets_build/a10/tags.pak]
  * Skips (exit 0) when tags.pak is missing; the sprite pak tests skip when hud_sprites.pak is missing. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +48,7 @@ static void draw(void *user, const hud_draw_t *d) {
 }
 
 static hud_sink_t make_sink(log_t *l) {
-    hud_sink_t s = { l, tag, frame_count, draw };
+    hud_sink_t s = { l, tag, frame_count, draw, NULL };
     return s;
 }
 
@@ -712,6 +713,73 @@ static void test_sound_player(void) {
     CHECK(l.stops == 0);
 }
 
+/* Nav points (hud_nav_points.c): placement against OpenCE's formulas, then the draws from the real hudg arrows. */
+static void test_nav(void) {
+    hud_layout_set_inset(0, 0);
+    hud_nav_view_t view;
+    memset(&view, 0, sizeof(view));
+    view.forward[0] = 1; view.right[1] = -1; view.up[2] = 1; view.focal = 320.0f / 0.70020753821f;
+    const float hr = 300, vr = 220;
+    hud_nav_place_t at;
+    hud_nav_point_t p = { { 20, 0, 0 }, 1, 0 };
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_ON_SCREEN && fabsf(at.x - 320) < 0.01f && fabsf(at.y - 240) < 0.01f && at.scale == 0.5f && fabsf(at.distance - 20) < 1e-3f);
+    p.pos[0] = 5; p.pos[1] = -1;   /* right of the view: x grows */
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_ON_SCREEN && at.x > 320 && fabsf(at.scale - (powf(1.0f - at.distance / 15.0f, 0.7f) + 0.5f)) < 1e-4f);
+    p.occluded = 1;
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_OCCLUDED);
+    p.occluded = 0;
+    p.pos[0] = -10; p.pos[1] = 0; p.pos[2] = 0;   /* straight behind: the bottom of the ellipse */
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_OFF_SCREEN && fabsf(at.x - 320) < 0.01f && fabsf(at.y - (240 + vr)) < 0.01f && fabsf(at.theta) < 1e-3f);
+    p.pos[0] = 1; p.pos[1] = 0; p.pos[2] = 10;   /* far above the frame: top of the ellipse, arrow turned half way round */
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_OFF_SCREEN && fabsf(at.x - 320) < 0.01f && fabsf(at.y - (240 - vr)) < 0.01f && fabsf(fabsf(at.theta) - 3.14159265f) < 1e-3f);
+    hud_nav_place(&view, &p, hr, vr, 1, &at);
+    CHECK(at.theta == 0.0f);   /* dont_rotate_offscreen */
+    p.pos[0] = 10; p.pos[1] = -100; p.pos[2] = 0;   /* off to the right: on the ellipse's right edge, projected outside the window */
+    hud_nav_place(&view, &p, hr, vr, 0, &at);
+    CHECK(at.type == HUD_WAYPOINT_OFF_SCREEN && fabsf(at.x - (320 + hr)) < 1.0f);
+
+    uint32_t size = 0, hudg = HUD_NONE;
+    for (uint32_t i = 0; i < pak_count && hudg == HUD_NONE; i++) {
+        uint32_t t, class_code;
+        memcpy(&t, pak + 8 + i * 16, 4); memcpy(&class_code, pak + 8 + i * 16 + 4, 4);
+        if (class_code == 0x68756467u) hudg = t;   /* class bytes are stored reversed: 'hudg' */
+    }
+    if (hudg == HUD_NONE) { printf("SKIP nav draw: no hud globals tag\n"); return; }
+    const hud_globals_t *g = (const hud_globals_t *)tag(NULL, hudg, &size);
+    printf("nav: arrow bitmap tag %u, %d arrows, offsets t%.0f b%.0f l%.0f r%.0f\n", g->waypoint.arrow_bitmap.index, g->waypoint.arrows.count,
+           g->waypoint.top, g->waypoint.bottom, g->waypoint.left, g->waypoint.right);
+    CHECK(g->waypoint.arrow_bitmap.index != HUD_NONE && g->waypoint.arrows.count >= 2);
+    const hud_waypoint_arrow_t *arrow = hud_block_at(tag(NULL, hudg, &size), &g->waypoint.arrows, sizeof(hud_waypoint_arrow_t), 1);
+    CHECK(arrow != NULL);
+    if (!arrow) return;
+    printf("nav: arrow 1 '%s' sequences %d %d %d opacity %.2f fade %.2f flags %u\n", arrow->name, arrow->sequence[0], arrow->sequence[1],
+           arrow->sequence[2], arrow->opacity, arrow->fade, arrow->flags);
+    log_t l = { .n = 0 };
+    hud_sink_t sink = make_sink(&l);
+    hud_nav_point_t ahead = { { 20, 0, 0 }, 1, 0 };
+    hud_nav_render(&sink, hudg, COUNTER_DIGITS, &view, &ahead, 1);
+    CHECK(l.n == 1 + 6);   /* arrow, then 3 digits + point + 1 decimal + m */
+    CHECK(l.n >= 1 && l.d[0].bitmap == g->waypoint.arrow_bitmap.index && l.d[0].sequence == arrow->sequence[HUD_WAYPOINT_ON_SCREEN] &&
+          l.d[0].corner == HUD_ANCHOR_CENTER && l.d[0].px == 320 && l.d[0].py == 240);
+    l.n = 0;
+    hud_nav_point_t behind = { { -10, 0, 0 }, 1, 0 };
+    hud_nav_render(&sink, hudg, COUNTER_DIGITS, &view, &behind, 1);
+    CHECK(l.n == 1 && l.d[0].sequence == arrow->sequence[HUD_WAYPOINT_OFF_SCREEN]);   /* no distance readout off screen */
+    l.n = 0;
+    hud_nav_point_t hidden = { { 20, 0, 0 }, 1, 1 };
+    hud_nav_render(&sink, hudg, COUNTER_DIGITS, &view, &hidden, 1);
+    CHECK(l.n == 7 && l.d[0].sequence == arrow->sequence[HUD_WAYPOINT_OCCLUDED]);
+    l.n = 0;
+    hud_nav_point_t bad = { { 20, 0, 0 }, 99, 0 };
+    hud_nav_render(&sink, hudg, COUNTER_DIGITS, &view, &bad, 1);
+    CHECK(l.n == 0);   /* an arrow index past the block draws nothing */
+}
+
 int main(int argc, char **argv) {
     const char *path = "assets_build/a10/tags.pak";
     const char *dump_mode = NULL;
@@ -755,6 +823,7 @@ int main(int argc, char **argv) {
     test_grenade();
     test_script_flags();
     test_sensor();
+    test_nav();
     printf(failures ? "hud_test: %d FAILED\n" : "hud_test: ok\n", failures);
     return failures ? 1 : 0;
 }

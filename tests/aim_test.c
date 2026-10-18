@@ -112,7 +112,7 @@ static void test_target(void) {
     CHECK(aim_find(&g, &p, eye, dir, NULL, &t));
     CHECK(t.autoaim == 0.0f && t.magnetism > 0.0f && t.magnetism < 1.0f);
     /* wall in the way */
-    gameplay_world_t wall = { blocked_trace, NULL, NULL, NULL };
+    gameplay_world_t wall = { blocked_trace, NULL, NULL, NULL, NULL };
     spawn_elite(10.0f, 0.0f, 0.5f - 0.72f * 0.5f);
     CHECK(!aim_find(&g, &p, eye, dir, &wall, &t));
     /* dead, friendly and out of range actors are not targets */

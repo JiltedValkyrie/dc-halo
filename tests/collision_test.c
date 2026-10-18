@@ -7,6 +7,8 @@
 #include <string.h>
 #include "collision.h"
 
+#define NONE_ 0xFFFFFFFFu
+#define LEAF_ 0x80000000u
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
@@ -143,6 +145,157 @@ static void hook_regression(const char *program_path) {
     coll_free(); remove(path);
 }
 
+/* Write a DCCB v2 tree: nodes are {plane, back, front}. */
+static int write_tree(const char *path, const uint32_t (*nodes)[3], uint32_t node_count,
+                      const float (*planes)[4], uint32_t plane_count) {
+    FILE *file = fopen(path, "wb");
+    if (!file) return -1;
+    const uint32_t header[4] = { 0x42434344u, 2, node_count, plane_count };
+    uint8_t pad[16] = { 0 };
+    size_t pad_bytes = (16 - (node_count * 12) % 16) % 16;
+    int okay = fwrite(header, 1, sizeof(header), file) == sizeof(header) &&
+               fwrite(nodes, 12, node_count, file) == node_count &&
+               fwrite(pad, 1, pad_bytes, file) == pad_bytes &&
+               fwrite(planes, 16, plane_count, file) == plane_count;
+    if (fclose(file) != 0) okay = 0;
+    return okay ? 0 : -1;
+}
+
+/* Walk +x along a wall at y = 1 while pressing into it. Returns the final x. */
+static float wall_walk(void) {
+    float pos[3] = { -1, 1 - COLL_RADIUS - .002f, COLL_RADIUS + .002f };
+    const float step[3] = { .04f, .015f, 0 };
+    for (int i = 0; i < 100; i++)
+        coll_slide(pos, step);
+    return pos[0];
+}
+
+/* Corridor wall (solid y >= 1) with a shallow rib and, in a second fixture, a side recess (x 0..0.3, y 1..1.5), like
+ * bulkhead frames and the a10 jeffrey tube openings. OpenCE sweeps the pill against vertex spheres and convex edge
+ * cylinders and ignores concave edges (physics/collision_features.c), so the player deflects past both. */
+static void wall_bump_regression(const char *program_path) {
+    char path[1024];
+    snprintf(path, sizeof(path), "%s.wall-test.dcc", program_path);
+    const float planes[5][4] = { {0,0,1,0}, {0,1,0,1}, {0,1,0,.95f}, {1,0,0,0}, {1,0,0,.3f} };
+    const uint32_t rib[5][3] = { {0,NONE_,1}, {1,2,NONE_}, {2,LEAF_,3}, {3,LEAF_,4}, {4,NONE_,LEAF_} };
+    CHECK(write_tree(path, rib, 5, planes, 5) == 0 && coll_load(path) == 0, "load rib fixture");
+    float x = wall_walk();
+    CHECK(x > 1.0f, "player stuck on shallow wall rib at x %.3f", x);
+    coll_free();
+
+    const float recess_planes[5][4] = { {0,0,1,0}, {0,1,0,1}, {1,0,0,0}, {1,0,0,.3f}, {0,1,0,1.5f} };
+    const uint32_t recess[5][3] = { {0,NONE_,1}, {1,LEAF_,2}, {2,NONE_,3}, {3,4,NONE_}, {4,LEAF_,NONE_} };
+    CHECK(write_tree(path, recess, 5, recess_planes, 5) == 0 && coll_load(path) == 0, "load recess fixture");
+    x = wall_walk();
+    CHECK(x > 1.0f, "player stuck on side recess jamb at x %.3f", x);
+
+    /* a deep rib is still a wall */
+    coll_free();
+    const float deep_planes[5][4] = { {0,0,1,0}, {0,1,0,1}, {0,1,0,.7f}, {1,0,0,0}, {1,0,0,.3f} };
+    CHECK(write_tree(path, rib, 5, deep_planes, 5) == 0 && coll_load(path) == 0, "load deep rib fixture");
+    x = wall_walk();
+    CHECK(x < 0.1f, "player walked through a deep rib to x %.3f", x);
+    coll_free();
+    remove(path);
+}
+
+/* DCCB v4 (tools/assets/convert_collision.py): plane_material and the sheet material word. A hit reports the material of the
+ * plane (or sheet) it landed on; v2/v3 files, coll models, the extra hook and misses report COLL_MATERIAL_NONE. One node, the
+ * floor plane z = 0 (front empty, back solid), plane_material = { 7 }. version 4 with `table` 0: the table is missing. */
+static int write_floor(const char *path, uint32_t version, int table, int with_sheet, uint32_t sheet_material, uint8_t floor_material) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    const uint32_t header[4] = { 0x42434344u, version, 1, 1 };
+    const uint32_t node[4] = { 0, NONE_, 0x80000000u, 0 };   /* 12 bytes + 4 pad */
+    const float plane[4] = { 0, 0, 1, 0 };
+    fwrite(header, sizeof(header), 1, f);
+    fwrite(node, 12, 1, f);
+    fwrite(node + 3, 4, 1, f);
+    fwrite(plane, sizeof(plane), 1, f);
+    if (version >= 3) {
+        const uint32_t count[4] = { (uint32_t)with_sheet, 0, 0, 0 };
+        fwrite(count, sizeof(count), 1, f);
+        if (with_sheet) {   /* a triangle in the plane z = 3 covering x,y in 0..4 */
+            float s[20] = { 0, 0, 3,  4, 0, 0,  0, 4, 0,  0, 0, 1, 3,  0, 0, 3,  4, 4, 3, 0 };
+            memcpy(&s[19], &sheet_material, 4);
+            fwrite(s, sizeof(s), 1, f);
+        }
+    }
+    if (version == 4 && table) {
+        const uint8_t m[4] = { floor_material, 0, 0, 0 };
+        fwrite(m, 4, 1, f);
+    }
+    return fclose(f) == 0 ? 0 : -1;
+}
+
+static void material_regression(const char *program_path) {
+    char path[1024];
+    snprintf(path, sizeof(path), "%s.material-test.dcc", program_path);
+    float down_a[3] = { 1, 1, 1 }, down_b[3] = { 1, 1, -1 };
+    coll_trace_t t;
+
+    CHECK(write_floor(path, 4, 1, 0, 0, 7) == 0 && coll_load(path) == 0, "load v4 floor");
+    CHECK(coll_trace(down_a, down_b, 0, &t) && fabsf(t.fraction - .5f) < .01f && t.material == 7, "point hit material %u", t.material);
+    CHECK(coll_trace(down_a, down_b, COLL_RADIUS, &t) && t.material == 7, "sphere hit material %u", t.material);
+    float miss_a[3] = { 1, 1, 2 }, miss_b[3] = { 1, 1, 1 };
+    CHECK(!coll_trace(miss_a, miss_b, 0, &t) && t.material == COLL_MATERIAL_NONE, "a miss reports NONE");
+
+    /* the extra hook (placed scenery): the nearer hit wins and carries no material */
+    hook_fraction = .1f; hook_calls = 0;
+    coll_set_extra(hook);
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.fraction == .1f && t.material == COLL_MATERIAL_NONE, "hook hit material %u", t.material);
+    hook_fraction = .9f;
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.fraction < .6f && t.material == 7, "BSP hit lost its material to a farther hook");
+    coll_set_extra(NULL);
+
+    /* a coll model swapped in during coll_model_trace must not read the level's table (its planes are another array) */
+    static uint32_t blob[52] __attribute__((aligned(16)));
+    const uint32_t mh[4] = { 0x42434344u, 3, 6, 6 };
+    const float mp[6][4] = { {1,0,0,1}, {-1,0,0,0}, {0,1,0,1}, {0,-1,0,0}, {0,0,1,1}, {0,0,-1,0} };
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, mh, 16);
+    for (uint32_t i = 0; i < 6; i++) { blob[4+i*3] = i; blob[5+i*3] = i < 5 ? i+1 : 0xFFFFFFFFu; blob[6+i*3] = 0x80000000u; }
+    memcpy(blob + 24, mp, sizeof(mp));
+    coll_model_t m;
+    CHECK(coll_model_parse(blob, sizeof(blob), &m) == 0, "parse model");
+    float ma[3] = { -1, .5f, .5f }, mb[3] = { 3, .5f, .5f };
+    CHECK(coll_model_trace(&m, ma, mb, 0, &t) && t.material == COLL_MATERIAL_NONE, "model hit material %u", t.material);
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.material == 7, "level table lost after a model trace");
+    coll_free();
+    CHECK(coll_trace(down_a, down_b, 0, &t) == 0, "unloaded collision hit");
+
+    CHECK(write_floor(path, 4, 1, 0, 0, 255) == 0 && coll_load(path) == 0, "load NONE floor");
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.material == COLL_MATERIAL_NONE, "NONE plane material %u", t.material);
+    coll_free();
+    CHECK(write_floor(path, 4, 1, 0, 0, 40) == 0 && coll_load(path) == 0, "load out of range floor");
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.material == COLL_MATERIAL_NONE, "a type of 32 or more reads NONE (%u)", t.material);
+    coll_free();
+
+    /* version 3 and the legacy hull-only version 2: loads, no material */
+    CHECK(write_floor(path, 3, 0, 0, 0, 0) == 0 && coll_load(path) == 0, "load v3 floor");
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.material == COLL_MATERIAL_NONE, "v3 reports material %u", t.material);
+    coll_free();
+    CHECK(write_floor(path, 2, 0, 0, 0, 0) == 0 && coll_load(path) == 0, "load v2 floor");
+    CHECK(coll_trace(down_a, down_b, 0, &t) && t.material == COLL_MATERIAL_NONE, "v2 reports material %u", t.material);
+    coll_free();
+
+    /* a version 4 file without its table (or with a stray byte) is refused whole */
+    CHECK(write_floor(path, 4, 0, 0, 0, 0) == 0 && coll_load(path) < 0 && !coll_loaded(), "v4 without a material table loaded");
+    CHECK(write_floor(path, 4, 1, 1, 4, 7) == 0 && coll_load(path) == 0, "load v4 sheet");
+
+    /* sheet material: the sheet at z = 3 over the (empty) front half space carries wood (4); the floor still reports 7 */
+    float sa[3] = { 1, 1, 4 }, sb[3] = { 1, 1, 2 };
+    CHECK(coll_trace(sa, sb, 0, &t) && fabsf(t.fraction - .5f) < .01f && t.material == 4, "sheet material %u", t.material);
+    CHECK(coll_trace(sa, down_b, 0, &t) && fabsf(t.fraction - .2f) < .01f && t.material == 4, "sheet above floor %u", t.material);
+    float fa[3] = { 1, 1, 1.5f };
+    CHECK(coll_trace(fa, down_b, 0, &t) && t.material == 7, "floor below the sheet %u", t.material);
+    coll_free();
+    CHECK(write_floor(path, 4, 1, 1, 99, 7) == 0 && coll_load(path) == 0, "load v4 sheet with a bad type");
+    CHECK(coll_trace(sa, sb, 0, &t) && t.material == COLL_MATERIAL_NONE, "bad sheet type reads %u", t.material);
+    coll_free();
+    remove(path);
+}
+
 /* OpenCE a10 cyborg camera: 0.62 standing, 0.35 crouched, blended with crouch (feet sphere centre is 0.2 over the floor). */
 static void eye_regression(void) {
     float mid=(COLL_HEAD+COLL_CROUCH_HEAD)*.5f;
@@ -152,11 +305,28 @@ static void eye_regression(void) {
     CHECK(fabsf(coll_eye_offset(COLL_HEAD+.5f)-coll_eye_offset(COLL_HEAD))<1e-5f,"eye above standing clamps");
 }
 
+/* collision_test --material file.dcc x y z0 z1 expected: a point trace from (x y z0) to (x y z1) must hit with that material
+ * (tests/test_footsteps.py runs the Python writer's files through the C loader this way; expected 255 = NONE, -1 = no hit) */
+static int material_probe(char **argv) {
+    if (coll_load(argv[2]) != 0) { printf("load %s failed\n", argv[2]); return 1; }
+    float a[3] = { (float)atof(argv[3]), (float)atof(argv[4]), (float)atof(argv[5]) }, b[3] = { a[0], a[1], (float)atof(argv[6]) };
+    int expect = atoi(argv[7]);
+    coll_trace_t t;
+    int hit = coll_trace(a, b, 0, &t);
+    printf("hit %d material %u\n", hit, hit ? t.material : 0u);
+    coll_free();
+    return expect < 0 ? hit != 0 : !hit || t.material != (unsigned)expect;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 7 && !strcmp(argv[1], "--material"))
+        return material_probe(argv);
     eye_regression();
     crouch_regression(argv[0]);
     sheet_regression(argv[0]);
     hook_regression(argv[0]);
+    wall_bump_regression(argv[0]);
+    material_regression(argv[0]);
     if(argc>1 && !strcmp(argv[1],"--synthetic-only")) {
         printf(failures ? "FAILED (%d)\n" : "crouch regression passed\n",failures);
         return failures!=0;

@@ -31,6 +31,7 @@ the D-pad at one fixed speed. All of that is replaced.
 | `interface/hud_unit.c` :508, :785 | Shield memory and fade, overcharge colours, health colour cutoffs, shield and health flash, motion sensor panel. | `hud_unit_update`, `hud_unit_render` |
 | `hud_unit.c` :614, `effects/player_effects.c` :1282 | Damage arrows: top/bottom when the attacker is more than 30 degrees above/below, left/right by the angle, shown while the tick counter is 1..29. | `hud_damage_hit`, `hud_damage_render` |
 | `interface/motion_sensor.c` :292, :507, :637, :1011, :1050; halo-64 `rasterizer/xbox/rasterizer_xbox_motion_sensor.c` :134-:343 | History ring of 10, full scan every 15 ticks, moving or firing units in range, blip type colours, `distance^0.7` mapping, fading ripple. Blip position `p * -1/32` (x) and `p / 32` (y) in panel units, radius `size / 16` units, one unit = the 42 px panel radius, colour times intensity, additive. | `hud_sensor.c` |
+| `interface/hud_nav_points.c` :639 `hud_get_nav_point_render_type`, :678 `custom_render_nav_point`, :900 `hud_render_nav_points`, :975 update; `hud_definitions.h` :90; `hs/hs.c` :14672-14690; `render/render_cameras.c` `render_camera_view_to_screen` | Four nav slots per player (`activate_team_nav_point_flag` updates a slot with the same flag, else takes a free one). Flag points sit at the cutscene flag plus the script's z offset. Occluded when a line-of-sight test from the head hits anything but the target. Arrow scale 0.5 beyond 15 wu, else `(1 - d/15)^0.7 + 0.5`. Projection in view space (x right, y up); behind the camera or outside the ellipse (`hudg` waypoint offsets inset the window) the arrow clamps to the ellipse and turns by `-atan2(x, y)` unless the arrow has `dont_rotate_offscreen`. Three sprite sequences per arrow (on screen, off screen, occluded); colour times `1 - fade`, alpha = opacity. Distance in metres (`d * 3.048`), 3 digits + 1 decimal + `m`, drawn by the arrow only while it is not off screen. | `campaign.c` `CAMP_NAV_ON/OFF`, `level.c`, `hud_nav_place`, `hud_nav_render` |
 | `interface/hud_messaging.c` :1361, :522, `interface/hud.c` :849 `hud_autosave` | Help text from the level hmt, icons from `messaging_icons`, item log: 4 lines, 2 s up, 2 s fade (`alpha * fade^1.9`), "Checkpoint... done". | `hud_game.c` `draw_messages` |
 | `game/aim_assist.c` :142-:700 | Autoaim/magnetism levels (attenuation to half angle and half distance), target ordering, line of sight, projectile bend toward the target, pinned to the deviation cone. | `aim.c` |
 | `game/player_control.c` :567, :1131-:1361, :762, :2067, :747 | Look function (matg), look rates 120/60 deg/s, yaw acceleration (x3 after 1 s pegged), zoom slows look, magnetism friction/adhesion, autocenter, zoom toggle. | `aim.c`, `level.c` |
@@ -58,21 +59,11 @@ per unit panel a show and a blink flag (`hud_unit.c:319-385`). A hidden panel is
 | `tutorial_motiontracker` (56) | waits for the player in volume `motiontracker_1` and a conversation, then `hud_show_motion_sensor true`. |
 | `title_training/bridge/escape` | `show_hud false` then `true` around the title cards. |
 
-The port cannot run these: the steps wait on the marines (`ai_command_list` is omitted) and on player actions the port does not
-script. So the flags are real (`hud_hide`/`hud_blink` in `level.c`, drawn by `hud_layout.c`/`hud_game.c`, saved in checkpoints) and the
-tutorial stage machine in `level.c` flips them in the script's order of reveals, standing in for the missing scripts:
-
-| Port stage | OpenCE equivalent | HUD hook |
-| --- | --- | --- |
-| 0 look up, 1 look down | `tutorial_looking` | everything hidden (`tutorial_setup`) |
-| 2 health (3 s) | `tutorial_hud_health` | health shown and blinking; the 3 s is a port stand-in for Cortana's line, the health fill steps are not animated |
-| 3 shield recharge | `tutorial_hud_shield` | shield shown and blinking, shield to 0 and recharging; blink off when charged |
-| 4 move out of the tube | `tutorial_action` | after it the crosshair comes on (`hud_show_crosshair true`) |
-| after the tutorial, walking into `motiontracker_1` | `tutorial_motiontracker` | motion tracker shown (the conversation wait is not reproduced) |
-
-Only on Normal difficulty (the port's `tutorial` branch, `mark_tutorial_setup`); on the others nothing is hidden. Not done:
-`show_hud` false for the title cards (the port has no title-card script), and the real step order past the tube (moving, looking
-targeted, jump, crouch, ...) which has no counterpart in the port yet.
+The port now runs these scripts for real (docs/CAMPAIGN_RUNTIME.md, "The opening"): `CAMP_PLAYER_HUD_SHOW/BLINK` flip the flags (`hud_hide` /
+`hud_blink` in `level.c`, drawn by `hud_layout.c`/`hud_game.c`, saved in checkpoints), the marines' command lists and lines pace the steps, and the
+health and shield are set through `unit_set_maximum_vitality` / `unit_set_current_vitality`. The old stage machine that stood in for them is gone.
+Only on Normal difficulty (`tutorial_setup`); on the others nothing is hidden. `cinematic_start` hides the whole HUD (`hud.c` / `hud_unit.c` skip
+their panels while a cinematic is in progress).
 
 ## Dreamcast adaptations
 
@@ -181,13 +172,25 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
     A television overscans that, so VIDEO > HUD MARGIN (default MEDIUM) moves every corner-anchored element in by 0, 12, 24 or 36
     pixels (left and right) and 0, 9, 18 or 27 (top and bottom): `hud_layout_set_inset`, applied in `hud_calculate_point` and to the
     damage arrows. NONE is OpenCE's own placement. The crosshair at the centre is not moved.
+11. **Player death (M4).** While the player is dead (`gameplay.player.dead`) the HUD panels, nav points and damage arrows are not
+    drawn and the first person weapon is hidden; the HUD messages go on and the shield and health warning loops stop (`hud_game.c` draws the messages either way: OpenCE
+    `interface/hud.c:1433-1457` draws the panels only while the player has a unit, `first_person_weapons.c:654` shows the viewmodel only in first
+    person). The port's "YOU DIED - RETRYING" text and the red rectangle of the lethal hit are removed: OpenCE has neither (a non-lethal hit's
+    flash stays). The dead camera, body and 92-tick revert are in WEAPON_AUDIT.md "M4 (2026-10-16)".
+12. **Player pools and shield recharge (2026-10-17).** The shield and health meters still show the percent of the player's SCALED maxima
+    (`gameplay_player_t.health` / `shield`, 0..100). The maxima are the cyborg's 75 / 75 times the friend rows (60 / 75 / 90 / 105 on Easy ..
+    Legendary; the a10 Normal tutorial script sets 100 / 75), `gameplay_player_pools`. The shield starts to recharge 6 s after the last hit
+    (restarted by every hit and while it is 0; `hurt_delay` is `shield_stun / 30`, so `shield_charging` is true only after those 6 s) and fills in
+    8 / 4 / 2.67 / 2 s. Before, the pools were 100 / 100 with a flat 25 per second recharge after 4 s. Source and numbers: WEAPON_AUDIT.md
+    "Difficulty, enemy fire and headshots (2026-10-17)". HYPOTHESIS: the meter and the 'shield low' sound thresholds look right with the new
+    pools; not booted.
 
 ## Port additions OpenCE does not have
 
 * The objective line (`campaign_objective`) stays as before, drawn at the messaging position. The a10 `hudg` objective colour has
   zero up and fade ticks, so OpenCE would show no objective text. Say if it should go.
-* The tutorial prompts use the level's hmt messages `tutorial_looking_1l`, `tutorial_looking_2l`, `hud_shield_1`,
-  `tutorial_moving_1l` for the port's existing four tutorial stages (before: invented "LOOK UP" etc. strings).
+* The tutorial prompts are the level's hmt messages the scripts name (`hud_set_help_text`), the normal or the legacy variant by
+  `player0_joystick_set_is_normal` (true for the dual stick and keyboard schemes).
 
 ## Not implemented, or unverified
 
@@ -223,7 +226,12 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   digit never uploads mid-frame after a trim, and a failed digit upload draws the static bitmap. The pistol's display is not
   verified in game.
 * **Flashlight:** see docs/CAMPAIGN_RUNTIME.md, "Flashlight". Its HUD meter shows (full) once the light power reaches 1 (`hud_unit.c:879`), not when the switch trips.
-* Waypoints (whether a10 scripts use them was not checked), weapon
+* Waypoints: only the cutscene-flag kind (a10 `mission_tunnel`: flag `tunnel_flag_1`, arrow 1, z offset 0). The object kind
+  (`activate_team_nav_point_object`, a30, a50, b30) needs an object-name to position chart and waits for the generic script compiler.
+  Only the player's team exists, so team variants are one list. The line-of-sight test has no target object for a flag and stops
+  0.5% short of it so a flag lying on the floor does not occlude itself (hypothesis, OpenCE's `collision_test_vector` end tolerance
+  was not traced). The HUD margin shrinks the clamp ellipse by its pixels (port addition, as for the damage arrows); OpenCE uses the
+  tag offsets (20 px on a10) alone. `pow()` has no SH4ZAM equivalent. Weapon
   swap/pickup prompts (the port picks up automatically), plasma grenades, the scope screen effect (mask + convolution; the PVR has
   no screen convolution and the mask semantics were not verified), split screen and vehicle HUDs.
 * Motion sensor sweep: OpenCE draws the blips into an offscreen texture, tints it with the sweeper bitmap and masks it with

@@ -130,6 +130,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->repeat_at = now + 140;
     }
     m->direction = direction;
+    if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
+        if (!(pressed & (INPUT_ACCEPT|INPUT_BACK))) return MENU_SILENT;
+        m->launch_level = 2;
+        return MENU_ACCEPT;
+    }
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
@@ -161,8 +166,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_CAMPAIGN) {
         /* idle: START, LEVEL, DIFFICULTY, START POINT; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL,
          * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/MAPS.md). */
-        int rows=m->campaign_active?7:4;
-        int level_row=m->campaign_active?3:1,difficulty_row=m->campaign_active?4:2,section_row=m->campaign_active?5:3;
+        int base=!m->campaign_active && m->save_present;   /* CONTINUE heads the idle page when the VMU holds a save */
+        int rows=m->campaign_active?7:4+base;
+        int level_row=m->campaign_active?3:1+base,difficulty_row=m->campaign_active?4:2+base,section_row=m->campaign_active?5:3+base;
         if(m->campaign_row>=rows) m->campaign_row=0;
         if(m->level<0 || m->level>=MAP_COUNT) m->level=0;
         int sections=(int)map_start_count((unsigned)m->level);
@@ -194,6 +200,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_SILENT;
         }
         if(pressed&INPUT_ACCEPT) {
+            if(base && m->campaign_row==0) { m->launch_level=5;m->page=PAGE_MAIN;return MENU_ACCEPT; }
             /* only the action rows get here (LEVEL / DIFFICULTY / START POINT returned above): resume 2, checkpoint 3, new 1, abandon 4 */
             m->launch_level=m->campaign_active?(m->campaign_row==0?2:m->campaign_row==1?3:m->campaign_row==2?1:4):1;
             m->page=PAGE_MAIN;

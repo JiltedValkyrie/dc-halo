@@ -1,28 +1,53 @@
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "collision.h"
 #include "weapon.h"
 
-_Static_assert(sizeof(wpn_def_t) == 160, "weapons.bin weapon record");
+_Static_assert(sizeof(wpn_def_t) == 200, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");
 _Static_assert(sizeof(wpn_effect_t) == 32, "weapons.bin firing effect");
-_Static_assert(sizeof(wpn_grenade_def_t) == 64, "weapons.bin grenade record");
+_Static_assert(sizeof(wpn_grenade_def_t) == 68, "weapons.bin grenade record");
 _Static_assert(sizeof(wpn_variant_t) == 144, "weapons.bin variant record");
 _Static_assert(sizeof(wpn_item_t) == 16, "weapons.bin item record");
+_Static_assert(sizeof(wpn_projectile_def_t) == 196, "weapons.bin projectile record");
+_Static_assert(sizeof(wpn_response_t) == 48, "weapons.bin material response record");
+_Static_assert(sizeof(wpn_difficulty_t) == 320, "weapons.bin difficulty record");
+_Static_assert(sizeof(wpn_ai_fire_t) == 192, "weapons.bin AI fire record");
+_Static_assert(sizeof(wpn_damage_def_t) == 140, "weapons.bin damage record");
+_Static_assert(sizeof(wpn_projectile_damage_t) == 4, "weapons.bin projectile damage record");
+_Static_assert(sizeof(wpn_body_material_t) == 24, "weapons.bin body material");
+_Static_assert(sizeof(wpn_body_band_t) == 8, "weapons.bin body band");
+_Static_assert(sizeof(wpn_body_t) == 512, "weapons.bin body record");
+_Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, reserved) == 188, "AI fire floats run from body_vitality to the last grenade field");
 
 #define TICK (1.0f / 30.0f)
-#define MAX_TRIGGERS 16
+#define MAX_TRIGGERS 32      /* the 9 player triggers plus the triggers of every other weapon an actor carries */
 #define MAX_GRENADES 4
 #define MAX_VARIANTS 64
 #define MAX_ITEMS 64
+#define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
+#define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 13) */
+#define MAX_RESPONSES 64     /* distinct material responses per map */
+#define MAX_DAMAGES 32       /* distinct damage effects (jpt!) the projectiles use per map (the largest, c40 / d20: 16) */
+#define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
+#define WEAPONS_BIN_VERSION 4   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies. A v3 file is refused. */
+#define AI_FLOATS 44         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
 
 typedef struct {
     char magic[4];
     uint16_t version, weapon_count, trigger_count, grenade_count, variant_count, item_count;
-    uint32_t weapon_off, trigger_off, grenade_off, variant_off, item_off, pad;
+    uint32_t weapon_off, trigger_off, grenade_off, variant_off, item_off;
+    uint16_t projectile_count, response_count;
+    uint32_t projectile_off, response_off;
+    /* version 4 */
+    uint32_t difficulty_off, aifire_off, damage_off, projdmg_off, body_off;
+    uint16_t damage_count, body_count, player_body, pad;
+    uint32_t reserved;
 } header_t;
-_Static_assert(sizeof(header_t) == 40, "weapons.bin header");
+_Static_assert(sizeof(header_t) == 80, "weapons.bin header");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
@@ -31,7 +56,15 @@ static struct {
     wpn_grenade_def_t grenades[MAX_GRENADES];
     wpn_variant_t variants[MAX_VARIANTS];
     wpn_item_t items[MAX_ITEMS];
-    unsigned trigger_count, grenade_count, variant_count, item_count;
+    wpn_projectile_def_t projectiles[MAX_PROJECTILES];
+    wpn_response_t responses[MAX_RESPONSES];
+    wpn_difficulty_t difficulty;
+    wpn_ai_fire_t ai_fire[MAX_VARIANTS];             /* parallel to variants */
+    wpn_damage_def_t damages[MAX_DAMAGES];
+    wpn_projectile_damage_t projectile_damage[MAX_PROJECTILES];   /* parallel to projectiles */
+    wpn_body_t bodies[MAX_BODIES];
+    unsigned trigger_count, grenade_count, variant_count, item_count, projectile_count, response_count, damage_count, body_count;
+    unsigned player_body;
     int loaded;
 } table;
 
@@ -52,6 +85,7 @@ static void builtin_init(void) {
         d->pickup_sound = d->ready_effect = d->overheated_effect = d->melee_damage = WPN_NONE;
         for (int s = 0; s < WFP_COUNT; s++) d->fp_sound[s] = WPN_NONE;
         t->magazine = 0; t->rounds_per_shot = 1; t->projectiles_per_shot = 1; t->effect_count = 1; t->hitscan = 1;
+        t->projectile_def = WPN_NO_PROJECTILE;   /* hitscan with the trigger's flat damage until a weapons.bin loads */
         t->gravity_scale = 1.0f; t->maximum_range = 40.0f;
         for (int e = 0; e < 2; e++) {
             wpn_effect_t *x = &t->effects[e];
@@ -70,7 +104,7 @@ static void builtin_init(void) {
     wpn_trigger_def_t *pt = &builtin_triggers[WPN_PISTOL];
     pt->rof_initial = pt->rof_final = 3.5f; pt->rof_accel = pt->rof_decel = 1.0f;
     pt->error_lo = pt->error_inner = 0.0034907f; pt->error_hi = 0.0069813f;
-    pt->projectile = 2159; pt->damage = 2160; pt->velocity_initial = pt->velocity_final = 10.0f;
+    pt->damage = 2160; pt->velocity_initial = pt->velocity_final = 10.0f;
     pt->damage_min = pt->damage_lo = pt->damage_hi = 25.0f;
     pt->effects[0].fire_effect = 2189; pt->effects[0].fire_sound = 2190; pt->effects[0].empty_effect = 2198; pt->effects[0].empty_sound = 2199;
     wpn_def_t *r = &builtin[WPN_RIFLE];
@@ -84,7 +118,7 @@ static void builtin_init(void) {
     wpn_trigger_def_t *rt = &builtin_triggers[WPN_RIFLE];
     rt->rof_initial = rt->rof_final = 15.0f; rt->rof_accel = 0.0333333f; rt->rof_decel = 0.3333333f;
     rt->error_lo = 0.0349066f; rt->error_hi = 0.1134464f;
-    rt->projectile = 1231; rt->damage = 1235; rt->velocity_initial = rt->velocity_final = 10.8f;
+    rt->damage = 1235; rt->velocity_initial = rt->velocity_final = 10.8f;
     rt->damage_min = rt->damage_lo = rt->damage_hi = 10.0f;
     rt->effects[0].fire_effect = 1363; rt->effects[0].fire_sound = 1366; rt->effects[0].empty_effect = 1381; rt->effects[0].empty_sound = 1382;
     memset(&empty_def, 0, sizeof(empty_def));
@@ -93,18 +127,36 @@ static void builtin_init(void) {
     for (int s = 0; s < WFP_COUNT; s++) empty_def.fp_sound[s] = WPN_NONE;
 }
 
+/* A float that is neither NaN nor an infinity, tested on the bits (a -ffinite-math-only build folds isfinite away). */
+static int finite_bits(const void *p, unsigned count) {
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t bits;
+        memcpy(&bits, (const uint8_t *)p + 4u * i, 4);
+        if ((bits & 0x7F800000u) == 0x7F800000u) return 0;
+    }
+    return 1;
+}
+
+/* Version 4 (the difficulty rows, AI fire, damage and body blocks) is refused unless every block, index and float is sound, as is a
+ * version 3 file (the way campaign_load refuses an old DCAM): the previous table stays. */
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
     if (!data || size < sizeof(h)) return -1;
     memcpy(&h, data, sizeof(h));
-    if (memcmp(h.magic, "DCWP", 4) || h.version != 2 || h.weapon_count != WPN_TYPES || h.trigger_count > MAX_TRIGGERS ||
-        h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS) return -1;
-    const struct { uint32_t off, count, size; } blocks[5] = {
+    if (memcmp(h.magic, "DCWP", 4) || h.version != WEAPONS_BIN_VERSION || h.weapon_count != WPN_TYPES || h.trigger_count > MAX_TRIGGERS ||
+        h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
+        h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
+        h.body_count > MAX_BODIES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count)) return -1;
+    const struct { uint32_t off, count, size; } blocks[12] = {
         { h.weapon_off, h.weapon_count, sizeof(wpn_def_t) }, { h.trigger_off, h.trigger_count, sizeof(wpn_trigger_def_t) },
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
-        { h.item_off, h.item_count, sizeof(wpn_item_t) } };
+        { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
+        { h.response_off, h.response_count, sizeof(wpn_response_t) },
+        { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, sizeof(wpn_ai_fire_t) },
+        { h.damage_off, h.damage_count, sizeof(wpn_damage_def_t) }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
+        { h.body_off, h.body_count, sizeof(wpn_body_t) } };
     uint32_t expected = sizeof(h);
-    for (int b = 0; b < 5; b++) {   /* the blocks follow each other exactly */
+    for (int b = 0; b < 12; b++) {   /* the blocks follow each other exactly */
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
@@ -116,10 +168,26 @@ int weapon_defs_load(const void *data, uint32_t size) {
         memcpy(&d, &weapons[k], sizeof(d));
         if ((unsigned)d.first_trigger + d.trigger_count > h.trigger_count) return -1;
     }
+    for (unsigned i = 0; i < h.trigger_count; i++) {   /* a projectile index names a projectile or none */
+        wpn_trigger_def_t t;
+        memcpy(&t, p + h.trigger_off + i * sizeof(t), sizeof(t));
+        if (t.projectile_def != WPN_NO_PROJECTILE && t.projectile_def >= h.projectile_count) return -1;
+    }
+    for (unsigned i = 0; i < h.grenade_count; i++) {
+        wpn_grenade_def_t g;
+        memcpy(&g, p + h.grenade_off + i * sizeof(g), sizeof(g));
+        if (g.projectile_def != WPN_NO_PROJECTILE && g.projectile_def >= h.projectile_count) return -1;
+    }
+    for (unsigned i = 0; i < h.projectile_count; i++) {   /* every material response index stays inside the response table */
+        wpn_projectile_def_t d;
+        memcpy(&d, p + h.projectile_off + i * sizeof(d), sizeof(d));
+        for (unsigned m = 0; m < WPN_MATERIALS; m++) if (d.response_index[m] >= h.response_count) return -1;
+    }
     for (unsigned i = 0; i < h.variant_count; i++) {   /* sorted for the binary search, strings terminated */
         wpn_variant_t v;
         memcpy(&v, p + h.variant_off + i * sizeof(v), sizeof(v));
-        if (!memchr(v.weapon_label, 0, sizeof(v.weapon_label)) || !memchr(v.hand_marker, 0, sizeof(v.hand_marker)) || v.dialogue_count > 6)
+        if (!memchr(v.weapon_label, 0, sizeof(v.weapon_label)) || !memchr(v.hand_marker, 0, sizeof(v.hand_marker)) || v.dialogue_count > 6 ||
+            (v.ai_trigger != WPN_NO_TRIGGER && v.ai_trigger >= h.trigger_count))
             return -1;
         if (i) {
             uint32_t prev;
@@ -133,13 +201,53 @@ int weapon_defs_load(const void *data, uint32_t size) {
         memcpy(&cur, p + h.item_off + i * sizeof(wpn_item_t), 4);
         if (prev >= cur) return -1;
     }
+    if (!finite_bits(p + h.difficulty_off, WPN_DIFF_ROWS * WPN_DIFFICULTIES)) return -1;
+    for (unsigned i = 0; i < h.variant_count; i++) {   /* the AI fire rows: a body that exists, finite numbers */
+        wpn_ai_fire_t a;
+        memcpy(&a, p + h.aifire_off + i * sizeof(a), sizeof(a));
+        if ((a.body != WPN_NO_BODY && a.body >= h.body_count) || !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
+    }
+    for (unsigned i = 0; i < h.damage_count; i++) {
+        wpn_damage_def_t d;
+        memcpy(&d, p + h.damage_off + i * sizeof(d), sizeof(d));
+        if (d.side_effect > WPN_SIDE_EFFECT_EMP || !finite_bits(d.material_modifier, WPN_MAT_COUNT)) return -1;
+    }
+    for (unsigned i = 0; i < h.projectile_count; i++) {   /* a damage slot names a damage effect or none */
+        wpn_projectile_damage_t pd;
+        memcpy(&pd, p + h.projdmg_off + i * sizeof(pd), sizeof(pd));
+        for (unsigned k = 0; k < WPN_DAMAGE_SLOTS; k++) if (pd.damage[k] != WPN_NO_DAMAGE && pd.damage[k] >= h.damage_count) return -1;
+    }
+    for (unsigned i = 0; i < h.body_count; i++) {   /* counts inside the arrays, band and head materials inside the material list, bands rising */
+        wpn_body_t b;
+        memcpy(&b, p + h.body_off + i * sizeof(b), sizeof(b));
+        if (b.material_count > WPN_BODY_MATERIALS || (b.head_material != WPN_NO_MATERIAL && b.head_material >= b.material_count)) return -1;
+        if (!finite_bits((const uint8_t *)&b + offsetof(wpn_body_t, max_body), 11)) return -1;
+        for (unsigned m = 0; m < WPN_BODY_MATERIALS; m++)
+            if (!finite_bits((const uint8_t *)&b.materials[m] + offsetof(wpn_body_material_t, shield_leak), 5)) return -1;
+        for (unsigned v = 0; v < WPN_VIEWS; v++) {
+            if (b.band_count[v] > WPN_BODY_BANDS) return -1;
+            for (unsigned k = 0; k < b.band_count[v]; k++) {
+                if (b.bands[v][k].material >= b.material_count || !finite_bits((const uint8_t *)&b.bands[v][k] + offsetof(wpn_body_band_t, z_lo), 1) ||
+                    (k && b.bands[v][k].z_lo < b.bands[v][k - 1].z_lo)) return -1;
+            }
+        }
+    }
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * WPN_TYPES);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
     memcpy(table.grenades, p + h.grenade_off, sizeof(wpn_grenade_def_t) * h.grenade_count);
     memcpy(table.variants, p + h.variant_off, sizeof(wpn_variant_t) * h.variant_count);
     memcpy(table.items, p + h.item_off, sizeof(wpn_item_t) * h.item_count);
+    memcpy(table.projectiles, p + h.projectile_off, sizeof(wpn_projectile_def_t) * h.projectile_count);
+    memcpy(table.responses, p + h.response_off, sizeof(wpn_response_t) * h.response_count);
+    memcpy(&table.difficulty, p + h.difficulty_off, sizeof(wpn_difficulty_t));
+    memcpy(table.ai_fire, p + h.aifire_off, sizeof(wpn_ai_fire_t) * h.variant_count);
+    memcpy(table.damages, p + h.damage_off, sizeof(wpn_damage_def_t) * h.damage_count);
+    memcpy(table.projectile_damage, p + h.projdmg_off, sizeof(wpn_projectile_damage_t) * h.projectile_count);
+    memcpy(table.bodies, p + h.body_off, sizeof(wpn_body_t) * h.body_count);
     table.trigger_count = h.trigger_count; table.grenade_count = h.grenade_count;
     table.variant_count = h.variant_count; table.item_count = h.item_count;
+    table.projectile_count = h.projectile_count; table.response_count = h.response_count;
+    table.damage_count = h.damage_count; table.body_count = h.body_count; table.player_body = h.player_body;
     table.loaded = 1;
     return 0;
 }
@@ -148,7 +256,9 @@ int weapon_defs_load_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     static uint8_t buffer[sizeof(header_t) + sizeof(table.weapons) + sizeof(table.triggers) + sizeof(table.grenades) +
-                          sizeof(table.variants) + sizeof(table.items)];
+                          sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
+                          sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
+                          sizeof(table.projectile_damage) + sizeof(table.bodies)];
     size_t n = fread(buffer, 1, sizeof(buffer), f);
     int more = fgetc(f) != EOF;
     fclose(f);
@@ -169,6 +279,29 @@ const wpn_trigger_def_t *weapon_trigger(unsigned kind, unsigned trigger) {
     const wpn_def_t *d = weapon_def(kind);
     if (trigger >= d->trigger_count) return NULL;
     return table.loaded ? &table.triggers[d->first_trigger + trigger] : &builtin_triggers[d->first_trigger + trigger];
+}
+
+const wpn_trigger_def_t *weapon_trigger_at(unsigned index) {
+    builtin_init();
+    if (table.loaded) return index < table.trigger_count ? &table.triggers[index] : NULL;
+    return index < 2 ? &builtin_triggers[index] : NULL;
+}
+
+const wpn_projectile_def_t *weapon_projectile(unsigned index) {
+    return table.loaded && index < table.projectile_count ? &table.projectiles[index] : NULL;
+}
+
+const wpn_response_t *weapon_projectile_response(const wpn_projectile_def_t *p, unsigned material) {
+    return p && material < WPN_MATERIALS && p->response_index[material] < table.response_count ? &table.responses[p->response_index[material]] : NULL;
+}
+
+unsigned weapon_projectile_count(void) { return table.loaded ? table.projectile_count : 0; }
+
+void weapon_projectile_tables(const wpn_projectile_def_t **defs, unsigned *def_count, const wpn_response_t **responses, unsigned *response_count) {
+    *defs = table.loaded && table.projectile_count ? table.projectiles : NULL;
+    *def_count = table.loaded ? table.projectile_count : 0;
+    *responses = table.loaded && table.response_count ? table.responses : NULL;
+    *response_count = table.loaded ? table.response_count : 0;
 }
 
 const wpn_grenade_def_t *weapon_grenade(unsigned type) {
@@ -198,6 +331,75 @@ const wpn_item_t *weapon_item(uint32_t model_tag) {
 int weapon_kind_for_tag(uint32_t tag) {
     for (unsigned k = 0; k < WPN_TYPES; k++) if (weapon_def(k)->tag == tag && tag != WPN_NONE) return (int)k;
     return -1;
+}
+
+/* ---- weapons.bin v4: difficulty rows, AI fire, damage materials, bodies ---- */
+const float *wpn_difficulty_row(unsigned row) { return table.loaded && row < WPN_DIFF_ROWS ? table.difficulty.rows[row] : NULL; }
+
+float wpn_difficulty(unsigned row, int difficulty) {   /* game_globals.c:166 game_difficulty_get_value_by_difficulty: 1.0 without the globals */
+    const float *r = wpn_difficulty_row(row);
+    if (!r) return 1.0f;
+    return r[difficulty < 0 ? 0 : difficulty > WPN_DIFFICULTIES - 1 ? WPN_DIFFICULTIES - 1 : difficulty];
+}
+
+float wpn_difficulty_team(unsigned row, int difficulty, int team_is_enemy_of_player) {   /* game_globals.c:203 game_difficulty_get_team_value */
+    if (team_is_enemy_of_player) return wpn_difficulty(row, difficulty);
+    switch (row) {   /* global_difficulty_friend_settings: only enemy damage / vitality / shield / recharge have a friend row */
+    case WPN_DIFF_ENEMY_DAMAGE: return 1.0f;   /* the friend damage row, which no OpenCE caller reads (damage.c:1513 tests the attacker's team only) */
+    case WPN_DIFF_ENEMY_VITALITY: return wpn_difficulty(WPN_DIFF_FRIEND_VITALITY, difficulty);
+    case WPN_DIFF_ENEMY_SHIELD: return wpn_difficulty(WPN_DIFF_FRIEND_SHIELD, difficulty);
+    case WPN_DIFF_ENEMY_RECHARGE: return wpn_difficulty(WPN_DIFF_FRIEND_RECHARGE, difficulty);
+    default: return wpn_difficulty(row, 1);    /* NONE: the Normal column */
+    }
+}
+
+unsigned wpn_variant_count(void) { return table.loaded ? table.variant_count : 0; }
+const wpn_variant_t *wpn_variant_at(unsigned i) { return table.loaded && i < table.variant_count ? &table.variants[i] : NULL; }
+const wpn_ai_fire_t *wpn_ai_fire_at(unsigned i) { return table.loaded && i < table.variant_count ? &table.ai_fire[i] : NULL; }
+
+const wpn_ai_fire_t *wpn_variant_ai_fire(uint32_t tag) {
+    const wpn_variant_t *v = weapon_variant(tag);
+    return v ? &table.ai_fire[v - table.variants] : NULL;
+}
+
+const wpn_damage_def_t *wpn_projectile_damage(const wpn_projectile_def_t *p, unsigned slot) {
+    if (!table.loaded || !p || slot >= WPN_DAMAGE_SLOTS || p < table.projectiles || p >= table.projectiles + table.projectile_count) return NULL;
+    unsigned d = table.projectile_damage[p - table.projectiles].damage[slot];
+    return d < table.damage_count ? &table.damages[d] : NULL;
+}
+
+float wpn_damage_material_modifier(const wpn_damage_def_t *d, unsigned material_type) {
+    return d && material_type < WPN_MAT_COUNT ? d->material_modifier[material_type] : 1.0f;
+}
+
+float wpn_material_modifier_slot(const wpn_projectile_def_t *p, unsigned slot, unsigned material_type) {
+    return wpn_damage_material_modifier(wpn_projectile_damage(p, slot), material_type);
+}
+
+float wpn_material_modifier(const wpn_projectile_def_t *p, unsigned material_type) {   /* the damage trigger_record names: impact, else attached */
+    const wpn_damage_def_t *d = wpn_projectile_damage(p, WPN_DAMAGE_IMPACT);
+    if (!d) d = wpn_projectile_damage(p, WPN_DAMAGE_ATTACHED);
+    return wpn_damage_material_modifier(d, material_type);
+}
+
+int wpn_can_cause_headshots(const wpn_projectile_def_t *p) {
+    const wpn_damage_def_t *d = wpn_projectile_damage(p, WPN_DAMAGE_IMPACT);
+    return d && (d->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS) != 0;
+}
+
+unsigned wpn_body_count(void) { return table.loaded ? table.body_count : 0; }
+const wpn_body_t *wpn_body_at(unsigned i) { return table.loaded && i < table.body_count ? &table.bodies[i] : NULL; }
+const wpn_body_t *wpn_player_body(void) { return wpn_body_at(table.player_body); }
+
+const wpn_body_material_t *wpn_body_material(const wpn_body_t *b, unsigned i) {
+    return b && i < b->material_count && i < WPN_BODY_MATERIALS ? &b->materials[i] : NULL;
+}
+
+int wpn_body_band_material(const wpn_body_t *b, unsigned view, float z_fraction) {
+    if (!b || view >= WPN_VIEWS || !b->band_count[view]) return -1;
+    unsigned n = b->band_count[view] < WPN_BODY_BANDS ? b->band_count[view] : WPN_BODY_BANDS, pick = 0;
+    for (unsigned k = 1; k < n; k++) if (b->bands[view][k].z_lo <= z_fraction) pick = k;   /* rising; below the first band: the first */
+    return b->bands[view][pick].material;
 }
 
 /* ---- inventory ---- */
@@ -235,6 +437,29 @@ uint32_t weapon_reload_sound(const weapon_t *w) {
     return d->fp_sound[w->mag == 0 ? WFP_RELOAD_EMPTY : WFP_RELOAD_FULL];
 }
 
+static float random_unit(weapon_t *w);
+
+int weapon_shot_directions(weapon_t *w, const float dir[3], int zoomed, float out[][3], int max) {
+    const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
+    int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
+    if (n > max) n = max;
+    float error = t ? t->error_lo + (t->error_hi - t->error_lo) * w->error : 0.0f;
+    float inner = t ? t->error_inner : 0.0f;
+    if (t && (t->flags & WPN_TRIGGER_USE_ERROR_WHEN_UNZOOMED) && zoomed) { error = 0.0f; inner = 0.0f; }
+    /* an orthonormal frame around dir: u, w perpendicular to it and to each other */
+    shz_vec3_t forward = shz_vec3_init(dir[0], dir[1], dir[2]);
+    shz_vec3_t helper = fabsf(dir[2]) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
+    shz_vec3_t u = shz_vec3_normalize(shz_vec3_cross(forward, helper)), v = shz_vec3_cross(forward, u);
+    for (int i = 0; i < n; i++) {
+        float angle = error > inner ? inner + (error - inner) * random_unit(w) : error;
+        shz_sincos_t tilt = shz_sincosf(angle), around = shz_sincosf(6.2831853f * random_unit(w));
+        shz_vec3_t side = shz_vec3_add(shz_vec3_scale(u, around.cos), shz_vec3_scale(v, around.sin));
+        shz_vec3_t shot = shz_vec3_add(shz_vec3_scale(forward, tilt.cos), shz_vec3_scale(side, tilt.sin));
+        out[i][0] = shot.x; out[i][1] = shot.y; out[i][2] = shot.z;
+    }
+    return n;
+}
+
 float weapon_heat(const weapon_t *w) { return w->heat; }
 float weapon_battery(const weapon_t *w) { return 1.0f - w->age; }
 
@@ -243,8 +468,12 @@ static void store_slot(weapon_t *w) {
     s->mag = w->mag; s->reserve = w->reserve; s->heat = w->heat; s->age = w->age; s->overheated = w->overheated;
 }
 
+static int finish_reload(weapon_t *w, int fire_held);
+
 int weapon_select(weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || kind == w->kind || !w->slots[kind].owned) return 0;
+    /* weapons.c:2200 weapon_reset: a reload past its halfway point completes when the weapon is put away */
+    if (w->reload_t > 0 && w->reload_total > 0 && 2.0f * w->reload_t < w->reload_total) { w->reload_t = 0; finish_reload(w, 1); }
     store_slot(w);
     w->kind = kind;
     const weapon_slot_t *s = &w->slots[kind];
@@ -253,8 +482,81 @@ int weapon_select(weapon_t *w, unsigned kind) {
     w->rate_of_fire = w->error = 0.0f;
     w->overheated = (uint8_t)s->overheated;   /* put away overheated: still overheated (heat only falls while held, as today) */
     w->trigger_state = WPN_TRIGGER_IDLE; w->last_trigger = 0; w->last_effect = 0;
-    if (w->cooldown < 0.25f) w->cooldown = 0.25f;
+    /* the weapon is not ready until its first person ready animation is over (weapon_get_first_person_animation_time, slot 10) */
+    float ready = (float)weapon_def(kind)->fp_ticks[WFP_READY] * TICK;
+    if (ready < 0.25f) ready = 0.25f;
+    if (w->cooldown < ready) w->cooldown = ready;
     return 1;
+}
+
+/* ---- two-weapon inventory (units.c MAXIMUM_WEAPONS_PER_UNIT 2) ---- */
+int weapon_has(const weapon_t *w, unsigned kind) { return kind < WPN_TYPES && w->slots[kind].owned; }
+
+unsigned weapon_count(const weapon_t *w) {
+    unsigned n = 0;
+    for (unsigned k = 0; k < WPN_TYPES; k++) n += w->slots[k].owned != 0;
+    return n;
+}
+
+static int kind_exists(unsigned kind) { return kind < WPN_TYPES && weapon_def(kind)->tag != WPN_NONE; }
+
+/* players.c:4318 unit_should_autopick_weapon: a free slot and a weapon of another definition. */
+int weapon_can_autopick(const weapon_t *w, unsigned kind) { return kind_exists(kind) && !weapon_has(w, kind) && weapon_count(w) < MAX_CARRIED; }
+
+/* units.c:1941 unit_approve_weapon_swap: any weapon the unit does not carry; a carried kind only when it is the one in hand, its
+ * battery is used (age > 0) and the pickup's is fresher. */
+int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
+    if (!kind_exists(kind) || !weapon_count(w)) return 0;
+    if (!weapon_has(w, kind)) return 1;
+    return kind == w->kind && w->age > 0.0f && age < w->age;
+}
+
+int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
+    if (!weapon_can_autopick(w, kind)) return 0;
+    const wpn_def_t *d = weapon_def(kind);
+    weapon_slot_t *s = &w->slots[kind];
+    memset(s, 0, sizeof(*s));
+    s->owned = 1;
+    if (has_magazine(kind)) {
+        s->mag = loaded < 0 ? 0 : loaded > d->rounds_loaded_maximum ? d->rounds_loaded_maximum : loaded;
+        s->reserve = reserve < 0 ? 0 : reserve > d->rounds_total_maximum ? d->rounds_total_maximum : reserve;
+    }
+    s->age = age < 0.0f ? 0.0f : age > 1.0f ? 1.0f : age;
+    if (weapon_count(w) == 1) {   /* the only weapon: nothing to put away, it is in hand */
+        w->kind = kind; w->mag = s->mag; w->reserve = s->reserve; w->heat = 0.0f; w->age = s->age; w->overheated = 0;
+        w->reload_t = w->charge_t = 0.0f; w->trigger_state = WPN_TRIGGER_IDLE;
+        return 1;
+    }
+    weapon_select(w, kind);   /* units.c:8464 mode "starting": the new weapon is the one in hand */
+    return 1;
+}
+
+int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
+    if (weapon_count(w) < 2) return -1;   /* the only weapon stays (players.c:3783 swaps one for another) */
+    store_slot(w);
+    unsigned dropped = w->kind;
+    const weapon_slot_t *s = &w->slots[dropped];
+    if (kind) *kind = dropped;
+    if (loaded) *loaded = s->mag;
+    if (reserve) *reserve = s->reserve;
+    if (age) *age = s->age;
+    int fireable = s->age < 1.0f;   /* weapons.c:1452 weapon_can_be_fired: a spent battery is deleted (units.c:7760) */
+    for (unsigned k = 0; k < WPN_TYPES; k++) if (k != dropped && w->slots[k].owned) { weapon_select(w, k); break; }
+    w->slots[dropped].owned = 0;
+    return fireable;
+}
+
+void weapon_refill(weapon_t *w) {
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        weapon_slot_t *s = &w->slots[k];
+        if (!s->owned) continue;
+        const wpn_def_t *d = weapon_def(k);
+        if (has_magazine(k)) { s->mag = d->rounds_loaded_maximum; s->reserve = d->rounds_total_maximum; }
+        s->heat = s->age = 0.0f; s->overheated = 0;
+    }
+    const wpn_def_t *d = weapon_def(w->kind);
+    if (has_magazine(w->kind)) { w->mag = d->rounds_loaded_maximum; w->reserve = d->rounds_total_maximum; }
+    w->heat = w->age = 0.0f; w->overheated = 0;
 }
 
 int weapon_switch(weapon_t *w) {
@@ -272,6 +574,7 @@ unsigned weapon_ammo_room(const weapon_t *w, unsigned kind) {
 unsigned weapon_pickup_room(const weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES) return 0;
     if (w->slots[kind].owned) return weapon_ammo_room(w, kind);
+    if (!weapon_can_autopick(w, kind)) return 0;   /* two carried: the swap prompt handles it (level.c) */
     if (!has_magazine(kind)) return 1;   /* a battery weapon: the weapon itself */
     const wpn_def_t *d = weapon_def(kind);
     return (unsigned)(d->rounds_loaded_maximum + d->rounds_total_maximum);
@@ -287,8 +590,9 @@ unsigned weapon_add_ammo(weapon_t *w, unsigned kind, unsigned rounds) {
 }
 
 unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds) {
-    if (kind >= WPN_TYPES) return 0;
+    if (!kind_exists(kind)) return 0;
     if (w->slots[kind].owned) return weapon_add_ammo(w, kind, rounds);
+    if (!weapon_can_autopick(w, kind)) return 0;   /* two weapons at most */
     weapon_slot_t *s = &w->slots[kind];
     s->owned = 1; s->heat = 0.0f; s->age = 0.0f; s->mag = s->reserve = s->overheated = 0;
     if (!has_magazine(kind)) {   /* weapons.c:845 weapon_new: a fresh battery */
@@ -326,9 +630,15 @@ static void ramp(float *value, float per_tick, float dt) {
     if (*value > 1.0f) *value = 1.0f;
 }
 
-static int start_reload(weapon_t *w) {
+#define WPN_TYPE_SHOTGUN 1   /* weapon_definitions.h weapon type */
+
+/* initial: the player's reload command, not a chained cycle (weapons.c:1713 `unknown`). */
+static int start_reload(weapon_t *w, int initial) {
     const wpn_def_t *d = weapon_def(w->kind);
-    int ticks = d->fp_ticks[w->mag == 0 ? WFP_RELOAD_EMPTY : WFP_RELOAD_FULL];
+    int ticks = d->fp_ticks[WFP_RELOAD_EMPTY];   /* weapons.c:1738: the timer is always the reload-while-empty length */
+    /* weapons.c:1519-1566 a shotgun's first cycle plays the enter animation, every chained one the shell animation */
+    if (d->type == WPN_TYPE_SHOTGUN)
+        ticks = initial && d->fp_ticks[WFP_SHOTGUN_ENTER] > 1 ? d->fp_ticks[WFP_SHOTGUN_ENTER] : d->fp_ticks[WFP_RELOAD_EMPTY];
     if (ticks <= 1) ticks = 67;   /* no first person reload animation: the pistol's */
     /* weapons.c:1351: the timer is the reload animation's length; finish_reload runs when state_timer - 1 reaches 0 */
     w->reload_total = w->reload_t = (float)(ticks - 1) * TICK;
@@ -336,13 +646,18 @@ static int start_reload(weapon_t *w) {
     return WPN_EV_RELOAD;
 }
 
-static void finish_reload(weapon_t *w) {   /* weapons.c:1524: rounds reloaded per reload, out of the reserve */
+/* weapons.c:1524 weapon_magazine_finish_reload: rounds reloaded per reload, out of the reserve; then, with rounds left to load, the
+ * magazine not "wastes rounds" (flag 0) and no trigger held, the next cycle starts (a shotgun loads one shell per cycle). */
+static int finish_reload(weapon_t *w, int fire_held) {
     const wpn_def_t *d = weapon_def(w->kind);
     int take = d->rounds_loaded_maximum - w->mag, per = d->rounds_reloaded > 0 ? d->rounds_reloaded : d->rounds_loaded_maximum;
     if (take > per) take = per;
     if (take > w->reserve) take = w->reserve;
     w->mag += take;
     w->reserve -= take;
+    if (w->reserve > 0 && w->mag < d->rounds_loaded_maximum && !(d->magazine_flags & 1u) && !fire_held)
+        return start_reload(w, 0);
+    return 0;
 }
 
 static void impact(weapon_t *w, const float eye[3], const float dir[3], float range, int *ev) {
@@ -430,14 +745,14 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         w->reload_t -= dt;
         if (w->reload_t <= 0.000001f) {
             w->reload_t = 0;
-            finish_reload(w);
+            ev |= finish_reload(w, fire_held);
         }
         return ev;
     }
     if (has_magazine(w->kind) && w->reserve > 0) {
-        if (reload_pressed && w->mag < d->rounds_loaded_maximum) return ev | start_reload(w);
+        if (reload_pressed && w->mag < d->rounds_loaded_maximum) return ev | start_reload(w, 1);
         /* weapons.c:3277 an empty magazine reloads on its own once the weapon is idle (after the recoil) */
-        if (w->mag == 0 && w->recoil_t <= 0) return ev | start_reload(w);
+        if (w->mag == 0 && w->recoil_t <= 0) return ev | start_reload(w, 1);
     }
     if (!t0) return ev;
     switch (w->trigger_state) {

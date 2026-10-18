@@ -4,9 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define COLL_MATERIAL_NONE 255   /* tools/assets/convert_collision.py MATERIAL_NONE; the footstep tables have no entry for it */
+
 typedef struct {
     float fraction;      /* 0..1 along the move where it stops */
     float normal[3];     /* plane normal at the hit, facing the mover */
+    float push[2];       /* horizontal unit direction that frees a body flank caught on a face (0 0 when none) */
+    uint8_t material;    /* material type of the surface hit (OpenCE global material type 0..31), COLL_MATERIAL_NONE when unknown: a
+                          * DCCB v2/v3 file, a coll model, placed scenery (objcoll) or a miss. Set by coll_trace and its callers */
 } coll_trace_t;
 
 int coll_load(const char *path);                 /* 0 ok */

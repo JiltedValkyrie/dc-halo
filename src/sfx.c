@@ -1,12 +1,60 @@
 #include "map.h"
-#include <kos.h>
-#include <dc/sound/sfxmgr.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "sfx.h"
+#include "dialogue.h"
 #include "loading.h"
+
+/* Hardware seam. The Dreamcast build drives KallistiOS' sfx manager and the AICA driver; the host test (tests/sfx_test.c)
+ * defines SFX_HW_EXTERNAL and supplies sfxhnd_t, SFXHND_INVALID and the hw_* functions below before including this file.
+ * KOS references (D:/Workspace-Claude/dc-homebrew/KallistiOS/kernel/arch/dreamcast):
+ *   snd_sfxmgr.c snd_sfx_play_ex (explicit chn, loop, loopstart, loopend, freq; length clamped to 65534), snd_sfx_chn_alloc,
+ *   snd_sfx_chn_free, snd_sfx_stop (snd_sfx_stop_all skips chn_alloc'd channels); aica_comm.h AICA_CH_CMD_UPDATE with
+ *   AICA_CH_UPDATE_SET_VOL / _SET_PAN, handled in sound/arm/main.c; snd_sh4_to_aica queues the packet. */
+#ifndef SFX_HW_EXTERNAL
+#include <kos.h>
+#include <dc/sound/sfxmgr.h>
+#include <dc/sound/sound.h>
+#include <dc/sound/aica_comm.h>
+
+static sfxhnd_t hw_load(const void *adpcm, size_t padded, uint32_t rate) {
+    return snd_sfx_load_raw_buf((char *)adpcm, padded, rate, 4, 1);   /* mono AICA ADPCM */
+}
+static void hw_unload(sfxhnd_t h) { snd_sfx_unload(h); }
+static int hw_play(sfxhnd_t h, int vol, int pan) { return snd_sfx_play(h, vol, pan); }
+static void hw_stop(int chan) { snd_sfx_stop(chan); }
+static void hw_stop_all(void) { snd_sfx_stop_all(); }
+static int hw_chn_alloc(void) { return snd_sfx_chn_alloc(); }
+static void hw_chn_free(int chan) { snd_sfx_chn_free(chan); }
+static uint32_t hw_reserved_bytes(void) { return dialogue_aica_reserved_bytes(); }
+/* Looping voice on an allocated channel. loopend is the exact sample count (AICA loop registers are 16 bit). */
+static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
+    sfx_play_data_t d;
+    memset(&d, 0, sizeof(d));
+    d.chn = chan; d.idx = h; d.vol = vol; d.pan = pan; d.loop = 1;
+    d.freq = (int)rate; d.loopstart = 0; d.loopend = loopend;
+    return snd_sfx_play_ex(&d);
+}
+/* One AICA_CH_CMD_UPDATE packet carrying volume and pan (the same packet snd_sfx_stop builds, with the update bits). */
+static void hw_chan_update(int chan, int vol, int pan) {
+    AICA_CMDSTR_CHANNEL(tmp, cmd, ch);
+    memset(tmp, 0, sizeof(tmp));
+    cmd->cmd = AICA_CMD_CHAN;
+    cmd->timestamp = 0;
+    cmd->size = AICA_CMDSTR_CHANNEL_SIZE;
+    cmd->cmd_id = (uint32_t)chan;
+    ch->cmd = AICA_CH_CMD_UPDATE | AICA_CH_UPDATE_SET_VOL | AICA_CH_UPDATE_SET_PAN;
+    ch->vol = (uint32_t)vol;
+    ch->pan = (uint32_t)pan;
+    snd_sh4_to_aica(tmp, cmd->size);
+}
+#endif
+
+#define FLAG_UNPLAYABLE 1u   /* index flags: SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP in sfx.h */
+#define BLOCK_NAME_BYTES 16
+#define ALL_AREAS 0xffffffffu
 
 typedef struct {
     uint32_t tag, offset, size, samples;
@@ -16,21 +64,37 @@ typedef struct {
 } sfx_entry;
 typedef struct { uint32_t tag, first, count; } tag_row;
 typedef struct { char name[16]; uint32_t first, count; } area_row;
+typedef struct { char name[BLOCK_NAME_BYTES]; uint32_t first, count, area_mask, flags; } block_row;
 typedef struct { sfxhnd_t handle; uint32_t used; uint8_t pinned; } slot_t;
+typedef struct { uint32_t mask, last_plus1; } tagstate_t;   /* per-tag no-repeat state: played permutations, last pick + 1 */
+typedef struct { int chan; uint32_t entry; int vol, pan, tvol, tpan; uint8_t active, stopping; } loop_t;
 
 static uint8_t *blob;
-static uint32_t group_count, entry_count, area_count, tag_count, preload_count;
+static uint32_t group_count, entry_count, area_count, tag_count, preload_count, block_count, index_version;
 static const char (*group_names)[24];
 static const sfx_entry *entries;
 static const tag_row *tags;
 static const area_row *areas;
+static const block_row *blocks;
 static slot_t *slots;
-static FILE *group_file[16];
+static tagstate_t *tagstate;
+static FILE *group_file[SFX_MAX_GROUPS];
+static loop_t loops[SFX_MAX_LOOPS];
+static uint32_t loop_rr;
+static int current_area = -1;
 static uint32_t resident, tick, rng = 12345;
 
 static uint32_t next_random(void) {
     rng = rng * 1664525u + 1013904223u;
     return rng >> 8;
+}
+
+/* Runtime budget: what the AICA RAM pool leaves after the driver (0x30000 = 192 KB of 2 MB), the dialogue streams that
+ * dialogue_init reserved (0 on Alpha maps, which never start it) and a safety margin. Replaces the fixed 1800 KB, which was
+ * above what the pool holds once the streams are in (docs/AUDIO.md, Sound core). */
+uint32_t sfx_budget_bytes(void) {
+    uint32_t reserved = hw_reserved_bytes() + SFX_MARGIN_BYTES;
+    return reserved >= SFX_AICA_POOL_BYTES ? 0 : SFX_AICA_POOL_BYTES - reserved;
 }
 
 int sfx_init(void) {
@@ -56,10 +120,21 @@ int sfx_init(void) {
     }
     fclose(f);
     memcpy(h, blob, sizeof(h));
-    if (memcmp(blob, "DCSX", 4) || h[1] != 1 || h[2] > 16) {
+    /* Version 1: groups, entries, tags, areas, preload. Version 2 appends u32 block_count and the block rows
+     * (tools/assets/sfx_areas.py write_index). Both load. */
+    if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2) || h[2] > SFX_MAX_GROUPS) {
         sfx_shutdown();
         return -1;
     }
+    /* The row counts are file data: add the tables up in 64 bits so a corrupt count cannot wrap size_t (32 bit on the SH4) and pass the
+     * exact size test below with tables that run past the blob. */
+    uint64_t tables = 28 + (uint64_t)h[2] * 24 + (uint64_t)h[3] * sizeof(sfx_entry) + (uint64_t)h[5] * sizeof(tag_row) +
+                      (uint64_t)h[4] * sizeof(area_row) + (uint64_t)h[6] * 4;
+    if (tables > (uint64_t)n) {
+        sfx_shutdown();
+        return -1;
+    }
+    index_version = h[1];
     group_count = h[2]; entry_count = h[3]; area_count = h[4]; tag_count = h[5]; preload_count = h[6];
     size_t off = 28;
     group_names = (const char (*)[24])(blob + off);   off += group_count * 24;
@@ -67,23 +142,51 @@ int sfx_init(void) {
     tags = (const tag_row *)(blob + off);             off += tag_count * sizeof(tag_row);
     areas = (const area_row *)(blob + off);           off += area_count * sizeof(area_row);
     off += preload_count * 4;
+    if (index_version == 2) {
+        uint32_t nb;
+        if (off + 4 > (size_t)n) { sfx_shutdown(); return -1; }
+        memcpy(&nb, blob + off, 4);
+        off += 4;
+        if (nb > ((size_t)n - off) / sizeof(block_row)) { sfx_shutdown(); return -1; }
+        block_count = nb;
+        blocks = (const block_row *)(blob + off);
+        off += nb * sizeof(block_row);
+        for (uint32_t b = 0; b < block_count; b++)
+            if (blocks[b].first > entry_count || blocks[b].count > entry_count - blocks[b].first) {
+                sfx_shutdown();
+                return -1;
+            }
+    }
     if (off != (size_t)n) {
         sfx_shutdown();
         return -1;
     }
     slots = calloc(entry_count ? entry_count : 1, sizeof(slot_t));
-    if (!slots) { sfx_shutdown(); return -1; }
+    tagstate = calloc(tag_count ? tag_count : 1, sizeof(tagstate_t));
+    if (!slots || !tagstate) { sfx_shutdown(); return -1; }
     return 0;
 }
 
+/* ---- Looping voices (below) borrow a resident clip's sample RAM; they must stop before that clip is unloaded. ---- */
+static void loop_release(loop_t *l) {
+    if (!l->active)
+        return;
+    hw_stop(l->chan);
+    hw_chn_free(l->chan);
+    memset(l, 0, sizeof(*l));
+}
+
 static void evict(uint32_t id) {
-    snd_sfx_unload(slots[id].handle);
+    for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
+        if (loops[i].active && loops[i].entry == id)
+            loop_release(&loops[i]);
+    hw_unload(slots[id].handle);
     resident -= entries[id].size;
     memset(&slots[id], 0, sizeof(slots[id]));
 }
 
 static FILE *group_stream(unsigned group) {
-    if (group >= 16)
+    if (group >= SFX_MAX_GROUPS || group >= group_count)
         return NULL;
     if (!group_file[group]) {
         char path[64];
@@ -93,16 +196,10 @@ static FILE *group_stream(unsigned group) {
     return group_file[group];
 }
 
-/* Load only at an explicit area boundary, never from the gameplay play path. */
-static sfxhnd_t ensure_loaded(uint32_t id) {
-    const sfx_entry *e = &entries[id];
-    if (e->flags & 1)
-        return SFXHND_INVALID;
-    slot_t *s = &slots[id];
-    s->used = ++tick;
-    if (s->handle)
-        return s->handle;
-    while (resident + e->size > SFX_BUDGET_BYTES) {
+/* Evict unpinned clips, least recently used first, until `bytes` more fit the runtime budget. 0 when they cannot. */
+static int make_room(uint32_t bytes) {
+    uint32_t budget = sfx_budget_bytes();
+    while (resident + bytes > budget) {
         uint32_t victim = entry_count, oldest = ~0u;
         for (uint32_t i = 0; i < entry_count; i++)
             if (slots[i].handle && !slots[i].pinned && slots[i].used < oldest) {
@@ -110,9 +207,23 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
                 victim = i;
             }
         if (victim == entry_count)
-            return SFXHND_INVALID;   /* everything resident is pinned */
+            return 0;   /* everything resident is pinned */
         evict(victim);
     }
+    return 1;
+}
+
+/* Load only at an explicit area boundary, never from the gameplay play path. */
+static sfxhnd_t ensure_loaded(uint32_t id) {
+    const sfx_entry *e = &entries[id];
+    if (e->flags & FLAG_UNPLAYABLE)
+        return SFXHND_INVALID;
+    slot_t *s = &slots[id];
+    s->used = ++tick;
+    if (s->handle)
+        return s->handle;
+    if (!make_room(e->size))
+        return SFXHND_INVALID;
     FILE *f = group_stream(e->group);
     size_t padded = (e->size + 31) & ~31u;
     void *buf = f ? memalign(32, padded) : NULL;
@@ -121,7 +232,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
     memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
     if (loading_read(f, (long)e->offset, buf, e->size))
-        h = snd_sfx_load_raw_buf(buf, padded, e->rate, 4, 1);
+        h = hw_load(buf, padded, e->rate);
     free(buf);
     if (h == SFXHND_INVALID)
         return SFXHND_INVALID;
@@ -135,10 +246,12 @@ int sfx_enter_area(const char *bsp_name) {
         return -1;
     for (uint32_t i = 0; i < entry_count; i++)
         slots[i].pinned = 0;
+    current_area = -1;
     for (uint32_t a = 0; a < area_count; a++) {
         if (strncmp(areas[a].name, bsp_name, sizeof(areas[a].name)))
             continue;
         /* Only explicitly selected clips load at this area boundary. */
+        current_area = (int)a;
         return 0;
     }
     return -1;
@@ -169,11 +282,151 @@ int sfx_preload(uint32_t tag_index) {
     return loaded ? loaded : -1;
 }
 
+/* Block preload: the entries first..first+count-1 sit back to back in one group's pak (tools/assets/sfx_areas.py add_block),
+ * so one sequential read brings in the whole range and each clip is then uploaded from RAM. The clips are pinned. All or
+ * nothing on the budget: the block either fits (after evicting unpinned clips) or nothing loads. Returns the number of
+ * playable resident clips in the block, -1 when it cannot load. */
+int sfx_preload_block(uint32_t first, uint32_t count) {
+    if (!slots || !count || first > entry_count || count > entry_count - first)
+        return -1;
+    const uint8_t group = entries[first].group;
+    uint32_t span_start = ~0u, span_end = 0, need = 0, last_end = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const sfx_entry *e = &entries[first + i];
+        if (e->group != group || (i && e->offset < last_end) || (e->offset & 31))
+            return -1;   /* not one contiguous, 32 byte aligned range of one pak */
+        last_end = e->offset + e->size;
+        if ((e->flags & FLAG_UNPLAYABLE) || slots[first + i].handle)
+            continue;
+        if (span_start == ~0u)
+            span_start = e->offset;
+        span_end = last_end;
+        need += e->size;
+    }
+    for (uint32_t i = 0; i < count; i++)
+        if (slots[first + i].handle)
+            slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
+    if (need) {
+        if (!make_room(need))
+            return -1;
+        FILE *f = group_stream(group);
+        size_t span = (size_t)(span_end - span_start), padded_span = (span + 31) & ~(size_t)31;
+        uint8_t *buf = f ? memalign(32, padded_span) : NULL;
+        if (!buf)
+            return -1;
+        memset(buf, 0, padded_span);
+        if (!loading_read(f, (long)span_start, buf, span)) {   /* the one read */
+            free(buf);
+            return -1;
+        }
+        for (uint32_t i = 0; i < count; i++) {
+            const sfx_entry *e = &entries[first + i];
+            slot_t *s = &slots[first + i];
+            if ((e->flags & FLAG_UNPLAYABLE) || s->handle)
+                continue;
+            size_t padded = (e->size + 31) & ~31u;
+            uint8_t *clip = buf + (e->offset - span_start);
+            memset(clip + e->size, 0, padded - e->size);   /* the gap up to the next 32 byte boundary belongs to nobody */
+            sfxhnd_t h = hw_load(clip, padded, e->rate);
+            if (h == SFXHND_INVALID)
+                continue;
+            s->handle = h;
+            resident += e->size;
+        }
+        free(buf);
+    }
+    int loaded = 0;
+    for (uint32_t i = 0; i < count; i++)
+        if (slots[first + i].handle) {
+            slots[first + i].pinned = 1;
+            slots[first + i].used = ++tick;
+            loaded++;
+        }
+    return loaded ? loaded : -1;
+}
+
+uint32_t sfx_block_count(void) { return block_count; }
+
+static void block_out(uint32_t b, sfx_block_t *out) {
+    memset(out, 0, sizeof(*out));
+    memcpy(out->name, blocks[b].name, BLOCK_NAME_BYTES);
+    out->first = blocks[b].first;
+    out->count = blocks[b].count;
+    out->area_mask = blocks[b].area_mask;
+    out->loop = (blocks[b].flags & 1) != 0;
+}
+
+int sfx_block_get(uint32_t b, sfx_block_t *out) {
+    if (!slots || b >= block_count || !out)
+        return -1;
+    block_out(b, out);
+    return 0;
+}
+
+int sfx_block_find(const char *name, sfx_block_t *out) {
+    if (!slots || !name)
+        return -1;
+    for (uint32_t b = 0; b < block_count; b++)
+        if (!strncmp(blocks[b].name, name, BLOCK_NAME_BYTES)) {
+            if (out)
+                block_out(b, out);
+            return (int)b;
+        }
+    return -1;
+}
+
+int sfx_block_in_area(uint32_t b) {
+    if (!slots || b >= block_count)
+        return 0;
+    if (blocks[b].area_mask == ALL_AREAS)
+        return 1;
+    return current_area >= 0 && current_area < 32 && (blocks[b].area_mask >> current_area & 1u);
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
     slots[id].used = ++tick;
-    return snd_sfx_play(slots[id].handle, volume, pan);
+    if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
+    if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
+    return hw_play(slots[id].handle, volume, pan);
+}
+
+/* Per-tag no-repeat selection, the walk of OpenCE source/sound/sound_definitions.c sound_definition_next_permutation (:227-348)
+ * with try_to_reset_permutations (:161): start at a random permutation, step forward to the first one not in the played mask,
+ * set its bit. When every permutation was played the mask resets to just the previous pick's bit (only when the tag has more
+ * than one), so the same permutation never plays twice in a row and all of them play before any repeats. Differences: only
+ * resident permutations take part (the others cannot play), skip_fraction is not applied, the random source is this file's
+ * LCG, and permutation k of a tag owns bit k&31 (OpenCE: bit k, 32 permutations at most). */
+static int perm_ready(const tag_row *t, uint32_t tag_index, uint32_t i) {
+    uint32_t id = t->first + i;
+    return id < entry_count && entries[id].tag == tag_index && slots[id].handle;
+}
+
+static uint32_t pick_permutation(const tag_row *t, uint32_t tag_index) {
+    tagstate_t *st = &tagstate[t - tags];
+    uint32_t ready = 0, free_count = 0;
+    for (uint32_t i = 0; i < t->count; i++)
+        if (perm_ready(t, tag_index, i)) {
+            ready++;
+            free_count += !(st->mask >> (i & 31) & 1u);
+        }
+    if (!ready)
+        return ~0u;
+    if (!free_count)
+        st->mask = (ready > 1 && st->last_plus1) ? 1u << ((st->last_plus1 - 1) & 31) : 0;
+    uint32_t start = next_random() % t->count, pick = ~0u;
+    for (uint32_t k = 0; k < t->count && pick == ~0u; k++) {
+        uint32_t i = (start + k) % t->count;
+        if (perm_ready(t, tag_index, i) && !(st->mask >> (i & 31) & 1u))
+            pick = i;
+    }
+    for (uint32_t k = 0; k < t->count && pick == ~0u; k++)   /* bit aliasing of a tag with more than 32 permutations */
+        if (perm_ready(t, tag_index, (start + k) % t->count))
+            pick = (start + k) % t->count;
+    st->mask |= 1u << (pick & 31);
+    st->last_plus1 = pick + 1;
+    return t->first + pick;
 }
 
 int sfx_play(uint32_t tag_index, int volume, int pan) {
@@ -181,18 +434,119 @@ int sfx_play(uint32_t tag_index, int volume, int pan) {
     const tag_row *t = find_tag(tag_index);
     if (!t || !t->count)
         return -1;
-    uint32_t start = next_random() % t->count;
-    for (uint32_t i = 0; i < t->count; i++) {
-        uint32_t id = t->first + (start + i) % t->count;
-        if (id < entry_count && entries[id].tag == tag_index && slots[id].handle)
-            return sfx_play_entry(id, volume, pan);
-    }
-    return -1;
+    uint32_t id = pick_permutation(t, tag_index);
+    return id == ~0u ? -1 : sfx_play_entry(id, volume, pan);
 }
 
 void sfx_stop(int chan) {
     if (chan >= 0)
-        snd_sfx_stop(chan);
+        hw_stop(chan);
+}
+
+/* ---- Looping voices -------------------------------------------------------------------------------------------------
+ * A loop owns an AICA channel taken with snd_sfx_chn_alloc, so the one-shot round robin (find_free_channel) never hands it
+ * out and snd_sfx_stop_all never touches it. Volume and pan are targets: sfx_loop_update, called once per 30 Hz tick,
+ * quantises them (volume steps of 4, pan steps of 8) and sends one AICA_CH_CMD_UPDATE packet per changed loop, at most
+ * SFX_LOOP_PACKETS_PER_TICK per call, so a slow fade costs about 64 packets per fade instead of one per tick. A stop ramps
+ * the volume to 0 first and keys the channel off on the next update, so the loop ends without a click. */
+static loop_t *loop_find(int chan) {
+    for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
+        if (loops[i].active && loops[i].chan == chan)
+            return &loops[i];
+    return NULL;
+}
+
+static int quant_vol(int v) {
+    if (v <= 0) return 0;
+    v = (v + 2) & ~3;
+    return v > 255 ? 255 : v;
+}
+
+static int quant_pan(int p) {
+    if (p <= 0) return 0;
+    p = (p + 4) & ~7;
+    return p > 255 ? 255 : p;
+}
+
+int sfx_loop_start(uint32_t entry, int volume, int pan) {
+    if (!slots || entry >= entry_count || !slots[entry].handle || !(entries[entry].flags & SFX_ENTRY_LOOP))
+        return -1;
+    loop_t *l = NULL;
+    for (unsigned i = 0; i < SFX_MAX_LOOPS && !l; i++)
+        if (!loops[i].active)
+            l = &loops[i];
+    if (!l)
+        return -1;
+    int chan = hw_chn_alloc();
+    if (chan < 0)
+        return -1;
+    uint32_t end = entries[entry].samples > 65534 ? 65534 : entries[entry].samples;   /* AICA loop registers are 16 bit */
+    int vol = quant_vol(volume), p = quant_pan(pan);
+    if (hw_loop_play(chan, slots[entry].handle, vol, p, entries[entry].rate, end) < 0) {
+        hw_chn_free(chan);
+        return -1;
+    }
+    memset(l, 0, sizeof(*l));
+    l->active = 1; l->chan = chan; l->entry = entry;
+    l->vol = l->tvol = vol;
+    l->pan = l->tpan = p;
+    slots[entry].used = ++tick;
+    return chan;
+}
+
+void sfx_loop_set(int chan, int volume, int pan) {
+    loop_t *l = loop_find(chan);
+    if (l && !l->stopping) {
+        l->tvol = volume;
+        l->tpan = pan;
+    }
+}
+
+void sfx_loop_stop(int chan) {
+    loop_t *l = loop_find(chan);
+    if (l)
+        l->stopping = 1;
+}
+
+void sfx_loop_kill(int chan) {
+    loop_t *l = loop_find(chan);
+    if (l)
+        loop_release(l);
+}
+
+uint32_t sfx_loop_count(void) {
+    uint32_t n = 0;
+    for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
+        n += loops[i].active;
+    return n;
+}
+
+int sfx_loop_update(void) {
+    int packets = 0;
+    unsigned first = loop_rr++ % SFX_MAX_LOOPS;   /* rotate the start so a full packet budget starves nobody */
+    for (unsigned k = 0; k < SFX_MAX_LOOPS; k++) {
+        loop_t *l = &loops[(first + k) % SFX_MAX_LOOPS];
+        if (!l->active || packets >= SFX_LOOP_PACKETS_PER_TICK)
+            continue;
+        if (l->stopping) {
+            if (l->vol > 0) {
+                int v = l->vol > SFX_LOOP_RAMP_STEP ? l->vol - SFX_LOOP_RAMP_STEP : 0;
+                hw_chan_update(l->chan, v, l->pan);
+                l->vol = v;
+            } else
+                loop_release(l);   /* key off + free the channel */
+            packets++;
+            continue;
+        }
+        int v = quant_vol(l->tvol), p = quant_pan(l->tpan);
+        if (v == l->vol && p == l->pan)
+            continue;
+        hw_chan_update(l->chan, v, p);
+        l->vol = v;
+        l->pan = p;
+        packets++;
+    }
+    return packets;
 }
 
 uint32_t sfx_duration_ms(uint32_t tag_index) {
@@ -206,19 +560,25 @@ uint32_t sfx_entry_count(void) { return entry_count; }
 uint32_t sfx_resident_bytes(void) { return resident; }
 
 void sfx_shutdown(void) {
+    /* Loops first: they hold chn_alloc channels that snd_sfx_stop_all skips, and they play out of the sample RAM evict()
+     * unloads. Then everything else, then the clips. */
+    for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
+        loop_release(&loops[i]);
+    loop_rr = 0;
     if (slots)
-        snd_sfx_stop_all();   /* nothing may keep playing out of sample RAM that evict() is about to unload */
+        hw_stop_all();   /* nothing may keep playing out of sample RAM that evict() is about to unload */
     for (uint32_t i = 0; i < entry_count; i++)
         if (slots && slots[i].handle)
             evict(i);
-    for (unsigned g = 0; g < 16; g++)
+    for (unsigned g = 0; g < SFX_MAX_GROUPS; g++)
         if (group_file[g]) {
             fclose(group_file[g]);
             group_file[g] = NULL;
         }
-    free(blob); free(slots);
-    blob = NULL; slots = NULL;
-    group_names = NULL; entries = NULL; tags = NULL; areas = NULL;
-    group_count = entry_count = area_count = tag_count = preload_count = 0;
+    free(blob); free(slots); free(tagstate);
+    blob = NULL; slots = NULL; tagstate = NULL;
+    group_names = NULL; entries = NULL; tags = NULL; areas = NULL; blocks = NULL;
+    group_count = entry_count = area_count = tag_count = preload_count = block_count = index_version = 0;
+    current_area = -1;
     resident = tick = 0;
 }

@@ -5,6 +5,9 @@
 
 #include <stdint.h>
 #include "hud_sound.h"
+#include "hud_layout.h"
+
+#define HUD_MAX_NAV 4   /* MAXIMUM_NUMBER_OF_NAV_POINTS */
 
 enum { HUD_UNIT_VALID = 1, HUD_UNIT_ENEMY = 2, HUD_UNIT_FIRING = 4 };
 
@@ -26,6 +29,7 @@ typedef struct {
     int dead;
     int shield_charging;         /* the shield is recharging (hurt delay over, below full): hud_unit.c's shield_recharging sound flag */
     int grenades;
+    int grenade_type;   /* the selected grenade type (matg grenades index): its hud interface shows the count */
     int light_on;                /* flashlight power reached 1 (hud_unit.c:879; level.c flashlight_meter) */
     /* aiming */
     float autoaim_level;         /* 1.0: target locked (crosshair state aim) */
@@ -37,6 +41,10 @@ typedef struct {
     int unit_count;
     const float (*unit_pos)[3];  /* actor positions (feet) and heights are folded in by the caller: the body centre */
     const uint8_t *unit_flags;   /* HUD_UNIT_* per actor */
+    /* nav points (hud_nav_points.c): active points with the world position, z offset applied, and the line-of-sight result */
+    int nav_count;
+    hud_nav_point_t nav[HUD_MAX_NAV];
+    float focal;                 /* HUD pixels: 320 / tan(half horizontal fov), unsqueezed */
 } hud_frame_t;
 
 /* Scale applied to x about the screen centre (video widescreen squeeze, as level.c rect()). */
@@ -58,13 +66,29 @@ void hud_game_reset(void);
 
 /* Help message of the level's hmt tag (script hud_show_help_text), by name; NULL clears. */
 void hud_game_help(const char *name);
+/* The swap prompt ("Hold X to swap for <weapon>", hud message swap_weapon): the items string of the weapon, -1 to clear. Call each frame. */
+void hud_game_swap_prompt(int string_index);
 /* hud item message text, formatted with the quantity when it takes a %d (hud_add_item_message). index: hud_item_messages string. */
 void hud_game_item(int string_index, int quantity, int ticks);
 /* A hit on the player from `source` (the damage arrows). */
 void hud_game_hit(int ticks, const float source[3], const float eye[3], const float right[3], const float forward[3], const float up[3]);
 /* scripted_hud_messages_clear: the log and the help text go (checkpoints do this before their own message). */
 void hud_game_clear(void);
-/* Objective line (port addition: OpenCE's a10 hudg gives the objective message no up time, so OpenCE draws none). */
-void hud_game_objective(const char *text);
+/* hud_set_help_text / hud_set_objective_text pass an index into the level's hmt messages: show that message as the help text (-1
+ * clears), or copy its plain text (icons dropped, the leading marker removed) for the pause screen. 0 when there is no such message. */
+void hud_game_help_message(int index);
+/* enable_hud_help_flash: the help text takes the messaging colour's flash (hud_messaging.c:629); `now` is the game tick of the call */
+void hud_game_help_flash(int on, int now);
+/* hud_autosave (hud.c:867): clears the messages, and when a checkpoint begins plays its sound; prints "Checkpoint..." (begin) or
+ * "Checkpoint... done" (end) from the hudg checkpoint string indices. */
+void hud_game_autosave(int begin, int now);
+/* Screen effects drawn over everything the HUD draws, shown even when the HUD is hidden: the cinematic letterbox (kind CAMP_SCREEN_LETTERBOX, arg on / off),
+ * a chapter title (CAMP_SCREEN_TITLE, arg the help text string index) and the screen fade (CAMP_SCREEN_FADE_IN / _OUT, arg ticks, rgb the colour). */
+void hud_game_screen(int kind, int arg, uint32_t rgb, int now);
+void hud_game_screen_reset(void);
+/* The text of the level's player help screen (display_scenario_help, ui_widget.c:4703) string `index`, with the Xbox control names
+ * replaced by what the current scheme binds. 0 when there is no such string. */
+int hud_game_help_screen_text(int index, char *out, int cap);
+int hud_game_message_text(int index, char *out, int cap);
 
 #endif

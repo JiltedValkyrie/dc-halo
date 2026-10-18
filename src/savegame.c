@@ -1,0 +1,307 @@
+#include "savegame.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* File layout (little endian). Header, 28 bytes: "HSAV", u8 version, u8 map, u8 difficulty, u8 flags (bit 0 won), u16 bsp, u16 track_count,
+ * u32 package_id, u16 spawn_count, u16 0, u32 body size, u32 crc32 of the body. Then the body, in the order of save_pack. Arrays of
+ * floats, shorts and bytes are sparse: a u16 count, then (u16 index, value) pairs for every entry that is not the array's default. */
+#define HEADER_BYTES 28
+
+typedef struct { uint8_t *p; size_t size, cap; int overflow; } writer_t;
+typedef struct { const uint8_t *p; size_t size, at; int bad; } reader_t;
+
+static void put8(writer_t *w, unsigned v) { if (w->size + 1 > w->cap) w->overflow = 1; else w->p[w->size] = (uint8_t)v; w->size++; }
+static void put16(writer_t *w, unsigned v) { put8(w, v & 255u); put8(w, (v >> 8) & 255u); }
+static void put32(writer_t *w, uint32_t v) { put16(w, v & 0xffffu); put16(w, v >> 16); }
+static void putf(writer_t *w, float v) { uint32_t u; memcpy(&u, &v, 4); put32(w, u); }
+
+static unsigned get8(reader_t *r) { if (r->at + 1 > r->size) { r->bad = 1; return 0; } return r->p[r->at++]; }
+static unsigned get16(reader_t *r) { unsigned lo = get8(r); return lo | get8(r) << 8; }
+static uint32_t get32(reader_t *r) { uint32_t lo = get16(r); return lo | (uint32_t)get16(r) << 16; }
+static float getf(reader_t *r) {
+    uint32_t u = get32(r);
+    float v;
+    memcpy(&v, &u, 4);
+    if (!isfinite(v)) { r->bad = 1; return 0.0f; }
+    return v;
+}
+
+/* sparse arrays */
+static void put_sparse_f(writer_t *w, const float *a, unsigned n, float fallback) {
+    unsigned count = 0, i;
+    for (i = 0; i < n; ++i) count += a[i] != fallback;
+    put16(w, count);
+    for (i = 0; i < n; ++i) if (a[i] != fallback) { put16(w, i); putf(w, a[i]); }
+}
+static void get_sparse_f(reader_t *r, float *a, unsigned n, float fallback) {
+    unsigned count = get16(r), i;
+    for (i = 0; i < n; ++i) a[i] = fallback;
+    if (count > n) { r->bad = 1; return; }
+    while (count-- && !r->bad) { unsigned index = get16(r); float v = getf(r); if (index >= n) r->bad = 1; else a[index] = v; }
+}
+static void put_sparse_u16(writer_t *w, const uint16_t *a, unsigned n) {
+    unsigned count = 0, i;
+    for (i = 0; i < n; ++i) count += a[i] != 0;
+    put16(w, count);
+    for (i = 0; i < n; ++i) if (a[i]) { put16(w, i); put16(w, a[i]); }
+}
+static void get_sparse_u16(reader_t *r, uint16_t *a, unsigned n) {
+    unsigned count = get16(r);
+    memset(a, 0, n * sizeof(*a));
+    if (count > n) { r->bad = 1; return; }
+    while (count-- && !r->bad) { unsigned index = get16(r), v = get16(r); if (index >= n) r->bad = 1; else a[index] = (uint16_t)v; }
+}
+static void put_sparse_u8(writer_t *w, const uint8_t *a, unsigned n) {
+    unsigned count = 0, i;
+    for (i = 0; i < n; ++i) count += a[i] != 0;
+    put16(w, count);
+    for (i = 0; i < n; ++i) if (a[i]) { put16(w, i); put8(w, a[i]); }
+}
+static void get_sparse_u8(reader_t *r, uint8_t *a, unsigned n) {
+    unsigned count = get16(r);
+    memset(a, 0, n);
+    if (count > n) { r->bad = 1; return; }
+    while (count-- && !r->bad) { unsigned index = get16(r), v = get8(r); if (index >= n) r->bad = 1; else a[index] = (uint8_t)v; }
+}
+static void put_bits(writer_t *w, const uint32_t *a, unsigned words) { for (unsigned i = 0; i < words; ++i) put32(w, a[i]); }
+static void get_bits(reader_t *r, uint32_t *a, unsigned words) { for (unsigned i = 0; i < words; ++i) a[i] = get32(r); }
+
+uint32_t save_crc32(const uint8_t *data, size_t size) {
+    uint32_t crc = 0xffffffffu;
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= data[i];
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+static void put_body(writer_t *w, const save_t *s, unsigned actors) {
+    const campaign_snapshot_t *c = &s->script;
+    unsigned i;
+    for (i = 0; i < s->track_count; ++i) put32(w, c->pc[i]);
+    put_sparse_f(w, c->wait, s->track_count, 0.0f);
+    put_sparse_f(w, c->delay_target, s->track_count, -1.0f);
+    put_sparse_f(w, c->globals, CAMPAIGN_MAX_GLOBALS, 0.0f);
+    put32(w, c->bsp); put32(w, c->stage); put32(w, c->difficulty); put32(w, c->status); put32(w, c->objective);
+    put32(w, c->generation); put32(w, c->transition_latch); put32(w, c->random_seed);
+    for (i = 0; i < CAMPAIGN_MAX_NAV; ++i) { put32(w, c->nav[i].used); put32(w, c->nav[i].flag); put32(w, c->nav[i].arrow); putf(w, c->nav[i].z); }
+    put32(w, c->help_show); put32(w, c->help_flash); put32(w, c->action_flags); put32(w, (uint32_t)c->help_message);
+    put_bits(w, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); put_bits(w, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
+    put_bits(w, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); put_bits(w, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
+    for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) put8(w, c->conv_status[i]);
+    put_sparse_f(w, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
+    put_sparse_f(w, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
+    put_sparse_f(w, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    put_sparse_u16(w, c->spawn_original_count, CAMPAIGN_MAX_SPAWNS);
+    put_sparse_u8(w, c->spawn_flags, CAMPAIGN_MAX_SPAWNS);
+    put_sparse_f(w, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    for (i = 0; i < 3; ++i) putf(w, s->eye[i]);
+    putf(w, s->yaw); putf(w, s->pitch); putf(w, s->head);
+    put8(w, s->armed); put8(w, s->hud_hide); put8(w, s->hud_blink); put8(w, s->input_off); put8(w, s->cinematic_on); put8(w, (unsigned)(uint8_t)s->look_invert);
+    putf(w, s->max_body); putf(w, s->max_shield);
+    put32(w, s->music); put32(w, s->music_alt); put8(w, s->music_volume);
+    putf(w, s->health); putf(w, s->shield);
+    put8(w, s->grenades); put8(w, s->plasma_grenades); put8(w, s->grenade_type); put8(w, s->shield_off); put8(w, s->weapon_kind);
+    for (i = 0; i < WPN_TYPES; ++i) {
+        put8(w, s->slots[i].owned); put8(w, s->slots[i].overheated); put16(w, s->slots[i].mag); put16(w, s->slots[i].reserve);
+        putf(w, s->slots[i].heat); putf(w, s->slots[i].age);
+    }
+    put16(w, actors);
+    for (i = 0; i < actors; ++i) {
+        const save_actor_t *a = &s->actors[i];
+        put32(w, a->id); putf(w, a->pos[0]); putf(w, a->pos[1]); putf(w, a->pos[2]); putf(w, a->yaw); putf(w, a->health); putf(w, a->shield);
+        put8(w, a->dead); put8(w, a->waypoint);
+    }
+    put16(w, s->device_count);
+    for (i = 0; i < s->device_count; ++i) { put16(w, s->devices[i].name); putf(w, s->devices[i].position); putf(w, s->devices[i].power); put8(w, s->devices[i].mflags); }
+    put16(w, s->group_count);
+    for (i = 0; i < s->group_count; ++i) { put16(w, s->groups[i].index); putf(w, s->groups[i].value); put8(w, s->groups[i].flags); }
+    put16(w, s->collected_count);
+    for (i = 0; i < s->collected_count; ++i) put32(w, s->collected[i]);
+}
+
+size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
+    unsigned actors = s->actor_count;
+    if (!out || capacity < HEADER_BYTES || s->track_count > CAMPAIGN_MAX_TRACKS || s->spawn_count > CAMPAIGN_MAX_SPAWNS ||
+        actors > SAVE_MAX_ACTORS || s->device_count > SAVE_MAX_DEVICES || s->group_count > SAVE_MAX_GROUPS ||
+        s->collected_count > SAVE_MAX_COLLECTED) return 0;
+    for (;;) {
+        writer_t body = { out + HEADER_BYTES, 0, capacity - HEADER_BYTES, 0 };
+        put_body(&body, s, actors);
+        if (!body.overflow && HEADER_BYTES + body.size <= SAVE_MAX_BYTES) {
+            writer_t head = { out, 0, HEADER_BYTES, 0 };
+            memcpy(out, "HSAV", 4); head.size = 4;
+            put8(&head, SAVE_VERSION); put8(&head, s->map); put8(&head, s->difficulty); put8(&head, s->won ? 1u : 0u);
+            put16(&head, s->bsp); put16(&head, s->track_count); put32(&head, s->package_id); put16(&head, s->spawn_count); put16(&head, 0);
+            put32(&head, (uint32_t)body.size); put32(&head, save_crc32(out + HEADER_BYTES, body.size));
+            return HEADER_BYTES + body.size;
+        }
+        if (!actors) return 0;
+        actors = actors > 8 ? actors - actors / 8 : actors - 1;   /* the farthest units go first */
+    }
+}
+
+static int check_header(const uint8_t *data, size_t size, save_info_t *info, uint16_t *tracks, uint16_t *spawns) {
+    reader_t r = { data, size, 0, 0 };
+    if (!data || size < HEADER_BYTES || memcmp(data, "HSAV", 4)) return SAVE_BAD_FORMAT;
+    r.at = 4;
+    unsigned version = get8(&r), map = get8(&r), difficulty = get8(&r), flags = get8(&r), bsp = get16(&r), track_count = get16(&r);
+    uint32_t package = get32(&r);
+    unsigned spawn_count = get16(&r);
+    get16(&r);
+    uint32_t body = get32(&r), crc = get32(&r);
+    if (version != SAVE_VERSION || body != size - HEADER_BYTES || size > SAVE_MAX_BYTES) return SAVE_BAD_FORMAT;
+    if (save_crc32(data + HEADER_BYTES, body) != crc) return SAVE_BAD_CRC;
+    if (difficulty > 3 || bsp >= CAMPAIGN_MAX_BSPS || track_count > CAMPAIGN_MAX_TRACKS || spawn_count > CAMPAIGN_MAX_SPAWNS) return SAVE_CORRUPT;
+    if (info) { info->map = (uint8_t)map; info->difficulty = (uint8_t)difficulty; info->won = flags & 1u; info->bsp = (uint16_t)bsp; info->package_id = package; }
+    if (tracks) *tracks = (uint16_t)track_count;
+    if (spawns) *spawns = (uint16_t)spawn_count;
+    return SAVE_OK;
+}
+
+int save_peek(save_info_t *info, const uint8_t *data, size_t size) { return check_header(data, size, info, NULL, NULL); }
+
+int save_unpack(save_t *s, const uint8_t *data, size_t size) {
+    save_info_t info;
+    uint16_t tracks, spawns;
+    int result = check_header(data, size, &info, &tracks, &spawns);
+    if (result != SAVE_OK) return result;
+    memset(s, 0, sizeof(*s));
+    s->map = info.map; s->difficulty = info.difficulty; s->won = info.won; s->bsp = info.bsp; s->package_id = info.package_id;
+    s->track_count = tracks; s->spawn_count = spawns;
+    reader_t r = { data, size, HEADER_BYTES, 0 };
+    campaign_snapshot_t *c = &s->script;
+    unsigned i;
+    for (i = 0; i < tracks; ++i) c->pc[i] = get32(&r);
+    get_sparse_f(&r, c->wait, tracks, 0.0f);
+    get_sparse_f(&r, c->delay_target, tracks, -1.0f);
+    get_sparse_f(&r, c->globals, CAMPAIGN_MAX_GLOBALS, 0.0f);
+    c->bsp = get32(&r); c->stage = get32(&r); c->difficulty = get32(&r); c->status = get32(&r); c->objective = get32(&r);
+    c->generation = get32(&r); c->transition_latch = get32(&r); c->random_seed = get32(&r);
+    for (i = 0; i < CAMPAIGN_MAX_NAV; ++i) { c->nav[i].used = get32(&r); c->nav[i].flag = get32(&r); c->nav[i].arrow = get32(&r); c->nav[i].z = getf(&r); }
+    c->help_show = get32(&r); c->help_flash = get32(&r); c->action_flags = get32(&r); c->help_message = (int32_t)get32(&r);
+    get_bits(&r, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); get_bits(&r, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
+    get_bits(&r, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); get_bits(&r, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
+    for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) c->conv_status[i] = (uint8_t)get8(&r);
+    get_sparse_f(&r, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
+    get_sparse_f(&r, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
+    get_sparse_f(&r, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    get_sparse_u16(&r, c->spawn_original_count, CAMPAIGN_MAX_SPAWNS);
+    get_sparse_u8(&r, c->spawn_flags, CAMPAIGN_MAX_SPAWNS);
+    get_sparse_f(&r, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    for (i = 0; i < 32; ++i) c->sound_tags[i] = CAMPAIGN_NONE;   /* no sound is in flight after a load */
+    for (i = 0; i < 3; ++i) s->eye[i] = getf(&r);
+    s->yaw = getf(&r); s->pitch = getf(&r); s->head = getf(&r);
+    s->armed = (uint8_t)get8(&r); s->hud_hide = (uint8_t)get8(&r); s->hud_blink = (uint8_t)get8(&r); s->input_off = (uint8_t)get8(&r);
+    s->cinematic_on = (uint8_t)get8(&r); s->look_invert = (int8_t)get8(&r);
+    s->max_body = getf(&r); s->max_shield = getf(&r);
+    s->music = get32(&r); s->music_alt = get32(&r); s->music_volume = (uint8_t)get8(&r);
+    s->health = getf(&r); s->shield = getf(&r);
+    s->grenades = (uint8_t)get8(&r); s->plasma_grenades = (uint8_t)get8(&r); s->grenade_type = (uint8_t)get8(&r); s->shield_off = (uint8_t)get8(&r);
+    s->weapon_kind = (uint8_t)get8(&r);
+    for (i = 0; i < WPN_TYPES; ++i) {
+        s->slots[i].owned = (uint8_t)get8(&r); s->slots[i].overheated = (uint8_t)get8(&r);
+        s->slots[i].mag = (uint16_t)get16(&r); s->slots[i].reserve = (uint16_t)get16(&r);
+        s->slots[i].heat = getf(&r); s->slots[i].age = getf(&r);
+    }
+    unsigned count = get16(&r);
+    if (count > SAVE_MAX_ACTORS) return SAVE_CORRUPT;
+    s->actor_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) {
+        save_actor_t *a = &s->actors[i];
+        a->id = get32(&r); a->pos[0] = getf(&r); a->pos[1] = getf(&r); a->pos[2] = getf(&r); a->yaw = getf(&r); a->health = getf(&r); a->shield = getf(&r);
+        a->dead = (uint8_t)get8(&r); a->waypoint = (uint8_t)get8(&r);
+    }
+    count = get16(&r);
+    if (count > SAVE_MAX_DEVICES) return SAVE_CORRUPT;
+    s->device_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) {
+        s->devices[i].name = (uint16_t)get16(&r); s->devices[i].position = getf(&r); s->devices[i].power = getf(&r); s->devices[i].mflags = (uint8_t)get8(&r);
+        if (s->devices[i].name >= SAVE_MAX_DEVICES) r.bad = 1;
+    }
+    count = get16(&r);
+    if (count > SAVE_MAX_GROUPS) return SAVE_CORRUPT;
+    s->group_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) {
+        s->groups[i].index = (uint16_t)get16(&r); s->groups[i].value = getf(&r); s->groups[i].flags = (uint8_t)get8(&r);
+        if (s->groups[i].index >= SAVE_MAX_GROUPS) r.bad = 1;
+    }
+    count = get16(&r);
+    if (count > SAVE_MAX_COLLECTED) return SAVE_CORRUPT;
+    s->collected_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) s->collected[i] = get32(&r);
+    if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
+    return SAVE_OK;
+}
+
+#ifdef _arch_dreamcast
+#include <kos.h>
+#include <dc/vmu_pkg.h>
+#include <dc/vmufs.h>
+#include "vmu_icon.h"
+
+/* 32x32, 4 bits per pixel, two colours: the LCD icon (48x32, 1 bit) squeezed to 32 columns. */
+static void file_icon(uint8_t icon[512], uint16_t palette[16]) {
+    memset(icon, 0, 512);
+    memset(palette, 0, 32);
+    palette[0] = 0xf000;   /* ARGB4444: opaque black */
+    palette[1] = 0xfcff;   /* a pale Halo green-white */
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x) {
+            int sx = x * 48 / 32;
+            int dark = (vmu_icon_halo[y * 6 + (sx >> 3)] >> (7 - (sx & 7))) & 1;
+            if (!dark) continue;
+            icon[y * 16 + (x >> 1)] |= (uint8_t)((x & 1) ? 0x01 : 0x10);   /* high nibble is the left pixel */
+        }
+}
+
+static maple_device_t *card(void) { return maple_enum_type(0, MAPLE_FUNC_MEMCARD); }
+
+int save_vmu_write(const uint8_t *data, size_t size) {
+    maple_device_t *dev = card();
+    if (!dev) return SAVE_VMU_NONE;
+    static uint8_t icon[512];
+    static uint16_t palette[16];
+    file_icon(icon, palette);
+    vmu_pkg_t pkg;
+    memset(&pkg, 0, sizeof(pkg));
+    strcpy(pkg.desc_short, "Halo DCE save");
+    strcpy(pkg.desc_long, "Halo campaign checkpoint");
+    strcpy(pkg.app_id, "HaloDCE");
+    pkg.icon_cnt = 1;
+    pkg.icon_anim_speed = 0;
+    pkg.icon_data = icon;
+    memcpy(pkg.icon_pal, palette, sizeof(palette));
+    pkg.eyecatch_type = VMUPKG_EC_NONE;
+    pkg.data_len = (int)size;
+    pkg.data = data;
+    uint8_t *out = NULL;
+    int out_size = 0;
+    if (vmu_pkg_build(&pkg, &out, &out_size) < 0) return SAVE_VMU_ERROR;
+    int blocks = (out_size + 511) / 512, free_blocks = vmufs_free_blocks(dev);
+    vmu_dir_t existing;
+    void *old = NULL;
+    int old_size = 0;
+    if (vmufs_read(dev, SAVE_FILE_NAME, &old, &old_size) == 0) { free(old); free_blocks += (old_size + 511) / 512; }   /* overwriting frees its own blocks */
+    (void)existing;
+    int result;
+    if (free_blocks < blocks) result = SAVE_VMU_FULL;
+    else result = vmufs_write(dev, SAVE_FILE_NAME, out, out_size, VMUFS_OVERWRITE) < 0 ? SAVE_VMU_ERROR : SAVE_VMU_OK;
+    free(out);
+    return result;
+}
+
+uint8_t *save_vmu_read(size_t *size) {
+    maple_device_t *dev = card();
+    void *buf = NULL;
+    int length = 0;
+    if (!dev || vmufs_read(dev, SAVE_FILE_NAME, &buf, &length) < 0) return NULL;
+    vmu_pkg_t pkg;
+    if (vmu_pkg_parse(buf, (size_t)length, &pkg) != 0 || pkg.data_len <= 0 || (size_t)pkg.data_len > SAVE_MAX_BYTES) { free(buf); return NULL; }
+    uint8_t *copy = malloc((size_t)pkg.data_len);
+    if (copy) { memcpy(copy, pkg.data, (size_t)pkg.data_len); *size = (size_t)pkg.data_len; }
+    free(buf);
+    return copy;
+}
+#endif

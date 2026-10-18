@@ -26,6 +26,8 @@ uint32_t dialogue_duration_ms(uint32_t sound_tag); /* first permutation; 0 missi
  * Multiple simultaneous tracks/alternate tracks are deliberately not mixed. */
 int dialogue_music_start(uint32_t sound_or_loop_tag, int volume);
 void dialogue_music_stop(void);
+/* sound_looping_set_alternate (sound/game_sound.c:688): the looping sound `tag` plays its alternate loop and tail while on (a cut, not OpenCE's fade) */
+void dialogue_music_set_alternate(uint32_t tag, int on);
 void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource transition */
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */

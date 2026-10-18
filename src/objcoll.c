@@ -181,6 +181,11 @@ int objcoll_find_instance(int placement) {
     return -1;
 }
 
+void objcoll_set_hidden_by_placement(int placement, int hidden) {
+    for (uint32_t i = 0; i < inst_count; i++)
+        if (inst[i].placement == placement) inst[i].hidden = hidden != 0;
+}
+
 void objcoll_set_hidden(int instance, int hidden) {
     if (instance >= 0 && (uint32_t)instance < inst_count) inst[instance].hidden = hidden != 0;
 }
@@ -223,6 +228,7 @@ static void trace_instance(const objcoll_instance_t *o, const float a[3], const 
 int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->push[0] = t->push[1] = 0;   /* model space push directions are not carried over */
     if (!built || !inst_count) return 0;
     float lo[3], hi[3];
     for (int k = 0; k < 3; k++) { lo[k] = fminf(a[k], b[k]) - radius; hi[k] = fmaxf(a[k], b[k]) + radius; }

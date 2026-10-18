@@ -135,6 +135,8 @@ def load_antr(blob, decode_compressed=False, model_nodes=None):
         a.loop, a.next = g("loop frame index", "<H")[0], g("next animation", "<h")[0]
         a.flags = g("flags", "<H")[0]
         a.sound, a.sound_frame = g("sound", "<h")[0], g("sound frame index", "<h")[0]
+        # bipeds.c animation_left/right_foot_frame_index (private_left_foot_frame_index): the frames that make a footstep; 0 and 0 = none
+        a.left_foot, a.right_foot = g("left foot frame index", "<B")[0], g("right foot frame index", "<B")[0]
         a.compressed = bool(a.flags & 1)
         if (a.compressed and not decode_compressed) or a.node_count != nn:
             a.data = None

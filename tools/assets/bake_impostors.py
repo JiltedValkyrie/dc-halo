@@ -448,7 +448,7 @@ def held_weapon_models(out):
     if not path.exists():
         print("weapons.json missing: held weapons keep the small-prop atlas", file=sys.stderr)
         return set()
-    return {w["model"] for w in json.loads(path.read_text(encoding="utf-8"))["weapons"]}
+    return {w["model"] for w in json.loads(path.read_text(encoding="utf-8"))["weapons"] if "model" in w}   # a missing weapon has no model
 
 
 def main(argv=None):

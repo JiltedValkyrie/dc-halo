@@ -57,6 +57,26 @@ def beautify_fixture():
     return header + b"".join(struct.pack("<4I", i * 8, 8, 10, 0) for i in range(3)) + events * 3
 
 
+def path_fixture():
+    """One actor and two baked paths (cinematic_paths.bin, DCRP): (events bytes, sidecar bytes)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 19, 5, 0, (0, 0, 0, 0)),     # PATH 0 from tick 2
+        event(12, 19, 5, 1, (0, 0, 0, 0)),    # PATH 1 from tick 12, from where the first ended (tick 11)
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 12, 48, 0)
+    scenes = b"".join(struct.pack("<4I", i * 4, 4, 20, 0) for i in range(3))
+    def path(samples):
+        name = b"alert pistol move-front".ljust(48, bytes(1))
+        data = b"".join(struct.pack("<3h2B", k * 512, 0, int(round(k / 9 * 16384)), 0, k) for k in range(samples))   # +0.5 wu a tick, 0..90 degrees
+        return struct.pack("<2I", samples, 1) + name + data
+    sidecar = struct.pack("<4sII", b"DCRP", 1, 2) + path(10) + path(10)
+    return header + scenes + events * 3, sidecar
+
+
 def mixed_fixture():
     """A crewman-like model (208) that is a card for some actors and a mesh for others in one BSP: the x10-alt a10b case.
     Object ids: 10 card, 11 default, 12 explicit mesh, 13 vehicle card, 14 plain mesh; 15 is a card for one tick; 16 is a
@@ -248,6 +268,15 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "beautify"], check=True)
             path.write_bytes(mixed_fixture())
             subprocess.run([str(exe), str(path), "mixed"], check=True)
+            timeline, sidecar = path_fixture()
+            path.write_bytes(timeline)
+            (tmp / "cinematic_paths.bin").write_bytes(sidecar)
+            subprocess.run([str(exe), str(path), "path"], check=True)
+            damaged = bytearray(sidecar)
+            damaged[-2] = 9            # a clip number past the path's clip count: the whole scene file is refused
+            (tmp / "cinematic_paths.bin").write_bytes(bytes(damaged))
+            subprocess.run([str(exe), str(path), "reject"], check=True)
+            (tmp / "cinematic_paths.bin").unlink()
             # REPRESENTATION validation bounds: aux 1..2 and object < 65536 only (events 2 and 14 are op 18).
             data = mixed_fixture()
             rep = [i for i in range(21) if struct.unpack_from("<4I", data, 72 + i * 48)[1] == 18]

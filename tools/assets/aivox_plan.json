@@ -1,0 +1,23 @@
+{
+  "_comment": "LEAN vocal plan (tools/assets/aivox.py, docs/AUDIO.md Vocals). slots: OpenCE vocalization index -> most versions (clips) of its sound kept; only the slots the port can raise are listed (src/aivox.c). versions_by: shortest = the K smallest permutations. marine_voices_per_bsp: the 4 marine voices share the variant-0 pool, 2 of them are resident per BSP. bank_cap_kb: most vocal bytes any BSP may load; the export fails above it.",
+  "slots": {
+    "0": 1,
+    "1": 1,
+    "6": 2,
+    "7": 1,
+    "8": 1,
+    "10": 1,
+    "11": 1,
+    "14": 1,
+    "15": 2,
+    "18": 1,
+    "19": 1,
+    "39": 1,
+    "108": 2,
+    "109": 1,
+    "110": 2
+  },
+  "versions_by": "shortest",
+  "marine_voices_per_bsp": 2,
+  "bank_cap_kb": 416
+}

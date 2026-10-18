@@ -21,6 +21,8 @@ static uint32_t node_count, plane_count;
 static void *file_buf;
 static const sheet_t *sheets;
 static uint32_t sheet_count;
+static const uint8_t *plane_material;   /* DCCB v4: one material type per plane, NULL for v2/v3 files and coll models */
+static int sheet_material;              /* DCCB v4: the sheets' last word is a material type */
 
 int coll_loaded(void) { return nodes != NULL; }
 
@@ -28,6 +30,7 @@ void coll_free(void) {
     free(file_buf);
     file_buf = NULL; nodes = NULL; planes = NULL; node_count = plane_count = 0;
     sheets = NULL; sheet_count = 0;
+    plane_material = NULL; sheet_material = 0;
 }
 
 int coll_load(const char *path) {
@@ -40,7 +43,7 @@ int coll_load(const char *path) {
     fseek(f, 0, SEEK_SET);
     uint32_t *buf = n >= 16 ? memalign(32, (size_t)n) : NULL;
     if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n || memcmp(buf, "DCCB", 4) ||
-        (buf[1] != 2 && buf[1] != 3)) {
+        (buf[1] != 2 && buf[1] != 3 && buf[1] != 4)) {
         fclose(f);
         free(buf);
         return -1;
@@ -49,13 +52,19 @@ int coll_load(const char *path) {
     size_t base = 16 + (((size_t)buf[2] * 12 + 15) & ~(size_t)15) + (size_t)buf[3] * 16;
     uint32_t count = 0;
     if (base > (size_t)n || !buf[2] || !buf[3]) { free(buf); return -1; }
-    if (buf[1] == 3) {
-        if ((size_t)n - base < 16) { free(buf); return -1; }
+    if (buf[1] >= 3) {
+        /* v4 appends plane_material u8[plane_count], padded to 4 bytes, after the sheets (tools/assets/convert_collision.py) */
+        size_t tail = buf[1] == 4 ? ((size_t)buf[3] + 3) & ~(size_t)3 : 0;
+        if ((size_t)n - base < 16 + tail) { free(buf); return -1; }
         memcpy(&count, (uint8_t *)buf + base, 4);
-        if (count > ((size_t)n - base - 16) / sizeof(sheet_t) ||
-            (size_t)n - base - 16 != (size_t)count * sizeof(sheet_t)) { free(buf); return -1; }
+        if (count > ((size_t)n - base - 16 - tail) / sizeof(sheet_t) ||
+            (size_t)n - base - 16 - tail != (size_t)count * sizeof(sheet_t)) { free(buf); return -1; }
         sheets = (const sheet_t *)((uint8_t *)buf + base + 16);
         sheet_count = count;
+        if (buf[1] == 4) {
+            plane_material = (const uint8_t *)buf + base + 16 + (size_t)count * sizeof(sheet_t);
+            sheet_material = 1;
+        }
     } else if (base != (size_t)n) { free(buf); return -1; }
     file_buf = buf;
     node_count = buf[2];
@@ -112,6 +121,12 @@ static int point_solid(const float p[3]) {
 
 typedef struct { coll_trace_t *t; int all_solid; } ctx_t;
 
+/* OpenCE collisions.c collision_structure_material_type: the hit surface's material. Here the plane's (convert_collision.py). */
+static uint8_t plane_type(uint32_t plane) {
+    uint8_t m = plane_material && plane < plane_count ? plane_material[plane] : COLL_MATERIAL_NONE;
+    return m < 32 ? m : COLL_MATERIAL_NONE;
+}
+
 /* Quake hull check on the solid-leaf tree for a single point. Returns 0 once the trace ended on a hit. */
 static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], const float p2[3]) {
     if (n == NONE)
@@ -162,6 +177,7 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
         mid[0] = crossing.x; mid[1] = crossing.y; mid[2] = crossing.z;
     }
     c->t->normal[0] = sgn * pl->a; c->t->normal[1] = sgn * pl->b; c->t->normal[2] = sgn * pl->c;
+    c->t->material = plane_type(nd->plane);
     c->t->fraction = midf;
     return 0;
 }
@@ -169,11 +185,16 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
 static void point_trace(const float a[3], const float b[3], coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->material = COLL_MATERIAL_NONE;
+    t->push[0] = t->push[1] = 0;
     ctx_t c = { t, 1 };
     hull(&c, 0, 0.0f, 1.0f, a, b);
 }
 
 #define RING 12
+#define SIDE_COS 0.6f    /* ring points at 60 degrees or more off the travel direction are flank points */
+#define HEAD_ON -0.8f    /* hit normal within ~37 degrees of square to the travel (horizontal dot) */
+#define SIDE_PULL 0.7f   /* flank points retry at 70% of the radius: bumps up to 0.06 wu (0.18 m) deep slide past */
 
 /* Authored two-sided sheets have empty leaves on both sides. The solid hull
  * cannot hit them. Sweep the sphere against their faces, with one bounds test
@@ -208,6 +229,10 @@ static void trace_sheets(const float a[3], const float b[3], float radius, coll_
         t->fraction = f;
         normal = shz_vec3_scale(normal, sign);
         t->normal[0] = normal.x; t->normal[1] = normal.y; t->normal[2] = normal.z;
+        t->push[0] = t->push[1] = 0;
+        uint32_t kind = COLL_MATERIAL_NONE;
+        if (sheet_material) memcpy(&kind, &s->pad, 4);   /* v4: the pad word is the sheet's material type */
+        t->material = kind < 32 ? (uint8_t)kind : COLL_MATERIAL_NONE;
     }
 }
 
@@ -217,6 +242,8 @@ static void trace_sheets(const float a[3], const float b[3], float radius, coll_
 static int trace_tree(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->material = COLL_MATERIAL_NONE;
+    t->push[0] = t->push[1] = 0;
     if (!nodes)
         return 0;
     static float ring[RING][2];
@@ -229,6 +256,11 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
         }
         ring_ready = 1;
     }
+    /* Horizontal travel direction, for the side-point rule below. Vertical moves keep the full ring. */
+    float hx = b[0] - a[0], hy = b[1] - a[1];
+    float hlen2 = hx * hx + hy * hy;
+    float hinv = hlen2 > 1e-10f ? shz_invf(sqrtf(hlen2)) : 0.0f;
+    hx *= hinv; hy *= hinv;
     for (int i = 0; i < RING + 2; i++) {
         float o[3] = { 0, 0, 0 };
         if (radius > 0) {
@@ -244,6 +276,24 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
         float pa[3] = { a[0] + o[0], a[1] + o[1], a[2] + o[2] }, pb[3] = { b[0] + o[0], b[1] + o[1], b[2] + o[2] };
         coll_trace_t pt;
         point_trace(pa, pb, &pt);
+        int head_on = pt.normal[0] * hx + pt.normal[1] * hy < HEAD_ON;
+        if (pt.fraction < t->fraction && i < RING && hinv != 0.0f && head_on &&
+            ring[i][0] * hx + ring[i][1] * hy < SIDE_COS) {
+            /* Dreamcast adaptation of OpenCE's sphere/edge-cylinder features (collision_features.c, concave edges
+             * dropped): a point on the sphere's flank that catches a shallow rib, bulkhead frame or the far jamb of a side
+             * recess would stop the body dead on a head-on face. Retry that point pulled in towards the centre; if it
+             * passes, the bump is shallower than the flank margin and the body slides by. Front points and the start-solid
+             * test are unchanged, so walls still stop the body at the full radius. */
+            float so[3] = { o[0] * SIDE_PULL, o[1] * SIDE_PULL, 0 };
+            float sa[3] = { a[0] + so[0], a[1] + so[1], a[2] }, sb[3] = { b[0] + so[0], b[1] + so[1], b[2] };
+            point_trace(sa, sb, &pt);
+            if (pt.fraction < 1.0f && pt.normal[0] * hx + pt.normal[1] * hy < HEAD_ON) {
+                /* still caught on a face square to the travel: the flank is in a recess or on a deep frame. The slide
+                 * pushes the body out sideways, the way an edge cylinder would deflect OpenCE's sphere. */
+                pt.push[0] = -ring[i][0];
+                pt.push[1] = -ring[i][1];
+            }
+        }
         if (pt.fraction < t->fraction)
             *t = pt;
     }
@@ -264,6 +314,8 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
     int hit = trace_tree(a, b, radius, t);
     if (extra_fn && !extra_depth) {
         coll_trace_t e;
+        e.push[0] = e.push[1] = 0;
+        e.material = COLL_MATERIAL_NONE;   /* the hook (placed scenery) carries no material: a footstep on it is silent */
         extra_depth++;
         if (extra_fn(a, b, radius, &e) && e.fraction < t->fraction) {
             *t = e;
@@ -280,11 +332,15 @@ int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], 
     plane_t *saved_planes = planes;
     const sheet_t *saved_sheets = sheets;
     uint32_t saved_sheet_count = sheet_count;
+    const uint8_t *saved_material = plane_material;
+    int saved_sheet_material = sheet_material;
     nodes = (node_t *)m->nodes; planes = (plane_t *)m->planes;
     sheets = m->sheets; sheet_count = m->sheet_count;
+    plane_material = NULL; sheet_material = 0;   /* a coll model's planes are not the level's: its hits have no material */
     int hit = trace_tree(a, b, radius, t);   /* never the extra hook: the hook itself sweeps models through here */
     nodes = saved_nodes; planes = saved_planes;
     sheets = saved_sheets; sheet_count = saved_sheet_count;
+    plane_material = saved_material; sheet_material = saved_sheet_material;
     return hit;
 }
 
@@ -320,7 +376,7 @@ static void clip_velocity(float v[3], const float n[3]) {
 static int slide(float pos[3], const float delta[3], float head, float hit_n[3]) {
     float vel[3] = { delta[0], delta[1], delta[2] };
     float pn[4][3];
-    int np = 0, blocked = 0;
+    int np = 0, blocked = 0, nudged = 0;
     for (int bump = 0; bump < 4; bump++) {
         if (vel[0] == 0 && vel[1] == 0 && vel[2] == 0)
             break;
@@ -335,6 +391,20 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
         blocked = 1;
         if (hit_n)
             memcpy(hit_n, t.normal, sizeof(t.normal));
+        if (!nudged && (t.push[0] != 0 || t.push[1] != 0)) {
+            /* a flank caught head-on on a recess jamb or deep frame: slide the body out sideways by this move's length
+             * (once per slide) instead of clipping the move dead against the face. Ends clear after a few frames. */
+            nudged = 1;
+            float len = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]) * (1.0f - t.fraction);
+            float side_end[3] = { pos[0] + t.push[0] * len, pos[1] + t.push[1] * len, pos[2] };
+            coll_trace_t side;
+            coll_trace_body_height(pos, side_end, head, &side);
+            pos[0] += t.push[0] * len * side.fraction;
+            pos[1] += t.push[1] * len * side.fraction;
+            for (int k = 0; k < 3; k++)
+                vel[k] *= 1.0f - t.fraction;
+            continue;
+        }
         if (np < 4)
             memcpy(pn[np++], t.normal, sizeof(t.normal));
         for (int k = 0; k < 3; k++)

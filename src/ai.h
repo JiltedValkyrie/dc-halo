@@ -1,0 +1,150 @@
+/* Scenario AI orders for the campaign: command lists, scripted stances, squads, platoons and firing positions.
+ *
+ * Source of truth (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/ai/): action_obey.c (the command list executor: begin :1674,
+ * perform :2502, end :1325, individual_perform :2802), ai_script.c (the hs functions: ai_migrate :2558, ai_defend :1204, ai_command_list
+ * :3923, ai_magically_see_encounter :3689, ai_command_list_status :4354), encounters.c (squad migration, platoon rules and maneuvers,
+ * follow), actor_firing_position.c (firing groups). The port keeps the shape of these and drops what it has no use for (vehicles, swarms,
+ * vocalisation, animations); every difference is listed in docs/CAMPAIGN_RUNTIME.md ("AI").
+ *
+ * Data comes from campaign/ai.bin (tools/assets/convert_ai.py). The state is value only and is saved with the checkpoint. A unit is a
+ * campaign spawn; only the units that have an actor (gameplay.c, the 32 nearest the player) are run. */
+#ifndef AI_H
+#define AI_H
+
+#include <stdint.h>
+#include "ai_nav.h"
+#include "campaign.h"
+#include "gameplay.h"
+
+/* command list atoms, tools/assets/convert_ai.py ATOMS order */
+enum { AI_ATOM_PAUSE, AI_ATOM_GO_TO, AI_ATOM_GO_TO_AND_FACE, AI_ATOM_MOVE_DIRECTION, AI_ATOM_LOOK, AI_ATOM_ANIMATION_MODE, AI_ATOM_CROUCH,
+       AI_ATOM_SHOOT, AI_ATOM_GRENADE, AI_ATOM_VEHICLE, AI_ATOM_RUNNING_JUMP, AI_ATOM_TARGETED_JUMP, AI_ATOM_SCRIPT, AI_ATOM_ANIMATE,
+       AI_ATOM_RECORDING, AI_ATOM_ACTION, AI_ATOM_VOCALIZE, AI_ATOM_TARGETING, AI_ATOM_INITIATIVE, AI_ATOM_WAIT, AI_ATOM_LOOP, AI_ATOM_DIE,
+       AI_ATOM_MOVE_IMMEDIATE, AI_ATOM_LOOK_RANDOM, AI_ATOM_LOOK_PLAYER, AI_ATOM_LOOK_OBJECT, AI_ATOM_SET_RADIUS, AI_ATOM_TELEPORT,
+       AI_ATOM_NONE = 255 };
+enum { AI_WAIT_ALERTED, AI_WAIT_VISIBLE_ENEMY, AI_WAIT_TOLD_TO_ADVANCE };      /* ai_scenario_definitions.h :240 */
+enum { AI_GO_TO_STOP_AT_POINT, AI_GO_TO_KEEP_MOVING };                         /* :148 */
+#define AI_LOOP_UNTIL_TOLD_TO_ADVANCE 1                                        /* :132 */
+#define AI_MAX_LOOPS 10                                                        /* action_obey.c:279 OBEY_MAXIMUM_LOOP_COUNT */
+
+enum { AI_STATE_NONE, AI_STATE_SEARCHING, AI_STATE_GUARDING, AI_STATE_FLEEING };
+enum { AI_SQUAD_NEVER_SEARCH = 2, AI_SQUAD_TIMER_STARTS_IMMEDIATELY = 4, AI_SQUAD_DELAY_FOREVER = 8, AI_SQUAD_MAGIC_SIGHT_AFTER_TIMER = 16,
+       AI_SQUAD_AUTOMATIC_MIGRATION = 32 };   /* ai_scenario_definitions.h :28 */
+enum { AI_PLATOON_FLEE_UPON_MANEUVER = 1, AI_PLATOON_ADVANCING = 2, AI_PLATOON_INITIALLY_DEFENDING = 4 };   /* :49 */
+enum { AI_RULE_NEVER, AI_RULE_75_STRENGTH, AI_RULE_50_STRENGTH, AI_RULE_25_STRENGTH, AI_RULE_ANYBODY_DEAD, AI_RULE_25_DEAD, AI_RULE_50_DEAD,
+       AI_RULE_75_DEAD, AI_RULE_ALL_BUT_ONE_DEAD, AI_RULE_ALL_DEAD };   /* :57 */
+
+typedef struct { uint32_t first_atom, atom_count, first_point, point_count; } ai_list_t;
+typedef struct { uint8_t type, modifier; int16_t command, point1, point2; float p1, p2; } ai_atom_t;
+typedef struct { float pos[3]; } ai_point_t;
+typedef struct { uint32_t first_squad, squad_count, first_platoon, platoon_count, first_position, position_count, flags, pad; } ai_encounter_t;
+typedef struct { int16_t platoon, maneuver_to; uint32_t flags; float delay; uint8_t initial, ret; uint16_t pad; uint32_t mask[7]; } ai_squad_t;
+typedef struct { uint32_t flags; uint8_t defend_rule, maneuver_rule; uint16_t pad; } ai_platoon_t;
+typedef struct { float pos[3]; uint8_t group, pad; int16_t cluster; } ai_position_t;
+enum { AI_MASK_ATTACKING, AI_MASK_ATTACKING_SEARCH, AI_MASK_ATTACKING_GUARD, AI_MASK_DEFENDING, AI_MASK_DEFENDING_SEARCH, AI_MASK_DEFENDING_GUARD,
+       AI_MASK_PURSUING };
+
+typedef struct { uint32_t first_participant, participant_count; } ai_conversation_t;
+typedef struct { uint32_t encounter; uint8_t optional, pad[3]; } ai_participant_t;   /* encounter 0xffffffff: a disembodied voice */
+
+typedef struct {
+    void *storage;
+    uint32_t list_count, atom_count, point_count, encounter_count, squad_count, platoon_count, position_count, spawn_list_count;
+    uint32_t conversation_count, participant_count;
+    const ai_list_t *lists;
+    const ai_atom_t *atoms;
+    const ai_point_t *points;
+    const ai_encounter_t *encounters;
+    const ai_squad_t *squads;
+    const ai_platoon_t *platoons;
+    const ai_position_t *positions;
+    const int16_t *spawn_lists;   /* per campaign spawn id: the command list it starts with, -1 none */
+    const ai_conversation_t *conversations;
+    const ai_participant_t *participants;
+} ai_data_t;
+
+int ai_load(ai_data_t *d, const char *path);          /* 0 ok; a damaged or missing file leaves d empty (the AI then only does what gameplay.c does) */
+void ai_free(ai_data_t *d);
+
+/* ---- state (saved with the checkpoint) ---- */
+enum { AI_CL_TOLD = 1, AI_CL_WAITING = 2, AI_CL_FINISHED = 4, AI_CL_DEST = 8, AI_CL_FACE = 16, AI_CL_ARRIVED = 32 };
+#define AI_NO_LIST (-1)
+typedef struct {
+    int16_t list;            /* scenario command list, AI_NO_LIST none */
+    uint8_t cur;             /* current atom, 255: none yet (simple_control->current_command_index NONE) */
+    uint8_t flags;           /* AI_CL_*: told to advance, waiting for the advance notification, finished, a destination is set */
+    int16_t pause;           /* ticks (simple_control->pause_timer) */
+    uint8_t loops, pad;
+    float dest[3], face[3], radius;
+    int32_t last_tick;       /* the last game tick a list ran (actor->state.last_command_list_time; status 1 for 150 ticks after) */
+    int16_t stuck;           /* ticks on the current go to */
+} ai_cl_t;
+
+enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16 };
+typedef struct {
+    ai_cl_t cl;
+    uint16_t encounter;      /* the unit's current encounter, squad and platoon: they start as the spawn row's and migration changes them */
+    uint8_t squad, platoon;
+    uint8_t flags;           /* AI_U_* */
+    uint8_t state;           /* AI_STATE_* */
+    int16_t position;        /* chosen firing position (index in the encounter's list), -1 none */
+    uint16_t reselect;       /* ticks until the firing position is chosen again */
+    int16_t avoid;           /* a firing position the unit could not reach: not chosen again (-1 none) */
+    uint16_t stall;          /* ticks the distance to the firing position has not shrunk */
+    float last_distance;
+    int32_t release_tick;    /* AI_U_HELD: the tick the squad delay ends, -1 never (delay forever) */
+} ai_unit_t;
+
+#define AI_MAX_PAIRS 24
+typedef struct { uint32_t a, b; int32_t until; } ai_pair_t;          /* ai_magically_see_encounter a b: a's units know b's until `until` */
+typedef struct {
+    uint8_t defending;       /* platoon bits for the first 8 platoons of an encounter (the a10 maximum is 5) */
+    uint8_t maneuvering;     /* platoon bits: ai_retreat / the maneuver rule fired */
+    uint8_t follow;          /* ai_follow_target_players */
+    uint8_t playfight;
+    uint8_t rule_done;       /* platoon bits whose defend rule already fired */
+} ai_encounter_state_t;
+typedef struct {
+    ai_unit_t unit[CAMPAIGN_MAX_SPAWNS];
+    ai_encounter_state_t encounter[CAMPAIGN_MAX_ENCOUNTERS];
+    ai_pair_t magic[AI_MAX_PAIRS];
+    int32_t tick;
+    uint16_t pad;
+} ai_state_t;
+
+/* path waypoints and line of sight, supplied by the level (BSP clusters, collision) */
+typedef struct {
+    void *user;
+    const ai_nav_t *nav;                                                     /* NULL: units walk straight */
+    float (*trace)(void *user, const float from[3], const float to[3]);      /* 1 when clear (gameplay_world_t.trace) */
+    const gameplay_world_t *combat;                                          /* the level's combat world, so a scripted death (AI_ATOM_DIE) emits GP_EVENT_ACTOR_DEAD
+                                                                              * (body, death clip, weapon drop); NULL: the kill is recorded without the level's events */
+} ai_world_t;
+
+void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);       /* a new campaign: every unit as its spawn row */
+
+/* CAMP_AI ops (value of the event) */
+enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGHT_PLAYER, AI_OP_TRY_FIGHT_NOTHING, AI_OP_BRAINDEAD, AI_OP_PLAYFIGHT,
+       AI_OP_FORCE_ACTIVE, AI_OP_FREE, AI_OP_MIGRATE, AI_OP_DEFEND, AI_OP_ATTACK, AI_OP_RETREAT, AI_OP_FOLLOW, AI_OP_TIMER_EXPIRE,
+       AI_OP_COMMAND_LIST, AI_OP_ADVANCE, AI_OP_COMMAND_LIST_UNIT, AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
+/* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
+void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
+/* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */
+void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, int op, uint32_t a, uint32_t b, uint32_t extra);
+/* ai_command_list_status of a reference (ai_script.c:4354): the highest status of its units: 0 none, 1 finished or none, 2 waiting for
+ * the advance, 3 running. */
+int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t ref);
+/* ai_conversation (ai_communication.c:5528): whether the conversation can begin, i.e. every participant that is not optional has a living unit in
+ * its encounter (a voice with no body always has). 1: it plays; 5: unable to begin (the ai_conversation_status value, :2570). */
+int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t conversation);
+/* Does unit `index` (a campaign spawn) belong to reference `ref` now (migration included)? */
+int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref);
+
+/* One 30 Hz game tick. Runs the resident units; the campaign and gameplay state are read, actors are steered. */
+void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w);
+/* Mirrors the unit flags to a freshly created actor (populate_actors). */
+void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a);
+/* A unit whose squad delay has not ended has no actor at all (populate_actors skips it): no one sees, hits or hears it. */
+int ai_unit_held(const ai_state_t *s, uint32_t spawn);
+
+#endif

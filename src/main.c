@@ -162,8 +162,22 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         if (pulse > 80) pulse = 160 - pulse;
         text(64, 304, "PRESS START", rgb(150 + pulse, 170 + pulse, 175 + pulse));
         hint = "HALO: DREAMCAST EVOLVED";
+    } else if (m->page == PAGE_HELP) {
+        heading(64,140,"HELP",dim);
+        int line = 0;
+        for (const char *p = m->help; *p && line < 14; ) {
+            char buffer[80];
+            int n = 0;
+            while (*p && *p != '\n' && n < 79) buffer[n++] = *p++;
+            if (*p == '\n') p++;
+            buffer[n] = 0;
+            small(64, 184 + line * 20, buffer, dim);
+            line++;
+        }
+        hint = "A / B: CONTINUE";
     } else if (m->page == PAGE_PAUSE) {
         heading(64,140,"PAUSED",dim);
+        if (m->objective[0]) small(64,162,m->objective,dim);
         item(184,"RESUME GAME",m->pause_row==0,now);
         item(218,"RESTART CHECKPOINT",m->pause_row==1,now);
         item(252,"SETTINGS / MAIN MENU",m->pause_row==2,now);
@@ -252,6 +266,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         } else snprintf(section,sizeof(section),"< %s >",campaign_section_name((unsigned)m->start_section));
         snprintf(map_name,sizeof(map_name),"< %s >",level->title);
         snprintf(start,sizeof(start),"START %s",level->title);
+        int base=!m->campaign_active && m->save_present;
         if(m->campaign_active) {
             const char *labels[]={"RESUME","RESTART CHECKPOINT","NEW CAMPAIGN","LEVEL","DIFFICULTY","START POINT","ABANDON TO TITLE"};
             for(int i=0;i<7;i++) {
@@ -261,11 +276,19 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
                 else item(166+i*30,labels[i],i==m->campaign_row,now);
             }
         } else {
-            item(186,start,m->campaign_row==0,now);
-            item_value(224,"LEVEL",map_name,m->campaign_row==1,now);
-            item_value(262,"DIFFICULTY",difficulty,m->campaign_row==2,now);
-            item_value(300,"START POINT",section,m->campaign_row==3,now);
+            if(base) {   /* the VMU save: the map and difficulty it was made on, or the next map after a win */
+                const map_info_t *saved=map_info((unsigned)m->save_map);
+                char what[64];
+                if(m->save_won && (unsigned)m->save_map+1u<MAP_COUNT) saved=map_info((unsigned)m->save_map+1u);
+                snprintf(what,sizeof(what),"%s%s %s",m->save_won?"NEXT: ":"",saved?saved->title:"?",names[m->save_difficulty&3]);
+                item_value(186,"CONTINUE",what,m->campaign_row==0,now);
+            }
+            item(186+base*38,start,m->campaign_row==base,now);
+            item_value(224+base*38,"LEVEL",map_name,m->campaign_row==1+base,now);
+            item_value(262+base*38,"DIFFICULTY",difficulty,m->campaign_row==2+base,now);
+            item_value(300+base*38,"START POINT",section,m->campaign_row==3+base,now);
         }
+        if(level_save_message()[0]) small(64,410,level_save_message(),dim);
         if(level->alpha) small(64,386,"ALPHA: map only - no AI, scripts, vehicles or cutscenes yet.",dim);
         else small(64,386,"Start point: begin later in the mission (new campaign).",dim);
     } else if (m->page == PAGE_CONTROLS) {
@@ -363,6 +386,7 @@ int main(int argc, char **argv) {
     menu_init(&menu);
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
+    menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
@@ -401,11 +425,12 @@ int main(int argc, char **argv) {
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
             level_set_god_mode(menu.god_mode);
-            if(action==1) level_set_map((unsigned)menu.level);   /* resume / checkpoint keep the running map */
+            if(action==1) level_set_map((unsigned)menu.level);   /* resume / checkpoint keep the running map; continue takes the save's */
             level_set_start_section(menu.start_section);
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
                            menu.music_enabled?menu.music_volume*255/10:0);
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
+            menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */

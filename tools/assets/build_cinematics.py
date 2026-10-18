@@ -14,7 +14,8 @@ default: aux 2 requests a Dreamcast card for a non-vehicle model, aux 1 the mesh
 runtime: their textures are the VRAM cost; the user may still choose the mesh, OpenCE's only behaviour). Card on a
 vehicle and Model on a non-vehicle emit nothing. `--emit-redundant-representation` restores the older "emit for every
 non-source choice" stream (used to reproduce a pack built before this rule). The DCCI format is unchanged.
-RECORDING marks the source control recording on an actor; its path is not replayed.
+RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
+by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP); a vehicle's recording is not replayed.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
 """
@@ -30,6 +31,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
+import recorded_paths as rp
 from convert_campaign import scripted_sound_durations
 from cutscene_profiles import is_vehicle_model, normalize_representation
 
@@ -42,11 +44,39 @@ VARIANT = 15
 RECORDING = 16
 BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
 REPRESENTATION = 18  # editor override: Dreamcast card for a model that would otherwise be a mesh
+PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
+PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
+PATH_NAME = 48
+MAX_PATHS = 64
+MAX_PATH_TICKS = 600
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
          "weapon": ("weapons", "weapon palette", 4), "machine": ("machines", "machine palette", 5),
          "control": ("controls", "control palette", 6)}
+
+
+_motion_cache = {}
+
+
+def biped_motion(tag, catalog):
+    """(clips, weapon label, moving turning speed, cosine stationary turning threshold) of a bipd tag, or None."""
+    if tag in _motion_cache: return _motion_cache[tag]
+    result = None
+    try:
+        if not hasattr(biped_motion, "tags"):
+            biped_motion.tags = {t.index: t for t in ht.load_map("a10").tags}
+        node = biped_motion.tags[tag].node
+        graph = node["animation graph"]
+        _, animations = catalog.graph(graph.id & 0xFFFF)
+        clips = rp.clips_of(animations)
+        label = next((l for l in ("pistol", "rifle", "unarmed") if f"stand {l} idle" in clips or f"alert {l} idle" in clips), None)
+        if label and f"stand {label} idle" in clips:
+            result = clips, label, float(node["moving turning speed"]), float(node["cosine stationary turning threshold"])
+    except (KeyError, ValueError, AttributeError):
+        result = None
+    _motion_cache[tag] = result
+    return result
 
 
 def object_models(root):
@@ -95,6 +125,7 @@ class Compiler:
         self.profile = profile or {"schema": 2, "id": "", "name": "Source", "actors": [], "placements": []}
         self.animations = animations
         self.recordings = recordings or []
+        self.paths, self.path_keys, self.object_tags = [], {}, {}
         self.active_models = {}
         self.markers = None
         for index, row in enumerate(inventory["object names"]):
@@ -107,6 +138,7 @@ class Compiler:
             if palette < 0:
                 continue
             tag = inventory[palettes][palette]["name"]["tag_index"] & 0xFFFF
+            self.object_tags[index] = tag
             if tag in models:
                 self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)],
                                          placement.get("desired permutation", 0))
@@ -160,6 +192,45 @@ class Compiler:
                 raise ValueError("cinematic exceeds 128 active actor bound")
         elif index != -1:
             self.approximations["object_without_renderable_model"] += 1
+
+    def simulate_recording(self, index, recording):
+        """-> (path number, (x, y, z, yaw)) when the unit is a biped whose own clips can be walked along the recording, else None.
+        The simulation is recorded_paths.simulate_biped from the unit's pose at this tick, assuming it stands in its seat's idle."""
+        template = self.templates.get(index)
+        row = self.recordings[recording] if recording < len(self.recordings) else ()
+        if not template or template[1][7] != 1.0 or len(row) < 5 or self.animations is None:
+            return None
+        motion = biped_motion(self.object_tags.get(index), self.animations)
+        pose = self.active.get(index) or template[1]
+        if not motion: return None
+        clips, label, turn_speed, cosine = motion
+        try:
+            controls, _ = rp.decode(row[4], row[3], row[0])
+        except ValueError:
+            return None
+        key = (recording, self.object_tags[index], round(pose[3], 3))
+        if key not in self.path_keys:
+            if len(self.paths) >= MAX_PATHS: return None
+            samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine)
+            if not samples or len(samples) > MAX_PATH_TICKS: return None
+            names = []
+            for _, _, _, clip, _ in samples:
+                if clip not in names: names.append(clip)
+            if len(names) > 12 or any(len(n.encode()) >= PATH_NAME for n in names): return None
+            rows = []
+            for x, y, yaw, clip, frame in samples:
+                q = lambda v, s: max(-32767, min(32767, int(round(v * s))))   # noqa: E731
+                if abs(x) * 1024 > 32767 or abs(y) * 1024 > 32767: return None
+                rows.append((q(x, 1024), q(y, 1024), q(rp._wrap_angle(yaw) / math.pi, 32768), names.index(clip), min(frame, 255)))
+            self.path_keys[key] = len(self.paths)
+            self.paths.append((names, rows))
+        # the unit ends where the recording ends: the next recording on it (a walk in two parts) starts from there
+        names, rows = self.paths[self.path_keys[key]]
+        end = self.active.setdefault(index, list(template[1]))
+        end[0] += rows[-1][0] / 1024.0
+        end[1] += rows[-1][1] / 1024.0
+        end[3] = rows[-1][2] * math.pi / 32768.0
+        return self.path_keys[key], (pose[0], pose[1], pose[2], pose[3])
 
     def call_script(self, name, depth):
         if depth > 48:
@@ -333,7 +404,7 @@ class Compiler:
                 return False
             if not 0 <= recording < len(self.recordings):
                 raise ValueError(f"missing source cinematic recording {recording}")
-            length, version, size = self.recordings[recording]
+            length, version, size = self.recordings[recording][:3]
             if not 1 <= version <= 4 or not 0 < length <= 108000 or size <= 0:
                 raise ValueError(f"unplayable source cinematic recording {recording}")
             # OpenCE recorded_animation_play_internal refuses a second live
@@ -345,13 +416,18 @@ class Compiler:
             self.recording_end[index] = (self.tick + length, token,
                                          name == "recording_play_and_delete")
             self.emit(RECORDING, index, token, (float(recording),))
+            path = self.simulate_recording(index, recording)
+            if path is not None:
+                self.emit(PATH, index, path[0], path[1])
+                self.approximations["recorded_biped_root_motion_replayed"] += 1
             if name == "recording_play_and_delete":
                 # recorded_animations_update destroys the unit on the update
                 # after playback finishes. The token guards later re-creates.
                 self.emit_at(self.tick + length + 1, DESTROY, index, token)
             if name == "recording_play_and_hover":
                 self.approximations["recording_vehicle_hover_completion_omitted"] += 1
-            self.approximations["recorded_unit_controls_not_replayed"] += 1
+            if path is None:
+                self.approximations["recorded_unit_controls_not_replayed"] += 1
             return True
         elif name == "recording_kill":
             index = val(0)
@@ -503,8 +579,8 @@ def main(argv=None):
     from inspect_campaign import load_scenario
     animation_catalog = Catalog(args.assets)
     scenario, _, _ = load_scenario(args.assets)
-    recordings = [(row["length of animation"], row["version"],
-                   row["recorded animation event stream"].size)
+    recordings = [(row["length of animation"], row["version"], row["recorded animation event stream"].size,
+                   row["unit control data version"], row["recorded animation event stream"].bytes())
                   for row in scenario["recorded animations"]]
     compiler = Compiler(inventory,
                         json.loads((campaign / "scripts.json").read_text()),
@@ -520,6 +596,13 @@ def main(argv=None):
     blob = struct.pack("<4s5I", b"DCCI", 1, 3, len(events), EVENT.size, 0)
     blob += b"".join(struct.pack("<4I", *scene) for scene in scenes)
     blob += b"".join(EVENT.pack(*event) for event in events)
+    # campaign/cinematic_paths.bin 'DCRP': version, path count; per path the samples, the clip count, the clip names, one record per tick
+    paths = struct.pack("<4sII", b"DCRP", 1, len(compiler.paths))
+    for names, rows in compiler.paths:
+        paths += struct.pack("<2I", len(rows), len(names))
+        paths += b"".join(n.encode().ljust(PATH_NAME, bytes(1)) for n in names)
+        paths += b"".join(PATH_SAMPLE.pack(*r) for r in rows)
+    (campaign / "cinematic_paths.bin").write_bytes(paths)
     (campaign / "cinematics.bin").write_bytes(blob)
     animation_catalog.write(campaign / "cinematic_anims.pak")
     profile_hash = (hashlib.sha256(json.dumps(profile, sort_keys=True, separators=(",", ":"))
@@ -534,7 +617,7 @@ def main(argv=None):
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",
-        limitation="Source custom animations decoded; recorded paths, remaining async cosmetic threads and post effects omitted.",
+        limitation="Source custom animations decoded; recorded biped root motion simulated (vehicles hold a pose), remaining async cosmetic threads and post effects omitted.",
         source="inspected original Xbox scenario; normal difficulty speech branch",
         cutscene_profile=profile_report, scenes=reports), indent=2), encoding="utf-8")
     for report in reports:
