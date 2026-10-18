@@ -9,7 +9,8 @@
  * Standalone viewers without a menu binding retain legacy START exit (return 1).
  * Negative return indicates missing assets; campaign transitions use internal statuses. */
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume);
-/* action: 1 new campaign, 2 resume, 3 restart checkpoint, 4 abandon.
+/* action: 1 new campaign, 2 resume, 3 restart checkpoint, 4 abandon, 5 continue the VMU save (the map and difficulty are the save's).
+ * Quitting to the title, abandoning and winning write the last checkpoint to the VMU (docs/SAVEGAME.md).
  * Returns 1 paused, 0 complete/quit, -1 required asset/runtime failure. */
 int level_campaign(int action, unsigned difficulty, const controls_t *controls, const video_t *video, int music_volume);
 void level_set_god_mode(int enabled);
@@ -27,5 +28,9 @@ const pvr_poly_hdr_t *level_hud_flat(void);   /* untextured additive: the HUD me
 const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);
 int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);   /* the bitmap entry's pixel size, no upload; 0 if absent */
 const char *level_campaign_error(void);
+/* The campaign save on the VMU: 1 and the map, difficulty and whether it is a won map when a loadable one exists, else 0. */
+int level_save_peek(unsigned *map, unsigned *difficulty, int *won);
+/* What the last write said ("" when none was made): shown on the title and campaign pages. */
+const char *level_save_message(void);
 
 #endif

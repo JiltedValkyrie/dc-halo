@@ -12,7 +12,7 @@ atlases), then a card report of the result. The pin is
 read read-only; nothing here writes assets_editable/. Run it with the Windows Python (numpy + Pillow); tools/build-game.ps1 does.
 
 Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio (existing tools/audio/convert_audio.py,
-only if assets_build/audio is missing or --force-audio), sfx (residency groups, needs audio + bsp).  Stages assets_build/disc/ (= menu files + a10/) and writes
+only if assets_build/audio is missing or --force-audio), ambient (ambient loops as play blocks, needs audio + bsp), footsteps (sfx/footsteps.bin + play block, needs collision + audio), sfx (residency groups, needs audio + bsp + ambient + footsteps).  Stages assets_build/disc/ (= menu files + a10/) and writes
 disc_report/a10_index.json (PC only, never on the disc) with sizes and a budget report.  `make disc` uses assets_build/disc automatically afterwards.
 
 Disc layout (assets_build/disc/):
@@ -31,6 +31,7 @@ Disc layout (assets_build/disc/):
   a10/campaign/doorcoll.pak, objcoll.pak   door / scenery collision models (convert_door_collision.py, convert_object_collision.py)
   a10/campaign/cinematics.bin      in-engine cinematic cameras/actors/audio cues
   a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_index.bin          AICA ADPCM effects split by residency group
+  a10/sfx/sfx_play.bin + aivox.bin  the play group (blocks the feature exporters add) and the unit vocal table (tools/assets/aivox.py)
   (json reports, previews and the PC map editor's files never go on the disc: build_map.disc_file)
   a10/video/intro.{m1v,adpcm,json}
 """
@@ -50,6 +51,7 @@ A10 = DISC / "a10"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_map  # noqa: E402  (Alpha map staging)
+import player_body  # noqa: E402  (the Chief's third-person body: the player corpse, M4)
 
 STEPS = {
     "loading": ["tools/assets/convert_loading.py"],
@@ -76,6 +78,12 @@ STEPS = {
     "campaign-runtime": ["tools/assets/convert_campaign.py"],
     "cinematics": ["tools/assets/build_cinematics.py"],
     "scripted-impostors": ["tools/assets/bake_scripted_impostors.py"],  # needs cinematic graphs + models
+    # unit vocals: play blocks + aivox.bin for "sfx". After campaign-runtime and cinematics: it gates on campaign/runtime_audit.json (the map
+    # spawns actors) and proves from cinematics.bin that no cutscene plays a class 19 sound before it trims a legacy dialog.bin; before
+    # them a clean build found neither file and exported no vocals. A legacy split rebuilds dialogue_index.bin itself.
+    "aivox": ["tools/assets/aivox.py"],
+    "footsteps": ["tools/assets/export_footsteps.py"],   # sfx/footsteps.bin + the "footsteps" play block; needs collision (bsp/*.materials.json), audio; before "sfx"
+    "ambient": ["tools/assets/ambient_bank.py"],   # background sounds + sound scenery loops: play blocks and sfx/ambient.bin; before sfx
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.
@@ -221,7 +229,7 @@ def audio_dependencies(staged, sounds, music, sfx):
         if len(data) < 24:
             raise ValueError("truncated dialogue index")
         magic, version, rows, loop_count, entry_size, loop_size = struct.unpack_from("<4s5I", data)
-        if magic != b"DCDL" or version not in (1, 2) or entry_size != 24 or loop_size != 24 or len(data) != 24 + (rows + loop_count) * 24:
+        if magic != b"DCDL" or version not in (1, 2, 3) or entry_size != 24 or loop_size != 24 or len(data) != 24 + (rows + loop_count) * 24 + (loop_count * 8 if version == 3 else 0):
             raise ValueError("invalid dialogue index")
         sizes = [(staged / f"audio/{name}.bin").stat().st_size for name in ("music", "dialog", "cutscene")]
         for tag, offset, size, _, _, _, pak, _, skip in struct.iter_unpack("<IIIIHBBHH", data[24:24 + rows * 24]):
@@ -230,7 +238,7 @@ def audio_dependencies(staged, sounds, music, sfx):
             if version == 1 and skip:
                 raise ValueError(f"v1 streamed sound {tag} has nonzero reserved field")
             streamed.add(tag)
-        for tag, start, loop, stop, _, _, _ in struct.iter_unpack("<IIIIHHI", data[24 + rows * 24:]):
+        for tag, start, loop, stop, _, _, _ in struct.iter_unpack("<IIIIHHI", data[24 + rows * 24:24 + (rows + loop_count) * 24]):
             if any(ref != 0xffffffff and ref not in streamed for ref in (start, loop, stop)):
                 raise ValueError(f"loop {tag} references absent streamed sound")
             loops.add(tag)
@@ -241,7 +249,10 @@ def audio_dependencies(staged, sounds, music, sfx):
             raise ValueError("truncated SFX index")
         magic, version, groups, rows, areas, tags, preload = struct.unpack_from("<4s6I", data)
         start = 28 + groups * 24
-        if magic != b"DCSX" or version != 1 or len(data) != start + rows * 24 + tags * 12 + areas * 24 + preload * 4:
+        base = start + rows * 24 + tags * 12 + areas * 24 + preload * 4
+        # version 2 appends u32 block_count + block_count x 32 byte block rows (sfx_areas.write_index); 1 has none
+        tail = 4 + 32 * struct.unpack_from("<I", data, base)[0] if version == 2 and len(data) >= base + 4 else 0 if version == 1 else -1
+        if magic != b"DCSX" or version not in (1, 2) or groups > 24 or tail < 0 or len(data) != base + tail:
             raise ValueError("invalid SFX index")
         group_sizes = []
         for i in range(groups):
@@ -257,18 +268,46 @@ def audio_dependencies(staged, sounds, music, sfx):
                 effects.add(tag)
     missing = (sounds - streamed - effects) | (music - streamed - loops) | (sfx - effects)
     if missing:
-        raise ValueError(f"campaign audio tags absent/unplayable: {sorted(missing)}")
+        # sound class 19 (unit vocalizations) lives in the PC-only aivox pak, not in dialog.bin (tools/assets/aivox.py): a script,
+        # conversation or cinematic that plays one is reported here, and aivox.py keeps such a sound in dialog.bin
+        raise ValueError(f"campaign audio tags absent/unplayable: {sorted(missing)} (run tools/assets/aivox.py --audit)")
     return {"missing_tags": [], "sfx_fallback_tags": sorted(sounds - streamed),
             "streamed_sound_references": len(sounds & streamed), "music_references": len(music),
             "sfx_references": len(sfx)}
 
 
+def vocals_report(source):
+    """AICA bytes of the unit vocals each BSP loads (KB): the play blocks of aivox.bin's voices, from sfx_areas.json."""
+    table, areas = source / "sfx" / "aivox.bin", source / "sfx" / "sfx_areas.json"
+    if not (table.exists() and areas.exists()):
+        return {}
+    import aivox
+    voices = {v["name"] for v in aivox.read_dcav(table.read_bytes())["voices"]}
+    per = {}
+    for block in json.loads(areas.read_text(encoding="utf-8"))["report"].get("play_blocks", []):
+        if block["name"] in voices:
+            for bsp in block["bsps"] or []:
+                per[bsp] = per.get(bsp, 0) + block["bytes"]
+    return {bsp: size // 1024 for bsp, size in sorted(per.items())}
+
+
+GRAPH_SIBLINGS = (0xA0000000, 0xC0000000, 0x20000000)   # DCDA damage, DCWC stance, DCDV device rows (convert_anims.py), keyed by the antr tag
+
+
+def graph_bytes(anims, graphs):
+    """Bytes of the graph rows `graphs` (0x80000000 | antr) and of the damage / stance / device rows that sit beside each one."""
+    return sum(anims[key][1] for key in graphs) + sum(anims[sibling | (key & 0x7FFFFFFF)][1]
+                                                       for key in graphs for sibling in GRAPH_SIBLINGS if sibling | (key & 0x7FFFFFFF) in anims)
+
+
 def campaign_dependencies(source, staged):
     """Report asset-only main-RAM floor, not a measured whole-game budget.
 
-    Models are shared per BSP; graph blobs are shared by graph tag. First-person
-    hands are loaded twice, once for each weapon rig. GPU and AICA allocations
-    belong to separate budgets and are deliberately not counted as main RAM.
+    Models are shared per BSP; graph blobs are shared by graph tag, with the damage / stance / device rows that sit beside them.
+    First-person hands are loaded once (their mesh is shared; each weapon has only a small ARMS map). The player's body
+    (player_body.py: the cyborg model and graph the player corpse draws, referenced by no DCAR or placement) is counted in
+    every area, its own share in `player_body_bytes`. GPU and AICA allocations belong to separate budgets and are deliberately
+    not counted as main RAM.
     """
     if not (staged / "campaign" / "a10.dccp").exists():
         return {"available": False, "missing_models": [], "areas": {}}
@@ -291,12 +330,18 @@ def campaign_dependencies(source, staged):
             raise ValueError("invalid tagindex.bin name")
         if index[8 + i * 12:12 + i * 12] == b"edom":
             names[index[offset:index.index(0, offset)].decode("ascii")] = i
-    fp_paths = ("weapons\\pistol\\fp\\fp", "weapons\\assault rifle\\fp\\fp", "characters\\cyborg\\fp\\fp")
-    missing_paths = [name for name in fp_paths if name not in names]
-    if missing_paths:
-        raise ValueError(f"campaign first-person dependencies absent: {missing_paths}")
-    fp = {names[name] for name in fp_paths}
-    hands = names[fp_paths[-1]]
+    # first-person rigs: one per weapon kind the map has (weapons.json fp_model; optional kinds are simply absent), the hands once
+    import fp_rigs
+    weapons = json.loads((source / "weapons.json").read_text(encoding="utf-8"))["weapons"]
+    fp_models = [w["fp_model"] for w in weapons if w.get("fp_model") not in (None, 0xFFFFFFFF)]
+    hands = names.get(fp_rigs.HANDS)
+    if fp_models and hands is None:
+        raise ValueError(f"campaign first-person dependencies absent: {fp_rigs.HANDS}")
+    fp_report = fp_rigs.check(source.name, source)   # raises on a missing rig or over the per-map budget
+    # the player corpse (M4): the body model + graph 1393 + their rows must be in the paks and fit player_body.PLAYER_BODY_LIMIT. A tagindex
+    # without the cyborg (the synthetic fixtures of tests/test_campaign_staging.py) has no player body to account for.
+    body = player_body.check(source.name, staged) if ("mode", player_body.BODY) in player_body.tag_names(staged) else None
+    fp = set(fp_models) | ({hands} if fp_models else set())
     actor_models = {}
     audit_path = source / "campaign" / "runtime_audit.json"
     if audit_path.exists():
@@ -321,12 +366,8 @@ def campaign_dependencies(source, staged):
                     raise ValueError(f"campaign dependency absent: bsp/{bsp_name}{suffix}")
             needed, count = placement_models(area.with_suffix(".pl"))
             needed |= fp | actor_models.get(bsp_index, set())
-            missing |= needed - models.keys()
-            model_bytes = sum(models[t][1] for t in needed if t in models)
-            if hands in models:
-                model_bytes += models[hands][1]  # separate hand rig for second weapon
             graphs = set()
-            map_keys = needed | {0x40000000 | names[path] for path in fp_paths[:2]}
+            map_keys = needed | {0x40000000 | tag for tag in fp_models}
             for key in map_keys & anims.keys():
                 offset, size = anims[key]
                 animation_file.seek(offset)
@@ -337,20 +378,32 @@ def campaign_dependencies(source, staged):
                     if graph_key not in anims:
                         raise ValueError(f"animation graph {graph} absent for model {key}")
                     graphs.add(graph_key)
-            animation_bytes = sum(anims[key][1] for key in graphs)
+            # The player's body (M4): its mesh is in models.pak whether or not anything places it, and its graph is named by no DCAR the loop
+            # above follows (a10: the model's DCAR is the cinematic graph; the loader takes the graph by name, player_body.py).
+            body_models, body_graphs = ({body["model_tag"]} - needed, {body["graph_key"]} - graphs) if body else (set(), set())
+            body_share = sum(models[t][1] for t in body_models if t in models) + graph_bytes(anims, body_graphs)
+            needed |= body_models
+            graphs |= body_graphs
+            missing |= needed - models.keys()
+            model_bytes = sum(models[t][1] for t in needed if t in models)
+            animation_bytes = graph_bytes(anims, graphs)
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision_bytes = area.with_suffix(".dcc").stat().st_size
             areas[bsp_name] = dict(placements=count, models=len(needed), model_bytes=model_bytes,
                                    animation_graphs=len(graphs), animation_bytes=animation_bytes,
+                                   player_body_bytes=body_share,
                                    bsp_bytes=bsp_bytes, collision_bytes=collision_bytes,
                                    main_ram_asset_floor=bsp_bytes + collision_bytes + model_bytes + animation_bytes + campaign_bytes)
     if missing:
         raise ValueError(f"campaign model tags absent from models.pak: {sorted(missing)}")
     return {"available": True, "missing_models": [], "areas": areas,
+            "first_person": {k: v for k, v in fp_report.items() if k != "problems"},
+            "player_body": {k: v for k, v in body.items() if k != "problems"} if body else None,
             "cinematic_sound_tags": sorted(cinema_sounds), "cinematic_music_tags": sorted(cinema_music),
             "cinematic_sfx_tags": sorted(cinema_sfx),
             "audio": audio_report,
             "notes": ["Asset floor excludes executable, stacks, render/skin scratch, per-model rigs, indexes, state and allocator overhead.",
+                      "Every area's floor includes the Chief's third-person body for the player corpse (player_body_bytes: cyborg model + graph + damage rows).",
                       "Includes all authored encounter model types per area, not just currently visible actors.",
                       "Graphs over renderer MAX_GRAPHS may use bind-pose fallback; profile in-engine."]}
 
@@ -406,7 +459,7 @@ def main(argv):
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "cinematics.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak"):
+    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()
@@ -418,6 +471,13 @@ def main(argv):
             copy(f, A10 / "sfx" / f.name)
 
     dependency_report = campaign_dependencies(a, A10)
+    body = dependency_report.get("player_body")
+    if body:   # like the fp rigs line: what the player corpse costs, and the worst area it lands on
+        worst = max(dependency_report["areas"].items(), key=lambda kv: kv[1]["main_ram_asset_floor"])
+        print(player_body.line(body))
+        print(f"   worst area {worst[0]}: asset floor {worst[1]['main_ram_asset_floor'] / 1048576:.2f} MiB, "
+              f"{(worst[1]['main_ram_asset_floor'] - worst[1]['player_body_bytes']) / 1048576:.2f} MiB without the body "
+              f"(if the body does not fit at run time: camera-only dead camera, tools/assets/player_body.py)", flush=True)
     files = {str(p.relative_to(A10)).replace("\\", "/"): p.stat().st_size for p in sorted(A10.rglob("*")) if p.is_file()}
     total = sum(files.values())
     menu_total = sum(p.stat().st_size for p in DISC.glob("*") if p.is_file())
@@ -431,6 +491,7 @@ def main(argv):
         "sfx_total_kb": sfx // 1024,
         "sfx_over_sound_ram": sfx > SOUND_RAM,
         "sfx_preload_kb_per_area": {k: v["bytes"] // 1024 for k, v in areas.items()},
+        "vocal_kb_per_bsp": vocals_report(a),
         "largest_bsp_mb": round(max(bsp_sizes.values(), default=0) / 1048576, 2),
         "campaign_dependencies": dependency_report,
         "notes": [

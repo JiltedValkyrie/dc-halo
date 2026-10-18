@@ -1,21 +1,69 @@
-/* Sound effects for the a10 level: selected clips loaded at area boundaries into AICA RAM.
- * Index and paks come from tools/assets/sfx_areas.py (/cd/a10/sfx/). Sounds are named by their tag index. */
+/* Sound effects: selected clips loaded at area boundaries into AICA RAM.
+ * Index and paks come from tools/assets/sfx_areas.py (/cd/<map>/sfx/). Sounds are named by their tag index.
+ * docs/AUDIO.md, "Sound core". */
 #ifndef HALO_SFX_H
 #define HALO_SFX_H
 
 #include <stdint.h>
 
-#define SFX_BUDGET_BYTES (1800 * 1024)   /* AICA RAM left after the driver and the music stream */
+/* AICA sound RAM is 2048 KB; the KOS driver image takes the first 192 KB (AICA_RAM_START 0x30000). The runtime budget is
+ * the pool minus the dialogue streams dialogue_init reserved (dialogue_aica_reserved_bytes: 64 KB on a campaign map, 0 on an
+ * Alpha map) minus a margin for the allocator. tools/assets/sfx_areas.py computes the same numbers. */
+#define SFX_AICA_POOL_BYTES (1856 * 1024)
+#define SFX_MARGIN_BYTES (64 * 1024)
+#define SFX_MAX_GROUPS 24                /* paks one index may name (was 16; b40 and c40 already used 15) */
 
-int sfx_init(void);                          /* 0 on success */
-int sfx_enter_area(const char *bsp_name);    /* selects area, no bulk preload; returns 0, -1 on error */
+/* Index entry flags. */
+#define SFX_ENTRY_UNPLAYABLE 1u          /* stereo, or over 65534 samples (the AICA loop counter): never loaded */
+#define SFX_ENTRY_LOOP 2u                /* a looping clip: sfx_loop_start only */
+
+#define SFX_MAX_LOOPS 8                  /* concurrent looping voices (ambient reserves 6) */
+#ifndef SFX_LOOP_PACKETS_PER_TICK
+#define SFX_LOOP_PACKETS_PER_TICK 8      /* AICA update packets sfx_loop_update may send per call */
+#endif
+#define SFX_LOOP_RAMP_STEP 64            /* volume removed per update while a stopping loop fades out */
+
+int sfx_init(void);                          /* 0 on success. Reads index version 1 and 2 */
+uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_bytes() - margin: 1728 KB campaign, 1792 KB Alpha */
+int sfx_enter_area(const char *bsp_name);    /* selects area, unpins everything, no bulk preload; returns 0, -1 on error */
 int sfx_preload(uint32_t tag_index);          /* load and pin one needed sound's playable permutations before gameplay */
-int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutation only; never reads CD. Returns the AICA channel, -1 none */
+int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutation only; never reads CD. volume and pan 0..255 (clamped),
+                                                              pan 128 centre. A tag with several permutations never repeats the previous
+                                                              one back to back and plays all of them before any twice. Returns the AICA
+                                                              channel, -1 none */
 void sfx_stop(int chan);                                  /* stops a channel sfx_play returned; chan < 0 ignored. Callers stop only clips still running: the channel is reused */
 int sfx_play_entry(uint32_t entry, int volume, int pan);  /* resident entry only (debug) */
 uint32_t sfx_duration_ms(uint32_t tag_index);             /* length of the tag's first permutation, 0 if unknown */
 uint32_t sfx_entry_count(void);
 uint32_t sfx_resident_bytes(void);
-void sfx_shutdown(void);                     /* stops every channel, then unloads the clips */
+void sfx_shutdown(void);                     /* stops loops first, then every channel, then unloads the clips */
+
+/* Blocks (index version 2): a run of entries stored back to back in one pak, read in one go. Footsteps, ambient loops and
+ * vocals live in the "play" group as named blocks. */
+typedef struct {
+    char name[17];            /* NUL terminated */
+    uint32_t first, count;    /* entry ids */
+    uint32_t area_mask;       /* bit i = the block belongs to area i (index order of sfx_enter_area names); all ones = every area */
+    uint8_t loop;             /* the block holds loop entries */
+} sfx_block_t;
+
+uint32_t sfx_block_count(void);
+int sfx_block_get(uint32_t index, sfx_block_t *out);       /* 0, -1 out of range */
+int sfx_block_find(const char *name, sfx_block_t *out);    /* block index or -1; out may be NULL */
+int sfx_block_in_area(uint32_t index);                     /* 1 when the area chosen by sfx_enter_area includes the block */
+/* ONE sequential read of the entries first..first+count-1 (contiguous in one pak), then every playable clip is uploaded from
+ * RAM and pinned until the next sfx_enter_area. Fails whole (nothing loaded, -1) when the block exceeds sfx_budget_bytes() after
+ * evicting unpinned clips. Returns the number of resident playable clips of the block. Never call during gameplay. */
+int sfx_preload_block(uint32_t first, uint32_t count);
+
+/* Looping voices. The entry must be resident and carry SFX_ENTRY_LOOP (mono, at most 65534 samples). A loop takes an AICA
+ * channel with snd_sfx_chn_alloc: it is outside the one-shot round robin and survives snd_sfx_stop_all, so every loop must be
+ * stopped (sfx_shutdown does it, and an eviction of its clip does too). The returned value is the channel; pass it back. */
+int sfx_loop_start(uint32_t entry, int volume, int pan);   /* channel, -1 on failure (not resident, no loop slot, no free channel) */
+void sfx_loop_set(int chan, int volume, int pan);          /* new targets; sent by sfx_loop_update. Ignored for a stopping loop */
+void sfx_loop_stop(int chan);                              /* ramps to 0 over a few updates, then keys off and frees the channel */
+void sfx_loop_kill(int chan);                              /* immediate key off (scene change, pause teardown) */
+uint32_t sfx_loop_count(void);                             /* live loops, including ones still fading out */
+int sfx_loop_update(void);                                 /* once per 30 Hz tick; at most SFX_LOOP_PACKETS_PER_TICK packets; returns packets sent */
 
 #endif

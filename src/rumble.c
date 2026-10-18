@@ -228,6 +228,10 @@ void rumble_scripted_stop(float duration) {
     scripted_stopping = 1;
 }
 
+float rumble_scripted_scale(void) {
+    return scripted_scale;
+}
+
 void rumble_update(float dt) {
     maple_device_t *current = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
     int current_valid = current && current->valid;

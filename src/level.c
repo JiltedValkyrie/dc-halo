@@ -10,16 +10,25 @@
 #include "level.h"
 #include "hud_game.h"
 #include "aim_tags.h"
+#include "ai.h"
+#include "autosave.h"
+#include "savegame.h"
 #include "controls_dc.h"
 #include "frame_profile.h"
 #include "audio.h"
 #include "collision.h"
 #include "sfx.h"
+#include "footstep.h"
+#include "ambient.h"
+#include "aivox.h"
 #include "assets.h"
 #include "map.h"
 #include "weapon.h"
 #include "fx.h"
 #include "anim.h"
+#include "corpse.h"
+#include "deadcam.h"
+#include "death_timer.h"
 #include "fp_weapon.h"
 #include "campaign.h"
 #include "gameplay.h"
@@ -66,6 +75,8 @@ static gameplay_t gameplay;
 static devices_t devices;
 _Static_assert(DEVICE_NAMES==CAMPAIGN_MAX_OBJECTS,"devices and campaign object tables must match");
 static weapon_t weapon;
+static void bind_projectile_tables(void);
+static void resolve_fx_sheets(void);
 static fx_t fx_pool;   /* cosmetic particles (muzzle flash, impacts, explosions): not part of checkpoints */
 static unsigned particle_cap = FX_MAX;   /* VIDEO MORE particles (video_apply_options), re-applied after fx_init */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
@@ -80,12 +91,30 @@ static const char *map_file(const char *rel) {
 }
 static int campaign_valid, checkpoint_valid;
 static char campaign_error[128];
-static float death_timer, melee_timer;
+static float melee_timer;
+/* M4 player death (docs/WEAPON_AUDIT.md M4, player death). death_clock: the 92 game tick wait to the revert (src/death_timer.h,
+ * main/main.c:main_lost_map_private), started on the tick of the death. dead_cam / dead_view: the OpenCE dead camera (src/deadcam.c), its
+ * seed is the LOCAL render seed (dead_camera_new draws with real_local_random_range, never the gameplay stream). dead_view_on: render()
+ * draws this frame from dead_view. All reset together by player_death_reset (a revert, a revive, a BSP unload, the level exit). */
+static death_timer_t death_clock;
+static deadcam_t dead_cam;
+static uint32_t dead_cam_seed = 0x2545F491u;
+static deadcam_view_t dead_view;
+static int dead_view_on;
+static void player_death_reset(void);
 static float player_head=COLL_HEAD,player_fall;
 static int player_grounded;
-static int tutorial_stage;
-static float tutorial_time;
-static float tutorial_origin[3];
+/* mission_a10 shows each objective as a help banner: show_hud_help_text true, hud_set_help_text N, sleep 120, show_hud_help_text false.
+ * hud_set_objective_text itself draws nothing in a10 (its hudg objective colour has no up time, hud_messaging.c:1406). */
+#define OBJECTIVE_BANNER_TICKS 120
+static int objective_banner_index = -1, objective_banner_until;
+static int scenario_help_pending = -1;
+static autosave_t autosave;   /* the pending checkpoint request (autosave.h) */
+static float autosave_acc;
+static ai_data_t ai_data;     /* campaign/ai.bin: command lists, squads, firing positions (src/ai.h); empty when the file is absent */
+static ai_state_t ai_state;
+static aivox_t aivox;   /* enemy and ally vocals of the loaded BSP (src/aivox.c); empty without sfx/aivox.bin */
+static float ai_acc;   /* display_scenario_help: the screen to open before the next frame */
 static int loading_error;
 static struct { uint32_t tag; int volume; } voice_queue[32];
 static unsigned voice_read,voice_write;
@@ -103,24 +132,42 @@ static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse 
 /* Script flags of the HUD (hud_game.h HUD_PIECE_*): what the a10 tutorial script switches on and off. Part of checkpoints. */
 static uint8_t hud_hide, hud_blink;
 static const controls_map_t *hud_controls;   /* the bindings of the scheme in use, for the help text */
-static int tutorial_hud_started, motion_volume=-2;
-#define TUTORIAL_HEALTH_TIME 3.0f   /* port stand-in for Cortana's health line; the script's own length is not played */
+/* Scripted player state: player_enable_input (players.c:893: only the look stays), cinematic_start / _stop (cinematics.c:188, :242: input off, letterbox,
+ * no HUD), unit_set_maximum_vitality (unit_scripting_commands.c:21), player0_look_invert_pitch, and camera_control / camera_set (camera_scripting.c:277:
+ * a camera at a cutscene camera point of campaign/cameras.bin, DCCM, eased to the next point over the transition by the observer's quintic). */
+typedef struct { char name[32]; float pos[3], yaw, pitch, roll, fov; } camera_point_t;
+typedef struct {
+    int on, have;                    /* camera_control, a pose exists */
+    float cur[7], from[7], to[7];    /* x y z yaw pitch roll fov */
+    float timer, total;              /* seconds left of the transition, its length */
+} script_camera_t;
+static camera_point_t *camera_points;
+static uint32_t camera_point_count;
+static int player_input_off, cinematic_on, look_invert_script = -1, look_inverted_now, joystick_normal_now;
+/* The unscaled maxima the scripts divide by (unit_scripting_commands.c:93 unit_scripting_set_current_vitality_of divides by
+ * object.maximum_body/shield_vitality, the tag value before the difficulty rows). The cyborg's own 75 / 75 (weapons.bin player body,
+ * gameplay_set_player_max(-1,-1)) is the default everywhere; only a script (the a10 Normal tutorial: 100 / 75) changes it. */
+static float player_max_body = 75.0f, player_max_shield = 75.0f;
+static script_camera_t scam;
 #define BASE_HALF_FOV 0.61086524f   /* 35 degrees: the horizontal half field of view, tan 0.70020753821 */
 static uint32_t campaign_music=CAMPAIGN_NONE;
-static int campaign_music_volume=255;
+static int campaign_music_volume=255, campaign_music_alt;   /* the playing looping sound is on its alternate (sound_looping_set_alternate) */
 static struct {
     campaign_snapshot_t script;
     gameplay_t combat;
     devices_t doors;
     weapon_t weapon;
+    ai_state_t ai;
     float eye[3], yaw, pitch;
     int armed;
     uint32_t music;
-    int music_volume;
+    int music_volume, music_alt;
     float head,fall;
     int grounded;
     uint8_t hud_hide,hud_blink;
-    int tutorial_hud_started;
+    int player_input_off,cinematic_on,look_invert_script;
+    float player_max_body,player_max_shield;
+    script_camera_t scam;
 } checkpoint;
 
 typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
@@ -160,6 +207,7 @@ typedef struct {
 /* VIDEO MORE detail distance (video_apply_options; 0 = off), a Dreamcast fill-rate option on top of the converter's grey-mip
  * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). */
 static float detail_far = DETAIL_FAR;
+#define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
 #define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
 #define DETAIL_VERTEX_BUDGET 8000    /* most TR list vertices the detail pass spends per frame */
 #define DETAIL_NONE 0xFFFFFFFFu
@@ -593,14 +641,24 @@ static int load_assets(const char *name) {
     loading_show("Loading collision",path);
     coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
+    resolve_fx_sheets();
     if (!map_data()->loaded && map_data_load() == 0 && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
     map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
     far_gameplay = map_far * draw_scale;
     /* weapon, grenade, actor variant and pickup tables (tools/assets/export_weapons.py); without the file the built-in a10
      * pistol and rifle stand in. Before load_models: the first-person models are found by weapons.bin's tags. */
-    if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0)
-        printf("weapons.bin missing or bad: built-in pistol and rifle only\n");
+    if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0) {
+        /* v4 carries the difficulty, damage and collision-body tables the combat chain reads (gameplay.c); without it every actor
+         * would fight on the legacy numbers (the Normal-feels-like-Legendary bug), so a campaign refuses to start. The test maps
+         * keep the built-in pistol and rifle. */
+        printf("weapons.bin missing or not v4 (restage assets): %s\n", campaign_mode ? "campaign refused" : "built-in pistol and rifle only");
+        if (campaign_mode) {
+            snprintf(campaign_error, sizeof(campaign_error), "weapons.bin missing or outdated: restage the assets");
+            return -1;
+        }
+    }
+    bind_projectile_tables();
     if (load_models(name) < 0)
         return -1;
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
@@ -714,6 +772,9 @@ static int load_assets(const char *name) {
 }
 
 static void unload_models(void);
+/* M4 (defined with the actor animation code): empties the corpse pool and the deferred weapon drops and resyncs the animator clock;
+ * drops != 0 spawns the deferred drops first (the BSP unloads), 0 discards them (the game state reverts). */
+static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
     reset_fx_headers();
@@ -1228,6 +1289,86 @@ static void draw_chunk(const bsp_chunk *c) {
     }
 }
 
+/* Scripted camera shake (player_effects.c:900-990 player_effect_get_camera_effect_matrix, set at :672 translation, :397 rotation):
+ * the effect matrix is drawn once a tick, each of roll, pitch, yaw, depth, horizontal, vertical a random in [-1, 1] times its maximum times the
+ * ramped intensity that also drives the rumble. The matrix position is (x forward = vertical, y left = horizontal, z up = depth), as the source
+ * assigns it. The shake moves only the view, never the aim or the collision axes. */
+static float shake_translation[3], shake_rotation[3];   /* horizontal, vertical, depth in world units; yaw, pitch, roll in radians */
+
+static float shake_random(uint32_t *seed) {
+    *seed = *seed * 1664525u + 1013904223u;
+    return (float)(*seed >> 8) * (2.0f / 16777216.0f) - 1.0f;
+}
+
+/* camera_set (camera_scripting.c:277): the next pose is a cutscene camera point, reached over `ticks`. The observer eases every parameter with a
+ * quintic that starts and ends at rest (camera/observer.c:540 observer_update_polynomial); from rest that is 10t^3 - 15t^4 + 6t^5. Yaw and roll go
+ * the short way round. A transition of 0 ticks (or the first pose) jumps. */
+static void script_camera_set(uint32_t index, float ticks) {
+    if(index>=camera_point_count) return;
+    const camera_point_t *c=&camera_points[index];
+    const float to[7]={c->pos[0],c->pos[1],c->pos[2],c->yaw,c->pitch,c->roll,c->fov};
+    memcpy(scam.to,to,sizeof(to));
+    if(!scam.have || ticks<=0.0f) { memcpy(scam.cur,to,sizeof(to));scam.timer=scam.total=0.0f;scam.have=1; }
+    else { memcpy(scam.from,scam.cur,sizeof(scam.from));scam.timer=scam.total=ticks*(1.0f/30.0f); }
+}
+
+static void script_camera_update(float dt) {
+    if(scam.timer<=0.0f) return;
+    scam.timer-=dt;
+    float t=scam.timer>0.0f ? 1.0f-scam.timer/scam.total : 1.0f,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
+    for(int i=0;i<7;i++) {
+        float d=scam.to[i]-scam.from[i];
+        if(i==3 || i==5) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
+        scam.cur[i]=scam.from[i]+d*k;
+    }
+    if(scam.timer<0.0f) scam.timer=0.0f;
+}
+
+static void camera_points_free(void) { free(camera_points);camera_points=NULL;camera_point_count=0; }
+
+static void camera_points_load(const char *path) {
+    camera_points_free();
+    FILE *f=fopen(path,"rb");
+    uint32_t head[2];
+    if(!f) return;   /* missing: camera_set does nothing, the player's own view stays */
+    if(fread(head,4,2,f)==2 && !memcmp(head,"DCCM",4) && head[1]<=1024) {
+        camera_points=malloc((head[1]?head[1]:1)*sizeof(*camera_points));
+        if(camera_points && fread(camera_points,sizeof(*camera_points),head[1],f)==head[1]) camera_point_count=head[1];
+        else camera_points_free();
+    }
+    fclose(f);
+}
+
+/* CAMP_PLAYER: the script's hand on the player's unit and controls. unit_set_maximum_vitality (object_initialize_vitality, damage.c:414): the
+ * maximums are set and the body and shield start full (a shield maximum of 0 takes the shield away); unit_set_current_vitality
+ * (unit_scripting_commands.c:46) sets each as a fraction of its maximum, never above 1. The gameplay health and shield are percentages. */
+static void apply_player_event(const campaign_event_t *e) {
+    static const uint8_t piece[4]={HUD_PIECE_CROSSHAIR,HUD_PIECE_HEALTH,HUD_PIECE_SHIELD,HUD_PIECE_MOTION};
+    gameplay_player_t *p=&gameplay.player;
+    switch(e->aux) {
+    case CAMP_PLAYER_INPUT: player_input_off=!e->arg;break;
+    case CAMP_PLAYER_HUD_SHOW: if(e->value!=0.0f) hud_hide&=(uint8_t)~piece[e->arg]; else hud_hide|=piece[e->arg];break;
+    case CAMP_PLAYER_HUD_BLINK: if(e->value!=0.0f) hud_blink|=piece[e->arg]; else hud_blink&=(uint8_t)~piece[e->arg];break;
+    case CAMP_PLAYER_MAX:
+        player_max_body=e->value;player_max_shield=(float)e->arg;
+        gameplay_set_player_max(&gameplay,e->value,(float)e->arg);   /* damage.c object_initialize_vitality: the pools damage divides by (sets shield_off for 0) */
+        p->shield_off=e->arg==0;
+        if(!p->dead) { p->health=e->value>0.0f ? 100.0f : 0.0f;p->shield=e->arg>0 ? 100.0f : 0.0f; }
+        break;
+    case CAMP_PLAYER_CURRENT:
+        if(p->dead) break;
+        p->health=player_max_body>0.0f ? (e->value>=player_max_body ? 100.0f : 100.0f*e->value/player_max_body) : 0.0f;
+        p->shield=player_max_shield>0.0f ? ((float)e->arg>=player_max_shield ? 100.0f : 100.0f*(float)e->arg/player_max_shield) : 0.0f;
+        break;
+    case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
+    case CAMP_PLAYER_RUMBLE: {
+        float seconds=(float)(e->arg&0xffffu)*(1.0f/30.0f);
+        if(e->arg>>16) rumble_impulse(0.0f,0.0f,0,e->value,seconds,0); else rumble_impulse(e->value,seconds,0,0.0f,0.0f,0);
+        break;
+    }
+    }
+}
+
 static void set_camera(void) {
     frustum_x = 320.0f * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);
@@ -1243,15 +1384,36 @@ static void set_camera(void) {
             up_axis[k]=up_axis[k]*r.cos-old*r.sin;
         }
     }
+    shz_vec3_t eye = shz_vec3_init(cam[0], cam[1], cam[2]);
+    shz_vec3_t vr = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
+    shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
+    shz_vec3_t vf = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
+    float shake = rumble_scripted_scale();
+    if(shake > 0.0f) {
+        uint32_t seed = (uint32_t)(timer_ms_gettime64() * 30 / 1000) * 0x9E3779B1u;   /* one shake a tick, as on the Xbox */
+        seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15;
+        float roll = shake_rotation[2] * shake_random(&seed) * shake;
+        float pitch_s = shake_rotation[1] * shake_random(&seed) * shake;
+        float yaw_s = shake_rotation[0] * shake_random(&seed) * shake;
+        float depth = shake_translation[2] * shake_random(&seed) * shake;
+        float horizontal = shake_translation[0] * shake_random(&seed) * shake;
+        float vertical = shake_translation[1] * shake_random(&seed) * shake;
+        /* the angles are fractions of a degree: first order rotations of the axes, renormalised */
+        shz_vec3_t left = shz_vec3_neg(vr);
+        shz_vec3_t f = shz_vec3_normalize(shz_vec3_add(shz_vec3_add(vf, shz_vec3_scale(left, yaw_s)), shz_vec3_scale(vu, pitch_s)));
+        shz_vec3_t l = shz_vec3_normalize(shz_vec3_sub(left, shz_vec3_scale(vf, yaw_s)));
+        shz_vec3_t u = shz_vec3_normalize(shz_vec3_sub(vu, shz_vec3_scale(vf, pitch_s)));
+        u = shz_vec3_normalize(shz_vec3_add(u, shz_vec3_scale(l, roll)));
+        l = shz_vec3_normalize(shz_vec3_sub(l, shz_vec3_scale(u, roll)));
+        eye = shz_vec3_add(eye, shz_vec3_add(shz_vec3_scale(vf, vertical), shz_vec3_add(shz_vec3_scale(left, horizontal), shz_vec3_scale(vu, depth))));
+        vf = f; vu = u; vr = shz_vec3_neg(l);
+    }
     /* view = rows right, up, forward; column major 3x4 (axes images, then the position) */
     float *e = view_mat.elem;
-    e[0] = right_axis[0]; e[1] = up_axis[0]; e[2] = fwd_axis[0];
-    e[3] = right_axis[1]; e[4] = up_axis[1]; e[5] = fwd_axis[1];
-    e[6] = right_axis[2]; e[7] = up_axis[2]; e[8] = fwd_axis[2];
-    shz_vec3_t shift = shz_vec3_neg(shz_vec3_dot3(shz_vec3_init(cam[0], cam[1], cam[2]),
-        shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
-        shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]),
-        shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])));
+    e[0] = vr.x; e[1] = vu.x; e[2] = vf.x;
+    e[3] = vr.y; e[4] = vu.y; e[5] = vf.y;
+    e[6] = vr.z; e[7] = vu.z; e[8] = vf.z;
+    shz_vec3_t shift = shz_vec3_neg(shz_vec3_dot3(eye, vr, vu, vf));
     e[9] = shift.x; e[10] = shift.y; e[11] = shift.z;
 }
 
@@ -1359,15 +1521,21 @@ typedef struct {
     pvr_poly_hdr_t card_hdr;    /* translucent list, blended */
     motion_card_t *motion_cards;
     uint8_t motion_tried;
+    uint8_t machine;            /* a device machine (door, gate, lift ...: a placement of kind 5): always a mesh, never a card */
+    uint8_t shared_mesh;        /* a copy of another model's mesh (the first person hands of the other weapons): only its rig is its own */
     uint8_t held_card;          /* gameplay: an armed actor of this BSP holds this weapon model (its atlas is made resident) */
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
 } model_t;
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
-typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; } graph_t;
-#define MAX_GRAPHS 32   /* a10 + machine graphs; the largest anims.pak (d40) holds 28 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;
+/* damage: the graph's DCDA row (unit damage table, ping and death clips, thresholds; anims.pak ANIM_DAMAGE_KEY | antr, M4), kept resident
+ * in damage_blob (anim_damage_t points into it); has_damage 0: no row, the biped keeps the old death (rolled idle that vanishes). */
+/* fire_blob / fire_size: the graph's DCFA row (the weapon overlays by weapon label: fire-1, fire-2, charged, chamber; anims.pak ANIM_FIRE_KEY |
+ * antr, M4 fire overlay), resident for anim_fire_find / anim_fire_pick; NULL: no row, no actor of this graph shows a fire overlay. */
+typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; } graph_t;
+#define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; an actor placement (actor >= 0) is posed from its gameplay animator, not from anim */
 
 static model_t *models;
 static FILE *model_pak;
@@ -1375,15 +1543,19 @@ static uint32_t *model_index;
 static uint32_t model_index_count;
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
-#define FP_KINDS 2             /* first-person rigs loaded: pistol and rifle (the plasma rigs come with the player plasma weapons) */
+#define FP_KINDS WPN_TYPES      /* first-person rigs loaded: every kind the map's weapons.bin lists with a first person model */
 #define MODEL_EXTRA (2 * FP_KINDS)   /* first-person weapons and their separately mapped hands */
 static model_t *gun_models[WPN_TYPES], *hand_models[WPN_TYPES];
 _Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by weapon kind");
+/* weapons.bin (v4) lists all eight kinds; the player plays them all since W7 (inventory, projectile pool, first-person rigs:
+ * docs/plans/weapons/SPEC.md W2-W7). Actors carry all eight (hitscan data). */
+#define WPN_PLAYABLE WPN_TYPES   /* all eight are playable since W7 */
 /* Held weapons (docs/IMPOSTORS.md): each weapon kind's third person model as actors carry it (-1 none in this BSP), and this
  * frame's held cards, captured by the opaque model pass at the actor's hand, drawn on the translucent list. */
-static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1 };
+static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* one -1 per kind (WPN_TYPES 8) */
+_Static_assert(WPN_TYPES == 8, "held_models initializer lists one -1 per weapon kind");
 typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
-static held_card_t held_cards[GP_MAX_ACTORS];
+static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
 static uint32_t model_count;
 static uint32_t model_capacity,placement_capacity;
@@ -1406,6 +1578,27 @@ static float model_detail_near_sq;   /* the placement being drawn: squared dista
 static graph_t graphs[MAX_GRAPHS];
 static int graph_count;
 
+/* ---- M4: dead bodies (docs/WEAPON_AUDIT.md M4). The pool (src/corpse.c) keeps up to 16 cosmetic bodies that outlive the gameplay actor
+ * slots; it is not checkpointed (restore_checkpoint, campaign_begin_state and unload_models empty it, actor_death_reset). Per slot, level-
+ * side and equally runtime only: the pose the death clip blends from (the 3 tick blend of units.c:6804) and the cached cluster reach
+ * of a settled body (a moving one recomputes it every frame). corpse_frame counts sync_actor_models calls: the render frame number
+ * corpse_add / corpse_mark_visible compare (a body stays "seen" CORPSE_SEEN_FRAMES frames after it was last drawn). */
+static corpse_pool_t corpse_pool;
+typedef struct { int16_t prev_anim; float prev_t; uint8_t ticks; } corpse_blend_t;   /* ticks: 3 for a table clip, 6 for the seat's landing-dead (a plain state change) */
+static corpse_blend_t corpse_blend[CORPSE_MAX];
+typedef struct { uint32_t reach[8]; int16_t cluster; uint8_t valid; } corpse_vis_t;
+static corpse_vis_t corpse_vis[CORPSE_MAX];
+/* The weapon overlay an actor shows (OpenCE unit.animation.overlay_action / overlay_action_animation, units.c:3517 unit_animation_start_
+ * overlay_action): the fire-1 clip of its weapon label, started by the actor's shot. Level-side per actor slot, runtime only like the bodies
+ * (restore_checkpoint, campaign_begin_state and unload_models clear it: actor_death_reset). id: the actor it belongs to (a reused slot
+ * drops it); head: the chain head the permutation is re-picked from; clip / frame: what is shown; last: the gameplay tick the counter has
+ * been advanced to; action: ANIM_OVERLAY_* (the restart priority); active 0: nothing runs (OpenCE overlay_action 0, index NONE). */
+typedef struct { uint32_t id, last; int16_t head, clip, frame; uint8_t action, active; } actor_fire_t;
+static actor_fire_t actor_fire[GP_MAX_ACTORS];
+/* The Chief's body for the player's death (models[] index of a model over the cyborg graph 1393), -1: none, the dead camera is camera-only. */
+static int player_body = -1;
+static uint32_t corpse_frame;
+
 static uint32_t card_vram;   /* bytes of impostor atlases resident */
 static uint32_t motion_card_ram;
 /* Release a model's static atlas and scripted clip atlases (free_model, and a degraded card request returning its VRAM
@@ -1424,6 +1617,7 @@ static void free_cards(model_t *m) {
 }
 
 static void free_model(model_t *m) {
+    if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     free_cards(m);
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->rig);
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
@@ -1436,8 +1630,14 @@ static void unload_models(void) {
     for (uint32_t i = 0; i < model_count; i++) {
         free_model(&models[i]);
     }
-    for (int i = 0; i < graph_count; i++)
+    actor_death_reset(1);   /* the bodies name models and graphs of this BSP; the deferred drops are spawned first */
+    player_death_reset();   /* the dead camera and the revert clock die with the body model (player_body is a models[] index) */
+    player_body = -1;
+    for (int i = 0; i < graph_count; i++) {
         free(graphs[i].blob);
+        free(graphs[i].damage_blob);
+        free(graphs[i].fire_blob);
+    }
     close_anims();
     if (model_pak) fclose(model_pak);
     free(model_index);
@@ -1548,12 +1748,42 @@ static graph_t *load_graph(uint32_t antr_tag) {
         return NULL;
     }
     g->tag = antr_tag;
+    /* M4: the DCDA row (the graph's unit damage table, tools/assets/convert_anims.py). Absent or malformed (anim_damage_init checks the
+     * magic, the sizes and every clip against anim_count): has_damage stays 0 and the biped keeps the old death. The reader points into
+     * the blob, so it stays resident (2.7 to 11.4 KB) until unload_models. */
+    g->damage_blob = NULL;
+    g->has_damage = 0;
+    if (anim_entry(ANIM_DAMAGE_KEY | antr_tag, &size, &offset) && size >= 32 && size <= 65536) {
+        g->damage_blob = malloc(size);
+        if (g->damage_blob && loading_read(anim_pak, offset, g->damage_blob, size) &&
+            anim_damage_init(&g->damage, g->damage_blob, size, g->set.anim_count) == 0)
+            g->has_damage = 1;
+        else {
+            free(g->damage_blob);
+            g->damage_blob = NULL;
+        }
+    }
+    /* M4 fire overlay: the DCFA row (convert_anims.py bake_fire; 144 to 420 B on a10). Absent (a graph with no fire clip, or a map baked
+     * before it): fire_blob stays NULL and the actors of this graph show no fire overlay, as before. anim_fire_find / anim_fire_pick read it
+     * for every shot, so it stays resident until unload_models. */
+    g->fire_blob = NULL;
+    g->fire_size = 0;
+    if (anim_entry(ANIM_FIRE_KEY | antr_tag, &size, &offset) && size >= 8 && size <= 4096) {
+        g->fire_blob = malloc(size);
+        if (g->fire_blob && loading_read(anim_pak, offset, g->fire_blob, size)) g->fire_size = size;
+        else {
+            free(g->fire_blob);
+            g->fire_blob = NULL;
+        }
+    }
     graph_count++;
     return g;
 }
 
-/* Attach the model's graph and skeleton map ('DCAR', see convert_anims.py) when anims.pak has them. */
-static void load_anims(model_t *m, uint32_t key) {
+/* Attach the model's graph and skeleton map ('DCAR', see convert_anims.py) when anims.pak has them. graph_tag != UINT32_MAX names the
+ * graph explicitly: the Chief's body (player_body_load) takes the rig map of its model's row but the player graph by name, because the a10
+ * row of model 1386 names the empty cinematic graph 1911 (tools/assets/player_body.py). */
+static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
     uint32_t size, offset;
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
@@ -1565,6 +1795,7 @@ static void load_anims(model_t *m, uint32_t key) {
     uint16_t count;
     memcpy(&antr, map + 4, 4);
     memcpy(&count, map + 8, 2);
+    if (graph_tag != UINT32_MAX) antr = graph_tag;
     graph_t *g = load_graph(antr);
     if (!g || count != m->nodes || count > ANIM_MAX_NODES)
         return;
@@ -1599,6 +1830,8 @@ static void load_anims(model_t *m, uint32_t key) {
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
     }
 }
+
+static void load_anims(model_t *m, uint32_t key) { load_anims_graph(m, key, UINT32_MAX); }
 
 /* DCMD version 2: @72 detail_off, @76 detail_count (= shaders), MODEL_DETAIL_ENTRY bytes each. -> the per shader layers with
  * their pak entries, or NULL: a v1 blob (custom_models.py), a table out of bounds or no eligible entry, and the model draws as
@@ -1716,8 +1949,7 @@ static uint32_t find_tag(const uint32_t *table, uint32_t mcount, const char *nam
 
 static int prop_requires_card(const char *name) {
     return name && (!strncmp(name, "vehicles\\", 9) ||
-        !strncmp(name, "scenery\\vehicles\\", 17) ||
-        !strncmp(name, "scenery\\h_barricade", 19));   /* doors follow the .pl representation byte: they animate, a card is closed only */
+        !strncmp(name, "scenery\\vehicles\\", 17));   /* only characters, vehicles and props are ever cards: doors, gates and other machines never */
 }
 
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key);
@@ -1783,17 +2015,88 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
 #define ARMS_KEY 0x40000000u
 static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
+    model_t *first_hands=NULL;   /* the hands' mesh is loaded once; each weapon's hands are a copy over their own rig (W6, SPEC D5) */
     for(unsigned w=0;w<FP_KINDS;w++) {   /* weapons.bin first person model of each weapon kind */
         uint32_t gun=mcount;
         for(uint32_t k=0;k<mcount && weapon_def(w)->fp_model!=WPN_NONE;k++) if(table[k*3]==weapon_def(w)->fp_model) { gun=k;break; }
-        if(gun==mcount || model_count+2>mcount+MODEL_EXTRA) continue;
+        if(gun==mcount || model_count+2>model_capacity) continue;
         gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
-        if(gun_models[w] && hands!=mcount) {
-            hand_models[w]=load_slot(pakf,table,hands,ARMS_KEY|table[gun*3]);
-            if(hand_models[w] && !hand_models[w]->rig) hand_models[w]=NULL;
+        if(!gun_models[w] || hands==mcount) continue;
+        if(!first_hands) {
+            model_t *h=load_slot(pakf,table,hands,ARMS_KEY|table[gun*3]);
+            if(h && h->rig) first_hands=hand_models[w]=h;
+        } else {
+            model_t *c=&models[model_count];
+            *c=*first_hands;
+            c->shared_mesh=1;c->rig=NULL;c->graph=NULL;c->card=NULL;c->card_mem=0;c->motion_cards=NULL;c->cinema_rig=NULL;c->cinema_blob=NULL;
+            load_anims(c,ARMS_KEY|table[gun*3]);
+            if(c->rig) { model_count++;hand_models[w]=c; }
+            else memset(c,0,sizeof(*c));
         }
     }
     viewmodel=gun_models[0];armsmodel=hand_models[0];
+}
+
+/* ---- M4 player death: the Chief's body (tools/assets/player_body.py states the contract and the cost) ----
+ * OpenCE keeps the player's biped as a visible corpse that plays its death clip (units/units.c:unit_died -> player_died, 2743; the dead
+ * camera orbits the body). The Dreamcast first person view has no third person Chief, so campaign gameplay loads one: model 1386 (the mode
+ * tag "characters\cyborg\cyborg": 19 nodes, 1930 vertices), its animation graph 1393 by NAME (the rig map of the model's anims.pak row
+ * names the empty cinematic graph 1911 on a10; load_anims_graph takes the map but not that graph), the graph's DCDA damage table (the
+ * s-kill rows: cyborg hard_death_threshold is 0, so a hard kill never happens) and the Chief tint baked into the shared base bitmap.
+ * RESIDENCY (decided here): with the BSP, not at PLAYER_DEAD. Cost 824 KB RAM (mesh 56,656 + graph 778,168 + DCDA 8,440 + DCWC 268 +
+ * DCAR 32 B) + 7.5 KB VRAM + one of MAX_GRAPHS, under player_body.py's 1 MiB limit. Loading at the death would be one ~778 KB read on the
+ * main thread inside the death tick while the soundtrack streams from the same GD-ROM (loading_read), the very frames the dead camera
+ * starts easing on: a visible stall. Loaded with the BSP, the same read sits in the loading screen. HYPOTHESIS: the +0.8 MiB fits (the
+ * a10b asset floor is 9.09 MiB with it); the first dev boot reads the PROFILING PEAK on a10b. Death-only graph (112 KB) is a possible
+ * follow-up in convert_anims. DEPARTURE (platform): any failure (no cyborg tags, no DCDA row on a map baked before it, MAX_GRAPHS,
+ * allocation) leaves player_body -1 and the death plays with the camera-only dead camera, focused on the creation eye; it is logged. */
+#define PLAYER_BODY_NAME "characters\\cyborg\\cyborg"
+static uint32_t named_tag(const char cls[4], const char *name) {
+    for (uint32_t i = 0; i < asset_tag_count(); i++) {
+        const char *c = asset_tag_class(i), *n = asset_tag_name(i);
+        if (c && n && !memcmp(c, cls, 4) && !strcmp(n, name)) return i;   /* classes are stored reversed: "edom" mode, "rtna" antr, "dpib" bipd */
+    }
+    return UINT32_MAX;
+}
+
+static uint32_t player_body_bipd = UINT32_MAX;   /* the cyborg's bipd tag: its DCDA thresholds row (flags, reorient) */
+
+static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
+    player_body = -1;
+    player_body_bipd = UINT32_MAX;
+    if (!campaign_mode || cinema_mode || !models || model_count >= model_capacity) return;
+    uint32_t mtag = named_tag("edom", PLAYER_BODY_NAME), gtag = named_tag("rtna", PLAYER_BODY_NAME), slot = 0, size, offset;
+    while (mtag != UINT32_MAX && slot < mcount && table[slot * 3] != mtag) slot++;
+    const char *why = NULL;
+    if (mtag == UINT32_MAX || gtag == UINT32_MAX || slot == mcount) why = "no cyborg model, graph or pak row";
+    else if (!anim_entry(GRAPH_KEY | gtag, &size, &offset) || !anim_entry(ANIM_DAMAGE_KEY | gtag, &size, &offset)) why = "no graph or damage row in anims.pak";
+    if (why) { printf("Player body unavailable (%s): camera-only dead camera\n", why); return; }
+    model_t *m = &models[model_count], *own = NULL;
+    for (uint32_t j = 0; j < model_count; j++)
+        if (models[j].tag == mtag && !models[j].shared_mesh && models[j].data) { own = &models[j]; break; }
+    loading_show("Loading player body", PLAYER_BODY_NAME);
+    if (own) {   /* the Chief is already placed (the same idiom as the first person hands): the mesh is shared, only the rig and graph are the body's */
+        *m = *own;
+        m->shared_mesh = 1; m->rig = NULL; m->graph = NULL; m->card = NULL; m->card_mem = 0; m->motion_cards = NULL;
+        m->cinema_rig = NULL; m->cinema_blob = NULL;
+    } else if (load_model(m, pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
+        free_model(m);
+        memset(m, 0, sizeof(*m));
+        printf("Player body unavailable (model read): camera-only dead camera\n");
+        return;
+    }
+    m->tag = mtag;
+    m->hero = 1; m->character = 1;   /* HERO_MODELS: it keeps its near version under LOD pressure */
+    m->card_tried = m->motion_tried = 1;   /* never an impostor atlas: the VRAM is the 7.5 KB texture only */
+    load_anims_graph(m, mtag, gtag);
+    if (!m->graph || !m->rig || !m->graph->has_damage || m->graph->tag != gtag) {
+        free_model(m);
+        memset(m, 0, sizeof(*m));
+        printf("Player body unavailable (graph %lu, rig or damage table): camera-only dead camera\n", (unsigned long)gtag);
+        return;
+    }
+    player_body_bipd = named_tag("dpib", PLAYER_BODY_NAME);
+    player_body = (int)model_count++;
 }
 
 /* OpenCE structures.c sphere_intersects_cluster_portal: the sphere cuts the portal's plane, and the circle it leaves on that plane
@@ -2001,6 +2304,45 @@ static void devices_refresh_poses(int all) {
     }
 }
 
+/* object_create / object_destroy (hs_library_external.c:446, :474) on named scenario objects. campaign/objects.bin ('DCOB', count, rows of
+ * name, .pl kind, model tag, position, flags; tools/assets/convert_campaign.py object_table) tells which .pl row a name is; the campaign
+ * state says whether a script has created or destroyed it, else a placement exists unless it is 'not automatic' (OpenCE objects.c
+ * object_new_from_scenario skips those at level load). An absent placement is not drawn, not solid and gives no pickup. */
+typedef struct { uint32_t name, kind, model_tag; float pos[3]; uint32_t flags; } scripted_object_t;
+static scripted_object_t *scripted_objects;
+static uint32_t scripted_object_count;
+
+static void scripted_objects_free(void) { free(scripted_objects);scripted_objects=NULL;scripted_object_count=0; }
+
+static void scripted_objects_load(const char *path) {
+    scripted_objects_free();
+    FILE *f=fopen(path,"rb");
+    uint32_t head[2];
+    if(!f) return;   /* missing: every placement keeps its .pl state */
+    if(fread(head,4,2,f)==2 && !memcmp(head,"DCOB",4) && head[1]<=4096) {
+        scripted_objects=malloc((head[1]?head[1]:1)*sizeof(*scripted_objects));
+        if(scripted_objects && fread(scripted_objects,sizeof(*scripted_objects),head[1],f)==head[1]) scripted_object_count=head[1];
+        else scripted_objects_free();
+    }
+    fclose(f);
+}
+
+static void apply_scripted_objects(void) {
+    for(uint32_t i=0;i<static_placement_count;i++) {
+        placement_t *p=&placements[i];
+        int absent=0;
+        for(uint32_t j=0;j<scripted_object_count;j++) {
+            const scripted_object_t *o=&scripted_objects[j];
+            if(o->kind!=p->kind || o->model_tag!=models[p->model].tag) continue;
+            float dx=o->pos[0]-p->pos[0],dy=o->pos[1]-p->pos[1],dz=o->pos[2]-p->pos[2];
+            if(dx*dx+dy*dy+dz*dz>.001f) continue;
+            absent=!campaign_object_alive(&campaign,o->name,!(o->flags&1));
+            break;
+        }
+        if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
+    }
+}
+
 /* Scenery collision (objcoll.pak, loaded per map with doorcoll.pak): one instance per scenery (.pl kind 0), control (6) and
  * light fixture (7) placement whose model has a baked coll tag, then the grid, then the coll_trace hook. A placement the pak
  * lists as 'not automatic' gets none: OpenCE objects.c object_new_from_scenario does not create it at level load, only a
@@ -2010,17 +2352,19 @@ static void devices_refresh_poses(int all) {
  * include scenery (collisions.h flags), so the hook serves player/actor movement, world_trace and hitscan alike. Machines
  * (kind 5) keep doorcoll.pak through devices_trace. Editor-disabled placements are not in the .pl at all; a hidden
  * placement is mirrored here (only pickups and cutscene stand-ins hide at run time, neither of them these kinds). */
+static void apply_scripted_objects(void);
 static void add_object_collision(void) {
     objcoll_clear();
     if(!objcoll_loaded()) return;
+    apply_scripted_objects();   /* absent: the not automatic placements a script has not created (every placement when objects.bin is missing is present) */
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *p=&placements[i];
         if(p->kind!=0 && p->kind!=6 && p->kind!=7) continue;
         int entry=objcoll_find_model(models[p->model].tag);
         if(entry<0) continue;   /* no coll tag: walk-through (shrubs, saplings), as in OpenCE */
-        if(objcoll_script_created(models[p->model].tag,p->pos)) continue;
+        if(!scripted_object_count && objcoll_script_created(models[p->model].tag,p->pos)) continue;   /* no object table: never solid, as before */
         int instance=objcoll_add(entry,p->pos,p->r,p->scale,(int)i);
-        if(instance>=0 && p->hidden) objcoll_set_hidden(instance,1);
+        if(instance>=0 && (p->hidden || p->absent)) objcoll_set_hidden(instance,1);
     }
     if(objcoll_count() && objcoll_build()==0) coll_set_extra(objcoll_trace);
 }
@@ -2128,6 +2472,7 @@ static int load_models(const char *name) {
          * so a card is the Dreamcast adaptation the profile asks for; a vehicle is always a card (no mesh fits the PVR),
          * so its override is ignored here. */
         p->representation = placement_representation(r[29]);
+        if (p->kind == 5) { p->representation = 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks */
         if (p->representation == 2 || (models[p->model].vehicle && p->representation != 1)) models[p->model].placement_card = 1;
         else models[p->model].placement_mesh = 1;
         /* A machine opens: off its bind pose it is always a mesh (draw_models device_posed), so even a card-only door keeps its
@@ -2174,6 +2519,15 @@ static int load_models(const char *name) {
                 break;
             }
         }
+        for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries can be dropped in this BSP: its model as a card, as the actors' */
+            if(held_models[k]>=0 || !weapon_has(&weapon,k)) continue;
+            uint32_t wm=weapon_def(k)->model_tag;
+            for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==wm) {
+                if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,wm);if(m) loaded_as[slot]=(int16_t)(m-models); }
+                if(loaded_as[slot]>=0) { models[loaded_as[slot]].held_card=1;held_models[k]=loaded_as[slot]; }
+                break;
+            }
+        }
     }
     for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the clusters their bounding sphere reaches (placement_visibility) */
         placement_visibility(&placements[i]);
@@ -2181,6 +2535,7 @@ static int load_models(const char *name) {
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
     if (!cinema_mode) load_viewmodel(pakf, table, mcount);
+    if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
     static_placement_count=placement_count;
     /* Later actors and BSP shots use the same model/animation archives.
      * Keep their already-open handles and index: reopening models.pak while
@@ -2537,6 +2892,66 @@ static void pose_placement(const model_t *m, const animator_t *a, int cinema_ani
     rig_skin(rig, world, skin);
 }
 
+/* A biped's layered pose (M4), the order of OpenCE units.c:unit_preprocess_node_orientations (11327): the base clip, the fire overlay
+ * (an actor's weapon overlay, actor_fire; -1: none; CONFIRMED apply site units.c:11358, docs/WEAPON_AUDIT.md M4), the soft ping overlay at full weight
+ * (overlay_animation_apply, models/model_animations.c:1101, 11368-11376), then the blend against the pose the last state change left
+ * (objects.c:2623-2640 interpolate_node_orientations, weight (index + 1) / count; DC: the from pose is recomputed from the frozen
+ * prev clip and time, not snapshotted, so a retrigger inside a running blend blends from the older pose: a labelled approximation).
+ * The weight is 1 (no blend) when blend_weight >= 1 or prev_anim < 0. */
+typedef struct {
+    int base_anim; float base_t;
+    int fire_anim, fire_frame;
+    int overlay_anim, overlay_frame;
+    int prev_anim; float prev_t, blend_weight;
+} pose_layers_t;
+
+static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t skin[]) {
+    anim_orient_t o[ANIM_MAX_NODES], from[ANIM_MAX_NODES];
+    anim_mat_t world[ANIM_MAX_NODES], root;
+    const anim_set_t *set = &m->graph->set;
+    anim_mat_identity(&root);
+    anim_orient_base(set, l->base_anim, l->base_t, o);
+    if (l->fire_anim >= 0) anim_orient_overlay(set, l->fire_anim, l->fire_frame, 1.0f, o);
+    if (l->overlay_anim >= 0) anim_orient_overlay(set, l->overlay_anim, l->overlay_frame, 1.0f, o);
+    if (l->prev_anim >= 0 && l->blend_weight < 1.0f) {
+        anim_orient_base(set, l->prev_anim, l->prev_t, from);
+        anim_orient_blend(from, o, set->node_count, l->blend_weight);
+    }
+    anim_world(set, o, &root, world);
+    rig_skin(m->rig, world, skin);
+}
+
+/* The gameplay animator of a live actor: the blend is (index + 1) / count while count is non-zero (objects.c:3843 index++ per tick,
+ * then the animation is cleared at index >= count). The overlay frame is a whole tick (one frame per 30 Hz tick, no time scaling). */
+static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, anim_mat_t skin[]) {
+    int fire_anim = fire && fire->active ? fire->clip : -1;   /* the weapon overlay: after the base clip, before the soft ping (units.c:11358) */
+    pose_layers_t l = { an->base.anim, an->base.t, fire_anim, fire_anim >= 0 ? fire->frame : 0, an->overlay.anim, (int)an->overlay.t,
+                        an->blend.prev_anim, an->blend.prev_t, 1.0f };
+    if (an->blend.count) l.blend_weight = (float)(an->blend.index + 1u) / (float)an->blend.count;
+    pose_layers(m, &l, skin);
+}
+
+/* A body (corpse_pool slot): the death clip at its pose time, held at frame_count - 2 like the dying biped (units.c:10351-10391:
+ * result 2 at the last frame, --frame_index; the pose is built from the counter, objects.c:2529), blended 3 ticks from the pose the
+ * actor was in when it died. */
+#define DEATH_BLEND_TICKS 3   /* units.c:6804 object_start_interpolation(unit, 3) for a ping / kill */
+#define STATE_BLEND_TICKS 6   /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: an ordinary state change (idle <-> move, a
+                               * hard ping's return to its desired state, the dying state set from the seat's landing-dead clip) */
+static float corpse_hold_time(const model_t *m, const corpse_t *c, uint32_t tick) {
+    float t = corpse_pose_time(c, tick);
+    int hold = anim_dying_hold_frame(&m->graph->set, c->clip);
+    return hold >= 0 && t > (float)hold ? (float)hold : t;
+}
+
+static void pose_corpse(const model_t *m, const corpse_t *c, int slot, anim_mat_t skin[]) {
+    uint32_t age = gameplay.tick > c->start_tick ? gameplay.tick - c->start_tick : 0;
+    pose_layers_t l = { c->clip, corpse_hold_time(m, c, gameplay.tick), -1, 0, -1, 0,
+                        corpse_blend[slot].prev_anim, corpse_blend[slot].prev_t, 1.0f };
+    unsigned ticks = corpse_blend[slot].ticks;
+    if (age < ticks) l.blend_weight = (float)(age + 1u) / (float)ticks;
+    pose_layers(m, &l, skin);
+}
+
 static int chunk_key_cmp(const void *a, const void *b);
 
 /* Root remains source-rate motion; only the root-relative limb picture is sampled.
@@ -2564,6 +2979,7 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
  * of the same model must not inherit it: Default stays the mesh rules (OpenCE draws every object as a mesh), and a mesh
  * actor needs no card pose either. */
 static int placement_may_card(const model_t *m, const placement_t *pl) {
+    if (m->machine || pl->kind == 5) return 0;   /* doors, gates and other machines are never cards */
     return (vehicle_card(m) && pl->representation != 1) || pl->representation == 2;
 }
 
@@ -2653,7 +3069,7 @@ static void draw_models(int translucent) {
     }
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
-        if(pl->hidden) continue;
+        if(pl->hidden || pl->absent) continue;
         const model_t *m = &models[pl->model];
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
@@ -2696,6 +3112,7 @@ static void draw_models(int translucent) {
          * the value travels in impostors.pak, so only models with a card know it. Zero for most a10 models. */
         if (!pl->cinema_anim && m->card && m->card->cutoff0 > 0.0f && focal * 2.0f * rad < m->card->cutoff0 * (z > 0.1f ? z : 0.1f))
             continue;
+        if (pl->corpse) corpse_mark_visible(&corpse_pool, pl->corpse - 1, corpse_frame);   /* it passed the range, cluster and frustum culls: "seen" (objects.c:4208 object_visible_to_any_player) */
         placement_order[n].d = dist2;
         placement_order[n++].i = (uint16_t)k;
     }
@@ -2729,7 +3146,7 @@ static void draw_models(int translucent) {
         int posed_device = !cinema_mode && device_posed(m, pl);
         int posed = posed_device || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));
+                    (cinema_mode || pl->corpse || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in) */
         /* Cinematics keep character/prop meshes and use cards only for vehicles.
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
@@ -2774,6 +3191,11 @@ static void draw_models(int translucent) {
         }
         if (posed_device)
             PROFILE_JOB(FP_ANIMATION, pose_device(m, &devices.dev[pl->device], skin));
+        else if (posed && pl->corpse)
+            PROFILE_JOB(FP_ANIMATION, pose_corpse(m, &corpse_pool.c[pl->corpse - 1], pl->corpse - 1, skin));
+        else if (posed && pl->actor >= 0 && !cinema_mode)
+            PROFILE_JOB(FP_ANIMATION, pose_actor(m, &gameplay.actors[pl->actor].anim,
+                         actor_fire[pl->actor].id == gameplay.actors[pl->actor].id ? &actor_fire[pl->actor] : NULL, skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
         build_ctx(m, pl, posed ? skin : NULL);
@@ -2846,6 +3268,27 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
 /* The weapons armed actors hold (capture_held): Dreamcast departure, a card instead of OpenCE's attached weapon object, with no
  * bias (the gun sits at its own depth against the hand and body, docs/IMPOSTORS.md held weapons). */
 static void draw_held_cards(uint32_t argb) {
+    uint32_t actor_cards = held_count;
+    /* weapons lying on the ground that no placement shows (drops of the player and of dead actors, model_tag 0): the weapon's card
+     * flat on the ground at the pickup */
+    for (int i = 0; i < GP_MAX_PICKUPS && held_count < GP_MAX_ACTORS + GP_MAX_PICKUPS; i++) {
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (!p->occupied || p->model_tag || p->kind < GP_PICKUP_WEAPON || p->kind >= GP_PICKUP_AMMO) continue;
+        unsigned wk = p->kind - GP_PICKUP_WEAPON;
+        int w = held_models[wk];
+        if (w < 0 || !models[w].card_mem) {   /* not held by an actor here: the weapon's placed pickups in this BSP already have its card */
+            uint32_t tag = weapon_def(wk)->model_tag;
+            for (uint32_t m = 0; m < model_count && tag != WPN_NONE; m++)
+                if (models[m].tag == tag && models[m].card_mem && models[m].card) { w = (int)m; break; }
+        }
+        float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1];
+        if (w < 0 || !models[w].card_mem || !models[w].card || dx * dx + dy * dy > 400.0f) continue;
+        held_card_t *h = &held_cards[held_count++];
+        static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        h->model = (uint16_t)w;
+        memcpy(h->r, flat, sizeof(flat));
+        h->pos[0] = p->pos[0]; h->pos[1] = p->pos[1]; h->pos[2] = p->pos[2] + 0.08f;
+    }
     for (uint32_t k = 0; k < held_count && verts_left > 12; k++) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
@@ -2858,6 +3301,7 @@ static void draw_held_cards(uint32_t argb) {
         if (emit_card(im, 0, &m->card_hdr, centre, rot, im->half, 0.0f, argb))
             frame_cards++;
     }
+    held_count = actor_cards;   /* the dropped weapons are captured again next frame */
 }
 
 static void draw_cards(void) {
@@ -2901,7 +3345,7 @@ static void load_motion_cards(void);
 
 /* A card is asked for by a cutscene actor (REPRESENTATION 2 of this BSP) or a .pl placement (byte 29 == 2). The mesh is
  * still needed when another instance of the model keeps it: the card actors then draw cards and the mesh actors meshes. */
-static int model_card_requested(const model_t *m) { return m->cinematic_card_requested || m->placement_card; }
+static int model_card_requested(const model_t *m) { return !m->machine && (m->cinematic_card_requested || m->placement_card); }
 static int model_mesh_requested(const model_t *m) {
     return m->cinematic_mesh_requested || (m->placement_mesh && (m->placement_card || m->vehicle));
 }
@@ -3137,21 +3581,41 @@ static anim_mat_t fp_world[ANIM_MAX_NODES];   /* graph matrices of this frame, c
 static float throttle_forward, throttle_left;
 static int airborne;
 
+static float fp_prev_reload;
 static void viewmodel_init(void) {
+    fp_prev_reload = 0.0f;
     viewmodel=gun_models[weapon.kind];armsmodel=hand_models[weapon.kind];
     fp_ready = viewmodel && viewmodel->graph && viewmodel->rig;
     if (fp_ready) {
         fp_init(&fp, &viewmodel->graph->set);
+        fp_set_overheated(&fp, weapon.overheated);
         fp_message(&fp, FP_MSG_READY);
     }
 }
 
+/* fp_prev_reload (above): weapon.reload_t of the last frame; a chained shotgun reload is told from a new one by it */
+static uint8_t fp_shotgun_empty;   /* the shotgun's reload began on an empty magazine: it ends with the pump (exit empty) */
 static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
-    if (!fp_ready)
+    int reloading = weapon.reload_t > 0.0f;
+    if (!fp_ready) {
+        fp_prev_reload = weapon.reload_t;
         return;
+    }
+    const wpn_def_t *wd = weapon_def(weapon.kind);
+    int shotgun = wd->type == 1;   /* weapon type shotgun (weapon_definitions.h) */
+    fp_set_overheated(&fp, weapon.overheated);
     if (drew) fp_message(&fp, FP_MSG_READY);
     if (ev & WPN_EV_FIRE) fp_message(&fp, FP_MSG_FIRE);
-    if (ev & WPN_EV_RELOAD) fp_message(&fp, mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
+    if (ev & WPN_EV_FIRE2) fp_message(&fp, FP_MSG_FIRE2);
+    if (ev & WPN_EV_OVERHEAT) fp_message(&fp, FP_MSG_OVERHEATING);
+    if (ev & WPN_EV_RELOAD) {
+        if (shotgun) {   /* first_person_weapons.c:1520 the first cycle is the enter animation, the rest the shell animation */
+            if (fp_prev_reload <= 0.0f) { fp_shotgun_empty = mag_before == 0; fp_message(&fp, FP_MSG_SHOTGUN_ENTER); }
+            else fp_message(&fp, FP_MSG_RELOAD_EMPTY);
+        } else fp_message(&fp, mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
+    } else if (shotgun && fp_prev_reload > 0.0f && !reloading)   /* the last shell is in: pump (empty to begin with) or close */
+        fp_message(&fp, fp_shotgun_empty ? FP_MSG_SHOTGUN_EXIT_EMPTY : FP_MSG_SHOTGUN_EXIT_FULL);
+    fp_prev_reload = weapon.reload_t;
     fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
     anim_mat_t root;
     anim_mat_identity(&root);
@@ -3162,7 +3626,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
 static void update_placement_anims(float dt) {
     for (uint32_t k = 0; k < placement_count; k++) {
         placement_t *pl = &placements[k];
-        if (pl->anim.anim < 0)
+        if (pl->anim.anim < 0 || (!cinema_mode && (pl->actor >= 0 || pl->corpse)))   /* actors and bodies have their own animator (sync_actor_models) */
             continue;
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         if (dx * dx + dy * dy + dz * dz < MODEL_ANIM_FAR * MODEL_ANIM_FAR)
@@ -3175,7 +3639,9 @@ static void update_placement_anims(float dt) {
  * rasterizer's first-person near plane (what is behind the eye is clipped, as in the game). */
 #define VM_NEAR 0.01171875f   /* rasterizer_global_defaults.first_person_weapon_near_clip_distance */
 static void draw_viewmodel(int translucent) {
-    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && !campaign_armed))
+    /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
+     * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
+    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have))
         return;
     placement_t pl;
     pl.scale = 1.0f;
@@ -3240,6 +3706,129 @@ static int fx_sheet_ready(unsigned sheet) {
         }
     }
     return fx_hdr_state[sheet] == 1;
+}
+
+
+/* ---- projectiles and tracers (W7). They are drawn straight from the pool, not as particles (FX_MAX stays for impacts and smoke):
+ * a streak is a quad stretched from the projectile's head to its tail, additive, tinted with the exported light colour. ---- */
+typedef struct { float a[3], b[3], age, life, size; uint32_t rgb; uint8_t sheet; } tracer_t;
+#define MAX_TRACERS 24
+static tracer_t tracers[MAX_TRACERS];
+static unsigned next_tracer;
+
+static void add_tracer(const float a[3], const float b[3], float life, float size, uint32_t rgb) {
+    tracer_t *t = &tracers[next_tracer++ % MAX_TRACERS];
+    memcpy(t->a, a, 12); memcpy(t->b, b, 12);
+    t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH;
+}
+
+static void to_camera(const float p[3], float out[3]) {
+    float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
+    out[0] = dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2];
+    out[1] = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
+    out[2] = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
+}
+
+/* One streak quad from head to tail (world points), half width `size` at the head, in sheet `sheet`. argb carries the fade. */
+static void draw_streak(unsigned sheet, int add, const float head[3], const float tail[3], float size, uint32_t argb) {
+    if (verts_left <= 12 || !fx_sheet_ready(sheet)) return;
+    float h[3], t[3];
+    to_camera(head, h); to_camera(tail, t);
+    if (h[2] < near_z && t[2] < near_z) return;
+    if (h[2] < near_z) { float k = (near_z - h[2]) / (t[2] - h[2]); for (int i = 0; i < 3; i++) h[i] += (t[i] - h[i]) * k; }
+    if (t[2] < near_z) { float k = (near_z - t[2]) / (h[2] - t[2]); for (int i = 0; i < 3; i++) t[i] += (h[i] - t[i]) * k; }
+    if (h[2] > FAR_Z && t[2] > FAR_Z) return;
+    float ih = shz_invf_fsrra(h[2]), it = shz_invf_fsrra(t[2]);
+    float hx = 320.0f * rscale + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
+    float tx = 320.0f * rscale + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
+    float dx = tx - hx, dy = ty - hy, len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
+    float nx = -dy / len, ny = dx / len;
+    float wh = size * focal * ih * rscale, wt = size * focal * it * rscale;
+    if (wh < 0.6f) wh = 0.6f;
+    if (wt < 0.4f) wt = 0.4f;
+    float uv[4];
+    fx_sprite_uv(sheet, 0, uv);
+    pvr_prim(&fx_hdr[sheet][add], sizeof(fx_hdr[0][0]));
+    const float px[4] = { hx + nx * wh, hx - nx * wh, tx + nx * wt, tx - nx * wt }, py[4] = { hy + ny * wh, hy - ny * wh, ty + ny * wt, ty - ny * wt };
+    const float vi[4] = { ih, ih, it, it };
+    for (int k = 0; k < 4; k++) {
+        pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = argb;
+        v.x = px[k]; v.y = py[k]; v.z = vi[k];
+        v.u = (k & 1) ? uv[2] : uv[0];
+        v.v = (k & 2) ? uv[3] : uv[1];
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+}
+
+static uint32_t rgb565_to_rgb(uint16_t c, float scale) {
+    float r = (float)(c >> 11) * (1.0f / 31.0f), g = (float)(c >> 5 & 63u) * (1.0f / 63.0f), b = (float)(c & 31u) * (1.0f / 31.0f);
+    r = fminf(r * scale, 1.0f); g = fminf(g * scale, 1.0f); b = fminf(b * scale, 1.0f);
+    return (uint32_t)(r * 255.0f + 0.5f) << 16 | (uint32_t)(g * 255.0f + 0.5f) << 8 | (uint32_t)(b * 255.0f + 0.5f);
+}
+
+static void draw_projectiles(void) {
+    if (!walk_mode || cinema_mode || !campaign_mode) return;
+    float frac = gameplay.accumulator * 30.0f;   /* between the last tick and the next: GP_STEP seconds */
+    if (frac > 1.0f) frac = 1.0f;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+        const gameplay_projectile_t *p = &gameplay.projectiles[i];
+        const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
+        if (!d || d->render_class == WPN_RENDER_BULLET) continue;
+        float head[3], tail[3];
+        for (int k = 0; k < 3; k++) head[k] = p->prev[k] + (p->pos[k] - p->prev[k]) * frac;
+        float speed = sqrtf(p->vel[0] * p->vel[0] + p->vel[1] * p->vel[1] + p->vel[2] * p->vel[2]);
+        float tail_length = speed > 1.0e-4f ? fminf(speed * 0.6f, 0.9f) / speed : 0.0f;   /* up to a bit under one world unit of streak */
+        for (int k = 0; k < 3; k++) tail[k] = head[k] - p->vel[k] * tail_length;
+        uint32_t argb;
+        float size;
+        if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger */
+            size = d->guided_rad_per_tick > 0.0f ? 0.07f : d->vf < d->v0 ? 0.035f : 0.028f;
+            argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565, 1.0f);
+            draw_streak(FX_SHEET_FLASH, 1, head, tail, size, argb);
+        } else if (d->render_class == WPN_RENDER_GRENADE) {
+            if (d->flags & 4u) {   /* the plasma grenade glows blue */
+                float pulse = 0.75f + 0.25f * sinf((float)(gameplay.tick + i * 3) * 0.5f);
+                argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f, pulse);
+                draw_streak(FX_SHEET_FLASH, 1, head, head, 0.05f, argb);
+            } else
+                draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);   /* a frag grenade: a dark ball */
+        } else if (p->flags & GP_PF_ATTACHED) {   /* needles stuck in a body pulse */
+            float pulse = 0.55f + 0.45f * sinf((float)(gameplay.tick * 2 + i) * 0.7f);
+            argb = 0xff000000u | ((uint32_t)(220.0f * pulse) << 16) | ((uint32_t)(60.0f * pulse) << 8) | (uint32_t)(255.0f * pulse);
+            draw_streak(FX_SHEET_FLASH, 1, head, head, 0.016f, argb);
+        } else if (d->area_cutoff > 0.0f) {   /* the rocket: a bright head (its smoke trail is particles, spawned each tick) */
+            draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.03f, 0xffffc880u);
+        } else {   /* a needle in flight: a short magenta streak */
+            draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, 0xffe040ffu);
+        }
+    }
+    for (int i = 0; i < MAX_TRACERS; i++) {
+        tracer_t *t = &tracers[i];
+        if (t->life <= 0.0f || t->age >= t->life) continue;
+        float fade = 1.0f - t->age / t->life;
+        float tail[3];   /* a bright segment 1.2 wu long that runs from the muzzle to the impact */
+        float dx = t->b[0] - t->a[0], dy = t->b[1] - t->a[1], dz = t->b[2] - t->a[2];
+        float len = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (len < 0.01f) continue;
+        float at = len * (t->age / t->life), tail_at = fmaxf(at - 1.2f, 0.0f);
+        float head[3] = { t->a[0] + dx * (at / len), t->a[1] + dy * (at / len), t->a[2] + dz * (at / len) };
+        tail[0] = t->a[0] + dx * (tail_at / len); tail[1] = t->a[1] + dy * (tail_at / len); tail[2] = t->a[2] + dz * (tail_at / len);
+        uint32_t r = (t->rgb >> 16 & 255u), g = (t->rgb >> 8 & 255u), b = (t->rgb & 255u);
+        draw_streak(t->sheet, 1, head, tail, t->size, 0xff000000u | (uint32_t)(r * fade) << 16 | (uint32_t)(g * fade) << 8 | (uint32_t)(b * fade));
+    }
+}
+
+static void update_tracers(float dt) {
+    for (int i = 0; i < MAX_TRACERS; i++) if (tracers[i].life > 0.0f) {
+        tracers[i].age += dt;
+        if (tracers[i].age >= tracers[i].life) tracers[i].life = 0.0f;
+    }
 }
 
 static void draw_fx(void) {
@@ -3370,6 +3959,13 @@ static void draw_list(int translucent) {
     PROFILE_JOB(FP_MODELS, draw_viewmodel(translucent));   /* first: the vertex budget must not starve it */
     if (!translucent)
         PROFILE_JOB(FP_MODELS, draw_models(0));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
+    /* The translucent world (glass, foliage, sky layers) can use the whole list when the view is level or up, leaving no vertices for the
+     * small things drawn after it: pickups (cards), projectiles, tracers, particles. They keep FX_VERTEX_RESERVE of the list. */
+    uint32_t fx_held = 0;
+    if (translucent) {
+        fx_held = verts_left > FX_VERTEX_RESERVE ? FX_VERTEX_RESERVE : 0;
+        verts_left -= fx_held;
+    }
     unsigned bsp_job = frame_profile_enter(&frame_profile, FP_BSP, timer_us_gettime64());
 #if DETAIL_PASS
     if (!translucent)
@@ -3397,9 +3993,11 @@ static void draw_list(int translucent) {
     }
     frame_profile_enter(&frame_profile, bsp_job, timer_us_gettime64());
     if (translucent) {
+        verts_left += fx_held;
         PROFILE_JOB(FP_MODELS, draw_models(1));            /* blended things go over the world */
         draw_cards();
         PROFILE_JOB(FP_FX, draw_fx());
+        PROFILE_JOB(FP_FX, draw_projectiles());
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
 #endif
@@ -3569,8 +4167,8 @@ static void draw_verbose(float y) {
         snprintf(line,sizeof(line),"POS %.2f %.2f %.2f  yaw %.2f pit %.2f  ground %d  hp %.0f sh %.0f",
                  cam[0],cam[1],cam[2],yaw,pitch,player_grounded,gameplay.player.health,gameplay.player.shield);
         verbose_row(y,line);
-        snprintf(line,sizeof(line),"SCRIPT tut %d (%.0fs)  armed %d  event %s  voiceq %u  dlg %s  music %ld",
-                 tutorial_stage,tutorial_time,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
+        snprintf(line,sizeof(line),"SCRIPT stage %u  armed %d  event %s  voiceq %u  dlg %s  music %ld",
+                 (unsigned)campaign.state.stage,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
                  dialogue_busy()?"playing":"idle",(long)campaign_music);
         verbose_row(y+14,line);
         if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,shz_sqrtf(near_d),fps_shown,worst);
@@ -3674,7 +4272,7 @@ static void draw_weapon_effects(void) {
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/HUD.md). */
     hud_frame_t f;
     memset(&f, 0, sizeof(f));
-    f.visible = !campaign_mode || !gameplay.player.dead;
+    f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && !campaign_armed ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD */
@@ -3690,12 +4288,14 @@ static void draw_weapon_effects(void) {
     f.dead = campaign_mode && gameplay.player.dead;
     f.light_on = flashlight_meter(&flash);   /* hud_unit.c:879: the aux meter shows once integrated_light_power == 1 */
     f.shield_charging =campaign_mode && !gameplay.player.dead && gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f;
-    f.grenades = campaign_mode ? gameplay.player.grenades : 0;
+    f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
+    f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
     memcpy(f.eye, cam, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
     memcpy(f.forward, fwd_axis, sizeof(f.forward)); memcpy(f.up, up_axis, sizeof(f.up));
     f.yaw = yaw;
+    f.focal = focal;
     if (campaign_mode) {   /* motion sensor units: the actors' body centres, enemies and friends */
         static float unit_pos[GP_MAX_ACTORS][3];
         static uint8_t unit_flag[GP_MAX_ACTORS];
@@ -3712,21 +4312,23 @@ static void draw_weapon_effects(void) {
             last_hit_serial = gameplay.player.hit_serial;
             hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);
         }
-        if ((hud_hide & HUD_PIECE_MOTION) && tutorial_stage >= 5) {   /* tutorial_motiontracker (script 56): the player in motiontracker_1 */
-            if (motion_volume == -2) {
-                motion_volume = -1;
-                for (uint32_t v = 0; v < campaign.volume_count; v++)
-                    if (!strcmp(campaign.volumes[v].name, "motiontracker_1")) { motion_volume = (int)v; break; }
-            }
-            if (motion_volume >= 0 && campaign_contains(&campaign.volumes[motion_volume], cam)) hud_hide &= ~HUD_PIECE_MOTION;
+        /* hud_update_nav_point_local_player (hud_nav_points.c:975): flag nav points to the cutscene flag position plus the script's z
+         * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
+         * has no target object for a flag, and stops 0.5% short so a flag lying on the floor does not occlude itself (hypothesis). */
+        for (int i = 0; i < CAMPAIGN_MAX_NAV && f.nav_count < HUD_MAX_NAV && f.visible; i++) {   /* dead: no nav points (hud.c:1438-1445), so no line-of-sight traces either */
+            const campaign_nav_t *nav = &campaign.state.nav[i];
+            if (!nav->used || nav->flag >= campaign.point_count) continue;
+            hud_nav_point_t *np = &f.nav[f.nav_count++];
+            coll_trace_t los;
+            memcpy(np->pos, campaign.points[nav->flag].pos, sizeof(np->pos));
+            np->pos[2] += nav->z;
+            np->arrow = (int)nav->arrow;
+            np->occluded = coll_trace(cam, np->pos, 0.0f, &los) && los.fraction < 0.995f;
         }
-        hud_game_objective(cinema_mode ? NULL : campaign_objective(&campaign));
-        const campaign_event_t *event = campaign_event(&campaign);
-        if (event && event->type == CAMP_TUTORIAL && campaign.state.difficulty == 1) {
-            /* the a10 tutorial's own messages (levels10\hud messages): the DC pad is the legacy layout, a stick turns and moves */
-            static const char *const help[] = { "tutorial_looking_1l", "tutorial_looking_2l", NULL, "hud_shield_1", "tutorial_moving_1l" };
-            hud_game_help(help[tutorial_stage < 5 ? tutorial_stage : 4]);
-        } else hud_game_help(NULL);
+        if (campaign.state.help_show && campaign.state.help_message >= 0) hud_game_help_message(campaign.state.help_message);
+        else if (objective_banner_index >= 0 && f.ticks < objective_banner_until) hud_game_help_message(objective_banner_index);
+        else hud_game_help(NULL);
+        hud_game_help_flash(campaign.state.help_flash && campaign.state.help_show, f.ticks);
     }
     f.autoaim_level = aim_has ? aim_cur.autoaim : 0.0f;
     f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
@@ -4222,7 +4824,7 @@ static int sky_mesh_detail(void) {
     return 1;
 }
 
-static void render(void) {
+static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     set_camera();
     compute_visibility();
@@ -4265,12 +4867,9 @@ static void render(void) {
     if(!pause_active) {
     PROFILE_JOB(FP_FX, draw_weapon_effects());
     if(campaign_mode && !cinema_mode) {
-        if(gameplay.player.damage_flash>0) rect(0,0,640,480,0x30ff1000);
-        if(gameplay.player.dead) hud_text(175,210,"YOU DIED - RETRYING",1,32,0xffffaaaa);
+        /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
+        if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
         if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);
-        for(int i=0;i<GP_MAX_GRENADES;i++) if(gameplay.grenades[i].active) {
-            float x,y,z;if(project(gameplay.grenades[i].pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffffb040);
-        }
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].flash>0) {
             float pos[3];memcpy(pos,gameplay.actors[i].pos,12);pos[2]+=.35f;
             float x,y,z;if(project(pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffff8040);
@@ -4334,15 +4933,65 @@ static void render(void) {
     }
 }
 
+/* Ambient sound (ambient.c): the camera's cluster names the background sound, sound scenery loops by cluster PAS distance.
+ * OpenCE game_sound.c game_sound_update :820-927, scenario.c scenario_get_sound_environment :1273-1337. */
+/* camera_control (camera_scripting.c): while a scripted pose exists the world is drawn from it. Everything that looks (visibility, the sky, the
+ * view matrix) reads the camera variables, so they are swapped for the frame; gameplay never sees them. */
+static void render(void) {
+    if(dead_view_on && campaign_mode && !(scam.on && scam.have)) {
+        /* The dead camera (src/deadcam.c) replaces the first person view: swapped in for this frame like the scripted camera, gameplay
+         * never sees it. Its up vector is observer_up_from_forward eased from the first person pose, so the roll is how far it is turned
+         * from the level up of this forward (set_camera: right = (sin yaw, -cos yaw, 0), roll turns right and up about forward). */
+        const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_yaw=yaw,saved_pitch=pitch,saved_roll=camera_roll,saved_focal=focal;
+        const float *f=dead_view.forward,*u=dead_view.up;
+        memcpy(cam,dead_view.eye,sizeof(cam));
+        yaw=shz_atan2f(f[1],f[0]);pitch=shz_asinf(fmaxf(-1.0f,fminf(1.0f,f[2])));
+        shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
+        shz_vec3_t level_right=shz_vec3_init(y.sin,-y.cos,0.0f),level_up=shz_vec3_init(-p.sin*y.cos,-p.sin*y.sin,p.cos);
+        shz_vec3_t up=shz_vec3_init(u[0],u[1],u[2]);
+        camera_roll=shz_atan2f(-shz_vec3_dot(up,level_right),shz_vec3_dot(up,level_up));
+        shz_sincos_t half=shz_sincosf(dead_view.fov*0.5f);
+        focal=320.0f*half.cos*shz_invf(half.sin);
+        render_world();
+        memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
+        set_camera();
+        return;
+    }
+    if(!(scam.on && scam.have)) { render_world();return; }
+    const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_yaw=yaw,saved_pitch=pitch,saved_roll=camera_roll,saved_focal=focal;
+    memcpy(cam,scam.cur,sizeof(cam));yaw=scam.cur[3];pitch=scam.cur[4];camera_roll=scam.cur[5];
+    shz_sincos_t half=shz_sincosf(scam.cur[6]*0.5f);
+    focal=320.0f*half.cos*shz_invf(half.sin);
+    render_world();
+    memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
+    set_camera();
+}
+
+static void ambient_frame(float dt) {
+    ambient_view_t v;
+    memcpy(v.cam, cam, sizeof(v.cam));
+    memcpy(v.right, right_axis, sizeof(v.right));
+    v.cluster = cluster_at(cam);
+    if (v.cluster < 0 || (uint32_t)v.cluster >= counts[1]) v.cluster = -1;
+    v.bg_palette = v.cluster >= 0 ? clusters[v.cluster].bg_sound : -1;
+    v.sound_env = v.cluster >= 0 ? clusters[v.cluster].sound_env : -1;
+    v.dialogue = dialogue_busy();
+    ambient_update(dt, &v);
+}
+
 /* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
  * not map residency. Only explicit restart/quit returns to the campaign driver. */
 static int resident_pause(void) {
     pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;
     pause_menu->campaign_active=1;pause_menu->launch_level=0;
+    /* solo_game_objective_text (ui_widget_game_data_input_functions.c:2061): the pause screen shows the objective set by the script */
+    if(!campaign_mode || !hud_game_message_text(campaign.state.objective,pause_menu->objective,sizeof(pause_menu->objective))) pause_menu->objective[0]=0;
     pause_menu->debug_info=show_stats;
     pause_menu->previous=~0u;pause_menu->direction=0;
     pause_active=1;
     hud_game_silence();   /* the HUD loops (low shield, heartbeat) re-trigger from the frame loop; paused, nothing re-triggers them */
+    aivox_silence(&aivox);   /* a unit's line is short; paused, it does not play on over the menu */
+    ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
@@ -4365,32 +5014,288 @@ static int resident_pause(void) {
         settings_save(pause_menu);pause_menu->dirty=0;
     }
     dialogue_set_volumes(255,pause_menu->music_enabled?pause_menu->music_volume*255/10:0);
+    ambient_set_paused(0);
     pause_active=0;stats_previous_end=0;stats_valid=0;
     return action;
+}
+
+/* display_scenario_help (ui_widget.c:4703 opens ui\shell\solo_game\player_help\player_help_screen_<map> over the paused game): the
+ * same modal loop as the pause screen, one page, A or B to continue. */
+static void resident_help_screen(int index) {
+    if(!hud_game_help_screen_text(index,pause_menu->help,sizeof(pause_menu->help))) return;
+    pause_menu->page=PAGE_HELP;pause_menu->launch_level=0;
+    pause_menu->previous=~0u;pause_menu->direction=0;
+    pause_active=1;
+    hud_game_silence();
+    ambient_set_paused(1);
+    while(!pause_menu->launch_level) {
+        int have_input=0;
+        unsigned input=controls_dc_menu_input(&have_input);
+        controller_missing=!have_input;
+        menu_update(pause_menu,input,timer_ms_gettime64());
+        PROFILE_JOB(FP_AUDIO, dialogue_poll());
+        render();
+    }
+    pause_menu->launch_level=0;
+    pvr_wait_ready();
+    ambient_set_paused(0);
+    pause_active=0;stats_previous_end=0;stats_valid=0;
+}
+
+/* One game tick of the checkpoint request: safe when no enemy sees the player, nothing dangerous is flying or dying, and the player is on
+ * the ground and alive (game.c:533 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
+ * and "Checkpoint... done" shown on the next tick (main.c:3443). */
+static void save_checkpoint(void);
+static void autosave_frame(float dt) {
+    for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
+        int ticks=(int)(timer_ms_gettime64()*30/1000);
+        int safe=!campaign.busy && player_grounded && !gameplay.player.dead;
+        int step=autosave_tick(&autosave,safe);
+        if(step==AUTOSAVE_BEGIN) hud_game_autosave(1,ticks);
+        else if(step==AUTOSAVE_WRITE) {
+            if(campaign.pending_valid) { autosave.completed=1;continue; }   /* an event is waiting: write on the next tick */
+            save_checkpoint();
+            hud_game_autosave(0,ticks);
+        }
+    }
+    campaign.saving=autosave.saving;
 }
 
 static void save_checkpoint(void) {
     if(gameplay.player.dead || campaign.pending_valid) return;
     campaign_save(&campaign,&checkpoint.script);
-    checkpoint.combat=gameplay;checkpoint.doors=devices;checkpoint.weapon=weapon;
+    checkpoint.combat=gameplay;checkpoint.doors=devices;checkpoint.weapon=weapon;checkpoint.ai=ai_state;
     memcpy(checkpoint.eye,cam,12);checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
     checkpoint_valid=1;
-    checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;
+    checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;checkpoint.music_alt=campaign_music_alt;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
-    checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;checkpoint.tutorial_hud_started=tutorial_hud_started;
+    checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;
+    checkpoint.player_input_off=player_input_off;checkpoint.cinematic_on=cinematic_on;checkpoint.look_invert_script=look_invert_script;
+    checkpoint.player_max_body=player_max_body;checkpoint.player_max_shield=player_max_shield;checkpoint.scam=scam;
 }
 
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
-    gameplay=checkpoint.combat;devices=checkpoint.doors;weapon=checkpoint.weapon;
+    gameplay=checkpoint.combat;devices=checkpoint.doors;weapon=checkpoint.weapon;ai_state=checkpoint.ai;
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
-    death_timer=0;melee_timer=0;
+    melee_timer=0;
+    actor_death_reset(0);   /* M4: the bodies and the pending weapon drops belong to deaths the revert undid; the animators came back with the snapshot */
+    player_death_reset();   /* M4: the revert clock and the dead camera end with the death (the checkpoint was saved by a living player) */
     dialogue_stop();dialogue_music_stop();
     voice_read=voice_write=0;voice_started=0;
-    campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;
+    campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
-    hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;tutorial_hud_started=checkpoint.tutorial_hud_started;
+    hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
+    player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;
+    player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;
+    apply_scripted_objects();   /* the created / destroyed objects come back with the campaign state */
     return 0;
+}
+
+/* ---- the campaign save on the VMU (ROADMAP M6, docs/SAVEGAME.md) ----
+ * The last checkpoint is written when the player quits to the title or abandons, and the finished map when it is won (OpenCE
+ * game_state_save_to_persistent_storage, game_state.c:375, writes the checkpoint). Continue builds a fresh campaign of the saved
+ * map, puts the saved state where a checkpoint would be and restores it (game_state_try_and_load_from_persistent_storage :989). What is
+ * not kept: projectiles, dropped weapons, bodies, the AI's squad state (units restart their command lists and fights from where they stood)
+ * and anything in flight (sounds, effects). */
+_Static_assert(SAVE_MAX_DEVICES == CAMPAIGN_MAX_OBJECTS, "the save keeps one device record per object name");
+_Static_assert(SAVE_MAX_GROUPS == DEVICE_GROUPS, "the save keeps every device group");
+static char save_message[80];
+
+typedef struct { float d2; uint16_t index; } save_key_t;
+static int save_key_cmp(const void *a,const void *b) {
+    float x=((const save_key_t *)a)->d2,y=((const save_key_t *)b)->d2;
+    return x<y ? -1 : x>y ? 1 : 0;
+}
+
+static devices_t *save_reference_devices(void) {
+    devices_t *ref=malloc(sizeof(*ref));
+    if(!ref) return NULL;
+    devices_init(ref);
+    devices_load_scenario(ref,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);
+    return ref;
+}
+
+/* The checkpoint (or, for a won map, nothing but the header and the script) as a save; NULL when there is nothing to write. */
+static save_t *save_build(int won) {
+    if(!campaign_valid || map_info(map_current())->alpha || (!won && !checkpoint_valid)) return NULL;
+    save_t *s=calloc(1,sizeof(*s));
+    if(!s) return NULL;
+    const campaign_snapshot_t *script=won || !checkpoint_valid ? &campaign.state : &checkpoint.script;
+    s->map=(uint8_t)map_current();s->difficulty=(uint8_t)script->difficulty;s->won=(uint8_t)(won!=0);s->bsp=(uint16_t)script->bsp;
+    s->package_id=campaign.package_id;s->script=*script;
+    s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign.spawn_count;
+    memset(s->script.sound_remaining,0,sizeof(s->script.sound_remaining));
+    for(int i=0;i<32;i++) s->script.sound_tags[i]=CAMPAIGN_NONE;
+    if(won || !checkpoint_valid) return s;
+    memcpy(s->eye,checkpoint.eye,sizeof(s->eye));s->yaw=checkpoint.yaw;s->pitch=checkpoint.pitch;s->head=checkpoint.head;
+    s->armed=(uint8_t)checkpoint.armed;s->hud_hide=checkpoint.hud_hide;s->hud_blink=checkpoint.hud_blink;
+    s->input_off=(uint8_t)checkpoint.player_input_off;s->cinematic_on=(uint8_t)checkpoint.cinematic_on;s->look_invert=(int8_t)checkpoint.look_invert_script;
+    s->max_body=checkpoint.player_max_body;s->max_shield=checkpoint.player_max_shield;
+    s->music=checkpoint.music;s->music_alt=(uint32_t)checkpoint.music_alt;s->music_volume=(uint8_t)checkpoint.music_volume;
+    const gameplay_player_t *p=&checkpoint.combat.player;
+    s->health=p->health;s->shield=p->shield;s->grenades=p->grenades;s->plasma_grenades=p->plasma_grenades;s->grenade_type=p->grenade_type;s->shield_off=p->shield_off;
+    const weapon_t *w=&checkpoint.weapon;
+    s->weapon_kind=(uint8_t)(w->kind<WPN_TYPES ? w->kind : 0);
+    for(unsigned k=0;k<WPN_TYPES;k++) {
+        const weapon_slot_t *slot=&w->slots[k];
+        int active=k==w->kind;   /* the active weapon's own fields are the truth (weapon.h) */
+        s->slots[k]=(save_slot_t){(uint8_t)(slot->owned!=0),(uint8_t)((active ? w->overheated : slot->overheated)!=0),
+                                  (uint16_t)(active ? w->mag : slot->mag),(uint16_t)(active ? w->reserve : slot->reserve),
+                                  active ? w->heat : slot->heat,active ? w->age : slot->age};
+    }
+    /* the units: every one the checkpoint knows, as the persistent record it would leave on a suspend, nearest the eye first */
+    gameplay_t *g=malloc(sizeof(*g));
+    if(g) {
+        *g=checkpoint.combat;
+        for(int k=0;k<GP_MAX_ACTORS;k++) gameplay_suspend_actor(g,k);
+        save_key_t *keys=malloc(sizeof(*keys)*GP_MAX_PERSISTENT);
+        unsigned count=0;
+        for(unsigned k=0;keys && k<g->persistent_count;k++) {
+            const gameplay_persistent_t *r=&g->persistent[k];
+            if(r->id==GP_INVALID_ID || r->dead) continue;
+            float dx=r->pos[0]-s->eye[0],dy=r->pos[1]-s->eye[1],dz=r->pos[2]-s->eye[2];
+            keys[count++]=(save_key_t){dx*dx+dy*dy+dz*dz,(uint16_t)k};
+        }
+        if(keys) {
+            qsort(keys,count,sizeof(*keys),save_key_cmp);
+            if(count>SAVE_MAX_ACTORS) count=SAVE_MAX_ACTORS;
+            for(unsigned k=0;k<count;k++) {
+                const gameplay_persistent_t *r=&g->persistent[keys[k].index];
+                s->actors[k]=(save_actor_t){r->id,{r->pos[0],r->pos[1],r->pos[2]},r->yaw,r->health,r->shield,r->dead,r->waypoint};
+            }
+            s->actor_count=(uint16_t)count;
+            free(keys);
+        }
+        for(unsigned k=0;k<g->pickup_save_count && s->collected_count<SAVE_MAX_COLLECTED;k++)
+            if(!g->pickup_save[k].remaining) s->collected[s->collected_count++]=g->pickup_save[k].id;
+        free(g);
+    }
+    /* the devices and their groups: only what differs from the scenario's start */
+    devices_t *ref=save_reference_devices();
+    const devices_t *now=&checkpoint.doors;
+    if(ref) {
+        for(unsigned k=0;k<DEVICE_NAMES;k++) {
+            const device_t *a=&now->dev[k],*b=&ref->dev[k];
+            if(a->position==b->position && a->power==b->power && a->mflags==b->mflags) continue;
+            s->devices[s->device_count++]=(save_device_t){(uint16_t)k,a->position,a->power,a->mflags};
+        }
+        for(unsigned k=0;k<now->group_count && k<ref->group_count && k<SAVE_MAX_GROUPS;k++) {
+            if(now->groups[k].value==ref->groups[k].value && now->groups[k].flags==ref->groups[k].flags) continue;
+            s->groups[s->group_count++]=(save_group_t){(uint16_t)k,now->groups[k].value,now->groups[k].flags};
+        }
+        free(ref);
+    }
+    return s;
+}
+
+/* Writes the save and keeps the words the menu shows. A VMU write stalls the machine for a moment: only called between screens. */
+static void save_write(int won) {
+    save_message[0]=0;
+    save_t *s=save_build(won);
+    if(!s) return;
+    static uint8_t blob[SAVE_MAX_BYTES];
+    size_t size=save_pack(s,blob,sizeof(blob));
+    free(s);
+    if(!size) { snprintf(save_message,sizeof(save_message),"Game not saved: too much to keep.");return; }
+    loading_show("Saving game","VMU");
+    switch(save_vmu_write(blob,size)) {
+    case SAVE_VMU_OK: snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Game saved to VMU (%u blocks).",(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK));break;
+    case SAVE_VMU_NONE: snprintf(save_message,sizeof(save_message),"No VMU: game not saved.");break;
+    case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved.");break;
+    default: snprintf(save_message,sizeof(save_message),"VMU write failed: game not saved.");break;
+    }
+}
+
+const char *level_save_message(void) { return save_message; }
+
+int level_save_peek(unsigned *map,unsigned *difficulty,int *won) {
+    size_t size=0;
+    uint8_t *blob=save_vmu_read(&size);
+    if(!blob) return 0;
+    save_info_t info;
+    int ok=save_peek(&info,blob,size)==SAVE_OK && info.map<MAP_COUNT;
+    free(blob);
+    if(!ok) return 0;
+    if(map) *map=info.map;
+    if(difficulty) *difficulty=info.difficulty;
+    if(won) *won=info.won;
+    return 1;
+}
+
+/* The saved state in place of the checkpoint (restore_checkpoint then does the rest, as for a retry). The campaign is the freshly loaded one of the
+ * saved map; -1 when the save does not belong to this package. */
+static int save_apply(const save_t *s) {
+    if(s->package_id!=campaign.package_id || s->track_count!=campaign.track_count || s->spawn_count!=campaign.spawn_count || s->script.generation!=campaign.package_id) return -1;
+    checkpoint.script=s->script;
+    gameplay_init(&checkpoint.combat,s->difficulty,7);
+    gameplay_player_t *p=&checkpoint.combat.player;
+    p->health=s->health;p->shield=s->shield;p->grenades=s->grenades;p->plasma_grenades=s->plasma_grenades;p->grenade_type=s->grenade_type;p->shield_off=s->shield_off;
+    p->god_mode=(uint8_t)god_mode;p->invulnerable=(uint8_t)god_mode;
+    for(unsigned k=0;k<s->actor_count && checkpoint.combat.persistent_count<GP_MAX_PERSISTENT;k++) {
+        const save_actor_t *a=&s->actors[k];
+        gameplay_persistent_t *r=&checkpoint.combat.persistent[checkpoint.combat.persistent_count++];
+        memset(r,0,sizeof(*r));
+        r->id=a->id;memcpy(r->pos,a->pos,sizeof(r->pos));r->yaw=a->yaw;r->health=a->health;r->shield=a->shield;r->dead=a->dead;r->waypoint=a->waypoint;
+    }
+    for(unsigned k=0;k<s->collected_count && checkpoint.combat.pickup_save_count<GP_MAX_PERSISTENT;k++) {
+        gameplay_pickup_save_t *r=&checkpoint.combat.pickup_save[checkpoint.combat.pickup_save_count++];
+        memset(r,0,sizeof(*r));
+        r->id=s->collected[k];   /* nothing remaining: gameplay_spawn_pickup reports it taken */
+    }
+    devices_init(&checkpoint.doors);
+    devices_load_scenario(&checkpoint.doors,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);
+    for(unsigned k=0;k<s->group_count;k++)
+        if(s->groups[k].index<checkpoint.doors.group_count) { checkpoint.doors.groups[s->groups[k].index].value=s->groups[k].value;checkpoint.doors.groups[s->groups[k].index].flags=s->groups[k].flags; }
+    for(unsigned k=0;k<s->device_count;k++) {
+        device_t *d=&checkpoint.doors.dev[s->devices[k].name];
+        d->position=s->devices[k].position;d->power=s->devices[k].power;d->mflags=s->devices[k].mflags;
+        d->position_velocity=d->power_velocity=0.0f;d->changed=1;
+    }
+    weapon_init(&checkpoint.weapon);
+    weapon_t *w=&checkpoint.weapon;
+    for(unsigned k=0;k<WPN_TYPES;k++) {
+        w->slots[k]=(weapon_slot_t){s->slots[k].mag,s->slots[k].reserve,s->slots[k].owned,s->slots[k].overheated,s->slots[k].heat,s->slots[k].age};
+    }
+    w->kind=s->weapon_kind<WPN_TYPES ? s->weapon_kind : 0;
+    w->slots[w->kind].owned=1;
+    w->mag=w->slots[w->kind].mag;w->reserve=w->slots[w->kind].reserve;w->heat=w->slots[w->kind].heat;w->age=w->slots[w->kind].age;
+    w->overheated=(uint8_t)w->slots[w->kind].overheated;
+    memcpy(checkpoint.combat.player_pos,s->eye,12);
+    memcpy(checkpoint.eye,s->eye,12);checkpoint.yaw=s->yaw;checkpoint.pitch=s->pitch;checkpoint.armed=s->armed;
+    checkpoint.head=s->head>0.0f ? s->head : COLL_HEAD;checkpoint.fall=0;checkpoint.grounded=0;
+    checkpoint.music=s->music;checkpoint.music_volume=s->music_volume;checkpoint.music_alt=(int)s->music_alt;
+    checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;
+    checkpoint.player_input_off=s->input_off;checkpoint.cinematic_on=s->cinematic_on;checkpoint.look_invert_script=s->look_invert;
+    checkpoint.player_max_body=s->max_body>0.0f ? s->max_body : 75.0f;checkpoint.player_max_shield=s->max_shield;
+    if(s->max_body>0.0f) gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield); else gameplay_set_player_max(&checkpoint.combat,-1.0f,-1.0f);
+    checkpoint.combat.player.shield_off=s->shield_off;   /* the setter derives it from the maximum; the save's flag wins as before */
+    memset(&checkpoint.scam,0,sizeof(checkpoint.scam));
+    ai_reset(&checkpoint.ai,&campaign,&ai_data);
+    checkpoint_valid=1;
+    return 0;
+}
+
+/* fx.c's four particle sheets by tag path: the same bitmap has a different tag index in every map (a10's were hard-coded). */
+static void resolve_fx_sheets(void) {
+    static const char *const paths[FX_SHEETS] = { "effects\\particles\\flash\\bitmaps\\flash h generic muzzle", "effects\\particles\\flash\\bitmaps\\sparks impact",
+                                                 "effects\\particles\\air\\bitmaps\\smoke cloud", "effects\\particles\\flash\\bitmaps\\fire cloud" };
+    unsigned found = 0;
+    for (uint32_t i = 0; i < asset_tag_count() && found != (1u << FX_SHEETS) - 1u; i++) {
+        const char *name = asset_tag_name(i);
+        if (!name) continue;
+        for (unsigned s = 0; s < FX_SHEETS; s++)
+            if (!(found >> s & 1u) && !strcmp(name, paths[s])) { fx_set_sheet_tag(s, i); found |= 1u << s; }
+    }
+}
+
+/* The map's projectile and response tables (weapons.bin) and the matg grenade types' projectiles, for gameplay.c. */
+static void bind_projectile_tables(void) {
+    const wpn_projectile_def_t *defs;const wpn_response_t *responses;unsigned def_count,response_count;
+    weapon_projectile_tables(&defs,&def_count,&responses,&response_count);
+    gameplay_set_projectile_defs(defs,def_count,responses,response_count);
+    const wpn_grenade_def_t *frag=weapon_grenade(0),*plasma=weapon_grenade(1);
+    gameplay_set_grenade_defs(frag ? frag->projectile_def : WPN_NO_PROJECTILE,plasma ? plasma->projectile_def : WPN_NO_PROJECTILE);
 }
 
 static float world_trace(void *user,const float a[3],const float b[3],float radius) {
@@ -4399,6 +5304,17 @@ static float world_trace(void *user,const float a[3],const float b[3],float radi
     float n[3];float f=devices_trace(&devices,a,b,radius,n);
     frame_profile_enter(&frame_profile,job,timer_us_gettime64());
     return f<t.fraction?f:t.fraction;
+}
+
+/* world_trace plus the surface normal of whichever of the BSP and the door panels is hit first (projectile reflection and attach). */
+static float world_trace_n(void *user,const float a[3],const float b[3],float radius,float normal[3]) {
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,timer_us_gettime64());
+    (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
+    float dn[3]={0,0,1};float f=devices_trace(&devices,a,b,radius,dn);
+    frame_profile_enter(&frame_profile,job,timer_us_gettime64());
+    if(f<t.fraction) { memcpy(normal,dn,12);return f; }
+    if(t.fraction<1) memcpy(normal,t.normal,12);
+    return t.fraction;
 }
 
 /* Static BSP handles stairs; moving door panels then clip that motion. */
@@ -4438,32 +5354,614 @@ static int actor_move(void *user,float pos[3],const float delta[3]) {
     return blocked;
 }
 
+/* ---- M4: persistent actor animators, pings, deaths and bodies (docs/WEAPON_AUDIT.md M4) ----
+ * OpenCE (CONFIRMED unless marked, paths from OpenCE/source):
+ *  - units/units.c:unit_animation_compute_interpolation_frame_count 10027-10050: an ordinary state change (idle <-> move, a hard ping's
+ *    return to its desired state, 10440-10450) blends 6 ticks; units.c:6804 object_start_interpolation(unit, 3) for a ping or a kill;
+ *    objects/objects.c:1452 object_start_interpolation (a retrigger inside a running blend keeps it when the new count is shorter than
+ *    what is left), :3843 the index advances once per tick and the blend ends at index >= count, models/model_animations.c:758 the weight
+ *    is (index + 1) / count. DC: the from pose is the frozen (clip, time) of the switch, not a snapshot (pose_layers).
+ *  - units.c:unit_ping_animation 6509-6953 picks the clip: soft ping (neither hard nor killed) is an overlay started at frame 0 and cleared
+ *    when its counter reaches the last frame (10300-10310: frames 0..n-2 show); a hard ping replaces the base state and returns to the
+ *    desired state at the end of its clip (plays every frame); a kill plays once and holds frame_count - 2 (10351-10391). The permutation
+ *    is chosen up front (anim_damage_pick, model_animations.c:692), the direction falls back to FRONT when a left / right / back clip is
+ *    the front entry's chain (6837-6872), and a hard ping or a kill turns the unit to the damage (6902-6950, unit_align_facing) unless the
+ *    biped has `don't reface during pings`.
+ *  - bipeds.c:biped_update_moving 3643-3774: the clip's frame_info moves a dying biped every tick until the clip's last frame (corpse_motion).
+ *  - units.c:6817-6834: the weapon is dropped weapon_drop_delay ticks after the death; everything else at the death (unit_died, 2743).
+ * DC adaptations: the body is a corpse_pool entry (16 slots, not an object pool) driven by corpse_step + actor_move; the gameplay actor
+ * slot stays "dying" for the clip's length (gameplay_set_death_duration) so slot reuse, autosave and the danger test see it; no airborne
+ * death (the DC actors never leave the ground), no limp body physics (CPU), no root motion for a hard ping (gameplay.c keeps moving the actor). */
+#define PING_BLEND_TICKS DEATH_BLEND_TICKS
+_Static_assert((int)GP_SIDE_FRONT == (int)ANIM_DAMAGE_FRONT && (int)GP_SIDE_LEFT == (int)ANIM_DAMAGE_LEFT &&
+               (int)GP_SIDE_RIGHT == (int)ANIM_DAMAGE_RIGHT && (int)GP_SIDE_BACK == (int)ANIM_DAMAGE_BACK, "gameplay.c sides are the antr direction rows");
+_Static_assert((int)GP_PART_GUT == (int)ANIM_PART_GUT && (int)GP_PART_CHEST == (int)ANIM_PART_CHEST && (int)GP_PART_HEAD == (int)ANIM_PART_HEAD,
+               "gameplay.c parts are the antr part rows");
+
+static uint32_t animator_tick;   /* the gameplay tick the actor animators have been advanced to */
+/* A ping seen by combat_event, started by sync_actor_models at its own tick (a frame can span several ticks). */
+typedef struct { uint32_t id, tick; uint8_t pending; } actor_ping_t;
+static actor_ping_t actor_ping[GP_MAX_ACTORS];
+/* A weapon that falls weapon_drop_delay ticks after the death (units.c:6817). */
+typedef struct { uint32_t id, due; float pos[3]; unsigned kind, reserve, loaded, age_q; } weapon_drop_t;
+static weapon_drop_t weapon_drops[GP_MAX_ACTORS];
+static unsigned weapon_drop_count;
+
+/* The deterministic gameplay stream (gameplay.c random_next: xorshift32 on gameplay.rng) as a float in [0, 1) for the permutation walk.
+ * gameplay.c has no public float draw; this is the same sequence, so a replay and a checkpoint stay deterministic. */
+static float gameplay_random01(void) {
+    uint32_t x = gameplay.rng;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    gameplay.rng = x;
+    return (float)(x >> 8) * (1.0f / 16777216.0f);
+}
+
+/* The first loaded model of this tag that has a skeleton over its graph (sync_actor_models picks the first match as well). */
+static const model_t *animated_model(uint32_t tag) {
+    /* the Chief's tag names two models when the level places him too (the placed one keeps the cinematic graph): the body is the one over
+     * the player graph 1393 with the damage table */
+    if (models && player_body >= 0 && (uint32_t)player_body < model_count && models[player_body].tag == tag)
+        return models[player_body].graph && models[player_body].rig ? &models[player_body] : NULL;
+    for (uint32_t j = 0; models && j < model_count; j++)
+        if (models[j].tag == tag) return models[j].graph && models[j].rig ? &models[j] : NULL;
+    return NULL;
+}
+
+/* OpenCE biped_update_animation chooses move-front when the throttle is forward; unit_animation_set_state resolves that slot in the
+ * same seat / weapon family (the stand seat's weapon class of the weapon label, anims.pak DCWC). */
+static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *idle, int *move) {
+    int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
+    *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
+    *move = stance >= 0 && m->stance_move[stance] >= 0 ? m->stance_move[stance] : m->move;
+}
+
+/* Starts a base clip. blend > 0 freezes the pose being left and blends into the new one over `blend` ticks, unless a longer blend is
+ * still running (objects.c:1466: restart when blend >= count - index). */
+static void animator_start(gameplay_animator_t *an, int anim, int looping, unsigned blend) {
+    if (blend && an->base.anim >= 0) {
+        unsigned left = an->blend.count ? (unsigned)an->blend.count - an->blend.index : 0u;
+        if (blend >= left) {
+            an->blend.prev_anim = an->base.anim;
+            an->blend.prev_t = an->base.t;
+            an->blend.index = 0;
+            an->blend.count = (uint8_t)blend;
+        }
+    }
+    an->base.anim = (int16_t)anim;
+    an->base.t = 0.0f;
+    an->base.looping = (uint8_t)looping;
+    an->base.done = 0;
+}
+
+/* The base clip by `ticks` 30 Hz ticks: a locomotion loop follows its loop frame (anim_update), a ping or a kill plays once, ignoring the
+ * baked `next` (the permutation was chosen up front) and holds its last frame. */
+static void animator_advance_base(const anim_set_t *set, gameplay_anim_t *b, unsigned ticks) {
+    if (b->anim < 0 || !ticks) return;
+    animator_t t = { b->anim, b->t, b->looping, b->done };
+    if (b->looping) anim_update(set, &t, (float)ticks / ANIM_FPS);
+    else anim_update_oneshot(set, &t, (float)ticks / ANIM_FPS);
+    b->t = t.t;
+    b->done = (uint8_t)t.done;
+}
+
+/* One actor's animator by `ticks` ticks (the order of objects.c:3843 then units.c:10454 unit_update_animation): the running blend
+ * counts first, so one started in this call begins at its first weight; then the base clip (a loop follows the locomotion state with a
+ * 6 tick blend, a hard ping that reached its end returns to it), then the soft ping overlay. */
+static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int locomotion, unsigned ticks) {
+    gameplay_animator_t *an = &a->anim;
+    const anim_set_t *set = &m->graph->set;
+    if (an->blend.count && ticks) {
+        unsigned index = (unsigned)an->blend.index + ticks;
+        if (index >= an->blend.count) { an->blend.count = 0; an->blend.index = 0; }
+        else an->blend.index = (uint8_t)index;
+    }
+    if (an->base.anim < 0) {
+        if (locomotion >= 0) animator_start(an, locomotion, 1, 0);
+    } else if (an->base.looping && locomotion >= 0 && an->base.anim != locomotion)
+        animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
+    animator_advance_base(set, &an->base, ticks);
+    if (an->base.anim >= 0 && !an->base.looping && an->base.done) {   /* units.c:10440: the hard ping ended, back to the desired state */
+        gameplay_ping_finished(&gameplay, slot, GP_PING_HARD);
+        if (locomotion >= 0) animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
+    }
+    if (an->overlay.anim >= 0 && ticks) {
+        an->overlay.t += (float)ticks;
+        if ((int)an->overlay.t >= anim_frame_count(set, an->overlay.anim) - 1) {   /* units.c:10300: cleared when the counter reaches the last frame */
+            an->overlay.anim = -1;
+            an->overlay.t = 0.0f;
+            gameplay_ping_finished(&gameplay, slot, GP_PING_SOFT);
+        }
+    }
+}
+
+/* ---- M4 fire overlay (OpenCE, all CONFIRMED, paths relative to OpenCE/source; gap_traces section 1 and the anim.h "AI weapon overlays" block) ----
+ *  - items/weapons.c:weapon_fire 2802 weapon_set_state(primary_recoil) is the same call for an AI and a player weapon; weapon_set_state (2249)
+ *    calls units/units.c:unit_handle_weapon_state_change (3590), which maps the state to the unit's overlay_action (primary_recoil = 1), and
+ *    unit_animation_start_overlay_action (3517) starts it: `overlay_action >= unit.animation.overlay_action` (a new shot restarts, 3523),
+ *    refused while the unit is in hard ping, dying, a seat transition, ai impulse, melee, throw grenade, resurrect, leap start or leap melee
+ *    (3527-3540); the clip is weapon type animation slot 4 (fire-1) of the stand seat's weapon class of the weapon label, a permutation
+ *    chosen with animation_choose_random_permutation_internal (model_animations.c:692) and started at frame 0. No clip: nothing plays.
+ *  - units.c:unit_update_animation 10454-10485: one frame per 30 Hz tick; the overlay is cleared when the counter reaches frame_count - 1
+ *    (it shows frames 0 .. n - 2), except that a unit in turn_right or move_front (unit_animation_overlay_action_loops, 7951) re-picks the
+ *    permutation and plays on: a walking shooter's recoil loops. unit_died (2743) clears the overlay (2844).
+ *  - units.c:unit_preprocess_node_orientations 11327: base clip, then this overlay (11358), then the soft ping (11368), both
+ *    overlay_animation_apply at full weight, then the blend against the previous pose (objects.c:2623). pose_layers is that order.
+ * DC adaptations: the shot is gameplay.c's GP_EVENT_ACTOR_SHOT (every actor shoots its primary trigger: ai_trigger is the weapon's first);
+ * the unit state OpenCE tests is derived from the animator (dead, a non-looping base = the hard ping, moving = move_front, else idle: DC
+ * actors have no melee, grenade or seat animations); the permutation draws the deterministic gameplay stream like every other pick, so a
+ * replay and a checkpoint agree. HYPOTHESIS (not traced, at most one tick): whether frame 0 is shown on the tick of the shot. */
+static int actor_unit_state(const gameplay_actor_t *a) {
+    if (a->state == GP_DEAD) return ANIM_UNIT_DYING;
+    if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only non-looping base of a living actor */
+    return a->state == GP_MOVE ? ANIM_UNIT_MOVE_FRONT : ANIM_UNIT_IDLE;
+}
+
+/* GP_EVENT_ACTOR_SHOT: start the actor's fire-1 overlay at gameplay.tick. A model whose graph has no DCFA row, a weapon label the row does
+ * not list, or a weapon type with no fire-1 clip (the elite rifle, sword) changes nothing. */
+static void actor_fire_start(int slot, const gameplay_actor_t *a) {
+    actor_fire_t *f = &actor_fire[slot];
+    const model_t *m = animated_model(a->model_tag);
+    if (!m || !m->graph->fire_blob) return;
+    const wpn_def_t *d = a->weapon < WPN_TYPES ? weapon_def(a->weapon) : NULL;
+    if (!d && a->weapon != GP_NO_WEAPON) return;   /* GP_WEAPON_UNKNOWN: no label to look the weapon class up by */
+    if (d && d->tag == WPN_NONE) return;
+    int16_t clips[ANIM_FIRE_CLIPS];
+    if (anim_fire_find(m->graph->fire_blob, m->graph->fire_size, d ? d->label : "", d ? sizeof(d->label) : 0, clips) < 0) return;
+    int action = anim_overlay_for_weapon_state(ANIM_WEAPON_PRIMARY_RECOIL);
+    int current = f->active && f->id == a->id ? f->action : ANIM_OVERLAY_NONE;
+    if (!anim_overlay_restarts(current, action) || !anim_overlay_may_start(actor_unit_state(a))) return;
+    int head = anim_fire_clip(clips, action);
+    if (head < 0) return;
+    int clip = anim_fire_pick(m->graph->fire_blob, m->graph->fire_size, head, gameplay_random01());
+    if (clip < 0 || anim_frame_count(&m->graph->set, clip) < 1 || !anim_is_overlay(&m->graph->set, clip)) return;
+    f->id = a->id; f->last = gameplay.tick; f->head = (int16_t)head; f->clip = (int16_t)clip; f->frame = 0;
+    f->action = (uint8_t)action; f->active = 1;
+}
+
+/* The overlay's counter to `now` (units.c:10454): anim_overlay_tick per tick, cleared on reaching the last frame unless the unit walks
+ * forward or turns right, which re-picks the permutation from the chain head. */
+static void actor_fire_advance(int slot, const gameplay_actor_t *a, const model_t *m, uint32_t now) {
+    actor_fire_t *f = &actor_fire[slot];
+    if (!f->active) return;
+    if (f->id != a->id || a->state == GP_DEAD || !m->graph->fire_blob) { f->active = 0; return; }   /* a reused slot, or unit_died (2844) */
+    const anim_set_t *set = &m->graph->set;
+    uint32_t ticks = now > f->last ? now - f->last : 0;
+    if (ticks > 240) ticks = 240;
+    f->last = now;
+    int state = actor_unit_state(a);
+    for (; ticks && f->active; ticks--) {
+        int frame = f->frame;
+        int result = anim_overlay_tick(anim_frame_count(set, f->clip), anim_loop_frame(set, f->clip), state, &frame);
+        f->frame = (int16_t)frame;
+        if (result == ANIM_OVERLAY_CLEARED) f->active = 0;
+        else if (result == ANIM_OVERLAY_REPICK) {
+            int clip = anim_fire_pick(m->graph->fire_blob, m->graph->fire_size, f->head, gameplay_random01());
+            if (clip < 0 || anim_frame_count(set, clip) < 1) f->active = 0;
+            else f->clip = (int16_t)clip;
+        }
+    }
+}
+
+/* The bipd's DCDA row: the variant's unit tag (wpn_variant_t.unit_tag, export_weapons.py: actv `unit`) picks its thresholds, an actor
+ * with no variant gets the graph's default row. 1 when the row exists. */
+static int actor_damage_row(const gameplay_actor_t *a, const model_t *m, anim_damage_thresholds_t *th) {
+    memset(th, 0, sizeof(*th));
+    if (!m->graph->has_damage) return 0;
+    const wpn_variant_t *v = weapon_variant(a->variant_tag);
+    return anim_damage_thresholds(&m->graph->damage, v ? v->unit_tag : 0, th) >= 0;
+}
+
+/* Called for every spawn, a respawn after populate_actors suspended the unit included (gameplay_spawn clears them). The biped tag's soft /
+ * hard ping and hard death thresholds and the minimum interrupt ticks (the cache's seconds x 30) come from the DCDA row; a graph without
+ * one leaves the actor unable to ping, as before. */
+static void actor_set_thresholds(int slot, const gameplay_actor_t *a) {
+    actor_fire[slot].active = 0;   /* a new unit in the slot starts with no weapon overlay (the spawn zeroes its animator the same way) */
+    const model_t *m = animated_model(a->model_tag);
+    anim_damage_thresholds_t th;
+    if (!m || !actor_damage_row(a, m, &th)) return;
+    gameplay_set_actor_thresholds(&gameplay, slot, th.soft_ping, th.hard_ping, th.hard_death, th.hard_ticks,
+                                  (th.flags & ANIM_DAMAGE_RESISTS_PINGS) ? GP_UNIT_RESISTS_PINGS : 0u);
+    gameplay_set_actor_soft_interrupt(&gameplay, slot, th.soft_ticks);
+}
+
+/* units.c:6902-6950: the facing a ping or kill turns the unit to. v is the damage's travel direction in 2D; back keeps it, front reverses it,
+ * left / right turn it a quarter (the clip then plays as a hit from that side). A damage with no direction leaves the facing alone. */
+static float snapped_yaw(float yaw, const float dir[3], unsigned side) {
+    shz_vec2_t v = shz_vec2_init(dir[0], dir[1]);
+    if (shz_vec2_magnitude_sqr(v) < 1.0e-12f) return yaw;
+    v = shz_vec2_normalize(v);
+    shz_vec2_t f = side == GP_SIDE_FRONT ? shz_vec2_init(-v.x, -v.y) : side == GP_SIDE_LEFT ? shz_vec2_init(-v.y, v.x) :
+                   side == GP_SIDE_RIGHT ? shz_vec2_init(v.y, -v.x) : v;
+    return shz_atan2f(f.y, f.x);
+}
+
+/* A ping gameplay.c accepted (GP_EVENT_ACTOR_PING), started where its tick falls in this frame's span. A soft ping is the overlay clip
+ * (type 1) at frame 0; a hard ping is the base clip with a 3 tick blend and the facing turned to the damage. No clip there (the table
+ * entry is NONE) means no animation (units.c:7797): the gate is freed at once. */
+static void actor_ping_start(int slot, gameplay_actor_t *a, const model_t *m) {
+    const anim_set_t *set = &m->graph->set;
+    const anim_damage_t *d = &m->graph->damage;
+    unsigned kind = a->ping_kind, side = a->ping_side;
+    int type = kind == GP_PING_HARD ? ANIM_DAMAGE_HARD_PING : ANIM_DAMAGE_SOFT_PING;
+    int head = anim_damage_head(d, type, (int)side, a->ping_part);
+    int clip = head >= 0 ? anim_damage_pick(d, head, gameplay_random01()) : -1;
+    int frames = anim_frame_count(set, clip);
+    if (clip < 0 || frames <= 0 || (kind == GP_PING_SOFT && (!anim_is_overlay(set, clip) || frames < 2))) {
+        gameplay_ping_finished(&gameplay, slot, kind);
+        return;
+    }
+    if (kind == GP_PING_SOFT) {
+        a->anim.overlay.anim = (int16_t)clip;
+        a->anim.overlay.t = 0.0f;
+        return;
+    }
+    if (side != GP_SIDE_FRONT && anim_damage_is_front_clip(d, type, a->ping_part, clip)) side = GP_SIDE_FRONT;
+    anim_damage_thresholds_t th;
+    actor_damage_row(a, m, &th);
+    if (!(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT)) a->yaw = snapped_yaw(a->yaw, a->ping_dir, side);
+    animator_start(&a->anim, clip, 0, PING_BLEND_TICKS);
+}
+
+/* One living actor's animator for this frame: the ticks since the last call, split at a ping's tick. */
+static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsigned delta) {
+    int idle, move;
+    actor_locomotion(a, m, &idle, &move);
+    int locomotion = a->state == GP_MOVE && move >= 0 ? move : idle;
+    actor_ping_t *pg = &actor_ping[slot];
+    unsigned before = delta;
+    int ping = pg->pending && pg->id == a->id && a->state != GP_DEAD && m->graph->has_damage &&
+               (a->ping_kind == GP_PING_SOFT || a->ping_kind == GP_PING_HARD);
+    if (ping) {
+        before = pg->tick > animator_tick ? pg->tick - animator_tick : 0u;
+        if (before > delta) before = delta;
+    }
+    pg->pending = 0;
+    actor_advance(slot, a, m, locomotion, before);
+    if (ping) {
+        actor_ping_start(slot, a, m);
+        actor_advance(slot, a, m, locomotion, delta - before);
+    }
+    actor_fire_advance(slot, a, m, animator_tick + delta);   /* the weapon overlay counts the ticks since its shot, after the base clip's state is known */
+}
+
+/* A dead biped's body (units.c:7029-7292 unit_damage_aftermath: unit_ping_animation, then unit_died), shared by an actor's death and the
+ * player's: the clip is the unit damage table's soft / hard kill row of that direction and part; where the table has none (or the damage
+ * ran no ping animation: silent, does_not_ping, units.c:7090, :7099, HYPOTHESIS) the stand seat's landing-dead clip plays (units.c:6764-6810
+ * the fallback; airborne-dead is never needed, the DC actors do not leave the ground). The facing turns to the damage (units.c:6902-6950)
+ * unless the biped does not reorient. The body is a corpse_pool entry that plays the clip from this tick, blending from `from` (the pose
+ * the unit was in, advanced to now; NULL: none). m: an animated model with a DCDA row. Returns the corpse slot or -1 (no clip, no room);
+ * *out_yaw the turned facing, *out_frames the clip's length, *out_from_table 0 for the seat fallback. */
+static int body_start(const model_t *m, uint32_t actor_id, int is_player, const float pos[3], float yaw, const float dir[3],
+                      unsigned side, unsigned part, int hard, unsigned flags, int reorient, const gameplay_anim_t *from,
+                      float *out_yaw, int *out_frames, int *out_from_table) {
+    const anim_set_t *set = &m->graph->set;
+    const anim_damage_t *d = &m->graph->damage;
+    int type = hard ? ANIM_DAMAGE_HARD_KILL : ANIM_DAMAGE_SOFT_KILL;
+    int head = (flags & (GP_HITF_NO_PING | GP_HITF_SILENT)) ? -1 : anim_damage_head(d, type, (int)side, (int)part);
+    int from_table = head >= 0;
+    if (head < 0) head = anim_damage_landing_dead(d);
+    int clip = head >= 0 ? anim_damage_pick(d, head, gameplay_random01()) : -1;
+    int frames = anim_frame_count(set, clip);
+    if (clip < 0 || frames <= 0) return -1;
+    if (from_table && side != GP_SIDE_FRONT && anim_damage_is_front_clip(d, type, (int)part, clip)) side = GP_SIDE_FRONT;
+    if (reorient) yaw = snapped_yaw(yaw, dir, side);
+    corpse_spawn_t s = { .model_tag = m->tag, .actor_id = actor_id, .pos = { pos[0], pos[1], pos[2] }, .yaw = yaw,
+                         .start_tick = gameplay.tick, .clip = (int16_t)clip, .clip_frames = (uint16_t)frames, .is_player = (uint8_t)is_player };
+    int cs = corpse_add(&corpse_pool, &s, corpse_frame);
+    if (cs < 0) return -1;
+    corpse_blend[cs].prev_anim = -1;
+    corpse_blend[cs].prev_t = 0.0f;
+    if (from && from->anim >= 0) {
+        gameplay_anim_t pose = *from;
+        if (gameplay.tick > animator_tick) animator_advance_base(set, &pose, gameplay.tick - animator_tick);
+        corpse_blend[cs].prev_anim = pose.anim;
+        corpse_blend[cs].prev_t = pose.t;
+    }
+    corpse_blend[cs].ticks = from_table ? PING_BLEND_TICKS : STATE_BLEND_TICKS;   /* the seat clip is reached by a state change: units.c:10027 */
+    corpse_vis[cs].valid = 0;
+    *out_yaw = yaw; *out_frames = frames; *out_from_table = from_table;
+    return cs;
+}
+
+/* GP_EVENT_ACTOR_DEAD: the kill record is on the actor (death_side, death_part, death_hard, death_flags, death_dir). Returns 1 when a body
+ * with a clip started, and sets the actor's dying time to the clip's length (slot reuse, autosave and the danger test follow it) and
+ * *drop_delay to the weapon's drop delay (units.c:6817). 0 leaves the old death (the idle pose rolled 90 degrees for the actor's default
+ * dying second): a model with no DCDA row. */
+static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay) {
+    *drop_delay = 0;
+    actor_fire[slot].active = 0;   /* unit_died (units.c:2844) clears the weapon overlay; the soft ping overlay is NOT cleared (it keeps its counter) */
+    const model_t *m = animated_model(a->model_tag);
+    if (!m || !m->graph->has_damage) return 0;
+    anim_damage_thresholds_t th;
+    actor_damage_row(a, m, &th);
+    float yaw;
+    int frames, from_table;
+    int cs = body_start(m, a->id, 0, a->pos, a->yaw, a->death_dir, a->death_side, a->death_part, a->death_hard, a->death_flags,
+                        !(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT), &a->anim.base, &yaw, &frames, &from_table);
+    if (cs < 0) return 0;
+    a->yaw = yaw;
+    gameplay_set_death_duration(&gameplay, slot, (float)frames * (1.0f / ANIM_FPS));
+    /* units.c:6817: the delay is drawn only where the table clip started; the seat fallback leaves weapon_drop_delay_ticks 0 (it falls at once) */
+    *drop_delay = from_table ? gameplay_weapon_drop_delay(&gameplay, (unsigned)frames, (a->death_flags & GP_HITF_INSTANT) != 0) : 0u;
+    return 1;
+}
+
+/* biped_update_moving for a dying body: frame_info of the clip's frame, dx forward and dy left in world units per tick, dyaw radians. The
+ * last frame's info is never applied (units.c:10385 sets ignore_translation when the counter reaches frame_count - 1). A graph with no
+ * DCDA row or a clip with no frame_info does not move. */
+static int corpse_motion(void *user, uint32_t tag, int clip, int frame, float out[3]) {
+    (void)user;
+    const model_t *m = animated_model(tag);
+    if (!m || !m->graph->has_damage || frame >= anim_frame_count(&m->graph->set, clip) - 1) return 0;
+    float info[4];
+    if (anim_damage_frame_info(&m->graph->damage, clip, frame, info) == ANIM_INFO_NONE) return 0;
+    out[0] = info[0]; out[1] = info[1]; out[2] = info[3];
+    return 1;
+}
+
+/* The bodies' root motion to this tick. corpse_step moves a body freely; the move is taken back and made through the BSP and the door
+ * panels like an actor's (actor_move), so a falling body slides to the wall and settles on the floor, never through it. */
+static void corpse_tick(uint32_t now) {
+    float before[CORPSE_MAX][3];
+    for (int i = 0; i < CORPSE_MAX; i++) memcpy(before[i], corpse_pool.c[i].pos, 12);
+    corpse_step(&corpse_pool, now, corpse_motion, NULL);
+    for (int i = 0; i < CORPSE_MAX; i++) {
+        corpse_t *c = &corpse_pool.c[i];
+        float delta[3] = { c->pos[0] - before[i][0], c->pos[1] - before[i][1], 0.0f };
+        if (!c->used || (delta[0] == 0.0f && delta[1] == 0.0f)) continue;
+        memcpy(c->pos, before[i], 12);
+        if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3762-3834) */
+        actor_move(NULL, c->pos, delta);
+    }
+}
+
+/* Weapon drops (units.c:6817-6834): spawned at the body's position when the delay is up, the weapon's own magazine and spare rounds
+ * decided at the death (combat_event). A drop with no delay, or with the queue full, falls at once. */
+static void drop_weapon_now(const weapon_drop_t *w) {
+    float pos[3] = { w->pos[0], w->pos[1], w->pos[2] };
+    int slot = corpse_find_by_actor(&corpse_pool, w->id);
+    const corpse_t *c = slot >= 0 ? corpse_get(&corpse_pool, slot) : NULL;
+    if (c) memcpy(pos, c->pos, 12);
+    gameplay_spawn_weapon_pickup(&gameplay, 0x10000u + w->id, 0, w->kind, w->reserve, w->loaded, w->age_q, pos);
+}
+
+static void actor_drop_weapon(uint32_t id, unsigned delay, unsigned kind, unsigned reserve, unsigned loaded, unsigned age_q, const float pos[3]) {
+    weapon_drop_t w = { id, gameplay.tick + delay, { pos[0], pos[1], pos[2] }, kind, reserve, loaded, age_q };
+    if (delay == 0 || weapon_drop_count >= GP_MAX_ACTORS) drop_weapon_now(&w);
+    else weapon_drops[weapon_drop_count++] = w;
+}
+
+static void weapon_drops_update(uint32_t now) {
+    for (unsigned i = 0; i < weapon_drop_count; ) {
+        if ((int32_t)(now - weapon_drops[i].due) < 0) { i++; continue; }
+        drop_weapon_now(&weapon_drops[i]);
+        weapon_drops[i] = weapon_drops[--weapon_drop_count];
+    }
+}
+
+/* The game state reverts (restore_checkpoint, a new game), or the BSP unloads (drops = 1): the bodies are cosmetic and not checkpointed
+ * (the persistent ledger keeps the dead ids dead), the pending drops belong to deaths that no longer happened, and the animators
+ * restored with the gameplay snapshot start their tick clock at its tick. */
+static void actor_death_reset(int drops) {
+    if (drops) for (unsigned i = 0; i < weapon_drop_count; i++) drop_weapon_now(&weapon_drops[i]);
+    weapon_drop_count = 0;
+    corpse_clear(&corpse_pool);
+    memset(corpse_blend, 0, sizeof(corpse_blend));
+    memset(corpse_vis, 0, sizeof(corpse_vis));
+    memset(actor_ping, 0, sizeof(actor_ping));
+    memset(actor_fire, 0, sizeof(actor_fire));
+    animator_tick = gameplay.tick;
+}
+
+/* gameplay.c voice events to src/aivox.c (unit_make_damage_sound, unit_scream, actor_stimulus_prop_sighted). The death reads the record
+ * gameplay.c wrote on the actor before the event: how it died and whether the actor was in definite combat (it saw an enemy in the last
+ * two seconds). A scripted kill (ai_kill, a removed encounter) and a silent damage make no sound. docs/AUDIO.md, Vocals. */
+static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
+    if(!aivox.loaded) return;
+    int slot=-1;
+    for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { slot=i;break; }
+    if(slot<0) return;
+    const gameplay_actor_t *a=&gameplay.actors[slot];
+    aivox_who_t who={slot,id,a->variant_tag,a->faction};
+    if(kind==GP_EVENT_ACTOR_HURT) aivox_hurt(&aivox,&who,target[0],target[1]);
+    else if(kind==GP_EVENT_ACTOR_SIGHTED) aivox_sighted(&aivox,&who,(int)target[0],(unsigned)target[1]);
+    else if(kind==GP_EVENT_ACTOR_SCREAM) aivox_scream(&aivox,&who);
+    else if(kind==GP_EVENT_ACTOR_DEAD && a->death_kind!=GP_HIT_SCRIPTED && !(a->death_flags&GP_HITF_SILENT)) {
+        aivox_death_t how={a->last_seen>0.0f,(a->death_flags&GP_HITF_INSTANT)!=0 || a->death_kind==GP_HIT_EXPLOSION,
+                           (a->death_flags&GP_HITF_KILLED_INSTANTLY)!=0};   /* damage.c:1229 headshot rule (unit_make_damage_sound's killed_instantly) */
+        aivox_die(&aivox,&who,&how);
+    }
+}
+
+/* ---- M4 player death (OpenCE; CONFIRMED unless marked; paths relative to OpenCE/source; recorded in docs/WEAPON_AUDIT.md M4) ----
+ *  - units/units.c:unit_died 2743 -> game/players.c:player_died 807-832: unit_index = NONE and the control struct is zeroed, so the first
+ *    person weapon (first_person_weapons.c:654, perspective neutral), the HUD panels, nav points and damage indicators (interface/hud.c:1433-
+ *    1457) and the input stop on the tick of the death; the HUD messages and the motion sensor tick go on (hud_game.c hides by f.visible).
+ *  - effects/player_effects.c:player_effect_update 626: while a local player has no unit its damage indicators and per player effect
+ *    (screen flash, camera shake and impulse) are cleared and game/player_rumble.c:rumble_player_clear runs: the killing blow's flash and
+ *    rumble are wiped. HYPOTHESIS: the scripted effect (a global, not per player) keeps shaking in OpenCE; here rumble_clear ends both.
+ *  - units/units.c:unit_ping_animation 6509 runs for the player's unit like any unit's: the cyborg's s-kill row of the damage's side, part
+ *    gut (the DC has no per node part for the player: a labelled adaptation), never a hard kill (cyborg hard_death_threshold is 0, CONFIRMED
+ *    from the a10 dump). The body stays a visible corpse and holds frame_count - 2. DC: the third person Chief is player_body, a model over
+ *    graph 1393 (player_body_load); where it cannot load the death is camera-only, focused on the creation eye.
+ *  - camera/director.c:choose_camera_game 683-746 swaps in the dead camera on the next frame (src/deadcam.c, real frame seconds).
+ *  - game/game.c:game_tick 330-403 is unchanged by a death: AI, scripts, effects and the corpse keep simulating (campaign_step and
+ *    campaign_events run on; game_safe_to_save is false while any player is dead, game.c:533 / players.c:965, so autosave_frame does not).
+ *  - game/players.c:5135 main_lost_map -> main/main.c:2169 main_lost_map_private: 92 GAME ticks after the death game_state_revert (src/
+ *    death_timer.h). Pausing extends the wait. No checkpoint: a full map reset, never a no-op (level_campaign status 5).
+ * REMOVED, documented: the "YOU DIED - RETRYING" text, the red full-screen rect of the killing blow, and the real-seconds retry timer. None of
+ * them is in OpenCE (gap_traces section 6: no text, fade, flash or slow motion in single player; the 92 ticks are game time). The damage
+ * flash of a non-lethal hit (the stand-in for the damage effect's screen flash) stays. */
+static void player_death_reset(void) {
+    death_timer_reset(&death_clock);
+    deadcam_done(&dead_cam);
+    dead_view_on = 0;
+    int s = corpse_find_player(&corpse_pool);
+    if (s >= 0) { corpse_remove(&corpse_pool, s); corpse_vis[s].valid = 0; }
+}
+
+/* GP_EVENT_PLAYER_DEAD, in the tick of the death (before anything else reads the new state): `pos` is the player's feet. */
+static void player_died(const float pos[3]) {
+    gameplay_player_t *p = &gameplay.player;
+    p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
+    rumble_clear();
+    death_timer_start(&death_clock, gameplay.tick);
+    set_camera();   /* the axes of the view the player died looking through */
+    dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
+    deadcam_start(&dead_cam, &dead_cam_seed, cam, fwd_axis, 2.0f * shz_atan2f(320.0f, focal));   /* focal: tan(half horizontal fov) = 320 / focal */
+    dead_view_on = 0;
+    const model_t *bm = player_body >= 0 && (uint32_t)player_body < model_count ? &models[player_body] : NULL;
+    if (!bm || !bm->graph || !bm->rig || !bm->graph->has_damage) {
+        printf("Player death: no body model, camera-only dead camera\n");
+        return;
+    }
+    /* units.c:7090-7150: the damage travels from its source to the unit; a damage with no source (hit_source == the player) has no direction
+     * (angle 0, BACK, no facing alignment) */
+    float dir[3] = { pos[0] - p->hit_source[0], pos[1] - p->hit_source[1], 0.0f };
+    unsigned side = gameplay_damage_side(dir, yaw);
+    anim_damage_thresholds_t th;
+    memset(&th, 0, sizeof(th));
+    if (player_body_bipd != UINT32_MAX) anim_damage_thresholds(&bm->graph->damage, player_body_bipd, &th);
+    /* the pose the body blends from: the player's third person unit was in its idle (HYPOTHESIS, approximation: its real state and time are
+     * not simulated while the first person view hides it) */
+    gameplay_anim_t from = { (int16_t)bm->idle, 1, 0, 0.0f };
+    float body_yaw;
+    int frames, from_table;
+    /* Killed in the air: OpenCE switches the dying biped to _unit_state_dying_airborne (units.c:6751-6757) and the biped keeps its physics, so
+     * it falls and lands. The DC does not play the airborne-dead fall clip for the player (docs/WEAPON_AUDIT.md, 'No airborne death'); the
+     * ground clip plays on a body snapped to the floor under the death point, as drop_weapon grounds a dropped weapon (a sphere trace down). */
+    float body_pos[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS };
+    coll_ground(body_pos, 8.0f);
+    body_pos[2] -= COLL_RADIUS;
+    int cs = body_start(bm, CORPSE_NO_ACTOR, 1, body_pos, yaw, dir, side, GP_PART_GUT, 0, 0, !(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT),
+                        bm->idle >= 0 ? &from : NULL, &body_yaw, &frames, &from_table);
+    if (cs < 0) printf("Player death: no death clip, camera-only dead camera\n");
+}
+
+/* One frame of the dead camera in REAL seconds (0 while paused: the modal pause never gets here), focused on the body's bounding-sphere centre
+ * (objects.c:2941: node 0, 'bip01 pelvis', times the bounding offset (-0.02, 0, 0)), or the creation eye when the body is gone. The trace is
+ * the level's world trace (BSP, scenery, door panels; no bipeds, as OpenCE's ray set). Sets dead_view_on for render(). */
+static void dead_camera_frame(float dt) {
+    dead_view_on = 0;
+    if (!campaign_mode || cinema_mode || !gameplay.player.dead || !deadcam_active(&dead_cam)) return;
+    float focus[3];
+    const float *at = NULL;
+    int cs = corpse_find_player(&corpse_pool);
+    const corpse_t *c = cs >= 0 ? corpse_get(&corpse_pool, cs) : NULL;
+    if (c && player_body >= 0 && (uint32_t)player_body < model_count && models[player_body].graph && models[player_body].rig) {
+        const model_t *m = &models[player_body];
+        anim_mat_t skin[ANIM_MAX_NODES], bind, node;
+        PROFILE_JOB(FP_ANIMATION, pose_corpse(m, c, cs, skin));
+        model_node_bind(m, 0, &bind);
+        anim_mat_mul(&skin[0], &bind, &node);   /* node 0's matrix in model space: columns are the axes, then the position */
+        shz_vec3_t local = shz_vec3_add(shz_vec3_init(node.elem[9], node.elem[10], node.elem[11]),
+                                        shz_vec3_scale(shz_vec3_init(node.elem[0], node.elem[1], node.elem[2]), -0.02f));
+        float r[9];
+        rotation(c->yaw, 0, 0, r);   /* the body's placement: row major, model -> world */
+        for (int k = 0; k < 3; k++)
+            focus[k] = c->pos[k] + shz_vec3_dot(shz_vec3_init(r[k * 3], r[k * 3 + 1], r[k * 3 + 2]), local);
+        at = focus;
+    }
+    dead_view_on = deadcam_update(&dead_cam, dt, at, world_trace, NULL, &dead_view);
+}
+
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+    if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
     if(kind==GP_EVENT_ACTOR_DEAD) {
         campaign_set_dead(&campaign,id);
-        /* Ammo drops use the same persistent ID after reload/revisit. */
-        gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
+        /* Drops use the same persistent ID after reload/revisit. actors.c:2440 actor_customize_unit gives the variant's drop values: the
+         * weapon (a player kind: dropped as that weapon with a random share of its magazine or battery and spare rounds), otherwise
+         * nothing a player can use. An actor the table does not know keeps the old pistol ammo box. */
+        gameplay_actor_t *dead=NULL;int dead_slot=-1;
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { dead=&gameplay.actors[i];dead_slot=i;break; }
+        /* M4: the death clip, the body and the weapon's drop delay (units.c:6817). No clip (a model with no DCDA row): the weapon falls at once. */
+        unsigned drop_delay=0;
+        if(dead) actor_death_start(dead_slot,dead,&drop_delay);
+        const wpn_variant_t *v=dead ? weapon_variant(dead->variant_tag) : NULL;
+        if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
+        else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
+        else if(dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE) {
+            unsigned kind=dead->weapon;
+            const wpn_def_t *d=weapon_def(kind);
+            uint32_t h=(id*2654435761u)^0x9e3779b9u;
+            float u1=(float)((h>>8)&0xffff)/65535.0f,u2=(float)((h*2246822519u>>8)&0xffff)/65535.0f;
+            float frac=v->drop_loaded_lo+(v->drop_loaded_hi-v->drop_loaded_lo)*u1;   /* "drop weapon loaded": a fraction of the magazine / battery */
+            frac=fminf(fmaxf(frac,0.0f),1.0f);
+            int battery=d->rounds_loaded_maximum<=0;
+            /* actors.c:3375-3407: a zero range leaves the weapon at weapon_new's default (a full magazine, the rest of the initial rounds) */
+            int def_loaded=d->rounds_total_initial<d->rounds_loaded_maximum ? d->rounds_total_initial : d->rounds_loaded_maximum;
+            int set_loaded=v->drop_loaded_lo>0 || v->drop_loaded_hi>0, set_ammo=v->drop_ammo_lo>0 || v->drop_ammo_hi>0;
+            unsigned loaded=battery ? 0u : set_loaded ? (unsigned)(frac*(float)d->rounds_loaded_maximum+0.5f) : (unsigned)def_loaded;
+            unsigned reserve=battery ? 0u : set_ammo ? v->drop_ammo_lo+(unsigned)((float)(v->drop_ammo_hi-v->drop_ammo_lo+1)*u2) : (unsigned)(d->rounds_total_initial-def_loaded);
+            if(!battery && !set_loaded && set_loaded==0 && v->drop_loaded_hi<=0) frac=0;
+            if(!battery && reserve>(unsigned)d->rounds_total_maximum) reserve=(unsigned)d->rounds_total_maximum;
+            unsigned age_q=battery ? (set_loaded ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age */
+            actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also drops the carried grenades and rolls the death wildfire: neither is ported (docs/WEAPON_AUDIT.md M4 adaptations) */
+        }
+    }
+    if(kind==GP_EVENT_ACTOR_PING) {   /* a flinch gameplay.c accepted: sync_actor_models starts the clip at this tick (hard ping or soft overlay) */
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
+            actor_ping[i].id=id;actor_ping[i].tick=gameplay.tick;actor_ping[i].pending=1;
+            break;
+        }
     }
     if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2591) */
+        /* weapons.c:2802 weapon_fire -> units.c:3590 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
+         * weapon type's fire-1 overlay (actor_fire_start: the restart priority, the refused states, the DCFA clip by weapon label; the pose
+         * order and the per tick counter are in pose_actor / actor_fire_advance; docs/WEAPON_AUDIT.md M4 fire overlay) */
         uint32_t sound=weapon_trigger(WPN_PISTOL,0) ? weapon_trigger(WPN_PISTOL,0)->effects[0].fire_sound : WPN_NONE;
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
             const wpn_trigger_def_t *t=gameplay.actors[i].weapon<WPN_TYPES ? weapon_trigger(gameplay.actors[i].weapon,0) : NULL;
             if(t && t->effects[0].fire_sound!=WPN_NONE) sound=t->effects[0].fire_sound;
+            actor_fire_start(i,&gameplay.actors[i]);
             break;
         }
         sfx_play(sound,100,128);
     }
-    if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,2.5f);   /* gameplay.c explosion radius */
+    if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f);   /* the detonating projectile's damage cutoff radius */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
+    if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
-static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL};
+static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL,world_trace_n};
 
+/* src/ai.c glue: the BSP's portals as the navigation graph (rebuilt when a BSP loads), the world trace for line of sight, and the
+ * command list status script predicates read. */
+static ai_nav_portal_t ai_nav_portals[AI_NAV_MAX_PORTALS];
+static ai_nav_t ai_navigation;
+static const void *ai_nav_source;
+static int ai_cluster(void *user,const float p[3]) { (void)user;return cluster_at(p); }
+static float ai_trace(void *user,const float a[3],const float b[3]) { return world_trace(user,a,b,0.0f); }
+static int level_cl_status(void *user,uint32_t ref) { (void)user;return ai_command_list_status(&ai_state,&ai_data,&campaign,ref); }
+
+static void ai_nav_build(void) {
+    if(ai_nav_source==portals) return;
+    ai_nav_source=portals;
+    ai_navigation.portal_count=0;
+    if(!portals || counts[5]==0 || counts[5]>AI_NAV_MAX_PORTALS) return;   /* too big for the table: the units walk straight */
+    for(uint32_t i=0;i<counts[5];i++) {
+        ai_nav_portals[i].front=portals[i].front;ai_nav_portals[i].back=portals[i].back;
+        memcpy(ai_nav_portals[i].centroid,portals[i].centroid,12);
+    }
+    ai_navigation.portals=ai_nav_portals;ai_navigation.portal_count=(int)counts[5];ai_navigation.cluster_count=(int)counts[1];
+    ai_navigation.cluster_at=ai_cluster;ai_navigation.user=NULL;
+}
+
+/* One or more 30 Hz AI ticks before the combat update. */
+static void ai_frame(float dt) {
+    if(!ai_data.storage) { campaign.cl_status=NULL;return; }
+    campaign.cl_status=level_cl_status;campaign.cl_user=NULL;
+    ai_nav_build();
+    ai_world_t world={NULL,ai_navigation.portal_count>0 ? &ai_navigation : NULL,ai_trace,&combat_world};
+    for(ai_acc+=dt;ai_acc>=GP_STEP;ai_acc-=GP_STEP) ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
+}
+
+static float scripted_actor_health(const campaign_spawn_t *s,float value);   /* below, with the other CAMP_ACTOR code */
 static void populate_actors(void) {
     chunk_key_t candidates[CAMPAIGN_MAX_SPAWNS];unsigned count=0;
     for(uint32_t i=0;i<campaign.spawn_count;i++) {
         const campaign_spawn_t *s=&campaign.spawns[i];
-        if(s->bsp!=(unsigned)loading_bsp || !campaign_spawn_alive(&campaign,s->id)) continue;
+        if(s->bsp!=(unsigned)loading_bsp || !campaign_spawn_alive(&campaign,s->id) || ai_unit_held(&ai_state,s->id)) continue;   /* a squad delay: no actor yet */
         const float *pos=s->pos;
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { pos=gameplay.persistent[k].pos;break; }
         for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { pos=gameplay.actors[k].pos;break; }
@@ -4474,14 +5972,26 @@ static void populate_actors(void) {
     if(count>GP_MAX_ACTORS) count=GP_MAX_ACTORS;
     for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied) {
         int keep=0;for(unsigned j=0;j<count;j++) if(gameplay.actors[k].id==campaign.spawns[candidates[j].i].id) keep=1;
-        if(!keep && (gameplay.actors[k].state!=GP_DEAD || gameplay.actors[k].death_age>1)) gameplay_suspend_actor(&gameplay,k);
+        if(!keep && (gameplay.actors[k].state!=GP_DEAD || gameplay_actor_death_done(&gameplay.actors[k]))) gameplay_suspend_actor(&gameplay,k);   /* a dying body keeps its slot for its clip (M4) */
     }
     for(unsigned j=0;j<count;j++) {
         const campaign_spawn_t *s=&campaign.spawns[candidates[j].i];
+        int had_record=0;
+        for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { had_record=1;break; }
         int slot=gameplay_spawn(&gameplay,s->id,(uint16_t)s->encounter,s->model_tag,(uint8_t)s->kind,(uint8_t)s->faction,s->pos,s->yaw);
+        if(slot>=0) {
+            ai_apply_actor(&ai_state,s->id,&gameplay.actors[slot]);
+            uint8_t sf=campaign.state.spawn_flags[s->id];
+            gameplay.actors[slot].flags=(sf&CAMPAIGN_SPAWN_F_INVULNERABLE) ? GP_ACTOR_INVULNERABLE : 0;
+            /* actors.c:2400 actor_customize_unit: the variant's vitality, collision body and fire block. EVERY spawn, a respawn after a
+             * suspend included (gameplay_spawn clears the link); an unlinked actor fights on the legacy numbers. The setter leaves
+             * a->variant_tag alone (the first-time marker below). Before the scripted health, which is a fraction of the linked maximum. */
+            if(gameplay.actors[slot].vlink==GP_VLINK_UNSET) gameplay_set_actor_variant_tag(&gameplay,slot,s->variant_tag);
+            if(!had_record && (sf&CAMPAIGN_SPAWN_F_HEALTH)) { gameplay.actors[slot].health=scripted_actor_health(s,campaign.state.spawn_health[s->id]); gameplay.actors[slot].shield=0; }
+        }
         if(slot>=0 && gameplay.actors[slot].variant_tag==GP_INVALID_ID) {
             gameplay_actor_t *a=&gameplay.actors[slot];
-            gameplay_set_waypoints(&gameplay,slot,s->waypoints,s->waypoint_count);
+            if(!ai_data.storage) gameplay_set_waypoints(&gameplay,slot,s->waypoints,s->waypoint_count);   /* with ai.bin the command list walks them */
             a->variant_tag=s->variant_tag;
             /* actors.c:2440 actor_customize_unit: the variant's weapon and grenades. The grenade count is OpenCE's random range,
              * drawn from the spawn id so a revisit gives the same actor the same count. */
@@ -4490,40 +6000,95 @@ static void populate_actors(void) {
                 int k=weapon_kind_for_tag(v->weapon_tag);
                 a->weapon=v->weapon_tag==WPN_NONE ? GP_NO_WEAPON : k>=0 ? (uint8_t)k : GP_WEAPON_UNKNOWN;
                 a->grenade_type=v->grenade_type<GP_GRENADE_TYPES ? (uint8_t)v->grenade_type : GP_NO_WEAPON;
+                a->ai_trigger=v->ai_trigger;
                 unsigned span=v->grenade_max>=v->grenade_min ? v->grenade_max-v->grenade_min+1u : 1u;
                 a->grenades=a->grenade_type==GP_NO_WEAPON ? 0 : (uint8_t)(v->grenade_min+(s->id*2654435761u>>16)%span);
             }
+            actor_set_thresholds(slot,a);   /* M4: after every spawn, a respawn after a suspend included (gameplay_spawn clears them): the bipd's ping thresholds */
         }
     }
 }
 
+/* The actors' and the bodies' placements, rebuilt every frame from persistent state (M4): each actor's animator in gameplay_actor_t,
+ * advanced by the ticks since the last call (no more tick % frames), and the corpse pool. Called once per frame. */
 static void sync_actor_models(void) {
     if(!models || !placements || !placement_order) { loading_error=1;return; }
     placement_count=static_placement_count;
+    corpse_frame++;
+    uint32_t now=gameplay.tick;
+    if(now<animator_tick) animator_tick=now;   /* the clock went back without a reset: no animation time passes */
+    unsigned delta=now-animator_tick;
+    if(delta>240) delta=240;
+    weapon_drops_update(now);
+    corpse_tick(now);
     for(int i=0;i<GP_MAX_ACTORS;i++) {
-        const gameplay_actor_t *a=&gameplay.actors[i];
-        if(!a->occupied || (a->state==GP_DEAD && a->death_age>1)) continue;
+        gameplay_actor_t *a=&gameplay.actors[i];
+        /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
+        if(!a->occupied || (a->state==GP_DEAD && (gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
         if(model==model_count) { loading_error=1;continue; }
         if(placement_count>=placement_capacity) { loading_error=1;return; }
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
+        /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
-        /* OpenCE biped_update_animation chooses move-front when throttle is
-         * forward; unit_animation_set_state resolves that slot in the same
-         * seat/weapon family. DCN2 retains clip names, not the slot hierarchy. */
         const model_t *mm=&models[model];
-        int stance=a->weapon<WPN_TYPES ? (int)a->weapon : a->weapon==GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
-        int idle=stance>=0 && mm->stance_idle[stance]>=0 ? mm->stance_idle[stance] : mm->idle;
-        int move=stance>=0 && mm->stance_move[stance]>=0 ? mm->stance_move[stance] : mm->move;
-        p->anim.anim=a->state==GP_MOVE && move>=0 ? move : idle;
-        if(p->anim.anim>=0) {
-            p->anim.looping=1;
-            int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
-            p->anim.t=frames>0?(float)(gameplay.tick%(unsigned)frames):0;
-        }
+        if(mm->graph && mm->rig) {
+            actor_animate(i,a,mm,delta);
+            p->anim.anim=a->anim.base.anim;   /* draw_models poses an actor placement from a->anim (pose_actor); this only says it is animated */
+            p->anim.t=a->anim.base.t;p->anim.looping=a->anim.base.looping;
+        } else p->anim.anim=-1;
         placement_visibility(p);
+    }
+    animator_tick=now;
+    for(int s=0;s<CORPSE_MAX;s++) {   /* the bodies, after the actors: a placement each, actor -1, the corpse flag */
+        const corpse_t *c=corpse_get(&corpse_pool,s);
+        if(!c) continue;
+        unsigned model=model_count;
+        if(c->is_player && player_body>=0 && (uint32_t)player_body<model_count) model=(unsigned)player_body;   /* the Chief's body, not a placed Chief over the cinematic graph */
+        else for(unsigned j=0;j<model_count;j++) if(models[j].tag==c->model_tag) { model=j;break; }
+        if(model==model_count || !models[model].graph || !models[model].rig) continue;   /* its model is not loaded in this BSP: not drawn, kept until evicted */
+        if(placement_count>=placement_capacity) break;
+        placement_t *p=&placements[placement_count++];
+        memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
+        memcpy(p->pos,c->pos,12);rotation(c->yaw,0,0,p->r);
+        p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
+        /* a settled body keeps its cluster reach; a moving one flows through the portals again each frame */
+        if(corpse_vis[s].valid) { memcpy(p->reach,corpse_vis[s].reach,sizeof(p->reach));p->cluster=corpse_vis[s].cluster; }
+        else {
+            placement_visibility(p);
+            memcpy(corpse_vis[s].reach,p->reach,sizeof(p->reach));corpse_vis[s].cluster=p->cluster;corpse_vis[s].valid=c->done;
+        }
+    }
+}
+
+/* Footsteps of the moving actors (src/footstep.c, bipeds.c biped_try_to_make_footsteps): the foot frames of the move clip
+ * sync_actor_models poses (same stance/move choice), replayed per gameplay tick as frame = tick % frames. Actors stay in the stand
+ * seat, so every step is the run event; an actor whose model has no foot tag (captain, monitor ...) is silent. */
+static void actor_footsteps(void) {
+    if(!footstep_loaded() || !models) return;
+    for(int i=0;i<GP_MAX_ACTORS;i++) {
+        const gameplay_actor_t *a=&gameplay.actors[i];
+        int foot=a->occupied && a->state==GP_MOVE ? footstep_foot_for_model(a->model_tag) : -1;
+        unsigned model=model_count;
+        for(unsigned j=0;j<model_count && foot>=0;j++) if(models[j].tag==a->model_tag) { model=j;break; }
+        if(model==model_count || !models[model].graph) { footstep_actor_stop(i);continue; }
+        const model_t *mm=&models[model];
+        int stance=a->weapon<WPN_TYPES ? (int)a->weapon : a->weapon==GP_NO_WEAPON ? WPN_TYPES : -1;
+        int move=stance>=0 && mm->stance_move[stance]>=0 ? mm->stance_move[stance] : mm->move;
+        /* M4: the actor has its own animator now (it starts the move clip at frame 0 and blends 6 ticks into it), so the steps follow the
+         * frame it really shows: silent while it is not in the move loop (a hard ping, a death), and the tick handed to the replay is
+         * offset so that (tick % frames) is the animator's frame (the footstep module replays frame = tick % frames per tick). The offset
+         * is constant while the loop's wrap point is frame 0 (CONFIRMED for the a10 marine, elite and grunt idle and move-front clips:
+         * none has a loop frame; the footstep module's own tick % frames replay would drift on a graph that does). */
+        if(a->anim.base.anim!=move || !a->anim.base.looping) { footstep_actor_stop(i);continue; }
+        int left=0,right=0;
+        anim_foot_frames(&mm->graph->set,move,&left,&right);
+        unsigned frames=(unsigned)anim_frame_count(&mm->graph->set,move);
+        uint32_t tick=gameplay.tick;
+        if(frames) { unsigned shown=(unsigned)(a->anim.base.t+0.5f)%frames;tick+=(shown+frames-tick%frames)%frames; }   /* t is whole ticks up to float error */
+        footstep_actor_step(i,a->id,foot,a->pos,frames,(unsigned)left,(unsigned)right,tick);
     }
 }
 
@@ -4540,18 +6105,106 @@ static void populate_pickups(void) {
         unsigned kind,amount=item->amount;
         if(item->kind==WPN_ITEM_HEALTH) kind=GP_PICKUP_HEALTH;
         else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) kind=GP_PICKUP_GRENADE+item->grenade_type;
-        else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_TYPES) kind=GP_PICKUP_WEAPON+item->weapon_kind;
-        else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_TYPES) kind=GP_PICKUP_AMMO+item->weapon_kind;
+        else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_WEAPON+item->weapon_kind;
+        else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_AMMO+item->weapon_kind;
         else continue;
         uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)p->pos;
         for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
         id^=models[p->model].tag;
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
-        if(p->hidden || dx*dx+dy*dy>9) continue;
+        if(p->hidden || p->absent || dx*dx+dy*dy>9) continue;   /* absent: a scripted object not created yet (object_create) */
         int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
         if(slot==GP_SPAWN_DEAD) p->hidden=1;
     }
+}
+
+/* The shot just fired by the player (weapons.c:2373 trigger_create_projectiles): one hitscan or projectile per
+ * projectiles_per_shot, each turned by the trigger's error. Hitscan projectiles are traced now with the distance damage scale and
+ * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
+static void fire_player_shot(const float aim[3]) {
+    const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
+    if(!t) return;
+    float dirs[16][3];
+    int n=weapon_shot_directions(&weapon,aim,zoom_level>=0,dirs,16);
+    for(int i=0;i<n;i++) {
+        if(t->projectile_def==WPN_NO_PROJECTILE) {   /* the built-in table (no weapons.bin): flat damage */
+            if(t->hitscan) gameplay_hitscan(&gameplay,cam,dirs[i],weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
+        } else if(t->hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(&gameplay,t->projectile_def,cam,dirs[i],-1,&combat_world,&shot);
+            if(shot.hit_world) fx_impact(&fx_pool,shot.point,shot.normal);
+            const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
+            if(pd && pd->contrail_tag!=WPN_NONE) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7) */
+                float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
+                if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
+                else for(int k=0;k<3;k++) end[k]=cam[k]+dirs[i][k]*range;
+                float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*0.10f-up_axis[0]*0.06f,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*0.10f-up_axis[1]*0.06f,
+                                cam[2]+fwd_axis[2]*0.5f+right_axis[2]*0.10f-up_axis[2]*0.06f};
+                add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
+            }
+        } else {
+            float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
+            gameplay_fire_projectile(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE);
+        }
+    }
+}
+
+/* ---- weapon swap and drops (players.c:4261 player_examine_nearby_item, :3768 player_handle_weapon_swap, units.c:7743) ----
+ * A weapon on the ground the player cannot pick up (two are carried) is offered with the swap prompt. The action button (the reload
+ * button, hud icon 18) held for SWAP_HOLD_TICKS swaps: the weapon in hand drops at the player's feet and the new one is readied;
+ * a tap still reloads (the reload command is the release of a short press while a swap is on offer). */
+#define SWAP_HOLD_TICKS 7
+#define SWAP_REACH 0.9f
+static int swap_slot=-1;
+static float reload_hold;
+static uint8_t swap_latched;
+static uint32_t drop_serial;
+
+static int reload_command(int held,float dt) {
+    int tap=0;
+    if(held) reload_hold+=dt;
+    else { tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP; reload_hold=0;swap_latched=0; }
+    return swap_slot>=0 ? tap : held;
+}
+
+/* Takes a collected or swapped-for weapon pickup into the inventory. */
+static void take_weapon_pickup(const gameplay_collected_t *c) {
+    unsigned kind=c->kind-GP_PICKUP_WEAPON;
+    if(kind>=WPN_TYPES) return;
+    const wpn_def_t *d=weapon_def(kind);
+    unsigned loaded=c->loaded==GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum>0 ? d->rounds_loaded_maximum : 0) : c->loaded;
+    if(weapon_take(&weapon,kind,(int)loaded,(int)c->amount,(float)c->age_q/255.0f)) { viewmodel_init();zoom_level=-1; }
+}
+
+/* A dropped weapon lies 0.3 world units ahead of the player, on the ground; its id is persistent (pickup_save), model_tag 0 marks
+ * a procedural drop (gameplay_update_pickup_residency restores it). */
+static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const float feet[3]) {
+    float pos[3]={feet[0]+fwd_axis[0]*0.3f,feet[1]+fwd_axis[1]*0.3f,feet[2]};
+    pos[2]+=COLL_RADIUS;coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    unsigned q=(unsigned)(age*255.0f+0.5f);
+    gameplay_spawn_weapon_pickup(&gameplay,0x20000000u|(drop_serial++&0xfffffffu),0,kind,(unsigned)(reserve<0?0:reserve),(unsigned)(loaded<0?0:loaded),q>255?255:q,pos);
+}
+
+static void update_weapon_swap(const float feet[3]) {
+    hud_game_swap_prompt(-1);
+    swap_slot=-1;
+    if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<2) { reload_hold=0;return; }
+    gameplay_collected_t c;
+    int slot=gameplay_nearest_weapon(&gameplay,feet,SWAP_REACH,&c,&combat_world);
+    if(slot<0) { reload_hold=0;return; }
+    unsigned kind=c.kind-GP_PICKUP_WEAPON;
+    if(kind>=WPN_TYPES || !weapon_can_swap(&weapon,kind,(float)c.age_q/255.0f)) { reload_hold=0;return; }
+    swap_slot=slot;
+    hud_game_swap_prompt(weapon_def(kind)->pickup_message);
+    if(reload_hold<SWAP_HOLD_TICKS*GP_STEP || swap_latched) return;
+    swap_latched=1;
+    gameplay_remove_pickup(&gameplay,slot);   /* first: the dropped weapon needs a pickup slot */
+    unsigned dk;int dl,dr;float da;
+    int r=weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
+    if(r==1) drop_weapon(dk,dl,dr,da,feet);
+    take_weapon_pickup(&c);
+    hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
 }
 
 static void campaign_voice_poll(void) {
@@ -4567,6 +6220,86 @@ static void campaign_voice_poll(void) {
     }
 }
 
+/* The AI units' speech (src/aivox.c): runs the 30 Hz ticks gameplay did since the last frame. While a scripted line plays (the stream
+ * voice or a queued line: sound_scripted_dialog_is_playing) the units' sighted and chatter speech is dropped, pain and death are not. */
+static float voice_trace(void *user,const float from[3],const float to[3]) { return world_trace(user,from,to,0.0f); }
+static void voice_frame(void) {
+    if(!aivox.loaded) return;
+    aivox_set_scripted(&aivox,voice_started || voice_read!=voice_write || dialogue_busy());
+    aivox_listener_t ears;
+    memcpy(ears.eye,cam,12);memcpy(ears.right,right_axis,12);memcpy(ears.forward,fwd_axis,12);
+    aivox_world_t world={voice_trace,NULL};
+    aivox_update(&aivox,gameplay.tick,&gameplay,&ears,&world);
+}
+
+/* Where every spawn's unit is, for the script predicates over ai_actors (CAMP_P_ACTORS_VOLUME): a unit that is not resident is where
+ * it last was (its persistent record) or where it starts. Then the campaign runs. */
+static float campaign_spawn_pos[CAMPAIGN_MAX_SPAWNS][3];
+static void campaign_step(float dt,const float player[3]) {
+    for(uint32_t i=0;i<campaign.spawn_count && i<CAMPAIGN_MAX_SPAWNS;i++) memcpy(campaign_spawn_pos[i],campaign.spawns[i].pos,12);
+    for(unsigned k=0;k<gameplay.persistent_count;k++)
+        if(gameplay.persistent[k].id<campaign.spawn_count) memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
+    for(int k=0;k<GP_MAX_ACTORS;k++)
+        if(gameplay.actors[k].occupied && gameplay.actors[k].id<campaign.spawn_count) memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
+    campaign.spawn_pos=(const float (*)[3])campaign_spawn_pos;
+    memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,fwd_axis,12);
+    campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
+    campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
+    /* players.c:815 player_died sets unit_index NONE and hs_players (hs_library_external.c:184-203) lists only players with a unit: a dead
+     * player is inside no volume and sees nothing, so the frozen death eye (cam) must not trip a switch volume or a script volume test. */
+    campaign.player_absent=gameplay.player.dead;
+    campaign.look_inverted=look_inverted_now;campaign.joystick_normal=joystick_normal_now;
+    campaign.busy=gameplay_enemies_endanger_player(&gameplay) || gameplay_danger_near_player(&gameplay);   /* !game_all_quiet (game.c:518) */
+    campaign_update(&campaign,dt,player);
+}
+
+/* units_set_current_vitality on an actor (unit_scripting_commands.c:93): the absolute value over the UNSCALED maximum (the variant's
+ * vitality, damage.c:414), capped at 1, as a fraction of the object; gameplay.c keeps health as an absolute amount of the SCALED
+ * maximum (variant x enemy/friend row, damage.c:449), so the result is min(value, unscaled) x row. An actor whose variant the bin
+ * does not list keeps the plain value. */
+static float scripted_actor_health(const campaign_spawn_t *s,float value) {
+    int index=weapon_defs_loaded() ? gameplay_variant_index(s->variant_tag) : -1;
+    const wpn_ai_fire_t *f=index>=0 ? wpn_ai_fire_at((unsigned)index) : NULL;
+    if(!f) return value;
+    float body=f->body_vitality;
+    const wpn_body_t *b=wpn_body_at(f->body);
+    if(!(body>0.0f) && !(f->shield_vitality>0.0f) && b) body=b->max_body;   /* gameplay_set_actor_variant: the collision model's maximum */
+    if(!(body>0.0f)) return 0.0f;
+    int enemy=s->faction!=GP_NEUTRAL && s->faction!=GP_HUMAN && s->faction!=GP_SENTINEL;   /* gameplay.c hostile(faction, GP_HUMAN) */
+    return (value<body ? value : body)*wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)gameplay.difficulty,enemy);
+}
+
+/* CAMP_ACTOR on the actors that exist now (live slots and persistent records); a unit not created yet picks the flags and health up
+ * in populate_actors. units_set_current_vitality sets the body health to the absolute value and the shield to zero. */
+static void apply_actor_op(const campaign_event_t *e) {
+    for(int i=0;i<GP_MAX_ACTORS;i++) {
+        gameplay_actor_t *a=&gameplay.actors[i];
+        if(!a->occupied || a->id>=campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id],e->arg)) continue;
+        a->flags=(campaign.state.spawn_flags[a->id]&CAMPAIGN_SPAWN_F_INVULNERABLE) ? GP_ACTOR_INVULNERABLE : 0;
+        if(e->aux==CAMP_ACTOR_HEALTH && a->state!=GP_DEAD) { a->health=scripted_actor_health(&campaign.spawns[a->id],e->value); a->shield=0; campaign.state.spawn_flags[a->id]&=(uint8_t)~CAMPAIGN_SPAWN_F_HEALTH; }
+    }
+    if(e->aux!=CAMP_ACTOR_HEALTH) return;
+    for(unsigned k=0;k<gameplay.persistent_count;k++) {
+        gameplay_persistent_t *p=&gameplay.persistent[k];
+        if(p->id>=campaign.spawn_count || p->dead || !campaign_spawn_matches(&campaign.spawns[p->id],e->arg)) continue;
+        p->health=scripted_actor_health(&campaign.spawns[p->id],e->value); p->shield=0; campaign.state.spawn_flags[p->id]&=(uint8_t)~CAMPAIGN_SPAWN_F_HEALTH;
+    }
+}
+
+/* hs effect_new at a cutscene flag (hs_library_external.c:717): one fireball of the effect's damage radius and the effect's sound,
+ * louder and panned by where the flag lies from the camera. The effect's shock wave, decals, debris and damage are not played:
+ * the a10 scripts kill the staged crew themselves (ai_kill) and the port has no decal or debris system (docs/CAMPAIGN_RUNTIME.md). */
+static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
+    if(radius>0.0f) fx_explosion(&fx_pool,pos,radius);
+    if(sound==CAMPAIGN_NONE) return;
+    float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
+    float dist=sqrtf(dx*dx+dy*dy+dz*dz);
+    float near=1.0f-dist*(1.0f/40.0f);
+    near=near<0.2f ? 0.2f : near>1.0f ? 1.0f : near;
+    float side=dist>1e-3f ? (dx*right_axis[0]+dy*right_axis[1]+dz*right_axis[2])/dist : 0.0f;
+    sfx_play(sound,(int)(120.0f*near),128+(int)(side*90.0f));
+}
+
 /* Return to the outer owner for asset transitions. Keep pending event unacked
  * until its new assets/scene have completed successfully. */
 static int campaign_events(float dt) {
@@ -4574,6 +6307,10 @@ static int campaign_events(float dt) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(!event) return 0;
         campaign_event_t e=*event;
+        /* A dead player's world keeps running (game.c:330-403) but the 92 tick wait ends in game_state_revert (main.c:2169), never in a BSP
+         * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
+         * (a script's own switch_bsp/cutscene/win can stall its track for those <= 92 ticks: the only departure). */
+        if(gameplay.player.dead && (e.type==CAMP_MOVIE || e.type==CAMP_BSP || e.type==CAMP_WIN || e.type==CAMP_TELEPORT)) return 0;
         if(e.type==CAMP_MOVIE) return 3;
         if(e.type==CAMP_BSP) return 2;
         if(e.type==CAMP_WIN) { campaign_ack(&campaign,e.id);return 4; }
@@ -4594,6 +6331,31 @@ static int campaign_events(float dt) {
             campaign_armed=1;
             weapon_give(&weapon,WPN_PISTOL,60);
             gameplay.player.grenades=2;
+        } else if(e.type==CAMP_SCREEN) {
+            int now=(int)(timer_ms_gettime64()*30/1000);
+            if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:299) */
+            else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,now);
+        } else if(e.type==CAMP_CONVERSATION) {
+            if(e.aux==0 && ai_data.storage && e.arg<CAMPAIGN_MAX_CONVERSATIONS)
+                campaign.state.conv_status[e.arg]=(uint8_t)ai_conversation_begin(&ai_state,&ai_data,&campaign,e.arg);
+        } else if(e.type==CAMP_HELP) {
+            if(e.aux==CAMP_HELP_SCREEN) scenario_help_pending=(int)e.arg;
+        } else if(e.type==CAMP_EFFECT) {
+            if(e.arg>=campaign.point_count) return -1;
+            scripted_effect(campaign.points[e.arg].pos,e.aux,e.value);
+        } else if(e.type==CAMP_PLAYER) {
+            apply_player_event(&e);
+        } else if(e.type==CAMP_CAMERA) {
+            if(e.aux==CAMP_CAMERA_CINEMATIC) {   /* cinematics.c:188 / :242: input off or on, the letterbox, no HUD */
+                cinematic_on=(int)e.arg;player_input_off=cinematic_on;
+                hud_game_screen(CAMP_SCREEN_LETTERBOX,(int)e.arg,0,(int)(timer_ms_gettime64()*30/1000));
+            } else if(e.aux==CAMP_CAMERA_CONTROL) scam.on=e.arg!=0;
+            else script_camera_set(e.arg,e.value);
+        } else if(e.type==CAMP_SHAKE) {
+            if(e.arg+2u>=campaign.global_count) return -1;
+            const float *g=campaign.state.globals+e.arg;
+            if(e.aux==0) { shake_translation[0]=g[0]; shake_translation[1]=g[1]; shake_translation[2]=g[2]; }
+            else for(int k=0;k<3;k++) shake_rotation[k]=g[k]*(3.14159265f/180.0f);   /* scripted_player_effect_set_rotation: DEGREES_TO_RADIANS */
         } else if(e.type==CAMP_RUMBLE_SET) {
             if(e.arg>=campaign.global_count || e.aux>=campaign.global_count) return -1;
             rumble_scripted_values(campaign.state.globals[e.arg],campaign.state.globals[e.aux]);
@@ -4603,35 +6365,21 @@ static int campaign_events(float dt) {
         } else if(e.type==CAMP_RUMBLE_STOP) {
             if(e.arg>=campaign.global_count) return -1;
             rumble_scripted_stop(campaign.state.globals[e.arg]);
-        } else if(e.type==CAMP_TUTORIAL && campaign.state.difficulty==1) {
-            int prev_stage=tutorial_stage;
-            tutorial_time+=dt;
-            /* tutorial_setup (a10 script 60) switches the crosshair, health, shield and motion tracker off; the tutorial scripts
-             * switch them back on, in this order: tutorial_hud_health (hud_show_health + blink), the exit from the cryo tube
-             * (hud_show_crosshair), tutorial_hud_shield (hud_show_shield + blink, shield to 0), tutorial_motiontracker later.
-             * The port has no marines running the real steps (ai_command_list is omitted), so the stages below stand in for them,
-             * in the script's own order of reveals. Each stage times out so a blocked door or slow shield regen can never freeze
-             * the campaign. */
-            if(!tutorial_hud_started) {
-                tutorial_hud_started=1;hud_hide|=HUD_PIECE_CROSSHAIR|HUD_PIECE_HEALTH|HUD_PIECE_SHIELD|HUD_PIECE_MOTION;hud_blink=0;
-            }
-            if(tutorial_stage==0 && (pitch>.3f || tutorial_time>15.f)) tutorial_stage=1;
-            else if(tutorial_stage==1 && (pitch<-.3f || tutorial_time>15.f)) { tutorial_stage=2;hud_hide&=~HUD_PIECE_HEALTH;hud_blink|=HUD_PIECE_HEALTH; }
-            else if(tutorial_stage==2 && tutorial_time>TUTORIAL_HEALTH_TIME) {
-                tutorial_stage=3;hud_blink&=~HUD_PIECE_HEALTH;
-                hud_hide&=~HUD_PIECE_SHIELD;hud_blink|=HUD_PIECE_SHIELD;gameplay.player.shield=0;gameplay.player.hurt_delay=0;
-            }
-            else if(tutorial_stage==3 && (gameplay.player.shield>=90 || tutorial_time>10.f)) { tutorial_stage=4;hud_blink&=~HUD_PIECE_SHIELD;memcpy(tutorial_origin,cam,12); }
-            else if(tutorial_stage==4) {
-                float dx=cam[0]-tutorial_origin[0],dy=cam[1]-tutorial_origin[1];
-                if(dx*dx+dy*dy>.25f || tutorial_time>10.f) { tutorial_stage=5;hud_hide&=~HUD_PIECE_CROSSHAIR; }
-            }
-            if(tutorial_stage!=prev_stage) tutorial_time=0;
-            if(tutorial_stage<5) return 0;
         } else if(e.type==CAMP_DIALOGUE) {
             /* OpenCE game_sound.c:scripted_sound_new stops an earlier impulse
              * of this sound definition before restarting it. Conversation
              * lines (aux 0) remain ordered; the port serializes one voice. */
+            if(e.aux==2) { dialogue_stop();voice_read=voice_write=0;voice_started=0; }   /* ai_conversation_stop */
+            else if(e.aux==3) {   /* sound_impulse_stop: the impulse stops and a line waiting for the voice is dropped */
+                if(voice_started && voice_read!=voice_write && voice_queue[voice_read%32].tag==e.arg) { dialogue_stop();voice_read++;voice_started=0; }
+                unsigned write=voice_read;
+                for(unsigned read=voice_read;read<voice_write;read++) {
+                    if(voice_queue[read%32].tag==e.arg) continue;
+                    voice_queue[write%32]=voice_queue[read%32];
+                    write++;
+                }
+                voice_write=write;
+            } else {
             if(e.aux==1 && dialogue_duration_ms(e.arg)) {
                 if(voice_started && voice_read!=voice_write && voice_queue[voice_read%32].tag==e.arg) {
                     dialogue_stop();voice_read++;voice_started=0;
@@ -4646,21 +6394,39 @@ static int campaign_events(float dt) {
             }
             if(voice_write-voice_read>=32) return 0;
             voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);voice_write++;
+            }
         } else if(e.type==CAMP_MUSIC) {
-            if(e.aux) { dialogue_music_stop();campaign_music=CAMPAIGN_NONE; }
+            if(e.aux==2) { campaign_music_alt=(int)e.value;dialogue_music_set_alternate(e.arg,campaign_music_alt); }
+            else if(e.aux) { dialogue_music_stop();campaign_music=CAMPAIGN_NONE;campaign_music_alt=0; }
             else {
-                campaign_music=e.arg;campaign_music_volume=(int)(e.value*255);
+                campaign_music=e.arg;campaign_music_volume=(int)(e.value*255);campaign_music_alt=0;
                 dialogue_music_start(campaign_music,campaign_music_volume);
             }
         }
+        uint8_t placed_fresh[CAMPAIGN_MAX_SPAWNS/8];
+        memset(placed_fresh,0,sizeof(placed_fresh));
         if(e.type==CAMP_SPAWN) {
             /* ai_place creates a fresh actor after erase/death. A live actor
-             * in a repeated place keeps its current combat state. */
+             * in a repeated place keeps its current combat state. The dead unit's body (corpse_pool, M4) is its own object and stays:
+             * forgetting the actor only frees its slot (a re-placed unit that dies again replaces the body of that id in place,
+             * corpse_add; corpse_find_by_actor is what sync_actor_models asks, so a still-dying slot is not drawn twice). */
             for(uint32_t id=0;id<campaign.spawn_count;id++)
-                if(campaign_spawn_matches(&campaign.spawns[id],e.arg) && !campaign_spawn_alive(&campaign,id))
+                if(campaign_spawn_matches(&campaign.spawns[id],e.arg) && !campaign_spawn_alive(&campaign,id)) {
                     gameplay_forget_actor(&gameplay,id);
+                    if(id<CAMPAIGN_MAX_SPAWNS) placed_fresh[id>>3]|=(uint8_t)(1u<<(id&7));
+                }
         }
         if(campaign_ack(&campaign,e.id)<0) return -1;
+        if(e.type==CAMP_SPAWN && ai_data.storage)
+            for(uint32_t id=0;id<campaign.spawn_count && id<CAMPAIGN_MAX_SPAWNS;id++)
+                if((placed_fresh[id>>3]>>(id&7))&1u && campaign_spawn_alive(&campaign,id)) ai_place_unit(&ai_state,&ai_data,&campaign,id);
+        if(e.type==CAMP_OBJECTIVE) {
+            objective_banner_index=(int)e.arg;
+            objective_banner_until=(int)(timer_ms_gettime64()*30/1000)+OBJECTIVE_BANNER_TICKS;
+        }
+        if(e.type==CAMP_ACTOR) apply_actor_op(&e);
+        if(e.type==CAMP_AI && ai_data.storage) ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
+        if(e.type==CAMP_OBJECT) apply_scripted_objects();
         if(e.type==CAMP_ERASE) {
             for(uint32_t id=0;id<campaign.spawn_count;id++)
                 if(campaign_spawn_matches(&campaign.spawns[id],e.arg)) gameplay_forget_actor(&gameplay,id);
@@ -4668,12 +6434,17 @@ static int campaign_events(float dt) {
         if(e.type==CAMP_KILL) {
             for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id<campaign.spawn_count &&
                 campaign_spawn_matches(&campaign.spawns[gameplay.actors[i].id],e.arg)) {
-                gameplay_damage_actor(&gameplay,i,10000,NULL);
+                gameplay.actors[i].flags&=(uint8_t)~GP_ACTOR_INVULNERABLE;   /* ai_kill is not damage (OpenCE kills the unit directly) */
+                /* ai_kill -> unit_kill (units.c) is the real death: unit_died runs the corpse, the death clip and the weapon drop. The combat
+                 * world carries GP_EVENT_ACTOR_DEAD to combat_event (scripted context: SCRIPTED hit, BACK, no facing snap, units.c:7115). */
+                gameplay_damage_actor(&gameplay,i,10000,&combat_world);
             }
         }
-        if(e.type==CAMP_CHECKPOINT) { save_checkpoint();hud_game_clear();hud_game_item(45,0,(int)(timer_ms_gettime64()*30/1000)); }
+        if(e.type==CAMP_CHECKPOINT) {   /* a request: the save waits for a safe moment (autosave_frame) */
+            if(e.aux==3) autosave_cancel(&autosave); else autosave_request(&autosave,(int)e.aux);
+        }
         /* Evaluate following zero-time work next frame; no event manufactured. */
-        campaign_update(&campaign,0,cam);
+        campaign_step(0,cam);
         (void)dt;
     }
     return 0;
@@ -4730,6 +6501,13 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         loading_error=0;
         PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups());PROFILE_JOB(FP_ACTORS, sync_actor_models());
         if(loading_error) { paused=-1;goto cleanup; }
+        if(gameplay.player.dead) {
+            /* Entered with a dead player (no transition can leave a death any more: campaign_events defers them to the revert, and the pause
+             * menu restarts or quits the campaign): the unload dropped the body, dead camera and the clock (player_death_reset). Start the
+             * death again from the frozen eye, so the 92 ticks run and the view is not a bodyless first person eye. */
+            float feet[3]={cam[0],cam[1],cam[2]-(COLL_RADIUS+coll_eye_offset(player_head))};
+            player_died(feet);
+        }
     } else if (resume) {
         memcpy(cam, saved_cam, sizeof(cam)); yaw = saved_yaw; pitch = saved_pitch;
     } else {
@@ -4760,6 +6538,21 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     preload_sound(in->b);
             }
         }
+        /* enemy and ally voices (docs/AUDIO.md, Vocals): the DCAV table, then this BSP's voice blocks, one sequential read each. No table
+         * (an Alpha map, or sfx/aivox.bin not built) = silent units. */
+        if (campaign_mode) {
+            loading_show("Loading voices","aivox.bin");
+            if (aivox_load(&aivox, map_file("sfx/aivox.bin")) == 0) aivox_prepare(&aivox);
+        }
+        /* footsteps (docs/AUDIO.md): the table, then the map's "footsteps" sound block in one sequential read, after the weapons so a
+         * map that overfills the sound budget loses its footsteps rather than its gunfire */
+        footstep_reset();
+        if (footstep_load(map_file("sfx/footsteps.bin")) == 0 && footstep_preload() < 0)
+            printf("footsteps: the sound block does not fit the AICA budget, feet stay silent\n");
+        /* ambient sound (docs/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
+         * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
+        loading_show("Loading ambient sound","ambient.bin");
+        ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
     }
     uint64_t last = timer_ms_gettime64();
     unsigned previous = ~0u;
@@ -4788,13 +6581,24 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         controls_out_t co;
         controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():NULL,&cin,&cstate,dt,&co);
+        const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
+        if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
+            const uint32_t keep=(1u<<ACT_LOOK_UP)|(1u<<ACT_LOOK_DOWN)|(1u<<ACT_LOOK_LEFT)|(1u<<ACT_LOOK_RIGHT);
+            co.held&=keep;co.pressed&=keep;co.released&=keep;
+            for(int a=0;a<ACT_COUNT;a++) if(!((keep>>a)&1u)) co.value[a]=0.0f;
+        }
+        pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
+        look_inverted_now=pitch_sign<0.0f;
+        joystick_normal_now=ctl->scheme==SCHEME_DUAL_STICK || ctl->scheme==SCHEME_KEY_MOUSE;
+        script_camera_update(dt);
         if(!st) st=&blank_pad;   /* the fly mode and debug codes read the pad's raw buttons; no pad reads as nothing pressed */
         if(walk_mode && !cinema_mode) {   /* weapon_get_field_of_view: the field of view divided by the zoom magnification */
             const aim_weapon_t *aw=zoom_level>=0 && aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
             float half=aw?aim_field_of_view(aw,BASE_HALF_FOV*2.0f,zoom_level)*.5f:BASE_HALF_FOV;
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
         }
-        if(campaign_mode && controller_missing) { PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+        if(campaign_mode && controller_missing) { ambient_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+        ambient_set_paused(0);
         if (!controller_missing) {
             unsigned pressed = st->buttons & ~previous;
             if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
@@ -4813,6 +6617,14 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     walk_mode = 1;   /* START in fly mode drops back to the normal game */
                 }
             }
+            if(scenario_help_pending>=0 && pause_menu && pause_draw && walk_mode) {
+                int index=scenario_help_pending;scenario_help_pending=-1;
+                resident_help_screen(index);
+                last=timer_ms_gettime64();previous=~0u;previous_start=1;
+                controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
+                fps_acc=0;fps_frames=0;
+                continue;
+            }
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
             if (start_edge && walk_mode && code_progress != 10) {
@@ -4821,7 +6633,6 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     if(action==3) { paused=5;break; }
                     if(action==4) { paused=6;break; }
                     look_scale=0.4f+0.12f*ctl->look_sens;
-                    pitch_sign=ctl->invert_y?-1.0f:1.0f;
                     last=timer_ms_gettime64();previous=~0u;previous_start=1;
                     controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
                     fps_acc=0;fps_frames=0;
@@ -4849,14 +6660,30 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 if(((co.pressed>>ACT_MELEE)&1) && melee_timer<=0) {
-                    set_camera();gameplay_hitscan(&gameplay,cam,fwd_axis,.8f,60,&combat_world);melee_timer=.7f;
+                    set_camera();gameplay_hitscan_kind(&gameplay,cam,fwd_axis,.8f,60,GP_HIT_MELEE,&combat_world);melee_timer=.7f;   /* units.c:9210 melee damage: the aiming vector is its direction */
                 }
-                if((co.pressed>>ACT_GRENADE)&1) { set_camera();gameplay_throw_grenade(&gameplay,cam,fwd_axis); }
+                if((co.pressed>>ACT_GRENADE)&1) { set_camera();if(gameplay_throw_grenade(&gameplay,cam,fwd_axis)) zoom_level=-1; }
+                if((co.pressed>>ACT_SWITCH_GRENADE)&1) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has */
                 if((co.pressed>>ACT_ZOOM)&1) {
                     const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
                     if(aw && aw->zoom_levels>0) zoom_level=aim_zoom_rotate(aw,zoom_level,weapon.reload_t>0);
                 }
                 hud_throw=(co.held>>ACT_GRENADE)&1;
+            }
+            if(campaign_mode) {   /* player_control_action_test_note (player_control.c:1740): what the scripts' action tests latch, armed or not */
+                uint32_t bits=0;
+                if((raw.held>>ACT_FIRE)&1) bits|=CAMP_ACT_PRIMARY;
+                if((raw.pressed>>ACT_GRENADE)&1) bits|=CAMP_ACT_GRENADE;
+                if((raw.pressed>>ACT_JUMP)&1) bits|=CAMP_ACT_JUMP;
+                if((raw.pressed>>ACT_RELOAD)&1) bits|=CAMP_ACT_ACTION;
+                if((raw.pressed>>ACT_ZOOM)&1) bits|=CAMP_ACT_ZOOM;
+                if(raw.value[ACT_LOOK_LEFT]>.2f) bits|=CAMP_ACT_LOOK_LEFT;
+                if(raw.value[ACT_LOOK_RIGHT]>.2f) bits|=CAMP_ACT_LOOK_RIGHT;
+                if(raw.value[ACT_LOOK_UP]>.2f) bits|=CAMP_ACT_LOOK_UP;
+                if(raw.value[ACT_LOOK_DOWN]>.2f) bits|=CAMP_ACT_LOOK_DOWN;
+                if(pressed&CONT_A) bits|=CAMP_ACT_ACCEPT;   /* the pad's A and B are the UI's accept and back (player_control.c:1816) */
+                if(pressed&CONT_B) bits|=CAMP_ACT_BACK;
+                campaign_note_actions(&campaign,bits);
             }
             if ((st->buttons & CONT_X) && !(previous & CONT_X) && !walk_mode)
                 use_lighting ^= 1;
@@ -4955,9 +6782,14 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
                     PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
                 }
+                int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
                 if (((co.pressed >> ACT_JUMP) & 1u) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
                     fall_speed = -1.4f;
                     grounded = 0;
+                    if (!cinema_mode) {   /* bipeds.c biped_jump: the jump event on both feet, at the floor under them */
+                        float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
+                        footstep_player_jump(floor_feet);
+                    }
                     rumble_impulse(1.0f,0.3f,3,0.0f,0.0f,0);   /* OpenCE bipeds.c jump impulse */
                 }
                 fall_speed += 3.2f * dt;
@@ -4966,8 +6798,13 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 PROFILE_JOB(FP_PHYSICS, coll_trace_body_height(feet, end,head, &t));
                 feet[2] += (end[2] - feet[2]) * t.fraction;
                 grounded = t.fraction < 1.0f && t.normal[2] >= 0.7f;
+                float impact = fall_speed;   /* wu/s downwards on touching the floor: bipeds.c landing_velocity */
                 if (t.fraction < 1.0f)
                     fall_speed = 0;
+                if (!was_grounded && grounded && !cinema_mode) {
+                    float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
+                    footstep_player_land(impact, floor_feet);
+                }
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
@@ -5003,7 +6840,7 @@ after_input:
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] };
-            if (campaign_mode && fire_held && weapon.cooldown <= 0 && weapon.mag > 0 && weapon.reload_t <= 0 && aim_tags_load() == 0) {
+            if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
                 const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
                 aim_params_t ap;
                 if (aw && aim_parameters(aw, zoom_level, &ap)) {
@@ -5019,32 +6856,47 @@ after_input:
             if(campaign_mode && god_mode) {
                 gameplay.player.health=gameplay.player.shield=100.0f;
                 gameplay.player.dead=0;
-                weapon_give(&weapon,WPN_PISTOL,132);
-                weapon_give(&weapon,WPN_RIFLE,660);
+                weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
-            int ev = weapon_update(&weapon, dt, fire_held, (co.held >> ACT_RELOAD) & 1u, cam, fire_dir);
-            if (ev & WPN_EV_FIRE) {
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command((co.held >> ACT_RELOAD) & 1, dt), cam, fire_dir);
+            if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
                 float muzzle[3];   /* barrel tip of the first-person gun */
                 for (int k = 0; k < 3; k++)
                     muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * 0.10f - up_axis[k] * 0.06f;
-                fx_muzzle(&fx_pool, muzzle, 0);
-                if (ev & WPN_EV_HIT) {
+                fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
+                if(campaign_mode) fire_player_shot(fire_dir);
+                else if (ev & WPN_EV_HIT) {
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
                     fx_impact(&fx_pool, im->pos, im->normal);
                 }
-                /* bullets are hitscan (export_weapons.py HITSCAN_VELOCITY); plasma bolts need the projectile pool (not yet) */
-                if(campaign_mode && weapon_hitscan(&weapon))
-                    gameplay_hitscan(&gameplay,cam,fire_dir,weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
             }
+            /* player_control_unzoom (players.c:4338): a reload, a hit on the player, a grenade throw, a pickup or swap and a weapon
+             * switch end the zoom (the last three where they happen) */
+            static uint32_t zoom_serial;
+            if ((ev & WPN_EV_RELOAD) || gameplay.player.hit_serial != zoom_serial) zoom_level = -1;
+            zoom_serial = gameplay.player.hit_serial;
             if ((ev & WPN_EV_DRY) && weapon_empty_sound(&weapon)!=WPN_NONE) sfx_play(weapon_empty_sound(&weapon), 200, 128);   /* the trigger's empty effect */
             if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
             PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
         }
         PROFILE_JOB(FP_FX, fx_update(&fx_pool, dt));
+        update_tracers(dt);
         rumble_update(dt);
         was_walking = walk_mode;
         airborne = walk_mode && !grounded;
+        if(!cinema_mode) {   /* footsteps (docs/AUDIO.md): the listener, the live clips' clock and the player's 30 Hz foot clock; none in a cutscene */
+            footstep_player_t foot;
+            memset(&foot,0,sizeof(foot));
+            foot.feet[0]=cam[0];foot.feet[1]=cam[1];foot.feet[2]=cam[2]-coll_eye_offset(campaign_mode ? player_head : COLL_HEAD)-COLL_RADIUS;
+            foot.throttle[0]=throttle_forward;foot.throttle[1]=throttle_left;
+            foot.grounded=walk_mode && grounded;
+            foot.crouched=campaign_mode && gameplay.player.crouched;
+            foot.armed=!campaign_mode || campaign_armed;
+            foot.dead=campaign_mode && gameplay.player.dead;
+            footstep_frame(dt,cam,fwd_axis,right_axis);
+            footstep_player_update(dt,&foot);
+        }
         if(campaign_mode) {
             player_fall=fall_speed;player_grounded=grounded;
             float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
@@ -5066,7 +6918,12 @@ after_input:
             }
             gameplay.player.invulnerable=god_mode || !campaign_armed;
             gameplay.player.god_mode=(uint8_t)god_mode;
+            PROFILE_JOB(FP_AI, ai_frame(dt));
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
+                const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
+                if(pd && pd->render_class==WPN_RENDER_MODEL && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);
+            }
             /* OpenCE ai_scripting_strength reads encounter body vitality, not
              * just living count. Keep the script ledger current before its
              * next predicate evaluation; suspended actors retain last value. */
@@ -5077,42 +6934,63 @@ after_input:
             }
             gameplay_collected_t pickup;
             gameplay_inventory_room_t room;
-            for(unsigned k=0;k<WPN_TYPES;k++) { room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_pickup_room(&weapon,k); }
+            for(unsigned k=0;k<WPN_TYPES;k++) {
+                room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) ? weapon_pickup_room(&weapon,k) : 0;
+                room.carried[k]=(uint8_t)weapon_has(&weapon,k);
+            }
             if(campaign_armed && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
                     /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:757). Health 36,
                      * over shield 38, frag 2 / plasma 40 (+1 for several) are the a10 equipment tags' indices. */
                     unsigned k=pickup.kind;
+                    if(k>=GP_PICKUP_GRENADE && k<GP_PICKUP_WEAPON) gameplay.player.grenade_type=(uint8_t)(k-GP_PICKUP_GRENADE);   /* unit_add_grenade_type_to_inventory selects the picked type */
                     if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
                     else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
                     else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
                     else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
                 if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
-                else if(pickup.kind>=GP_PICKUP_WEAPON) weapon_give(&weapon,pickup.kind-GP_PICKUP_WEAPON,pickup.amount);
+                else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }
-            if(gameplay.player.dead) { death_timer+=dt;if(death_timer>=2.5f) { paused=5;break; } }
-            else {
-                PROFILE_JOB(FP_SCRIPT, campaign_update(&campaign,dt,cam));
-                int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
-                fall_speed=player_fall;grounded=player_grounded;
-                if(transition) { paused=transition;break; }
-                if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
+            update_weapon_swap(feet);
+            /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
+             * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
+             * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
+            if(gameplay.player.dead) {
+                death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
+                if(death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { paused=5;break; }
             }
+            /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
+             * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
+             * player is dead (game.c:533, players.c:965 any_player_is_dead). */
+            PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
+            int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
+            if(!gameplay.player.dead) autosave_frame(dt);
+            fall_speed=player_fall;grounded=player_grounded;
+            if(transition) { paused=transition;break; }
+            if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
             if((gameplay.tick&7)==0) { PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
             PROFILE_JOB(FP_ACTORS, sync_actor_models());
+            if(!cinema_mode) PROFILE_JOB(FP_AUDIO, actor_footsteps());
             if(loading_error) { paused=-1;break; }
             PROFILE_JOB(FP_AUDIO, campaign_voice_poll());
+            PROFILE_JOB(FP_AUDIO, voice_frame());
         } else PROFILE_JOB(FP_AUDIO, audio_poll());
+        PROFILE_JOB(FP_AUDIO, ambient_frame(dt));
+        if(campaign_mode) dead_camera_frame(dt);   /* M4: after the body's pose this frame (sync_actor_models), real seconds; render() draws from it */
         render();
     }
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
 cleanup:
+    player_death_reset();   /* M4: the level is left (a revert, a BSP change, the menu): no dead camera or revert clock carries over */
     rumble_clear();
     rumble_shutdown();
     render_drain();
     vmu_icon_clear();
+    aivox_shutdown(&aivox);   /* before sfx_shutdown: the voices it started play out of clips that unload */
+    footstep_free();   /* before sfx_shutdown: the clips it started are gone with it */
+    ambient_shutdown();   /* its loops hold channels snd_sfx_stop_all skips and play out of the clips sfx_shutdown unloads */
     sfx_shutdown();
     if(campaign_mode && paused!=1) gameplay_clear_actors(&gameplay);
     unload_assets();
@@ -5197,7 +7075,13 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
-        if (a->animation_index >= 0 && models[model].cinema_rig &&
+        int locomotion = a->animation_index < 0 && a->locomotion_clip && models[model].graph ? anim_find(&models[model].graph->set, a->locomotion_clip) : -1;
+        if (locomotion >= 0) {   /* a biped under a recorded unit control: its own walk, run or turn clip at the baked frame */
+            p->anim.anim = locomotion;
+            int frames = anim_frame_count(&models[model].graph->set, locomotion);
+            p->anim.t = a->locomotion_frame < (float)(frames - 1) ? a->locomotion_frame : (float)(frames > 0 ? frames - 1 : 0);
+            p->anim.looping = 0;
+        } else if (a->animation_index >= 0 && models[model].cinema_rig &&
             a->animation_index < models[model].cinema_set.anim_count) {
             p->cinema_anim = 1;
             p->anim.anim = a->animation_index;
@@ -5208,7 +7092,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         } else {
             p->anim.anim = models[model].idle;
         }
-        if(p->anim.anim>=0 && !p->cinema_anim) {
+        if(p->anim.anim>=0 && !p->cinema_anim && locomotion<0) {
             int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
             p->anim.looping=1;p->anim.t=frames>0?(float)(((unsigned)(frame->elapsed*30))%(unsigned)frames):0;
         }
@@ -5467,6 +7351,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                     } else {
                         /* Effects are optional; a bad index must never abort
                          * the cutscene or its skip-to-gameplay path. */
+                        ambient_shutdown();
                         sfx_shutdown();
                         printf("Cinematic: sound effects unavailable\n");
                     }
@@ -5510,7 +7395,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
-    if(sfx_loaded) sfx_shutdown();
+    if(sfx_loaded) { ambient_shutdown();sfx_shutdown(); }
     menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
@@ -5543,8 +7428,8 @@ void level_set_god_mode(int enabled) {
     if (god_mode && campaign_mode) {
         gameplay.player.health = gameplay.player.shield = 100.0f;
         gameplay.player.dead = 0;
-        weapon_give(&weapon, WPN_PISTOL, 132);
-        weapon_give(&weapon, WPN_RIFLE, 660);
+        player_death_reset();   /* M4: a revived player ends the dead camera, the revert clock and the body */
+        weapon_refill(&weapon);
     }
 }
 const char *level_campaign_error(void) { return campaign_error; }
@@ -5564,11 +7449,15 @@ void level_set_map(unsigned map) {
     if (!map_select(map)) return;
     unload_models();
     objcoll_free();   /* the old map's objcoll.pak */
+    scripted_objects_free();
+    ai_free(&ai_data);
     hud_game_release();
     rumble_shutdown();
+    ambient_shutdown();
     sfx_shutdown();
     asset_tagindex_close();
     weapon_defs_reset();
+    gameplay_set_projectile_defs(NULL,0,NULL,0);
     aim_tags_reset();
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
@@ -5600,17 +7489,22 @@ static int campaign_begin_state(unsigned difficulty) {
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;
-    campaign_armed=0;tutorial_stage=0;tutorial_time=0;death_timer=melee_timer=0;
-    hud_hide=hud_blink=0;tutorial_hud_started=0;motion_volume=-2;
+    actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
+    campaign_armed=0;melee_timer=0;
+    player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
+    hud_hide=hud_blink=0;
+    player_input_off=cinematic_on=0;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));
+    hud_game_screen_reset();
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
     campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
+    ai_reset(&ai_state,&campaign,&ai_data);
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
         const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);
         if(!p) p=campaign_start_point(&campaign,0);
         if(!p || p->bsp==CAMPAIGN_NONE) return -1;
         campaign.state.bsp=p->bsp;
-        campaign_armed=1;tutorial_stage=5;tutorial_hud_started=1;
+        campaign_armed=1;
         give_starting_profile();
         memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
         yaw=p->yaw;pitch=p->pitch;
@@ -5621,7 +7515,7 @@ static int campaign_begin_state(unsigned difficulty) {
     const campaign_point_t *section=campaign_begin_at(&campaign,(unsigned)start_section);
     if(section) {   /* level select: arrive armed, tutorial done, HUD complete, the earlier mission scripts finished */
         p=section;
-        campaign_armed=1;tutorial_stage=5;tutorial_hud_started=1;
+        campaign_armed=1;
         weapon_give(&weapon,WPN_PISTOL,60);
         if(start_section>=2) weapon_give(&weapon,WPN_RIFLE,240);
         gameplay.player.grenades=2;
@@ -5634,9 +7528,22 @@ static int campaign_begin_state(unsigned difficulty) {
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     campaign_error[0]=0;
     loading_error=0;
-    if(action==4) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+    if(action==4) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
     campaign_mode=1;int result=-1;
-    if(action==1 || !campaign_valid) {
+    save_t *loaded=NULL;
+    if(action==5) {   /* CONTINUE: the VMU file decides the map and the difficulty */
+        size_t size=0;
+        uint8_t *blob=save_vmu_read(&size);
+        loaded=blob ? calloc(1,sizeof(*loaded)) : NULL;
+        if(!loaded || save_unpack(loaded,blob,size)!=SAVE_OK) { free(blob);free(loaded);snprintf(campaign_error,sizeof(campaign_error),"The saved game cannot be read");loaded=NULL;goto done; }
+        free(blob);
+        difficulty=loaded->difficulty;
+        if(loaded->won) {   /* a won map: Continue begins the next one at the same difficulty (a map on the other disc says so when it loads) */
+            level_set_map(loaded->map+1<MAP_COUNT ? loaded->map+1u : loaded->map);
+            free(loaded);loaded=NULL;action=1;
+        } else level_set_map(loaded->map);
+    }
+    if(action==1 || action==5 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
         resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;
         char package[64];
@@ -5650,8 +7557,21 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         if(campaign_load(&campaign,map_file(package))<0) goto done;
         door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
         objcoll_load(map_file("campaign/objcoll.pak"));   /* missing: scenery is walk-through, as before */
+        scripted_objects_load(map_file("campaign/objects.bin"));
+        camera_points_load(map_file("campaign/cameras.bin"));
+        ai_free(&ai_data);
+        ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
         if(campaign_begin_state(difficulty)<0) goto done;
         campaign_valid=1;
+        if(loaded) {   /* the saved checkpoint replaces the beginning */
+            if(save_apply(loaded)<0 || restore_checkpoint()<0) {
+                snprintf(campaign_error,sizeof(campaign_error),"The saved game belongs to another version");
+                campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
+                goto done;
+            }
+            for(uint32_t id=0;id<campaign.spawn_count && ai_data.storage;id++)
+                if(campaign_spawn_alive(&campaign,id)) ai_place_unit(&ai_state,&ai_data,&campaign,id);
+        }
     } else if(action==3 && restore_checkpoint()<0) {
         if(campaign_begin_state(campaign.state.difficulty)<0) goto done;
     }
@@ -5666,9 +7586,9 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     }
     dialogue_set_volumes(255,music_volume);
     voice_started=0;
-    if(campaign_music!=CAMPAIGN_NONE) dialogue_music_start(campaign_music,campaign_music_volume);
+    if(campaign_music!=CAMPAIGN_NONE) { dialogue_music_start(campaign_music,campaign_music_volume);if(campaign_music_alt) dialogue_music_set_alternate(campaign_music,1); }
     for(;;) {
-        campaign_update(&campaign,0,cam);
+        campaign_step(0,cam);
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_MOVIE) {
             unsigned scene=event->arg;uint32_t event_id=event->id;
@@ -5684,7 +7604,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
             loading_bsp=(int)campaign.points[event->arg].bsp;
         const char *name=map_bsp_name((unsigned)loading_bsp);if(!name) goto done;
         int status=level_view(name,controls,video,1);
-        if(status==6) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(status==6) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
         if(status==5) {
@@ -5692,14 +7612,17 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
             if(restore_checkpoint()<0) {
                 dialogue_stop();dialogue_music_kill();
                 if(campaign_begin_state(retry_difficulty)<0) goto done;
-            } else if(campaign_music!=CAMPAIGN_NONE)
+            } else if(campaign_music!=CAMPAIGN_NONE) {
                 dialogue_music_start(campaign_music,campaign_music_volume);
+                if(campaign_music_alt) dialogue_music_set_alternate(campaign_music,1);
+            }
             continue;
         }
-        if(status==4) { campaign_thanks();campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(status==4) { campaign_thanks();save_write(1);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         goto done;
     }
 done:
+    free(loaded);
     loading_set_tick(NULL);
     loading_set_banner(NULL);
     cinematic_unload();dialogue_shutdown();campaign_mode=0;

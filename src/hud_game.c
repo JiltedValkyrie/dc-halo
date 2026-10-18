@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "map.h"
 #include "hud_game.h"
+#include "campaign.h"
 #include "hud_layout.h"
 #include "hud_sound.h"
 #include "hud_sensor.h"
@@ -16,7 +17,7 @@
 #include "sfx.h"
 #include "weapon.h"
 
-#define MAX_BLOBS 32
+#define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
 #define HUD_Z 1100.0f
 #define MAX_LOG 4
 #define MESSAGE_SCALE 0.7f
@@ -38,7 +39,10 @@ static float next_z;
 static uint32_t wphi_for[WPN_TYPES];                     /* each weapon's hud interface (weapons.bin) */
 static uint32_t wphi_empty = HUD_NONE;                   /* ui\hud\empty: hudg defaults.default_weapon_hud, a unit with no weapon */
 static const char *fail_reason;
+static uint32_t grhi_plasma_tag = HUD_NONE;   /* matg grenades[1].hud interface: ui\hud\plasma_flare */
 static uint32_t unhi_tag = HUD_NONE, grhi_tag = HUD_NONE, digits_tag = HUD_NONE, hudg_tag = HUD_NONE;
+static int help_flash_on, help_flash_start;
+static uint32_t help_text_tag = HUD_NONE;
 static uint32_t hmt_level_tag = HUD_NONE, hmt_default_tag = HUD_NONE, items_tag = HUD_NONE, alt_text_tag = HUD_NONE, blip_tag = HUD_NONE;
 static hud_state_t state;
 static hud_weapon_state_t weapon_state;
@@ -50,7 +54,7 @@ static hud_sensor_unit_t sensor_units[32];
 static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
-static char objective_text[96];
+static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
 static struct { char text[192]; int start, valid; } log_lines[MAX_LOG];
 
 void hud_game_set_aspect(float s) { squeeze = s; }
@@ -238,7 +242,18 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d);
 }
 
-static const hud_sink_t sink = { NULL, tag_blob, frame_count, sink_draw };
+/* Pixel size of one sprite: its rectangle times the bitmap's original size. */
+static int sprite_size(void *user, uint32_t bitmap, int sequence, int frame, float *w, float *h) {
+    (void)user;
+    int sp = sprite_index(bitmap, sequence, frame);
+    unsigned bw, bh;
+    if (sp < 0 || !level_hud_size(bitmap, spr.sprites[sp].bitmap, &bw, &bh)) return 0;
+    *w = (spr.sprites[sp].right - spr.sprites[sp].left) * (float)bw;
+    *h = (spr.sprites[sp].bottom - spr.sprites[sp].top) * (float)bh;
+    return 1;
+}
+
+static const hud_sink_t sink = { NULL, tag_blob, frame_count, sink_draw, sprite_size };
 
 int hud_game_ready(void) {
     if (ready) return 0;
@@ -253,6 +268,7 @@ int hud_game_ready(void) {
     /* the cyborg HUD, the default frag grenade HUD, every weapon's HUD (weapons.bin hud interface) and the globals */
     unhi_tag = find_tag("ihnu", "ui\\hud\\cyborg");
     grhi_tag = find_tag("ihrg", "ui\\hud\\default");
+    grhi_plasma_tag = find_tag("ihrg", "ui\\hud\\plasma_flare");
     digits_tag = find_tag("#duh", "ui\\hud\\counter");
     hudg_tag = find_tag("gduh", "ui\\hud\\default");
     for (unsigned k = 0; k < WPN_TYPES; k++) {
@@ -266,11 +282,18 @@ int hud_game_ready(void) {
         hmt_level_tag = find_tag(" tmh", name);
     }
     blip_tag = find_tag("mtib", "ui\\hud\\bitmaps\\hud_sensor_blip");
+    {   /* ui\shell\solo_game\player_help\player_help_text_<map>: the strings display_scenario_help shows */
+        char name[96];
+        snprintf(name, sizeof(name), "ui\\shell\\solo_game\\player_help\\player_help_text_%s", map_info(map_current())->id);
+        help_text_tag = find_tag("rtsu", name);
+    }
     load_tag(&pak, unhi_tag, 0);
     load_tag(&pak, grhi_tag, 0);
+    load_tag(&pak, grhi_plasma_tag, 0);
     load_tag(&pak, digits_tag, 0);
     load_tag(&pak, hudg_tag, 0);
     load_tag(&pak, hmt_level_tag, 0);
+    load_tag(&pak, help_text_tag, 0);
     for (unsigned k = 0; k < WPN_TYPES; k++) load_tag(&pak, wphi_for[k], 1);
     wphi_empty = find_tag("ihpw", "ui\\hud\\empty");
     load_tag(&pak, wphi_empty, 1);
@@ -311,8 +334,10 @@ void hud_game_reset(void) {
     hud_game_silence();
     hud_sound_reset(&sounds);
     sensor_prev_tick = -1;
-    help_name[0] = objective_text[0] = 0;
+    help_name[0] = 0;
+    swap_item = -1;
     memset(log_lines, 0, sizeof(log_lines));
+    hud_game_screen_reset();
 }
 
 /* ---- messages (hud_messaging.c:1361) ---- */
@@ -500,32 +525,40 @@ static void draw_messages(int now) {
     hud_calculate_point(g->messaging.absolute.corner, g->messaging.placement.x, g->messaging.placement.y, &ox, &oy);
     float y = (float)oy, line = text_line_height();
     int help_shown = 0;
-    if (help_name[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
+    /* hud.c:471 _player_action_result_swap_for_weapon: the state message "swap_weapon" (hud message 4) with the weapon as argument 0
+     * (icon 32). OpenCE shows the weapon's messaging icon; the port names it from the item message strings (the sprite sheet of the
+     * messaging icons is not mapped here). It replaces the help text while it is up. */
+    const char *message = swap_item >= 0 ? "swap_weapon" : help_name;
+    if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);
         hud_run_t raw[12];
-        int n = hmt ? hud_message_find(hmt, size, help_name, raw, 12) : 0;
+        int n = hmt ? hud_message_find(hmt, size, message, raw, 12) : 0;
         if (!n && hmt_default_tag != HUD_NONE) {
             hmt = tag_blob(NULL, hmt_default_tag, &size);
-            n = hmt ? hud_message_find(hmt, size, help_name, raw, 12) : 0;
+            n = hmt ? hud_message_find(hmt, size, message, raw, 12) : 0;
         }
         if (n) {
             dc_run_t runs[24];
             int count = 0;
             for (int i = 0; i < n && count < 20; i++) {
                 if (raw[i].icon < 0) { to_ascii(raw[i].text, raw[i].length, runs[count].text, sizeof(runs[count].text)); runs[count++].icon = -1; }
-                else if (count < 18) count += expand_icon(raw[i].icon, help_name, &runs[count]);
+                else if (raw[i].icon == 32 && swap_item >= 0) {   /* argument 0: the weapon's name */
+                    const uint8_t *items = tag_blob(NULL, items_tag, &size);
+                    const uint16_t *text;
+                    int length;
+                    runs[count].icon = -1;
+                    runs[count].text[0] = 0;
+                    if (items && hud_string_get(items, size, swap_item, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
+                    count++;
+                }
+                else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
             }
-            y = draw_runs(runs, count, (float)ox, y, hud_color_alpha(g->messaging.color.color), g);
+            /* hud_messaging.c:1443: flashing help takes get_flash_color of the messaging colour from the flash start */
+            uint32_t color = help_flash_on && swap_item < 0 ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
+                                                            : hud_color_alpha(g->messaging.color.color);
+            y = draw_runs(runs, count, (float)ox, y, color, g);
             help_shown = 1;
         }
-    }
-    if (!help_shown && objective_text[0]) {
-        dc_run_t run;
-        run.icon = -1;
-        strncpy(run.text, objective_text, sizeof(run.text) - 1);
-        run.text[sizeof(run.text) - 1] = 0;
-        y = draw_runs(&run, 1, (float)ox, y, 0xffc8e8ff, g);
-        help_shown = 1;
     }
     /* the item log: four lines, newest first, up_time then fade_time (alpha * fade^1.9) */
     int order[MAX_LOG], n = 0;
@@ -550,6 +583,8 @@ static void draw_messages(int now) {
     }
 }
 
+void hud_game_swap_prompt(int string_index) { swap_item = string_index; }
+
 void hud_game_help(const char *name) {
     if (!name) { help_name[0] = 0; return; }
     strncpy(help_name, name, sizeof(help_name) - 1);
@@ -561,10 +596,75 @@ void hud_game_clear(void) {
     memset(log_lines, 0, sizeof(log_lines));
 }
 
-void hud_game_objective(const char *text) {
-    if (!text) { objective_text[0] = 0; return; }
-    strncpy(objective_text, text, sizeof(objective_text) - 1);
-    objective_text[sizeof(objective_text) - 1] = 0;
+void hud_game_autosave(int begin, int now) {
+    uint32_t size;
+    const uint8_t *gb = hud_game_ready() < 0 || hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
+    const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
+    hud_game_clear();
+    if (!hg) return;
+    if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 120, 128);
+    int index = begin ? hg->checkpoint_begin : hg->checkpoint_end;
+    if (index >= 0) hud_game_item(index, 0, now);
+}
+
+void hud_game_help_flash(int on, int now) {
+    if (on && !help_flash_on) help_flash_start = now;   /* scripted_hud_set_flashing_state: the start time is set on the rising edge */
+    help_flash_on = on != 0;
+}
+
+int hud_game_help_screen_text(int index, char *out, int cap) {
+    uint32_t size;
+    const uint8_t *ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
+    const uint16_t *text;
+    int length, k = 0;
+    out[0] = 0;
+    if (!ustr || !hud_string_get(ustr, size, index, &text, &length)) return 0;
+    for (int i = 0; i < length && k < cap - 1; i++) {
+        unsigned c = text[i];
+        if (c == '\r') continue;
+        if (c != '%') { out[k++] = c == '\n' ? '\n' : (c >= 32 && c < 127) ? (char)c : '?'; continue; }
+        char name[24];
+        int n = 0;
+        while (i + 1 < length && n < 23 && ((text[i + 1] >= 'a' && text[i + 1] <= 'z') || text[i + 1] == '-')) name[n++] = (char)text[++i];
+        name[n] = 0;
+        static const struct { const char *name; int action; } controls[] = {
+            { "action", ACT_RELOAD }, { "rotate-weapons", ACT_SWITCH_WEAPON }, { "use-equipment", ACT_MELEE }, { "crouch", ACT_ZOOM },
+            { "jump", ACT_JUMP }, { "fire", ACT_FIRE }, { "grenade", ACT_GRENADE }
+        };
+        char label[40] = "?";
+        for (unsigned j = 0; j < sizeof(controls) / sizeof(controls[0]); j++)
+            if (!strcmp(name, controls[j].name) && controls_map) controls_binding_text(controls_map, controls[j].action, label, sizeof(label));
+        k += snprintf(out + k, (size_t)(cap - k), "%s", label);
+    }
+    out[k < cap ? k : cap - 1] = 0;
+    return 1;
+}
+
+void hud_game_help_message(int index) {
+    uint32_t size;
+    const uint8_t *hmt = hud_game_ready() < 0 || index < 0 ? NULL : tag_blob(NULL, hmt_level_tag, &size);
+    char name[33];
+    if (!hmt || !hud_message_name(hmt, size, index, name)) { help_name[0] = 0; return; }
+    hud_game_help(name);
+}
+
+int hud_game_message_text(int index, char *out, int cap) {
+    uint32_t size;
+    const uint8_t *hmt = hud_game_ready() < 0 || index < 0 ? NULL : tag_blob(NULL, hmt_level_tag, &size);
+    char name[33];
+    hud_run_t runs[12];
+    out[0] = 0;
+    if (!hmt || !hud_message_name(hmt, size, index, name)) return 0;
+    int n = hud_message_find(hmt, size, name, runs, 12), k = 0;
+    for (int i = 0; i < n && k < cap - 1; i++) {
+        if (runs[i].icon >= 0) continue;
+        char piece[96];
+        to_ascii(runs[i].text, runs[i].length, piece, sizeof(piece));
+        const char *p = piece;
+        if (k == 0 && p[0] == '>') { p++; while (*p == ' ') p++; }   /* the » marker of the objective messages */
+        k += snprintf(out + k, (size_t)(cap - k), "%s", p);
+    }
+    return k > 0;
 }
 
 void hud_game_item(int string_index, int quantity, int ticks) {
@@ -617,7 +717,130 @@ static void play_hud_sounds(const hud_frame_t *f) {
 
 void hud_game_silence(void) { hud_sound_stop_loops(&sounds, &sound_io); }
 
+/* ---- screen effects: the letterbox, the chapter title and the fade ---- */
+static struct { int on, last; float amount; } letterbox;
+static struct { int string, start; } title = { -1, 0 };
+static struct { uint32_t rgb; int ticks, start, out, active; } fade;
+static struct { uint32_t rgb; int ticks, start, active; float intensity; } flash;   /* a damage effect's screen flash */
+
+static const pvr_poly_hdr_t *blend_header(void) {   /* untextured, source alpha over what is behind */
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_INVSRCALPHA;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+
+static void screen_rect(float x0, float y0, float x1, float y1, uint32_t argb) {
+    float x[4] = { x0, x1, x0, x1 }, y[4] = { y0, y0, y1, y1 };
+    quad(blend_header(), x, y, 0, 0, 0, 0, argb, argb);
+}
+
+static const pvr_poly_hdr_t *additive_header(void) {   /* untextured, source alpha added to what is behind (a lighten flash) */
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+
+void hud_game_screen_reset(void) {
+    memset(&flash, 0, sizeof(flash));
+    memset(&letterbox, 0, sizeof(letterbox));
+    title.string = -1;
+    fade.active = 0;
+}
+
+void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
+    if (kind == CAMP_SCREEN_LETTERBOX) { letterbox.on = arg != 0; letterbox.last = now; }
+    else if (kind == CAMP_SCREEN_TITLE) { title.string = arg; title.start = now; }
+    else if (kind == CAMP_SCREEN_FLASH) {   /* player_effects.c:530: lighten, intensity = maximum * time left / duration (linear) */
+        flash.rgb = rgb & 0xffffff; flash.ticks = arg & 0xffff; flash.start = now; flash.intensity = (float)(arg >> 16) * (1.0f / 255.0f);
+        flash.active = flash.ticks > 0;
+    }
+    else if (kind == CAMP_SCREEN_FADE_IN || kind == CAMP_SCREEN_FADE_OUT) {
+        fade.rgb = rgb & 0xffffff; fade.ticks = arg; fade.start = now; fade.out = kind == CAMP_SCREEN_FADE_OUT; fade.active = 1;
+    }
+}
+
+/* cinematics.c:295 cinematic_render: bars of 12.5% of the screen that grow and shrink by a second; the title of the scenario's chapter
+ * titles (all three of a10: bounds 425..446 by 0..597, right justified, plain, white clamped to 0.8 with a black shadow, fade in 30, up
+ * 120, fade out 30 ticks, checked by the converter); player_effects.c screen_fade. */
+static void draw_screen_effects(int now) {
+    if (letterbox.on || letterbox.amount > 0.0f) {
+        float elapsed = (float)(now - letterbox.last) * (1.0f / HUD_TICKS);
+        letterbox.last = now;
+        letterbox.amount += letterbox.on ? elapsed : -elapsed;
+        letterbox.amount = letterbox.amount < 0.0f ? 0.0f : letterbox.amount > 1.0f ? 1.0f : letterbox.amount;
+        if (letterbox.amount > 0.0f) {
+            float bar = letterbox.amount * 0.125f * HUD_HEIGHT;
+            screen_rect(0, 0, HUD_WIDTH, bar, 0xff000000);
+            screen_rect(0, HUD_HEIGHT - bar, HUD_WIDTH, HUD_HEIGHT, 0xff000000);
+        }
+    }
+    if (title.string >= 0) {
+        float t = (float)(now - title.start), amount = 1.0f;
+        if (t >= 30.0f + 120.0f + 30.0f) title.string = -1;
+        else {
+            if (t < 30.0f) amount = t / 30.0f;
+            else if (t > 120.0f) amount = 1.0f - (t - 120.0f) / 30.0f;
+            uint32_t size;
+            const uint8_t *ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
+            const uint16_t *text;
+            int length;
+            if (ustr && hud_string_get(ustr, size, title.string, &text, &length)) {
+                char line[96];
+                to_ascii(text, length, line, sizeof(line));
+                uint32_t a = (uint32_t)(amount * 255.0f + 0.5f);
+                float x = 597.0f - hud_text_width(line, MESSAGE_SCALE);
+                hud_text(x + 1.0f, 426.0f, line, MESSAGE_SCALE, 80, a << 24);                       /* the shadow */
+                hud_text(x, 425.0f, line, MESSAGE_SCALE, 80, (a << 24) | 0xcccccc);                 /* white, clamped to 0.8 */
+            }
+        }
+    }
+    if (flash.active) {
+        float left = 1.0f - (float)(now - flash.start) / (float)flash.ticks;
+        if (left <= 0.0f) flash.active = 0;
+        else {
+            float quad_x[4] = { 0, HUD_WIDTH, 0, HUD_WIDTH }, quad_y[4] = { 0, 0, HUD_HEIGHT, HUD_HEIGHT };
+            uint32_t argb = ((uint32_t)(flash.intensity * left * 255.0f + 0.5f) << 24) | flash.rgb;
+            quad(additive_header(), quad_x, quad_y, 0, 0, 0, 0, argb, argb);
+        }
+    }
+    if (fade.active) {
+        float alpha = 0.0f, t = (float)(now - fade.start);
+        if (fade.out) alpha = fade.ticks > 0 ? t / (float)fade.ticks : 1.0f;
+        else alpha = fade.ticks > 0 ? 1.0f - t / (float)fade.ticks : 0.0f;
+        alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
+        if (!fade.out && alpha <= 0.0f) fade.active = 0;
+        else screen_rect(0, 0, HUD_WIDTH, HUD_HEIGHT, ((uint32_t)(alpha * 255.0f + 0.5f) << 24) | fade.rgb);
+    }
+}
+
+static void hud_game_frame_inner(const hud_frame_t *f);
+
 void hud_game_frame(const hud_frame_t *f) {
+    hud_game_frame_inner(f);
+    if (ready) draw_screen_effects(f->ticks);
+}
+
+static void hud_game_frame_inner(const hud_frame_t *f) {
     controls_map = f->controls;
     if (hud_game_ready() < 0) {   /* never hide a failure: say what could not be read */
         char text[96];
@@ -699,7 +922,7 @@ void hud_game_frame(const hud_frame_t *f) {
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
-        if (f->weapon_kind >= 0 || f->grenades > 0) hud_grenade_render(&state, &sink, grhi_tag, f->grenades, now, digits_tag);
+        if (f->weapon_kind >= 0 || f->grenades > 0) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
     hud_unit_render(&state, &sink, unhi_tag, &unit_state, now, f->motion_sensor);
     if (hg && f->motion_sensor && !(f->hide & HUD_PIECE_MOTION)) {
@@ -707,6 +930,13 @@ void hud_game_frame(const hud_frame_t *f) {
         int cx, cy;
         hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, u->blip.x, u->blip.y, &cx, &cy);
         hud_sensor_draw(&sensor, &in, &sink, blip_tag, cx, cy, now);
+    }
+    if (f->nav_count > 0) {   /* hud.c:1443: after the unit interface, before the damage indicators */
+        hud_nav_view_t view;
+        memcpy(view.eye, f->eye, sizeof(view.eye)); memcpy(view.right, f->right, sizeof(view.right));
+        memcpy(view.forward, f->forward, sizeof(view.forward)); memcpy(view.up, f->up, sizeof(view.up));
+        view.focal = f->focal;
+        hud_nav_render(&sink, hudg_tag, digits_tag, &view, f->nav, f->nav_count > HUD_MAX_NAV ? HUD_MAX_NAV : f->nav_count);
     }
     hud_damage_render(&state, &sink, hudg_tag, now);
     draw_messages(now);

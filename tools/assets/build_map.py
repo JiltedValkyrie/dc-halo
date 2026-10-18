@@ -10,7 +10,8 @@ holds every map that has been built. An Alpha map loads and is walkable: its BSP
 create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
 
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models, placements (--skip-not-automatic),
-weapons, map-info, collision, door-collision, object-collision, anims, impostors, audio (sound effects only), sfx, campaign (inspect_campaign),
+weapons, map-info, collision, door-collision, object-collision, anims, impostors, audio (sound effects only), ambient, aivox (nothing
+without unit dialog audio), footsteps (sfx/footsteps.bin + play block), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
 
 Staging copies only what the runtime reads, and leaves the sbsp blobs out of tags.pak: the console reads the BSPs from
@@ -54,6 +55,9 @@ def steps(name):
         "anims": [T + "convert_anims.py", *m],
         "impostors": [T + "bake_impostors.py", *m],
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
+        "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
+        "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
+        "ambient": [T + "ambient_bank.py", *m],   # background sounds, sound scenery loops: play blocks + sfx/ambient.bin; before sfx
         "sfx": [T + "sfx_areas.py", *m],
         "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
         "campaign-runtime": [T + "convert_campaign.py", *m, "--alpha"],
@@ -81,6 +85,14 @@ def build(name, only=None, skip_audio=False):
         print(f"== {name} {step}", flush=True)
         run(command)
         print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
+        if step == "anims":   # first-person rigs of every weapon kind the map has, and their per-map budget (fp_rigs.py)
+            import fp_rigs
+            r = fp_rigs.check(name)
+            print(f"   {name} first-person rigs: {len(r['kinds'])} kinds, {r['total_bytes'] / 1024:.0f} KB "
+                  f"(guns {r['gun_bytes']}, graphs {r['graph_bytes']}, hands {r['hands_bytes']} once, maps {r['map_bytes']})", flush=True)
+            # the Chief's body for the player corpse (M4): the cyborg model + graph + DCDA rows, and the per-map body budget (player_body.py)
+            import player_body
+            print(f"   {name} {player_body.line(player_body.check(name))}", flush=True)
 
 
 # The disc carries only what the Dreamcast reads. Reports, previews and anything of the PC map editor (dce-map-editor,

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build bounded campaign ADPCM index; audio bytes remain in existing paks.
 
-DCDL v2: 24-byte header (magic, version, entries, loops, entry_size, loop_size).
+DCDL v3: 24-byte header (magic, version, entries, loops, entry_size, loop_size); after the loops, one {alt_loop, alt_stop} u32 pair per
+loop (NONE when the looping sound has no alternate).
 Entry: <IIIIHBBHH (24 bytes): tag, offset, bytes, samples/channel, rate,
 channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535.
 Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, reserved, flags.
@@ -96,10 +97,20 @@ def build_index(manifest, pak_sizes):
             raise ValueError(f"music loop {sound['tag']} references missing streamed sound")
         loops.append((sound["tag"], *refs, gain(track.get("gain", 1)), 0, len(sound["tracks"])))
     loops.sort()
+    alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2711)
+    for sound in manifest["loops"]:
+        track = sound["tracks"][0] if sound["tracks"] else {}
+        alt = tuple(NONE if track.get(key) is None else track[key] for key in ("alt_loop", "alt_stop"))
+        if any(a != NONE for a in alt):
+            if any(a != NONE and a not in tags for a in alt):
+                raise ValueError(f"music loop {sound['tag']} references a missing alternate stream")
+            alternates[sound["tag"]] = alt
+    alt_rows = [alternates.get(loop[0], (NONE, NONE)) for loop in loops]
     if not rows or len(rows) > 8192 or len(loops) > 256 or len({x[0] for x in loops}) != len(loops):
         raise ValueError("index exceeds bounded runtime counts or duplicates loop tags")
-    return (struct.pack("<4s5I", b"DCDL", 2, len(rows), len(loops), ENTRY.size, LOOP.size) +
-            b"".join(ENTRY.pack(*row) for row in rows) + b"".join(LOOP.pack(*row) for row in loops))
+    return (struct.pack("<4s5I", b"DCDL", 3, len(rows), len(loops), ENTRY.size, LOOP.size) +
+            b"".join(ENTRY.pack(*row) for row in rows) + b"".join(LOOP.pack(*row) for row in loops) +
+            b"".join(struct.pack("<II", *alt) for alt in alt_rows))
 
 
 def main(argv=None):

@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
         # the a10 actor variants' unit models, by the character folder of the variant path
         model_of = {"crewman": 208, "marine": 420, "elite": 2415, "grunt": 2651, "captain": 402}
         info = json.loads((ASSETS / "weapons.json").read_text(encoding="utf-8"))
-        weapons = {w["tag"] for w in info["weapons"]}
+        weapons = {w["tag"] for w in info["weapons"] if not w.get("missing")}   # a kind the map lacks has tag NONE
         armed = [v for v in info["variants"] if v["weapon"] in weapons]
         self.assertEqual(len(armed), 8)   # security crewman, marine and its major, three elites, grunt and its major
         for v in armed:

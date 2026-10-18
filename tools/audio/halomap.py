@@ -8,6 +8,18 @@ HEADER = 0x800
 BASE_ADDR = 0x803A6000
 
 
+def version_chain(rng, version):
+    """Permutations of one version of a sound range in playback order: the version's own permutation, then the
+    next_permutation_index links (-1 ends the chain). OpenCE sound_manager.c update_channel_for_looping_sound :3003-3070 queues the
+    chain and then picks the next version at random; sound_definitions.c sound_definition_next_permutation :227-354."""
+    out, seen, j = [], set(), version
+    while 0 <= j < len(rng["perms"]) and j not in seen:
+        seen.add(j)
+        out.append(rng["perms"][j])
+        j = rng["perms"][j]["next"]
+    return out
+
+
 class HaloMap:
     def __init__(self, raw):
         if raw[:4] != b"daeh":

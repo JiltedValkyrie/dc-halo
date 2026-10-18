@@ -2,7 +2,9 @@
 """Convert every sound of a Halo CE Xbox map (default a10, Pillar of Autumn) to Dreamcast AICA ADPCM.
 
 Reads the user's own disc image. Output (private, git-ignored) goes to --out:
-  sfx.bin, music.bin, dialog.bin, cutscene.bin  headerless AICA ADPCM blobs (interleaved when stereo)
+  sfx.bin, music.bin, dialog.bin, cutscene.bin, aivox.bin  headerless AICA ADPCM blobs (interleaved when stereo)
+                                                aivox.bin = sound class 19 "unit dialog" (every enemy and ally vocalization),
+                                                PC only: tools/assets/aivox.py picks the clips the engine can use from it
   audio_manifest.json                           every permutation: pak, offset, size, rate, channels, samples, gain
                                                 plus looping sounds (lsnd) track layout
 
@@ -46,8 +48,16 @@ def config():
     return cfg
 
 
-def category(name):
+UNIT_DIALOG_CLASS = 19   # snd! sound class "unit dialog" (OpenCE sound/sound_classes.c): the vocalizations of units
+
+
+def category(name, sound_class=None):
+    """The pak a sound goes to. Class 19 vocalizations used to land in dialog.bin (a CD stream pak where nothing plays them: 30 MB
+    on a10); they go to 'aivox' now and tools/assets/aivox.py exports the few the engine can use. Scripted dialogue (classes 44,
+    46, 47) stays in dialog.bin."""
     n = name.lower()
+    if sound_class == UNIT_DIALOG_CLASS:
+        return "aivox"
     if n.startswith("sound\\music\\"):
         return "music"
     if n.startswith("sound\\dialog\\"):
@@ -99,8 +109,10 @@ def main():
     ap.add_argument("--sfx-rate", type=int, default=11025, help="max rate for sound effects (half of 22050 by default)")
     ap.add_argument("--dialog-rate", type=int, default=11025,
                     help="max rate for dialogue (disc capacity: half of 22050 by default, docs/AUDIO.md)")
-    ap.add_argument("--categories", default="sfx,music,dialog,cutscene",
+    ap.add_argument("--categories", default="sfx,music,dialog,cutscene,aivox",
                     help="comma-separated paks to convert (an Alpha map without scripts needs only sfx)")
+    ap.add_argument("--aivox-rate", type=int, default=0,
+                    help="max rate for unit vocalizations (default: --dialog-rate; AICA RAM, docs/AUDIO.md Vocals)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
@@ -124,16 +136,17 @@ def main():
                 continue
             key = f"{s['index']}_{pi}"
             raw = m.data[p["file_offset"]:p["file_offset"] + p["size"]]
-            kind = category(s["name"])
+            kind = category(s["name"], s.get("sound_class"))
             if kind not in wanted:
                 continue
             jobs.append((key, raw, p["compression"], s["rate"], s["channels"],
-                         a.sfx_rate if kind == "sfx" else a.dialog_rate if kind == "dialog" else a.max_rate))
+                         a.sfx_rate if kind == "sfx" else a.dialog_rate if kind == "dialog" else
+                         (a.aivox_rate or a.dialog_rate) if kind == "aivox" else a.max_rate))
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
-                             skip=round(p["skip_fraction"], 6), pak=category(s["name"]))
+                             skip=round(p["skip_fraction"], 6), pak=kind)
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
 
-    paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene")}
+    paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene", "aivox")}
     entries = []
     with tempfile.TemporaryDirectory(prefix="haloaudio_") as t, ThreadPoolExecutor(a.jobs) as ex:
         tmp = Path(t)

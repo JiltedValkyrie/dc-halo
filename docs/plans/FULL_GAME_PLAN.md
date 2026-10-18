@@ -136,6 +136,31 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Garbage-collect only off-screen bodies (OpenCE `objects.c:4104` keeps bodies unless memory pressure).
 - **Overlays:** the s-ping overlay and the fire overlay on shot. The aiming screen (`aiming_screen_apply`) is ported.
 - **Skipped:** limp-noodle physics. That is a CPU departure, documented.
+- **Status (2026-10-16): coded, host tested, goes into the dev image at the next rebuild and waits for the user's boot test.** Not
+  claimed built, not booted. Evidence, adaptations and tests: [WEAPON_AUDIT.md](../WEAPON_AUDIT.md) "M4 (2026-10-16)"; runtime
+  state: [CAMPAIGN_RUNTIME.md](../CAMPAIGN_RUNTIME.md) "Actor and player death (M4)"; assets: [ASSETS.md](../ASSETS.md) `DCDA`, `DCFA`,
+  player body.
+- **Scope added by the user on 2026-10-16:** the full OpenCE player death (the Chief's body plays its death clip, dead camera, revert after 92
+  ticks), death plus hard and soft ping plus the fire overlay, a cosmetic (not checkpointed) corpse pool, OpenCE `weapon_drop_delay`.
+- **Corrections found while tracing (the bullets above were the first guess):**
+  - The blend is **6 ticks** for an ordinary state change (idle <-> move, a hard ping's return: `units.c:10027-10050`) and **3 ticks** only for a
+    ping or a kill (`units.c:6804`). The "3-tick blend" above would have been wrong for idle <-> move.
+  - The `unit damage` table is 176 entries, `((type*4+dir)*11+part)`, and each entry is the head of a weighted permutation chain (0.5 / 1.0 for
+    marine, elite, grunt; 1/3, 2/3, 1 for the cyborg); it is baked as `DCDA`, not a name lookup, because the data has fallbacks a name lookup
+    cannot reproduce (marine h-ping back head is "h-ping back chest"; elite and grunt h-kill left / right reuse the s-kill clips; a grunt's h-kill
+    right is "s-kill front gut"; grunts have no soft ping at all; the cyborg has no hard ping).
+  - A dying biped holds frame **count - 2**, never the last frame (`units.c:10351-10391`), and its root motion (`frame_info`, world units per
+    tick) is applied for frames 0..count-2 (`bipeds.c:biped_update_moving`).
+  - The soft ping is an **overlay** (the s-ping clips are overlay clips), the hard ping replaces the base and returns to locomotion at the end of
+    its clip. Marines hard ping on any body damage (threshold 0), elites at 0.3 or when the shield breaks, grunts at 0.25.
+  - Hit part: OpenCE reads it from the struck collision node (`damage.c:1712`); the node -> part table is in the cache ('name thing' at node offset
+    50) and is identical for marine, elite, grunt and cyborg. The Dreamcast still takes the part from the hit height (0.78 head, 0.50 chest); see
+    WEAPON_AUDIT.md.
+  - The damage direction is the damage's **travel** direction (source -> target), so a shot along the unit's facing is "back".
+  - The player's death is not a freeze: the world keeps running for 92 ticks (3.067 s), the dead camera is real-time and eased, and OpenCE has no
+    "YOU DIED" text, fade or red rectangle. The port's old text and rectangle are removed.
+  - The cyborg graph (778 KB, 195 clips) is already in every map's `anims.pak`; the body costs 824 KB RAM and 7.5 KB VRAM (ASSETS.md). The fall back
+    if it cannot fit is the camera-only dead camera.
 
 ### M5 AI vocals and combat sound (~6 d)
 - **`sfx_play` changes:**
@@ -283,7 +308,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - **M0:** one bullet disappears per shot, and the meter doesn't fade.
   - **M2:** every marine, grunt and elite visibly holds the right gun.
   - **M3:** a thrown grenade is visible and bounces; plasma bolts glow.
-  - **M4:** bodies fall and stay.
+  - **M4:** bodies fall and stay; pings flinch; weapons drop a moment after the fall starts; the Chief's dead camera and the revert after 92 ticks (full list in ROADMAP.md).
   - **M5:** grunts scream and marines call out.
   - **M6:** power off, then Continue.
   - **M7:** disc 1 → disc 2 swap.

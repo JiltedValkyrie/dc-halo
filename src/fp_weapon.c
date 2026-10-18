@@ -53,21 +53,34 @@ static int state_slot(int state) {
         case FP_STATE_FIRE: return ANIM_SLOT_PRIMARY_FIRE;
         case FP_STATE_RELOAD_EMPTY: return ANIM_SLOT_RELOAD_EMPTY;
         case FP_STATE_RELOAD_FULL: return ANIM_SLOT_RELOAD_FULL;
+        case FP_STATE_SECONDARY_FIRE: return ANIM_SLOT_SECONDARY_FIRE;
+        case FP_STATE_OVERHEATING: return ANIM_SLOT_OVERHEATING;
+        case FP_STATE_OVERHEATING_AGAIN: return ANIM_SLOT_OVERHEATING_AGAIN;
+        case FP_STATE_OVERHEATED: return ANIM_SLOT_OVERHEATED;
+        case FP_STATE_OVERHEATED_EXIT: return ANIM_SLOT_OVERHEATED_EXIT;
+        case FP_STATE_SHOTGUN_ENTER: return ANIM_SLOT_SHOTGUN_ENTER;
+        case FP_STATE_SHOTGUN_EXIT_EMPTY: return ANIM_SLOT_SHOTGUN_EXIT_EMPTY;
+        case FP_STATE_SHOTGUN_EXIT_FULL: return ANIM_SLOT_SHOTGUN_EXIT_FULL;
         default: return ANIM_SLOT_READY;
     }
 }
 
 /* first_person_weapon_set_state: some states are only allowed from some others, and each cross-fades by its own number of ticks */
 static void set_state(fp_weapon_t *fp, int state) {
+    if (state == FP_STATE_READY && fp->overheated)   /* :946 a weapon readied while overheated plays overheating-again */
+        state = FP_STATE_OVERHEATING_AGAIN;
     if (state == FP_STATE_READY && fp->state == FP_STATE_READY)
         return;
-    if (state == FP_STATE_FIRE && fp->state != FP_STATE_IDLE && fp->state != FP_STATE_POSING && fp->state != FP_STATE_FIRE &&
-        fp->state != FP_STATE_RELOAD_EMPTY && fp->state != FP_STATE_RELOAD_FULL)
+    if ((state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE) && fp->state != FP_STATE_IDLE && fp->state != FP_STATE_POSING &&
+        fp->state != FP_STATE_FIRE && fp->state != FP_STATE_RELOAD_EMPTY && fp->state != FP_STATE_RELOAD_FULL &&
+        fp->state != FP_STATE_SHOTGUN_ENTER && fp->state != FP_STATE_SHOTGUN_EXIT_EMPTY && fp->state != FP_STATE_SHOTGUN_EXIT_FULL &&
+        fp->state != FP_STATE_OVERHEATED_EXIT)
         return;
     int anim = anim_slot(fp->set, state_slot(state));
     if (anim < 0)
         return;
-    int frames = state == FP_STATE_READY ? 0 : state == FP_STATE_FIRE ? 3 : 6;
+    int frames = state == FP_STATE_READY || state == FP_STATE_OVERHEATED || state == FP_STATE_OVERHEATING_AGAIN ? 0 :
+                 state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE ? 3 : 6;
     if (frames > 0)
         start_interpolation(fp, frames);
     fp->state = state;
@@ -102,17 +115,48 @@ void fp_message(fp_weapon_t *fp, int message) {
         case FP_MSG_RELOAD_FULL:
             set_state(fp, FP_STATE_RELOAD_FULL);
             break;
+        case FP_MSG_FIRE2:
+            fp->push_back_v += PUSH_BACK_VELOCITY;
+            set_state(fp, FP_STATE_SECONDARY_FIRE);
+            break;
+        case FP_MSG_OVERHEATING:
+            fp->overheated = 1;
+            set_state(fp, FP_STATE_OVERHEATING);
+            break;
+        case FP_MSG_SHOTGUN_ENTER:
+            set_state(fp, FP_STATE_SHOTGUN_ENTER);
+            break;
+        case FP_MSG_SHOTGUN_EXIT_EMPTY:
+            set_state(fp, FP_STATE_SHOTGUN_EXIT_EMPTY);
+            break;
+        case FP_MSG_SHOTGUN_EXIT_FULL:
+            set_state(fp, FP_STATE_SHOTGUN_EXIT_FULL);
+            break;
     }
+}
+
+void fp_set_overheated(fp_weapon_t *fp, int overheated) {
+    fp->overheated = overheated != 0;
 }
 
 static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airborne, float yaw, float pitch) {
     const anim_set_t *set = fp->set;
     /* the state animation: on its last frame (and not looping) the weapon goes on to idle */
     int frames = anim_frame_count(set, fp->anim);
-    if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0)
-        set_state(fp, FP_STATE_IDLE);   /* every state's next state is idle here */
-    else
+    if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0) {
+        /* overheating ends in the overheated loop while the weapon stays hot, which leaves through the exit animation; everything
+         * else goes on to idle */
+        if ((fp->state == FP_STATE_OVERHEATING || fp->state == FP_STATE_OVERHEATING_AGAIN || fp->state == FP_STATE_OVERHEATED) && fp->overheated) {
+            if (fp->state == FP_STATE_OVERHEATED) fp->frame = 0;
+            else set_state(fp, FP_STATE_OVERHEATED);
+        } else if (fp->state == FP_STATE_OVERHEATED || fp->state == FP_STATE_OVERHEATING || fp->state == FP_STATE_OVERHEATING_AGAIN) {
+            set_state(fp, FP_STATE_OVERHEATED_EXIT);
+        } else
+            set_state(fp, FP_STATE_IDLE);
+    } else
         fp->frame++;
+    if (fp->state == FP_STATE_OVERHEATED && !fp->overheated)
+        set_state(fp, FP_STATE_OVERHEATED_EXIT);
 
     int moving = throttle_i * throttle_i + throttle_j * throttle_j > 0.01f && !airborne;
     if (fp->moving_anim >= 0) {

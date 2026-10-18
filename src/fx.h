@@ -41,11 +41,15 @@ unsigned fx_live(const fx_t *fx);
 void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
 /* Bullet hit on a surface: sparks fly along the normal, a puff of dust/smoke stays. */
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]);
+/* A rocket's exhaust: one grey puff, born at the rocket and left behind. */
+void fx_trail(fx_t *fx, const float pos[3]);
 /* Grenade / rocket blast: flash, fireball puffs, smoke. radius in wu. */
 void fx_explosion(fx_t *fx, const float pos[3], float radius);
 
 /* bitmaps.pak tag of a sheet, and the sprite rectangle (u0, v0, u1, v1) of a variant inside it. */
 uint32_t fx_sheet_tag(unsigned sheet);
+/* The sheets are per map tags (the index of the same particle bitmap differs between maps): level.c resolves them by path at load. */
+void fx_set_sheet_tag(unsigned sheet, uint32_t tag);
 void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]);
 /* 0..1 fade for drawing: 1 at birth, 0 at death. */
 float fx_fade(const fx_particle_t *p);

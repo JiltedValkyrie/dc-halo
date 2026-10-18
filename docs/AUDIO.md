@@ -19,9 +19,10 @@ and built KallistiOS (`KOS_BASE`, uses `utils/wav2adpcm`).
 ## Output
 | File | Contents | Use at runtime |
 | --- | --- | --- |
-| `sfx.bin` | impacts, weapons, vehicles, ambience, UI, foley | split by `tools/assets/sfx_areas.py` into `sfx/sfx_{common,script,<bsp>}.bin` + `sfx_index.bin`, which replace it on the disc (docs/ASSETS.md) |
+| `sfx.bin` | impacts, weapons, vehicles, ambience, UI, foley | split by `tools/assets/sfx_areas.py` into `sfx/sfx_{common,script,<bsp>,play}.bin` + `sfx_index.bin`, which replace it on the disc (docs/ASSETS.md) |
 | `music.bin` | `sound\music\*` | stream from CD |
-| `dialog.bin` | `sound\dialog\*` | stream from CD |
+| `dialog.bin` | `sound\dialog\*` except sound class 19 (scripted dialogue, classes 44 46 47) | stream from CD |
+| `aivox.bin` | sound class 19 "unit dialog": every vocalization of every enemy and ally (844 tags on a10), 11025 Hz | PC only, never staged: `tools/assets/aivox.py` copies the few clips the engine can use into the play group (Vocals, below) |
 | `cutscene.bin` | `sound\sinomatixx*` (cutscene music/foley) | stream from CD |
 | `audio_manifest.json` | one entry per permutation: `sound`, `perm`, `pak`, `offset`, `size`, `rate`, `channels`, `samples`, `gain`, `skip`, `rms`, `peak`; plus source `source_sound_duration_ms` by tag and `loops` (lsnd tracks: start/loop/stop sound tag index) | index, PC only (never staged) |
 
@@ -55,6 +56,551 @@ offline lookup. The two streamed channels reserve 64 KB AICA RAM in this KOS
 build (`snd_stream_alloc` reserves `bufsize * max_channels` per handle).
 
 ## Limits
-AICA RAM is 2 MB, so the whole `sfx.bin` cannot be resident. `src/sfx.c` loads the effects of the current area's groups
-(common, script, BSP) before play, within a 1800 KB budget (`SFX_BUDGET_BYTES`). Music and dialog stay on the disc.
-Re-encoding Xbox ADPCM into AICA ADPCM loses some quality (both 4 bit).
+AICA RAM is 2 MB, so the whole `sfx.bin` cannot be resident. `src/sfx.c` keeps only an explicit list of clips resident
+(the level preloads weapon, HUD and dialogue-fallback tags; the feature blocks below add footsteps, ambient loops and
+vocals), within the runtime budget `sfx_budget_bytes()` (Sound core, below; 1728 KB on a10, 1792 KB on an Alpha map).
+Music and dialog stay on the disc. Re-encoding Xbox ADPCM into AICA ADPCM loses some quality (both 4 bit).
+
+## Sound core (`src/sfx.c`, `tools/assets/sfx_areas.py`)
+
+Steps 1 and 2 of the audio plan (footsteps, ambient, AI vocals). They add the plumbing the three features share; none of the
+features used it when this layer landed (ambient does now: see Ambient below). Host tests: `tests/sfx_test.c` (runtime, driven by `tests/test_sfx.py`), `tests/test_sfx.py` (builder),
+`SfxIndexTests` in `tests/test_assets.py`. The KOS side of `sfx.c` compiles with `sh-elf-gcc -O2 -Wall -Wextra` without warnings.
+
+### Runtime budget
+
+`sfx_budget_bytes()` = `SFX_AICA_POOL_BYTES` (2048 KB sound RAM minus the 192 KB KOS driver image, `AICA_RAM_START 0x30000`:
+1856 KB) minus `dialogue_aica_reserved_bytes()` (64 KB while the campaign's two KOS streams exist, 0 on Alpha maps, where
+`dialogue_init` never runs) minus `SFX_MARGIN_BYTES` (64 KB). That is 1728 KB on a10 and 1792 KB on every other map. The old fixed
+`SFX_BUDGET_BYTES` of 1800 KB was above what the pool holds once the streams are in. The value is computed at every load, so it
+follows the dialogue state; `sfx_init` must still run after `dialogue_init` (dialogue.h). The builder uses the same numbers
+(`runtime_budget_bytes`, `CAMPAIGN_MAPS = {a10}`); a test pins the constants against `sfx.h`. There is no LRU cache at play time:
+`sfx_play` never reads the disc, and `ensure_loaded` / `sfx_preload_block` evict only unpinned clips (everything an area
+preloads is pinned until the next `sfx_enter_area`).
+
+### Index version 2 (`DCSX`)
+
+Version 1 layout plus a trailing block table; the loader accepts 1 and 2 (`build_a10.py` validates both).
+
+| Change | Detail |
+| --- | --- |
+| Group cap | 16 to 24 (`SFX_MAX_GROUPS`; b40 and c40 already use 15 groups). common + script + one per BSP + `play` |
+| Entry flag bit1 | loop entry (`SFX_ENTRY_LOOP`). bit0 stays "unplayable" (stereo or over 65534 samples) |
+| Block table | after the preload array: `u32 block_count`, then `{name char[16], first_entry u32, count u32, area_mask u32, flags u32}`. The entries `first..first+count-1` are back to back in one pak. `area_mask` bit i = area i in the index's area order (all ones = every area); flags bit0 = loop block |
+| One group per tag | `write_index` fails when a tag is in two groups or its entries are not adjacent: `tags[tag] = (first, count)` only describes a contiguous run. Before, `sfx_areas.py` stored a tag in every area group that needed it (measured a10 10 tags, a30 52, b40 9), so `sfx_play` saw a partial set |
+
+### The 'play' group and its side files
+
+`sfx_areas.py` now splits tags so each lives in exactly one group: a tag two or more areas need goes to `common` (the old rule
+was three or more, which could never fire on the two-BSP maps a30 and b30). The feature exporters (steps 3-8) hand over their
+sounds through two optional JSON files in `assets_build/<map>/sfx/` (PC only: staging copies `*.bin`, never json). With neither
+file the output is the previous layout; a10 dry run: common 6347 KB, script 519 KB, area groups empty (the old run had four
+duplicated area groups, 52 to 264 KB each), `sfx_play.bin` absent.
+
+* `play_tags.json`: `{"exclude": {"footsteps": [tag...], ...}, "resident": [tag...]}`. `exclude` removes tags from
+  common/script/area although no block carries them; a tag a block carries is removed automatically, and an excluded tag with
+  sounds in the pak that no block carries fails the build. `resident` lists the tags the runtime pins at level load (weapons,
+  HUD...): they count towards the per-BSP budget.
+* `play_blocks.json`: `{"blocks": [{"name", "bsps": null | [...], "entries": [...]}]}` with two entry forms: `{"tag", "max_perms"}`
+  takes the tag's entries from the sfx pak, `{"tag", "file", "offset", "size", "rate", "channels", "samples", "loop"}` reads raw AICA
+  ADPCM from a file under `assets_build/<map>` (anything outside it is refused).
+* In process: `PlayGroup.add_block(name, entries, bsps=None)`. Entries are 32-byte aligned and the block's entries follow each
+  other in `sfx_play.bin`; a tag lives in one block, its permutations adjacent; a loop block holds only mono loops of at most 65534
+  samples. Names are `[a-z0-9_]{1,15}`.
+* Budget gate: per BSP, bytes of the BSP's blocks plus the `resident` tags, against the runtime budget; the build fails (after the
+  report is written to `sfx_areas.json` under `report.runtime`) when a BSP is over. This is not the pak total: residency is the
+  explicit list, never "what is in the pak". The gate only knows what the side files declare; weapons and HUD tags reach it when
+  `play_tags.json` lists them as `resident` (step 10, `audio_budget.py`).
+* `--out DIR` writes everything elsewhere for a dry run; `--budget KB` overrides the budget.
+
+### API (`sfx.h`)
+
+* `sfx_preload_block(first, count)`: validates one contiguous, 32-byte-aligned run in one pak, evicts unpinned clips for it (all or
+  nothing on the budget), reads the span with ONE `loading_read`, uploads each playable clip from RAM and pins it. Replaces
+  hundreds of per-permutation seeks per level load (estimate only, the disc was not timed). `sfx_block_find/get/in_area` expose the
+  block table; `sfx_enter_area` records the area index.
+* `sfx_play`: volume and pan clamped to 0..255, plus the no-repeat pick below. There is no `sfx_play_vol_pan`: `sfx_play` already
+  takes volume and pan and the features compute both (distance, side) themselves.
+* Loops: `sfx_loop_start(entry, vol, pan)` needs a resident entry with the loop flag, takes a channel with `snd_sfx_chn_alloc`
+  (outside the one-shot round robin, which steps by 2 and never checks a channel is still playing, snd_sfxmgr.c:744), and plays with
+  `snd_sfx_play_ex(loop=1, loopstart=0, loopend=exact samples, freq=rate)`. `sfx_loop_set` stores targets; `sfx_loop_update()`, once per
+  30 Hz tick, quantises volume to steps of 4 and pan to steps of 8 and sends one `AICA_CH_CMD_UPDATE` (`SET_VOL|SET_PAN`, handled in
+  sound/arm/main.c) per changed loop through `snd_sh4_to_aica`, at most `SFX_LOOP_PACKETS_PER_TICK` (8) per call, start rotated for
+  fairness. `sfx_loop_stop` ramps volume down 64 per update and keys off on the update after that; `sfx_loop_kill` is immediate.
+  `SFX_MAX_LOOPS` is 8.
+* Teardown: `snd_sfx_stop_all` skips channels taken with `snd_sfx_chn_alloc`, so `sfx_shutdown` releases the loops (key off, free)
+  BEFORE stopping the rest and BEFORE any clip is unloaded, and `evict` releases a loop that plays the evicted clip. Callers
+  that run loops (ambient) must still call `sfx_loop_update` while playing and stop their loops before `sfx_shutdown` only when they
+  want the ramp.
+
+### OpenCE trace and departures
+
+* Permutation choice: OpenCE `source/sound/sound_definitions.c:227-348` `sound_definition_next_permutation` (random start,
+  walk forward to the first permutation not in `played_permutation_mask`, set its bit) with `try_to_reset_permutations` (:161,
+  when all are played the mask resets to the previous pick's bit, only when there is more than one permutation). `sfx_play` keeps
+  a mask and the last pick per tag (`pick_permutation`) with the same walk. Departures: only resident permutations take part; the
+  permutation's `skip_fraction` is not applied (the non-streamed path has no skip data); the random source is the file's LCG, not
+  OpenCE's seed; a tag with more than 32 permutations shares mask bits (the last-pick rule still holds). Before this the pick
+  was uniform with replacement, so a two-permutation vocal tag repeated a line about half the time.
+* KOS: `snd_sfxmgr.c:752-800` `snd_sfx_play_ex` (explicit channel, loop, loopstart, loopend, freq; the length is clamped to 65534),
+  `aica_comm.h:128-149` `AICA_CH_CMD_UPDATE` with `SET_FREQ 0x1000`, `SET_VOL 0x2000`, `SET_PAN 0x4000`, `arm/main.c:88-107`,
+  `arm/aica.c:148-149` (loop registers are 16 bit, hence 65534 samples). Verified against the sources under
+  `D:/Workspace-Claude/dc-homebrew/KallistiOS`; the packet build copies `snd_sfx_stop`'s with the update bits. Not verified on
+  hardware: whether a volume update to 0 followed by key off is silent on every sample (a listening test on the dev image).
+* Dreamcast adaptations in this layer (none changes a gameplay rule): one volume/pan update per tick instead of OpenCE's
+  per-tick retarget of every sound (`sound_manager.c`), quantised and packet-capped for the AICA queue; the budget and group
+  numbers above (concrete limit: 1856 KB pool, 64 channels); no SH4ZAM call because the layer does no float math.
+* Not changed: no per-clip volume/pan update exists for one-shots (`sfxmgr` has none), so a one-shot keeps its start values.
+* `sfx_init` adds the table sizes up in 64 bits before it walks them (review fix): the row counts are file data, and a count such as
+  2^29 entries wraps the 32 bit `size_t` of the SH4 to a table of 0 bytes that passes the exact size test (`tests/sfx_test.c`, fixture `bad3`).
+
+## Ambient (`src/ambient.c`, `tools/assets/ambient_bank.py`)
+
+Step 5 (data) and step 6 (runtime) of the audio plan. The background sound of the camera's cluster, the loops of sound scenery
+(`ssce`) objects and the detail one-shots of both. Works on all ten maps (the Alpha maps have no dialogue streams and no AI, but
+they have the same sbsp palettes and `ssce` placements). Host tests: `tests/ambient_test.c` (the runtime on top of the real
+`sfx.c`, hardware seam faked), `tests/test_ambient.py` (builder, bank format, census of the built maps). `src/ambient.c` (`sh-elf-gcc -O2 -m4-single-only`) and
+`src/level.c` (`kos-cc -O2 -Wall -Wextra`) compile for the SH4 without warnings. Not in an image, not booted, not heard.
+
+### Data (`ambient_bank.py`, build step `ambient`, before `sfx`)
+
+* Order: `audio` and `bsp` first (`audio_manifest.json`, `sfx.bin`, `bsp_index.json`, the `.dcb` files), then `ambient`, then `sfx`.
+  `build_map.py` (Alpha maps) and `build_a10.py` (a10) both run it. It reads the user's Xbox disc (`HALO_XISO`), ffmpeg
+  and KOS `wav2adpcm` as `convert_audio.py` does; `--plan` prints the census without converting.
+* Output: `sfx/ambient.bin` (`DCAB` v1, staged with the other `sfx/*.bin`), loop clips in `ambient/loops.bin` and detail clips in
+  `ambient/details.bin` (PC only; `sfx_areas.py` copies them into `sfx_play.bin`), blocks merged into `sfx/play_blocks.json`
+  (only the exporter's own `ambl<n>` / `ambd<n>` blocks are replaced, other exporters' blocks are kept), `ambient/ambient_report.json`
+  (PC only). No json goes on the disc (`build_map.disc_file`, tested).
+* Blocks: one loop block `ambl<n>` and one detail block `ambd<n>` per distinct SET of BSPs that need a clip, so a loop is stored once
+  (a tag lives in one block) and a BSP loads exactly the blocks that name it (`bsps` = area names, the area mask of the index). Loop
+  and detail tags leave `common`/`script`/`area` automatically (a30 dry run: common 4575 to 3430 KB, a30_a 2560 to 1836 KB), except a tag the globals or
+  the scenario's scripts also reach: it stays where it was and the ambient track or detail is dropped (the report lists them; none on
+  the ten maps).
+* `DCAB`: header 84 bytes, then loops 16 B, lsnds 32 B, tracks 24 B, details 32 B, BSPs 40 B, palette entries u16, ssce 16 B, block
+  names, per-BSP block ids, raw OpenCE `sound_cluster_data` per BSP. The row layouts are in the module docstring and in the C structs
+  (`_Static_assert` on the sizes); `read_bank` is the Python reader the tests use.
+* The clip of a loop: the first pitch range with data; of its versions (`actual` permutations, each followed through
+  `next_permutation_index`, `tools/audio/halomap.py version_chain`) the longest one up to 8 s, else the shortest; the chunks are
+  decoded together with ffmpeg (Xbox IMA, concatenated block-aligned), mixed down to mono and resampled to `min(11025, 65534 / seconds)`
+  (never below 7350 Hz); a longer one is cut to 65534 samples. The seam is cross faded (100 ms, equal power: the head blends with the
+  samples that follow the loop end, so the wrap continues the source) and the length is a multiple of 8. Then `wav2adpcm -n -t`.
+* Detail clips: the playable (mono, up to 65534 samples) permutations of the detail `snd!`, spread evenly, at most 8 and 20 KB per
+  sound, copied from `sfx.bin` unchanged (a10: 43 KB).
+
+Measured with the built maps (`ambient_report.json`; KB of AICA ADPCM; "cut" = loops whose chosen version is longer than the 65534 samples
+at 7350 Hz, 8.9 s):
+
+| map | BSPs | loops | loop KB | detail KB | ssce rows | lsnd | ambient.bin KB | cut | min rate Hz | worst BSP resident (loops + details, KB) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| a10 | 9 | 7 | 214 | 43 | 85 | 8 | 9.1 | 5 | 7350 | x10hangar 257 |
+| a30 | 2 | 11 | 301 | 37 | 124 | 20 | 5.1 | 4 | 8374 | a30_a 338 |
+| a50 | 4 | 6 | 189 | 32 | 16 | 7 | 9.0 | 4 | 7350 | a50_exterior 190 |
+| b30 | 2 | 8 | 226 | 39 | 22 | 14 | 3.6 | 4 | 8193 | b30a 265 |
+| b40 | 13 | 15 | 423 | 12 | 21 | 17 | 7.5 | 8 | 7350 | b40_c 304 |
+| c10 | 6 | 11 | 287 | 15 | 47 | 12 | 19.2 | 3 | 7350 | c10_interiora 180 |
+| c20 | 4 | 7 | 206 | 0 | 250 | 6 | 12.8 | 3 | 8216 | c20_1 206 |
+| c40 | 13 | 15 | 423 | 12 | 19 | 16 | 7.8 | 8 | 7350 | c40_c 304 |
+| d20 | 5 | 11 | 343 | 0 | 51 | 10 | 12.2 | 6 | 7350 | d20_exterior 189 |
+| d40 | 9 | 16 | 500 | 28 | 74 | 17 | 12.2 | 12 | 7350 | d40c 258 |
+
+The ssce rows count a placement in every BSP whose cluster boxes contain it (a placement near a border appears twice; the runtime
+asks `cluster_at` and ignores the row where the BSP does not contain it). 3.3 MB of play blocks over the ten maps, minus the
+loop sounds that leave `common` and the stereo originals (a10: bg and ssce loops were in `common` and unplayable as stereo). The
+largest BSP, 338 KB, is under the 1728 KB budget with the 471 KB worst weapon set and the 66 KB HUD tags; `sfx_areas.py` fails the
+build when a BSP is over (`tests.test_ambient` asserts under 400 KB per BSP).
+
+### Runtime (`ambient.c`, hooks in `level.c`)
+
+* `ambient_init(bsp_name, "<map>/sfx/ambient.bin", cluster_at)` runs after `sfx_enter_area` and the weapon, HUD, dialogue and footstep
+  preloads (so a map that overfills the sound budget loses ambience first): reads the file, finds the BSP, `sfx_block_find` +
+  `sfx_block_in_area` + `sfx_preload_block` for each block of the BSP (one sequential read each), and resolves the cluster of every
+  sound scenery row with `cluster_at`. No bank, no BSP row or a bad file returns -1: silence, every other call is a no-op.
+* `ambient_update(dt, view)` once per frame (`ambient_frame` in `level.c`, in the FP_AUDIO job slot): it runs the 30 Hz logic for the
+  time that passed (at most 4 ticks, so a long frame cannot burst), then `sfx_loop_update()` (quantised, packet capped).
+* `ambient_set_paused`: `resident_pause`, `resident_help_screen` and a missing controller silence every loop at once with its phase
+  kept (volume 0, no stop); the resume ramps the volume back in 8 ticks. While paused `ambient_update` does nothing, so the clock and
+  the detail timers stand still.
+  Loops this module already told to stop are still ramping (the ramp belongs to `sfx_loop_update`): the pause runs that ramp out
+  (`sfx_loop_update` until it sends nothing, 6 calls at most) so none hangs at its last volume over the menu. The bank loader rejects a
+  section offset that is not 4 byte aligned (float rows fault on the SH4).
+* `ambient_shutdown()` kills the loops at once and frees the bank; `level.c` calls it before `sfx_shutdown()` at every site (level
+  cleanup, the cinematic scene sound sessions, `level_set_map`). It is idempotent.
+* Bed (`bed_update`): cluster -> `bg_sound` palette entry -> lsnd; the bed changes only when the lsnd index changes. Each track of the
+  lsnd is a loop voice (4 bed voices): gain = track gain (baked: track gain x the snd's gain modifier at scale 1 x permutation gain),
+  faded in over the track's fade-in time when it has the fade-in-at-start flag, else at once; a track that leaves fades out over its
+  fade-out time (minimum 3 ticks). A loop the new lsnd shares keeps its voice and its gain ramps (no second copy).
+* Sound scenery (`ssce_update`): a row is serviced while its cluster is potentially audible from the camera cluster (PAS). Per
+  placement and track: audible while the distance is within the loop snd's maximum distance, gain = track gain x (1 inside the
+  minimum distance, min / d outside); the best 2 loops by gain (one voice per clip; a sounding loop counts 30% more so two similar
+  ones do not trade places) get a voice, the rest fade out over 2.0 s and a returning one fades in over 0.5 s. Pan: 0.75 x the
+  horizontal direction against the camera's right vector, shrunk by d / minimum distance inside the minimum distance (review fix,
+  `dsound_sdl.c` spatialize :380: close sources stay centred).
+* Details (`details_update`): the bed lsnd's details fire one random period (scaled) after the lsnd starts, then every period + the
+  sound's longest permutation, centred on the listener, volume = detail gain; a scenery's details are timed while its cluster is
+  serviced (a return starts a new period), played at the placement's distance law and pan, only within the detail snd's maximum
+  distance. At most 3 details sound at once.
+* Ducking: while `dialogue_busy()` the loops and details are scaled by 0.7 (down 0.03 per tick, up 0.007 per tick).
+* Math: SH4ZAM everywhere it has the function (`shz_vec3_distance`, `shz_vec2_dot`, `shz_vec2_magnitude_sqr`, `shz_inv_sqrtf_fsrra`,
+  `shz_invf`, `shz_clampf`), each in a small `noinline` helper (the SH4 compiler has an internal error on long `shz_vec3` chains). Only
+  `approach` (a step toward a goal) and the gain to 0..255 conversion are hand-written scalar one-liners: SH4ZAM has no equivalent.
+
+### OpenCE trace
+
+| What | Source (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) | Established |
+|---|---|---|
+| Cluster, palette, environment | `structures/structure_bsp_definitions.h` (cluster +0x04 bg index, +0x06 env index; palette entries) and `convert_bsp.py:811` | the DCBS cluster record already carries `bg_sound` / `sound_env`; `level.c` passes them to `ambient_update` |
+| Bed selection | `sound/game_sound.c` `game_sound_update` :820-927 (called per tick, `game/game.c:969`) | bg lsnd NONE stops the loop; a different lsnd (compared by definition, not palette index) stops the old and starts the new at scale 1.0; the same does nothing |
+| Environment gate | `scenario/scenario.c` `scenario_get_sound_environment` :1273-1337 | the bed counts only while the cluster also has a valid sound environment (every cluster with a bed has one on the ten maps) |
+| Loop lifecycle | `sound/sound_manager.c` `sound_refresh_looping` :2601-2880 | start: fade in over the track's fade-in if the track has fade-in-at-start (bit0), else full gain; stop: fade out over fade-out, or a stop sound |
+| Loop gain | `sound_manager.c` `update_channel_for_looping_sound` :2882-3080, `sound_scale_value` :1049 | track gain x ((one - zero) x scale + zero) x snd gain modifier x permutation gain x fade; scale is 1.0 for the bed and for an ssce with no function |
+| Next version | `sound_manager.c` :3003-3070, `sound/sound_definitions.c` :227-354 | a loop plays its chunk chain, then a RANDOM next version (departure below) |
+| Sound scenery | `objects/objects.c` `attachments_new` :3272-3370, `objects/object_types.c` :375, `sound/sound_scenery.c` :36-47 | an ssce is an object whose whole behaviour is its lsnd attachment; placements with the not-automatic flag are only created by scripts (skipped) |
+| PAS gate | `game_sound.c` `compute_combined_pas` :1054-1086 (`MAXIMUM_CLUSTER_SOUND_DISTANCE` 256 at :121), `location_potentially_audible` :1088-1113, `structures/structure_bsp_definitions.c` :210-268 | an object loop is serviced only when `(encoded & 0x7F) * 256/127 < 256` for the pair of clusters; the table is the strict upper triangle, n(n-1)/2 bytes (tested) |
+| Distance | `sound_manager.c` :3263-3330 `source_audible`, :3335-3380 (2.0 s fade out / 0.5 s fade back in, :722), :3560-3640, `sound_definitions.c` :59-81, `sound/sound_classes.c` :145-190 | cut beyond the snd's maximum distance, faded as above; the positioned gain is min/d (DirectSound 3D rolloff for a mono sound, the port's stereo path uses the same law); minimum/maximum 0 in the snd falls back to the class table (ambient nature 0.9/5, computers 0.5/3 ...: `CLASS_DISTANCES`) |
+| Pan | `sound_manager.c` :3616-3640, `port/linux/src/dsound_sdl.c` spatialize :344-400 | 0.75 x (-y / horizontal) in listener space = the horizontal direction against the right vector; the mono 3D path (every ambient loop here) also scales it by d / minimum distance inside the minimum distance |
+| Ducking | `sound_manager.c` :729 (`sound_gain_under_dialog` 0.7), :3429-3445 | non-dialogue sounds duck to 0.7, down 0.03 per tick, up 0.007 |
+| Details | `sound_manager.c` `looping_sound_new` :1440-1500 (first time = one random period after the start), `process_looping_sounds` :3103-3262, `detail_sound_random_offset` :3930-3955 | next = scale x random period + the snd's longest permutation; all details on the ten maps have a 0/0 offset distance (the builder prints a note otherwise) |
+
+Where the research notes and the code disagree the code wins: the notes said the 2D path fades linearly from the minimum to the maximum
+distance. `sound_manager.c` :3606-3611 replaces the linear fade by min/d for stereo channels and a mono sound goes through DirectSound 3D
+(minimum distance, maximum FLT_MAX), so the runtime uses min/d inside the maximum distance and cuts past it with the 2.0 s fade. The
+notes also had the first detail firing at once; it fires one period after the loop starts.
+
+### Departures (Dreamcast constraint, smallest adaptation, what stays different)
+
+1. **One clip per loop, mono, resampled, seam cross faded.** The AICA loop registers are 16 bit (KOS `arm/aica.c:148-149`), so a loop
+   is at most 65534 samples, and a clip is one version, not OpenCE's random chain of interlocking versions: the AICA cannot chain
+   samples seamlessly. Mono because the sound RAM is 1856 KB and a stereo bed would take twice the RAM (stereo
+   kept would be up to 610 KB per BSP). 4.2-11 kHz was measured before the 7350 Hz floor; the floor and the truncation of the 8-15 s
+   versions (a10's computer hums, d40's) keep the pitch right at the price of a shorter loop. Remaining difference: no variety between
+   versions, less bandwidth, no stereo width.
+2. **4 bed + 2 scenery voices.** OpenCE has no global cap (4 per definition, 1 per object, `sound_classes.c`); 64 AICA channels, 4 for the
+   dialogue streams on a10, a one-shot round robin that steps by 2 (about 27 slots) and the sound RAM do not allow more. The nearest by
+   gain wins; the a30 rivers have up to 16 audible placements. A loop clip sounds once even if several placements carry it (two copies would start in phase).
+3. **A shared loop keeps its voice.** OpenCE runs two copies at different phases during a palette change; here the gain ramps.
+4. **No occlusion, obstruction, reverb or environment smoothing** (`compute_sound_obstruction`, the snde parameters): the AICA driver has
+   no per-channel filter and the DSP is not driven. Only the cluster PAS gates a scenery.
+5. **Not covered:** start / stop / alternate sounds of an lsnd tracks (the lsnd row's flag bit0 marks an lsnd that lost a track or a
+   detail), the fog (underwater) background sound (b30 water, d20 coolant, d40 water_dirty: no
+   fog-region state in the port), a music-class lsnd (c10 `spooky3`: the stream path `dialogue_music_start` handles it on a campaign
+   map only), the loops of object attachments (doors, machines, vehicles, flames: 1575 placed objects carry an lsnd, none is an
+   ambient bed) and ssce placed by scripts.
+6. **Details are one-shots with fixed volume and pan** (`sfxmgr` has no per-clip update; OpenCE retargets every tick). At most 3
+   live, at most 8 permutations of 20 KB per detail sound. A detail sound the globals or scripts also play stays where it was.
+7. **Placement to BSP by the cluster boxes** of the converted `.dcb` (the same test `sfx_areas.py` uses for objects), exact membership
+   by `cluster_at` at load.
+8. **Leaving and re-entering the PAS** (review; the fade is a click guard, the AICA key off of a loop would pop). A scenery whose
+   cluster leaves the PAS is not refreshed, `process_looping_sounds` (:3115) deletes the unrefreshed loop and `refresh_sound` (:1179) fails
+   for its sounds, so `sound_stop` (:1998) cuts them at once; the port fades them out over 2.0 s like a scenery past its maximum
+   distance. Coming back, OpenCE creates the loop afresh with a non-start refresh (`game_sound.c` :1190 and :1242, `serviced_last_frame` false),
+   which fades in over `sound_inaudible_fade_out_time` = 2.0 s (`sound_manager.c` :2779) and ignores the track's own fade-in; the port starts a
+   voice at once (no fade-in flag) or fades it 0..1 over 0.5 s (flag), which is OpenCE's value only for a scenery that stayed in the
+   PAS but was out of earshot (:3367-3392, a kept sound at zero gain: 2.0 s out at :3374, 0.5 s back in at :3387). The first service at level start matches (START refresh: track
+   fade-in only when the flag is set).
+9. **Ducking only here** (review): `nondialog_gain` ducks every non-scripted-dialogue class (see Footsteps departure 11); the port
+   ducks the ambient loops and details only.
+10. **Pan frame** (review): OpenCE's `horizontal` is `sqrt(side^2 + ahead^2)` in the listener frame (front pitches with the view), the
+    port divides by the world horizontal distance: equal for a level view, a pitched view pans a close source slightly less.
+
+### Not verified by ear or on hardware (needs the dev image)
+
+* The AICA ADPCM loop wrap (predictor state at the loop start) may click even with the cross fade; the cross fade assumes the
+  versions are not self-seamless. If a loop clicks, the fix is a PCM16 clip for the short ones.
+* The 7350-11025 Hz resampling quality and the 100 ms equal-power cross fade (a dip in level at the seam on correlated material).
+* The pan sign convention against the listener's right vector (derived from OpenCE's `-y / horizontal`, +y left) and the
+  0.75 factor on a mono AICA channel.
+* Whether the 2.0 s / 0.5 s fades and the 30% hysteresis feel like the original near a border between two scenery loops.
+* Cost: the per-frame work is one cluster lookup, the PAS refresh when the cluster changes (at most 360 lookups) and one distance
+  per serviced scenery row (up to 250 on c20); not profiled.
+
+## Footsteps (`src/footstep.c`, `tools/assets/export_footsteps.py`)
+
+Steps 3 (data) and 4 (runtime) of the audio plan. Coded 2026-10-16, host tested, **not booted**: every sound level, the cadence and the
+material choice need the user's ears on the dev image. The player's footsteps work on all ten maps, AI actors' on a10 (the only map
+with AI actors, docs/MAPS.md). Tests: `tests/test_footsteps.py` (builder, DCCB v4, DCN2 bytes, `tests/footstep_test.c` over
+`src/footstep.c`, `tests/collision_test.c` material cases).
+
+### OpenCE trace (confirmed from source, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+
+| Where | What it establishes |
+| --- | --- |
+| `units/bipeds.c` `biped_try_to_make_footsteps` :2021-2108, called every tick from `biped_update` :4415 | A footstep is an animation event. `moving` = the unit animation state is `move_front/back/left/right` and `\|throttle\|^2 > 0.25` (:2043). When the current animation has `left_foot_frame_index \|\| right_foot_frame_index` non-zero (:2066) and `state.frame_index` equals the left (contact 0) or else the right (contact 1) index, `biped_make_footstep` runs with event `base_seat_index == _unit_base_seat_stand` (:2081): stand seat = 1 run, every other seat = 0 walk. A turn state raises the shuffle on both feet at frame 0 (:2054). In the idle biped state `stop_ticks > 0` counts up and the shuffle sounds on both feet when it passes 3 (:2089); the moving state sets it to 1 (:4280-4300 maps the unit states) |
+| `units/bipeds.c` `biped_make_footstep` :1984-2019 | Needs the contact point (`left foot` / `right foot` markers, present on every biped that has a foot tag), the biped tag's `footsteps` (material_effects, class `foot`) tag and `material_effect_visible`; plays `material_effect_new_from_point(foot tag, event, marker position, 0)` |
+| `effects/material_effects.c` `material_effect_visible` :58-85 | Hard cull: no footstep unless a local player's camera is within sqrt(100) = 10 world units of the biped (`distance_squared3d < 100`) |
+| `effects/material_effects.c` `material_effect_new_from_point` :153-205 | A vector test (structure and objects) from the foot + 0.15 up, 0.3 down; the material is the hit surface's `collision.material_type` (underwater: type 28). `material_effect_new` :84-150 indexes `effects[event].materials[material]`; NONE plays nothing. The sound sits at the hit point + 0.01 * normal and is `unattached_impulse_sound_new(sound, location, scale 0)` (`sound/game_sound.c` :461) |
+| `physics/collisions.c` `collision_structure_material_type` :293-318 | The structure surface's material = `structure_bsp->collision_materials[surface.material_index].runtime_physics_material_type`; an index out of range or a type outside 0..31 is NONE |
+| `units/bipeds.c` `biped_jump` :1864, footsteps at :1933-1934 | The jump event (4) on both feet when the jump starts |
+| `units/bipeds.c` `biped_start_landing` :893-942, `biped_update_landing` :2178-2200 | A touch down below `minimum_soft_landing_velocity` (cyborg 1.5 world units per second) lands nothing; a soft landing scales its recovery time (cyborg 0.6 s, 18 ticks) by `(v - soft) / (hard - soft)` (hard 5.0), a hard one (1.0 s) by `v / (max hard 8.0 - hard)`, pinned to 0..1; a zero range sets no landing. The land event (5) sounds on both feet when `landing_recovery_counter == 2`, or on the first update when the recovery time is under 2 ticks, and never in a cinematic (:2189) |
+| `models/model_animations.c` :525-540 | The animation frame advances once per 30 Hz tick whatever the ground speed, then wraps to `loop_frame_index` (0 without one): the step cadence is a function of the clip |
+| `sound/sound_classes.c` :164 (row 18 `unit_footsteps`) | At most 4 instances per sound definition, 1 per object, preemption 200 ms, priority 3, cache miss mode 0 (a sound that is not cached is skipped), wet gain 0.5, minimum distance 0.9, maximum 10 |
+| `sound/sound_manager.c` :2359, :1049 `sound_scale_value`, :3490-3540 | gain = permutation gain * definition `gain_modifier` ("random gain modifier": 0.5 on the 50 cyborg tags, 1.0 on the rest) * `sound_scale_value(zero/one modifier, scale 0)` (both 1.0 on every footstep tag); a mono sound takes the 3D path: DirectSound inverse distance, `port/linux/src/dsound_sdl.c` :330-339 `min / (min + rolloff * (d - min))`, rolloff 1, i.e. `min / d` beyond 0.9; pan :344-400 = side over horizontal distance in the listener frame, times `d / min` inside the minimum distance, times 0.75, equal power |
+
+The material numbers are `global_material_type_strings` (`game_globals.c` :100): 0 dirt, 1 sand, 2 stone, 3 snow, 4 wood, 5 metal
+hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water, 31 ice (the other types are skins and shields no floor has). The foot tags (`globals\cyborg`,
+`elite`, `grunt` (also the jackal), `hunter`, `flood`) map the 6 events to a sound per material; marine, crewman and the player are
+`globals\cyborg`.
+
+### Data
+
+* **`bsp/<name>.dcc` DCCB v4** (`convert_collision.py`): after the sheets, `plane_material` u8 per plane (padded to 4); a sheet's last
+  float is now its material as a u32. The material of a plane is the type of the surfaces covering most of its area, counting only
+  floor-facing surfaces (normal z > 0.5 after the surface's flip bit) when the plane has any, so a plane shared by a ceiling and a floor
+  patch reads the floor. 255 = NONE (no material, or a plane no surface uses). Door and scenery models keep DCCB v3 (`convert_bsp`
+  without `types`). `bsp/<name>.materials.json` (PC only) holds the walkable area per material, the exporter's census. Loader accepts
+  v2, v3, v4 (`coll_load`); `coll_trace_t.material` is `COLL_MATERIAL_NONE` for v2/v3, coll models, the extra hook (placed scenery) and a miss.
+* **DCN2 foot bytes** (`anim_lib.py`, `convert_anims.py`): the 4 pad bytes of every animation row are `left_foot, right_foot, 0, 0`
+  (the antr `left/right foot frame index`); `anim_foot_frames()` reads them. A graph baked before decodes as 0 0 (no footstep), so old
+  `anims.pak` files stay valid; rerun `convert_anims.py` to get steps for the actors.
+* **`sfx/footsteps.bin` DCFS v1** (`export_footsteps.py`, layout in its docstring): per foot tag `u16 sound[6][32]`, biped *model*
+  tag -> foot (an actor carries its model tag; a model shared by a biped with a foot tag and one without keeps the foot), the player's
+  landing numbers, and the player's 16 move clips (`stand|crouch` x `unarmed|armed` x front/back/left/right: frames, loop frame, left,
+  right) read straight from the cyborg antr, because a10 bakes no cyborg graph (the first-person port animates no third person player).
+  The pistol, rifle and missile classes share their frames except `crouch pistol move-left` (right foot 16 instead of 15, one tick); the
+  rifle row is used and the exporter reports it.
+* **`footsteps` block of the `play` group** (`assets_build/<map>/sfx/play_blocks.json`, merged with the other exporters' blocks): the
+  sounds the tables name, at most 3 permutations each, loaded with ONE `sfx_preload_block` read after the weapon sounds. Per map
+  (3 permutations): a10 13 sounds 91 KB (cyborg, elite, grunt), a30 142 KB, a50 113 KB, b30 67 KB, b40 and c40 176 KB, c10 205 KB, c20
+  34 KB, d20 149 KB, d40 182 KB; the sfx builder's per-BSP gate counts them.
+* Kept materials: a floor material is exported when it is at least 1% of some BSP's walkable (non NONE) area and 4 square world units,
+  and a material is added for free when its sound is already exported (hollow and thin metal share the grating, ice shares
+  marble ...). Per map: a10 5 6 7, a30 0 2 7 28, a50 0 6 7, b30 7 28, b40/c40 2 3 5 6 7 9 31, c10 0 4 5 6 7 9 28, c20 7, d20 0 2 6 7,
+  d40 1 2 5 6 7 28. A floor of another material is silent, as a NONE one is in OpenCE. Events: the player has walk, run, shuffle, jump,
+  land; actors only run.
+
+### Runtime (`footstep.c`, hooks in `level.c`)
+
+* `level_view`: `footstep_load(sfx/footsteps.bin)` + `footstep_preload()` after the weapon, HUD and dialogue preloads (a map that
+  overfills the sound budget loses its footsteps, not its gunfire); `footstep_free()` before `sfx_shutdown()`.
+* **Player**: a hidden 30 Hz foot clock (`footstep_player_update`, replays up to 4 ticks per render frame). Move state = grounded and
+  throttle magnitude squared >= 0.01 (OpenCE zeroes a throttle under 0.1); the clip is chosen as `unit_update` does (front/back when
+  `|forward| >= |left|`, else left/right) from seat (crouch) and armed (`campaign_armed`); a clip change restarts at frame 0; a step needs
+  magnitude squared > 0.25 and frame == left (else right); event run for the stand seat, walk for the crouch seat; the clip's frame
+  advances every tick wrapping to its loop frame. Stop scuff after 3 idle ticks (shuffle both feet), jump event at the jump
+  (`level.c`), landing from the fall speed at touch down with OpenCE's soft/hard numbers, 2 ticks later (1 tick when the recovery
+  is under 2). While the landing recovery lasts (`max(recovery, 1)` ticks) the unit is in the land state, not a move state
+  (`biped_update_landing` :2186 sets `land_soft` / `land_hard`, so `biped_try_to_make_footsteps` sees neither `moving` nor the idle
+  state): no run/walk step and no stopping scuff, the clip restarts at its first frame afterwards (review fix, `tests/footstep_test.c`).
+  Dead or airborne: nothing, and the counters reset. None in a cutscene (`cinema_mode`), and the hook sits in
+  `level_view`, which never runs a cutscene.
+* **Actors** (`actor_footsteps` in `level.c`, a10): for each living `GP_MOVE` actor with a foot tag, the foot frames of the move clip
+  `sync_actor_models` poses (`stance_move`, else `move`) are replayed per gameplay tick as `frame = tick % frames` (the pose it
+  draws), so a render frame that spans ticks never skips a step (cap 4).
+* **A foot event**: cull at 10 world units from the camera BEFORE any probe; `coll_trace` point from the foot + 0.15 to - 0.15; the
+  hit plane's material indexes the table; sound at the hit point + 0.01 * normal; volume = `gain_q8` * min(1, 0.9 / d) (d to the camera;
+  cyborg 128, others 255), pan = 128 + 127 * 0.75 * side / horizontal (listener frame), `d / 0.9` shrunk inside 0.9. Four live clips per
+  sound; a fifth replaces the oldest only when that one started 200 ms or more ago, else it is dropped. Dreamcast cap: 6 footstep
+  clips live. The live ring tracks each clip's estimated end (`sfx_duration_ms` of the tag's first permutation).
+* `footstep_stats()` counts events, culled, no floor, silent, played, dropped, preempted (for a future verbose page).
+
+### Departures (Dreamcast)
+
+1. **Foot position**, not the `left foot` / `right foot` marker transform: 32 actors x 2 feet per tick is not worth the CPU. The
+   actor's feet position (the player's floor point under the camera) is used; error at most about 0.12 wu, inside the 0.9 minimum
+   distance, so volume and pan are the same. Both feet of a pair share one point.
+2. **Player foot clock**: the first-person port animates no third person player. A counter driven by the cyborg antr's own foot frames
+   reproduces the cadence (one frame per 30 Hz tick, independent of ground speed). The three armed weapon classes share one row.
+3. **Material per plane** (a u8 per collision plane, dominant by floor-facing area) instead of per surface. Measured on the real
+   maps: 0.2-1.5% of walkable planes mix materials (a10 14 of 811 on a10a, d40h 74 of 3186), mostly metal types with the same sound.
+   Scenery, machine and vehicle floors (objcoll, devices) have no material: a step on them is silent.
+4. **Under water**: OpenCE overrides the material with 28 when `scenario_location_underwater`; the port has no such test. Shallow water
+   floors are BSP surfaces of type 28 (b30, a30, c10, d40), so they sound; swimming does not exist.
+5. **AICA RAM**: 3 permutations per sound (OpenCE keeps ~6), only the materials listed above, actors play `run` only (the port keeps
+   every actor in the stand seat), the player walk/run/shuffle/jump/land. Concrete limit: a 1856 KB pool; c40's full set is 690 KB,
+   the capped one 176 KB.
+6. **Volume and pan are fixed when the clip starts** (`sfxmgr` has no per-clip update), OpenCE retargets every tick. No obstruction,
+   occlusion or underwater filter.
+7. **Channel cap 6** live footsteps, and "4 per sound" tracked from estimated clip ends (first permutation's length), not from the
+   mixer. `sfx_stop` of a clip whose estimate was too long can cut an unrelated clip that reused the channel (the one-shot round robin
+   steps by 2 over 64 channels, so it takes ~27 starts to wrap).
+8. **Preemption is simpler** (review, no Dreamcast constraint, only the live ring is tracked): `sound_find_like_channel`
+   (`sound_manager.c` :2297) takes the FIRST live clip of the sound that started 200 ms ago or more AND whose source is not nearer to
+   the listener than the newcomer by more than 1 square world unit; the port takes the oldest one and ignores the distance. A far
+   old step can therefore be cut by a nearer new one in the port where OpenCE would drop the new one (and the reverse).
+9. **Cull centre** (review): `material_effect_visible` (:58) measures from the biped's bounding sphere centre, the port from the foot
+   (actors) or the floor under the camera (player): about half a unit, only visible at the 10 wu edge.
+10. **Animation state lag** (review): OpenCE derives `moving` and `biped.state` from the unit animation state, which follows the
+    throttle one tick later (`unit_update_animation` at the end of `biped_update`). The port reads the throttle at once, so a step
+    starts, and the stopping scuff sounds, one 30 Hz tick (33 ms) earlier than OpenCE.
+11. **No dialogue ducking** (review): `sound_manager_master_gain` (:1146) multiplies every sound that is not scripted dialogue by
+    `nondialog_gain`, which falls to 0.7 (0.03 per tick) while a scripted line plays and recovers at 0.007 per tick (:3429). Only the
+    ambient loops are ducked in the port (`ambient.c`); footsteps, vocals and weapons keep full volume while a campaign line plays.
+    No platform constraint: `sfx_play` has no per-clip update, but a volume factor at start would do; left as an open item.
+
+### Not modelled, unknown or open
+
+* **Turn shuffle** (the `turn_left/right` animation states raise the shuffle at frame 0) is not modelled for the player or actors.
+  Whether the first-person player biped enters the turn states when the camera turns on the spot was not traced (unverified).
+* **Sliding** (event 2): the cyborg's table is empty outside water; not wired.
+* **AI turn, jump and landing** events: the actors have no turn/jump/land states in the port. **Flood** feet (one `mud\walk` sound
+  for every material) wait for flood spawns (M14-16). **Hunter** feet are exported when a map with AI has a hunter bipd.
+* **A flat jump never lands**: the port jumps at -1.4 wu/s, below OpenCE's own soft landing threshold 1.5, so the land sound only
+  fires after a ledge fall. OpenCE's jump is about 2.1 wu/s. Raising it is a gameplay change and was **not** made; it needs the user's call.
+* Floor planes whose surfaces are all NONE (a10 98% (the space BSP), a30 67%, a50 93%, d20 91%, d40 65% of the walkable area by size,
+  mostly terrain and boundary geometry) are silent, as in OpenCE. The census only guarantees that the kept materials cover the floors that have one;
+  confirm by ear that real walkable ground is not NONE.
+* The unused footstep sounds stay in `sfx_common.bin` (disc size only, not residency): `play_tags.json` cannot exclude a tag that
+  no block carries without failing the builder's "sounds would vanish" check, so no `play_tags.json` is written.
+* Re-run `convert_collision.py` and `convert_anims.py` for a map (`build_map.py --only collision,anims,footsteps,sfx`; a10:
+  `build_a10.py --only collision,anims,footsteps,sfx`) before the first dev image with footsteps.
+
+## Vocals (`src/aivox.c`, `tools/assets/aivox.py`)
+
+Steps 7 (data) and 8 (runtime) of the audio plan: the pain, death, scream, sighted and idle speech of the AI units, played from
+resident AICA clips. a10 only: it is the one map with AI (docs/MAPS.md); the Alpha maps have no `aivox.bin` and the runtime is
+silent without it (`aivox_load` fails, every call is a no-op). Step 9 (sounds the animations play: creature growls, flood, carrier,
+infection forms) is **not implemented** (it needs an `antr` sound event in the DCN2 rows and persistent actor animators, and flood
+cannot spawn, `gameplay_spawn` takes kinds up to `GP_HUNTER`). Host tests: `tests/aivox_test.c` (the runtime, sfx seam faked),
+`tests/test_aivox.py` (exporter, split, index integration, the C test fed with a table the exporter wrote), the voice events in
+`tests/gameplay_test.c`. `aivox.c`, `gameplay.c` and `level.c` compile for the SH4 (`sh-elf-gcc -O2 -Wall -Wextra`) without warnings.
+Not in an image, not booted, not heard.
+
+### Data (`aivox.py`, build step `aivox`, after `campaign-runtime` and `cinematics` (it needs `runtime_audit.json` and `cinematics.bin`), before `sfx`)
+
+1. **Class 19 leaves `dialog.bin`.** `convert_audio.py category(name, sound_class)`: sound class 19 ("unit dialog", OpenCE
+   `sound/sound_classes.c:165`) goes to its own `aivox.bin` pak (11025 Hz, PC only), scripted dialogue (classes 44, 46, 47) stays in
+   `dialog.bin`. a10 had converted all 844 class 19 tags (4465 permutations, 30.1 MB) into `dialog.bin`, where nothing ever played
+   them. `split_dialog()` moved them out of the existing files without re-encoding: `dialog.bin` 33.8 to 3.7 MB, `dialogue_index.bin`
+   (rebuilt by `build_dialogue.py` in the same call) 114 KB to 7 KB (265 clips). The tool refuses to move anything unless it has the
+   scripted-sound proof below; a sound a script plays stays in `dialog.bin` as well.
+2. **Proof that no scripted line uses a class 19 sound (a10).** The campaign compiler emits every dialogue line a script, an AI
+   conversation (variant 1, the only one it compiles) or `sound_impulse_start` plays as a `CAMP_DIALOGUE` event; the cinematics
+   builder lists the cutscene sounds. `runtime_audit.json` holds 49 sound tags and 7 music tags and, with the sounds, music and effects
+   of `cinematics.bin`, 162 scripted references in total: none is class 19 (`python tools/assets/aivox.py --audit`; the 844 class 19 tags are all under
+   `sound\dialog\<character>\...`, the 190 class 44 tags there are the scripted lines). `build_a10.audio_dependencies` fails the build
+   (message names `aivox.py --audit`) if a campaign sound is neither streamed nor an effect, so a later script that does play a class 19
+   sound cannot ship silently. The scenario's own `references` block (every tag the scenario names, the units among them) reaches 711
+   class 19 tags through the unit's dialogue variants: that is the actor-variant to unit to `udlg` link, not a use.
+3. **What is exported** (`aivox_plan.json`, a LEAN plan; only vocalizations the port can raise): idle 0/1, pain 6/7/8, scream 10/11 and
+   hurt-by-grenade 39, death 14/15/18/19, new enemy 108, recent-combat enemy 109, old enemy 110. Versions per sound: the shortest 1 or
+   2 (pain minor, death violent, 108, 110: 2). `resolve_slot()` bakes `dialogue_vocalization_lookup`
+   (`units/dialogue_definitions.c:830`, embedded as `LOOKUP`, a test compares it with the OpenCE file) so the runtime never walks the
+   table; a voice that lacks pain major plays pain minor, and the self references (93, 94, 95, 108, 109) end the walk instead of
+   looping as the OpenCE `do/while` would. Not exported, because nothing can raise them yet: 111 unexpected enemy (needs the surprise
+   distance, shooting and flank state of an actor's panic block), 115 grenade throw, 178 berserk, 179 melee, 182 leap, 96/101 friend
+   died, 9/16/17 (falling, burning), flee, search, post combat. The marines' sargeant (100) and `sarge2` (101) are scripted variants
+   (`unit_dialogue_determine_variant` :402 skips variants of 100 and up).
+4. **Voices.** actor variant (`actv` in the scenario's actor palette) to `bipd` to its `dialogue_variants` to `udlg`
+   (`unit_find_dialogue_variant` :1120). a10: grunt, elite, crewman and four marine voices (aussie, bisenti, fitzgerald, mendoza; the
+   marine tags share them as variant 0). Residency follows `convert_campaign.py`: the actor types of each encounter's spawned squad
+   locations, in the encounter's `precomputed bsp index` (checked equal to `runtime_audit.json` spawn counts per BSP and unit). Marines:
+   2 of the 4 voices per BSP, rotating over the BSP order so each voice is heard somewhere. Each voice is one block of the sfx 'play'
+   group (`v_<name>`, BSP area mask from the exporter's list), loaded by `sfx_preload_block` in one sequential read. a10 result: 7
+   voices, 84 slots, 11 actor variants, 411 KB of clips (`aivox/clips.dat`, PC only). Resident per BSP: a10a 172 KB, a10b 279, a10c
+   283, a10d 311 (the worst), a10e 260, a10f 155, a10g 283. With footsteps and ambience the `sfx_areas.py` gate reports at most 595 KB
+   (a10b) against the 1728 KB budget. The export fails above `bank_cap_kb` (416) per BSP.
+5. **Files.** `assets_build/a10/aivox/clips.dat` and `sfx/play_blocks_aivox.json` (PC only; `sfx_areas.py` now reads every
+   `play_blocks_<exporter>.json` / `play_tags_<exporter>.json` next to the plain ones, so the footsteps, ambient and vocal exporters
+   each own a file and never overwrite each other), `sfx/aivox.bin` (DCAV, staged with the other `sfx/*.bin`). DCAV layout is in the
+   docstring of `aivox.py`: 20 byte header, 24 byte voices, 8 byte slots {snd tag, `sound_timer` ticks, vocalization, exact flag}, 12
+   byte variants {actv tag, voice or marine pool, idle bounds in 0.1 s from the actor definition's `noncombat idle speech time` and
+   `combat idle speech time`}. 84 slots, 11 variants: 992 bytes. The per-BSP voice list is the sfx index's block `area_mask`, not repeated
+   in DCAV. `build_a10.py` reports `vocal_kb_per_bsp` in `disc_report/a10_index.json` (PC only).
+
+### Runtime (`aivox.c`, hooks in `gameplay.c` and `level.c`)
+
+State is value only (`aivox_t`, under 10 KB, not part of the `gameplay_t` snapshot: a restored checkpoint restarts the unit timers).
+Events from `gameplay.c` reach `combat_event` -> `voice_event` -> `aivox_hurt/_die/_scream/_sighted`, which queue (48 entries); the next
+`aivox_update` (once per frame in the campaign branch, driven by `gameplay.tick`, at most 4 ticks per call) runs them, then, per 30 Hz
+tick and per actor, `unit_dialogue_update` and the idle chatter.
+
+| Port | OpenCE | What is the same |
+| --- | --- | --- |
+| `aivox_test_speech` | `units/unit_dialogue.c unit_test_speech` :229 | the override table (:195: pain and talk override idle, communicate and shout override pain, scripted and involuntary override shout, exclaim and scream override involuntary), queue times (:210: talk 1.5 s, communicate 3, shout 4, scripted forever, involuntary/exclaim/scream/death 3, idle and pain 0), a dead unit speaks only at death priority, a pain/involuntary/death line may cut one whose sound ended (:296) |
+| `speak` | `unit_speak` :607 | current/queued items, `sound_timer` = the sound's longest permutation in ticks (:351, baked per slot), `post_delay` = pause time, a dead unit only speaks death |
+| `dialogue_tick` | `unit_dialogue_update` :975 | the minor pain timer counts down twice per tick and the major one never (kept quirk), the decay timer (22 ticks), pre delay, sound timer, post delay, back to none, the queued item starts when the current one is over |
+| `run_hurt`, `run_die` | `unit_make_damage_sound` :733 | pain major at recent body damage >= 0.6 (involuntary, once: major timer 60), pain minor/shield needs the minor timer 0, fewer than 3 minor sounds, and when already speaking a 40 % roll; pause 7 |
+| `run_scream` | `unit_scream` :895, called from `ai/action_flee.c:707/712` | hurt-by-grenade (39) or scream pain (11) at 50 %, only when the voice owns the slot (no fallback, :640), scream priority |
+| `run_sighted` | `ai_communication_event` :5770, usage table :1180, `actor_stimulus_prop_sighted` `actor_stimulus.c:1041` | usage 108/109 (sighted_enemy) and 110 (found_enemy), exact slot required (usage lookup flag clear), required enemy status, weight = speech weight x player rating x usage weight x repeat rating, weighted pick, per-usage per-team repeat delay (10 s / 25 s from the end of the line minus 45 ticks, +30 ticks when the player rating is low), team shout/talk/chatter clocks and `communication_timer_tolerances` (:1030), `ai_communication_update_speech_timers` :3122 right after the line is spoken |
+| `idle_tick` | `actor_communication_update` :3033, `actor_reset_idle_vocalization_timer` :2637 | timer in the actor definition's idle speech bounds (+ the line playing), vocalization 0 or 1 by combat state, idle priority, no queue; bounds 0/0 never speak (a10: marines, crewmen, the captain) |
+| `aivox_player_rating` | `ai_communication_get_player_rating` :2834 | 30 wu absolute range (0 beyond), 2.0 inside 3 wu, 1 + (15 - d)/12 to 15 wu, +0.5 clear line of sight (`world_trace` through `aivox_world_t`), +0.7 - ... facing term inside 45 degrees |
+
+`gameplay.c` raises three new events (`gameplay.h`): `GP_EVENT_ACTOR_HURT` (every surviving damage that is not silent, with the actor's
+recent body damage and the hit's share; this is `unit_make_damage_sound`'s alive branch), `GP_EVENT_ACTOR_SIGHTED` (`track_sight`: the
+tick an actor starts perceiving an enemy, `GP_SIGHT_FIRST` the first ever, `GP_SIGHT_AGAIN` after `GP_SIGHT_LOST_TICKS` = 180 ticks
+out of sight; two small fields on the actor remember it) and `GP_EVENT_ACTOR_SCREAM` (every tick a projectile is attached to a
+living actor). The death needs no new event: `GP_EVENT_ACTOR_DEAD` already has the death record on the actor (`death_kind`,
+`death_part`, `death_flags`), and `voice_event` reads it. Scripted kills (`GP_HIT_SCRIPTED`) and silent damage make no sound.
+
+`level.c`: `aivox_load` + `aivox_prepare` after the weapon, HUD and dialogue preloads and before footsteps and ambience (it reads the
+CD only there; entries stay pinned until the next `sfx_enter_area`), `voice_frame` after `campaign_voice_poll` (scripted gate:
+`voice_started || voice_read != voice_write || dialogue_busy()` = `sound_scripted_dialog_is_playing`, `ai_communication.c:6269`: usages
+below the yell priority, which includes every sighted line, are dropped while a campaign line plays; pain, death and scream are not
+(`unit_make_damage_sound` never checks it)), `aivox_silence` in `resident_pause`, `aivox_shutdown` before `sfx_shutdown`.
+
+Playback: `object_impulse_sound_new` at the head (:1040) becomes `sfx_play(tag, volume, pan)` at the start. The clips are mono, so
+OpenCE plays them on a 3D channel (`update_channels` :3474 `_sound_channel_3d_bit`; `aivox.py` exports mono only): DirectSound inverse
+distance with the `unit_dialog` class distances 3 and 20 wu (`sound_classes.c:165`; the a10 `snd!` tags carry 0/0, so they inherit
+them), i.e. volume = 255 x `min(1, 3 / d)` and the sound is cut past 20 wu (`source_audible` :3263-3316; a unit more than 20 wu away does not
+play but its speech state runs). Pan = `dsound_sdl.c` spatialize: side over `sqrt(side^2 + ahead^2)` in the listener frame (right and
+forward axes), times d / 3 inside 3 wu, times 0.75, 128 + 127 x that. (Review fix: the first version used the linear
+`1 - (d - 3) / 17` ramp of the 2D stereo path :3597, which is 0.59 at 10 wu where OpenCE has 0.30, and `128 + 90 x side`.) A unit's new
+line takes over the channel of its earlier speech sound (`sound_find_channel` :2240 for a speech class sound with a source, then
+`sound_stop` on the old one :3719), so the port calls `sfx_stop` on the unit's own clip while it still plays (death over pain cuts the
+pain). At most `AIVOX_MAX_LIVE` = 3 voices; a new line takes the voice of a
+lower priority line (so death and scream always find one, an idle remark never does) and calls `sfx_stop` only on a channel whose clip
+has not ended yet (the KOS round robin reuses channels). The per-tag no-repeat mask of `sfx_play` (Sound core) keeps a two-version
+sound from repeating.
+
+### Where the research and the code disagree (the code wins)
+
+* "Not visible >= 3 s" is 180 ticks = **6 s** (30 Hz).
+* The team clocks do not refuse a shout: `ai_communication.c:6173` compares a delay it has not stored yet, so every priority with a
+  positive minimum tolerance (3 to 6, which includes shout 5) is re-enabled; the remaining time only delays the speech
+  (`candidate_delay` added to the play delay). Ported as written, with the comment.
+* At the first sighting 108 (never had a target) and 109 (no target visible for 180 ticks or ever) are both eligible, so the pick is
+  random by weight; 109 is not "recently in combat". 110 is `found_enemy`, raised for a re-sight.
+* The research planned a player rating of "30 wu, no fov/LOS"; the rating is ported in full (it is cheap) with the line of sight
+  optional.
+* `gameplay.c` already carries the death record (kind, part, flags): no death cause field was added.
+* No per-BSP voice mask in DCAV: the sfx index block's `area_mask` is the single source. No `sfx_play_voice`: `sfx_play` already
+  returns the channel and has the no-repeat mask.
+
+### Departures (Dreamcast constraint, smallest adaptation, what stays different)
+
+* **Residency: 2 of the 4 marine voices per BSP, shortest versions, a LEAN slot list.** AICA RAM: a whole voice is 0.3 to 4 MB
+  (grunt 3.9, each marine 2.9 to 4.0), the pool after weapons, footsteps and ambience is far smaller. Different: a marine has one of
+  2 voices, a sound has 1 to 2 versions (OpenCE up to 24), slots that nothing raises are absent. Marines pick their voice by actor id
+  (a stable pick among the resident ones), OpenCE by a global counter at creation (`unit_dialogue_determine_variant`).
+* **Fixed volume and pan** from the start of the line (one-shots have no per-clip update in `sfxmgr`; OpenCE follows the head every
+  tick). A fast mover pans wrong for a second or two. No occlusion, obstruction or underwater filter.
+* **3 live voices** (OpenCE 4 per sound definition, 1 per object). 64 channels, about 27 one-shot slots on the KOS round robin shared
+  with weapons, footsteps and ambience.
+* Same as OpenCE, worth knowing: idle, pain, death and scream speech has no player rating gate (only the sound's distance fade); the
+  rating gates the `ai_communication_event` lines (sighted), as ported.
+* **Proxies for facts the port does not track**: `combat_status >= definite` (death quiet or violent) = the actor saw an enemy in the
+  last 2 s (`last_seen > 0`); `instantaneous_acceleration >= 2` (death flying) = an explosion kill or `GP_HITF_INSTANT` (`weapons.bin`
+  carries no damage flags yet); `killed_instantly` (death instant) = a bullet kill in the head band (`gameplay.c` heads are a height
+  band, not a collision region); sighted FIRST/AGAIN stand for new and known prop (the port has no prop memory); falling and burning
+  deaths and pain are never produced.
+* **Attached projectile scream**: OpenCE screams while the actor flees from it (`action_flee.c:707`), the port has no flee, so it
+  screams every tick it is attached; the speech rules drop the repeats.
+* **Not ported**: `ai_handle_unit_effect` (the death scream that alerts neighbours), replies and conversations between units
+  (`ai_communication_notify`), friend-died and killed-by-player lines (96, 101), `ai_dialogue_triggers` (the script op is not
+  compiled), the sargeant and `sarge2` voices, permutation gain (`sfx_play` takes none; the a10 vocal permutations are 1.0), and every
+  usage other than the three sighted ones. Idle chatter runs for every non-braindead actor in the 32 nearest the player, as
+  `actor_communication_update` does for every active actor.
+* The sound is not a 3D object sound that follows the unit; a unit that dies keeps its death line only as long as the slot lives.
+* **Review additions (OpenCE behaviour the port does not have, none forced by the Dreamcast; each is a port approximation)**:
+  * *Enemy status of the usages.* For an actor in an encounter (every a10 AI spawn) `ai_communication_event` reads the status from the
+    ENCOUNTER, not the actor (`ai_communication.c` :6074-6096): 109 and 110 (status 2, "lost") need `encounter->enemy_visible_timer`
+    NONE or >= 180 ticks AND `encounter->enemy_alive`; only status 0 (108, "never") is the actor's own `any_target_ever`. The port
+    uses the actor's own unseen counter for status 2, so a squad mate who sees the player right after another one raised 108 can still
+    raise 109/110 where OpenCE's encounter timer would refuse. The note above about 108 and 109 both being eligible at a first
+    sighting was read from the no-encounter branch (:6054-6068) and holds only for an actor without an encounter.
+  * *No PVS test in the player rating.* `ai_communication_get_player_rating` (:2898-2902) skips the player (rating 0, no
+    line) when the two units' clusters are not in each other's PVS; the port has the ray (`aivox_world_t`, +0.5 when clear) but no PVS,
+    so a sighting shout through a wall within 30 wu still plays, without the clear-sight bonus. The ray in OpenCE sees the structure
+    only (:2922); `world_trace` also sees placed objects.
+  * *Idle chatter gate and combat flag.* OpenCE speaks idle only for an actor whose mode is alert or combat and that is not dormant
+    (`actor_communication_update` :3040, `actors.c` :4227 `!actor->meta.dormant`); the port uses "not braindead" and every occupied
+    actor. `in_combat` is `mode == combat && combat_status > artificial_combat_status` (`actors.c` :907); the port uses "has a
+    target and saw it" (`last_seen > 0`). Both choose between the vocalization 0 and 1 and the 2 idle time bounds.
+  * *Animation weight.* A possibility whose `unit_test_animation_impulse` passes weighs x2 (:6924); the port has no speech animations,
+    so every weight is x1. The usages raised here (108 and 109 in one event) share the animation type, so the relative pick is unchanged.
+  * *Ducking.* Not ducked while a scripted line plays (Footsteps departure 11).
+
+### Not verified by ear or on hardware (needs the dev image)
+
+Whether the lines are audible at the right moments (first contact shout, pain on hits, death), how often grunts chatter, whether the
+two-version pools repeat too much, clip quality at 11025 Hz, whether 3 live voices are enough in a firefight, how the load time of the
+voice blocks feels (seven blocks, one read each). The OpenCE rules are covered by the host tests; the mix is not.

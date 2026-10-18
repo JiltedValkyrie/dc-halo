@@ -26,8 +26,8 @@
 script PC before `src/level.c:save_checkpoint` copies the script, combat,
 device, weapon, and player-view values. `campaign_restore` validates the
 package generation and saved indices before applying them. The checkpoint is
-RAM-only: source Xbox can serialize its much larger game state, while this
-Dreamcast port has a bounded value snapshot and no campaign VMU save. On
+RAM-only while playing: source Xbox can serialize its much larger game state, while this
+Dreamcast port has a bounded value snapshot, written to the VMU on quit and win ([SAVEGAME.md](SAVEGAME.md)). On
 restore, resident models and audio are rebuilt at the level boundary.
 
 The converter currently maps safe, no-timeout, and unsafe `game_save` calls to
@@ -51,5 +51,42 @@ OpenCE `main_reset_map`, it does not reread the map from disc.
 Alpha maps (docs/MAPS.md) have no scripts, so no checkpoint event ever fires
 there: every death takes the same no-checkpoint path, and
 `campaign_begin_state` puts the player back at the chosen start point with the
-map's starting profile. Campaign VMU saves are planned as M6
-([ROADMAP.md](ROADMAP.md)).
+map's starting profile. Campaign VMU saves are M6 ([SAVEGAME.md](SAVEGAME.md)).
+
+## Death, pings and bodies (M4, 2026-10-16)
+
+OpenCE: `source/saved games/game_state.c:game_state_revert` restores the whole object state, so a body that lay on the floor at the
+checkpoint is there again, and one made after it is gone. `units/units.c:unit_died` (:2743) is where the biped stops being an actor;
+the body is an ordinary object from then on. `game/game.c:game_safe_to_save` (:533) counts a unit in its dying animation as dangerous
+(`units/units.c:any_unit_is_dangerous`, :2322).
+
+What the Dreamcast checkpoint holds and drops:
+
+- **Grew.** `gameplay_t` is still copied by value (`checkpoint.combat = gameplay`). `gameplay_actor_t` gained the damage fractions and
+  their decay timers, the ping and kill records, the per-actor thresholds, the dying time and the pointer-free animator (28 B: base
+  clip, soft ping overlay, blend): +104 B per actor, **+3328 B in the snapshot** (actor 320 B, `gameplay state 47572 bytes`). A restore
+  therefore brings back the clip an actor was in, its damage fractions and a ping that was running.
+- **Grew again (2026-10-17).** The difficulty work added per actor the scaled maxima, velocity, the burst machine (`ai_fire_t`, 52 B), shield stun,
+  the variant link and a few flags (`gameplay_actor_t` 324 -> 408 B in a host build) and to the player the maxima and the shield stun
+  (40 -> 52 B): `gameplay_t` 47,700 -> **50,412 B** (+2,712 B in the snapshot). The checkpoint copy restores the burst state, the link and the
+  player's maxima with the rest, and a live fight resumed from a copy is bit for bit the same (`tests/gameplay_test.c` `fight_determinism`). The weapon
+  tables themselves (`weapon.c`) are not state.
+- **Not saved: the corpse pool.** `src/corpse.c` (16 slots, 772 B, pointer-free) is cosmetic state owned by `level.c`, with its
+  level-side blend, visibility cache, pending ping and deferred weapon drop tables. `restore_checkpoint`, `campaign_begin_state` and
+  `unload_models` empty it through `actor_death_reset` (a restore and a new game discard the deferred weapon drops, a BSP unload
+  spawns them first). It is not a RAM limit (the pool is small); it is the plan's decision to keep bodies cosmetic. The difference from
+  OpenCE: a body made before the checkpoint is not drawn again after a revert, and one made after it disappears with the lost timeline
+  (OpenCE shows the first and removes the second).
+- **Dead stays dead.** The persistent ledger (`gameplay_persistent_t`, `campaign_set_dead`) still remembers a dead actor id, so a revert
+  or a revisit never raises it again (`gameplay_spawn` returns `GP_SPAWN_DEAD`); it just has no body. Bodies of actors that died in an
+  earlier visit of a BSP are not recreated.
+- **Reapplied after every spawn.** Thresholds, soft interrupt and the dying time are not in the persistent record: `populate_actors`
+  calls `actor_set_thresholds` after every spawn, restores included. An actor suspended mid-fight (`populate_actors` suspends the ones
+  beyond the nearest 32) restarts its animator in idle.
+- **Autosave waits for the dying clip.** `gameplay_danger_near_player` and the slot reuse in `gameplay_spawn` use the actor's
+  `death_duration` (the clip length in seconds, set by `actor_death_start`; the default 1.0 s only remains for a model with no `DCDA`
+  row) in place of the old one-second guess, so a checkpoint request is held while a body is still falling, as `any_unit_is_dangerous`
+  does. Autosave stays blocked while the player is dead (`game_safe_to_save`: `any_player_is_dead`).
+- **Player death.** Revert after 92 game ticks (`main.c:main_death_timer_expired`), no checkpoint means `campaign_begin_state` (the map
+  reset of `game_state_revert`), as above. The dead camera and the player's body are not saved: a restore calls `deadcam_done` and
+  empties the pool. The timer details are in [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Actor and player death (M4)".

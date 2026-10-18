@@ -100,6 +100,9 @@ def apply_profile(records, profile, model_names=None):
     A row is rejected (ERROR) when no scenario placement has that (kind, block), when its position differs, or when its
     model tag differs from the palette's model; the .pl writer refuses to build rather than apply a stale choice."""
     issues, applied = [], {}
+    for r in records:   # doors, gates and other machines are always written as Model, whatever the profile says
+        if r["kind"] in cp.NEVER_CARD_KINDS:
+            r["pl_representation"] = cp.REPRESENTATION_BYTE["mesh"]
     if not profile:
         return issues, applied
     by_id = {r["id"]: r for r in records}
@@ -141,6 +144,9 @@ def apply_profile(records, profile, model_names=None):
         if disabled and kind in cp.NEVER_DISABLE_KINDS:
             issues.append(cp.Issue(cp.ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address devices by name", [key]))
             continue
+        if kind in cp.NEVER_CARD_KINDS and rep == "card":
+            rep = "mesh"
+            issues.append(cp.Issue(cp.WARNING, "machine_not_card", f"{key}: a {kind} is never a card; it stays a model", [key]))
         if rep is not None:
             applied[record["id"]] = cp.REPRESENTATION_BYTE[rep]
             record["pl_representation"] = applied[record["id"]]

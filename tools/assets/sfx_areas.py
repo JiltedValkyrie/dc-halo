@@ -1,22 +1,41 @@
 #!/usr/bin/env python3
 """Split the a10 sound effects into residency groups that fit the 2 MB AICA sound RAM.
 
-  python tools/assets/sfx_areas.py [--map a10] [--budget 1800]     (budget in KB; leaves room for the driver + music stream)
+  python tools/assets/sfx_areas.py [--map a10] [--budget KB] [--out DIR]
+      --budget  runtime budget in KB; default = AICA pool - driver - dialogue streams (campaign map only) - margin
+      --out     write the outputs here instead of assets_build/<map>/sfx (dry runs)
 
 Needs assets_build/audio/{sfx.bin,audio_manifest.json} (tools/audio/convert_audio.py) and assets_build/<map>/bsp/bsp_index.json
 (run convert_bsp.py for all BSPs, not with --bsp).
-Output (assets_build/<map>/sfx/): sfx_common.bin, sfx_script.bin, sfx_<bsp>.bin and sfx_areas.json.
+Output (assets_build/<map>/sfx/): sfx_common.bin, sfx_script.bin, sfx_<bsp>.bin, sfx_play.bin (when blocks exist), sfx_index.bin
+(DCSX version 2) and sfx_areas.json (PC only, never staged: staging copies *.bin).
 
 Groups (only the "sfx" category sounds; music/dialog/cutscene audio streams from the CD):
-  common  reachable from the globals tag (player, weapons, projectiles, footsteps, damage ...) or used by 3+ areas
+  common  reachable from the globals tag (player, weapons, projectiles, damage ...) or used by 2+ areas
   script  reachable from the scenario outside the object palettes (script sound_impulse, effects, conversations ...);
           scripts cannot be tied to an area without simulating them, so this group is global
   <bsp>   sounds only needed by objects placed inside that BSP (position in bounds), encounters assigned to it, and the BSP's
           background-sound / sound-environment palettes
-Residency per area = common + script + area; the json lists each group's sounds with offsets inside its own pak and
-flags areas that exceed the budget and gives each area a `preload` list (smallest sounds first, 60% of the budget);
-the rest is loaded from the CD on first use into an LRU cache."""
+  play    contiguous blocks written by the feature exporters (footsteps, ambient loops, vocals); see PlayGroup
+Every snd! tag is stored in exactly ONE group (the index addresses a tag as first entry + count): a tag two areas need is
+promoted to common, a tag a play block carries leaves common/script/area, and write_index fails on a duplicate.
+
+Side files (all optional, JSON, PC only; absent = the old behaviour), written by the feature exporters into the sfx folder.
+Every exporter may own a file of its own, play_blocks_<exporter>.json / play_tags_<exporter>.json (tools/assets/aivox.py writes
+play_blocks_aivox.json), all of them are read, in name order, next to the plain play_blocks.json / play_tags.json:
+  play_tags.json    {"exclude": {"footsteps": [tag, ...], ...} | [tag, ...], "resident": [tag, ...]}
+                    exclude  tags that leave common/script/area although no play block carries them (tags in a block leave anyway)
+                    resident tags the runtime pins at level load (weapons, HUD ...); counted in the per-BSP runtime budget
+  play_blocks.json  {"blocks": [{"name": "footsteps", "bsps": null | ["a10a", ...], "entries": [
+                        {"tag": 12, "max_perms": 3},                     the tag's entries from the sfx pak (manifest order)
+                        {"tag": 99, "file": "ambient/loop.bin", "offset": 0, "size": 4096, "rate": 8000, "channels": 1,
+                         "samples": 8192, "loop": true}]}]}                raw AICA ADPCM from a file under assets_build/<map>
+Residency at run time is NOT "what is in the pak": the engine loads an explicit list (sfx_preload, sfx_preload_block). The
+per-BSP runtime report counts the play blocks of the BSP plus the `resident` tags and fails the build above the budget.
+The legacy `preload` lists in sfx_areas.json (smallest sounds first, 60% of the budget) are kept for the index but are
+not used by the engine."""
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -28,6 +47,20 @@ import convert_bsp as cb  # noqa: E402
 import halotags as ht  # noqa: E402
 
 PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is the on-demand cache
+INDEX_VERSION = 2
+GROUP_CAP = 24                  # src/sfx.h SFX_MAX_GROUPS
+FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP
+AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (AICA_RAM_START 0x30000)
+MARGIN = 64 * 1024              # allocator safety margin
+DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
+CAMPAIGN_MAPS = {"a10"}         # the only map with dialogue (docs/MAPS.md); every other map is Alpha and reserves nothing
+ALL_AREAS = 0xFFFFFFFF
+BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
+
+
+def runtime_budget_bytes(campaign):
+    """src/sfx.c sfx_budget_bytes(): pool - dialogue streams (campaign only) - margin."""
+    return AICA_POOL - MARGIN - (DIALOGUE_STREAMS if campaign else 0)
 OBJECTS = [("scenery", "scenery palette"), ("bipeds", "biped palette"), ("vehicles", "vehicle palette"),
            ("equipment", "equipment palette"), ("weapons", "weapon palette"), ("machines", "machine palette"),
            ("controls", "control palette"), ("light fixtures", "light fixture palette"),
@@ -83,28 +116,72 @@ def node_deps(m, node):
     return [d.tag for d in m.deps(node) if d.tag]
 
 
-def write_index(path, groups, preload, areas):
+def entry_flags(e):
+    """Index flags: bit0 the engine cannot play it (stereo, or over 65534 samples = the AICA loop counter), bit1 loop entry."""
+    flags = FLAG_UNPLAYABLE if (e["channels"] > 1 or e["samples"] > 65534) else 0
+    return flags | (FLAG_LOOP if e.get("loop") else 0)
+
+
+def check_unique_tags(rows, order):
+    """One group per tag, and a tag's entries adjacent: the index addresses a tag as (first entry, count)."""
+    where = {}
+    for r in rows:
+        where.setdefault(r[0], set()).add(r[6])
+    dup = {t: sorted(order[g] for g in gs) for t, gs in where.items() if len(gs) > 1}
+    if dup:
+        shown = ", ".join(f"{t}: {'+'.join(g)}" for t, g in sorted(dup.items())[:8])
+        raise ValueError(f"{len(dup)} sfx tags are stored in more than one group ({shown})")
+    last = {}
+    for i, r in enumerate(rows):
+        if r[0] in last and last[r[0]] != i - 1:
+            raise ValueError(f"sfx tag {r[0]}: entries are not adjacent in the index (a tag must be stored once, in one run)")
+        last[r[0]] = i
+
+
+def area_mask(bsps, areas):
+    """Block area bitmask: bit i = areas[i]; None = every area."""
+    if bsps is None:
+        return ALL_AREAS
+    if len(areas) > 32:
+        raise ValueError("a block area mask holds at most 32 areas")
+    mask = 0
+    for a in bsps:
+        if a not in areas:
+            raise ValueError(f"block names unknown area {a!r}")
+        mask |= 1 << areas.index(a)
+    return mask
+
+
+def write_index(path, groups, preload, areas, blocks=()):
     """Binary index the engine reads (src/sfx.c); little endian.
-      'DCSX' | version=1 | groups | entries | areas | tags | preload_total            (7 x u32)
-      groups  : groups x char[24]   name -> file sfx_<name>.bin
+      'DCSX' | version=2 | groups | entries | areas | tags | preload_total            (7 x u32)
+      groups  : groups x char[24]   name -> file sfx_<name>.bin; common, script, one per area, then "play" if present (max 24)
       entries : entries x {tag u32, offset u32, size u32, samples u32, rate u16, channels u8, group u8, perm u16, flags u16}
                 flags bit0 = the engine cannot play it (stereo, or over 65534 samples = the AICA loop counter)
+                      bit1 = loop entry (sfx_loop_start)
       tags    : tags x {tag u32, first_entry u32, count u32}     sorted by tag
       areas   : areas x {name char[16], first u32, count u32}    first/count index the preload array
-      preload : u32 entry ids, per area ordered by (group, offset) so the CD reads are sequential"""
-    order = ["common", "script"] + areas
+      preload : u32 entry ids, per area ordered by (group, offset) so the CD reads are sequential
+      blocks  : (version 2) u32 block_count, then blocks x {name char[16], first_entry u32, count u32, area_mask u32, flags u32}
+                the entries first..first+count-1 are contiguous in one pak (sfx_preload_block reads them in one go);
+                area_mask bit i = areas[i] (all ones = every area); flags bit0 = loop block
+    Version 1 (no block table) is what older builds wrote; the engine loads both. `blocks` are the PlayGroup.blocks dicts
+    (first is relative to the play group's entries). Raises ValueError when a tag is stored in two groups."""
+    order = ["common", "script"] + list(areas) + (["play"] if "play" in groups else [])
+    if len(order) > GROUP_CAP:
+        raise ValueError(f"{len(order)} sfx groups, the engine takes {GROUP_CAP}")
     base, entries = {}, []
     for gi, g in enumerate(order):
         base[g] = len(entries)
         for perm_idx, e in enumerate(groups[g]["entries"]):
-            flags = 1 if (e["channels"] > 1 or e["samples"] > 65534) else 0
-            entries.append((e["tag"], e["offset"], e["size"], e["samples"], e["rate"], e["channels"], gi, perm_idx, flags))
+            entries.append((e["tag"], e["offset"], e["size"], e["samples"], e["rate"], e["channels"], gi, perm_idx, entry_flags(e)))
     # perm number within its sound
     seen, rows = {}, []
     for tag, off, size, samples, rate, ch, gi, _, flags in entries:
         perm = seen.get(tag, 0)
         seen[tag] = perm + 1
         rows.append((tag, off, size, samples, rate, ch, gi, perm, flags))
+    check_unique_tags(rows, order)
     tags = {}
     for i, r in enumerate(rows):
         t = tags.setdefault(r[0], [i, 0])
@@ -114,7 +191,18 @@ def write_index(path, groups, preload, areas):
         ids = sorted((base[g] + i for g, i in preload[a]["entries"]), key=lambda i: (rows[i][6], rows[i][1]))
         area_rows.append((a, len(pre), len(ids)))
         pre.extend(ids)
-    out = bytearray(b"DCSX" + struct.pack("<6I", 1, len(order), len(rows), len(areas), len(tags), len(pre)))
+    block_rows = []
+    for b in blocks:
+        if not BLOCK_NAME.match(b["name"]):
+            raise ValueError(f"bad block name {b['name']!r}")
+        first = base["play"] + b["first"]
+        run = rows[first:first + b["count"]]
+        if len(run) != b["count"] or not run or any(r[6] != order.index("play") for r in run):
+            raise ValueError(f"block {b['name']} is not inside the play group")
+        if any(run[i][1] < run[i - 1][1] + run[i - 1][2] for i in range(1, len(run))) or any(r[1] % 32 for r in run):
+            raise ValueError(f"block {b['name']} is not a contiguous, 32 byte aligned run")
+        block_rows.append((b["name"], first, b["count"], area_mask(b.get("bsps"), list(areas)), 1 if b.get("loop") else 0))
+    out = bytearray(b"DCSX" + struct.pack("<6I", INDEX_VERSION, len(order), len(rows), len(areas), len(tags), len(pre)))
     for g in order:
         out += g.encode()[:23].ljust(24, b"\0")
     for r in rows:
@@ -125,7 +213,136 @@ def write_index(path, groups, preload, areas):
         out += a.encode()[:15].ljust(16, b"\0") + struct.pack("<II", first, count)
     for i in pre:
         out += struct.pack("<I", i)
+    out += struct.pack("<I", len(block_rows))
+    for name, first, count, mask, flags in block_rows:
+        out += name.encode().ljust(16, b"\0") + struct.pack("<IIII", first, count, mask, flags)
     path.write_bytes(bytes(out))
+
+
+class PlayGroup:
+    """The 'play' residency group: named, contiguous blocks that the feature exporters (footsteps, ambient loops, vocals)
+    add, in this process (add_block) or through play_blocks.json (load_play_blocks). Each entry is 32 byte aligned and the
+    entries of a block follow each other in sfx_play.bin, so the engine loads a block with one sequential read. A tag lives
+    in one block and its permutations stay together; a loop block holds only loop entries (mono, at most 65534 samples)."""
+    NAME = "play"
+
+    def __init__(self):
+        self.pak = bytearray()
+        self.entries = []
+        self.blocks = []
+
+    @property
+    def tags(self):
+        return {e["tag"] for e in self.entries}
+
+    def add_block(self, name, entries, bsps=None):
+        """entries: dicts with tag, data (AICA ADPCM bytes), rate, channels, samples, optional loop/sound/perm/gain.
+        bsps: area (BSP) names the block loads for, None = every area. Returns the block dict."""
+        if not BLOCK_NAME.match(name) or any(b["name"] == name for b in self.blocks):
+            raise ValueError(f"block name {name!r} is invalid or already used")
+        if not entries:
+            raise ValueError(f"block {name} is empty")
+        loop = [bool(e.get("loop")) for e in entries]
+        if any(loop) and not all(loop):
+            raise ValueError(f"block {name} mixes loop and one-shot entries")
+        known, seen = self.tags, set()
+        for i, e in enumerate(entries):
+            tag = e["tag"]
+            if tag in known:
+                raise ValueError(f"block {name}: tag {tag} already lives in another block")
+            if tag in seen and entries[i - 1]["tag"] != tag:
+                raise ValueError(f"block {name}: tag {tag} permutations are not adjacent")
+            seen.add(tag)
+            if not e["data"] or e["samples"] <= 0 or e["rate"] <= 0 or e["channels"] < 1:
+                raise ValueError(f"block {name}: tag {tag} has no data/samples/rate")
+            if e.get("loop") and (e["channels"] != 1 or e["samples"] > 65534):
+                raise ValueError(f"block {name}: loop tag {tag} must be mono and at most 65534 samples")
+        first = len(self.entries)
+        for e in entries:
+            while len(self.pak) % 32:
+                self.pak.append(0)
+            self.entries.append(dict(tag=e["tag"], sound=e.get("sound"), perm=e.get("perm", 0), offset=len(self.pak),
+                                     size=len(e["data"]), rate=e["rate"], channels=e["channels"], samples=e["samples"],
+                                     gain=e.get("gain", 1.0), loop=bool(e.get("loop"))))
+            self.pak += e["data"]
+        block = dict(name=name, first=first, count=len(entries), bsps=None if bsps is None else sorted(set(bsps)), loop=all(loop))
+        self.blocks.append(block)
+        return block
+
+    def group(self):
+        return dict(file="sfx_play.bin", bytes=len(self.pak), sounds=len(self.tags), entries=self.entries)
+
+    def block_bytes(self, block):
+        run = self.entries[block["first"]:block["first"] + block["count"]]
+        return sum(e["size"] for e in run)
+
+
+def play_side_files(sfx_dir, stem):
+    """<stem>.json and every <stem>_<exporter>.json in the sfx folder (sorted): each feature exporter (footsteps, ambient, aivox)
+    owns its file, so one exporter rewriting its blocks never drops another's."""
+    return [p for p in [sfx_dir / f"{stem}.json", *sorted(sfx_dir.glob(f"{stem}_*.json"))] if p.exists()]
+
+
+def load_play_tags(path):
+    """(exclude, resident) tag sets from play_tags.json; a missing file means neither (the old behaviour)."""
+    if not path.exists():
+        return set(), set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    ex = data.get("exclude", [])
+    exclude = {int(t) for v in ex.values() for t in v} if isinstance(ex, dict) else {int(t) for t in ex}
+    return exclude, {int(t) for t in data.get("resident", [])}
+
+
+def load_play_blocks(path, base, by_tag, sfx_bin, play):
+    """Add the blocks of play_blocks.json to `play`. Entry forms (see the module docstring): {"tag", "max_perms"?} takes the
+    tag's entries from the sfx pak, {"tag", "file", "offset", "size", "rate", "channels", "samples", "loop"?} reads raw data
+    from `file` (relative to `base`, the map's assets_build folder)."""
+    for b in json.loads(path.read_text(encoding="utf-8")).get("blocks", []):
+        out = []
+        for e in b["entries"]:
+            if "file" in e:
+                src = (base / e["file"]).resolve()
+                if base.resolve() not in src.parents:
+                    raise ValueError(f"block {b['name']}: {e['file']} is outside the map folder")
+                data = src.read_bytes()[e.get("offset", 0):e.get("offset", 0) + e["size"]]
+                if len(data) != e["size"]:
+                    raise ValueError(f"block {b['name']}: {e['file']} is shorter than offset+size")
+                out.append(dict(tag=e["tag"], data=data, rate=e["rate"], channels=e["channels"], samples=e["samples"],
+                                loop=e.get("loop", False)))
+            else:
+                src_rows = by_tag.get(e["tag"], [])
+                if not src_rows:
+                    raise ValueError(f"block {b['name']}: tag {e['tag']} has no sound in the sfx pak")
+                for r in src_rows[:e.get("max_perms") or len(src_rows)]:
+                    out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
+                                    channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
+                                    gain=r.get("gain", 1.0), loop=e.get("loop", False)))
+        play.add_block(b["name"], out, b.get("bsps"))
+
+
+def split_tags(glob, script, per_bsp, exclude=frozenset()):
+    """(common, script, area) tag sets with every tag in exactly one group. A tag two or more areas need is promoted to
+    common (it used to be stored in each of those area groups, which the index cannot address); `exclude` tags (play-block
+    tags) are in none of them."""
+    counts = {}
+    for tags in per_bsp.values():
+        for t in tags - exclude:
+            counts[t] = counts.get(t, 0) + 1
+    common = (set(glob) | {t for t, c in counts.items() if c >= 2}) - exclude
+    script = set(script) - exclude - common
+    return common, script, {k: v - exclude - common - script for k, v in per_bsp.items()}
+
+
+def runtime_report(groups, areas, play, resident_tags, budget):
+    """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
+    area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`."""
+    out = {}
+    for a in areas:
+        in_play = sum(play.block_bytes(b) for b in play.blocks if b.get("bsps") is None or a in b["bsps"])
+        pinned = sum(e["size"] for g in ("common", "script", a) for e in groups[g]["entries"]
+                     if e["tag"] in resident_tags and not entry_flags(e) & FLAG_UNPLAYABLE)
+        out[a] = dict(play=in_play, pinned=pinned, total=in_play + pinned)
+    return out
 
 
 def bsp_node_surfaces(entry):
@@ -136,8 +353,9 @@ def bsp_node_surfaces(entry):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    budget = int(argv[argv.index("--budget") + 1]) * 1024 if "--budget" in argv else 1800 * 1024
+    budget = int(argv[argv.index("--budget") + 1]) * 1024 if "--budget" in argv else runtime_budget_bytes(name in CAMPAIGN_MAPS)
     root = ht.ROOT / "assets_build"
+    sfx_dir = Path(argv[argv.index("--out") + 1]) if "--out" in argv else root / name / "sfx"
     audio = ht.audio_dir(name)
     manifest = json.loads((audio / "audio_manifest.json").read_text())
     sfx_bin = (audio / "sfx.bin").read_bytes()
@@ -200,15 +418,23 @@ def main(argv):
                 tags.extend(node_deps(m, e))
         per_bsp[short] = reach.sounds(tags)
 
-    counts = {}
-    for s in per_bsp.values():
-        for t in s:
-            counts[t] = counts.get(t, 0) + 1
-    common = set(glob) | {t for t, c in counts.items() if c >= 3}
-    script -= common
-    area = {k: v - common - script for k, v in per_bsp.items()}
+    # Feature exporters (footsteps, ambient loops, vocals) hand over their blocks through side files in the sfx folder; the
+    # tags they carry leave the common/script/area groups so each tag is stored once.
+    exclude, resident_tags = set(), set()
+    for tags_file in play_side_files(sfx_dir, "play_tags"):
+        ex, res = load_play_tags(tags_file)
+        exclude |= ex
+        resident_tags |= res
+    play = PlayGroup()
+    for blocks_file in play_side_files(sfx_dir, "play_blocks"):
+        load_play_blocks(blocks_file, root / name, by_tag, sfx_bin, play)
+    exclude |= play.tags
+    lost = sorted(t for t in exclude - play.tags if t in by_tag)
+    if lost:
+        sys.exit(f"play_tags.json excludes tags no play block carries (their sounds would vanish): {lost[:12]}")
+    common, script, area = split_tags(glob, script, per_bsp, exclude)
 
-    (root / name / "sfx").mkdir(parents=True, exist_ok=True)
+    sfx_dir.mkdir(parents=True, exist_ok=True)
 
     def pack(tags, fname):
         pak, rows = bytearray(), []
@@ -219,7 +445,7 @@ def main(argv):
                 rows.append(dict(tag=t, sound=e["sound"], perm=e["perm"], offset=len(pak), size=e["size"], rate=e["rate"],
                                  channels=e["channels"], samples=e["samples"], gain=e["gain"]))
                 pak += sfx_bin[e["offset"]:e["offset"] + e["size"]]
-        (root / name / "sfx" / fname).write_bytes(pak)
+        (sfx_dir / fname).write_bytes(pak)
         return rows, len(pak)
 
     groups, sizes = {}, {}
@@ -227,7 +453,7 @@ def main(argv):
         rows, size = pack(tags, f"sfx_{gname}.bin")
         groups[gname] = dict(file=f"sfx_{gname}.bin", bytes=size, sounds=len({r["tag"] for r in rows}), entries=rows)
         sizes[gname] = size
-    assigned = set(common) | set(script)
+    assigned = set(common) | set(script) | play.tags
     for v in area.values():
         assigned |= v
     unassigned = sorted({e["sound"] for t, es in by_tag.items() if t not in assigned for e in es})
@@ -249,8 +475,20 @@ def main(argv):
         preload[k] = dict(bytes=used, entries=chosen, on_demand_bytes=sum(c[2] for c in cand) - used,
                           cache_bytes=budget - used)
     report["preload_share"] = PRELOAD_SHARE
-    write_index(root / name / "sfx" / "sfx_index.bin", groups, preload, sorted(area))
-    (root / name / "sfx" / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))
+    if play.entries:
+        groups[PlayGroup.NAME] = play.group()
+        (sfx_dir / groups[PlayGroup.NAME]["file"]).write_bytes(play.pak)
+    else:
+        (sfx_dir / "sfx_play.bin").unlink(missing_ok=True)   # a stale pak would be staged although no index names it
+    # What the engine really keeps resident per BSP (the `resident` tags it pins, plus the BSP's play blocks) against the
+    # runtime budget; the pak totals above are not residency. A BSP over budget fails the build (after the report is written).
+    areas = sorted(area)
+    report["runtime_budget_bytes"] = budget
+    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget)
+    report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
+    report["play_blocks"] = [dict(b, bytes=play.block_bytes(b)) for b in play.blocks]
+    write_index(sfx_dir / "sfx_index.bin", groups, preload, areas, play.blocks)
+    (sfx_dir / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))
     print(f"sfx total {len(sfx_bin) / 1024:.0f} KB; never referenced from tags/placements: {len(unassigned)} sounds")
     for g in groups:
         print(f"  {g:10} {groups[g]['bytes'] / 1024:8.0f} KB  {groups[g]['sounds']:4} sounds")
@@ -258,6 +496,15 @@ def main(argv):
         p = preload[k]
         print(f"  {k:10} needs {v / 1024:6.0f} KB: preload {p['bytes'] / 1024:5.0f} KB ({len(p['entries'])} samples), "
               f"on demand {p['on_demand_bytes'] / 1024:6.0f} KB, LRU cache {p['cache_bytes'] / 1024:5.0f} KB")
+    for b in report["play_blocks"]:
+        print(f"  play block {b['name']:16} {b['bytes'] / 1024:7.0f} KB, {b['count']:3} entries, "
+              f"{'all areas' if b['bsps'] is None else ','.join(b['bsps'])}{', loop' if b['loop'] else ''}")
+    print(f"runtime budget {budget / 1024:.0f} KB per BSP (pool - driver - dialogue streams - margin):")
+    for k, v in report["runtime"].items():
+        flag = "  OVER BUDGET" if k in report["runtime_over_budget"] else ""
+        print(f"  {k:10} play {v['play'] / 1024:6.0f} KB + pinned tags {v['pinned'] / 1024:6.0f} KB = {v['total'] / 1024:6.0f} KB{flag}")
+    if report["runtime_over_budget"]:
+        sys.exit(f"sfx runtime residency exceeds {budget // 1024} KB in: {', '.join(report['runtime_over_budget'])}")
 
 
 if __name__ == "__main__":

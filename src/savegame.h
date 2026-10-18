@@ -1,0 +1,78 @@
+/* The campaign save (ROADMAP M6, docs/SAVEGAME.md): the last checkpoint written to a VMU file when the player quits to the title or wins a map
+ * (OpenCE game_state_save_to_persistent_storage, game_state.c:375), read back by the title's CONTINUE (game_state_try_and_load_from_persistent_storage,
+ * game_state.c:989). The format is versioned and written field by field, never a struct dump; zero valued array entries are not stored. The
+ * (de)serialiser is pure and host-tested (tests/savegame_test.c); the VMU file calls follow under _arch_dreamcast. */
+#ifndef HALO_SAVEGAME_H
+#define HALO_SAVEGAME_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include "campaign.h"
+#include "weapon.h"
+
+#define SAVE_VERSION 1
+#define SAVE_BLOCK 512
+#define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
+#define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */
+#define SAVE_MAX_BYTES (SAVE_MAX_BLOCKS * SAVE_BLOCK - SAVE_FILE_OVERHEAD)
+#define SAVE_MAX_ACTORS 200                      /* units with a record (alive or not yet met), nearest the player first */
+#define SAVE_MAX_DEVICES 640                     /* == CAMPAIGN_MAX_OBJECTS == devices.h DEVICE_NAMES (level.c asserts it) */
+#define SAVE_MAX_GROUPS 1312                     /* == devices.h DEVICE_GROUPS */
+#define SAVE_MAX_COLLECTED 256                   /* placed pickups the player has taken (the others are put out again by the level) */
+#define SAVE_FILE_NAME "HALOSAV"
+
+typedef struct { uint32_t id; float pos[3], yaw, health, shield; uint8_t dead, waypoint; } save_actor_t;
+typedef struct { uint16_t name; float position, power; uint8_t mflags; } save_device_t;   /* a device whose state differs from the scenario's */
+typedef struct { uint16_t index; float value; uint8_t flags; } save_group_t;
+typedef struct { uint8_t owned, overheated; uint16_t mag, reserve; float heat, age; } save_slot_t;
+
+typedef struct {
+    /* the header */
+    uint8_t map, difficulty, won;                /* map.h index; won: the map was won (Continue then has no checkpoint to resume) */
+    uint16_t bsp;
+    uint32_t package_id;                         /* campaign_t.package_id of the build that wrote it: a save never loads into another package */
+    /* the script: the checkpoint's campaign state (sounds in flight are not kept) */
+    campaign_snapshot_t script;
+    uint16_t track_count, spawn_count;
+    /* the level */
+    float eye[3], yaw, pitch, head;
+    uint8_t armed, hud_hide, hud_blink, input_off, cinematic_on;
+    int8_t look_invert;                          /* -1 the profile's setting, else the script's override */
+    float max_body, max_shield;
+    uint32_t music, music_alt;                   /* the looping sound tag (CAMPAIGN_NONE: none) and whether it plays its alternate */
+    uint8_t music_volume;
+    /* the player */
+    float health, shield;
+    uint8_t grenades, plasma_grenades, grenade_type, shield_off;
+    uint8_t weapon_kind;
+    save_slot_t slots[WPN_TYPES];
+    /* the world: units (their persistent records), devices, device groups */
+    uint16_t actor_count, device_count, group_count, collected_count;
+    save_actor_t actors[SAVE_MAX_ACTORS];
+    save_device_t devices[SAVE_MAX_DEVICES];
+    save_group_t groups[SAVE_MAX_GROUPS];
+    uint32_t collected[SAVE_MAX_COLLECTED];     /* gameplay pickup ids with nothing left */
+} save_t;
+
+typedef struct { uint8_t map, difficulty, won; uint16_t bsp; uint32_t package_id; } save_info_t;
+
+enum { SAVE_OK = 0, SAVE_BAD_FORMAT = -1, SAVE_BAD_CRC = -2, SAVE_CORRUPT = -3, SAVE_TOO_BIG = -4 };
+
+/* Writes the save into out (capacity bytes); returns the size, or 0 when it does not fit SAVE_MAX_BYTES / capacity. The nearest
+ * save->actor_count units come first: the caller sorts them, pack drops the tail until the whole file fits. */
+size_t save_pack(save_t *save, uint8_t *out, size_t capacity);
+/* SAVE_OK and *save filled, SAVE_BAD_FORMAT (magic, version, size), SAVE_BAD_CRC or SAVE_CORRUPT (a count or value out of range). */
+int save_unpack(save_t *save, const uint8_t *data, size_t size);
+/* The header alone, after the checksum of the whole file. Same results as save_unpack. */
+int save_peek(save_info_t *info, const uint8_t *data, size_t size);
+uint32_t save_crc32(const uint8_t *data, size_t size);
+
+#ifdef _arch_dreamcast
+/* The VMU file. Write: SAVE_VMU_OK, SAVE_VMU_NONE (no memory card), SAVE_VMU_FULL (not enough free blocks), SAVE_VMU_ERROR.
+ * Read: the bytes in a malloc'd block (free it), or NULL. */
+enum { SAVE_VMU_OK = 0, SAVE_VMU_NONE = -1, SAVE_VMU_FULL = -2, SAVE_VMU_ERROR = -3 };
+int save_vmu_write(const uint8_t *data, size_t size);
+uint8_t *save_vmu_read(size_t *size);
+#endif
+
+#endif

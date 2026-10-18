@@ -26,12 +26,36 @@ timing. Normal difficulty speech branch baked for every gameplay difficulty.
 - Skip/restart clears actors and queued cinematic events. Campaign caller owns watched/skipped handoff.
 - Generic `video_play()` still available for title intro and other preconverted movies. Explicit missing/invalid/I/O/audio results; complete and skipped results separate.
 
+## Recorded biped movement (`tools/assets/recorded_paths.py`, `campaign/cinematic_paths.bin`)
+
+OpenCE plays a recording by feeding a unit its recorded control every tick (`recorded_animations.c` :279 `recorded_animations_update` -> `unit_control`,
+`units.c` :11814): throttle, facing / aiming / looking vectors, control flags, animation state. The unit then moves by its own simulation. The port
+decodes the 99 a10 recordings exactly (`recorded_animation_playback.c` :371 `recorded_animation_apply_event_stream`, :540-:790 the event appliers,
+`recorded_animation_initialize.c` the initial control; all 99 end on the tick their declared length says) and simulates the biped's side offline,
+with the rules traced from `units/bipeds.c`:
+
+| Rule | Source | Port |
+| --- | --- | --- |
+| each tick the facing turns, then the throttle picks the state, then the root motion of the current frame moves the unit, then the clip advances | `biped_update` :4256-4400 | the same order in `simulate_biped` |
+| moving: the body turns toward the recorded facing at `moving turning speed` (a10: 300 degrees a second) and snaps on overshoot; standing: a turn clip starts when the facing is further than the stationary turning threshold (90 degrees) away | `biped_update_turning` :3240-3532 | the same, with the tag values read from the `bipd` |
+| throttle: |forward| >= |left| picks move-front / back, else move-left / right; under 0.1 it is zero | `biped_update_moving` :3560-3600, `biped_update` :4297 | the same |
+| root motion: the clip's frame info (dx forward, dy left per tick in the unit's frame, dyaw for turns) at the current frame | `biped_update_moving` :3640-3760 | the same, on the graph's real frame info; a turn clip rotates the unit by its dyaw |
+| a turn clip plays out unless a move is wanted (`unit_animation_state_interruptable` :7965); move and idle clips loop | `units.c` :7965-8056 | the same |
+| control flag bit 9 (force alert) puts the unit in the alert seat: the walking clips (0.7 wu in 31 frames) rather than the stand seat's run (1.5 wu in 20) | `unit_update_animation` :10190 | the seat follows the flag |
+
+Differences and hypotheses, none of them hidden: the clip family uses the weapon label the cutscene's idle already uses (`pistol`; the units' real labels
+are not known in the cutscene), a unit that is not in its seat's idle at the start of a recording is taken to be; OpenCE blends the pose over 6 ticks at a state
+change (`unit_animation_compute_interpolation_frame_count` :10027), the cutscene does not; the height stays (no ground following, no collision, no physics
+pill); aiming and looking vectors (the head and torso follow them) are not applied. The path is baked relative to the unit's pose when the recording
+starts and chained when a unit has two recordings in a row (`x10_crew_walk_2_start` / `_finish`). It reaches the cutscene as an `OP_PATH` event (op 19)
+after the `OP_RECORDING` mark; `cinematic.c update_paths` interpolates the baked samples and hands the clip name and frame to `level.c`, which draws the unit's own
+clip from its graph. 32 plays are replayed (every biped in x10); the cards of distant crew move along their path but keep their baked pose.
+
 ## Approximation still visible
 
-Recorded unit control streams are not replayed; doing that would require the
-source unit and vehicle simulation. Their actors therefore hold a pose instead
-of following a flight or walk path. Relative cameras use a static actor
-transform. Some async cosmetic threads and screen effects remain omitted.
+Recorded unit control streams of **bipeds** are replayed (next section); those of vehicles (the fighter bombers' `fly_straight`, the pelicans'
+`x10_pelican_*`, `scorpion_idle`: 23 of the 55 plays in x10) are not, because they need the vehicle simulation (ROADMAP M10-11 and M14-16): those actors
+hold a pose. Relative cameras use a static actor transform. Some async cosmetic threads and screen effects remain omitted.
 Ship flight, lip movement and some interactions remain incomplete.
 `cinematics_report.json` records omitted operations and model dependencies by
 BSP. The older 30-tick recording wait fallback is removed; selected custom

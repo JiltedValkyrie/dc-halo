@@ -16,6 +16,93 @@ sys.path.insert(0,str(ROOT/'tools/assets'))
 import convert_campaign as cc
 
 
+def hs_nodes(*statements):
+    """Script nodes for nested calls: ['name', arg, ...]; numbers are reals, bools booleans, ('tag', n) a tag datum, ('ref', k, n) a typed datum.
+    Returns (nodes, [datum of each statement])."""
+    nodes,counter=[],[1000]
+    def new():
+        counter[0]+=1
+        return counter[0]
+    def build(x):
+        d=new()
+        if isinstance(x,bool): nodes.append({'datum':d,'flags':9,'next':cc.NONE,'type_id':5,'data':int(x),'index_union':5})
+        elif isinstance(x,(int,float)): nodes.append({'datum':d,'flags':9,'next':cc.NONE,'type_id':6,'data':struct.unpack('<I',struct.pack('<f',x))[0],'index_union':6})
+        elif isinstance(x,tuple): nodes.append({'datum':d,'flags':9,'next':cc.NONE,'type_id':x[1] if x[0]=='ref' else 0,'data':x[-1],'index_union':0})
+        else:
+            child=new()
+            args=[build(a) for a in x[1:]]
+            nodes.append({'datum':d,'flags':0,'child':child,'index_union':0,'next':cc.NONE})
+            nodes.append({'datum':child,'flags':1,'text':x[0],'next':args[0] if args else cc.NONE})
+            by={n['datum']:n for n in nodes}
+            for a,b in zip(args,args[1:]): by[a]['next']=b
+        return d
+    return nodes,[build(x) for x in statements]
+
+
+class TutorialOpTests(unittest.TestCase):
+    def compile(self,*statements,**options):
+        nodes,data=hs_nodes(*statements)
+        compiler=cc.Compiler({'globals':[],'trigger volumes':[],'cutscene camera points':[{}]*4,'scripts':[]},{'nodes':nodes,'expressions':[]},**options)
+        compiler.owner='t'
+        for d in data: compiler.statement(d)
+        return compiler
+
+    def events(self,compiler,kind):
+        return [tuple(c[2:]) for c in compiler.code if c[0]==cc.OPS['event'] and c[1]==cc.EVENT[kind]]
+
+    def test_player_controls_and_hud(self):
+        c=self.compile(['player_enable_input',False],['hud_show_health',True],['hud_blink_shield',True],['hud_show_crosshair',False],
+                       ['unit_set_maximum_vitality',['player0'],100.0,75.0],['unit_set_current_vitality',['player0'],12.5,0.0],
+                       ['player0_look_invert_pitch',True])
+        self.assertEqual(self.events(c,'player'),[(0,0,0.0),(1,1,1.0),(2,2,1.0),(0,1,0.0),(75,3,100.0),(0,4,12.5),(1,5,0.0)])
+
+    def test_vitality_of_another_unit_rejected(self):
+        with self.assertRaisesRegex(ValueError,'non-player'): self.compile(['unit_set_maximum_vitality',['ai_actors',('ref',17,5)],1.0,0.0])
+
+    def test_camera_and_cinematic_ops(self):
+        c=self.compile(['cinematic_start'],['camera_control',True],['camera_set',('ref',13,1),0],['camera_set',('ref',13,0),250],['cinematic_stop'],['camera_control',False])
+        self.assertEqual(self.events(c,'camera'),[(1,0,0.0),(1,1,0.0),(1,2,0.0),(0,2,250.0),(0,0,0.0),(0,1,0.0)])
+        with self.assertRaisesRegex(ValueError,'camera point'): self.compile(['camera_set',('ref',13,9),0])
+
+    def test_damage_effect_is_flash_vibration_and_sound(self):
+        info=dict(sound=2975,damage=0.0,flash_type='lighten',fade='linear',intensity=1.0,color=[0.0,0.9,0.8,0.28],duration=2.0,
+                  low=(0.0,0.0,'linear'),high=(0.5,0.5,'linear'))
+        c=self.compile(['damage_new',('ref',26,77),('ref',12,3)],damage_info=lambda tag: info)
+        self.assertEqual(self.events(c,'screen'),[(60|255<<16,cc.SCREEN_FLASH,float(230<<16|204<<8|71))])
+        self.assertEqual(self.events(c,'player'),[(15|1<<16,cc.PLAYER_AUX['rumble'],0.5)])
+        self.assertEqual(self.events(c,'dialogue'),[(2975,1,1.0)])
+        info['damage']=5.0
+        with self.assertRaisesRegex(ValueError,'damaging'): self.compile(['damage_new',('ref',26,77),('ref',12,3)],damage_info=lambda tag: info)
+
+    def test_sound_impulse_stop_and_sfx_loops(self):
+        c=self.compile(['sound_impulse_stop',('ref',24,2975)],['sound_looping_start',('ref',27,2765),('ref',0,0),1.0],['sound_looping_stop',('ref',27,2765)],sfx_loops={2765})
+        self.assertEqual(self.events(c,'dialogue'),[(2975,3,0.0)])
+        self.assertEqual(self.events(c,'music'),[])
+        self.assertEqual(len(c.audit),2)
+
+    def test_staging_ops_without_a_counterpart_are_noted(self):
+        c=self.compile(['unit_enter_vehicle',['player0'],('ref',39,1),('ref',9,1)],['cinematic_screen_effect_start',True],['game_skip_ticks',7],['ai_grenades',False])
+        self.assertEqual(len(c.audit),4)
+        self.assertEqual(c.code,[])
+
+    def test_look_predicates(self):
+        nodes,data=hs_nodes(['player0_look_pitch_is_inverted'],['player_action_test_accept'])
+        compiler=cc.Compiler({'globals':[],'trigger volumes':[]},{'nodes':nodes,'expressions':[]})
+        compiler.owner='t'
+        compiler.expression(data[0]); compiler.expression(data[1])
+        self.assertEqual([(t[0],t[1]) for t in compiler.pred],[(cc.PRED['look_inverted'],0),(cc.PRED['action'],512)])
+
+    def test_camera_table_rows(self):
+        inv={'cutscene camera points':[{'name':'a','position':[1.0,2.0,3.0],'orientation':[-2.0,-0.1,0.2],'field of view':1.2217304706573486},
+                                       {'name':'b','position':[0.0,0.0,0.0],'orientation':[0.0,0.0,0.0],'field of view':0.0}]}
+        blob=cc.camera_table(inv)
+        self.assertEqual((blob[:4],struct.unpack_from('<I',blob,4)[0]),(b'DCCM',2))
+        row=struct.unpack_from(cc.CAMERA_ROW,blob,8+struct.calcsize(cc.CAMERA_ROW))
+        self.assertEqual(row[0].rstrip(b'\x00'),b'b')
+        self.assertAlmostEqual(row[7],1.22173047,places=6)   # camera_scripting.c:309: no field of view means 70 degrees
+
+
+
 class SpawnOverrideTests(unittest.TestCase):
     def test_overrides_from_profile(self):
         profile={"spawns":[{"id":3,"model_tag":402,"disabled":True},{"id":5,"disabled":True},{"id":7,"model_tag":208},
@@ -55,6 +142,48 @@ class ConversionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'unsupported REQUIRED predicate'):
             compiler.expression(1)
 
+    def test_team_nav_point_flags_compile_to_events(self):
+        # hs.c:14672-14690: activate [navpoint, team, flag, real]; deactivate [team, flag]. Values match a10's mission_tunnel nodes.
+        def arg(datum,nxt,type_id,data): return {'datum':datum,'flags':9,'next':nxt,'type_id':type_id,'data':data,'index_union':type_id}
+        def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0},
+                                                   {'datum':child,'flags':1,'text':name,'next':first}]
+        nodes=(call(1,2,'activate_team_nav_point_flag',3)+
+               [arg(3,4,21,1),arg(4,5,33,0xffff0001),arg(5,6,12,40),arg(6,cc.NONE,6,struct.unpack('<I',struct.pack('<f',0.5))[0])]+
+               call(10,11,'deactivate_team_nav_point_flag',12)+[arg(12,13,33,0xffff0001),arg(13,cc.NONE,12,40)])
+        compiler=cc.Compiler({'globals':[],'trigger volumes':[]},{'nodes':nodes,'expressions':[]})
+        compiler.owner='t'
+        compiler.statement(1); compiler.statement(10)
+        events=[(c[2],c[3],c[4]) for c in compiler.code if c[0]==cc.OPS['event'] and c[1] in (cc.EVENT['nav_on'],cc.EVENT['nav_off'])]
+        self.assertEqual([(c[1],c[2],c[3],c[4]) for c in compiler.code],[(cc.EVENT['nav_on'],40,1,0.5),(cc.EVENT['nav_off'],40,0,0.0)])
+        self.assertEqual(len(events),2)
+
+    def test_player_effect_shake_maxima_compile_to_events(self):
+        # player_effects.c:672 / :397: translation (horizontal, vertical, depth) and rotation (yaw, pitch, roll degrees); events read three scratch globals
+        def f(x): return struct.unpack('<I',struct.pack('<f',x))[0]
+        def arg(datum,nxt,data): return {'datum':datum,'flags':9,'next':nxt,'type_id':6,'data':f(data),'index_union':6}
+        def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0,'next':cc.NONE},
+                                                   {'datum':child,'flags':1,'text':name,'next':first}]
+        nodes=(call(1,2,'player_effect_set_max_translation',3)+[arg(3,4,0.01),arg(4,5,0.0),arg(5,cc.NONE,0.02)]+
+               call(10,11,'player_effect_set_max_rotation',12)+[arg(12,13,0.1),arg(13,14,0.1),arg(14,cc.NONE,0.2)])
+        compiler=cc.Compiler({'globals':[],'trigger volumes':[]},{'nodes':nodes,'expressions':[]})
+        compiler.owner='t'
+        compiler.statement(1); compiler.statement(10)
+        events=[(c[2],c[3]) for c in compiler.code if c[0]==cc.OPS['event'] and c[1]==cc.EVENT['shake']]
+        self.assertEqual(events,[(cc.SHAKE_TEMP,0),(cc.SHAKE_TEMP+3,1)])
+        self.assertEqual([c[1] for c in compiler.code if c[0]==cc.OPS['set']],[cc.SHAKE_TEMP+k for k in range(6)])
+
+    def test_staging_ops_compile_to_actor_events(self):
+        # ai_actors <ref> is the only object list a10 stages; shield must be zero, health is absolute (unit_scripting_commands.c:103)
+        def arg(datum,nxt,type_id,data): return {'datum':datum,'flags':9,'next':nxt,'type_id':type_id,'data':data,'index_union':type_id}
+        def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0},
+                                                   {'datum':child,'flags':1,'text':name,'next':first}]
+        nodes=call(1,2,'object_cannot_take_damage',3)+call(3,4,'ai_actors',5)+[arg(5,cc.NONE,17,0x80010003)]
+        nodes[0]['next']=nodes[2]['next']=cc.NONE   # call nodes are list members too
+        compiler=cc.Compiler({'globals':[],'trigger volumes':[]},{'nodes':nodes,'expressions':[]})
+        compiler.owner='t'
+        compiler.statement(1)
+        self.assertEqual([(c[1],c[2],c[3],c[4]) for c in compiler.code],[(cc.EVENT['actor'],0x80010003,0,0.0)])
+
     def test_ai_scope_encoding_preserved(self):
         inventory={'globals':[],'trigger volumes':[]}
         raw=0x80040023
@@ -83,10 +212,15 @@ class ConversionTests(unittest.TestCase):
                           {'datum':3,'flags':1,'data':0,'next':cc.NONE}], 'expressions':[]}
         compiler=cc.Compiler(inventory,scripts,{10:90,11:45})
         compiler.statement(1)
+        # begin (the level decides whether its participants exist), skip the lines when unable (status 5), the lines, end (status 6)
         self.assertEqual([row[0] for row in compiler.code],
-                         [cc.OPS[n] for n in ('event','wait','delay','event','wait')])
-        self.assertEqual([row[2] for row in compiler.code if row[0]==cc.OPS['event']],[10,11])
-        self.assertEqual(compiler.pred,[[cc.PRED['sound_time'],10,90.0],
+                         [cc.OPS[n] for n in ('event','branch','event','wait','delay','event','wait','event')])
+        self.assertEqual([row[2] for row in compiler.code if row[0]==cc.OPS['event']],[0,10,11,0])
+        self.assertEqual([row[1] for row in compiler.code if row[0]==cc.OPS['event']],
+                         [cc.EVENT['conversation'],cc.EVENT['dialogue'],cc.EVENT['dialogue'],cc.EVENT['conversation']])
+        self.assertEqual(compiler.code[1][3],len(compiler.code)-1)   # unable: jump over the lines to the end event
+        self.assertEqual(compiler.pred,[[cc.PRED['conv_status'],0,0.0],[cc.PRED['const'],0,5.0],[cc.PRED['!='],0,0.0],
+                                        [cc.PRED['sound_time'],10,90.0],
                                         [cc.PRED['not'],0,0.0],
                                         [cc.PRED['const'],0,15.0],
                                         [cc.PRED['sound_time'],11,45.0],
@@ -96,7 +230,7 @@ class ConversionTests(unittest.TestCase):
         scripts['nodes'][1]['text']='ai_conversation_status'
         status=cc.Compiler(inventory,scripts)
         status.expression(1)
-        self.assertEqual(status.pred,[[cc.PRED['const'],0,6.0]])
+        self.assertEqual(status.pred,[[cc.PRED['conv_status'],0,0.0]])
 
     def test_containment_repeated_door_command_returns_false(self):
         # OpenCE device_group_change returns false when the prior command
@@ -267,6 +401,7 @@ class HostRuntimeTests(unittest.TestCase):
             if candidate.exists(): compiler=str(candidate)
         if not compiler: raise unittest.SkipTest('host C compiler missing')
         cls.temp=tempfile.TemporaryDirectory()
+        cls.compiler=compiler
         cls.binary=Path(cls.temp.name)/('campaign.exe' if os.name=='nt' else 'campaign')
         cls.env=os.environ.copy()
         cls.env['PATH']=str(Path(compiler).parent)+os.pathsep+cls.env.get('PATH','')
@@ -281,6 +416,34 @@ class HostRuntimeTests(unittest.TestCase):
         subprocess.run([str(self.binary),*map(str,args)],cwd=ROOT,env=self.env,check=True)
 
     def test_runtime_state_machine(self): self.run_host()
+
+    def compile_host(self, name, sources, flags=()):
+        binary=Path(self.temp.name)/(name+('.exe' if os.name=='nt' else ''))
+        subprocess.run([self.compiler,'-std=gnu17','-O2','-Wall','-Wextra','-Werror','-Isrc','-Ithird_party/sh4zam/include',
+                        '-Dmemalign(a,n)=malloc(n)',*flags,*sources,'-lm','-o',str(binary)],cwd=ROOT,env=self.env,check=True)
+        return binary
+
+    def test_ai_navigation(self):
+        binary=self.compile_host('ai_nav',['tests/ai_nav_test.c','src/ai_nav.c'])
+        subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
+
+    def test_ai_orders(self):
+        # command list executor, squads, migration, stances against synthetic tables, then the real a10 ai.bin
+        binary=self.compile_host('ai',['tests/ai_test.c','src/ai.c','src/ai_nav.c','src/campaign.c','src/gameplay.c','src/weapon.c','src/collision.c'])
+        real=ROOT/'assets_build/a10/campaign/ai.bin'
+        subprocess.run([str(binary),*([str(real)] if real.exists() else [])],cwd=ROOT,env=self.env,check=True)
+
+    def test_autosave_state_machine(self):
+        # OpenCE main.c checkpoint request: safe checks every 11 ticks, four in a row, 240 tick give-up, unsafe and cancel
+        binary=Path(self.temp.name)/('autosave.exe' if os.name=='nt' else 'autosave')
+        subprocess.run([self.compiler,'-std=c99','-O2','-Wall','-Wextra','-Werror','-Isrc','tests/autosave_test.c','src/autosave.c','-o',str(binary)],
+                       cwd=ROOT,env=self.env,check=True)
+        subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
+
+    def test_savegame_serialisation(self):
+        # ROADMAP M6: the VMU save is written field by field with a checksum; round trip, damage, version, and the 30 block cap
+        binary=self.compile_host('savegame',['tests/savegame_test.c','src/savegame.c'])
+        subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
 
     def test_real_package_and_corruption(self):
         path=ROOT/'assets_build/a10/campaign/a10.dccp'

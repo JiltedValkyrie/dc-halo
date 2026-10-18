@@ -767,6 +767,9 @@ class EditorState:
                 result.skipped.append((key, "no model"))
                 continue
             vehicle = cp.is_vehicle_model(e.model_name)
+            if rep == "card" and e.source != "cutscene" and e.kind in cp.NEVER_CARD_KINDS:
+                result.skipped.append((key, f"a {e.kind} (door, gate ...) is never a card"))
+                continue
             before = self._row_copy(key)
             if vehicle and rep == "card" and not (before and before.get("representation")):
                 result.skipped.append((key, "vehicles are already cards"))
@@ -1166,6 +1169,8 @@ class EditorState:
             reason_model = reason_card = "Some selected items have no model."
         if all(vehicles):
             reason_card = reason_card or "Vehicles are already cards by default."
+        if any(e.source != "cutscene" and e.kind in cp.NEVER_CARD_KINDS for e in ents):
+            reason_card = reason_card or "Doors, gates and other machines are never cards: only characters, vehicles and props are."
         rep_choices = (("default", "Default", True, ""),
                        ("model", "Model", not reason_model, reason_model),
                        ("card", "Card", not reason_card, reason_card))

@@ -282,7 +282,8 @@ Actors hold their weapon as a card at the hand.
 2. **Bias 0.** The card sits at the weapon's own depth and is depth-tested against the body, so parts behind the torso are hidden.
    Static cards are pulled forward by `CARD_BIAS`; held cards are not.
 3. **Lighting.** The sun is baked into the atlas in weapon space, so it turns with the gun. There is no flashlight term.
-4. **No weapon on a dead actor.** OpenCE drops the weapon object on death (`units.c:2842`); the dropped weapon comes with M3.
+4. **No weapon card on a dead actor.** OpenCE keeps the weapon in the hand until `weapon_drop_delay_ticks` and then drops it (`units.c:2842`,
+   :5703); the port drops the pickup after that delay (M3/M4) but the held card is gone at the instant of death (WEAPON_AUDIT.md M4).
 5. **No weapon when the body is not drawn** (culled, beyond reach, or the object list is full).
 6. **Stand seat only.** The hand marker and the stance always come from the stand seat; OpenCE uses the current seat (alert, crouch
    and flee classes may differ). The class clip is played as is, with no random permutation (`model_animations.c:692`).

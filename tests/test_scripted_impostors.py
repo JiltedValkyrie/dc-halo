@@ -51,7 +51,8 @@ class ScriptedTests(unittest.TestCase):
         policy = "\n".join(re.search(rf"^static [^\n]*\b{name}\(.*?^\}}", source, re.S | re.M).group()
                            for name in ("placement_may_card", "placement_reach", "placement_motion"))
         cull_unit = re.search(r"^#define CULL_UNIT .*$", source, re.M).group()
-        fixture = '#include <string.h>\n' + classifier + r'''
+        # the fixture's model_t / placement_t are the fields the copied policy reads, not level.c's whole structs: positional initializers stop at them
+        fixture = '#include <string.h>\n#pragma GCC diagnostic ignored "-Wmissing-field-initializers"\n' + classifier + r'''
 #include <assert.h>
 #include <math.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -62,8 +63,8 @@ static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR
 #define OBJECT_VERTEX_BUDGET 1000u
 static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles may own an atlas too */
 typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;
-typedef struct { int card_required,distant,hero,has_opaque,card_only,character,vehicle; void *card_mem; motion_card_t *motion_cards; } model_t;
-typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; } placement_t;
+typedef struct { int card_required,distant,hero,has_opaque,card_only,character,vehicle; void *card_mem; motion_card_t *motion_cards; int machine; } model_t;
+typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; } placement_t;
 static int vehicle_card(const model_t *m) { return m->vehicle; }   /* level.c: a vehicle model with no placement asking for its mesh */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
 typedef struct { float m[12]; } anim_mat_t;

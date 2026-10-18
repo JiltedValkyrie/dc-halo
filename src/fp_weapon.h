@@ -6,8 +6,11 @@
 
 #include "anim.h"
 
-enum { FP_STATE_IDLE, FP_STATE_POSING, FP_STATE_FIRE, FP_STATE_RELOAD_EMPTY, FP_STATE_RELOAD_FULL, FP_STATE_READY };
-enum { FP_MSG_READY, FP_MSG_FIRE, FP_MSG_RELOAD_EMPTY, FP_MSG_RELOAD_FULL };
+enum { FP_STATE_IDLE, FP_STATE_POSING, FP_STATE_FIRE, FP_STATE_RELOAD_EMPTY, FP_STATE_RELOAD_FULL, FP_STATE_READY,
+       FP_STATE_SECONDARY_FIRE, FP_STATE_OVERHEATING, FP_STATE_OVERHEATING_AGAIN, FP_STATE_OVERHEATED, FP_STATE_OVERHEATED_EXIT,
+       FP_STATE_SHOTGUN_ENTER, FP_STATE_SHOTGUN_EXIT_EMPTY, FP_STATE_SHOTGUN_EXIT_FULL };
+enum { FP_MSG_READY, FP_MSG_FIRE, FP_MSG_RELOAD_EMPTY, FP_MSG_RELOAD_FULL, FP_MSG_FIRE2, FP_MSG_OVERHEATING, FP_MSG_SHOTGUN_ENTER,
+       FP_MSG_SHOTGUN_EXIT_EMPTY, FP_MSG_SHOTGUN_EXIT_FULL };
 
 typedef struct {
     const anim_set_t *set;
@@ -22,11 +25,15 @@ typedef struct {
     int ticks_idle, ticks_until_pose;
     float last_yaw, last_pitch, tick_accum;
     int have_last, moving_prev;
+    int overheated;                  /* the weapon is overheated: OVERHEATING ends in OVERHEATED, which leaves through OVERHEATED_EXIT */
     uint32_t rng;
 } fp_weapon_t;
 
 void fp_init(fp_weapon_t *fp, const anim_set_t *set);
 void fp_message(fp_weapon_t *fp, int message);
+/* The weapon's overheated flag, every frame (first_person_weapons.c :946, :1015): a ready weapon that is overheated plays
+ * overheating-again, and the overheated loop ends with the exit animation when it cools. */
+void fp_set_overheated(fp_weapon_t *fp, int overheated);
 /* throttle: forward / left in -1..1; yaw, pitch in radians. */
 void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle_left, int airborne, float yaw, float pitch);
 /* The graph matrices for this frame (root: where the camera is). rounds_loaded drives the ammunition overlay. */

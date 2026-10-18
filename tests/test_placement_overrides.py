@@ -94,8 +94,11 @@ class RepresentationByteTests(unittest.TestCase):
         for rows in files.values():
             for packed in rows:
                 self.assertEqual(len(packed), 32)
-                self.assertEqual(packed[29], 0)
                 model, *values, kind, rep = struct.unpack("<I6fBB2x", packed)
+                if kind in (5, 6):   # machines and controls (doors, gates ...) are always written as Model, never a card
+                    self.assertEqual(packed[29], 1)
+                    continue
+                self.assertEqual(packed[29], 0)
                 self.assertEqual(packed, struct.pack("<I6fB3x", model, *values, kind))   # what the old writer produced
 
     def test_profile_rows_become_byte_29_in_every_bsp_that_lists_them(self):

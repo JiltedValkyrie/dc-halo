@@ -56,7 +56,11 @@ class CampaignStagingTests(unittest.TestCase):
         (root / "tagindex.bin").write_bytes(b"DCTI" + struct.pack("<I", len(names)) + b"".join(rows) + strings)
         pack(root / "models.pak", b"DCMP", [(i, bytes(100)) for i in range(4)])
         mapping = struct.pack("<4sIHH", b"DCAR", 50, 0, 0)
-        pack(root / "anims.pak", b"DCAP", [(0, mapping), (1, mapping), (3, mapping), (0x80000032, bytes(500))])
+        pack(root / "anims.pak", b"DCAP", [(0, mapping), (1, mapping), (3, mapping), (0x40000000, mapping),
+                                              (0x40000001, mapping), (0x80000032, bytes(500))])
+        (root / "weapons.json").write_text(json.dumps({"weapons": [{"path": "weapons\pistol\pistol", "fp_model": 0},
+                                                                   {"path": "weapons\assault rifle\assault rifle", "fp_model": 1},
+                                                                   {"path": "weapons\shotgun\shotgun", "fp_model": None}]}), encoding="utf-8")
         (root / "bitmaps.pak").write_bytes(b"unused")
         for name in ("a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar"):
             (root / f"bsp/{name}.dcb").write_bytes(bytes(1000))
@@ -69,11 +73,11 @@ class CampaignStagingTests(unittest.TestCase):
             root = self.fixture(directory)
             report = builder.campaign_dependencies(root, root)
             a, b = report["areas"]["a10a"], report["areas"]["a10b"]
-            self.assertEqual(a["model_bytes"], 500)  # four models plus second hands copy
-            self.assertEqual(b["model_bytes"], 400)
+            self.assertEqual(a["model_bytes"], 400)  # four models; the hands mesh is stored and counted once
+            self.assertEqual(b["model_bytes"], 300)
             self.assertEqual(a["animation_graphs"], 1)
             self.assertEqual(a["animation_bytes"], 500)
-            self.assertEqual(a["main_ram_asset_floor"], 2264)
+            self.assertEqual(a["main_ram_asset_floor"], 2164)
 
     def test_missing_encounter_model_fails_staging(self):
         with tempfile.TemporaryDirectory() as directory:

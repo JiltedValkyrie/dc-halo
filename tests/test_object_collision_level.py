@@ -30,10 +30,12 @@ HARNESS = r'''
 #include "collision.h"
 #include "objcoll.h"
 typedef struct { uint32_t tag; } model_t;
-typedef struct { uint16_t model; uint8_t hidden, kind; float pos[3], r[9], scale; } placement_t;
+typedef struct { uint16_t model; uint8_t hidden, kind, absent; float pos[3], r[9], scale; } placement_t;
 static model_t models[2]={{100},{200}};
 static placement_t placements[8];
 static uint32_t placement_count;
+static uint32_t scripted_object_count;   /* 0: no objects.bin, so the pak's own 'not automatic' list decides */
+static void apply_scripted_objects(void) {}
 static int extra_calls;
 static coll_extra_fn extra_hook;
 /* collision.h stand-ins: the real coll_set_extra is exercised by object_collision_test.c; here only who installs it. */

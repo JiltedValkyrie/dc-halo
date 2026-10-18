@@ -1,4 +1,5 @@
 """weapons.bin (tools/assets/export_weapons.py) against the a10 tag values, and the host C tests of weapon.c and gameplay.c."""
+import math
 import os
 import shutil
 import struct
@@ -31,31 +32,46 @@ def run_c(test, sources, args=(), defines=()):
 
 class HostTests(unittest.TestCase):
     def test_gameplay(self):
-        out = run_c("gameplay_test.c", ["gameplay.c"])
+        a10, c40 = ROOT / "assets_build/a10/weapons.bin", ROOT / "assets_build/c40/weapons.bin"
+        args = [p for p in (a10, c40) if p.exists()] if a10.exists() else []
+        out = run_c("gameplay_test.c", ["gameplay.c", "weapon.c", "collision.c"], args, ["-Dmemalign(a,n)=malloc(n)"])
         self.assertIn("; ok", out, out)
+        self.assertNotIn("FAIL", out, out)
 
     def test_weapon(self):
         if not COLLISION.exists():
             self.skipTest("a10a.dcc not built")
-        args = [COLLISION] + ([WEAPONS] if WEAPONS.exists() else [])
+        c40 = ROOT / "assets_build/c40/weapons.bin"
+        args = [COLLISION] + ([WEAPONS] if WEAPONS.exists() else []) + ([c40] if WEAPONS.exists() and c40.exists() else [])
         out = run_c("weapon_test.c", ["weapon.c", "collision.c"], args, ["-Dmemalign(a,n)=malloc(n)"])
         self.assertNotIn("FAIL", out, out)
         self.assertTrue(out.rstrip().endswith("ok"), out)
 
 
-@unittest.skipUnless(WEAPONS.exists(), "weapons.bin not built")
-class WeaponsBinTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.data = WEAPONS.read_bytes()
-        h = struct.unpack_from(ex.HEADER, cls.data, 0)
-        cls.header = h
-        magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io = h
-        cls.weapons = [struct.unpack_from(ex.WEAPON, cls.data, wo + 160 * i) for i in range(nw)]
-        cls.triggers = [cls.data[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
-        cls.grenades = [struct.unpack_from(ex.GRENADE, cls.data, go + 64 * i) for i in range(ng)]
-        cls.variants = {v[0]: v for v in (struct.unpack_from(ex.VARIANT, cls.data, vo + 144 * i) for i in range(nv))}
-        cls.items = {i[0]: i for i in (struct.unpack_from(ex.ITEM, cls.data, io + 16 * k) for k in range(ni))}
+class Bin:
+    """weapons.bin v4 split into its blocks (tools/assets/export_weapons.py)."""
+
+    def __init__(self, path):
+        self.data = path.read_bytes()
+        h = struct.unpack_from(ex.HEADER, self.data, 0)
+        self.header = h
+        magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, _ = h
+        self.player_body = player
+        d = self.data
+        self.weapons = [struct.unpack_from(ex.WEAPON, d, wo + 200 * i) for i in range(nw)]
+        self.triggers = [d[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
+        self.grenades = [struct.unpack_from(ex.GRENADE, d, go + 68 * i) for i in range(ng)]
+        self.variants = {v[0]: v for v in (struct.unpack_from(ex.VARIANT, d, vo + 144 * i) for i in range(nv))}
+        self.items = {i[0]: i for i in (struct.unpack_from(ex.ITEM, d, io + 16 * k) for k in range(ni))}
+        self.projectiles = [struct.unpack_from(ex.PROJECTILE, d, po + 196 * i) for i in range(npj)]
+        self.responses = [struct.unpack_from(ex.RESPONSE, d, ro + 48 * i) for i in range(nr)]
+        self.difficulty = struct.unpack_from(ex.DIFFICULTY, d, dfo)
+        self.aifire = [struct.unpack_from(ex.AIFIRE, d, afo + 192 * i) for i in range(nv)]
+        self.damages = [struct.unpack_from(ex.DAMAGE, d, dmo + 140 * i) for i in range(ndm)]
+        self.projdmg = [struct.unpack_from(ex.PROJDMG, d, pdo + 4 * i) for i in range(npj)]
+        self.bodies = [struct.unpack_from(ex.BODY, d, bdo + 512 * i) for i in range(nbd)]
+        self.end = bdo + 512 * nbd
+        self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
         t = self.triggers[self.weapons[weapon][6] + index]   # first_trigger
@@ -63,31 +79,109 @@ class WeaponsBinTests(unittest.TestCase):
         effects = [struct.unpack_from(ex.EFFECT, t, 128 + 32 * e) for e in range(2)]
         return head, effects
 
+    def projectile(self, weapon, index=0):
+        """The projectile record of a weapon's trigger (head[26] is projectile_def)."""
+        head, _ = self.trigger(weapon, index)
+        return self.projectiles[head[26]] if head[26] != 0xFFFF else None
+
+    def response(self, projectile, material):
+        return self.responses[projectile[-33:][material]]
+
+    def diff(self, row):
+        """The four values [easy, normal, hard, impossible] of a difficulty row by its tag name."""
+        i = ex.DIFF_ROWS.index(row)
+        return list(self.difficulty[4 * i:4 * i + 4])
+
+    def fire(self, variant_tag):
+        """Named AI fire fields of an actor variant (the aifire block, ex.AIFIRE)."""
+        f = self.aifire[self.variant_tags.index(variant_tag)]
+        floats = f[7:51]
+        names = ("body_vitality", "shield_vitality", "maximum_firing_range", "rate_of_fire", "projectile_error", "first_burst_delay_lo",
+                 "first_burst_delay_hi", "new_target_pattern_time", "target_track_fraction", "target_lead_fraction",
+                 "weapon_damage_modifier", "damage_per_second", "special_damage_modifier", "special_projectile_error",
+                 "burst_origin_radius", "burst_origin_angle", "burst_return_lo", "burst_return_hi", "burst_return_angle",
+                 "burst_duration_lo", "burst_duration_hi", "burst_separation_lo", "burst_separation_hi", "burst_max_angular_velocity",
+                 "new_target", "moving", "berserk", "melee_range", "melee_abort_range", "berserk_melee_range", "berserk_melee_abort_range",
+                 "melee_attack_delay", "grenade_chance", "grenade_check_time", "encounter_grenade_timeout")
+        out = dict(firing_tag=f[0], body=f[1], gp_kind=f[3], special_fire_mode=f[4], reserved=f[51])
+        i = 0
+        for name in names:
+            if name in ("new_target", "moving", "berserk"):
+                out[name] = tuple(floats[i:i + 4])
+                i += 4
+            else:
+                out[name] = floats[i]
+                i += 1
+        assert i == 44
+        return out
+
+    def body(self, index):
+        """Named fields of a collision body (ex.BODY): header values, materials [(type, flags, leak, shield, body, z_lo, z_hi)],
+        bands per view [[(z_lo, material)]]."""
+        b = self.bodies[index]
+        count, bands = b[16], []
+        mats = [b[22 + 7 * m: 29 + 7 * m] for m in range(count)]
+        for v in range(ex.BODY_VIEWS):
+            base = 78 + 16 * v
+            bands.append([(b[base + 2 * k], b[base + 2 * k + 1]) for k in range(b[18 + v])])
+        return dict(coll_tag=b[0], max_body=b[1], max_shield=b[2], recharge_velocity=b[3], recharge_time=b[4], stun_time=b[5],
+                    min_stun=b[6], failure_threshold=b[7], failure_leak=b[8], friendly_resistance=b[9], standing=b[10], crouching=b[11],
+                    flags=b[12], shield_material=b[13], indirect=b[14], failure_function=b[15], head=b[17], materials=mats, bands=bands)
+
+    def modifier(self, projectile_index, material, slot=0):
+        """material_modifiers[material] of one of a projectile's damage effects (slot: impact, attached, area, super), None when absent."""
+        d = self.projdmg[projectile_index][slot]
+        return None if d == 255 else self.damages[d][3 + material]
+
+
+@unittest.skipUnless(WEAPONS.exists(), "weapons.bin not built")
+class WeaponsBinTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        b = Bin(WEAPONS)
+        cls.bin = b
+        cls.data, cls.header, cls.weapons, cls.triggers = b.data, b.header, b.weapons, b.triggers
+        cls.grenades, cls.variants, cls.items = b.grenades, b.variants, b.items
+
+    def trigger(self, weapon, index=0):
+        return self.bin.trigger(weapon, index)
+
     def test_layout(self):
-        magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io = self.header
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 2, 4, 2))
-        self.assertEqual(len(self.data), io + 16 * ni)
-        self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512])   # record index = WPN_* kind
+        magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 4, 8, 2))
+        self.assertEqual(len(self.data), self.bin.end)                           # the twelve blocks follow each other exactly
+        self.assertEqual(wo, 80)
+        self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
+
+    def test_missing_weapons_are_zeroed(self):
+        for w in self.weapons[4:]:   # a10 has no sniper, shotgun, rocket launcher or needler
+            self.assertEqual((w[0], w[1], w[5], w[25], w[26], w[27], w[59]), (NONE, b"\0\0\0\0", 0, NONE, NONE, NONE, NONE))
+            self.assertEqual(w[34:46], (0,) * 12)
+            self.assertEqual(w[46:58], (NONE,) * 12)
+            self.assertEqual(w[60], 0)   # no zoom
 
     def test_magazine_weapons(self):
         pistol, rifle = self.weapons[0], self.weapons[1]
         # rounds_total_initial, rounds_total_maximum, rounds_loaded_maximum, recoil ticks
         self.assertEqual((pistol[8], pistol[9], pistol[10], pistol[14]), (60, 120, 12, 5))
         self.assertEqual((rifle[8], rifle[9], rifle[10], rifle[14]), (240, 600, 60, 0))
-        fp_ticks = lambda w: w[34:42]
-        fp_sound = lambda w: w[42:50]
+        fp_ticks = lambda w: w[34:46]
+        fp_sound = lambda w: w[46:58]
         self.assertEqual((fp_ticks(pistol)[0], fp_sound(pistol)[0]), (67, 2151))   # reload while empty: 66 ticks
         self.assertEqual((fp_ticks(rifle)[0], fp_sound(rifle)[0]), (87, 1209))
         # fp model, hud interface, ammo equipment, ammo rounds, model
-        self.assertEqual((pistol[25], pistol[27], pistol[31], pistol[32], pistol[51]), (2144, 2152, 2127, 120, 29))
-        self.assertEqual((rifle[25], rifle[27], rifle[31], rifle[32], rifle[51]), (1206, 1212, 1223, 240, 1165))
+        self.assertEqual((pistol[25], pistol[27], pistol[31], pistol[32], pistol[59]), (2144, 2152, 2127, 120, 29))
+        self.assertEqual((rifle[25], rifle[27], rifle[31], rifle[32], rifle[59]), (1206, 1212, 1223, 240, 1165))
         head, effects = self.trigger(0)
         self.assertAlmostEqual(head[1], 3.5)
         self.assertEqual((effects[0][3], effects[0][5]), (2190, 2199))   # fire, empty sound
         self.assertEqual(head[-1], 1)                                      # hitscan
         self.assertEqual(head[34], 25.0)                                   # damage_min
+        self.assertEqual(fp_ticks(rifle)[ex.FP_SLOTS.index(11)], 11)       # the rifle's put-away clip
+        self.assertEqual(fp_ticks(pistol)[ex.FP_SLOTS.index(11)], 0)
+        self.assertEqual((pistol[60], pistol[61], pistol[62]), (1, 2.0, 2.0))   # the pistol zooms once, at 2x
         head, effects = self.trigger(1)
         self.assertAlmostEqual(head[1], 15.0)
         self.assertEqual((effects[0][3], effects[0][5]), (1366, 1382))   # the rifle has its own dry fire sound
@@ -112,7 +206,7 @@ class WeaponsBinTests(unittest.TestCase):
         frag, plasma = self.grenades
         self.assertEqual((frag[0], frag[1], frag[2]), (2112, 3023, 0))
         self.assertEqual((frag[5], frag[6], frag[11], frag[13]), (1.5, 0.5, 2122, 2.5))   # arming, timer, damage, radius
-        self.assertEqual(frag[-1], 1617)
+        self.assertEqual((frag[17], frag[18], plasma[18]), (1617, 5, 6))   # explosion sound; projectile defs (after the 5 weapon ones)
         self.assertEqual((plasma[0], plasma[1], plasma[6], plasma[10]), (3041, 3053, 2.0, 3061))   # timer, attached damage
 
     def test_variants(self):
@@ -135,7 +229,7 @@ class WeaponsBinTests(unittest.TestCase):
         messages = {m: i[7] for m, i in self.items.items()}
         # hud item message strings: pistol 20, its ammo 21 (+1, hud.c:757), rifle 4 / 5, frag 2, health 36, over shield 38
         self.assertEqual([messages[m] for m in (29, 2128, 1165, 1224, 2113, 2096, 2103)], [20, 21, 4, 5, 2, 36, 38])
-        self.assertEqual([w[33] for w in self.weapons], [20, 4, 6, 22])
+        self.assertEqual([w[33] for w in self.weapons], [20, 4, 6, 22, 0, 0, 0, 0])
         self.assertEqual(kinds[2128], (ex.ITEM_AMMO, 0, 0xFF, 120))     # pistol ammo: the magazine object's 120 rounds
         self.assertEqual(kinds[1224], (ex.ITEM_AMMO, 1, 0xFF, 240))
         self.assertEqual(kinds[2113], (ex.ITEM_GRENADE, 0xFF, 0, 1))     # one grenade per pickup
@@ -143,6 +237,490 @@ class WeaponsBinTests(unittest.TestCase):
         self.assertEqual(kinds[2096], (ex.ITEM_HEALTH, 0xFF, 0xFF, 100))
         self.assertEqual(kinds[29], (ex.ITEM_WEAPON, 0, 0xFF, 48))
         self.assertEqual(kinds[1165], (ex.ITEM_WEAPON, 1, 0xFF, 180))
+
+    def test_projectiles(self):
+        b = self.bin
+        self.assertEqual((len(b.projectiles), len(b.responses)), (7, 21))
+        pistol, rifle, pp = b.projectile(0), b.projectile(1), b.projectile(2)
+        self.assertEqual((pistol[0], pistol[5]), (2159, 40.0))
+        self.assertAlmostEqual(pistol[2], 10.0, places=4)
+        self.assertAlmostEqual(pistol[3], 10.0, places=4)
+        self.assertEqual(rifle[0], 1231)
+        self.assertAlmostEqual(rifle[2], 10.8, places=4)
+        self.assertAlmostEqual(rifle[3], 10.8, places=4)
+        self.assertEqual(b.trigger(1)[0][26], 1)                           # projectile_def indexes the projectile block
+        self.assertEqual(b.projectile(2, 1)[0], 2805)                      # plasma pistol trigger 1: the charged bolt
+        # bullets: glass (9) and leaves (29) are overpenetrated, a hunter shield (32) reflects, stone (2) disappears
+        resp = b.response
+        self.assertEqual([resp(pistol, m)[0] for m in (9, 29, 32, 2)], [3, 3, 2, 0])
+        # the AR overpenetrates flesh (11, 13, 21) with 0.7 friction
+        self.assertEqual([resp(rifle, m)[0] for m in (11, 13, 21)], [3, 3, 3])
+        self.assertAlmostEqual(resp(rifle, 11)[12], 0.7, places=5)
+        # plasma pistol bolt: 0.833 -> 0.5, gravity 0.1, a light and no model: an energy bolt
+        self.assertAlmostEqual(pp[2], 0.8333333, places=5)
+        self.assertAlmostEqual(pp[6], 0.1 * ex.GLOBAL_GRAVITY, places=9)
+        self.assertEqual((pp[41], pp[39] != 0), (1, True))
+        self.assertAlmostEqual(pp[7], (pp[2] ** 2 - pp[3] ** 2) / (2 * (pp[16] - pp[15])), places=6)   # projectiles.c:1110
+        # frag grenade: arming 1.5 s = 45 ticks, timer after the first bounce, area 80 / 120 / 120 inside 1.5 to 2.5 wu, core 0.4
+        frag = b.projectiles[b.grenades[0][18]]
+        self.assertEqual((frag[0], frag[1], frag[40], frag[41]), (3023, 2, 1, 3))   # timer starts after the first bounce (1)
+        self.assertAlmostEqual(frag[12], 1.0 / 45.0, places=6)
+        self.assertEqual([round(x, 3) for x in frag[24:30]], [80.0, 120.0, 120.0, 1.5, 2.5, 0.4])
+        self.assertEqual(frag[30], 32)
+        stone = resp(frag, 2)
+        self.assertEqual((stone[0], round(stone[13], 3), round(stone[14], 3)), (2, 0.7, 0.8))   # reflect, friction 0.7 / 0.8
+        plasma = b.projectiles[b.grenades[1][18]]
+        self.assertAlmostEqual(plasma[13], 1.0 / 60.0, places=6)           # timer 2.0 s
+        self.assertEqual([round(x, 3) for x in plasma[21:24]], [80.0, 120.0, 120.0])   # attached damage to the parent
+
+    def test_actor_weapons(self):
+        b = self.bin
+        elite = b.variants[2412]   # elite minor plasma rifle
+        self.assertEqual((elite[22], elite[23]), (4, 15.0))                # ai_trigger = the plasma rifle's trigger, 15 wu/s
+        self.assertEqual(b.variants[2648][22], 2)                          # grunt plasma pistol
+        self.assertEqual(b.variants[2406][22], 0)                          # crewman pistol
+        self.assertEqual(b.variants[1745][22], 0xFFFF)                     # captain: unarmed
+        self.assertEqual(len(b.triggers), 5)                               # a10 has no actor weapon of its own
+
+
+def near(a, b, tol=1e-5):
+    return abs(a - b) <= tol
+
+
+@unittest.skipUnless(WEAPONS.exists(), "weapons.bin not built")
+class WeaponsBinV4Tests(unittest.TestCase):
+    """The v4 blocks of the a10 weapons.bin against the numbers of the real tags (matg, actv, jpt!, coll)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bin = Bin(WEAPONS)
+
+    def assertRow(self, row, expected):
+        for got, want in zip(self.bin.diff(row), expected):
+            self.assertAlmostEqual(got, want, places=5, msg=row)
+
+    def test_header_and_sizes(self):
+        b = self.bin
+        self.assertEqual(struct.calcsize(ex.HEADER), 80)
+        self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 140, 4, 512])
+        self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 7, 7))
+        self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (8, 6, 5))
+        self.assertEqual(ex.VERSION, 4)
+
+    def test_difficulty_rows(self):
+        self.assertRow("enemy damage", (0.3, 1.0, 1.4, 1.8))
+        self.assertRow("enemy vitality", (0.6, 1.0, 1.2, 1.4))
+        self.assertRow("enemy shield", (0.6, 1.0, 1.2, 1.4))
+        self.assertRow("enemy recharge", (0.5, 1.0, 1.5, 2.0))
+        self.assertRow("friend vitality", (0.8, 1.0, 1.2, 1.4))
+        self.assertRow("friend shield", (0.8, 1.0, 1.2, 1.4))
+        self.assertRow("friend recharge", (0.5, 1.0, 1.5, 2.0))
+        self.assertRow("rate of fire", (0.8, 1.0, 1.2, 1.5))
+        self.assertRow("projectile error", (0.75, 1.0, 0.8, 0.5))
+        self.assertRow("burst error", (1.25, 1.0, 0.8, 0.5))
+        self.assertRow("new target delay", (1.4, 1.0, 0.6, 0.3))
+        self.assertRow("burst separation", (1.2, 1.0, 0.8, 0.5))
+        self.assertRow("guidance vs player", (0.5, 0.5, 0.75, 1.0))
+        self.assertRow("grenade chance scale", (0.2, 1.0, 1.5, 2.0))
+        self.assertRow("grenade timer scale", (1.2, 1.0, 0.8, 0.5))
+        self.assertRow("melee delay base", (1.5, 0.0, 0.0, 0.0))
+        self.assertRow("melee delay scale", (2.0, 1.0, 0.8, 0.5))
+        self.assertRow("major upgrade", (0.15, 0.25, 0.5, 0.75))
+        self.assertRow("major upgrade 1", (0.05, 0.1, 0.3, 0.5))
+        self.assertRow("major upgrade 2", (0.25, 0.5, 0.75, 1.0))
+        self.assertEqual(len(ex.DIFF_ROWS), 20)
+
+    def test_every_a10_variant(self):
+        """The numbers of the a10 actv tags (docs/CAMPAIGN_RUNTIME.md aim research), field for field."""
+        b = self.bin
+        deg = math.radians
+        grunt_minor = b.fire(2648)
+        self.assertEqual((grunt_minor["firing_tag"], grunt_minor["gp_kind"], grunt_minor["special_fire_mode"]), (2648, 2, 0))
+        self.assertTrue(all(near(a, e) for a, e in ((grunt_minor["rate_of_fire"], 5.0), (grunt_minor["projectile_error"], deg(3.0)),
+                                                    (grunt_minor["weapon_damage_modifier"], 0.5), (grunt_minor["body_vitality"], 30.0),
+                                                    (grunt_minor["shield_vitality"], 0.0), (grunt_minor["first_burst_delay_lo"], 0.5),
+                                                    (grunt_minor["first_burst_delay_hi"], 0.9), (grunt_minor["burst_origin_radius"], 0.4),
+                                                    (grunt_minor["burst_return_angle"], deg(15.0)), (grunt_minor["burst_duration_hi"], 0.7),
+                                                    (grunt_minor["burst_separation_lo"], 1.2), (grunt_minor["new_target_pattern_time"], 11.0))))
+        self.assertEqual([round(x, 4) for x in grunt_minor["new_target"]], [1.0, 1.25, 0.75, 2.0])
+        self.assertEqual([round(x, 4) for x in grunt_minor["moving"]], [0.75, 0.0, 0.0, 2.0])
+        expected = {   # tag: (rof, error degrees, damage modifier, body, shield, origin radius, first delay hi)
+            2873: (6.0, 1.0, 0.5, 60.0, 0.0, 0.3, 0.6),            # grunt major
+            2412: (5.0, 1.5, 0.5, 100.0, 100.0, 0.3, 1.25),        # elite minor
+            2644: (7.0, 1.0, 0.5, 100.0, 150.0, 0.2, 0.5),         # elite major
+            2877: (7.0, 1.5, 0.5, 100.0, 100.0, 0.3, 1.25),        # elite minor ranged
+            2408: (10.0, 2.0, 0.6, 60.0, 45.0, 0.25, 0.75),        # marine
+            2410: (10.0, 2.0, 0.5, 75.0, 45.0, 0.25, 0.75),        # marine major
+            2406: (0.0, 2.0, 0.5, 25.0, 0.0, 0.0, 0.0),            # crewman pistol
+            1745: (0.0, 1.0, 0.0, 25.0, 0.0, 0.1, 0.75),           # captain
+        }
+        for tag, (rof, err, mod, body, shield, origin, delay) in expected.items():
+            f = b.fire(tag)
+            got = (f["rate_of_fire"], math.degrees(f["projectile_error"]), f["weapon_damage_modifier"], f["body_vitality"], f["shield_vitality"],
+                   f["burst_origin_radius"], f["first_burst_delay_hi"])
+            for g, e in zip(got, (rof, err, mod, body, shield, origin, delay)):
+                self.assertAlmostEqual(g, e, places=3, msg=tag)
+        elite = b.fire(2412)
+        self.assertEqual((round(elite["burst_return_lo"], 4), round(elite["burst_return_hi"], 4)), (0.275, 0.5))
+        self.assertEqual([round(x, 4) for x in elite["new_target"]], [0.75, 1.5, 0.75, 2.0])
+        self.assertEqual([round(x, 4) for x in elite["berserk"]], [0.75, 0.75, 0.75, 3.0])
+        self.assertEqual((elite["melee_range"], elite["melee_abort_range"], elite["berserk_melee_range"], elite["melee_attack_delay"]), (1.75, 2.0, 2.5, 5.0))
+        self.assertEqual(b.fire(2644)["melee_attack_delay"], 4.0)
+        # every variant: the variant block keeps the actv's own vitality, the aifire block the one the object gets (actors.c:2400)
+        for tag in b.variant_tags:
+            v, f = b.variants[tag], b.fire(tag)
+            body = b.body(f["body"]) if f["body"] != 0xFFFF else None
+            if v[13] > 0 or v[14] > 0:
+                self.assertEqual((f["body_vitality"], f["shield_vitality"]), (v[13], v[14]), tag)
+            else:
+                self.assertEqual((f["body_vitality"], f["shield_vitality"]), (body["max_body"], body["max_shield"]) if body else (0.0, 0.0), tag)
+            self.assertEqual(f["firing_tag"], tag)            # no a10 weapon carries `actor firing parameters`
+            self.assertEqual(f["reserved"], 0)
+
+    def test_variant_vitality_is_not_zero(self):
+        """docs/WEAPON_AUDIT.md claimed `variant vitality overrides are 0 in every a10 entry`; the actv tags hold real numbers."""
+        got = {tag: (v[13], v[14]) for tag, v in self.bin.variants.items()}
+        self.assertEqual(got[2408], (60.0, 45.0))
+        self.assertEqual(got[2410], (75.0, 45.0))
+        self.assertEqual(got[2412], (100.0, 100.0))
+        self.assertEqual(got[2644], (100.0, 150.0))
+        self.assertEqual(got[2648], (30.0, 0.0))
+        self.assertEqual(got[2873], (60.0, 0.0))
+        self.assertEqual(got[2406], (25.0, 0.0))
+        self.assertTrue(all(g != (0.0, 0.0) for g in got.values()))
+
+    def test_projectile_damage_modifiers(self):
+        b = self.bin
+        mat = {n: i for i, n in enumerate(ex.MATERIAL_NAMES)}
+        self.assertEqual(len(ex.MATERIAL_NAMES), 33)
+        self.assertEqual((mat["dirt"], mat["grunt"], mat["elite"], mat["cyborg armor"], mat["cyborg energy shield"], mat["human armor"],
+                          mat["human skin"], mat["elite energy shield"], mat["hunter shield"]), (0, 11, 14, 21, 22, 23, 24, 30, 32))
+        pistol, rifle, pp, charged, pr = (b.trigger(0)[0][26], b.trigger(1)[0][26], b.trigger(2, 0)[0][26], b.trigger(2, 1)[0][26], b.trigger(3)[0][26])
+        # (projectile, material): modifier
+        for (proj, name), want in {(pistol, "elite energy shield"): 0.8, (pistol, "jackal energy shield"): 0.0, (pistol, "cyborg armor"): 1.5,
+                                   (pistol, "cyborg energy shield"): 1.0, (rifle, "elite energy shield"): 0.7, (rifle, "jackal energy shield"): 0.0,
+                                   (pr, "elite energy shield"): 2.0, (pr, "cyborg armor"): 0.5, (pr, "cyborg energy shield"): 2.0,
+                                   (pp, "elite energy shield"): 2.0, (pp, "cyborg armor"): 0.6, (pp, "cyborg energy shield"): 0.6,
+                                   (charged, "elite energy shield"): 1.5, (charged, "human armor"): 0.2, (charged, "human skin"): 0.2}.items():
+            self.assertAlmostEqual(b.modifier(proj, mat[name]), want, places=5, msg=(proj, name))
+        # impact flags: the headshot bit on the pistol only (damage.c:220), unchanged in the projectile record, equal in the damage record
+        self.assertEqual([b.projectiles[p][20] for p in (pistol, rifle, pp, charged, pr)], [2, 0, 4, 4, 2052])
+        for i, p in enumerate(b.projectiles):
+            d = b.projdmg[i][0]
+            if d != 255:
+                self.assertEqual(b.damages[d][2], p[20], i)
+        self.assertEqual(b.damages[b.projdmg[charged][0]][0], 3)          # side effect EMP
+        frag = b.grenades[0][18]
+        self.assertEqual(b.projdmg[frag][:2], (255, 255))                  # a frag has no impact or attached damage, only the explosion
+        self.assertNotEqual(b.projdmg[frag][2], 255)
+        self.assertEqual(b.modifier(frag, mat["glass"], 2), 4.0)
+
+    def test_bodies(self):
+        b = self.bin
+        player = b.body(b.player_body)
+        self.assertEqual((player["max_body"], player["max_shield"], player["shield_material"]), (75.0, 75.0, 22))
+        self.assertAlmostEqual(player["stun_time"], 6.0)
+        self.assertAlmostEqual(player["recharge_time"], 4.0)
+        self.assertAlmostEqual(player["recharge_velocity"], 1.0 / 120.0, places=6)
+        self.assertEqual(player["min_stun"], 0.0)
+        self.assertEqual({m[0] for m in player["materials"]}, {21})           # every cyborg material is `cyborg armor`
+        self.assertEqual(sum(m[1] & 1 for m in player["materials"]), 1)
+        elite = b.body(b.fire(2412)["body"])
+        self.assertEqual((elite["max_body"], elite["max_shield"], elite["shield_material"]), (100.0, 100.0, 30))
+        self.assertEqual([(m[0], m[1], m[2], m[3], round(m[4], 2)) for m in elite["materials"]],
+                         [(14, 1, 0.0, 1.0, 1.0), (14, 0, 0.0, 1.0, 0.5), (14, 0, 0.0, 1.0, 1.0), (14, 0, 0.0, 1.0, 0.8)])   # head arms body legs
+        head = elite["materials"][elite["head"]]
+        self.assertTrue(0.69 < head[5] < 0.72 and 0.95 < head[6] <= 1.0, head)   # head surfaces from 0.70 of the standing height
+        marine = b.body(b.fire(2408)["body"])
+        self.assertEqual((marine["max_body"], marine["max_shield"], marine["shield_material"]), (50.0, 50.0, 23))
+        self.assertEqual([(m[0], m[1], round(m[2], 2), round(m[3], 2), round(m[4], 2)) for m in marine["materials"]],
+                         [(24, 1, 0.2, 1.0, 1.0), (23, 0, 0.2, 1.0, 1.0), (23, 0, 0.2, 0.8, 0.8)])
+        grunt = b.body(b.fire(2648)["body"])
+        self.assertEqual((grunt["max_body"], grunt["max_shield"], grunt["shield_material"]), (40.0, 0.0, 0))
+        self.assertEqual([(m[0], m[1], m[3], round(m[4], 2)) for m in grunt["materials"]], [(11, 1, 0.0, 1.0), (11, 0, 0.0, 0.8), (11, 0, 0.0, 1.0)])
+        self.assertTrue(0.6 < grunt["materials"][0][5] < 0.7)
+        for index in range(len(b.bodies)):
+            body = b.body(index)
+            for view in body["bands"]:
+                self.assertEqual([z for z, _ in view], sorted(z for z, _ in view))
+                self.assertTrue(all(m < len(body["materials"]) for _, m in view))
+                self.assertTrue(not view or view[0][0] == -1.0)
+
+    def test_actor_projectile_damage_path(self):
+        """The data a stage-2 AI fire model multiplies: elite plasma rifle bolt 12-14 x modifier 0.5, against the cyborg."""
+        b = self.bin
+        bolt = b.projectiles[b.trigger(3)[0][26]]
+        self.assertEqual((bolt[17], bolt[18], bolt[19]), (10.0, 12.0, 14.0))
+        self.assertEqual(b.fire(2412)["weapon_damage_modifier"], 0.5)
+
+
+class ExporterUnitTests(unittest.TestCase):
+    """export_weapons.py pieces that no shipped map exercises: the weapon's firing parameters, the vitality fallback, the height bands."""
+
+    class Node(dict):
+        def keys(self):
+            return list(super().keys())
+
+    class Tag:
+        def __init__(self, index, path, node):
+            self.index, self.path, self.node = index, path, node
+
+    def actv(self, **over):
+        base = {"body vitality": 0.0, "shield vitality": 0.0, "actor definition": None, "melee range": 0.0, "melee abort range": 0.0,
+                "berserk melee range": 0.0, "berserk melee abort range": 0.0, "grenade chance": 0.0, "grenade check time": 0.0,
+                "encounter grenade timeout": 0.0, "maximum firing distance": 10.0, "rate of fire": 3.0, "projectile error": 0.01,
+                "first burst delay time": (0.1, 0.2), "new target firing pattern time": 2.0, "target tracking": 0.5, "target leading": 0.25,
+                "weapon damage modifier": 0.4, "damage per second": 0.0, "special damage modifier": 0.0, "special projectile error": 0.0,
+                "burst origin radius": 0.3, "burst origin angle": 0.1, "burst return length": (0.2, 0.3), "burst return angle": 0.2,
+                "burst duration": (0.5, 0.6), "burst separation": (1.0, 2.0), "burst angular velocity": 0.0, "special fire mode": 0}
+        for prefix in ("new target", "moving", "berserk"):
+            for s in ("burst duration", "burst separation", "rate of fire", "projectile error"):
+                base[f"{prefix} {s}"] = 0.0
+        base.update(over)
+        return self.Node(base)
+
+    def test_vitality_falls_back_to_the_collision_model_only_when_both_are_zero(self):
+        body = {"max_body": 50.0, "max_shield": 25.0, "index": 3}
+        for raw, want in (((0.0, 0.0), (50.0, 25.0)), ((30.0, 0.0), (30.0, 0.0)), ((0.0, 10.0), (0.0, 10.0)), ((60.0, 45.0), (60.0, 45.0))):
+            tag = self.Tag(7, "characters\\grunt\\v", self.actv(**{"body vitality": raw[0], "shield vitality": raw[1]}))
+            packed, info = ex.ai_fire_record(tag, tag, "characters\\grunt\\grunt", body)
+            self.assertEqual((info["body_vitality"], info["shield_vitality"]), want, raw)
+            f = struct.unpack(ex.AIFIRE, packed)
+            self.assertEqual((f[7], f[8], f[1], f[3]), (want[0], want[1], 3, 2))     # floats start at 7; body index; gp_kind grunt
+        packed, info = ex.ai_fire_record(tag, tag, "characters\\crewman\\crewman", None)
+        self.assertEqual((struct.unpack(ex.AIFIRE, packed)[1], info["body"]), (0xFFFF, 0xFFFF))
+
+    def test_the_weapons_firing_parameters_replace_the_ranged_combat_fields(self):
+        variant = self.Tag(7, "v", self.actv(**{"rate of fire": 1.0, "melee range": 1.75, "grenade chance": 0.5, "body vitality": 30.0}))
+        firing = self.Tag(9, "f", self.actv(**{"rate of fire": 9.0, "weapon damage modifier": 0.7, "melee range": 99.0, "grenade chance": 9.0}))
+        _, info = ex.ai_fire_record(variant, firing, "characters\\elite\\elite", None)
+        self.assertEqual((info["firing_tag"], info["firing_from_weapon"], info["rate_of_fire"], info["weapon_damage_modifier"]), (9, True, 9.0, 0.7))
+        self.assertEqual((info["melee_range"], info["grenade_chance"], info["body_vitality"]), (1.75, 0.5, 30.0))   # melee, grenades, vitality: the variant's
+        self.assertEqual(info["gp_kind"], 4)
+
+    def test_gp_kind_follows_convert_campaign(self):
+        tag = self.Tag(1, "v", self.actv())
+        for path, kind in (("characters\\hunter\\hunter", 5), ("characters\\elite\\elite", 4), ("characters\\jackal\\jackal major", 3),
+                           ("characters\\grunt\\grunt specops", 2), ("characters\\marine_armored\\marine_armored", 1), ("characters\\crewman\\crewman", 0),
+                           ("characters\\floodcombat elite\\floodcombat elite", 4), ("characters\\sentinel\\sentinel", 0)):
+            self.assertEqual(ex.ai_fire_record(tag, tag, path, None)[1]["gp_kind"], kind, path)
+
+    @staticmethod
+    def plane(x, y0, y1, z0, z1, material):
+        """A vertical rectangle facing +/- x as two triangles (material, (a, b, c))."""
+        a, b, c, d = (x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)
+        return [(material, (a, b, c)), (material, (a, c, d))]
+
+    def test_height_bands(self):
+        # legs 0-0.3 (material 2), torso 0.3-0.7 (material 1), head 0.7-1.0 (material 0), seen from the front at x = +0.1
+        tris = []
+        for x in (0.1, -0.1):
+            tris += self.plane(x, -0.1, 0.1, 0.0, 0.3, 2) + self.plane(x, -0.1, 0.1, 0.3, 0.7, 1) + self.plane(x, -0.1, 0.1, 0.7, 1.0, 0)
+        views, extents = ex.height_bands(tris, 1.0)
+        step = 1.0 / ex.SLICES
+        for view in (0, 3):
+            self.assertEqual([m for _, m in views[view]], [2, 1, 0])
+            self.assertEqual(views[view][0][0], -1.0)
+            self.assertTrue(abs(views[view][1][0] - 0.3) <= step and abs(views[view][2][0] - 0.7) <= step, views[view])
+        self.assertEqual({m: (round(lo, 3), round(hi, 3)) for m, (lo, hi) in extents.items()}, {2: (0.0, 0.3), 1: (0.3, 0.7), 0: (0.7, 1.0)})
+        # a backpack (material 3) behind the torso and head at x = -0.2: the front view still sees torso and head, the back view the pack
+        pack = self.plane(-0.2, -0.1, 0.1, 0.4, 0.9, 3)
+        views, _ = ex.height_bands(tris + pack, 1.0)
+        self.assertEqual([m for _, m in views[0]], [2, 1, 0])
+        self.assertEqual([m for _, m in views[3]], [2, 1, 3, 0])            # the pack hides the torso and the lower head from behind
+        # nothing: no bands, no extents
+        self.assertEqual(ex.height_bands([], 1.0), ([[], [], [], []], {}))
+
+    def test_merge_runs(self):
+        runs = ex.merge_runs([1] * 10 + [2] + [3] * 10 + [1] * 5)
+        self.assertEqual([r[0] for r in runs], [1, 3, 1])                   # the one-slice run is noise
+        self.assertEqual(sum(r[2] for r in runs), 26)
+        many = ex.merge_runs([i % 12 for i in range(48) for _ in range(4)][:ex.SLICES])
+        self.assertLessEqual(len(many), ex.BODY_BANDS)
+        self.assertEqual(sum(r[2] for r in many), ex.SLICES)
+
+
+C40 = ROOT / "assets_build/c40/weapons.bin"
+
+
+@unittest.skipUnless(C40.exists(), "c40 weapons.bin not built")
+class C40WeaponsBinTests(unittest.TestCase):
+    """c40 has all eight player weapons; the AI-only ones (fuel rod, sentinel beam) append their triggers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bin = Bin(C40)
+
+    def test_all_eight_present(self):
+        b = self.bin
+        self.assertEqual([w[0] for w in b.weapons], [1966, 2042, 1198, 895, 2085, 1884, 1818, 2344])
+        self.assertEqual([w[5] for w in b.weapons], [1, 1, 2, 1, 1, 1, 1, 1])
+        self.assertEqual([w[6] for w in b.weapons], [0, 1, 2, 4, 5, 6, 7, 8])
+        self.assertEqual(len(b.triggers), 12)                              # 9 player triggers + sentinel beam + 2 fuel rods
+        self.assertEqual((len(b.projectiles), len(b.responses)), (13, 36))
+        self.assertLessEqual(len(b.projectiles), 24)                       # MAX_PROJECTILES, MAX_RESPONSES in src/weapon.c
+        self.assertLessEqual(len(b.responses), 64)
+
+    def test_sniper(self):
+        b = self.bin
+        sniper = b.weapons[4]
+        self.assertEqual((sniper[60], round(sniper[61], 3), round(sniper[62], 3)), (2, 2.0, 8.0))   # two zoom levels, 2x then 8x
+        head, _ = b.trigger(4)
+        self.assertEqual(head[-1], 1)                                      # hitscan
+        proj = b.projectile(4)
+        self.assertEqual((proj[0], round(proj[2], 3), proj[5]), (2121, 33.333, 1000.0))
+        self.assertEqual(round(proj[17]), 101)
+        self.assertEqual(b.response(proj, 11)[0], 3)                       # flesh is overpenetrated
+        self.assertEqual(b.response(proj, 30)[0], 3)                       # and the elite energy shield
+        self.assertEqual(sniper[34 + ex.FP_SLOTS.index(10)], 29)
+
+    def test_shotgun(self):
+        b = self.bin
+        shotgun = b.weapons[5]
+        head, _ = b.trigger(5)
+        self.assertEqual((head[8], head[-1]), (15, 1))                     # 15 pellets per shot, still hitscan (cutoff 4.0)
+        pellet = b.projectile(5)
+        self.assertEqual((pellet[0], round(pellet[2], 3), round(pellet[3], 3)), (1919, 4.667, 3.333))
+        self.assertEqual((pellet[15], pellet[16]), (1.5, 3.0))             # damage falls off between 1.5 and 3.0 wu
+        self.assertAlmostEqual(pellet[7], (pellet[2] ** 2 - pellet[3] ** 2) / (2 * 1.5), places=5)
+        # shotgun first person slots: enter 23, exit empty 24, exit full 25
+        ticks = [shotgun[34 + ex.FP_SLOTS.index(s)] for s in (23, 24, 25)]
+        self.assertEqual(ticks, [15, 42, 24])
+        self.assertEqual(shotgun[12] & 2, 2)                               # magazine flag bit 1: reload one shell at a time
+
+    def test_rocket(self):
+        b = self.bin
+        head, _ = b.trigger(6)
+        self.assertEqual(head[-1], 0)
+        self.assertEqual(head[27], 0xFFFFFFFF)                             # no impact damage tag: the damage is the explosion
+        rocket = b.projectile(6)
+        self.assertEqual(rocket[0], 1850)
+        self.assertEqual([round(x, 3) for x in rocket[24:30]], [80.0, 300.0, 330.0, 0.5, 2.0, 0.6])   # the rocket's area damage
+        self.assertEqual((rocket[41], round(rocket[11], 3)), (2, 0.1))     # a model projectile, collision radius 0.1
+        self.assertEqual(b.weapons[6][60], 1)
+
+    def test_needler(self):
+        b = self.bin
+        needle = b.projectile(7)
+        self.assertEqual((needle[0], needle[1]), (2379, 11))               # oriented, ballistic aim, super combining
+        self.assertAlmostEqual(needle[13], 1.0 / 22.5, places=6)           # timer 0.75 s
+        self.assertAlmostEqual(needle[10], 1.5707964 / 30.0, places=6)     # guided 1.5708 rad/s over 30 ticks
+        self.assertEqual([round(x, 3) for x in needle[31:36]], [40.0, 60.0, 60.0, 0.5, 1.0])   # the super combine explosion
+        self.assertEqual([round(x, 3) for x in needle[21:24]], [10.0, 10.0, 10.0])   # attached damage
+        stone = b.response(needle, 2)
+        self.assertEqual((stone[0], stone[1], round(stone[7], 3)), (4, 2, 0.436))   # attach, potential reflect up to 25 degrees
+
+    def test_ai_only_weapons(self):
+        b = self.bin
+        sentinel = [v for v in b.variants.values() if v[22] == 9]
+        self.assertTrue(sentinel)                                          # the sentinel beam: trigger 9, after the player's
+        self.assertEqual(sentinel[0][23], 5.0)
+        fuel = [v for v in b.variants.values() if v[22] in (10, 11)]
+        self.assertTrue(fuel)
+        head = struct.unpack_from(ex.TRIGGER, b.triggers[10], 0)
+        self.assertEqual(b.projectiles[head[26]][0], 2434)                 # the fuel rod bolt
+        self.assertEqual(head[-1], 0)
+
+
+class AllMapsTests(unittest.TestCase):
+    """Every map's weapons.bin has eight records, the first four always present, and consistent indices."""
+
+    def test_every_map(self):
+        paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        present = {}
+        for path in paths:
+            b = Bin(path)
+            name = path.parent.name
+            self.assertEqual(b.header[1:3], (4, 8), name)
+            self.assertEqual(len(b.data), b.end, name)
+            self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)
+            for w in b.weapons:   # a kind the map lacks is a zeroed record without triggers
+                self.assertEqual(w[0] == NONE, w[5] == 0 and w[25] == NONE and w[27] == NONE and w[59] == NONE, name)
+            present[name] = sum(w[0] != NONE for w in b.weapons)
+            self.assertLessEqual(len(b.triggers), ex.MAX_TRIGGERS, name)
+            self.assertLessEqual(len(b.projectiles), ex.MAX_PROJECTILES, name)
+            self.assertLessEqual(len(b.responses), ex.MAX_RESPONSES, name)
+            for i in range(len(b.triggers)):
+                pd = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)[26]
+                self.assertTrue(pd == 0xFFFF or pd < len(b.projectiles), (name, i))
+            for g in b.grenades:
+                self.assertLess(g[18], len(b.projectiles), name)
+            for p in b.projectiles:
+                self.assertTrue(all(r < len(b.responses) for r in p[-33:]), name)
+                self.assertGreater(len(set(p[-33:])), 0, name)
+            for v in b.variants.values():
+                self.assertTrue(v[22] == 0xFFFF or v[22] < len(b.triggers), name)
+                if v[3] == NONE:
+                    self.assertEqual(v[22], 0xFFFF, (name, v[0]))            # unarmed: no trigger (a melee weapon has none either)
+            # hitscan means a fast projectile (HITSCAN_VELOCITY), never a bolt, a needle, a rocket or a grenade
+            for i in range(len(b.triggers)):
+                head = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)
+                if head[26] != 0xFFFF:
+                    self.assertEqual(head[-1], int(b.projectiles[head[26]][2] >= ex.HITSCAN_VELOCITY), (name, i))
+        self.assertEqual(present["a10"], 4)                                  # a10 keeps exactly the four it had
+        self.assertEqual(present["c40"], 8)                                  # shotgun, rocket and sniper are all there
+
+    def test_v4_blocks_every_map(self):
+        paths = sorted((ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        first = None
+        for path in paths:
+            b, name = Bin(path), path.parent.name
+            self.assertEqual(len(b.aifire), len(b.variants), name)
+            self.assertLessEqual(len(b.damages), ex.MAX_DAMAGES, name)
+            self.assertLessEqual(len(b.bodies), ex.MAX_BODIES, name)
+            self.assertTrue(b.player_body < len(b.bodies), name)
+            player = b.body(b.player_body)
+            self.assertEqual((player["max_body"], player["max_shield"], player["shield_material"]), (75.0, 75.0, 22), name)   # the cyborg, every map
+            # the difficulty table is the same in all ten maps (one globals tag content): assert it so a per-map difference is noticed
+            if first is None:
+                first = b.difficulty
+            self.assertEqual(b.difficulty, first, name)
+            self.assertTrue(all(math.isfinite(x) for x in b.difficulty), name)
+            for i, p in enumerate(b.projectiles):
+                slots = b.projdmg[i]
+                self.assertTrue(all(s == 255 or s < len(b.damages) for s in slots), (name, i))
+                if slots[0] != 255:                                         # the impact damage record carries the flags the projectile record does
+                    self.assertEqual(b.damages[slots[0]][2], p[20], (name, i))
+            for d in b.damages:
+                self.assertTrue(d[0] <= 3 and all(math.isfinite(x) for x in d[3:]), name)
+            used = {s for slots in b.projdmg for s in slots if s != 255}
+            self.assertEqual(used, set(range(len(b.damages))), name)       # no damage effect nothing refers to
+            for tag in b.variant_tags:
+                v, f = b.variants[tag], b.fire(tag)
+                self.assertTrue(f["body"] == 0xFFFF or f["body"] < len(b.bodies), (name, tag))
+                body = b.body(f["body"]) if f["body"] != 0xFFFF else None
+                if v[13] > 0 or v[14] > 0:                                  # actors.c:2400
+                    self.assertEqual((f["body_vitality"], f["shield_vitality"]), (v[13], v[14]), (name, tag))
+                elif body:
+                    self.assertEqual((f["body_vitality"], f["shield_vitality"]), (body["max_body"], body["max_shield"]), (name, tag))
+                self.assertTrue(all(math.isfinite(x) for x in b.aifire[b.variant_tags.index(tag)][7:51]), (name, tag))
+            for index in range(len(b.bodies)):
+                body = b.body(index)
+                self.assertLessEqual(len(body["materials"]), ex.BODY_MATERIALS, name)
+                self.assertTrue(body["head"] == 0xFF or body["materials"][body["head"]][1] & 1, (name, index))
+                for view in body["bands"]:
+                    self.assertEqual([z for z, _ in view], sorted(z for z, _ in view), (name, index))
+                    self.assertTrue(all(m < len(body["materials"]) for _, m in view), (name, index))
+
+    def test_jackal_bodies_by_map(self):
+        """The maps whose actor palette holds a jackal (two units each: the minor and the `jackal major` model) and the jackal's numbers."""
+        have = {}
+        for path in sorted((ROOT / "assets_build").glob("*/weapons.bin")):
+            b = Bin(path)
+            jackals = [b.body(i) for i in range(len(b.bodies)) if any(m[0] == 15 for m in b.body(i)["materials"])]   # material `jackal`
+            if jackals:
+                have[path.parent.name] = len(jackals)
+            for jackal in jackals:
+                self.assertEqual((jackal["max_body"], jackal["max_shield"], jackal["shield_material"]), (60.0, 100.0, 16))
+                self.assertEqual(sum(m[1] & 1 for m in jackal["materials"]), 1)
+                self.assertTrue(all(m[2] == 1.0 for m in jackal["materials"] if m[0] == 15))   # shield leak 1.0: nothing is blocked by the shield
+        expected = {"a30": 2, "a50": 2, "b30": 2, "b40": 2, "c10": 2, "c40": 2, "d20": 2}
+        built = {p.parent.name for p in (ROOT / "assets_build").glob("*/weapons.bin")}
+        self.assertEqual(have, {k: v for k, v in expected.items() if k in built})
 
 
 if __name__ == "__main__":

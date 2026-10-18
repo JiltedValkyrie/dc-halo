@@ -337,5 +337,25 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);
     m.launch_level=0;m.pause_row=0;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
+    /* a campaign save on the VMU: CONTINUE heads the idle CAMPAIGN page and the rows below it move down by one */
+    menu_init(&m);
+    m.save_present=1;m.save_map=0;m.save_difficulty=2;
+    tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
+    assert(m.page==PAGE_CAMPAIGN && m.campaign_row==0 && !m.launch_level);
+    tap(&m,INPUT_DOWN);tap(&m,INPUT_DOWN);
+    assert(m.campaign_row==2);                                /* LEVEL */
+    tap(&m,INPUT_RIGHT);assert(m.level==1);
+    tap(&m,INPUT_LEFT);
+    tap(&m,INPUT_DOWN);tap(&m,INPUT_DOWN);
+    assert(m.campaign_row==4);                                /* START POINT, the last of five */
+    tap(&m,INPUT_DOWN);assert(m.campaign_row==0);
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);
+    m.launch_level=0;
+    m.page=PAGE_CAMPAIGN;m.campaign_row=1;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign */
+    m.launch_level=0;
+    menu_init(&m);
+    tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
+    tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* no save: four rows as before */
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

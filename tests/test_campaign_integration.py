@@ -23,7 +23,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "campaign_events",
+        for name in ("map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events",
                      "campaign_begin_state", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
@@ -36,6 +36,9 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ai.h"
+#include "autosave.h"
+#include "savegame.h"
 #include "campaign.h"
 #include "cinematic.h"
 #include "gameplay.h"
@@ -48,21 +51,31 @@ class CampaignIntegrationTests(unittest.TestCase):
 static void loading_set_banner(const char *text) { (void)text; }
 static campaign_t campaign;
 static gameplay_t gameplay;
+static gameplay_world_t combat_world;   /* level.c: CAMP_KILL kills through the real combat world (M4); the harness has no collision callbacks */
 static devices_t devices;
 static weapon_t weapon;
 static int campaign_mode, campaign_armed, loading_bsp, campaign_valid, checkpoint_valid;
-static int loading_error, tutorial_stage, voice_started;
+static int loading_error, voice_started;
 enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_PIECE_MOTION = 8, HUD_PIECE_ALL = 16 };
-#define TUTORIAL_HEALTH_TIME 3.0f
 static unsigned char hud_hide, hud_blink;
 static int god_mode, start_section;
-static int tutorial_hud_started, motion_volume=-2;
+typedef struct { int on, have; float cur[7], from[7], to[7]; float timer, total; } script_camera_t;
+static int player_input_off, cinematic_on, look_invert_script=-1, look_inverted_now, joystick_normal_now;
+static float player_max_body=100.0f, player_max_shield=75.0f;
+static script_camera_t scam;
+static float shake_translation[3], shake_rotation[3];
+static void apply_player_event(const campaign_event_t *e) { (void)e; }
+static void script_camera_set(uint32_t index,float ticks) { (void)index;(void)ticks; }
+static void camera_points_load(const char *path) { (void)path; }
+static void hud_game_screen_reset(void) {}
 static unsigned voice_read, voice_write;
 static struct { uint32_t tag; int volume; } voice_queue[32];
 static uint32_t campaign_music;
 static int campaign_music_volume;
-static float cam[3], yaw, pitch, death_timer, melee_timer, tutorial_origin[3];
-static float player_head=COLL_HEAD, player_fall, tutorial_time;
+static float cam[3], yaw, pitch, melee_timer;
+static int player_death_resets;
+static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
+static float player_head=COLL_HEAD, player_fall;
 static int player_grounded;
 static char campaign_error[128];
 static const char *package_path, *scene_path;
@@ -71,6 +84,25 @@ static int retry_before_checkpoint, level_view_calls;
 static void dialogue_poll(void) {}
 static uint64_t timer_ms_gettime64(void) { return 0; }
 static void hud_game_clear(void) {}
+static float campaign_spawn_pos[CAMPAIGN_MAX_SPAWNS][3];
+static float fwd_axis[3];
+#define OBJECTIVE_BANNER_TICKS 120
+static int objective_banner_index = -1, objective_banner_until;
+static int scenario_help_pending = -1;
+static autosave_t autosave;
+static float autosave_acc;
+static ai_data_t ai_data;
+static ai_state_t ai_state;
+static void apply_scripted_objects(void) {}
+static void save_write(int won) { (void)won; }
+static uint8_t *save_vmu_read(size_t *size) { (void)size; return NULL; }   /* no VMU in the harness: Continue is not exercised here */
+static int save_apply(const save_t *save) { (void)save; return -1; }
+static void level_set_map(unsigned map) { (void)map; }
+static void actor_death_reset(int drops) { (void)drops; }   /* level.c M4: the corpse pool, the deferred weapon drops and the animator clock */
+static void scripted_objects_load(const char *path) { (void)path; }
+static void hud_game_screen(int kind,int arg,uint32_t rgb,int now) { (void)kind;(void)arg;(void)rgb;(void)now; }
+static void hud_game_autosave(int begin,int now) { (void)begin;(void)now; }
+static void scripted_effect(const float pos[3],uint32_t sound,float radius) { (void)pos;(void)sound;(void)radius; }
 static void hud_game_item(int string_index,int quantity,int ticks) { (void)string_index;(void)quantity;(void)ticks; }
 static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
@@ -87,6 +119,8 @@ static void dialogue_shutdown(void) { --audio_live; }
 static void dialogue_stop(void) { ++stop_calls; }
 static uint32_t dialogue_duration_ms(uint32_t tag) { return tag==42 ? 100 : 0; }
 static void dialogue_music_stop(void) {}
+static void dialogue_music_set_alternate(uint32_t tag,int on) { (void)tag;(void)on; }
+static int campaign_music_alt;
 static void dialogue_music_kill(void) {}
 static int dialogue_music_start(uint32_t tag,int volume) { (void)tag;(void)volume;return 0; }
 static void dialogue_set_volumes(int voice,int music) { (void)voice;(void)music; }
@@ -162,7 +196,7 @@ int main(int argc,char **argv) {
     player_head=COLL_HEAD;player_fall=3;player_grounded=0;gameplay.player.crouched=0;
     weapon.mag=0;weapon.reserve=0;weapon.reload_t=0;
     devices.dev[3].position=0;devices.dev[3].position_velocity=0;devices.groups[0].value=0;devices.tick=0;campaign_armed=0;
-    cam[0]=0;yaw=0;pitch=0;death_timer=3;melee_timer=2;voice_read=5;voice_write=7;voice_started=1;
+    cam[0]=0;yaw=0;pitch=0;player_death_resets=0;melee_timer=2;voice_read=5;voice_write=7;voice_started=1;
     assert(restore_checkpoint()==0);
     assert(!memcmp(&gameplay,&checkpoint.combat,sizeof(gameplay)));
     assert(!memcmp(&weapon,&checkpoint.weapon,sizeof(weapon)));
@@ -171,7 +205,7 @@ int main(int argc,char **argv) {
     assert(!memcmp(&campaign.state,&checkpoint.script,sizeof(campaign.state)));
     assert(cam[0]==12 && cam[1]==34 && cam[2]==56 && yaw==.4f && pitch==-.2f && campaign_armed);
     assert(player_head==COLL_CROUCH_HEAD && player_fall==-.7f && player_grounded==1 && gameplay.player.crouched==1);
-    assert(!death_timer && !melee_timer && !voice_read && !voice_write && !voice_started && stop_calls>0);
+    assert(player_death_resets==1 && !melee_timer && !voice_read && !voice_write && !voice_started && stop_calls>0);
     gameplay.rng=9;campaign.pending_valid=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     campaign.pending_valid=0;gameplay.player.dead=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     gameplay.player.dead=0;checkpoint.script.generation++;
@@ -188,7 +222,13 @@ int main(int argc,char **argv) {
     campaign.pending=(campaign_event_t){902,CAMP_EQUIPMENT,0,0,0};
     assert(campaign_events(0)==0 && !campaign.pending_valid && campaign_armed && gameplay.player.grenades==2);
     campaign.pending_valid=1;campaign.pending=(campaign_event_t){903,CAMP_CHECKPOINT,0,0,0};
-    gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && checkpoint.combat.rng==77);
+    /* a checkpoint is a request (main.c:1609): the state is written once the world is safe, four checks 11 ticks apart (34 ticks) */
+    gameplay.rng=77;assert(campaign_events(0)==0 && !campaign.pending_valid && autosave.saving && checkpoint.combat.rng!=77);
+    player_grounded=1;campaign.busy=0;
+    for(int tick=0;tick<33;tick++) autosave_frame(1.0f/30.0f);
+    assert(autosave.saving && checkpoint.combat.rng!=77);
+    autosave_frame(1.0f/30.0f);autosave_frame(1.0f/30.0f);   /* the request is met, then the write */
+    assert(!autosave.saving && checkpoint.combat.rng==77 && !campaign.saving);
     assert(campaign_ack(&campaign,903)==-1);
     /* every script door event reaches the OpenCE group model: group change, power, snap, automatic flag */
     devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);
@@ -249,8 +289,8 @@ int main(int argc,char **argv) {
             exe = tmp / "integration.exe"
             subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
                             "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),
-                            *[str(ROOT / "src" / name) for name in ("campaign.c", "cinematic.c", "gameplay.c",
-                                                                    "devices.c", "weapon.c", "map.c")],
+                            *[str(ROOT / "src" / name) for name in ("campaign.c", "ai.c", "ai_nav.c", "autosave.c", "cinematic.c", "gameplay.c",
+                                                                    "devices.c", "weapon.c", "map.c", "savegame.c")],
                             "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe), str(package), str(scene_data)], check=True)
 

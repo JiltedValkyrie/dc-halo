@@ -54,10 +54,16 @@ Walking forward without pitch input eases the view back to level (OpenCE autocen
 Enemies near the crosshair pull the view and the shots toward them (OpenCE magnetism and autoaim); a locked target turns the
 crosshair red. The HUD is the OpenCE tag HUD: docs/HUD.md.
 
+The player carries two weapons (OpenCE units.c MAXIMUM_WEAPONS_PER_UNIT). A weapon walked over is taken while a slot is free;
+with two carried, a weapon lying within reach shows "Hold X to swap for <weapon>" (the reload button, hud icon 18): holding it for
+7 ticks drops the weapon in hand at your feet and readies the new one, a tap still reloads. The swap button switches between the
+two. The grenade type button cycles fragmentation / plasma (the HUD count follows the selected type; an empty type switches by
+itself). Zoom ends on a reload, a hit, a grenade throw, a pickup or swap and a weapon switch. The sniper zooms 2x then 8x.
+
 Pistol: 12-round magazine. Rifle: 60-round magazine. Ammo, health and grenades
 collect nearby. Shield recharges after four seconds without damage. Death uses
-checkpoint retry. Session checkpoints survive pause and BSP loading; no VMU
-campaign save yet. Settings VMU save remains separate.
+checkpoint retry. Session checkpoints survive pause and BSP loading; the last one is saved to the VMU on quit and win, and the CAMPAIGN page's
+CONTINUE loads it ([SAVEGAME.md](SAVEGAME.md)). Settings VMU save remains separate.
 
 The a10 campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
 watched paths keep same mission handoff. Hardware input/timing checks still needed.

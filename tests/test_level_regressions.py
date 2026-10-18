@@ -101,6 +101,58 @@ int main(void) {
                             "-lm", "-o", str(executable)], check=True)
             subprocess.run([str(executable)], check=True)
 
+    # ---- stage 3 wiring: the combat tables (weapons.bin v4) must reach every campaign actor and the player ----
+    @staticmethod
+    def _function(source, signature):
+        start = source.index(signature)
+        end = source.index("\n}\n", start)
+        return source[start:end]
+
+    def test_every_campaign_spawn_links_its_variant(self):
+        # An actor without the link fights on the legacy numbers (the Normal-feels-like-Legendary bug).
+        sites = []
+        for path in sorted((ROOT / "src").glob("*.c")):
+            if path.name == "gameplay.c":
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            sites += [(path.name, m.start()) for m in re.finditer(r"\bgameplay_spawn\(", text)]
+        self.assertEqual([name for name, _ in sites], ["level.c"], "a new gameplay_spawn call site needs the variant link")
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        body = self._function(source, "static void populate_actors(void) {")
+        spawn = body.index("gameplay_spawn(")
+        link = body.index("gameplay_set_actor_variant_tag(&gameplay,slot,s->variant_tag)")
+        health = body.index("scripted_actor_health(s,")
+        self.assertLess(spawn, link)
+        self.assertLess(link, health, "the scripted health is a fraction of the linked maximum")
+        self.assertIn("vlink==GP_VLINK_UNSET", body)
+        self.assertNotRegex(body, r"a->variant_tag\s*=\s*s->variant_tag\s*;\s*[^\n]*gameplay_set_actor_variant")
+
+    def test_player_maxima_reach_gameplay(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        event = self._function(source, "case CAMP_PLAYER_MAX:")
+        self.assertIn("gameplay_set_player_max(&gameplay,e->value,(float)e->arg)", event)
+        begin = self._function(source, "static int campaign_begin_state(unsigned difficulty) {")
+        self.assertIn("gameplay_set_player_max(&gameplay,-1.0f,-1.0f)", begin)
+        self.assertNotIn("player_max_body=100.0f", source)
+        self.assertIn("static float player_max_body = 75.0f, player_max_shield = 75.0f;", source)
+        apply = self._function(source, "static int save_apply(const save_t *s) {")
+        self.assertIn("gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield)", apply)
+
+    def test_headshot_voice_uses_the_instant_kill_flag(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        voice = self._function(source, "static void voice_event(")
+        self.assertIn("GP_HITF_KILLED_INSTANTLY", voice)
+        self.assertNotIn("GP_PART_HEAD", voice)
+
+    def test_campaign_refuses_a_missing_or_old_weapons_bin(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = source.index('weapon_defs_load_file(map_file("weapons.bin"))')
+        window = source[start:start + 900]
+        self.assertIn("if (campaign_mode)", window)
+        self.assertIn("campaign_error", window)
+        self.assertIn("return -1", window)
+        self.assertNotIn("weapons.bin v3", source)
+
 
 if __name__ == "__main__":
     unittest.main()

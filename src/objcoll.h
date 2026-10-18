@@ -43,6 +43,7 @@ unsigned objcoll_count(void);
 const objcoll_instance_t *objcoll_instance(unsigned index);
 int objcoll_find_instance(int placement);   /* first instance of a placement, -1 if none */
 void objcoll_set_hidden(int instance, int hidden);
+void objcoll_set_hidden_by_placement(int placement, int hidden);   /* every instance of that placement; the grid needs no rebuild */
 
 /* coll_extra_fn: sweep a sphere from a to b against the visible instances; world normal, nearest hit. */
 int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);

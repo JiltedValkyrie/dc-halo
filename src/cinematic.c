@@ -6,10 +6,20 @@
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION,
-       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION };
+       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION, OP_PATH };
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
+/* campaign/cinematic_paths.bin 'DCRP' (beside cinematics.bin, optional): version 1, path count; per path samples u32, clip count u32, clip names
+ * char[48] x count, then one 8 byte record per tick (x and y from the start in 1/1024 wu, yaw in pi / 32768 as i16, clip number, frame). A
+ * scene without it keeps its actors' poses, as before. */
+#define CINE_PATH_NAME 48
+#define CINE_PATH_COUNT 64
+#define CINE_PATH_CLIPS 12
+#define CINE_PATH_TICKS 600
+typedef struct { uint32_t samples, clip_count; char names[CINE_PATH_CLIPS][CINE_PATH_NAME]; uint8_t *data; } path_t;
+static path_t paths[CINE_PATH_COUNT];
+static uint32_t path_count;
 static scene_t scenes[3];
 static event_t *events;
 static uint32_t event_count, next_event, end_event;
@@ -40,6 +50,8 @@ void cinematic_stop(void) {
 
 void cinematic_unload(void) {
     cinematic_stop();
+    for (uint32_t i = 0; i < path_count; ++i) free(paths[i].data);
+    memset(paths, 0, sizeof(paths)); path_count = 0;
     free(events); events = NULL; event_count = 0;
     memset(scenes, 0, sizeof(scenes));
 }
@@ -262,7 +274,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_REPRESENTATION || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_PATH || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -281,11 +293,44 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
+    if (e->op == OP_PATH && (e->arg >= 65536 || e->aux >= CINE_PATH_COUNT)) return 0;
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
+}
+
+/* The baked paths beside the scene file; absent is fine, a file that is there must be sound. */
+static int load_paths(const char *scene_file) {
+    char name[160];
+    const char *slash = strrchr(scene_file, '/'), *back = strrchr(scene_file, 0x5c);   /* the host tests run on Windows paths */
+    if (back > slash) slash = back;
+    size_t directory = slash ? (size_t)(slash - scene_file) + 1 : 0;
+    if (directory + sizeof("cinematic_paths.bin") > sizeof(name)) return -1;
+    memcpy(name, scene_file, directory);
+    strcpy(name + directory, "cinematic_paths.bin");
+    FILE *file = fopen(name, "rb");
+    if (!file) return 0;
+    uint32_t head[3];
+    int result = -1;
+    if (fread(head, 4, 3, file) != 3 || memcmp(head, "DCRP", 4) || head[1] != 1 || head[2] > CINE_PATH_COUNT) goto done;
+    for (uint32_t i = 0; i < head[2]; ++i) {
+        path_t *path = &paths[i];
+        uint32_t counts[2];
+        if (fread(counts, 4, 2, file) != 2 || !counts[0] || counts[0] > CINE_PATH_TICKS || !counts[1] || counts[1] > CINE_PATH_CLIPS) goto done;
+        path->samples = counts[0]; path->clip_count = counts[1];
+        path_count = i + 1;   /* from here unload frees this one too */
+        if (fread(path->names, CINE_PATH_NAME, counts[1], file) != counts[1]) goto done;
+        for (uint32_t k = 0; k < counts[1]; ++k) if (!memchr(path->names[k], 0, CINE_PATH_NAME) || !path->names[k][0]) goto done;
+        path->data = malloc((size_t)counts[0] * 8);
+        if (!path->data || fread(path->data, 8, counts[0], file) != counts[0]) goto done;
+        for (uint32_t k = 0; k < counts[0]; ++k) if (path->data[k * 8 + 6] >= counts[1]) goto done;
+    }
+    result = fgetc(file) == EOF && !ferror(file) ? 0 : -1;
+done:
+    fclose(file);
+    return result;
 }
 
 int cinematic_load(const char *path) {
@@ -302,6 +347,7 @@ int cinematic_load(const char *path) {
     events = malloc(event_count * sizeof(event_t));
     if (!events || fread(events, sizeof(event_t), event_count, file) != event_count ||
         fgetc(file) != EOF || ferror(file)) goto invalid;
+    if (load_paths(path ? path : fallback) < 0) goto invalid;
     uint32_t expected_first = 0;
     for (unsigned i = 0; i < 3; ++i) {
         const scene_t *scene = &scenes[i];
@@ -359,6 +405,8 @@ void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, f
     }
 }
 
+static void update_paths(float ticks);
+
 static int apply(const event_t *e) {
     cinematic_actor_t *actor;
     switch (e->op) {
@@ -387,6 +435,7 @@ static int apply(const event_t *e) {
         actor->animation_index = -1; actor->animation_start = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0;
+        actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         break;
     case OP_VARIANT:
         actor = find_actor(e->arg);
@@ -419,7 +468,18 @@ static int apply(const event_t *e) {
     case OP_CLEAR: frame.actor_count = 0; break;
     case OP_RECORDING:
         actor = find_actor(e->arg);
-        if (actor) actor->recording_token = e->aux;
+        if (actor) {
+            actor->recording_token = e->aux;
+            if (!e->aux) { actor->path = -1; actor->locomotion_clip = NULL; }   /* recording_kill: the unit stops where it is */
+        }
+        break;
+    case OP_PATH:
+        update_paths((float)e->tick);   /* a skipped frame must not leave the previous path short of its end */
+        actor = find_actor(e->arg);
+        if (actor && e->aux < path_count) {
+            actor->path = (int16_t)e->aux; actor->path_start = (float)e->tick;
+            memcpy(actor->path_origin, actor->position, 12);   /* where the unit stands now: a path may follow another */
+        }
         break;
     case OP_ATTACH:
         actor = find_actor(e->arg);
@@ -472,6 +532,33 @@ int cinematic_start(unsigned scene) {
     return cinematic_update(0) < 0 ? -1 : 0;
 }
 
+/* The baked root motion at this tick: position from the start by linear interpolation, yaw the short way, the clip and frame of the sample
+ * the tick is in (a frame runs on into the next when the next sample is the same clip's next frame). */
+static void update_paths(float ticks) {
+    for (uint32_t n = 0; n < frame.actor_count; ++n) {
+        cinematic_actor_t *a = &actors[n];
+        if (a->path < 0 || (uint32_t)a->path >= path_count) continue;
+        const path_t *p = &paths[a->path];
+        float t = ticks - a->path_start;
+        if (t < 0) continue;
+        uint32_t i = (uint32_t)t, last = p->samples - 1;
+        float fraction = t - (float)i;
+        if (i >= last) { i = last; fraction = 0; }
+        int16_t s0[3], s1[3];
+        const uint8_t *r0 = p->data + (size_t)i * 8, *r1 = p->data + (size_t)(i < last ? i + 1 : i) * 8;
+        memcpy(s0, r0, 6); memcpy(s1, r1, 6);
+        a->position[0] = a->path_origin[0] + ((float)s0[0] + ((float)s1[0] - (float)s0[0]) * fraction) * (1.0f / 1024.0f);
+        a->position[1] = a->path_origin[1] + ((float)s0[1] + ((float)s1[1] - (float)s0[1]) * fraction) * (1.0f / 1024.0f);
+        a->position[2] = a->path_origin[2];
+        float yaw0 = (float)s0[2] * (3.14159265f / 32768.0f), delta = (float)s1[2] * (3.14159265f / 32768.0f) - yaw0;
+        while (delta > 3.14159265f) delta -= 6.28318531f;
+        while (delta < -3.14159265f) delta += 6.28318531f;
+        a->yaw = yaw0 + delta * fraction;
+        a->locomotion_clip = p->names[r0[6]];
+        a->locomotion_frame = (float)r0[7] + (r1[6] == r0[6] && r1[7] == r0[7] + 1 ? fraction : 0.0f);
+    }
+}
+
 int cinematic_update(float dt) {
     if (failed) return -1;
     if (!playing) return 0;
@@ -486,6 +573,7 @@ int cinematic_update(float dt) {
         if (apply(&events[next_event++]) < 0) { failed = 1; playing = 0; return -1; }
     }
     sample_camera(elapsed_ticks);
+    update_paths(elapsed_ticks);
     frame.elapsed = elapsed_ticks / 30.0f;
     frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?
         (elapsed_ticks - motion_start_ticks) / 30.0f : 0;
