@@ -72,6 +72,7 @@ static int campaign_object_alive(const campaign_t *c, uint32_t name, int initial
     if (name >= 64 || !c->touched[name]) return initially;
     return c->alive[name] != 0;
 }
+static void campaign_object_end(campaign_t *c, uint32_t name) { if (name < 64) { c->touched[name] = 1; c->alive[name] = 0; } }   /* P-C2: a recording_play_and_delete ended */
 static const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { (void)c; (void)bsp; return &g_start; }
 int coll_loaded(void) { return 1; }
 int coll_ground(float pos[3], float max_drop) {   /* the one plane: drop the sphere centre onto it (collision.c: COLL_RADIUS above the floor) */
@@ -111,12 +112,13 @@ static vehicle_control_t vehicle_ctl[VEHICLE_MAX];
 static vehicle_action_t vehicle_offer;
 static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
+static int vehicle_enter_instant;   /* P-C2: vehicle_load_magic enters without the enter clip */
 static struct { struct { anim_set_t set; } *graph; } models[1];
-static float cam[3], yaw, pitch, fwd_axis[3], player_head = COLL_HEAD, player_fall, melee_timer, aim_yaw_held, aim_pitch_held, throttle_forward, throttle_left;
+static float cam[3], yaw, pitch, fwd_axis[3], player_head = COLL_HEAD, player_fall, aim_yaw_held, aim_pitch_held, throttle_forward, throttle_left;
 static float reload_hold;
 static int player_grounded, player_input_off, cinematic_on, zoom_level = -1, aim_has, swap_slot = -1, viewmodel_inits;
 static uint8_t swap_latched;
-static struct { uint8_t trigger_state; } weapon;   /* weapon.c: only the trigger state is read */
+static struct { uint8_t trigger_state; int16_t melee_ticks; } weapon;   /* weapon.c: the trigger state is read, the melee swing is cleared on entering a seat */
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED };
 static int last_prompt_kind = -1, last_prompt_a0, last_prompt_a1, last_swap_prompt = -2;
 static void hud_game_vehicle_prompt(int kind, int a0, int a1) { last_prompt_kind = kind; last_prompt_a0 = a0; last_prompt_a1 = a1; }
@@ -567,12 +569,12 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("vehicle_checkpoint_restore();", function("restore_checkpoint"))
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("vehicle_checkpoint_restore"))
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("campaign_begin_state"))
-        self.assertIn('vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"))', LEVEL)
+        self.assertIn('vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"))', LEVEL)
         self.assertIn("vehicle_defs_free();", function("level_set_map"))
 
-    def test_only_simulated_types_are_loaded_and_created(self):
+    def test_only_simulated_and_path_driven_types_are_loaded_and_created(self):
         load = function("vehicle_models_load")
-        self.assertIn("if (!vehicle_type_simulated(ty)) continue;   /* phase C */", load)
+        self.assertIn("if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t)) continue;", load)   # P-C2: the Pelican has paths; dropship, Banshee and pods wait for their phase
         rec = function("vehicles_reconcile")
         self.assertIn("vehicle_model[pl->type] < 0", rec)
         self.assertIn("pl->bsp_mask != 0xFFFF", rec)
@@ -614,8 +616,8 @@ class WiringSourceRules(unittest.TestCase):
         self.assertLess(frame.index("vehicles_advance"), frame.index("vehicle_player_frame(focus)"))
         # the picture: the chase camera is swapped in for the frame, first, and the first person weapon is not drawn
         render = function("render")
-        self.assertLess(render.index("vehicle_view_position(chase)"), render.index("dead_view_on"))
-        self.assertIn("|| player_vehicle >= 0)\n        return;", function("draw_viewmodel").replace("\r\n", "\n"))
+        self.assertLess(render.index("chase_view_on"), render.index("dead_view_on"))   # P-B4 smoothing: chase_camera_frame (tests/test_chasecam.py) fills it
+        self.assertIn("|| player_vehicle >= 0 || chasecam_busy(&chase_cam))\n        return;", function("draw_viewmodel").replace("\r\n", "\n"))
         self.assertIn("(!campaign_armed || player_vehicle >= 0) ? -1", LEVEL)                                                     # the driver has the empty weapon HUD
         # a revert and a save: the player is on foot, the saved eye is the spot outside the seat
         self.assertIn("vehicle_checkpoint_eye(checkpoint.eye);", function("save_checkpoint"))

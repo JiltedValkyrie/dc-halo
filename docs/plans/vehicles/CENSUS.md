@@ -80,8 +80,8 @@ REJECTED OPS (op, node uses in the map, rejected nodes, kind, class)
   objects_attach                                uses    7  rejected    4  action               vehicle class (D12)
   ai                                            uses    5  rejected    3  action               skip and log (OpenCE ai_globals_ai_active, ai.c:556; cutscene scripts only)
   camera_time                                   uses    5  rejected    3  predicate            skip and log (P-A4: cutscene extraction scripts only)
-  unit_has_weapon_readied                       uses    2  rejected    2  predicate            skip and log
-  unit_solo_player_integrated_night_vision_is_active uses    2  rejected    2  predicate            skip and log
+  unit_has_weapon_readied                       uses    2  rejected    2  predicate            REAL since the tutorial_sniper fix (CAMP_P_WEAPON_READIED; this census has no tag index, so it still lists it)
+  unit_solo_player_integrated_night_vision_is_active uses    2  rejected    2  predicate            REAL since the tutorial_sniper fix (CAMP_P_NIGHT_VISION)
   ai_allegiance                                 uses    1  rejected    1  action               skip and log
   ai_attach                                     uses    1  rejected    1  action               skip and log
   cutscene_bridge                               uses    1  rejected    1  action (static script call) static script skipped by the map module (D3b)
@@ -139,3 +139,14 @@ GATED WAITS: 7 sleep_until made only of rejected predicates; 12 more are partly 
 ```
 
 Regenerate with the command at the top; the numbers above are asserted by the real-data tests in `tests/test_hsc_census.py`.
+
+## Recordings of a30 (P-C1, 2026-10-19)
+
+Tool: `python tools/assets/recorded_paths.py` ([tools/assets/recorded_paths.py](../../../tools/assets/recorded_paths.py)); tests `tests/test_recorded_paths.py`. Evidence and numbers: [SPEC.md](SPEC.md) "P-C1 appendix".
+
+* 63 recordings in the scenario, all decode to their declared length. 43 are referenced by the decoded scripts (`hsc_census.py --dump`, every `recording_play*`): 37 plane recordings (Pelican 9, c_dropship 28) in 38 uses
+  (recording 15 serves two ships), 3 `lifeboat_N_in` (`lifepod_entry`), 2 cutscene pods (`intro_pod_fly`, `_2`), 1 `chief_intro_cam` (the Chief). 20 are unreferenced, among them both `pass_banshee_strafe` (**no recording is
+  played on a Banshee**).
+* The 38 plane uses form 17 chains, one per object (`A30_PLANE_CHAINS`): each starts at a cutscene flag (`object_teleport`, or `vehicle_hover true` on it), then recordings in order each after `vehicle_hover false`;
+  `recording_play_and_hover` for all but the last, `recording_play_and_delete` for the last. 26,771 ticks in all (14.9 minutes), longest recording 1,258 ticks.
+* Ship motion: top speed 0.395 wu/tick, altitude 19 to 125 wu. 14 of the 17 chains put a mass point sphere within its radius of the collision BSP at some point.

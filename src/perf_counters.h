@@ -7,8 +7,8 @@
 #include <string.h>
 
 typedef struct {
-    uint32_t trace_sight;    /* gameplay.c sense() and attack(): target visibility */
-    uint32_t trace_fire;     /* gameplay.c fire_line_clear(): line of fire per bursting tick */
+    uint32_t trace_sight;    /* gameplay.c sense() and attack(): target visibility rays cast (after the PVS gate, PERF_PLAN phase 6) */
+    uint32_t trace_fire;     /* gameplay.c fire_line_clear(): line of fire evaluations per bursting tick (friend pills, no world trace since phase 6) */
     uint32_t trace_steer;    /* ai.c steer(): corner-cut test */
     uint32_t trace_pick;     /* ai.c pick_position(): one per firing position candidate */
     uint32_t trace_move;     /* level.c actor_move(): a body sweep (slide plus ground) */

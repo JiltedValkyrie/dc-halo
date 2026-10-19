@@ -84,7 +84,7 @@ static void on_event(void *user, unsigned kind, uint32_t id, const float pos[3],
     if (kind == GP_EVENT_ACTOR_DEAD) { events_dead++; actor_death_start(slot, &gameplay.actors[slot], &last_drop_delay); }
     if (kind == GP_EVENT_ACTOR_PING) { events_ping++; actor_ping[slot].id = id; actor_ping[slot].tick = gameplay.tick; actor_ping[slot].pending = 1; }
 }
-static const gameplay_world_t world = { NULL, NULL, on_event, NULL, NULL };
+static const gameplay_world_t world = { NULL, NULL, on_event, NULL, NULL, NULL, NULL, NULL };
 
 static int spawn(uint32_t id, uint32_t model, unsigned kind, unsigned faction, float yaw) {
     float pos[3] = { 10.0f, 20.0f, 1.0f };
@@ -296,14 +296,14 @@ static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     actor_fire_start(slot, a);
     CHECK(f->active && f->frame == 0 && f->last == 32);
     /* walking forward: the recoil loops instead of clearing (unit_animation_overlay_action_loops) */
-    a->state = GP_MOVE;
+    a->state = GP_MOVE; a->moving = 1;   /* WP7: the locomotion clip follows the throttle (a->moving), not the state */
     animator_tick = 32; gameplay.tick = 33; actor_animate(slot, a, marine, 1);   /* the base switches to the move loop */
     animator_tick = 33;
     CHECK(a->anim.base.looping && actor_unit_state(a) == ANIM_UNIT_MOVE_FRONT);
     gameplay.tick = 53; actor_animate(slot, a, marine, 20);
     animator_tick = 53;
     CHECK(f->active);
-    a->state = GP_IDLE;
+    a->state = GP_IDLE; a->moving = 0;
     gameplay.tick = 63; actor_animate(slot, a, marine, 10);   /* standing again: it clears at the end of the running clip */
     animator_tick = 63;
     CHECK(!f->active);
@@ -413,7 +413,7 @@ static void animator_tests(model_t *marine, graph_t *g) {
     actor_animate(slot, a, marine, 100);
     CHECK(a->anim.base.anim == idle && a->anim.base.looping && !a->anim.blend.count);
     CHECK(a->anim.base.t >= 0.0f && a->anim.base.t < (float)anim_frame_count(&g->set, idle));
-    a->state = GP_MOVE;
+    a->state = GP_MOVE; a->moving = 1;
     actor_animate(slot, a, marine, 1);
     CHECK(a->anim.base.anim == move && a->anim.blend.count == STATE_BLEND_TICKS && a->anim.blend.prev_anim == idle);   /* 6 ticks, from the idle pose */
     CHECK(a->anim.blend.index == 0);
@@ -555,14 +555,15 @@ class ActorDeathWiring(unittest.TestCase):
 
     def test_melee_and_scripted_kills(self):
         source = level_source()
-        self.assertIn("gameplay_hitscan_kind(&gameplay,cam,fwd_axis,.8f,60,GP_HIT_MELEE,&combat_world)", source)
+        self.assertIn("gameplay_melee(&gameplay,cam,fwd_axis,m,scale,&combat_world)", source)   # the player's melee fan, GP_HIT_MELEE inside gameplay.c
+        self.assertIn("weapon_melee_begin(&weapon,zoom_level>=0)", source)
         events = re.search(r"^static int campaign_events\(float dt\) \{.*?^\}", source, re.M | re.S).group()
         # CAMP_KILL is a scripted kill (NULL hit context: SCRIPTED, BACK, no facing snap) through the REAL combat world, so GP_EVENT_ACTOR_DEAD
         # reaches combat_event: the corpse, the death clip and the weapon drop (units.c unit_kill -> unit_died). Not the NULL world.
         self.assertIn("gameplay_damage_actor(&gameplay,i,10000,&combat_world)", events)
         self.assertNotIn("gameplay_damage_actor(&gameplay,i,10000,NULL)", events)
         ai_frame = re.search(r"^static void ai_frame\(float dt\) \{.*?^\}", source, re.M | re.S).group()
-        self.assertIn("ai_trace,&combat_world}", ai_frame)   # AI_ATOM_DIE: the same world through ai_world_t.combat
+        self.assertIn("ai_trace,&combat_world,ai_body_trace}", ai_frame)   # AI_ATOM_DIE: the same world through ai_world_t.combat; WP7: and the body sweep for the steering
         ai = (ROOT / "src/ai.c").read_text(encoding="utf8")
         self.assertIn("gameplay_damage_actor(g, slot, 1.0e6f, w ? w->combat : NULL)", ai)
 

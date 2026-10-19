@@ -58,6 +58,7 @@ extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* worl
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
 #define VIDEO_PRESETS 3
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
+#define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity */
@@ -72,6 +73,7 @@ typedef struct {
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     int campaign_active, difficulty; /* session only; no settings save migration */
     char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
+    int help_scroll;                 /* first wrapped help line; session only */
     char objective[96];              /* the current objective's text (the level sets it when the pause screen opens), empty: none */
     int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
     int start_section;               /* a10: campaign.h CAMPAIGN_SECTIONS; an Alpha map: its start BSP (map_start_count), session only */
@@ -91,4 +93,9 @@ menu_sound_t menu_update(menu_t *menu, unsigned input, uint64_t now);
 /* Finishes a capture: binds the pressed input (CONTROLS_CAPTURE_CLEAR empties the slot, 0 cancels) to the cursor's slot. */
 #define CONTROLS_CAPTURE_CLEAR 0xffffu
 void menu_remap_apply(menu_t *menu, unsigned input);
+/* Shared bounded text layout for modal help; preserves explicit newlines. */
+#define MENU_HELP_COLUMNS 48
+#define MENU_HELP_VISIBLE 10
+const char *menu_help_line(const char *text, char line[MENU_HELP_COLUMNS + 1]);
+int menu_help_lines(const char *text);
 #endif

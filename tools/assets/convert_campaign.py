@@ -30,13 +30,17 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume"))}   # the last seven: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision"))}   # the last nine: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle"))}
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
-VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10}                                # src/campaign.h CAMP_VEH_* (P-B5)
+VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
+           "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
+           "load_squad": 12, "unload": 13, "camera": 14}                                                              # P-C3, P-C5 (camera_set_relative)
+BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
 VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2}                                                              # CAMP_CAMERA_*
@@ -89,7 +93,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_try_to_fight_nothing": 4, "ai_braindead": 5, "ai_playfight": 6, "ai_force_active": 7, "ai_free": 8, "ai_migrate": 9,
           "ai_defend": 10, "ai_attack": 11, "ai_retreat": 12, "ai_follow_target_players": 13, "ai_follow_target_disable": 13,
           "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17,
-          "ai_disregard": 18, "ai_maneuver_enable": 19}   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
+          "ai_disregard": 18, "ai_maneuver_enable": 19,   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
+          "ai_land": 20}   # 20: AI_OP_LAND, the dropship interim (P-A5): not an hs function, only emitted when the map module sets DROPSHIP_INTERIM
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -258,7 +263,7 @@ class DryRunDurations(dict):
 
 class Compiler:
     def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None, effect_info=None, damage_info=None, sfx_loops=(),
-                 strict=True, module=None):
+                 strict=True, module=None, tag_paths=None):
         self.inv, self.scripts = inventory, scripts
         self.map = module or A10   # campaign_maps module: threads, hand-built tracks, cutscene movies, skipped statics
         self.strict = strict       # False: skip-and-log mode (spec D1), an unsupported operation is recorded instead of failing the conversion
@@ -288,10 +293,17 @@ class Compiler:
         self.owner = "initializers"
         self.sound_durations = sound_durations or {}
         self.tag_classes = tag_classes
+        self.tag_paths = tag_paths   # tag index -> path (the build has the tag index; the census has none, so weapon_readied stays skipped there)
         self.npc_real = 0   # inside an `or` / `not`: a volume test over units is evaluated for real, else it is an arrival wait
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
+        self.dropship_rows = []      # P-A5: one row per vehicle_load_magic of an ai squad into a c_dropship {script, vehicle, ref, label, flag, unloads, landed}
+        self.dropship_done = set()   # (script, vehicle) whose squad the interim already put at the landing flag
+        self.flights = []            # P-C4: one row per (Banshee, command list) a script flies {object, name_index, list, recording, start, mode}; runtime_audit.json "banshee_flights", baked by recorded_paths.py
+        self.banshee_flag = {}       # P-C4: Banshee object name index -> the cutscene flag it was last teleported to (where its first flight starts)
+        self.banshee_last = {}       # P-C4: Banshee object name index -> the command list of its latest flight (where the next one starts)
+        self.pilot_driven = {}       # P-C4: ai reference (a30: one squad = one pilot) -> every Banshee whose driver seat its pilots took
         self.cryo_tubes = {row["name"]: i for i, row in enumerate(inventory.get("object names", []))
                            if row.get("object type") == "vehicle" and row.get("name") in ("cryotube_1", "cryotube_2")}
         for e in scripts["expressions"]:
@@ -338,6 +350,20 @@ class Compiler:
             raise ValueError(f"missing sound duration for timeout {tag}")
         return float(self.sound_durations[tag])
 
+    def sleep_period(self, datum, args):
+        """The sleep_until period in ticks for the WAIT's c field (PERF_PLAN phase 6 item 6). OpenCE hs_runtime.c:2492-2568: the arguments are
+        (condition [period [timeout]]), the period defaults to 30 ticks (:2518) and the thread sleeps MAX(1, period) between evaluations (:2559)."""
+        if len(args) < 2:
+            return 30
+        try:
+            ticks = int(self.constant(args[1]))
+        except ValueError:
+            if self.strict:
+                raise ValueError(f"{self.owner}: nonconstant sleep_until period at {datum}")
+            self.note(datum, "Nonconstant sleep_until period: OpenCE's default 30 ticks")
+            return 30
+        return max(1, min(ticks, 32767))
+
     def wake_script(self, script):
         """`(wake script)` from the hand-built tracks, and from compiled code for a dormant script: CAMP_WAKE of its track (hs_runtime.c hs_wake:
         sleep_until = 0 on a live thread, never queued). The script gets a dormant track in the order it is first woken; the event's track index is
@@ -362,6 +388,23 @@ class Compiler:
     def note(self, datum, reason):
         self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
 
+    def cryo_enter(self, args):
+        """`(unit_enter_vehicle (player0) cryotube_N "ct-driver")` of a10: CAMP_CHOREO_PLAYER_ENTER on the tube (OpenCE units.c
+        unit_scripting_enter_vehicle seats the unit; the port draws the Chief at the tube's driver marker while a scripted camera is on, until
+        unit_exit_vehicle). True when handled; False for any other unit or vehicle (the caller keeps its note)."""
+        if not self.cryo_tubes or len(args) < 2: return False
+        target, _, _ = self.parse(args[0])
+        if target not in ("player0", "player1"): return False
+        node = self.nodes[args[1]]
+        if not node["flags"] & 1: return False
+        index = node["data"] & 0xffff
+        rows = self.inv["object names"]
+        tube = rows[index].get("name") if index < len(rows) else None
+        if tube not in self.cryo_tubes or self.cryo_tubes[tube] != index: return False
+        self.event("choreo", index, 3)
+        self.note(args[1], "OpenCE units/units.c unit_scripting_enter_vehicle seats the player in the cryotube driver seat; the port draws the Chief seated at the tube's driver marker while a scripted camera is on")
+        return True
+
     def vehicle_arg(self, datum):
         """(scenario object name, palette type name) when `datum` is a leaf that names a placed vehicle of the scenario, else None."""
         node = self.nodes[datum]
@@ -374,11 +417,56 @@ class Compiler:
                 return index, self.inv["vehicle palette"][row["type"]]["name"]["path"].replace("\\", "/").split("/")[-1]
         return None
 
+    def dropship_row(self, datum):
+        """The latest dropship_rows row of the c_dropship named by `datum` in the script being compiled, else None."""
+        found = self.vehicle_arg(datum)
+        if not found or found[1] != "c_dropship": return None
+        return next((r for r in reversed(self.dropship_rows) if r["script"] == self.owner and r["vehicle"] == found[0]), None)
+
     def sim_vehicle(self, datum):
         """The object name index of a named vehicle whose type the runtime simulates (the map module's SIMULATED_VEHICLES), else None."""
         simulated = getattr(self.map, "SIMULATED_VEHICLES", ())
         found = self.vehicle_arg(datum) if simulated else None
         return found[0] if found and found[1] in simulated else None
+
+    def seat_mask(self, datum, text):
+        """The seat mask of a script's seat substring over the type of the named vehicle `datum` (units.c vehicle_scripting_find_available_seats and vehicle_scripting_unload:
+        a seat matches when its lower case label contains the substring; the empty text matches every seat). Bit n = the n'th seat of the type. The labels are the map
+        module's SEAT_LABELS (tests/test_vehicle_squads.py checks them against vehicles.json)."""
+        found = self.vehicle_arg(datum)
+        labels = getattr(self.map, "SEAT_LABELS", {}).get(found[1]) if found else None
+        if not labels: raise ValueError(f"{self.owner}: no seat labels for the vehicle of {datum} in the map module's SEAT_LABELS")
+        if len(labels) > 16: raise ValueError(f"{self.owner}: {found[1]} has {len(labels)} seats, the seat mask has 16 bits")
+        needle = (text or "").lower()
+        mask = sum(1 << n for n, label in enumerate(labels) if needle in label.lower())
+        if not mask: raise ValueError(f"{self.owner}: seat text {text!r} matches no seat of {found[1]} at {datum}")
+        return mask
+
+    def pilots_loaded(self, ref, vname):
+        """P-C4: vehicle_load_magic of the pilots of ai reference `ref` into the driver seat of Banshee `vname`."""
+        driven = self.pilot_driven.setdefault(ref, [])
+        if vname not in driven: driven.append(vname)
+
+    def banshee_command(self, ref, list_index, datum):
+        """P-C4: ai_command_list `list_index` to ai reference `ref`. The pilots sit in Banshees (AI order actions/action_obey.c, a go to of a unit that drives a vehicle is
+        flown by the vehicle, ai/actor_moving.c _actor_vehicle_driver_directional_flying): the list is flown by the Banshees the reference's pilots drive. a30 names one
+        squad per pilot (lz_banshee/pilot_1 flies pass_banshee_1, pilot_2 pass_banshee_2), so the reference alone says which ship flies."""
+        targets = self.pilot_driven.get(ref, [])
+        if not targets: return
+        atoms = self.inv["command lists"][list_index]["commands"]
+        kinds = [str(a["atom type"]) for a in atoms]
+        odd = sorted({k for k in kinds if k not in ("set radius", "go to", "die")})
+        if odd or "go to" not in kinds: raise ValueError(f"{self.owner}: a Banshee flight of command list {list_index} holds {odd or 'no go to'} at {datum}: only set radius, go to and die are flown")
+        mode = 2 if kinds[-1] == "die" else 0
+        for vname in targets:
+            self.veh_event("recording", vname, BANSHEE_RECORDING_BASE + list_index, float(mode))
+            if not any(f["name_index"] == vname and f["list"] == list_index for f in self.flights):
+                if vname in self.banshee_last: start = {"after": self.banshee_last[vname]}
+                elif vname in self.banshee_flag: start = {"flag": self.banshee_flag[vname]}
+                else: raise ValueError(f"{self.owner}: Banshee {vname} flies command list {list_index} before any teleport to a cutscene flag at {datum}")
+                self.flights.append({"object": self.inv["object names"][vname]["name"], "name_index": vname, "list": list_index,
+                                     "recording": BANSHEE_RECORDING_BASE + list_index, "start": start, "mode": "die" if mode == 2 else "hover"})
+            self.banshee_last[vname] = list_index
 
     def veh_event(self, op, name, arg=0, value=0.0):
         """CAMP_VEHICLE: aux = op | the vehicle's object name << 8 (src/campaign.h)."""
@@ -589,10 +677,15 @@ class Compiler:
             volume = self.nodes[args[0]]["data"] & 0xffff
             if volume >= 8388608: raise ValueError(f"{self.owner}: volume index {volume} does not fit a vehicle volume test")
             self.token("veh_in_volume", self.sim_vehicle(args[1]), volume * 2 + (name == "volume_test_objects_all"))
+        elif name == "recording_time" and self.sim_vehicle(args[0]) is not None:
+            # cutscene/recorded_animations.c recorded_animation_time (P-C2): the ticks the object's recording has left, 0 when none plays; the level answers (CAMP_VQ_REC_TIME)
+            self.token("veh_rec_time", self.sim_vehicle(args[0]))
+        elif name == "recording_time":
+            raise MapSkip(f"{self.owner}: recording_time of a vehicle the runtime does not simulate (dropship, lifepod: phase C) at {datum}")
         elif name == "vehicle_test_seat_list" and getattr(self.map, "SIMULATED_VEHICLES", ()):
             # units.c unit_scripting_vehicle_test_seat_list (P-B5): some seat labelled EXACTLY text (_stricmp) holds a unit that is in the list
             vname = self.sim_vehicle(args[0])
-            if vname is None: raise MapSkip(f"{self.owner}: vehicle_test_seat_list of a vehicle the runtime does not simulate (the Pelican riders: phase C) at {datum}")
+            if vname is None: raise MapSkip(f"{self.owner}: vehicle_test_seat_list of a vehicle the runtime does not simulate at {datum}")
             if self.parse(args[2])[0] not in ("players", "player0"): raise ValueError(f"{self.owner}: vehicle_test_seat_list over a unit list other than the players at {datum}")
             label = self.nodes[args[1]].get("text") or ""
             self.token("veh_seat_test", vname, label_hash(label))
@@ -705,6 +798,17 @@ class Compiler:
             self.token("living_fraction", self.nodes[args[0]]["data"])   # ai_script.c:2026
         elif name == "game_time":
             self.token("game_time")
+        elif name == "unit_has_weapon_readied":
+            # unit_scripting_commands.c:274: the definition of the unit's current weapon is the tag. The weapon tag path names the port's WPN_* kind (src/weapon.h order)
+            if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: weapon readied of a non-player at {datum}")
+            path = self.tag_paths.get(self.nodes[args[1]]["data"] & 0xffff) if self.tag_paths else None
+            if path is None: raise ValueError(f"{self.owner}: no tag path to resolve the readied weapon at {datum}")
+            if path.lower() not in WEAPON_KINDS: raise ValueError(f"{self.owner}: readied weapon {path} is not a port weapon at {datum}")
+            self.token("weapon_readied", WEAPON_KINDS.index(path.lower()))
+        elif name == "unit_solo_player_integrated_night_vision_is_active":
+            self.token("night_vision")   # units.c:2432, published by the level (zoomed with the sniper rifle)
+        elif name == "camera_time":
+            self.token("camera_time")   # camera_scripting.c scripted_camera_time: the ticks left of the camera_set transition (P-C2: the extraction cutscenes sleep on it); the level publishes it
         elif name in self.statics and name in self.roots and self.statics[name].get("return type") != "void":
             self.inline_static(name, datum, value=True)   # a value script (player_count): its single expression, per call site
         else:
@@ -745,7 +849,7 @@ class Compiler:
             finally:
                 self.gate = outer
             timeout = self.timeout_ticks(args[2]) / 30 if len(args) >= 3 else -1.0
-            self.emit("wait", start, length, value=timeout)
+            self.emit("wait", start, length, self.sleep_period(datum, args), value=timeout)
             if len(self.skips) > skips:   # D1 report: a wait that is made only of skipped predicates and constants proceeds on purpose
                 value = self.condition_value(start, length)
                 if value is not None:
@@ -864,9 +968,14 @@ class Compiler:
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
             self.event("camera", point, CAMERA_AUX["set"], self.constant(args[1]))
         elif name == "object_teleport":
+            drop = self.dropship_row(args[0])
+            if drop is not None and self.nodes[args[1]]["flags"] & 1: drop["flag"] = self.nodes[args[1]]["data"] & 0xffff   # P-A5: where the dropship lands; the teleport itself stays skipped
             vname = self.sim_vehicle(args[0])
             if vname is not None:   # hs_object_teleport of a named, simulated vehicle to a cutscene flag (P-B5): position and facing of the flag, at rest
                 self.veh_event("teleport", vname, self.nodes[args[1]]["data"] & 0xffff)
+                if self.vehicle_arg(args[0])[1] == "banshee":   # P-C4: a flight starts where the Banshee was last put, and a teleport ends the one before it
+                    self.banshee_flag[vname] = self.nodes[args[1]]["data"] & 0xffff
+                    self.banshee_last.pop(vname, None)
                 return
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: teleport of a non-player at {datum}")
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
@@ -900,15 +1009,88 @@ class Compiler:
             vname = self.sim_vehicle(args[1])
             if vname is None: raise MapSkip(f"{self.owner}: unit_enter_vehicle of a vehicle the runtime does not simulate (a carrier or a lifepod: phase C) at {datum}")
             unit, count = self.veh_unit(args[0])
-            if unit == VEH_UNIT_SELF: raise MapSkip(f"{self.owner}: a vehicle seating in a simulated vehicle is a carrier (phase C) at {datum}")
             label = self.nodes[args[2]].get("text") or ""
             if not label: raise ValueError(f"{self.owner}: unit_enter_vehicle with an empty seat label at {datum}")
+            if unit == VEH_UNIT_SELF:
+                # a VEHICLE entering a carrier's seat (the jeeps' "cargo" seat of a Pelican, P-C2): the cargo is parented to the carrier (units.c unit_enter_seat -> object_attach_to_marker)
+                self.veh_event("cargo", vname, self.sim_vehicle(args[0]), label_hash(label))
+                return
             self.veh_event("enter", vname, unit, label_hash(label) | count << 16)
+        elif name in ("recording_play_and_hover", "recording_play_and_delete", "recording_play"):
+            # cutscene/recorded_animations.c recorded_animation_play_internal (P-C2): the baked path of (object, recording) starts this tick
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: {name} of a vehicle the runtime does not simulate at {datum}")
+            if name == "recording_play" and self.vehicle_arg(args[0])[1] != "lifepod_entry":
+                raise ValueError(f"{self.owner}: recording_play (no end action) of a ship has no a30 use and no baked path rule at {datum}")
+            # P-C5: the intro pods' recording_play (the thread ends, the pod is left to its physics until the script destroys it): the baked path carries the uncontrolled tail
+            # and the runtime holds its last pose (mode 0, like play_and_hover; recorded_paths.py A30_POD_CHAINS)
+            self.veh_event("recording", vname, self.nodes[args[1]]["data"] & 0xffff, float(name == "recording_play_and_delete"))
+        elif name == "camera_set_relative":
+            # camera/camera_scripting.c scripted_camera_set (relative_object_index = the object): the cutscene camera point is an offset from the object. P-C5 keeps the jump
+            # only (a30's one use has 0 ticks); the level follows the object each frame
+            vname = self.sim_vehicle(args[2])
+            if vname is None: raise MapSkip(f"{self.owner}: camera_set_relative to an object the runtime does not simulate at {datum}")
+            point = self.nodes[args[0]]["data"] & 0xffff
+            if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
+            if self.constant(args[1]) != 0: raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
+            self.veh_event("camera", vname, point, 0.0)
+        elif name == "vehicle_hover":
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: vehicle_hover of a vehicle the runtime does not simulate at {datum}")
+            self.veh_event("hover", vname, int(self.constant(args[1]) != 0))
         elif name == "unit_set_enterable_by_player":
             # units.c unit_set_enterable_by_player: the _unit_not_enterable_by_player bit, the player's seat offer. Only simulated vehicles have a seat offer.
             vname = self.sim_vehicle(args[0])
             if vname is None: raise MapSkip(f"{self.owner}: unit_set_enterable_by_player of a vehicle the runtime does not simulate at {datum}")
             self.veh_event("enterable", vname, int(self.constant(args[1]) != 0))
+        elif name == "vehicle_load_magic":
+            # units.c vehicle_load_magic: the squad is put into the carrier's seats at once. No carrier before phase C, so the squad stays where ai_place put it (vehicles
+            # spec P-A5 default); the audit lists it. A c_dropship load of ai_actors is the only shape a30 uses besides the two player loads of the lifepod.
+            found = self.vehicle_arg(args[0])
+            what, what_args, _ = self.parse(args[2])
+            vname = self.sim_vehicle(args[0])
+            if vname is not None and what == "ai_actors" and found[1] == "c_dropship":
+                # P-C3: units.c vehicle_scripting_load_magic of an encounter squad into the dropship's matching free seats, at once (the level keeps the riders resident)
+                self.dropship_rows.append({"script": self.owner, "vehicle": found[0], "ref": self.nodes[what_args[0]]["data"],
+                                           "label": self.nodes[args[1]].get("text") or "", "flag": None, "unloads": 0, "landed": False, "rides": True})
+                self.veh_event("load_squad", vname, self.nodes[what_args[0]]["data"], self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                return
+            if vname is not None and what == "ai_actors" and found[1] == "banshee":
+                # P-C4: units.c vehicle_scripting_load_magic of the pilots into the Banshee's driver seat (the seat is both driver and gunner in the tag), at once
+                ref = self.nodes[what_args[0]]["data"]
+                self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                self.pilots_loaded(ref, vname)
+                return
+            if vname is not None and what in ("player0", "player1"):
+                # P-C2: the player is put into the seat at once (the extraction Pelican's p-riderlf); the second player does not exist here
+                label = self.nodes[args[1]].get("text") or ""
+                if not label: raise ValueError(f"{self.owner}: vehicle_load_magic with an empty seat label at {datum}")
+                if what == "player0": self.veh_event("load_magic", vname, VEH_UNIT_PLAYER, label_hash(label))
+                else: self.note(datum, "Single player: player1 does not exist")
+                return
+            if found and found[1] == "c_dropship" and what == "ai_actors":
+                self.dropship_rows.append({"script": self.owner, "vehicle": found[0], "ref": self.nodes[what_args[0]]["data"],
+                                           "label": self.nodes[args[1]].get("text") or "", "flag": None, "unloads": 0, "landed": False})
+            self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
+        elif name == "vehicle_unload":
+            # units.c vehicle_unload: the riders leave through the seat's door. There is no carrier before phase C: the op is skipped and logged (default), or, with the map
+            # module's DROPSHIP_INTERIM (vehicles spec P-A5, Decision 3, needs the user's yes), the first unload of a loaded squad puts it at the dropship's landing flag.
+            drop = self.dropship_row(args[0])
+            if drop is not None: drop["unloads"] += 1
+            if self.sim_vehicle(args[0]) is not None:
+                # P-C3: the riders of those seats leave the (simulated) ship (units.c vehicle_scripting_unload); the interim landing is not needed. Any script may unload a
+                # ship, not only the one that loaded it (a30 always does, in one script)
+                self.veh_event("unload", self.sim_vehicle(args[0]), 0, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                return
+            if not getattr(self.map, "DROPSHIP_INTERIM", False) or drop is None or drop["flag"] is None:
+                raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
+            if (self.owner, drop["vehicle"]) not in self.dropship_done:
+                self.dropship_done.add((self.owner, drop["vehicle"]))
+                drop["landed"] = True
+                self.event("ai", drop["ref"], drop["flag"], AI_OPS["ai_land"])
+                self.note(datum, "Dreamcast adaptation (P-A5 interim, HYPOTHESIS, not OpenCE): the loaded squad is put on a ring around the dropship's landing flag at its first unload; no dropship, no seat doors")
+        elif name == "unit_enter_vehicle" and self.cryo_enter(args):
+            pass
         elif name in ("unit_enter_vehicle", "object_beautify", "player_camera_control",
                       "ai_grenades", "game_skip_ticks", "cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter",
                       "cinematic_screen_effect_set_filter_desaturation_tint", "cinematic_screen_effect_set_convolution"):
@@ -989,6 +1171,7 @@ class Compiler:
                 elif name == "ai_follow_target_players": extra = 1
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
+                if name == "ai_command_list": self.banshee_command(ref, extra, datum)
         elif name in ("object_create", "object_create_anew", "object_destroy"):
             # hs_library_external.c:446 / :916 / :474 on a named scenario object; campaign/objects.bin says what the name is
             index = self.nodes[args[0]]["data"] & 0xffff
@@ -1283,6 +1466,18 @@ def stats_line(stats, rows):
     return f"machine rows {rows}: {kinds}; {stats['no_graph']} without an animation graph; {stats['no_bsp']} with no single BSP (no .pl row)"
 
 
+def section_start(inv, volume_name, flag_name):
+    """(x, y, z, yaw, pitch) of a level-select start: the middle of the trigger volume the section's thread waits on first, feet on the
+    volume's floor (its starting corner), facing as the section's developer teleport flag. The eye (feet + COLL_EYE_STAND) stays inside it."""
+    v = next(v for v in inv["trigger volumes"] if v["name"] == volume_name)
+    flag = next(p for p in inv["cutscene flags"] if p["name"] == flag_name)
+    f, u = v["rotation vector forward"], v["rotation vector up"]
+    left = (u[1]*f[2]-u[2]*f[1], u[2]*f[0]-u[0]*f[2], u[0]*f[1]-u[1]*f[0])
+    mid = [v["starting corner"][j] + sum(axis[j]*size*0.5 for axis, size in zip((f, left), v["ending corner offset"][:2])) for j in range(3)]
+    height = v["ending corner offset"][2]
+    return (mid[0], mid[1], v["starting corner"][2] + min(0.05, height * 0.1), flag["facing"][0], flag["facing"][1])
+
+
 def package(directory, profile=None, module=None, dry_run=False, report=None):
     """Compile a campaign map through its campaign_maps module (default a10). `dry_run` writes nothing; `report`, a dict, receives the
     compiler and the audit so a caller can print the skipped operations."""
@@ -1314,12 +1509,13 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         else:
             durations=scripted_sound_durations(audio_manifest, directory.name)
     compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()}, lambda tag: effect_info(pack, tag), lambda tag: damage_info(pack, tag), sfx_loops(audio_manifest),
-                        strict=module.STRICT, module=module)
+                        strict=module.STRICT, module=module, tag_paths={i:t.path for i,t in pack.tags.items()})
     scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
     scn = pack.node(scenario_tag)
     palette = [pack.dep(a, "reference") for a in scn["actor palette"]]
     bsp_files = module.bsp_names(pack, scn)
     spawns, spawn_manifest, spawn_lists, unresolved = [], [], [], []
+    spawn_keys = []   # (encounter, squad, platoon) per spawn id: what an ai reference of the audit's dropship rows matches
     for ei, encounter in enumerate(inv["encounters"]):
         bsp = encounter["precomputed bsp index"]
         if bsp >= len(bsp_files): continue
@@ -1359,6 +1555,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                 original_model = model
                 model = swapped.get(sid, model)
                 spawn_lists.append(command_index)
+                spawn_keys.append((ei, si, squad["platoon"] & NONE))
                 spawns.append(struct.pack(SPAWN_ROW, sid, ei, si, squad["platoon"] & NONE, model, variant,
                                           bsp, kind, faction, *location["position"], location["facing"],len(waypoints),
                                           *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point], flags))
@@ -1408,6 +1605,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             pos=[v["starting corner"][j]+sum(axis[j]*size*0.5 for axis,size in zip((f,left,u),v["ending corner offset"])) for j in range(3)]
             yaw=math.atan2(f[1],f[0])
         points.append(struct.pack("<32s5fI", name32(f"__start_{bsp}"), *pos, yaw, 0.0, bsp))
+    for number, (volume_name, flag_name, bsp) in sorted(getattr(module, "SECTION_TRIGGERS", {}).items()):
+        points.append(struct.pack("<32s5fI", name32(f"__section_{number}"), *section_start(inv, volume_name, flag_name), bsp))
     compiler.build(start_point)
     parts = [
         [volume_record(v) for v in inv["trigger volumes"]],
@@ -1445,6 +1644,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         audit["gated_waits"] = compiler.gated
         audit["tracks_past_the_table"] = compiler.track_overflow
         audit["unresolved_spawns"] = unresolved
+        audit["dropship_squads"] = dropship_audit(inv, compiler, spawn_keys, bool(getattr(module, "DROPSHIP_INTERIM", False)))
+        audit["banshee_flights"] = compiler.flights   # P-C4: recorded_paths.py bakes these into vehpaths.bin (the recording index is BANSHEE_RECORDING_BASE + the list)
     objects, ai_rows, camera_rows = object_table(pack, inv, scn), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
@@ -1457,6 +1658,25 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         (source / "cameras.bin").write_bytes(camera_rows)
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)
+
+
+def dropship_audit(inv, compiler, spawn_keys, interim):
+    """runtime_audit.json `dropship_squads` (vehicles spec P-A5): every squad a script loads into a c_dropship (vehicle_load_magic of ai_actors), the units that is, the
+    flag the dropship lands at and what the port does with it. Default: the squad stays at its ai_place start; interim: it is put at the landing flag at its first unload."""
+    rows = []
+    names = inv.get("object names", [])
+    for r in compiler.dropship_rows:
+        ref = r["ref"]; kind, child, enc = ref >> 30, (ref >> 16) & 255, ref & 0xffff
+        units = sum(1 for e, q, p in spawn_keys if e == enc and (kind == 0 or (kind == 1 and p == child) or (kind == 2 and q == child)))
+        encounter = inv["encounters"][enc]
+        squad = encounter["squads"][child]["name"] if kind == 2 and child < len(encounter["squads"]) else None
+        flag = inv["cutscene flags"][r["flag"]]["name"] if r["flag"] is not None else None
+        landed = interim and r["landed"]
+        rows.append({"script": r["script"], "dropship": names[r["vehicle"]]["name"] if r["vehicle"] < len(names) else r["vehicle"], "encounter": encounter["name"],
+                     "squad": squad, "platoon": child if kind == 1 else None, "units": units, "seat": r["label"], "unloads": r["unloads"], "landing_flag": flag,
+                     "behaviour": ("rides the c_dropship: seated by vehicle_load_magic, leaves by vehicle_unload (P-C3)" if r.get("rides") else
+                                   f"put on a ring around flag {flag} at its first unload (interim, hypothesis)" if landed else "stays at its ai_place start (no carrier before phase C)")})
+    return rows
 
 
 def bsp_names(pack, scn):

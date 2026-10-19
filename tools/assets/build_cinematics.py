@@ -17,7 +17,11 @@ format is unchanged.
 Editor LOD (op 21) follows CREATE when the actor's profile row has a `lod`: arg object, aux 1 high (never lowered) or
 2 low (always the low version) for the src/level.c character LOD rule; Auto emits nothing (CREATE resets it).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
-by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP); a vehicle's recording is not replayed.
+by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
+campaign/cinematic_vpaths.bin (DCCV, a list of DCVP v1 paths whose positions are model origins), baked by cinematic_vehicles.py from the recorded controls
+and the vehicle's own physics (planes: recorded_paths.py plane solver; Warthog and Scorpion: the runtime mass point solver); the actor follows the six degree
+of freedom pose (src/cinematic.c). A vehicle teleported while its recording is still running (object_teleport on a live recording keeps the thread) gets a
+second VPATH baked from the controls that remain. Without the baker (no host compiler) vehicles hold their pose as before.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
 """
@@ -49,10 +53,16 @@ BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
 REPRESENTATION = 18  # editor override: Dreamcast card for a model that would otherwise be a mesh
 LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/level.c placement_t.lod)
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
+VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
-MAX_PATH_TICKS = 600
+MAX_PATH_TICKS = 1024   # src/cinematic.c CINE_PATH_TICKS: the hangar marines' walks are 613 and 637 ticks
+MAX_VPATHS = 48         # src/cinematic.c CINE_VPATH_COUNT
+MAX_VPATH_TICKS = 2048  # src/cinematic.c CINE_VPATH_TICKS
+# Scripts `wake`d in parallel with the cutscene thread that the compiler plays inline from their wake tick (the woken thread never advances the camera thread):
+# the bridge crew, the hangar's Warthog / Scorpion / Pelican runs and the marines running past (hangar_1, hangar_2: OpenCE hs_wake starts a thread beside the caller)
+WAKE_INLINE = ("x10_crew_", "x10_hog_", "x10_tankpel", "tank_run_")
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
@@ -105,8 +115,12 @@ def object_models(root):
 
 class Compiler:
     def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None,
-                 model_names=None, emit_redundant_representation=False):
+                 model_names=None, emit_redundant_representation=False, baker=None):
         self.inventory = inventory
+        self.baker = baker   # cinematic_vehicles.Baker, or None: vehicle recordings are not replayed
+        self.vpaths, self.vpath_keys, self.vpath_report, self.bake_errors, self.unreplayed = [], {}, [], [], []
+        self.teleported, self.live_vehicle = {}, {}
+        self.vehicle_kinds = {m["vehi_tag"] & 0xFFFF: m["path"] for m in baker.model["types"]} if baker else {}
         self.model_tags = set(models)
         self.model_names = model_names or {}
         self.emit_redundant_representation = emit_redundant_representation
@@ -166,6 +180,7 @@ class Compiler:
                 self.emit(DESTROY, index)
                 self.active.pop(index)
             self.recording_end.pop(index, None)
+        self.teleported.pop(index, None); self.live_vehicle.pop(index, None)
         self.exists.add(index)
         template = self.templates.get(index)
         if template:
@@ -240,6 +255,77 @@ class Compiler:
         end[3] = rows[-1][2] * math.pi / 32768.0
         return self.path_keys[key], (pose[0], pose[1], pose[2], pose[3])
 
+    def seat_pose(self, child, seat_label):
+        """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
+        rifle idle", "W-gunner fixed idle"), not the stand idle. The port draws it as a constant 2 sample DCRP path (the clip at frame 0): src/cinematic.c hands the
+        clip name to level.c, and cinematic_mount puts the unit on the seat marker whatever the path says about the position."""
+        template = self.templates.get(child)
+        if not template or template[1][7] != 1.0 or self.animations is None:
+            return
+        motion = biped_motion(self.object_tags.get(child), self.animations)
+        clip = next((f"{seat_label} {suffix}" for suffix in ("unarmed idle", "rifle idle", "pistol idle", "fixed idle")
+                     if motion and f"{seat_label} {suffix}" in motion[0]), None)
+        if clip is None or len(clip.encode()) >= PATH_NAME:
+            self.approximations["seated_unit_without_seat_clip"] += 1
+            return
+        key = ("seat", clip)
+        if key not in self.path_keys:
+            if len(self.paths) >= MAX_PATHS:
+                return
+            self.path_keys[key] = len(self.paths)
+            self.paths.append(([clip], [(0, 0, 0, 0, 0)] * 2))
+        pose = self.active.get(child) or template[1]
+        self.emit(PATH, child, self.path_keys[key], (pose[0], pose[1], pose[2], pose[3]))
+        self.approximations["seated_unit_seat_clip"] += 1
+
+    def bsp_name(self):
+        """The collision BSP of the shot: structure bsps[self.bsp], e.g. levels\\a10\\x10hangar -> x10hangar."""
+        return self.inventory["structure bsps"][self.bsp]["structure bsp"]["path"].replace("\\", "/").split("/")[-1]
+
+    def simulate_vehicle(self, index, recording, mode, skip=0):
+        """-> VPATH number when the object is a vehicle the baker can run under this recording from the flag it was teleported to, else None.
+
+        skip: ticks the recording had already run when the vehicle was teleported (the thread goes on, OpenCE recorded_animations_update does not know about
+        the teleport): the controls that remain play from the flag, vehicle_reset having zeroed speed, hover and thrust (object_reset, objects.c :1192)."""
+        template = self.templates.get(index)
+        kind = self.vehicle_kinds.get(self.object_tags.get(index))
+        flag = self.teleported.get(index)
+        if self.baker is None or not template or template[1][7] != 2.0 or kind is None:
+            return None
+        if flag is None:
+            self.approximations["recorded_vehicle_without_teleport_flag"] += 1   # a vehicle on its scenario placement settles on its own; not baked
+            return None
+        row = self.recordings[recording] if recording < len(self.recordings) else ()
+        if len(row) < 5:
+            return None
+        try:
+            controls, _ = rp.decode(row[4], row[3], row[0])
+        except ValueError:
+            return None
+        if skip >= len(controls) or len(controls) - skip < 2:
+            return None
+        if all(c.throttle == (0.0, 0.0) for c in controls[skip:]) and \
+                self.baker.vehicle_type(kind) in (0, 1):
+            self.approximations["recorded_ground_vehicle_idle_not_baked"] += 1   # scorpion_idle: zero controls, the vehicle stands where it settled
+            return None
+        bsp = self.bsp_name()
+        key = (kind, tuple(round(v, 4) for v in flag[0]), tuple(round(v, 4) for v in flag[1]), recording, skip, bsp)
+        if key not in self.vpath_keys:
+            if len(self.vpaths) >= MAX_VPATHS or len(controls) - skip > MAX_VPATH_TICKS:
+                return None
+            try:
+                blob, poses, end = self.baker.bake(kind, controls, flag[0], flag[1], bsp, mode, skip)
+            except (RuntimeError, ValueError, OSError) as error:   # no collision BSP, no host compiler, a path that breaks the codec bound: the vehicle holds its pose
+                self.approximations["recorded_vehicle_bake_failed"] += 1
+                self.bake_errors.append(f"{self.inventory['object names'][index]['name']} recording {recording}: {error}")
+                return None
+            self.vpath_keys[key] = len(self.vpaths)
+            self.vpaths.append(blob)
+            self.vpath_report.append(dict(object=self.inventory["object names"][index]["name"], kind=kind.split("\\")[-1], recording=recording, skip=skip,
+                                          ticks=len(poses), stride=end["stride"], bytes=len(blob), bsp=bsp, flag_position=[round(float(v), 3) for v in flag[0]],
+                                          end_origin=[round(float(v), 3) for v in poses[-1][0]]))
+        return self.vpath_keys[key]
+
     def call_script(self, name, depth):
         if depth > 48:
             raise ValueError(f"recursive cinematic script: {name}")
@@ -307,6 +393,7 @@ class Compiler:
             for index, (end, _, delete) in list(self.recording_end.items()):
                 if delete and self.tick >= end + 1:
                     self.recording_end.pop(index)
+                    self.teleported.pop(index, None); self.live_vehicle.pop(index, None)
                     self.exists.discard(index)
                     self.active.pop(index, None)
                     self.active_models.pop(index, None)
@@ -350,6 +437,7 @@ class Compiler:
                 if substring in row["name"]:
                     if name == "object_destroy_containing":
                         self.emit(DESTROY, i); self.active.pop(i, None)
+                        self.teleported.pop(i, None); self.live_vehicle.pop(i, None)
                         self.active_models.pop(i, None)
                         self.recording_end.pop(i, None); self.exists.discard(i)
                     else:
@@ -358,10 +446,12 @@ class Compiler:
             index = val(0)
             if index != -1:
                 self.emit(DESTROY, index); self.active.pop(index, None)
+                self.teleported.pop(index, None); self.live_vehicle.pop(index, None)
                 self.active_models.pop(index, None)
                 self.recording_end.pop(index, None); self.exists.discard(index)
         elif name == "object_destroy_all":
             self.emit(CLEAR); self.active.clear(); self.active_models.clear(); self.recording_end.clear(); self.exists.clear()
+            self.teleported.clear(); self.live_vehicle.clear()
         elif name == "object_teleport":
             index = val(0)
             if index != -1:
@@ -370,6 +460,14 @@ class Compiler:
                 self.emit(MOVE, index, values=values)
                 if index in self.active:
                     self.active[index][:6] = values
+                self.teleported[index] = (tuple(flag["position"]), tuple(flag["facing"]))
+                live = self.live_vehicle.get(index)
+                if live and self.recording_end.get(index, (0, 0, False))[0] > self.tick:
+                    # the recording thread outlives the teleport: its remaining controls drive the vehicle from the flag (OpenCE keeps the thread)
+                    number = self.simulate_vehicle(index, live[0], live[2], skip=self.tick - live[1])
+                    if number is not None:
+                        self.emit(VPATH, index, number)
+                        self.approximations["recorded_vehicle_teleported_mid_recording"] += 1
         elif name in ("objects_attach", "vehicle_load_magic"):
             parent = val(0)
             child = val(2)
@@ -379,9 +477,13 @@ class Compiler:
                     self.markers = Markers(self.inventory)
                 parent_marker = val(1)
                 child_marker = val(3) if name == "objects_attach" else ""
+                seat_label = None
                 if name == "vehicle_load_magic":
-                    parent_marker = self.markers.seat(parent, parent_marker)
+                    seat = self.markers.seat_row(parent, parent_marker)
+                    seat_label, parent_marker = seat['label'] or '', seat['marker name']
                 self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker))
+                if seat_label is not None:
+                    self.seat_pose(child, seat_label)
         elif name == "objects_detach":
             self.emit(DETACH, val(1), val(0))
         elif name == "object_set_scale":
@@ -424,39 +526,51 @@ class Compiler:
             self.recording_end[index] = (self.tick + length, token,
                                          name == "recording_play_and_delete")
             self.emit(RECORDING, index, token, (float(recording),))
+            self.live_vehicle.pop(index, None)
             path = self.simulate_recording(index, recording)
             if path is not None:
                 self.emit(PATH, index, path[0], path[1])
                 self.approximations["recorded_biped_root_motion_replayed"] += 1
+            else:
+                number = self.simulate_vehicle(index, recording, "hover" if name == "recording_play_and_hover" else "play")
+                if number is not None:
+                    self.emit(VPATH, index, number)
+                    self.live_vehicle[index] = (recording, self.tick, "hover" if name == "recording_play_and_hover" else "play")
+                    self.approximations["recorded_vehicle_path_replayed"] += 1
+                    path = number
             if name == "recording_play_and_delete":
                 # recorded_animations_update destroys the unit on the update
                 # after playback finishes. The token guards later re-creates.
                 self.emit_at(self.tick + length + 1, DESTROY, index, token)
-            if name == "recording_play_and_hover":
+            if name == "recording_play_and_hover" and path is None:
                 self.approximations["recording_vehicle_hover_completion_omitted"] += 1
             if path is None:
                 self.approximations["recorded_unit_controls_not_replayed"] += 1
+                row = self.recordings[recording]
+                self.unreplayed.append(f"{self.inventory['object names'][index]['name']}: {row[5] if len(row) > 5 else recording} (tick {self.tick})")
             return True
         elif name == "recording_kill":
             index = val(0)
             self.recording_end.pop(index, None)
+            self.live_vehicle.pop(index, None)
             if index != -1:
                 self.emit(RECORDING, index)
         elif name == "wake" and self.animations:
             script = self.inventory["scripts"][val(0)]["name"]
             # Original bridge crew salutes and panic gestures run concurrently.
             # Keep their source start times without advancing the camera thread.
-            if script.startswith("x10_crew_"):
+            if script.startswith(WAKE_INLINE):
                 saved = (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
-                         self.sound_end, self.animation_end, self.recording_end, self.globals)
+                         self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle)
                 self.active = {key: list(value) for key, value in self.active.items()}
                 self.active_models = self.active_models.copy()
                 self.exists = self.exists.copy()
                 self.sound_end, self.animation_end = self.sound_end.copy(), self.animation_end.copy()
                 self.recording_end, self.globals = self.recording_end.copy(), self.globals.copy()
+                self.teleported, self.live_vehicle = self.teleported.copy(), self.live_vehicle.copy()
                 self.call_script(script, depth + 1)
                 (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
-                 self.sound_end, self.animation_end, self.recording_end, self.globals) = saved
+                 self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle) = saved
             else:
                 self.approximations[name] += 1
         elif name in ("sound_impulse_start", "sound_looping_start"):
@@ -488,6 +602,7 @@ class Compiler:
         self.exists = set()
         self.animation_end = {}
         self.recording_end, self.next_recording_token = {}, 0
+        self.teleported, self.live_vehicle = {}, {}
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.call_script(name, 0)
         cameras = [e for e in self.events if e[1] == CAMERA]
@@ -557,6 +672,8 @@ def main(argv=None):
     parser.add_argument("--profile", type=Path, help="frozen cutscene editor profile snapshot")
     parser.add_argument("--emit-redundant-representation", action="store_true",
                         help="emit REPRESENTATION for every non-default choice, even ones equal to the runtime default")
+    parser.add_argument("--no-vehicle-paths", action="store_true",
+                        help="do not bake the recorded vehicle paths (cinematic_vpaths.bin); the vehicles hold their pose")
     args = parser.parse_args(argv)
     campaign = args.assets / "campaign"
     profile = None
@@ -590,13 +707,20 @@ def main(argv=None):
     animation_catalog = Catalog(args.assets)
     scenario, _, _ = load_scenario(args.assets)
     recordings = [(row["length of animation"], row["version"], row["recorded animation event stream"].size,
-                   row["unit control data version"], row["recorded animation event stream"].bytes())
+                   row["unit control data version"], row["recorded animation event stream"].bytes(), row["name"])
                   for row in scenario["recorded animations"]]
+    baker = None
+    if not args.no_vehicle_paths:
+        try:
+            import cinematic_vehicles as cv
+            baker = cv.Baker(args.assets)
+        except (ImportError, OSError, RuntimeError, KeyError, ValueError) as error:
+            print(f"  WARNING: vehicle recordings are not baked ({error}); the cutscene vehicles hold their pose", flush=True)
     compiler = Compiler(inventory,
                         json.loads((campaign / "scripts.json").read_text()),
                         json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings,
                         profile, model_names={int(row["tag"]): row["name"] for row in model_rows},
-                        emit_redundant_representation=args.emit_redundant_representation)
+                        emit_redundant_representation=args.emit_redundant_representation, baker=baker)
     compiler.model_tags = {int(row["tag"]) for row in model_rows}
     events, scenes, reports = [], [], []
     for name in ("x10", "x20", "x30"):
@@ -613,6 +737,14 @@ def main(argv=None):
         paths += b"".join(n.encode().ljust(PATH_NAME, bytes(1)) for n in names)
         paths += b"".join(PATH_SAMPLE.pack(*r) for r in rows)
     (campaign / "cinematic_paths.bin").write_bytes(paths)
+    vpath_file = campaign / "cinematic_vpaths.bin"
+    if compiler.vpaths:
+        import cinematic_vehicles as cv
+        vpath_bytes = cv.pack_vpaths(compiler.vpaths)
+        vpath_file.write_bytes(vpath_bytes)
+    else:
+        vpath_bytes = b""
+        vpath_file.unlink(missing_ok=True)   # no stale sidecar of an older build
     (campaign / "cinematics.bin").write_bytes(blob)
     animation_catalog.write(campaign / "cinematic_anims.pak")
     profile_hash = (hashlib.sha256(json.dumps(profile, sort_keys=True, separators=(",", ":"))
@@ -628,13 +760,19 @@ def main(argv=None):
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",
-        limitation="Source custom animations decoded; recorded biped root motion simulated (vehicles hold a pose), remaining async cosmetic threads and post effects omitted.",
+        limitation="Source custom animations decoded; recorded biped root motion simulated; recorded vehicle controls run through the vehicle physics offline "
+                   "(baked paths, vehicles without a baked path hold a pose); remaining async cosmetic threads and post effects omitted.",
         source="inspected original Xbox scenario; normal difficulty speech branch",
+        vehicle_paths=dict(count=len(compiler.vpaths), bytes=len(vpath_bytes), errors=compiler.bake_errors, paths=compiler.vpath_report),
+        recordings_not_replayed=compiler.unreplayed,
         cutscene_profile=profile_report, scenes=reports), indent=2), encoding="utf-8")
+    for error in compiler.bake_errors:
+        print(f"  WARNING: vehicle path not baked, the vehicle holds its pose: {error}", flush=True)
     for report in reports:
         print(f"{report['name']}: {report['events']} events, {report['cameras']} camera keys, "
               f"{report['duration_seconds']:.1f}s, peak {report['peak_static_actors']} static actors")
-    print(f"{len(blob)} bytes -> {campaign / 'cinematics.bin'}")
+    print(f"{len(blob)} bytes -> {campaign / 'cinematics.bin'}; {len(paths)} bytes of biped paths; "
+          f"{len(compiler.vpaths)} vehicle paths, {len(vpath_bytes)} bytes")
 
 
 if __name__ == "__main__":

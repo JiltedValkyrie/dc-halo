@@ -17,6 +17,7 @@
 #define WPN_NONE 0xFFFFFFFFu
 #define WPN_NO_RANGE 1000.0f   /* projectile maximum range 0: no limit */
 
+enum { WPN_MELEE_HIT = 1, WPN_MELEE_SOUND = 2 };   /* weapon_melee_update events: the blow lands now, the swing's sound plays now */
 enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
        WPN_EV_MISFIRE = 16, WPN_EV_OVERHEAT = 32, WPN_EV_CHARGED = 64, WPN_EV_FIRE2 = 128 };
 /* Record order of weapons.bin: every map writes all eight; a weapon the map lacks has tag NONE and no triggers. */
@@ -27,7 +28,8 @@ enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWA
        WFP_OVERHEATED_EXIT, WFP_COUNT };
 enum { WPN_ITEM_HEALTH, WPN_ITEM_SHIELD, WPN_ITEM_GRENADE, WPN_ITEM_WEAPON, WPN_ITEM_AMMO, WPN_ITEM_POWERUP };
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_LOCKED };
-#define WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE (1u << 11)   /* weapon flags */
+#define WPN_FLAG_PREVENTS_MELEE (1u << 9)                /* weapon flags (weapons.c:821 weapon_prevents_melee_attack) */
+#define WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE (1u << 11)
 #define WPN_TRIGGER_RANDOM_EFFECTS (1u << 1)              /* trigger flags (weapon_definitions.h:49) */
 #define WPN_TRIGGER_PARTIAL_AMMUNITION (1u << 2)
 #define WPN_TRIGGER_LATCHED (1u << 3)
@@ -142,7 +144,8 @@ typedef struct {
     uint32_t detonation_effect, attached_damage, explosion_damage;
     float radius_lo, radius_hi, damage_min, damage_lo, damage_hi;
     uint32_t explosion_sound;
-    uint16_t projectile_def, pad;   /* wpn_projectile_def_t index */
+    uint16_t projectile_def, model;   /* wpn_projectile_def_t index; the equipment's model tag (0xFFFF none, 0 in a file before it) */
+    uint32_t throw_sound, pickup_sound;   /* matg throwing effect's sound (units.c:4575), the equipment's pickup sound (equipment.c:64); WPN_NONE */
 } wpn_grenade_def_t;
 
 typedef struct {
@@ -177,7 +180,7 @@ typedef struct {
     float attached_min, attached_lo, attached_hi;
     float area_min, area_lo, area_hi, area_falloff, area_cutoff, area_core; uint32_t area_flags;
     float super_min, super_lo, super_hi, super_falloff, super_cutoff;
-    uint32_t model_tag, contrail_tag, detonation_sound;
+    uint32_t model_tag, contrail_tag, detonation_sound, started_sound;   /* started_sound: the detonation started effect's sound (projectiles.c:1747: stopped or stuck, timer not yet running); WPN_NONE */
     uint16_t light_rgb565; uint8_t timer_starts, render_class;
     uint8_t response_index[WPN_MATERIALS], pad[3];
 } wpn_projectile_def_t;
@@ -187,6 +190,7 @@ typedef struct {
     uint8_t default_action, potential_action, potential_flags, scale_by, flags, pad[3];   /* WPN_RESP_* */
     float skip, angle_lo, angle_hi, velocity_lo, velocity_hi;
     float angular_noise, velocity_noise, initial_friction, parallel_friction, perpendicular_friction;
+    uint32_t default_sound, potential_sound, detonation_sound;   /* the sound of the default / potential / detonation effect (projectiles.c:1608, :1476); WPN_NONE */
 } wpn_response_t;
 
 /* matg difficulty: rows[WPN_DIFF_*][easy, normal, hard, impossible] */
@@ -233,6 +237,16 @@ typedef struct {
     uint32_t flags;                          /* damage flags (WPN_DAMAGE_CAN_CAUSE_HEADSHOTS ...) */
     float material_modifier[WPN_MAT_COUNT];
 } wpn_damage_def_t;
+
+/* The player's melee of one weapon (weapons.bin v5, tools/assets/export_weapons.py): the `player melee damage` / `player melee response`
+ * jpt!s (units.c:9153), the first person melee animation (weapons.c:1351). damage / response index the damage block (WPN_NO_DAMAGE none). */
+typedef struct {
+    uint32_t damage_sound, anim_sound;       /* the melee jpt!'s sound (units.c:8821), the animation's sound; WPN_NONE */
+    float damage_min, damage_lo, damage_hi;  /* damage.c:1471 ((1 - s) * min + random(lo, hi) * s) */
+    float response_min, response_lo, response_hi;
+    uint8_t damage, response;
+    uint16_t fp_ticks, key_frame, sound_frame;   /* the animation's frame count, key frame index (the blow), sound frame index */
+} wpn_melee_t;
 
 /* Per wpn_projectile_def_t (same index): which wpn_damage_def_t each of its four damage effects is. */
 typedef struct { uint8_t damage[WPN_DAMAGE_SLOTS]; } wpn_projectile_damage_t;
@@ -287,6 +301,8 @@ typedef struct {
     uint32_t seed;                  /* misfire / damage rolls: deterministic, copied with checkpoints */
     uint8_t trigger_state, overheated, effect_index, last_effect;
     uint8_t last_trigger, pad[3];
+    int16_t melee_ticks, melee_attack_tick, melee_elapsed;   /* bipeds.c player_melee_ticks / player_melee_attack_tick; ticks since the swing began */
+    float melee_accum;                                       /* seconds toward the next 30 Hz melee tick */
 } weapon_t;
 
 /* weapons.bin. Until one loads, a built-in a10 pistol and assault rifle stand in (the host tests, a missing file). */
@@ -325,6 +341,9 @@ const wpn_damage_def_t *wpn_projectile_damage(const wpn_projectile_def_t *p, uns
  * damage effect or a type past WPN_MAT_COUNT (damage.c:918,1222 ports: a missing modifier is no modifier). */
 float wpn_material_modifier(const wpn_projectile_def_t *p, unsigned material_type);
 float wpn_material_modifier_slot(const wpn_projectile_def_t *p, unsigned slot, unsigned material_type);
+const wpn_melee_t *weapon_melee(unsigned kind);                      /* never NULL; fp_ticks 0: the weapon cannot melee */
+uint32_t weapon_melee_hit_sound(unsigned material_type);              /* matg materials[].melee hit sound; WPN_NONE */
+const wpn_damage_def_t *wpn_damage_at(unsigned index);                /* NULL for WPN_NO_DAMAGE / out of range */
 float wpn_damage_material_modifier(const wpn_damage_def_t *d, unsigned material_type);   /* 1.0 for NULL / out of range */
 /* The projectile's impact damage can kill an unshielded head hit outright (damage.c:1229-1252): impact damage flags bit 1. */
 int wpn_can_cause_headshots(const wpn_projectile_def_t *p);
@@ -343,6 +362,14 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
 float weapon_lowered(const weapon_t *w);
 int weapon_select(weapon_t *w, unsigned kind);
 int weapon_switch(weapon_t *w);
+/* The player's melee (bipeds.c:4355). begin: 1 when a swing started - none under way, not zoomed (zoomed: pass nonzero), the weapon
+ * does not prevent it (flag bit 9, a charging or charged trigger) and it has a melee animation; it stops a reload (weapon_stop_reload)
+ * and sets the swing's length (the animation's frames) and the tick of the blow (frames - key frame), both less a quarter of the
+ * frames. update: runs the swing on the 30 Hz tick (fire is ignored meanwhile: the weapon is busy, units.c:6011) and returns
+ * WPN_MELEE_* events. busy: a swing is under way. */
+int weapon_melee_begin(weapon_t *w, int zoomed);
+int weapon_melee_update(weapon_t *w, float dt);
+int weapon_melee_busy(const weapon_t *w);
 /* The player carries two weapons (units.c MAXIMUM_WEAPONS_PER_UNIT). weapon_give adds one by rounds (starting profiles, debug; 0 when
  * two are carried), weapon_take adds a dropped or placed one with its exact rounds and battery age and puts it in hand. */
 int weapon_has(const weapon_t *w, unsigned kind);

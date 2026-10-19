@@ -116,8 +116,10 @@ Four VERBOSE rows under `GPU screen`, from `src/perf_counters.h`, `coll_stats_re
 accumulate over the ticks since the previous render and are snapshot and cleared at the start of each render (`frame_counters_reset`);
 culling counters are the previous render's. One frame of lag, shown as the last completed frame. They never feed gameplay.
 
-- `TRACE sight fire steer pick move proj plyr`: world traces by caller. sight = `sense()` and `attack()` visibility; fire =
-  `fire_line_clear()` per bursting tick; steer = ai.c corner-cut; pick = one per firing-position candidate; move = actor body
+- `TRACE sight fire steer pick move proj plyr`: world traces by caller. sight = `sense()` and `attack()` sight rays cast (after the PVS
+  gate; sheet-free since PERF_PLAN phase 6); fire = `fire_line_clear()` evaluations per bursting tick (friend pill tests since phase 6,
+  no world trace); steer = ai.c corner skip / stuck probes; pick = firing-position rays (best first, at most 4 per choice, one unit's
+  choice per tick since phase 8); move = actor body
   sweeps (`actor_move`, one slide plus ground per call, each several traces); proj = `find_hit()` world sweep (projectiles and
   shots); plyr = the player's body sweeps.
 - `COLL pt boxT faceT  PRED`: BSP point descents (a radius sweep is ~14), sheets that got a bounds test, sheets that reached the face
@@ -125,7 +127,8 @@ culling counters are the previous render's. One frame of lag, shown as the last 
 - `CULL walks ovf rej byp clip`: portal-walk visits, walks that overran the budget and switched rectangle rejection off (the all-on
   fallback), chunks rejected by a portal rectangle, chunks that skipped the rectangle test (more than 64 clusters, or a box reaching
   the eye) and triangles sent through `clip_emit`.
-- `SIM ai gp drop`: AI ticks and gameplay ticks run since the previous render, and gameplay's dropped-tick total.
+- `SIM ai gp drop dorm`: AI ticks and gameplay ticks run since the previous render (at most 2 each since PERF_PLAN phase 6 item 7),
+  gameplay's dropped-tick total, and the living resident actors dormant outside the player's PVS now (phase 7).
 
 PEAK semantics changed: `sample_resource_peaks()` (a mallinfo free-list walk) now runs each frame only while DEBUG INFO is not OFF; it
 still samples after every BSP load. With the overlay off, PEAK freezes at the last load sample, so read it with the overlay on. The

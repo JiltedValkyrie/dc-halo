@@ -3,12 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cinematic.h"
+#include <sh4zam/shz_sh4zam.h>
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION,
        OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION, OP_PATH,
        OP_SOUND_STOP = 20,
-       OP_LOD = 21 };   /* dce-map-editor per-actor character LOD: aux 1 high, 2 low (level.c placement_t.lod); CREATE resets it to auto */
+       OP_LOD = 21,     /* dce-map-editor per-actor character LOD: aux 1 high, 2 low (level.c placement_t.lod); CREATE resets it to auto */
+       OP_VPATH = 22 }; /* a vehicle under a recorded unit control follows the baked DCVP path aux of campaign/cinematic_vpaths.bin from this tick */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -18,10 +20,19 @@ _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
 #define CINE_PATH_NAME 48
 #define CINE_PATH_COUNT 64
 #define CINE_PATH_CLIPS 12
-#define CINE_PATH_TICKS 600
+#define CINE_PATH_TICKS 1024   /* the hangar marines' recorded walks are 613 and 637 ticks */
 typedef struct { uint32_t samples, clip_count; char names[CINE_PATH_CLIPS][CINE_PATH_NAME]; uint8_t *data; } path_t;
 static path_t paths[CINE_PATH_COUNT];
 static uint32_t path_count;
+/* campaign/cinematic_vpaths.bin 'DCCV' (beside cinematics.bin, optional): magic, version 1, path count u32; per path the byte size u32 and a DCVP v1 blob
+ * (tools/assets/recorded_paths.py encode_path; vehicles spec P-C1 appendix "DCVP v1"), padded to 4 bytes.  Key positions are model origins (header flag 2).
+ * Loaded into float positions (every key is a multiple of 1/128 wu, so the running sum is exact) and the raw quaternion shorts. */
+#define CINE_VPATH_COUNT 48
+#define CINE_VPATH_TICKS 2048
+#define CINE_VPATH_BYTES (256 * 1024)
+typedef struct { uint32_t ticks, stride, keys; float (*pos)[3]; int16_t (*q)[4]; } vpath_t;
+static vpath_t vpaths[CINE_VPATH_COUNT];
+static uint32_t vpath_count;
 static scene_t scenes[3];
 static event_t *events;
 static uint32_t event_count, next_event, end_event;
@@ -54,6 +65,8 @@ void cinematic_unload(void) {
     cinematic_stop();
     for (uint32_t i = 0; i < path_count; ++i) free(paths[i].data);
     memset(paths, 0, sizeof(paths)); path_count = 0;
+    for (uint32_t i = 0; i < vpath_count; ++i) { free(vpaths[i].pos); free(vpaths[i].q); }
+    memset(vpaths, 0, sizeof(vpaths)); vpath_count = 0;
     free(events); events = NULL; event_count = 0;
     memset(scenes, 0, sizeof(scenes));
 }
@@ -276,7 +289,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_LOD || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_VPATH || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -296,6 +309,7 @@ static int validate_event(const event_t *e) {
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
     if (e->op == OP_PATH && (e->arg >= 65536 || e->aux >= CINE_PATH_COUNT)) return 0;
+    if (e->op == OP_VPATH && (e->arg >= 65536 || e->aux >= CINE_VPATH_COUNT)) return 0;
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
@@ -336,6 +350,63 @@ done:
     return result;
 }
 
+/* The baked vehicle paths beside the scene file; absent is fine, a file that is there must be sound (every DCVP header, size and key checked). */
+static int load_vpaths(const char *scene_file) {
+    char name[256];
+    const char *slash = strrchr(scene_file, '/'), *back = strrchr(scene_file, 0x5c);
+    if (back > slash) slash = back;
+    size_t directory = slash ? (size_t)(slash - scene_file) + 1 : 0;
+    if (directory + sizeof("cinematic_vpaths.bin") > sizeof(name)) return -1;
+    memcpy(name, scene_file, directory);
+    strcpy(name + directory, "cinematic_vpaths.bin");
+    FILE *file = fopen(name, "rb");
+    if (!file) return 0;
+    uint32_t head[3], total = 12;
+    uint8_t *blob = NULL;
+    int result = -1;
+    if (fread(head, 4, 3, file) != 3 || memcmp(head, "DCCV", 4) || head[1] != 1 || !head[2] || head[2] > CINE_VPATH_COUNT) goto done;
+    for (uint32_t i = 0; i < head[2]; ++i) {
+        uint32_t size;
+        if (fread(&size, 4, 1, file) != 1 || size < 32 + 14 * 2 || size > 32 + 14 * (CINE_VPATH_TICKS + 1)) goto done;
+        total += 4 + size + ((4 - (size & 3)) & 3);
+        if (total > CINE_VPATH_BYTES) goto done;
+        free(blob);
+        blob = malloc(size);
+        if (!blob || fread(blob, 1, size, file) != size) goto done;
+        for (uint32_t pad = (4 - (size & 3)) & 3; pad; --pad) if (fgetc(file) == EOF) goto done;
+        uint16_t version, stride;
+        uint32_t ticks, keys, flags;
+        float start[3];
+        memcpy(&version, blob + 4, 2); memcpy(&stride, blob + 6, 2);
+        memcpy(&ticks, blob + 8, 4); memcpy(&keys, blob + 12, 4); memcpy(&flags, blob + 16, 4); memcpy(start, blob + 20, 12);
+        if (memcmp(blob, "DCVP", 4) || version != 1 || stride < 1 || stride > 64 || ticks < 2 || ticks > CINE_VPATH_TICKS ||
+            keys != (ticks - 1 + stride - 1) / stride + 1 || size != 32 + 14 * keys || (flags & ~3u)) goto done;
+        for (int k = 0; k < 3; ++k) if (!finite_value(start[k]) || start[k] < -100000 || start[k] > 100000) goto done;
+        vpath_t *p = &vpaths[i];
+        p->ticks = ticks; p->stride = stride; p->keys = keys;
+        p->pos = malloc((size_t)keys * sizeof(*p->pos));
+        p->q = malloc((size_t)keys * sizeof(*p->q));
+        vpath_count = i + 1;   /* from here unload frees this one too */
+        if (!p->pos || !p->q) goto done;
+        float at[3] = { start[0], start[1], start[2] };
+        for (uint32_t k = 0; k < keys; ++k) {
+            int16_t row[7];
+            memcpy(row, blob + 32 + 14 * k, 14);
+            for (int c = 0; c < 3; ++c) { at[c] += (float)row[c] * (1.0f / 128.0f); p->pos[k][c] = at[c]; }
+            float len2 = 0;
+            for (int c = 0; c < 4; ++c) { p->q[k][c] = row[3 + c]; len2 += (float)row[3 + c] * (float)row[3 + c]; }
+            len2 *= 1.0f / (32767.0f * 32767.0f);
+            if (len2 < 0.5f || len2 > 1.5f) goto done;   /* a unit quaternion within the rounding of 16 bits */
+        }
+        for (int c = 0; c < 3; ++c) if (!finite_value(at[c]) || at[c] < -100000 || at[c] > 100000) goto done;
+    }
+    result = fgetc(file) == EOF && !ferror(file) ? 0 : -1;
+done:
+    free(blob);
+    fclose(file);
+    return result;
+}
+
 int cinematic_load(const char *path) {
     cinematic_unload();
     char fallback[64];
@@ -350,7 +421,7 @@ int cinematic_load(const char *path) {
     events = malloc(event_count * sizeof(event_t));
     if (!events || fread(events, sizeof(event_t), event_count, file) != event_count ||
         fgetc(file) != EOF || ferror(file)) goto invalid;
-    if (load_paths(path ? path : fallback) < 0) goto invalid;
+    if (load_paths(path ? path : fallback) < 0 || load_vpaths(path ? path : fallback) < 0) goto invalid;
     uint32_t expected_first = 0;
     for (unsigned i = 0; i < 3; ++i) {
         const scene_t *scene = &scenes[i];
@@ -409,6 +480,7 @@ void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, f
 }
 
 static void update_paths(float ticks);
+static void update_vpaths(float ticks);
 
 static int apply(const event_t *e) {
     cinematic_actor_t *actor;
@@ -439,6 +511,7 @@ static int apply(const event_t *e) {
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
+        actor->vpath = -1; actor->vpath_start = 0;
         break;
     case OP_VARIANT:
         actor = find_actor(e->arg);
@@ -466,6 +539,7 @@ static int apply(const event_t *e) {
         if (actor) {
             memcpy(actor->position, e->value, 12);
             actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
+            actor->vpath = -1;   /* object_teleport (hs_object_orient): the vehicle starts again from the flag; a VPATH of the same tick, if any, follows */
         }
         break;
     case OP_SCALE:
@@ -476,8 +550,16 @@ static int apply(const event_t *e) {
     case OP_RECORDING:
         actor = find_actor(e->arg);
         if (actor) {
+            update_vpaths((float)e->tick);   /* the vehicle is where its path puts it at this tick, whether it stops here or another recording starts */
             actor->recording_token = e->aux;
             if (!e->aux) { actor->path = -1; actor->locomotion_clip = NULL; }   /* recording_kill: the unit stops where it is */
+            actor->vpath = -1;               /* a new recording replaces the path (its VPATH, when it was baked, follows this event); a kill freezes the pose */
+        }
+        break;
+    case OP_VPATH:
+        actor = find_actor(e->arg);
+        if (actor && e->aux < vpath_count) {
+            actor->vpath = (int16_t)e->aux; actor->vpath_start = (float)e->tick;
         }
         break;
     case OP_PATH:
@@ -570,6 +652,55 @@ static void update_paths(float ticks) {
     }
 }
 
+/* shz_atan2f is a polynomial good to 0.01 rad (0.6 degrees): one Newton step with shz_sincosf brings a vehicle's heading to ~1e-4, so a long smooth turn does not
+ * wobble.  The residual angle of a, with (x, y) the vector: atan2(y cos a - x sin a, x cos a + y sin a), and the first term of its series is the ratio. */
+static float atan2_refined(float y, float x) {
+    float a = shz_atan2f(y, x);
+    shz_sincos_t sc = shz_sincosf(a);
+    float along = x * sc.cos + y * sc.sin;
+    return along > 1.0e-6f ? a + (y * sc.cos - x * sc.sin) * shz_invf(along) : a;
+}
+
+/* The baked six degree of freedom pose at this tick (DCVP v1 contract, vehicles spec P-C1 appendix): shz_vec3_lerp of the two keys' origins and
+ * shz_quat_nlerp of their quaternions, key n at tick n * stride, the last key at tick ticks - 1.  The path holds pose(ticks - 1) after its end.  The quaternion
+ * is the rotation of the forward / left / up frame (the rows of its matrix are forward, left, up); the actor wants level.c's yaw / pitch / roll, the same
+ * extraction level.c cinematic_mount makes from a placement matrix: yaw = atan2(forward.y, forward.x), pitch = asin(-forward.z) (as an atan2 of the horizontal
+ * length, no clamp needed), roll = atan2(left.z, up.z).
+ * The nine products of the matrix rows stay plain scalar code: three rows of a unit quaternion need no SH4ZAM call (vehicle.c path_eval does the same). */
+static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, float pos[3], float *yaw, float *pitch, float *roll) {   /* noinline: vehicle.c path_eval's reason (sh-elf gcc register pressure with SH4ZAM inline asm) */
+    const float last = (float)(p->ticks - 1);
+    if (!(t > 0)) t = 0;
+    if (t > last) t = last;
+    uint32_t n = (uint32_t)t / p->stride;
+    if (n > p->keys - 2) n = p->keys - 2;
+    const float t0 = (float)(n * p->stride), t1 = n + 2 == p->keys ? last : (float)((n + 1) * p->stride);
+    const float u = (t - t0) * shz_invf(t1 - t0);
+    const float s = 1.0f / 32767.0f;
+    shz_vec3_t a = shz_vec3_init(p->pos[n][0], p->pos[n][1], p->pos[n][2]), b = shz_vec3_init(p->pos[n + 1][0], p->pos[n + 1][1], p->pos[n + 1][2]);
+    shz_vec3_t at = shz_vec3_lerp(a, b, u);
+    pos[0] = at.x; pos[1] = at.y; pos[2] = at.z;
+    shz_quat_t qa = shz_quat_init((float)p->q[n][0] * s, (float)p->q[n][1] * s, (float)p->q[n][2] * s, (float)p->q[n][3] * s);
+    shz_quat_t qb = shz_quat_init((float)p->q[n + 1][0] * s, (float)p->q[n + 1][1] * s, (float)p->q[n + 1][2] * s, (float)p->q[n + 1][3] * s);
+    if (shz_quat_dot(qa, qb) < 0.0f) qb = shz_quat_init(-qb.w, -qb.x, -qb.y, -qb.z);   /* the short way round */
+    shz_quat_t q = shz_quat_nlerp(qa, qb, u);
+    const float w = q.w, x = q.x, y = q.y, z = q.z;
+    const float fx = 1.0f - 2.0f * (y * y + z * z), fy = 2.0f * (x * y - w * z), fz = 2.0f * (x * z + w * y);
+    const float lz = 2.0f * (y * z - w * x), uz = 1.0f - 2.0f * (x * x + y * y);
+    *yaw = atan2_refined(fy, fx);
+    *pitch = atan2_refined(-fz, shz_sqrtf(fx * fx + fy * fy));
+    *roll = atan2_refined(lz, uz);
+}
+
+static void update_vpaths(float ticks) {
+    for (uint32_t n = 0; n < frame.actor_count; ++n) {
+        cinematic_actor_t *a = &actors[n];
+        if (a->vpath < 0 || (uint32_t)a->vpath >= vpath_count) continue;
+        float t = ticks - a->vpath_start;
+        if (t < 0) continue;
+        vpath_pose(&vpaths[a->vpath], t, a->position, &a->yaw, &a->pitch, &a->roll);
+    }
+}
+
 int cinematic_update(float dt) {
     if (failed) return -1;
     if (!playing) return 0;
@@ -585,6 +716,7 @@ int cinematic_update(float dt) {
     }
     sample_camera(elapsed_ticks);
     update_paths(elapsed_ticks);
+    update_vpaths(elapsed_ticks);
     frame.elapsed = elapsed_ticks / 30.0f;
     frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?
         (elapsed_ticks - motion_start_ticks) / 30.0f : 0;

@@ -198,8 +198,8 @@ static void v3_tables(void) {
 }
 
 /* A blob the loader must refuse and leave the table alone: wrong version, a stray material response index, a trigger naming a
- * projectile that is not there. Offsets: header 80 B (projectile_off at 40, trigger_off at 20), projectile record 196 B with
- * response_index at +160, trigger record 192 B with projectile_def at +80. */
+ * projectile that is not there. Offsets: header 80 B (projectile_off at 40, trigger_off at 20), projectile record 200 B with
+ * response_index at +164, trigger record 192 B with projectile_def at +80. */
 static void refuses_bad_v3(const char *path) {
     static uint8_t blob[65536];
     FILE *f = fopen(path, "rb");
@@ -210,15 +210,17 @@ static void refuses_bad_v3(const char *path) {
     uint32_t projectile_off, trigger_off;
     memcpy(&projectile_off, blob + 40, 4);
     memcpy(&trigger_off, blob + 20, 4);
-    CHECK(blob[4] == 4 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 4 and loads again");
+    CHECK(blob[4] == 5 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 5 and loads again");
+    blob[4] = 4;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 4 is refused (it has no melee block: the offset field is reserved there)");
     blob[4] = 3;
-    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v4: the old reader would misread them)");
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v5: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 5;
+    blob[4] = 6;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
-    blob[4] = 4;
-    blob[projectile_off + 160] = 255;
+    blob[4] = 5;
+    blob[projectile_off + 164] = 255;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a material response index past the table is refused");
     blob[projectile_off + 160] = 0;
     uint16_t bad = 0x7000;
@@ -453,24 +455,32 @@ static void v4_c40(const char *path) {
 #define SYN_PROJECTILES 2
 #define SYN_DAMAGES 3
 static uint8_t syn[8192];
-static uint32_t syn_off[12];
+static uint32_t syn_off[13];
 
 static void put16(uint32_t at, uint16_t v) { memcpy(syn + at, &v, 2); }
 static void put32(uint32_t at, uint32_t v) { memcpy(syn + at, &v, 4); }
 
 static uint32_t build_synthetic(void) {
     memset(syn, 0, sizeof(syn));
-    const uint32_t sizes[12] = { 8 * sizeof(wpn_def_t), 0, 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0, SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
+    const uint32_t sizes[13] = { 8 * sizeof(wpn_def_t), 0, 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0, SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
                                  sizeof(wpn_response_t), sizeof(wpn_difficulty_t), SYN_VARIANTS * sizeof(wpn_ai_fire_t), SYN_DAMAGES * sizeof(wpn_damage_def_t),
-                                 SYN_PROJECTILES * sizeof(wpn_projectile_damage_t), SYN_BODIES * sizeof(wpn_body_t) };
+                                 SYN_PROJECTILES * sizeof(wpn_projectile_damage_t), SYN_BODIES * sizeof(wpn_body_t),
+                                 8 * sizeof(wpn_melee_t) + WPN_MAT_COUNT * 4 };
     uint32_t at = 80;
-    for (int i = 0; i < 12; i++) { syn_off[i] = at; at += sizes[i]; }
+    for (int i = 0; i < 13; i++) { syn_off[i] = at; at += sizes[i]; }
     memcpy(syn, "DCWP", 4);
-    put16(4, 4); put16(6, 8); put16(8, 0); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
+    put16(4, 5); put16(6, 8); put16(8, 0); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
     put32(16, syn_off[0]); put32(20, syn_off[1]); put32(24, syn_off[2]); put32(28, syn_off[3]); put32(32, syn_off[4]);
     put16(36, SYN_PROJECTILES); put16(38, 1); put32(40, syn_off[5]); put32(44, syn_off[6]);
     put32(48, syn_off[7]); put32(52, syn_off[8]); put32(56, syn_off[9]); put32(60, syn_off[10]); put32(64, syn_off[11]);
-    put16(68, SYN_DAMAGES); put16(70, SYN_BODIES); put16(72, 1); put16(74, 0);
+    put16(68, SYN_DAMAGES); put16(70, SYN_BODIES); put16(72, 1); put16(74, 0); put32(76, syn_off[12]);
+    for (int k = 0; k < 8; k++) {   /* melee: weapon 3 has a swing, the rest none */
+        wpn_melee_t m; memset(&m, 0, sizeof(m)); m.damage_sound = m.anim_sound = WPN_NONE; m.damage = m.response = WPN_NO_DAMAGE;
+        if (k == 3) { m.damage_sound = 77; m.anim_sound = 78; m.damage_min = 40.0f; m.damage_lo = 50.0f; m.damage_hi = 60.0f; m.response_hi = 2.0f;
+                      m.damage = 2; m.response = 1; m.fp_ticks = 40; m.key_frame = 6; m.sound_frame = 2; }
+        memcpy(syn + syn_off[12] + k * sizeof(m), &m, sizeof(m));
+    }
+    for (int t = 0; t < WPN_MAT_COUNT; t++) put32(syn_off[12] + 8 * (uint32_t)sizeof(wpn_melee_t) + 4u * (uint32_t)t, t == 7 ? 4242u : WPN_NONE);
     for (int k = 0; k < 8; k++) {   /* zeroed weapons: tag NONE */
         wpn_def_t w; memset(&w, 0, sizeof(w)); w.tag = WPN_NONE;
         memcpy(syn + syn_off[0] + k * sizeof(w), &w, sizeof(w));
@@ -526,6 +536,13 @@ static void synthetic(void) {
     uint32_t n = build_synthetic();
     CHECK(weapon_defs_load(syn, n) == 0 && weapon_defs_loaded(), "the synthetic v4 blob loads");
     CHECK(wpn_variant_count() == 2 && wpn_body_count() == 2 && wpn_player_body() == wpn_body_at(1), "synthetic counts, player body 1");
+    {
+        const wpn_melee_t *m = weapon_melee(3);
+        CHECK(m->damage_sound == 77 && m->anim_sound == 78 && NEAR(m->damage_lo, 50.0f) && NEAR(m->response_hi, 2.0f) && m->damage == 2 && m->response == 1 &&
+              m->fp_ticks == 40 && m->key_frame == 6 && m->sound_frame == 2 && weapon_melee(0)->fp_ticks == 0 && weapon_melee(0)->damage == WPN_NO_DAMAGE &&
+              weapon_melee_hit_sound(7) == 4242 && weapon_melee_hit_sound(6) == WPN_NONE && weapon_melee_hit_sound(WPN_MAT_COUNT) == WPN_NONE &&
+              wpn_damage_at(2) && wpn_damage_at(SYN_DAMAGES) == NULL && wpn_damage_at(WPN_NO_DAMAGE) == NULL, "melee block reads back");
+    }
     CHECK(NEAR(wpn_difficulty(5, 0), 5.0f) && NEAR(wpn_difficulty(5, 3), 5.75f) && NEAR(wpn_difficulty(WPN_DIFF_ROWS - 1, 2), 19.5f), "difficulty rows read back");
     const wpn_ai_fire_t *a = wpn_variant_ai_fire(10), *b = wpn_variant_ai_fire(20);
     CHECK(a && b && a != b && a->firing_tag == 10 && b->firing_tag == 20 && a->gp_kind == 2 && b->gp_kind == 3, "variants are found by tag, each with its own row");
@@ -549,7 +566,11 @@ static void synthetic(void) {
 
     /* every break below must be refused, the good table kept */
     struct { const char *what; uint32_t at; uint32_t value; int bytes; } breaks[] = {
-        { "version 3", 4, 3, 2 }, { "version 5", 4, 5, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 6", 4, 6, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "melee damage names a missing damage effect", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, damage), 3, 1 },
+        { "melee response names a missing damage effect", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, response), 9, 1 },
+        { "melee NaN damage", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, damage_lo), 0x7FC00000u, 4 },
+        { "melee block moved", 76, 80, 4 },
         { "AI fire body index past the bodies", syn_off[8] + offsetof(wpn_ai_fire_t, body), 2, 2 },
         { "AI fire NaN", syn_off[8] + offsetof(wpn_ai_fire_t, rate_of_fire), 0x7FC00000u, 4 },
         { "AI fire infinity in the last float", syn_off[8] + offsetof(wpn_ai_fire_t, encounter_grenade_timeout), 0x7F800000u, 4 },
@@ -591,6 +612,57 @@ static void synthetic(void) {
 }
 
 static int fires(int ev) { return ev & (WPN_EV_FIRE | WPN_EV_FIRE2); }
+
+/* bipeds.c:4355-4413 the player's swing: length = the animation's frames less a quarter, the blow `key frame` ticks in (frames - key frame
+ * counted from the end, less the same quarter), the weapon busy meanwhile. Same numbers for the built-in pistol and a10's weapons.bin. */
+static void melee_swing(void) {
+    weapon_t w;
+    weapon_init(&w);
+    const wpn_melee_t *m = weapon_melee(WPN_PISTOL);
+    CHECK(m->fp_ticks == 45 && m->key_frame == 4 && NEAR(m->damage_min, 40.0f) && NEAR(m->damage_lo, 50.0f) && NEAR(m->damage_hi, 60.0f) && m->damage_sound == 2142 &&
+          m->anim_sound == 2148, "pistol melee: 45 frames, key frame 4, jpt 40 / 50-60, sounds 2142 / 2148");
+    CHECK(weapon_melee(WPN_RIFLE)->fp_ticks == 37 && weapon_melee(WPN_RIFLE)->key_frame == 3 && weapon_melee(WPN_SNIPER)->fp_ticks == 0 && weapon_melee(99)->fp_ticks == 0,
+          "rifle 37 / 3; a weapon the map lacks and a bad kind have no swing");
+    CHECK(weapon_melee_begin(&w, 1) == 0 && !weapon_melee_busy(&w), "no swing while zoomed (bipeds.c:4369 current_zoom_level == NONE)");
+    w.trigger_state = WPN_TRIGGER_CHARGING;
+    CHECK(weapon_melee_begin(&w, 0) == 0, "no swing while the trigger charges (weapons.c:749 weapon_overcharged)");
+    w.trigger_state = WPN_TRIGGER_IDLE;
+    w.mag = 5; w.reserve = 30;
+    CHECK(weapon_update(&w, TICK, 0, 1, eye, dir) & WPN_EV_RELOAD && w.reload_t > 0.0f, "a reload is under way");
+    CHECK(weapon_melee_begin(&w, 0) == 1 && weapon_melee_busy(&w) && w.reload_t == 0.0f, "the swing stops the reload (weapon_stop_reload)");
+    CHECK(w.melee_ticks == 34 && w.melee_attack_tick == 30, "45 frames: 45 - 11 = 34 ticks, the blow at 45 - 4 - 11 = 30 (%d, %d)", w.melee_ticks, w.melee_attack_tick);
+    CHECK(weapon_melee_begin(&w, 0) == 0, "no second swing while one is under way");
+    int fired = weapon_update(&w, TICK, 1, 0, eye, dir) & WPN_EV_FIRE;
+    CHECK(!fired, "a held trigger fires nothing during the swing (units.c:6011 user busy)");
+    int hits = 0, sounds = 0, hit_call = 0, calls = 0;
+    while (weapon_melee_busy(&w) && calls < 100) {
+        int ev = weapon_melee_update(&w, TICK);
+        calls++;
+        if (ev & WPN_MELEE_HIT) { hits++; hit_call = calls; }
+        if (ev & WPN_MELEE_SOUND) sounds++;
+    }
+    CHECK(hits == 1 && hit_call == 5 && sounds == 1 && calls == 34, "one blow on the fifth tick (key frame 4 after the first), one sound, 34 ticks (%d %d %d %d)", hits, hit_call, sounds, calls);
+    CHECK(weapon_melee_update(&w, TICK) == 0 && weapon_melee_begin(&w, 0) == 1, "the weapon is free again and swings again");
+    weapon_select(&w, WPN_PISTOL);
+    weapon_give(&w, WPN_RIFLE, 0);
+    weapon_select(&w, WPN_RIFLE);
+    CHECK(!weapon_melee_busy(&w), "a weapon change ends the swing");
+    /* a frame longer than a tick runs the ticks it covers, at most a quarter second of them */
+    weapon_init(&w);
+    weapon_melee_begin(&w, 0);
+    int ev = weapon_melee_update(&w, 5 * TICK);
+    CHECK((ev & WPN_MELEE_HIT) && w.melee_ticks == 34 - 5, "a slow frame runs 5 ticks (blow at the fifth call of one: it is inside)");
+}
+
+/* the real files: the melee numbers of a10's pistol and rifle and the material sound table */
+static void v5_melee(void) {
+    const wpn_melee_t *p = weapon_melee(WPN_PISTOL), *r = weapon_melee(WPN_RIFLE);
+    CHECK(p->fp_ticks == 45 && p->key_frame == 4 && r->fp_ticks == 37 && r->key_frame == 3 && NEAR(p->damage_min, 40.0f) && NEAR(r->damage_hi, 60.0f), "weapons.bin pistol / rifle melee");
+    CHECK(wpn_damage_at(p->damage) != NULL && wpn_damage_at(r->damage) != NULL, "their melee jpt! are in the damage block");
+    CHECK(weapon_melee_hit_sound(0) != WPN_NONE && weapon_melee_hit_sound(7) != WPN_NONE && weapon_melee_hit_sound(32) == WPN_NONE && weapon_melee_hit_sound(33) == WPN_NONE,
+          "material melee hit sounds: dirt and metal thick have one, hunter shield none, past the table none");
+    CHECK(weapon_melee(WPN_SNIPER)->fp_ticks == 0, "a10 has no sniper: no swing");
+}
 
 static void plasma(void) {
     weapon_t w;
@@ -765,6 +837,7 @@ static void shotgun(const char *path) {
 int main(int argc, char **argv) {
     CHECK(coll_load(argc > 1 ? argv[1] : "assets_build/a10/bsp/a10a.dcc") == 0, "load collision");
     magazine_weapons();
+    melee_swing();   /* the built-in pistol */
     if (argc > 2) {
         file_matches_builtin(argv[2]);
         v3_tables();
@@ -773,6 +846,8 @@ int main(int argc, char **argv) {
         v4_ai_fire();
         v4_damage();
         v4_bodies();
+        v5_melee();
+        melee_swing();
         magazine_weapons();   /* the file's pistol and rifle behave as the built-in ones */
         plasma();
         inventory();

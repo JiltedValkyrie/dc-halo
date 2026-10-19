@@ -786,3 +786,48 @@ are measured, on the host, through the real `gameplay_update` path.
 - **Boot checklist (for the user).** See ROADMAP.md "Difficulty, enemy fire and headshots": Normal enemies hit about half as hard as before and miss at
   range; Easy, Normal and Legendary feel distinct; pistol head shots kill; marines and elites flinch less (real shields); the player shield
   waits 6 s before it recharges; the tutorial shows 100 / 75.
+
+## Player melee (2026-10-19)
+
+The Chief's melee tap used to fire one invisible 0.8 wu ray for a flat 60 with a 0.7 s timer: no hand swing, no tag damage, no timing,
+no block rules. It now follows OpenCE; weapons.bin is **version 5** (v4 files are refused; `tools/assets/export_weapons.py` rebuilds every map).
+
+**Confirmed in OpenCE (read, not guessed):**
+
+| What | Source |
+| --- | --- |
+| Start: no swing under way (`player_melee_ticks == 0`), the melee button (`_unit_control_use_equipment_bit`), the weapon does not prevent it (weapon flag bit 9 `prevents melee attack`, or trigger 0 charging / charged = `weapon_overcharged`), `current_zoom_level == NONE` | `units/bipeds.c:4355-4369`, `items/weapons.c:821,749` |
+| The swing stops a reload (`weapon_stop_reload` -> `weapon_reset`: a reload past half completes, the triggers reset) and sends the first person `melee` message | `bipeds.c:4385-4388`, `items/weapons.c:757,2174` |
+| Length = the melee first person animation's frame count (slot 13); the blow lands `key frame index` ticks in; both lose a quarter of the frames (`>> 2`) | `bipeds.c:4389-4404`, `items/weapons.c:1351,1387` |
+| Per tick: `ticks == attack_tick` -> `unit_cause_player_melee_damage`, then `--ticks` | `bipeds.c:4408-4413` |
+| While `player_melee_ticks > 0` the weapon is user-busy: no trigger is down (no firing) | `units/units.c:6011`, `items/weapons.c:3124` |
+| First person melee state: any state may enter it, cross-fade 0 frames, returns to idle | `interface/first_person_weapons.c:1031,1731,2251,2299` |
+| Blow: 5 x 5 rays from the head, `aim * 0.8 + (i * cross + j * perpendicular) * 0.1`, i, j in -2..2; a biped beats a non-biped, a nearer biped beats a farther one; a structure gives only its material while nothing was struck | `units.c:8996-9125` |
+| Damage = the weapon's `player melee damage` jpt!, `damage_data.scale` = forward speed * 30 / run forward speed (0..1), 1.5 airborne more than 15 ticks; only a biped takes it; a machine struck calls `machine_try_to_open_with_damage`; the `player melee response` jpt! hurts the swinger | `units.c:9153-9300` |
+| `machine_try_to_open_with_damage`: a machine with flag bit 3 `opened by melee attack` -> `device_set_actual_position(1.0)` | `devices/device_machines.c:170` |
+| Sound when a material was struck: that material's `melee hit sound`, then the damage effect's `sound` | `units.c:8802-8839` (`unit_melee_sound`) |
+
+**Where it lives:** `weapon.c` (`weapon_melee_begin` / `weapon_melee_update`, the `wpn_melee_t` record), `fp_weapon.c` (`FP_STATE_MELEE`),
+`gameplay.c` (`gameplay_melee`, the damage chain with the jpt! passed directly), `devices.c` (`devices_trace_hit`, `devices_melee_open`),
+`level.c` (`player_melee_blow`, the trigger, `world_trace_m`, sound preload).
+
+**weapons.bin v5 melee block** (header `reserved` -> `melee_off`): per weapon 40 B `{damage sound, animation sound, damage min / lo / hi,
+response min / lo / hi, damage idx, response idx, frames, key frame, sound frame}` then `u32[33]` of the materials' `melee hit sound`.
+a10 values: pistol jpt 40 / 50-60, 45 frames, key frame 4 (34 ticks, the blow on the 5th); rifle 37 frames, key frame 3.
+
+**Dreamcast adaptations (concrete platform reasons, smallest change):**
+
+* Actors are struck through the existing 3-sphere body approximation (`body_hit`), not the collision model: the DC keeps no per-region
+  collision for actors (hardware / memory). The body material for the sound and the damage comes from the baked height bands, as for bullets.
+* The scale uses the movement throttle (1 = the run, x 0.55 crouched) instead of `translational_velocity . forward * 30 / run_forward_speed`:
+  the DC player moves by throttle and has no velocity object. The two agree at a steady run. The airborne time is counted in seconds (0.5 s = 15 ticks).
+* The head marker is the camera eye (`cam`), the aiming vector the camera forward.
+* The animation's sound plays on its `sound frame index` tick of the swing (the Xbox animation system plays it from the frame; the swing runs on the same 30 Hz tick).
+* NTSC frame counts (the port's PAL remap, `pal_tags_first_person_frames`, is not carried).
+
+**Not done / evidence missing:**
+
+* A vehicle struck is not shoved (`vehicle_accelerate`, `units.c:9183`): the player's vehicles are driven by the chief only seated, and no case needed it.
+* A door's collision material is not baked (`coll_model_trace` reports none), so bashing a door opens it but plays no material sound. The BSP surfaces do carry one.
+* The unit tag's `melee damage` fallback (a weapon with no `player melee damage`, `units.c:9160`) and the port's unarmed melee are not wired: every shipped player weapon has a melee jpt!.
+* Not verified on hardware: user boot test pending (dev image only).

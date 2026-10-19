@@ -4,8 +4,9 @@
   python tools/assets/convert_placements.py [--map a10] [--assets DIR] [--profile frozen.json]
 
 Reads the scenario's scenery / biped / vehicle / equipment / weapon / machine / control / light fixture placements, resolves each
-palette entry to the object tag's `model` dependency (-> models.pak) and keeps the placements that lie inside the BSP's render
-chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = assets_build/<map>)
+palette entry to the object tag's `model` dependency (-> models.pak) and keeps the placements that lie in a render cluster of the BSP and in a leaf of its
+collision tree (bsp/<name>.dcc; OpenCE object_types.c object_types_place_objects: scenario_leaf_index_from_point on the position or the
+bounding offset). A BSP without a .dcc, or a row no tree holds, falls back to the BSP's render chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = assets_build/<map>)
   'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8,
   cull u16
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
@@ -162,11 +163,60 @@ def apply_profile(records, profile, model_names=None):
     return issues, applied
 
 
-def build_pl(records, boxes_by_bsp):
+CUTSCENE_BSPS = {"a10_space", "x10hangar"}   # sets only the cinematics use: no gameplay placement is kept there by the AABB fallback
+BOUNDING_LIFT = 0.3   # stand-in for the object's bounding offset (the second point OpenCE tests); agrees with the stored on_bsp_flags of 271 of 273 a10 scenery rows
+
+
+def load_collision_tree(path):
+    """(nodes (N,3) u32 plane/back/front, planes (P,4) f32) of a bsp/<name>.dcc (convert_collision.py): the structure bsp's bsp3d."""
+    import numpy as np
+    data = Path(path).read_bytes()
+    if data[:4] != b"DCCB":
+        raise ValueError(f"not a DCCB file: {path}")
+    nodes_count, planes_count = struct.unpack_from("<II", data, 8)
+    nodes = np.frombuffer(data, dtype="<u4", count=nodes_count * 3, offset=16).reshape(nodes_count, 3)
+    offset = 16 + nodes_count * 12
+    offset += -offset % 16
+    planes = np.frombuffer(data, dtype="<f4", count=planes_count * 4, offset=offset).reshape(planes_count, 4)
+    return nodes, planes
+
+
+def point_in_leaf(tree, point):
+    """OpenCE physics/bsp3d.c bsp3d_test_point != NONE: the point lies in a non-solid leaf of the structure bsp."""
+    nodes, planes = tree
+    node = 0
+    for _ in range(256):
+        plane, back, front = nodes[node]
+        a, b, c, d = planes[plane]
+        child = int(front) if a * point[0] + b * point[1] + c * point[2] - d >= 0 else int(back)
+        if child == 0xFFFFFFFF:
+            return False
+        if child & 0x80000000:
+            return True
+        node = child
+    return False
+
+
+def on_bsp(tree, pos):
+    """OpenCE objects/object_types.c object_types_place_objects: on_bsp_flags gets the BSP's bit when scenario_leaf_index_from_point finds a leaf
+    for the position or for the transformed bounding offset (here: the position lifted by BOUNDING_LIFT)."""
+    return point_in_leaf(tree, pos) or point_in_leaf(tree, (pos[0], pos[1], pos[2] + BOUNDING_LIFT))
+
+
+def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
     """-> {bsp short name: (rows bytes list)} and updates each record's bsps / in_campaign.
 
-    boxes_by_bsp: short name -> (lo, hi) numpy arrays of the BSP's render-chunk AABBs (sfx_areas.chunk_boxes)."""
+    boxes_by_bsp: short name -> (lo, hi) numpy arrays of the BSP's render-chunk AABBs (sfx_areas.chunk_boxes).
+    trees_by_bsp: short name -> load_collision_tree(). A row is written to a BSP when a render cluster's box holds it (the old test, which stands for
+    OpenCE's render cluster membership) AND a leaf of the BSP's tree holds it (OpenCE on_bsp_flags). A row no tree holds in any BSP keeps the box
+    test, except in the cutscene-only sets, where such a row is junk. Without trees the box test alone decides, as before."""
     import numpy as np
+    trees_by_bsp = trees_by_bsp or {}
+    leaf_members = {}
+    for r in records:
+        if r["model_tag"] is None or r.get("pl_disabled") or not trees_by_bsp:
+            continue
+        leaf_members[r["id"]] = {short for short, tree in trees_by_bsp.items() if on_bsp(tree, r["pos"])}
     out = {}
     for short, (lo, hi) in boxes_by_bsp.items():
         rows = []
@@ -174,8 +224,13 @@ def build_pl(records, boxes_by_bsp):
             if r["model_tag"] is None or r.get("pl_disabled"):
                 continue
             pos = np.array(r["pos"], np.float32)
+            members = leaf_members.get(r["id"])
             if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
-                continue
+                continue   # not in a render cluster of this BSP: OpenCE draws only objects in a rendered cluster
+            if members and short in trees_by_bsp and short not in members:
+                continue   # in a cluster's box but in solid space or outside the BSP's leaves: the object does not exist here
+            if members is not None and not members and short in CUTSCENE_BSPS:
+                continue   # held by no BSP's leaves and only by a cutscene set's box: an object of some other room
             yaw, pitch, roll = r["rot"]
             rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
                                 cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0)), r.get("pl_cull", 0)))
@@ -222,7 +277,8 @@ def main(argv=None):
         for r in records:
             if r.get("not_automatic"):
                 r["pl_disabled"] = True   # never created without a script: no .pl row, listed as such
-    pl = build_pl(records, boxes)
+    trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file()}
+    pl = build_pl(records, boxes, trees)
     overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"]]
     for record in overridden:
         key = record["id"]

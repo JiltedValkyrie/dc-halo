@@ -1,9 +1,13 @@
 """Recorded unit controls (cutscene/recorded_animation_playback.c) decoded, and the biped's root motion under them."""
+import json
 import math
 from pathlib import Path
+import shutil
 import struct
 import sys
 import unittest
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -133,6 +137,211 @@ class BakedPathTests(unittest.TestCase):
             speed = max(math.hypot(rows[k + 1][0] - rows[k][0], rows[k + 1][1] - rows[k][1]) / 1024 for k in range(samples - 1))
             self.assertLess(speed, 0.2)                          # the fastest clip is about 0.09 wu a tick
         self.assertEqual(offset, len(data))
+
+
+def plane_controls(count, throttle=0.0, yaw=0.0, pitch=0.0, flags=0):
+    out = []
+    for _ in range(count):
+        c = rp.Controls()
+        c.state, c.aiming_speed, c.flags, c.weapon = 0, 0, flags, 0
+        c.throttle = (throttle, 0.0)
+        c.facing = (math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), math.sin(pitch))
+        c.aiming = c.looking = c.facing
+        out.append(c)
+    return out
+
+
+def small_plane():
+    """A Pelican-shaped model with four mass points (vehicles.json layout); only the solver's own fields matter."""
+    vtype = {"max_fwd": 0.5, "max_rev": 0.1, "accel": 0.03, "decel": 0.01, "vehicle_flags": 4}
+    physics = {"mass": 10000.0, "moment_scale": 0.3, "radius": 4.0, "gravity_scale": 1.0, "air_friction": 0.02, "com": (0.0, 0.0, 0.0),
+               "ground_friction": 0.2, "ground_depth": 0.2, "ground_damp": 0.05}
+    points = [{"powered_index": -1, "mass": 2500.0, "radius": 0.8, "position": p, "forward": (1.0, 0.0, 0.0), "up": (0.0, 0.0, 1.0),
+               "friction_type": 0, "friction_par": 1.0, "friction_perp": 1.0}
+              for p in ((3.0, 0.0, 0.0), (-3.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, -2.0, 0.0))]
+    return rp.PlaneModel(vtype, physics, points)
+
+
+class PlaneSolverTests(unittest.TestCase):
+    """update_human_plane_physics / physics_update_old ported (vehicles spec P-C1): behaviour of the free flight solver."""
+    m = small_plane()
+
+    def start(self, yaw=0.0, dtype=np.float32):
+        return rp.pose_state((0.0, 0.0, 50.0), rp.euler_vector(yaw, 0.0), dtype)
+
+    def test_idle_hover_settles_where_the_lift_meets_gravity(self):
+        # hover ramps to 0.75 (factor of a vehicle that is not crouching or jumping) at 0.05 a tick; lift = hover * 1.3 * g
+        s = self.start()
+        rp.simulate_plane(self.m, plane_controls(400), s)
+        self.assertAlmostEqual(float(s.hover), 0.75, places=5)
+        self.assertLess(abs(float(s.vel[2])), 0.02)                  # 0.975 g of lift against 1 g settles to a slow sink
+        self.assertLess(float(np.linalg.norm(s.vel[:2])), 1e-4)      # nothing pushes it sideways
+
+    def test_the_throttle_ramps_the_speed_variable_to_the_maximum_and_the_body_follows(self):
+        s = self.start()
+        rp.simulate_plane(self.m, plane_controls(300, throttle=1.0), s)
+        self.assertAlmostEqual(float(s.speed), 0.5, places=6)        # physics_variable_speed_update: capped at the maximum forward speed
+        self.assertGreater(float(s.vel[0]), 0.3)
+        self.assertLess(abs(float(s.vel[1])), 0.01)
+
+    def test_a_recorded_facing_turns_the_body_toward_it(self):
+        s = self.start()
+        rp.simulate_plane(self.m, plane_controls(300, yaw=math.pi / 2), s)
+        self.assertGreater(float(s.fwd[1]), math.cos(math.radians(10)))      # now facing +y, within 10 degrees
+        self.assertAlmostEqual(float(s.fwd @ s.up), 0.0, places=4)           # the frame stays orthonormal
+
+    def test_the_crouch_and_jump_bits_change_the_hover_target(self):
+        for flags, hover in ((0, 0.75), (rp.CONTROL_CROUCH, 0.25), (rp.CONTROL_JUMP, 1.0)):
+            s = self.start()
+            rp.simulate_plane(self.m, plane_controls(40, flags=flags), s)
+            self.assertAlmostEqual(float(s.hover), hover, places=5, msg=str(flags))
+
+    def test_vehicle_hover_freezes_the_pose_and_keeps_the_velocity(self):
+        s = self.start()
+        poses, s = rp.simulate_plane(self.m, plane_controls(100, throttle=1.0), s, freeze_at=60)
+        self.assertEqual(poses[59][0].tolist(), poses[99][0].tolist())
+        self.assertGreater(float(s.vel[0]), 0.1)                     # the velocity is kept for the next recording
+        before = s.copy()
+        rp.hold(self.m, s, plane_controls(1)[0], 200)
+        self.assertEqual(s.pos.tolist(), before.pos.tolist())
+        self.assertEqual(s.vel.tolist(), before.vel.tolist())
+        self.assertFalse(s.frozen)
+
+    def test_float64_and_float32_runs_agree_to_a_hundredth_of_a_unit(self):
+        a, _ = rp.simulate_plane(self.m, plane_controls(500, throttle=0.6, yaw=1.0), self.start())
+        b, _ = rp.simulate_plane(self.m, plane_controls(500, throttle=0.6, yaw=1.0), self.start(dtype=np.float64), np.float64)
+        pe, oe, _ = rp.compare(a, b)
+        self.assertLess(pe, 0.01)
+        self.assertLess(oe, 0.05)
+
+    def test_the_sh4_trig_stand_in_changes_the_run_by_less_than_a_tenth_of_a_unit(self):
+        a, _ = rp.simulate_plane(self.m, plane_controls(500, throttle=0.6, yaw=1.0), self.start())
+        b, _ = rp.simulate_plane(self.m, plane_controls(500, throttle=0.6, yaw=1.0), self.start(), np.float32, rp.fsca_trig())
+        pe, oe, _ = rp.compare(a, b)
+        self.assertLess(pe, 0.1)
+        self.assertLess(oe, 1.5)
+
+    def test_a_powered_mass_point_or_a_fighter_physics_is_refused(self):
+        with self.assertRaises(ValueError):
+            rp.PlaneModel({"max_fwd": 1, "max_rev": 1, "accel": 1, "decel": 1, "vehicle_flags": 0},
+                          {"mass": 1, "moment_scale": 1, "radius": -1.0, "gravity_scale": 1, "air_friction": 0, "com": (0, 0, 0),
+                           "ground_friction": 0, "ground_depth": 0, "ground_damp": 0}, [])
+
+
+class PathFormatTests(unittest.TestCase):
+    """DCVP: the kinematic path of phases C2..C4."""
+    @staticmethod
+    def helix(ticks):
+        poses = []
+        for t in range(ticks):
+            yaw = 0.01 * t
+            q = np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
+            poses.append((np.array([100 * math.cos(0.01 * t) - 400, 100 * math.sin(0.01 * t) + 200, 60 + 0.01 * t]), q))
+        return poses
+
+    def test_round_trip_error_is_far_below_the_bound(self):
+        poses = self.helix(1000)
+        blob = rp.encode_path(poses, 4, rp.PATH_FLAG_HOLD)
+        self.assertEqual(len(blob), rp.PATH_HEADER.size + rp.PATH_KEY.size * (len(range(0, 999, 4)) + 1))
+        pe, oe, _ = rp.compare(poses, rp.decode_path(blob))
+        self.assertLess(pe, 0.05)
+        self.assertLess(oe, 0.1)
+        self.assertEqual(struct.unpack_from("<4sHHIII", blob), (b"DCVP", 1, 4, 1000, 251, 1))
+
+    def test_the_quaternion_gives_back_the_forward_left_up_rows(self):
+        s = rp.pose_state((0.0, 0.0, 0.0), rp.euler_vector(0.7, 0.2), np.float64)
+        s.up = np.array([0.1, -0.2, 0.97]); s.up /= np.linalg.norm(s.up)
+        s.up -= (s.up @ s.fwd) * s.fwd; s.up /= np.linalg.norm(s.up)
+        rows = rp.quat_frame(rp.pose_of(s)[1])
+        self.assertLess(float(np.abs(rows[0] - s.fwd).max()), 1e-9)
+        self.assertLess(float(np.abs(rows[2] - s.up).max()), 1e-9)
+        self.assertLess(float(np.abs(rows[1] - np.cross(s.up, s.fwd)).max()), 1e-9)
+
+    def test_the_first_and_last_ticks_are_exact_keys(self):
+        poses = self.helix(10)
+        dec = rp.decode_path(rp.encode_path(poses, 4))
+        for t in (0, 8, 9):
+            self.assertLess(float(np.linalg.norm(poses[t][0] - dec[t][0])), 0.01)
+
+    def test_damaged_files_are_refused(self):
+        blob = rp.encode_path(self.helix(20), 4)
+        with self.assertRaises(ValueError): rp.decode_path(b"DCVQ" + blob[4:])
+        with self.assertRaises(ValueError): rp.decode_path(blob[:-1])
+        with self.assertRaises(ValueError): rp.encode_path(self.helix(1), 4)
+        far = [(np.array([0.0, 0.0, 0.0]), np.array([1.0, 0, 0, 0])), (np.array([300.0, 0.0, 0.0]), np.array([1.0, 0, 0, 0]))]
+        with self.assertRaises(ValueError): rp.encode_path(far, 4)           # a key may move at most 255 wu from the one before
+
+
+A30 = ROOT / "assets_build/a30"
+
+
+@unittest.skipUnless((A30 / "vehicles.json").exists() and (A30 / "tags.pak").exists(), "converted a30 assets unavailable")
+class A30PlaneTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from inspect_campaign import load_scenario
+        import halotags as ht
+        cls.vj = json.loads((A30 / "vehicles.json").read_text())["model"]
+        cls.scenario, _, _ = load_scenario(A30)
+        cls.rows = cls.scenario["recorded animations"]
+        cls.flags = ht.load_map("a30").find("scnr")[0].node["cutscene flags"]
+
+    def controls(self, index):
+        r = self.rows[index]
+        return rp.decode(r["recorded animation event stream"].bytes(), r["unit control data version"], r["length of animation"])[0]
+
+    def test_the_chain_table_names_real_recordings_and_flags(self):
+        self.assertEqual(len(rp.A30_PLANE_CHAINS), 17)
+        uses = [index for _, _, steps in rp.A30_PLANE_CHAINS.values() for index, _ in steps]
+        self.assertEqual((len(uses), len(set(uses))), (38, 37))              # recording 15 serves pass_cship AND back_cship
+        names = {t["path"].replace("\\", "/").split("/")[-1] for t in self.vj["types"]}
+        for name, (vehicle, flag, steps) in rp.A30_PLANE_CHAINS.items():
+            self.assertIn(vehicle, names, name)
+            self.assertTrue(0 <= flag < len(self.flags), name)
+            self.assertTrue(all(0 <= i < len(self.rows) and mode in ("hover", "delete") for i, mode in steps), name)
+            self.assertEqual(steps[-1][1], "delete", name)                   # every chain ends in play_and_delete
+            self.assertTrue(all(mode == "hover" for _, mode in steps[:-1]), name)
+
+    def test_every_plane_model_of_the_map_builds(self):
+        for i, t in enumerate(self.vj["types"]):
+            if t["vehicle_type"] == 3:
+                m = rp.plane_model(self.vj, i)
+                self.assertEqual((m.max_fwd, m.radius), (0.5, 4.0))
+
+    def test_the_first_foehammer_recording_ends_at_the_jeep_drop_volume(self):
+        # OpenCE ground truth that is not our own output: scenario trigger volume first_drop (2.2 x 3.1 x 2.4 wu) is where the script
+        # waits for the jeep to be dropped; the Pelican's recorded flight, run through the ported solver from its flag, ends 0.41 wu above it.
+        m = rp.plane_model(self.vj, 2)
+        fl = self.flags[12]
+        state = rp.pose_state(tuple(fl["position"]), rp.euler_vector(*fl["facing"]))
+        poses, _ = rp.simulate_plane(m, self.controls(51), state)
+        end = poses[-1][0]
+        import halotags as ht
+        vol = next(v for v in ht.load_map("a30").find("scnr")[0].node["trigger volumes"] if v["name"] == "first_drop")
+        c, f, u = (np.array(vol[k]) for k in ("starting corner", "rotation vector forward", "rotation vector up"))
+        e = np.array(vol["ending corner offset"])
+        local = np.array([(end - c) @ f, (end - c) @ np.cross(u, f), (end - c) @ u])
+        outside = np.linalg.norm(np.maximum(np.maximum(np.minimum(0, e) - local, 0), local - np.maximum(0, e)))
+        self.assertLess(outside, 0.6)
+
+    def test_the_stride_four_path_of_a_real_recording_is_within_the_bound(self):
+        m = rp.plane_model(self.vj, 2)
+        fl = self.flags[12]
+        state = rp.pose_state(tuple(fl["position"]), rp.euler_vector(*fl["facing"]), np.float64)
+        poses, _ = rp.simulate_plane(m, self.controls(52)[:361], state, np.float64)
+        blob = rp.encode_path(poses, rp.PATH_STRIDE)
+        pe, oe, _ = rp.compare(poses, rp.decode_path(blob))
+        self.assertLess(pe, 0.5)
+        self.assertLess(oe, 5.0)
+
+    @unittest.skipUnless(shutil.which("gcc"), "host compiler unavailable")
+    def test_the_ground_adapter_sees_the_real_collision_bsp(self):
+        probe = rp.PlaneProbe(A30 / "bsp/a30_b.dcc")
+        # the Foehammer of the rubble landing zone starts a metre or two over a pad whose floor is at z 103.5 to 104.2
+        depth, normal = probe.ground([[-443.5, 218.0, 104.3], [-443.5, 218.0, 150.0]], [1.15, 1.15])
+        self.assertGreater(depth[0], 0.0)
+        self.assertGreater(normal[0][2], 0.9)
+        self.assertLessEqual(depth[1], 0.0)                                 # 45 wu of air under it: no contact
 
 
 if __name__ == "__main__":

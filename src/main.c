@@ -95,11 +95,7 @@ static int text_width(font_id_t font, const char *s) { return font_ready() ? fon
 
 #define GLYPH_W 96   /* "HALO" in the Halo title font, stretched 4x wide, 2-3x tall */
 static void title(int compact) {
-    if(resident_menu) { heading(64,80,"HALO: DREAMCAST EVOLVED",rgb(160,205,235));return; }
-    if (scene_logo_ready()) {
-        heading(64,compact ? 112 : 224,"DREAMCAST EVOLVED",rgb(160,205,235));
-        return;
-    }
+    if(resident_menu || scene_logo_ready()) return;
     static uint16_t glyphs[GLYPH_W * 24];
     static int loaded;
     if (!loaded) {
@@ -126,17 +122,37 @@ static void bar(int x, int y, int width, int height, uint16_t color) {
 }
 
 static void item(int y, const char *label, int selected, uint64_t now);
+/* Five generous rows, with help/footer space reserved independently. */
+static int list_first, list_count, list_index, list_y;
+static void list_begin(int selected, int count) {
+    list_count = count; list_index = 0;
+    list_first = selected > 2 ? selected - 2 : 0;
+    if (list_first > count - 5) list_first = count > 5 ? count - 5 : 0;
+}
 /* Label left, value right-aligned: the font is proportional, so columns cannot be padded with spaces. */
 static void item_value(int y, const char *label, const char *value, int selected, uint64_t now) {
-    item(y, label, selected, now);
-    text(484 - text_width(FONT_LARGE, value), y + 4, value, selected ? rgb(235, 248, 255) : rgb(140, 175, 195));
+    int compact = text_width(FONT_LARGE, label) + text_width(FONT_LARGE, value) > 400;
+    item(y, compact ? "" : label, selected, now);
+    if (list_y < 0) return;
+    uint16_t color = selected ? rgb(235, 248, 255) : rgb(140, 175, 195);
+    if (compact) {
+        small(68, list_y + 4, label, color);
+        small(484 - text_width(FONT_SMALL, value), list_y + 4, value, color);
+    }
+    else text(484 - text_width(FONT_LARGE, value), list_y + 4, value, color);
 }
 static void item(int y, const char *label, int selected, uint64_t now) {
+    if (list_count) {
+        int row = list_index++ - list_first;
+        if (row < 0 || row >= 5) { list_y = -1; return; }
+        y = 170 + row * 34;
+    }
+    list_y = y;
     if (selected) {
         unsigned glow = (now / 8) % 100;
         if (glow > 50) glow = 100 - glow;
-        bar(52, y - 3, 440, 31, rgb(15, 38 + glow / 4, 62 + glow / 3));
-        bar(52, y - 3, 3, 31, rgb(120, 205, 245));
+        bar(52, y - 3, 440, list_count ? 33 : 27, rgb(15, 38 + glow / 4, 62 + glow / 3));
+        bar(52, y - 3, 3, list_count ? 33 : 27, rgb(120, 205, 245));
     }
     text(68, y + 4, label, selected ? rgb(235, 248, 255) : rgb(140, 175, 195));
 }
@@ -146,6 +162,17 @@ static int level_paused;   /* the level was left with START: CAMPAIGN reads RESU
 
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     uint16_t white = rgb(220, 235, 245), dim = rgb(130, 165, 190);
+    list_count = 0;
+    switch (m->page) {
+        case PAGE_MAIN: list_begin(m->main_row, MAIN_ROWS); break;
+        case PAGE_PAUSE: list_begin(m->pause_row, 5); break;
+        case PAGE_SETTINGS: list_begin(m->settings_row, SETTINGS_ROWS); break;
+        case PAGE_VIDEO: list_begin(m->video_row, VIDEO_ROWS); break;
+        case PAGE_VIDEO_MORE: list_begin(m->video_more_row, VIDEO_MORE_ROWS); break;
+        case PAGE_CONTROLS: list_begin(m->controls_row, CONTROLS_ROWS); break;
+        case PAGE_CAMPAIGN: list_begin(m->campaign_row, m->campaign_active ? 7 : 4 + !!m->save_present); break;
+        default: break;
+    }
     if(resident_menu) { /* World remains behind the resident menu. */ }
     else if (scene_ready()) memset(frame,0,W * H * sizeof(*frame));
     else memcpy(frame,backdrop,W * H * sizeof(*frame));
@@ -165,19 +192,23 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     } else if (m->page == PAGE_HELP) {
         heading(64,140,"HELP",dim);
         int line = 0;
-        for (const char *p = m->help; *p && line < 14; ) {
-            char buffer[80];
-            int n = 0;
-            while (*p && *p != '\n' && n < 79) buffer[n++] = *p++;
-            if (*p == '\n') p++;
-            buffer[n] = 0;
-            small(64, 184 + line * 20, buffer, dim);
+        for (const char *p = m->help; *p && line < m->help_scroll + MENU_HELP_VISIBLE; ) {
+            char buffer[MENU_HELP_COLUMNS + 1];
+            p = menu_help_line(p, buffer);
+            if (line >= m->help_scroll) small(64, 174 + (line - m->help_scroll) * 20, buffer, white);
             line++;
         }
-        hint = "A / B: CONTINUE";
+        hint = menu_help_lines(m->help) > MENU_HELP_VISIBLE ? "UP/DOWN: SCROLL   A / B: CONTINUE" : "A / B: CONTINUE";
     } else if (m->page == PAGE_PAUSE) {
         heading(64,140,"PAUSED",dim);
-        if (m->objective[0]) small(64,162,m->objective,dim);
+        if (m->objective[0]) {
+            char line[MENU_HELP_COLUMNS + 1];
+            const char *p = m->objective;
+            for (int row = 0; *p && row < 3; row++) {
+                p = menu_help_line(p,line);
+                small(64,338 + row * 20,line,white);
+            }
+        }
         item(184,"RESUME GAME",m->pause_row==0,now);
         item(218,"RESTART CHECKPOINT",m->pause_row==1,now);
         item(252,"SETTINGS / MAIN MENU",m->pause_row==2,now);
@@ -203,7 +234,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         item_value(288, "DEBUG INFO", m->debug_info == 2 ? "VERBOSE" : m->debug_info ? "SIMPLE" : "OFF", m->settings_row == 3, now);
         item_value(322, "GOD MODE", m->god_mode ? "ON" : "OFF", m->settings_row == 4, now);
         item(356, "RESTORE DEFAULTS", m->settings_row == 5, now);
-        small(64, 400, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small(64, 380, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
         char res[40];
@@ -230,8 +261,8 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
             "Keeps the HUD off the screen edges.", "Shorter is faster; far objects pop in sooner.",
             "Object detail, particles, flashlight, detail maps.", "Balanced quality, all video options."
         };
-        small(64, 384, m->video_row == 2 ? res_note : notes[m->video_row], dim);
-        small(64, 404, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small(64, 366, m->video_row == 2 ? res_note : notes[m->video_row], dim);
+        small(64, 384, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO_MORE) {
         static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
@@ -250,7 +281,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
             "Off: the flashlight lights the world only.", "Detail texture range, world units.", "Back to VIDEO SETTINGS."
         };
         small(64, 366, notes[m->video_more_row], dim);
-        small(64, 390, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small(64, 384, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_CAMPAIGN) {
         heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);
@@ -288,9 +319,9 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
             item_value(262+base*38,"DIFFICULTY",difficulty,m->campaign_row==2+base,now);
             item_value(300+base*38,"START POINT",section,m->campaign_row==3+base,now);
         }
-        if(level_save_message()[0]) small(64,410,level_save_message(),dim);
-        if(level->alpha) small(64,386,"ALPHA: map only - no AI, scripts, vehicles or cutscenes yet.",dim);
-        else small(64,386,"Start point: begin later in the mission (new campaign).",dim);
+        if(level_save_message()[0]) small(64,384,level_save_message(),dim);
+        if(level->alpha) small(64,366,"ALPHA: map preview only.",dim);
+        else small(64,366,"Start point: begin later in the mission.",dim);
     } else if (m->page == PAGE_CONTROLS) {
         char sens[32];
         snprintf(sens, sizeof(sens), "< %d >", m->controls.look_sens);
@@ -365,6 +396,10 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         small(64, 298, "Martin O'Donnell", dim);
         small(64, 326, "Michael Salvatori", dim);
         small(64, 368, "Dreamcast homebrew / KallistiOS", dim);
+    }
+    if (list_count > 5) {
+        small(500,174,list_first ? "UP" : "",dim);
+        small(500,318,list_first + 5 < list_count ? "DOWN" : "",dim);
     }
     bar(64, 404, 512, 1, rgb(55, 95, 125));
     small(64, 416, controller ? hint : "CONNECT DREAMCAST CONTROLLER", dim);

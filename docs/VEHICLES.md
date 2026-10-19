@@ -62,7 +62,7 @@ Vehicle textures 379 KB in a30_a and 301 KB in a30_b (were 139 / 109 KB; limit 1
 
 Portable and pointer-free (no KOS, no PVR); the world comes in through `vehicle_world_t.trace`, the data from `vehicles.bin` through `vehicles_load` (which refuses another magic or version, a table past the end, rows out of range, and a
 simulated type without mass or ground depth). `vehicles_update` is one 30 Hz tick of every created vehicle; `vehicles_advance` is the fixed-step wrapper (4 ticks at most). `vehicle_t` is 188 B, `vehicles_t` 1,920 B (limit 4 KB, static assert).
-Only a jeep with the new mass point physics is simulated (the Warthog); the Banshee, Pelican, c_dropship and lifepod types are created and tracked but stay where the scenario puts them until phase C.
+Only a jeep with the new mass point physics is simulated (the Warthog); the Banshee, Pelican, c_dropship and lifepod_entry types are created and tracked and move by baked paths since phase C (Pelican P-C2, c_dropship P-C3, Banshee P-C4, lifepod_entry P-C5).
 
 OpenCE traced for it (read again from `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`; SPEC "OpenCE evidence" has the rows):
 
@@ -195,15 +195,23 @@ What the player sees and does:
   the seat's rate (60 deg/s yaw, 30 deg/s pitch for the Warthog driver) and the truck **steers toward the facing** (holding the look stick right turns it right). Fire, grenade, melee, zoom and the two switches do nothing seated.
   The facing's pitch is held in the seat's range (-30 to +15 degrees) and eases toward its auto level (-18) while the truck moves.
 * **The camera.** Third person, 70 degrees: the camera sits where the seat's first camera track says for the facing's pitch (`warthog_driver_loose`, nine control points, the cubic through four of them), turned by the facing's
-  heading, looking along the facing, pulled in along one collision trace. The body of the player stays in the seat for the AI, the volumes and the saves; only the picture is the chase camera.
+  heading, looking along the facing, pulled in along one collision trace. The body of the player stays in the seat for the AI, the volumes and the saves; only the picture is the chase camera. Boarding and leaving ease the
+  camera for one second (`src/chasecam.c`, "Differences" item 1): `chase_camera_frame` in `level.c` runs `vehicle_camera_command` (following_camera_update), the observer recurrence, then `vehicle_camera_place` (observer_postcheck).
 * **Exit.** The press on the action button (while not entering or exiting) starts the exit clip (26 frames); the player keeps the controls until it ends, then lands on the floor beside the seat: where the clip's last root frame
   puts him if that is beside the seat, else left of the seat, right, above, the seat itself, each tested for floor, head room and nothing solid between the seat and the spot. The weapon is readied again. A death or a destroyed
   vehicle throws him out at once. A checkpoint or a save taken while seated stores that same spot, so a revert puts him beside where the truck was.
 
 ### Differences from OpenCE (constraint, smallest adaptation, what remains different)
 
-1. **No observer smoothing.** OpenCE moves the camera through `observer.c`'s polynomial (a 1 s transition when the unit changes, parameter timers on crouch and facing changes). It was not read for this phase; the port places the camera
-   directly and cuts between the first person and the chase view. Not a Dreamcast constraint: **MISSING, open item.**
+1. **Observer smoothing (built 2026-10-19, `src/chasecam.c`).** OpenCE moves the camera through `observer.c`'s per-frame quintic (`director_update` :1017-1043, `director_set_camera` :424, `following_camera_update` :191-322,
+   `observer_update_command` :712, `observer_update_polynomial` :761, `observer_update_accelerations` :518, `observer_update_velocities` :585, `observer_update_positions` :861). Ported as written: a 1 s pause on every change between
+   the first person and the chase view (boarding and leaving; the pause restarts on a reversal), each frame the three parameters focus position, focus offset and focus distance are re-fitted from their displacement, velocity and
+   acceleration to reach the moving target at rest (the focus at the vehicle's own velocity), the 1500 / 1500 / 100000 wu/s^2 limit cancels an ease that would be too violent, a change of the crouch or jump control gives the offset a
+   0.5 s timer, and on the way back to first person the focus and distance snap in the last 0.2 s while the offset finishes; the first person weapon stays hidden for the pause (`director_get_perspective`). The recurrence matches the
+   closed form S(u) = 10u^3 - 15u^4 + 6u^5 to 3e-5 wu (`tests/chasecam_test.c`). **Left out, because the two views are identical in them:** parameter 3 (field of view: both views are the unzoomed 70 degrees and a zoom ends on
+   boarding) and parameter 4 (orientation: both look along the player's facing, and the port has no free look around the vehicle, so `facing_offset` is always 0). Frame time is the real seconds of the frame, clamped to 0.25 s
+   (OpenCE: the game tick time). HYPOTHESIS: the on-foot starting pose of a boarding is the eye of the last frame on foot (OpenCE's observer holds the same value, but the port's body walks to the seat during the enter clip, so the
+   eye does not reproduce a position OpenCE would show at that moment). A level that starts seated (or a load while seated) has no on-foot pose and cuts. **Not yet booted.**
 2. **One collision trace for the camera**, not `observer_check_penetration`'s five (the focus ray and four perturbed ones at the distance times `sine_region_angle`): CPU. The trace is a 0.1 wu sphere, a guess for the missing perturbation;
    the camera can clip a wall corner OpenCE's probes would see.
 3. **Seats keep the vehicle's own tracks.** OpenCE's `unit_camera_get` uses the seat camera only for seats that are invisible, driver or third person camera; the Warthog's passenger seat (flags 96) would use the vehicle's own (empty) camera
@@ -323,5 +331,280 @@ bounding box). Remaining difference: a vehicle driven away before the save stand
 
 ## Not yet (see the SPEC phases)
 
-The vehicle poses in the VMU save (F11) and the seat across a BSP switch, the observer's camera smoothing, and all of Part C
-(Pelican, dropships, Banshee, lifepod_entry in a30's scripts). Since P-B5 the compiled a30 runs the Warthog ops for real and skips and logs only the other types' (393 skipped nodes, SPEC D3); `objective_cave` waits for a driver.
+The vehicle poses in the VMU save (F11) and the seat across a BSP switch, and all of Part C
+(lifepod_entry in a30's scripts; the Pelican is P-C2, the c_dropship P-C3, the Banshee P-C4, below). Since P-C4 the compiled a30 runs the Warthog, Pelican, c_dropship and Banshee ops for real; since P-C5 the lifepod_entry's too, and `cutscene_intro` plays (112 skipped nodes, 109 before P-C5, 117 before P-C4, 322 before P-C3, SPEC D3); `objective_cave` waits for a driver.
+
+## Scripted air vehicles: evidence (P-C1, 2026-10-19)
+
+Caveman note. (P-C1 itself: no runtime code, nothing on the disc; the runtime reader is P-C2 below.) Pelican and dropship (both OpenCE "human plane") do NOT get runtime physics. A recording is only controls (throttle, facing, flags); OpenCE's plane physics turns them
+into the pose. The port runs that physics once on the PC and stores the pose path (DCVP, stride 4, 14 bytes a key). All of it, with the OpenCE trace, the numbers and the file format, is in
+[plans/vehicles/SPEC.md](plans/vehicles/SPEC.md) "P-C1 appendix".
+
+* **Code:** `tools/assets/recorded_paths.py` (plane solver port `plane_tick`, `PlaneProbe` ground adapter on the real collision BSP through `tests/plane_probe.c`, DCVP codec, `A30_PLANE_CHAINS`, `bake_a30_planes`).
+  `python tools/assets/recorded_paths.py [--no-ground] [--out DIR]` bakes the 17 chains (38 paths, 26,771 ticks, 95,534 bytes) and prints each path's format error (worst 0.048 wu, 1.88 degrees).
+* **Numbers (38 paths, against the float32 reference):** DCVP stride 4 0.049 wu / 1.88 deg; float64 vs float32 0.001 / 0.005; an SH4-trig runtime solver stand-in 0.070 / 1.09; no ground contact 10.3 wu / 31.7 deg
+  (28 paths over the bound). Acceptance bound 0.5 wu / 5 deg: passed by the bake.
+* **Confirmed in OpenCE:** a recording holds no position; `vehicle_hover` freezes a plane with no physics at all and keeps its velocities; `object_teleport` zeroes velocities; a30's `vehicle floor` / `ceiling` are 0; a parented
+  vehicle skips physics; the tick order is `hs_update`, `recorded_animations_update`, `objects_update`.
+* **Not covered:** the Banshee's own physics (no recording is played on it; P-C4 flies it from its pilot's command lists with a simpler model, see "Banshees"), the lifepods (`update_alien_fighter_physics_old`: ported for the pods in P-C5, see "Lifepods and the a30 opening"), water, object collisions.
+* **Unproven:** the contact chains (14 of 17 touch the collision BSP) are sensitive (1 degree of start yaw moves one path by 18 degrees); their absolute pose against real OpenCE is checked in one place only
+  (`first_drop`, 0.41 wu). P-C2 plays the paths now: the host route lets the jeep go 1.7 wu from the `first_drop` centre, a second check; the dev image judges the rest.
+* **Tests:** `tests/test_recorded_paths.py` (26 checks: solver behaviour on a small plane, the codec, the a30 chain table, the `first_drop` check, one real path inside the bound, the ground adapter on `a30_b.dcc`).
+
+## Pelican and cargo (P-C2, 2026-10-19)
+
+Caveman note. Pelican now exist in game. Four `foehammer_*` ships fly baked paths (P-C1), carry the jeeps in the cargo seat, hover, take the player in `p-riderlf`, and the extraction ends the map.
+No plane physics at run time: the pose comes from `vehpaths.bin`, baked on the PC.
+
+* **Data:** `assets_build/a30/vehpaths.bin` (`DCVQ` v1: 8 B header, 12 B rows `{object name index, recording, offset, size}`, then the DCVP blobs of P-C1 as they are) = 9 paths, 28,052 B. Baked by
+  `python tools/assets/recorded_paths.py --map a30 --pack` (build_map step `vehicle-paths`, after `campaign`; the map module lists `VEHICLE_PATH_OBJECTS`; needs the host compiler for the ground contact of the bake),
+  staged to `a30/vehpaths.bin`. Chains: `foehammer_first` 51 52 53, `foehammer_rubble` 0 1, `foehammer_cliff` 5 6, `foehammer_river` 48 62 (last of each chain = play_and_delete). Dropship chains wait for P-C3.
+* **Runtime (`src/vehicle.c`):** `vehicle_paths_load` validates the file (magic, version, row ranges, each DCVP header and size, the owner placement) and sets `kinematic_mask` (palette type 2, the Pelican); a type in
+  the mask is created, drawn and enterable like a Warthog but never simulated. `vehicle_record_play` starts (object, recording) at tick 0; each 30 Hz tick `ship_tick` applies pose(t) (`shz_vec3_lerp` of the keys,
+  `shz_quat_nlerp`, forward / up from the unit quaternion rows), the thread ends the tick AFTER the last pose: hover sets flag 1 (`VEH_F_HOVER`, the ship stands, velocities zero), delete destroys the vehicle and
+  tells the level (`vehicle_pop_gone` -> `campaign_object_end`, the same bits `object_destroy` sets, so `vehicles_reconcile` does not create it again). `vehicle_recording_time` = ticks left (all of them in the step that
+  played it, 0 after the last pose). A play starting farther than 1.5 wu from the path's first pose translates the whole path (never rotates it; below 1.5 wu the one tick of motion is not an offset).
+* **Cargo:** `unit_enter_vehicle @jeep @foehammer "cargo"` = `CAMP_VEH_CARGO`: `vehicle_cargo_load` parents the jeep to the first free seat with that label (rider kind 3 in the carrier's seat). Every tick the
+  jeep's model origin sits on the carrier's seat marker, axes x forward and z up of the marker (`cargo_pose`, markers handed over in `vehicle_defs_t.seat_markers`); a parented vehicle skips physics (OpenCE
+  `vehicle_update` :2465). `unit_exit_vehicle @jeep` = `vehicle_cargo_unload`: parent cleared, seat free, the jeep wakes where the seat left it and physics takes it. Destroying the carrier lets the cargo go,
+  destroying the cargo frees the seat, `object_teleport` of the cargo detaches it. Entering again first exits (OpenCE `unit_scripting_enter_vehicle`).
+* **Player:** `vehicle_test_seat_list @foehammer "p-riderlf"` is a real predicate (`CAMP_P_VEH_SEAT_TEST`); `unit_set_enterable_by_player` is real; the player enters P-riderLF / P-riderRF with the action button
+  like the Warthog's passenger seat (the other ten Pelican seats are `not enterable`, no Chief clip). `vehicle_load_magic @foehammer "p-riderlf" (player0)` = `CAMP_VEH_LOAD_MAGIC`: a FREE seat with that label takes
+  the player at once with no enter clip; the seat he already holds is not free, so nothing moves (that is `vehicle_scripting_load_magic`: it lists the free seats first). `player1` does not exist (noted in the audit).
+* **Camera time:** `camera_time` (`CAMP_P_CAMERA_TIME`, `scripted_camera_time` = timer * 30) is published by the level from the scripted camera transition (`scam.timer`). The extraction cutscene
+  `(sleep (- (camera_time) 30))` needs it: skipped, it was -30, which the runtime reads as sleep forever, so the map could never end (true before P-C2 too).
+* **OpenCE:** `cutscene/recorded_animations.c` `recorded_animation_get_time_left` :615, `recorded_animation_play_internal`, the thread end (P-C1 appendix items 1 to 3); `units/units.c` `unit_scripting_enter_vehicle`
+  :4799, `vehicle_scripting_load_magic` :5329, `unit_exit_seat_end`; `units/vehicles.c` `vehicle_update` :2465 (parent), `update_human_plane_physics` :1502 (hover flag); `camera/camera_scripting.c` :277, :367.
+* **Script compile (a30):** the four foehammers are `SIMULATED_VEHICLES`: 7 teleports, 10 enterable, 3 `load_magic`, 8 hovers, 15 recordings, 7 cargo seats, 9 `recording_time`, 12 Pelican seat tests become real
+  (393 -> 322 skipped nodes). Still skipped: the dropships', Banshees' and pods' recordings, hovers and teleports, `ai_go_to_vehicle` / `ai_going_to_vehicle` (marines never board, the gated wait proceeds), the named
+  biped `gunner`.
+* **Host route:** the compiled package, mission_first: cargo 4,777, flight 4,777..6,035 (1,258 ticks), `objective_cave` woken 6,562 (after the flight, as `sleep (recording_time)` says), jeep let go at
+  (-23.64, 31.41, 60.11) with the `first_drop` volume centre at (-22.99, 33.08, 61.37), then recordings 52 and 53 and the Pelican gone; extraction cliff: 1,324 ticks to arrive, holds on the seat test (the old skip
+  constant is gone), the player boards, takeoff, `game_won` after 596 more frames.
+
+### Differences from OpenCE (constraint, smallest adaptation, what remains different)
+
+1. Baked paths instead of plane physics: see P-C1. Nothing can push a scripted ship.
+2. A ship with nothing playing stands where it is (OpenCE would let an unpowered one fall). No a30 script leaves one so for more than a tick.
+3. A play clears the hover flag itself (OpenCE stays frozen if the script forgot `vehicle_hover false`; a30 never forgets).
+4. `vehicle_load_magic` is an exact label (OpenCE: lower case substring), instant, player only. a30 uses whole labels (`p-riderlf`); the squads are P-C3.
+5. A BSP switch empties the vehicle table (as for the Warthog): a Pelican in flight across the switch would be created again at its placement. a30 does not do that (the cave switch happens between the missions).
+6. Cargo pose is the seat marker's: HYPOTHESIS that OpenCE's `object_attach_to_marker` puts the model origin on it (units.c `unit_enter_seat`). Not checked against the real Pelican model on the host (synthetic markers).
+7. No Pelican engine sound, dust or door animation (`unit_open` / `unit_close` are staging notes), no collision of the ship with anything, no damage.
+
+### Tests
+
+`tests/vehicle_path_test.c` (1,354 checks on the real files: loader refusals, play / hover / delete / chain / offset / teleport, the cargo seat on a synthetic marker), `tests/test_vehicle_paths.py` (container, and the
+runtime pose against `decode_path` for all 9 paths: 0.01 wu / 0.002), `tests/test_pelican_glue.py` (compiler, level.c glue with the real a30 files, and `tests/pelican_route_test.c`), updated `test_vehicle_scripts.py`,
+`test_campaign_a30.py` (322), `test_hsc_census.py`, `campaign_test.c` (validation of the new ops, `CAMP_P_VEH_REC_TIME`, `CAMP_P_CAMERA_TIME`).
+
+### Dev image (not built in this phase)
+
+Check list for the user: the first Pelican brings the jeep to the `first_drop` spot (cargo marker height, the jeep drops and settles); `objective_cave` starts when the Pelican has landed; the three build Pelicans bring
+jeep2 / jeep3; at the extraction walk to the hovering Pelican and take the front seat with the action button: the map ends after the takeoff cutscene. The contact chains (P-C1) are judged here.
+
+## Dropship waves (P-A5, 2026-10-19)
+
+Caveman note. SUPERSEDED BY P-C3 (below, "Dropships and riders"): the c_dropship is a real carrier now and the squads ride it; the text of this section is the state before that, kept for the record. The c_dropship had no carrier in the port (old physics, stays at its placement, phase P-C3). So the 12 squads that a30 loads into a dropship (`vehicle_load_magic`, 100 units) are placed by `ai_place` at their starting
+locations and fight from there; `runtime_audit.json` `dropship_squads` lists each one. The interim that lands a squad on a ring around the dropship's landing flag at its first unload is built and OFF (`DROPSHIP_INTERIM`, vehicles spec
+Decision 3, HYPOTHESIS, not OpenCE; needs the user's yes). Details, evidence, tests: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Dropship waves" and SPEC "P-A5 as built".
+
+## Dropships and riders (P-C3, 2026-10-19)
+
+Caveman note. The c_dropship now exists in game. 13 scripted ships fly their baked paths (same DCVP as the Pelican), hover at their flag, carry the encounter squads in their passenger seats, and unload them seat by seat,
+5 ticks apart. Host tested, no CDI built, nothing booted. The dev image is the judge (look at the list below).
+
+* **OpenCE traced first (CONFIRMED).** `units/units.c vehicle_scripting_load_magic` :5329 (the loop over the object list; every unit of the list takes the FIRST free seat of the substring match, in the tag's seat order; a unit already
+  riding exits first; units that find no seat stay where they are), `vehicle_scripting_find_available_seats` :5251 (lower case `strstr` of the seat label, empty text = every seat, `unit_seat_filled` skips a filled seat),
+  `vehicle_scripting_unload` :4912 (every unit parented to the vehicle whose lower case seat label contains the substring: `unit_try_and_exit_seat` :4861, which plays seat animation slot 8 and ends in `unit_exit_seat_end`),
+  `unit_scripting_enter_vehicle` :4799 (a label match, a different rule: whole label), `unit_enter_seat` / `unit_exit_seat_end`. a30's 12 scripts: `object_create`, `ai_place`, `ai_braindead true`,
+  `vehicle_load_magic <ship> "passenger" (ai_actors <squad>)`, `object_teleport` to the ship's flag, `recording_play_and_hover` / `vehicle_hover true`, wait for the player or the recording, then 8 `vehicle_unload` of
+  `cd-passengerl01` .. `r04`, each followed by `sleep 5` (in `begin_random`, which the compiler plays in order), the next recording(s), `recording_play_and_delete`.
+* **Compiler (`tools/assets/convert_campaign.py`).** `c_dropship` is in the map module's `SIMULATED_VEHICLES`; `VEHICLE_PATH_OBJECTS` lists the 13 ship chains (SPEC P-C1 table). The substring rule is resolved at compile
+  time into a **seat mask** (bit n = seat n of the type) from the module's `SEAT_LABELS` (checked against `vehicles.json` by `tests/test_campaign_a30.py`): `vehicle_load_magic <ship> "passenger" (ai_actors X)` is
+  `CAMP_VEH_LOAD_SQUAD` 12 (arg the ai reference, value the mask 0x1FE = the eight CD-passenger seats), `vehicle_unload` is `CAMP_VEH_UNLOAD` 13 (value the mask of its seat; the empty text is every seat). A text that matches no seat
+  is a skip, not a silent no-op. The P-A5 interim landing (`DROPSHIP_INTERIM`) is superseded when the ship is simulated: the flag then compiles nothing (Decision 3 is closed by the real thing). Package version stays 5.
+  What became real in the a30 package: 16 teleports, 32 hovers, 38 recordings, 23 `recording_time`, 12 squad loads, 96 unloads of the dropships (322 -> 117 skipped nodes).
+* **Data.** `vehpaths.bin` is now 96,036 B, 38 paths (the 9 foehammer paths and 29 dropship paths: lz_cship 21 23 24, pass_cship 15, fort_cship 27 28 29, pipe_cship 30 31 32, back_cship 13 14 15, rubble_rock 33-35, rubble_middle 36-38,
+  rubble_boat 39-41, river_boat 42-44, midcliff_cship_1 57, _2 56, midriver_cship_1 58, midrubble_cship_1 59). `river_pipe_cship` (the 14th placement) has no script and no recording, so no path (P-C1). Baked with
+  `python tools/assets/recorded_paths.py --map a30 --pack`; `assets_build/a30/campaign/a30.dccp` rebuilt (`convert_campaign.py --map a30`, 131,908 B). The c_dropship model (617 / 346 triangles, 15 KB of textures, P-B1 budget) is
+  loaded for a BSP that has a dropship placement because the type is now in `kinematic_mask`.
+* **Runtime (`src/vehicle.c`, `src/level.c`).** `vehicle_t.rider_spawn[16]` (spawn id + 1 of a squad unit; `vehicles_t` is still under 4 KB: 2,572 B). `vehicle_ride_load` reserves the free seats of the mask for the squad's living,
+  placed units (driver and gunner seats are never reserved: there is no actor slot to put in the driver slot yet), `vehicle_ride_bind` (every frame) ties a reservation to the actor slot while the unit is resident, drops the tie when it is not,
+  frees the seat of a unit that died; `vehicle_ride_unload` empties the seats of a mask in tag order and reports who left; `vehicle_ride_spawns` lists the riders. `level.c`: `populate_actors` sorts a rider before every other candidate
+  (it stays one of the 32 residents, so the slot can be bound; the encounter may start far from the camera), `vehicle_riders_frame` binds, sets `GP_AI_SEATED` (the AI leaves it alone, P-B5) and holds the unit on its seat marker, the
+  events `CAMP_VEH_LOAD_SQUAD` / `CAMP_VEH_UNLOAD` call the above; the unit that leaves is put at the seat's exit spot and dropped onto the floor below it (`coll_ground`, up to 40 wu) with the AI back.
+  The hover, teleport, recording and delete of the ship are the Pelican's (P-C2), unchanged.
+* **Host route (`tests/dropship_route_test.c`, the compiled package + the real vehicle table).** The route reaches 7 squads (lz_dropship, first_wave_1..6), the test wakes the 5 bsp 1 waves (rubble_wave_2..5, river_wave_3) and the four
+  fly-by scripts (mission_mid_*). Results: 12 squads loaded (100 units, 94 seated: the 8 passenger seats take 8, so squads of 9, 11, 9 and 9 leave 1, 3, 1 and 1 outside, as OpenCE does), 96 unloads, every seat of every
+  squad emptied, nobody aboard when the ship flies off, each unload empties a different seat in the order the script random-played, the unloads of the 5 squads that ran at 1/30 s frames are exactly 5 ticks apart (the route's
+  quarter second frames give 7.5 to 15), 13 of the 14 placements created and flown by the scripts and the four fly-bys deleted after their recording. `river_pipe_cship` is the one nobody scripts.
+* **Differences from OpenCE (constraint, smallest adaptation, what remains different).**
+  1. The seat exit is instant. OpenCE plays seat animation 8 of the unit's own graph and the unit steps out. The baker only has the Chief's seat clips (P-B1) and the covenant and marines have none for the dropship's seats.
+     The unit appears at the exit spot (left or right of the seat, else the seat) and is put on the floor below it at once (the port has no gravity for actors: `actor_move` snaps 0.4 wu). No jump, no fall, no fall damage.
+  2. A seated unit stands in its idle pose at the seat marker (no seat clips, as the P-B5 riders). Nothing fires from a seat.
+  3. `unit_open` / `unit_close` are still the staging notes (no door clip is drawn); `object_set_collideable` of the dropship is skipped (11 uses, no objcoll toggle). The ship has no sound or engine effect, no collision.
+  4. `vehicle_load_magic` is resolved at the compile time into a mask (OpenCE: substring at run time) and seats only the placed, living units of the reference that belong to the BSP that is loaded; a unit that is not placed yet
+     (a later `ai_place`) is not loaded (OpenCE has the same list-at-the-call-time rule). Driver and gunner seats are not loaded (no a30 script does).
+  5. A rider is kept resident while it holds a seat. At most 8 per ship; the host route shows 16 riders at once (two ships loaded together), so 16 of the 32 actor slots are pinned for a while. Nothing else is evicted for good (a unit that loses its slot is suspended and comes back), but the nearest fighters of that moment may wait.
+  6. A BSP switch empties the vehicle table (as for every vehicle): riders of a ship in flight are freed, the ship is created again at its placement. a30 does not switch the BSP in a wave.
+  7. `ai_go_to_vehicle` (marines boarding Pelicans and Warthogs) is still skipped; the 4 Banshees became P-C4 (below); the 3 lifeboats (`recording_play_and_delete`) and 2 intro pods became P-C5 (below).
+* **Tests.** `tests/dropship_route_test.c` + `tests/test_dropship.py` (14: compiler masks, the substring rule, a module without the ship, the route, level wiring rules), `tests/vehicle_test.c test_squad_rides` (reserve, bind, unbind, gone,
+  the player's driver slot is not freed by an unbound rider, one seat per unit, unload order, destroy), `tests/test_vehicle_scripts.py` section 9 (the real `level.c` glue functions in a host harness: LOAD_SQUAD / UNLOAD / bind / exit onto the
+  floor / death), updated `test_campaign_a30.py` (117 skips, audit, mask), `test_vehicle_paths.py` (38 paths), `vehicle_path_test.c`, `test_hsc_census.py`, `campaign_test.c` (validation), `test_vehicle_scripts.py`.
+* **Dev image check list (not built).** (1) The first wave at `first_trigger_1`: the pass_cship hovers at its flag, eight covenant step out one after the other and fight; (2) `lz_dropship` at the start: the ship flies in on its
+  recording, lands, opens, unloads; (3) the rubble and river waves; (4) the riders are visible in the seats (idle pose at the marker height, HYPOTHESIS: the marker is the pelvis, `VEHICLE_ACTOR_SEAT_DROP` 0.35 wu) and do not poke
+  through the hull; (5) the fall from the exit spot (if the ship hovers high the unit appears on the ground at once); (6) cost of the dropship model (VERBOSE row VEHICLES) and the 32 actor slots while two squads are aboard.
+
+## Banshees (P-C4, 2026-10-19)
+
+Caveman note. The 4 Banshee of a30 now exist in game. The 2 pass Banshee (`pass_banshee_1`, `_2`) fly their pilots' command lists as baked paths, the pilot dies at the end of `lz_banshee_3` and the ship falls and
+stays; the 2 mid Banshee (`mid_banshee_1`, `_2`) get a pilot and stand at their flag. Host tested, no CDI built, nothing booted. The player cannot enter or fly a Banshee (`unit_set_enterable_by_player false`, as the scripts say).
+Player-flyable Banshee (M11) stays a follow-up.
+
+* **OpenCE traced first.** No a30 script plays a recording on a Banshee (P-C1 appendix), so the pose comes from the AI pilot. `ai/ai_script.c ai_scripting_place` :4242 -> `ai/encounters.c encounter_create` :2158 (every `ai_place`
+  puts NEW actors; a30 places `lz_banshee/pilot_1` and `pilot_2` as two squads), `units/units.c vehicle_scripting_load_magic` :5329 / `_find_available_seats` :5252 (the units of the list take the free seats of the substring "driver"; the
+  Banshee's one seat, `B-driver`, has the driver AND gunner flag in the tag), `ai/action_obey.c` (`go to`, `set radius`, `die`), `ai/actor_moving.c` :3057 / :3251 (`_actor_vehicle_driver_directional_flying`: the pilot moves in 3D, desired facing =
+  toward the movement target, :3184 the vehicle's ai limits, :2226 straight ahead with no path), `units/vehicles.c vehicle_update` :2565 (speed = `physics_variable_speed_update_seek` toward the throttle, bounded by maximum forward speed, speed
+  acceleration and deceleration) and `update_alien_fighter_physics_new` :936 (desired velocity = forward * speed, desired orientation = the desired facing with up = global up made orthogonal because `unit_driven_by_ai`,
+  angular velocity = angle * turn rate / pi, thrust and antigrav through `physics_update`). CONFIRMED: all of the above as read. NOT read for numbers: `physics_update` with the two powered mass points (antigrav), `actor_move_vector_avoidance`, the AI's combat flying (`action_fight` for a pilot).
+* **Script shape (CONFIRMED from the decoded scripts).** `mission_lz_banshee`: `object_create` + `unit_set_enterable_by_player false` + `ai_place lz_banshee/pilot_N` + `vehicle_load_magic @pass_banshee_N "driver" (ai_actors lz_banshee/pilot_N)` + `object_teleport` to flag 36 / 37
+  + `ai_command_list lz_banshee/pilot_N lz_banshee_N` (one `go to` each), later `ai_command_list` of `lz_banshee_3` (`set radius 2`, four `go to`, `die`) for both pilots. `mission_mid_banshee`: the same without a command list (flags 28 / 29; ai_place of the whole encounter, loads of `mid_banshee/pilot_1` and `pilot_2`). `cont_banshee_kill` destroys the mid Banshees when no player sees them
+  and erases the encounter. Each `ai_command_list` names ONE squad, so one pilot and one ship: the compiler needs no guess about which ship flies.
+* **Compiler (`tools/assets/convert_campaign.py`, `campaign_maps/a30.py`).** `banshee` in `SIMULATED_VEHICLES`, `SEAT_LABELS["banshee"] = ("B-driver",)`. `vehicle_load_magic` of an `ai_actors` squad into a Banshee = `CAMP_VEH_LOAD_SQUAD` mask 1 (same op as the dropship squads); an `ai_command_list` of a reference whose pilot
+  drives a Banshee ALSO compiles `CAMP_VEH_RECORDING` (recording = `BANSHEE_RECORDING_BASE` 900 + the scenario command list index, value mode 0 hover at the end or 2 = the list ends with `die`) and a row of `runtime_audit.json` `banshee_flights` ({object, list, recording, start flag or `after` list, mode}).
+  The list may hold only `set radius`, `go to`, `die` (anything else is an error; the skip-and-log compile of a30 logs it and flies nothing). 117 -> 109 skipped nodes (the 4 Banshee teleports and 4 enterable flags are real now). Package version stays 5 (`CAMP_VEH_RECORDING` accepts mode 2: rebuild the package with the runtime).
+* **Data.** `recorded_paths.py fly_list / bake_banshee_flights` bake each flight to a DCVP (the P-C1 format, stride 4): `vehpaths.bin` 104,532 B, 42 paths (38 + 4). Flights: `pass_banshee_1` rec 900 (390 ticks, flag 36 to the point of `lz_banshee_1`, ends hovering 1.3 wu past the point: the coast)
+  and 902 (749 ticks, from there through the four waypoints, ends at speed 0.22 wu/tick at the last), `pass_banshee_2` rec 901 (396) and 902 (825). Rebuilt with `convert_campaign.py --map a30` (`a30.dccp` 132,228 B) and `recorded_paths.py --map a30 --pack`. The Banshee model (181 triangles, 22 KB of textures)
+  is loaded for a BSP with a Banshee placement because the type is in `kinematic_mask`.
+* **The flight model (the port's own, a DEPARTURE from `physics_update`).** Per tick: speed seeks full throttle with the tag's numbers (0.22 wu/tick, +0.008 / -0.016 per tick: OpenCE's `physics_variable_speed_update`), the forward turns toward the target by angle * 0.2 / pi (the tag's turn rate, first order, no angular inertia),
+  up = global up pushed off the forward, the velocity follows forward * speed within the tag's acceleration / deceleration per tick. A `go to` ends within max(set radius, 0.12 wu, one tick of full speed) of its point in 3D; `keep moving` atoms do not slow down; after the last atom the ship coasts to a stop (hover),
+  or with `die` the path ends at speed. Constraint: the antigrav mass points (mass 4000, inertia, two powered points) need `physics_update` and its traces (19 a tick on the Pelican) for a ship that only follows a script; the bake costs nothing at run time and gives the same flight every time.
+  Remaining difference: no sway, no bank into the turn, no slip lean (`yaw = cross2d(desired, velocity) / max speed * max left turn`), no obstacle avoidance, no antigrav bob; the speed ramp and top speed are the tag's. HYPOTHESIS: the arrival tolerance and the first order turn stand for the AI's arrival test and the angular lag. NOT compared with a real OpenCE flight.
+* **Runtime (`src/vehicle.c`, `src/level.c`).** `vehicle_ride_load` also fills the driver seat of a fighter type (`dcvh_type_t.vehicle_type` 5): rider kind 2 (an encounter unit, reserved by spawn id and bound to an actor slot while resident, kept resident by `populate_actors`), `vehicle_t.pilot` / `pilot_seat`; `v->driver` stays free
+  (-1 is no driver, 0 would be the player). Leaving the seat (`vehicle_exit_actor`: the pilot died, was erased, was unloaded) makes the pilot LOST: the path stops and `kinematic_pass` -> `fall_tick` drops the ship under `VEHICLE_GRAVITY` with the velocity it had, one sphere sweep (radius 0.6 wu) a tick: a floor (normal.z >= 0.7) stops it for good,
+  a wall or steep slope removes the velocity into it and it slides on (tested on the real a30_a: the first version stopped in mid air on a cliff face 9 wu above the floor). A flight with mode 2 ends the tick after its last pose: the pilot is LOST, `pilot_kill[]` tells the level, which kills the actor in the seat for real (`vehicle_pilot_die`:
+  the combat world carries the death, as the `die` atom and `ai_kill` do). `vehicles_t` 2,620 B of 4,096 (`vehicle_t` 256 B).
+* **Differences from OpenCE (constraint, smallest adaptation, what remains different).** (1) The flight model above. (2) The wreck: no tumble, no bounce, no crash damage, no explosion; it lies where its sphere stopped (a30: far below the pass, near z -73 in the host route). The corpse of the pilot stays where he died (no ragdoll):
+  HYPOTHESIS that it hangs in the air at the death spot, check in the dev image. (3) The mid Banshee stand still at their flag with a seated, silent pilot: the AI's combat flying and the pilots' fire are not ported (a seated unit does not fire, SPEC D8). (4) Nothing can hurt the ship: vehicles take no damage in the port, so the only way to
+  bring a Banshee down is to kill its pilot. (5) `ai_erase` of the encounter (cont_banshee_kill) frees the seat of every pilot at once, which drops a mid Banshee that the script has not destroyed yet; OpenCE deletes the actors the same way and leaves the ship pilotless (falling). (6) A pilot that is not resident when his flight ends
+  is not killed (the level pins seated riders, so this needs the unit to be evicted by something else). (7) A BSP switch empties the vehicle table, as for every vehicle. (8) No engine sound, no weapon, no hover effect.
+* **Tests.** `tests/banshee_test.c` (43 checks, strict and fast math: the pilot seat, the Pelican driver seat still refused, bind, exit, fall on a floor within 3 ticks of the ballistic time, the wall slide, the real flights end to end with the kill queue), `tests/banshee_route_test.c` (the compiled a30 package through
+  `mission_lz_banshee` and `mission_mid_banshee` with the real vehicle table and the real a30_a collision BSP: both ships get their own pilot, fly to within 3 wu of the lists' points, the second flights end with the pilot dead and the wreck at rest on the world; the mid ships stay at their flags), `tests/test_banshee.py` (27: the compiler
+  with a synthetic inventory, the flight bake on synthetic and real numbers, the runtime harnesses, the level wiring source rules), updated `test_campaign_a30.py` (109 skips, 16 squad loads), `test_vehicle_paths.py` + `vehicle_path_test.c` (42 paths), `test_vehicle_scripts.py` (the real `level.c` glue now holds `vehicle_pilot_die`), `dropship_route_test.c` (leaves the Banshee ops to its own test), `campaign_test.c` (mode 2 is valid).
+  `src/level.c` cannot be built on the host (no KOS): its additions are covered by the source rules and the glue harness only.
+* **Dev image check list (not built).** (1) At the pass: two Banshee appear at the cliff flags, fly in toward the landing zone (about 13 s) and hover; their pilots sit in the cockpits (idle pose at the seat marker, `VEHICLE_ACTOR_SEAT_DROP`); (2) after the wait they fly the long route west (about 25 s) and the pilots die at its end, the ships drop and stay;
+  (3) shoot a pilot while a Banshee flies: it must lose its path and fall; (4) the mid Banshee at the cave side hover motionless with a pilot; (5) the pilot corpse after the `die` (does it hang in the air?); (6) frame cost with 2 Banshee + 2 pilots + a dropship wave.
+
+## Lifepods and the a30 opening (P-C5, 2026-10-19)
+
+Caveman note. Five lifepod_entry in a30 now fly their scripted entry. Three lifeboats in `mission_first` (after the Pelican brings the jeep) and two intro pods in `cutscene_intro`
+(the opening of `mission_a30`, which is no longer a skipped static). Pods move by baked paths, same as Pelican, dropship, Banshee. Camera of the intro follows the first pod. Host tested, no CDI built,
+nothing booted. The Chief, the pilot, the pod animations and the Chief's first person last shot are NOT there (listed below).
+
+* **OpenCE traced first (CONFIRMED as read).** `units/vehicles.c` `update_alien_fighter_physics` :2395 picks `_old` (:1051) for physics radius > 0 (lifepod_entry 1.0), `_new` (the Banshee) for radius <= 0.
+  `_old` with 2 powered mass points: desired facing, `perpendicular` = global up pushed off the facing, `thrust = (vehicle.speed - forward.v) * mass * 0.05`, `lift = |forward.v / max_forward| * mass * g * 1.05` (g NOT scaled by the
+  physics gravity scale, which is 1 here), `force = lift * up + thrust * forward`, `yaw = (facing.i v.j - facing.j v.i) * pi/2 / |max_forward|`, `yaw_vectors`, the torque of the plane (quaternion of inverse(desired) * actual)
+  with the factor **4/30** where the plane has 1/30, both scaled by `seat_power[0]`; the two powered points get `antigrav_fraction = seat_power[0]` and the identity rotation, then `physics_update` -> `physics_update_old`
+  (`physics/physics.c` :1669). Its powered branch (:2050, flag bit 6 antigrav; both lifepod rows have flags 64) shoots a ray straight down of (point radius + antigrav height) from the mass point (`collision_test_vector`),
+  `height = length * t - radius`, `alignment = pin_fraction(up.k, k0, k1)`, `force = plane normal * ((effect^2 * g - n.v * damp) * antigrav_fraction * strength * mass * alignment)` with `effect = 1 - height / antigrav height`
+  (1 when touching). `units/units.c` :6058 `unit_update` ramps `seat_power[0]` by `+1 / (powerup * 30)` per tick while the unit is actively controlled (a running recording) and `-1 / (powerdown * 30)` otherwise: the lifepod's
+  powered seat times are 2 s up and 1 s down (the Pelican's are 0, so its power is 1 at once). `vehicle_update` :2565 speeds exactly as for the plane. The recording thread ends the tick after the last control
+  (P-C1 appendix item 2), so a `recording_play` pod is left to its physics (seat power falls in 30 ticks) until the script destroys it.
+* **Script shape (CONFIRMED from the decoded scripts).** `mission_first`: `object_create @lifeboat_N`, `object_teleport` to cutscene flag 6 / 8 / 7, `recording_play_and_delete` of recording 9 / 8 / 10 (426 / 372 / 556 ticks),
+  right after the Pelican's first recording. `cutscene_intro` (called by `mission_a30` under `(if (cinematic_skip_start) ...)`, 635 ticks plus the camera waits): fade, `camera_set` to the points 2, 3, 4 (210 and 150 tick
+  transitions), `object_create` of `intro_pod` and its pilot, `objects_attach`, `custom_animation`, `object_teleport @intro_pod` to flag 11, `recording_play` 54 (328 ticks), sounds and the title, `camera_set_relative 13:24 0 @intro_pod`
+  (the point is an offset from the pod, no transition) 160 ticks after the recording starts, rumble, the airbrake animation, `objects_detach`, `object_destroy`, `object_create_anew @intro_pod_2` / `@chief` / `@pilot_intro`,
+  `unit_enter_vehicle @chief @intro_pod_2 "stand"`, flag 52, `camera_set_first_person @chief`, `recording_play` 60 (the Chief) and 61 (`intro_pod_2`, 160 ticks), fades, `cinematic_screen_effect_*`.
+* **Compiler (`tools/assets/convert_campaign.py`, `campaign_maps/a30.py`).** `lifepod_entry` in `SIMULATED_VEHICLES`, the 5 pods in `VEHICLE_PATH_OBJECTS`; `cutscene_intro` leaves `SKIPPED_STATICS` (only `cutscene_bridge` stays);
+  `recording_play` (no end action) of a lifepod_entry compiles to `CAMP_VEH_RECORDING` mode 0 (hold the last pose; `recording_play` of a ship stays refused, no a30 use); `camera_set_relative` compiles to the new
+  `CAMP_VEH_CAMERA` 14 (aux names the vehicle, arg the cutscene camera point, value the transition, which must be 0: a30's only use, anything else is skipped and logged). Package version stays 5 (the validator accepts the new
+  op: rebuild `a30.dccp` with the runtime). Skipped nodes 109 -> 112: the `cutscene_intro` static counted as 1, its unported lines are now listed one by one (below), minus the 5 pod teleports and 5 recordings that became real.
+* **Data.** `recorded_paths.py`: `pod_model`, `pod_tick` (the solver above), `simulate_pod`, `A30_POD_CHAINS`, `bake_a30_pods`, `PlaneProbe.down` (the antigrav ray through `coll_trace`, `tests/plane_probe.c pp_down`); the planes'
+  `PlaneModel` still refuses powered points, so a Pelican or dropship can never be baked by this solver by mistake. The five paths join `vehpaths.bin` (DCVQ v1, now **47 paths, 115,116 B**; `a30.dccp` 133,996 B), each bounded by
+  the DCVP rule (<= 0.25 wu and 3 degrees against its own float64 run): stride 4 for lifeboat_1, lifeboat_3 and intro_pod_2, stride 2 for lifeboat_2 (3,938 B) and intro_pod (2,762 B), because their touchdown / skimming turns the pod
+  within a few ticks (the stride is a field of each DCVP header, the runtime already reads it). `recording_play` pods get 60 (intro_pod) and 90 (intro_pod_2) ticks of uncontrolled tail baked after the recording and the hold flag;
+  the scripts destroy them at +290 and +195 ticks, so the tail is never seen at full length. float32 and float64 runs agree to 0.000 wu (all five).
+* **Runtime (`src/level.c`, `src/campaign.c`).** The lifepod_entry is a kinematic type because its placements own paths (`vehicle_type_kinematic`): created, moved by `vehicle_record_play`, drawn, deleted at the end of a delete
+  recording; no `vehicle.c` change. New: `CAMP_VEH_CAMERA` -> `script_camera_set_relative`: the pose of the camera point (orientation and field of view) with its position taken as an offset from the vehicle, **followed every
+  frame** by object name (`script_camera_follow`, called at the top of `render()`, so a recycled slot never captures the camera; when the object is gone the camera stays, as OpenCE's failed lookup leaves the result alone); an
+  absolute `camera_set` ends a relative one.
+* **What the opening plays now.** Black, fade in, the three camera shots, the looping and impulse sounds, the chapter title, the pod flying over the canyon with the camera on it, the white fades, the rumble, the second pod
+  flying in, the final fades. **What it leaves out (skipped and logged, 11 nodes in `mission_a30`):** `objects_attach` x2 / `objects_detach` (the pilot sitting in the pod), `custom_animation` x3 (the pilot's idle / heads_up clips and
+  the pod's "vehicle airbrakes-off"), `unit_enter_vehicle @chief` and `recording_play @chief` (the Chief in the pod: a named biped has no unit in the port, only the player and ai_actors units seat),
+  `camera_set_first_person @chief` and `cinematic_set_near_clip_distance`, plus the older `ai_allegiance`. The last shot therefore keeps the camera where the previous `camera_set_relative` left it (the destroyed pod: the camera stays) while
+  the sounds and fades finish, about 9 seconds (285 ticks).
+* **Differences from OpenCE (constraint, smallest adaptation, what remains different).**
+  1. Baked on the PC instead of simulated (as P-C1 for the planes; constraint: CPU, the shared trace budget, determinism). The solver is the one above on the collision BSP; what differs from OpenCE is the ground: the point ray of the P-B2 adapter
+     for the ground spring and a plain downward ray for the antigrav probe, both against the collision BSP only (OpenCE's `collision_get_features_in_sphere` and a probe that also sees objects: scenery, other vehicles, the player). Nothing
+     can push or block a pod. **Sensitive:** the pods skim the canyon (36 / 141 / 21 / 85 / 25 ticks of 426 / 556 / 372 / 388 / 250 have a surface within 4 wu of the origin), and a run with the ground and antigrav left out differs from the
+     shipped one by 3.0 / 9.4 / 1.9 / 24.4 / 21.6 wu (up to 46 degrees): the absolute pose is the first thing to judge on the dev image (HYPOTHESIS: the point-ray ground and antigrav stand for the feature query closely enough). The
+     only external anchor is that `intro_pod_2` ends about 13 wu south-south-west of the a30 start (31.6, -103.5) at 56 wu height and `intro_pod` ends over it at 59 wu, which looks like the scene's intent (the downed pod at the player's start); it is not a measurement.
+  2. `camera_set_relative`: HYPOTHESIS (OpenCE `camera/observer.c` was not read): the camera sits at the object's centre plus the point, with the point's orientation and field of view. The source computes an offset and a depth in the object's
+     yaw frame (`scripted_camera_update` :412-:448) for the observer to turn into a position; the port takes the unrotated sum. The object is the vehicle's centre of mass, OpenCE uses the bounding sphere centre. A transition > 0 is not supported.
+  3. The recording of a pod holds its last pose (mode 0) instead of falling; the baked tail makes the visible difference small (a pod destroyed 290 ticks into a 328 tick recording never reaches it).
+  4. `cinematic_skip_start` is the approximated-true predicate: the opening (about 23 seconds) plays on every new game and cannot be skipped (OpenCE lets the player skip a cinematic; `cinematic_skip_start_internal` and the skip input are not ported).
+  5. No pilot, no Chief, no pod animations, no engine or impact sound or effect on the pods, no collision (the pods fly through scenery; the lifeboats are deleted at the end of their recording, OpenCE too).
+* **Tests.** `tests/test_pods.py` (21: the compiler on a synthetic inventory, the real a30 compile - cutscene_intro compiled, 11 skipped nodes in `mission_a30`, every pod teleported and playing exactly its recording, the solver - seat power ramp
+  2 s up / 1 s down, the unpowered tail falls, powered cruise, float32 vs float64, the antigrav probe pushes only within radius + height, the five free-flight paths start at their flags and round trip the DCVP bound, the packed file equals the ground bake,
+  the host cinematic test, the level wiring rules), `tests/pod_route_test.c` (the compiled a30 package through the opening and `mission_first` with the real vehicle table: intro_pod created, flag 11, recording 54 at tick 121, the camera on it 161
+  ticks into its flight, destroyed 292 ticks after the call, intro_pod_2 on flag 52 playing 61, the three lifeboats on flags 6 / 7 / 8 playing 9 / 10 / 8 and gone 428 / 563 / 375 ticks after their recording started, every pod moved 118 to 313 wu from its start),
+  `tests/vehicle_path_test.c` (47 paths, 1,469 checks), updated `test_campaign_a30.py` (112 skips), `test_vehicle_scripts.py`, `test_vehicle_paths.py`, `test_hsc_census.py`, `campaign_test.c` (the camera row of the validator; the route
+  waits 700 frames for the opening).
+* **Dev image check list (not built here).** (1) The opening: the three shots, the pod crossing with the camera on it (does it frame the pod? the offset rule is a HYPOTHESIS), the sounds, about 9 s of last shot after the second pod; (2) the pods
+  skim the canyon: no pod through a wall; (3) after the Pelican's drop, three lifeboats cross the sky and vanish; (4) the opening cannot be skipped; (5) frame cost of the pod model (603 / 348 triangles, 29 KB) during the opening.
+
+## Ground and vanishing ships (P-C6, 2026-10-19)
+
+Dev image boot report: enemy ships vanish, troops drop into the ground, the opening camera follows the pod below the ground, units sink in the x10 hangar.
+Causes (host evidence; none boot tested):
+
+* **Dropship seat markers never found** (`export_vehicles.py marker_index`): the model's markers are lower case (`cd-passengerl01`), the seat labels mixed case (`CD-passengerL01`). The exporter compared exactly, so all 8 passenger seats got marker -1 and used the model origin, which sits `com_local.z` 2.29 wu under the centre of mass: below the collision floor on 7 of 8 landings (0.02 to 1.04 wu). OpenCE `models.c:780` uses `_stricmp`. Fix: case-insensitive lookup; `assets_build/a30/vehicles.json` now has marker_index 4..11 for L01..R04. Rebuilt with `python tools/assets/build_map.py --map a30 --only vehicles` (stage it with `--stage` before the next image).
+* **Drop trace from inside solid** (`level.c vehicle_actor_place_at_seat`): `coll_ground` reports a miss for a sphere that starts in solid and left the spot unchanged. Now it retries 3 wu higher (`VEHICLE_EXIT_LIFT`). Dreamcast adaptation (actors have no gravity).
+* **Ship dropped whole when the object share was spent** (`level.c` vehicle draw): ships had no submission priority and sorted behind scenery that the far-scenery ruling draws out to 24/40/100 wu; `verts_left <= floor + 60` then set LOD NONE (c_dropship has no pixel cutoffs, so the full mesh was also the one drawn first). Now ships are promoted in the order with `distant`/`movie_star`/`kind==1`, a spent share gives the FAR mesh, and only a list with under 60 vertices left drops it. The 600-triangle policy and no cards are unchanged. Also: a ship outside every cluster (path point inside solid) is no longer culled past 7.5 wu.
+* **Camera under the pod** (`level.c script_camera_follow`): camera point `intro_pod_follow` is 1.29 wu BELOW the pod; the baked pod comes within 0.5 wu of the floor from path tick about 296, so the eye is underground unless the script destroys the pod first (it does at about tick 290; drift between the path clock and the script clock is unmeasured). Now the focus is the bounding sphere centre (OpenCE `observer.c`), and a ray from the object to the eye that meets the collision floor stops 0.15 wu in front of it. This clamp is a Dreamcast guard, not OpenCE behaviour.
+* **x10 hangar crew sink** (`cinematic.c update_paths`): a DCRP path has x, y, yaw only; z stayed at the start height while the hangar floor rises 0.4 wu (paths 18 to 26). `level.c cinematic_models` now snaps path actors to the collision floor within 1 wu above and below.
+* Not fixed: baked pod and lifeboat paths dip into solid for a few ticks (`intro_pod` ticks 306 to 315, `lifeboat_2` 522 to 555); a10f `tunnel_anti/rear_grunt` start has no floor within 20 wu; `intro_pod_2` ends over a void. Check on a dev image.
+
+Tests: `tests/test_ground_fixes.py` (marker lookup, real a30 `vehicles.json`, source rules); `test_vehicle_scripts.py`, `test_pods.py`, `test_pelican_glue.py` updated for the new glue.
+
+## Definition of done (SPEC A + B + C): where each item stands (2026-10-19)
+
+Verified = a host test or a reading of the source named here; "boot pending" = nothing was booted by the agent (the user boots). Item numbers are the SPEC's.
+
+| # | Item | Evidence | State |
+|---|---|---|---|
+| 1 | Pick a30; no ALPHA banner; mission through `mission_a30`; skipped ops in `runtime_audit.json` | `export_map_info.py` (a30 is in `CAMPAIGN`, `alpha` false), `level.c` banner only when `alpha`; `test_campaign_a30.py` (20), `campaign_test a30` route; the audit lists 59 folded skip rows | host verified; boot pending |
+| 2 | Waves of `first_*`, `lz_search`, `cave_floor` spawn from their scripts and fight; checkpoints at the `save_*` volumes, revert on death | `campaign_test a30` route (13 checkpoints, 11 spawn events, 37 wakes), `dropship_route_test`, `test_vehicle_draw.py` revert harness | host verified; fighting and revert feel boot pending |
+| 3 | The jeep exists as a textured mesh (about 600 triangles, no card), sits on the ground, pose reacts to suspension | `test_export_vehicles.py`, `test_vehicle_pose.py` (1777 checks), `test_vehicle_draw.py`; Warthog 558 / 408 triangles | host verified; boot pending. `test_vehicle_textures.py` has 2 failures in this tree (hull texture 512 px / 10 mips against the expected 256 / 9, texture budget 532,480 against 524,288 B): probably the a30 bitmaps in `assets_build` were built under another texture cap (`src/texcap.h` is untracked work in this tree); not investigated, not touched by P-C5 |
+| 4 | Walk up, prompt, action: seated, chase camera, Chief drawn seated, viewmodel hidden, throttle / steer / brake | `vehicle_test.c`, `chasecam_test.c` (116 checks), the `level.c` glue harness in `test_vehicle_scripts.py`, source rules | host verified; feel boot pending |
+| 5 | Warthog terrain physics, tips over, coasts, wakes, action exits beside it | `vehicle_test.c` on the real a30 file and BSPs (2,597 checks), `test_vehicle.py` | host verified; the un-flip action is deferred (MISSING evidence) |
+| 6 | `objective_cave` completes when the player sits in `w-driver`; save volumes and `mission_cave` proceed | `test_vehicle_scripts.py`, `campaign_test` cave drive; `mission_cave` proceeds only after device group 1 | **PARTLY NOT MET:** the bridge control (`bridge_control`, group 1) is not in the port (SPEC log 44, doors spec F1) and the `bridge` machine has no collision (`doorcoll.pak` of a30 is empty), so the 31 wu gap cannot be crossed in the game; the host route writes the group. Needs: the control's examine / toggle (`device_controls.c control_toggle`) and the torpedo_bridge `coll` baked into the device collision pak. Not scheduled; a decision for the user |
+| 7 | Part C: Pelican brings the jeeps, the extraction Pelican ends the map (`game_won`), dropships land with riders, Banshees fly their lists | `pelican_route_test` (jeep let go 1.7 wu from `first_drop`, `game_won`), `dropship_route_test` (12 squads, 94 seated, 96 unloads), `banshee_route_test`, and now `pod_route_test` | host verified; boot pending. Because of item 6 the player cannot reach the extractions in the game |
+
+Honest remainder of A + B + C (all of it is in the ROADMAP row): the bridge control and the bridge collision (item 6); `ai_go_to_vehicle` (49 skipped nodes, 45 `ai_go_to_vehicle` and 4 `ai_going_to_vehicle`: marines never board; the gated waits proceed); the gunner seat fires nothing and the named biped
+`gunner` has no unit; the Chief, pilots and the pods' animations; `cutscene_bridge`; the skip button of the opening; player-flyable Banshee, Ghost, Scorpion (M11); sound and effects on every scripted ship; the AI combat flight of the mid Banshees;
+contact chains and antigrav of the baked paths (planes, Banshees, pods) judged on a dev image only; `src/level.c` and `src/vehicle.c` have never been compiled for the SH4 in this tree by the agent (the last workflow step builds the dev image).
+
+## a30 start inside pod_of_death (boot report 2026-10-19, no code change)
+
+Caveman note. User: pod left of Chief, two glass hatch panels ahead, collision stays, can only go forward. Traced with the real a30 data, host only (`tests/test_pod_start.py`, `tests/pod_start_test.c`, 5 tests OK).
+
+* **Not stale collision, not a draw/collision mismatch.** The scenario player start (`inventory.json` "player starting locations"[0]: (31.6467, -103.456, 58.71), facing 1.6545 rad = north) lies INSIDE the hollow hull of the scenery `pod_of_death` (`lifepod_crashed`, model tag 29, at (31.48, -102.57, 58.66)). In pod space the start is (0.90, 0.02): hull box x -1.37..2.09, y -0.82..0.82. Same coll tag (`convert_object_collision.py`, node 0 hull bsp, 253 vertices) and same `rotation()` matrix as `placement_matrix` draws; the coll bounds equal the render vertex bounds (-1.37..2.09 x +-0.71 x -0.07..1.14), and the drawn hull is symmetric about the pod axis (both walls exist).
+* Body slide from the start, 8 wu per heading (pod alone = all scenery together): headings 112 to 135 degrees (north) and 90 reach 2.8 to 8 wu; 157 to 337 degrees (south half, both sides) 0.14 to 0.24 wu. Without scenery all headings run 7+ wu (22.5 degrees meets a terrain bank at 2.6). Trees and rocks start 8+ wu away; doors: none near; vehicles never block the player (the only `coll_set_extra` hook is the scenery one), so the held `intro_pod_2` is not a blocker.
+* Hatch panels: model nodes 2 and 3 (x -0.99, y +-0.38) have coll region -1, no collision in OpenCE data either, so the player walks through them. They are the glass drawn ahead of the start.
+* OpenCE reading (CONFIRMED data, interpretation HYPOTHESIS): the opening ends with `unit_enter_vehicle @chief @intro_pod_2 "stand"` + `camera_set_first_person @chief`, i.e. the Chief stands in a pod when control starts, and the scenario puts that start in the crashed pod's hull with the open end on his heading. Moving the start, the pod, or dropping the hull collision would be an invention beyond OpenCE; not done. The Dreamcast gap is cosmetic: the cutscene's pod and Chief are not replayed (see Lifepods above), so the pod just "is there".
+* Unverified: how it looks on the Dreamcast (seats have no collision in OpenCE either; the camera sits 0.5 wu from both hull walls, near-clip and back-face culling inside the hull not judged); whether the pod's draw near the start is mesh or card.
+* **Interior invisible: root cause (2026-10-19, boot report "inside of the pod invisible except the glass").** Proven on the real a30 `models.pak` (tag 29, DCMD): geometry 0 (near, 4,296 triangles) has hull_crashed, glass and the three INTERIOR shaders (`interior_vinyl` 1,769 triangles, `interior_metal` 1,651, `interior_seats` 424); geometry 1 (the low LOD, 296 triangles) has only `lifepod_hull_lod`, glass and the hull. A software raster from the start (model (0.90, 0.02, 0.62), looking along the heading, runtime back-face rule: front = (b-a)x(c-a) along the normals, non-two-sided shaders culled) covers 97 percent of the view with interior parts using the near geometry (vinyl 70, metal 22) and leaves 91 percent EMPTY with the low one (glass 3, hull 5). So culling, winding, the converter budget and near-plane clipping are NOT the cause: the interior exists, it faces the camera, and the low LOD simply does not contain it. The low LOD is drawn because `level.c draw_models` sends far scenery (`.pl` kind 0) to the far version past `scenery_low_by_option` (0 wu at VIDEO 60 percent, 16 wu at 80, 24 wu at 100) and `impostor_choose` does the same for `always_far` (Performance preset), LOD pressure (no card, not hero) or a spent object share. Which of these fired in the boot is UNVERIFIED (settings of that boot unknown).
+* **Fix (Dreamcast departure, narrow).** `impostor_camera_inside` (impostor.c) tests the camera against the model's bounding box in placement space; `draw_models` turns a FAR far-scenery mode into NEAR while it is true. OpenCE picks the LOD by projected pixels (`render_model`, detail_cutoff_pixels), so a camera inside a model gets the highest LOD there; this restores that for the box only. Cost: the near mesh of a scenery object only while the camera is inside its box (the pod: 4,296 triangles, the whole interior; trees and rocks cannot be entered). Remaining difference: outside the box the low LOD (no interior) still draws, as for every far scenery. Tests: `impostor_test.c test_camera_inside` (via `test_impostors.py`), `test_pod_start.py PodInterior` (near has the interior shaders, far has none, the level hook exists).
+
+## Cutscene vehicles (WP6, 2026-10-19)
+
+Caveman note. The x10 hangar shows five Warthog runs, three Pelicans and a Scorpion that OpenCE drives with recordings on the vehicle itself (`recording_play @x10_warthog_N`, `x10_pelican_*`, `x10_tank_3a`). Until now the compiler never ran the woken scripts that start them, so none of them existed in the cutscene. Now the cutscene compiler runs those scripts inline, bakes each recording through the vehicle's physics on the PC and the cutscene plays the pose. The full trace (OpenCE sources and lines, per-run table, differences and hypotheses) is in [CAMPAIGN_PRESENTATION](CAMPAIGN_PRESENTATION.md) "Recorded vehicle movement"; this section is what changed for the vehicle code.
+
+* **No runtime change for gameplay.** `src/vehicle.c make_drive` got a tank branch (`vehicle_type == 0`, two powered points: tread speeds `speed - turn` and `turn + speed`, no steering rotation, units/vehicles.c `update_human_tank_physics` :1877). `vehicle_type_simulated` still returns 0 for a tank, so `vehicle_tick`, `vehicle_probe` and the level never reach it; only the offline bake does (`tests/vehicle_bake_probe.c tank_tick` adds the tank `turn` speed seek of `vehicle_update` :2602-:2617). Tank physics at runtime remains M11.
+* **The Warthog bake is the runtime solver.** `tests/vehicle_bake_probe.c` includes `src/vehicle.c` and links `src/collision.c` as a host DLL; `tools/assets/cinematic_vehicles.py GroundProbe` builds a `DCVH` blob from the a10 vehicle palette (`vehicles\warthog\warthog`, `scorpion_cinematic`, `pelican_astral`, `fighterbomber`: the a10 map has no `vehicles.bin`, and `export_vehicles.collect` would need the animation graphs of every palette entry) and runs `vehicle_tick` / `tank_tick` once per recorded control. Same adapters and same departures as the in-game Warthog (D7): one ground ray per point, one sweep pass, no vehicle against vehicle contact, no water; the offline bake also has no placed-scenery collision.
+* Start and end: the vehicle is `object_teleport`ed to a cutscene flag (its COM is the flag, velocities and speeds zero, awake), a seated `w-driver` or an active recording gives it seat power, the last control is tick `length - 1`, the cutscene destroys it on the tick the script (or `play_and_delete`) says.
+* **Paths hold the MODEL ORIGIN** (`origin = com - (forward * c.x + left * c.y + up * c.z)`, `objects.c` :2690-:2720), DCVP header flag bit 1 `PATH_FLAG_ORIGIN`; the a30 `vehpaths.bin` keeps centres of mass and its reader ignores the bit.
+* Files: `tools/assets/cinematic_vehicles.py` (model, `GroundProbe`, `Baker`, `pack_vpaths`), `tests/vehicle_bake_probe.c`, `tools/assets/build_cinematics.py` (wake inline, `VPATH`), `src/cinematic.c/.h` (`OP_VPATH` 22, `cinematic_vpaths.bin` `DCCV`, `cinematic_actor_t.vpath`), `tools/assets/build_a10.py` (stages the sidecar), `tools/assets/cinematic_markers.py` (seat label compare is `_stricmp`).
+* Tests: `tests/test_cinematic_vehicles.py` (22: container, origin conversion, Baker on the real a10 tags and hangar BSP: lengths, finite poses inside the BSP, determinism, Warthog speed limit and ground contact, Scorpion steering, the hog_2 -> hog_3 and tank -> Pelican continuity checks; compiler lifecycle of the hangar timeline and the mid-recording teleport; `cinematic.c` against the python reader to 1e-3 and 18 damaged sidecars refused), `tests/test_cinematic.py` (now builds with SH4ZAM), the a30 route tests (`pelican_route_test`, `dropship_route_test`, `banshee_route_test`, `pod_route_test`) and `test_recorded_paths.py` / `test_vehicle_paths.py` unchanged and green.

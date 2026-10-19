@@ -198,6 +198,8 @@ trace in the change description (AGENTS.md).
    world-traces every bursting tick, even before the trigger-delay check — dies with this item.
 4. **Steer without per-tick traces** [F — OCE `actor_moving.c:2116-2140` steers with 2D math only]: ai.c `steer()` :326-330
    drops the per-tick corner-cut world trace; waypoints advance on arrive radius; the path cache stays.
+   **WP7 note (2026-10-19, docs/PERF_NOTES.md "AI movement (WP7)")**: the zero radius corner-cut ray is gone as planned, and the skip is tested once per new waypoint (phase 6 item 4),
+   but with the real body move (`level.c ai_body_trace`), not a ray: a ray that cuts a corner the body then rubs was the user's "runs into walls". Waypoint reach is OpenCE's 0.15.
 5. **Encounter tick phasing** [F — OCE `encounters.c:2305-2321` phases encounter processing]: ai.c :701-703 `platoon_tick`
    per-encounter phase `(tick + e) % 15` (same for follow 45 / magic sight). Same cadence per encounter; the spikes spread.
 6. **Script WAIT period** [F — OCE `hs/hs_runtime.c:2518,2559`: sleep_until evaluates on a 30-tick default period]:
@@ -305,6 +307,7 @@ plan — last and gated.
   Enabled 2026-10-19 at no VRAM cost, see PERF_NOTES.md Boot B wait row.)
 - **Moving the CPU backface cull to the PVR** — the PVR culls only after the vertex spends TA budget; the CPU cull stays.
 - **15 Hz sim or halo-64-style far-actor update skip** — OpenCE 30 Hz fidelity; dormancy (Phase 7) is the OpenCE-correct version.
+  (WP7, 2026-10-19: actors also move at the full 30 Hz now, `GP_MOVE_GROUPS` 4 -> 1; the 7.5 Hz hops were the "jerky running". Cost in PERF_NOTES.)
 - **shz_powf for zoom/FOV/radar** — bit-trick approximation, 5-10% error.
 - **Sprite world→view via XMTRX** (level.c:3236/3725/3841) — would make sprites inherit camera shake (possibly closer to
   OpenCE but visible); parked pending an OpenCE render trace; not a perf need.

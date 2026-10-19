@@ -61,6 +61,7 @@ static int state_slot(int state) {
         case FP_STATE_SHOTGUN_ENTER: return ANIM_SLOT_SHOTGUN_ENTER;
         case FP_STATE_SHOTGUN_EXIT_EMPTY: return ANIM_SLOT_SHOTGUN_EXIT_EMPTY;
         case FP_STATE_SHOTGUN_EXIT_FULL: return ANIM_SLOT_SHOTGUN_EXIT_FULL;
+        case FP_STATE_MELEE: return ANIM_SLOT_MELEE;
         default: return ANIM_SLOT_READY;
     }
 }
@@ -79,7 +80,8 @@ static void set_state(fp_weapon_t *fp, int state) {
     int anim = anim_slot(fp->set, state_slot(state));
     if (anim < 0)
         return;
-    int frames = state == FP_STATE_READY || state == FP_STATE_OVERHEATED || state == FP_STATE_OVERHEATING_AGAIN ? 0 :
+    /* first_person_weapons.c:1031: overheated, melee and ready cross-fade over no frames */
+    int frames = state == FP_STATE_READY || state == FP_STATE_OVERHEATED || state == FP_STATE_OVERHEATING_AGAIN || state == FP_STATE_MELEE ? 0 :
                  state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE ? 3 : 6;
     if (frames > 0)
         start_interpolation(fp, frames);
@@ -131,6 +133,9 @@ void fp_message(fp_weapon_t *fp, int message) {
             break;
         case FP_MSG_SHOTGUN_EXIT_FULL:
             set_state(fp, FP_STATE_SHOTGUN_EXIT_FULL);
+            break;
+        case FP_MSG_MELEE:   /* first_person_weapons.c:2251: any state may start the swing; it returns to idle (:1731) */
+            set_state(fp, FP_STATE_MELEE);
             break;
     }
 }

@@ -457,38 +457,41 @@ def _unpack_pixels(px, fmt):
     return out
 
 
-def decode_pvr(data, side, fmt, flags, mips):
+def decode_pvr(data, side, fmt, flags, mips, height=0):
     """Base level of a PowerVR texture as the converters write it (convert_bitmaps.py header: x on odd bits twiddle,
     VQ = 2 KB codebook of 256 x 2x2 texels then one index byte per 2x2 block, mip chain smallest first).
-    -> RGBA uint8 (side, side, 4)."""
+    height: a rectangle's rows (sky, single level, a row or column of twiddled squares); 0 = square.
+    -> RGBA uint8 (height or side, side, 4)."""
     twiddled, vq, mipped = bool(flags & cbm.F_TWIDDLE), bool(flags & cbm.F_VQ), bool(flags & cbm.F_MIPS)
     if vq:
         book = np.frombuffer(data, "<u2", 1024).reshape(256, 4)
-        bs = side // 2
+        h = height or side
+        bw, bh = side // 2, h // 2
         start = 2048
         if mipped:   # the chain is stored smallest first: skip every level below the base
             start += sum(max(1, (side >> k) // 2) ** 2 for k in range(1, max(mips, 1)))
-        index = np.frombuffer(data, np.uint8, bs * bs, start)
+        index = np.frombuffer(data, np.uint8, bw * bh, start)
         if twiddled:
-            t, lin = cbm.twiddle_order(bs)
-            plain = np.empty(bs * bs, np.uint8)
+            t, lin = cbm.twiddle_order(bw, bh)
+            plain = np.empty(bw * bh, np.uint8)
             plain[lin] = index[t]
             index = plain
-        blocks = book[index].reshape(bs, bs, 4)
-        px = np.empty((side, side), np.uint16)
+        blocks = book[index].reshape(bh, bw, 4)
+        px = np.empty((h, side), np.uint16)
         px[0::2, 0::2] = blocks[..., 0]
         px[1::2, 0::2] = blocks[..., 1]
         px[0::2, 1::2] = blocks[..., 2]
         px[1::2, 1::2] = blocks[..., 3]
     else:
-        raw = np.frombuffer(data, "<u2", side * side, len(data) - side * side * 2)
+        h = height or side
+        raw = np.frombuffer(data, "<u2", side * h, len(data) - side * h * 2)
         if twiddled:
-            t, lin = cbm.twiddle_order(side)
-            px = np.empty(side * side, np.uint16)
+            t, lin = cbm.twiddle_order(side, h)
+            px = np.empty(side * h, np.uint16)
             px[lin] = raw[t]
-            px = px.reshape(side, side)
+            px = px.reshape(h, side)
         else:
-            px = raw.reshape(side, side).copy()
+            px = raw.reshape(h, side).copy()
     return _unpack_pixels(px, fmt)
 
 
@@ -504,6 +507,7 @@ class BitmapEntry:
     flags: int
     mips: int
     index: int
+    rows: int = 0   # a rectangle's texture rows (sky); 0 = square side x side
 
 
 class BitmapPak:
@@ -517,8 +521,8 @@ class BitmapPak:
             raise ValueError("bitmaps.pak is not a DCBM pack")
         self.entries = {}
         for i in range(struct.unpack_from("<I", self._map, 4)[0]):
-            tag, off, size, w, h, side, fmt, flags, mips, idx = struct.unpack_from("<IIIHHHBBBB", self._map, 8 + 32 * i)
-            self.entries[(tag, idx)] = BitmapEntry(tag, off, size, w, h, side, fmt, flags, mips, idx)
+            tag, off, size, w, h, side, fmt, flags, mips, idx, rows = struct.unpack_from("<IIIHHHBBBBH", self._map, 8 + 32 * i)
+            self.entries[(tag, idx)] = BitmapEntry(tag, off, size, w, h, side, fmt, flags, mips, idx, rows)
 
     def has(self, tag, index=0):
         return (tag, index) in self.entries
@@ -527,7 +531,7 @@ class BitmapPak:
         e = self.entries.get((tag, index))
         if e is None:
             return None
-        return decode_pvr(bytes(self._map[e.offset:e.offset + e.size]), e.side, e.fmt, e.flags, e.mips)
+        return decode_pvr(bytes(self._map[e.offset:e.offset + e.size]), e.side, e.fmt, e.flags, e.mips, e.rows)
 
     def close(self):
         try:

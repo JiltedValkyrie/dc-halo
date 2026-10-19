@@ -25,6 +25,7 @@ typedef struct {
     uint8_t mflags;     /* placement machine flags: bit0 does not operate automatically, bit1 one sided */
     uint8_t dflags;     /* DEVICE_F_* */
     uint8_t valid, bound, changed;   /* changed: position or power moved since the pose was last refreshed */
+    uint8_t absent;     /* a not automatic placement no script has object_created yet (objects.c object_new_from_scenario): it has no collision */
     float centre[3], forward[3];     /* world, set by devices_bind */
     uint32_t graph_tag;
 } device_t;
@@ -74,5 +75,12 @@ void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsign
 /* Re-poses one box. skin / inv_skin: the node's current skin matrix and its rigid inverse, 3x4 row major. */
 void devices_box_pose(devices_t *d, unsigned box, const float inv_skin[12], const float skin[12]);
 /* Expanded oriented box sweep. Returns fraction, writes world normal on a hit. */
+void devices_set_absent(devices_t *d, unsigned id, int absent);   /* an absent machine is not solid until its object_create */
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
+/* devices_trace that also names the device (the placement id) it hit first, -1 on a miss. */
+float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id);
+/* machine_try_to_open_with_damage (device_machines.c:170): a machine placed "opened by melee attack" (machine flag bit 3) is set to its
+ * open position at once (device_set_actual_position 1.0). Returns 1 when it opened. */
+#define DEVICE_MACHINE_OPENED_BY_MELEE (1u << 3)
+int devices_melee_open(devices_t *d, unsigned id);
 #endif

@@ -37,6 +37,7 @@ MIXED_HARNESS = r'''
 #include <string.h>
 #include "impostor.h"
 #include "cinematic.h"
+#include "texcap.h"
 typedef struct motion_card { struct motion_card *next; unsigned clip; void *mem; uint32_t bytes, metadata_bytes; void *data; } motion_card_t;
 typedef struct {
     uint32_t tag;
@@ -47,6 +48,7 @@ typedef struct {
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
     unsigned shaders; int *tex;
     struct { int tex; } *detail;   /* level.c model_detail_t: DCMD v2 object detail layers, none here */
+    struct { int tex; } *env;   /* level.c model_env_t: the Chief visor's reflection sphere map, none here */
 } model_t;
 typedef struct { uint16_t model; uint8_t representation; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
@@ -64,7 +66,7 @@ static void pvr_mem_free(void *p) { free(p); frees++; }
 static uint32_t pvr_mem_available(void) { return 4096u * 1024u; }
 static const char *asset_tag_name(uint32_t tag) { (void)tag; return "characters\\crewman\\crewman"; }
 static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
-static void *texture_for(int entry) { textures[entry].tried = 1; return NULL; }
+static void *texture_for_scope(int entry, int scope) { (void)scope; textures[entry].tried = 1; return NULL; }   /* level.c: texture_for is texture_for_scope(entry, TEXCAP_SCOPE_NONE) */
 static int preload_scene_model_data(unsigned scene, unsigned bsp) { (void)scene; (void)bsp; return 0; }
 static void load_cards(void);
 '''
@@ -234,7 +236,7 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <string.h>
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
-typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; } model_t;
+typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; struct { int tex; } *env; } model_t;
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
@@ -354,11 +356,12 @@ typedef struct { unsigned anim_count; } anim_set_t;
 typedef struct {
     uint32_t tag;
     uint8_t hero, distant, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
-            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine;
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine, far_card;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
 } model_t;
 typedef struct { uint16_t model; } placement_t;
+static int far_scenery(const placement_t *pl) { (void)pl; return 0; }   /* level.c: gameplay far scenery; none in these cutscene fixtures */
 typedef struct { uint8_t side, fmt, flags, mips; } pak_texture;
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr; } gpu_texture;
 static model_t *models; static uint32_t model_count, placement_count, card_vram, motion_card_ram;

@@ -49,6 +49,8 @@ static int music_alternate;   /* the playing looping sound is on its alternate *
 static selection_t *selections;
 static uint32_t entry_count, loop_count, selection_count, rng;
 static const loop_t *music_loop;
+#define LOOP_ONCE 1u                /* loop_t.reserved bit 0: the lsnd is "not a loop" (_looping_sound_fake_impulse_sound_bit): its loop sound plays once */
+static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
 static int initialized, last_error, voice_master = 255, music_master = 255;
 static char directory[160];
 static const char *pak_names[] = {"music", "dialog", "cutscene"};
@@ -232,7 +234,7 @@ int dialogue_init(const char *base_dir) {
     for (uint32_t i = 0; i < loop_count && !bad; ++i) {
         const loop_t *l = &loops[i];
         bad = l->tag >= 65536 || (i && loops[i - 1].tag >= l->tag) || l->gain > 256 ||
-              l->reserved || !l->flags || !find_entry(l->loop, 0) ||
+              (l->reserved & ~LOOP_ONCE) || !l->flags || !find_entry(l->loop, 0) ||
               (l->start != NO_TAG && !find_entry(l->start, 0)) ||
               (l->stop != NO_TAG && !find_entry(l->stop, 0));
     }
@@ -285,7 +287,7 @@ void dialogue_shutdown(void) {
     channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
     free(index_blob);
     free(selections);
-    index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; music_loop = NULL; music_alternate = 0;
+    index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; music_loop = NULL; music_alternate = 0; music_finished = NO_TAG;
     selections = NULL;
     initialized = 0; entry_count = loop_count = selection_count = 0;
     queue_read = queue_write = 0;
@@ -358,6 +360,12 @@ void dialogue_music_set_alternate(uint32_t tag, int on) {
     }
 }
 
+uint32_t dialogue_music_take_finished(void) {
+    uint32_t tag = music_finished;
+    music_finished = NO_TAG;
+    return tag;
+}
+
 void dialogue_music_stop(void) {
     if (!initialized) return;
     const loop_t *old = music_loop;
@@ -387,9 +395,20 @@ void dialogue_poll(void) {
         if (!c->active) continue;
         if (now >= c->end) {
             int volume = c->volume;
+            const entry_t *ended = c->entry;
             stop_channel(c);
-            if (i && music_loop && start_channel(1, current_loop_sound(), volume, music_loop->gain) < 0)
-                music_loop = NULL;
+            if (i && music_loop) {
+                uint32_t next = current_loop_sound();
+                /* sound_manager.c:3037: a "not a loop" looping sound ends when its loop sound has played (its start sound first, if it has
+                 * one); every other one restarts the loop. Without this the cryo exit foley, the combat stinger and the cutscene music
+                 * repeated until the next zone change. */
+                if ((music_loop->reserved & LOOP_ONCE) && ended && ended->tag == next) {
+                    music_finished = music_loop->tag;
+                    music_loop = NULL;
+                    music_alternate = 0;
+                } else if (start_channel(1, next, volume, music_loop->gain) < 0)
+                    music_loop = NULL;
+            }
         } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
             stop_channel(c);
             if (i) music_loop = NULL;

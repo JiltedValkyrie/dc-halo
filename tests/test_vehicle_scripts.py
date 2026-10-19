@@ -101,7 +101,11 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual(pnames.index("CAMP_P_VEH_IN_VOLUME"), cc.PRED["veh_in_volume"])
         for name, value in (("TELEPORT", 2), ("ENTER", 3), ("EXIT", 4), ("ENTERABLE", 5), ("FREE_RIDERS", 10)):
             self.assertIn(f"CAMP_VEH_{name} = {value}" if name != "FREE_RIDERS" else f"CAMP_VEH_{name} = {value}", header)
-        self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10})
+        self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
+                                      "load_squad": 12, "unload": 13, "camera": 14})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera
+        self.assertEqual(pnames.index("CAMP_P_VEH_REC_TIME"), cc.PRED["veh_rec_time"])
+        self.assertEqual(pnames.index("CAMP_P_CAMERA_TIME"), cc.PRED["camera_time"])
+        for name, value in (("LOAD_MAGIC", 7), ("HOVER", 8), ("RECORDING", 9), ("CARGO", 11), ("LOAD_SQUAD", 12), ("UNLOAD", 13)): self.assertIn(f"CAMP_VEH_{name} = {value}", header)
         self.assertIn(f"#define CAMP_VEH_ANY {cc.VEH_ANY}u", header)
 
     def test_label_hash_matches_the_c_header(self):
@@ -192,24 +196,56 @@ class RealA30Tests(unittest.TestCase):
         events = [r for r in self.comp.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["vehicle"]]
         by_op = {}
         for r in events: by_op[r[3] & 255] = by_op.get(r[3] & 255, 0) + 1
-        self.assertEqual({4: 10, 10: 8}, by_op)                      # 10 exits of a cargo Warthog (nothing carries it yet), 8 rider freeings; no enter / teleport / enterable names a Warthog
+        # P-C2: the Pelican is real. 7 teleports and 10 enterables of the four foehammers, 10 exits of a cargo Warthog, 8 rider freeings, 3 player load_magic (the extractions),
+        # 8 hovers and 15 recordings (mission_first 3, the three build scripts 2 each, the three extractions 1 + the takeoff of their cutscene 1), 7 cargo seats.
+        # P-C3 adds the 13 scripted c_dropships: 16 teleports, 32 hovers, 38 recordings, the 12 squad loads and the 96 unloads (12 squads x 8 seats).
+        # P-C4 adds the 4 Banshees: 4 teleports, 4 enterable flags, 4 pilot loads (mask 1: the driver seat) and 4 flights (lz_banshee_1 / _2 once each, lz_banshee_3 once per ship).
+        self.assertEqual({2: 32, 4: 10, 5: 14, 7: 3, 8: 40, 9: 62, 10: 8, 11: 7, 12: 16, 13: 96, 14: 1}, by_op)   # P-C5: + the 5 pod teleports and recordings (3 lifeboats, 2 intro pods) and the one camera_set_relative
         jeeps = {i for i, o in enumerate(self.inv["object names"]) if o["name"] in ("jeep", "jeep2", "jeep3")}
-        self.assertEqual(jeeps, {r[3] >> 8 for r in events})
+        foehammers = {i for i, o in enumerate(self.inv["object names"]) if o["name"].startswith("foehammer_")}
+        cships = {i for i, o in enumerate(self.inv["object names"]) if "_cship" in o["name"] and o["name"] != "river_pipe_cship"}   # river_pipe_cship has no script (SPEC P-C1)
+        banshees = {i for i, o in enumerate(self.inv["object names"]) if o["name"].endswith("_banshee_1") or o["name"].endswith("_banshee_2")}
+        ships = foehammers | cships
+        pods = {i for i, o in enumerate(self.inv["object names"]) if o["name"] in ("lifeboat_1", "lifeboat_2", "lifeboat_3", "intro_pod", "intro_pod_2")}   # P-C5
+        self.assertEqual(5, len(pods))
+        self.assertEqual(13, len(cships))
+        self.assertEqual(4, len(banshees))
+        self.assertEqual(jeeps, {r[3] >> 8 for r in events if r[3] & 255 in (4, 10)})
+        self.assertEqual(ships | banshees | pods, {r[3] >> 8 for r in events if r[3] & 255 in (2, 5, 7, 8, 9, 11, 12, 13)})
+        self.assertEqual(cships, {r[3] >> 8 for r in events if r[3] & 255 in (2, 8, 9, 12, 13)} - foehammers - banshees - pods)
+        for op in (2, 5, 12):                                                                                       # P-C4: teleport, enterable and the pilot load of all four
+            self.assertEqual(banshees, {r[3] >> 8 for r in events if r[3] & 255 == op} & banshees, op)
+        self.assertEqual(set(), {r[3] >> 8 for r in events if r[3] & 255 in (4, 7, 8, 10, 11, 13)} & banshees)    # and no hover, cargo, unload, exit or seat op
+        self.assertEqual(pods, {r[3] >> 8 for r in events if r[3] & 255 in (2, 9)} & pods)                       # P-C5: every pod is teleported and plays a recording
+        self.assertEqual({"intro_pod"}, {self.inv["object names"][r[3] >> 8]["name"] for r in events if r[3] & 255 == 14})   # and the one relative camera follows the first intro pod
+        self.assertEqual({16, 17}, {r[3] >> 8 for r in events if r[3] & 255 == 9} & banshees)                    # only the two pass banshees fly (the mid banshees have no command list)
+        self.assertEqual({r[3] >> 8 for r in events if r[3] & 255 == 13}, {r[3] >> 8 for r in events if r[3] & 255 == 12} - banshees)   # every ship that unloads was loaded (the Banshees' pilots never leave)
+        self.assertEqual(jeeps, {r[2] for r in events if r[3] & 255 == 11})                      # the cargo of the 7 boardings is always one of the three jeeps
         names = {i: n for n, i in cc.PRED.items()}
         seat = [(a, v) for op, a, v in self.comp.pred if names[op] == "veh_seat_test"]
         vol = [(a, v) for op, a, v in self.comp.pred if names[op] == "veh_in_volume"]
-        self.assertEqual(29, len(seat))
-        self.assertEqual({cc.label_hash("w-driver"), cc.label_hash("w-gunner"), cc.label_hash("w-passenger")}, {int(v) for a, v in seat})
+        self.assertEqual(29 + 12, len(seat))                            # 29 on the Warthog and 12 on the Pelican (p-riderlf / p-riderrf of the extractions), real since P-C2
+        self.assertEqual({cc.label_hash("w-driver"), cc.label_hash("w-gunner"), cc.label_hash("w-passenger"), cc.label_hash("p-riderlf"), cc.label_hash("p-riderrf")},
+                         {int(v) for a, v in seat})
         self.assertEqual(27, len(vol))
-        self.assertEqual({jeeps_name for jeeps_name in jeeps}, {a for a, v in seat} | {a for a, v in vol})
+        self.assertEqual(jeeps, {a for a, v in vol} | {a for a, v in seat if a in jeeps})
+        names_by_index = {i: o["name"] for i, o in enumerate(self.inv["object names"])}
+        self.assertEqual({"foehammer_rubble", "foehammer_cliff", "foehammer_river"}, {names_by_index[a] for a, v in seat if a in ships})   # the three extractions
+        rec = [a for op, a, v in self.comp.pred if names[op] == "veh_rec_time"]
+        self.assertTrue(foehammers <= set(rec) and set(rec) <= ships)     # recording_time of the four foehammers and of the dropships (the lifepods' ones stay skipped)
+        self.assertEqual(9 + 23, len(rec))                                 # the foehammers: mission_first 3, the three build scripts and the three extractions 1 each; the dropships 23
         self.assertTrue(all(v % 2 == 0 for a, v in vol))              # volume_test_objects, never _all
 
     def test_the_rejected_vehicle_ops_are_the_pelican_ones_only(self):
         rejected = {k["op"] for k in self.comp.skips if k["op"] in ("vehicle_test_seat_list", "unit_set_enterable_by_player", "unit_enter_vehicle")}
-        self.assertEqual({"vehicle_test_seat_list", "unit_set_enterable_by_player", "unit_enter_vehicle"}, rejected)
+        self.assertEqual({"unit_enter_vehicle"}, rejected)      # P-C2: the Pelican seat tests are real; P-C4: so are the Banshees' enterable flags; the named gunner stays skipped
+        self.assertEqual(0, sum(k["op"] == "unit_set_enterable_by_player" for k in self.comp.skips))
+        self.assertEqual(2, sum(k["op"] == "unit_enter_vehicle" for k in self.comp.skips))   # the named gunner and (P-C5) the Chief entering intro_pod_2
+        # nothing that names a foehammer is skipped any more except the AI's boarding and the object collision toggles
         for k in self.comp.skips:
-            if k["op"] == "vehicle_test_seat_list": self.assertIn("does not simulate", k["reason"])   # 12: the Pelican riders
-        self.assertEqual(12, sum(k["op"] == "vehicle_test_seat_list" for k in self.comp.skips))
+            if k["op"] in ("recording_play_and_hover", "recording_play_and_delete", "vehicle_hover", "object_teleport", "recording_time", "vehicle_load_magic", "vehicle_unload"):
+                self.assertNotIn("foehammer", json.dumps(k))
+                self.assertNotIn("_cship", json.dumps(k))      # P-C3: the dropships are real too
 
     def test_objective_cave_waits_for_the_driver_seat(self):
         """vehicle_test_seat_list is no longer skipped: the cave wait is a real predicate over the jeep (D12), not the proceed constant"""
@@ -250,20 +286,25 @@ PREFIX = tvd.HARNESS.split("static int live_count(void)")[0]
 for old, new in (
     ("typedef struct { uint8_t touched[64], alive[64]; } campaign_t;\ntypedef struct { float pos[3], yaw; unsigned bsp; } campaign_point_t;\nstatic campaign_t campaign;\n"
      "static struct { uint32_t tick; struct { int dead, crouched; } player; } gameplay;\n",
-     '#include "campaign.h"\n#include "gameplay.h"\n#include "ai.h"\nstatic campaign_t campaign;\nstatic gameplay_t gameplay;\nstatic ai_state_t ai_state;\nstatic ai_data_t ai_data;\n'),
+     '#include "campaign.h"\n#include "gameplay.h"\n#include "ai.h"\nstatic campaign_t campaign;\nstatic gameplay_t gameplay;\nstatic ai_state_t ai_state;\nstatic ai_data_t ai_data;\nstatic int loading_bsp = 0;\n'),
     ("static campaign_point_t g_start = { { 0.0f, 0.0f, 91.0f }, 0.0f, 0 };\n", ""),
-    ("enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED };\n", "#define VEHICLE_ACTOR_SEAT_DROP 0.35f   /* level.c: the same value, asserted by WiringSourceRules */\n"),
+    ("enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED };\n", "#define VEHICLE_ACTOR_SEAT_DROP 0.35f   /* level.c: the same value, asserted by WiringSourceRules */\n#define VEHICLE_EXIT_LIFT 3.0f   /* level.c: the same value */\n"),
     ("static int campaign_object_alive(const campaign_t *c, uint32_t name, int initially) {\n    if (name >= 64 || !c->touched[name]) return initially;\n    return c->alive[name] != 0;\n}\n", ""),
     ("static const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { (void)c; (void)bsp; return &g_start; }\n", ""),
+    ("static void campaign_object_end(campaign_t *c, uint32_t name) { if (name < 64) { c->touched[name] = 1; c->alive[name] = 0; } }   /* P-C2: a recording_play_and_delete ended */\n", ""),
 ):
     assert old in PREFIX, old[:60]
     PREFIX = PREFIX.replace(old, new)
 
+PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name) { (void)index; (void)name; }   /* P-C5: level.c camera_set_relative; tests/test_pods.py covers it */\n"
+
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_leave", "vehicle_riders_frame", "vehicle_script_event")
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_frame", "vehicle_script_event")
 
 HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n", "static void vehicle_riders_frame(void);\n") \
-    + "\n".join(level_function(n) for n in SCRIPT_FUNCTIONS) + r'''
+    + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
+    + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
+    +"\n".join(level_function(n) for n in SCRIPT_FUNCTIONS) + r'''
 
 static int live_count(void) { int n = 0; for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created; return n; }
 static campaign_point_t points[2];
@@ -458,6 +499,62 @@ int main(int argc, char **argv) {
         player_vehicle = -1;                                                  /* (the harness frame is not run: only the rule) */
         assert(vehicle_moving_near_player());
         vehicles.v[slot].rider[0] = 0; vehicles.v[slot].driver = -1;
+    }
+    /* 9. P-C3: a squad into the passenger seat of a vehicle by seat mask (the Warthog has one passenger seat; the driver and gunner seats are never reserved), bound to its
+     * actor when the unit is resident, held at the seat, released on UNLOAD onto the floor below, a dead unit frees its reservation */
+    reset();
+    create_object(12, 1);
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    campaign.spawn_count = 3; campaign.spawns = spawns;
+    spawns[0].id = 0; spawns[1].id = 1; spawns[2].id = 2;
+    spawns[0].encounter = spawns[1].encounter = spawns[2].encounter = 1;
+    spawns[0].bsp = spawns[1].bsp = spawns[2].bsp = 0;
+    for (int k = 0; k < 3; k++) { campaign.state.spawn_active[0] |= 1u << k; }
+    {
+        float focus[3] = { vehicles.v[slot].com[0], vehicles.v[slot].com[1], g_floor_z };
+        for (int i = 0; i < 120; i++) { gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    }
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 7.0f);                       /* all three seats of the mask, the whole encounter 1: only the passenger seat is available */
+    assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 1 && vehicles.v[slot].rider_actor[1] == 0);   /* reserved for spawn 0, nobody resident yet */
+    assert(vehicles.v[slot].rider[0] == 0 && vehicles.v[slot].rider[2] == 0 && vehicles.v[slot].driver == -1 && vehicles.v[slot].gunner == -1);
+    {
+        uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        assert(vehicle_ride_spawns(&vehicles, pinned, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 1 && pinned[0] == 0);   /* populate_actors keeps spawn 0 resident */
+    }
+    memset(&gameplay.actors[7], 0, sizeof(gameplay.actors[7]));
+    gameplay.actors[7].occupied = 1; gameplay.actors[7].id = 0; gameplay.actors[7].state = GP_IDLE; gameplay.actors[7].pos[0] = 80.0f;
+    { float focus[3] = { 30.0f, -8.0f, g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    assert(vehicles.v[slot].rider_actor[1] == 8 && (gameplay.actors[7].ai_flags & GP_AI_SEATED));   /* bound, held at the seat */
+    {
+        float seat_w[3];
+        vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][1].pos, seat_w);
+        assert(fabsf(gameplay.actors[7].pos[0] - seat_w[0]) < 1e-3f && fabsf(gameplay.actors[7].pos[2] - (seat_w[2] - VEHICLE_ACTOR_SEAT_DROP)) < 1e-3f);
+    }
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 7.0f);                       /* the seat is filled: nobody else boards, the first rider keeps it */
+    assert(vehicles.v[slot].rider_spawn[1] == 1 && vehicle_rider_count(&vehicles.v[slot]) == 1);
+    vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 1.0f);                            /* the driver seat's bit: no rider there */
+    assert(vehicles.v[slot].rider[1] == 2);
+    vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 2.0f);                            /* the passenger seat: the unit leaves, lands on the floor, is free for the AI */
+    assert(vehicles.v[slot].rider[1] == 0 && vehicles.v[slot].rider_spawn[1] == 0 && !(gameplay.actors[7].ai_flags & GP_AI_SEATED));
+    assert(fabsf(gameplay.actors[7].pos[2] - g_floor_z) < 0.3f);
+    {
+        uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        assert(vehicle_ride_spawns(&vehicles, pinned, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 0);
+    }
+    /* a seated unit that dies frees its reservation; a spawn that is not placed is not loaded */
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 2.0f);
+    assert(vehicles.v[slot].rider[1] == 2);
+    campaign.state.spawn_dead[0] |= 1u;                                 /* spawn 0 dies */
+    { float focus[3] = { 30.0f, -8.0f, g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    assert(vehicles.v[slot].rider[1] == 0 && vehicles.v[slot].rider_spawn[1] == 0);        /* the dead unit's reservation is freed */
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 2.0f);
+    assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 2);       /* spawn 1 (spawn 0 is dead) */
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 13, 1u, 2.0f);                       /* no such vehicle: swallowed */
+    vehicle_destroy(&vehicles, slot);                                   /* the ship goes: the reservation goes with it */
+    {
+        uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        assert(vehicle_ride_spawns(&vehicles, pinned, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 0);
     }
     printf("0 failures\n");
     return 0;

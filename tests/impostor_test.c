@@ -227,6 +227,15 @@ static void test_force_mesh(void) {
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "locked + force_mesh: near mesh");
     c.list_full = 1;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NONE, "locked + list_full + force_mesh: dropped");
+    /* A cutscene character is locked to its mesh, and OpenCE drops no object for a vertex budget: with room left in the list it keeps its far mesh. */
+    impostor_choice_t k = { .locked = 1, .list_full = 1, .keep_far = 1, .radius_px = 60, .budget = 1000 };
+    CHECK(impostor_choose(&k) == IMPOSTOR_DRAW_FAR, "locked + list_full + keep_far: far mesh, not dropped");
+    k.has_card = 1;
+    CHECK(impostor_choose(&k) == IMPOSTOR_DRAW_FAR, "a locked object never becomes a card, keep_far or not");
+    k.keep_far = 0;
+    CHECK(impostor_choose(&k) == IMPOSTOR_DRAW_NONE, "without keep_far the share spent drops it");
+    k.keep_far = 1; k.list_full = 0;
+    CHECK(impostor_choose(&k) == IMPOSTOR_DRAW_NEAR, "keep_far changes nothing while the share has room");
     /* force_card with no atlas and a full list: still nothing, never a mesh or a card. */
     impostor_choice_t v = { .force_card = 1, .list_full = 1, .radius_px = 60, .budget = 1000 };
     CHECK(impostor_choose(&v) == IMPOSTOR_DRAW_NONE, "force_card, no atlas, list full: nothing");
@@ -399,6 +408,26 @@ static void test_motion_pak(const char *path) {
     free(data);
 }
 
+/* Camera inside a placed model's box (level.c: a far scenery pod the camera stands in keeps its near mesh). Placement as level.c: world = M * local * scale + pos,
+ * M[row][col] = r[3 * row + col]. The a30 pod_of_death: yaw -1.4179, box x -1.37..2.09, y +-0.71, z -0.07..1.14, start at model (0.90, 0.02). */
+static void test_camera_inside(void) {
+    const float lo[3] = { -1.37f, -0.71f, -0.07f }, hi[3] = { 2.09f, 0.71f, 1.14f };
+    float c = cosf(-1.417931f), s = sinf(-1.417931f);
+    const float r[9] = { c, -s, 0,  s, c, 0,  0, 0, 1 }, pos[3] = { 31.4845f, -102.5677f, 58.6557f };
+    float local[3] = { 0.90f, 0.02f, 0.62f }, cam[3];
+    for (int j = 0; j < 3; j++) cam[j] = r[3 * j] * local[0] + r[3 * j + 1] * local[1] + r[3 * j + 2] * local[2] + pos[j];
+    CHECK(impostor_camera_inside(r, pos, 1.0f, lo, hi, cam), "start is inside the pod box");
+    float out[3] = { cam[0] + 3.0f, cam[1], cam[2] }; CHECK(!impostor_camera_inside(r, pos, 1.0f, lo, hi, out), "3 wu east is outside");
+    float high[3] = { cam[0], cam[1], cam[2] + 2.0f }; CHECK(!impostor_camera_inside(r, pos, 1.0f, lo, hi, high), "above the box is outside");
+    local[0] = 2.3f;   /* past the open end */
+    for (int j = 0; j < 3; j++) cam[j] = r[3 * j] * local[0] + r[3 * j + 1] * local[1] + r[3 * j + 2] * local[2] + pos[j];
+    CHECK(!impostor_camera_inside(r, pos, 1.0f, lo, hi, cam), "past the open end is outside");
+    local[0] = 0.9f; local[1] = 0.9f;   /* beyond the side wall */
+    for (int j = 0; j < 3; j++) cam[j] = r[3 * j] * local[0] + r[3 * j + 1] * local[1] + r[3 * j + 2] * local[2] + pos[j];
+    CHECK(!impostor_camera_inside(r, pos, 1.0f, lo, hi, cam), "beyond the side wall is outside");
+    CHECK(!impostor_camera_inside(r, pos, 0.0f, lo, hi, cam), "zero scale is never inside");
+}
+
 int main(int argc, char **argv) {
     test_parse_and_pick();
     test_card();
@@ -407,6 +436,7 @@ int main(int argc, char **argv) {
     test_force_mesh();
     test_card_policy();
     test_motion();
+    test_camera_inside();
     if (argc > 1) test_pak(argv[1]);
     if (argc > 2) test_motion_pak(argv[2]);
     if (failures) { printf("%d failures\n", failures); return 1; }

@@ -53,6 +53,13 @@ ALPHA = [m for m in MAPS if m not in CAMPAIGN]
 BUILDABLE = [m for m in MAPS if m not in BUILT_BY_A10]   # what this tool converts and stages: the Alpha maps and a30
 
 
+def has_vehicle_paths(name):
+    """True when the map's campaign module lists VEHICLE_PATH_OBJECTS (vehicles spec P-C2): scripted ships baked into vehpaths.bin."""
+    import campaign_maps
+    module = campaign_maps.load(name)
+    return bool(module is not None and getattr(module, "VEHICLE_PATH_OBJECTS", ()))
+
+
 def steps(name):
     """step -> command (argv after the python executable), in build order."""
     m = ["--map", name]
@@ -84,6 +91,9 @@ def steps(name):
         order = list(table)
         order.insert(order.index("anims") + 1, "vehicles")
         table["vehicles"] = [T + "export_vehicles.py", *m]
+        if has_vehicle_paths(name):   # P-C2: after the campaign inventory (the object name indices) and the collision BSPs (the ground contact of the bake)
+            order.insert(order.index("campaign") + 1, "vehicle-paths")
+            table["vehicle-paths"] = [T + "recorded_paths.py", *m, "--pack"]
         table = {k: table[k] for k in order}
     return table
 
@@ -163,7 +173,7 @@ def stage_map(name, disc):
         if dst.resolve().parent != disc.resolve():
             raise ValueError("staging path escapes the disc folder")
         shutil.rmtree(dst)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "vehicles.bin"):
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "vehicles.bin", "vehpaths.bin"):
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

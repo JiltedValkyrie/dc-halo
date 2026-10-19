@@ -50,7 +50,7 @@ void devices_init(devices_t *d) {
 /* Boxes go, and so does every binding: only machines placed in the loaded BSP may tick their auto-open check. */
 void devices_clear_area(devices_t *d) {
     d->count = 0;
-    for (unsigned i = 0; i < DEVICE_NAMES; i++) d->dev[i].bound = 0;
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) { d->dev[i].bound = 0; d->dev[i].absent = 0; }
 }
 
 static int new_group(devices_t *d, float value, uint8_t flags) {
@@ -193,6 +193,11 @@ int devices_set_desired_position(devices_t *d, unsigned id, float v) {
 void devices_set_actual_position(devices_t *d, unsigned id, float v) {
     if (id < DEVICE_NAMES && d->dev[id].valid) group_snap(d, d->dev[id].position_group, v);
 }
+int devices_melee_open(devices_t *d, unsigned id) {   /* device_machines.c:170 machine_try_to_open_with_damage */
+    if (id >= DEVICE_NAMES || !d->dev[id].valid || !(d->dev[id].mflags & DEVICE_MACHINE_OPENED_BY_MELEE)) return 0;
+    group_snap(d, d->dev[id].position_group, 1.0f);
+    return 1;
+}
 int devices_group_set(devices_t *d, unsigned g, float v) { return g < d->group_count ? group_change(d, (int)g, v) : 0; }
 void devices_group_set_immediate(devices_t *d, unsigned g, float v) { if (g < d->group_count) group_snap(d, (int)g, v); }
 void devices_set_automatic(devices_t *d, unsigned id, int on) {
@@ -276,11 +281,21 @@ void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsign
     }
 }
 
+void devices_set_absent(devices_t *d, unsigned id, int absent) {
+    if (id < DEVICE_NAMES) d->dev[id].absent = absent != 0;
+}
+
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) {
+    return devices_trace_hit(d, a, b, radius, normal, NULL);
+}
+
+float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id) {
     float best = 1;
+    if (hit_id) *hit_id = -1;
     for (unsigned i = 0; i < d->count; i++) {
         const device_box_t *box = &d->boxes[i];
         int outside = 0;
+        if (box->id < DEVICE_NAMES && d->dev[box->id].absent) continue;
         for (int k = 0; k < 3; k++) if ((a[k] < box->world_lo[k] - radius && b[k] < box->world_lo[k] - radius) ||
                                        (a[k] > box->world_hi[k] + radius && b[k] > box->world_hi[k] + radius)) { outside = 1; break; }
         if (outside) continue;
@@ -303,6 +318,7 @@ float devices_trace(const devices_t *d, const float a[3], const float b[3], floa
             coll_trace_t t;
             if (coll_model_trace(box->model, na, nb, radius, &t) && t.fraction < best) {
                 best = t.fraction;
+                if (hit_id) *hit_id = box->id;
                 shz_vec3_t node_n = shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]);
                 float mn[3];
                 for (int j = 0; j < 3; j++) mn[j] = shz_vec3_dot(shz_vec3_init(box->to_node[j], box->to_node[4 + j], box->to_node[8 + j]), node_n);   /* node -> model space is the rotation's transpose */
@@ -328,6 +344,7 @@ float devices_trace(const devices_t *d, const float a[3], const float b[3], floa
         /* Let a player already inside a closing door escape instead of trapping them. */
         if (inside || miss || axis < 0 || leave < 0 || enter < 0 || enter >= best) continue;
         best = enter > .001f ? enter - .001f : 0;
+        if (hit_id) *hit_id = box->id;
         for (int k = 0; k < 3; k++) normal[k] = box->rotation[k * 3 + axis] * sgn;
     }
     return best;

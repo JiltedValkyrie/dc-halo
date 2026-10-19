@@ -5,7 +5,9 @@ DCDL v3: 24-byte header (magic, version, entries, loops, entry_size, loop_size);
 loop (NONE when the looping sound has no alternate).
 Entry: <IIIIHBBHH (24 bytes): tag, offset, bytes, samples/channel, rate,
 channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535.
-Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, reserved, flags.
+Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, once, flags.
+once = 1: the lsnd has the "not a loop" flag (OpenCE _looping_sound_fake_impulse_sound_bit, sound_manager.c:3037): after its start sound the
+loop sound plays ONCE and the track ends (a10_cryoexit_foley, the cstrng stinger, the cutscene foley and music).
 0xffffffff means absent sound. Only first lsnd track plays; flags=track count.
 Reject broken references in selected music loops instead of writing fake success.
 """
@@ -95,7 +97,7 @@ def build_index(manifest, pak_sizes):
             continue
         if refs[1] == NONE or any(ref != NONE and ref not in tags for ref in refs):
             raise ValueError(f"music loop {sound['tag']} references missing streamed sound")
-        loops.append((sound["tag"], *refs, gain(track.get("gain", 1)), 0, len(sound["tracks"])))
+        loops.append((sound["tag"], *refs, gain(track.get("gain", 1)), 1 if int(sound.get("flags", 0)) & 2 else 0, len(sound["tracks"])))
     loops.sort()
     alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2711)
     for sound in manifest["loops"]:

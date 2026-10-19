@@ -430,7 +430,9 @@ SPLIT_DEPTH = DEFAULT_SPLIT_DEPTH
 # Per BSP split depth (PERF_PLAN phase 4): a map from BSP name to its depth, the default otherwise. Measured on a10a (2026-10-18): depth 2
 # 50671 triangles (95885 strip vertices), depth 1 48834 (-3.6%, 92944), depth 0 44710 (-11.8%, 85292). The plan expected -25-40%; the split
 # adds only 15% over Halo's own 40934 triangles, so the table is empty: a few percent of vertices is not worth a visible lightmap change.
-BSP_SPLIT_DEPTH = {"a10_space": 0}   # the PoA exterior, see BSP_RATIO
+BSP_SPLIT_DEPTH = {"a10_space": 0,   # the PoA exterior, see BSP_RATIO
+                   # a10 interiors at depth 1 (the user's go-ahead 2026-10-19, item 5 of the perf list): a10a measured -3.6% triangles
+                   "a10a": 1, "a10b": 1, "a10c": 1, "a10d": 1, "a10e": 1, "a10f": 1, "a10g": 1}
 # An entry such as {"a10a": 1} applies it to that BSP (rebuild with --bsp a10a and restage).
 SPLIT_TEXELS = 4.0
 SPLIT_DIFFERENCE = 0.1

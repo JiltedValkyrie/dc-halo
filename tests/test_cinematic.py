@@ -143,6 +143,7 @@ class CinematicTests(unittest.TestCase):
         compiler.events, compiler.tick, compiler.scene_index = [], 7, 0
         compiler.exists, compiler.active, compiler.active_models, compiler.recording_end = set(), {}, {}, {}
         compiler.peak, compiler.approximations = 0, __import__("collections").Counter()
+        compiler.teleported, compiler.live_vehicle = {}, {}
         B = chr(92)
         compiler.model_names = {208: "characters" + B + "crewman" + B + "crewman",
                                 169: "vehicles" + B + "fighterbomber" + B + "fighterbomber"}
@@ -283,8 +284,8 @@ class CinematicTests(unittest.TestCase):
             path = tmp / "cinematics.bin"
             path.write_bytes(fixture())
             exe = tmp / "cinematic_test.exe"
-            subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/cinematic_test.c"),
-                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/cinematic_test.c"),
+                            str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)], check=True)   # cinematic.c samples vehicle paths with SH4ZAM
             subprocess.run([str(exe), str(path)], check=True)
             stalled = bytearray(fixture())
             for scene in range(3):

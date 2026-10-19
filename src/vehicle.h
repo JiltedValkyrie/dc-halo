@@ -12,6 +12,7 @@
 #define VEHICLE_H
 #include <stddef.h>
 #include <stdint.h>
+#include "chasecam.h"
 
 #define VEHICLE_MAX 10                 /* P-A1: measured peak of concurrently created a30 vehicles (8) plus 2; table-full eviction covers the rest */
 #define VEHICLE_MAX_POINTS 32          /* OpenCE MAXIMUM_MASS_POINTS_PER_PHYSICS */
@@ -97,6 +98,18 @@ typedef struct { float friction_scale, normal_k1_scale, normal_k0_scale, depth_s
 #define DCVH_TYPE_PHYS_OLD 1u
 #define DCVH_PLACEMENT_NOT_PLACED 1u
 
+/* A seat marker in the vehicle MODEL frame at rest (the model's bind pose; the DCMD marker table row composed with its node's bind matrix):
+ * pos and the marker's axes as the COLUMNS of r (column major, the layout of shz_mat3x3_t and of anim_mat_t's first nine floats). */
+typedef struct { uint8_t ok; float pos[3]; float r[9]; } vehicle_marker_t;
+
+/* ---- vehpaths.bin 'DCVQ' v1 and the DCVP paths in it (P-C2, tools/assets/recorded_paths.py pack_paths / encode_path are the writers) ---- */
+typedef struct { char magic[4]; uint16_t version, count; } dcvq_header_t;                                    /* 8 */
+typedef struct { uint16_t name_index, recording; uint32_t offset, size; } dcvq_row_t;                         /* 12 */
+typedef struct { char magic[4]; uint16_t version, stride; uint32_t ticks, keys, flags; float start[3]; } dcvp_header_t;   /* 32 */
+typedef struct { int16_t d[3]; int16_t q[4]; } dcvp_key_t;                                                    /* 14: dx dy dz in 1/128 wu, w i j k * 32767 */
+#define DCVP_FLAG_HOLD 1u
+#define VEHICLE_PATH_SNAP 1.5f   /* wu: a play that starts farther than this from the path's first pose translates the path (the dynamics are translation invariant); below it the one tick of motion before pose(0) is not an offset */
+
 typedef struct {
     const uint8_t *blob;
     size_t size;
@@ -111,6 +124,13 @@ typedef struct {
     const dcvh_material_t *materials;
     uint16_t type_count, placement_count, material_count, camera_track_count;
     uint32_t point_total, powered_total, susp_total, seat_total;
+    /* P-C2 (vehicle_paths_load): the baked paths of the scripted ships; none = every non simulated type stays where the scenario puts it */
+    const dcvq_row_t *path_rows;
+    const uint8_t *path_blob;
+    size_t path_size;
+    uint16_t path_count;
+    uint32_t kinematic_mask;                            /* bit t: palette type t has a placement some path belongs to (the Pelican): created, moved by its path, drawn */
+    const vehicle_marker_t *seat_markers;               /* the caller's seat markers, VEHICLE_MAX_SEATS per palette type (a cargo seat's pose); NULL: the carrier's model origin */
 } vehicle_defs_t;
 
 /* vehicles_load results */
@@ -144,8 +164,14 @@ typedef struct {
     uint8_t at_rest, enterable, created, parent;        /* parent: VEHICLE index + 1 of the carrier, 0 none */
     int8_t parent_seat;
     uint8_t seat_phase, seat_ticks;                     /* the player's seat state machine (vehicle_enter, VEHICLE_PHASE_*): the enter / exit clip ticks left */
-    uint8_t rider[VEHICLE_MAX_SEATS];                   /* 0 empty, 1 player, 2 actor */
+    uint8_t rider[VEHICLE_MAX_SEATS];                   /* 0 empty, 1 player, 2 actor, 3 cargo vehicle (P-C2: rider_actor is its vehicle slot + 1) */
     uint8_t rider_actor[VEHICLE_MAX_SEATS];
+    uint16_t rider_spawn[VEHICLE_MAX_SEATS];            /* P-C3: spawn id + 1 of an encounter unit that vehicle_ride_load seated (rider 2 with rider_actor 0 until the unit is resident), 0 none */
+    /* P-C2: a scripted ship follows a baked path (recording_play_and_hover / _delete) */
+    uint8_t path_state, path_mode;                      /* VEH_PATH_*; mode 0 hover at the end, 1 delete (the play call) */
+    uint16_t path_index, path_tick, path_key;           /* index + 1 into defs->path_rows (0 none), the next tick to apply, the key the cursor stands on */
+    float path_kpos[3], path_off[3];                    /* the cursor key's position (before the offset), the translation of the whole path */
+    uint8_t pilot, pilot_seat;                          /* P-C4: VEH_PILOT_*; the seat the pilot of a fighter holds (valid while pilot != 0) */
 } vehicle_t;
 typedef struct {
     vehicle_t v[VEHICLE_MAX];
@@ -157,6 +183,8 @@ typedef struct {
     uint32_t last_exit_tick;                            /* game_time_at_last_vehicle_exit: the 90 tick grace of the run-over rule (D14, not used yet) */
     int8_t has_focus;
     float focus[3];                                     /* where the simulation set is centred (the player), set by vehicles_update */
+    int16_t pilot_kill[4];                              /* P-C4: vehicle slots whose flight ended with `the pilot dies` (VEH_REC_PILOT_DIES), -1 free; the level kills the pilot (vehicle_pop_pilot_kill) */
+    int16_t gone[4];                                    /* P-C2: placements whose recording_play_and_delete ended (the vehicle is destroyed), -1 free; the level reads and clears them (vehicle_pop_gone) */
 } vehicles_t;
 typedef char vehicles_t_must_fit_4k[(sizeof(vehicles_t) <= 4096) ? 1 : -1];
 
@@ -259,9 +287,6 @@ void vehicle_action_reset(vehicle_action_t *a);
 /* player_set_action_result: flip always wins; an equal result wins when it is nearer; a higher result wins. Returns 1 when it took the proposal. */
 int vehicle_action_offer(vehicle_action_t *a, int result, int object, int seat, float distance);
 
-/* A seat marker in the vehicle MODEL frame at rest (the model's bind pose; the DCMD marker table row composed with its node's bind matrix):
- * pos and the marker's axes as the COLUMNS of r (column major, the layout of shz_mat3x3_t and of anim_mat_t's first nine floats). */
-typedef struct { uint8_t ok; float pos[3]; float r[9]; } vehicle_marker_t;
 /* The model-frame point `local` in the world (model origin = com - F * center_of_mass, vehicle_node_pose). */
 void vehicle_model_to_world(const vehicle_defs_t *defs, const vehicle_t *v, const float local[3], float out[3]);
 /* unit_get_seat_entrance_point: entry = seat marker * (enter animation root, baked as enter_offset), exit = the seat marker. Both in the world.
@@ -323,6 +348,51 @@ typedef struct { float focus[3], distance, forward[3], position[3]; } vehicle_ca
 #define VEHICLE_CAMERA_SAFE 0.02f          /* observer_check_penetration's safe_distance */
 void vehicle_camera(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *cam_marker, float yaw, float pitch,
                     const vehicle_world_t *world, vehicle_cam_t *out);
+/* The same camera in the two halves OpenCE has, so the observer smoothing (chasecam.h) can sit between them. vehicle_camera_command =
+ * following_camera_update's command (the focus base: COM or the seat's camera marker; the track offset; the distance max(depth, 0.6); the vehicle's
+ * velocity). vehicle_camera_place = observer_postcheck for a (smoothed) focus, offset and distance: the offset turned by the facing's heading, one
+ * penetration trace when the distance is not 0, the camera backed off along the facing. vehicle_camera is the two in a row (no smoothing). */
+void vehicle_camera_command(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *cam_marker, float pitch, chasecam_cmd_t *out);
+void vehicle_camera_place(const float focus[3], const float offset[3], float distance, float yaw, float pitch, const vehicle_world_t *world, vehicle_cam_t *out);
+
+/* ---- scripted ships and cargo (P-C2, docs/VEHICLES.md "Pelican") ----
+ * OpenCE: cutscene/recorded_animations.c recorded_animation_play_internal, recorded_animations_update (the end of a thread: hs_object_destroy or vehicle_hover(TRUE)),
+ * recorded_animation_time; hs/hs_library_external.c vehicle_hover; units/vehicles.c update_human_plane_physics (flag 1 hover), vehicle_update (:2465, a parented
+ * vehicle skips its physics); units/units.c unit_scripting_enter_vehicle, unit_enter_seat (object_attach_to_marker), unit_exit_seat_end. */
+enum { VEH_PATH_NONE = 0, VEH_PATH_PLAY = 1 };           /* a ship that holds its pose after the end of a path is VEH_F_HOVER with no path (OpenCE: vehicle flag 1) */
+enum { VEH_REC_HOVER = 0, VEH_REC_DELETE = 1, VEH_REC_PILOT_DIES = 2 };   /* 2 (P-C4): a Banshee flight of a command list that ends with `die`: the path ends, the pilot dies, the ship falls */
+/* P-C4 (docs/VEHICLES.md "Banshees"): the pilot of an AI flown fighter. vehicle_ride_load seats him in the driver seat (the only seat; driver and gunner flags in the tag) of a
+ * fighter type; when he leaves the seat (dead, erased, unloaded) the ship has no power: its path stops and kinematic_pass drops it ballistically (global_gravity, the velocity it had,
+ * one sphere sweep per tick until it touches the world, then it rests). OpenCE: a vehicle with no driver has seat_power 0, so update_alien_fighter_physics_new gives it no antigrav
+ * force; the port has no mass points for it (no tumble, no bounce, no crash damage). */
+enum { VEH_PILOT_NONE = 0, VEH_PILOT_SEATED = 1, VEH_PILOT_LOST = 2 };
+#define VEHICLE_WRECK_FLOOR_NZ 0.7f   /* a wreck rests on a surface whose normal is at least this upright (about 45 degrees), else it slides on */
+#define VEHICLE_WRECK_RADIUS 0.6f   /* the sphere swept by a falling wreck: the centre of mass of the Banshee stands 0.6 wu above its hull's lowest point */
+/* The slot of the next vehicle whose flight ended with the pilot's death, -1 none (the level kills the actor in the driver seat; the ship is already falling). */
+int vehicle_pop_pilot_kill(vehicles_t *vs);
+/* Validate a vehpaths.bin blob (4 byte aligned, owned by the caller) against the already loaded defs and fill the path fields.  0 or a VEHICLE_LOAD_* code. */
+int vehicle_paths_load(vehicle_defs_t *defs, const void *blob, size_t size);
+/* Row index of the path of (scenario object name, recording), -1 none. */
+int vehicle_path_find(const vehicle_defs_t *defs, int name_index, int recording);
+/* 1 when the palette type is moved by baked paths (defs->kinematic_mask). */
+int vehicle_type_kinematic(const vehicle_defs_t *defs, unsigned type);
+/* The ticks of a path row, and where it starts (the object position after its first tick, before any translation). */
+int vehicle_path_ticks(const vehicle_defs_t *defs, int row);
+int vehicle_path_start(const vehicle_defs_t *defs, int row, float out[3]);
+/* recording_play_and_hover / _and_delete: starts the path of this vehicle's scenario object `name_index` and `recording` at tick 0 (it ends the hold; the first tick applies
+ * pose(0)).  Returns the recording's length in ticks, 0 when there is no such vehicle or path (nothing starts). */
+int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int recording, int mode);
+/* vehicle_hover: flag 1 of the vehicle datum.  A held ship keeps its pose (a path that is playing counts its ticks but does not move it). */
+void vehicle_set_hover(vehicles_t *vs, int vi, int on);
+/* recorded_animation_time: ticks left of the playing recording, 0 when none (or no vehicle). */
+int vehicle_recording_time(const vehicles_t *vs, const vehicle_defs_t *defs, int vi);
+/* The placement of the next ship whose recording_play_and_delete ended since the last call, -1 none. */
+int vehicle_pop_gone(vehicles_t *vs);
+/* unit_scripting_enter_vehicle of a vehicle into a carrier's seat: the first seat with this label hash that is not filled becomes the cargo seat, the cargo is parented
+ * (it follows the seat marker and skips its physics).  Returns the seat, -1 when refused (a dead slot, the same slot, a loop, no free seat). */
+int vehicle_cargo_load(vehicles_t *vs, const vehicle_defs_t *defs, int carrier, int cargo, unsigned label_hash);
+/* unit_exit_seat_end of a cargo vehicle: parent cleared, the seat freed, the vehicle woken where it hangs. */
+void vehicle_cargo_unload(vehicles_t *vs, int cargo);
 
 /* ---- script ops and gameplay flow (P-B5, docs/VEHICLES.md "Scripts") ----
  * OpenCE: units/units.c unit_scripting_vehicle_test_seat_list, unit_scripting_enter_vehicle, unit_scripting_exit_vehicle, unit_scripting_unit_riders,
@@ -345,6 +415,23 @@ int vehicle_actor_seat(const vehicle_t *v, int actor_slot);
 void vehicle_exit_actor(vehicles_t *vs, int vi, int seat);
 /* units seated in the vehicle (unit_scripting_unit_riders lists the children that have a seat) */
 int vehicle_rider_count(const vehicle_t *v);
+
+/* ---- squads in a dropship (P-C3, docs/VEHICLES.md "Dropships and riders") ----
+ * OpenCE: units/units.c vehicle_scripting_find_available_seats, vehicle_scripting_load_magic (the units of the object list, in list order, take the first free seat of the
+ * substring match), vehicle_scripting_unload (every unit parented to the vehicle whose seat label contains the substring: unit_try_and_exit_seat), unit_enter_seat,
+ * unit_exit_seat_end.  A seat mask (bit n = the n'th seat of the type) is the compiled form of the substring (the compiler knows the labels).  The squads are encounter
+ * units that may not be resident (the level keeps 32 actors): a ride is reserved by SPAWN id and bound to an actor slot while the unit is resident. */
+typedef struct { int8_t seat; int16_t spawn; int16_t slot; } vehicle_unloaded_t;   /* spawn -1: a seated actor that is no squad unit; slot -1: not bound to an actor */
+/* vehicle_scripting_load_magic: the spawns, in order, take the free seats of the mask in tag order (a seat that is filled, or a driver / gunner seat, is not available: the port
+ * binds only passengers).  A spawn that already rides leaves its seat first (unit_exit_seat_end).  Returns the number seated; the rest stay where they are. */
+int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned mask, const uint16_t *spawns, int count);
+/* Called every frame by the level: the actor slot of a reserved spawn (>= 0), -1 when the unit is not resident yet, -2 when it is gone (dead, erased): that seat is freed. */
+typedef int (*vehicle_ride_slot_fn)(void *user, unsigned spawn);
+void vehicle_ride_bind(vehicles_t *vs, vehicle_ride_slot_fn slot_of, void *user);
+/* vehicle_scripting_unload: the seats of the mask, in tag order, are emptied; every one that held an actor (a squad unit, bound or not) is reported. Returns the count. */
+int vehicle_ride_unload(vehicles_t *vs, int vi, unsigned mask, vehicle_unloaded_t *out, int max);
+/* The spawn ids that hold a reserved seat (the level keeps those units resident). Returns the count written. */
+int vehicle_ride_spawns(const vehicles_t *vs, uint16_t *out, int max);
 /* unit_set_enterable_by_player */
 void vehicle_set_enterable(vehicles_t *vs, int vi, int enterable);
 /* hs_object_teleport -> hs_object_orient: the vehicle (a carried one is detached) is reset (velocities zero, not at rest) and set to the flag's position

@@ -9,14 +9,15 @@
 _Static_assert(sizeof(wpn_def_t) == 200, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");
 _Static_assert(sizeof(wpn_effect_t) == 32, "weapons.bin firing effect");
-_Static_assert(sizeof(wpn_grenade_def_t) == 68, "weapons.bin grenade record");
+_Static_assert(sizeof(wpn_grenade_def_t) == 76, "weapons.bin grenade record");
 _Static_assert(sizeof(wpn_variant_t) == 144, "weapons.bin variant record");
 _Static_assert(sizeof(wpn_item_t) == 16, "weapons.bin item record");
-_Static_assert(sizeof(wpn_projectile_def_t) == 196, "weapons.bin projectile record");
-_Static_assert(sizeof(wpn_response_t) == 48, "weapons.bin material response record");
+_Static_assert(sizeof(wpn_projectile_def_t) == 200, "weapons.bin projectile record");
+_Static_assert(sizeof(wpn_response_t) == 60, "weapons.bin material response record");
 _Static_assert(sizeof(wpn_difficulty_t) == 320, "weapons.bin difficulty record");
 _Static_assert(sizeof(wpn_ai_fire_t) == 192, "weapons.bin AI fire record");
 _Static_assert(sizeof(wpn_damage_def_t) == 140, "weapons.bin damage record");
+_Static_assert(sizeof(wpn_melee_t) == 40, "weapons.bin melee record");
 _Static_assert(sizeof(wpn_projectile_damage_t) == 4, "weapons.bin projectile damage record");
 _Static_assert(sizeof(wpn_body_material_t) == 24, "weapons.bin body material");
 _Static_assert(sizeof(wpn_body_band_t) == 8, "weapons.bin body band");
@@ -30,10 +31,10 @@ _Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_f
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
 #define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 13) */
-#define MAX_RESPONSES 64     /* distinct material responses per map */
-#define MAX_DAMAGES 32       /* distinct damage effects (jpt!) the projectiles use per map (the largest, c40 / d20: 16) */
+#define MAX_RESPONSES 96     /* distinct material responses per map */
+#define MAX_DAMAGES 40       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
-#define WEAPONS_BIN_VERSION 4   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies. A v3 file is refused. */
+#define WEAPONS_BIN_VERSION 5   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee. An older file is refused. */
 #define AI_FLOATS 44         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
 
 typedef struct {
@@ -45,7 +46,7 @@ typedef struct {
     /* version 4 */
     uint32_t difficulty_off, aifire_off, damage_off, projdmg_off, body_off;
     uint16_t damage_count, body_count, player_body, pad;
-    uint32_t reserved;
+    uint32_t melee_off;   /* version 5: WPN_TYPES wpn_melee_t, then u32[WPN_MAT_COUNT] melee hit sounds */
 } header_t;
 _Static_assert(sizeof(header_t) == 80, "weapons.bin header");
 
@@ -63,6 +64,8 @@ static struct {
     wpn_damage_def_t damages[MAX_DAMAGES];
     wpn_projectile_damage_t projectile_damage[MAX_PROJECTILES];   /* parallel to projectiles */
     wpn_body_t bodies[MAX_BODIES];
+    wpn_melee_t melee[WPN_TYPES];
+    uint32_t melee_sounds[WPN_MAT_COUNT];
     unsigned trigger_count, grenade_count, variant_count, item_count, projectile_count, response_count, damage_count, body_count;
     unsigned player_body;
     int loaded;
@@ -72,6 +75,7 @@ static struct {
 static wpn_def_t builtin[2];
 static wpn_trigger_def_t builtin_triggers[2];
 static wpn_def_t empty_def;
+static wpn_melee_t builtin_melee[2], empty_melee;
 
 static void builtin_init(void) {
     static int done;
@@ -121,6 +125,16 @@ static void builtin_init(void) {
     rt->damage = 1235; rt->velocity_initial = rt->velocity_final = 10.8f;
     rt->damage_min = rt->damage_lo = rt->damage_hi = 10.0f;
     rt->effects[0].fire_effect = 1363; rt->effects[0].fire_sound = 1366; rt->effects[0].empty_effect = 1381; rt->effects[0].empty_sound = 1382;
+    /* the pistol's and the rifle's melee as weapons.bin has them (a10): jpt 40 / 50-60, the animation's frames and key frame */
+    for (int k = 0; k < 2; k++) {
+        wpn_melee_t *m = &builtin_melee[k];
+        m->damage_min = 40.0f; m->damage_lo = 50.0f; m->damage_hi = 60.0f; m->damage = m->response = WPN_NO_DAMAGE;
+    }
+    builtin_melee[WPN_PISTOL].damage_sound = 2142; builtin_melee[WPN_PISTOL].anim_sound = 2148;
+    builtin_melee[WPN_PISTOL].fp_ticks = 45; builtin_melee[WPN_PISTOL].key_frame = 4;
+    builtin_melee[WPN_RIFLE].damage_sound = 1202; builtin_melee[WPN_RIFLE].anim_sound = 1210;
+    builtin_melee[WPN_RIFLE].fp_ticks = 37; builtin_melee[WPN_RIFLE].key_frame = 3;
+    empty_melee.damage_sound = empty_melee.anim_sound = WPN_NONE; empty_melee.damage = empty_melee.response = WPN_NO_DAMAGE;
     memset(&empty_def, 0, sizeof(empty_def));
     empty_def.tag = empty_def.fp_model = empty_def.fp_anims = empty_def.hud_interface = empty_def.model_tag = WPN_NONE;
     empty_def.ammo_equipment = WPN_NONE;
@@ -137,8 +151,8 @@ static int finite_bits(const void *p, unsigned count) {
     return 1;
 }
 
-/* Version 4 (the difficulty rows, AI fire, damage and body blocks) is refused unless every block, index and float is sound, as is a
- * version 3 file (the way campaign_load refuses an old DCAM): the previous table stays. */
+/* Version 5 (the difficulty rows, AI fire, damage, body and melee blocks) is refused unless every block, index and float is sound, as is a
+ * version 3 or 4 file (the way campaign_load refuses an old DCAM): the previous table stays. */
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
     if (!data || size < sizeof(h)) return -1;
@@ -147,16 +161,17 @@ int weapon_defs_load(const void *data, uint32_t size) {
         h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
         h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
         h.body_count > MAX_BODIES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count)) return -1;
-    const struct { uint32_t off, count, size; } blocks[12] = {
+    const struct { uint32_t off, count, size; } blocks[13] = {
         { h.weapon_off, h.weapon_count, sizeof(wpn_def_t) }, { h.trigger_off, h.trigger_count, sizeof(wpn_trigger_def_t) },
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
         { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
         { h.response_off, h.response_count, sizeof(wpn_response_t) },
         { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, sizeof(wpn_ai_fire_t) },
         { h.damage_off, h.damage_count, sizeof(wpn_damage_def_t) }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
-        { h.body_off, h.body_count, sizeof(wpn_body_t) } };
+        { h.body_off, h.body_count, sizeof(wpn_body_t) },
+        { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) } };
     uint32_t expected = sizeof(h);
-    for (int b = 0; b < 12; b++) {   /* the blocks follow each other exactly */
+    for (int b = 0; b < 13; b++) {   /* the blocks follow each other exactly */
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
@@ -232,6 +247,12 @@ int weapon_defs_load(const void *data, uint32_t size) {
             }
         }
     }
+    for (unsigned k = 0; k < WPN_TYPES; k++) {   /* a melee damage names a damage effect or none, finite numbers */
+        wpn_melee_t m;
+        memcpy(&m, p + h.melee_off + k * sizeof(m), sizeof(m));
+        if ((m.damage != WPN_NO_DAMAGE && m.damage >= h.damage_count) || (m.response != WPN_NO_DAMAGE && m.response >= h.damage_count) ||
+            !finite_bits(&m.damage_min, 6)) return -1;
+    }
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * WPN_TYPES);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
     memcpy(table.grenades, p + h.grenade_off, sizeof(wpn_grenade_def_t) * h.grenade_count);
@@ -244,6 +265,8 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.damages, p + h.damage_off, sizeof(wpn_damage_def_t) * h.damage_count);
     memcpy(table.projectile_damage, p + h.projdmg_off, sizeof(wpn_projectile_damage_t) * h.projectile_count);
     memcpy(table.bodies, p + h.body_off, sizeof(wpn_body_t) * h.body_count);
+    memcpy(table.melee, p + h.melee_off, sizeof(table.melee));
+    memcpy(table.melee_sounds, p + h.melee_off + sizeof(table.melee), sizeof(table.melee_sounds));
     table.trigger_count = h.trigger_count; table.grenade_count = h.grenade_count;
     table.variant_count = h.variant_count; table.item_count = h.item_count;
     table.projectile_count = h.projectile_count; table.response_count = h.response_count;
@@ -258,7 +281,7 @@ int weapon_defs_load_file(const char *path) {
     static uint8_t buffer[sizeof(header_t) + sizeof(table.weapons) + sizeof(table.triggers) + sizeof(table.grenades) +
                           sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
                           sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
-                          sizeof(table.projectile_damage) + sizeof(table.bodies)];
+                          sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds)];
     size_t n = fread(buffer, 1, sizeof(buffer), f);
     int more = fgetc(f) != EOF;
     fclose(f);
@@ -273,6 +296,21 @@ const wpn_def_t *weapon_def(unsigned kind) {
     if (kind >= WPN_TYPES) return &empty_def;
     if (table.loaded) return &table.weapons[kind];
     return kind < 2 ? &builtin[kind] : &empty_def;
+}
+
+const wpn_melee_t *weapon_melee(unsigned kind) {
+    builtin_init();
+    if (kind >= WPN_TYPES) return &empty_melee;
+    if (table.loaded) return &table.melee[kind];
+    return kind < 2 ? &builtin_melee[kind] : &empty_melee;
+}
+
+uint32_t weapon_melee_hit_sound(unsigned material_type) {
+    return table.loaded && material_type < WPN_MAT_COUNT ? table.melee_sounds[material_type] : WPN_NONE;
+}
+
+const wpn_damage_def_t *wpn_damage_at(unsigned index) {
+    return table.loaded && index < table.damage_count ? &table.damages[index] : NULL;
 }
 
 const wpn_trigger_def_t *weapon_trigger(unsigned kind, unsigned trigger) {
@@ -470,10 +508,16 @@ static void store_slot(weapon_t *w) {
 
 static int finish_reload(weapon_t *w, int fire_held);
 
+/* weapons.c:757 weapon_stop_reload -> :2174 weapon_reset: a reload past its halfway point completes, any other is dropped; the triggers reset. */
+static void stop_reload(weapon_t *w) {
+    if (w->reload_t > 0 && w->reload_total > 0 && 2.0f * w->reload_t < w->reload_total) finish_reload(w, 1);
+    w->reload_t = 0;
+}
+
 int weapon_select(weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || kind == w->kind || !w->slots[kind].owned) return 0;
-    /* weapons.c:2200 weapon_reset: a reload past its halfway point completes when the weapon is put away */
-    if (w->reload_t > 0 && w->reload_total > 0 && 2.0f * w->reload_t < w->reload_total) { w->reload_t = 0; finish_reload(w, 1); }
+    stop_reload(w);
+    w->melee_ticks = 0; w->melee_accum = 0.0f;
     store_slot(w);
     w->kind = kind;
     const weapon_slot_t *s = &w->slots[kind];
@@ -524,7 +568,7 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) 
     s->age = age < 0.0f ? 0.0f : age > 1.0f ? 1.0f : age;
     if (weapon_count(w) == 1) {   /* the only weapon: nothing to put away, it is in hand */
         w->kind = kind; w->mag = s->mag; w->reserve = s->reserve; w->heat = 0.0f; w->age = s->age; w->overheated = 0;
-        w->reload_t = w->charge_t = 0.0f; w->trigger_state = WPN_TRIGGER_IDLE;
+        w->reload_t = w->charge_t = 0.0f; w->trigger_state = WPN_TRIGGER_IDLE; w->melee_ticks = 0;
         return 1;
     }
     weapon_select(w, kind);   /* units.c:8464 mode "starting": the new weapon is the one in hand */
@@ -717,6 +761,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     const wpn_def_t *d = weapon_def(w->kind);
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
     int ev = 0;
+    if (w->melee_ticks > 0) fire_held = 0;   /* units.c:6011 a melee swing sets the weapon's user busy bit: weapons.c:3124 no trigger is down */
     for (int i = 0; i < WPN_IMPACTS; i++)
         w->impacts[i].age += dt;
     w->kick -= 8.0f * dt;
@@ -797,4 +842,36 @@ float weapon_lowered(const weapon_t *w) {
         return 0;
     float p = 1.0f - w->reload_t / w->reload_total;   /* 0..1 through the reload */
     return p < 0.25f ? p / 0.25f : p > 0.75f ? (1.0f - p) / 0.25f : 1.0f;
+}
+
+/* ---- melee (bipeds.c:4355 the player's swing) ---- */
+int weapon_melee_busy(const weapon_t *w) { return w->melee_ticks > 0; }
+
+int weapon_melee_begin(weapon_t *w, int zoomed) {
+    const wpn_def_t *d = weapon_def(w->kind);
+    const wpn_melee_t *m = weapon_melee(w->kind);
+    if (w->melee_ticks > 0 || zoomed || m->fp_ticks == 0) return 0;
+    if ((d->flags & WPN_FLAG_PREVENTS_MELEE) || w->trigger_state == WPN_TRIGGER_CHARGING || w->trigger_state == WPN_TRIGGER_CHARGED) return 0;   /* :821 */
+    stop_reload(w);
+    w->trigger_state = WPN_TRIGGER_IDLE; w->charge_t = 0.0f;   /* weapon_reset: the triggers go back to uninitialized */
+    int ticks = m->fp_ticks, attack = ticks - m->key_frame, speedup = ticks >> 2;   /* :4389-4404 a quarter of the animation is cut */
+    w->melee_ticks = (int16_t)(ticks - speedup);
+    w->melee_attack_tick = (int16_t)(attack - speedup);
+    w->melee_elapsed = 0; w->melee_accum = 0.0f;
+    return 1;
+}
+
+int weapon_melee_update(weapon_t *w, float dt) {
+    int ev = 0;
+    if (w->melee_ticks <= 0) { w->melee_accum = 0.0f; return 0; }
+    const wpn_melee_t *m = weapon_melee(w->kind);
+    w->melee_accum += dt;
+    if (w->melee_accum > 0.25f) w->melee_accum = 0.25f;
+    while (w->melee_accum >= TICK && w->melee_ticks > 0) {   /* :4408 the blow lands on the tick the counter reaches the attack tick */
+        w->melee_accum -= TICK;
+        if (w->melee_ticks == w->melee_attack_tick) ev |= WPN_MELEE_HIT;
+        if (m->anim_sound != WPN_NONE && w->melee_elapsed == m->sound_frame) ev |= WPN_MELEE_SOUND;
+        w->melee_ticks--; w->melee_elapsed++;
+    }
+    return ev;
 }
