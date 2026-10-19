@@ -24,6 +24,10 @@ typedef struct {
     float path_start, path_origin[3];
     const char *locomotion_clip;
     float locomotion_frame;
+    /* A vehicle under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md "Recorded vehicle movement"): position and yaw / pitch / roll follow the baked
+     * six degree of freedom path (OP_VPATH, tools/assets/cinematic_vehicles.py). vpath is its index, -1 none; the path ends holding its last pose. */
+    int16_t vpath;
+    float vpath_start;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;

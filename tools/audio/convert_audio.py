@@ -172,7 +172,8 @@ def main():
             ref = lambda off: (lambda i: None if i == 0xFFFFFFFF else (i & 0xFFFF))(m.u32(t_ + off + 12))
             tracks.append(dict(gain=struct.unpack_from("<f", m.data, t_ + 4)[0], start=ref(0x30), loop=ref(0x40), stop=ref(0x50),
                                alt_loop=ref(0x80), alt_stop=ref(0x90)))
-        loops.append(dict(tag=idx, name=name, tracks=tracks))
+        # lsnd flags (bit 1: OpenCE _looping_sound_fake_impulse_sound_bit, tag name "not a loop"): the loop sound plays once, sound_manager.c:3037
+        loops.append(dict(tag=idx, name=name, flags=m.u32(o), tracks=tracks))
 
     for c, blob in paks.items():
         (out / f"{c}.bin").write_bytes(blob)

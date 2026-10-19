@@ -100,6 +100,27 @@ static int step_option(int *value, int count, unsigned movement, int accept) {
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
 
+const char *menu_help_line(const char *p, char line[MENU_HELP_COLUMNS + 1]) {
+    int n = 0, space = -1;
+    while (p[n] && p[n] != '\n' && n < MENU_HELP_COLUMNS) {
+        if (p[n] == ' ') space = n;
+        n++;
+    }
+    if (n == MENU_HELP_COLUMNS && p[n] && p[n] != '\n' && space > 0) n = space;
+    memcpy(line, p, (size_t)n); line[n] = 0;
+    p += n;
+    if (*p == '\n') p++;
+    else while (*p == ' ') p++;
+    return p;
+}
+
+int menu_help_lines(const char *p) {
+    int count = 0;
+    char line[MENU_HELP_COLUMNS + 1];
+    while (*p) { p = menu_help_line(p, line); count++; }
+    return count;
+}
+
 /* Persistent options and session GOD MODE use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     struct { int a, b, c, d, e; controls_t controls; video_t video; } before = {
@@ -131,6 +152,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     m->direction = direction;
     if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
+        int last = menu_help_lines(m->help) - MENU_HELP_VISIBLE;
+        if (last < 0) last = 0;
+        m->help_scroll = clamp(m->help_scroll, 0, last);
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            int next = clamp(m->help_scroll + ((movement & INPUT_DOWN) ? 1 : -1), 0, last);
+            if (next != m->help_scroll) { m->help_scroll = next; return MENU_MOVE; }
+        }
         if (!(pressed & (INPUT_ACCEPT|INPUT_BACK))) return MENU_SILENT;
         m->launch_level = 2;
         return MENU_ACCEPT;

@@ -74,9 +74,13 @@ class Markers:
         local = local @ np.linalg.inv(child_matrix)
         return (*local[:3, 3], *quaternion(local), float(node))
 
-    def seat(self, parent, label):
+    def seat_row(self, parent, label):
         seats = self.object_tag(parent).node['seats']
-        seat = next((s for s in seats if not label or s['label'] == label), None)
+        # OpenCE units.c unit_scripting_enter_vehicle / vehicle_scripting_load_magic compare labels with _stricmp (the warthog tag says "W-driver", the scripts "w-driver")
+        seat = next((s for s in seats if not label or (s['label'] or '').lower() == label.lower()), None)
         if seat is None:
             raise ValueError(f'object {parent}: seat {label!r} absent')
-        return seat['marker name']
+        return seat
+
+    def seat(self, parent, label):
+        return self.seat_row(parent, label)['marker name']

@@ -34,7 +34,11 @@ Model blob (little endian):
   index  u16 triangle list relative to part.first_vertex
   detail 20B (v2, after the indices, 32 B aligned, one per shader in shader order): detail bitmap tag u32 (0xFFFFFFFF none),
               su f32, sv f32, far_sq f32, func u8 (0 2ab, 1 ab, 2 a+2b-1), mask u8 (ShaderModelDetailMask, 0 none),
-              flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry()"""
+              flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry()
+  env    56B (optional, after the detail table, 32 B aligned, one per shader): the Chief visor reflection, see env_reflect.py ENV_ENTRY.
+              Header @80 env_off u32, @84 env_count u32 (= shaders); both 0 (the old header padding) when no shader of the model is eligible, and then
+              the blob ends at the detail table as before.  The version stays 2.  Eligible vertices carry their reflection mask in the vertex pad
+              byte (byte 15, 255 = 1.0)."""
 import json
 import math
 import struct
@@ -47,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bsp as cb  # noqa: E402  (base_map: shader -> base bitmap + blend kind)
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated models from import/3d)
+import env_reflect as er  # noqa: E402  (the Chief visor reflection record)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -162,6 +167,12 @@ BIPED_BUDGET = 600
 # surface further than this share of the part's size is refused (halo-64 FIRST_PERSON_DEVIATION, 0.015), so 600 is a most, not a cap.
 BIPED_DEVIATION = 0.015
 HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
+# The Chief's VISOR part keeps its whole best geometry (user: "I want to see the visor"): the reflection pass needs the 104 triangle super high
+# visor (the 1200 budget cut it to 60). OpenCE has no triangle budget (render/render_objects.c:454-469 object_get_level_of_detail_pixels gives a
+# movie star REAL_MAX in a cinematic, models/models.c:1045-1049 then picks the highest geometry). Only the visor part is exempt from the share:
+# the armor stays in the 1200 budget, because the seated Chief rides in the a30 Warthog (test_vehicle_draw A30BudgetTests triangle gate: whole
+# Chief undecimated is 2176 triangles, 1379 before, gate 3000). Review follow-up 2026-10-19.
+FULL_DETAIL_MODELS = {"characters\\cyborg\\cyborg"}
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
 VEHICLE_UNLOCK = set()   # vehicle models whose first pass left more than VEHICLE_MAX_TRIANGLES near: converted again with the seam edges free
@@ -345,6 +356,13 @@ def convert(m, tag, only_low=False):
     geoms = n["geometries"]
     shaders = n["shaders"]
 
+    # Reflection pass (env_reflect.py): soso shaders of ENV_SHADERS with a cube map, drawn opaque with a base map. shader index -> (soso node, cube tag).
+    env_src = {}
+    for i, s in enumerate(shaders):
+        src = er.shader_env_source(s["shader"])
+        if src and cb.base_map(s["shader"])[1] == 0 and cb.base_map(s["shader"])[0] is not None:
+            env_src[i] = src
+
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
     need = set()
@@ -440,7 +458,8 @@ def convert(m, tag, only_low=False):
         target = target_for(gi, role)
         for p, v, tris in parts_of(gi):
             n = len(tris) // 3
-            if target < total and n > 8:
+            full_visor = role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src   # the visor stays whole (comment at FULL_DETAIL_MODELS)
+            if target < total and n > 8 and not full_visor:
                 share = max(8, target * n // total)
                 # Articulated models share neck/shoulder seams between shader
                 # parts. Unlocking those edges in far LOD opened visible holes
@@ -462,6 +481,9 @@ def convert(m, tag, only_low=False):
                 v = v[order]
                 tris = [int(inv[i]) for i in tris]
             nv = len(v)
+            if sh in env_src:   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte
+                v = v.copy()
+                v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
             flags = p["flags"] if isinstance(p["flags"], int) else 0
             if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
                 flags |= PART_CINEMATIC_ONLY
@@ -507,6 +529,9 @@ def convert(m, tag, only_low=False):
         details.append((entry, reason))
     sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
+    if env_src:
+        sec["env"] = b"".join(er.ENV_ENTRY.pack(*(er.env_entry(*env_src[i]) if i in env_src else er.ENV_EMPTY)) for i in range(len(shaders)))
+        order.append("env")
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
@@ -518,11 +543,14 @@ def convert(m, tag, only_low=False):
     for k, o in zip(order, offs):
         out += b"\0" * (o - len(out))
         out += sec[k]
+    if env_src:
+        out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=len(Va), triangles=len(Ia) // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
                  detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
-                         for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF])
+                         for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF],
+                 env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index) for i in sorted(env_src)])
     if vehicle and budget is not None:
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK)
     return bytes(out), stats, (Va, Ia, parts)

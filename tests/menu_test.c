@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "menu.h"
 #include "campaign.h"
 #include "map.h"
@@ -364,5 +365,21 @@ int main(void) {
     menu_init(&m);
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* no save: four rows as before */
+    /* Long modal help remains reachable; scroll stops at both edges, A/B still resume. */
+    menu_init(&m); m.page = PAGE_HELP;
+    strcpy(m.help,"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve");
+    assert(menu_help_lines(m.help) == 12);
+    assert(tap(&m,INPUT_UP) == MENU_SILENT && !m.help_scroll);
+    for (int i=0;i<20;i++) tap(&m,INPUT_DOWN);
+    assert(m.help_scroll == 2 && !m.launch_level);
+    tap(&m,INPUT_UP); assert(m.help_scroll == 1);
+    tap(&m,INPUT_BACK); assert(m.launch_level == 2);
+    char line[MENU_HELP_COLUMNS+1], unbroken[130];
+    memset(unbroken,'W',129); unbroken[129]=0;
+    const char *rest=menu_help_line(unbroken,line);
+    assert(strlen(line)==MENU_HELP_COLUMNS && rest==unbroken+MENU_HELP_COLUMNS);
+    assert(menu_help_lines(unbroken)==3);
+    rest=menu_help_line("first\n\nlast",line); assert(!strcmp(line,"first"));
+    rest=menu_help_line(rest,line); assert(!line[0] && !strcmp(rest,"last"));
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

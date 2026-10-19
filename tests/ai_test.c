@@ -40,6 +40,19 @@ static const ai_position_t positions[] = {
     { { 10, 0, 0 }, 0, 0, 0 }, { { 20, 0, 0 }, 0, 0, 0 }, { { 30, 0, 0 }, 1, 0, 0 },   /* left: a, a, b */
     { { 50, 0, 0 }, 0, 0, 0 },
 };
+/* PERF_PLAN phase 8: eight group-a positions for "left" (x 10, 11, ... 17), "right" keeps the last row */
+static const ai_encounter_t many_encounters[] = { { 0, 2, 0, 1, 0, 8, 0, 0 }, { 2, 1, 1, 1, 8, 1, 0, 0 } };
+static const ai_position_t many_positions[] = {
+    { { 10, 0, 0 }, 0, 0, 0 }, { { 11, 0, 0 }, 0, 0, 0 }, { { 12, 0, 0 }, 0, 0, 0 }, { { 13, 0, 0 }, 0, 0, 0 },
+    { { 14, 0, 0 }, 0, 0, 0 }, { { 15, 0, 0 }, 0, 0, 0 }, { { 16, 0, 0 }, 0, 0, 0 }, { { 17, 0, 0 }, 0, 0, 0 },
+    { { 50, 0, 0 }, 0, 0, 0 },
+};
+/* PERF_PLAN phase 6 item 5: the 50% rule on "right" (encounter 1) instead of "left" */
+static const ai_platoon_t right_rule_platoons[] = { { 0, AI_RULE_NEVER, 0, 0 }, { AI_PLATOON_INITIALLY_DEFENDING, AI_RULE_50_DEAD, 0, 0 } };
+/* the firing position line of sight: blocked from a position with x below los_clear_x; counts its rays */
+static int los_calls;
+static float los_clear_x = -1.0e9f;
+static float counting_los(void *user, const float a[3], const float b[3]) { (void)user; (void)b; los_calls++; return a[0] >= los_clear_x ? 1.0f : 0.0f; }
 static const int16_t spawn_lists[] = { 1, -1, -1, -1, -1 };
 /* conversations: 0 needs a unit of encounter 0, 1 only a voice and an optional unit of encounter 1, 2 needs a unit of encounter 1 */
 static const ai_conversation_t conversations[] = { { 0, 1 }, { 1, 2 }, { 3, 1 } };
@@ -96,10 +109,42 @@ static void ticks(const ai_data_t *d, int n, float step) {
     for (int i = 0; i < n; i++) { ai_update(&state, d, &campaign, &game, NULL); walk(step); }
 }
 
+/* PERF_PLAN phase 8: a firing position is chosen only on the unit's timeslice (one unit per tick, after 15 ticks of waiting, actors.c:1381).
+ * Every unit starved: the next ticks hand the slice to actor slot 0, 1, 2 ... one per tick. */
+static void starve(void) {
+    memset(state.service, 200, sizeof(state.service));
+    state.service_now = 0;
+}
+
 static int dead_events;
 static void count_dead_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float target[3]) {
     (void)user; (void)id; (void)pos; (void)target;
     if (kind == GP_EVENT_ACTOR_DEAD) dead_events++;
+}
+
+/* WP7 movement stubs: a flat floor with an optional wall at x = wall_x (a move into it makes no progress and reports blocked). */
+static float wall_x = 1.0e9f;
+static float stub_trace(void *user, const float a[3], const float b[3], float radius) {
+    (void)user; (void)a; (void)b; (void)radius;
+    return 1.0f;
+}
+static int stub_move(void *user, float pos[3], const float delta[3]) {
+    (void)user;
+    if (pos[0] + delta[0] > wall_x) return 1;
+    for (int k = 0; k < 3; k++) pos[k] += delta[k];
+    return 0;
+}
+static float stub_ai_trace(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; return 1.0f; }
+/* a body that cannot walk toward +x (a wall) but can go every other way */
+static float stub_body_trace(void *user, const float a[3], const float b[3]) { (void)user; return b[0] > a[0] + 0.01f ? 0.0f : 1.0f; }
+static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
+static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
+
+static float yaw_between(float a, float b) {
+    float d = fmodf(a - b, 6.2831853f);
+    if (d > 3.14159265f) d -= 6.2831853f;
+    if (d < -3.14159265f) d += 6.2831853f;
+    return fabsf(d);
 }
 
 int main(int argc, char **argv) {
@@ -243,6 +288,7 @@ int main(int argc, char **argv) {
     game.actors[0].pos[0] = 12;
     game.actors[1].pos[0] = 19;
     game.actors[0].ai_flags |= GP_AI_SEATED;
+    starve();
     ticks(&d, 3, 0.1f);
     CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && !game.actors[0].goal_valid && state.unit[0].position == -1);   /* seated: no firing position chosen */
     CHECK(!(game.actors[1].ai_flags & GP_AI_SEATED) && state.unit[1].position == 1);                                 /* its neighbour still gets one */
@@ -267,7 +313,8 @@ int main(int argc, char **argv) {
     ai_reset(&state, &campaign, &d);
     game.actors[0].pos[0] = 12;
     game.actors[1].pos[0] = 19;
-    ticks(&d, 1, 0.1f);
+    starve();
+    ticks(&d, 2, 0.1f);                                                             /* slot 0's slice, then slot 1's */
     CHECK(state.unit[0].position == 0 && state.unit[1].position == 1);              /* each its nearest, nobody shares */
     CHECK(game.actors[0].goal_valid && fabsf(game.actors[0].goal[0] - 10) < 1e-4f);
     game.actors[0].pos[0] = 10;
@@ -309,6 +356,52 @@ int main(int argc, char **argv) {
     ai_op(&state, &d, &campaign, &game, AI_OP_RETREAT, 0x40000000u, 0, 0);
     CHECK(state.encounter[0].maneuvering == 1);
 
+    /* AI_OP_LAND, the dropship interim (vehicles spec P-A5): a squad goes to a cutscene flag; resident, suspended and not-yet-resident units all end up on the ring */
+    {
+        static campaign_point_t pts[2];
+        setup();
+        ai_reset(&state, &campaign, &d);
+        memset(pts, 0, sizeof(pts));
+        pts[1].pos[0] = 100.0f; pts[1].pos[1] = 200.0f; pts[1].pos[2] = 10.0f;
+        campaign.points = pts; campaign.point_count = 2;
+        float before4[3]; memcpy(before4, game.actors[4].pos, 12);
+        ai_land(&state, &campaign, &game, 0x80010000u, 1);                           /* left/b = spawn 2, to flag 1 */
+        float at[3]; campaign_spawn_start_pos(&campaign, 2, at);
+        CHECK(campaign.landing[2] == 2 && campaign.landing[0] == 0 && campaign.landing[4] == 0);
+        CHECK(fabsf(game.actors[2].pos[0] - at[0]) < 1e-4f && fabsf(game.actors[2].pos[1] - at[1]) < 1e-4f && game.actors[2].pos[2] == 10.0f);
+        float dx = at[0] - 100.0f, dy = at[1] - 200.0f, r = sqrtf(dx * dx + dy * dy);
+        CHECK(fabsf(r - 0.9f) < 1e-3f || fabsf(r - 1.8f) < 1e-3f);                  /* on one of the two rings */
+        CHECK(game.actors[4].pos[0] == before4[0] && game.actors[0].pos[0] == 0.0f);   /* nobody else moved */
+        float again[3]; campaign_spawn_start_pos(&campaign, 2, again);
+        CHECK(again[0] == at[0] && again[1] == at[1]);                              /* the same id, the same spot */
+        float other[3]; campaign_spawn_start_pos(&campaign, 3, other);
+        CHECK(other[0] == spawns[3].pos[0] && other[1] == spawns[3].pos[1]);        /* an untouched spawn starts at its row */
+        /* a suspended unit: the record moves, and the unit comes back there */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        campaign.points = pts; campaign.point_count = 2;
+        gameplay_suspend_actor(&game, 2);
+        ai_land(&state, &campaign, &game, 0x80010000u, 1);
+        campaign_spawn_start_pos(&campaign, 2, at);
+        unsigned moved = 0;
+        for (unsigned k = 0; k < game.persistent_count; k++) if (game.persistent[k].id == 2) moved = fabsf(game.persistent[k].pos[0] - at[0]) < 1e-4f;
+        CHECK(moved);
+        /* a dead unit, a flag that does not exist and a plain ai_op are left alone */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        campaign.points = pts; campaign.point_count = 2;
+        campaign.state.spawn_dead[0] |= 1u << 2;
+        ai_land(&state, &campaign, &game, 0x80010000u, 1);
+        CHECK(campaign.landing[2] == 0);
+        campaign.state.spawn_dead[0] = 0;
+        ai_land(&state, &campaign, &game, 0x80010000u, 2);
+        CHECK(campaign.landing[2] == 0);
+        ai_op(&state, &d, &campaign, &game, AI_OP_LAND, 0x80010000u, 1, 1);        /* the generic path ignores it (ai_land needs a writable campaign) */
+        CHECK(campaign.landing[2] == 0 && game.actors[2].pos[0] == 10.0f);
+        campaign.landing[3] = 2; campaign_start(&campaign, 1);
+        CHECK(campaign.landing[3] == 0);                                              /* a new game forgets it (campaign_start refuses a campaign with no package, but clears first) */
+    }
+
     /* ai_conversation: unable to begin (status 5) without a required participant, a voice always plays */
     setup();
     ai_reset(&state, &campaign, &d);
@@ -319,6 +412,185 @@ int main(int argc, char **argv) {
     ai_op(&state, &d, &campaign, &game, AI_OP_MIGRATE, 0x80010000u, 0x00000001u, 0);   /* a unit of left/b joins encounter 1 */
     CHECK(ai_conversation_begin(&state, &d, &campaign, 2) == 1);
     CHECK(ai_conversation_begin(&state, &d, &campaign, 9) == 1);   /* an unknown conversation is not blocked */
+
+    /* ---- WP7: movement (docs/PERF_NOTES.md "AI movement (WP7)") ---- */
+    {
+        const float turn = 5.2359878f / 30.0f;   /* 300 degrees a second, per tick */
+        /* every actor moves every 30 Hz tick (ai/actors.c:4200-4243), the walk flag stays up through a shot (bipeds.c:3607-3634 reads the throttle) */
+        setup();
+        gameplay_actor_t *a = &game.actors[0];
+        a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 0.0f;
+        int every_tick = 1;
+        for (int i = 0; i < 12; i++) {
+            float before = a->pos[0];
+            if (i == 6) a->state = GP_ATTACK;                  /* what actor_shoot does */
+            gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            every_tick &= a->pos[0] > before + 0.03f && a->pos[0] < before + 0.0345f;
+            CHECK(a->moving > 0 && a->state == GP_MOVE);
+        }
+        CHECK(every_tick);
+
+        /* a body facing away turns at the turning rate and does not move until it is within 30 degrees of the goal (actor_moving.c:2682) */
+        setup();
+        a = &game.actors[0];
+        a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 3.14159265f;
+        int first_move = -1, step_ok = 1;
+        float last = a->yaw;
+        for (int i = 0; i < 40; i++) {
+            gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            step_ok &= yaw_between(a->yaw, last) <= turn + 1e-4f;
+            last = a->yaw;
+            if (first_move < 0 && a->pos[0] > 0.001f) first_move = i;
+        }
+        CHECK(step_ok);
+        CHECK(first_move >= 13 && first_move <= 16);   /* 180 - 30 degrees at 10 degrees a tick */
+        CHECK(a->moving > 0);
+
+        /* sense() no longer snaps the body to the target while the unit walks to its goal */
+        setup();
+        a = &game.actors[0];
+        a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN;
+        a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 0.0f;
+        float player[3] = { 0.0f, 5.0f, 0.0f }, worst = 0.0f;
+        for (int i = 0; i < 24; i++) {
+            gameplay_update(&game, GP_STEP, player, &stub_world);
+            if (yaw_between(a->yaw, 0.0f) > worst) worst = yaw_between(a->yaw, 0.0f);
+        }
+        CHECK(a->last_seen > 0.0f && worst < 0.01f);   /* it saw the player (90 degrees to its side) and kept walking at its goal */
+
+        /* no sidestep shove: against a wall the body stays on its line and counts the blocked moves */
+        setup();
+        a = &game.actors[0];
+        wall_x = 2.0f;
+        a->goal_valid = 1; a->goal[0] = 10.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f; a->yaw = 0.0f;
+        for (int i = 0; i < 120; i++) gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+        CHECK(a->pos[1] == 0.0f && a->pos[0] > 1.9f && a->pos[0] <= 2.0f && a->blocked > 20);
+        wall_x = 1.0e9f;
+
+        /* the stuck detector: a go to behind a wall, a body that can only leave sideways: after STUCK_BLOCKED_TICKS blocked moves the unit heads for a detour */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_op(&state, &d, &campaign, &game, AI_OP_COMMAND_LIST, 0x80000000u, 0, 0);   /* squad left/a: go to (3, 0) */
+        wall_x = 1.0f;
+        game.actors[0].pos[0] = 0.0f; game.actors[0].pos[1] = 0.0f; game.actors[0].yaw = 0.0f;
+        ai_world_t aw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace };
+        float detour_y = 0.0f;
+        for (int i = 0; i < 90; i++) {
+            ai_update(&state, &d, &campaign, &game, &aw);
+            gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            if (fabsf(game.actors[0].goal[1]) > fabsf(detour_y)) detour_y = game.actors[0].goal[1];
+        }
+        CHECK(fabsf(detour_y) > 0.5f);   /* a probe heading round the wall was set as the goal */
+        wall_x = 1.0e9f;
+
+        /* the firing position it holds is kept against a near equal (OpenCE's discard list and the port's hysteresis: no flip-flop) */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;   /* nobody else claims a position */
+        game.actors[0].pos[0] = 14.0f;                                 /* 4 from position 0 (x 10), 6 from position 1 (x 20) */
+        state.unit[0].position = 1; state.unit[0].reselect = 1;
+        starve(); ai_update(&state, &d, &campaign, &game, NULL);       /* slot 0 has the timeslice (phase 8) */
+        CHECK(state.unit[0].position == 1);                            /* 6 - 3 < 4 */
+        game.actors[0].pos[0] = 12.0f;                                 /* now 2 from position 0 and 8 from position 1 */
+        state.unit[0].reselect = 1;
+        starve(); ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.unit[0].position == 0);                            /* clearly better: it does leave */
+        state.unit[0].reselect = 1;
+        starve(); ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.unit[0].position == 0 && state.unit[0].avoid == 1);   /* the one it left is a discard, not chosen again while another is open */
+
+        /* a squad with no firing position for its state chases the target it knows through the same steering as every walk (steer, not a straight line) */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        a = &game.actors[4]; state.unit[4].squad = 0;                 /* right's only squad: every mask is 0 */
+        a->pos[0] = 20.0f; a->target = -1; a->last_seen = 2.0f;
+        a->last_target[0] = 30.0f; a->last_target[1] = 5.0f; a->last_target[2] = 0.0f;
+        ai_update(&state, &d, &campaign, &game, &aw);
+        CHECK(a->goal_valid && fabsf(a->goal[0] - 30.0f) < 1e-4f && fabsf(a->goal[1] - 5.0f) < 1e-4f);
+        a->last_target[0] = 22.0f; a->last_target[1] = 0.0f;           /* within 4 wu: it stops and fights */
+        ai_update(&state, &d, &campaign, &game, &aw);
+        CHECK(!a->goal_valid);
+    }
+
+    /* ---- PERF_PLAN phases 6-8 ---- */
+    {
+        /* phase 8: the timeslice. After a reset nobody chooses for 15 ticks, then one unit a tick (actors.c:1381-1419), and the reselect timer
+         * is staggered by the unit id */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        game.actors[0].pos[0] = 12; game.actors[1].pos[0] = 19; game.actors[3].pos[0] = 25;   /* squad a: units 0, 1, 3 */
+        int picked_at[5] = { -1, -1, -1, -1, -1 }, same_tick = 0;
+        for (int t = 1; t <= 24; t++) {
+            ai_update(&state, &d, &campaign, &game, NULL);
+            int now = 0;
+            for (int k = 0; k < 5; k++) if (picked_at[k] < 0 && state.unit[k].reselect) { picked_at[k] = t; now++; }
+            if (now > 1) same_tick = 1;
+            if (t == 15) CHECK(!state.unit[0].reselect && !state.unit[1].reselect && !state.unit[3].reselect && state.unit[0].position == -1);
+        }
+        CHECK(!same_tick);                                                              /* never two choices on one tick */
+        CHECK(picked_at[0] == 16 && picked_at[1] == 17 && picked_at[3] == 19);         /* slot order, one a tick (slot 2 holds the 18th) */
+        CHECK(state.unit[0].position == 0 && state.unit[1].position == 1 && state.unit[3].position == -1);   /* two positions, three units */
+        CHECK(state.unit[1].reselect == 240 + 1 - (24 - 17) && state.unit[3].reselect == 240 + 3 - (24 - 19));   /* 240 + (id & 7), counting down */
+
+        /* phase 8: best first. The positions are rated without rays, sorted, and the line of sight is cast in that order until nothing left
+         * can win: the nearest clear position with as few rays as the bound allows */
+        ai_data_t many = d;
+        many.encounters = many_encounters; many.positions = many_positions; many.position_count = 9;
+        ai_world_t los = { .trace = counting_los };
+        setup();
+        ai_reset(&state, &campaign, &many);
+        for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+        game.actors[0].pos[0] = 9.0f; game.actors[0].target = -1; game.actors[0].last_seen = 2.0f;   /* engaged */
+        los_calls = 0; los_clear_x = -1.0e9f;
+        starve(); ai_update(&state, &many, &campaign, &game, &los);
+        CHECK(state.unit[0].position == 0 && los_calls == 1);                           /* all clear: the nearest, one ray (it rated 8) */
+        los_calls = 0; los_clear_x = 12.5f; state.unit[0].position = -1; state.unit[0].reselect = 0; state.unit[0].avoid = -1;
+        starve(); ai_update(&state, &many, &campaign, &game, &los);
+        CHECK(state.unit[0].position == 3 && los_calls == 4);                           /* 10, 11, 12 blocked: the first clear one, x 13 */
+        los_calls = 0; los_clear_x = 1.0e9f; state.unit[0].position = -1; state.unit[0].reselect = 0; state.unit[0].avoid = -1;
+        starve(); ai_update(&state, &many, &campaign, &game, &los);
+        CHECK(los_calls == 4 && state.unit[0].position == 0);                          /* all blocked: the ray budget [D], best of those it rated */
+        los_calls = 0; game.actors[0].last_seen = 0.0f; game.actors[0].target = -2;    /* not engaged: no rays at all */
+        state.unit[0].position = -1; state.unit[0].reselect = 0; state.unit[0].avoid = -1;
+        starve(); ai_update(&state, &many, &campaign, &game, &los);
+        CHECK(los_calls == 0 && state.unit[0].position == 0);
+
+        /* phase 6 item 5: encounter phasing. An encounter's platoons run on the tick whose phase (tick % 15) is its index: "right" (1) on tick 1,
+         * "left" (0) on tick 15 */
+        ai_data_t phased = d;
+        phased.platoons = right_rule_platoons;
+        setup();
+        ai_reset(&state, &campaign, &phased);
+        campaign.state.spawn_dead[0] |= 1u << 4;   /* the one unit of "right" */
+        CHECK(state.encounter[1].defending == 1);
+        ai_update(&state, &phased, &campaign, &game, NULL);
+        CHECK(state.encounter[1].defending == 0);                                       /* tick 1 = its phase */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        campaign.state.spawn_dead[0] |= 0x3;
+        for (int i = 0; i < 14; i++) ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.encounter[0].defending == 1);                                       /* "left": not before tick 15 */
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.encounter[0].defending == 0);
+
+        /* phase 7 in ai.c: a dormant unit gets no firing position; ai_force_active marks the encounter's actors; a command list that moves the
+         * unit wakes it (actor_moving.c:2270) */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        game.actors[0].pos[0] = 12;
+        game.actors[0].dormant = 1;
+        starve(); ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.unit[0].position == -1 && !state.unit[0].reselect && game.actors[0].dormant);
+        ai_op(&state, &d, &campaign, &game, AI_OP_FORCE_ACTIVE, 0x00000000u, 0, 1);
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK((game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[4].ai_flags & GP_AI_FORCE_ACTIVE));
+        ai_op(&state, &d, &campaign, &game, AI_OP_FORCE_ACTIVE, 0x00000000u, 0, 0);
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE));
+        ai_op(&state, &d, &campaign, &game, AI_OP_COMMAND_LIST, 0x80000000u, 0, 0);   /* squad a: go to (3, 0) */
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(!game.actors[0].dormant && game.actors[0].goal_valid);
+    }
 
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;

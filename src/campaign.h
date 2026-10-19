@@ -59,8 +59,20 @@ enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
  * (value >> 16) - 1'th living unit is meant, 0 the first), value & 0xffff the seat label hash (campaign_label_hash: the label is compared whole and without
  * case, like _stricmp). EXIT (unit_scripting_exit_vehicle): the same unit, or CAMP_VEH_UNIT_SELF, the vehicle itself as a unit (a cargo vehicle leaving its
  * carrier). ENTERABLE (unit_set_enterable_by_player): arg 0 / 1. FREE_RIDERS (ai_free_units over vehicle_riders): the actors seated in the vehicle leave AI control.
- * 6..9 are reserved for phase C (unload, load_magic, hover, recording_play); validate() refuses them until then. */
-enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_ENTERABLE = 5, CAMP_VEH_FREE_RIDERS = 10 };
+ * P-C2 (vehicles spec, Pelican + cargo): LOAD_MAGIC (units.c vehicle_load_magic of the player into a seat, at once, no enter clip): arg CAMP_VEH_UNIT_PLAYER, value the seat
+ * label hash; HOVER (vehicle_hover): arg 0 / 1; RECORDING (recording_play_and_hover / _and_delete): arg the scenario recording index, value 0 hover at the end, 1
+ * delete at the end, 2 (P-C4, a Banshee flown from its pilot's command list: recording = 900 + the list) the pilot dies at the end of the path and the ship falls; CARGO (unit_enter_vehicle of a VEHICLE into a carrier's seat, units.c unit_scripting_enter_vehicle): aux names the CARRIER, arg the cargo vehicle's
+ * object name, value the seat label hash.
+ * P-C3 (vehicles spec, c_dropship + riders): LOAD_SQUAD (units.c vehicle_scripting_load_magic of an `ai_actors` list): arg the ai reference, value the SEAT MASK (bit n = the
+ * n'th seat of the vehicle's type whose lower case label contains the script's substring; the compiler resolves it, the labels are the map module's SEAT_LABELS); the
+ * living units of the reference take the free seats of the mask in tag order, at once. UNLOAD (units.c vehicle_scripting_unload): value the seat mask; every unit seated in a
+ * seat of the mask leaves it (arg unused, 0). 6 stays reserved.
+ * P-C4 (Banshee): LOAD_SQUAD with the driver seat's mask seats the pilot (the Banshee's seat is driver and gunner in the tag); RECORDING plays a flight baked from a command list.
+ * P-C5 (lifepods, in-level cutscene F3): CAMERA (camera_set_relative, camera/camera_scripting.c scripted_camera_set with a relative object): aux names the vehicle the camera follows,
+ * arg the cutscene camera point (campaign/cameras.bin), value the transition ticks, which must be 0 (a30's one use); the point's position is an offset from the vehicle. */
+enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_ENTERABLE = 5, CAMP_VEH_FREE_RIDERS = 10,
+       CAMP_VEH_LOAD_MAGIC = 7, CAMP_VEH_HOVER = 8, CAMP_VEH_RECORDING = 9, CAMP_VEH_CARGO = 11, CAMP_VEH_LOAD_SQUAD = 12, CAMP_VEH_UNLOAD = 13, CAMP_VEH_CAMERA = 14 };
+
 #define CAMP_VEH_ANY 1023u   /* the object name field of an EXIT of whatever vehicle the unit sits in (player or actor) */
 #define CAMP_VEH_UNIT_PLAYER 0xFFFFFFFFu
 #define CAMP_VEH_UNIT_SELF 0xFFFFFFFEu
@@ -74,10 +86,11 @@ static inline uint32_t campaign_label_hash(const char *s) {
 /* The level answers the vehicle predicates (it owns the vehicle table); no callback: no vehicle exists (false). kind CAMP_VQ_SEAT_TEST: is the occupant of a
  * seat labelled (code & 0xffff) hash in the unit list (code >> 16: 0 = the players)? CAMP_VQ_POSITION: where is the bounding sphere centre of the vehicle named
  * `name` (returns 0 when it does not exist). */
-enum { CAMP_VQ_SEAT_TEST, CAMP_VQ_POSITION };
+enum { CAMP_VQ_SEAT_TEST, CAMP_VQ_POSITION,
+       CAMP_VQ_REC_TIME };   /* recording_time (cutscene/recorded_animations.c recorded_animation_time): the ticks the object's recording has left, 0 when none plays */
 /* a10's cryotube unit-seat animation, kept render-only because its stationary vehi has no physics runtime here.
  * arg: scenario object name (cryotube_1 / cryotube_2); aux: opening, closing, or player exit. */
-enum { CAMP_CHOREO_HATCH_OPEN, CAMP_CHOREO_HATCH_CLOSE, CAMP_CHOREO_PLAYER_EXIT };
+enum { CAMP_CHOREO_HATCH_OPEN, CAMP_CHOREO_HATCH_CLOSE, CAMP_CHOREO_PLAYER_EXIT, CAMP_CHOREO_PLAYER_ENTER };   /* ENTER: unit_enter_vehicle of the player into a cryotube (units.c unit_scripting_enter_vehicle) */
 /* show_hud_help_text, enable_hud_help_flash, hud_set_help_text (hud_messaging.c:610,629: the message only takes while help is shown),
  * display_scenario_help (a modal help screen, ui_widget.c:4703) and player_action_test_reset (player_control.c:1611) */
 enum { CAMP_HELP_SHOW, CAMP_HELP_FLASH, CAMP_HELP_TEXT, CAMP_HELP_SCREEN, CAMP_ACTION_RESET };
@@ -119,8 +132,14 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_GAME_TIME,         /* game_time: the game tick, campaign_t.game_ticks, set by the level */
        /* appended for the vehicles (P-B5, D12) */
        CAMP_P_VEH_SEAT_TEST,     /* vehicle_test_seat_list (units.c unit_scripting_vehicle_test_seat_list): arg the vehicle's object name, value = seat label hash | list << 16 (0 = players) */
-       CAMP_P_VEH_IN_VOLUME };   /* volume_test_objects(_all) over one named vehicle (hs_library_external.c hs_trigger_volume_test_objects: its bounding sphere centre in the volume, false when it
+       CAMP_P_VEH_IN_VOLUME,     /* volume_test_objects(_all) over one named vehicle (hs_library_external.c hs_trigger_volume_test_objects: its bounding sphere centre in the volume, false when it
                                   * does not exist): arg the vehicle's object name, value = trigger volume * 2 + 1 for volume_test_objects_all */
+       /* appended for the Pelican (P-C2) */
+       CAMP_P_VEH_REC_TIME,      /* recording_time of one named vehicle: arg its object name; the ticks its recording has left (the level answers, CAMP_VQ_REC_TIME), 0 when none plays or it does not exist */
+       CAMP_P_CAMERA_TIME,
+       CAMP_P_WEAPON_READIED,    /* unit_has_weapon_readied of the player (unit_scripting_commands.c:274): the current weapon's definition is arg = the port's weapon kind (WPN_*); campaign_t.player_weapon, set by the level each frame */
+       CAMP_P_NIGHT_VISION };    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
+
 /* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
 /* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
 #define CAMP_SEE_DOOR 0xC0000000u   /* | object name: a placed machine (hs_unit_can_see_object: the object's centre) */
@@ -170,6 +189,8 @@ typedef struct { char name[32]; float initial; uint32_t flags; } campaign_group_
  * 3 device_set_position_immediate (group snap), 4 device_group_set (arg = group index), 5 device_group_set_immediate. */
 enum { CAMP_DOOR_POSITION, CAMP_DOOR_POWER, CAMP_DOOR_AUTOMATIC, CAMP_DOOR_POSITION_IMMEDIATE, CAMP_DOOR_GROUP, CAMP_DOOR_GROUP_IMMEDIATE };
 typedef struct { uint32_t start, count, gate; char name[32]; } campaign_track_t;
+/* CAMP_OP_WAIT: a, b the predicate range, value the timeout in seconds (< 0 none), c the sleep_until period in ticks (0: every frame, the port's own
+ * waits; tools/assets/convert_campaign.py emits OpenCE's default 30 when the script gives none). */
 typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
 /* One HUD nav point (hud_nav_point_datum): used 0 free; a cutscene flag reference, the hudg arrow, the script's z offset. */
 typedef struct { uint32_t used, flag, arrow; float z; } campaign_nav_t;
@@ -183,7 +204,7 @@ typedef struct {
 typedef struct {
     uint32_t pc[CAMPAIGN_MAX_TRACKS];
     float wait[CAMPAIGN_MAX_TRACKS], globals[CAMPAIGN_MAX_GLOBALS];
-    float delay_target[CAMPAIGN_MAX_TRACKS]; /* sleep argument evaluated once on entry */
+    float delay_target[CAMPAIGN_MAX_TRACKS]; /* sleep argument evaluated once on entry; a WAIT with a period: the wait time of its next evaluation (-1 on entry) */
     float door_position[CAMPAIGN_MAX_OBJECTS], door_power[CAMPAIGN_MAX_OBJECTS];
     float spawn_body_vitality[CAMPAIGN_MAX_SPAWNS]; /* fraction of original body health */
     uint32_t spawn_active[CAMPAIGN_MAX_SPAWNS / 32], spawn_dead[CAMPAIGN_MAX_SPAWNS / 32];
@@ -237,9 +258,15 @@ typedef struct {
     int unsafe_save;              /* not game_safe_to_save (game.c:533): the level sets it each frame; 0 (safe) when never set */
     int unsafe_speak;             /* not game_safe_to_speak (game.c:590): the level sets it each frame; 0 (safe) when never set */
     uint32_t game_ticks;          /* game_time: the level sets it each frame (the game tick of the running game) */
+    float camera_ticks;           /* camera_time: the ticks left of the scripted camera's transition, the level sets it each frame (a30's extraction cutscenes sleep on it) */
+    int player_weapon;            /* unit_has_weapon_readied: the WPN_* kind of the player's current weapon + 1, 0 none (dead, not yet armed); the level sets it each frame; 0 when never set */
+    int night_vision;             /* unit_solo_player_integrated_night_vision_is_active: zoomed with a night vision weapon (the sniper), the level sets it each frame; 0 when never set */
     float group_value[CAMPAIGN_MAX_GROUPS];   /* device group actual values (devices.c group->actual_value), set by the level each frame; 0 when never set */
     int (*vehicle_query)(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]);   /* CAMP_VQ_*, the level's vehicle table; NULL: no vehicles */
     void *vehicle_user;
+    /* Dropship interim (vehicles spec P-A5, off unless the package uses AI order CAMP_AI_OP_LAND): per spawn, cutscene flag + 1 where the squad
+     * "landed", 0 = its start position. Not part of the snapshot (a checkpoint restore forgets it: the units come back at their start). */
+    uint16_t landing[CAMPAIGN_MAX_SPAWNS];
     char error[128];
 } campaign_t;
 
@@ -253,6 +280,11 @@ const campaign_event_t *campaign_event(const campaign_t *c);
 int campaign_ack(campaign_t *c, uint32_t event_id);
 int campaign_contains(const campaign_volume_t *v, const float p[3]);
 int campaign_spawn_matches(const campaign_spawn_t *spawn, uint32_t ai_datum);
+/* AI order value of the dropship interim, equal to ai.h AI_OP_LAND (ai.c asserts it): the squad is put at a cutscene flag, arg the ai reference, aux the flag. */
+#define CAMP_AI_OP_LAND 20
+/* Where a unit starts: its landing spot (the flag, spread on a fixed ring by spawn id so a squad does not stand in one point) when CAMP_AI_OP_LAND
+ * put it there, else its start position. Always writes out[3]. */
+void campaign_spawn_start_pos(const campaign_t *c, uint32_t spawn_id, float out[3]);
 void campaign_set_dead(campaign_t *c, uint32_t spawn_id);
 /* Publish resident actor body vitality after combat; dormant actors retain last value. */
 void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction);
@@ -265,6 +297,9 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
 void campaign_note_actions(campaign_t *c, uint32_t bits);
 /* Whether the named scenario object exists: a script's object_create / object_destroy decides, else `initially` (an automatic placement). */
 int campaign_object_alive(const campaign_t *c, uint32_t name, int initially);
+/* The level ends an object by itself (a recorded vehicle at the end of recording_play_and_delete, cutscene/recorded_animations.c hs_object_destroy): the same bits a
+ * script's object_destroy sets, so the object is not created again. */
+void campaign_object_end(campaign_t *c, uint32_t name);
 /* The BSP file name of section `bsp` of map index `map` (map.h order: 0 a10, 1 a30; NULL otherwise and past the gameplay BSPs), and how many level select
  * sections that map offers (a10 CAMPAIGN_SECTIONS, a30 1, an Alpha map 0: its start points are its BSPs, map.c map_start_count). */
 const char *campaign_bsp_name(unsigned map, unsigned bsp);
@@ -275,4 +310,6 @@ unsigned campaign_section_count(unsigned map);
 const char *campaign_section_name(unsigned section);
 /* Call right after campaign_start(). Returns the teleport point of a section (NULL for section 0 or if the package lacks it). */
 const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section);
+/* The trigger volume a level-select section starts inside (its mission thread's first wait), NULL for the beginning. */
+const campaign_volume_t *campaign_section_volume(const campaign_t *c, unsigned section);
 #endif

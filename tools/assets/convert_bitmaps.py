@@ -27,12 +27,29 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
+import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
 F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
 
 # bitmaps that keep their original size (the first-person hands are on screen all the time)
 KEEP_ORIGINAL = {"characters\\cyborg\\fp\\bitmaps\\cyborg hands"}
+
+# Source-resolution picks for constantly visible or frequently seen surfaces. Keep the list exact:
+# the 128 px default and the Performance actor / landscape cap stay in force for every other bitmap.
+HIRES_TEXTURE_LIMIT = 256
+HIRES_BITMAPS = {
+    "characters\\cyborg\\bitmaps\\cyborg",
+    "weapons\\assault rifle\\fp\\bitmaps\\assault rifle_fp",
+    "weapons\\assault rifle\\fp\\bitmaps\\display_fp",
+    "weapons\\pistol\\fp\\bitmaps\\pistol",
+    "weapons\\plasma rifle\\fp\\bitmaps\\plasma rifle_fp",
+    # High-coverage Pillar of Autumn BSP materials (a10a-a10g; see docs/ASSETS.md).
+    "levels\\a10\\bitmaps\\panel scuff",
+    "levels\\a10\\bitmaps\\panel strip",
+    "levels\\a10\\bitmaps\\panel generic",
+    "levels\\a10\\bitmaps\\tech rack plate",
+}
 
 # Xbox tints the Chief's silver diffuse map at runtime: shader_model "change color source" picks an object colour
 # (the biped's change colors[a..d]) and the multipurpose map's blue channel masks where it is applied.  The DC has no
@@ -41,6 +58,11 @@ TINT_SHADERS = "characters\\cyborg\\"
 TINT_BIPED = "characters\\cyborg\\cyborg"
 TINT_GAIN = 1.2   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain)
 TINT = {}
+
+# The cube map of a model shader that gets the reflection pass (env_reflect.ENV_SHADERS, the Chief's visor) is baked into ONE sphere map of the
+# world direction (the PVR has no cube maps; src/env_reflect.h samples it): cube bitmap tag index -> tag.  Every other cube map keeps converting
+# as before (its first face).  RGB565, 128 x 128, no mips and no VQ: a 32 KB smooth gradient, sampled bilinearly over a visor-sized patch.
+ENV_CUBES = {}
 
 # The original Cortana transparent-generic hair/body shaders use additive
 # framebuffer blending and their last combiner stage says "color scale by 4".
@@ -72,7 +94,8 @@ def apply_cortana_scale(img):
 # not an OpenCE number; the user's boot decides it.
 VEHICLE_TEXTURE_LIMIT = 512           # largest side of a vehicle shader_model base map (Xbox: 512; the per-model budget below halves it where needed)
 VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
-VEHICLE_KMEANS_ITERS = 24             # codebook refinement (10 for everything else): the hull gains ~0.3 dB
+VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runtime CPU work (was 10)
+VEHICLE_KMEANS_ITERS = 24             # keep the vehicle bake's existing refinement count
 VEHICLE_LUMA_FLOOR = 0.30
 VEHICLE_GAIN_MAX = 2.0
 # Base texture bytes per vehicle model (sum over the base maps its shaders name, the number export_vehicles.py gates), proposed from
@@ -537,6 +560,8 @@ def choose(bm, bd, path):
         return "detail", LIMIT["detail"]
     if btype == "sprites":
         return "sprite", LIMIT["sprite"]
+    if path in HIRES_BITMAPS:
+        return "default", HIRES_TEXTURE_LIMIT
     return "default", LIMIT["default"]
 
 
@@ -567,6 +592,8 @@ def convert_tag(m, tag):
     for bi, bd in enumerate(bds):
         sub = {"w": bd["width"], "h": bd["height"], "format": bd["format"]}
         cat, limit = choose(node, bd, tag.path)
+        if tag.index in ENV_CUBES and bi == 0 and bd["type"] == "cube map":
+            cat, limit = "env", er.SPHERE_SIDE
         veh = VEHICLE.get(tag.index) if cat == "default" else None
         if veh:
             limit = veh["side"]
@@ -575,7 +602,7 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
-        img = decode(m, bd)
+        img = er.sphere_for_tag(m, tag) if cat == "env" else decode(m, bd)
         if img is None:
             sub["skipped"] = f"unsupported format {bd['format']}"
             info.setdefault("data", []).append(sub)
@@ -593,6 +620,8 @@ def convert_tag(m, tag):
         side, height = side_for(bd["width"], bd["height"], limit), 0
         if cat == "sky" and bd["width"] != bd["height"]:
             side, height = rect_for(bd["width"], bd["height"], limit)
+        if cat == "env":
+            side = er.SPHERE_SIDE
         a = np.asarray(img)[..., 3]
         if cat == "detail":
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
@@ -603,8 +632,8 @@ def convert_tag(m, tag):
         else:
             fmt = FMT_4444
         levels = mip_chain(img, side, height or None)
-        if cat == "interface":
-            levels = levels[:1]  # UI: no mips
+        if cat in ("interface", "env"):
+            levels = levels[:1]  # UI and the reflection sphere map: no mips
         grey_px = None
         if cat == "detail":
             shift = int(round(math.log2(bd["width"] / side))) if bd["width"] > 0 else 0
@@ -614,10 +643,10 @@ def convert_tag(m, tag):
             # raw for VRAM (~8 KB vs ~43 KB a 128 px detail map, 4-5 per outdoor map).
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         px = [pack_pixels(np.asarray(l), fmt) for l in levels]
-        use_vq = side * (height or side) >= 32 * 32 and cat != "interface"
+        use_vq = side * (height or side) >= 32 * 32 and cat not in ("interface", "env")
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
-            blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else 10)
+            blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)
             flags |= F_VQ
         else:
             blob = raw_encode(px) if len(levels) > 1 else twiddled_bytes(px[0])
@@ -655,6 +684,9 @@ def main(argv):
     if "--tint-gain" in argv:
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
     TINT.update(tint_table(m))
+    ENV_CUBES.clear()
+    ENV_CUBES.update(er.env_cube_tags(m))
+    print(f"  {len(ENV_CUBES)} cube maps baked as reflection sphere maps")
     print(f"  {len(TINT)} bitmaps tinted (change color baked)")
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))

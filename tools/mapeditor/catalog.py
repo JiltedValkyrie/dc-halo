@@ -26,8 +26,12 @@ from pathlib import Path
 
 import numpy as np
 
+from . import ensure_asset_tools
 from . import formats as F
 from . import paths as P
+
+ensure_asset_tools()
+import convert_placements as CP  # noqa: E402  (the .pl membership rule the editor must show)
 
 KIND_NAMES = ("scenery", "biped", "vehicle", "equipment", "weapon", "machine", "control", "light_fixture")
 # inventory.json block name, palette name, object-names type string ('device machine' is the scenario's machine type)
@@ -422,6 +426,7 @@ class Catalog:
         self._placement_bsps = None
         self._gameplay = None
         self._bsp_boxes = {}
+        self._trees = None
         self._bsp_names = None
         self._object_models = {}
 
@@ -763,6 +768,19 @@ class Catalog:
         self._bsp_cache[index] = data
         return data
 
+    def _collision_trees(self):
+        """{bsp index: collision tree} of the converted BSPs (bsp/<name>.dcc): the leaf test of convert_placements.build_pl. Empty when none is built."""
+        if self._trees is None:
+            self._trees = {}
+            for b, name in enumerate(self.bsp_names):
+                path = self.paths.bsp / f"{name}.dcc"
+                if path.is_file():
+                    try:
+                        self._trees[b] = CP.load_collision_tree(path)
+                    except (OSError, ValueError):
+                        pass
+        return self._trees
+
     def _chunk_boxes(self, index):
         if index not in self._bsp_boxes:
             self._bsp_boxes[index] = F.read_dcb_chunk_boxes(self.paths.bsp / f"{self.bsp_names[index]}.dcb")
@@ -859,12 +877,22 @@ class Catalog:
         # what the .pl holds)
         positions = np.array([e.position for e in self._placements], np.float64).reshape(-1, 3)
         members = []
+        trees = self._collision_trees()
+        leaf = np.zeros((len(self.bsp_names), len(positions)), bool)   # OpenCE object_types.c: a leaf of the BSP's bsp3d holds the position
+        for b, tree in trees.items():
+            leaf[b] = [CP.on_bsp(tree, p) for p in positions]
+        any_leaf = leaf.any(0)
         for b in range(len(self.bsp_names)):
             lo, hi = self._chunk_boxes(b)
             inside = np.zeros(len(positions), bool)
             for start in range(0, len(positions), 256):
                 p = positions[start:start + 256, None, :]
                 inside[start:start + 256] = ((lo - 0.5 <= p) & (p <= hi + 0.5)).all(2).any(1)
+            if trees:   # the same rule as convert_placements.build_pl
+                if b in trees:
+                    inside &= leaf[b] | ~any_leaf
+                if self.bsp_names[b] in CP.CUTSCENE_BSPS:
+                    inside &= any_leaf
             members.append(inside)
         self._placement_bsps = {}
         for j, e in enumerate(self._placements):

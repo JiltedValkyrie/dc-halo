@@ -34,7 +34,7 @@ static void event(void *user, unsigned kind, uint32_t id, const float pos[3], co
     f->deaths += kind == GP_EVENT_PLAYER_DEAD;
 }
 static gameplay_world_t world(fixture_t *f) {
-    gameplay_world_t w = {world_trace, world_move, event, f, NULL};
+    gameplay_world_t w = {world_trace, world_move, event, f, NULL, NULL, NULL, NULL};
     return w;
 }
 static void ticks(unsigned n, const gameplay_world_t *w) {
@@ -208,7 +208,7 @@ static void bounded_work_and_snapshot(void) {
     CHECK(f.traces <= 4 && f.moves <= 16, "bounded sensing and collision");
     unsigned tick = game.tick;
     gameplay_update(&game, 30.0f, player, &w);
-    CHECK(game.tick - tick == 4 && game.dropped_ticks == 1, "loading stall catchup capped");
+    CHECK(game.tick - tick == GP_MAX_STEPS && game.dropped_ticks == 1, "loading stall catchup capped");   /* 2 since PERF_PLAN phase 6 item 7 */
     gameplay_t saved = game;
     ticks(10, &w);
     gameplay_t result = game;
@@ -364,7 +364,7 @@ static void p_event(void *user, unsigned kind, uint32_t id, const float pos[3], 
     if (kind == GP_EVENT_EXPLOSION) { p_explosions++; p_cutoff = to[0]; }
 }
 static gameplay_world_t pworld(pfixture_t *f) {
-    gameplay_world_t w = { p_trace, NULL, p_event, f, p_trace_n };
+    gameplay_world_t w = { p_trace, NULL, p_event, f, p_trace_n, NULL, NULL, NULL };
     return w;
 }
 static void bind_weapon_tables(void) {
@@ -602,7 +602,7 @@ static void d_event(void *user, unsigned kind, uint32_t id, const float pos[3], 
     }
 }
 static gameplay_world_t dworld(dfixture_t *f) {
-    gameplay_world_t w = { NULL, NULL, d_event, f, NULL };
+    gameplay_world_t w = { NULL, NULL, d_event, f, NULL, NULL, NULL, NULL };
     return w;
 }
 static int near3(const float v[3], float x, float y, float z, float e) {
@@ -1001,7 +1001,7 @@ static void v_event(void *user, unsigned kind, uint32_t id, const float pos[3], 
     if (kind == GP_EVENT_ACTOR_SCREAM) { f->scream++; f->id = id; CHECK(to[0] == (float)GP_SCREAM_GRENADE_ATTACHED, "scream type"); }
 }
 static gameplay_world_t vworld(vfixture_t *f) {
-    gameplay_world_t w = { v_trace, v_move, v_event, f, NULL };
+    gameplay_world_t w = { v_trace, v_move, v_event, f, NULL, NULL, NULL, NULL };
     return w;
 }
 static void vticks(unsigned n, const gameplay_world_t *w) {
@@ -1765,7 +1765,7 @@ static double shots_per_second(int variant, uint8_t faction, int difficulty) {
     pfixture_t pf = {0};
     gameplay_world_t w = pworld(&pf);
     w.event = mc_event;
-    float feet[3] = {0, 0, 0};
+    float feet[3] = {0, 4, 0};   /* off the marine's line to the elite: an allied marine does not fire through the player (friend pill, ai.c:2138) */
     double total = 0;
     for (int s = 0; s < 30; s++) {
         gameplay_init(&game, (unsigned)difficulty, 8000u + (uint32_t)s * 104729u);
@@ -1869,9 +1869,167 @@ static void seated(void) {
     CHECK(game.actors[grunt].health < health || game.actors[grunt].shield < shield, "damage still applies to a rider");
 }
 
+/* ---- the player's melee fan (units.c:8996): gameplay_melee ---- */
+typedef struct { float fraction; unsigned material; int device; } mworld_t;
+static float m_trace_m(void *user, const float from[3], const float to[3], float radius, unsigned *material, int *device) {
+    const mworld_t *m = user;
+    (void)from; (void)to; (void)radius;
+    *material = m->material; *device = m->device;
+    return m->fraction;
+}
+static wpn_melee_t pistol_melee(void) {
+    wpn_melee_t m; memset(&m, 0, sizeof(m));
+    m.damage_sound = m.anim_sound = WPN_NONE; m.damage = m.response = WPN_NO_DAMAGE;
+    m.damage_min = 40.0f; m.damage_lo = 50.0f; m.damage_hi = 60.0f; m.fp_ticks = 45; m.key_frame = 4;
+    return m;
+}
+static float melee_loss(unsigned kind, unsigned faction, const float at[3], float scale, const wpn_melee_t *m, mworld_t *mw, int *actor_out) {
+    gameplay_init(&game, 1, 31);
+    int s = gameplay_spawn(&game, 1, 1, 1, kind, (uint8_t)faction, at, 0);
+    float before = game.actors[s].health;
+    gameplay_world_t w = { NULL, NULL, NULL, NULL, NULL, mw ? m_trace_m : NULL, NULL, NULL };
+    w.user = mw;
+    gameplay_melee_t r = gameplay_melee(&game, eye, direction, m, scale, &w);
+    if (actor_out) *actor_out = r.actor == s ? s : r.actor;
+    return before - game.actors[s].health;
+}
+static void melee_fan(void) {
+    wpn_melee_t m = pistol_melee();
+    const float near_hunter[3] = {0.6f, 0, 0}, far_hunter[3] = {1.6f, 0, 0};
+    int actor = -2;
+    float standing = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 0.0f, &m, NULL, &actor);
+    CHECK(actor >= 0 && standing > 0.0f, "a standing blow strikes the hunter in reach (loss %f)", standing);
+    float running = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 1.0f, &m, NULL, &actor);
+    float airborne = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 1.5f, &m, NULL, &actor);
+    CHECK(standing / running > 0.6f && standing / running < 0.85f, "damage.c:1471 scale 0 is the lower bound 40, scale 1 is 50..60 (%f vs %f)", standing, running);
+    CHECK(airborne > running + 3.0f, "the airborne scale 1.5 hits harder than a run (%f vs %f)", airborne, running);
+    float miss = melee_loss(GP_HUNTER, GP_COVENANT, far_hunter, 1.0f, &m, NULL, &actor);
+    CHECK(actor == -1 && miss == 0.0f, "an actor past 0.8 wu is not struck");
+    float friend_loss = melee_loss(GP_MARINE, GP_HUMAN, near_hunter, 1.0f, &m, NULL, &actor);
+    CHECK(actor >= 0 && friend_loss == 0.0f, "a friend is struck (it blocks) but takes no damage without friendly fire");
+    /* the world stops the rays short: a wall at 0.3 of the way shadows the actor and gives its material for the sound */
+    mworld_t wall = { 0.3f, 7u, -1 };
+    float shadowed = melee_loss(GP_HUNTER, GP_COVENANT, near_hunter, 1.0f, &m, &wall, &actor);
+    CHECK(actor == -1 && shadowed == 0.0f, "an actor behind a wall is not struck");
+    gameplay_world_t w = { NULL, NULL, NULL, &wall, NULL, m_trace_m, NULL, NULL };
+    gameplay_init(&game, 1, 31);
+    gameplay_melee_t r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
+    CHECK(r.actor == -1 && r.device == -1 && r.hit && r.material == 7, "a wall gives its material (metal thick) and a hit");
+    mworld_t door = { 0.5f, 0xFFu, 12 };
+    w.user = &door;
+    r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
+    CHECK(r.actor == -1 && r.device == 12 && r.hit, "a door struck with no actor in the way is reported");
+    mworld_t open = { 1.0f, 0xFFu, -1 };
+    w.user = &open;
+    r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
+    CHECK(r.actor == -1 && r.device == -1 && !r.hit && r.material == 0xFFFFu, "open air strikes nothing");
+    /* the nearest of two actors, a biped over a farther one (units.c:9099-9110) */
+    gameplay_init(&game, 1, 31);
+    int far_s = gameplay_spawn(&game, 1, 1, 1, GP_HUNTER, GP_COVENANT, (const float[3]){0.7f, 0, 0}, 0);
+    int near_s = gameplay_spawn(&game, 2, 1, 1, GP_HUNTER, GP_COVENANT, (const float[3]){0.45f, 0, 0}, 0);
+    float fh = game.actors[far_s].health, nh = game.actors[near_s].health;
+    w.user = &open;
+    r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
+    CHECK(r.actor == near_s && game.actors[near_s].health < nh && game.actors[far_s].health == fh, "the nearer actor takes the blow");
+    CHECK(gameplay_melee(&game, eye, (const float[3]){0, 0, 0}, &m, 1.0f, &w).actor == -1, "a zero aim strikes nothing");
+}
+
+/* ---- PERF_PLAN phases 6 and 7: the PVS gate, the sheet-free sight ray, the friend-pill line of fire, the catch-up cap, dormancy ---- */
+static int pvs_deny, sight_calls;
+static float sight_cb(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; sight_calls++; return 1.0f; }
+static int pvs_cb(void *user, int a, int b) { (void)user; (void)a; (void)b; return !pvs_deny; }
+static gameplay_world_t pvs_world(fixture_t *f) {
+    gameplay_world_t w = { world_trace, world_move, event, f, NULL, NULL, sight_cb, pvs_cb };
+    return w;
+}
+
+static void perf_fidelity(void) {
+    /* 6.1: the PVS says no: no sight ray at all, the enemy never acquires */
+    gameplay_init(&game, 1, 3);
+    gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 0);
+    fixture_t f = {0}; gameplay_world_t w = pvs_world(&f);
+    pvs_deny = 1; sight_calls = 0;
+    ticks(300, &w);
+    CHECK(!f.shots && !sight_calls && game.player.shield == 100, "a denying PVS gate suppresses sight (%d rays, %d shots)", sight_calls, f.shots);
+    /* 6.2 / 6.3: sight goes through trace_sight; the line of fire never traces the world (a world that blocks every ray, a sight ray that does
+     * not: OpenCE's sight ignores the two-sided surfaces the world trace stops at, and ai_test_line_of_fire tests friend pills only) */
+    pvs_deny = 0; f.blocked = 1; f.shots = 0;
+    ticks(300, &w);
+    CHECK(sight_calls > 0 && f.shots > 0, "sight by trace_sight, line of fire without the world (%d rays, %d shots)", sight_calls, f.shots);
+    f.blocked = 0;
+
+    /* 6.3: an ally on the line of fire blocks it (AI friend: a sphere of radius + 0.15 at feet + radius); off the line it does not */
+    gameplay_init(&game, 1, 3);
+    gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 0);
+    float ally_pos[3] = { 2.5f, 0, 0 };   /* half a unit in front of the shooter: the burst's aim offsets cannot clear it */
+    int ally = gameplay_spawn(&game, 2, 0, 2, GP_GRUNT, GP_COVENANT, ally_pos, 0);
+    game.actors[ally].weapon = GP_NO_WEAPON;   /* the ally only stands there */
+    game.actors[ally].radius = 0.5f;           /* a grunt's 0.16 wu sphere (top at 0.47 wu) lets the elite fire over its head, as OpenCE's would */
+    fixture_t g2 = {0}; gameplay_world_t w2 = pvs_world(&g2);
+    ticks(300, &w2);
+    CHECK(!g2.shots && game.player.shield == 100, "an ally in the way blocks the line of fire (%d shots)", g2.shots);
+    gameplay_init(&game, 1, 3);   /* afresh: a burst held by a blocked line keeps walking its aim (ai_fire_step), so the old one aims anywhere */
+    gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 0);
+    ally_pos[1] = 2.0f;
+    ally = gameplay_spawn(&game, 2, 0, 2, GP_GRUNT, GP_COVENANT, ally_pos, 0);
+    game.actors[ally].weapon = GP_NO_WEAPON; game.actors[ally].radius = 0.5f;
+    ticks(300, &w2);
+    CHECK(g2.shots > 0, "the ally out of the way: it fires");
+
+    /* 6.7 [D]: a 0.2 s frame runs 2 ticks (GP_MAX_STEPS) and drops the rest */
+    gameplay_init(&game, 1, 3);
+    unsigned tick = game.tick, dropped = game.dropped_ticks;
+    gameplay_update(&game, 0.2f, player, NULL);
+    CHECK(game.tick == tick + 2 && game.dropped_ticks == dropped + 1, "catch-up cap: %u ticks, %u dropped", game.tick - tick, game.dropped_ticks - dropped);
+
+    /* 7: out of the player's PVS for 60 ticks (after the once-a-second desire refresh) the actor sleeps: it stops moving */
+    gameplay_init(&game, 1, 4);
+    float route[2][3] = { { 20, 0, 0 }, { 20, 20, 0 } }, start[3] = { 10, 0, 0 };
+    int crew = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, start, 0);
+    gameplay_set_waypoints(&game, crew, route, 2);
+    fixture_t g3 = {0}; gameplay_world_t w3 = pvs_world(&g3);
+    pvs_deny = 1;
+    ticks(29, &w3);
+    CHECK(!game.actors[crew].dormant && game.actors[crew].dormant_desire == 0, "no desire before the refresh tick");
+    ticks(59, &w3);   /* tick 30 sets the desire and counts the first of its 60 ticks */
+    CHECK(!game.actors[crew].dormant && game.actors[crew].dormant_desire, "not before 60 ticks of desire");
+    ticks(1, &w3);
+    CHECK(game.actors[crew].dormant, "dormant after 60 ticks out of the PVS");
+    float at = game.actors[crew].pos[0];
+    ticks(20, &w3);
+    CHECK(game.actors[crew].pos[0] == at && game.actors[crew].state == GP_IDLE, "a dormant actor does not move");
+    gameplay_damage_actor(&game, crew, 1.0f, &w3);
+    CHECK(!game.actors[crew].dormant && game.actors[crew].dormant_ticks == 0, "damage wakes it the same tick");
+    ticks(1, &w3);
+    CHECK(game.actors[crew].pos[0] != at, "awake again: it walks on");
+    ticks(120, &w3);
+    CHECK(game.actors[crew].dormant, "asleep again while still out of view");
+    pvs_deny = 0;
+    ticks(30, &w3);
+    CHECK(!game.actors[crew].dormant, "PVS re-entry wakes it within the one-second refresh");
+    /* fighting the player: it may not sleep (actors.c:3991-4003) */
+    gameplay_init(&game, 1, 4);
+    int elite = gameplay_spawn(&game, 1, 1, 1, GP_ELITE, GP_COVENANT, enemy, 0);
+    game.actors[elite].cooldown = 1000;   /* holds its fire */
+    game.actors[elite].target = -1; game.actors[elite].last_seen = 100.0f;
+    pvs_deny = 1;
+    ticks(200, &w3);
+    CHECK(!game.actors[elite].dormant, "an actor fighting the player never sleeps");
+    game.actors[elite].ai_flags |= GP_AI_FORCE_ACTIVE; game.actors[elite].last_seen = 0.0f; game.actors[elite].target = -2;
+    ticks(200, &w3);
+    CHECK(!game.actors[elite].dormant, "ai_force_active keeps it awake");
+    pvs_deny = 0;
+    /* NULL coarse_vis: never dormant (the other tests run that way) */
+    gameplay_init(&game, 1, 4);
+    crew = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, start, 0);
+    fixture_t g4 = {0}; gameplay_world_t w4 = world(&g4);
+    ticks(300, &w4);
+    CHECK(!game.actors[crew].dormant && !game.actors[crew].dormant_desire, "no PVS gate: never dormant");
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
-    death_and_ping_tests(); voice_events(); disregard(); seated();
+    death_and_ping_tests(); voice_events(); disregard(); seated(); melee_fan(); perf_fidelity();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); voice_scream(); headshots_c40(); }

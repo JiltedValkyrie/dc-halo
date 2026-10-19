@@ -297,3 +297,9 @@ Actors hold their weapon as a card at the hand.
 - the 64 px atlases.
 
 `tests/test_cinematic_residency.py` checks that a held atlas is resident in gameplay and not in cutscenes.
+
+**Thrown grenades and dropped weapons (2026-10-19).**
+- OpenCE: a thrown grenade is a projectile object with the equipment's model (matg grenades); a dropped weapon is its model on the floor (`units.c:6817-6834`). The port had a 0.022 wu dark ball for the frag grenade and no card for weapons the BSP did not give an actor.
+- Dreamcast departure, as the held weapons: a card of the model. The `weapons.bin` grenade record carries the equipment's model tag (`wpn_grenade_def_t.model`, was pad; re-export needed, 0 in an old file keeps the old ball/glow). `level.c draw_grenade_card` draws it spinning about the vertical on the translucent list.
+- Every weapon model the BSP already has (carried or placed) gets a resident card, so a swapped or dead-actor drop is visible. `load_cards` loads held weapon and grenade atlases before scenery atlases (they have no placement uses to rank by, so scenery cards could take the VRAM first).
+- Not verified on screen: the user boots the dev image.

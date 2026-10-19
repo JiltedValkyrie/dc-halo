@@ -1,0 +1,106 @@
+/* Chief visor reflection: the per vertex maths of OpenCE's shader_model cube map reflection, for the PowerVR (docs/CAMPAIGN_PRESENTATION.md
+ * "Chief visor reflection"). Portable (no KOS / PVR), host tested by tests/env_reflect_test.c against tools/assets/env_reflect.py (the numpy oracle);
+ * level.c draw_part (env mode) uses it. The vector maths is SH4ZAM (shz_vec3_*, shz_inv_sqrtf); there is no SH4ZAM function for the sphere map
+ * coordinates or the lerp of the two tints, so those few scalar lines are written out here.
+ *
+ * OpenCE (rasterizer/xbox/rasterizer_xbox_vertex_shaders_data.inc program 9 at table offset 0x0918, decoded with port/linux/src/nv2a_vsh.c):
+ *     E  = camera - world position,   N = world normal
+ *     R  = 2 (N.E) N - E                         -> oT3, the cube map lookup (world space, any length)
+ *     cos = dot(N, E / |E|)
+ *     oD1 = clamp(cos * (perpendicular - parallel) + parallel)     rgb AND alpha
+ *   pixel shader (rasterizer_xbox_models.c set_environment_shader_pixel_shader): colour += cube(R) * oD1.rgb * (multipurpose.RED * oD1.alpha)
+ *   rasterizer_xbox_models.c:1748-1800: perpendicular rgb = tint * lighting.reflection_tint.rgb, perpendicular alpha = reflection_fraction *
+ *   brightness * lighting.reflection_tint.alpha (same for parallel); reflection_fraction = 1 when the cutoff distance is 0, else
+ *   pin((camera_distance - cutoff) / (falloff - cutoff), 0, 1).
+ *
+ * Dreamcast: the cube map is baked into one sphere map of the WORLD direction (tools/assets/env_reflect.py), looked up with a per vertex uv:
+ *     u = 0.5 + 0.5 x / sqrt(2 L (L + z)),  v = 0.5 + 0.5 y / sqrt(2 L (L + z)),  L = |R| (= |E| for a unit normal), pole -Z (straight down).
+ * The reflection mask (multipurpose RED) comes per vertex (the model vertex pad byte), the lighting reflection tint is the OpenCE default
+ * (default_object_lighting: alpha 0.5, rgb 1); both are labelled departures in the docs. */
+#ifndef ENV_REFLECT_H
+#define ENV_REFLECT_H
+
+#include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
+
+#define ENV_ENTRY_BYTES 56            /* DCMD env record row (convert_models.py / env_reflect.py ENV_ENTRY) */
+#define ENV_FLAG_ELIGIBLE 1           /* flags bit 0 */
+#define ENV_MAPPING_SPHERE_NEG_Z 1    /* mapping id: the sphere map above */
+#define ENV_SPHERE_SIDE 128           /* the baked sphere map in bitmaps.pak (convert_bitmaps.py ENV_CUBES): 128 x 128 square, */
+#define ENV_SPHERE_FMT_565 1          /* RGB565 (pak fmt 1), twiddled (flags bit 0) but not VQ (bit 1) and no mips (bit 2): the loader refuses any other entry */
+#define ENV_SPHERE_BAD_FLAGS 6
+#define ENV_POLE_START 0.97f          /* the reflection fades to nothing at R.z/|R| = -ENV_POLE_START, reaches full at -ENV_POLE_START + 1 / ENV_POLE_SLOPE */
+#define ENV_POLE_SLOPE (1.0f / 0.17f)
+#define ENV_Z_BIAS 1.0003f          /* the pass is drawn over its own base pass with depth GEQUAL: nudged nearer so equal z survives rounding */
+
+/* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
+ * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */
+#define ENV_LIGHT_ALPHA 0.5f
+#define ENV_LIGHT_RGB 1.0f
+
+/* The two tints after OpenCE's multiplications, as the vertex program holds them: c[16] = parallel, c[15] = perpendicular - parallel (rgba). */
+typedef struct {
+    float para[4];
+    float delta[4];
+    float mask_scale;    /* the vertex mask byte 255 = this (the record's mask scale, 1.0) */
+} env_shade_t;
+
+/* rasterizer_xbox_models.c:1748-1761. cutoff 0: fraction 1 (the visor's). distance = camera distance along the camera's forward to the object. */
+static inline float env_reflection_fraction(float distance, float falloff, float cutoff) {
+    if (cutoff == 0.0f)
+        return 1.0f;
+    float span = falloff - cutoff;
+    if (span == 0.0f)
+        return distance >= cutoff ? 1.0f : 0.0f;
+    return shz_saturatef((distance - cutoff) * shz_invf(span));
+}
+
+/* rasterizer_xbox_models.c:2082-2110 (specular_constants). tint rgb x light rgb; brightness x fraction x light alpha. */
+static inline void env_shade_init(env_shade_t *s, const float perp_tint[3], float perp_brightness, const float para_tint[3], float para_brightness,
+                                  float fraction, float light_alpha, float light_rgb, float mask_scale) {
+    for (int k = 0; k < 3; k++) {
+        float perp = perp_tint[k] * light_rgb, para = para_tint[k] * light_rgb;
+        s->para[k] = para;
+        s->delta[k] = perp - para;
+    }
+    float perp_a = fraction * perp_brightness * light_alpha, para_a = fraction * para_brightness * light_alpha;
+    s->para[3] = para_a;
+    s->delta[3] = perp_a - para_a;
+    s->mask_scale = mask_scale;
+}
+
+typedef struct { float u, v, r, g, b; } env_vertex_t;
+
+/* One vertex. n: unit normal, e: from the vertex to the eye, both in the same space; axes[3]: where that space's x, y, z axes point in WORLD
+ * space (a view space vertex passes the view's right, up and forward vectors; a world space one the identity), so R is rotated to the world
+ * direction the sphere map is indexed by. mask: the vertex pad byte (0..255). Colour = oD1.rgb * (oD1.alpha * mask): the additive pass's
+ * vertex colour (the texture, the sphere map, modulates it). */
+static inline env_vertex_t env_vertex(shz_vec3_t n, shz_vec3_t e, const shz_vec3_t axes[3], const env_shade_t *s, uint32_t mask) {
+    float ne = shz_vec3_dot(n, e);
+    float e2 = shz_vec3_dot(e, e);
+    float inv_len = shz_inv_sqrtf(e2);
+    float len = e2 * inv_len;                                 /* |E| = |R| */
+    float cosine = ne * inv_len;                              /* vertex program 9, instruction 42 (not clamped: oD1 is) */
+    shz_vec3_t r = shz_vec3_sub(shz_vec3_scale(n, 2.0f * ne), e);   /* instructions 20-23 */
+    shz_vec3_t w = shz_vec3_add(shz_vec3_add(shz_vec3_scale(axes[0], r.x), shz_vec3_scale(axes[1], r.y)), shz_vec3_scale(axes[2], r.z));
+    float d = 2.0f * len * (len + w.z);
+    if (d < 1e-12f)
+        d = 1e-12f;
+    float k = 0.5f * shz_inv_sqrtf(d);
+    env_vertex_t out;
+    out.u = shz_saturatef(0.5f + w.x * k);
+    out.v = shz_saturatef(0.5f + w.y * k);
+    float a = shz_saturatef(s->para[3] + cosine * s->delta[3]);
+    /* Dreamcast departure (review follow-up 2026-10-19): the per vertex sphere uv is wrong between two vertices whose R is near the -Z pole (the
+     * linear uv of vertices on opposite sides of the rim runs through the bright +Z centre). Fade the reflection out over the cap, the dark -Z
+     * face of the cube (mean 0.21 against 0.6): 0 at R.z/|R| = -0.97, 1 at -0.80. Real visor mesh, camera sweep: 48 of 48 cameras at 80 deg
+     * elevation had a UV error above 0.1 before, 0 after (largest weighted error 0.044). */
+    float pole = shz_saturatef((w.z * inv_len + ENV_POLE_START) * ENV_POLE_SLOPE);
+    float weight = a * pole * (float)mask * (1.0f / 255.0f) * s->mask_scale;
+    out.r = shz_saturatef(s->para[0] + cosine * s->delta[0]) * weight;
+    out.g = shz_saturatef(s->para[1] + cosine * s->delta[1]) * weight;
+    out.b = shz_saturatef(s->para[2] + cosine * s->delta[2]) * weight;
+    return out;
+}
+
+#endif

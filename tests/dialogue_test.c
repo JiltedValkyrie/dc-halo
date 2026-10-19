@@ -70,6 +70,24 @@ int main(int argc, char **argv) {
     assert(channels[1].entry->tag == 14 && !music_alternate);
     clock_ms += 200; dialogue_poll();
     assert(!channels[1].active);
+    /* a "not a loop" lsnd plays its start sound, then its loop sound ONCE, and the track ends (sound_manager.c:3037) */
+    assert(dialogue_music_take_finished() == 0xFFFFFFFFu);
+    int before = starts[1];
+    assert(dialogue_music_start(22, 255) == DIALOGUE_OK && channels[1].entry->tag == 12 && starts[1] == before + 1);
+    clock_ms += 100; dialogue_poll();
+    assert(channels[1].active && channels[1].entry->tag == 13 && starts[1] == before + 2 && dialogue_music_take_finished() == 0xFFFFFFFFu);   /* start -> loop sound */
+    clock_ms += 100; dialogue_poll();
+    assert(!channels[1].active && starts[1] == before + 2 && music_loop == NULL);   /* played once: no restart */
+    assert(dialogue_music_take_finished() == 22 && dialogue_music_take_finished() == 0xFFFFFFFFu);
+    clock_ms += 500; dialogue_poll();
+    assert(!channels[1].active && starts[1] == before + 2);   /* and it stays ended */
+    before = starts[1];
+    assert(dialogue_music_start(23, 255) == DIALOGUE_OK && channels[1].entry->tag == 14);
+    clock_ms += 100; dialogue_poll();
+    assert(!channels[1].active && starts[1] == before + 1 && dialogue_music_take_finished() == 23);   /* no start sound: the loop sound once */
+    assert(dialogue_music_start(23, 255) == DIALOGUE_OK);
+    dialogue_music_stop();   /* stopped while playing: not reported as finished */
+    assert(!channels[1].active && dialogue_music_take_finished() == 0xFFFFFFFFu);
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);

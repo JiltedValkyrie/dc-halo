@@ -28,6 +28,12 @@ THREADS = (
     ("music_a10", 1), ("music_a10_01", 1), ("music_a10_03", 1), ("music_a10_04", 1),
     ("music_a10_05", 1), ("music_a10_06", 1), ("music_a10_07", 1),
 )
+# Level select (src/campaign.c sections): the volume that the section's mission thread waits on first, the scenario cheat flag whose facing the
+# section keeps, and the BSP that has floor inside the volume (probed against bsp/*.dcc: the tunnel's trigger is in a10e, its cheat flag in a10f).
+# The start sits in that volume, so the segment's first trigger fires on load (docs/CAMPAIGN_RUNTIME.md). Not the cheat flag itself:
+# those developer teleports lie 4 to 23 wu past the trigger. A switch volume (bsp1,2, bsp5,6) is entered in its destination BSP, where it does not switch.
+SECTION_TRIGGERS = {1: ("bridge_trigger_1", "cheat_bridge_flag", 1), 2: ("bsp1,2", "cheat_airlock_1_flag", 2), 3: ("lifepod_1_trigger_1", "cheat_lifepod_1_flag", 4),
+                    4: ("tunnel_trigger_close", "cheat_tunnel_flag_1", 4), 5: ("bsp5,6", "cheat_final_flag", 6)}
 CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
 LIMITATIONS = [
     "The tutorial and fast_setup run as scripted. Cryotube unit_open renders the source stand opening clip and unit_exit_vehicle renders the Chief's CT-driver exit clip at the tube driver marker; the tube stays render-only because a10 has no vehicle simulation here. OpenCE's cryotube graph has no closing clip, so unit_close returns to bind pose",
@@ -64,6 +70,7 @@ def startup_tracks(c, k, start_point):
         # Scenario encounters without 'not initially created' exist before waking missions.
         for index,encounter in enumerate(c.inv["encounters"]):
             if not encounter["flags"]&1: c.event("spawn",index)
+        c.wake_script("x10_post")            # mission_a10: the first wake after the cinematic; x10_post object_creates the doors and props the scenario does not place automatically (objects.c object_new_from_scenario skips them at load)
         c.event("screen", 0, 4, 0xffffff)    # mission_a10: fade_out 1 1 1 0, the screen is white until the setup fades in
         # mission_a10: Normal wakes tutorial_setup, any other difficulty fast_setup; both are dormant scripts that become tracks
         start=len(c.pred);c.token("difficulty");c.token("const",value=1);c.token("=")

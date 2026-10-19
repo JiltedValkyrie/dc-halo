@@ -235,7 +235,7 @@ class RealA30(unittest.TestCase):
         # now really waits for the player to sit in the jeep (the Pelican seat tests of the extraction scripts stay skipped, but sit in `or`s, not in these waits)
         expected = sorted([
             ("tutorial_sniper", ("unit_has_weapon_readied",), True, False),
-            ("tutorial_sniper", ("unit_has_weapon_readied", "unit_solo_player_integrated_night_vision_is_active"), True, False),
+            # the second tutorial_sniper wait is no longer all-rejected: night vision is a real predicate (the census has no tag index, so weapon_readied still lists as rejected here)
             ("mission_first", ("ai_going_to_vehicle",), True, False),
             ("mission_cliff", ("ai_going_to_vehicle",), True, False),
             ("mission_rubble", ("ai_going_to_vehicle",), True, False),
@@ -247,15 +247,15 @@ class RealA30(unittest.TestCase):
     def test_rejected_op_classes(self):
         table = self.census.rejection_table()
         self.assertEqual([], sorted(op for op, row in table.items() if row["class"] == "unclassified"), "classify every new op")
-        self.assertEqual(96, table["vehicle_unload"]["rejected"])
+        self.assertNotIn("vehicle_unload", table)   # P-C3: the 96 unloads of the dropship squads are real (CAMP_VEH_UNLOAD)
         # P-A2: begin_random compiles (all 12 sites have 8 children: each runs once, in order, logged in the audit), so it is no longer rejected
         self.assertNotIn("begin_random", table)
         fallbacks = [a for a in self.census.compiler.audit if a["operation"] == "begin_random"]
         self.assertEqual(12, len(fallbacks))
         self.assertTrue(all("in order" in a["adaptation"] for a in fallbacks))
-        self.assertEqual({"cutscene_bridge", "cutscene_intro"}, {op for op in table if op in self.census.script_info})   # the map skips these two statics (D3b)
+        self.assertEqual({"cutscene_bridge"}, {op for op in table if op in self.census.script_info})   # the map skips this static (D3b); cutscene_intro plays since P-C5 (F3)
         self.assertNotIn("volume_test_objects", table)   # P-B5: the 27 tests over a named Warthog are real predicates (CAMP_P_VEH_IN_VOLUME)
-        self.assertEqual(12, table["vehicle_test_seat_list"]["rejected"])   # only the Pelican riders (p-riderlf / p-riderrf of the three extraction scripts) stay skipped
+        self.assertNotIn("vehicle_test_seat_list", table)   # P-C2: the Pelican riders (p-riderlf / p-riderrf of the three extraction scripts) are real predicates too
         # conversations 32..58 were past the 32 slot status table (P-A1: 28 call sites, 26 indices); P-A3 raised it to 64, so none is rejected now
         self.assertNotIn("ai_conversation", table)
         self.assertEqual(64, cc.MAX_CONVERSATIONS)

@@ -1,0 +1,501 @@
+/* AI movement harness (WP7): the REAL src/gameplay.c + src/ai.c + src/ai_nav.c + src/collision.c over the real a10a collision BSP, nav portals
+ * and ai.bin. world->move is level.c actor_move (pos[2] += COLL_RADIUS; coll_slide_height(.., COLL_HEAD); coll_ground(.4); pos[2] -= COLL_RADIUS).
+ * Not modelled: door panels (devices_trace) and placed scenery (objcoll), the render side (level.c).
+ *
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/ai_walk_test.c src/ai.c src/ai_nav.c src/campaign.c
+ *       src/gameplay.c src/weapon.c src/collision.c -lm
+ *   ai_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <ai.bin>
+ *
+ * Prints "KEY value" lines (tests/test_ai_walk.py parses them; docs/PERF_NOTES.md "AI movement (WP7)" keeps the baseline table). */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ai.h"
+#include "collision.h"
+
+static int failed;
+#define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); ++failed; } } while (0)
+
+#define PI_F 3.14159265358979f
+#define LEG_TIMEOUT 900            /* 30 s */
+#define MAX_LEGS 90
+#define BODY_R COLL_RADIUS
+
+/* ---- the level: BSP portals + leaf->cluster table (src/level.c load_assets) ---- */
+static uint8_t *dcb;
+static uint32_t counts[7], offsets[7];
+static ai_nav_portal_t nav_portals[AI_NAV_MAX_PORTALS];
+static ai_nav_t nav;
+static int16_t *leaf_clusters;
+static uint32_t leaf_cluster_count;
+
+static uint8_t *slurp(const char *path, long *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc((size_t)n);
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); return NULL; }
+    fclose(f);
+    if (size) *size = n;
+    return buf;
+}
+
+static int cluster_of(void *user, const float p[3]) {
+    (void)user;
+    if (!leaf_clusters) return -1;
+    int leaf = coll_point_leaf(p);
+    return leaf >= 0 && (uint32_t)leaf < leaf_cluster_count ? leaf_clusters[leaf] : -1;
+}
+
+static int load_level(const char *dcc, const char *dcb_path, const char *dcv_path) {
+    if (coll_load(dcc) != 0) return -1;
+    long n;
+    dcb = slurp(dcb_path, &n);
+    if (!dcb || memcmp(dcb, "DCBS", 4)) return -1;
+    memcpy(counts, dcb + 8, sizeof(counts));
+    memcpy(offsets, dcb + 64, sizeof(offsets));
+    if (!counts[5] || counts[5] > AI_NAV_MAX_PORTALS) return -1;
+    for (uint32_t i = 0; i < counts[5]; i++) {
+        const uint8_t *r = dcb + offsets[5] + i * 28u;   /* bsp_portal: int16 front, back; u32 first_vert, vert_count; float centroid[3]; u32 pad */
+        memcpy(&nav_portals[i].front, r, 2);
+        memcpy(&nav_portals[i].back, r + 2, 2);
+        memcpy(nav_portals[i].centroid, r + 12, 12);
+    }
+    nav.portals = nav_portals; nav.portal_count = (int)counts[5]; nav.cluster_count = (int)counts[1]; nav.cluster_at = cluster_of;
+    long vn;
+    uint8_t *dcv = slurp(dcv_path, &vn);
+    if (!dcv || memcmp(dcv, "DCPV", 4)) return -1;
+    uint32_t head[3];
+    memcpy(head, dcv, 12);
+    size_t at = 12 + (size_t)head[1] * head[2] * 4;
+    uint32_t lf[2];
+    if (at + 8 > (size_t)vn) return -1;
+    memcpy(lf, dcv + at, 8);
+    if (memcmp(&lf[0], "DCLF", 4) || at + 8 + (size_t)lf[1] * 2 > (size_t)vn) return -1;
+    leaf_clusters = malloc((size_t)lf[1] * 2);
+    memcpy(leaf_clusters, dcv + at + 8, (size_t)lf[1] * 2);
+    leaf_cluster_count = lf[1];
+    free(dcv);
+    return 0;
+}
+
+/* ---- the combat world, as level.c builds it ---- */
+static unsigned long blocked_calls, move_calls, thwarted_calls;   /* thwarted: blocked AND under half the step made (wall rubbing, not a clean slide) */
+static unsigned long shots;
+static int verbose;
+static float w_trace(void *user, const float a[3], const float b[3], float radius) {
+    (void)user;
+    coll_trace_t t;
+    coll_trace(a, b, radius, &t);
+    return t.fraction;
+}
+static int w_move(void *user, float pos[3], const float delta[3]) {
+    (void)user;
+    float before[2] = { pos[0], pos[1] };
+    pos[2] += BODY_R;
+    int blocked = coll_slide_height(pos, delta, COLL_HEAD);
+    coll_ground(pos, 0.4f);
+    pos[2] -= BODY_R;
+    move_calls++;
+    blocked_calls += (unsigned long)blocked;
+    float made = sqrtf((pos[0] - before[0]) * (pos[0] - before[0]) + (pos[1] - before[1]) * (pos[1] - before[1]));
+    float want = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
+    thwarted_calls += made < 0.5f * want;   /* by progress alone, as gameplay.c a->blocked */
+    return blocked;
+}
+static void w_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    (void)user; (void)id; (void)pos; (void)to;
+    if (kind == GP_EVENT_ACTOR_SHOT) shots++;
+}
+static const gameplay_world_t combat = { .trace = w_trace, .move = w_move, .event = w_event };
+
+/* The ai_world_t trace: a point ray (level.c ai_trace). */
+static float ai_trace_cb(void *user, const float a[3], const float b[3]) { return w_trace(user, a, b, 0.0f); }
+#ifdef AI_PATH_LIFT
+/* level.c ai_body_trace: the real body move from a to b (both spheres, the step up, the slide); the fraction of the way it got */
+static float ai_body_cb(void *user, const float a[3], const float b[3]) {
+    float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
+    float length = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
+    if (length < 1.0e-4f) return 1.0f;
+    unsigned long keep_b = blocked_calls, keep_m = move_calls, keep_t = thwarted_calls;
+    w_move(user, pos, delta);
+    blocked_calls = keep_b; move_calls = keep_m; thwarted_calls = keep_t;   /* a probe is not a step of the unit */
+    float made = sqrtf((pos[0] - a[0]) * (pos[0] - a[0]) + (pos[1] - a[1]) * (pos[1] - a[1]));
+    return made >= 0.999f * length ? 1.0f : made / length;
+}
+static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb };
+#else
+static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat };
+#endif
+
+static float dist2d(const float a[3], const float b[3]) { float dx = a[0] - b[0], dy = a[1] - b[1]; return sqrtf(dx * dx + dy * dy); }
+static float wrap(float a) { while (a > PI_F) a -= 2 * PI_F; while (a < -PI_F) a += 2 * PI_F; return a; }
+static float deg(float rad) { return rad * (180.0f / PI_F); }
+
+/* A feet position on the floor under a firing position, or 0 when it is in solid / outside every cluster. */
+static int floor_pos(const float in[3], float out[3]) {
+    float body[3] = { in[0], in[1], in[2] + BODY_R + 0.05f };
+    if (coll_point_leaf(body) < 0 || !coll_ground(body, 2.0f)) return 0;
+    if (coll_point_leaf(body) < 0 || cluster_of(NULL, body) < 0) return 0;
+    out[0] = body[0]; out[1] = body[1]; out[2] = body[2] - BODY_R;
+    return 1;
+}
+
+/* ---- the scenario state ---- */
+static campaign_t campaign;
+static campaign_spawn_t spawns[8];
+static gameplay_t game;
+static ai_state_t state;
+static ai_squad_t one_squad[1];
+static ai_encounter_t one_enc[1];
+static ai_platoon_t one_platoon[1];
+static ai_position_t one_pos[1];
+
+typedef struct {
+    int legs, arrived;
+    long ticks;                 /* ticks run (arrived legs: ticks to arrive) */
+    long arrive_ticks;
+    long moved_ticks;           /* ticks the position changed */
+    long still_ticks;           /* ticks with a goal where the position did not change */
+    long longest_still;
+    long hop_runs;              /* number of still runs of 2+ ticks between moves (the 7.5 Hz hops) */
+    long blocked;               /* world->move calls that came back blocked */
+    long thwarted;              /* of those: under half the step made (the body is rubbing a wall) */
+    long move_calls;
+    long coll_points, coll_boxes, coll_faces;   /* collision cost proxies (coll_stats_t): the host-side stand-in for CPU time */
+    long ai_ticks;
+    long yaw_ticks_gt30, yaw_ticks_gt90;
+    double yaw_total_deg;
+    float yaw_max_deg;
+    long face_off_ticks;        /* moved with the body facing > 60 deg away from the motion */
+    long slide_idle_old;        /* moved while state != GP_MOVE: legs show idle under the pre-WP7 clip rule */
+    long slide_idle_new;        /* moved while moving == 0: legs show idle under the movement rule */
+    long state_flips;           /* GP_MOVE <-> GP_ATTACK changes while travelling */
+    long windows, crawl_windows;   /* 8 tick windows of travel, and those that covered under 40% of the distance the actor's speed allows */
+    long travel_ticks;          /* ticks with a goal set and the leg not yet done */
+    long travel_state_not_move; /* of those: state != GP_MOVE (the pre-WP7 clip rule shows idle legs) */
+    long travel_not_moving;     /* of those: moving == 0 (the movement rule shows idle legs) */
+    long ok_travel_ticks, ok_not_moving, ok_state_not_move;   /* the same, over the legs that arrived only (a leg to a position behind a wall is not walking) */
+    long shots;
+    double path_len;            /* distance walked */
+    double straight;            /* straight line A -> B (arrived legs) */
+} metrics_t;
+
+static void show(const char *tag, const metrics_t *m) {
+    double n = m->legs ? (double)m->legs : 1.0;
+    printf("%s_legs %d\n%s_arrived %d\n%s_arrive_ticks_mean %.1f\n", tag, m->legs, tag, m->arrived, tag, m->arrived ? (double)m->arrive_ticks / m->arrived : 0.0);
+    printf("%s_moved_ratio %.3f\n", tag, m->moved_ticks + m->still_ticks ? (double)m->moved_ticks / (double)(m->moved_ticks + m->still_ticks) : 0.0);
+    printf("%s_longest_still %ld\n%s_blocked %ld\n%s_blocked_per_100_moved %.1f\n", tag, m->longest_still, tag, m->blocked, tag,
+           m->moved_ticks ? 100.0 * (double)m->blocked / (double)m->moved_ticks : 0.0);
+    printf("%s_thwarted %ld\n%s_thwarted_per_100_moves %.1f\n", tag, m->thwarted, tag, m->move_calls ? 100.0 * (double)m->thwarted / (double)m->move_calls : 0.0);
+    printf("%s_yaw_deg_per_leg %.0f\n%s_yaw_max_deg %.1f\n%s_yaw_ticks_gt30 %ld\n%s_yaw_ticks_gt90 %ld\n", tag, m->yaw_total_deg / n, tag, m->yaw_max_deg, tag,
+           m->yaw_ticks_gt30, tag, m->yaw_ticks_gt90);
+    printf("%s_face_off_ticks %ld\n%s_slide_idle_old %ld\n%s_slide_idle_new %ld\n%s_state_flips %ld\n%s_shots %ld\n", tag, m->face_off_ticks, tag,
+           m->slide_idle_old, tag, m->slide_idle_new, tag, m->state_flips, tag, m->shots);
+    printf("%s_travel_ticks %ld\n%s_travel_state_not_move %ld\n%s_travel_not_moving %ld\n", tag, m->travel_ticks, tag, m->travel_state_not_move, tag,
+           m->travel_not_moving);
+    printf("%s_move_calls %ld\n%s_coll_points_per_tick %.1f\n%s_coll_boxes_per_tick %.1f\n", tag, m->move_calls, tag,
+           m->ai_ticks ? (double)m->coll_points / (double)m->ai_ticks : 0.0, tag, m->ai_ticks ? (double)m->coll_boxes / (double)m->ai_ticks : 0.0);
+    printf("%s_ok_travel_ticks %ld\n%s_ok_not_moving %ld\n%s_ok_state_not_move %ld\n", tag, m->ok_travel_ticks, tag, m->ok_not_moving, tag, m->ok_state_not_move);
+    printf("%s_windows %ld\n%s_crawl_windows %ld\n", tag, m->windows, tag, m->crawl_windows);
+    printf("%s_path_over_straight %.2f\n", tag, m->straight > 0 ? m->path_len / m->straight : 0.0);
+}
+
+/* A synthetic encounter of one squad with the single position B (every mask), or the real tables of an encounter. */
+static ai_data_t synthetic(const float b[3]) {
+    memset(one_squad, 0, sizeof(one_squad));
+    one_squad[0].platoon = 0; one_squad[0].maneuver_to = -1; one_squad[0].initial = AI_STATE_GUARDING;
+    for (int k = 0; k < 7; k++) one_squad[0].mask[k] = 1u;
+    one_enc[0] = (ai_encounter_t){ 0, 1, 0, 1, 0, 1, 0, 0 };
+    one_platoon[0] = (ai_platoon_t){ 0, AI_RULE_NEVER, 0, 0 };
+    one_pos[0] = (ai_position_t){ { b[0], b[1], b[2] }, 0, 0, 0 };
+    ai_data_t d;
+    memset(&d, 0, sizeof(d));
+    d.storage = (void *)1;
+    d.encounter_count = 1; d.squad_count = 1; d.platoon_count = 1; d.position_count = 1;
+    d.encounters = one_enc; d.squads = one_squad; d.platoons = one_platoon; d.positions = one_pos;
+    return d;
+}
+
+static void new_campaign(unsigned spawn_count, const uint16_t *enc, const uint8_t *squad, const uint8_t *platoon) {
+    memset(&campaign, 0, sizeof(campaign));
+    memset(spawns, 0, sizeof(spawns));
+    for (unsigned i = 0; i < spawn_count; i++) {
+        spawns[i].id = i; spawns[i].encounter = enc[i]; spawns[i].squad = squad[i]; spawns[i].platoon = platoon[i]; spawns[i].bsp = 0;
+        campaign.state.spawn_active[0] |= 1u << i;
+    }
+    campaign.spawns = spawns; campaign.spawn_count = spawn_count;
+}
+
+static const float far_player[3] = { 10000.0f, 10000.0f, 0.0f };
+
+/* One actor from A to the single firing position B. player: NULL = nobody sees it (a patrol), else the player's feet (engaged, shooting). */
+static void run_leg(const float A[3], const float B[3], const float *player, unsigned kind, metrics_t *m) {
+    static const uint16_t enc0[1] = { 0 };
+    static const uint8_t zero[1] = { 0 };
+    ai_data_t d = synthetic(B);
+    new_campaign(1, enc0, zero, zero);
+    gameplay_init(&game, 1, 12345);
+    game.player.god_mode = 1;
+    float feet[3] = { far_player[0], far_player[1], far_player[2] };
+    if (player) memcpy(feet, player, sizeof(feet));
+    memcpy(game.player_pos, feet, sizeof(feet));
+    int slot = gameplay_spawn(&game, 0, 0, 100, kind, GP_COVENANT, A, 0.0f);
+    CHECK(slot == 0);
+    gameplay_actor_t *a = &game.actors[0];
+    a->yaw = atan2f(B[1] - A[1], B[0] - A[0]);
+    ai_reset(&state, &campaign, &d);
+    ai_apply_actor(&state, 0, a);
+    unsigned long b0 = blocked_calls, c0 = move_calls, s0 = shots, th0 = thwarted_calls;
+    coll_stats_t cs;
+    coll_stats_read_reset(&cs);
+    float prev[3] = { a->pos[0], a->pos[1], a->pos[2] }, prev_yaw = a->yaw;
+    long leg_travel = 0, leg_not_moving = 0, leg_state_not_move = 0;
+    float win_start[3] = { a->pos[0], a->pos[1], a->pos[2] };
+    float speed = kind == GP_HUNTER ? 0.55f : kind == GP_GRUNT ? 0.75f : 1.0f;
+    int prev_state = a->state, still_run = 0, arrived = 0;
+    long t;
+    m->legs++;
+    m->straight += dist2d(A, B);
+    for (t = 0; t < LEG_TIMEOUT; t++) {
+        if (player && t % 30 == 0) {   /* ai_magically_see_players: ai_script.c / ai.c magic_sight */
+            a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, game.player_pos, sizeof(a->last_target));
+        }
+        ai_update(&state, &d, &campaign, &game, &ai_world_default);
+        gameplay_update(&game, GP_STEP, feet, &combat);
+        float moved = dist2d(a->pos, prev);
+        int travelling = a->goal_valid || a->moving;
+        if (moved > 1e-5f) {
+            m->moved_ticks++;
+            m->path_len += moved;
+            m->slide_idle_old += a->state != GP_MOVE;
+            m->slide_idle_new += a->moving == 0;
+            float heading = atan2f(a->pos[1] - prev[1], a->pos[0] - prev[0]);
+            if (fabsf(deg(wrap(a->yaw - heading))) > 60.0f) m->face_off_ticks++;
+            if (still_run >= 2) m->hop_runs++;
+            if (still_run > m->longest_still) m->longest_still = still_run;
+            still_run = 0;
+        } else if (a->goal_valid) { m->still_ticks++; still_run++; }
+        float dyaw = fabsf(deg(wrap(a->yaw - prev_yaw)));
+        m->yaw_total_deg += dyaw;
+        if (dyaw > m->yaw_max_deg) m->yaw_max_deg = dyaw;
+        m->yaw_ticks_gt30 += dyaw > 30.0f;
+        m->yaw_ticks_gt90 += dyaw > 90.0f;
+        if (a->goal_valid && dist2d(a->pos, B) > 0.3f) {
+            m->travel_ticks++;
+            m->travel_state_not_move += a->state != GP_MOVE;
+            m->travel_not_moving += a->moving == 0;
+            leg_travel++; leg_not_moving += a->moving == 0; leg_state_not_move += a->state != GP_MOVE;
+        }
+        if (travelling && ((prev_state == GP_MOVE && a->state == GP_ATTACK) || (prev_state == GP_ATTACK && a->state == GP_MOVE))) m->state_flips++;
+        if ((verbose > 2 ? t < 100 : verbose > 1 && t % 30 == 0) && a->goal_valid) printf("  t%ld pos(%.3f %.3f %.3f) goal(%.2f %.2f) yaw %.0f st %d mv %d\n", t, a->pos[0], a->pos[1], a->pos[2], a->goal[0], a->goal[1], deg(a->yaw), a->state, a->moving);
+        if (t % 8 == 7) {
+            if (a->goal_valid && dist2d(a->pos, B) > 0.6f) {
+                m->windows++;
+                m->crawl_windows += dist2d(a->pos, win_start) < 0.4f * speed * 8 * GP_STEP;
+            }
+            memcpy(win_start, a->pos, sizeof(win_start));
+        }
+        prev_state = a->state;
+        memcpy(prev, a->pos, sizeof(prev)); prev_yaw = a->yaw;
+        if (dist2d(a->pos, B) <= 0.3f) { arrived = 1; t++; break; }
+    }
+    if (still_run > m->longest_still) m->longest_still = still_run;
+    m->ticks += t;
+    if (arrived) { m->arrived++; m->arrive_ticks += t; m->ok_travel_ticks += leg_travel; m->ok_not_moving += leg_not_moving; m->ok_state_not_move += leg_state_not_move; }
+    m->blocked += (long)(blocked_calls - b0);
+    m->thwarted += (long)(thwarted_calls - th0);
+    m->move_calls += (long)(move_calls - c0);
+    coll_stats_read_reset(&cs);
+    m->coll_points += (long)cs.point_traces; m->coll_boxes += (long)cs.sheet_boxtests; m->coll_faces += (long)cs.sheet_facetests;
+    m->ai_ticks += t;
+    m->shots += (long)(shots - s0);
+    if (verbose)
+        printf("LEG %s A(%.2f %.2f %.2f) B(%.2f %.2f %.2f) kind %u %s ticks %ld blocked %lu left %.2f\n", player ? "fight" : "walk", A[0], A[1], A[2], B[0], B[1],
+               B[2], kind, arrived ? "ok" : "NOARRIVE", t, blocked_calls - b0, dist2d(a->pos, B));
+}
+
+/* Sums two metric sets (the longest / the largest take the maximum). */
+static void add(metrics_t *dst, const metrics_t *src) {
+    dst->legs += src->legs; dst->arrived += src->arrived; dst->ticks += src->ticks; dst->arrive_ticks += src->arrive_ticks;
+    dst->moved_ticks += src->moved_ticks; dst->still_ticks += src->still_ticks; dst->hop_runs += src->hop_runs; dst->blocked += src->blocked; dst->thwarted += src->thwarted;
+    dst->move_calls += src->move_calls; dst->coll_points += src->coll_points; dst->coll_boxes += src->coll_boxes; dst->coll_faces += src->coll_faces;
+    dst->ai_ticks += src->ai_ticks; dst->windows += src->windows; dst->crawl_windows += src->crawl_windows; dst->travel_ticks += src->travel_ticks;
+    dst->travel_state_not_move += src->travel_state_not_move; dst->ok_travel_ticks += src->ok_travel_ticks; dst->ok_not_moving += src->ok_not_moving; dst->ok_state_not_move += src->ok_state_not_move; dst->travel_not_moving += src->travel_not_moving;
+    dst->yaw_ticks_gt30 += src->yaw_ticks_gt30; dst->yaw_ticks_gt90 += src->yaw_ticks_gt90; dst->yaw_total_deg += src->yaw_total_deg;
+    dst->face_off_ticks += src->face_off_ticks; dst->slide_idle_old += src->slide_idle_old; dst->slide_idle_new += src->slide_idle_new;
+    dst->state_flips += src->state_flips; dst->shots += src->shots; dst->path_len += src->path_len; dst->straight += src->straight;
+    if (src->longest_still > dst->longest_still) dst->longest_still = src->longest_still;
+    if (src->yaw_max_deg > dst->yaw_max_deg) dst->yaw_max_deg = src->yaw_max_deg;
+}
+
+/* ---- legs from the real ai.bin: firing positions of one encounter that are in a10a and joined by portals ---- */
+typedef struct { float a[3], b[3], player[3]; int has_player, portals; } leg_t;
+static leg_t legs[MAX_LEGS];
+static unsigned leg_count;
+
+static int los(const float a[3], const float b[3]) {
+    float from[3] = { a[0], a[1], a[2] + 0.5f }, to[3] = { b[0], b[1], b[2] + 0.5f };
+    return w_trace(NULL, from, to, 0.0f) >= 0.999f;
+}
+
+static void collect_legs(const ai_data_t *d, unsigned *valid_positions, unsigned *valid_encounters) {
+    static float pts[64][3];
+    for (uint32_t e = 0; e < d->encounter_count; e++) {
+        const ai_encounter_t *enc = &d->encounters[e];
+        unsigned n = 0;
+        for (uint32_t i = 0; i < enc->position_count && n < 64; i++) {
+            if (floor_pos(d->positions[enc->first_position + i].pos, pts[n])) n++;
+        }
+        *valid_positions += n;
+        *valid_encounters += n >= 2;
+        for (unsigned i = 0; i < n && leg_count < MAX_LEGS; i++) {
+            unsigned j = (i + 1 + (e % 3)) % n;   /* a different partner per encounter */
+            if (j == i) continue;
+            float path[8][3];
+            int portals = ai_nav_path(&nav, pts[i], pts[j], path, 8);
+            if (portals < 0) continue;
+            float dd = dist2d(pts[i], pts[j]);
+            if (dd < 1.5f || dd > 40.0f) continue;
+            leg_t *l = &legs[leg_count];
+            memcpy(l->a, pts[i], 12); memcpy(l->b, pts[j], 12);
+            l->has_player = 0; l->portals = portals;
+            /* a witness for the shooting variant: another firing position of the encounter in sight of both ends within 14 wu */
+            for (unsigned k = 0; k < n && !l->has_player; k++) {
+                if (k == i || k == j) continue;
+                if (dist2d(pts[k], pts[i]) < 4 || dist2d(pts[k], pts[i]) > 13 || dist2d(pts[k], pts[j]) > 13) continue;
+                if (los(pts[k], pts[i]) && los(pts[k], pts[j])) { memcpy(l->player, pts[k], 12); l->has_player = 1; }
+            }
+            leg_count++;
+        }
+    }
+}
+
+/* ---- the real encounters: squads, masks and firing groups, engaged by a player standing on a position of another encounter ---- */
+typedef struct { long switches, reversals, stuck_ticks, thwarted, blocked, moved_ticks, ticks, shots, actors, hold_ticks, runs; double path; } enc_metrics_t;
+
+static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_metrics_t *m) {
+    const ai_encounter_t *enc = &d->encounters[e];
+    float pts[64][3];
+    unsigned n = 0;
+    for (uint32_t i = 0; i < enc->position_count && n < 64; i++) if (floor_pos(d->positions[enc->first_position + i].pos, pts[n])) n++;
+    if (n < 3 || enc->squad_count == 0) return;
+    /* a player position: a valid position of another encounter in sight of position 0 within 5..14 wu, else skip */
+    float spots[6][3], player[3];
+    unsigned spot_count = 0;
+    for (uint32_t o = 0; o < d->encounter_count && spot_count < 6; o++) {
+        if (o == e) continue;
+        for (uint32_t i = 0; i < d->encounters[o].position_count && spot_count < 6; i++) {
+            float q[3];
+            if (!floor_pos(d->positions[d->encounters[o].first_position + i].pos, q)) continue;
+            float dd = dist2d(q, pts[0]);
+            if (dd >= 5.0f && dd <= 16.0f && los(q, pts[0])) memcpy(spots[spot_count++], q, 12);
+        }
+    }
+    if (!spot_count) return;
+    memcpy(player, spots[0], 12);   /* the player walks from spot to spot every 5 s: the line of sight to the firing positions changes */
+    uint16_t encs[3]; uint8_t sq[3], pl[3];
+    unsigned count = enc->squad_count < 3 ? enc->squad_count : 3;
+    for (unsigned k = 0; k < count; k++) {
+        encs[k] = (uint16_t)e; sq[k] = (uint8_t)k;
+        int16_t p = d->squads[enc->first_squad + k].platoon;
+        pl[k] = p >= 0 ? (uint8_t)p : 0;
+    }
+    new_campaign(count, encs, sq, pl);
+    gameplay_init(&game, 1, 777);
+    game.player.god_mode = 1;
+    memcpy(game.player_pos, player, 12);
+    for (unsigned k = 0; k < count; k++) {
+        int slot = gameplay_spawn(&game, k, (uint16_t)e, 100, GP_MARINE, GP_COVENANT, pts[(k + variant * 2) % n], 0.0f);   /* a variant starts the squad elsewhere in the encounter */
+        CHECK(slot >= 0);
+    }
+    ai_reset(&state, &campaign, d);
+    for (unsigned k = 0; k < count; k++) ai_apply_actor(&state, k, &game.actors[k]);
+    float prev[8][3], win[8][3];
+    int last_heading_valid[8] = { 0 };
+    float last_heading[8] = { 0 };
+    int16_t last_pos[8];
+    for (unsigned k = 0; k < count; k++) { memcpy(prev[k], game.actors[k].pos, 12); memcpy(win[k], game.actors[k].pos, 12); last_pos[k] = -1; }
+    unsigned long b0 = blocked_calls, s0 = shots, th0 = thwarted_calls;
+    for (long t = 0; t < 900; t++) {
+        if (t % 150 == 0) { memcpy(player, spots[(t / 150 + variant) % spot_count], 12); memcpy(game.player_pos, player, 12); }
+        if (t % 30 == 0)
+            for (unsigned k = 0; k < count; k++) {
+                gameplay_actor_t *a = &game.actors[k];
+                a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, game.player_pos, sizeof(a->last_target));
+            }
+        ai_update(&state, d, &campaign, &game, &ai_world_default);
+        gameplay_update(&game, GP_STEP, player, &combat);
+        for (unsigned k = 0; k < count; k++) {
+            gameplay_actor_t *a = &game.actors[k];
+            if (a->state == GP_DEAD) continue;
+            float moved = dist2d(a->pos, prev[k]);
+            m->path += moved;
+            m->hold_ticks += (a->ai_flags & GP_AI_HOLD) != 0;
+            m->moved_ticks += moved > 1e-5f;
+            if (state.unit[k].position != last_pos[k]) { if (last_pos[k] >= 0) m->switches++; last_pos[k] = state.unit[k].position; }
+            memcpy(prev[k], a->pos, 12);
+            if (t % 15 == 14) {   /* a 0.5 s window: heading reversal and no progress while a goal is set */
+                float wd = dist2d(a->pos, win[k]);
+                if (wd >= 0.3f) {
+                    float h = atan2f(a->pos[1] - win[k][1], a->pos[0] - win[k][0]);
+                    if (last_heading_valid[k] && fabsf(deg(wrap(h - last_heading[k]))) > 120.0f) m->reversals++;
+                    last_heading[k] = h; last_heading_valid[k] = 1;
+                } else if (a->goal_valid) m->stuck_ticks += 15;
+                memcpy(win[k], a->pos, 12);
+            }
+        }
+        m->ticks++;
+    }
+    m->blocked += (long)(blocked_calls - b0);
+    m->thwarted += (long)(thwarted_calls - th0);
+    m->shots += (long)(shots - s0);
+    m->actors += count; m->runs++;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 5) { fprintf(stderr, "usage: ai_walk_test a10a.dcc a10a.dcb a10a.dcv ai.bin\n"); return 2; }
+    if (load_level(argv[1], argv[2], argv[3]) != 0) { fprintf(stderr, "level load failed\n"); return 2; }
+    verbose = argc > 5 ? (!strcmp(argv[5], "-vvv") ? 3 : !strcmp(argv[5], "-vv") ? 2 : 1) : 0;
+    ai_data_t real;
+    if (ai_load(&real, argv[4]) != 0) { fprintf(stderr, "ai.bin load failed\n"); return 2; }
+    unsigned valid_positions = 0, valid_encounters = 0;
+    collect_legs(&real, &valid_positions, &valid_encounters);
+    printf("valid_positions %u\nvalid_encounters %u\nleg_count %u\n", valid_positions, valid_encounters, leg_count);
+    CHECK(leg_count >= 10);
+
+    metrics_t walk = { 0 }, walk_multi = { 0 }, walk_single = { 0 }, fight = { 0 }, fight_grunt = { 0 };
+    unsigned fight_legs = 0;
+    for (unsigned i = 0; i < leg_count; i++) {
+        if (argc > 6 && (unsigned)atoi(argv[6]) != i) continue;   /* debugging: one leg only */
+        metrics_t one = { 0 };
+        run_leg(legs[i].a, legs[i].b, NULL, GP_MARINE, &one);
+        add(&walk, &one);
+        add(legs[i].portals > 0 ? &walk_multi : &walk_single, &one);
+        if (legs[i].has_player) { run_leg(legs[i].a, legs[i].b, legs[i].player, GP_MARINE, &fight); fight_legs++; }
+        if (legs[i].has_player) run_leg(legs[i].a, legs[i].b, legs[i].player, GP_GRUNT, &fight_grunt);
+    }
+    printf("fight_leg_count %u\n", fight_legs);
+    show("walk", &walk);
+    show("walkm", &walk_multi);   /* legs through at least one portal */
+    show("walks", &walk_single);  /* legs inside one cluster */
+    show("fight", &fight);
+    show("fightgrunt", &fight_grunt);
+
+    enc_metrics_t em = { 0 };
+    unsigned runs = 0;
+    for (uint32_t e = 0; e < real.encounter_count; e++) {
+        long before = em.actors;
+        for (unsigned variant = 0; variant < 4; variant++) run_encounter(&real, e, variant, &em);
+        runs += em.actors != before;
+    }
+    printf("enc_encounters %u\nenc_runs %ld\nenc_actors %ld\nenc_hold_ticks %ld\nenc_position_switches %ld\nenc_reversals %ld\nenc_stuck_ticks %ld\nenc_blocked %ld\nenc_moved_ticks %ld\nenc_path %.0f\nenc_shots %ld\n",
+           runs, em.runs, em.actors, em.hold_ticks, em.switches, em.reversals, em.stuck_ticks, em.blocked, em.moved_ticks, em.path, em.shots);
+    printf("enc_thwarted %ld\n", em.thwarted);
+    CHECK(runs >= 3);
+    printf(failed ? "FAILED\n" : "ok\n");
+    return failed != 0;
+}

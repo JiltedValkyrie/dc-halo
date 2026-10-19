@@ -126,8 +126,8 @@ class BakeTests(unittest.TestCase):
                                                                       cbm.mip_chain(solid((1, 2, 3), size=16), 16)])))
 
     def test_budgets_are_far_under_the_per_bsp_vram_limit(self):
-        self.assertLess(sum(cbm.VEHICLE_TEXTURE_BUDGET.values()), 512 * 1024)   # export_vehicles.py LIMIT_VRAM_PER_BSP is 1 MB; the lazy reserve is 768 KB
-        self.assertLessEqual(cbm.VEHICLE_TEXTURE_BUDGET["vehicles\\warthog\\warthog"], 160 * 1024)
+        self.assertLess(sum(cbm.VEHICLE_TEXTURE_BUDGET.values()), 768 * 1024)   # export_vehicles.py LIMIT_VRAM_PER_BSP is 1 MB; the lazy reserve is 768 KB
+        self.assertLessEqual(cbm.VEHICLE_TEXTURE_BUDGET["vehicles\\warthog\\warthog"], 256 * 1024)   # the one placed vehicle: 512 px hull
 
 
 class FlagTests(unittest.TestCase):
@@ -147,11 +147,11 @@ class A30Textures(unittest.TestCase):
     def hull(self):
         return self.by_name["vehicles\\warthog\\bitmaps\\warthog"]
 
-    def test_warthog_hull_is_256_px_vq_rgb565_mipmapped(self):
+    def test_warthog_hull_is_512_px_vq_rgb565_mipmapped(self):
         d = self.hull()["data"][0]
-        self.assertEqual((d["side"], d["fmt"], d["mips"], d["cat"]), (256, cbm.FMT_565, 9, "default"))
+        self.assertEqual((d["side"], d["fmt"], d["mips"], d["cat"]), (512, cbm.FMT_565, 10, "default"))
         self.assertTrue(d["flags"] & cbm.F_VQ and d["flags"] & cbm.F_TWIDDLE and d["flags"] & cbm.F_MIPS)
-        self.assertEqual(d["bytes"], cbm.estimate_bytes(256))
+        self.assertEqual(d["bytes"], cbm.estimate_bytes(512))
 
     def test_warthog_hull_is_not_near_black(self):
         """The Xbox base map averages luma 0.157 (the report said 'nearly black' next to the Dreamcast's 0.45..1.0 vertex light); the baked
@@ -180,11 +180,13 @@ class A30Textures(unittest.TestCase):
         self.assertEqual(budget["failed"], [])
 
     def test_only_the_vehicle_hull_maps_changed_side(self):
-        """Every other a30 bitmap keeps the default policy: no 'default' texture above 128 px except the vehicles' and the Chief's first-person hands (KEEP_ORIGINAL)."""
+        """Every other a30 bitmap keeps the default policy: no 'default' texture above 128 px except the vehicles' , the Chief's first-person hands (KEEP_ORIGINAL) and the exact HIRES_BITMAPS list."""
         big = [n for n, i in self.by_name.items() if i["data"][0].get("cat") == "default" and i["data"][0].get("side", 0) > 128]
         self.assertTrue(big)
         for n in big:
-            self.assertTrue(n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL, n)
+            self.assertTrue(n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL or n in cbm.HIRES_BITMAPS, n)
+            if n in cbm.HIRES_BITMAPS:
+                self.assertLessEqual(self.by_name[n]["data"][0]["side"], cbm.HIRES_TEXTURE_LIMIT, n)
 
 
 @unittest.skipUnless(os.environ.get("A10_BITMAPS_GOLDEN"), "A10_BITMAPS_GOLDEN is not set")

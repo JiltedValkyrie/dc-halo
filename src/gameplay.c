@@ -2,11 +2,17 @@
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "gameplay.h"
+#include "collision.h"
 #include "perf_counters.h"
 
 #define GP_SENSE_BUDGET 4
-#define GP_MOVE_GROUPS 4 /* Eight actors move per tick; 7.5 Hz each. */
-#define GP_MAX_STEPS 4
+/* WP7: every actor moves every 30 Hz tick, as OpenCE does (ai/actors.c:4200-4243 actors_update runs actor_update, and so actor_move_update ->
+ * actor_unit_control, for every actor each tick; only path replanning is timesliced, :1381-1419). The old setting 4 moved a quarter of the
+ * actors per tick (7.5 Hz hops of a 4-tick step: the jerk the user saw at 14 fps). Dreamcast departure available as a fallback only: set it back
+ * to 4 and the actors hop again (then interpolate the render position). Measured cost of 1 vs 4: docs/PERF_NOTES.md "AI movement (WP7)". */
+#define GP_MOVE_GROUPS 1
+#define GP_MOVING_TICKS (GP_MOVE_GROUPS > 1 ? 2 * GP_MOVE_GROUPS : 1)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
+/* GP_MAX_STEPS (the catch-up cap) is in gameplay.h: level.c's AI tick loop shares it (PERF_PLAN phase 6 item 7). */
 
 /* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1712 collision_node->runtime_damage_part; the node ->
  * part table is tag data, not in the source). The Dreamcast has no per-region collision, so the part is a band of the hit point's
@@ -63,6 +69,22 @@ static float trace(const gameplay_world_t *w, const float a[3], const float b[3]
     float fraction = w->trace(w->user, a, b, radius);
     if (!finite_float(fraction) || fraction < 0.0f) return 0.0f;
     return fraction > 1.0f ? 1.0f : fraction;
+}
+
+/* PERF_PLAN phase 6 items 1-2: an AI line of sight is OpenCE's ai_test_line_of_sight (ai/ai.c:2286-2360), re-verified 2026-10-19:
+ *   :2314 `if (p0_cluster != NONE && p1_cluster != NONE && !scenario_test_pvs(p0, p1)) goto obstructed;` - the PVS rejects before any ray;
+ *   :2317-2335 the ray tests structure + objects (_collision_test_objects_sight_blocking_flags = vehicles | scenery | machines, physics/collisions.h:60)
+ *   and, for a sight test (test_line_of_fire FALSE: every perception caller, actor_perception.c:3997/4043, and the firing position LOS,
+ *   actor_firing_position.c:1523/1595), sets _collision_test_ignore_two_sided_surfaces_bit: glass, grates and foliage do not block sight.
+ * `a`, `b`: -1 the player, else an actor slot (the level caches their clusters). NULL callbacks fall back to the old point world trace, so
+ * the host tests without them are unchanged. */
+static int sight_clear(const gameplay_world_t *w, int a, int b, const float from[3], const float to[3]) {
+    if (!w) return 1;
+    if (w->coarse_vis && !w->coarse_vis(w->user, a, b)) return 0;
+    PERF_ADD(trace_sight);
+    if (!w->trace_sight) return trace(w, from, to, 0.0f) >= 0.999f;
+    float fraction = w->trace_sight(w->user, from, to);
+    return finite_float(fraction) && fraction >= 0.999f;
 }
 
 static uint32_t random_next(gameplay_t *g) { return aif_next(&g->rng); }   /* ai_fire.h: one xorshift stream for the whole simulation */
@@ -316,6 +338,7 @@ typedef struct {
     uint8_t raw;                  /* no collision materials (scripted and API damage) */
     uint8_t has_z;                /* point_z is the world height of the hit (a body hit); else the indirect damage material */
     const wpn_projectile_def_t *proj;
+    const wpn_damage_def_t *def;  /* a damage effect named directly (the player's melee jpt!): else `proj`'s damage for `slot` */
     float point_z;
     const float *dir;             /* travel direction of the damage: the side of the body it arrives from */
     float scale;                  /* area blasts: the falloff scale (rumble); 0: 1 */
@@ -529,10 +552,13 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     float enemy_damage = 1.0f;
     if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
     if (!(total > 0.0f)) return;
+    /* Phase 7: damage wakes a dormant actor this tick. Dreamcast stand-in: OpenCE wakes it through the stimulus of the player's shooting
+     * (actors.c:3501-3507, actors_handle_unit_effect: a player prop heard shooting) and through the damage's own stimuli; the port has neither. */
+    if (a) gameplay_actor_wake(a);
 
     unsigned victim_faction = a ? a->faction : GP_HUMAN;
     int friendly = d->attacker_faction != GP_NEUTRAL && !hostile(d->attacker_faction, victim_faction);   /* damage.c:1723: owner team not an enemy of the victim */
-    const wpn_damage_def_t *def = d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
+    const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
     const wpn_body_t *bt = NULL;   /* the victim's resistance: shield stun, failure, friendly resistance; its materials only when the damage is not raw */
     if (tables_on()) bt = a ? actor_body(a) : wpn_player_body();
 
@@ -841,11 +867,46 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     int16_t previous = a->target;
     a->target = (int16_t)target;
     float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
-    if (target_position(g, a, to) && (PERF_ADD(trace_sight), trace(world, from, to, 0.0f)) >= 0.999f) {
+    if (target_position(g, a, to) && sight_clear(world, (int)(a - g->actors), target, from, to)) {   /* PVS gate, then the sheet-free sight ray */
         a->last_seen = 2.0f;
         memcpy(a->last_target, to, sizeof(to));
-        a->yaw = shz_atan2f(to[1] - a->pos[1], to[0] - a->pos[0]);
+        /* WP7: sense() no longer writes the facing. It snapped the body to the target here, and move_actor snapped it back to the goal on the
+         * actor's next move slot: the yaw flip-flop. The facing has one owner now, move_actor (turn rate limited, below). */
     } else a->target = previous;
+}
+
+/* ---- facing and the throttle gate (WP7) ----
+ * OpenCE: a biped under throttle turns at its tag's moving_turning_speed per second (bipeds.c:3428-3460, the step is that / TICKS_PER_SECOND)
+ * toward the desired facing; actor_move_throttle (actor_moving.c:2411-2682) opens the throttle only when the facing is within
+ * begin_movement_angle of the desired movement direction (facing_allows_movement = facing_dot > minimum_facing_dot, default cos 30 deg :2416,
+ * the tag's begin_movement_angle cosine beyond 0.8 wu :2482; 0.95 when a wall lies within 0.4 wu ahead :2613-2636).
+ * Dreamcast values: the tags' own are not exported to the port. 300 deg/s is the a10 cyborg's moving_turning_speed (docs/CAMPAIGN_PRESENTATION.md
+ * recorded-biped table), used here for every actor kind (HYPOTHESIS for the covenant and marine bipeds). 30 deg is OpenCE's fallback value
+ * (HYPOTHESIS: the a10 actor tags keep it). The wall test is the previous tick's blocked move (a->blocked) instead of OpenCE's 0.4 wu BSP line
+ * test, which would add a world trace per moving actor per tick. */
+#define GP_TURN_STEP (5.2359878f * (1.0f / 30.0f))   /* 300 degrees a second, radians per tick */
+#define GP_BEGIN_MOVE_ANGLE 0.5235988f                /* acos(0.8660254) */
+#define GP_BEGIN_MOVE_ANGLE_WALL 0.3175604f           /* acos(0.95) */
+
+static float wrap_pi(float angle) {
+    if (!(angle > -1000.0f && angle < 1000.0f)) return 0.0f;   /* NaN, infinity or a runaway yaw: never spin in the loops below */
+    while (angle > 3.14159265f) angle -= 6.2831853f;
+    while (angle < -3.14159265f) angle += 6.2831853f;
+    return angle;
+}
+
+/* Turns *yaw toward `want` by at most one tick of turning; returns the angle still to turn (signed). */
+static float turn_toward(float *yaw, float want) {
+    float diff = wrap_pi(want - *yaw);
+    float step = diff > GP_TURN_STEP ? GP_TURN_STEP : diff < -GP_TURN_STEP ? -GP_TURN_STEP : diff;
+    *yaw = wrap_pi(*yaw + step);
+    return diff - step;
+}
+
+/* No movement this tick: the body faces what the unit perceives (the old sense() snap, now at the turning rate). */
+static void face_target(gameplay_actor_t *a) {
+    if (a->last_seen <= 0.0f || a->target == -2) return;
+    turn_toward(&a->yaw, shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]));
 }
 
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
@@ -869,25 +930,33 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
             goal = a->waypoint < a->waypoint_count ? a->waypoints[a->waypoint] : NULL;
         }
     }
-    if (!goal) { if (a->state != GP_ATTACK) a->state = GP_IDLE; return; }
+    if (!goal) { if (a->state != GP_ATTACK) a->state = GP_IDLE; a->blocked = 0; face_target(a); return; }
     float dx = goal[0] - a->pos[0], dy = goal[1] - a->pos[1];
     float d2 = dx * dx + dy * dy;
-    if (d2 < 0.0025f) return;
+    if (d2 < 0.0025f) { a->blocked = 0; face_target(a); return; }
     float speed = a->kind == GP_HUNTER ? 0.55f : a->kind == GP_GRUNT ? 0.75f : 1.0f;
     float step = speed * (GP_STEP * GP_MOVE_GROUPS);
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
-    a->yaw = shz_atan2f(dy, dx); a->state = GP_MOVE;
-    a->moving = 8;   /* control.moving for the next burst's pattern: two move groups */
+    float left = turn_toward(&a->yaw, shz_atan2f(dy, dx));   /* bipeds.c:3428-3460: the body turns toward the movement at the turning rate */
+    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2682 facing_allows_movement: no throttle yet */
+        if (a->state != GP_ATTACK) a->state = GP_IDLE;
+        return;
+    }
+    a->state = GP_MOVE;
+    a->moving = GP_MOVING_TICKS;   /* control.moving: the burst pattern (ai_fire) and the walk clip (level.c) read it */
     for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / GP_MOVE_GROUPS);
     if (world && world->move) {
-        if (world->move(world->user, a->pos, delta)) {
-            /* Collision-safe sidestep; authored waypoints handle larger detours. */
-            float side = a->sidestep ? -1.0f : 1.0f;
-            float sideways[3] = { -delta[1] * side, delta[0] * side, 0.0f };
-            if (world->move(world->user, a->pos, sideways)) a->sidestep ^= 1;
-        }
+        /* WP7: no sidestep shove. It fired on every wall touch (coll_slide_height reports a blocked move even when it slid along the wall) and pushed
+         * the body 90 degrees off its heading; the slide already carries it along the wall, as the biped's own collision does in OpenCE. A move that
+         * made under half its step counts toward a->blocked (control.movement_thwarted, actor_moving.c:2169): the facing gate gets
+         * stricter and src/ai.c's stuck detector reads it. */
+        float before[2] = { a->pos[0], a->pos[1] };
+        world->move(world->user, a->pos, delta);
+        float made = shz_sqrtf((a->pos[0] - before[0]) * (a->pos[0] - before[0]) + (a->pos[1] - before[1]) * (a->pos[1] - before[1]));
+        /* by the progress alone: coll_slide_height answers "not blocked" when it hit a slope (normal.z > 0.7) it could not climb, and the body then crawls */
+        if (made < 0.5f * step) { if (a->blocked < 255) a->blocked++; } else a->blocked = 0;
     } else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
     remember(g, a);
 }
@@ -902,9 +971,9 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
  * Dreamcast adaptations (CONFIRMED where it is the code, HYPOTHESIS marked):
  *   - actors turn instantly (sense() sets the facing), so OpenCE's alignment gate (:2010, weapon vector . aim >= 0.97, relaxed under 1.5 wu)
  *     is always met and is not evaluated;
- *   - the firing decision (target in range, line of sight) is sampled every fourth tick (staggered by the slot) while not bursting, and the
- *     line of fire to the burst target is traced only on the ticks the trigger is ready (OpenCE traces every bursting tick: world traces
- *     are the port's expensive call). A blocked line extends the burst timer on those ticks only;
+ *   - the firing decision (target in range, line of sight) is sampled every fourth tick (staggered by the slot) while not bursting (PVS-gated,
+ *     two-sided surfaces ignored: phase 6). The line of fire to the burst target is OpenCE's: friend pills only, every bursting tick, no world
+ *     trace (fire_line_clear). A blocked line extends the burst timer;
  *   - the weapon's own cadence is one number (its trigger's rate), no heat, no battery, no magazine for actors;
  *   - no berserk emotion, bombardment or special fire; the position of the firing hand is the head position (no gun offset);
  *   - a trigger with an error of 0 (the burst error is 0: jackal major) uses the middle of the trigger's error range, not its ramp. */
@@ -957,13 +1026,58 @@ static const wpn_ai_fire_t *fire_profile(const gameplay_actor_t *a) {
 
 static const wpn_projectile_def_t *pdef(unsigned index);
 
-typedef struct { const gameplay_world_t *world; float from[3]; } fire_line_t;
+typedef struct { const gameplay_t *g; int slot; float from[3]; } fire_line_t;
 
-/* ai_test_line_of_fire from the muzzle to the burst target (a door that closed since the sighting still blocks the shot) */
+/* The squared distance between segment p + s u (s in 0..1) and segment q + t v (t in 0..1) (closest points of two segments). SH4ZAM has no
+ * segment / pill primitive, so this is written out over its vector ops. */
+static float segment_distance2(shz_vec3_t p, shz_vec3_t u, shz_vec3_t q, shz_vec3_t v) {
+    shz_vec3_t r = shz_vec3_sub(p, q);
+    float a = shz_vec3_dot(u, u), e = shz_vec3_dot(v, v), f = shz_vec3_dot(v, r), s = 0.0f, t = 0.0f;
+    if (a <= 1.0e-12f && e <= 1.0e-12f) return shz_vec3_dot(r, r);
+    if (a <= 1.0e-12f) t = shz_clampf(f / e, 0.0f, 1.0f);
+    else {
+        float c = shz_vec3_dot(u, r);
+        if (e <= 1.0e-12f) s = shz_clampf(-c / a, 0.0f, 1.0f);
+        else {
+            float b = shz_vec3_dot(u, v), denom = a * e - b * b;
+            s = denom > 1.0e-12f ? shz_clampf((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+            t = (b * s + f) / e;
+            if (t < 0.0f) { t = 0.0f; s = shz_clampf(-c / a, 0.0f, 1.0f); }
+            else if (t > 1.0f) { t = 1.0f; s = shz_clampf((b - c) / a, 0.0f, 1.0f); }
+        }
+    }
+    shz_vec3_t d = shz_vec3_sub(shz_vec3_add(p, shz_vec3_scale(u, s)), shz_vec3_add(q, shz_vec3_scale(v, t)));
+    return shz_vec3_dot(d, d);
+}
+
+/* ai_test_line_of_fire (OpenCE ai/ai.c:2209-2284, re-verified 2026-10-19; PERF_PLAN phase 6 item 3): the muzzle -> burst target vector is tested
+ * against the pills of the shooter's friends ONLY, never against the world. ai_find_line_of_fire_friend_pills (:2138-2207) takes the other actors
+ * of its encounter (not in a vehicle) and every acknowledged, living, non-enemy biped prop; ai_generate_line_of_fire_pill (:2118-2136) widens the
+ * physics pill by 0.15 wu. bipeds.c:664-693 biped_get_physics_pill: base = origin + collision radius; height = standing (crouch-blended) height
+ * - 2 radius for a PLAYER, 0 for an AI biped (so an AI friend is a sphere, LINE_OF_FIRE_PILL_SPHERE_RADIUS = width, :330). The world is left to
+ * the 4-tick sight sample of attack() (doors and walls). Dreamcast: the port has no props, so a friend is every living, non-hostile body
+ * (hostile()), with no acknowledgement state; the 32 pill limit is the 32 actor slots. */
 static int fire_line_clear(void *user, const float to[3]) {
     const fire_line_t *l = user;
-    PERF_ADD(trace_fire);
-    return trace(l->world, l->from, to, 0.0f) >= 0.999f;
+    const gameplay_t *g = l->g;
+    const gameplay_actor_t *self = &g->actors[l->slot];
+    PERF_ADD(trace_fire);   /* now a line of fire evaluation (pill tests), not a world trace */
+    shz_vec3_t origin = shz_vec3_init(l->from[0], l->from[1], l->from[2]);
+    shz_vec3_t vector = shz_vec3_sub(shz_vec3_init(to[0], to[1], to[2]), origin);
+    shz_vec3_t up = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *o = &g->actors[i];
+        if (i == l->slot || !o->occupied || o->state == GP_DEAD || (o->ai_flags & GP_AI_SEATED) || hostile(self->faction, o->faction)) continue;
+        float r = o->radius + 0.15f;
+        if (segment_distance2(origin, vector, shz_vec3_init(o->pos[0], o->pos[1], o->pos[2] + o->radius), up) <= r * r) return 0;
+    }
+    if (!g->player.dead && !hostile(self->faction, GP_HUMAN)) {   /* the player: a real pill (standing / crouching collision height) */
+        float height = (g->player.crouched ? 2.0f * COLL_RADIUS + COLL_CROUCH_HEAD : 2.0f * COLL_RADIUS + COLL_HEAD) - 2.0f * GP_PLAYER_RADIUS;
+        float r = GP_PLAYER_RADIUS + 0.15f;
+        shz_vec3_t base = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2] + GP_PLAYER_RADIUS);
+        if (segment_distance2(origin, vector, base, shz_vec3_init(0.0f, 0.0f, height > 0.0f ? height : 0.0f)) <= r * r) return 0;
+    }
+    return 1;
 }
 
 /* The flat hitscan fallback (no projectile weapon): the first body on the ray takes the old per-kind damage (8, elite 12, hunter 45)
@@ -1047,7 +1161,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
             float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
-            a->vis = distance2(from, to) < maximum * maximum && (PERF_ADD(trace_sight), trace(world, from, to, 0.0f)) >= 0.999f;
+            a->vis = distance2(from, to) < maximum * maximum && sight_clear(world, slot, a->target, from, to);   /* PVS gate + sight ray (phase 6) */
         }
         fire = a->vis;
     }
@@ -1074,7 +1188,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
     }
-    fire_line_t line = { world, { from[0], from[1], from[2] } };
+    fire_line_t line = { g, slot, { from[0], from[1], from[2] } };
     float aim[3];
     if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) actor_shoot(g, a, slot, from, aim, t, world);
 }
@@ -1110,7 +1224,7 @@ void gameplay_set_grenade_defs(unsigned frag, unsigned plasma) { grenade_defs[0]
 static const wpn_projectile_def_t *pdef(unsigned index) { return index < proj_def_count ? &proj_defs[index] : NULL; }
 
 static const wpn_response_t *response_for(const wpn_projectile_def_t *d, unsigned material) {
-    static const wpn_response_t none = { 0 };   /* projectile_definitions.c:26 default_projectile_material_response: all zero, disappear */
+    static const wpn_response_t none = { .default_sound = WPN_NONE, .potential_sound = WPN_NONE, .detonation_sound = WPN_NONE };   /* projectile_definitions.c:26 default_projectile_material_response: all zero, disappear, no effect */
     if (material >= WPN_MATERIALS) return &none;
     unsigned index = d->response_index[material];
     return index < proj_resp_count ? &proj_resp[index] : &none;
@@ -1131,6 +1245,94 @@ static unsigned actor_material(const gameplay_actor_t *a) {
     case GP_HUNTER: return MAT_HUNTER_ARMOR;
     default: return a->faction == GP_SENTINEL ? MAT_SENTINEL : a->faction == GP_FLOOD ? MAT_FLOOD : MAT_HUMAN_SKIN;
     }
+}
+
+/* The material type of the struck collision surface of an actor for the melee sound: the body's band material at the hit height (the one
+ * cause_damage reads, damage.c:1742), else the unit kind's. */
+static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3], float z) {
+    const wpn_body_t *bt = actor_body(a);
+    if (bt && a->height > 0.0f) {
+        int index = wpn_body_band_material(bt, gameplay_damage_side(dir, a->yaw), (z - a->pos[2]) / a->height);
+        if (index < 0 && bt->indirect_material != 0xFFu) index = bt->indirect_material;
+        const wpn_body_material_t *m = index >= 0 ? wpn_body_material(bt, (unsigned)index) : NULL;
+        if (m) return m->type;
+    }
+    return actor_material(a);
+}
+
+/* units.c:9040-9125: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
+gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                const gameplay_world_t *world) {
+    gameplay_melee_t out = { -1, -1, 0, 0xFFFFu };
+    if (!g || !melee || !valid_pos(origin) || !valid_pos(aim) || !finite_float(scale)) return out;
+    float d2 = length2(aim);
+    if (d2 < 1.0e-8f || !finite_float(d2)) return out;
+    shz_vec3_t facing = shz_vec3_scale(shz_vec3_init(aim[0], aim[1], aim[2]), shz_inv_sqrtf(d2));
+    float ax = fabsf(facing.x), ay = fabsf(facing.y), az = fabsf(facing.z);
+    shz_vec3_t perp = ax <= ay && ax <= az ? shz_vec3_init(0.0f, facing.z, -facing.y)
+                    : ay <= az ? shz_vec3_init(-facing.z, 0.0f, facing.x) : shz_vec3_init(facing.y, -facing.x, 0.0f);
+    perp = shz_vec3_normalize(perp);
+    shz_vec3_t cross = shz_vec3_cross(facing, perp);
+    float best_t = 2.0f, best_point[3] = { 0.0f, 0.0f, 0.0f }, best_dir[3] = { 0.0f, 0.0f, 0.0f };
+    int object = 0;   /* best_object_index != NONE: an actor or a door has been struck */
+    for (int o = -2; o <= 2; o++) {
+        for (int i = -2; i <= 2; i++) {
+            shz_vec3_t ray = shz_vec3_add(shz_vec3_scale(facing, 0.8f),
+                                          shz_vec3_scale(shz_vec3_add(shz_vec3_scale(cross, (float)i), shz_vec3_scale(perp, (float)o)), 0.1f));
+            float end[3] = { origin[0] + ray.x, origin[1] + ray.y, origin[2] + ray.z }, rl2 = shz_vec3_dot(ray, ray);
+            float rinv = shz_inv_sqrtf(rl2), len = rl2 * rinv, dir[3] = { ray.x * rinv, ray.y * rinv, ray.z * rinv };
+            unsigned mat = COLL_MATERIAL_NONE;
+            int device = -1;
+            float fraction = world && world->trace_m ? world->trace_m(world->user, origin, end, 0.0f, &mat, &device)
+                                                     : trace(world, origin, end, 0.0f);
+            if (!finite_float(fraction) || fraction < 0.0f) fraction = 0.0f;
+            if (fraction > 1.0f) fraction = 1.0f;
+            float nearest = len * fraction;
+            int hit = -1;
+            for (int k = 0; k < GP_MAX_ACTORS; k++) {
+                const gameplay_actor_t *a = &g->actors[k];
+                if (!a->occupied || a->state == GP_DEAD) continue;
+                float t = body_hit(origin, dir, a->pos, a->height, a->radius, nearest, NULL);
+                if (t < nearest) { nearest = t; hit = k; }
+            }
+            if (hit >= 0) {   /* a biped beats whatever was struck before it, and a nearer biped beats a farther one (:9099-9110) */
+                float t = nearest / len;
+                if (out.actor < 0 || t < best_t) {
+                    out.actor = hit; best_t = t;
+                    for (int c = 0; c < 3; c++) { best_point[c] = origin[c] + dir[c] * nearest; best_dir[c] = dir[c]; }
+                    out.material = melee_body_material(&g->actors[hit], dir, best_point[2]);
+                }
+                object = 1; out.hit = 1;
+            } else if (fraction < 1.0f) {
+                if (device >= 0) {   /* a machine is an object: the first one struck stays best unless an actor replaces it */
+                    if (!object) { object = 1; out.device = device; out.material = mat != COLL_MATERIAL_NONE ? mat : 0xFFFFu; }
+                    out.hit = 1;
+                } else if (!object) {   /* a structure only gives its material while nothing else was struck (:9072) */
+                    out.material = mat != COLL_MATERIAL_NONE ? mat : 0xFFFFu;
+                    out.hit = out.hit || out.material != 0xFFFFu;
+                }
+            }
+        }
+    }
+    if (out.actor >= 0) {
+        out.device = -1;
+        gameplay_actor_t *a = &g->actors[out.actor];
+        if (hostile(GP_HUMAN, a->faction) || g->friendly_fire) {   /* :9260 only a biped takes the blow */
+            gameplay_hit_t ctx;
+            fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, a->height), -1);
+            dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
+                           .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
+                           .has_z = 1, .point_z = best_point[2], .dir = best_dir };
+            cause_damage(g, out.actor, &blow, &ctx, g->player_pos, GP_INVALID_ID, world);
+            if (a->state != GP_DEAD && hostile(GP_HUMAN, a->faction)) {
+                a->target = -1; a->last_seen = 2.0f;
+                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+            }
+        }
+    }
+    if (out.hit && melee->response_hi > 0.0f)   /* :9279 the swing's response damage on the swinger */
+        gameplay_damage_player(g, damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f), world);
+    return out;
 }
 
 /* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
@@ -1435,6 +1637,11 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
         float info[3] = { cutoff, 0.0f, 0.0f };
         emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
     }
+    if (d->detonation_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, d->detonation_sound, at, at);   /* projectiles.c:1435 the effect's sound */
+    if (p->hit_material) {   /* :1465 the struck material's detonation effect */
+        uint32_t material = response_for(d, (unsigned)p->hit_material - 1u)->detonation_sound;
+        if (material != WPN_NONE) emit(g, world, GP_EVENT_SOUND, material, at, at);
+    }
     if (!super_done && parent != GP_TARGET_NONE && (d->attached_hi > 0.0f || d->attached_lo > 0.0f)) {   /* :1449 attached damage goes to the parent */
         /* projectiles.c:1456: the damage direction is the projectile's orientation, flying into the parent; an attached projectile has no
          * velocity left, so the port uses the line from where it stuck to the parent's centre (HYPOTHESIS) */
@@ -1481,12 +1688,14 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     float cosine = speed > 1.0e-9f ? shz_vec3_dot(*velocity, normal) / speed : 0.0f;
     float impact_angle = shz_acosf(fminf(fmaxf(cosine, -1.0f), 1.0f)) - 1.5707963f + (frand(g) * 2.0f - 1.0f) * r->angular_noise;
     unsigned response;
+    int potential = 0;
     if (r->potential_action &&
         (r->angle_hi == 0.0f || (impact_angle >= r->angle_lo && impact_angle <= r->angle_hi)) &&
         (r->velocity_hi == 0.0f || (impact_velocity >= r->velocity_lo && impact_velocity <= r->velocity_hi)) &&
         (!(r->potential_flags & 1u) || hit_unit) && frand(g) >= r->skip)
-        response = r->potential_action;
+        { response = r->potential_action; potential = 1; }
     else response = r->default_action;
+    p->hit_material = hit->material < WPN_MATERIALS ? (uint8_t)(hit->material + 1u) : 0;
     if (response == WPN_RESP_OVERPENETRATE) {
         if (hit_unit) {
             *velocity = shz_vec3_scale(*velocity, 1.0f - r->initial_friction);
@@ -1517,6 +1726,12 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     }
     float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
     emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def, hit->point, info);
+    if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1685-1722 */
+        uint32_t bounce = potential ? r->potential_sound : r->default_sound;
+        if (impact_velocity > 1.0f / 120.0f && bounce != WPN_NONE) emit(g, world, GP_EVENT_SOUND, bounce, hit->point, hit->point);
+        if (!(p->flags & GP_PF_COUNTING) && ((p->flags & GP_PF_STOPPED) || response == WPN_RESP_ATTACH) && d->started_sound != WPN_NONE)
+            emit(g, world, GP_EVENT_SOUND, d->started_sound, hit->point, hit->point);
+    }
     switch (response) {
     case WPN_RESP_DISAPPEAR: p->action = GP_PA_DISAPPEAR; break;
     case WPN_RESP_DETONATE: p->action = GP_PA_DETONATE; break;
@@ -1826,6 +2041,29 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
     if (a->shield > a->max_shield) a->shield = a->max_shield;
 }
 
+/* ---- actor dormancy outside the player's PVS (PERF_PLAN phase 7), OpenCE re-verified 2026-10-19 ----
+ * encounters.c:2300-2304 encounters_update calls encounters_test_activation once a second (time % TICKS_PER_SECOND); :4112 hands the players'
+ * combined PVS to encounter_compute_activation_cluster_bit_vector, which sets each encounter actor's dormant_desire = its unit's cluster is not
+ * in that PVS (:704-716, :778; an unknown cluster leaves the desire TRUE). actors.c:3972-4034 actor_general_update, every tick: no desire or
+ * force_active (ai_force_active: encounter->force_active) -> actor_set_dormant(FALSE); else an awake actor that may sleep counts
+ * become_dormant_timer and sleeps at 60. It may not sleep while its target prop is the player, an enemy, alive and acknowledged (:3991-4003;
+ * the port: the target is the player and still perceived) [the transitory-action and path-destination exceptions, :3987, :4006-4025, have no
+ * port state: not modelled]. actor_set_dormant (:2978-3043) resets the timer only when the actor wakes. A dormant actor skips
+ * actor_action_control .. actor_unit_control (actors.c:4217-4236: no movement, no firing), its perception refresh (actor_perception.c:6178), and
+ * its unit is deactivated (object_deactivate, :3030): objects.c:4505-4523 updates active objects only, so no damage decay or shield recharge.
+ * Dreamcast: a cluster the port cannot find counts as visible (coarse_vis returns 1), so an actor whose feet probe lands in solid never sleeps;
+ * squad disable_dormant (encounters.c:776) is not in ai.bin. */
+#define GP_DORMANT_TICKS 60     /* actors.c:4030 */
+#define GP_DORMANT_REFRESH 30   /* encounters.c:2300 TICKS_PER_SECOND */
+static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
+    if (g->tick % GP_DORMANT_REFRESH == 0) a->dormant_desire = !world->coarse_vis(world->user, -1, slot);
+    if (!a->dormant_desire || (a->ai_flags & (GP_AI_FORCE_ACTIVE | GP_AI_BRAINDEAD))) { gameplay_actor_wake(a); return; }   /* braindead: actors.c:3456 */
+    if (a->dormant) return;
+    if (a->target == -1 && a->last_seen > 0.0f && !g->player.dead) return;   /* it is fighting the player: it may not sleep (the timer keeps its count) */
+    if (++a->dormant_ticks >= GP_DORMANT_TICKS) { a->dormant = 1; a->state = GP_IDLE; }   /* no unit control while dormant */
+}
+
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
@@ -1845,21 +2083,24 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
             if (a->state == GP_DEAD) { a->death_age += GP_STEP; continue; }
-            tick_damage(a);
-            tick_actor_vitality(g, a, i);
+            tick_dormancy(g, a, i, world);
+            if (!a->dormant) {
+                tick_damage(a);
+                tick_actor_vitality(g, a, i);
+            } else if (a->moving && !--a->moving) a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;   /* dormant: the object is not updated (no decay, no recharge) */
             a->cooldown -= GP_STEP;
             if (a->flash > 0.0f) a->flash -= GP_STEP;
             if (a->hurt > 0.0f) a->hurt -= GP_STEP;
-            track_sight(g, a, world);
+            if (!a->dormant) track_sight(g, a, world);   /* perception is frozen while dormant (actor_perception.c:6178) */
         }
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];
             g->sense_cursor = (g->sense_cursor + 1) % GP_MAX_ACTORS;
-            if (a->occupied && a->state != GP_DEAD) sense(g, a, world);
+            if (a->occupied && a->state != GP_DEAD && !a->dormant) sense(g, a, world);
         }
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
-            if (!a->occupied || a->state == GP_DEAD) continue;
+            if (!a->occupied || a->state == GP_DEAD || a->dormant) continue;   /* actors.c:4217: no movement or combat while dormant */
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
             attack(g, a, i, world);
         }

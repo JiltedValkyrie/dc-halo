@@ -403,6 +403,40 @@ class DeviceRowTests(unittest.TestCase):
         self.assertTrue(all(r[11] == 1.0 for r in on_ship))                # group initial 1.0 wins over the initially-off flag
         self.assertTrue(len({r[0] for r in rows}) == len(rows) and max(r[0] for r in rows) < cc.MAX_OBJECTS)
 
+    def test_real_a10_seats_the_chief_in_the_cryotube(self):
+        """fast_setup and tutorial_setup unit_enter_vehicle the player into cryotube_1 (units.c unit_scripting_enter_vehicle): a CAMP_CHOREO_PLAYER_ENTER
+        (3) before the unit_exit_vehicle (2) of tutorial_action, so the scripted camera sees him in the tube."""
+        if not (ROOT / "assets_build/a10/campaign/scripts.json").exists(): self.skipTest("local scenario not extracted")
+        report = {}
+        cc.package(ROOT / "assets_build/a10", dry_run=True, report=report)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "a10.dccp"
+            path.write_bytes(report["files"]["a10.dccp"])
+            pkg = cc.read_package(path)
+        choreo = [i for i in pkg["instructions"] if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["choreo"]]
+        self.assertTrue([i for i in choreo if i[3] == 3], "no PLAYER_ENTER")
+        self.assertTrue([i for i in choreo if i[3] == 2], "no PLAYER_EXIT")
+        self.assertEqual({i[2] for i in choreo if i[3] == 3} - {i[2] for i in choreo if i[3] == 2}, set())   # every tube entered is exited
+
+    def test_real_a10_not_automatic_doors_are_created(self):
+        """mission_a10 wakes x10_post after the cinematic; its object_creates are the only thing that makes the not automatic doors exist
+        (OpenCE objects.c object_new_from_scenario skips them at load). Before dc_opening woke it, 36 of them were never created."""
+        if not (ROOT / "assets_build/a10/campaign/scripts.json").exists(): self.skipTest("local scenario not extracted")
+        report = {}
+        cc.package(ROOT / "assets_build/a10", dry_run=True, report=report)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "a10.dccp"
+            path.write_bytes(report["files"]["a10.dccp"])
+            pkg = cc.read_package(path)
+        objects = report["files"]["objects.bin"]
+        count, size = struct.unpack_from("<I", objects, 4)[0], struct.calcsize(cc.OBJECT_ROW)
+        rows = [struct.unpack_from(cc.OBJECT_ROW, objects, 8 + i * size) for i in range(count)]
+        created = {i[2] for i in pkg["instructions"] if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["object"] and i[3] == 0}
+        colliders = {r[0] for r in pkg["doors"] if r[3] & 1}
+        missing = [r[0] for r in rows if r[1] == 5 and r[6] & 1 and r[0] in colliders and r[0] not in created]
+        self.assertEqual(missing, [])
+        self.assertIn(b"x10_post", {t[3].rstrip(b"\0") for t in pkg["tracks"]})
+
 
 class HostRuntimeTests(unittest.TestCase):
     @classmethod
@@ -490,6 +524,29 @@ class HostRuntimeTests(unittest.TestCase):
         self.assertGreater(path.stat().st_size, 50000, 'the Alpha package is on disk: rebuild with build_map.py --map a30 --only campaign,campaign-runtime')
         self.run_host(path, 'a30')
 
+    def test_a30_dropship_interim_route_in_the_runtime(self):
+        # vehicles spec P-A5, Decision 3 (off in the shipped package): a30 compiled in memory with DROPSHIP_INTERIM runs the same route. Since P-C3 the squads ride the
+        # real c_dropship, so the flag compiles no landing order (the route test asserts seen_land == 0 in its default branch). The module is put back to False whatever happens.
+        source = ROOT / 'assets_build/a30'
+        if not (source / 'campaign/scripts.json').exists() or not (source / 'tags.pak').exists(): self.skipTest('a30 not extracted')
+        import campaign_maps
+        module = campaign_maps.load('a30')
+        report = {}
+        module.DROPSHIP_INTERIM = True
+        try: cc.package(source, None, module, dry_run=True, report=report)
+        finally: module.DROPSHIP_INTERIM = False
+        path = Path(self.temp.name) / 'a30_interim.dccp'
+        path.write_bytes(report['files']['a30.dccp'])
+        self.run_host(path, 'a30')
+
+    def test_a30_spawns_stream_through_the_actor_slots(self):
+        # vehicles spec P-A5: 250 a30 spawns (107 + 143 per BSP) through GP_MAX_ACTORS 32, as a10's streaming: the real campaign.c and gameplay.c under the level's residency rule
+        path = ROOT / 'assets_build/a30/campaign/a30.dccp'
+        if not path.exists(): self.skipTest('a30 not built')
+        self.assertGreater(path.stat().st_size, 50000, 'the Alpha package is on disk: rebuild with build_map.py --map a30 --only campaign,campaign-runtime')
+        binary=self.compile_host('stream',['tests/stream_test.c','src/campaign.c','src/gameplay.c','src/weapon.c','src/collision.c'])
+        subprocess.run([str(binary),str(path)],cwd=ROOT,env=self.env,check=True)
+
     def test_real_a10_wakes_name_dormant_tracks(self):
         path = ROOT / 'assets_build/a10/campaign/a10.dccp'
         if not path.exists(): self.skipTest('local runtime package absent')
@@ -497,7 +554,7 @@ class HostRuntimeTests(unittest.TestCase):
         wake = cc.EVENT['wake']
         targets = [row[2] for row in pkg['instructions'] if row[0] == cc.OPS['event'] and row[1] == wake]
         dormant = {i for i, t in enumerate(pkg['tracks']) if t[2] & cc.TRACK_DORMANT}
-        self.assertEqual(27, len(dormant))
+        self.assertEqual(28, len(dormant))   # 27 + x10_post, woken by dc_opening (mission_a10)
         self.assertTrue(targets and set(targets) == dormant)
         self.assertTrue(all(t[2] in (0, 1, 2) for i, t in enumerate(pkg['tracks']) if i not in dormant))   # the stage gates of a10 are untouched
 

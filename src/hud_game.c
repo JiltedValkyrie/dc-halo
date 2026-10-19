@@ -198,26 +198,81 @@ static const pvr_poly_hdr_t *meter_header(void) {
 
 /* The pips of one meter with a threshold alpha in (above, up_to], as flat quads inside the sprite's screen quad (x, y: its corners),
  * each in its own combiner colour (hud_meter_pip_argb: gradient and flash by the pip's intensity, scaled by its coverage). */
+/* Pip cache (PERF_NOTES 2026-10-19): a meter band's pips only change when its inputs do (value, colours, flash state, screen quad, aspect,
+ * scale), which is rarely, but recomputing them was ~3 us a pip, 2.8 ms for a full shield and health bar. A band keeps its finished screen
+ * corners and colours, keyed by every input; a frame with the same key resends them, only the z (the HUD's running draw order) is fresh. */
+#define PIP_CACHE_SLOTS 8
+typedef struct {
+    const meter_t *mt; int above, up_to; float x[4], y[4], squeeze, scale; hud_pip_colors_t colors;
+} pip_key_t;
+typedef struct { float x[4], y[4]; uint32_t argb; } pip_out_t;
+static struct { pip_key_t key; pip_out_t *out; uint32_t count, cap, used; uint8_t valid; } pip_cache[PIP_CACHE_SLOTS];
+static uint32_t pip_cache_clock;
+
+static void pip_send(const pip_out_t *p) {
+    const float z = next_z;
+    next_z += 0.01f;
+    for (int k = 0; k < 4; k++) {
+        pvr_vertex_t *d = pvr_dr_target();
+        d->flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        d->x = p->x[k]; d->y = p->y[k]; d->z = z;
+        d->u = 0; d->v = 0;
+        d->argb = p->argb; d->oargb = 0;
+        pvr_dr_commit(d);
+    }
+}
+
 static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], const hud_draw_t *d) {
     uint32_t first, n = hud_pip_range(&spr.pips[mt->first], mt->count, above, up_to, &first);   /* ascending alphas: a binary search */
     if (!n) return;
     uint64_t pip_t0 = timer_us_gettime64();
     prof_pips += n;
-    hud_pip_colors_t colors;
-    hud_meter_pip_prepare(d, &colors);   /* the meter's colours unpacked once, not per pip */
+    pip_key_t key;
+    memset(&key, 0, sizeof(key));   /* padding too: the key is compared with memcmp */
+    key.mt = mt; key.above = above; key.up_to = up_to; key.squeeze = squeeze; key.scale = hud_scale;
+    memcpy(key.x, x, sizeof(key.x)); memcpy(key.y, y, sizeof(key.y));
+    hud_meter_pip_prepare(d, &key.colors);   /* the meter's colours unpacked once, not per pip */
     const pvr_poly_hdr_t *hdr = meter_header();
     pvr_prim((void *)hdr, sizeof(*hdr));   /* one header for the whole range: a pip is just its four vertices */
+    pip_cache_clock++;
+    int slot = -1, oldest = 0;
+    for (int s = 0; s < PIP_CACHE_SLOTS; s++) {
+        if (pip_cache[s].valid && pip_cache[s].count == n && !memcmp(&pip_cache[s].key, &key, sizeof(key))) { slot = s; break; }
+        if (pip_cache[s].used < pip_cache[oldest].used) oldest = s;
+    }
+    if (slot >= 0) {   /* same band as before: resend */
+        pip_cache[slot].used = pip_cache_clock;
+        for (uint32_t k = 0; k < n; k++) pip_send(&pip_cache[slot].out[k]);
+        prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);
+        return;
+    }
+    pip_out_t *out = NULL;   /* rebuild into the least recently used slot (or straight out if it cannot grow) */
+    if (pip_cache[oldest].cap < n) {
+        pip_out_t *grown = realloc(pip_cache[oldest].out, n * sizeof(pip_out_t));
+        if (grown) { pip_cache[oldest].out = grown; pip_cache[oldest].cap = n; }
+    }
+    if (pip_cache[oldest].cap >= n) out = pip_cache[oldest].out;
+    pip_cache[oldest].valid = 0;
     for (uint32_t k = 0; k < n; k++) {
         const pip_t *p = &spr.pips[mt->first + first + k];
-        float px[4], py[4], c[4] = { p->xl0, p->xr0, p->xl1, p->xr1 }, fy[4] = { p->y0, p->y0, p->y1, p->y1 };
+        float c[4] = { p->xl0, p->xr0, p->xl1, p->xr1 }, fy[4] = { p->y0, p->y0, p->y1, p->y1 };
+        pip_out_t o;
         for (int i = 0; i < 4; i++) {   /* bilinear into the sprite's quad (top left, top right, bottom left, bottom right) */
             float tx = x[0] + (x[1] - x[0]) * c[i], bx = x[2] + (x[3] - x[2]) * c[i];
             float ty = y[0] + (y[1] - y[0]) * c[i], by = y[2] + (y[3] - y[2]) * c[i];
-            px[i] = tx + (bx - tx) * fy[i];
-            py[i] = ty + (by - ty) * fy[i];
+            float px = tx + (bx - tx) * fy[i], py = ty + (by - ty) * fy[i];
+            o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale;   /* quad_verts' screen mapping */
+            o.y[i] = py * hud_scale;
         }
-        uint32_t argb = hud_meter_pip_argb_prepared(&colors, p->alpha, p->coverage);
-        quad_verts(px, py, 0, 0, 0, 0, argb, argb);
+        o.argb = hud_meter_pip_argb_prepared(&key.colors, p->alpha, p->coverage);
+        if (out) out[k] = o;
+        pip_send(&o);
+    }
+    if (out) {
+        pip_cache[oldest].key = key;
+        pip_cache[oldest].count = n;
+        pip_cache[oldest].used = pip_cache_clock;
+        pip_cache[oldest].valid = 1;
     }
     prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);   /* inside the render sections too: a share of them, not extra */
 }
@@ -345,6 +400,7 @@ void hud_game_release(void) {
     free(sprite_file);
     sprite_file = NULL;
     memset(&spr, 0, sizeof(spr));
+    for (int s = 0; s < PIP_CACHE_SLOTS; s++) pip_cache[s].valid = 0;   /* the cached bands point into the sprite tables just freed */
     ready = tried = 0;
     last_weapon = -2;
 }
@@ -819,6 +875,8 @@ void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
  * titles (all three of a10: bounds 425..446 by 0..597, right justified, plain, white clamped to 0.8 with a black shadow, fade in 30, up
  * 120, fade out 30 ticks, checked by the converter); player_effects.c screen_fade. */
 static void draw_screen_effects(int now) {
+    /* Full screen effects reach both edges in widescreen: the squeeze maps x about 320, so the rect widens by 1/squeeze (4:3 unchanged). */
+    const float full_x0 = 320.0f - 320.0f / squeeze, full_x1 = 320.0f + 320.0f / squeeze;
     if (letterbox.on || letterbox.amount > 0.0f) {
         float elapsed = (float)(now - letterbox.last) * (1.0f / HUD_TICKS);
         letterbox.last = now;
@@ -826,8 +884,8 @@ static void draw_screen_effects(int now) {
         letterbox.amount = letterbox.amount < 0.0f ? 0.0f : letterbox.amount > 1.0f ? 1.0f : letterbox.amount;
         if (letterbox.amount > 0.0f) {
             float bar = letterbox.amount * 0.125f * HUD_HEIGHT;
-            screen_rect(0, 0, HUD_WIDTH, bar, 0xff000000);
-            screen_rect(0, HUD_HEIGHT - bar, HUD_WIDTH, HUD_HEIGHT, 0xff000000);
+            screen_rect(full_x0, 0, full_x1, bar, 0xff000000);
+            screen_rect(full_x0, HUD_HEIGHT - bar, full_x1, HUD_HEIGHT, 0xff000000);
         }
     }
     if (title.string >= 0) {
@@ -854,7 +912,7 @@ static void draw_screen_effects(int now) {
         float left = 1.0f - (float)(now - flash.start) / (float)flash.ticks;
         if (left <= 0.0f) flash.active = 0;
         else {
-            float quad_x[4] = { 0, HUD_WIDTH, 0, HUD_WIDTH }, quad_y[4] = { 0, 0, HUD_HEIGHT, HUD_HEIGHT };
+            float quad_x[4] = { full_x0, full_x1, full_x0, full_x1 }, quad_y[4] = { 0, 0, HUD_HEIGHT, HUD_HEIGHT };
             uint32_t argb = ((uint32_t)(flash.intensity * left * 255.0f + 0.5f) << 24) | flash.rgb;
             quad(additive_header(), quad_x, quad_y, 0, 0, 0, 0, argb, argb);
         }
@@ -865,7 +923,7 @@ static void draw_screen_effects(int now) {
         else alpha = fade.ticks > 0 ? 1.0f - t / (float)fade.ticks : 0.0f;
         alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
         if (!fade.out && alpha <= 0.0f) fade.active = 0;
-        else screen_rect(0, 0, HUD_WIDTH, HUD_HEIGHT, ((uint32_t)(alpha * 255.0f + 0.5f) << 24) | fade.rgb);
+        else screen_rect(full_x0, 0, full_x1, HUD_HEIGHT, ((uint32_t)(alpha * 255.0f + 0.5f) << 24) | fade.rgb);
     }
 }
 

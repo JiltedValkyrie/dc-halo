@@ -1071,6 +1071,28 @@ static void test_camera(void) {
     CHECK(near_cam.distance < free_cam.distance * 0.5f && near_cam.distance > 0.0f, "a wall behind pulls the distance in (%f of %f)", near_cam.distance, free_cam.distance);
     CHECK(near_cam.position[0] > free_cam.position[0], "and the camera comes forward");
     set_floor(VEHICLE_MATERIAL_NONE);
+
+    /* P-B4 smoothing: the camera is the command (following_camera_update) and the placement (observer_postcheck) in a row, and the placement of the same
+     * numbers is the same camera; the command carries the vehicle's velocity (wu/tick) */
+    {
+        chasecam_cmd_t cmd;
+        vehicle_cam_t pl, whole;
+        vehicle_camera_command(&defs, v, 0, NULL, -0.3f, &cmd);
+        vehicle_camera_place(cmd.focus, cmd.offset, cmd.distance, 1.2f, -0.3f, &world, &pl);
+        vehicle_camera(&defs, v, 0, NULL, 1.2f, -0.3f, &world, &whole);
+        CHECK(dist3(pl.position, whole.position) == 0.0f && pl.distance == whole.distance, "command + place is vehicle_camera");
+        CHECK(cmd.velocity[0] == v->vel[0] && cmd.velocity[1] == v->vel[1] && cmd.velocity[2] == v->vel[2], "the command carries the vehicle velocity");
+        /* a distance of 0 (the first person end of the ease) makes no trace and sits at the focus moved by the offset along the heading */
+        int traces_before = trace_count;
+        float zero[3] = { 0, 0, 0 }, off[3] = { 1.0f, 0.0f, 0.5f }, base[3] = { 3.0f, 4.0f, 5.0f };
+        vehicle_cam_t at;
+        vehicle_camera_place(base, off, 0.0f, 1.5707963f, 0.0f, &world, &at);
+        CHECK(trace_count == traces_before, "distance 0: no penetration trace");
+        CHECK(fabsf(at.position[0] - 3.0f) < 1e-4f && fabsf(at.position[1] - 5.0f) < 1e-4f && fabsf(at.position[2] - 5.5f) < 1e-4f,
+              "offset.i runs along the heading (yaw 90 = +y): (%f %f %f)", at.position[0], at.position[1], at.position[2]);
+        vehicle_camera_place(base, zero, 0.0f, 0.3f, 0.2f, &world, &at);
+        CHECK(dist3(at.position, base) < 1e-5f, "no offset, no distance: the camera is the focus");
+    }
 }
 
 /* ---- P-B5: script ops ---- */
@@ -1078,6 +1100,80 @@ static int seat_of(int type, const char *label) {
     const dcvh_type_t *t = &defs.types[type];
     for (unsigned s = 0; s < t->seat_count; s++) if (campaign_label_hash(defs.seats[t->first_seat + s].label) == campaign_label_hash(label)) return (int)s;   /* _stricmp: the tag says W-driver, the scripts w-driver */
     return -1;
+}
+
+/* P-C3: encounter squads in the seats of a vehicle (vehicle_scripting_load_magic / vehicle_scripting_unload), reserved by spawn id */
+static int ride_slot_of(void *user, unsigned spawn) {
+    const int *table = user;       /* spawn id -> actor slot, -1 not resident, -2 gone */
+    return table[spawn];
+}
+static void test_squad_rides(void) {
+    fresh();
+    int a = spawn_p(0, 0.0f, 0.0f, 0.0f), b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[a];
+    const int driver = seat_of(0, "w-driver"), gunner = seat_of(0, "w-gunner"), passenger = seat_of(0, "w-passenger");
+    CHECK(driver == 0 && passenger == 1 && gunner == 2, "the Warthog's seat order is the order the compiler's masks assume: driver, passenger, gunner");
+    const unsigned all = 7u, pass = 1u << passenger;
+    uint16_t squad[3] = { 10, 11, 12 };
+    vehicle_unloaded_t out[VEHICLE_MAX_SEATS];
+
+    /* the mask picks the seats in tag order; a driver or gunner seat is never reserved (no actor slot to put in the driver slot yet) */
+    CHECK(vehicle_ride_load(&vs, &defs, a, all, squad, 3) == 1, "one passenger seat: one of three units boards");
+    CHECK(v->rider[passenger] == 2 && v->rider_actor[passenger] == 0 && v->rider_spawn[passenger] == 11 && v->rider[driver] == 0 && v->rider[gunner] == 0 && v->driver == -1 && v->gunner == -1,
+          "spawn 10 holds the passenger seat, not yet bound");
+    CHECK(vehicle_rider_count(v) == 1 && vehicle_occupied(v), "a reserved seat counts as a rider");
+    CHECK(vehicle_ride_load(&vs, &defs, a, all, squad + 1, 2) == 0, "the seat is filled: nobody else boards");
+    CHECK(vehicle_ride_load(&vs, &defs, a, 0u, squad, 3) == 0 && vehicle_ride_load(&vs, &defs, a, all, NULL, 3) == 0 && vehicle_ride_load(&vs, &defs, 9, all, squad, 3) == 0 &&
+          vehicle_ride_load(&vs, &defs, -1, all, squad, 3) == 0, "an empty mask, no list, a dead or a bad vehicle load nobody");
+    uint16_t pinned[8];
+    CHECK(vehicle_ride_spawns(&vs, pinned, 8) == 1 && pinned[0] == 10, "the level keeps spawn 10 resident");
+
+    /* binding: the slot of a resident unit, nothing for one that is not resident yet, a freed seat for a unit that is gone */
+    int table[16];
+    for (int i = 0; i < 16; i++) table[i] = -1;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider[passenger] == 2 && v->rider_actor[passenger] == 0 && vehicle_actor_seat(v, 0) == -1, "not resident: stays reserved, no slot");
+    table[10] = 4;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider_actor[passenger] == 5 && vehicle_actor_seat(v, 4) == passenger && v->driver == -1, "resident in slot 4: the seat holds slot + 1");
+    table[10] = -1;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider[passenger] == 2 && v->rider_actor[passenger] == 0, "suspended again: the binding is dropped, the seat is kept");
+    table[10] = 6;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider_actor[passenger] == 7, "and bound to the new slot");
+    table[10] = -2;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider[passenger] == 0 && v->rider_spawn[passenger] == 0 && v->rider_actor[passenger] == 0 && vehicle_rider_count(v) == 0, "a dead unit frees its seat");
+    CHECK(vehicle_ride_spawns(&vs, pinned, 8) == 0, "and is no longer kept resident");
+
+    /* the driver slot 0 belongs to the PLAYER: an unbound squad rider's exit must not free it */
+    CHECK(vehicle_enter(&vs, &defs, a, driver, 0) && v->driver == 0, "the player drives");
+    CHECK(vehicle_ride_load(&vs, &defs, a, all, squad, 1) == 1, "a unit takes the passenger seat beside him");
+    vehicle_exit_actor(&vs, a, passenger);
+    CHECK(v->driver == 0 && v->rider[driver] == 1 && v->rider[passenger] == 0, "freeing an unbound squad seat leaves the player at the wheel");
+    vehicle_exit_finish(&vs, a);
+
+    /* one seat per unit: loading the same spawn into another vehicle takes it out of the first (unit_exit_seat_end before unit_enter_seat) */
+    CHECK(vehicle_ride_load(&vs, &defs, a, pass, squad, 1) == 1 && vehicle_ride_load(&vs, &defs, b, pass, squad, 1) == 1, "spawn 10 boards a, then b");
+    CHECK(vs.v[a].rider[passenger] == 0 && vs.v[b].rider[passenger] == 2 && vs.v[b].rider_spawn[passenger] == 11, "it left the first vehicle's seat");
+
+    /* unload: the seats of the mask, in tag order, are emptied and reported (squad units bound or not, an actor with no spawn too) */
+    table[10] = 3;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(vehicle_enter_actor(&vs, &defs, b, gunner, 9) && vs.v[b].gunner == 10, "a plain actor (not a squad unit) sits in the gunner seat");
+    CHECK(vehicle_ride_unload(&vs, b, 1u << driver, out, VEHICLE_MAX_SEATS) == 0 && vs.v[b].rider[passenger] == 2, "no rider in the driver seat: nothing leaves");
+    CHECK(vehicle_ride_unload(&vs, b, all, out, VEHICLE_MAX_SEATS) == 2, "unload with a full mask empties the passenger and the gunner seat");
+    CHECK(out[0].seat == passenger && out[0].spawn == 10 && out[0].slot == 3, "the squad unit: its spawn and its actor slot");
+    CHECK(out[1].seat == gunner && out[1].spawn == -1 && out[1].slot == 9, "the plain actor: no spawn");
+    CHECK(vehicle_rider_count(&vs.v[b]) == 0 && vs.v[b].gunner == -1 && vs.v[b].rider_spawn[passenger] == 0 && vs.v[b].rider_spawn[gunner] == 0, "seats, gunner slot and reservations are clear");
+    CHECK(vehicle_ride_unload(&vs, b, all, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, 9, all, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, -1, all, out, 4) == 0, "nothing left, a dead or a bad vehicle");
+    CHECK(vehicle_ride_load(&vs, &defs, b, pass, squad, 1) == 1 && vehicle_ride_unload(&vs, b, pass, NULL, 0) == 1, "a NULL list still unloads");
+
+    /* a vehicle that is destroyed takes its reservations with it */
+    CHECK(vehicle_ride_load(&vs, &defs, b, pass, squad, 1) == 1, "reserve again");
+    vehicle_destroy(&vs, b);
+    CHECK(vehicle_ride_spawns(&vs, pinned, 8) == 0, "a destroyed ship pins nobody");
 }
 
 static void test_script_ops(void) {
@@ -1229,6 +1325,7 @@ int main(int argc, char **argv) {
     test_exit_position();
     test_camera();
     test_script_ops();
+    test_squad_rides();
     test_moving_near();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");

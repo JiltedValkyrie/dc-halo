@@ -12,8 +12,8 @@ class SplitDepthTable(unittest.TestCase):
         import convert_bsp
         self.assertEqual(convert_bsp.DEFAULT_SPLIT_DEPTH, 2, "the global lightmap split depth is Halo-look 2")
         self.assertEqual(convert_bsp.SPLIT_DEPTH, convert_bsp.DEFAULT_SPLIT_DEPTH)
-        self.assertEqual(convert_bsp.BSP_SPLIT_DEPTH, {"a10_space": 0},
-                         "only the PoA exterior drops the split (user ruling 2026-10-18); a10a measured -3.6% at depth 1")
+        self.assertEqual(convert_bsp.BSP_SPLIT_DEPTH, {"a10_space": 0, **{f"a10{c}": 1 for c in "abcdefg"}},
+                         "PoA exterior no split; a10 interiors depth 1 (user go-ahead 2026-10-19)")
         self.assertEqual(convert_bsp.BSP_RATIO, {"a10_space": 0.4})
         self.assertEqual(convert_bsp.HALO64_DECIMATE, {"a10_space"})
         self.assertEqual(convert_bsp.HALO64_UNLOCK, set(), "unlocked open edges were the triangle disaster")

@@ -98,6 +98,43 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "novpath")) {
+        /* the vpath_fixture timeline without cinematic_vpaths.bin (an older pack, or no baker): VPATH events find no path and the actor keeps its pose */
+        assert(cinematic_start(0) == 0);
+        for (int i = 0; i < 70; ++i) assert(cinematic_update(1.0f / 30.0f) >= 0);
+        assert(actor_of(7) && actor_of(7)->vpath == -1);
+        assert(fabsf(actor_of(7)->position[0] - 9.0f) < 1e-4f && fabsf(actor_of(7)->position[2] - 7.0f) < 1e-4f);   /* the MOVE of tick 40 is the last thing that moved it */
+        cinematic_unload();
+        return 0;
+    }
+    if (argc == 4 && !strcmp(argv[2], "vpath")) {
+        /* tests/test_cinematic_vehicles.py vpath_fixture: actor 7 is created at (100, 100, 100), a 41 tick DCVP path starts at tick 3, recording_kill at tick 30 freezes
+         * it, object_teleport at tick 40 clears it, a second path starts at tick 45.  argv[3] lists "elapsed x y z yaw pitch roll" for elapsed = 0.25 + k / 2 ticks
+         * (the python reference reader of the same DCVP files). */
+        FILE *expected = fopen(argv[3], "r");
+        assert(expected);
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(7) && actor_of(7)->vpath == -1);
+        double t, x, y, z, yaw, pitch, roll;
+        unsigned rows = 0, followed = 0;
+        float previous = 0;
+        while (fscanf(expected, "%lf %lf %lf %lf %lf %lf %lf", &t, &x, &y, &z, &yaw, &pitch, &roll) == 7) {
+            float want = (float)t, dt = (want - previous) / 30.0f;
+            previous = want;
+            assert(cinematic_update(dt) == 1);
+            const cinematic_actor_t *a = actor_of(7);
+            assert(a);
+            assert(fabs(a->position[0] - x) < 1e-3 && fabs(a->position[1] - y) < 1e-3 && fabs(a->position[2] - z) < 1e-3);
+            assert(fabs(a->yaw - yaw) < 1e-3 && fabs(a->pitch - pitch) < 1e-3 && fabs(a->roll - roll) < 1e-3);   /* shz_atan2f alone is 0.01 off: atan2_refined */
+            followed += a->vpath >= 0;
+            ++rows;
+        }
+        fclose(expected);
+        assert(rows > 100 && followed > 50);
+        assert(actor_of(7)->vpath == 1);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "mixed")) {
         for (unsigned scene = 0; scene < 3; ++scene) check_mixed(scene);
         /* The runtime keeps the per-actor representation: card, default (CREATE resets), explicit mesh. */

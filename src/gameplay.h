@@ -22,6 +22,11 @@
                                     * burst model's hit rate would have been cut by the cap instead of by the aim. */
 #define GP_MAX_DETONATIONS_PER_TICK 2   /* area damage scans per tick; the rest wait for the next tick */
 #define GP_STEP (1.0f / 30.0f)
+/* Catch-up cap, shared by gameplay_update and the level's AI tick loop (one policy, so AI and gameplay never run different tick counts).
+ * PERF_PLAN phase 6 item 7, a Dreamcast departure: OpenCE runs every 30 Hz tick it owes. Below ~15 fps each extra tick lengthens the frame that
+ * pays for it (2-3x sim cost per frame), so the port runs at most 2 ticks a frame and drops the rest (brief slow motion; dropped_ticks counts it).
+ * The 30 Hz tick itself is unchanged. Was 4 (gameplay) and uncapped (AI). */
+#define GP_MAX_STEPS 2
 #define GP_PLAYER_HEIGHT 0.55f
 #define GP_PLAYER_CROUCH_HEIGHT 0.30f
 #define GP_PLAYER_RADIUS 0.20f
@@ -37,6 +42,7 @@
 #define GP_AI_HOLD 8u        /* at its firing position: it shoots from there and does not chase */
 #define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it neither moves nor fires and src/ai.c leaves it alone; damage and sight still apply */
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
+#define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
 #define GP_PREFER_NONE (-1)       /* gameplay_actor_t.prefer: no preferred target */
 #define GP_PREFER_PLAYER (-3)     /* ai_try_to_fight_player */
 #define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
@@ -59,7 +65,8 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32, GP_EVENT_PROJECTILE_IMPACT = 64,
        GP_EVENT_ACTOR_PING = 128,
-       GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024 };
+       GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048 };
+/* GP_EVENT_SOUND: a projectile effect's sound (bounce, detonation started, explosion): id = the snd! tag, pos where it plays. */
 /* Voice events (src/aivox.c; id = the actor id, pos = its feet):
  * GP_EVENT_ACTOR_HURT: a hit that did not kill (units.c:7195 unit_make_damage_sound's alive branch): target[0] = the actor's recent body
  *   damage fraction after the hit (object.recent_body_damage), target[1] = this hit's body damage fraction (0: the shield took it).
@@ -128,7 +135,7 @@ typedef struct {
     float autoaim_width;   /* biped tag autoaim_width (bipeds.c:1070), the aim pill; radius stays the hit sphere */
     float cooldown, last_seen, flash, hurt, death_age;
     int16_t target; /* -2 none, -1 player, otherwise actor slot. */
-    uint8_t waypoint_count, waypoint, sidestep;
+    uint8_t waypoint_count, waypoint, pad_move;
     uint8_t aim_flags;     /* GP_AIM_*: _unit_is_inconsequential_bit (19), _unit_ignored_by_autoaiming_bit (21) of the biped tag unit flags (0x17c) */
     uint8_t weapon;        /* WPN_* kind the actor variant carries (actors.c:2440 actor_customize_unit), GP_NO_WEAPON, GP_WEAPON_UNKNOWN */
     uint8_t grenades, grenade_type;   /* actors.c:2459: grenade count and type (GP_NO_WEAPON: none) */
@@ -173,7 +180,14 @@ typedef struct {
     int16_t fire_target;           /* the target `target_ticks` counts for */
     uint8_t variant, vlink;        /* index in the weapons.bin variant / aifire block; GP_VLINK_* */
     uint8_t from_record, vis;      /* spawned from a persistent record; the cached sight / range decision of the fire model */
-    uint8_t moving, pad_fire;      /* ticks since move_actor last moved it (control.moving) */
+    uint8_t moving;                /* control.moving: > 0 while the unit is under throttle (move_actor sets GP_MOVING_TICKS, tick_actor_vitality counts it down);
+                                    * level.c picks the walk clip and the footsteps from it (bipeds.c:3607-3634 derives the state from the throttle) */
+    uint8_t blocked;               /* WP7: consecutive ticks the body's move was blocked and made under half its step (control.movement_thwarted, actor_moving.c:2169); src/ai.c reads it */
+    /* PERF_PLAN phase 7, actor dormancy (OpenCE actors.c:3978-4034 actor_general_update, encounters.c:704-778): dormant_desire = the body's cluster is
+     * outside the player's PVS (refreshed every 30 ticks, encounters.c:2300 encounters_test_activation); dormant_ticks = become_dormant_timer (60
+     * ticks of desire while it may sleep, reset only on a wake, actors.c:3041); dormant = actor->meta.dormant: no sense, sight memory, move, fire,
+     * damage decay or shield recharge (actors.c:4217, actor_perception.c:6178, objects.c:4510 object_update of an active object only). */
+    uint8_t dormant, dormant_desire, dormant_ticks;
     gameplay_animator_t anim;
 } gameplay_actor_t;
 
@@ -213,7 +227,8 @@ typedef struct {
     int16_t target;                  /* homing target: GP_TARGET_NONE, -1 the player, an actor slot */
     int16_t attached;                /* the parent when GP_PF_ATTACHED: -1 the player, an actor slot, GP_TARGET_NONE the world */
     int16_t ignore, owner;           /* not hit by this body (the shooter, a body already passed through); who shot it */
-    uint8_t active, def, flags, action, faction, deferred, pad[2];
+    uint8_t active, def, flags, action, faction, deferred;
+    uint8_t hit_material, pad;       /* projectile hit_material_type + 1 (projectiles.c, the last surface it struck), 0: none yet */
     uint32_t serial;                 /* spawn counter: the wander phase (projectiles.c:790) */
 } gameplay_projectile_t;
 
@@ -249,6 +264,17 @@ typedef struct {
     void *user;
     /* The same trace plus the surface normal at the hit (unit, facing the origin). Optional: without it a hit faces back along the ray. */
     float (*trace_n)(void *user, const float from[3], const float to[3], float radius, float normal[3]);
+    /* The same trace plus what it struck: the struck BSP surface's material type (COLL_MATERIAL_NONE, 255, unknown or a miss) and the
+     * placement id of the door it struck (-1 none). Optional; only the player's melee asks (units.c:9062 collision_test_vector). */
+    float (*trace_m)(void *user, const float from[3], const float to[3], float radius, unsigned *material, int *device);
+    /* PERF_PLAN phase 6 (members last so the positional initialisers stay valid). Both optional.
+     * trace_sight: an AI line of sight (ai.c:2286 ai_test_line_of_sight with test_line_of_fire FALSE: two-sided surfaces ignored, :2335; structure,
+     *   scenery and machines block, collisions.h:60). Returns the clear fraction like trace. NULL: trace with radius 0.
+     * coarse_vis: the PVS gate before any sight ray (ai.c:2314 scenario_test_pvs of the two bodies' clusters). Bodies: -1 the player, else an actor
+     *   slot. 0: the PVS says `a` cannot see `b` (no ray is cast, and an actor the player's PVS does not hold may go dormant, phase 7); 1: possible
+     *   or unknown. NULL: always possible, never dormant. */
+    float (*trace_sight)(void *user, const float from[3], const float to[3]);
+    int (*coarse_vis)(void *user, int a, int b);
 } gameplay_world_t;
 
 typedef struct {
@@ -313,6 +339,9 @@ int gameplay_set_death_duration(gameplay_t *g, int actor, float seconds);
  * `death_age < 1`); death_done: dead and death_age > death_duration (the old `death_age > 1`: the slot may go). */
 int gameplay_actor_dying(const gameplay_actor_t *actor);
 int gameplay_actor_death_done(const gameplay_actor_t *actor);
+/* actor_set_dormant(actor, FALSE) (actors.c:2978-3043): a dormant actor wakes and its become_dormant_timer restarts; an awake one is unchanged
+ * (the timer keeps what it counted, as in OpenCE). Callers: damage, the player's magic sight, a command list that moves it (actor_moving.c:2270). */
+static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { a->dormant = 0; a->dormant_ticks = 0; } }
 /* GP_SIDE_* of a damage travel direction against an actor facing yaw (radians, forward = cos, sin): units.c:6593 signed angle of the
  * 2D direction to the forward, |a| < 0.785398 BACK, |a| > 2.159845 FRONT, a > 0 LEFT else RIGHT. A zero 2D direction is BACK (OpenCE
  * leaves the angle 0 when direction_valid is FALSE, so scripted kills and damage without a direction fall BACK). */
@@ -331,6 +360,14 @@ int gameplay_projectiles_near_player(const gameplay_t *g);   /* a projectile in 
  * Allies block shots; damage follows g->friendly_fire (off by default). */
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],
                      float range, float damage, const gameplay_world_t *world);
+/* The player's melee blow (units.c:8996 unit_cause_player_melee_damage): a 5 x 5 fan of rays from `origin` (the head), each aim * 0.8
+ * plus (i * cross + j * perpendicular) * 0.1 for i, j in -2..2; the nearest actor any ray strikes (a ray the world stops short does
+ * not) takes the weapon's melee damage (wpn_melee_t, scaled by `scale`: forward speed over run speed, 0..1, or 1.5 airborne), a hostile
+ * one or any with friendly_fire. A door struck with no actor in the way is reported for devices_melee_open. material: the struck
+ * material type (0xFFFF none) for the hit sound; hit: anything was struck (OpenCE hit_material_type != NONE). */
+typedef struct { int actor, device, hit; unsigned material; } gameplay_melee_t;
+gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                const gameplay_world_t *world);
 /* The same shot with its hit kind (GP_HIT_BULLET, or GP_HIT_MELEE for the player's melee ray); the shooter is the player. */
 int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dir[3],
                           float range, float damage, unsigned kind, const gameplay_world_t *world);

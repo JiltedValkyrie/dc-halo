@@ -90,6 +90,9 @@ typedef struct {
     int16_t position;        /* chosen firing position (index in the encounter's list), -1 none */
     uint16_t reselect;       /* ticks until the firing position is chosen again */
     int16_t avoid;           /* a firing position the unit could not reach: not chosen again (-1 none) */
+    int16_t discarded[3];    /* WP7: the three before it, and the positions it left on its own: OpenCE keeps four discards per actor
+                              * (actors.h NUMBER_OF_DISCARDED_FIRING_POSITIONS_PER_ACTOR, actor_firing_position.c:1078 actor_discard_firing_position),
+                              * one slot only made two unreachable positions take turns for ever */
     uint16_t stall;          /* ticks the distance to the firing position has not shrunk */
     float last_distance;
     int32_t release_tick;    /* AI_U_HELD: the tick the squad delay ends, -1 never (delay forever) */
@@ -104,13 +107,17 @@ typedef struct {
     uint8_t playfight;
     uint8_t rule_done;       /* platoon bits whose defend rule already fired */
     uint8_t maneuver_off;    /* platoon bits ai_maneuver_enable switched off (platoon->maneuver_disable) */
+    uint8_t force_active;    /* ai_force_active (ai_script.c:1588 encounter->force_active): its actors never go dormant (PERF_PLAN phase 7) */
 } ai_encounter_state_t;
 typedef struct {
     ai_unit_t unit[CAMPAIGN_MAX_SPAWNS];
     ai_encounter_state_t encounter[CAMPAIGN_MAX_ENCOUNTERS];
     ai_pair_t magic[AI_MAX_PAIRS];
     int32_t tick;
-    uint16_t pad;
+    /* The actor timeslice (OpenCE actors.c:1381-1419 actor_get_timeslice, PERF_PLAN phase 8): service[] = actor->meta.service_timer per unit;
+     * service_last / service_now = ai_globals->last_highest_service_timer / current_highest_service_timer. */
+    uint8_t service_last, service_now;
+    uint8_t service[CAMPAIGN_MAX_SPAWNS];
 } ai_state_t;
 
 /* path waypoints and line of sight, supplied by the level (BSP clusters, collision) */
@@ -120,7 +127,13 @@ typedef struct {
     float (*trace)(void *user, const float from[3], const float to[3]);      /* 1 when clear (gameplay_world_t.trace) */
     const gameplay_world_t *combat;                                          /* the level's combat world, so a scripted death (AI_ATOM_DIE) emits GP_EVENT_ACTOR_DEAD
                                                                               * (body, death clip, weapon drop); NULL: the kill is recorded without the level's events */
+    /* WP7: the fraction (1: all of it) of the straight walk `from` -> `to` (same height, AI_PATH_LIFT over the feet) that the BODY gets through; level.c answers it with
+     * the real actor move (both spheres, the step up, the slide). The corner skip, the stuck detour and the unreachable-position penalty of the steering ask this
+     * instead of a point ray (OpenCE smooths a path with a 0.3 wu pill, path_smoothing.c:587). Last member so the older positional initialisers stay valid;
+     * NULL: no corner is ever skipped, no detour is probed, a unit walks every portal centre in turn. */
+    float (*body_trace)(void *user, const float from[3], const float to[3]);
 } ai_world_t;
+#define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 
 void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);       /* a new campaign: every unit as its spawn row */
 
@@ -130,10 +143,14 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_COMMAND_LIST, AI_OP_ADVANCE, AI_OP_COMMAND_LIST_UNIT,
        AI_OP_DISREGARD,         /* ai_disregard (ai_script.c:4044 ai_scripting_ignore): extra 0 / 1, the units are ignored by every actor's perception (_unit_ignored_by_actors_bit, actor_perception.c:3806) */
        AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3927) */
+       AI_OP_LAND,              /* the dropship interim (vehicles spec P-A5): not an OpenCE order; ai_land puts the squad at a cutscene flag (aux), the stand-in for unloading a dropship */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
 /* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */
+/* AI_OP_LAND: every living member of the ai reference goes to the landing spot of the cutscene flag (campaign_spawn_start_pos): a resident actor, a
+ * suspended one (its persistent record) and, through c->landing, one that is not resident yet. Writes c->landing, so it is not part of ai_op (c is const there). */
+void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag);
 void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, int op, uint32_t a, uint32_t b, uint32_t extra);
 /* ai_command_list_status of a reference (ai_script.c:4354): the highest status of its units: 0 none, 1 finished or none, 2 waiting for
  * the advance, 3 running. */

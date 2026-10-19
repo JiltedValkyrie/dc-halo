@@ -292,3 +292,252 @@ apply to the draw distance filter." level.c `far_scenery`: gameplay .pl scenery 
 far clip (`far_gameplay` = map far x VIDEO draw distance) instead of MODEL_FAR (15 wu x draw distance), drawn in its far version past
 MODEL_FAR. The object vertex budget still applies nearest first (the farthest are the first dropped when it runs out), and a resident card
 is still used where the card rules pick it. Lower draw distance = shorter reach, as asked.
+- Follow-up rulings (2026-10-19): far scenery reach per draw distance: 60% 24 wu, 80% 40 wu, 100% 55 wu (cards beyond on every setting)
+  (`scenery_far_by_option`, capped by the far clip). Past that reach the model's impostor card stands in out to the far clip (gameplay
+  loads far scenery atlases, `model_t.far_card`, VRAM permitting), and the card fades in over the last 15% of the far clip instead of
+  popping in. Over the last 15% of the reach the mesh fades in on the translucent list with the card still drawn under it (a
+  cross-fade: the mesh is opaque by the time the card goes); a model whose card did not fit in VRAM just fades its mesh there.
+- Far scenery LOD line per draw distance (user ruling 2026-10-19, `scenery_low_by_option`): 60% (Performance) always the low version,
+  80% low past 16 wu, 100% low past 24 wu (was MODEL_FAR, 15 wu x draw distance). Card/fade reach unchanged: 24 / 40 / 55 wu.
+
+## Shooters and snipers always visible (user ruling 2026-10-19)
+
+"Enemy that shoot at you must be visible at lowest LOD no matter how far away ... all snipers visible crazy far away." level.c
+`placement_shooter` now also covers any living enemy carrying a sniper rifle, besides an actor attacking the player. Such a placement
+skips the range cull (already), the pixel cutoff, the wall cull, and the far plane (part_vertices keeps its triangles past FAR_Z, as
+for the Halo ring), and impostor.c keeps it as its lowest version when the vertex list is full instead of dropping it. Past the character
+LOD line it is its lowest version. A shooter in a cluster the PVS/portals cannot see stays culled (it cannot see the player either).
+
+## Next batch (user go-ahead 2026-10-19: items 1-6)
+
+1. HUD meter pip cache (hud_game.c `pip_cache`): a band's finished screen corners and colours are kept under a key of every input (meter,
+   band, value range, colours, flash state, screen quad, aspect, scale); an unchanged band is resent with fresh z only. Invalidated when the
+   HUD tables are released. Expected: HUDSPLIT pips 2.8 ms -> well under 1 ms while the bars hold still.
+2. Model strips at runtime (level.c `mstrip_*` in draw_part): a triangle sharing the last sent edge adds one vertex to the running PVR
+   strip instead of three. No format change (parts keep Halo's strip order; model headers do no PVR culling, so strip winding is free).
+   Expected: model submitted vertices -40-60%, the PARTS triangle loop down accordingly.
+3. BSP colour fast path (xform_chunk): at brightness 1, a baked colour the ambient floor leaves alone and the beam does not light is
+   submitted as its own bytes (no float clamp/pack; also no more round-down by one). Expected: a little (1-2 ms in big rooms).
+4. P6-P8 sim fidelity: coded, see "Phases 6-8" below.
+5. a10 interiors lightmap split depth 1 (`BSP_SPLIT_DEPTH`): a10a 50671 -> 48834 triangles, a10b 68724 -> 66090, a10c 51441 -> 49307,
+   a10d 45273 -> 43628, a10e 67019 -> 63056, a10f 68257 -> 65982, a10g 71311 -> 67954. User judges the lighting.
+6. Cutscene crowd cards (crewmen at the side consoles, marines except Johnson and the front four): in progress in a new editor version.
+
+## AI movement (WP7, 2026-10-19)
+
+User report: "Janky enemy AI is jerky when running and they constantly run into walls. Pathfinding is bad." Scope chosen by the user: targeted fixes,
+no sbsp pathfinding-surface export. Nothing here was booted; the user judges it on hardware.
+
+### Harness first (`tests/ai_walk_test.c`, wrapper `tests/test_ai_walk.py`)
+
+The real `gameplay.c` + `ai.c` + `ai_nav.c` + `collision.c` over the real a10a collision BSP, portals and `ai.bin`. `world->move` is level.c `actor_move`
+(`pos[2] += COLL_RADIUS; coll_slide_height(.., COLL_HEAD); coll_ground(.4); pos[2] -= COLL_RADIUS`). Not modelled: door panels, placed scenery
+(`objcoll`), rendering. 119 of a10's 2381 firing positions lie in a10a (the rest are in the other BSPs). 77 legs between positions of one encounter that the
+portal graph joins (17 cross a portal, "m"; 60 stay in one cluster, "s"), each run from A to B as a patrol (`walk`); the 61 that have a witness position in sight
+of both ends again with a marine and a grunt that see the player and shoot while they walk (`fight`, `fightgrunt`; a magic sight every 30 ticks, as
+`ai_magically_see_players`). Plus the real squads of 5 encounters, 4 starting variants each, a player walking between positions of other encounters
+(`enc_*`: 20 runs, 44 actors, 900 ticks). The cost numbers are host collision counters (`coll_stats`), not milliseconds.
+
+Terms: `moved_ratio` = ticks the position changed / ticks the unit was told to go. `thwarted` = a `world->move` that made under half its step (the body rubbing a wall or
+crawling a slope; one baseline call stands for 4 ticks, so x4 for tick-equivalents). `idle legs` = travelling ticks where the walk clip would show idle, over the legs
+that arrived: old rule `state != GP_MOVE`, WP7 rule `moving == 0`. `yaw>30` = ticks where the body turned over 30 degrees at once.
+
+### Confirmed OpenCE behaviour followed (source `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+
+| Change | OpenCE | What it establishes |
+|---|---|---|
+| every actor, every tick | `ai/actors.c:4200-4243` `actor_update`, `:4245-4263` `actors_update` | each actor runs `actor_move_update` and `actor_unit_control` every 30 Hz tick; only path replanning is timesliced (`actor_get_timeslice`, :1381-1419) |
+| walk clip from the throttle | `units/bipeds.c:3607-3634` | `state_desired = move_front..` from `unit.throttle`, never from a combat state |
+| `control.moving` per tick | `ai/actor_combat.c:1952`, `ai/action_fight.c:176` and 13 more readers | a bool set the tick the throttle is non zero (the port's `a->moving`) |
+| turn rate | `units/bipeds.c:3428-3460` | a moving biped turns `moving_turning_speed / TICKS_PER_SECOND` per tick toward the desired facing |
+| facing gate | `ai/actor_moving.c:2416` (`minimum_facing_dot = 0.8660254`), `:2482` (`begin_movement_angle` cosine beyond 0.8 wu), `:2613-2636` (0.95 when a wall lies 0.4 wu ahead), `:2682` (`facing_allows_movement`, throttle only then) | the throttle opens only when the body is within ~30 degrees of the movement |
+| waypoint reach 0.15 | `ai/actor_moving.c:2162` `step_reached` | a path step is passed within 0.15 wu (was 0.35) |
+| movement thwarted | `ai/actor_moving.c:2169` | a blocked unit passes a step it cannot reach |
+| path smoothing with a pill | `ai/path_smoothing.c:587` (0.3 wu `structure_test_pill2d`) | corners are cut only where a body with clearance fits, not a ray |
+| discarded firing positions | `ai/actor_firing_position.c:1078` `actor_discard_firing_position`, `:2625`, `ai/actors.h:23` (4 per actor) | a position the actor leaves or cannot reach is remembered, four deep |
+
+### What changed (files)
+
+1. `tests/ai_walk_test.c`, `tests/test_ai_walk.py` (new): the harness and its guards. `tests/ai_test.c`: WP7 cases (30 Hz steps, turn rate and gate, `sense()` leaves the yaw
+   alone, no sidestep, the stuck detour, hysteresis and discards, the steered chase). `tests/test_actor_death.py`: the walk clip tests set `a->moving`.
+2. **Walk clip from the throttle** (`src/level.c` `actor_unit_state`, `actor_animate`, `actor_footsteps`): `a->moving > 0` instead of `a->state == GP_MOVE`.
+   `actor_shoot` sets `GP_ATTACK` and `move_actor` only restored `GP_MOVE` every fourth tick, so the legs blended to idle (6 tick blend) while the body slid.
+3. **30 Hz movement** (`src/gameplay.c` `GP_MOVE_GROUPS` 4 -> 1, `GP_MOVING_TICKS`): every actor moves 1/30 s per tick. `#define GP_MOVE_GROUPS 4` brings the hops back
+   (the formulas are written for any group count). No render interpolation was needed, so none was added.
+4. **Corner skip with the body** (`src/ai.c` `steer`, `src/ai.h` `ai_world_t.body_trace`; `src/level.c` `ai_body_trace`): a waypoint is dropped only when the body can walk
+   straight to the one after it (the last: to the destination). The test is the REAL body move (`actor_move`: both spheres, the step up, the slide), not a ray and not a sphere
+   sweep (a sweep at body height passed over 0.12-0.15 wu sills the body cannot climb, found with the harness). Waypoint reach 0.35 -> 0.15. Another session's PERF_PLAN phase 6
+   item 4 changed the test from every 8 ticks to once per new waypoint (OpenCE smooths a path once, `path.c:949`); with a real move per probe that matters (harness: 110
+   collision descents per tick with the 8 tick test against 37 with once per waypoint).
+5. **Facing has one owner** (`src/gameplay.c`): `sense()` no longer writes the yaw; `move_actor` turns the body toward its goal at 10 degrees a tick and opens the throttle
+   only inside 30 degrees (18 after a thwarted tick); a unit that does not move turns toward the target it perceives at the same rate (`face_target`).
+6. **No sidestep shove** (`src/gameplay.c`): removed. `a->blocked` (was `pad_fire`) counts consecutive thwarted moves, by progress alone (`coll_slide_height` answers "not blocked"
+   for a slope it cannot climb and the body then crawls). `src/ai.c` `steer`: a progress-based stuck detector (8 thwarted moves, or under 0.12 wu in 30 ticks) plans again from
+   where the unit stands and probes six headings (+-45, 90, 135 degrees off the goal) with the body move for a detour of 0.9 wu x strike count (a heading the body walks at least
+   half of counts; the end it reaches is the goal); the third strike in a row makes `steer` return "out of reach" and `squad_tick` takes another firing position at once
+   (it waited 120 ticks); a plan that found no route is retried after 15 ticks (it was cached empty for good); a path cut short at `MAX_PATH` points is replanned when it runs
+   out; a jump of 2 wu between two steers (teleport, checkpoint) restarts the plan and the strikes. `chase()`: the chase of a squad with no firing position (`gameplay.c`
+   walked a straight line to `last_target` through the walls) goes through `steer`; a unit that cannot get there fights from where it stands (`GP_AI_HOLD`). A unit that
+   waits for its timeslice to choose its first firing position (PERF_PLAN phase 8) now stands and shoots instead of walking at the target and turning round again.
+7. **Firing position choice** (`src/ai.c` `pick_position`): the position held gets 3 wu of hysteresis; a position left or given up joins a four deep discard list
+   (`ai_unit_t.discarded`, `avoid`) instead of one slot (two unreachable positions took turns for ever); with nothing else left the discards are ignored; a candidate in
+   the unit's own cluster that the body cannot walk to in a straight line (a wall inside the cluster) costs 60 wu more.
+
+### Before and after (`AI_WALK_PRINT=1 python -m unittest tests.test_ai_walk` prints every number)
+
+Columns: baseline | +30 Hz and walk clip (steps 2-3) | +body corner skip (4) | +turn limit and facing gate (5) | +sidestep removed alone (6a, shown to see what it did) |
+WP7 final (6, 7, on the tree as it stood before the other sessions' phase 6-8 work) | the same in today's tree (with phases 6-8: sight, line of fire, dormancy, timeslice).
+
+| metric | base | 2-3 | 4 | 5 | 6a | final WP7 | final, today's tree |
+|---|---|---|---|---|---|---|---|
+| walk: moved_ratio (patrol, 77 legs) | 0.233 | 0.957 | 0.957 | 0.957 | 0.937 | 0.986 | 0.985 |
+| fight: moved_ratio (shooting marine, 61 legs) | 0.296 | 0.947 | 0.947 | 0.947 | 0.898 | 0.954 | 0.961 |
+| fight: yaw>30 ticks / yaw>90 ticks | 1197 / 620 | 9 / 2 | 9 / 2 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| fight: largest yaw change in one tick (deg) | 179.8 | 130.8 | 130.8 | 10.0 | 10.0 | 10.0 | 10.0 |
+| walkm (17 portal legs): largest yaw change (deg) | 134.7 | 132.1 | 42.8 | 10.0 | 10.0 | 10.0 | 10.0 |
+| fight, arrived legs: idle-legs ticks, old rule / new rule | 674 / 150 | 251 / 0 | 251 / 0 | 251 / 0 | 232 / 0 | 483 / 162 | 414 / 82 |
+| fight, arrived legs: travelling ticks | 4766 | 4580 | 4580 | 4580 | 4231 | 5969 | 5487 |
+| fightgrunt, arrived legs: idle-legs old rule / new rule | 833 / 153 | 191 / 0 | 191 / 0 | 191 / 0 | 187 / 0 | 278 / 53 | 310 / 59 |
+| walk: legs arrived of 77 | 67 | 66 | 66 | 66 | 64 | 68 | 68 |
+| walks (60 single-cluster legs): arrived | 50 | 49 | 49 | 49 | 47 | 51 | 51 |
+| walkm (17 portal legs): arrived / thwarted moves | 17 / 2 | 17 / 5 | 17 / 4 | 17 / 4 | 17 / 38 | 17 / 8 | 17 / 8 |
+| fight: legs arrived of 61 | 50 | 49 | 49 | 49 | 46 | 54 | 53 |
+| fightgrunt: legs arrived of 61 | 51 | 49 | 49 | 49 | 48 | 53 | 53 |
+| walk: thwarted moves (baseline x4 = tick-equivalents) | 495 (1980) | 1745 | 1744 | 1744 | 1779 | 459 | 459 |
+| fight: thwarted moves | 1310 (5240) | 3417 | 3417 | 3403 | 5337 | 2322 | 754 |
+| fightgrunt: thwarted moves | 1223 (4892) | 4732 | 4732 | 4696 | 4497 | 1978 | 422 |
+| enc: firing position switches (20 runs) | 6 | 6 | 4 | 4 | 11 | 3 | 3 |
+| enc: thwarted moves | 30 (120) | 171 | 186 | 194 | 1058 | 117 | 10 |
+| enc: ticks held on a firing position (engaged) | 34423 | 34407 | 34449 | 34186 | 33554 | 34178 | 34583 |
+| walk: `world->move` calls | 2859 | 11383 | 11301 | 11301 | 10238 | 9585 | 9655 |
+| walk: collision point descents per tick | 13.2 | 45.9 | 46.5 | 46.5 | 37.0 | 110.1 | 36.8 |
+| fight: `world->move` calls / descents per tick | 2976 / 23.5 | 10161 / 62.1 | 10161 / 62.1 | 10147 / 62.0 | 10701 / 81.8 | 9019 / 159.6 | 7049 / 44.2 |
+
+Reading it (CONFIRMED by the harness unless marked):
+
+- **The hops are gone**: a travelling unit changes position on 95-99% of ticks instead of 22-30% (the other ticks are turns in place at the facing gate).
+- **The yaw jerk is gone**: no tick turns more than 10 degrees; the baseline turned a shooting marine more than 30 degrees in one tick 1197 times in 4766 travelling ticks
+  (`sense()` snapped to the target, `move_actor` snapped back).
+- **Legs while shooting**: by the old rule the arrived shooting legs showed idle for 674 of 4766 travelling ticks (14%); by the throttle rule WP7 shows idle for 82 of 5487 (1.5%),
+  all of them turns in place. HYPOTHESIS, not measured on the console: this is the "sliding feet" part of the jerk.
+- **Wall rubbing**: removing the sidestep alone made it worse (6a, 5337 thwarted moves: the shove had been unsticking legs). With the stuck detour, the discard list, the
+  reachability penalty and the steered chase it is far below the baseline in tick-equivalents: single-cluster patrols 451 vs 1972, shooting marine 754 vs 5240, shooting grunt
+  422 vs 4892, encounters 10 vs 120. Portal legs (the cluster graph) were clean from the start and stay clean.
+- **What is not fixed**: 9 of the 60 single-cluster legs join two firing positions with a wall between them inside one cluster (probed: a wall with a +x normal at x -53.6
+  between (-52.77, -4.41) and (-54.48, -4.52)); without the pathfinding surface a unit cannot walk round that, so it tries three detours and then takes another position
+  (before: 120 ticks of rubbing, then another, with one discard slot). That is the "pathfinding is bad" remainder and needs the sbsp surface export (not done, by the user's choice).
+- **Today's tree is slower to arrive** (shooting marine legs 128 ticks against 96): the timeslice of phase 8 delays the first firing position choice by up to 16 ticks; the
+  unit stands and shoots meanwhile (see item 6). The patrol legs show the same delay (143 ticks against 127) for the same reason.
+- **Cost (host proxy, HYPOTHESIS for the console)**: `world->move` calls per travelling unit x2.4-3.4 and collision point descents per tick x1.7-2.8 in today's tree (every tick
+  instead of every fourth). Boot A measured move 0-2 sweeps a frame at 14 frames a second; expect 0-6 now plus the stuck probes (a real body move each, a few per stuck event).
+  Nothing here was timed on the SH4. If FP_PHYSICS grows past the budget in a crowd, set `GP_MOVE_GROUPS` back to 4 and add render interpolation (not written), a Dreamcast
+  departure from `actors.c:4200`.
+
+### Remaining departures from OpenCE (Dreamcast constraint, or not traced)
+
+- Turn speed 300 deg/s for every actor kind and begin-movement angle 30 degrees: the biped and actor tags' own values are not exported (HYPOTHESIS; 300 is the a10 cyborg's value from
+  `docs/CAMPAIGN_PRESENTATION.md`, 30 is OpenCE's fallback at `actor_moving.c:2416`). The wall test of the gate is the previous tick's thwarted move, not OpenCE's 0.4 wu line test
+  (a world trace per moving unit per tick).
+- A moving unit faces its movement, not its target. OpenCE faces the target and strafes with the move left / right / back clips (`bipeds.c:3607-3634` picks them from the throttle
+  direction); the port has only move front, so a unit that walks away from the player while shooting walks and shoots backward. Fix: move-back/left/right clips
+  and a facing-relative throttle (not done).
+- No pathfinding surface (`ai/path.c`, up to 131072 surfaces): inside a cluster a unit walks straight. The stuck detour is a Dreamcast substitute for OpenCE's avoidance rays
+  (`actor_moving.c:1380-1470`) and path surface, not a port of them (HYPOTHESIS that it behaves similarly on open ground).
+- A stationary unit turns at the same 300 deg/s toward its target; OpenCE turns the upper body first and starts a turn clip past a 90 degree threshold (`biped_update_turning`).
+- `go to and face` still snaps the facing when the unit has arrived (`ai.c` `cl_perform`).
+- Actors collide with the player's body (0.2 wu radius, 0.30 head, `level.c actor_move`) while their hit radii are 0.18 / 0.16 grunt / 0.28 hunter: unchanged.
+- A sill between 0.12 and 0.15 wu above the floor stops the body (COLL_STEP 0.12) but lets a unit that sank 0.02 wu on a slope get wedged in a pocket (seen in the harness at
+  (-61.55, -3.78)); the detour with its half-walk headings gets it out. The step height itself is unchanged.
+
+### What to look for when booting (the user boots)
+
+1. Run an a10 firefight in a corridor and a room: enemies should walk every frame (no 7.5 Hz stepping), turn visibly rather than snap, and keep their legs going while they shoot.
+2. A unit that cannot reach its firing position should stop pushing at the wall after a few seconds (three strikes) and take another; it should not slide sideways along walls.
+3. Frame time: the `TRACE move` and `steer` counters and FP_PHYSICS in a crowd (the sim moves every unit every tick now).
+4. Enemies turning in place before they set off is intended (gate at 30 degrees); if it looks sluggish the turn speed is the tag value to dig out. A unit just alerted stands for up
+   to half a second before it picks a position (phase 8 timeslice); if that looks wrong it is the timeslice, not the steering.
+
+## Phases 6-8 (2026-10-19): OpenCE sim fidelity, coded, host tests green, boot pending
+
+User go-ahead 2026-10-19 for PERF_PLAN phases 6, 7 and 8 together. Goal: fewer traces and smaller spikes in firefights (sim was 1-5 ms of 50-80 ms frames, physics up
+to 3 ms with actors moving), not a big average win. Not committed, no image built. `tools/assets/convert_campaign.py` changed: the campaign packages need the profile
+bake (the WAIT period lives in the package; an old package keeps the every-frame poll, `c` = 0).
+
+### OpenCE traces (re-verified in `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source` before coding)
+
+| Item | OpenCE file:function:lines | What it establishes |
+|---|---|---|
+| 6.1 PVS gate | `ai/ai.c` `ai_test_line_of_sight` :2314 | `if (p0_cluster != NONE && p1_cluster != NONE && !scenario_test_pvs(p0, p1)) goto obstructed;` before any ray; an unknown cluster skips the gate |
+| 6.2 sheet-free sight | `ai/ai.c` :2317-2335; `physics/collisions.h` :60, :75; callers `ai/actor_perception.c` :3997, :4043, `ai/actor_firing_position.c` :1523, :1595 | sight (test_line_of_fire FALSE, every perception and firing-position caller) sets `_collision_test_ignore_two_sided_surfaces_bit`; structure + objects with the sight-blocking types vehicles, scenery, machines block |
+| 6.3 line of fire | `ai/ai.c` `ai_test_line_of_fire` :2209-2284, `ai_find_line_of_fire_friend_pills` :2138-2207, `ai_generate_line_of_fire_pill` :2118-2136, :330; `units/bipeds.c` `biped_get_physics_pill` :664-693; caller `ai/actor_combat.c` :2316-2361 | friend pills only, no world collision: the actor's encounter mates (not in a vehicle) and acknowledged living non-enemy biped props; width + 0.15; an AI biped's pill is a sphere at origin + radius (height 0), a player's a pill of standing (crouch-blended) height - 2 radius; a blocked line adds a tick to the burst timer |
+| 6.4 steering | `ai/actor_moving.c` `actor_destination_update` :2103-2176; `ai/path.c` :949 `path_smooth` | per-tick step advance is 2D math (0.15 wu, or 0.25 wu across the next step while thwarted); smoothing happens once when the path is built, on the pathfinding surface |
+| 6.5 phasing | `ai/encounters.c` `encounters_update` :2292-2326, :335 | `ENCOUNTER_UPDATE_INTERVAL` = 15; an encounter's status, timers, squads, platoons, FOLLOW and control run when `index % 15 == time % 15` |
+| 6.6 sleep_until | `hs/hs_runtime.c` `hs_evaluate_sleep_until` :2492-2568, `hs_thread_main` :2696-2742 | args (condition [period [timeout]]); period default 30 (:2518); the condition is pushed, the thread sleeps `MAX(1, period)` (:2559, capped at the timeout :2560-2563) and reads the result when it wakes (:2548): one evaluation per period, the first one period after entry; the timeout ends the wait whatever the condition (:2549) |
+| 7 dormancy | `ai/encounters.c` :2300-2304, `encounters_test_activation` :4006-4120 (:4112), `encounter_compute_activation_cluster_bit_vector` :635-778 (:704-716, :776-778); `ai/actors.c` `actor_general_update` :3972-4034, `actor_set_dormant` :2978-3043, `actor_update` :4200-4241 (:4217); `ai/actor_perception.c` :6178; `objects/objects.c` :4505-4523; `ai/ai_script.c` `ai_scripting_force_active` :1588-1607 | desire (cluster outside the players' combined PVS) refreshed once a second; no desire or force_active wakes; otherwise an awake actor that may sleep counts `become_dormant_timer` to 60; not while its target is the player, an enemy, alive and acknowledged; the timer resets only on a wake; dormant: no action control, movement, combat, unit control, perception refresh; the unit object is deactivated (no object_update: no damage decay, no shield recharge) |
+| 7 wakes | `ai/actors.c` :3501-3507 (heard player shooting), :3540-3543 (magic sight of a player), :3456 (braindead); `ai/actor_moving.c` :2262-2270 and :2301, :2330, :2361 (`actor_move_to_*`) | the wake sources the port maps (damage stands in for the heard shot) |
+| 8 timeslice | `ai/actors.c` `actor_get_timeslice` :1381-1419, `actors_update` :4249-4251; `ai/action_fight.c` :133 | one actor per tick gets the timeslice: the most starved one, over 15 ticks and over last tick's highest; the actions choose positions only on it |
+| 8 best first | `ai/actor_firing_position.c` :2362-2424 | pre-evaluate without rays, sort, cast the line of sight best first, leave at the post-evaluation bound |
+
+### Where OpenCE disagrees with the plan (OpenCE followed)
+
+- **6.5 follow cadence**: the plan kept follow at 45 ticks; OpenCE runs `encounter_update_follow` with the platoons every 15 ticks on the encounter's phase. Now 15, phased.
+- **7 desire refresh**: the plan said "PVS re-entry (cheap cluster test per tick)"; OpenCE refreshes the desire once a second (`encounters_update` :2300), so a unit that
+  comes back into the PVS wakes up to 30 ticks later. Followed.
+- **7 squad wake**: the plan's "any member fighting wakes the squad (encounters.c:4066-4076 scope)": that block is the encounterless-actor branch, and nothing in OpenCE wakes a
+  squad from a fighting member; dormancy is per actor cluster. Not implemented.
+- **7 what keeps ticking**: shields do NOT recharge and damage does not decay while dormant (deactivated object). The port keeps only bookkeeping (cooldown, flash timers, the
+  `moving` countdown).
+- **8 cursor**: the plan's per-encounter round robin; OpenCE's timeslice is one actor per tick over all actors. Followed (`ai_state_t.service[]`).
+- **6.4**: the plan's per-tick corner-cut world trace was already gone (WP7 made it a body move every 8 ticks); OpenCE smooths once per path, so the body move now runs once per
+  new waypoint (the WP7 session measured 110 -> 37 collision descents per tick in its harness). The per-tick 2D step logic was already OpenCE's (`PATH_ARRIVE` 0.15).
+
+### What changed (files)
+
+- `src/gameplay.h`: `gameplay_world_t.trace_sight`, `.coarse_vis` (appended; NULL = old behaviour); `GP_MAX_STEPS` 2 moved here; `gameplay_actor_t.dormant`,
+  `dormant_desire`, `dormant_ticks`; `GP_AI_FORCE_ACTIVE`; `gameplay_actor_wake()`.
+- `src/gameplay.c`: `sight_clear()` (PVS gate, then the sight ray) in `sense()` and `attack()`'s 4-tick sample; `fire_line_clear()` = friend spheres / player pill
+  (`segment_distance2`, written out over SH4ZAM vector ops: SH4ZAM has no segment or pill primitive), no world trace; `tick_dormancy()` and the dormant skips in the tick
+  loop; damage wakes (`cause_damage`).
+- `src/ai.c`, `src/ai.h`: encounter phasing (platoon, follow) and per-pair magic-sight phase; the timeslice (`service`, `service_last`, `service_now`) gates
+  `pick_position`; `pick_position` rates without rays and casts best first with `PICK_TRACE_BUDGET` 4; reselect `(engaged ? 90 : 240) + (id & 7)`; dormant units skip
+  `squad_tick`; a command list go-to and the player's magic sight wake; `AI_OP_FORCE_ACTIVE` sets `ai_encounter_state_t.force_active`, mirrored as `GP_AI_FORCE_ACTIVE`;
+  steer's body corner skip once per waypoint.
+- `src/level.c` (small, local): `world_trace_sight` (`coll_trace_vision` + `objcoll_trace` + `devices_trace`), `world_coarse_vis` (cluster per body cached by position,
+  0.25 wu, invalidated when the PVS changes), both in `combat_world`; `ai_trace` (firing position LOS) = the sight ray; `ai_frame` runs at most `GP_MAX_STEPS` ticks with
+  gameplay's clip and epsilon; VERBOSE `SIM ... dorm N`.
+- `src/campaign.c`, `src/campaign.h`: a WAIT with `c` > 0 evaluates once per `c` ticks (`delay_target` = next evaluation time), timeout first, validated `c <= 32767`.
+- `tools/assets/convert_campaign.py`: `sleep_period()` emits the period (default 30, at least 1) into the sleep_until WAIT's `c`; strict mode refuses a nonconstant period.
+- `docs/CAMPAIGN_RUNTIME.md`: the AI paragraph.
+
+### Departures (Dreamcast reasons)
+
+- **6.7 catch-up cap [D]**: `GP_MAX_STEPS` 4 -> 2, the AI loop (uncapped) shares it. OpenCE runs every tick it owes; on the Dreamcast, below ~15 fps every extra tick lengthens
+  the frame that pays for it (sim cost 2-3x per frame, the spiral the sim audit found). Smallest change: cap the ticks per frame, drop the rest (brief slow motion, counted
+  in `SIM drop`); the 30 Hz tick is unchanged. Behaviour difference: at under 15 fps the game runs slower than real time instead of catching up.
+- **8 ray budget [D]**: at most 4 rays per firing position choice (OpenCE has none, only its post-evaluation bound). A world trace is the port's dearest call; when every
+  rated position is blocked the unit takes the best of the four it rated (OpenCE would keep walking the list). Without the cap the bound already makes the result equal
+  to rating every candidate.
+- Port mappings: no props, so a friend for the line of fire is every living non-hostile body and "acknowledged" is not modelled; damage stands in for the heard-shot wake;
+  a cluster the port cannot find counts as visible (never rejects, never sleeps); vehicles do not block sight (not in the port's collision tables); placed scenery does
+  (`objcoll`), as OpenCE's scenery; squad `disable_dormant` and the transitory-action / path-destination sleep exceptions are not modelled.
+
+### Host tests (added)
+
+- `tests/gameplay_test.c` `perf_fidelity`: denying PVS gate = no sight ray and no fire; sight through `trace_sight` with a world that blocks every ray, and the line of fire
+  not tracing the world; an ally on the line blocks, off it does not; 0.2 s frame = 2 ticks + 1 drop; dormant after 30 + 60 ticks, no movement, damage wakes the same tick,
+  PVS re-entry wakes within the refresh; fighting the player or force_active never sleeps; NULL `coarse_vis` never dormant. Existing: catch-up 4 -> `GP_MAX_STEPS`; the ally
+  rate test moved the player off the marine's line (an allied marine no longer fires through the player).
+- `tests/ai_test.c` "PERF_PLAN phases 6-8": no choice before tick 16, then one unit per tick in slot order, reselect staggered by id; best first: 1 ray when the nearest is
+  clear, 4 rays to reach the first clear (x 13), the budget of 4 when all are blocked, none when not engaged; encounter phasing (encounter 1 on tick 1, encounter 0 on
+  tick 15); dormant unit gets no position; force_active mirrored; a command list go-to wakes. The WP7 position tests take the timeslice first (`starve()`).
+- `tests/campaign_test.c` `test_wait_period`: one evaluation per 30 ticks, the first after a period; the timeout on time with no evaluation; `c` 0 every frame. The real a10
+  route check counts 39 dialogue lines by the stage switch (one stage-1 line now lands a frame after it).
+- `tests/test_perf_fidelity.py`: the converter's period (default 30, explicit, floor 1, port waits 0) and the level wiring (combat world, ai_trace, ai_frame cap, `dorm`).
+
+### Expected at Boot D (with Phase 7+8; this image also carries Phase 6)
+
+TRACE `fire` counts line of fire evaluations now (pill tests, no world trace); `sight` drops with the PVS gate (out-of-PVS targets cost nothing) and dormancy; `pick`
+at most 4 per tick (one unit's choice), usually 1-2; PRED about -95% once the packages are rebaked; `SIM dorm N` > 0 when other encounters are resident out of view.
+FP_AI + FP_PHYSICS down, hitch lines should stop naming AI.
+Checklist: approach encounters cold (sensible positions when first seen, no statues longer than about a second, no catch-up teleport); a full firefight (cover, bursts,
+reactions; AI seeing through glass is OpenCE); allies do not fire through you; clear a room, leave, return (state sane); report TRACE / PRED / SIM rows against Boot B.

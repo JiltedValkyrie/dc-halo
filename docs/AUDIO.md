@@ -604,3 +604,16 @@ sound from repeating.
 Whether the lines are audible at the right moments (first contact shout, pain on hits, death), how often grunts chatter, whether the
 two-version pools repeat too much, clip quality at 11025 Hz, whether 3 live voices are enough in a firefight, how the load time of the
 voice blocks feels (seven blocks, one read each). The OpenCE rules are covered by the host tests; the mix is not.
+
+## "Not a loop" looping sounds (2026-10-19)
+
+An `lsnd` with flag bit 1 (the tag editor's "not a loop"; OpenCE `_looping_sound_fake_impulse_sound_bit`, `sound/sound_definitions.h:51`) plays
+its start sound and then its loop sound **once**: `sound/sound_manager.c:3037` ends the track (`_sound_stop_track`) when the permutations run out
+instead of picking the next one. The port looped every looping sound, so the a10 cryo exit foley (`a10_cryoexit_foley`, 5.9 s), the combat
+stinger `a10_02` (`cstrng1`) and the cutscene foley and music (`x10_*`, `x20_*`, `x30_*`) repeated until the next zone change, and a
+checkpoint reload started them again from `campaign_music`.
+
+Fix: `convert_audio.py` writes the lsnd `flags` into the manifest; `build_dialogue.py` stores bit 1 in the DCDL loop record's `reserved`
+(`once`); `dialogue.c` ends the music track after the loop sound has played and `dialogue_music_take_finished` tells `level.c`, which
+clears `campaign_music` so a checkpoint or zone change does not start it again. 18 of the 24 streamed looping sounds are "once".
+Not changed: sfx-pak looping sounds (`ambient.c`, the Alpha maps have no streamed music).

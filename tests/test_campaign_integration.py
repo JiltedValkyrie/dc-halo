@@ -56,6 +56,7 @@ static gameplay_world_t combat_world;   /* level.c: CAMP_KILL kills through the 
 static devices_t devices;
 static weapon_t weapon;
 static int campaign_mode, campaign_armed, loading_bsp, campaign_valid, checkpoint_valid;
+static int zoom_level=-1;   /* level.c: the player's zoom (campaign_step publishes the readied weapon and night vision from it) */
 static int loading_error, voice_started;
 enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_PIECE_MOTION = 8, HUD_PIECE_ALL = 16 };
 static unsigned char hud_hide, hud_blink;
@@ -73,7 +74,7 @@ static unsigned voice_read, voice_write;
 static struct { uint32_t tag; int volume; } voice_queue[32];
 static uint32_t campaign_music;
 static int campaign_music_volume;
-static float cam[3], yaw, pitch, melee_timer;
+static float cam[3], yaw, pitch, air_time;
 static int player_death_resets;
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
@@ -104,14 +105,15 @@ static void scripted_objects_load(const char *path) { (void)path; }
 static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
 static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
-static void vehicle_defs_load(const char *path, const char *preview) { (void)path; (void)preview; }
+static void vehicle_defs_load(const char *path, const char *preview, const char *paths) { (void)path; (void)preview; (void)paths; }
 static void vehicle_defs_free(void) {}
 static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harness has none */
 static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
 static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
-static unsigned char cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS];   /* the a10 cryotube choreography (level.c): not under test here */
+static unsigned char cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS], cryo_seated[CAMPAIGN_MAX_OBJECTS];   /* the a10 cryotube choreography (level.c): not under test here */
 static void cryo_choreo_stop_exits(void) {}
+static const campaign_volume_t *section_volume;   /* level.c: the level select start volume, settled once the collision is loaded; not under test here */
 static void cryo_choreo_event(uint32_t object, uint32_t action) { (void)object; (void)action; }
 static void vehicle_checkpoint_eye(float eye[3]) { memcpy(eye, cam, 12); }
 static void vehicle_checkpoint_save(void) {}
@@ -165,7 +167,7 @@ static int level_view(const char *name,const controls_t *controls,const video_t 
     }
     return 1; /* pause at first gameplay handoff */
 }
-static void campaign_thanks(void) {}
+static void campaign_thanks(const char *title) { (void)title; }
 #define campaign_load load_package
 static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
 static int door_collision_load(const char *path) { (void)path;return 0; }
@@ -212,7 +214,7 @@ int main(int argc,char **argv) {
     player_head=COLL_HEAD;player_fall=3;player_grounded=0;gameplay.player.crouched=0;
     weapon.mag=0;weapon.reserve=0;weapon.reload_t=0;
     devices.dev[3].position=0;devices.dev[3].position_velocity=0;devices.groups[0].value=0;devices.tick=0;campaign_armed=0;
-    cam[0]=0;yaw=0;pitch=0;player_death_resets=0;melee_timer=2;voice_read=5;voice_write=7;voice_started=1;
+    cam[0]=0;yaw=0;pitch=0;player_death_resets=0;air_time=2;weapon.melee_ticks=9;voice_read=5;voice_write=7;voice_started=1;
     assert(restore_checkpoint()==0);
     assert(!memcmp(&gameplay,&checkpoint.combat,sizeof(gameplay)));
     assert(!memcmp(&weapon,&checkpoint.weapon,sizeof(weapon)));
@@ -221,7 +223,7 @@ int main(int argc,char **argv) {
     assert(!memcmp(&campaign.state,&checkpoint.script,sizeof(campaign.state)));
     assert(cam[0]==12 && cam[1]==34 && cam[2]==56 && yaw==.4f && pitch==-.2f && campaign_armed);
     assert(player_head==COLL_CROUCH_HEAD && player_fall==-.7f && player_grounded==1 && gameplay.player.crouched==1);
-    assert(player_death_resets==1 && !melee_timer && !voice_read && !voice_write && !voice_started && stop_calls>0);
+    assert(player_death_resets==1 && !air_time && !weapon.melee_ticks && !voice_read && !voice_write && !voice_started && stop_calls>0);
     gameplay.rng=9;campaign.pending_valid=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     campaign.pending_valid=0;gameplay.player.dead=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     gameplay.player.dead=0;checkpoint.script.generation++;

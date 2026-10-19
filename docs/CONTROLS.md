@@ -45,6 +45,9 @@ scheme in use, BUTTON GUIDE lists what every action is bound to right now. Setti
   per input, over every map in use: with Keyboard + mouse the pad's Y (classic map) is paired, while the wheel, 1, Left Ctrl and C act at
   once. A melee tap fires
   on release too, so the melee button can also be the modifier of the grenade chords (grenade: melee button held + L).
+  A melee tap starts the Chief's swing (OpenCE `bipeds.c:4355`): the hand animation plays, the blow lands on the animation's key frame,
+  fire is ignored until the swing ends, a reload is cancelled, and it does nothing while zoomed or while the weapon forbids it
+  ([WEAPON_AUDIT.md](WEAPON_AUDIT.md) Player melee).
 * An action takes two bindings; REMAP shows slot 1 and slot 2 side by side. A press captures the new input (a button, a trigger, a stick
   pushed far, a key, a mouse button, the wheel or a firm mouse sweep). START or Escape clears the slot. Binding an input that another action
   already uses is allowed (both fire). RESTORE THIS SCHEME on the REMAP page and RESTORE DEFAULTS on CONTROLS bring back the defaults.

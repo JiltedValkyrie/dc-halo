@@ -9,13 +9,34 @@
 #define TICKS 30
 #define MAX_PATH 8
 #define ARRIVE_RADIUS 0.12f          /* the smallest destination tolerance: a set radius atom widens it */
-#define PATH_ARRIVE 0.35f            /* a path waypoint is passed this close */
+#define PATH_ARRIVE 0.15f            /* a path waypoint is passed this close (actor_moving.c:2162 step_reached: 0.15 wu; was 0.35) */
+#define SKIP_PERIOD 8                /* unused since PERF_PLAN phase 6 item 4: the corner skip sweeps once per waypoint (steer) */
+#define PLAN_RETRY_TICKS 15          /* a path search that found no route is made again after half a second (it was cached for good) */
+#define STUCK_WINDOW 30              /* ticks between the progress checks of a unit that is told to go somewhere */
+#define STUCK_MIN_PROGRESS 0.12f     /* wu: a unit that covered less than this in a window is stuck (a hunter walks 0.55 wu in 30 ticks, a marine 1.0) */
+#define STUCK_BLOCKED_TICKS 8        /* gameplay.c a->blocked: this many thwarted moves in a row is stuck at once */
+#define DETOUR_LENGTH 0.9f           /* wu of the first sidestep probe; each further strike probes a step further */
+#define DETOUR_MIN_REACH 0.5f        /* a detour heading must let the body walk at least this fraction of it */
+#define DETOUR_TICKS 40              /* a detour is given up after this long */
+#define CHASE_RANGE 4.0f             /* wu: an engaged unit with no firing position walks to its target until it is this near (gameplay.c move_actor, unchanged) */
+#define TELEPORT_DIST 2.0f           /* wu a unit cannot walk between two ticks of steering: a teleport or a checkpoint restore */
+#define GIVE_UP_STRIKES 3            /* stuck this many times in a row: steer() tells its caller the destination is out of reach */
 #define STUCK_TICKS 600              /* a go to that has not arrived in 20 s ends where it is told to (a unit the world blocks must not hang a script) */
 #define FIRING_ARRIVE 0.3f
 #define STALL_TICKS 120              /* a unit that has not come closer to its firing position in 4 s gives it up */
 #define SETTLE_TICKS 10              /* action_obey.c:2574: a go to that must stop waits 10 ticks of stillness */
 #define MAGIC_REFRESH_TICKS 30
 #define MAGIC_LIFETIME_TICKS (60 * TICKS)
+/* PERF_PLAN phase 6 item 5, OpenCE encounters.c:2292-2326 encounters_update (re-verified 2026-10-19): phase = time % ENCOUNTER_UPDATE_INTERVAL
+ * (:335, TICKS_PER_SECOND / 2 = 15) and an encounter runs its status, timers, squads, platoons and FOLLOW update (:2315-2321) only on the tick
+ * whose phase equals its absolute index % 15. So every encounter keeps a 15 tick cadence and the work is spread over the 15 ticks. OpenCE
+ * differs from the plan here: follow runs at the same 15 tick cadence (encounter_update_follow, :2320), not the port's old 45. */
+#define ENCOUNTER_UPDATE_INTERVAL 15
+/* PERF_PLAN phase 8 [D]: sight rays one firing position choice may cast (best-first, OpenCE has no cap: actor_firing_position.c:2372-2424 walks
+ * the sorted list until the post-evaluation bound). Dreamcast budget: a world trace is the port's dearest call; a pick that spends them all
+ * keeps the best position it evaluated. */
+#define PICK_TRACE_BUDGET 4
+#define PICK_MAX_CANDIDATES 512   /* firing positions of one encounter the pick sorts (a10: 195 at most) */
 
 /* The rows are read in place from the file bytes, so their layout must be the file's. */
 typedef char ai_atom_size_check[sizeof(ai_atom_t) == 16 ? 1 : -1];
@@ -95,6 +116,9 @@ static void clear_list(ai_cl_t *cl) {
     cl->cur = 255;
 }
 
+/* a unit's firing position discards (see discard_position) */
+static void clear_discards(ai_unit_t *u) { u->avoid = -1; u->discarded[0] = u->discarded[1] = u->discarded[2] = 0; }
+
 static void start_list(ai_cl_t *cl, int list) {
     clear_list(cl);
     cl->list = (int16_t)list;
@@ -106,7 +130,7 @@ void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
     for (uint32_t i = 0; i < CAMPAIGN_MAX_SPAWNS; i++) {
         ai_unit_t *u = &s->unit[i];
         clear_list(&u->cl);
-        u->position = -1; u->avoid = -1; u->last_distance = 1.0e9f;
+        u->position = -1; clear_discards(u); u->last_distance = 1.0e9f;
         if (i < c->spawn_count) {
             const campaign_spawn_t *sp = &c->spawns[i];
             u->encounter = (uint16_t)sp->encounter; u->squad = (uint8_t)sp->squad; u->platoon = (uint8_t)sp->platoon;
@@ -300,8 +324,25 @@ static void cl_tick(const ai_data_t *d, ai_state_t *s, gameplay_t *g, const ai_w
     }
 }
 
-/* ---- steering along the BSP's portals ---- */
-typedef struct { uint32_t key; uint8_t count, index; float pts[MAX_PATH][3]; } nav_cache_t;
+/* ---- steering along the BSP's portals ----
+ * WP7 (docs/PERF_NOTES.md "AI movement (WP7)"): path smoothing with the body, a 0.15 wu waypoint reach, a failed plan retried soon instead of
+ * cached for ever, a replan when the stored path ran out short, and a progress-based stuck detector with a local detour. Confirmed OpenCE
+ * behaviour: waypoint reach 0.15 (actor_moving.c:2162), path smoothing with a pill (path_smoothing.c:587), the movement-thwarted pass-over
+ * (:2169). The detour probe is a Dreamcast substitute (HYPOTHESIS, not OpenCE): OpenCE steers round obstacles with avoidance rays
+ * (actor_moving.c:1380-1470) and a pathfinding surface that this port does not have (no sbsp export), so inside one cluster a unit can only go
+ * straight; when that is blocked it probes sideways with the body sweep and tries again. */
+typedef struct {
+    uint32_t key;
+    uint8_t count, index, phase;
+    uint8_t retry;          /* a plan that found no route is tried again after this many ticks */
+    uint8_t strikes;        /* stuck detections in a row without a real move in between */
+    uint8_t window;         /* ticks since the progress reference was taken */
+    uint8_t detour_ticks;   /* > 0: the unit heads for `detour` first */
+    float ref[3];           /* where the unit stood when the window began */
+    float seen[3];          /* where it stood at the previous call: a jump of TELEPORT_DIST is a teleport, a checkpoint or a landing, not walking */
+    float detour[3];
+    float pts[MAX_PATH][3];
+} nav_cache_t;
 static nav_cache_t nav_cache[GP_MAX_ACTORS];
 
 static uint32_t dest_key(uint32_t id, const float dest[3]) {
@@ -311,30 +352,106 @@ static uint32_t dest_key(uint32_t id, const float dest[3]) {
     return h | 1u;
 }
 
-static void steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) {
+static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_t *a, const float dest[3]) {
+    nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0;
+    if (w && w->nav) {
+        int n = ai_nav_path(w->nav, a->pos, dest, nc->pts, MAX_PATH);
+        nc->count = n > 0 ? (uint8_t)n : 0;
+        if (n < 0) nc->retry = PLAN_RETRY_TICKS;   /* no route (a unit slid outside every cluster for a moment): look again soon */
+    }
+}
+
+static float body_reach(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* 0..1: how far the body gets */
+    float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
+    PERF_ADD(trace_steer);
+    return w->body_trace(w->user, f, t);
+}
+static int body_walk(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) { return body_reach(w, a, from, to) >= 0.999f; }
+
+/* The stuck unit's way round: of six headings turned 45, 90 and 135 degrees either side of the goal, the one the body can walk for `length`
+ * that ends nearest the destination. Returns 0 when every heading is blocked. */
+static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const float target[3], const float dest[3], float length, float out[3]) {
+    static const float turn[6] = { 1.5707963f, -1.5707963f, 0.7853982f, -0.7853982f, 2.3561945f, -2.3561945f };
+    float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
+    float best = 1.0e30f;
+    int found = 0;
+    for (int k = 0; k < 6; k++) {
+        shz_sincos_t sc = shz_sincosf(base + turn[k]);
+        float end[3] = { a->pos[0] + sc.cos * length, a->pos[1] + sc.sin * length, a->pos[2] };
+        float reach = body_reach(w, a, a->pos, end);
+        if (reach < DETOUR_MIN_REACH) continue;   /* a heading the body only half walks (a slide along a wall) still gets it out; the goal is where it gets to */
+        end[0] = a->pos[0] + (end[0] - a->pos[0]) * reach; end[1] = a->pos[1] + (end[1] - a->pos[1]) * reach;
+        float d = dist2d(end, dest) + (1.0f - reach) * length;   /* a full walk is preferred to a partial one */
+        if (d < best) { best = d; memcpy(out, end, sizeof(end)); found = 1; }
+    }
+    return found;
+}
+
+/* Sets the unit's goal toward `dest` (the next path point, or a detour). Returns 1 when the unit has given up on reaching it (stuck
+ * GIVE_UP_STRIKES times in a row): a caller with an alternative (another firing position) takes it. */
+static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) {
     nav_cache_t *nc = &nav_cache[slot];
     uint32_t key = dest_key(a->id, dest);
+    if (nc->key == key && dist2d(a->pos, nc->seen) > TELEPORT_DIST) nc->key = 0;   /* moved by something other than its own walking: start the plan and the strikes afresh */
+    nc->seen[0] = a->pos[0]; nc->seen[1] = a->pos[1];
     if (nc->key != key) {
-        nc->key = key; nc->index = 0; nc->count = 0;
-        if (w && w->nav) {
-            int n = ai_nav_path(w->nav, a->pos, dest, nc->pts, MAX_PATH);
-            nc->count = n > 0 ? (uint8_t)n : 0;
-        }
+        nc->key = key; nc->strikes = 0; nc->detour_ticks = 0; nc->window = 0;
+        nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+        nav_plan(w, nc, a, dest);
+    } else if ((nc->retry && !--nc->retry) || (nc->count == MAX_PATH && nc->index >= nc->count)) {
+        nav_plan(w, nc, a, dest);   /* the failed plan is tried again; a path cut short at MAX_PATH points ran out: plan on from here */
     }
-    while (nc->index < nc->count) {
-        const float *p = nc->pts[nc->index];
-        if (dist2d(a->pos, p) < PATH_ARRIVE) { nc->index++; continue; }
-        if ((unsigned)nc->index + 1u < nc->count && w && w->trace) {   /* the next point in plain sight: do not walk the corner */
-            float from[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.35f };
-            float to[3] = { nc->pts[nc->index + 1][0], nc->pts[nc->index + 1][1], a->pos[2] + 0.35f };
-            PERF_ADD(trace_steer);
-            if (w->trace(w->user, from, to) >= 0.999f) { nc->index++; continue; }
+    if (nc->detour_ticks) {   /* heading round an obstacle: nothing else until it is reached or the time is up */
+        if (--nc->detour_ticks && dist2d(a->pos, nc->detour) >= PATH_ARRIVE) {
+            memcpy(a->goal, nc->detour, sizeof(a->goal));
+            a->goal_valid = 1;
+            return 0;
         }
-        break;
+        nc->detour_ticks = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+    }
+    while (nc->index < nc->count && dist2d(a->pos, nc->pts[nc->index]) < PATH_ARRIVE) { nc->index++; nc->phase = 0; }
+    /* Path smoothing (path_smoothing.c:587): a waypoint is dropped when the BODY can walk straight to the one after it (the last waypoint: to the
+     * destination). WP7: this swept a zero radius ray before, which cut corners the 0.2 wu body then rubbed against. Dreamcast: tested once on
+     * every new waypoint and then every SKIP_PERIOD ticks, not every tick (PERF_PLAN phase 7 item 4), and only while a body trace is supplied.
+     * PERF_PLAN phase 6 item 4 (OpenCE re-verified 2026-10-19): OpenCE smooths a path once, when it is built (path.c:949 path_smooth, on the
+     * pathfinding surface, no ray), and its per-tick steering is 2D math only (actor_moving.c:2116-2176 actor_destination_update: a step is
+     * reached within 0.15 wu, or 0.25 wu across the next step while movement is thwarted). So the body sweep runs once per waypoint (a new plan
+     * or a reached waypoint), never again while the unit walks the same leg; SKIP_PERIOD no longer re-tests. */
+    if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
+        nc->phase = 1;
+        for (int guard = 0; guard < 2 && nc->index < nc->count; guard++) {
+            const float *next = (unsigned)nc->index + 1u < nc->count ? nc->pts[nc->index + 1] : dest;
+            if (!body_walk(w, a, a->pos, next)) break;
+            nc->index++;
+        }
     }
     const float *target = nc->index < nc->count ? nc->pts[nc->index] : dest;
+    /* Stuck: the body was blocked for STUCK_BLOCKED_TICKS moves in a row (movement thwarted), or covered under STUCK_MIN_PROGRESS in a
+     * STUCK_WINDOW while it was told to go. The plan is made again from where it stands, and a detour is tried. */
+    if (++nc->window >= STUCK_WINDOW || a->blocked >= STUCK_BLOCKED_TICKS) {
+        float moved = dist2d(a->pos, nc->ref);
+        if (a->blocked >= STUCK_BLOCKED_TICKS || moved < STUCK_MIN_PROGRESS) {
+            if (nc->strikes < 255) nc->strikes++;
+            if (nc->strikes < GIVE_UP_STRIKES) {
+                nav_plan(w, nc, a, dest);
+                float detour[3];
+                if (w && w->body_trace && pick_detour(w, a, target, dest, DETOUR_LENGTH * (float)nc->strikes, detour)) {
+                    memcpy(nc->detour, detour, sizeof(detour));
+                    nc->detour_ticks = DETOUR_TICKS;
+                    memcpy(a->goal, detour, sizeof(a->goal));
+                    a->goal_valid = 1;
+                    a->blocked = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+                    return 0;
+                }
+                target = nc->index < nc->count ? nc->pts[nc->index] : dest;
+            }
+            a->blocked = 0;
+        } else if (moved >= 2.0f * STUCK_MIN_PROGRESS) nc->strikes = 0;
+        nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
+    }
     memcpy(a->goal, target, sizeof(a->goal));
     a->goal_valid = 1;
+    return nc->strikes >= GIVE_UP_STRIKES;
 }
 
 /* ---- squads: firing positions (actor_firing_position.c), platoon rules and migration (encounters.c) ---- */
@@ -358,49 +475,119 @@ static int position_claimed(const ai_state_t *s, const gameplay_t *g, const game
 
 /* The firing position of this unit: a position of its encounter whose group is in the squad's mask, the nearest one that nobody holds,
  * and while it fights one with a clear line to its target. */
+static int position_discarded(const ai_unit_t *u, int i) {
+    return i == u->avoid || (u->discarded[0] && i + 1 == u->discarded[0]) || (u->discarded[1] && i + 1 == u->discarded[1]) ||
+           (u->discarded[2] && i + 1 == u->discarded[2]);   /* stored as index + 1: a zeroed unit discards nothing */
+}
+
+/* actor_discard_firing_position (actor_firing_position.c:1078): the position the unit leaves, or gives up, goes to the front of its discards. */
+static void discard_position(ai_unit_t *u, int i) {
+    if (i < 0) return;
+    u->discarded[2] = u->discarded[1]; u->discarded[1] = u->discarded[0];
+    u->discarded[0] = (int16_t)(u->avoid >= 0 ? u->avoid + 1 : 0);
+    u->avoid = (int16_t)i;
+}
+
+#define POSITION_HYSTERESIS 3.0f     /* wu: a unit keeps the position it holds unless another is this much better (nearer, or in sight when it is not) */
+#define UNREACHABLE_PENALTY 60.0f    /* wu: a position in the unit's own cluster that the body cannot walk to in a straight line (a wall inside the cluster) */
+
+static int cluster_of(const ai_world_t *w, const float p[3]) { return w && w->nav && w->nav->cluster_at ? w->nav->cluster_at(w->nav->user, p) : -1; }
+
+/* PERF_PLAN phase 8, OpenCE re-verified 2026-10-19: actor_firing_position.c:2362-2424 rates every candidate without a ray first
+ * (firing_position_pre_evaluate, :2362), sorts them best first (qsort_4byte, :2369), then walks the sorted list and casts the line of sight only
+ * there (firing_position_compute_line_of_sight, :2409), leaving the walk once no remaining pre-evaluation can beat the best one
+ * (post_evaluation_bound, :2385-2401). The port's cost (lower is better) is the 2D distance less the hysteresis of the position it holds (no
+ * ray), plus 1000 when it fights and the position has no line of sight to its target, plus UNREACHABLE_PENALTY for a wall inside its own
+ * cluster (the two rays). The penalties only add, so walking the candidates in ascending base cost and stopping at the first base cost no
+ * lower than the best full cost gives the choice that rating every candidate gave, with a fraction of the rays. Ties: the lower index, as
+ * before. PICK_TRACE_BUDGET caps the rays of one pick [D, above]. */
 static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay_t *g, const ai_world_t *w, const gameplay_actor_t *a,
                          uint32_t mask, int engaged) {
+    static float base[PICK_MAX_CANDIDATES];
+    static uint16_t index[PICK_MAX_CANDIDATES];
     const ai_unit_t *u = &s->unit[a->id];
     const ai_encounter_t *e = &d->encounters[u->encounter];
-    int best = -1;
-    float best_cost = 1e30f;
-    for (uint32_t i = 0; i < e->position_count; i++) {
-        const ai_position_t *p = &d->positions[e->first_position + i];
-        if (p->group >= 32 || !((mask >> p->group) & 1u) || (int)i == u->avoid || position_claimed(s, g, a, (int)i)) continue;
-        float cost = dist2d(a->pos, p->pos);
-        if (engaged && w && w->trace && a->target != -2) {
-            float to[3];
-            if (a->target == -1) memcpy(to, g->player_pos, sizeof(to)); else memcpy(to, g->actors[a->target].pos, sizeof(to));
-            float from[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.5f };
-            to[2] += 0.5f;
-            PERF_ADD(trace_pick);
-            if (w->trace(w->user, from, to) < 0.999f) cost += 1000.0f;
+    int best = -1, home = w && w->body_trace ? cluster_of(w, a->pos) : -1;
+    int sight = engaged && w && w->trace && a->target != -2;
+    float to[3] = { 0.0f, 0.0f, 0.0f };
+    if (sight) {
+        if (a->target == -1) memcpy(to, g->player_pos, sizeof(to)); else memcpy(to, g->actors[a->target].pos, sizeof(to));
+        to[2] += 0.5f;
+    }
+    for (int pass = 0; pass < 2 && best < 0; pass++) {   /* pass 1 ignores the discards: with nothing else left a discarded position is better than none */
+        unsigned n = 0;
+        for (uint32_t i = 0; i < e->position_count && n < PICK_MAX_CANDIDATES; i++) {   /* firing_position_pre_evaluate: no rays */
+            const ai_position_t *p = &d->positions[e->first_position + i];
+            if (p->group >= 32 || !((mask >> p->group) & 1u) || (!pass && position_discarded(u, (int)i)) || position_claimed(s, g, a, (int)i)) continue;
+            base[n] = dist2d(a->pos, p->pos) - ((int)i == u->position ? POSITION_HYSTERESIS : 0.0f);   /* the position it holds: no flip-flop */
+            index[n++] = (uint16_t)i;
         }
-        if (cost < best_cost) { best_cost = cost; best = (int)i; }
+        float best_cost = 1e30f;
+        for (int traces = 0; traces < PICK_TRACE_BUDGET;) {   /* best first: the cheapest base cost not yet walked */
+            unsigned m = n;
+            float lowest = 1e30f;
+            for (unsigned j = 0; j < n; j++) if (base[j] < lowest) { lowest = base[j]; m = j; }
+            if (m == n || lowest >= best_cost) break;   /* the bound: nothing left can beat the best */
+            uint32_t i = index[m];
+            base[m] = 1e31f;   /* walked */
+            const ai_position_t *p = &d->positions[e->first_position + i];
+            float hold = (int)i == u->position ? POSITION_HYSTERESIS : 0.0f, cost = lowest + hold;   /* the plain distance again */
+            if (sight) {
+                float from[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.5f };
+                PERF_ADD(trace_pick); traces++;
+                if (w->trace(w->user, from, to) < 0.999f) cost += 1000.0f;
+            }
+            if (home >= 0 && cost < 1000.0f && cluster_of(w, p->pos) == home) {   /* same cluster: a blocked straight line is a wall inside it */
+                float from[3] = { a->pos[0], a->pos[1], a->pos[2] + AI_PATH_LIFT }, at[3] = { p->pos[0], p->pos[1], a->pos[2] + AI_PATH_LIFT };
+                PERF_ADD(trace_pick); traces++;
+                if (w->body_trace(w->user, from, at) < 0.999f) cost += UNREACHABLE_PENALTY;
+            }
+            cost -= hold;
+            if (cost < best_cost || (cost == best_cost && (int)i < best)) { best_cost = cost; best = (int)i; }
+        }
     }
     return best;
 }
 
-static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, gameplay_actor_t *a, int slot) {
+/* WP7: an engaged unit with no firing position to go to walks toward the target it knows. gameplay.c move_actor does that on its own in a straight
+ * line (through the walls); here it goes through the same steering as every other walk (portals, body-checked corners, stuck detour). Same trigger as
+ * gameplay.c: more than CHASE_RANGE off. A unit that cannot get there (stuck three times) fights from where it stands (GP_AI_HOLD) until the target
+ * has moved. */
+static void chase(const ai_world_t *w, gameplay_actor_t *a, int slot, int engaged) {
+    if (!engaged || dist2d(a->pos, a->last_target) <= CHASE_RANGE) { a->goal_valid = 0; return; }
+    if (steer(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+}
+
+/* slice: this actor has the tick's timeslice (ai_update): the only tick it may choose a firing position (phase 8). */
+static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, gameplay_actor_t *a, int slot, int slice) {
     ai_unit_t *u = &s->unit[a->id];
     const ai_squad_t *q = squad_of(d, u);
     if (!q) { a->goal_valid = 0; return; }
     int engaged = actor_engaged(a);
     int defending = u->platoon < 8 && ((s->encounter[u->encounter].defending >> u->platoon) & 1u);
     uint32_t mask = squad_mask(q, defending, engaged, u->state);
-    if (!mask) { u->position = -1; a->goal_valid = 0; return; }
+    if (!mask) { u->position = -1; chase(w, a, slot, engaged); return; }
     const ai_encounter_t *e = &d->encounters[u->encounter];
     if (u->reselect) u->reselect--;
     int valid = u->position >= 0 && (uint32_t)u->position < e->position_count &&
                 ((mask >> d->positions[e->first_position + (uint32_t)u->position].group) & 1u);
-    if (!valid || !u->reselect) {
+    if ((!valid || !u->reselect) && slice) {   /* phase 8: a choice is made on the actor's timeslice only (actors.c:1381, action_fight.c:133) */
         int pick = pick_position(s, d, g, w, a, mask, engaged);
-        if (pick != u->position) { u->stall = 0; u->last_distance = 1.0e9f; }
+        if (pick != u->position) {
+            if (valid && pick >= 0) discard_position(u, u->position);   /* actor_firing_position.c:2625: it leaves a position it could have kept */
+            u->stall = 0; u->last_distance = 1.0e9f;
+        }
         u->position = (int16_t)pick;
-        u->reselect = engaged ? 90 : 240;
+        u->reselect = (uint16_t)((engaged ? 90 : 240) + (a->id & 7u));   /* phase 8 item 3: staggered by the unit, so the timers never re-align */
         valid = pick >= 0;
     }
-    if (!valid) { a->goal_valid = 0; return; }
+    if (!valid) {
+        /* Waiting for its timeslice to choose a position: it stands (and shoots) instead of walking at the target and turning round again when the
+         * choice comes (the straight chase gameplay.c does when goal_valid is 0). No position free at all: it goes for the target it knows. */
+        if (!slice && engaged) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+        else chase(w, a, slot, engaged);
+        return;
+    }
     const float *pos = d->positions[e->first_position + (uint32_t)u->position].pos;
     if (dist2d(a->pos, pos) <= FIRING_ARRIVE) {
         a->goal_valid = 0;
@@ -410,11 +597,14 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     float distance = dist2d(a->pos, pos);
     if (distance < u->last_distance - 0.02f) { u->last_distance = distance; u->stall = 0; }
     else if (++u->stall > STALL_TICKS) {   /* the world blocks the way (a closed door, a drop): try another position, not this one */
-        u->avoid = u->position; u->position = -1; u->reselect = 30; u->stall = 0; u->last_distance = 1.0e9f;
+        discard_position(u, u->position); u->position = -1; u->reselect = 30; u->stall = 0; u->last_distance = 1.0e9f;
         a->goal_valid = 0;
         return;
     }
-    steer(w, a, slot, pos);
+    if (steer(w, a, slot, pos)) {   /* stuck three times in a row on the way: out of reach, take another position now, not after STALL_TICKS */
+        discard_position(u, u->position); u->position = -1; u->reselect = 5; u->stall = 0; u->last_distance = 1.0e9f;
+        a->goal_valid = 0;
+    }
 }
 
 /* encounters.c:3268 encounter_test_rule: whether a platoon's rule has fired. dead / total over the units the platoon holds now. */
@@ -452,7 +642,7 @@ static void migrate_unit(ai_state_t *s, const ai_data_t *d, gameplay_actor_t *a,
     int16_t platoon = d->squads[e->first_squad + squad].platoon;
     u->platoon = platoon >= 0 ? (uint8_t)platoon : 0;
     u->state = d->squads[e->first_squad + squad].initial;
-    u->position = -1; u->avoid = -1; u->reselect = 0; u->stall = 0; u->last_distance = 1.0e9f;
+    u->position = -1; clear_discards(u); u->reselect = 0; u->stall = 0; u->last_distance = 1.0e9f;
     if (a) a->encounter = (uint16_t)enc;
 }
 
@@ -540,8 +730,12 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             if (q && q->maneuver_to >= 0) migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)q->maneuver_to << 16) | enc);
         }
         return;
+    case AI_OP_LAND: return;   /* ai_land does it: it needs a writable campaign */
     case AI_OP_FOLLOW:
         if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].follow = (uint8_t)(extra != 0);
+        return;
+    case AI_OP_FORCE_ACTIVE:   /* ai_script.c:1588-1607: the reference's encounter, encounter->force_active (PERF_PLAN phase 7: no dormancy) */
+        if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].force_active = (uint8_t)(extra != 0);
         return;
     case AI_OP_MIGRATE:
         for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
@@ -554,6 +748,22 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         if (campaign_spawn_alive(c, i) && ai_member(s, i, a)) op_unit(&s->unit[i], i, &x);
 }
 
+_Static_assert(AI_OP_LAND == CAMP_AI_OP_LAND, "campaign.h CAMP_AI_OP_LAND must equal AI_OP_LAND");
+
+void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
+    if (flag >= c->point_count || flag >= 0xffffu) return;
+    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+        if (!campaign_spawn_alive(c, i) || !ai_member(s, i, ref)) continue;
+        float at[3];
+        c->landing[i] = (uint16_t)(flag + 1u);
+        campaign_spawn_start_pos(c, i, at);
+        gameplay_actor_t *a = actor_of(g, i);
+        if (a) { memcpy(a->pos, at, sizeof(at)); memset(a->vel, 0, sizeof(a->vel)); }
+        for (unsigned k = 0; k < g->persistent_count; k++)
+            if (g->persistent[k].id == i) memcpy(g->persistent[k].pos, at, sizeof(at));
+    }
+}
+
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn) {
     if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
     const campaign_spawn_t *sp = &c->spawns[spawn];
@@ -562,7 +772,7 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
     fresh.encounter = (uint16_t)sp->encounter; fresh.squad = (uint8_t)sp->squad; fresh.platoon = (uint8_t)sp->platoon;
     clear_list(&fresh.cl);
     if (spawn < d->spawn_list_count && d->spawn_lists[spawn] >= 0) start_list(&fresh.cl, d->spawn_lists[spawn]);   /* the starting location's command list */
-    fresh.position = -1; fresh.avoid = -1; fresh.last_distance = 1.0e9f;
+    fresh.position = -1; clear_discards(&fresh); fresh.last_distance = 1.0e9f;
     const ai_squad_t *q = squad_of(d, &fresh);
     if (q) {
         fresh.state = q->initial;
@@ -608,20 +818,25 @@ void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     const ai_unit_t *u = &s->unit[spawn];
     a->ai_flags = 0;
     mirror_flags(u, a);
+    if (u->encounter < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[u->encounter].force_active) a->ai_flags |= GP_AI_FORCE_ACTIVE;
     a->encounter = u->encounter;
 }
 
 /* ---- per tick ---- */
+/* PERF_PLAN phase 6 item 5: each magic-sight pair refreshes on its own phase of the 30 tick period (pair k when (tick + k) % 30 == 0), so the
+ * pairs no longer all scan the 32 actors on the same tick. Same cadence per pair. The refresh itself is a port construct (OpenCE's
+ * ai_magically_see_* acts once, at the call, actors.c:3536-3545). */
 static void magic_sight(ai_state_t *s, gameplay_t *g) {
     for (int k = 0; k < AI_MAX_PAIRS; k++) {
         ai_pair_t *m = &s->magic[k];
-        if (m->until <= s->tick) continue;
+        if (m->until <= s->tick || (s->tick + k) % MAGIC_REFRESH_TICKS != 0) continue;
         for (int ai = 0; ai < GP_MAX_ACTORS; ai++) {
             gameplay_actor_t *a = &g->actors[ai];
             if (!a->occupied || a->state == GP_DEAD || a->id >= CAMPAIGN_MAX_SPAWNS || (s->unit[a->id].flags & AI_U_BRAINDEAD)) continue;
             if (!ai_member(s, a->id, m->a)) continue;
             if (m->b == CAMPAIGN_NONE) {   /* ai_magically_see_players */
                 if (g->player.dead) continue;
+                gameplay_actor_wake(a);   /* actors.c:3540-3543: magic sight of a player wakes a dormant actor */
                 a->target = -1; a->last_seen = 6.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
                 continue;
@@ -645,9 +860,9 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
 
 /* encounters.c:3594 encounter_update_follow: marines of an encounter with ai_follow_target_players take the squad of the 'automatic
  * migration' kind whose firing positions are nearest the player (2 wu of hysteresis). */
-static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g) {
+static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, uint32_t phase) {
     if (g->player.dead) return;
-    for (uint32_t e = 0; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e++) {
+    for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
         if (!s->encounter[e].follow) continue;
         const ai_encounter_t *enc = &d->encounters[e];
         int best_squad = -1, current_squad = -1;
@@ -682,8 +897,8 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
     }
 }
 
-static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c) {
-    for (uint32_t e = 0; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e++) {
+static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t phase) {
+    for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
         const ai_encounter_t *enc = &d->encounters[e];
         for (uint32_t p = 0; p < enc->platoon_count && p < 8; p++) {
             const ai_platoon_t *pl = &d->platoons[enc->first_platoon + p];
@@ -710,9 +925,13 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         ai_unit_t *u = &s->unit[i];
         if ((u->flags & AI_U_HELD) && u->release_tick >= 0 && s->tick >= u->release_tick) u->flags &= (uint8_t)~AI_U_HELD;
     }
-    if (s->tick % 15 == 0) platoon_tick(s, d, c);
-    if (s->tick % 45 == 0) follow_tick(s, d, c, g);
-    if (s->tick % MAGIC_REFRESH_TICKS == 0) magic_sight(s, g);
+    uint32_t phase = (uint32_t)s->tick % ENCOUNTER_UPDATE_INTERVAL;   /* phase 6 item 5: one fifteenth of the encounters each tick */
+    platoon_tick(s, d, c, phase);
+    follow_tick(s, d, c, g, phase);
+    magic_sight(s, g);   /* each pair on its own phase */
+    /* actors.c:4249-4251 actors_update: the timeslice bookkeeping of the tick (phase 8) */
+    s->service_last = s->service_now; s->service_now = 0;
+    int given = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         gameplay_actor_t *a = &g->actors[k];
         if (!a->occupied || a->id >= c->spawn_count || a->id >= CAMPAIGN_MAX_SPAWNS) continue;
@@ -720,18 +939,30 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
+        if (u->encounter < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[u->encounter].force_active) a->ai_flags |= GP_AI_FORCE_ACTIVE;
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
         if (u->flags & AI_U_WAKE_SIGHT) {   /* squad_magic_sight_after_timer: a released squad knows where the player is */
             u->flags &= (uint8_t)~AI_U_WAKE_SIGHT;
-            if (!g->player.dead) { a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
+            if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
+        /* actors.c:1381-1419 actor_get_timeslice: every updated actor's service timer grows; the one most starved for more than 15 ticks (and
+         * longer than the most starved of the last tick) gets the tick's single timeslice. Only then does it choose a firing position
+         * (action_fight.c:133 and the other actions' perform: `if (actor->meta.timeslice)`). Dormant actors keep competing, as in OpenCE. */
+        int slice = 0;
+        if (s->service[a->id] < 255) s->service[a->id]++;
+        if (!given && s->service[a->id] > s->service_last && s->service[a->id] > 15) { s->service[a->id] = 0; given = slice = 1; }
+        else if (s->service[a->id] > s->service_now) s->service_now = s->service[a->id];
         if (u->cl.list >= 0 && (uint32_t)u->cl.list < d->list_count && !(u->cl.flags & AI_CL_FINISHED)) {
             cl_tick(d, s, g, w, u, a, k);
             a->ai_flags |= GP_AI_OBEY;
-            if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) steer(w, a, k, u->cl.dest); else a->goal_valid = 0;
+            if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
+                gameplay_actor_wake(a);   /* actor_moving.c:2262-2270 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
+                steer(w, a, k, u->cl.dest);
+            } else a->goal_valid = 0;
             continue;
         }
-        squad_tick(s, d, g, w, a, k);
+        if (a->dormant) continue;   /* phase 7: no firing position, no steering while dormant (actors.c:4217-4236) */
+        squad_tick(s, d, g, w, a, k, slice);
     }
 }

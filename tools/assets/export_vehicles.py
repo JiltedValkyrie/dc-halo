@@ -320,7 +320,10 @@ def dcmd_tables(models_pak, model_tag):
 
 def marker_index(names, marker):
     """first DCMD marker with that name, -1 none (convert_models.py writes permutation markers first, then the model-level ones)"""
-    return names.index(marker) if marker and marker in names else -1
+    if not marker:
+        return -1
+    low = [n.lower() for n in names]   # OpenCE models.c compares marker names with _stricmp
+    return low.index(marker.lower()) if marker.lower() in low else -1
 
 
 def physics_of(node):

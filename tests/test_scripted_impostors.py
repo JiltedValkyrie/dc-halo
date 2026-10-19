@@ -61,12 +61,15 @@ class ScriptedTests(unittest.TestCase):
 #define CARD_FAR 88.0f
 static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];   /* VIDEO MORE: high */
 #define OBJECT_VERTEX_BUDGET 1000u
+#define CINEMA_WORLD_RESERVE 300u   /* level.c: the list vertices a cutscene character leaves for the world */
 static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles own an atlas too (a vehicle model always has one here) */
 typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;
 typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem; motion_card_t *motion_cards; int machine; } model_t;
 typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
+static int far_scenery(const placement_t *pl) { (void)pl; return 0; }
+static float scenery_far_reach(void) { return far_gameplay; }
 typedef struct { float m[12]; } anim_mat_t;
 static int cinema_mode, samples;
 static float cam[3];

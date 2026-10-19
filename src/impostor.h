@@ -80,11 +80,16 @@ typedef struct {
     int all_cards;       /* Performance: every actor with a card is a card at any range */
     int always_far;      /* Performance: the lowest LOD always, never the near mesh */
     int shooter;         /* a live actor firing at the player: never culled for range, whatever the quality (card, else far mesh) */
+    int keep_far;        /* a cutscene character while the list has room beyond the object share: OpenCE drops no object for a vertex budget, so it keeps its lowest mesh */
 } impostor_choice_t;
 #define IMPOSTOR_PIXELS 3.0f      /* Dreamcast: below this projected radius a card replaces a static mesh */
 #define IMPOSTOR_LOD_PIXELS 48.0f /* below this the far mesh (level.c MODEL_LOD_PIXELS, Halo's detail_cutoff_pixels idea) */
 #define IMPOSTOR_DISTANCE 15.0f /* beyond this world distance, cards also replace posed non-heroes */
 int impostor_choose(const impostor_choice_t *c);
+/* 1 when the camera is inside a placed model's bounding box (model space lo..hi; world = rows r * local * scale + pos). Dreamcast departure
+ * (docs/VEHICLES.md "a30 start inside pod_of_death"): the camera stands inside a hollow model, so its near geometry is drawn whatever the
+ * far scenery / quality rules say; OpenCE has no such rule (it picks the LOD by projected pixels, and a camera inside is the highest). */
+int impostor_camera_inside(const float r[9], const float pos[3], float scale, const float lo[3], const float hi[3], const float cam[3]);
 /* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 performance (actor cards, lowest LOD), 1 balanced, 2 fidelity (near mesh always while the budget allows). */
 typedef struct { float lod_pixels, card_pixels, card_distance; int all_cards, always_far; } impostor_detail_t;
 #define IMPOSTOR_DETAIL_LEVELS 3

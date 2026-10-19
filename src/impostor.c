@@ -192,8 +192,8 @@ int impostor_choose(const impostor_choice_t *c) {
     float card_distance = c->card_distance > 0.0f ? c->card_distance : IMPOSTOR_DISTANCE;
     if (c->force_card && !c->locked)
         return c->has_card ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
-    if (c->list_full)
-        return c->has_card && !c->locked && !c->force_mesh ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
+    if (c->list_full)   /* a shooter keeps its lowest version even then: the player must see who shoots; so does a cutscene character (keep_far) */
+        return c->has_card && !c->locked && !c->force_mesh ? IMPOSTOR_DRAW_CARD : c->shooter || c->keep_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
     if (c->locked)
         return IMPOSTOR_DRAW_NEAR;
     if (c->all_cards && c->actor && c->has_card && !c->force_mesh)
@@ -214,6 +214,17 @@ int impostor_choose(const impostor_choice_t *c) {
         return c->shooter ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
     int far = c->radius_px < lod_pixels || c->spent > budget / 2 || (c->pressure && !c->hero && !c->has_card) || c->always_far;
     return far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;
+}
+
+int impostor_camera_inside(const float r[9], const float pos[3], float scale, const float lo[3], const float hi[3], const float cam[3]) {
+    if (scale <= 0.0f) return 0;
+    shz_vec3_t d = shz_vec3_init(cam[0] - pos[0], cam[1] - pos[1], cam[2] - pos[2]);
+    float inv = 1.0f / scale;
+    for (int k = 0; k < 3; k++) {   /* local k = column k of the placement matrix dotted with d: (r[k], r[3 + k], r[6 + k]) as level.c placement_matrix */
+        float local = shz_vec3_dot(shz_vec3_init(r[k], r[3 + k], r[6 + k]), d) * inv;
+        if (local < lo[k] || local > hi[k]) return 0;
+    }
+    return 1;
 }
 
 int impostor_card_resident(const impostor_card_state_t *s) {

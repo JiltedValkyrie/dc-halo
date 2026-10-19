@@ -11,16 +11,16 @@ tag walk weap -> trigger -> firing effects -> snd!, weap -> trigger -> proj -> j
 actv -> weap / unit -> antr weapon class (hand marker) / udlg, and the scenario weapon / equipment palettes, so the
 Dreamcast reads fixed records instead of walking tags. Tag ids are tag indices (tagindex.bin, tags.pak, models.pak).
 
-Layout (little endian, NONE = 0xFFFFFFFF; sizes are static-asserted in src/weapon.c). Version 4 (difficulty + damage data;
-v3 added the weapon expansion, W1; a v3 file is refused by every reader, src/weapon.c weapon_defs_load):
+Layout (little endian, NONE = 0xFFFFFFFF; sizes are static-asserted in src/weapon.c). Version 5 (v4 + the melee block; v4 was
+difficulty + damage data, v3 the weapon expansion, W1; an older file is refused by every reader, src/weapon.c weapon_defs_load):
   header 80B: 'DCWP', version u16, weapon_count u16, trigger_count u16, grenade_count u16, variant_count u16, item_count u16,
               weapon_off, trigger_off, grenade_off, variant_off, item_off u32, projectile_count u16, response_count u16,
               projectile_off, response_off u32 (these first 48 bytes are the v3 header, unchanged), then
               difficulty_off, aifire_off, damage_off, projdmg_off, body_off u32, damage_count u16, body_count u16,
-              player_body u16 (index into the body block, 0xFFFF none), pad u16, reserved u32 x2.
+              player_body u16 (index into the body block, 0xFFFF none), pad u16, melee_off u32 (version 5).
               The blocks follow each other in that order: weapons, triggers, grenades, variants, items, projectiles, responses,
               difficulty (1 record), aifire (variant_count records), damage (damage_count), projdmg (projectile_count),
-              bodies (body_count).
+              bodies (body_count), then at melee_off the melee block (version 5, below).
   weapon 200B (wpn_def_t), record index = WPN_* kind (pistol, assault rifle, plasma pistol, plasma rifle, sniper, shotgun,
       rocket launcher, needler). A weapon the map lacks is a zeroed record: tag / fp_model / fp_anims / hud_interface /
       model_tag NONE, trigger_count 0 (weapon_kind_for_tag then never matches it):
@@ -31,7 +31,7 @@ v3 added the weapon expansion, W1; a v3 file is refused by every reader, src/wea
       age_heat_recovery_penalty, age_rof_penalty, age_misfire_start, age_misfire_chance f32, ready_time f32,
       fp_model, fp_anims, hud_interface, pickup_sound, ready_effect, overheated_effect, ammo_equipment u32,
       ammo_rounds s16, pickup_message u16 (item hud_message_index, tag `pickup text index`), fp_ticks u16[12], fp_sound u32[12],
-      melee_damage u32, model_tag u32, zoom_levels u8, pad 3, zoom_mag_lo, zoom_mag_hi f32, reserved u32
+      melee_damage u32 (the `player melee damage` jpt! tag index, the melee block has its numbers), model_tag u32, zoom_levels u8, pad 3, zoom_mag_lo, zoom_mag_hi f32, reserved u32
       (fp slots: reload empty 7, reload full 8, overheated 9, ready 10, put away 11, overcharged 12, overheating 21,
        overheating again 22, shotgun enter 23, shotgun exit empty 24, shotgun exit full 25, overheated exit 26;
        items/weapons.h first person animation slots; ticks = the slot's frame count, 0 when absent)
@@ -47,10 +47,11 @@ v3 added the weapon expansion, W1; a v3 file is refused by every reader, src/wea
                         shots_lo, shots_hi u16}
       The player weapons' triggers come first (in kind order), then the triggers of every other weapon an actor variant
       carries (the variant's ai_trigger indexes them).
-  grenade 68B (wpn_grenade_def_t), index = grenade type (matg grenades): equipment, projectile u32, grenade_type u8,
+  grenade 76B (wpn_grenade_def_t), index = grenade type (matg grenades): equipment, projectile u32, grenade_type u8,
       timer_starts u8, projectile_flags u16, arming_time, timer_lo, timer_hi, gravity_scale f32, detonation_effect,
       attached_damage, explosion_damage u32, radius_lo, radius_hi, damage_min, damage_lo, damage_hi f32, explosion_sound u32,
-      projectile_def u16, pad 2
+      projectile_def u16, model u16 (the equipment's model tag, the thrown grenade's card; 0xFFFF none),
+      throw_sound (matg throwing effect, units.c:4575), pickup_sound (equipment pickup sound, equipment.c:64) u32
   variant 144B (wpn_variant_t), sorted by variant_tag: variant_tag, major_tag, unit_tag, weapon_tag u32, grenade_type,
       grenade_equipment u32 (NONE: no grenades), grenade_min, grenade_max u16, dont_drop_grenades, drop_loaded_lo,
       drop_loaded_hi f32, drop_ammo_lo, drop_ammo_hi u16, body_vitality, shield_vitality f32, dialogue_count u32,
@@ -66,7 +67,7 @@ v3 added the weapon expansion, W1; a v3 file is refused by every reader, src/wea
       weapon_new; ammo: magazine object rounds, weapons.c:1084; grenade: 1, players.c:4229; health: 100),
       message u16 (the hud item message string: the object's hud_message_index; ammo: its weapon's + 1, the message_offset of
       hud.c:757 hud_picked_up_ammunition)
-  projectile 196B (wpn_projectile_def_t), one per distinct projectile tag the player weapons, matg grenades and actor weapons
+  projectile 200B (wpn_projectile_def_t), one per distinct projectile tag the player weapons, matg grenades and actor weapons
       use (items/projectiles.c projectile_new :521, projectile_calculate_deceleration :1165):
       tag, flags (projectile flags: 0 oriented, 1 ballistic aim, 2 max time if attached, 3 super combining, 4 combine with
       parent velocity) u32, v0, vf, vmin, max_range f32 (world units per tick, units; 0 range: unlimited),
@@ -76,11 +77,12 @@ v3 added the weapon expansion, W1; a v3 file is refused by every reader, src/wea
       arming_delta, timer_delta_lo, timer_delta_hi (1 / ticks, 0: none), dmg_dist_lo, dmg_dist_hi (air damage range),
       impact{min, lo, hi f32, flags u32}, attached{min, lo, hi}, area{min, lo, hi, falloff, cutoff, core f32, flags u32} (the
       detonation effect's first damaging jpt!: radius = falloff / cutoff), super{min, lo, hi, falloff, cutoff},
-      model_tag, contrail_tag, detonation_sound u32, light_rgb565 u16, timer_starts u8, render_class u8 (0 bullet, 1 energy
+      model_tag, contrail_tag, detonation_sound, started_sound (the detonation started effect) u32, light_rgb565 u16, timer_starts u8, render_class u8 (0 bullet, 1 energy
       bolt, 2 model projectile, 3 grenade), response_index u8[33] (into the response block), pad 3
-  response 48B (wpn_response_t), deduplicated; one per material response of a projectile (33 materials each):
+  response 60B (wpn_response_t), deduplicated; one per material response of a projectile (33 materials each):
       default, potential, potential_flags, scale_by, flags u8, pad 3, skip, angle_lo, angle_hi, velocity_lo, velocity_hi,
-      angular_noise, velocity_noise, initial_friction, parallel_friction, perpendicular_friction f32
+      angular_noise, velocity_noise, initial_friction, parallel_friction, perpendicular_friction f32,
+      default_sound, potential_sound, detonation_sound u32 (the snd! of the default / potential / detonation effect, 0xFFFFFFFF none)
       (default / potential: 0 disappear, 1 detonate, 2 reflect, 3 overpenetrate, 4 attach; items/projectiles.c :1591-1800)
 
 Version 4 blocks (the data of the difficulty, AI fire and damage model; every number is read from the tags here, none is a literal):
@@ -115,6 +117,17 @@ Version 4 blocks (the data of the difficulty, AI fire and damage model; every nu
       nearest surface owns each ray and the material meeting most rays owns the height slice (height_bands). A material that owns no
       band (arms beside a torso, a jackal shield next to its body) is HYPOTHESIS territory: OpenCE resolves the exact surface
       (collision_models.c collision_model_test_vector), a height cannot.
+
+Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_melee_damage :8996, units/bipeds.c :4355):
+  melee, at melee_off: weapon_count x 40B (wpn_melee_t, same index as the weapon records) then ONE 132B material table.
+  wpn_melee_t: damage_sound u32 (the melee jpt!'s `sound`, units.c unit_melee_sound :8821), anim_sound u32 (sound of the fp melee
+      animation), then six f32: damage {lower bound, lo, hi} and response {lower bound, lo, hi} (`player melee damage` / `player melee
+      response` jpt! damage bounds; response is damage the swinger takes on a hit, :9279), damage u8 and response u8 (damage record
+      index of the two jpt!s, 0xFF none), fp_ticks u16 (frame count of fp slot 13, the melee animation; 0 absent), key_frame u16 (that
+      animation's `key frame index`: the tick of the swing the blow lands on, weapons.c:1387), sound_frame u16 (that animation's
+      `sound frame index`: the tick anim_sound plays on). The prevents-melee flag is
+      bit 9 of the weapon's `flags` (weapons.c:821).
+  material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8810), NONE for none.
 """
 import json
 import struct
@@ -127,8 +140,9 @@ import collision_parts as cp  # noqa: E402   (bind pose matrices of a model's no
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 4   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
-              # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies (this file's docstring)
+VERSION = 5   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+              # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
+              # 5: the player's melee block (this file's docstring)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -146,17 +160,18 @@ NO_DEF = 0xFFFF
 RESPONSES = 33                  # materials per projectile
 MAX_TRIGGERS = 32               # src/weapon.c table sizes
 MAX_PROJECTILES = 24
-MAX_RESPONSES = 64
+MAX_RESPONSES = 96
 
 HEADER = "<4s6H5I2H2I5I4HI"
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2IB3x2fI" % (FP_COUNT, FP_COUNT)
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
-GRENADE = "<2I2BH4f3I5fIH2x"
+GRENADE = "<2I2BH4f3I5fI2H2I"
 VARIANT = "<6I2H3f2H2fI6IH2xf24s32s"
 ITEM = "<2I4B2H"
-PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f3I" + "HBB" + "33B3x"
-RESPONSE = "<5B3x10f"
+PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
+RESPONSE = "<5B3x10f3I"
+MELEE_SLOT = 13                 # items/weapons.h first person animation slot: melee
 BODY_MATERIALS = 8              # src/weapon.h WPN_BODY_MATERIALS / WPN_BODY_BANDS
 BODY_BANDS = 8
 MAX_DAMAGES = 32                # src/weapon.c MAX_DAMAGES / MAX_BODIES
@@ -166,9 +181,11 @@ AIFIRE = "<I2H4B44fI"
 DAMAGE = "<2B2xI33f"
 PROJDMG = "<4B"
 BODY_VIEWS = 4                  # front, left, right, back
+MELEE = "<2I6f2B3H"
+MELEE_MATERIALS = "<33I"
 BODY = "<I11fI5B3x4B" + "2B2x5f" * BODY_MATERIALS + "fB3x" * (BODY_BANDS * BODY_VIEWS)
-SIZES = {HEADER: 80, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 68, VARIANT: 144, ITEM: 16, PROJECTILE: 196, RESPONSE: 48,
-         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 140, PROJDMG: 4, BODY: 512}
+SIZES = {HEADER: 80, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 140, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132}
 for fmt, size in SIZES.items():
     assert struct.calcsize(fmt) == size, (fmt, struct.calcsize(fmt), size)
 
@@ -277,6 +294,51 @@ def fp_slots(weap):
     return ticks, sounds
 
 
+def melee_animation(weap):
+    """(frame count, key frame index, sound tag, sound frame) of the first person melee animation (slot 13), zeros / NONE when the weapon has none.
+    OpenCE weapons.c:1351 weapon_get_first_person_animation_time: the frame count and the animation's private_key_frame_index."""
+    anims = weap["first person animations"]
+    if not anims:
+        return 0, 0, NONE, 0
+    a = anims.tag.node
+    fpw = a["first person weapons"]
+    if not fpw:
+        return 0, 0, NONE, 0
+    slots = fpw[0]["animations"]
+    if MELEE_SLOT >= len(slots):
+        return 0, 0, NONE, 0
+    ai = slots[MELEE_SLOT]["animation"]
+    if ai is None or ai < 0 or ai >= len(a["animations"]):
+        return 0, 0, NONE, 0
+    anim = a["animations"][ai]
+    sound, frame = NONE, 0
+    if anim["sound"] is not None and anim["sound"] >= 0:
+        sound = idx(a["sound references"][anim["sound"]]["sound"])
+        frame = max(int(anim["sound frame index"]), 0)
+    return int(anim["frame count"]), max(int(anim["key frame index"]), 0), sound, frame
+
+
+def melee_record(weap, reg):
+    """One wpn_melee_t: the `player melee damage` / `player melee response` jpt!s (units.c:9153-9156) and the melee animation."""
+    dmg, resp = weap["player melee damage"], weap["player melee response"]
+    ticks, key, anim_sound, sound_frame = melee_animation(weap)
+    sound = NONE
+    if dmg and dmg.tag.node["sound"]:
+        sound = idx(dmg.tag.node["sound"])
+    return struct.pack(MELEE, sound, anim_sound, *damage_values(dmg), *damage_values(resp), reg.damage.add(dmg), reg.damage.add(resp),
+                       ticks, key, sound_frame)
+
+
+def missing_melee():
+    return struct.pack(MELEE, NONE, NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, NO_DAMAGE, NO_DAMAGE, 0, 0, 0)
+
+
+def melee_materials(m):
+    """matg materials[type].melee hit sound -> u32[33] (units.c:8810 unit_melee_sound); NONE for a material without one."""
+    mats = m.find("matg")[0].node["materials"]
+    return struct.pack(MELEE_MATERIALS, *[idx(mats[t]["melee hit sound"]) if t < len(mats) else NONE for t in range(RESPONSES)])
+
+
 def recoil_ticks(weap):
     graph = weap["animation graph"]
     if not graph:
@@ -354,14 +416,15 @@ class Projectiles:
                              int(r["potential flags"]) & 0xFF, enum(r, "scale effects by"), int(r["flags"]) & 0xFF,
                              float(r["potential skip fraction"]), float(low), float(high), float(vlo), float(vhi),
                              float(r["angular noise"]), float(r["velocity noise"]), float(r["initial friction"]),
-                             float(r["parallel friction"]), float(r["perpendicular friction"]))
+                             float(r["parallel friction"]), float(r["perpendicular friction"]),
+                             effect_sound(r["default effect"]), effect_sound(r["potential effect"]), effect_sound(r["detonation effect"]))
         if packed not in self.by_response:
             self.by_response[packed] = len(self.responses)
             self.responses.append(packed)
         return self.by_response[packed]
 
     def zero_response(self):
-        packed = bytes(struct.calcsize(RESPONSE))
+        packed = struct.pack(RESPONSE, 0, 0, 0, 0, 0, *[0.0] * 10, NONE, NONE, NONE)   # items/projectile_definitions.c:26: all zero, no effect
         if packed not in self.by_response:
             self.by_response[packed] = len(self.responses)
             self.responses.append(packed)
@@ -407,7 +470,7 @@ class Projectiles:
                              tick_delta(p["arming time"]), tick_delta(timer[0]), tick_delta(timer[1]), float(lo), float(hi),
                              *damage_values(impact), int(impact.tag.node["damage flags"]) if impact else 0,
                              *damage_values(attached), *area, *sup[:5],
-                             idx(p["model"]), contrail, effect_sound(p["effect"]),
+                             idx(p["model"]), contrail, effect_sound(p["effect"]), effect_sound(p["detonation started"]),
                              rgb565(light) if light is not None else 0, enum(p, "detonation timer starts"), render, *responses)
         self.by_tag[dep.tag.index] = len(self.records)
         self.records.append(record)
@@ -465,15 +528,17 @@ def missing_weapon():
 
 
 def weapon_records(m, ammo_rounds, reg):
-    weapons, triggers, infos = [], [], []
+    weapons, triggers, infos, melees = [], [], [], []
     for path in ORDER:
         try:
             tag = m.tag("weap", path)
         except KeyError:
             weapons.append(missing_weapon())
+            melees.append(missing_melee())
             infos.append(dict(tag=NONE, path=path, missing=True))
             continue
         w = tag.node
+        melees.append(melee_record(w, reg))
         mags = list(w["magazines"])
         mag = mags[0] if mags else None
         ammo_eq, ammo_n = NONE, 0
@@ -508,7 +573,7 @@ def weapon_records(m, ammo_rounds, reg):
                           hud=idx(w["hud interface"]), magazine=[ri("rounds loaded maximum"), ri("rounds total initial"),
                           ri("rounds reserved maximum")], ammo=[ammo_eq, ammo_n], recoil_ticks=recoil_ticks(w),
                           fp_ticks=dict(zip(FP_SLOTS, ticks)), fp_sound=dict(zip(FP_SLOTS, sounds)), triggers=tinfo))
-    return weapons, triggers, infos
+    return weapons, triggers, infos, melees
 
 
 def grenade_records(m, reg):
@@ -524,8 +589,9 @@ def grenade_records(m, reg):
                                int(p["projectile flags"]) & 0xFFFF, float(p["arming time"]), float(timer[0]), float(timer[1]),
                                float(p["air gravity scale"]), idx(p["detonation started"]), idx(p["attached detonation damage"]),
                                idx(explosion), float(lo_r), float(hi_r), *damage_values(explosion), effect_sound(p["effect"]),
-                               reg.add(proj)))
-        infos.append(dict(type=gtype, equipment=idx(g["equipment"]), projectile=idx(proj), projectile_def=reg.add(proj),
+                               reg.add(proj), idx(g["equipment"].tag.node["model"]) & 0xFFFF,
+                               effect_sound(g["throwing effect"]), effect_sound(g["equipment"].tag.node["pickup sound"])))
+        infos.append(dict(type=gtype, equipment=idx(g["equipment"]), projectile=idx(proj), projectile_def=reg.add(proj), model=idx(g["equipment"].tag.node["model"]),
                           maximum=int(g["maximum count"]),
                           arming=float(p["arming time"]), timer=timer, explosion=idx(explosion), radius=(lo_r, hi_r),
                           attached=idx(p["attached detonation damage"]), sound=effect_sound(p["effect"])))
@@ -950,7 +1016,7 @@ def item_records(m, weapon_tags, ammo_rounds):
 def build(m):
     ammo_rounds = {}
     reg = Projectiles()
-    weapons, triggers, winfo = weapon_records(m, ammo_rounds, reg)
+    weapons, triggers, winfo, melees = weapon_records(m, ammo_rounds, reg)
     weapon_tags = [i["tag"] for i in winfo]   # NONE for a kind the map lacks
     kind_first = {}   # weapon tag -> first trigger index, for the actor variants that carry a player kind
     for rec, info in zip(weapons, winfo):
@@ -977,7 +1043,7 @@ def build(m):
         if n > limit:
             raise ValueError(f"{n} {what} (max {limit}, src/weapon.c)")
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
-              [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records)
+              [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)])
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
@@ -986,7 +1052,7 @@ def build(m):
     assert len(aifire) == len(variants) and len(reg.damage_rows) == len(reg.records)
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
-                      offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, 0)
+                      offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12])
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
                      difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body)
