@@ -3,9 +3,12 @@
 
 Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
-    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?}],
-    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?}],
-    spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?}] }
+    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?}],
+    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?}],
+    spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
+  lod: 'high' | 'low' (absent = Auto): the per-instance character LOD (src/level.c placement_t.lod; a Dreamcast departure,
+  docs/PERF_NOTES.md). Baked as cinematics.bin OP_LOD (actors), .pl byte 29 bits 2-3 (placements) and campaign spawn
+  flags bits 1-2 (spawns); codes 1 high / 2 low.
   spawns: AI spawn rows of campaign/a10.dccp (id = row index, names from campaign/runtime_audit.json). `disabled: true`
   leaves the spawn out of the Dreamcast build (convert_campaign.py writes CAMPAIGN_SPAWN_DISABLED); `model_tag` draws the
   actor with another model (the row's model_tag in the package; health, shield, size and behaviour stay those of the
@@ -83,7 +86,7 @@ MODEL_FAMILIES = {
 EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
                     "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
-VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # src/level.c: model_t.vehicle, a card by default (Model allowed)
+VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # vehicle models: a model by default, like everything else (Card allowed)
 # Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
 STATIC_ATLAS_BYTES = 91574
 SMALL_ATLAS_BYTES = 26038
@@ -133,6 +136,30 @@ def normalize_representation(value) -> str | None:
     if value in ("card", "Card"):
         return "card"
     raise ValueError(f"unknown representation {value!r}")
+
+
+# Per-instance character LOD (docs/DCE_MAP_EDITOR.md): None = Auto (src/level.c character LOD rule), 'high' = never lowered,
+# 'low' = always the low version. The binary code is src/level.c PLACEMENT_LOD_AUTO / _HIGH / _LOW.
+LOD_CODE = {None: 0, "high": 1, "low": 2}
+
+
+def normalize_lod(value) -> str | None:
+    """None/''/'auto' -> None (Auto); 'high' -> 'high'; 'low' -> 'low'."""
+    if value is None or value in ("", "auto", "Auto"):
+        return None
+    if value in ("high", "High"):
+        return "high"
+    if value in ("low", "Low"):
+        return "low"
+    raise ValueError(f"unknown lod {value!r}")
+
+
+def lod_code(row) -> int:
+    """The binary LOD code (0 auto / 1 high / 2 low) of a profile row; an unknown value is Auto (the validator reports it)."""
+    try:
+        return LOD_CODE[normalize_lod((row or {}).get("lod"))]
+    except ValueError:
+        return 0
 
 
 def actor_key(scene: str, object_index: int) -> str:
@@ -253,7 +280,11 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
         out["placements"] = []
     if not isinstance(out.get("spawns"), list):
         out["spawns"] = []
-    out["spawns"] = [r for r in out["spawns"] if isinstance(r, dict) and (r.get("disabled") or r.get("model_tag") is not None)]
+    for row in (*out["actors"], *out["placements"], *out["spawns"]):
+        if isinstance(row, dict) and "lod" in row and row["lod"] in (None, "", "auto", "Auto"):
+            row.pop("lod")
+    out["spawns"] = [r for r in out["spawns"] if isinstance(r, dict) and (r.get("disabled") or r.get("model_tag") is not None
+                                                                          or r.get("lod") is not None)]
     for row in out["actors"]:
         if isinstance(row, dict) and row.get("representation") in (None, "", "source", "default"):
             row.pop("representation", None)
@@ -286,14 +317,17 @@ def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
 
 def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
                        model_tag: int | None, variant: int | None, representation: str | None,
-                       model_name: str | None = None) -> None:
+                       model_name: str | None = None, *, lod: str | None = None) -> None:
     clear_actor_override(profile, scene, object_index)
     rep = normalize_representation(representation)
+    level = normalize_lod(lod)
     # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or rep is not None:
+    if model_tag is not None or variant is not None or rep is not None or level is not None:
         row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
         if rep is not None:
             row["representation"] = rep
+        if level is not None:
+            row["lod"] = level
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
             if model_name:
@@ -339,9 +373,9 @@ def cull_distance_u16(value) -> int:
 
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
-                           cull_distance=None, disabled=None) -> None:
-    """Set the overrides of one level placement: Model/Card, draw distance (world units) and disabled (left out of the
-    .pl). A row with nothing set (Default everywhere) is removed.
+                           cull_distance=None, disabled=None, lod=None) -> None:
+    """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
+    .pl) and character LOD (high / low). A row with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
     scenario placement at (kind, block_index) no longer has this model tag and position."""
@@ -354,12 +388,15 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
         rep = "mesh"   # a door, gate or other machine is never a card
     cull = normalize_cull_distance(cull_distance)
     off = bool(disabled)
+    level = normalize_lod(lod)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off:
+    if rep is not None or cull is not None or off or level is not None:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
             row["representation"] = rep
+        if level is not None:
+            row["lod"] = level
         if cull is not None:
             row["cull_distance"] = cull
         if off:
@@ -379,13 +416,14 @@ def spawn_override(profile: dict, spawn_id: int) -> dict:
 
 
 def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str, disabled: bool = False,
-                       model_tag: int | None = None, model_name: str | None = None) -> None:
-    """Disable one AI spawn of the campaign package and/or draw it with another model. A row with neither is removed.
-    `encounter`/`squad` are the staleness checks against campaign/runtime_audit.json."""
+                       model_tag: int | None = None, model_name: str | None = None, *, lod: str | None = None) -> None:
+    """Disable one AI spawn of the campaign package, draw it with another model and/or pin its character LOD (high / low).
+    A row with none of these is removed. `encounter`/`squad` are the staleness checks against campaign/runtime_audit.json."""
     if int(spawn_id) < 0:
         raise ValueError("spawn id must be >= 0")
+    level = normalize_lod(lod)
     profile["spawns"] = [r for r in profile.get("spawns", []) if not (isinstance(r, dict) and r.get("id") == int(spawn_id))]
-    if disabled or model_tag is not None:
+    if disabled or model_tag is not None or level is not None:
         row = {"id": int(spawn_id), "encounter": str(encounter or ""), "squad": str(squad or "")}
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
@@ -393,11 +431,21 @@ def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str,
                 row["model_name"] = model_name
         if disabled:
             row["disabled"] = True
+        if level is not None:
+            row["lod"] = level
         profile["spawns"].append(row)
     profile["spawns"].sort(key=lambda r: r["id"])
 
 
-REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 (src/cinematic.h placement representation)
+REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 bits 0-1 (src/cinematic.h placement representation)
+PL_LOD_SHIFT = 2   # .pl byte 29 bits 2-3: the LOD code (LOD_CODE; src/level.c placement_t.lod)
+
+
+def pl_flags_byte(representation_byte: int, lod: int) -> int:
+    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3 (bits 4-7 zero)."""
+    if not 0 <= int(representation_byte) <= 2 or not 0 <= int(lod) <= 2:
+        raise ValueError(f".pl representation {representation_byte} / lod {lod} out of range")
+    return int(representation_byte) | int(lod) << PL_LOD_SHIFT
 
 
 def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:
@@ -695,8 +743,8 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
     """Per cinematic BSP: which models are card-requested / mesh-resident, and which actors cause it.
 
     Mirrors cinematic_card_model_tags + cinematic_mesh_model_tags (src/cinematic.c) for the effective representation of
-    each actor: a non-vehicle actor with representation 'card' behaves like a REPRESENTATION=2 event after its CREATE.
-    Vehicles are always cards at runtime and are reported separately (never 'requested')."""
+    each actor: an actor with representation 'card' behaves like a REPRESENTATION=2 event after its CREATE. Vehicles
+    follow the same rule (a model unless Card)."""
     cin = ctx.cinematics
     if cin is None:
         return {}
@@ -705,7 +753,7 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
     out = {}
 
     def bucket(bsp):
-        return out.setdefault(bsp, {"card": {}, "mesh": {}, "vehicle": {}})
+        return out.setdefault(bsp, {"card": {}, "mesh": {}})
 
     active, current = [], start_bsp   # entries: [object, model, token, card]
     events = cin["events"][first:first + count]
@@ -726,7 +774,7 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
                     entry = [arg, model, 0, False, False]
                     active.append(entry)
                 entry[1:] = [model, 0, False, rep == "mesh"]
-                if rep == "card" and not ctx.is_vehicle(model):
+                if rep == "card":
                     entry[3] = True
                     bucket(current)["card"].setdefault(model, set()).add(arg)
             elif op == OP_RECORDING:
@@ -747,9 +795,7 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
             if i >= len(events) or events[i][0] != tick:
                 break
         for a in active:
-            if ctx.is_vehicle(a[1]) and not a[4]:      # a vehicle chosen as Model is a mesh, not an atlas
-                bucket(current)["vehicle"].setdefault(a[1], set()).add(a[0])
-            elif not a[3]:
+            if not a[3]:
                 bucket(current)["mesh"].setdefault(a[1], set()).add(a[0])
     return out
 
@@ -769,7 +815,7 @@ def estimate_budget(profile: dict, assets=None, ctx: ProfileContext | None = Non
         scan = scan_scene(profile, ctx, scene_index)
         for bsp in sorted(scan):
             data = scan[bsp]
-            cards = sorted(set(data["card"]) | set(data["vehicle"]))
+            cards = sorted(data["card"])
             rows, total = [], 0
             for tag in cards:
                 status = ctx.card_status(tag, scene)
@@ -778,8 +824,8 @@ def estimate_budget(profile: dict, assets=None, ctx: ProfileContext | None = Non
                 size = static + max(0, clips)
                 total += size
                 rows.append({"tag": tag, "name": ctx.model_name(tag), "state": status.state, "static_bytes": static,
-                             "clip_bytes": max(0, clips), "bytes": size, "vehicle": tag in data["vehicle"],
-                             "keys": sorted(actor_key(scene, o) for o in (data["card"].get(tag, set()) | data["vehicle"].get(tag, set())))})
+                             "clip_bytes": max(0, clips), "bytes": size,
+                             "keys": sorted(actor_key(scene, o) for o in data["card"].get(tag, set()))})
             mixed = sorted(set(data["card"]) & set(data["mesh"]))
             result["scenes"].append({
                 "scene": scene, "bsp": bsp, "bsp_name": ctx.bsp_names[bsp] if bsp < len(ctx.bsp_names) else str(bsp),
@@ -792,7 +838,7 @@ def estimate_budget(profile: dict, assets=None, ctx: ProfileContext | None = Non
 
 
 def _gameplay_budget(profile: dict, ctx: ProfileContext, notes: list) -> list:
-    """Gameplay cards per BSP: models carded by placement overrides + vehicle atlases the campaign spawns/places."""
+    """Gameplay cards per BSP: models carded by placement overrides (vehicles are models unless Card, like everything else)."""
     db = ctx.placements_db
     if not db:
         notes.append("placements.json missing (run tools/assets/convert_placements.py): gameplay estimates unavailable")
@@ -805,16 +851,11 @@ def _gameplay_budget(profile: dict, ctx: ProfileContext, notes: list) -> list:
             continue
         rep = overrides.get((row["kind"], row["block_index"]))
         carded = rep == "card" and row["kind"] in CAMPAIGN_PL_KINDS
-        vehicle = is_vehicle_model(ctx.model_name(row["model_tag"]))
-        if not (carded or (vehicle and rep != "mesh")):
+        if not carded:
             continue
         for bsp in row.get("bsps", []):
             entry = per_bsp.setdefault(bsp, {"profile": {}, "baseline": {}})
             entry["profile" if carded else "baseline"].setdefault(row["model_tag"], set()).add(row["id"])
-    for spawn in ctx.runtime_audit.get("spawns", []):   # dynamic actors (a10.dccp): vehicles are always cards
-        if is_vehicle_model(ctx.model_name(spawn.get("model"))):
-            name = ctx.bsp_names[spawn["bsp"]] if spawn.get("bsp", -1) < len(ctx.bsp_names) else str(spawn.get("bsp"))
-            per_bsp.setdefault(name, {"profile": {}, "baseline": {}})["baseline"].setdefault(spawn["model"], set())
     out = []
     for bsp in sorted(per_bsp):
         models = {**per_bsp[bsp]["baseline"], **per_bsp[bsp]["profile"]}
@@ -841,6 +882,15 @@ def _card_issue(ctx, status: CardStatus, model_tag, keys, scene_note="") -> Issu
     return _issue(WARNING, codes[status.state], f"{name}{scene_note}: {status.reason} ({tail})", *keys)
 
 
+def _check_lod(row, key, issues: list):
+    """The row's LOD (None / 'high' / 'low'), or False (an ERROR issue added) when it is not one of them."""
+    try:
+        return normalize_lod(row.get("lod"))
+    except (TypeError, ValueError):
+        issues.append(_issue(ERROR, "lod_unknown", f"unknown lod {row.get('lod')!r} for {key} (auto, high or low)", key))
+        return False
+
+
 def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
     scene, index = row.get("scene"), row.get("object_index")
     objects = ctx.objects
@@ -861,6 +911,9 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         rep = normalize_representation(row.get("representation"))
     except ValueError:
         issues.append(_issue(ERROR, "representation_unknown", f"unknown representation {row.get('representation')!r} for {key}", key))
+        return
+    level = _check_lod(row, key, issues)
+    if level is False:
         return
     variant = row.get("variant")
     if variant is not None and (not isinstance(variant, int) or isinstance(variant, bool) or not -32768 <= variant <= 32767):
@@ -887,23 +940,16 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
     if effective is None:
         if rep is not None or model_tag is not None:
             issues.append(_issue(INFO, "model_lookup_unavailable", f"default model of {source.get('name')} could not be resolved "
-                                 "(tags.pak/halotags unavailable); card and vehicle checks skipped", key))
+                                 "(tags.pak/halotags unavailable); card checks skipped", key))
         return
-    name = ctx.model_name(effective)
-    vehicle = is_vehicle_model(name)
-    if vehicle and rep == "mesh":
-        issues.append(_issue(INFO, "vehicle_mesh", f"{source.get('name')} is a vehicle ({name}) drawn as its model: its mesh "
-                             "textures take VRAM the card policy saved (OpenCE draws it as a mesh too)", key))
-    elif vehicle and rep == "card":
-        issues.append(_issue(INFO, "vehicle_card_redundant", f"{source.get('name')} ({name}) is a vehicle: Card is already the default", key))
-    elif rep == "mesh" and not vehicle:
+    if rep == "mesh":
         issues.append(_issue(INFO, "mesh_is_default", f"{source.get('name')} already draws as a model in cutscenes", key))
-    if rep == "card" and not vehicle:
+    if rep == "card":
         status = ctx.card_status(effective, scene)
         found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
         if found:
             issues.append(found)
-    if not vehicle and rep is None and model_tag is None and variant is None:
+    if rep is None and model_tag is None and variant is None and level is None:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
 
 
@@ -931,7 +977,10 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     if not isinstance(disabled, bool):
         issues.append(_issue(ERROR, "disabled_invalid", f"{key}: disabled must be true or false, not {disabled!r}", key))
         return
-    if rep is None and cull is None and not disabled:
+    level = _check_lod(row, key, issues)
+    if level is False:
+        return
+    if rep is None and cull is None and not disabled and level is None:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
     if disabled and kind in NEVER_DISABLE_KINDS:
         issues.append(_issue(ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address "
@@ -969,15 +1018,10 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     if tag is None or int(tag) not in ctx.models:
         issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
         return
-    name = ctx.model_name(tag)
     if kind in ("biped", "vehicle") and not disabled:
         issues.append(_issue(WARNING, "placement_not_in_campaign", f"{key}: campaign mode does not load .pl {kind} rows; "
                              "this override has no effect in the campaign", key))
-    vehicle = is_vehicle_model(name)
-    if vehicle and rep == "mesh":
-        issues.append(_issue(INFO, "vehicle_mesh", f"{key} is a vehicle model ({name}) drawn as its model: its mesh textures "
-                             "take VRAM the card policy saved", key))
-    elif rep == "card" and not vehicle:
+    if rep == "card":
         found = _card_issue(ctx, ctx.card_status(int(tag)), int(tag), (key,))
         if found:
             issues.append(found)
@@ -998,8 +1042,11 @@ def _check_spawn(row, ctx: ProfileContext, issues: list, seen: set):
     if tag is not None and (not isinstance(tag, int) or isinstance(tag, bool)):
         issues.append(_issue(ERROR, "spawn_model_invalid", f"{key}: model_tag must be a number", key))
         return
-    if not disabled and tag is None:
-        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (not disabled, no model change)", key))
+    level = _check_lod(row, key, issues)
+    if level is False:
+        return
+    if not disabled and tag is None and level is None:
+        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (not disabled, no model change, Auto LOD)", key))
         return
     if tag is not None and tag not in ctx.models:
         issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
@@ -1017,7 +1064,7 @@ def _check_spawn(row, ctx: ProfileContext, issues: list, seen: set):
                 return
         where = f"{entry.get('encounter')}/{entry.get('squad')} ({entry.get('unit', '').split(chr(92))[-1]})"
         original = entry.get("model_original", entry.get("model"))
-        if tag is not None and tag == original and not disabled:
+        if tag is not None and tag == original and not disabled and level is None:
             issues.append(_issue(INFO, "noop_row", f"{key} names the model the spawn already has", key))
             return
     else:
@@ -1072,7 +1119,7 @@ def check_profile(profile: dict, ctx: ProfileContext | None = None, assets: Path
                 key = actor_key(row["scene"], row["object_index"])
                 issues.append(_issue(INFO, "actor_not_created", f"{key} is never created in {row['scene']}; the override has no effect", key))
     # Budgets: a profile that asks for cards on cutscene actors OR on gameplay placements gets checked. An empty profile does
-    # not (the gameplay estimate also counts the baseline vehicle atlases, which the profile did not choose).
+    # not.
     def card_row(row):
         try:
             return isinstance(row, dict) and normalize_representation(row.get("representation")) == "card"

@@ -45,6 +45,9 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "rumble.h"
+#include "perf_counters.h"
+#include "portal_adj.h"
+#include "vehicle.h"
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
@@ -56,7 +59,8 @@ static float map_far = 90.0f;        /* map.bin far clip (an Alpha map's sky fog
  * stay absolute (the map maker's choice). */
 static float draw_scale = 1.0f;
 static float far_gameplay = 90.0f;   /* map_far x draw_scale */
-#define FAR_Z (cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay)
+static float frame_far_z = 90.0f;   /* far clip of this frame: render_world sets it from cinema_mode / far_gameplay (was a per-use macro) */
+#define FAR_Z frame_far_z
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
 
@@ -67,7 +71,12 @@ static const pvr_init_params_t level_pvr = {
     .opb_sizes = { PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_32, PVR_BINSIZE_0, PVR_BINSIZE_0 },
     .vertex_buf_size = 2 * 1024 * 1024,
     .opb_overflow_count = 6,
-    .vbuf_doublebuf_disabled = 1
+    /* Double-buffered vertex buffer: KOS pvr_buffers.c pvr_allocate_buffers lays out BOTH TA banks (vertex, OPBs, tile matrix,
+     * frame buffer at 0x0 and 0x400000) whatever this flag says, and texture_base = 2 x the per-bank size (:249-310). Disabling
+     * only made pvr_scene.c:102 wait for the previous render at the first pvr_list_begin (7.5-10 ms of FP_WAIT per frame,
+     * PERF_NOTES.md Boot B) while bank 1 sat allocated and unused. Enabling costs no VRAM. The CPU now submits frame N+1
+     * while N renders, so every VRAM free goes through render_drain (pvr_wait_render_done). */
+    .vbuf_doublebuf_disabled = 0
 };
 static uint32_t verts_left;
 static campaign_t campaign;
@@ -168,6 +177,9 @@ static struct {
     int player_input_off,cinematic_on,look_invert_script;
     float player_max_body,player_max_shield;
     script_camera_t scam;
+    vehicles_t vehicles;                /* P-B6 (vehicles spec D11): the vehicle table, bit for bit (poses, seats, riders), valid only when vehicles_valid */
+    int vehicles_valid, vehicles_bsp;   /* the table was saved by a living campaign in this BSP; 0 = a saved game (Continue): the vehicles come from the object bits */
+    int vehicle_seat, vehicle_seat_slot;   /* the player's seat when saved: the vehicles.v[] slot and the seat index, -1 on foot */
 } checkpoint;
 
 typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
@@ -248,8 +260,12 @@ static int space_engine_ready;
 static pvr_poly_hdr_t glass_header;
 static uint8_t draw_alpha = 255;
 static uint8_t draw_kind;
+/* draw_regions: > 0 while a fading body (corpse_fade_alpha) is drawn: every part goes on the translucent list at this opacity. */
+static float draw_fade;
 static float *xf;                       /* transformed chunk vertices: x y z u v */
 static uint8_t *xf_out;                 /* per transformed vertex: which view planes it is outside of (see outcode) */
+static uint32_t *xf_argb;               /* per transformed vertex: the packed colour draw_chunk's base pass submits (pack_rgb) */
+static float *xf_scr;                   /* draw_part: per vertex screen x, y, 1/z and a pad (4 floats), so a triangle sends precomputed vertices */
 typedef struct { float d; uint16_t i; } chunk_key_t;
 static chunk_key_t *chunk_order;        /* this frame's visible chunks, nearest first */
 static uint32_t chunk_order_count;
@@ -261,8 +277,14 @@ static uint32_t vis_bits[8];             /* the same set as bits, for objects */
 static uint32_t *pvs, pvs_count, pvs_words;
 /* bsp/<name>.dco: per chunk, every cluster that lists any of its surfaces (a surface where clusters meet is listed by several, a chunk has
  * one home): drawn when any of them is visible (after halo-64's surface_homes: the home alone left holes at cluster borders). */
-static uint64_t *chunk_owner;
-static uint64_t vis64;
+/* bsp/<name>.dcn (convert_bsp.py chunk_cone, chunks split by facing): per chunk the normal cone axis xyz, tan of its half angle (-1: never
+ * skipped), min over its vertices of p . axis, bounding sphere centre xyz and radius. build_chunk_order skips a chunk whose every triangle faces
+ * away from the eye before transforming anything (draw_chunk's back_facing would drop them one by one after the transform). */
+static float (*chunk_cone)[10];   /* [9]: the chunk's cell group (consecutive chunks share it) */
+static uint16_t *chunk_group_first;   /* per chunk: the first chunk of its cell group; its group box is group_box[that index] */
+static float (*group_box)[6];
+static uint32_t prof_cone_skipped, cone_skipped_f;
+static uint32_t (*chunk_owner)[8];   /* 256 cluster bits per chunk (bit c of word c >> 5): DCO2, or a DCOW mask in word 0 and 1 */
 /* Portal rectangles (Xbox Halo's structure_visibility_traverse_cluster): from the eye's cluster through each portal into the next,
  * the part of the screen a cluster can be seen through is the portal's screen rectangle cut by the one it was reached through.
  * A chunk is drawn only when its own screen rectangle meets the rectangle of a cluster that owns it. Rectangles are in view
@@ -270,6 +292,8 @@ static uint64_t vis64;
 static const float *portal_verts;   /* x y z per portal vertex (DCBS portal_verts) */
 static float cluster_rect[256][4];
 static uint8_t has_rect[256];
+static uint32_t portal_adj_start[257];   /* per cluster, the first index into portal_adj_items (portal_adj.h); all zero without adjacency */
+static uint16_t *portal_adj_items;
 static int portal_cull = 1, portal_rects_on;
 static uint32_t portal_walks;
 static int portal_incomplete;
@@ -320,6 +344,24 @@ static float fps_shown;
 static uint32_t frame_transforms, frame_budget_start, frame_detail_chunks;
 static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits, prof_peak_tris;
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
+/* PERF_PLAN phase 0 culling counters: the *_f values are the last completed frame's, shown on the VERBOSE CULL row. */
+static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit, prof_ai_ticks;
+static uint32_t cull_walks_f, cull_ovf_f, cull_rej_f, cull_byp_f, cull_clip_f, sim_ai_f, sim_gp_f;
+static uint32_t prof_gp_tick_last;
+static perf_counters_t perf_frame;   /* the sim counters of the frame before this render */
+/* FP_FX is four jobs: fx_update, draw_fx, draw_projectiles and draw_weapon_effects (the tag HUD frame). Boot A read 4-5.5 ms with the HUD
+ * up and 0.2 ms with it hidden; these microsecond sums say which of the four it is (VERBOSE FXSPLIT row). */
+static uint32_t prof_fx_us[4], fx_us_f[4];
+/* FP_MODELS is the first person rig (both lists), draw_models opaque and draw_models translucent: microseconds and transformed model
+ * vertices of each (VERBOSE MODSPLIT row), to pick between PERF_PLAN phases 9 (pose and skin once) and 10 (strips). */
+static uint32_t prof_mod_us[3], prof_mod_vtx[3], mod_us_f[3], mod_vtx_f[3];
+/* Inside draw_part, VERBOSE only (the timer reads cost about a microsecond a part): the vertex loop, the triangle loop, parts and triangles
+ * looked at. Boot D: precomputing the triangle corners (emit_pre) did not move models' 2.0-3.2 us per vertex, so which loop it is is unknown. */
+static uint32_t prof_part_vtx_us, prof_part_tri_us, prof_parts, prof_part_tris, part_f[4];
+static uint32_t hud_prof_f[HUD_PROF_SLOTS], hud_pips_f;
+#define MOD_TIMED(slot, statement) do { uint64_t mod_t0 = timer_us_gettime64(); uint32_t mod_v0 = frame_transforms; statement;     prof_mod_us[slot] += (uint32_t)(timer_us_gettime64() - mod_t0); prof_mod_vtx[slot] += frame_transforms - mod_v0; } while (0)
+#define FX_TIMED(slot, statement) do { uint64_t fx_t0 = timer_us_gettime64(); statement; prof_fx_us[slot] += (uint32_t)(timer_us_gettime64() - fx_t0); } while (0)
+static coll_stats_t coll_frame;
 /* Resource high-water marks for one campaign run. AICA counts tracked SFX and
  * stream buffers; the KOS driver and allocator overhead are outside this sum. */
 static size_t resource_peak_ram, resource_peak_vram;
@@ -420,19 +462,54 @@ static void make_glass_header(void) {
     pvr_poly_compile(&glass_header, &c);
 }
 
+/* A linear scan of every texture of the pak. The HUD asks twice per sprite every frame (level_hud_texture, level_hud_size: about 100 asks,
+ * each walking thousands of 28 byte records and flushing the data cache), which was the whole 4-6 ms of FP_FX (Boot B FXSPLIT: hud 3.9-6.1 ms,
+ * the other three jobs 0.0-0.1). Answers, misses included, are kept in a direct mapped cache; entry_epoch changes whenever the entries array does. */
+#define ENTRY_CACHE 256
+static struct { uint32_t tag, epoch; int data_index, entry; } entry_cache[ENTRY_CACHE];
+static uint32_t entry_epoch = 1;
+
 static int find_entry(uint32_t tag, int data_index) {
+    uint32_t slot = (tag * 31u + (uint32_t)data_index) & (ENTRY_CACHE - 1);
+    if (entry_cache[slot].epoch == entry_epoch && entry_cache[slot].tag == tag && entry_cache[slot].data_index == data_index)
+        return entry_cache[slot].entry;
+    int found = -1;
     for (uint32_t i = 0; i < entry_count; i++)
-        if (entries[i].tag == tag && entries[i].data_index == data_index)
-            return (int)i;
-    return -1;
+        if (entries[i].tag == tag && entries[i].data_index == data_index) { found = (int)i; break; }
+    entry_cache[slot].tag = tag; entry_cache[slot].data_index = data_index; entry_cache[slot].entry = found; entry_cache[slot].epoch = entry_epoch;
+    return found;
 }
 
+/* PERFORMANCE preset texture cap (Dreamcast departure, docs/ASSETS.md "Performance texture cap"): no mesh texture is uploaded wider than
+ * 128 px. The top mip of the chain is dropped before the upload: VQ and raw twiddled chains are stored smallest first, so the top level
+ * is the last (side/2)^2 index bytes (VQ) or side^2 x 2 texel bytes (raw) and the rest is a valid chain of half the side, same offset.
+ * A texture without a mip chain (or a rectangle) cannot be halved here and is uploaded as baked (the converter already caps default
+ * model/BSP maps at 128; only the 256 px lightmaps and vehicle hulls carry chains). Skies and the space backdrop are exempt
+ * (tex_cap_bypass around their texture_for calls: gsky_load and the a10 space backdrop), as is the HUD (level_hud_texture). Set by
+ * video_apply_options: textures already resident keep their size until the next level load, later uploads follow the option. */
+#define TEX_CAP_SIDE 128
+static int tex_cap_on, tex_cap_bypass;
+
+static void texture_cap_entry(pak_texture *e) {
+    if (e->height || !(e->flags & 4)) return;
+    while (e->side > TEX_CAP_SIDE && e->mips > 1) {
+        uint32_t top = (e->flags & 2) ? (uint32_t)(e->side / 2) * (e->side / 2) : (uint32_t)e->side * e->side * 2u;
+        if (top >= e->size) break;
+        e->size -= top;
+        e->side = (uint16_t)(e->side / 2);
+        e->mips--;
+    }
+}
+
+static gpu_texture *texture_for_sky(int entry);
 static gpu_texture *texture_for(int entry) {
     if (entry < 0)
         return NULL;
     gpu_texture *t = &textures[entry];
     if (!t->tried) {
         t->tried = 1;
+        if (tex_cap_on && !tex_cap_bypass)
+            texture_cap_entry(&entries[entry]);
         uint64_t t0 = timer_us_gettime64();
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
@@ -445,11 +522,18 @@ static gpu_texture *texture_for(int entry) {
     return t->mem ? t : NULL;
 }
 
+static gpu_texture *texture_for_sky(int entry) {
+    tex_cap_bypass++;
+    gpu_texture *t = texture_for(entry);
+    tex_cap_bypass--;
+    return t;
+}
+
 /* HUD bitmaps (hud_game.c): the bitmaps.pak texture of (tag, bitmap data index), uploaded on first use. add is OpenCE's
  * alpha_multiply_add: source colour times source alpha, added to the frame. */
 const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height) {
     int entry = find_entry(tag, (int)data_index);
-    gpu_texture *t = texture_for(entry);
+    gpu_texture *t = texture_for_sky(entry);   /* HUD: never capped */
     if (!t)
         return NULL;
     *width = entries[entry].w;
@@ -545,6 +629,11 @@ static int load_assets(const char *name) {
     portal_verts = (const float *)(bsp + offsets[6]);
     if (counts[1] > 256)
         return -1;
+    free(portal_adj_items);
+    portal_adj_items = NULL;
+    memset(portal_adj_start, 0, sizeof(portal_adj_start));
+    if (counts[5] && counts[5] < 0x8000u && (portal_adj_items = malloc(2 * (size_t)counts[5] * sizeof(uint16_t))))
+        portal_adj_build(portals, sizeof(bsp_portal), counts[5], counts[1], portal_adj_start, portal_adj_items);
     {
         /* v5 detail layer blob: offset at byte 108, count (= materials) at 112, 40 bytes per material. Older files, or a blob that
          * does not fit, draw no detail. */
@@ -564,6 +653,7 @@ static int load_assets(const char *name) {
         if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
             return -1;
         entry_count = head[1];
+        entry_epoch++;   /* find_entry's cache describes the old array */
         entries = malloc(entry_count * sizeof(pak_texture));
         textures = calloc(entry_count, sizeof(gpu_texture));
         if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
@@ -629,13 +719,54 @@ static int load_assets(const char *name) {
     {
         FILE *of = fopen(path, "rb");
         uint32_t head[2];
-        if (of && fread(head, 4, 2, of) == 2 && !memcmp(head, "DCOW", 4) && head[1] == counts[2] &&
-            (chunk_owner = malloc((size_t)head[1] * 8)) && fread(chunk_owner, 8, head[1], of) == head[1]) {
-        } else {
+        /* DCO2: 'DCO2' | count u32 | count x 4 x u64 (256 clusters). DCOW (older files, clusters 0..63 only): 'DCOW' | count | count x u64;
+         * loaded into the first two words, but a BSP with more than 64 clusters keeps the home cluster rule (its masks are cut short) */
+        int ok = 0;
+        if (of && fread(head, 4, 2, of) == 2 && head[1] == counts[2] && (chunk_owner = calloc(head[1] ? head[1] : 1, 32))) {
+            if (!memcmp(head, "DCO2", 4)) ok = fread(chunk_owner, 32, head[1], of) == head[1];
+            else if (!memcmp(head, "DCOW", 4) && counts[1] <= 64) {
+                ok = 1;
+                for (uint32_t i = 0; i < head[1] && ok; i++) ok = fread(chunk_owner[i], 8, 1, of) == 1;
+            }
+        }
+        if (!ok) {
             free(chunk_owner);
             chunk_owner = NULL;
         }
         if (of) fclose(of);
+    }
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcn", map_root(), name);
+    {
+        FILE *cf = fopen(path, "rb");
+        uint32_t head[2];
+        free(chunk_cone);
+        chunk_cone = NULL;
+        free(chunk_group_first); chunk_group_first = NULL;
+        free(group_box); group_box = NULL;
+        if (cf && fread(head, 4, 2, cf) == 2 && !memcmp(head, "DCNC", 4) && head[1] == counts[2] && head[1] && head[1] <= 0xFFFF &&
+            (chunk_cone = malloc((size_t)head[1] * sizeof(*chunk_cone))) && fread(chunk_cone, sizeof(*chunk_cone), head[1], cf) != head[1]) {
+            free(chunk_cone);
+            chunk_cone = NULL;
+        }
+        if (cf) fclose(cf);
+        /* the cell groups: consecutive chunks with one group number, their union box at the group's first chunk */
+        if (chunk_cone && (chunk_group_first = malloc(counts[2] * sizeof(uint16_t))) && (group_box = malloc(counts[2] * sizeof(*group_box)))) {
+            uint32_t first = 0;
+            for (uint32_t i = 0; i < counts[2]; i++) {
+                if (i == 0 || chunk_cone[i][9] != chunk_cone[i - 1][9]) {
+                    first = i;
+                    memcpy(group_box[i], chunks[i].lo, 12); memcpy(group_box[i] + 3, chunks[i].hi, 12);
+                }
+                chunk_group_first[i] = (uint16_t)first;
+                for (int k = 0; k < 3; k++) {
+                    if (chunks[i].lo[k] < group_box[first][k]) group_box[first][k] = chunks[i].lo[k];
+                    if (chunks[i].hi[k] > group_box[first][3 + k]) group_box[first][3 + k] = chunks[i].hi[k];
+                }
+            }
+        } else {
+            free(chunk_group_first); chunk_group_first = NULL;
+            free(group_box); group_box = NULL;
+        }
     }
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
@@ -734,25 +865,25 @@ static int load_assets(const char *name) {
         space_nebula = space_exterior ? find_entry(17, 0) : -1; /* sky\sky_x10\bitmaps\space */
         if (space_nebula >= 0) {
             loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\space");
-            if (!texture_for(space_nebula)) space_nebula = -1;
+            if (!texture_for_sky(space_nebula)) space_nebula = -1;
         }
         if (space_stars >= 0) {
             loading_show("Loading space backdrop", "sky\\space\\bitmaps\\stars");
-            if (texture_for(space_stars)) make_space_additive(&space_stars_header, space_stars);
+            if (texture_for_sky(space_stars)) make_space_additive(&space_stars_header, space_stars);
             else space_stars = -1;
         }
         if (space_galaxy >= 0) {
             loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\galaxy");
-            if (texture_for(space_galaxy)) make_space_additive(&space_galaxy_header, space_galaxy);
+            if (texture_for_sky(space_galaxy)) make_space_additive(&space_galaxy_header, space_galaxy);
             else space_galaxy = -1;
         }
         if (space_threshold >= 0) {
             loading_show("Loading space planet", "sky\\planets\\threshold space");
-            if (!texture_for(space_threshold)) space_threshold = -1;
+            if (!texture_for_sky(space_threshold)) space_threshold = -1;
         }
         if (space_basis >= 0) {
             loading_show("Loading space planet", "sky\\planets\\basis space");
-            if (!texture_for(space_basis)) space_basis = -1;
+            if (!texture_for_sky(space_basis)) space_basis = -1;
         }
     }
     if (!cinema_mode) {
@@ -764,11 +895,13 @@ static int load_assets(const char *name) {
 
     if (max_part_vertices > max_chunk_vertices)
         max_chunk_vertices = max_part_vertices;
-    xf = malloc((size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
+    xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));   /* 32 B records: one per cache line */
     xf_out = malloc(max_chunk_vertices);
+    xf_argb = memalign(32, (size_t)max_chunk_vertices * sizeof(uint32_t));
+    xf_scr = memalign(32, (size_t)max_chunk_vertices * 4 * sizeof(float));
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
-    if(xf && xf_out && chunk_order && campaign_mode) sample_resource_peaks();
-    return xf && xf_out && chunk_order ? 0 : -1;
+    if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
+    return xf && xf_out && xf_argb && xf_scr && chunk_order ? 0 : -1;
 }
 
 static void unload_models(void);
@@ -781,10 +914,12 @@ static void unload_bsp(void) {
     coll_free();
     coll_set_extra(NULL);   /* scenery instances belong to this BSP's placements (load_models builds them) */
     objcoll_clear();
-    free(bsp); free(material_texture); free(xf); free(xf_out); free(chunk_order);
-    free(pvs); free(chunk_owner); free(material_detail_texture);
+    free(bsp); free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
+    free(pvs); free(chunk_owner); free(chunk_cone); free(material_detail_texture); free(portal_adj_items);
+    chunk_cone = NULL; free(chunk_group_first); chunk_group_first = NULL; free(group_box); group_box = NULL;
+    portal_adj_items = NULL; memset(portal_adj_start, 0, sizeof(portal_adj_start));
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
-    bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL;
+    bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
     material_detail_texture = NULL; detail_layers = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
@@ -806,7 +941,7 @@ static void unload_assets(void) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
     if (pak) fclose(pak);
     free(entries); free(textures);
-    entries = NULL; textures = NULL; pak = NULL; entry_count = 0;
+    entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
 }
 
@@ -867,14 +1002,14 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         portal_incomplete = 1;
         return;
     }
-    for (uint32_t p = 0; p < counts[5]; p++) {
-        const bsp_portal *pt = &portals[p];
-        int other = pt->front == ci ? pt->back : pt->back == ci ? pt->front : -1;
+    shz_xmtrx_load_3x4(&view_mat);   /* once per visit: nothing below (this walk, screen_rect) touches XMTRX with another matrix */
+    for (uint32_t li = portal_adj_start[ci]; li < portal_adj_start[ci + 1]; li++) {   /* this cluster's portals, ascending: the scan's order */
+        const bsp_portal *pt = &portals[portal_adj_items[li]];
+        int other = pt->front == ci ? pt->back : pt->front;
         if (other < 0 || other >= (int)counts[1] || !pvs_set[other] || pt->vert_count < 3 || pt->first_vert + pt->vert_count > counts[6])
             continue;
         float q[16][3], pr[4], nr[4];
         int n = pt->vert_count > 16 ? 16 : (int)pt->vert_count;
-        shz_xmtrx_load_3x4(&view_mat);
         for (int k = 0; k < n; k++) {
             const float *v = &portal_verts[(pt->first_vert + k) * 3];
             shz_vec3_t t = shz_xmtrx_transform_point3(shz_vec3_init(v[0], v[1], v[2]));
@@ -952,7 +1087,7 @@ static void compute_visibility(void) {
         }
     }
     /* narrow the PVS (from anywhere in the cluster) to what the portals let through from here and this way */
-    portal_rects_on = portal_cull && pvs && inside_any && counts[5] && counts[6];
+    portal_rects_on = portal_cull && pvs && inside_any && counts[5] && counts[6] && portal_adj_items;
     if (portal_rects_on) {
         static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
         uint8_t pvs_set[256];
@@ -970,6 +1105,7 @@ static void compute_visibility(void) {
                 portal_walk((int)c, screen, 0, pvs_set);
         }
         if (portal_incomplete) {
+            prof_portal_overruns++;
             /* Keep the original PVS and disable rectangle rejection this frame.
              * A traversal budget is not evidence that unexplored rooms are hidden. */
             portal_rects_on = 0;
@@ -978,12 +1114,9 @@ static void compute_visibility(void) {
         }
     }
     memset(vis_bits, 0, sizeof(vis_bits));
-    vis64 = 0;
     for (uint32_t c = 0; c < counts[1] && c < 256; c++)
-        if (visible[c]) {
+        if (visible[c])
             vis_bits[c >> 5] |= 1u << (c & 31);
-            if (c < 64) vis64 |= 1ull << c;
-        }
 }
 
 static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
@@ -1004,16 +1137,26 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
         if (out[k] == 8)
             return 0;
     float r[4];
-    if (!portal_rects_on || counts[1] > 64 || !screen_rect((const float (*)[3])q, 8, r))
-        return 1;   /* no rectangles (owners cover 64 clusters), or the box reaches the eye: drawn */
-    uint64_t own = chunk_owner ? chunk_owner[index] : 1ull << c->cluster;
-    for (uint32_t k = 0; k < counts[1]; k++) {
-        if (!(own >> k & 1) || !has_rect[k])
-            continue;
-        const float *cr = cluster_rect[k];
-        if (r[0] < cr[2] && r[2] > cr[0] && r[1] < cr[3] && r[3] > cr[1])
-            return 1;
+    if (!portal_rects_on)
+        return 1;
+    if (!screen_rect((const float (*)[3])q, 8, r)) {
+        prof_rect_bypassed++;
+        return 1;   /* the box reaches the eye: drawn (it is next to the camera, so mostly in view; a tighter rectangle would need the
+                     * rays through the sliver nearer than near_z, which fill the whole screen) */
     }
+    uint32_t single[8] = { 0 };
+    const uint32_t *own = chunk_owner ? chunk_owner[index] : single;
+    if (!chunk_owner) single[c->cluster >> 5] = 1u << (c->cluster & 31);
+    for (int w = 0; w < 8; w++)
+        for (uint32_t bits = own[w]; bits; bits &= bits - 1) {   /* the owner clusters, lowest bit first */
+            uint32_t k = (uint32_t)w * 32 + (uint32_t)__builtin_ctz(bits);
+            if (k >= counts[1] || !has_rect[k])
+                continue;
+            const float *cr = cluster_rect[k];
+            if (r[0] < cr[2] && r[2] > cr[0] && r[1] < cr[3] && r[3] > cr[1])
+                return 1;
+        }
+    prof_rect_rejected++;
     return 0;
 }
 
@@ -1023,26 +1166,70 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
 static float detail_offset_n;
 static detail_fade_t detail_fade_p;
 
-static uint32_t pack_color(const float *v) {
-    float r = v[5] > 1 ? 1 : v[5], g = v[6] > 1 ? 1 : v[6], b = v[7] > 1 ? 1 : v[7];
-    return ((uint32_t)draw_alpha << 24) | ((uint32_t)(r * 255.0f) << 16) |
-           ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
+/* alpha is draw_alpha << 24, hoisted by the caller. */
+static inline __attribute__((always_inline)) uint32_t pack_rgb(uint32_t alpha, float r, float g, float b) {
+    r = r > 1 ? 1 : r; g = g > 1 ? 1 : g; b = b > 1 ? 1 : b;
+    return alpha | ((uint32_t)(r * 255.0f) << 16) | ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
+}
+
+static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
+    return pack_rgb((uint32_t)draw_alpha << 24, v[5], v[6], v[7]);
+}
+
+/* view -> screen: x = scr_cx + vx / vz * scr_sx, y = scr_cy - vy / vz * scr_sy. Set once per frame (render_world) from focal, xsq and
+ * rscale, which only change between frames; the per-vertex products were recomputed on every vertex. */
+static float scr_cx, scr_cy, scr_sx, scr_sy;
+static void screen_consts(void) {
+    scr_cx = 320.0f * rscale;
+    scr_cy = 240.0f * rscale;
+    scr_sx = focal * xsq * rscale;
+    scr_sy = focal * rscale;
+}
+
+/* Direct rendering: write the vertex into the store queue pair and flush it to the TA. Replaces pvr_prim per vertex (an out-of-line call
+ * with KOS debug checks and a staged sq_fast_cpy). Safe in this KOS: pvr_list_begin sq_locks the TA input for a non-DMA list
+ * (pvr_scene.c:198) and pvr_prim itself writes through the same store queues, so the two interleave (headers still use pvr_prim). */
+static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *v) {
+    pvr_vertex_t *d = pvr_dr_target();
+    d->flags = v->flags; d->x = v->x; d->y = v->y; d->z = v->z;
+    d->u = v->u; d->v = v->v; d->argb = v->argb; d->oargb = v->oargb;
+    pvr_dr_commit(d);
 }
 
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };
-    pvr_vertex_t out;
     for (int i = 0; i < 3; i++) {
         float inv = shz_invf_fsrra(v[i][2]);   /* fsrra: 1/sqrt(z^2) */
-        out.flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out.argb = pack_color(v[i]);
-        out.oargb = detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
-        out.x = 320.0f * rscale + v[i][0] * inv * focal * xsq * rscale;
-        out.y = 240.0f * rscale - v[i][1] * inv * focal * rscale;
-        out.z = inv;
-        out.u = v[i][3];
-        out.v = v[i][4];
-        pvr_prim(&out, sizeof(out));
+        pvr_vertex_t *out = pvr_dr_target();
+        out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        out->argb = pack_color(v[i]);
+        out->oargb = detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
+        out->x = scr_cx + v[i][0] * inv * scr_sx;
+        out->y = scr_cy - v[i][1] * inv * scr_sy;
+        out->z = inv;
+        out->u = v[i][3];
+        out->v = v[i][4];
+        pvr_dr_commit(out);
+    }
+    verts_left = verts_left > 3 ? verts_left - 3 : 0;
+    frame_vertices += 3;
+    frame_triangles++;
+}
+
+/* A triangle of draw_part whose three vertices were projected and packed when they were transformed (xf_scr, xf_argb): the same values emit
+ * would compute, once per vertex instead of once per triangle corner (a model vertex is a corner of about six triangles). */
+static void emit_pre(uint32_t a, uint32_t b, uint32_t c) {
+    const uint32_t ids[3] = { a, b, c };
+    for (int k = 0; k < 3; k++) {
+        const uint32_t i = ids[k];
+        const float *s = &xf_scr[i * 4], *o = &xf[i * XF_STRIDE];
+        pvr_vertex_t *out = pvr_dr_target();
+        out->flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        out->argb = xf_argb[i];
+        out->oargb = 0;
+        out->x = s[0]; out->y = s[1]; out->z = s[2];
+        out->u = o[3]; out->v = o[4];
+        pvr_dr_commit(out);
     }
     verts_left = verts_left > 3 ? verts_left - 3 : 0;
     frame_vertices += 3;
@@ -1077,6 +1264,7 @@ static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int a
  * is cut at those planes too. */
 #define GUARD 2.0f
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
+    prof_clip_emit++;
     const float *in[3] = { p0, p1, p2 };
     float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
     int count = 0;
@@ -1123,10 +1311,12 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
 #define OUT_PLANES 63   /* the six view planes; a triangle with one of them shared by all three corners is not drawn */
 #define OUT_NEAR 1
 #define OUT_GUARD 64    /* past the guard band: the triangle needs clip_emit */
-static uint8_t outcode(float x, float y, float z) {
-    float kx = frustum_x, ky = frustum_y;
-    return (uint8_t)((z < near_z) | ((z > FAR_Z) << 1) | ((x < -kx * z) << 2) | ((x > kx * z) << 3) | ((y < -ky * z) << 4) | ((y > ky * z) << 5) |
-                     ((fabsf(x) > GUARD * kx * z || fabsf(y) > GUARD * ky * z) << 6));
+static inline __attribute__((always_inline)) uint8_t outcode_k(float x, float y, float z, float kx, float ky, float gkx, float gky, float nz, float fz) {
+    return (uint8_t)((z < nz) | ((z > fz) << 1) | ((x < -kx * z) << 2) | ((x > kx * z) << 3) | ((y < -ky * z) << 4) | ((y > ky * z) << 5) |
+                     ((fabsf(x) > gkx * z || fabsf(y) > gky * z) << 6));
+}
+static inline __attribute__((always_inline)) uint8_t outcode(float x, float y, float z) {
+    return outcode_k(x, y, z, frustum_x, frustum_y, GUARD * frustum_x, GUARD * frustum_y, near_z, FAR_Z);
 }
 
 /* PVR strips: a vertex is held back until the next one is known, so the last of a strip can be sent with the end of strip flag.
@@ -1137,20 +1327,22 @@ static int strip_open;
 static void strip_end(void) {
     if (strip_open) {
         strip_pending.flags = PVR_CMD_VERTEX_EOL;
-        pvr_prim(&strip_pending, sizeof(strip_pending));
+        ta_vertex(&strip_pending);
         strip_open = 0;
     }
 }
 
-static void strip_put(const float *v) {
+/* argb and oargb are the vertex's packed colours: the base pass reads xf_argb (filled where the colour is computed), the detail pass
+ * packs its fade colour from the float record. */
+static inline void strip_put(const float *v, uint32_t argb, uint32_t oargb) {
     if (strip_open)
-        pvr_prim(&strip_pending, sizeof(strip_pending));
+        ta_vertex(&strip_pending);
     float inv = shz_invf_fsrra(v[2]);
     strip_pending.flags = PVR_CMD_VERTEX;
-    strip_pending.argb = pack_color(v);
-    strip_pending.oargb = detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;
-    strip_pending.x = 320.0f * rscale + v[0] * inv * focal * xsq * rscale;
-    strip_pending.y = 240.0f * rscale - v[1] * inv * focal * rscale;
+    strip_pending.argb = argb;
+    strip_pending.oargb = oargb;
+    strip_pending.x = scr_cx + v[0] * inv * scr_sx;
+    strip_pending.y = scr_cy - v[1] * inv * scr_sy;
     strip_pending.z = inv;
     strip_pending.u = v[3];
     strip_pending.v = v[4];
@@ -1181,12 +1373,67 @@ static int detail_mode;
 static float detail_su, detail_sv;
 static const bsp_chunk *detail_xf_chunk;
 
+/* Base pass of draw_chunk: transform a chunk into xf (view space x y z u v r g b) with its outcode and packed colour. Vertex colour
+ * modes (loop-invariant per chunk, so each gets its own loop through the forced inline):
+ *   XF_GLASS   reflection-only glass has no 2D texture; its faint tint lets the bridge beyond the window remain visible
+ *   XF_ENGINE  Halo's volumetric engine exhaust is self-lit, not baked BSP light
+ *   XF_ADD     additive surfaces keep their baked colour (black adds nothing): no flashlight
+ *   XF_LIT     baked colour, brightness, flashlight luminance probe and ambient floor
+ *   XF_BEAM    XF_LIT plus the flashlight beam term (the light tag colour is white)
+ *   XF_FLAT    lighting off (X toggle): white
+ * Same arithmetic as the single loop it replaces (tests/test_flashlight.py pins the flashlight numerics). */
+enum { XF_GLASS, XF_ENGINE, XF_ADD, XF_LIT, XF_BEAM, XF_FLAT };
+
+static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on) {
+    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    const float bk = brightness / 255.0f;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    shz_xmtrx_load_3x4(&view_mat);
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        SHZ_PREFETCH(&src[i + 2]);
+        float *o = &xf[i * XF_STRIDE];
+        shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
+        o[3] = src[i].u;
+        o[4] = src[i].v;
+        float r, g, b;
+        if (mode == XF_GLASS) {
+            r = .68f; g = .78f; b = .88f;
+        } else if (mode == XF_ENGINE) {
+            r = 0.56f; g = 0.83f; b = 1.0f;
+        } else if (mode == XF_FLAT) {
+            r = g = b = 1.0f;
+        } else {
+            r = ((src[i].argb >> 16) & 255) * bk;
+            g = ((src[i].argb >> 8) & 255) * bk;
+            b = (src[i].argb & 255) * bk;
+            if (mode != XF_ADD) {
+                flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
+                if (floor_on) flashlight_floor(&r, &g, &b);
+                if (mode == XF_BEAM) {
+                    float f = flashlight_term(&flash, p.x, p.y, p.z);
+                    r += f; g += f; b += f;
+                }
+            }
+        }
+        o[5] = r; o[6] = g; o[7] = b;
+        xf_argb[i] = pack_rgb(alpha, r, g, b);
+    }
+}
+
+/* The packed colours of xf vertex i: the base pass packed them in xform_chunk; the detail pass has its own fade colour in the float
+ * record (and an oargb, detail_fade.h), and xf_argb is the base pass's. */
+static inline uint32_t chunk_argb(uint32_t i) { return detail_mode ? pack_color(&xf[i * XF_STRIDE]) : xf_argb[i]; }
+static inline uint32_t chunk_oargb(const float *v) { return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0; }
+
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
     const bsp_vertex *src = &vertices[c->first_vertex];
     if (detail_mode) {
         frame_detail_chunks++;
-        float fu = floorf(src[0].u * detail_su), fv = floorf(src[0].v * detail_sv);
+        float fu = shz_floorf(src[0].u * detail_su), fv = shz_floorf(src[0].v * detail_sv);
         if (detail_xf_chunk == c) {
             for (uint32_t i = 0; i < c->vertex_count; i++) {
                 float *o = &xf[i * XF_STRIDE];
@@ -1196,6 +1443,7 @@ static void draw_chunk(const bsp_chunk *c) {
         } else {
             shz_xmtrx_load_3x4(&view_mat);
             for (uint32_t i = 0; i < c->vertex_count; i++) {
+                SHZ_PREFETCH(&src[i + 2]);
                 float *o = &xf[i * XF_STRIDE];
                 shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -1208,40 +1456,14 @@ static void draw_chunk(const bsp_chunk *c) {
         }
     } else {
         frame_transforms += c->vertex_count;
-        const int additive = materials[c->material].kind == 2;
+        const int kind = materials[c->material].kind;
         const int floor_on = flash_active();
-        shz_xmtrx_load_3x4(&view_mat);
-        for (uint32_t i = 0; i < c->vertex_count; i++) {
-            float *o = &xf[i * XF_STRIDE];
-            shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-            o[0] = p.x; o[1] = p.y; o[2] = p.z;
-            xf_out[i] = outcode(p.x, p.y, p.z);
-            o[3] = src[i].u;
-            o[4] = src[i].v;
-            if (materials[c->material].kind == 4) {
-                /* Reflection-only glass has no 2D texture.  Its faint tint lets
-                 * the bridge beyond the window remain visible. */
-                o[5] = .68f; o[6] = .78f; o[7] = .88f;
-            } else if (space_engine_ready && materials[c->material].shader == space_engine_shader) {
-                /* Halo's volumetric engine exhaust is self-lit, not baked BSP light. */
-                o[5] = 0.56f; o[6] = 0.83f; o[7] = 1.0f;
-            } else if (use_lighting) {
-                float r = ((src[i].argb >> 16) & 255) * (brightness / 255.0f);
-                float g = ((src[i].argb >> 8) & 255) * (brightness / 255.0f);
-                float b = (src[i].argb & 255) * (brightness / 255.0f);
-                if (!additive) {   /* additive surfaces keep their baked colour: black adds nothing */
-                    flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
-                    if (floor_on) flashlight_floor(&r, &g, &b);
-                    if (flash.power > 0.0f) {
-                        float f = flashlight_term(&flash, p.x, p.y, p.z);
-                        r += f; g += f; b += f;   /* the ligh tag colour is white */
-                    }
-                }
-                o[5] = r; o[6] = g; o[7] = b;
-            } else {
-                o[5] = o[6] = o[7] = 1.0f;
-            }
-        }
+        if (kind == 4) xform_chunk(c, src, XF_GLASS, 0);
+        else if (space_engine_ready && materials[c->material].shader == space_engine_shader) xform_chunk(c, src, XF_ENGINE, 0);
+        else if (!use_lighting) xform_chunk(c, src, XF_FLAT, 0);
+        else if (kind == 2) xform_chunk(c, src, XF_ADD, 0);
+        else if (flash.power > 0.0f) xform_chunk(c, src, XF_BEAM, floor_on);
+        else xform_chunk(c, src, XF_LIT, floor_on);
     }
     const uint16_t *idx = &indices[c->first_index];
     int cull = bsp_wound && !materials[c->material].two_sided;
@@ -1268,11 +1490,11 @@ static void draw_chunk(const bsp_chunk *c) {
                     continue;
                 }
                 if (!run) {
-                    strip_put(a);
-                    strip_put(b);
+                    strip_put(a, chunk_argb(st[k]), chunk_oargb(a));
+                    strip_put(b, chunk_argb(st[k + 1]), chunk_oargb(b));
                     run = 1;
                 }
-                strip_put(cc);
+                strip_put(cc, chunk_argb(st[k + 2]), chunk_oargb(cc));
                 frame_triangles++;
             }
             if (run)
@@ -1444,6 +1666,17 @@ static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR
 #define LOD_PRESSURE_OFF (LIST_VERTEX_BUDGET * 60 / 100)
 #define LOD_PRESSURE_HOLD 60
 static int lod_pressure, lod_calm_frames;
+/* Character LOD (Dreamcast departure, the user's rule 2026-10-18; docs/PERF_NOTES.md): OpenCE picks a model's detail level by its projected
+ * size alone (detail_cutoff_pixels). The port is CPU bound on model vertices (Boot C/D: 2.4-3.2 us each, the opening cutscene's bridge 50 ms
+ * of models for 24 crewmen), so a character that is not a hero (HERO_MODELS) draws its low version past ACTOR_LOW_DISTANCE, and every such
+ * character does while the last frames drew more than ACTOR_TRIS_ON triangles (until ACTOR_LOW_HOLD frames under ACTOR_TRIS_OFF).
+ * The editor's per-instance LOD choice (high / low) overrides both. Gameplay and cutscenes alike. */
+#define ACTOR_LOW_DISTANCE 12.0f   /* 9 first; the user moved the low version out to 12 wu after seeing it close up */
+#define ACTOR_TRIS_ON 5000u
+#define ACTOR_TRIS_OFF 4000u
+#define ACTOR_LOW_HOLD 30
+static int actor_tris_low, actor_tris_calm;
+static uint32_t last_frame_tris;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
 static const char *const HERO_MODELS[] = {
     "characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
@@ -1503,13 +1736,11 @@ typedef struct {
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t cortana;            /* additive hologram keeps its source colour */
     uint8_t character;          /* character model; cutscenes keep its mesh */
-    uint8_t vehicle;            /* includes vehicle models placed as scenery */
-    uint8_t card_required;      /* cutscene vehicles; gameplay keeps prop policy */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
     uint8_t cinematic_card_requested; /* explicit actor card override from the editor */
     uint8_t cinematic_mesh_requested; /* another actor with the same model still needs its mesh */
-    uint8_t placement_card;     /* some .pl placement (byte 29 == 2) asks for a card; vehicles ignore it */
+    uint8_t placement_card;     /* some .pl placement (byte 29 == 2) asks for a card */
     uint8_t placement_mesh;     /* some .pl placement of the model keeps its mesh (byte 29 != 2) */
     uint8_t card_fail;          /* IMPOSTOR_ATLAS_* reason the static atlas is not resident (load_cards) */
     uint8_t card_degraded;      /* card request unsatisfied: its placements draw as meshes (resolve_card_requests) */
@@ -1535,7 +1766,10 @@ typedef struct {
  * antr, M4 fire overlay), resident for anim_fire_find / anim_fire_pick; NULL: no row, no actor of this graph shows a fire overlay. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; an actor placement (actor >= 0) is posed from its gameplay animator, not from anim */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object; an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+/* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
+enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
+static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
 
 static model_t *models;
 static FILE *model_pak;
@@ -1625,8 +1859,10 @@ static void free_model(model_t *m) {
 }
 
 static void close_anims(void);
+static void cryo_choreo_reset(void);
 
 static void unload_models(void) {
+    cryo_choreo_reset();
     for (uint32_t i = 0; i < model_count; i++) {
         free_model(&models[i]);
     }
@@ -1659,8 +1895,6 @@ static void unload_models(void) {
  * Incoming actor models are discovered BEFORE this sweep, so their shared
  * textures survive even when first encountered as a previous BSP material.
  * Cutscenes rebuild mesh residency after cards; keep only BSP/sky textures here. */
-static int vehicle_card(const model_t *m);          /* both defined with the card residency policy, below load_cards */
-static int model_mesh_requested(const model_t *m);
 static void trim_scene_textures(void) {
     for (uint32_t i = 0; i < entry_count; i++) {
         uint32_t tag = entries[i].tag;
@@ -1670,7 +1904,7 @@ static void trim_scene_textures(void) {
             keep = material_texture[j] == (int)i ||
                    (material_detail_texture && (material_detail_texture[j][0] == (int)i || material_detail_texture[j][1] == (int)i));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
-            for (unsigned k = 0; !keep && (!vehicle_card(&models[j]) || model_mesh_requested(&models[j])) && k < models[j].shaders; k++)
+            for (unsigned k = 0; !keep && k < models[j].shaders; k++)
                 keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag) ||   /* digit and compass frames stay resident: no upload burst after a trim */
                        (models[j].detail && models[j].detail[k].tex == (int)i);   /* DCMD v2 object detail layers */
         if (!keep) {
@@ -1683,9 +1917,11 @@ static void trim_scene_textures(void) {
     }
 }
 
-/* DCPL byte 29: 0 default, 1 mesh, 2 card. Anything else is ignored. A vehicle's default is a card (its mesh textures are
- * the VRAM problem); 1 draws its mesh anyway, the user's choice in dce-map-editor (OpenCE's only behaviour). */
-static uint8_t placement_representation(uint8_t byte) { return byte <= 2 ? byte : 0; }
+/* DCPL byte 29: 0 default, 1 mesh, 2 card. Anything else is ignored. Default is the mesh for every kind, vehicles included
+ * (OpenCE's only behaviour; Halo-64 draws vehicles as models too); 2 is the user's card choice in dce-map-editor. */
+static uint8_t placement_representation(uint8_t byte) { byte &= 3u; return byte <= 2 ? byte : 0; }
+/* DCPL byte 29 bits 2-3 (the profile's per-placement 'lod', tools/assets/convert_placements.py): placement_t.lod; 3 reads as auto. */
+static uint8_t placement_lod_byte(uint8_t byte) { byte = (uint8_t)((byte >> 2) & 3u); return byte <= PLACEMENT_LOD_LOW ? byte : PLACEMENT_LOD_AUTO; }
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -1947,11 +2183,6 @@ static uint32_t find_tag(const uint32_t *table, uint32_t mcount, const char *nam
     return mcount;
 }
 
-static int prop_requires_card(const char *name) {
-    return name && (!strncmp(name, "vehicles\\", 9) ||
-        !strncmp(name, "scenery\\vehicles\\", 17));   /* only characters, vehicles and props are ever cards: doors, gates and other machines never */
-}
-
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key);
 static int model_marker(const model_t *m, const char *name, int variant, unsigned *node, anim_mat_t *local);
 static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out);
@@ -2002,9 +2233,6 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
     m->character = name && !strncmp(name, "characters\\", 11);
-    m->vehicle = name && (!strncmp(name, "vehicles\\", 9) ||
-                          !strncmp(name, "scenery\\vehicles\\", 17));
-    m->card_required = cinema_mode ? m->vehicle : prop_requires_card(name);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
     model_count++;
     return m;
@@ -2311,8 +2539,53 @@ static void devices_refresh_poses(int all) {
 typedef struct { uint32_t name, kind, model_tag; float pos[3]; uint32_t flags; } scripted_object_t;
 static scripted_object_t *scripted_objects;
 static uint32_t scripted_object_count;
+static uint8_t cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS];
+static uint32_t cryo_hatch_start[CAMPAIGN_MAX_OBJECTS], cryo_exit_start[CAMPAIGN_MAX_OBJECTS];
 
 static void scripted_objects_free(void) { free(scripted_objects);scripted_objects=NULL;scripted_object_count=0; }
+
+static int campaign_cryo_model(uint32_t tag) {
+    const char *name=asset_tag_name(tag);
+    return campaign_mode && name && !strcmp(name,"levels\\a10\\devices\\cryotube\\cryotube");
+}
+
+static int scripted_object_for_placement(uint32_t kind,uint32_t tag,const float pos[3]) {
+    for(uint32_t i=0;i<scripted_object_count;i++) {
+        const scripted_object_t *o=&scripted_objects[i];
+        if(o->kind!=kind || o->model_tag!=tag) continue;
+        float dx=o->pos[0]-pos[0],dy=o->pos[1]-pos[1],dz=o->pos[2]-pos[2];
+        if(dx*dx+dy*dy+dz*dz<=.001f) return (int)o->name;
+    }
+    return -1;
+}
+
+static void cryo_choreo_reset(void) {
+    memset(cryo_hatch_open,0,sizeof(cryo_hatch_open));
+    memset(cryo_exit_active,0,sizeof(cryo_exit_active));
+    memset(cryo_hatch_start,0,sizeof(cryo_hatch_start));
+    memset(cryo_exit_start,0,sizeof(cryo_exit_start));
+}
+
+static void cryo_choreo_stop_exits(void) {
+    memset(cryo_exit_active,0,sizeof(cryo_exit_active));
+}
+
+static void cryo_choreo_event(uint32_t object_name,uint32_t action) {
+    if(object_name>=CAMPAIGN_MAX_OBJECTS) return;
+    if(action==CAMP_CHOREO_HATCH_OPEN) {
+        if(!cryo_hatch_open[object_name]) cryo_hatch_start[object_name]=gameplay.tick;
+        cryo_hatch_open[object_name]=1;
+    } else if(action==CAMP_CHOREO_HATCH_CLOSE) {
+        cryo_hatch_open[object_name]=0;   /* the source graph has no closing clip; its closing state returns to bind pose */
+    } else if(action==CAMP_CHOREO_PLAYER_EXIT) {
+        if(!cryo_hatch_open[object_name]) {   /* unit_try_and_exit_seat opens a driver's parent when it is not already opening */
+            cryo_hatch_open[object_name]=1;
+            cryo_hatch_start[object_name]=gameplay.tick;
+        }
+        cryo_exit_active[object_name]=1;
+        cryo_exit_start[object_name]=gameplay.tick;
+    }
+}
 
 static void scripted_objects_load(const char *path) {
     scripted_objects_free();
@@ -2369,6 +2642,422 @@ static void add_object_collision(void) {
     if(objcoll_count() && objcoll_build()==0) coll_set_extra(objcoll_trace);
 }
 
+/* ---- gameplay vehicles: placement and drawing (vehicles spec P-B3, docs/VEHICLES.md) ----
+ * A campaign map with vehicles.bin (a30; tools/assets/export_vehicles.py) turns the scenario's vehicle placements into src/vehicle.c vehicles.
+ * OpenCE: objects/objects.c object_new_from_scenario creates a placement unless it is `not placed` (a script's object_create makes it), so the
+ * state is the same object-name bit the doors use (campaign_object_alive); the .pl rows of kinds 1 and 2 stay skipped (load_models). Models are
+ * Halo-64's one low geometry plus a far one, never a card; they pose like a machine (pose_device) from the vehicle's own steering, ground-speed
+ * and suspension overlays (units/vehicles.c vehicle_preprocess_node_orientations). The Chief sits in a seat his graph has clips for
+ * (units/units.c unit_enter_seat attaches the unit to the seat marker; the idle clip is the baked seat clip).
+ * Only simulated types (the Warthog) are created here: the Pelican, c_dropship, Banshee and lifepod_entry are phase C (kinematic) and have no model
+ * loaded, so they cost no VRAM. */
+#define VEHICLE_TYPES_MAX 8
+#define VEHICLE_SEATS_DRAWN 8
+typedef struct { uint8_t ok; uint16_t node; int16_t idle, enter, exit; anim_mat_t local; } vehicle_seat_draw_t;   /* local = bind[node] * marker; enter / exit / idle: the Chief's clips (DCVS kind 1), -1 none */
+static uint8_t *vehicle_blob;
+static vehicle_defs_t vehicle_defs;
+static int vehicle_ready;
+static vehicles_t vehicles;
+static float vehicle_accum;
+static int16_t vehicle_model[VEHICLE_TYPES_MAX];                                   /* models[] index per palette type, -1: not loaded in this BSP */
+static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DRAWN];
+static int vehicle_bsp = -1;
+static int vehicle_preview;       /* vehicle_preview.flag next to vehicles.bin on the disc: a dev image only, see vehicles_reconcile */
+static int vehicle_preview_placed;
+static uint32_t vehicle_traces_frame, vehicle_tris_frame, vehicle_retry_tick;
+/* driver mode (P-B4): the player's seat. cam is the seated body's eye; render() swaps in the chase camera (vehicle_view_position). */
+static int player_vehicle = -1, player_seat = -1;                                   /* vehicles.v[] slot and seat (within the type) of the player, -1 on foot */
+static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];  /* the seats' markers in the model frame, bind pose (vehicle_markers_setup) */
+static vehicle_marker_t vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];   /* the seats' camera markers, ok = 0 when the seat names none */
+static vehicle_control_t vehicle_ctl[VEHICLE_MAX];                                  /* this frame's driver control, indexed by vehicle slot */
+static vehicle_action_t vehicle_offer;                                              /* this frame's ENTER_VEHICLE proposal (players.c action_result) */
+static float vehicle_player_last[3];
+static int vehicle_player_last_valid;
+static void vehicle_player_frame(float feet[3]);
+static void vehicle_riders_frame(void);
+static int vehicle_moving_near_player(void);
+static void vehicle_player_request_exit(void);
+static int vehicle_view_position(float pos[3]);
+static void vehicle_checkpoint_eye(float eye[3]);
+static void vehicle_checkpoint_save(void);
+static void vehicle_checkpoint_restore(void);
+static void vehicle_checkpoint_apply(void);
+static int vehicle_checkpoint_pending;   /* restore_checkpoint ran: the next BSP load puts the saved table back (vehicle_models_load empties it first) */
+
+static void vehicle_player_clear(void) {
+    player_vehicle = player_seat = -1;
+    vehicle_action_reset(&vehicle_offer);
+    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
+    vehicle_player_last_valid = 0;
+    hud_game_vehicle_prompt(0, -1, -1);
+}
+
+
+static void vehicle_defs_free(void) {
+    free(vehicle_blob);
+    vehicle_blob = NULL;
+    memset(&vehicle_defs, 0, sizeof(vehicle_defs));
+    vehicle_ready = vehicle_preview = vehicle_preview_placed = 0;
+    vehicles_init(&vehicles);
+    vehicle_accum = 0.0f;
+    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
+    memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
+    memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
+    memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    vehicle_player_clear();
+}
+
+/* vehicles.bin of the map (a map without VEHICLES has none: no gameplay vehicles, nothing else changes). vehicles_load refuses another version. */
+static void vehicle_defs_load(const char *path, const char *preview_path) {
+    vehicle_defs_free();
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = size >= (long)sizeof(dcvh_header_t) && size <= 256 * 1024 ? memalign(32, ((size_t)size + 31) & ~31u) : NULL;
+    int ok = buf && fread(buf, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    int r = ok ? vehicles_load(&vehicle_defs, buf, (size_t)size) : VEHICLE_LOAD_NULL;
+    if (r != VEHICLE_LOAD_OK || vehicle_defs.type_count > VEHICLE_TYPES_MAX) {
+        printf("vehicles.bin refused (%d): no gameplay vehicles\n", r);
+        free(buf);
+        vehicle_defs_free();
+        return;
+    }
+    vehicle_blob = buf;
+    vehicle_ready = 1;
+    FILE *p = fopen(preview_path, "rb");   /* the marker is the file's existence; the build writes it only when asked (tools/assets/build_map.py) */
+    if (p) { fclose(p); vehicle_preview = 1; printf("Vehicle preview: the Warthogs of each BSP are created at load (dev image)\n"); }
+}
+
+/* The marker table row of a vehicle model (DCMD: name[32], node s16, region u8, perm u8, rotation quat, translation, 68 B): its node and
+ * the marker's local matrix. The seat rows of vehicles.bin carry this index (export_vehicles.py marker_index), so no name or permutation search. */
+static int vehicle_marker(const model_t *m, int index, unsigned *node, anim_mat_t *local) {
+    if (index < 0 || index >= (int)m->markers) return 0;
+    const uint8_t *r = m->data + m->off[3] + (unsigned)index * 68;
+    int16_t nd;
+    memcpy(&nd, r + 32, 2);
+    if (nd < 0 || nd >= m->nodes) return 0;
+    float q[4], t[3];
+    memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+    *node = (unsigned)nd;
+    anim_mat_from(q, t, local);
+    return 1;
+}
+
+/* A marker of the model by name (DCMD rows, case-insensitive: the seats' camera markers are named, not indexed). */
+static int vehicle_marker_named(const model_t *m, const char *name, unsigned *node, anim_mat_t *local) {
+    for (unsigned i = 0; i < m->markers; i++)
+        if (!strncasecmp((const char *)(m->data + m->off[3] + i * 68), name, 32)) return vehicle_marker(m, (int)i, node, local);
+    return 0;
+}
+static void vehicle_marker_from(const anim_mat_t *world, vehicle_marker_t *out) {
+    out->ok = 1;
+    memcpy(out->r, world->elem, 36);        /* the first nine floats: the marker's axes as columns, as vehicle_marker_t wants them */
+    memcpy(out->pos, world->elem + 9, 12);
+}
+/* The seat markers and camera markers of a loaded type in the model frame at rest (bind[node] * marker): where the entry and exit points and the camera
+ * focus are measured from (vehicle.c vehicle_seat_points, vehicle_camera). A seat without its marker is never offered. */
+static void vehicle_markers_setup(unsigned t) {
+    const model_t *m = &models[vehicle_model[t]];
+    const dcvh_type_t *ty = &vehicle_defs.types[t];
+    for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_MAX_SEATS; s++) {
+        const dcvh_seat_t *seat = &vehicle_defs.seats[ty->first_seat + s];
+        unsigned node;
+        anim_mat_t marker, bind, world;
+        if (vehicle_marker(m, seat->marker_index, &node, &marker)) {
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &world);
+            vehicle_marker_from(&world, &vehicle_seat_marker[t][s]);
+        }
+        if (seat->camera_marker[0] && vehicle_marker_named(m, seat->camera_marker, &node, &marker)) {
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &world);
+            vehicle_marker_from(&world, &vehicle_cam_marker[t][s]);
+        }
+    }
+}
+
+/* The model of each palette type that this BSP's placements use (load_models, campaign gameplay only), one load_slot each. A gameplay vehicle
+ * is never a card: no atlas is looked for and its textures load like any mesh (trim_scene_textures and preload_model_textures follow the
+ * plain rule). */
+static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
+    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
+    memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
+    vehicles_init(&vehicles);   /* a BSP load: the vehicles come back from the campaign state at their placements (vehicles_reconcile) */
+    vehicle_accum = 0.0f;
+    memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
+    memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    vehicle_player_clear();   /* a BSP switch puts the player on foot (vehicles spec D11, docs/VEHICLES.md: the seat does not travel between BSPs) */
+    vehicle_bsp = loading_bsp;
+    vehicle_preview_placed = 0;
+    if (!vehicle_ready) { vehicle_checkpoint_pending = 0; return; }
+    for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
+        const dcvh_type_t *ty = &vehicle_defs.types[t];
+        if (!vehicle_type_simulated(ty)) continue;   /* phase C */
+        int used = 0;
+        for (unsigned p = 0; p < vehicle_defs.placement_count && !used; p++) {
+            const dcvh_placement_t *pl = &vehicle_defs.placements[p];
+            used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1);
+        }
+        if (!used) continue;
+        uint32_t slot = 0;
+        while (slot < mcount && table[slot * 3] != ty->model_tag) slot++;
+        if (slot == mcount) { printf("Vehicle model %lu is not in models.pak: type %u not drawn\n", (unsigned long)ty->model_tag, t); continue; }
+        if (loaded_as[slot] < 0) {
+            model_t *m = load_slot(pakf, table, slot, ty->model_tag);
+            if (m) loaded_as[slot] = (int16_t)(m - models);
+        }
+        if (loaded_as[slot] < 0) { printf("Vehicle model %lu did not load: type %u not drawn\n", (unsigned long)ty->model_tag, t); continue; }
+        model_t *m = &models[loaded_as[slot]];
+        m->card_tried = m->motion_tried = 1;
+        vehicle_model[t] = loaded_as[slot];
+        vehicle_markers_setup(t);
+    }
+    vehicle_checkpoint_apply();   /* a revert or a Continue: the saved vehicle table, if this is the BSP it belongs to */
+}
+
+/* The seats a Chief can sit in: per type and seat the marker node, bind[node] * marker and the seat idle clip of the Chief's graph. The clips are
+ * indexed by anims.pak DCVS kind 1 (key 0x20000000 | antr, rows of label[32], enter, exit, idle ... s16); the graph is the player body's, which
+ * already holds every antr clip (tools/assets/player_body.py), so the seated driver adds this index and nothing else to the RAM. After
+ * player_body_load. */
+static void vehicle_seats_setup(void) {
+    if (!vehicle_ready || player_body < 0 || !models[player_body].graph) return;
+    const model_t *body = &models[player_body];
+    uint32_t size, offset;
+    uint8_t rows[1024];
+    if (!anim_entry(ANIM_DEVICE_KEY | body->graph->tag, &size, &offset) || size < 12 || size > sizeof(rows) || !read_at(anim_pak, offset, rows, size) ||
+        memcmp(rows, "DCVS", 4)) return;
+    uint16_t kind, count;
+    memcpy(&kind, rows + 6, 2);
+    memcpy(&count, rows + 8, 2);
+    if (kind != 1 || 12 + (size_t)count * 48 > size) return;
+    for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX; t++) {
+        if (vehicle_model[t] < 0) continue;
+        const model_t *m = &models[vehicle_model[t]];
+        const dcvh_type_t *ty = &vehicle_defs.types[t];
+        for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_SEATS_DRAWN; s++) {
+            const dcvh_seat_t *seat = &vehicle_defs.seats[ty->first_seat + s];
+            if (seat->flags & DCVH_SEAT_NOT_ENTERABLE) continue;
+            int16_t idle = -1, enter = -1, exit_clip = -1;
+            for (unsigned k = 0; k < count; k++)
+                if (!strncasecmp((const char *)rows + 12 + k * 48, seat->label, 32)) {
+                    memcpy(&enter, rows + 12 + k * 48 + 32, 2); memcpy(&exit_clip, rows + 12 + k * 48 + 34, 2); memcpy(&idle, rows + 12 + k * 48 + 36, 2);
+                    break;
+                }
+            unsigned node;
+            anim_mat_t marker, bind;
+            if (idle < 0 || idle >= body->graph->set.anim_count || !vehicle_marker(m, seat->marker_index, &node, &marker)) continue;
+            model_node_bind(m, node, &bind);
+            vehicle_seat_draw_t *d = &vehicle_seat_draw[t][s];
+            anim_mat_mul(&bind, &marker, &d->local);
+            d->node = (uint16_t)node; d->idle = idle; d->ok = 1;
+            d->enter = enter >= 0 && enter < body->graph->set.anim_count ? enter : (int16_t)-1;   /* units.c unit_enter_seat plays clip 7, unit_try_and_exit_seat clip 8 */
+            d->exit = exit_clip >= 0 && exit_clip < body->graph->set.anim_count ? exit_clip : (int16_t)-1;
+        }
+    }
+}
+
+/* A model that can be posed by the vehicle overlays: a graph over exactly its nodes (convert_anims.py --vehicles bakes it that way). */
+static int vehicle_posable(const model_t *m) {
+    return m->graph && m->rig && m->graph->set.node_count == m->nodes && m->nodes <= ANIM_MAX_NODES;
+}
+
+/* OpenCE vehicle_preprocess_node_orientations: the default node orientations (vehicles have no base animation), then the steering grid cell, the
+ * ground-speed overlay and the suspension overlays in that order, each a continuous overlay at full weight; then the graph matrices and the
+ * skin as for a machine. The values come from vehicle_node_pose (src/vehicle.c, host tested). */
+static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t skin[]) {
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_mat_t world[ANIM_MAX_NODES], root;
+    const anim_set_t *set = &m->graph->set;
+    anim_orient_bind(m->data + m->off[0], m->nodes, o);
+    if (vp->steer_clip >= 0 && vp->steer_clip < set->anim_count) anim_orient_overlay_continuous(set, vp->steer_clip, vp->steer_frame, 1.0f, o);
+    if (vp->speed_clip >= 0 && vp->speed_clip < set->anim_count) {
+        int n = anim_frame_count(set, vp->speed_clip);
+        if (n > 0) anim_orient_overlay_continuous(set, vp->speed_clip, vp->speed_value * (float)n, 1.0f, o);
+    }
+    for (unsigned s = 0; s < vp->susp_count; s++) {
+        int clip = vp->susp_clip[s];
+        if (clip < 0 || clip >= set->anim_count) continue;
+        int n = anim_frame_count(set, clip);
+        if (n > 0) anim_orient_overlay_continuous(set, clip, vp->susp_value[s] * (float)(n - 1), 1.0f, o);
+    }
+    anim_mat_identity(&root);
+    anim_world(set, o, &root, world);
+    rig_skin(m->rig, world, skin);
+}
+
+static void vehicle_world_matrix(const vehicle_pose_t *vp, anim_mat_t *place) {
+    for (int c = 0; c < 3; c++)   /* columns: the images of the model's x, y, z axes; vp->r is row major */
+        for (int row = 0; row < 3; row++) place->elem[c * 3 + row] = vp->r[row * 3 + c];
+    memcpy(place->elem + 9, vp->origin, 12);
+}
+
+static int vehicle_trace(void *ctx, const float a[3], const float b[3], float radius, vehicle_hit_t *out) {
+    (void)ctx;
+    coll_trace_t t;
+    int hit = coll_trace(a, b, radius, &t);
+    out->fraction = t.fraction;
+    memcpy(out->normal, t.normal, 12);
+    out->material = t.material;
+    return hit;
+}
+
+/* object_new_from_scenario: a placement exists from the start unless it is `not placed`; a script's object_create / object_destroy (CAMP_OBJECT,
+ * the same object-name bit the doors use) decides after that. An unnamed placement cannot be addressed by a script. */
+static int vehicle_placement_alive(unsigned pi) {
+    const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
+    int initially = !(pl->flags & DCVH_PLACEMENT_NOT_PLACED);
+    return pl->name_index < 0 ? initially : campaign_object_alive(&campaign, (uint32_t)pl->name_index, initially);
+}
+
+/* DEV PREVIEW (vehicle_preview.flag, written by build_map.py staging only with DC_VEHICLE_PREVIEW=1): every a30 Warthog is script-created (the first
+ * after six waves of the first mission), so a dev image could not show one. With the marker the Warthogs of the BSP exist from load; the first one of the
+ * start BSP is put beside the player's start (OpenCE would create it at its scenario placement), empty: the player walks up and drives it (P-B4; in P-B3
+ * the Chief sat in it for a look at the pose). It is a port diagnostic for looking at the pose, the draw cost and the driving, it is not in a normal
+ * build, and P-B5 replaces it with the real script path.
+ *
+ * a30 only: the first preview Warthog is set where the user asked (2026-10-19, read off the VMU position readout while standing there): near the
+ * start, at the skinny bridge, world (-3.4, -92.1) on ground z about 59.5, facing the player's heading then (68.4 degrees). The earlier choice, 9 wu
+ * ahead of the start, put it against the downed pod 'pod_of_death' and the user could not drive from there. A table of one: world x, y, the ground z
+ * the downward trace must find within 2 wu (the readout z is the eye or feet, ground is up to 0.7 wu lower) or the table is for another BSP, and the
+ * yaw. It is checked against the a30 player start (31.6467, -103.456); any other start or a failed trace falls back to the 9 wu rule below. */
+#define VEHICLE_PREVIEW_FAR_X (-3.4f)
+#define VEHICLE_PREVIEW_FAR_Y (-92.1f)
+#define VEHICLE_PREVIEW_FAR_Z 59.5f
+#define VEHICLE_PREVIEW_FAR_YAW 1.1938052f   /* 68.4 degrees */
+static int vehicle_preview_far_pose(const campaign_point_t *p, float pos[3], float rot[3]) {
+    if (fabsf(p->pos[0] - 31.6467f) > 1.0f || fabsf(p->pos[1] + 103.456f) > 1.0f) return 0;   /* not the a30 start: the table is for a30_a only */
+    float a[3] = { VEHICLE_PREVIEW_FAR_X, VEHICLE_PREVIEW_FAR_Y, VEHICLE_PREVIEW_FAR_Z + 8.0f };
+    float b[3] = { a[0], a[1], VEHICLE_PREVIEW_FAR_Z - 12.0f };
+    coll_trace_t t;
+    if (!coll_trace(a, b, 0.0f, &t)) return 0;
+    float z = a[2] + (b[2] - a[2]) * t.fraction;
+    if (fabsf(z - VEHICLE_PREVIEW_FAR_Z) > 2.0f) return 0;
+    pos[0] = a[0]; pos[1] = a[1]; pos[2] = z + 0.6f;
+    rot[0] = VEHICLE_PREVIEW_FAR_YAW; rot[1] = rot[2] = 0.0f;
+    return 1;
+}
+
+static int vehicle_preview_pose(float pos[3], float rot[3]) {
+    const campaign_point_t *p = campaign_start_point(&campaign, 0);
+    if (!p || p->bsp != (unsigned)vehicle_bsp || !coll_loaded()) return 0;
+    if (vehicle_preview_far_pose(p, pos, rot)) return 1;
+    shz_sincos_t heading = shz_sincosf(p->yaw);
+    float x = p->pos[0] + heading.cos * 9.0f, y = p->pos[1] + heading.sin * 9.0f;
+    float a[3] = { x, y, p->pos[2] + 8.0f }, b[3] = { x, y, p->pos[2] - 12.0f };
+    coll_trace_t t;
+    if (!coll_trace(a, b, 0.0f, &t)) return 0;
+    pos[0] = x; pos[1] = y; pos[2] = a[2] + (b[2] - a[2]) * t.fraction + 0.6f;
+    rot[0] = p->yaw + 1.5707964f; rot[1] = rot[2] = 0.0f;
+    return 1;
+}
+
+/* The preview only creates a vehicle that has ground under its placement: a30's jeep2 and jeep3 are set under a Pelican (the airlift of phase C), over no
+ * floor at all, and would fall for ever. The real script path creates them at the placement as the decision says; carrying them is phase C. */
+static int vehicle_placement_grounded(unsigned pi) {
+    const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
+    float a[3] = { pl->pos[0], pl->pos[1], pl->pos[2] + vehicle_defs.types[pl->type].bounding_radius * 0.5f }, b[3] = { a[0], a[1], a[2] - VEHICLE_DROP_MAX };
+    coll_trace_t t;
+    return coll_trace(a, b, 0.0f, &t) && t.fraction < 1.0f;
+}
+
+/* Bring the vehicles in line with the campaign state: created for every placement of this BSP that is alive, destroyed when it is not (a script
+ * object_destroy, a checkpoint restore). A revert puts the checkpointed table back first (vehicle_checkpoint_apply, P-B6); a saved game or another BSP starts from the placements. */
+static void vehicles_reconcile(void) {
+    for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++) {
+        const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
+        if (pl->type >= VEHICLE_TYPES_MAX || vehicle_model[pl->type] < 0) continue;
+        int in_bsp = pl->bsp_mask != 0xFFFF && vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1);
+        int live = vehicle_find_placement(&vehicles, (int)pi);
+        int want = in_bsp && (vehicle_placement_alive(pi) || (vehicle_preview && (live >= 0 || vehicle_placement_grounded(pi))));
+        if (!want && live >= 0) vehicle_destroy(&vehicles, live);
+        if (!want || live >= 0 || gameplay.tick < vehicle_retry_tick) continue;
+        float pos[3], rot[3];
+        int moved = vehicle_preview && !vehicle_preview_placed && vehicle_preview_pose(pos, rot);
+        int vi = vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, moved ? pos : NULL, moved ? rot : NULL, 0);
+        if (vi >= 0 && moved) vehicle_preview_placed = 1;   /* P-B4: nobody is seated in it; the player walks up and takes the seat */
+        else if (vi == -1) vehicle_retry_tick = gameplay.tick + 30;   /* table full: the audit counters say so, retry in a second */
+    }
+}
+
+/* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
+static void vehicles_frame(float dt, float focus[3]) {
+    vehicle_traces_frame = 0;
+    if (!vehicle_ready || !coll_loaded()) return;
+    vehicles_reconcile();
+    int traces = 0;
+    vehicle_world_t world = { vehicle_trace, NULL };
+    vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+    vehicle_traces_frame = (uint32_t)traces;
+    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
+    vehicle_player_frame(focus);                   /* focus is the player's feet: they follow the seat, or leave it */
+    vehicle_riders_frame();                        /* P-B5: the seated actors follow their seats */
+}
+
+/* The vehicles' and their seated riders' placements, rebuilt every frame from the vehicle state (the actors' and bodies' way, sync_actor_models):
+ * the vehicle at its pose origin (vehicle_node_pose), then a Chief for every seat the player occupies (rider 1), at the seat marker of the
+ * posed vehicle (units.c unit_enter_seat / object_attach_to_marker) in the seat's idle clip. */
+static void sync_vehicle_placements(void) {
+    if (!vehicle_ready || cinema_mode) return;
+    uint32_t now = gameplay.tick;
+    for (int slot = 0; slot < VEHICLE_MAX; slot++) {
+        const vehicle_t *v = &vehicles.v[slot];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) continue;
+        if (placement_count >= placement_capacity) return;
+        placement_t *p = &placements[placement_count++];
+        memset(p, 0, sizeof(*p));
+        p->model = (uint16_t)vehicle_model[v->type]; p->actor = -1; p->device = -1; p->scale = 1.0f;
+        p->vehicle = (uint8_t)(slot + 1); p->representation = 1; p->anim.anim = -1;
+        vehicle_pose_t vp;
+        vehicle_node_pose(&vehicle_defs, v, &vp);
+        memcpy(p->pos, vp.origin, 12);
+        memcpy(p->r, vp.r, sizeof(p->r));
+        placement_visibility(p);
+        if (player_body < 0 || !models[player_body].graph || !models[player_body].rig) continue;
+        const model_t *vm = &models[vehicle_model[v->type]];
+        const dcvh_type_t *ty = &vehicle_defs.types[v->type];
+        anim_mat_t place, skin[ANIM_MAX_NODES];
+        int have_skin = 0;
+        for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_SEATS_DRAWN && s < VEHICLE_MAX_SEATS; s++) {
+            const vehicle_seat_draw_t *d = &vehicle_seat_draw[v->type][s];
+            if (v->rider[s] != 1 || !d->ok || placement_count >= placement_capacity) continue;
+            if (!have_skin) {
+                vehicle_world_matrix(&vp, &place);
+                if (vehicle_posable(vm)) pose_vehicle(vm, &vp, skin);
+                have_skin = 1;
+            }
+            anim_mat_t local, world;
+            if (vehicle_posable(vm)) anim_mat_mul(&skin[d->node], &d->local, &local);
+            else local = d->local;
+            anim_mat_mul(&place, &local, &world);
+            placement_t *c = &placements[placement_count++];
+            memset(c, 0, sizeof(*c));
+            c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
+            memcpy(c->pos, world.elem + 9, 12);
+            shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
+            /* units.c unit_enter_seat / unit_try_and_exit_seat: the enter clip, then the idle loop, then the exit clip (held on its last frame until the
+             * unit is detached); the clip time is the ticks gone plus the part of the next one the accumulator holds */
+            const anim_set_t *cset = &models[player_body].graph->set;
+            int clip = d->idle, one_shot = 0;
+            float elapsed = 0.0f;
+            if (v->seat_phase == VEHICLE_PHASE_ENTERING && d->enter >= 0) { clip = d->enter; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks); }
+            else if ((v->seat_phase == VEHICLE_PHASE_EXITING || v->seat_phase == VEHICLE_PHASE_EXIT_DONE) && d->exit >= 0) {
+                clip = d->exit; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks);
+            }
+            int frames = anim_frame_count(cset, clip);
+            c->anim.anim = clip; c->anim.looping = !one_shot;
+            if (one_shot) {
+                elapsed += vehicle_accum * 30.0f;
+                c->anim.t = elapsed < 0.0f ? 0.0f : elapsed > (float)(frames - 1) ? (float)(frames - 1) : elapsed;
+            } else c->anim.t = frames > 0 ? (float)(now % (uint32_t)frames) : 0.0f;
+            placement_visibility(c);
+        }
+    }
+}
+
+
 static int load_models(const char *name) {
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -2379,6 +3068,7 @@ static int load_models(const char *name) {
     uint32_t head[2], pak_head[2];
     loading_show("Preparing object placements",name);
     open_anims();
+    for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;   /* only the campaign gameplay branch below loads vehicle models */
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
     loading_show("Opening object placements",path);
     pl = fopen(path, "rb");
@@ -2413,7 +3103,7 @@ static int load_models(const char *name) {
     for (uint32_t j = 0; j < model_count; j++)
         models[j].placement_card = models[j].placement_mesh = models[j].held_card = 0;
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
-    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1;
+    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX;   /* the gameplay vehicles and their seated riders (sync_vehicle_placements) */
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
@@ -2432,7 +3122,8 @@ static int load_models(const char *name) {
         float f[6];
         memcpy(&tag, r, 4);
         memcpy(f, r + 4, sizeof(f));
-        if(campaign_mode && (r[28]==1 || r[28]==2)) continue;
+        int cryo_unit=campaign_mode && r[28]==2 && campaign_cryo_model(tag);
+        if(campaign_mode && (r[28]==1 || (r[28]==2 && !cryo_unit))) continue;
         uint32_t slot = mcount;
         for (uint32_t k = 0; k < mcount; k++)
             if (table[k * 3] == tag) { slot = k; break; }
@@ -2455,25 +3146,23 @@ static int load_models(const char *name) {
                     models[model_count].hero = 1;
             models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
-            models[model_count].vehicle = tn && (!strncmp(tn, "vehicles\\", 9) ||
-                                                 !strncmp(tn, "scenery\\vehicles\\", 17));
-            models[model_count].card_required = cinema_mode ? models[model_count].vehicle : prop_requires_card(tn);
             models[model_count].distant = tn && !strcmp(tn, "scenery\\halo\\halo");
             loaded_as[slot] = (int16_t)model_count++;
         }
         placement_t *p = &placements[placement_count++];
-        p->device=p->actor=-1;p->kind=r[28];
+        p->device=p->actor=-1;p->kind=cryo_unit ? 5 : r[28];
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
         rotation(f[3], f[4], f[5], p->r);
         p->scale = 1.0f;
+        p->script_name=campaign_mode ? (int16_t)scripted_object_for_placement(p->kind,tag,p->pos) : -1;
         /* DCPL byte 29 (tools/mapeditor profile, written by the placements step): 0 default, 1 mesh, 2 card. Old files hold
          * padding zeros; anything else is ignored. OpenCE draws every object as a mesh (render_objects.c render_object_list),
-         * so a card is the Dreamcast adaptation the profile asks for; a vehicle is always a card (no mesh fits the PVR),
-         * so its override is ignored here. */
+         * so a card is the Dreamcast adaptation the profile asks for. Default is the mesh, vehicles included. */
         p->representation = placement_representation(r[29]);
+        p->lod = placement_lod_byte(r[29]);
         if (p->kind == 5) { p->representation = 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks */
-        if (p->representation == 2 || (models[p->model].vehicle && p->representation != 1)) models[p->model].placement_card = 1;
+        if (p->representation == 2) models[p->model].placement_card = 1;
         else models[p->model].placement_mesh = 1;
         /* A machine opens: off its bind pose it is always a mesh (draw_models device_posed), so even a card-only door keeps its
          * mesh textures (model_mesh_requested: the mixed card + mesh model). */
@@ -2519,6 +3208,7 @@ static int load_models(const char *name) {
                 break;
             }
         }
+        vehicle_models_load(pakf,table,mcount,loaded_as);   /* P-B3: the Warthog (and every simulated type) this BSP places or a script creates, a mesh, never a card */
         for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries can be dropped in this BSP: its model as a card, as the actors' */
             if(held_models[k]>=0 || !weapon_has(&weapon,k)) continue;
             uint32_t wm=weapon_def(k)->model_tag;
@@ -2536,6 +3226,7 @@ static int load_models(const char *name) {
      * the next shot while the music is already playing. */
     if (!cinema_mode) load_viewmodel(pakf, table, mcount);
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
+    if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
     static_placement_count=placement_count;
     /* Later actors and BSP shots use the same model/animation archives.
      * Keep their already-open handles and index: reopening models.pak while
@@ -2562,6 +3253,7 @@ done:
 typedef struct {
     anim_mat_t node[ANIM_MAX_NODES];
     shz_vec3_t light[ANIM_MAX_NODES];
+    shz_vec4_t row[ANIM_MAX_NODES][3];   /* node's matrix by rows (x y z translation), for the second bone of a blended vertex: three dot products */
     int skinned;
 } draw_ctx_t;
 static draw_ctx_t draw_ctx;
@@ -2585,10 +3277,88 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
     }
     for (unsigned n = 0; n < m->nodes; n++) {
         anim_mat_mul(&base, &skin[n], &draw_ctx.node[n]);
+        const float *e = draw_ctx.node[n].elem;
+        draw_ctx.row[n][0] = shz_vec4_init(e[0], e[3], e[6], e[9]);
+        draw_ctx.row[n][1] = shz_vec4_init(e[1], e[4], e[7], e[10]);
+        draw_ctx.row[n][2] = shz_vec4_init(e[2], e[5], e[8], e[11]);
         const float *c = skin[n].elem;   /* skin columns: the images of the axes; S^T * lm */
         draw_ctx.light[n] = shz_vec3_scale(shz_vec3_dot3(lm,
             shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(c[3], c[4], c[5]),
             shz_vec3_init(c[6], c[7], c[8])), k127);
+    }
+}
+
+/* draw_part's base pass (not object detail), one forced-inline copy per (skinned, colour mode) so the loop carries no per-vertex branches
+ * on loop-invariant state and keeps its constants in registers (Boot E PARTS: the vertex loop was 75% of model time, about 1.8 us a
+ * vertex, with the frustum constants spilled to the stack). Colour modes: PV_FLAT a constant (glass, Cortana's additive glow, or white
+ * without normals), PV_SHADE the sun term sh_base + sh_mul * max(0, n . light), PV_FLASH that plus the flashlight beam. Same values as
+ * the general loop below (which the object detail pass still uses), up to the rounding of the folded shade constants. */
+enum { PV_FLAT, PV_SHADE, PV_FLASH };
+
+static inline __attribute__((always_inline)) void part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count,
+                                                                 const int skinned, const int mode, const float fr, const float fg,
+                                                                 const float fb, const float sh_base, const float sh_mul) {
+    const draw_ctx_t *c = &draw_ctx;
+    const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
+    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    const float cx = scr_cx, cy = scr_cy, sx = scr_sx, sy = scr_sy;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const uint8_t keep_mask = m->distant ? (uint8_t)~(1u << 1) : 0xFF;   /* distant: retain near/side clipping, no far plane */
+    const unsigned nodes = m->nodes;
+    unsigned loaded = 0xFFFF;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        SHZ_PREFETCH(vb + 48);
+        const float *vs = (const float *)vb;
+        unsigned n0 = 0;
+        shz_vec3_t p;
+        if (skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
+            n0 = vb[20];
+            unsigned n1 = vb[21];
+            float w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);
+            if (n0 >= nodes) n0 = 0;
+            if (n1 >= nodes) n1 = n0;
+            if (n0 != loaded) {   /* vertices are stored by node (convert_models.py): a reload per node, not per vertex */
+                shz_xmtrx_load_3x4(&c->node[n0]);
+                loaded = n0;
+            }
+            p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+            if (w < 0.999f && n1 != n0) {   /* node 1's image by three dot products: XMTRX keeps node 0 */
+                shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
+                shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
+                p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
+            }
+        } else {
+            if (loaded) { shz_xmtrx_load_3x4(&c->node[0]); loaded = 0; }
+            p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+        }
+        float *o = &xf[i * XF_STRIDE];
+        shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        const uint8_t oc = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) & keep_mask;
+        xf_out[i] = oc;
+        const int16_t *uv = (const int16_t *)(vb + 16);
+        o[3] = uv[0] * us;
+        o[4] = uv[1] * vs_;
+        float r = fr, g = fg, b = fb;
+        if (mode != PV_FLAT) {
+            const int8_t *n = (const int8_t *)(vb + 12);
+            float d = shz_vec3_dot(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]), c->light[n0]);
+            r = g = b = sh_base + sh_mul * (d > 0 ? d : 0);
+            if (mode == PV_FLASH) {
+                float f = flashlight_term(&flash, p.x, p.y, p.z);
+                r += f; g += f; b += f;
+            }
+        }
+        o[5] = r; o[6] = g; o[7] = b;
+        if (!(oc & (OUT_NEAR | OUT_GUARD))) {   /* a triangle of such vertices needs no clipping: project and pack once here (emit_pre) */
+            float inv = shz_invf_fsrra(p.z);
+            float *s = &xf_scr[i * 4];
+            s[0] = cx + p.x * inv * sx;
+            s[1] = cy - p.y * inv * sy;
+            s[2] = inv;
+            xf_argb[i] = pack_rgb(alpha, r, g, b);
+        }
     }
 }
 
@@ -2610,21 +3380,48 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     if (detail_mode && vertex_count) {
         const int16_t *uv0 = (const int16_t *)(src + 16);
         du = us * detail_su; dv = vs_ * detail_sv;
-        fu = floorf(uv0[0] * du); fv = floorf(uv0[1] * dv);
+        fu = shz_floorf(uv0[0] * du); fv = shz_floorf(uv0[1] * dv);
     }
     int loaded = -1;
+    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const int timed = show_stats >= 2;
+    uint64_t part_t0 = timed ? timer_us_gettime64() : 0;
+    if (!detail_mode) {   /* the base pass: specialised loops (part_vertices) */
+        int mode = PV_FLAT;
+        float fr = 1.0f, fg = 1.0f, fb = 1.0f, sh_base = 0.0f, sh_mul = 0.0f;
+        if (draw_kind == 4) { fr = .65f; fg = .78f; fb = .90f; }
+        else if (m->cortana && draw_kind == 2) fr = fg = fb = brightness;
+        else if (use_nrm) {
+            /* Space shots have no local lightmap. Lift the ship's ambient term so its dark Xbox texture remains visible against the sky. */
+            const int space = cinema_mode && space_exterior;
+            const float k = space ? 1.3f * brightness : brightness;
+            sh_base = (space ? 0.65f : 0.45f) * k;
+            sh_mul = (space ? 0.35f : 0.55f) * k;
+            /* the flashlight lights actors and scenery too, not additive glow */
+            mode = flash_models && flash.power > 0.0f && draw_kind != 2 ? PV_FLASH : PV_SHADE;
+        }
+        if (c->skinned) {
+            if (mode == PV_FLAT) part_vertices(m, src, vertex_count, 1, PV_FLAT, fr, fg, fb, 0, 0);
+            else if (mode == PV_SHADE) part_vertices(m, src, vertex_count, 1, PV_SHADE, 0, 0, 0, sh_base, sh_mul);
+            else part_vertices(m, src, vertex_count, 1, PV_FLASH, 0, 0, 0, sh_base, sh_mul);
+        } else {
+            if (mode == PV_FLAT) part_vertices(m, src, vertex_count, 0, PV_FLAT, fr, fg, fb, 0, 0);
+            else if (mode == PV_SHADE) part_vertices(m, src, vertex_count, 0, PV_SHADE, 0, 0, 0, sh_base, sh_mul);
+            else part_vertices(m, src, vertex_count, 0, PV_FLASH, 0, 0, 0, sh_base, sh_mul);
+        }
+    } else
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
+        SHZ_PREFETCH(vb + 48);
         const float *vs = (const float *)vb;
         const int8_t *n = (const int8_t *)(vb + 12);
         const int16_t *uv = (const int16_t *)(vb + 16);
         unsigned n0 = 0, n1 = 0;
         float w = 1.0f;
         if (c->skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
-            uint16_t w16;
             n0 = vb[20]; n1 = vb[21];
-            memcpy(&w16, vb + 22, 2);
-            w = w16 * (1.0f / 32767.0f);
+            w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);   /* 2-aligned like the int16 uv above (it was a real _memcpy call per vertex) */
             if (n0 >= m->nodes) n0 = 0;
             if (n1 >= m->nodes) n1 = n0;
         }
@@ -2633,15 +3430,14 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             loaded = (int)n0;
         }
         shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
-        if (w < 0.999f && n1 != n0) {
-            shz_xmtrx_load_3x4(&c->node[n1]);
-            loaded = (int)n1;
-            shz_vec3_t q = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+        if (w < 0.999f && n1 != n0) {   /* node 1's image by three dot products: XMTRX keeps node 0 for the next vertex */
+            shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
+            shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
             p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
         }
         float *o = &xf[i * XF_STRIDE];
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
-        xf_out[i] = outcode(p.x, p.y, p.z);
+        xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
         if (m->distant) xf_out[i] &= ~(1u << 1); /* retain near/side clipping */
         if (detail_mode) {
             o[3] = uv[0] * du - fu;
@@ -2661,20 +3457,32 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
                   ? (0.65f + 0.35f * lit) * 1.3f * brightness
                   : (0.45f + 0.55f * lit) * brightness;
         }
+        float r, g, b;
         if (draw_kind == 4) {
-            o[5] = .65f; o[6] = .78f; o[7] = .90f;
+            r = .65f; g = .78f; b = .90f;
         } else if (m->cortana && draw_kind == 2) {
-            o[5] = o[6] = o[7] = brightness;
+            r = g = b = brightness;
         } else {
-            float r = shade, g = shade, b = shade;
+            r = g = b = shade;
             if (use_nrm && flash_models && flash.power > 0.0f && draw_kind != 2) {   /* the flashlight lights actors and scenery too, not additive glow */
                 float f = flashlight_term(&flash, p.x, p.y, p.z);
                 r += f; g += f; b += f;
             }
-            o[5] = r; o[6] = g; o[7] = b;
+        }
+        o[5] = r; o[6] = g; o[7] = b;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {   /* a triangle of such vertices needs no clipping: project and pack once here (emit_pre) */
+            float inv = shz_invf_fsrra(p.z);
+            float *s = &xf_scr[i * 4];
+            s[0] = scr_cx + p.x * inv * scr_sx;
+            s[1] = scr_cy - p.y * inv * scr_sy;
+            s[2] = inv;
+            xf_argb[i] = pack_rgb(alpha, r, g, b);
         }
     }
+    uint64_t part_t1 = timed ? timer_us_gettime64() : 0;
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
+    prof_parts++;
+    prof_part_tris += index_count / 3;
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         if (idx[i] >= vertex_count || idx[i + 1] >= vertex_count || idx[i + 2] >= vertex_count)
             continue;
@@ -2682,7 +3490,17 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             continue;
         if (cull && back_facing(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]))
             continue;
-        clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
+        /* a triangle with no corner at the near plane or past the guard band needs no clipping: clip_emit would pass it on as it is */
+        if (!((xf_out[idx[i]] | xf_out[idx[i + 1]] | xf_out[idx[i + 2]]) & (OUT_NEAR | OUT_GUARD))) {
+            if (detail_mode) emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);   /* its own oargb */
+            else emit_pre(idx[i], idx[i + 1], idx[i + 2]);
+        } else
+            clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
+    }
+    if (timed) {
+        uint64_t part_t2 = timer_us_gettime64();
+        prof_part_vtx_us += (uint32_t)(part_t1 - part_t0);
+        prof_part_tri_us += (uint32_t)(part_t2 - part_t1);
     }
 }
 
@@ -2846,8 +3664,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             uint16_t part_flags;
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
-            if (shader < 0 || shader >= m->shaders || (m->kind[shader] != 0) != translucent)
-                continue;
+            if (shader < 0 || shader >= m->shaders || (draw_fade > 0.0f ? !translucent : (m->kind[shader] != 0) != translucent))
+                continue;   /* a fading body draws every part in the translucent pass */
             if (!cinema_mode && (part_flags & PART_CINEMATIC_ONLY))
                 continue;
             if (detail_mode) {   /* object detail (draw_detail): the parts the opaque pass drew, under their shader's detail layer */
@@ -2870,6 +3688,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (!t && kind != 4) continue;
             draw_kind = kind;
             draw_alpha = kind == 4 ? 72 : 255;
+            if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
             const pvr_poly_hdr_t *header = !t ? &glass_header :
                 !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : &t->tr;
             pvr_prim(header, sizeof(*header));
@@ -2952,6 +3771,89 @@ static void pose_corpse(const model_t *m, const corpse_t *c, int slot, anim_mat_
     pose_layers(m, &l, skin);
 }
 
+/* Dead bodies fade (Dreamcast departure, the user's rulings 2026-10-19; docs/PERF_NOTES.md): OpenCE keeps a dead unit as a persistent object
+ * and collects garbage only under pressure and never while a player sees it (objects.c objects_garbage_collection 4104-4252, corpse.h).
+ * The port is CPU bound on skinned vertices and a body costs what a live actor costs to draw, so every actor body (enemies and marines
+ * alike) holds its last frame CORPSE_FADE_DELAY ticks after its death clip ends, fades out over CORPSE_FADE_TICKS on the translucent list,
+ * then leaves the pool. Only hero assets (HERO_MODELS) and the player's own body stay. */
+#define CORPSE_FADE_DELAY 30   /* 1 s at 30 ticks */
+#define CORPSE_FADE_TICKS 15
+static float corpse_fade_alpha(const corpse_t *c) {
+    if (c->is_player)
+        return 1.0f;
+    const char *name = asset_tag_name(c->model_tag);
+    for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
+        if (!strcmp(name, HERO_MODELS[h])) return 1.0f;
+    uint32_t start = c->start_tick + c->clip_frames + CORPSE_FADE_DELAY;
+    if (gameplay.tick <= start) return 1.0f;
+    uint32_t t = gameplay.tick - start;
+    return t >= CORPSE_FADE_TICKS ? 0.0f : 1.0f - (float)t * (1.0f / CORPSE_FADE_TICKS);
+}
+
+/* Characters behind walls (Dreamcast departure, the user's ruling 2026-10-19; docs/PERF_NOTES.md): OpenCE draws an object whose cluster the
+ * portals reach (render visibility), so a crewman behind a bulkhead in a visible room is drawn whole, about 1 ms of skinned vertices. A
+ * gameplay actor or a body is skipped only when it is wholly hidden: seven sight rays from the eye (coll_trace_vision: the solid BSP hull;
+ * glass and force fields, material types 9 and 10, let the ray through) to its feet, chest and head and to both sides of its chest and
+ * head (its radius plus a margin, across the view) are all blocked. A partly visible enemy is always drawn (the user's rule: never cull a
+ * target that peeks out). Never culled: an actor shooting at the player, anything closer than OCCL_NEAR. Each is re-tested every
+ * OCCL_RETEST frames, staggered, and stays drawn OCCL_HOLD frames after a ray last reached it, so nobody pops in late stepping out of
+ * cover. Doors and scenery do not hide anything (not in the ray). Cutscenes are not tested. */
+#define OCCL_RETEST 4
+#define OCCL_HOLD 15
+#define OCCL_NEAR 4.0f
+#define OCCL_SLOTS (GP_MAX_ACTORS + CORPSE_MAX)
+static struct { uint32_t tested, seen; uint8_t valid; } occl[OCCL_SLOTS];
+static uint32_t occl_frame, prof_occluded, occluded_f;
+
+static int sight_ray_clear(const float to[3]) {
+    float from[3] = { cam[0], cam[1], cam[2] }, end[3] = { to[0], to[1], to[2] };
+    for (int hop = 0; hop < 3; hop++) {   /* through at most a few panes of glass */
+        coll_trace_t t;
+        if (!coll_trace_vision(from, end, &t)) return 1;
+        if (t.material != 9 && t.material != 10) return 0;
+        for (int k = 0; k < 3; k++) from[k] += (end[k] - from[k]) * t.fraction;
+        float dx = end[0] - from[0], dy = end[1] - from[1], dz = end[2] - from[2];
+        float len2 = dx * dx + dy * dy + dz * dz;
+        if (len2 < 1e-4f) return 1;
+        float step = 0.02f * shz_inv_sqrtf(len2);   /* past the pane */
+        for (int k = 0; k < 3; k++) from[k] += (end[k] - from[k]) * step;
+    }
+    return 1;
+}
+
+static int placement_shooter(const placement_t *pl);
+
+/* 1: the placement is a gameplay actor or a body that no sight ray reached lately. translucent: the second pass reuses the first's answer. */
+static int character_hidden(const placement_t *pl, int translucent) {
+    if (cinema_mode || !coll_loaded()) return 0;
+    int slot;
+    float h, rad;
+    if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
+        slot = pl->actor; h = gameplay.actors[pl->actor].height; rad = gameplay.actors[pl->actor].radius;
+        if (placement_shooter(pl)) return 0;   /* shooting at the player: always drawn */
+    } else if (pl->corpse) { slot = GP_MAX_ACTORS + pl->corpse - 1; h = 0.3f; rad = 0.5f; }   /* a body lies flat: wide, low */
+    else return 0;
+    if (h <= 0.0f) h = 0.6f;
+    if (rad <= 0.0f) rad = 0.2f;
+    float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], d2 = dx * dx + dy * dy;
+    if (d2 < OCCL_NEAR * OCCL_NEAR) { occl[slot].valid = 0; return 0; }
+    if (!translucent && (!occl[slot].valid || occl_frame - occl[slot].tested >= OCCL_RETEST)) {
+        if (!occl[slot].valid) occl[slot].seen = occl_frame;   /* a new actor starts drawn */
+        occl[slot].valid = 1;
+        occl[slot].tested = occl_frame - (uint32_t)(slot & (OCCL_RETEST - 1));   /* staggered */
+        /* across the view in XY: the side points sit on the silhouette's edges, a margin past the body radius */
+        float inv = shz_inv_sqrtf(d2), sx = -dy * inv * (rad + 0.1f), sy = dx * inv * (rad + 0.1f);
+        static const float pts[7][2] = { { 0.95f, 0 }, { 0.55f, 0 }, { 0.1f, 0 }, { 0.55f, 1 }, { 0.55f, -1 }, { 0.9f, 1 }, { 0.9f, -1 } };
+        for (int r = 0; r < 7; r++) {
+            float p[3] = { pl->pos[0] + sx * pts[r][1], pl->pos[1] + sy * pts[r][1], pl->pos[2] + h * pts[r][0] };
+            if (sight_ray_clear(p)) { occl[slot].seen = occl_frame; break; }
+        }
+    }
+    int hidden = occl_frame - occl[slot].seen > OCCL_HOLD;
+    if (hidden && !translucent) prof_occluded++;
+    return hidden;
+}
+
 static int chunk_key_cmp(const void *a, const void *b);
 
 /* Root remains source-rate motion; only the root-relative limb picture is sampled.
@@ -2974,13 +3876,12 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
     centre[0] = world.x; centre[1] = world.y; centre[2] = world.z;
 }
 
-/* Only a vehicle (unless this placement asks for its mesh) or a placement that asks for a card (byte 29 / REPRESENTATION 2)
- * may be drawn as one. A model's atlas is per model (a sibling placement asked for it), so an unmarked or mesh placement
+/* Only a placement that asks for a card (byte 29 / REPRESENTATION 2) may be drawn as one. A model's atlas is per model (a sibling placement asked for it), so an unmarked or mesh placement
  * of the same model must not inherit it: Default stays the mesh rules (OpenCE draws every object as a mesh), and a mesh
  * actor needs no card pose either. */
 static int placement_may_card(const model_t *m, const placement_t *pl) {
     if (m->machine || pl->kind == 5) return 0;   /* doors, gates and other machines are never cards */
-    return (vehicle_card(m) && pl->representation != 1) || pl->representation == 2;
+    return pl->representation == 2;
 }
 
 /* A live actor engaging the player (gameplay.c: GP_ATTACK with the player as target). */
@@ -2994,7 +3895,17 @@ static int placement_shooter(const placement_t *pl) {
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
 #define CULL_UNIT 0.1f
+/* Static scenery (.pl kind 0: rocks, trees, crates) in gameplay (Dreamcast departure, the user's ruling 2026-10-19): drawn out to the far
+ * clip, which the VIDEO draw distance scales (far_gameplay), in its far version past MODEL_FAR, instead of vanishing at MODEL_FAR (15 wu
+ * x draw distance): a Warthog driver hit rocks and trees he could not see. OpenCE draws scenery to its own distance anyway; the low LOD
+ * keeps the cost down. A .pl draw distance (pl->cull) still wins. */
+static int far_scenery(const placement_t *pl) {
+    return !cinema_mode && pl->kind == 0 && !pl->cinema_anim && !pl->cull && pl->actor < 0 && !pl->corpse && !pl->vehicle;
+}
+
 static float placement_reach(const model_t *m, const placement_t *pl, int translucent) {
+    if (pl->vehicle) return far_gameplay;
+    if (far_scenery(pl)) return far_gameplay;   /* P-B3: a gameplay vehicle is a mesh out to the far plane, not MODEL_FAR (its pixel cutoffs cull it, vehicle_lod) */
     if (pl->cull) return (float)pl->cull * CULL_UNIT;
     return !translucent && m->card_mem && placement_may_card(m, pl) ? CARD_FAR : MODEL_FAR;
 }
@@ -3061,8 +3972,10 @@ static int placement_in_rects(const placement_t *pl, float rad) {
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
+        occl_frame++;
         card_count = 0;
         held_count = 0;
+        vehicle_tris_frame = 0;
         model_detail_count = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
@@ -3073,8 +3986,9 @@ static void draw_models(int translucent) {
         const model_t *m = &models[pl->model];
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
-        } else if (!(translucent ? m->has_translucent : m->has_opaque) ||
-                   (translucent && placement_card[k])) continue;
+        } else if (!(translucent ? m->has_translucent || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f)
+                                 : m->has_opaque) ||
+                   (translucent && placement_card[k])) continue;   /* a fading body is drawn whole in the translucent pass */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
@@ -3134,6 +4048,9 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[placement_order[k].i];
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
+        const float fade = pl->corpse ? corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) : 1.0f;
+        if (fade < 1.0f && !translucent) continue;   /* a fading body: the translucent pass draws all of it */
+        if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
         impostor_sample_t motion_sample;
         float motion_centre[3], motion_basis[9];
         const motion_card_t *motion = placement_motion(m, pl, &motion_sample, motion_centre, motion_basis);
@@ -3144,25 +4061,25 @@ static void draw_models(int translucent) {
         anim_mat_t skin[ANIM_MAX_NODES];
         /* A machine off its bind pose (device_posed) is posed at any range: an open door far away stays open. */
         int posed_device = !cinema_mode && device_posed(m, pl);
-        int posed = posed_device || (pl->anim.anim >= 0 &&
+        int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
+        int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || pl->corpse || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in) */
-        /* Cinematics keep character/prop meshes and use cards only for vehicles.
+                    (cinema_mode || pl->corpse || pl->seated || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in) */
+        /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
-            /* A cutscene vehicle without a resident atlas is hidden (unless this placement asked for its mesh). */
             .force_card = placement_may_card(m, pl),
-            /* Mesh override (OpenCE's only behaviour), a vehicle's included: the user chose it in dce-map-editor. */
+            /* Mesh override (OpenCE's only behaviour): the user chose it in dce-map-editor. */
             .force_mesh = pl->representation == 1,
             /* Never replace source limb animation with an idle picture. */
-            .locked = m->distant || (cinema_mode && pl->representation != 2 && (!m->vehicle || pl->representation == 1)) ||
+            .locked = m->distant || (cinema_mode && pl->representation != 2) ||
                       (pl->cinema_anim && !motion && !cinema_mode) ||
                       posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
-            .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR,
+            .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && !far_scenery(pl),
             .list_full = verts_left <= floor + 60,
             .pressure = lod_pressure,
             .hero = m->hero,
@@ -3179,7 +4096,22 @@ static void draw_models(int translucent) {
             .all_cards = !cinema_mode && object_detail->all_cards,
             .always_far = !cinema_mode && object_detail->always_far,
         };
-        int mode = impostor_choose(&choice);
+        int mode;
+        if (pl->vehicle) {   /* P-B3: OpenCE render_model's cutoffs on the projected diameter (vehicle_lod), never a card */
+            const vehicle_t *vv = &vehicles.v[pl->vehicle - 1];
+            int occupied = vehicle_occupied(vv);
+            float pixels = dist2 > 1e-6f ? 2.0f * size * shz_inv_sqrtf(dist2) : 1e9f;
+            int lod = vehicle_lod(&vehicle_defs.types[vv->type], pixels, occupied, lod_pressure);
+            if (lod != VEHICLE_LOD_NONE && !occupied && verts_left <= floor + 60) lod = VEHICLE_LOD_NONE;   /* the list has no room: the player's own never drops */
+            mode = lod == VEHICLE_LOD_NEAR ? IMPOSTOR_DRAW_NEAR : lod == VEHICLE_LOD_FAR ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
+        } else mode = impostor_choose(&choice);
+        if (mode == IMPOSTOR_DRAW_NEAR && far_scenery(pl) && dist2 > MODEL_FAR * MODEL_FAR) mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version */
+        if (mode == IMPOSTOR_DRAW_NEAR && m->character && !m->hero) {   /* the character LOD rule above */
+            int lod = placement_lod(pl);
+            if (lod == PLACEMENT_LOD_LOW ||
+                (lod == PLACEMENT_LOD_AUTO && (actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE)))
+                mode = IMPOSTOR_DRAW_FAR;
+        }
         if (mode == IMPOSTOR_DRAW_CARD) {
             card_queue[card_count++] = placement_order[k].i;
             placement_card[placement_order[k].i] = 1;
@@ -3189,7 +4121,11 @@ static void draw_models(int translucent) {
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
         }
-        if (posed_device)
+        if (posed_vehicle) {
+            vehicle_pose_t vp;
+            vehicle_node_pose(&vehicle_defs, &vehicles.v[pl->vehicle - 1], &vp);
+            PROFILE_JOB(FP_ANIMATION, pose_vehicle(m, &vp, skin));
+        } else if (posed_device)
             PROFILE_JOB(FP_ANIMATION, pose_device(m, &devices.dev[pl->device], skin));
         else if (posed && pl->corpse)
             PROFILE_JOB(FP_ANIMATION, pose_corpse(m, &corpse_pool.c[pl->corpse - 1], pl->corpse - 1, skin));
@@ -3199,7 +4135,11 @@ static void draw_models(int translucent) {
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, skin));
         build_ctx(m, pl, posed ? skin : NULL);
+        uint32_t tris_before = frame_triangles;
+        draw_fade = fade < 1.0f ? fade : 0.0f;
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        draw_fade = 0.0f;
+        if (pl->vehicle || pl->seated) vehicle_tris_frame += frame_triangles - tris_before;   /* the stats box: what the vehicles and their riders cost */
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
@@ -3347,18 +4287,12 @@ static void load_motion_cards(void);
  * still needed when another instance of the model keeps it: the card actors then draw cards and the mesh actors meshes. */
 static int model_card_requested(const model_t *m) { return !m->machine && (m->cinematic_card_requested || m->placement_card); }
 static int model_mesh_requested(const model_t *m) {
-    return m->cinematic_mesh_requested || (m->placement_mesh && (m->placement_card || m->vehicle));
-}
-/* A vehicle follows the card policy (always a card, hidden without its atlas) unless every placement / actor of it in this
- * BSP asked for the mesh (byte 29 == 1 / REPRESENTATION 1): then it is an ordinary mesh model, the user's choice. A vehicle
- * with card and mesh instances is a mixed model: cards where asked, mesh textures resident for the rest. */
-static int vehicle_card(const model_t *m) {
-    return m->vehicle && (model_card_requested(m) || !model_mesh_requested(m));
+    return m->cinematic_mesh_requested || (m->placement_mesh && m->placement_card);
 }
 
 /* The model's state for impostor.c's residency policy (pure, host-tested). */
 static impostor_card_state_t model_card_state(const model_t *m) {
-    impostor_card_state_t s = { .vehicle = vehicle_card(m), .card_requested = model_card_requested(m),
+    impostor_card_state_t s = { .card_requested = model_card_requested(m),
                                 .mesh_requested = model_mesh_requested(m),
                                 .atlas = m->card_mem ? IMPOSTOR_ATLAS_RESIDENT : m->card_fail };
     if (cinema_mode && m->cinema_blob) {
@@ -3388,26 +4322,21 @@ static void load_cards(void) {
     pak_ok = 1;
     for (uint32_t i = 0; i < placement_count; i++)
         if (uses[placements[i].model] < UINT16_MAX) uses[placements[i].model]++;
-    /* Static atlases first (an explicit request, a scene vehicle, then the rest), the scripted clip atlases after them
+    /* Static atlases first (an explicit request or a held weapon, most used first), the scripted clip atlases after them
      * (load_motion_cards below): a requested model's static atlas is reserved before any clip can take its VRAM. */
-    for (int pass = 0; pass < 3; pass++) {
-      for (;;) {
+    for (;;) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
-            int requested = model_card_requested(&models[i]) && !vehicle_card(&models[i]);
+            int requested = model_card_requested(&models[i]);
             int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
-            int eligible = vehicle_card(&models[i]) || requested || held;
-            if (eligible && !models[i].card_tried &&
-                (requested || held || (cinema_mode && models[i].scene_actor_model) ? 0 :
-                                          cinema_mode && models[i].card_required ? 1 : 2) == pass &&
+            if ((requested || held) && !models[i].card_tried &&
                 (pick < 0 || uses[i] > uses[pick])) pick = (int)i;
         }
         if (pick < 0)
             break;
         model_t *m = &models[pick];
         m->card_tried = 1;
-        /* OpenCE cinematic movie stars retain meshes; do not spend atlas VRAM on them. */
-        if (m->distant || (cinema_mode && !vehicle_card(m) && !model_card_requested(m)))
+        if (m->distant)
             continue;
         uint32_t row = 0;
         while (row < head[1] && table[row * 3] != m->tag) row++;
@@ -3454,7 +4383,6 @@ static void load_cards(void) {
         m->card_bytes = bytes;
         m->card_hdr = t.tr;
         card_vram += bytes;
-      }
     }
 done:
     free(table); free(uses); free(blob);
@@ -3462,7 +4390,7 @@ done:
     if (!pak_ok)   /* no usable impostors.pak: every requested static atlas is missing */
         for (uint32_t i = 0; i < model_count; i++)
             if (!models[i].card_mem && !models[i].card_fail && !models[i].distant &&
-                (vehicle_card(&models[i]) || model_card_requested(&models[i]))) {
+                model_card_requested(&models[i])) {
                 models[i].card_tried = 1;
                 models[i].card_fail = IMPOSTOR_ATLAS_NO_PAK;
             }
@@ -3470,7 +4398,7 @@ done:
 }
 
 /* Scene/clip keyed atlases: I/O and uploads only at loading boundaries. A requested card whose clips are missing, stale or
- * over budget degrades to the mesh (resolve_card_requests); a vehicle's is hidden. */
+ * over budget degrades to the mesh (resolve_card_requests). */
 #define MOTION_CARD_RAM_MAX (256u * 1024u)
 static void load_motion_cards(void) {
     if (!cinema_mode) return;
@@ -3484,10 +4412,10 @@ static void load_motion_cards(void) {
     if (length < 0) goto done;
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
-        if ((!vehicle_card(m) && !m->cinematic_card_requested) || !m->cinema_blob || m->motion_tried ||
-            (m->hero && !m->cinematic_card_requested) || m->distant) continue;
+        if (!m->cinematic_card_requested || !m->cinema_blob || m->motion_tried ||
+            m->distant) continue;
         /* A requested model without its static atlas degrades to the mesh whatever its clips do: spend no VRAM on them. */
-        if (!vehicle_card(m) && !m->card_mem) continue;
+        if (!m->card_mem) continue;
         m->motion_tried = 1;
         unsigned loaded = 0;
         for (uint32_t j = 0; j < head[1]; j++) {
@@ -3549,23 +4477,21 @@ done:
  * render_object_list), so a card is the Dreamcast VRAM/vertex adaptation and a request that cannot be satisfied (no atlas
  * row, unreadable atlas, VRAM cap or reserve, missing clips, motion RAM cap) degrades PER MODEL to the mesh: the atlas is
  * released for the mesh textures, its placements lose representation 2, and the reason is logged. It never fails the
- * scene. A vehicle has no mesh fallback (its textures do not fit 8 MB of VRAM): it stays hidden, as before. */
+ * scene. Vehicles follow the same rule. */
 static void resolve_card_requests(void) {
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
         impostor_card_state_t state = model_card_state(m);
         int verdict = impostor_card_verdict(&state);
         m->card_degraded = verdict == IMPOSTOR_CARD_DEGRADE;
-        if (verdict != IMPOSTOR_CARD_DEGRADE && verdict != IMPOSTOR_CARD_HIDE) continue;
+        if (verdict != IMPOSTOR_CARD_DEGRADE) continue;
         const char *name = asset_tag_name(m->tag);
-        printf("%s: %s (tag %lu): %s", verdict == IMPOSTOR_CARD_HIDE ? "Vehicle card unavailable; vehicle hidden" :
-               "Card request degraded to mesh", name ? name : "?", (unsigned long)m->tag, impostor_card_reason(&state));
+        printf("Card request degraded to mesh: %s (tag %lu): %s", name ? name : "?", (unsigned long)m->tag,
+               impostor_card_reason(&state));
         if (state.clips_needed) printf(" (clips %u/%u)", state.clips_resident, state.clips_needed);
         printf(", %lu KB atlas, %lu KB VRAM free\n", (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
-        if (m->card_degraded) {
-            free_cards(m);   /* its VRAM now belongs to the mesh textures */
-            m->card_only = 0;
-        }
+        free_cards(m);   /* its VRAM now belongs to the mesh textures */
+        m->card_only = 0;
     }
     /* Placements read from the .pl file keep their request only when it was met; cutscene actors are rebuilt each frame. */
     for (uint32_t k = 0; k < static_placement_count; k++)
@@ -3641,8 +4567,8 @@ static void update_placement_anims(float dt) {
 static void draw_viewmodel(int translucent) {
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
-    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have))
-        return;
+    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have) || player_vehicle >= 0)
+        return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
     pl.scale = 1.0f;
     for (int i = 0; i < 3; i++)
@@ -3793,7 +4719,7 @@ static void draw_projectiles(void) {
             draw_streak(FX_SHEET_FLASH, 1, head, tail, size, argb);
         } else if (d->render_class == WPN_RENDER_GRENADE) {
             if (d->flags & 4u) {   /* the plasma grenade glows blue */
-                float pulse = 0.75f + 0.25f * sinf((float)(gameplay.tick + i * 3) * 0.5f);
+                float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
                 argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f, pulse);
                 draw_streak(FX_SHEET_FLASH, 1, head, head, 0.05f, argb);
             } else
@@ -3956,9 +4882,9 @@ static void draw_detail(void) {
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     verts_left = LIST_VERTEX_BUDGET;
-    PROFILE_JOB(FP_MODELS, draw_viewmodel(translucent));   /* first: the vertex budget must not starve it */
+    PROFILE_JOB(FP_MODELS, MOD_TIMED(0, draw_viewmodel(translucent)));   /* first: the vertex budget must not starve it */
     if (!translucent)
-        PROFILE_JOB(FP_MODELS, draw_models(0));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
+        PROFILE_JOB(FP_MODELS, MOD_TIMED(1, draw_models(0)));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
     /* The translucent world (glass, foliage, sky layers) can use the whole list when the view is level or up, leaving no vertices for the
      * small things drawn after it: pickups (cards), projectiles, tracers, particles. They keep FX_VERTEX_RESERVE of the list. */
     uint32_t fx_held = 0;
@@ -3994,10 +4920,10 @@ static void draw_list(int translucent) {
     frame_profile_enter(&frame_profile, bsp_job, timer_us_gettime64());
     if (translucent) {
         verts_left += fx_held;
-        PROFILE_JOB(FP_MODELS, draw_models(1));            /* blended things go over the world */
+        PROFILE_JOB(FP_MODELS, MOD_TIMED(2, draw_models(1)));            /* blended things go over the world */
         draw_cards();
-        PROFILE_JOB(FP_FX, draw_fx());
-        PROFILE_JOB(FP_FX, draw_projectiles());
+        PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
 #endif
@@ -4121,13 +5047,41 @@ static void draw_verbose(float y) {
     snprintf(line,sizeof(line),"DRAW chunks %lu detail %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
              (unsigned long)frame_detail_chunks,(unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
     verbose_row(y+56,line);
-    snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  tracked AICA %lu KB",
+    /* VTX: the largest frame's TA vertex buffer use since pvr_init (KOS pvr_misc.c reads PVR_TA_VERTBUF_POS at every render
+     * start), against the 2 MiB level_pvr.vertex_buf_size: the measured headroom before that size is cut (both banks shrink). */
+    pvr_stats_t vstat;
+    unsigned long vtx_max_kb=pvr_get_stats(&vstat)==0?(unsigned long)(vstat.vtx_buffer_used_max/1024):0;
+    snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  VTX %lu/%lu KB  AICA %lu KB",
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
-             (unsigned long)(resource_peak_audio/1024));
+             vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
     verbose_row(y+70,line);
     snprintf(line,sizeof(line),"GPU screen %.1fms (%s direct)",stats_present_ns*1e-6,screen_low?"320x240":"640x480");
     verbose_row(y+84,line);
-    y+=98;
+    snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu",(unsigned long)perf_frame.trace_sight,
+             (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
+             (unsigned long)perf_frame.trace_move,(unsigned long)perf_frame.trace_proj,(unsigned long)perf_frame.trace_player);
+    verbose_row(y+98,line);
+    snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
+             (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
+    verbose_row(y+112,line);
+    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
+             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)occluded_f);
+    verbose_row(y+126,line);
+    snprintf(line,sizeof(line),"SIM ai %lu gp %lu drop %lu",(unsigned long)sim_ai_f,(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks);
+    verbose_row(y+140,line);
+    snprintf(line,sizeof(line),"FXSPLIT update %.1f fx %.1f proj %.1f hud %.1f ms (last render)",fx_us_f[0]*.001f,fx_us_f[1]*.001f,fx_us_f[2]*.001f,fx_us_f[3]*.001f);
+    verbose_row(y+154,line);
+    snprintf(line,sizeof(line),"MODSPLIT ms rig %.1f op %.1f tr %.1f  verts rig %lu op %lu tr %lu",mod_us_f[0]*.001f,mod_us_f[1]*.001f,mod_us_f[2]*.001f,
+             (unsigned long)mod_vtx_f[0],(unsigned long)mod_vtx_f[1],(unsigned long)mod_vtx_f[2]);
+    verbose_row(y+168,line);
+    snprintf(line,sizeof(line),"PARTS vtx loop %.1f tri loop %.1f ms  parts %lu tris %lu  frame tris %lu",part_f[0]*.001f,part_f[1]*.001f,
+             (unsigned long)part_f[2],(unsigned long)part_f[3],(unsigned long)frame_triangles);
+    verbose_row(y+182,line);
+    snprintf(line,sizeof(line),"HUDSPLIT upd %.1f wpn %.1f unit %.1f sens %.1f nav %.1f msg %.1f scr %.1f  pips %.1f ms %lu",
+             hud_prof_f[0]*.001f,hud_prof_f[1]*.001f,hud_prof_f[2]*.001f,hud_prof_f[3]*.001f,hud_prof_f[4]*.001f,hud_prof_f[5]*.001f,
+             hud_prof_f[6]*.001f,hud_prof_f[7]*.001f,(unsigned long)hud_pips_f);
+    verbose_row(y+196,line);
+    y+=210;
     unsigned long worst=prof_worst_ms;
     if(cinema_mode) {
         const cinematic_frame_t *f=cinematic_frame();
@@ -4179,6 +5133,13 @@ static void draw_verbose(float y) {
         snprintf(line,sizeof(line),"CARDS %lu drawn  %u models  %lu KB  pressure %d",
                  (unsigned long)frame_cards,carded,(unsigned long)(card_vram/1024),lod_pressure);
         verbose_row(y+42,line);
+        if(vehicle_ready) {
+            int live_vehicles=0,seated=0;
+            for(int i=0;i<VEHICLE_MAX;i++) if(vehicles.v[i].created) { live_vehicles++;seated+=vehicle_occupied(&vehicles.v[i]); }
+            snprintf(line,sizeof(line),"VEHICLES %d live  %d seated  %lu tris drawn  %lu traces  evict %lu refused %lu  verts left %lu",live_vehicles,seated,
+                     (unsigned long)vehicle_tris_frame,(unsigned long)vehicle_traces_frame,(unsigned long)vehicles.evictions,(unsigned long)vehicles.create_refused,(unsigned long)verts_left);
+            verbose_row(y+56,line);
+        }
     }
 }
 
@@ -4275,7 +5236,7 @@ static void draw_weapon_effects(void) {
     f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
-    f.weapon_kind = campaign_mode && !campaign_armed ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD */
+    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0) ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD */
     f.mag = weapon.mag;
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
@@ -4355,6 +5316,7 @@ static void video_apply_options(const video_t *video) {
     fx_set_cap(&fx_pool, particle_cap);
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
+    tex_cap_on = 0;   /* PERFORMANCE 128 cap NOT enabled yet: scope (actors + landscape only) unfinished; texture_cap_entry is inert */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
 }
@@ -4378,6 +5340,10 @@ static void level_pvr_start(const video_t *video) {
     screen_low = video_low(video);
     vid_set_mode(screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
     pvr_init(&level_pvr);
+    /* The texture pool KOS leaves after both TA banks (vertex + OPBs x (1 + overflow) + tile matrix + frame buffer, x2 for the
+     * 64-bit texture view): the number the VRAM budget work measures against, per video mode. */
+    printf("PVR: %s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : "640x480",
+           (unsigned long)(level_pvr.vertex_buf_size / 1024), (unsigned long)(pvr_mem_available() / 1024));
 }
 
 static void menu_pvr_start(void) {
@@ -4393,9 +5359,10 @@ static void video_setup(const video_t *video) {
     video_apply_options(video);
 }
 
-/* Opens the first list of a scene and books the time as PVR wait. KOS pvr_scene.c pvr_start_ta_rendering: with
- * vbuf_doublebuf_disabled the first pvr_list_begin after a pvr_scene_begin* blocks in pvr_wait_render_done until the previous
- * render has finished (the TA and the renderer share the one vertex buffer). Before this was booked here it hid in FP_OTHER. */
+/* Opens the first list of a scene and books the time as PVR wait. KOS pvr_scene.c pvr_start_ta_rendering: the first
+ * pvr_list_begin after a pvr_scene_begin* waits in pvr_wait_ready until the previous scene's render has STARTED (the TA bank
+ * it fed is then free to refill). With vbuf_doublebuf_disabled it also waited in pvr_wait_render_done for that render to
+ * FINISH (7.5-10 ms per frame, Boot B); level_pvr now double buffers, so only the first wait remains. */
 static void scene_first_list(pvr_list_t list) {
     uint64_t t = timer_us_gettime64();
     PROFILE_JOB(FP_WAIT, pvr_list_begin(list));
@@ -4408,9 +5375,13 @@ static uint64_t last_render_ns(void) {
     return pvr_get_stats(&s) == 0 && s.rnd_last_time < 1000000000ULL ? s.rnd_last_time : 0;
 }
 
-/* Before VRAM is freed or the PVR shut down: KOS pvr_wait_ready waits until the last scene starts rendering. */
+/* Before VRAM is freed or the PVR shut down. KOS pvr_wait_ready waits until the last submitted scene has started rendering
+ * (pvr_irq.c clears ta_busy at render start, PROFILING.md); pvr_wait_render_done then waits for that render to finish. With the
+ * vertex buffer double buffered the CPU runs a frame ahead of the GPU, so without both waits a freed texture could still be read
+ * by the in-flight render (and be reused by the next upload). Both return at once when nothing is pending. */
 static void render_drain(void) {
     pvr_wait_ready();
+    pvr_wait_render_done();
 }
 
 static void frame_counters_reset(void) {
@@ -4419,6 +5390,19 @@ static void frame_counters_reset(void) {
     frame_chunks = 0;
     frame_transforms = 0;frame_detail_chunks = 0;frame_budget_start = prof_budget_hits;
     frame_upload_us = 0;
+    /* the sim ran before this render: snapshot and clear its counters, and the culling counters of the render before */
+    perf_counters_read_reset(&perf_frame);
+    coll_stats_read_reset(&coll_frame);
+    cull_walks_f = portal_walks;cull_ovf_f = prof_portal_overruns;cull_rej_f = prof_rect_rejected;
+    cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
+    prof_portal_overruns = prof_rect_rejected = prof_rect_bypassed = prof_clip_emit = 0;
+    sim_ai_f = prof_ai_ticks;prof_ai_ticks = 0;
+    sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
+    for(int i=0;i<4;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
+    for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
+    part_f[0] = prof_part_vtx_us;part_f[1] = prof_part_tri_us;part_f[2] = prof_parts;part_f[3] = prof_part_tris;
+    prof_part_vtx_us = prof_part_tri_us = prof_parts = prof_part_tris = 0;
+    hud_game_profile(hud_prof_f, &hud_pips_f);
 }
 
 static int chunk_key_cmp(const void *a, const void *b) {
@@ -4429,9 +5413,35 @@ static int chunk_key_cmp(const void *a, const void *b) {
 /* The chunks that can be seen this frame (cluster visible, inside the view), nearest first. */
 static void build_chunk_order(void) {
     chunk_order_count = 0;
+    uint32_t group_tested = 0xFFFFFFFFu;
+    int group_visible = 0;
     for (uint32_t i = 0; i < counts[2]; i++) {
         const bsp_chunk *c = &chunks[i];
-        if (!(chunk_owner && counts[1] <= 64 ? (chunk_owner[i] & vis64) != 0 : visible[c->cluster]) || !chunk_in_view(c, i))
+        int wanted;
+        if (chunk_owner) {   /* any visible owner cluster */
+            const uint32_t *own = chunk_owner[i];
+            wanted = ((own[0] & vis_bits[0]) | (own[1] & vis_bits[1]) | (own[2] & vis_bits[2]) | (own[3] & vis_bits[3]) |
+                      (own[4] & vis_bits[4]) | (own[5] & vis_bits[5]) | (own[6] & vis_bits[6]) | (own[7] & vis_bits[7])) != 0;
+        } else wanted = visible[c->cluster];
+        if (!wanted)
+            continue;
+        if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
+            const float *k = chunk_cone[i];
+            shz_vec3_t ax = shz_vec3_init(k[0], k[1], k[2]), e = shz_vec3_init(cam[0], cam[1], cam[2]);
+            float dist = shz_vec3_magnitude(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7])));
+            if (shz_vec3_dot(e, ax) - k[4] < -(dist + k[8]) * k[3] - 1e-3f) { prof_cone_skipped++; continue; }
+        }
+        if (chunk_group_first) {   /* one box test per cell group, the box the cell had before the facing split */
+            uint32_t g = chunk_group_first[i];
+            if (g != group_tested) {
+                bsp_chunk box = chunks[g];
+                memcpy(box.lo, group_box[g], 12); memcpy(box.hi, group_box[g] + 3, 12);
+                group_tested = g;
+                group_visible = chunk_in_view(&box, g);
+            }
+            if (!group_visible)
+                continue;
+        } else if (!chunk_in_view(c, i))
             continue;
         /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
          * the first thing dropped when the budget ran out */
@@ -4571,7 +5581,42 @@ static void load_sky_mesh(int sky, const char *name) {
     sky_mesh_ready[sky] = 1;
 }
 
+/* One already clipped sky triangle to the TA. */
+static void space_emit(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
+    const float *corners[3] = { a, b, c };
+    for (int k = 0; k < 3; k++) {
+        const float *v = corners[k];
+        float inv = shz_invf_fsrra(v[2]);
+        pvr_vertex_t *out = pvr_dr_target();
+        out->flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        out->argb = argb;
+        out->oargb = 0;
+        out->x = (320.0f + v[0] * inv * focal * xsq) * rscale;
+        out->y = (240.0f - v[1] * inv * focal) * rscale;
+        /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
+         * A constant makes the card affine (warps at its diagonal). Scale
+         * all reciprocals equally: preserve UVs, keep sky behind space
+         * models. With z >= .001, sky reciprocal depth stays <= 1e-6. */
+        out->z = inv * depth;
+        out->u = v[3]; out->v = v[4];
+        pvr_dr_commit(out);
+    }
+}
+
 static void space_planet_triangle(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
+    /* Outcodes against the near plane and the four sides: all three corners outside one half space is out (the chain below would clip
+     * it to nothing), none outside any is in whole (the chain would return it unchanged, in order). Half spaces are linear, so this holds
+     * for corners behind the eye too. */
+    {
+        const float *tri[3] = { a, b, c };
+        unsigned oc[3];
+        for (int k = 0; k < 3; k++) {
+            float x = tri[k][0], y = tri[k][1], z = tri[k][2];
+            oc[k] = (z < .001f) | ((x < -frustum_x * z) << 1) | ((x > frustum_x * z) << 2) | ((y < -frustum_y * z) << 3) | ((y > frustum_y * z) << 4);
+        }
+        if (oc[0] & oc[1] & oc[2]) return;
+        if (!(oc[0] | oc[1] | oc[2])) { space_emit(a, b, c, argb, depth); return; }
+    }
     const float *in[3] = { a, b, c };
     float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
     int count = 0;
@@ -4599,25 +5644,8 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
     if (count < 3) return;
     count = clip_side(tmp, count, poly, 1, -1.0f, frustum_y);
     if (count < 3) return;
-    for (int i = 1; i + 1 < count; i++) {
-        const float *corners[3] = { poly[0], poly[i], poly[i + 1] };
-        for (int k = 0; k < 3; k++) {
-            const float *v = corners[k];
-            float inv = shz_invf_fsrra(v[2]);
-            pvr_vertex_t out = { 0 };
-            out.flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            out.argb = argb;
-            out.x = (320.0f + v[0] * inv * focal * xsq) * rscale;
-            out.y = (240.0f - v[1] * inv * focal) * rscale;
-            /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
-             * A constant makes the card affine (warps at its diagonal). Scale
-             * all reciprocals equally: preserve UVs, keep sky behind space
-             * models. With z >= .001, sky reciprocal depth stays <= 1e-6. */
-            out.z = inv * depth;
-            out.u = v[3]; out.v = v[4];
-            pvr_prim(&out, sizeof(out));
-        }
-    }
+    for (int i = 1; i + 1 < count; i++)
+        space_emit(poly[0], poly[i], poly[i + 1], argb, depth);
 }
 
 static void draw_space_planets(void) {
@@ -4755,7 +5783,7 @@ static void gsky_load(int sky) {
             uint32_t base;
             memcpy(&kind, sh + 6, 2); memcpy(&base, sh + 8, 4);
             int entry = base == WPN_NONE ? -1 : find_entry(base, 0);
-            gpu_texture *t = texture_for(entry);
+            gpu_texture *t = texture_for_sky(entry);
             if (!t) continue;
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
@@ -4791,15 +5819,19 @@ static void gsky_load(int sky) {
     gsky.ni = (uint16_t)ni;
 }
 
+static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
 static void gsky_draw(int blended) {
     if (!gsky.nv || sky_index != gsky.sky) return;
-    for (unsigned i = 0; i < gsky.nv; i++) {   /* camera rotation only: the sky never moves */
-        for (int k = 0; k < 3; k++) {
-            const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
-            gsky.xv[i][k] = gsky.v[i][0] * axis[0] + gsky.v[i][1] * axis[1] + gsky.v[i][2] * axis[2];
+    if (!gsky_xf_frame) {
+        for (unsigned i = 0; i < gsky.nv; i++) {   /* camera rotation only: the sky never moves */
+            for (int k = 0; k < 3; k++) {
+                const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
+                gsky.xv[i][k] = gsky.v[i][0] * axis[0] + gsky.v[i][1] * axis[1] + gsky.v[i][2] * axis[2];
+            }
+            gsky.xv[i][3] = gsky.v[i][3];
+            gsky.xv[i][4] = gsky.v[i][4];
         }
-        gsky.xv[i][3] = gsky.v[i][3];
-        gsky.xv[i][4] = gsky.v[i][4];
+        gsky_xf_frame = 1;
     }
     for (unsigned p = 0; p < gsky.np; p++) {
         const gsky_part_t *gp = &gsky.part[p];
@@ -4826,7 +5858,10 @@ static int sky_mesh_detail(void) {
 
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
+    frame_far_z = cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay;
     set_camera();
+    screen_consts();
+    gsky_xf_frame = 0;
     compute_visibility();
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
@@ -4865,7 +5900,7 @@ static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */
     if(!pause_active) {
-    PROFILE_JOB(FP_FX, draw_weapon_effects());
+    PROFILE_JOB(FP_FX, FX_TIMED(3, draw_weapon_effects()));
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
@@ -4897,8 +5932,11 @@ static void render_world(void) {
     pvr_list_finish();
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
     if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
+    last_frame_tris = frame_triangles;
+    if (last_frame_tris > ACTOR_TRIS_ON) { actor_tris_low = 1; actor_tris_calm = 0; }
+    else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
-    if(campaign_mode) sample_resource_peaks();
+    if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
         uint64_t now_ms = timer_ms_gettime64();
@@ -4938,6 +5976,19 @@ static void render_world(void) {
 /* camera_control (camera_scripting.c): while a scripted pose exists the world is drawn from it. Everything that looks (visibility, the sky, the
  * view matrix) reads the camera variables, so they are swapped for the frame; gameplay never sees them. */
 static void render(void) {
+    float chase[3];
+    if(campaign_mode && !(scam.on && scam.have) && vehicle_view_position(chase)) {
+        /* The seated player's third person camera (vehicles spec D10): like the scripted and the dead camera it is swapped in for the frame, gameplay keeps
+         * the body's eye. following_camera_update fixes the field of view at 70 degrees (the on-foot field, unzoomed). */
+        const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_focal=focal;
+        memcpy(cam,chase,sizeof(cam));
+        shz_sincos_t half=shz_sincosf(BASE_HALF_FOV);
+        focal=320.0f*half.cos*shz_invf(half.sin);
+        render_world();
+        memcpy(cam,saved_cam,sizeof(cam));focal=saved_focal;
+        set_camera();
+        return;
+    }
     if(dead_view_on && campaign_mode && !(scam.on && scam.have)) {
         /* The dead camera (src/deadcam.c) replaces the first person view: swapped in for this frame like the scripted camera, gameplay
          * never sees it. Its up vector is observer_up_from_forward eased from the first person pose, so the roll is how far it is turned
@@ -5049,7 +6100,7 @@ static void save_checkpoint(void);
 static void autosave_frame(float dt) {
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
         int ticks=(int)(timer_ms_gettime64()*30/1000);
-        int safe=!campaign.busy && player_grounded && !gameplay.player.dead;
+        int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
         int step=autosave_tick(&autosave,safe);
         if(step==AUTOSAVE_BEGIN) hud_game_autosave(1,ticks);
         else if(step==AUTOSAVE_WRITE) {
@@ -5065,7 +6116,9 @@ static void save_checkpoint(void) {
     if(gameplay.player.dead || campaign.pending_valid) return;
     campaign_save(&campaign,&checkpoint.script);
     checkpoint.combat=gameplay;checkpoint.doors=devices;checkpoint.weapon=weapon;checkpoint.ai=ai_state;
-    memcpy(checkpoint.eye,cam,12);checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
+    vehicle_checkpoint_eye(checkpoint.eye);   /* seated: the spot outside the seat (vehicles spec D11) */
+    vehicle_checkpoint_save();
+    checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
     checkpoint_valid=1;
     checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;checkpoint.music_alt=campaign_music_alt;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
@@ -5089,6 +6142,7 @@ static int restore_checkpoint(void) {
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;
     apply_scripted_objects();   /* the created / destroyed objects come back with the campaign state */
+    vehicle_checkpoint_restore();   /* P-B6: the saved vehicle table and seat come back with the BSP load that follows (a saved game: placements, on foot) */
     return 0;
 }
 
@@ -5271,6 +6325,7 @@ static int save_apply(const save_t *s) {
     if(s->max_body>0.0f) gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield); else gameplay_set_player_max(&checkpoint.combat,-1.0f,-1.0f);
     checkpoint.combat.player.shield_off=s->shield_off;   /* the setter derives it from the maximum; the save's flag wins as before */
     memset(&checkpoint.scam,0,sizeof(checkpoint.scam));
+    checkpoint.vehicles_valid=0;checkpoint.vehicle_seat=checkpoint.vehicle_seat_slot=-1;   /* a saved game keeps no vehicle poses (F11): created trucks stand at their placements, the Chief on foot */
     ai_reset(&checkpoint.ai,&campaign,&ai_data);
     checkpoint_valid=1;
     return 0;
@@ -5348,6 +6403,7 @@ static int move_body(float pos[3],const float delta[3],float head) {
 static int actor_move(void *user,float pos[3],const float delta[3]) {
     unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,timer_us_gettime64());
     (void)user;pos[2]+=COLL_RADIUS;
+    PERF_ADD(trace_move);
     int blocked=move_body(pos,delta,COLL_HEAD);
     coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
     frame_profile_enter(&frame_profile,job,timer_us_gettime64());
@@ -5953,7 +7009,7 @@ static void ai_frame(float dt) {
     campaign.cl_status=level_cl_status;campaign.cl_user=NULL;
     ai_nav_build();
     ai_world_t world={NULL,ai_navigation.portal_count>0 ? &ai_navigation : NULL,ai_trace,&combat_world};
-    for(ai_acc+=dt;ai_acc>=GP_STEP;ai_acc-=GP_STEP) ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
+    for(ai_acc+=dt;ai_acc>=GP_STEP;ai_acc-=GP_STEP) { prof_ai_ticks++;ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world); }
 }
 
 static float scripted_actor_health(const campaign_spawn_t *s,float value);   /* below, with the other CAMP_ACTOR code */
@@ -6009,6 +7065,66 @@ static void populate_actors(void) {
     }
 }
 
+/* The cryotube is a stationary campaign prop, not a physics vehicle. OpenCE's unit_open selects its "stand opening" unit-seat clip;
+ * unit_try_and_exit_seat selects seat animation 8 on the Chief. Animate those source clips on the named pod placement and render the Chief
+ * attached to its "driver" marker while the scripted camera is active. */
+static void sync_cryo_choreography(void) {
+    if(!campaign_mode || cinema_mode || !models || !placements) return;
+    uint32_t now=gameplay.tick;
+    for(uint32_t i=0;i<static_placement_count;i++) {
+        placement_t *p=&placements[i];
+        if(p->script_name<0 || p->script_name>=CAMPAIGN_MAX_OBJECTS) continue;
+        if(!cryo_hatch_open[p->script_name]) { p->anim.anim=-1; continue; }
+        model_t *m=&models[p->model];
+        if(!m->graph || !m->rig) continue;
+        int clip=anim_find(&m->graph->set,"stand opening");
+        int frames=clip>=0 ? anim_frame_count(&m->graph->set,clip) : 0;
+        if(clip<0 || frames<=0) continue;
+        uint32_t elapsed=now>=cryo_hatch_start[p->script_name] ? now-cryo_hatch_start[p->script_name] : 0;
+        p->anim.anim=clip;
+        p->anim.t=elapsed<(uint32_t)frames ? (float)elapsed : (float)(frames-1);
+        p->anim.looping=0;
+    }
+    if(player_body<0 || (uint32_t)player_body>=model_count) return;
+    const model_t *body=&models[player_body];
+    if(!body->graph || !body->rig) return;
+    int exit_clip=anim_find(&body->graph->set,"CT-driver exit");
+    int exit_frames=exit_clip>=0 ? anim_frame_count(&body->graph->set,exit_clip) : 0;
+    if(exit_clip<0 || exit_frames<=0) return;
+    for(uint32_t object=0;object<CAMPAIGN_MAX_OBJECTS;object++) {
+        if(!cryo_exit_active[object]) continue;
+        placement_t *tube=NULL;
+        for(uint32_t i=0;i<static_placement_count;i++)
+            if(placements[i].script_name==(int)object) { tube=&placements[i];break; }
+        if(!tube || !campaign_cryo_model(models[tube->model].tag) || placement_count>=placement_capacity) continue;
+        const model_t *m=&models[tube->model];
+        unsigned node;
+        anim_mat_t marker,bind,node_world,local,place,world;
+        if(!model_marker(m,"driver",tube->variant,&node,&marker)) continue;
+        model_node_bind(m,node,&bind);
+        node_world=bind;
+        if(tube->anim.anim>=0 && m->graph && m->rig) {
+            anim_mat_t skin[ANIM_MAX_NODES];
+            pose_placement(m,&tube->anim,0,skin);
+            anim_mat_mul(&skin[node],&bind,&node_world);
+        }
+        anim_mat_mul(&node_world,&marker,&local);
+        placement_matrix(tube,&place);
+        anim_mat_mul(&place,&local,&world);
+        placement_t *chief=&placements[placement_count++];
+        memset(chief,0,sizeof(*chief));
+        chief->model=(uint16_t)player_body;chief->actor=-1;chief->device=-1;chief->script_name=-1;
+        chief->kind=1;chief->scale=1.0f;chief->seated=1;
+        memcpy(chief->pos,world.elem+9,12);
+        shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem,(shz_mat3x3_t *)chief->r);
+        uint32_t elapsed=now>=cryo_exit_start[object] ? now-cryo_exit_start[object] : 0;
+        chief->anim.anim=exit_clip;
+        chief->anim.t=elapsed<(uint32_t)exit_frames ? (float)elapsed : (float)(exit_frames-1);
+        chief->anim.looping=0;
+        placement_visibility(chief);
+    }
+}
+
 /* The actors' and the bodies' placements, rebuilt every frame from persistent state (M4): each actor's animator in gameplay_actor_t,
  * advanced by the ticks since the last call (no more tick % frames), and the corpse pool. Called once per frame. */
 static void sync_actor_models(void) {
@@ -6031,6 +7147,9 @@ static void sync_actor_models(void) {
         if(placement_count>=placement_capacity) { loading_error=1;return; }
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
+        /* the spawn's dce-map-editor LOD (campaign spawn flags bits 1-2; spawn id == row index, campaign.c validate) */
+        if(a->id<campaign.spawn_count && campaign.spawns && campaign.spawns[a->id].id==a->id)
+            p->lod=(uint8_t)((campaign.spawns[a->id].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT);
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
         const model_t *mm=&models[model];
@@ -6045,6 +7164,7 @@ static void sync_actor_models(void) {
     for(int s=0;s<CORPSE_MAX;s++) {   /* the bodies, after the actors: a placement each, actor -1, the corpse flag */
         const corpse_t *c=corpse_get(&corpse_pool,s);
         if(!c) continue;
+        if(corpse_fade_alpha(c)<=0.0f) { corpse_remove(&corpse_pool,s);corpse_vis[s].valid=0;continue; }   /* faded out: gone */
         unsigned model=model_count;
         if(c->is_player && player_body>=0 && (uint32_t)player_body<model_count) model=(unsigned)player_body;   /* the Chief's body, not a placed Chief over the cinematic graph */
         else for(unsigned j=0;j<model_count;j++) if(models[j].tag==c->model_tag) { model=j;break; }
@@ -6061,6 +7181,8 @@ static void sync_actor_models(void) {
             memcpy(corpse_vis[s].reach,p->reach,sizeof(p->reach));corpse_vis[s].cluster=p->cluster;corpse_vis[s].valid=c->done;
         }
     }
+    sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
+    sync_cryo_choreography();
 }
 
 /* Footsteps of the moving actors (src/footstep.c, bipeds.c biped_try_to_make_footsteps): the foot frames of the move clip
@@ -6189,6 +7311,7 @@ static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const flo
 static void update_weapon_swap(const float feet[3]) {
     hud_game_swap_prompt(-1);
     swap_slot=-1;
+    if(vehicle_offer.result==VEH_ACT_ENTER_VEHICLE) { reload_hold=0;return; }   /* player_set_action_result: enter_vehicle (8) outranks swap_for_weapon (6) */
     if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<2) { reload_hold=0;return; }
     gameplay_collected_t c;
     int slot=gameplay_nearest_weapon(&gameplay,feet,SWAP_REACH,&c,&combat_world);
@@ -6205,6 +7328,431 @@ static void update_weapon_swap(const float feet[3]) {
     if(r==1) drop_weapon(dk,dl,dr,da,feet);
     take_weapon_pickup(&c);
     hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
+}
+
+/* ---- driver mode (vehicles spec P-B4, docs/VEHICLES.md "Driver mode") ----
+ * OpenCE: game/players.c player_examine_nearby_objects -> player_examine_nearby_vehicle (only a player with no parent object examines), player_set_action_result,
+ * player_handle_action (enter_vehicle -> unit_enter_seat); units/units.c unit_find_nearby_seat, unit_enter_seat (the unit is attached to the seat marker and
+ * becomes the vehicle's driver / gunner), unit_try_and_exit_seat -> the exit animation -> unit_exit_seat_end (a PLAYER driver's control is copied into the
+ * vehicle in every animation state, units.c unit_update); camera/following_camera.c + camera/observer.c (the third person camera); interface/hud.c
+ * (the enter_vehicle / exit_vehicle state messages). The port keeps the player's body at the seat (cam is the body's eye: AI, volumes and saves see
+ * a seated player) and only the picture is the chase camera (render()). */
+#define VEHICLE_SEAT_EYE 0.30f   /* wu above the seat marker: the seated Chief's eye. HYPOTHESIS (not read), only the AI's and the volumes' view of him */
+#define VEHICLE_OFFER_RADIUS 10.0f   /* players.c / the spec's search radius; the 1.0 wu seat test inside it decides */
+
+/* The Chief's clip length in ticks (the clips are 30 fps data): 0 when the clip or his graph is missing, which makes the transition instant. */
+static int vehicle_clip_ticks(int clip) {
+    if (clip < 0 || player_body < 0 || !models[player_body].graph) return 0;
+    int n = anim_frame_count(&models[player_body].graph->set, clip);
+    return n > 0 ? (n > 255 ? 255 : n) : 0;
+}
+
+/* The player's bounding sphere centre (unit_find_nearby_seat measures from it). OpenCE objects.c: node 0 transformed by the tag's bounding offset, which for
+ * the cyborg is (-0.02, 0, 0) with a radius of 0.45: the pelvis. The port has no node 0 for the player, so the centre is the middle of the pill (feet sphere
+ * centre + half the head height, about 0.35 wu over the sole, where a 2.1 m Chief has his pelvis). HYPOTHESIS for the height; the 1.0 wu test is generous around it. */
+static void vehicle_body_centre(float centre[3]) {
+    centre[0] = cam[0]; centre[1] = cam[1];
+    centre[2] = cam[2] - coll_eye_offset(player_head) + 0.5f * player_head;
+}
+
+/* player_examine_nearby_objects for the vehicles, once a frame on foot: the ENTER_VEHICLE proposal and its prompt. It outranks every weapon action
+ * (enum order), so while it is up update_weapon_swap stands down and the action button does not reload. */
+static void vehicle_offer_update(float dt, const float feet[3]) {
+    vehicle_action_reset(&vehicle_offer);
+    if (player_vehicle >= 0) return;   /* seated: vehicle_player_frame owns the exit prompt */
+    hud_game_vehicle_prompt(0, -1, -1);
+    float speed2 = 0.0f;
+    if (vehicle_player_last_valid && dt > 0.001f) {
+        float d[3] = { feet[0] - vehicle_player_last[0], feet[1] - vehicle_player_last[1], feet[2] - vehicle_player_last[2] };
+        const float ticks = dt * 30.0f;   /* wu per tick squared: the magnitude is not taken (the fsrra magnitude of a zero step is NaN) */
+        speed2 = shz_vec3_magnitude_sqr(shz_vec3_init(d[0], d[1], d[2])) / (ticks * ticks);
+    }
+    memcpy(vehicle_player_last, feet, 12);
+    vehicle_player_last_valid = 1;
+    if (!vehicle_ready || player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on) return;
+    /* player_examine_nearby_vehicle: !unit_overcharged (weapons.c weapon_overcharged: the primary trigger charging or charged, a held plasma pistol shot) */
+    if (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED) return;
+    float centre[3];
+    vehicle_body_centre(centre);
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        const vehicle_t *v = &vehicles.v[i];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
+        if (shz_vec3_distance_sqr(shz_vec3_init(centre[0], centre[1], centre[2]), shz_vec3_init(v->com[0], v->com[1], v->com[2])) >
+            VEHICLE_OFFER_RADIUS * VEHICLE_OFFER_RADIUS) continue;
+        vehicle_examine_player(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &vehicle_offer);
+    }
+    if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) {
+        const vehicle_t *v = &vehicles.v[vehicle_offer.object];
+        const dcvh_type_t *ty = &vehicle_defs.types[v->type];
+        hud_game_swap_prompt(-1);
+        hud_game_vehicle_prompt(1, vehicle_defs.seats[ty->first_seat + vehicle_offer.seat].icon_text, ty->icon_text);
+    }
+}
+
+/* player_handle_action -> unit_enter_seat for the player. */
+static void vehicle_player_enter(int vi, int seat) {
+    const vehicle_t *v = &vehicles.v[vi];
+    int clip = seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][seat].ok ? vehicle_seat_draw[v->type][seat].enter : -1;
+    if (!vehicle_enter(&vehicles, &vehicle_defs, vi, seat, vehicle_clip_ticks(clip))) return;
+    player_vehicle = vi; player_seat = seat;
+    vehicle_action_reset(&vehicle_offer);
+    hud_game_vehicle_prompt(0, -1, -1);
+    hud_game_swap_prompt(-1);
+    zoom_level = -1; aim_has = 0; melee_timer = 0;                 /* unit_enter_seat: unit_unzoom, the weapon put away */
+    gameplay.player.crouched = 0; player_head = COLL_HEAD;
+    reload_hold = 0; swap_slot = -1; swap_latched = 1;
+    aim_yaw_held = aim_pitch_held = 0.0f;
+    throttle_forward = throttle_left = 0.0f;
+    printf("Vehicle: entered %s seat %d (slot %d)\n", vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + seat].label, seat, vi);
+}
+
+/* units.c unit_exit_seat_end: the root of the exit clip's last frame in the seat marker's frame (the node matrix the unit is detached at), or none. */
+static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
+    if (seat >= VEHICLE_SEATS_DRAWN || !vehicle_seat_draw[type][seat].ok || player_body < 0 || !models[player_body].graph) return 0;
+    int clip = vehicle_seat_draw[type][seat].exit;
+    const anim_set_t *set = &models[player_body].graph->set;
+    int n = clip >= 0 ? anim_frame_count(set, clip) : 0;
+    if (n <= 0 || set->node_count == 0 || set->node_count > ANIM_MAX_NODES) return 0;
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_orient_base(set, clip, (float)(n - 1), o);
+    memcpy(out, o[0].pos, 12);
+    return 1;
+}
+
+/* The body test of vehicle_exit_position: a floor under the point, head room, and nothing solid between the seat and the spot (the BSP only: vehicles
+ * are not solids for on-foot units in v1, adaptation 12). ctx is the seat's world position. feet = the feet sphere's centre on the floor. */
+static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
+    const float *seat = ctx;
+    float pos[3] = { p[0], p[1], p[2] + 0.4f }, top[3];
+    coll_trace_t t;
+    if (!coll_ground(pos, 3.0f)) return 0;
+    memcpy(top, pos, 12);
+    top[2] += 0.05f;
+    if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
+    float from[3] = { seat[0], seat[1], pos[2] };
+    if (coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
+    memcpy(feet, pos, 12);
+    return 1;
+}
+
+/* Where the player would stand if he left now (feet sphere centre), without leaving. 0 when the vehicle or seat is gone. */
+static int vehicle_player_exit_point(float feet[3]) {
+    if (player_vehicle < 0) return 0;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX || player_seat >= VEHICLE_MAX_SEATS) return 0;
+    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
+    float seat_w[3], hint[3];
+    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, seat_w);
+    vehicle_body_t body = { vehicle_exit_fit, seat_w, COLL_RADIUS };
+    if (vehicle_exit_position(&vehicle_defs, v, player_seat, mk, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, &body, feet)) return 1;
+    memcpy(feet, seat_w, 12);
+    return 1;
+}
+
+/* unit_exit_seat_end for the player: the end of the exit clip, a death, a vehicle that went away. */
+static void vehicle_player_leave(void) {
+    if (player_vehicle < 0) return;
+    float feet[3];
+    int have = vehicle_player_exit_point(feet);
+    const float eye = coll_eye_offset(player_head);
+    if (have) vehicle_exit_finish(&vehicles, player_vehicle);
+    else { feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - eye; }
+    cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
+    player_fall = 0.0f; player_grounded = 1;
+    pitch = pitch > 1.4f ? 1.4f : pitch < -1.4f ? -1.4f : pitch;
+    reload_hold = 0; swap_latched = 1; swap_slot = -1;
+    zoom_level = -1;
+    vehicle_player_clear();
+    viewmodel_init();                                              /* unit_adjust_for_seat_change: the weapon is readied again */
+    printf("Vehicle: left the seat\n");
+}
+
+/* The saved player position while seated is where he would stand outside (vehicles spec D11): a revert puts him beside where the vehicle was. */
+static void vehicle_checkpoint_eye(float eye[3]) {
+    float feet[3];
+    memcpy(eye, cam, 12);
+    if (vehicle_player_exit_point(feet)) { eye[0] = feet[0]; eye[1] = feet[1]; eye[2] = feet[2] + coll_eye_offset(player_head); }
+}
+
+/* Vehicles spec D11, P-B6. The checkpoint keeps the whole vehicle table (pointer free, about 1.9 KB) and the player's seat, so a revert puts every truck
+ * where it was with its speed, riders and enter / exit clip, and a player who was driving back at the wheel. OpenCE: saved games/game_state.c
+ * game_state_save / game_state_revert write and read the whole game state image, and the object data (vehicles with their seats and riders) is a game state data
+ * array (objects.c object_header_data = game_state_data_new), so a revert restores every vehicle bit for bit and a driver at the wheel. The saved GAME (VMU) is the labelled difference (SPEC F11:
+ * OpenCE also writes the vehicles and the seat there, the port does not for size): checkpoint.eye is the spot OUTSIDE the seat (vehicle_checkpoint_eye), which is what a saved game stores (Continue puts the Chief on foot beside where the
+ * truck was); the revert then snaps him into the seat on the first frame (vehicle_player_frame). */
+static void vehicle_checkpoint_save(void) {
+    checkpoint.vehicles = vehicles;
+    checkpoint.vehicles_valid = vehicle_ready;
+    checkpoint.vehicles_bsp = vehicle_bsp;
+    checkpoint.vehicle_seat = player_seat;
+    checkpoint.vehicle_seat_slot = player_vehicle;
+}
+
+/* restore_checkpoint: the BSP load that follows empties the table (vehicle_models_load), so the saved one is put back after that. A saved game has no
+ * table (vehicles_valid 0): the vehicles come back from the object bits at their placements and the player is on foot. */
+static void vehicle_checkpoint_restore(void) {
+    vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;
+    vehicle_player_clear();
+    vehicle_checkpoint_pending = checkpoint.vehicles_valid;
+}
+
+/* After the models of a BSP load: only the table of the BSP it was saved in, and only once (a later BSP switch starts empty again). */
+static void vehicle_checkpoint_apply(void) {
+    int pending = vehicle_checkpoint_pending;
+    vehicle_checkpoint_pending = 0;
+    if (!pending || !vehicle_ready || checkpoint.vehicles_bsp != vehicle_bsp) return;
+    vehicles = checkpoint.vehicles;
+    vehicle_accum = 0.0f;
+    int slot = checkpoint.vehicle_seat_slot, seat = checkpoint.vehicle_seat;
+    if (slot >= 0 && slot < VEHICLE_MAX && seat >= 0 && seat < VEHICLE_MAX_SEATS && vehicles.v[slot].created && vehicles.v[slot].rider[seat] == 1) {
+        player_vehicle = slot; player_seat = seat;
+        float feet[3];
+        vehicle_player_frame(feet);   /* the body into the seat now, not a frame later */
+    } else {
+        for (int i = 0; i < VEHICLE_MAX; i++)   /* a table that names the player in no seat he has: nobody rides for him */
+            for (int k = 0; k < VEHICLE_MAX_SEATS; k++) if (vehicles.v[i].rider[k] == 1) { vehicles.v[i].rider[k] = 0; if (vehicles.v[i].driver == 0) vehicles.v[i].driver = -1; }
+    }
+}
+
+/* After the vehicles ran this frame: the seated body follows the seat, the exit clip's end lets him go, a death throws him out. feet is the gameplay
+ * feet (the floor contact point), updated in place. */
+static void vehicle_player_frame(float feet[3]) {
+    if (player_vehicle < 0) return;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || vehicle_player_seat(v) != player_seat) { vehicle_player_leave(); return; }
+    if (gameplay.player.dead || v->seat_phase == VEHICLE_PHASE_EXIT_DONE) {
+        vehicle_player_leave();
+        feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
+        return;
+    }
+    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
+    float seat_w[3];
+    if (mk->ok) vehicle_model_to_world(&vehicle_defs, v, mk->pos, seat_w); else memcpy(seat_w, v->com, 12);
+    for (int k = 0; k < 3; k++) cam[k] = seat_w[k] + v->up[k] * VEHICLE_SEAT_EYE;
+    feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
+    player_fall = 0.0f; player_grounded = 1;
+    hud_game_vehicle_prompt(v->seat_phase == VEHICLE_PHASE_SEATED ? 2 : 0, vehicle_defs.types[v->type].icon_text, -1);   /* exit_vehicle: only when not busy (unit_animation_busy) */
+}
+
+/* The seated player's frame of input (the walking block is skipped): look turns the facing at the seat's rates, the sticks drive. */
+static void vehicle_seated_input(const controls_out_t *co, float dt, float look_scale, float pitch_sign, int entered_now) {
+    vehicle_t *v = &vehicles.v[player_vehicle];
+    const dcvh_seat_t *seat = &vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat];
+    controls_vehicle_t cv;
+    controls_vehicle_map(co, &cv);
+    /* player_control.c ~1085: the look is the matg look function times the SEAT's rate (units: radians per tick), the on-foot rate where the seat names none */
+    const aim_control_t *ac = aim_tags_load() == 0 ? aim_tags_control() : NULL;
+    float yin = cv.look_yaw, pin = cv.look_pitch;
+    if (yin != 0 && (((co->digital >> ACT_LOOK_LEFT) & 1u) || ((co->digital >> ACT_LOOK_RIGHT) & 1u))) { aim_yaw_held += dt; yin = (yin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_yaw_held); }
+    else aim_yaw_held = 0.0f;
+    if (pin != 0 && (((co->digital >> ACT_LOOK_UP) & 1u) || ((co->digital >> ACT_LOOK_DOWN) & 1u))) { aim_pitch_held += dt; pin = (pin > 0 ? 1.0f : -1.0f) * aim_pitch_input(aim_pitch_held); }
+    else aim_pitch_held = 0.0f;
+    pin *= pitch_sign;
+    pin = pin > 1.0f ? 1.0f : pin < -1.0f ? -1.0f : pin;
+    float dyaw, dpitch;
+    if (ac) {
+        dyaw = seat->yaw_rate > 0.0f ? aim_look_function(ac, -yin) * seat->yaw_rate : aim_look_rate(ac, 0, -yin, NULL, dt);
+        dpitch = seat->pitch_rate > 0.0f ? aim_look_function(ac, pin) * seat->pitch_rate : aim_look_rate(ac, 1, pin, NULL, dt);
+    } else {   /* no aim tags: the plain rates of the on-foot fallback, per tick */
+        dyaw = -yin * (seat->yaw_rate > 0.0f ? seat->yaw_rate : 0.06f);
+        dpitch = pin * (seat->pitch_rate > 0.0f ? seat->pitch_rate : 0.04f);
+    }
+    const float ticks = dt * 30.0f;
+    yaw += dyaw * look_scale * ticks - co->mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
+    float mouse_pitch = -co->mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale * pitch_sign;
+    /* player_control_modify_desired_angles: the seat's pitch range (rotated by the tilt of the vehicle) and the autolevel toward it, then the delta */
+    float pmin = -1.4f, pmax = 1.4f, level = 0.0f;
+    if (seat->pitch_min != 0.0f || seat->pitch_max != 0.0f) {
+        pmin = seat->pitch_min; pmax = seat->pitch_max; level = seat->pitch_autolevel;
+        if (v->up[2] > 0.2f) {
+            shz_sincos_t y = shz_sincosf(yaw);
+            float tilt = shz_asinf(shz_clampf(y.cos * v->up[0] + y.sin * v->up[1], -1.0f, 1.0f));   /* pi/2 - angle(look, up) */
+            pmin -= tilt; pmax -= tilt; level -= tilt;
+        }
+        const float limit = 85.5f * 0.017453292f;
+        pmin = shz_clampf(pmin, -limit, limit); pmax = shz_clampf(pmax, -limit, limit);
+    }
+    if (level != 0.0f) {
+        float f = shz_fabsf(pitch - level) * 0.63661975f * ticks * 0.08f * shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2])));
+        pitch += (level - pitch) * shz_clampf(f, 0.0f, 1.0f);
+    }
+    pitch += dpitch * look_scale * ticks + mouse_pitch;
+    pitch = pitch > pmax ? pmax : pitch < pmin ? pmin : pitch;
+    set_camera();   /* fwd_axis from the new facing */
+    vehicle_control_t *c = &vehicle_ctl[player_vehicle];
+    memset(c, 0, sizeof(*c));
+    c->throttle_i = cv.throttle < -1.0f ? -1.0f : cv.throttle > 1.0f ? 1.0f : cv.throttle;   /* the target speed in wu/tick (spec D10) */
+    c->throttle_j = cv.strafe < -1.0f ? -1.0f : cv.strafe > 1.0f ? 1.0f : cv.strafe;
+    memcpy(c->facing, fwd_axis, 12);
+    c->flags = (cv.brake ? VEHICLE_CTL_JUMP : 0u) | (cv.crouch ? VEHICLE_CTL_CROUCH : 0u);
+    throttle_forward = throttle_left = 0.0f;
+    /* the action button: exit, on the press (biped_update: the action control flag -> unit_try_and_exit_seat, refused while the unit is busy) */
+    if (cv.action_pressed && !entered_now && v->seat_phase == VEHICLE_PHASE_SEATED) {
+        vehicle_player_request_exit();
+    }
+}
+
+/* render(): the chase camera of the seat (following_camera_update + observer_postcheck), 1 when there is one. The facing is yaw / pitch. */
+static int vehicle_view_position(float pos[3]) {
+    if (player_vehicle < 0) return 0;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX) return 0;
+    vehicle_cam_t vc;
+    vehicle_world_t world = { vehicle_trace, NULL };
+    vehicle_camera(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], yaw, pitch, &world, &vc);
+    memcpy(pos, vc.position, 12);
+    return 1;
+}
+
+/* ---- script ops on vehicles (vehicles spec P-B5, docs/VEHICLES.md "Scripts") ----
+ * OpenCE: hs/hs.c evaluates unit_scripting_enter_vehicle / unit_scripting_exit_vehicle / unit_set_enterable_by_player / hs_object_teleport on the object the name
+ * resolves to, and does nothing when there is none (object index NONE). The campaign package names a vehicle by its scenario object name; the level maps it to the
+ * placement (dcvh_placement_t.name_index) and the live table slot. A vehicle that does not exist (not created yet, destroyed, or placed in the other BSP) answers every
+ * predicate with false and swallows every op, as OpenCE does for NONE. */
+#define VEHICLE_ACTOR_SEAT_DROP 0.35f   /* a seated actor's feet hang this far under the seat marker (the same 0.35 wu the player's body centre sits over the sole, HYPOTHESIS) */
+static int vehicle_slot_of_name(uint32_t name) {
+    if (!vehicle_ready) return -1;
+    for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++)
+        if (vehicle_defs.placements[pi].name_index == (int)name) return vehicle_find_placement(&vehicles, (int)pi);
+    return -1;
+}
+
+/* campaign.vehicle_query: CAMP_P_VEH_SEAT_TEST and CAMP_P_VEH_IN_VOLUME */
+static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) {
+    (void)user;
+    int vi = vehicle_slot_of_name(name);
+    if (vi < 0) return 0;
+    if (kind == CAMP_VQ_SEAT_TEST) return vehicle_test_seat_list_players(&vehicle_defs, &vehicles.v[vi], code & 0xffffu);
+    vehicle_bounding_centre(&vehicle_defs, &vehicles.v[vi], point);   /* scenario_trigger_volume_test_object: the object's bounding_sphere_center */
+    return 1;
+}
+
+/* game_safe_to_save's vehicle rule (vehicles.c vehicle_moving_near_any_player) for the one player: only a player with no parent object counts. */
+static int vehicle_moving_near_player(void) {
+    if (!vehicle_ready || player_vehicle >= 0) return 0;
+    float centre[3];
+    vehicle_body_centre(centre);
+    return vehicle_moving_near(&vehicles, &vehicle_defs, centre);
+}
+
+/* the nth (1 based) living unit of an ai reference, as the actor slot, -1 none */
+static int vehicle_script_actor(uint32_t ref, unsigned n) {
+    unsigned seen = 0;
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *a = &gameplay.actors[k];
+        if (!a->occupied || a->state == GP_DEAD || a->id >= campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id], ref)) continue;
+        if (++seen == (n ? n : 1u)) return k;
+    }
+    return -1;
+}
+
+/* where a unit leaves the seat (the feet sphere centre), without the exit clip's hint: an actor has no baked exit clip */
+static int vehicle_seat_exit_spot(int vi, int seat, float feet[3]) {
+    const vehicle_t *v = &vehicles.v[vi];
+    if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS) return 0;
+    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
+    float seat_w[3];
+    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, seat_w);
+    vehicle_body_t body = { vehicle_exit_fit, seat_w, COLL_RADIUS };
+    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, NULL, &body, feet)) return 1;
+    memcpy(feet, seat_w, 12);
+    return 1;
+}
+
+/* unit_exit_seat_end for an actor: the seat is free, the unit stands beside the vehicle and the AI has it again */
+static void vehicle_actor_leave(int slot) {
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        int seat = vehicle_actor_seat(&vehicles.v[vi], slot);
+        if (seat < 0) continue;
+        float feet[3];
+        if (vehicle_seat_exit_spot(vi, seat, feet)) { a->pos[0] = feet[0]; a->pos[1] = feet[1]; a->pos[2] = feet[2] - COLL_RADIUS; }
+        vehicle_exit_actor(&vehicles, vi, seat);
+        break;
+    }
+    a->ai_flags &= (uint8_t)~GP_AI_SEATED;
+}
+
+/* After the vehicles ran: every seated actor is held at its seat marker (the vehicle's pose, units.c object_attach_to_marker); one whose vehicle went away, or who
+ * died or was erased, is let go. The seated unit stands in its idle pose: the port has no seat clips for the marines (phase C bakes them). */
+static void vehicle_riders_frame(void) {
+    for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        if (!(a->ai_flags & GP_AI_SEATED)) continue;
+        int vi = -1, seat = -1;
+        for (int i = 0; i < VEHICLE_MAX && seat < 0; i++) if ((seat = vehicle_actor_seat(&vehicles.v[i], slot)) >= 0) vi = i;
+        if (seat < 0 || !a->occupied || a->state == GP_DEAD) {
+            if (seat >= 0) vehicle_exit_actor(&vehicles, vi, seat);
+            a->ai_flags &= (uint8_t)~GP_AI_SEATED;
+            continue;
+        }
+        const vehicle_t *v = &vehicles.v[vi];
+        if (v->type >= VEHICLE_TYPES_MAX) continue;
+        const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
+        float seat_w[3];
+        vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, seat_w);
+        a->pos[0] = seat_w[0]; a->pos[1] = seat_w[1]; a->pos[2] = seat_w[2] - VEHICLE_ACTOR_SEAT_DROP;
+        a->yaw = shz_atan2f(v->forward[1], v->forward[0]);
+    }
+}
+
+/* the press of the action button on a seated player (biped_update -> unit_try_and_exit_seat), or the script's unit_exit_vehicle (player0): the exit clip starts */
+static void vehicle_player_request_exit(void) {
+    if (player_vehicle < 0) return;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    int clip = player_seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][player_seat].ok ? vehicle_seat_draw[v->type][player_seat].exit : -1;
+    vehicle_exit_request(&vehicles, player_vehicle, vehicle_clip_ticks(clip));
+}
+
+/* CAMP_VEHICLE (src/campaign.h): aux = op | name << 8 */
+static void vehicle_script_event(const campaign_event_t *e) {
+    if (!vehicle_ready) return;
+    const unsigned op = e->aux & 255u, name = e->aux >> 8;
+    vehicles_reconcile();   /* an object_create acked a moment ago in the same budget: the vehicle exists now, not at the next frame */
+    int vi = name == CAMP_VEH_ANY ? -1 : vehicle_slot_of_name(name);
+    if (op == CAMP_VEH_ENTERABLE) { vehicle_set_enterable(&vehicles, vi, e->arg != 0); return; }
+    if (op == CAMP_VEH_TELEPORT) {
+        if (vi < 0 || e->arg >= campaign.point_count) return;
+        const campaign_point_t *flag = &campaign.points[e->arg];
+        vehicle_teleport(&vehicles, vi, flag->pos, flag->yaw, flag->pitch);   /* a seated player rides along: vehicle_player_frame follows the seat */
+        return;
+    }
+    if (op == CAMP_VEH_FREE_RIDERS) {   /* ai_scripting_free_units over vehicle_riders: the actors seated in it leave AI control (the player is no actor) */
+        if (vi < 0 || !ai_data.storage) return;
+        const vehicle_t *v = &vehicles.v[vi];
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+            if (v->rider[s] != 2 || v->rider_actor[s] == 0) continue;
+            const gameplay_actor_t *a = &gameplay.actors[v->rider_actor[s] - 1];
+            if (a->occupied && a->id < CAMPAIGN_MAX_SPAWNS) ai_state.unit[a->id].flags |= AI_U_FREE;
+        }
+        return;
+    }
+    const unsigned count = (unsigned)e->value >> 16, hash = (unsigned)e->value & 0xffffu;
+    if (op == CAMP_VEH_ENTER) {   /* unit_scripting_enter_vehicle: a dead unit does not board; a seated one gets out first (unit_exit_seat_end) and boards if still free */
+        if (vi < 0) return;
+        if (e->arg == CAMP_VEH_UNIT_PLAYER) {
+            if (gameplay.player.dead) return;
+            if (player_vehicle >= 0) vehicle_player_leave();
+            int seat = vehicle_script_seat(&vehicle_defs, &vehicles.v[vi], hash, 1);
+            if (seat >= 0) vehicle_player_enter(vi, seat);
+        } else {
+            int slot = vehicle_script_actor(e->arg, count);
+            if (slot < 0) return;
+            if (gameplay.actors[slot].ai_flags & GP_AI_SEATED) vehicle_actor_leave(slot);
+            int seat = vehicle_script_seat(&vehicle_defs, &vehicles.v[vi], hash, 0);
+            if (seat >= 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, slot)) gameplay.actors[slot].ai_flags |= GP_AI_SEATED;
+        }
+        return;
+    }
+    if (op == CAMP_VEH_EXIT) {   /* unit_scripting_exit_vehicle: only a unit that has a parent AND a seat does anything (unit_try_and_exit_seat) */
+        if (e->arg == CAMP_VEH_UNIT_PLAYER) vehicle_player_request_exit();
+        else if (e->arg == CAMP_VEH_UNIT_SELF) {
+            if (vi >= 0) { vehicles.v[vi].parent = 0; vehicles.v[vi].parent_seat = -1; }   /* a vehicle in a carrier's cargo seat: unit_exit_seat_end (phase C brings the carriers) */
+        } else {
+            int slot = vehicle_script_actor(e->arg, count);
+            if (slot >= 0 && (gameplay.actors[slot].ai_flags & GP_AI_SEATED)) vehicle_actor_leave(slot);
+        }
+    }
 }
 
 static void campaign_voice_poll(void) {
@@ -6250,6 +7798,14 @@ static void campaign_step(float dt,const float player[3]) {
     campaign.player_absent=gameplay.player.dead;
     campaign.look_inverted=look_inverted_now;campaign.joystick_normal=joystick_normal_now;
     campaign.busy=gameplay_enemies_endanger_player(&gameplay) || gameplay_danger_near_player(&gameplay);   /* !game_all_quiet (game.c:518) */
+    /* game_safe_to_save (game.c:533) is the test autosave_frame applies to a checkpoint request: nothing endangers the player or flies, nothing is dying,
+     * the player is on the ground and alive, and no vehicle moves near an on-foot player (P-B5). Not in the port yet: dangerous items and effects near the player (no data).
+     * game_safe_to_speak (game.c:590): a projectile near the player, or the player dead. */
+    campaign.unsafe_save=campaign.busy || !player_grounded || gameplay.player.dead || vehicle_moving_near_player();
+    campaign.vehicle_query=vehicle_campaign_query;campaign.vehicle_user=NULL;   /* CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5) */
+    campaign.unsafe_speak=gameplay_projectiles_near_player(&gameplay) || gameplay.player.dead;
+    campaign.game_ticks=gameplay.tick;   /* game_time */
+    for(uint32_t k=0;k<campaign.group_count && k<CAMPAIGN_MAX_GROUPS && k<devices.group_count;k++) campaign.group_value[k]=devices_group_get(&devices,k);   /* device_group_get */
     campaign_update(&campaign,dt,player);
 }
 
@@ -6320,6 +7876,9 @@ static int campaign_events(float dt) {
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) return 2;
             memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;
+            cryo_choreo_stop_exits();
+        } else if(e.type==CAMP_CHOREO) {
+            cryo_choreo_event(e.arg,e.aux);
         } else if(e.type==CAMP_DOOR) {
             if(e.aux==CAMP_DOOR_POWER) devices_set_power(&devices,e.arg,e.value);
             else if(e.aux==CAMP_DOOR_AUTOMATIC) devices_set_automatic(&devices,e.arg,e.value!=0);
@@ -6333,6 +7892,7 @@ static int campaign_events(float dt) {
             gameplay.player.grenades=2;
         } else if(e.type==CAMP_SCREEN) {
             int now=(int)(timer_ms_gettime64()*30/1000);
+            if(e.aux==CAMP_SCREEN_FADE_OUT) cryo_choreo_stop_exits();
             if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:299) */
             else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,now);
         } else if(e.type==CAMP_CONVERSATION) {
@@ -6348,6 +7908,7 @@ static int campaign_events(float dt) {
         } else if(e.type==CAMP_CAMERA) {
             if(e.aux==CAMP_CAMERA_CINEMATIC) {   /* cinematics.c:188 / :242: input off or on, the letterbox, no HUD */
                 cinematic_on=(int)e.arg;player_input_off=cinematic_on;
+                if(!e.arg) cryo_choreo_stop_exits();
                 hud_game_screen(CAMP_SCREEN_LETTERBOX,(int)e.arg,0,(int)(timer_ms_gettime64()*30/1000));
             } else if(e.aux==CAMP_CAMERA_CONTROL) scam.on=e.arg!=0;
             else script_camera_set(e.arg,e.value);
@@ -6426,7 +7987,14 @@ static int campaign_events(float dt) {
         }
         if(e.type==CAMP_ACTOR) apply_actor_op(&e);
         if(e.type==CAMP_AI && ai_data.storage) ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
-        if(e.type==CAMP_OBJECT) apply_scripted_objects();
+        if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
+        if(e.type==CAMP_OBJECT) {
+            apply_scripted_objects();
+            if(e.aux==CAMP_OBJECT_DESTROY && e.arg<CAMPAIGN_MAX_OBJECTS) {
+                cryo_hatch_open[e.arg]=0;
+                cryo_exit_active[e.arg]=0;
+            }
+        }
         if(e.type==CAMP_ERASE) {
             for(uint32_t id=0;id<campaign.spawn_count;id++)
                 if(campaign_spawn_matches(&campaign.spawns[id],e.arg)) gameplay_forget_actor(&gameplay,id);
@@ -6534,7 +8102,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         if (campaign_mode) {
             for (uint32_t i=0;i<campaign.instruction_count;i++) {
                 const campaign_instruction_t *in=&campaign.instructions[i];
-                if (in->op==CAMP_OP_EVENT && in->a==CAMP_DIALOGUE && !dialogue_duration_ms(in->b))
+                if (in->op==CAMP_OP_EVENT && in->a==CAMP_DIALOGUE && !dialogue_duration_ms(in->b) &&
+                    (map_has_dialogue(map_current()) || sfx_duration_ms(in->b)))   /* a map without a dialogue index (a30): only the lines that are sound effects */
                     preload_sound(in->b);
             }
         }
@@ -6641,7 +8210,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 paused=1;break; /* Standalone viewer without frontend binding. */
             }
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;previous=st->buttons;goto after_input; }
-            if(campaign_mode) {
+            if(campaign_mode && player_vehicle<0) {
                 /* the swap tap and the crouch hold may share one button (controls.c): a tap swaps, a hold crouches */
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
@@ -6656,7 +8225,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 player_head=desired;cam[2]=feet_z+coll_eye_offset(player_head);
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
-            if(campaign_mode && campaign_armed) {
+            if(campaign_mode && campaign_armed && player_vehicle<0) {
                 /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 if(((co.pressed>>ACT_MELEE)&1) && melee_timer<=0) {
@@ -6684,6 +8253,16 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if(pressed&CONT_A) bits|=CAMP_ACT_ACCEPT;   /* the pad's A and B are the UI's accept and back (player_control.c:1816) */
                 if(pressed&CONT_B) bits|=CAMP_ACT_BACK;
                 campaign_note_actions(&campaign,bits);
+            }
+            int entered_now=0;
+            if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && vehicle_offer.result==VEH_ACT_ENTER_VEHICLE && ((co.pressed>>ACT_RELOAD)&1)) {
+                vehicle_player_enter(vehicle_offer.object,vehicle_offer.seat);   /* players.c player_handle_action: enter_vehicle -> unit_enter_seat */
+                entered_now=player_vehicle>=0;
+            }
+            if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking, no weapon; the look turns the facing, the sticks drive */
+                vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
+                previous=st->buttons;
+                goto after_input;
             }
             if ((st->buttons & CONT_X) && !(previous & CONT_X) && !walk_mode)
                 use_lighting ^= 1;
@@ -6780,7 +8359,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if (flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
-                    PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
+                    PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
                 }
                 int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
                 if (((co.pressed >> ACT_JUMP) & 1u) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
@@ -6795,7 +8374,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 fall_speed += 3.2f * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
                 coll_trace_t t;
-                PROFILE_JOB(FP_PHYSICS, coll_trace_body_height(feet, end,head, &t));
+                PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, coll_trace_body_height(feet, end,head, &t));
                 feet[2] += (end[2] - feet[2]) * t.fraction;
                 grounded = t.fraction < 1.0f && t.normal[2] >= 0.7f;
                 float impact = fall_speed;   /* wu/s downwards on touching the floor: bipeds.c landing_velocity */
@@ -6834,7 +8413,7 @@ after_input:
         static int was_walking;
         set_camera();
         update_placement_anims(dt);
-        if (walk_mode && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
+        if (walk_mode && player_vehicle<0 && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
             int mag_before = weapon.mag;
             int fire_held = (co.held >> ACT_FIRE) & 1u;
             hud_trigger = fire_held;
@@ -6858,7 +8437,7 @@ after_input:
                 gameplay.player.dead=0;
                 weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command((co.held >> ACT_RELOAD) & 1, dt), cam, fire_dir);
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result!=VEH_ACT_ENTER_VEHICLE, dt), cam, fire_dir);
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
                 float muzzle[3];   /* barrel tip of the first-person gun */
@@ -6880,7 +8459,7 @@ after_input:
             if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
             PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
         }
-        PROFILE_JOB(FP_FX, fx_update(&fx_pool, dt));
+        PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
         update_tracers(dt);
         rumble_update(dt);
         was_walking = walk_mode;
@@ -6890,7 +8469,7 @@ after_input:
             memset(&foot,0,sizeof(foot));
             foot.feet[0]=cam[0];foot.feet[1]=cam[1];foot.feet[2]=cam[2]-coll_eye_offset(campaign_mode ? player_head : COLL_HEAD)-COLL_RADIUS;
             foot.throttle[0]=throttle_forward;foot.throttle[1]=throttle_left;
-            foot.grounded=walk_mode && grounded;
+            foot.grounded=walk_mode && grounded && player_vehicle<0;   /* a seated Chief has no footsteps */
             foot.crouched=campaign_mode && gameplay.player.crouched;
             foot.armed=!campaign_mode || campaign_armed;
             foot.dead=campaign_mode && gameplay.player.dead;
@@ -6918,6 +8497,7 @@ after_input:
             }
             gameplay.player.invulnerable=god_mode || !campaign_armed;
             gameplay.player.god_mode=(uint8_t)god_mode;
+            PROFILE_JOB(FP_PHYSICS, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             PROFILE_JOB(FP_AI, ai_frame(dt));
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
@@ -6938,7 +8518,7 @@ after_input:
                 room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) ? weapon_pickup_room(&weapon,k) : 0;
                 room.carried[k]=(uint8_t)weapon_has(&weapon,k);
             }
-            if(campaign_armed && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
+            if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
                     /* the item's hud_message_index (weapons.bin): weapons their own, ammo its weapon's + 1 (hud.c:757). Health 36,
@@ -6953,6 +8533,7 @@ after_input:
                 if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
                 else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }
+            vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             update_weapon_swap(feet);
             /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
@@ -6970,7 +8551,10 @@ after_input:
             fall_speed=player_fall;grounded=player_grounded;
             if(transition) { paused=transition;break; }
             if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
-            if((gameplay.tick&7)==0) { PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
+            /* every 8th tick: the test used to be (tick&7)==0 once per frame, which skips the multiple when a slow frame steps 2-3 ticks and
+             * runs twice when a fast frame stays on it. Run once per 8-tick block instead (a tick that went backwards, a restart, runs at once). */
+            static uint32_t populate_last=0xFFFFFFF8u;
+            if(gameplay.tick-populate_last>=8u) { populate_last=gameplay.tick&~7u;PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
             PROFILE_JOB(FP_ACTORS, sync_actor_models());
             if(!cinema_mode) PROFILE_JOB(FP_AUDIO, actor_footsteps());
             if(loading_error) { paused=-1;break; }
@@ -7071,7 +8655,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
-        p->non_speaking=a->non_speaking;
+        p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
         memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
@@ -7221,14 +8805,13 @@ static int cinematic_card_complete(const model_t *m) {
 
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
-      if (models[i].vehicle && !model_mesh_requested(&models[i])) continue;   /* a vehicle only loads mesh textures when asked for its mesh */
       /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP */
       if (!cinema_mode && models[i].held_card && !models[i].placement_mesh && !models[i].placement_card) continue;
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
       if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model && !models[i].card_degraded &&
-          !model_mesh_requested(&models[i]) && (models[i].card_required || models[i].card_only)) continue;
+          !model_mesh_requested(&models[i]) && models[i].card_only) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
       for(unsigned slot=0;slot<2u*models[i].shaders;slot++) {   /* base textures, then the DCMD v2 detail layers */
         unsigned shader=slot%models[i].shaders;
@@ -7246,9 +8829,11 @@ static void preload_model_textures(int heroes_only) {
 static int preload_scene_models(unsigned scene,unsigned bsp) {
     if (preload_scene_model_data(scene, bsp) < 0) return -1;
     if(max_part_vertices>max_chunk_vertices) {
-        free(xf);free(xf_out);max_chunk_vertices=max_part_vertices;
-        xf=malloc((size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
-        if(!xf || !xf_out) return -1;
+        free(xf);free(xf_out);free(xf_argb);free(xf_scr);max_chunk_vertices=max_part_vertices;
+        xf=memalign(32,(size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
+        xf_argb=memalign(32,(size_t)max_chunk_vertices*sizeof(uint32_t));
+        xf_scr=memalign(32,(size_t)max_chunk_vertices*4*sizeof(float));
+        if(!xf || !xf_out || !xf_argb || !xf_scr) return -1;
     }
     loading_textures=1;
     if (cinema_mode) {
@@ -7271,15 +8856,11 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
             for(size_t j=0;j<use_count;j++) {
                 if(models[i].tag!=uses[j].tag) continue;
                 if(uses[j].flags&CINEMATIC_USE_CARD) models[i].cinematic_card_requested=1;
-                /* A vehicle actor with no choice is a card (cinematic.c cannot know vehicles); only an explicit mesh
-                 * (REPRESENTATION 1, the editor's Model) asks for its mesh textures. */
-                if((uses[j].flags&CINEMATIC_USE_MESH) && (!models[i].vehicle || (uses[j].flags&CINEMATIC_USE_MESH_FORCED)))
-                    models[i].cinematic_mesh_requested=1;
-                else if((uses[j].flags&CINEMATIC_USE_MESH) && models[i].vehicle) models[i].cinematic_card_requested=1;
+                if(uses[j].flags&CINEMATIC_USE_MESH) models[i].cinematic_mesh_requested=1;
             }
         }
-        /* Marines and all other nonvehicle actors keep meshes. Give their
-         * textures VRAM before vehicle-only card uploads. */
+        /* Mesh actors (every actor without a card request) get their
+         * textures VRAM before card-only uploads. */
         preload_model_textures(1);
         /* Earlier shots may have lacked free VRAM. Retry misses after the BSP texture sweep. */
         for (uint32_t i = 0; i < model_count; i++) {
@@ -7376,6 +8957,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                  * one was cutting off real audio and sounding like a loop. */
                 if(event.volume>0) { dialogue_stop();PROFILE_JOB(FP_AUDIO, dialogue_play(event.tag,event.volume)); }
             }
+            else if(event.type==CINEMATIC_SOUND_STOP) dialogue_stop_tag(event.tag);
             else if(event.type==CINEMATIC_MUSIC) {
                 if(first_frame) {
                     char label[32];
@@ -7450,6 +9032,7 @@ void level_set_map(unsigned map) {
     unload_models();
     objcoll_free();   /* the old map's objcoll.pak */
     scripted_objects_free();
+    vehicle_defs_free();
     ai_free(&ai_data);
     hud_game_release();
     rumble_shutdown();
@@ -7489,6 +9072,7 @@ static int campaign_begin_state(unsigned difficulty) {
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;
+    vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;melee_timer=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
@@ -7512,6 +9096,12 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
+    if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
+        /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
+         * cryo script, CAMP_EQUIPMENT); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
+        campaign_armed=1;
+        give_starting_profile();
+    }
     const campaign_point_t *section=campaign_begin_at(&campaign,(unsigned)start_section);
     if(section) {   /* level select: arrive armed, tutorial done, HUD complete, the earlier mission scripts finished */
         p=section;
@@ -7558,6 +9148,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
         objcoll_load(map_file("campaign/objcoll.pak"));   /* missing: scenery is walk-through, as before */
         scripted_objects_load(map_file("campaign/objects.bin"));
+        vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
         camera_points_load(map_file("campaign/cameras.bin"));
         ai_free(&ai_data);
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
@@ -7577,12 +9168,16 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     }
     int alpha=map_info(map_current())->alpha;
     loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : NULL);
-    if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md) */
-        loading_show("Loading dialogue and music","dialogue_index.bin");
-        if(dialogue_init(NULL)<0) goto done;
-        loading_set_tick(dialogue_poll);
-        loading_show("Loading in-engine cutscenes","cinematics.bin");
-        if(cinematic_load(NULL)<0) goto done;
+    if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md); a30 has scripts but neither yet (vehicles spec adaptation 11 and 15) */
+        if(map_has_dialogue(map_current())) {
+            loading_show("Loading dialogue and music","dialogue_index.bin");
+            if(dialogue_init(NULL)<0) goto done;
+            loading_set_tick(dialogue_poll);
+        } else dialogue_shutdown();   /* no index: every scripted line is dropped by the voice queue (duration 0), music never starts */
+        if(map_has_cinematics(map_current())) {
+            loading_show("Loading in-engine cutscenes","cinematics.bin");
+            if(cinematic_load(NULL)<0) goto done;
+        } else cinematic_unload();
     }
     dialogue_set_volumes(255,music_volume);
     voice_started=0;

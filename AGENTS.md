@@ -15,6 +15,12 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 - Before writing any math (vectors, matrices, quaternions, dot/cross, sqrt, inverse, sincos, interpolation), check `third_party/sh4zam/include` for the SH4ZAM function and use it. Hand-written loops only when SH4ZAM has no equivalent; say so in the change description.
 
+## Performance work
+
+- Before touching perf, render, AI, collision, anim or culling code, read `docs/plans/PERF_PLAN.md` first. It is the approved
+  M8 plan: audit evidence, phase order, boot ladder, OpenCE citations, and the user's pre-authorized decisions (including the
+  KOS `-DNDEBUG -DDBGLOG_DISABLED` rebuild). Follow its phases and workflow; log boot results in `docs/PERF_NOTES.md`.
+
 ## Dev image first
 
 - Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.

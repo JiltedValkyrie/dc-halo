@@ -276,14 +276,21 @@ int main(void) {
     assert(!m.launch_level && m.page == PAGE_CAMPAIGN);    /* like difficulty, never launches */
     for (int i = 0; i < 3; i++) tap(&m, INPUT_LEFT);
     assert(m.start_section == CAMPAIGN_SECTIONS - 1);      /* wraps over a10's sections */
-    /* an Alpha map's start points are its BSPs: a30 has two; changing the level resets the start point */
+    /* a30 is a compiled campaign (vehicles spec P-A4): it offers its beginning only; changing the level resets the start point */
     m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
     assert(m.level == 1 && m.start_section == 0);
     m.campaign_row = 3;
     tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 1);
+    assert(m.start_section == 0);
+    /* an Alpha map's start points are its BSPs: a50 has four */
+    m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
+    assert(m.level == 2 && m.start_section == 0);
+    m.campaign_row = 3;
+    tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 1);
+    for (int i = 0; i < 3; i++) tap(&m, INPUT_RIGHT);
     assert(m.start_section == 0);                          /* wraps by map_start_count */
     m.level = 0;
     m.start_section = 0;

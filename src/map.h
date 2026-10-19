@@ -15,7 +15,7 @@
 typedef struct {
     const char *id, *title;
     unsigned char disc;        /* release disc (1: a10-b40, 2: c10-d40); the dev image holds every map */
-    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet */
+    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet; 0: a compiled campaign (a10, a30) */
     unsigned char bsp_count;
     const char *bsps[MAP_MAX_BSPS];   /* scenario structure bsps, in order */
 } map_info_t;
@@ -28,6 +28,10 @@ const char *map_root(void);                 /* "/cd/<id>" of the current map */
 const char *map_bsp_name(unsigned bsp);     /* of the current map, NULL past its BSPs */
 /* Start points the level select offers: a10's campaign sections, an Alpha map's BSPs (OpenCE's switch_bsp dev command). */
 unsigned map_start_count(unsigned map);
+/* Which of the optional campaign assets a playable map carries: the dialogue and music index (audio/dialogue_index.bin) and the in-engine cutscenes
+ * (campaign/cinematics.bin). a10 has both; a30 neither yet (vehicles spec adaptations 11 and 15), so its loader skips them instead of failing. */
+int map_has_dialogue(unsigned map);
+int map_has_cinematics(unsigned map);
 
 /* map.bin (tools/assets/export_map_info.py): the current map's starting profile (players.c:1491 player_add_equipment) and the
  * tags the runtime used to hard-code for a10. */

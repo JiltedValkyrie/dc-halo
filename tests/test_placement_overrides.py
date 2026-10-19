@@ -125,15 +125,16 @@ class RepresentationByteTests(unittest.TestCase):
             self.assertEqual([i.code for i in issues], ["placement_stale"], change)
             self.assertEqual(applied, {})
 
-    def test_model_request_on_a_vehicle_model_is_written(self):
+    def test_model_and_card_requests_on_a_vehicle_model_are_written(self):
         profile = cp.default_profile()
-        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "mesh")   # the user's call: byte 29 == 1
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "mesh")   # Model names the default: byte 29 == 1
         names = {169: "vehicles" + chr(92) + "warthog" + chr(92) + "warthog"}
         issues, applied = pl.apply_profile(records(), profile, names)
         self.assertEqual(issues, [])
         self.assertEqual(applied, {"vehicle:0": 1})
-        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "card")   # already the default: allowed
-        self.assertEqual(pl.apply_profile(records(), profile, names)[0], [])
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), "card")   # Card on a vehicle: a request like any other
+        issues, applied = pl.apply_profile(records(), profile, names)
+        self.assertEqual((issues, applied), ([], {"vehicle:0": 2}))
 
     def test_duplicate_and_unknown_representation(self):
         profile = cp.default_profile()
@@ -174,6 +175,26 @@ class RepresentationByteTests(unittest.TestCase):
         self.assertEqual((packed[29], struct.unpack_from("<H", packed, 30)[0]), (2, 65535))
         untouched = next(p for p in files["a10a"] if p[28] == 5)
         self.assertEqual(struct.unpack_from("<H", untouched, 30)[0], 0)
+
+    def test_lod_lands_in_byte_29_bits_2_3(self):
+        """.pl byte 29: representation in bits 0-1, the profile's character LOD in bits 2-3 (src/level.c placement_lod_byte)."""
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "biped", 0, 300, (3, 3, 3), None, lod="low")
+        cp.set_placement_override(profile, "scenery", 1, 101, (5, 5, 5), "card", lod="high")
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual(issues, [])
+        self.assertEqual(applied, {"scenery:1": 2})                # a lod-only row sets no representation
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual((by_id["biped:0"]["pl_lod"], by_id["biped:0"]["pl_representation"]), (2, 0))
+        biped = next(p for p in files["a10a"] if p[28] == 1)
+        self.assertEqual(biped[29], 2 << 2)
+        box = next(p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101)
+        self.assertEqual((box[29] & 3, box[29] >> 2), (2, 1))
+        self.assertTrue(all(p[29] == 0 for p in files["a10a"] if p[28] not in (1, 5)))   # untouched rows stay 0
+        profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1], "lod": "mid"}]
+        rows, issues, _, _ = self.rows_for(profile)
+        self.assertEqual([i.code for i in issues], ["lod_unknown"])
+        self.assertEqual(next(r for r in rows if r["id"] == "scenery:0")["pl_lod"], 0)
 
     def test_cull_distance_out_of_range_is_rejected(self):
         for bad in (-1, 0.01, 7000, "far", True):

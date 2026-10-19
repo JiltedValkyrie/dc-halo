@@ -2,12 +2,12 @@
 #include <string.h>
 #include "map.h"
 
-#define A10_SECTIONS 6   /* campaign.h CAMPAIGN_SECTIONS: BEGINNING .. FINAL */
+#define A10_SECTIONS 6   /* campaign.h CAMPAIGN_SECTIONS: BEGINNING .. FINAL; a30 offers its beginning only (campaign_section_count) */
 
 static const map_info_t maps[MAP_COUNT] = {
     { "a10", "THE PILLAR OF AUTUMN", 1, 0, 9,
       { "a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar" } },
-    { "a30", "HALO", 1, 1, 2, { "a30_a", "a30_b" } },
+    { "a30", "HALO", 1, 0, 2, { "a30_a", "a30_b" } },   /* vehicles spec P-A4: scripts, AI and checkpoints; no vehicles or cutscenes yet */
     { "a50", "THE TRUTH AND RECONCILIATION", 1, 1, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
     { "b30", "THE SILENT CARTOGRAPHER", 1, 1, 2, { "b30a", "b30b" } },
     { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 1, 13,
@@ -91,5 +91,8 @@ const char *map_bsp_name(unsigned bsp) {
 
 unsigned map_start_count(unsigned map) {
     const map_info_t *m = map_info(map);
-    return !m ? 1 : m->alpha ? m->bsp_count : A10_SECTIONS;
+    return !m ? 1 : m->alpha ? m->bsp_count : map == MAP_A10 ? A10_SECTIONS : 1;
 }
+
+int map_has_dialogue(unsigned map) { return map == MAP_A10; }
+int map_has_cinematics(unsigned map) { return map == MAP_A10; }

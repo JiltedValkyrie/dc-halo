@@ -56,12 +56,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bitmaps as cbm  # noqa: E402
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
+import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 
 RATIO = 1.0       # fraction of triangles kept per chunk (1: Halo's own triangles, as halo-64; < 1 decimates)
 # Keep source room topology. Independent free-boundary collapses open the room
 # shell and stretch UVs; submission limits must not change authored geometry.
 # Explicit --ratio remains available for asset experiments with locked borders.
-BSP_RATIO = {}
+# The Pillar of Autumn exterior (a10_space, the opening cutscene's first scene): seen from far off, and its 7812 triangles were 11300 after
+# the lightmap split. The user's ruling 2026-10-18: no split there, and halo-64's quadric decimator (tools/assets/decimate.py, the one
+# convert_models uses; not MeshLab, whose collapses left texture slivers) down to 60% per chunk. Chunk outlines are locked (no cracks).
+BSP_RATIO = {"a10_space": 0.4}
+HALO64_DECIMATE = {"a10_space"}   # BSPs decimated with halo-64's collapse instead of MeshLab, one collapse per cluster over all its materials
+# (decimate_cluster_halo64). History (2026-10-18): per material with unlocked edges 12390 -> 5543 was a "triangle disaster" on the user's
+# boot; per material locked only 8147; per cluster locked 7394 (the BSP's open edges, texture seams and fold checks are the floor: a lower
+# ratio gives the same 7394). No cracks: only the cluster outline is locked and material borders weld.
+USE_HALO64 = False                # main sets it per BSP
+# With the open edges locked (decimate.py's default: a material boundary or chunk outline never moves) a10_space only went 8871 -> 8147;
+# unlocked it is 5543 (12390 before this change). Unlocked edges can open hairline gaps where two materials meet: the user judges the
+# exterior shot, and removing the name here relocks it.
+HALO64_UNLOCK = set()
+LOCK_OPEN = True                  # main sets it per BSP
 FREE_BOUNDARY = set()
 PRESERVE_BOUNDARY = True
 QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thin triangles
@@ -411,7 +425,13 @@ def sample(img, u, v):
 # An edge splits at its midpoint when it spans more than SPLIT_TEXELS lightmap texels and the lightmap there differs from its ends'
 # average by more than SPLIT_DIFFERENCE; decisions are per edge (shared by both neighbours, across chunks) so no crack opens.
 # Each split costs triangles: --split-depth 0 turns it off (Halo's own triangles).
-SPLIT_DEPTH = 2
+DEFAULT_SPLIT_DEPTH = 2
+SPLIT_DEPTH = DEFAULT_SPLIT_DEPTH
+# Per BSP split depth (PERF_PLAN phase 4): a map from BSP name to its depth, the default otherwise. Measured on a10a (2026-10-18): depth 2
+# 50671 triangles (95885 strip vertices), depth 1 48834 (-3.6%, 92944), depth 0 44710 (-11.8%, 85292). The plan expected -25-40%; the split
+# adds only 15% over Halo's own 40934 triangles, so the table is empty: a few percent of vertices is not worth a visible lightmap change.
+BSP_SPLIT_DEPTH = {"a10_space": 0}   # the PoA exterior, see BSP_RATIO
+# An entry such as {"a10a": 1} applies it to that BSP (rebuild with --bsp a10a and restage).
 SPLIT_TEXELS = 4.0
 SPLIT_DIFFERENCE = 0.1
 LIGHTMAP_FILL = ((255, 255, 0), (255, 0, 0))   # what Halo fills a lightmap page's unused texels with
@@ -532,6 +552,99 @@ def _scratch():
         (d / "m.mtl").write_text("newmtl m\nmap_Kd t.png\n")
         _SCRATCH.append(d)
     return _SCRATCH[0]
+
+
+def decimate_halo64(v, idx, ratio):
+    """halo-64 quadric edge collapse (decimate.py) of one chunk: half-edge collapses onto existing vertices, so positions, UVs and baked
+    colours are the source's; open edges (the chunk outline) never move, so neighbouring chunks keep meeting."""
+    n = len(idx)
+    target = int(n * ratio)
+    if ratio >= 1 or n < 24 or target >= n:
+        return v, idx
+    verts = [(0, (float(p[0]), float(p[1]), float(p[2])), (float(p[3]), float(p[4]))) for p in v[:, :5]]
+    out = decimate_mod.decimate(verts, [tuple(int(i) for i in t) for t in idx], target, False, None, LOCK_OPEN)
+    if not out:
+        return v, idx
+    return v, np.asarray(out, np.int64).reshape(-1, 3)
+
+
+# Back-face chunks (PERF_NOTES 2026-10-19): a cell's triangles are split by the axis their normal mostly points along (6 buckets), so a
+# chunk is roughly one facing. Its normal cone goes to bsp/<name>.dcn and the runtime skips, before any vertex transform, a chunk whose every
+# triangle faces away from the eye (it would cull them one by one after transforming them anyway). Measured on a10a: with the old chunks 1%
+# of the vertices were in a wholly back-facing chunk, with the buckets about 18% by the conservative cone test. Buckets under
+# NORMAL_BUCKET_MIN triangles stay together in one mixed chunk (wide cone, never skipped).
+NORMAL_BUCKET_MIN = 24
+CONE_MIN_COS = 0.17      # a cone wider than about 80 degrees is not worth testing: tan written as -1, never skipped
+
+
+def normal_buckets(p, idx):
+    """[triangle index arrays]: by the dominant axis and sign of each triangle's normal, small buckets merged."""
+    n = np.cross(p[idx[:, 1]] - p[idx[:, 0]], p[idx[:, 2]] - p[idx[:, 0]])
+    axis = np.argmax(np.abs(n), 1)
+    key = axis * 2 + (n[np.arange(len(n)), axis] < 0)
+    groups, rest = [], []
+    for k in np.unique(key):
+        sel = np.nonzero(key == k)[0]
+        (groups if len(sel) >= NORMAL_BUCKET_MIN else rest).append(sel)
+    if rest:
+        groups.append(np.concatenate(rest))
+    return groups or [np.arange(len(idx))]
+
+
+def chunk_cone(p, idx, two_sided):
+    """(axis xyz, tan of the half angle or -1, min over vertices of p . axis, centre xyz, radius) of one chunk."""
+    if two_sided or not len(idx):
+        return (0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    n = np.cross(p[idx[:, 1]] - p[idx[:, 0]], p[idx[:, 2]] - p[idx[:, 0]]).astype(np.float64)
+    ln = np.linalg.norm(n, axis=1)
+    n = n[ln > 1e-12] / ln[ln > 1e-12, None]
+    lo, hi = p.min(0).astype(np.float64), p.max(0).astype(np.float64)
+    c = (lo + hi) / 2
+    r = float(np.max(np.linalg.norm(p - c, axis=1))) if len(p) else 0.0
+    if not len(n):
+        return (0.0, 0.0, 1.0, -1.0, 0.0, *c, r)
+    ax = n.sum(0)
+    la = np.linalg.norm(ax)
+    if la < 1e-9:
+        return (0.0, 0.0, 1.0, -1.0, 0.0, *c, r)
+    ax /= la
+    cmin = float(np.min(n @ ax))
+    if cmin <= CONE_MIN_COS:
+        return (*ax, -1.0, 0.0, *c, r)
+    tan = float(np.sqrt(max(0.0, 1.0 - cmin * cmin)) / cmin)
+    return (*ax, tan, float(np.min(p.astype(np.float64) @ ax)), *c, r)
+
+
+def pack_cones(cones):
+    """bsp/<name>.dcn: 'DCNC' | count u32 | count x 10 f32 (chunk_cone, then the chunk's cell group as a float), one per chunk in chunk
+    order. The chunks of one cell group are consecutive: the runtime tests the group's box once (the box the cell had before the facing
+    split), so the split adds no box tests."""
+    return b"DCNC" + struct.pack("<I", len(cones)) + b"".join(struct.pack("<10f", *c) for c in cones)
+
+
+def decimate_cluster_halo64(vs, idxs, ratio):
+    """decimate_halo64 over one cluster's materials at once: every material's vertices in one list, a vertex's texture island key carries
+    its material, so a collapse never moves a corner into another material, and the vertices where two materials meet weld by position
+    (decimate.py groups by node and position) and move together, which keeps those borders closed. Only the cluster's own outline stays
+    locked (lock_open). -> {list position: idx} for the materials whose triangles changed."""
+    n = sum(len(i) for i in idxs)
+    target = int(n * ratio)
+    if ratio >= 1 or n < 24 or target >= n:
+        return {}
+    verts, tris, base, owner = [], [], [], []
+    for k, (v, idx) in enumerate(zip(vs, idxs)):
+        base.append(len(verts))
+        verts += [(0, (float(p[0]), float(p[1]), float(p[2])), (k, float(p[3]), float(p[4]))) for p in v[:, :5]]
+        tris += [tuple(int(i) + base[k] for i in t) for t in idx]
+        owner += [k] * len(v)
+    out = decimate_mod.decimate(verts, tris, target, False, None, LOCK_OPEN)
+    if not out:
+        return {}
+    result = {k: [] for k in range(len(vs))}
+    for t in out:
+        k = owner[t[0]]
+        result[k].append([i - base[k] for i in t])
+    return {k: np.asarray(r, np.int64).reshape(-1, 3) for k, r in result.items()}
 
 
 def decimate(v, idx, ratio):
@@ -717,6 +830,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
     cl_count = len(n["clusters"])
     sub_bounds = [subcluster_bounds(cl) for cl in n["clusters"]]
     out_verts, out_idx, chunks = [], [], []
+    group_next = 0
     vbase = ibase = 0
     tri_count = strip_count = 0
     cluster_first = []
@@ -728,6 +842,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
         by_mat = {}
         for s_ in sel:
             by_mat.setdefault(int(mat_of_surface[s_]), []).append(s_)
+        prepared = {}
         for mi, ss in sorted(by_mat.items()):
             if mi < 0:
                 continue
@@ -746,7 +861,18 @@ def convert(m, entry, tag_by_id, with_obj=False):
                 if splitters[mi]:
                     v, idx, vn = splitters[mi].split(v, idx, vn)
                     v_in, vn_in = v, vn
-                v, idx = decimate(v, idx, RATIO)
+                if not USE_HALO64:
+                    v, idx = decimate(v, idx, RATIO)
+            prepared[mi] = (ss, v, idx, v_in, vn_in)
+        if USE_HALO64:   # one collapse per cluster over all its materials: their borders weld by position and move together
+            joint = [mi for mi in prepared if (ci, mi) not in OVERRIDE]
+            for mi, idx in decimate_cluster_halo64([prepared[mi][1] for mi in joint], [prepared[mi][2] for mi in joint], RATIO).items():
+                ss, v, _, v_in, vn_in = prepared[joint[mi]]
+                prepared[joint[mi]] = (ss, v, idx, v_in, vn_in)
+        for mi, (ss, v, idx, v_in, vn_in) in sorted(prepared.items()):
+            if not len(idx):
+                continue   # a joint collapse can take a small material's last triangles
+            mat = mats[mi]
             used_v = np.unique(idx)               # drop vertices orphaned by the collapse
             remap = np.zeros(len(v), np.int64)
             remap[used_v] = np.arange(len(used_v))
@@ -762,7 +888,14 @@ def convert(m, entry, tag_by_id, with_obj=False):
             # one chunk per subcluster cell (OpenCE structure_visibility_traverse_subclusters tests each subcluster's
             # world_bounds against the cluster's frustum); a hand-imported chunk stays whole
             cells = [np.arange(len(idx))] if (ci, mi) in OVERRIDE else cell_partition(sub_bounds[ci], v[:, :3], idx)
-            for sel_t in cells:
+            if (ci, mi) not in OVERRIDE:   # each cell split by facing (normal_buckets); its pieces share the cell's group
+                split = [(g, cell[b]) for g, cell in enumerate(cells) for b in normal_buckets(v[:, :3], idx[cell])]
+            else:
+                split = [(g, cell) for g, cell in enumerate(cells)]
+            cells = [s for _, s in split]
+            cell_group = [group_next + g for g, _ in split]
+            group_next += max((g for g, _ in split), default=-1) + 1
+            for sel_t, group in zip(cells, cell_group):
                 cidx = idx[sel_t]
                 used_c = np.unique(cidx)
                 remap = np.zeros(len(v), np.int64)
@@ -772,8 +905,9 @@ def convert(m, entry, tag_by_id, with_obj=False):
                 strip_count += n_strips
                 if len(cv) > 65535:
                     raise ValueError("chunk exceeds 16-bit vertex range")
+                cone = chunk_cone(cv[:, :3], remap[idx[sel_t]], mat["two_sided"]) + (float(group),)
                 chunks.append(dict(cluster=ci, material=mi, first_index=ibase, index_count=cidx.size, first_vertex=vbase,
-                                   vertex_count=len(cv), lo=cv[:, :3].min(0), hi=cv[:, :3].max(0), owners=owners))
+                                   vertex_count=len(cv), lo=cv[:, :3].min(0), hi=cv[:, :3].max(0), owners=owners, cone=cone))
                 out_verts.append(cv)
                 out_idx.append(cidx.reshape(-1))
                 vbase += len(cv)
@@ -832,9 +966,10 @@ def convert(m, entry, tag_by_id, with_obj=False):
     counts = [len(mats), cl_count, len(chunks), len(V), len(I), len(portals), len(pverts)]
     start = player_start(m, lo, hi, chunks)
     out = pack_dcbs(blobs, counts, lo, hi, lmdep.tag.index if lmdep and lmdep.tag else 0xFFFFFFFF, start)
-    chunk_owners = [c["owners"] & 0xFFFFFFFFFFFFFFFF for c in chunks]   # clusters 0..63
+    chunk_owners = [c["owners"] & OWNER_MASK for c in chunks]   # clusters 0..255 (DCO2)
+    chunk_cones = [c["cone"] for c in chunks]
     wind = np.sum([mt["wind"] for mt in mats], 0) if mats else np.zeros(3, int)
-    stats = dict(chunk_owners=chunk_owners, split_from=split_in, split_to=split_out, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
+    stats = dict(chunk_owners=chunk_owners, chunk_cones=chunk_cones, split_from=split_in, split_to=split_out, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
                  two_sided_materials=sum(1 for mt in mats if mt["two_sided"]), materials=len(mats), clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count,
                  strip_vertices=len(I) - strip_count,
                  portals=len(portals), orphan_surfaces=orphan, bytes=len(out), lo=[float(x) for x in lo], hi=[float(x) for x in hi],
@@ -861,12 +996,26 @@ def convert(m, entry, tag_by_id, with_obj=False):
     return bytes(out), stats, obj
 
 
+OWNER_WORDS = 4
+OWNER_MASK = (1 << (64 * OWNER_WORDS)) - 1   # the runtime holds 256 clusters (level.c visible[256])
+
+
+def pack_owners(owners):
+    """DCO2: 'DCO2' | count u32 | per chunk 4 x u64 little endian, bit c of the 256 bit mask = cluster c lists a surface of the chunk.
+    The first format (DCOW, one u64) cut the mask at cluster 63, which left the 11 BSPs with more than 64 clusters on the home cluster rule."""
+    out = [b"DCO2", struct.pack("<I", len(owners))]
+    for o in owners:
+        o &= OWNER_MASK
+        out.append(struct.pack("<4Q", *[(o >> (64 * k)) & 0xFFFFFFFFFFFFFFFF for k in range(OWNER_WORDS)]))
+    return b"".join(out)
+
+
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
-    SPLIT_DEPTH = int(argv[argv.index("--split-depth") + 1]) if "--split-depth" in argv else SPLIT_DEPTH
+    cli_depth = int(argv[argv.index("--split-depth") + 1]) if "--split-depth" in argv else None
     want_obj = "--obj" in argv
     out = ht.ROOT / "assets_build" / name / "bsp"
     out.mkdir(parents=True, exist_ok=True)
@@ -883,6 +1032,9 @@ def main(argv):
             continue
         if not cli_ratio:
             RATIO = BSP_RATIO.get(short, 1.0)
+        SPLIT_DEPTH = cli_depth if cli_depth is not None else BSP_SPLIT_DEPTH.get(short, DEFAULT_SPLIT_DEPTH)
+        USE_HALO64 = short in HALO64_DECIMATE
+        LOCK_OPEN = short not in HALO64_UNLOCK
         PRESERVE_BOUNDARY = short not in FREE_BOUNDARY
         OVERRIDE.clear()
         if "--no-import" not in argv:
@@ -894,9 +1046,10 @@ def main(argv):
         (out / f"{short}.dcb").write_bytes(blob)
         # chunk owners (OpenCE-less, after halo-64 tools/n64/level.py surface_homes): a surface where clusters meet is listed by several of
         # them but a chunk only has one home cluster; with the BSP's visibility sets a chunk must be drawn when ANY cluster listing its
-        # surfaces is visible, or ground and walls at cluster borders vanish.  'DCOW' | count u32 | count x u64
+        # surfaces is visible, or ground and walls at cluster borders vanish.  DCO2: 'DCO2' | count u32 | count x 4 x u64 (see pack_owners)
         owners = stats.pop("chunk_owners")
-        (out / f"{short}.dco").write_bytes(b"DCOW" + struct.pack("<I", len(owners)) + b"".join(struct.pack("<Q", o) for o in owners))
+        (out / f"{short}.dco").write_bytes(pack_owners(owners))
+        (out / f"{short}.dcn").write_bytes(pack_cones(stats.pop("chunk_cones")))
         if obj:
             (out / f"{short}.obj").write_text(obj)
         index[short] = dict(tag=dep.id, path=dep.path, **stats)

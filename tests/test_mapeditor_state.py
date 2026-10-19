@@ -121,7 +121,7 @@ class FakeTimeline:
             self.ents.append(Entity(key=f"cs:{scene}:{i}", source="cutscene", label=row["name"], kind=kind, model_tag=tag,
                                     model_name=name_of(tag), position=(float(i), 0.0, 0.0), rotation=(0.0, 0.0, 0.0),
                                     variant=0, bsp=0, bsp_name="a10a", scene=scene, object_index=i,
-                                    default_shown_as="card" if name_of(tag).startswith("vehicles") else "model"))
+                                    default_shown_as="model"))   # catalog/timeline: the model for every kind
         self.actors = [SimpleNamespace(object_index=i, first_tick=a, last_tick=b, spans=[(a, b)], bsps=[0, 1] if i == 3 else [0])
                        for i, (a, b) in self.LIFE.items()]
 
@@ -175,7 +175,7 @@ class FakeCatalog:
                                   model_name=name_of(tag), position=tuple(float(v) for v in row["position"]),
                                   rotation=(0.0, 0.0, 0.0), bsp=bsp if bsp is not None else 0, block_index=i,
                                   bsp_name=self.bsp_names[bsp if bsp is not None else 0],
-                                  default_shown_as="card" if name_of(tag).startswith("vehicles") else "model",
+                                  default_shown_as="model",
                                   in_campaign=kind not in ("biped", "vehicle"), script_created=bool(row["not placed"] & 1)))
         return out
 
@@ -324,19 +324,21 @@ class GroupConvert(StateCase):
         s.convert_to_default([self.key(0)])
         self.assertEqual(s.profile["actors"], [])         # a row with nothing in it is removed, not kept as noise
 
-    def test_vehicle_rules(self):
+    def test_vehicles_convert_like_every_model(self):
         self.cut()
         s = self.state
-        r = s.convert_to_model([self.key(1)])                    # the user's call: a vehicle may draw its mesh
+        r = s.convert_to_model([self.key(1)])                    # Model on a vehicle names the default, as on a crewman
         self.assertEqual(r.changed, [self.key(1)])
         self.assertEqual(s.profile["actors"][0]["representation"], "mesh")
-        self.assertIn("vehicle_mesh", {i.code for i in s.issues()})
-        self.assertTrue(all(i.severity != cp.ERROR for i in s.issues() if i.code == "vehicle_mesh"))
+        codes = {i.code for i in s.issues()}
+        self.assertIn("mesh_is_default", codes)
+        self.assertFalse({c for c in codes if c.startswith("vehicle")})
         s.undo()
-        r = s.convert_to_card([self.key(1)])
-        self.assertEqual((r.changed, s.profile["actors"]), ([], []))
-        self.assertIn("already cards", r.skipped[0][1])
+        r = s.convert_to_card([self.key(1)])                     # Card on a vehicle writes a row (no skip)
+        self.assertEqual((r.changed, r.skipped), ([self.key(1)], []))
+        self.assertEqual(s.profile["actors"][0]["representation"], "card")
         f = s.shared_fields([self.key(1)])
+        self.assertEqual(f.shown_as, "card")
         self.assertTrue(next(c[2] for c in f.representation.choices if c[0] == "model"))   # Model is offered
 
     def test_default_keeps_model_swap(self):
@@ -613,12 +615,12 @@ class GroupConvert(StateCase):
         s.reset_model_and_variant([self.key(0)])
         self.assertEqual(s.profile["actors"], [])
 
-    def test_swap_to_vehicle_changes_default_shown_as(self):
+    def test_swap_to_vehicle_keeps_the_model_default(self):
         self.cut()
         s = self.state
         s.set_model([self.key(0)], 169)
         e = next(x for x in s.entities() if x.object_index == 0)
-        self.assertEqual((e.default_shown_as, e.shown_as), ("card", "card"))
+        self.assertEqual((e.default_shown_as, e.shown_as), ("model", "model"))
 
     def test_load_version_and_reset_are_undoable(self):
         self.cut()
@@ -636,6 +638,99 @@ class GroupConvert(StateCase):
         self.assertEqual(len(s.profile["actors"]), 2)
 
 
+class LodEdits(StateCase):
+    """Per-instance character LOD (profile 'lod': None Auto / 'high' / 'low'): cutscene actors, AI spawns, character placements."""
+
+    def test_cutscene_actor_lod_undo_redo_and_mixed(self):
+        self.cut()
+        s = self.state
+        f = s.shared_fields([self.key(0)])
+        self.assertTrue(f.lod.visible and f.lod.enabled)
+        self.assertIsNone(f.lod.value)
+        self.assertEqual([c[0] for c in f.lod.choices], ["auto", "high", "low"])
+        r = s.set_lod([self.key(0)], "low")
+        self.assertEqual(r.changed, [self.key(0)])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0), {"scene": "x10", "object_index": 0, "object_name": "crew_a",
+                                                                 "lod": "low"})
+        self.assertEqual(s.lookup(self.key(0)).lod, "low")
+        self.assertEqual(s.set_lod([self.key(0)], "low").skipped[0][1], "already Low")
+        self.assertIs(s.shared_fields([self.key(0), self.key(4)]).lod.value, S.MIXED)   # mixed: no checked segment
+        s.undo()
+        self.assertEqual(s.profile["actors"], [])
+        s.redo()
+        self.assertEqual(s.lookup(self.key(0)).lod, "low")
+        s.set_lod([self.key(0)], None)                                          # Auto with nothing else set drops the row
+        self.assertEqual(s.profile["actors"], [])
+
+    def test_other_setters_keep_the_lod(self):
+        self.cut()
+        s = self.state
+        s.set_lod([self.key(0)], "high")
+        s.convert_to_card([self.key(0)])
+        s.set_variant([self.key(0)], 3)
+        s.set_model([self.key(0)], 402)
+        row = cp.actor_override(s.profile, "x10", 0)
+        self.assertEqual((row["lod"], row["representation"], row["variant"], row["model_tag"]), ("high", "card", 3, 402))
+        s.convert_to_default([self.key(0)])
+        s.set_variant([self.key(0)], None)
+        s.set_model([self.key(0)], None)
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["lod"], "high")  # LOD alone keeps the row
+        # placements: representation, draw distance and enabled keep it
+        self.cut("level:a10a")
+        s.set_lod(["pl:biped:0"], "low")
+        s.convert_to_card(["pl:biped:0"])
+        s.set_cull_distance(["pl:biped:0"], 12)
+        s.set_enabled(["pl:biped:0"], False)
+        s.set_enabled(["pl:biped:0"], True)
+        s.set_cull_distance(["pl:biped:0"], None)
+        s.convert_to_default(["pl:biped:0"])
+        self.assertEqual(cp.placement_override(s.profile, "biped", 0)["lod"], "low")
+        s.set_lod(["pl:biped:0"], None)
+        self.assertEqual(s.profile["placements"], [])
+
+    def test_spawn_lod_row_and_setters(self):
+        s = self.state                                   # level:a10a, two grunt spawns
+        f = s.shared_fields(["gp:spawn:0", "gp:spawn:1"])
+        self.assertTrue(f.lod.visible)
+        r = s.set_lod(["gp:spawn:0", "gp:volume:0"], "high")
+        self.assertEqual(r.changed, ["gp:spawn:0"])
+        self.assertIn("only AI spawns", r.skipped[0][1])
+        self.assertEqual(s.profile["spawns"], [{"id": 0, "encounter": "cryo", "squad": "grunts", "lod": "high"}])
+        self.assertEqual(s.shared_fields(["gp:spawn:0"]).lod.value, "high")
+        self.assertIs(s.shared_fields(["gp:spawn:0", "gp:spawn:1"]).lod.value, S.MIXED)
+        s.set_model(["gp:spawn:0"], 2000)
+        s.set_enabled(["gp:spawn:0"], False)
+        s.set_enabled(["gp:spawn:0"], True)
+        s.set_model(["gp:spawn:0"], None)
+        self.assertEqual(cp.spawn_override(s.profile, 0)["lod"], "high")
+        self.assertEqual(cp.spawn_override(s.profile, 0).get("model_tag"), None)
+        self.assertEqual([i.code for i in s.issues() if "gp:spawn:0" in i.keys and i.code == "noop_row"], [])
+        s.undo()
+        self.assertEqual(cp.spawn_override(s.profile, 0)["model_tag"], 2000)
+
+    def test_only_characters_take_a_lod(self):
+        self.cut("level:a10a")
+        s = self.state
+        self.assertFalse(s.shared_fields(["pl:machine:0"]).lod.visible)      # a door
+        f = s.shared_fields(["pl:biped:0", "pl:machine:0"])
+        self.assertTrue(f.lod.visible)
+        self.assertIn("Only characters", f.lod.reason)
+        r = s.set_lod(["pl:biped:0", "pl:machine:0", "pl:vehicle:0"], "low")
+        self.assertEqual(r.changed, ["pl:biped:0"])
+        self.assertEqual(len(r.skipped), 2)
+        self.cut()
+        self.assertFalse(s.shared_fields([self.key(1)]).lod.visible)          # the bomber (a vehicle)
+
+    def test_actor_package_carries_the_lod(self):
+        from tools.mapeditor import actors as AC
+        s = self.state
+        s.set_lod(["gp:spawn:1"], "low")
+        self.assertEqual(AC.settings_of(s, "gp:spawn:1"), {"lod": "low"})
+        out = AC.apply_to(s, ["gp:spawn:0"], {"tag": 2000, "settings": {"lod": "high"}})
+        self.assertEqual(len(out), 2)
+        self.assertEqual(cp.spawn_override(s.profile, 0)["lod"], "high")
+
+
 class SharedFieldRules(StateCase):
     def fields(self, *idx, scene="x10"):
         return self.state.shared_fields([self.key(i, scene) for i in idx])
@@ -648,7 +743,7 @@ class SharedFieldRules(StateCase):
         self.cut()
         f = self.fields(0)
         self.assertEqual(f.header, "1 actor selected")
-        self.assertEqual(f.visible_controls, {"representation", "model", "variant", "cards", "bake_all"} - {"bake_all"})
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards"})   # crew_a is a character
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")
         self.assertEqual(f.shown_as, "model")
@@ -699,16 +794,18 @@ class SharedFieldRules(StateCase):
 
     def test_shown_as_mixed(self):
         self.cut()
+        self.assertEqual(self.fields(0, 1).shown_as, "model")     # crewman and bomber: both models by default
+        self.state.convert_to_card([self.key(1)])
         self.assertIs(self.fields(0, 1).shown_as, S.MIXED)        # crewman model + bomber card
 
     def test_vehicle_choices(self):
         self.cut()
         f = self.fields(1)
         choices = {c[0]: c for c in f.representation.choices}
-        self.assertTrue(choices["model"][2])                      # the user's call (mesh textures cost VRAM)
-        self.assertFalse(choices["card"][2])                      # already the default
+        self.assertTrue(choices["model"][2])
+        self.assertTrue(choices["card"][2])                       # Card on a vehicle is allowed like on anything else
         self.assertTrue(choices["default"][2])
-        self.assertTrue(any("cards by default" in n for n in f.notes))
+        self.assertFalse(any("by default" in n for n in f.notes))   # no vehicle note
         f = self.fields(0, 1)
         choices = {c[0]: c for c in f.representation.choices}
         self.assertTrue(choices["model"][2])
@@ -772,12 +869,12 @@ class SharedFieldRules(StateCase):
     def test_plan_convert_to_card(self):
         self.cut()
         plan = self.state.plan_convert_to_card([self.key(i) for i in range(7)])
-        self.assertEqual(plan.already_card, [self.key(1)])
-        self.assertNotIn(self.key(1), plan.keys)
+        self.assertFalse(hasattr(plan, "already_card"))
+        self.assertIn(self.key(1), plan.keys)                     # the bomber is converted like the rest
         self.assertEqual(sorted(r.title for r in plan.requirements), ["box", "captain", "grunt"])
         self.assertEqual(plan.excluded, [])
         self.assertTrue(plan.needs_bake)
-        self.assertEqual(sorted(plan.ready_keys), sorted([self.key(0), self.key(2), self.key(4)]))
+        self.assertEqual(sorted(plan.ready_keys), sorted([self.key(0), self.key(1), self.key(2), self.key(4)]))
         self.assertEqual(sorted(plan.unresolved_keys), sorted([self.key(3), self.key(5), self.key(6)]))
 
     def test_keep_as_model_skips_unresolved_models(self):
@@ -958,7 +1055,7 @@ class OutlinerAndFilters(StateCase):
         items = {i.key: i for i in self.items()}
         a = items[self.key(0)]
         self.assertEqual((a.override, a.shown_as, a.card_state, a.model_short), ("card", "card", cp.READY, "crewman"))
-        self.assertEqual(items[self.key(1)].shown_as, "card")
+        self.assertEqual(items[self.key(1)].shown_as, "model")   # a vehicle on Default is a model
         self.assertTrue(items[self.key(1)].vehicle)
         self.assertEqual(items[self.key(5)].card_state, cp.NEEDS_STATIC_BAKE)
         self.assertTrue(items[self.key(5)].card_missing)
@@ -985,7 +1082,7 @@ class OutlinerAndFilters(StateCase):
         self.assertEqual(keys(F(text="CREWMAN crew_a")), [self.key(0)])
         self.assertEqual(keys(F(text="vehicles bomber")), [self.key(1)])
         self.assertEqual(keys(F(kinds=frozenset({"biped"}))), [self.key(0), self.key(3), self.key(4), self.key(6)])
-        self.assertEqual(keys(F(shown_as="card")), [self.key(0), self.key(1)])
+        self.assertEqual(keys(F(shown_as="card")), [self.key(0)])   # the bomber (Default) is a model
         self.assertEqual(keys(F(has_override=True)), [self.key(0)])
         missing = keys(F(card_missing=True))
         self.assertEqual(missing, [self.key(3), self.key(5), self.key(6)])

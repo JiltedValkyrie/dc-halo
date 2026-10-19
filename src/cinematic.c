@@ -6,7 +6,9 @@
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR, OP_SFX, OP_ANIMATION,
-       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION, OP_PATH };
+       OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION, OP_PATH,
+       OP_SOUND_STOP = 20,
+       OP_LOD = 21 };   /* dce-map-editor per-actor character LOD: aux 1 high, 2 low (level.c placement_t.lod); CREATE resets it to auto */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -274,7 +276,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_PATH || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_LOD || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -296,7 +298,8 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_PATH && (e->arg >= 65536 || e->aux >= CINE_PATH_COUNT)) return 0;
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
-    if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX) &&
+    if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
+    if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX || e->op == OP_SOUND_STOP) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
 }
@@ -434,7 +437,7 @@ static int apply(const event_t *e) {
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
-        actor->representation = 0;
+        actor->representation = 0; actor->lod = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         break;
     case OP_VARIANT:
@@ -448,6 +451,10 @@ static int apply(const event_t *e) {
     case OP_REPRESENTATION:
         actor = find_actor(e->arg);
         if (actor) actor->representation = (uint8_t)e->aux;
+        break;
+    case OP_LOD:
+        actor = find_actor(e->arg);
+        if (actor) actor->lod = (uint8_t)e->aux;
         break;
     case OP_DESTROY:
         actor = find_actor(e->arg);
@@ -505,6 +512,10 @@ static int apply(const event_t *e) {
         pending[pending_write++ % 64] = (cinematic_event_t){
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
             e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg, (int)e->aux};
+        break;
+    case OP_SOUND_STOP:
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, 0};
         break;
     default: return -1;
     }

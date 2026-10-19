@@ -114,6 +114,17 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "lod")) {
+        /* tests/test_cinematic.py lod_fixture: OP_LOD sets the actor's editor LOD; CREATE resets it to auto */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->lod == 2);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(6) && actor_of(6)->lod == 1 && actor_of(5)->lod == 2);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(5)->lod == 0 && actor_of(6)->lod == 1);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "beautify")) {
         uint32_t stars[4] = {0};
         assert(cinematic_movie_star_models(0, stars, 4) == 2);

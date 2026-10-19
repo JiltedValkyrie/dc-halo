@@ -90,6 +90,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put_bits(w, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); put_bits(w, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
     put_bits(w, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); put_bits(w, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
     for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) put8(w, c->conv_status[i]);
+    put_bits(w, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     put_sparse_f(w, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     put_sparse_f(w, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
     put_sparse_f(w, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);
@@ -184,6 +185,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     get_bits(&r, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); get_bits(&r, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
     get_bits(&r, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); get_bits(&r, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
     for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) c->conv_status[i] = (uint8_t)get8(&r);
+    get_bits(&r, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     get_sparse_f(&r, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     get_sparse_f(&r, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
     get_sparse_f(&r, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);

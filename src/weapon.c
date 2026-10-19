@@ -700,7 +700,7 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
     /* weapon_trigger_can_fire_again: the next shot after 30 / rate of fire ticks, longer with age */
     float rof = t->rof_initial + (t->rof_final - t->rof_initial) * w->rate_of_fire, ticks = rof > 0.0001f ? 30.0f / rof : 0.0f;
     if (d->age_rof_penalty > 0.0f) ticks *= 1.0f + w->age * d->age_rof_penalty;
-    w->cooldown = ticks > 0.0f ? ceilf(ticks - 0.0001f) * TICK : 0.0f;
+    w->cooldown = ticks > 0.0f ? shz_ceilf(ticks - 0.0001f) * TICK : 0.0f;
     w->recoil_t = (float)d->recoil_ticks * TICK;
     if (d->heat_overheated > 0.0f && w->heat >= d->heat_overheated) {   /* weapon_update :3077: overheated until the heat recovers */
         w->overheated = 1;

@@ -1,4 +1,5 @@
 #include "campaign.h"
+#include "perf_counters.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,8 @@ typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
 typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* version 2: + flags */
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
+typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 13924 ? 1 : -1];   /* version 5: 160 tracks, 64 conversations, dormant bits (host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -97,6 +100,15 @@ static float living_count(const campaign_t *c, uint32_t datum) {
 /* OpenCE encounters.c accumulates each living actor's body vitality, divides by
  * original_count, then subtracts 0.001 to avoid an exact 1.0 result. Scripted
  * erase goes through actor_died and keeps original_count, same as death. */
+/* ai_scripting_living_fraction (ai_script.c:2026): the living count over encounter->original_count, the units ever placed (a scripted erase or a
+ * death keeps it, as body_strength notes); 0 when none was placed. */
+static float living_fraction(const campaign_t *c, uint32_t datum) {
+    uint32_t i, original=0;
+    for (i=0; i<c->spawn_count; ++i)
+        if (campaign_spawn_matches(c->spawns+i, datum)) original+=c->state.spawn_original_count[i];
+    return original ? living_count(c,datum)/(float)original : 0.0f;
+}
+
 static float body_strength(const campaign_t *c, uint32_t datum) {
     uint32_t i, original=0;
     float vitality=0.0f;
@@ -175,12 +187,16 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_JOYSTICK_NORMAL || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_VEH_IN_VOLUME || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
         if (p->op == CAMP_P_GLOBAL && p->arg >= c->global_count) return 0;
+        if (p->op == CAMP_P_GROUP && p->arg >= c->group_count) return 0;
         if (p->op == CAMP_P_VOLUME && p->arg >= c->volume_count) return 0;
+        if ((p->op == CAMP_P_VEH_SEAT_TEST || p->op == CAMP_P_VEH_IN_VOLUME) && (p->arg >= CAMPAIGN_MAX_OBJECTS || !(p->value >= 0.0f) || p->value >= 16777216.0f)) return 0;
+        if (p->op == CAMP_P_VEH_IN_VOLUME && ((uint32_t)p->value>>1) >= c->volume_count) return 0;
+        if (p->op == CAMP_P_VEH_SEAT_TEST && ((uint32_t)p->value >> 16) > 0) return 0;   /* the only unit list is the players */
         if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
         else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT) {
@@ -248,6 +264,19 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_CL_STATUS: a=c->cl_status ? (float)c->cl_status(c->cl_user,p->arg) : 1.0f; break;
             case CAMP_P_ACTION: a=(float)((c->state.action_flags&p->arg)==p->arg); break;
             case CAMP_P_STRENGTH: a=body_strength(c,p->arg); break;
+            case CAMP_P_GROUP: a=c->group_value[p->arg]; break;
+            case CAMP_P_SAFE_SAVE: a=(float)!c->unsafe_save; break;
+            case CAMP_P_SAFE_SPEAK: a=(float)!c->unsafe_speak; break;
+            case CAMP_P_LIVING_FRACTION: a=living_fraction(c,p->arg); break;
+            case CAMP_P_GAME_TIME: a=(float)c->game_ticks; break;
+            case CAMP_P_VEH_SEAT_TEST: a=(float)(c->vehicle_query && c->vehicle_query(c->vehicle_user,CAMP_VQ_SEAT_TEST,p->arg,(uint32_t)p->value,NULL)!=0); break;
+            case CAMP_P_VEH_IN_VOLUME: {   /* hs_trigger_volume_test_objects over one object: false when it does not exist  */
+                float point[3];
+                uint32_t code=(uint32_t)p->value;
+                if (c->vehicle_query && c->vehicle_query(c->vehicle_user,CAMP_VQ_POSITION,p->arg,0,point)) a=(float)(campaign_contains(c->volumes+(code>>1),point)!=0);
+                else a=(float)(code&1u);   /* no such object: the result stays `all`, FALSE for volume_test_objects */
+                break;
+            }
             case CAMP_P_DEVICE: a=c->state.door_position[p->arg]; break;
             case CAMP_P_DIFFICULTY: a=(float)c->state.difficulty; break;
             case CAMP_P_SOUND_TIME: {
@@ -285,7 +314,8 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
         if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
-        if (s->flags&~CAMPAIGN_SPAWN_DISABLED) return 0;
+        if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK)) ||
+            (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
         if (s->waypoint_count>8) return 0;
@@ -315,7 +345,7 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->track_count; ++i) {
         campaign_track_t *t=c->tracks+i;
         if (!t->count || t->start>c->instruction_count || t->count>c->instruction_count-t->start ||
-            t->gate>2 || !memchr(t->name,0,32)) return 0;
+            (t->gate&~(CAMPAIGN_TRACK_GATE_MASK|CAMPAIGN_TRACK_DORMANT)) || (t->gate&CAMPAIGN_TRACK_GATE_MASK)>2 || !memchr(t->name,0,32)) return 0;
         for (j=t->start;j<t->start+t->count;++j) {
             campaign_instruction_t *in=c->instructions+j;
             if (in->op>CAMP_OP_JUMP || !finite_float(in->value)) return 0;
@@ -325,7 +355,8 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_CAMERA) return 0;
+                if (in->a>CAMP_VEHICLE) return 0;
+                if (in->a==CAMP_WAKE && in->b>=c->track_count) return 0;
                 if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_RUMBLE || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && in->c>CAMP_CAMERA_SET) return 0;
@@ -334,6 +365,14 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
                 if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=32.0f)) return 0;
                 if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
+                if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_EXIT)) return 0;
+                if (in->a==CAMP_VEHICLE) {   /* aux = op | name << 8; value = hash | (n + 1) << 16 (an integer below 2^24) */
+                    uint32_t op=in->c&255u;
+                    if (((in->c>>8)>=CAMPAIGN_MAX_OBJECTS && !(op==CAMP_VEH_EXIT && (in->c>>8)==CAMP_VEH_ANY)) || !(in->value>=0.0f) || in->value>=16777216.0f) return 0;
+                    if (op!=CAMP_VEH_TELEPORT && op!=CAMP_VEH_ENTER && op!=CAMP_VEH_EXIT && op!=CAMP_VEH_ENTERABLE && op!=CAMP_VEH_FREE_RIDERS) return 0;
+                    if (op==CAMP_VEH_TELEPORT && in->b>=c->point_count) return 0;
+                    if (op==CAMP_VEH_ENTERABLE && in->b>1) return 0;
+                }
                 if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
                 if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
                 if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_HEALTH || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
@@ -414,7 +453,10 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     c->state.help_message=-1;
     c->state.generation=c->package_id;
     for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
-    for (i=0;i<c->track_count;++i) { c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1; }
+    for (i=0;i<c->track_count;++i) {
+        c->state.pc[i]=c->tracks[i].start; c->state.delay_target[i]=-1;
+        bit_set(c->state.dormant,i,(c->tracks[i].gate&CAMPAIGN_TRACK_DORMANT)!=0);   /* a dormant script starts asleep (hs_runtime.c: sleep_until NONE-1) */
+    }
     /* OpenCE devices.c device_add_scenario_information: a grouped device takes its group's initial value, the placement flags
      * only decide an ungrouped one. The row already holds this (convert_campaign.py); recomputing keeps the two from drifting. */
     for (i=0;i<c->door_count;++i) {
@@ -426,6 +468,11 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
 }
 
 const campaign_event_t *campaign_event(const campaign_t *c) { return c->pending_valid ? &c->pending : NULL; }
+
+/* A track runs once its stage gate is reached and, for a dormant script, after a wake. */
+static int track_runs(const campaign_t *c, uint32_t track) {
+    return (c->tracks[track].gate&CAMPAIGN_TRACK_GATE_MASK)<=c->state.stage && !bit_get(c->state.dormant,track);
+}
 
 void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
     uint32_t track,i;
@@ -443,11 +490,11 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
     }
     /* Every active thread accrues time once, even if an earlier thread yields an event. */
     for (track=0;track<c->track_count;++track)
-        if (c->tracks[track].gate<=c->state.stage) c->state.wait[track]+=dt;
+        if (track_runs(c,track)) c->state.wait[track]+=dt;
     for (track=0;track<c->track_count;++track) {
         campaign_track_t *t=c->tracks+track;
         unsigned budget=128;
-        if (t->gate>c->state.stage) continue;
+        if (!track_runs(c,track)) continue;
         while (budget--) {
             uint32_t pc=c->state.pc[track], next=pc+1;
             campaign_instruction_t *in=c->instructions+pc;
@@ -455,6 +502,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
             if (in->op==CAMP_OP_END) break;
             switch (in->op) {
             case CAMP_OP_WAIT:
+                PERF_ADD(script_preds);
                 if (!evaluate(c,in->a,in->b) && (in->value<0 || c->state.wait[track]<in->value)) goto blocked;
                 break;
             case CAMP_OP_DELAY:
@@ -532,6 +580,23 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) memset(&c->state.nav[i],0,sizeof(c->state.nav[i]));
         break;
     case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
+    case CAMP_WAKE: {
+        /* hs_runtime.c hs_wake: a thread whose sleep_until is not NONE gets sleep_until = 0, which starts a dormant script (sleep_until NONE-1) and
+         * ends the sleep or sleep_until it is in (the top frame is popped when it is a sleep_until call, :1488-1503). A thread that is not sleeping
+         * (running, or finished: sleep_until NONE) is left alone, and a wake is never queued, so a wake that finds nothing asleep is lost. A track
+         * waiting on an instruction (WAIT = sleep_until, DELAY = sleep) is asleep; one at an event or past its END is not. */
+        uint32_t t=event->arg;
+        if (t<c->track_count) {
+            if (bit_get(c->state.dormant,t)) bit_set(c->state.dormant,t,0);
+            else if (track_runs(c,t)) {
+                const campaign_instruction_t *in=c->instructions+c->state.pc[t];
+                if (in->op==CAMP_OP_WAIT || in->op==CAMP_OP_DELAY) {
+                    ++c->state.pc[t]; c->state.wait[t]=0; c->state.delay_target[t]=-1;
+                }
+            }
+        }
+        break;
+    }
     case CAMP_DOOR:
         /* Only writes that are certain at ack time: power is immediate (devices.c device_set_power) and a snap sets the
          * position. A desired position (aux 0, 4) is a group target the runtime eases toward; the real position comes back
@@ -621,6 +686,9 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     for (i=0;i<c->track_count;++i)
         if (saved->pc[i]<c->tracks[i].start || saved->pc[i]>=c->tracks[i].start+c->tracks[i].count ||
             !finite_float(saved->wait[i]) || saved->wait[i]<0 || !finite_float(saved->delay_target[i]) || saved->delay_target[i]<-1) return -1;
+    for (i=0;i<c->track_count;++i)   /* only a dormant script can be asleep in this way */
+        if (bit_get(saved->dormant,i) && !(c->tracks[i].gate&CAMPAIGN_TRACK_DORMANT)) return -1;
+    for (i=c->track_count;i<CAMPAIGN_MAX_TRACKS;++i) if (bit_get(saved->dormant,i)) return -1;
     for (i=0;i<c->global_count;++i) if (!finite_float(saved->globals[i])) return -1;
     for (i=0;i<32;++i) if (!finite_float(saved->sound_remaining[i]) || saved->sound_remaining[i]<0) return -1;
     for (i=0;i<c->spawn_count;++i)
@@ -653,10 +721,15 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) 
     return NULL;
 }
 
-const char *campaign_bsp_name(unsigned bsp) {
-    static const char *names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};
-    return bsp<7 ? names[bsp] : NULL;
+const char *campaign_bsp_name(unsigned map, unsigned bsp) {
+    static const char *a10[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};   /* the gameplay sections: a10_space and x10hangar are cutscene sets */
+    static const char *a30[]={"a30_a","a30_b"};
+    if (map==0) return bsp<7 ? a10[bsp] : NULL;
+    if (map==1) return bsp<2 ? a30[bsp] : NULL;
+    return NULL;
 }
+
+unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map==1 ? 1 : 0; }
 
 static const struct { const char *label, *flag; unsigned stage; } sections[CAMPAIGN_SECTIONS] = {
     { "BEGINNING", NULL, 0 },
@@ -675,7 +748,7 @@ static void finish_track(campaign_t *c, const char *name) {
 }
 
 const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section) {
-    if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS) return NULL;
+    if (!c->storage || section == 0 || section >= CAMPAIGN_SECTIONS || !(c->flags & CAMPAIGN_FLAG_A10_STAGES)) return NULL;   /* the sections are a10's developer teleports; a30 has only its beginning */
     const campaign_point_t *p = NULL;
     for (uint32_t i = 0; i < c->point_count; ++i)
         if (!strcmp(c->points[i].name, sections[section].flag)) { p = c->points + i; break; }

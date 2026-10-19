@@ -245,8 +245,69 @@ static void test_defaults_complete(void) {
     }
 }
 
+/* docs/CONTROLS.md "In a vehicle": the on-foot actions read as a driver's controls (vehicles spec D10) */
+static void test_vehicle_map(void) {
+    controls_vehicle_t v;
+    begin(SCHEME_DUAL_STICK);
+    in.ly = -128;                                      /* the left stick forward: full throttle */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle > 0.999f && v.strafe == 0.0f && !v.brake && !v.action_pressed);
+    in.ly = 64;                                        /* part way back: an analog reverse, not a full one */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle < -0.1f && v.throttle > -0.9f);
+    in.ly = 0; in.lx = 127;                            /* the same stick sideways: the slide, which the Warthog ignores */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.strafe > 0.99f && v.throttle == 0.0f);
+    in.lx = 0; in.rx = 127;                            /* the look stick right: look yaw right (the facing the truck steers to) */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.look_yaw > 0.99f && v.look_pitch == 0.0f);
+    in.rx = 0; in.ry = -128;
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.look_pitch > 0.99f);                      /* up */
+    in.ry = 0;
+    button(IN_PAD + PAD_A, 1);                         /* jump: the handbrake, held */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.brake && !v.action_pressed);
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.brake);
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_X, 1);   /* X is the action button: a press edge, once */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.action_pressed && !v.brake);
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.action_pressed);                         /* held: no second press (the exit must not repeat) */
+    button(IN_PAD + PAD_X, 0); button(IN_PAD + PAD_B, 1);   /* fire, grenade, melee, zoom and the switches reach no vehicle field */
+    button(IN_PAD + PAD_L, 1); button(IN_PAD + PAD_R, 1);
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle == 0.0f && v.strafe == 0.0f && !v.brake && !v.crouch && !v.action_pressed);
+    /* digital throttle: the keyboard W / S is +-1 */
+    begin(SCHEME_KEY_MOUSE);
+    key(0x1a, 1);                                      /* W */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle == 1.0f);
+    key(0x1a, 0); key(0x16, 1);                        /* S */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle == -1.0f);
+    key(0x16, 0); key(0x1a, 1); key(0x16, 1);          /* both: they cancel */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.throttle == 0.0f);
+}
+
 int main(void) {
     test_classic();
+    test_vehicle_map();
     test_face_move();
     test_tap_and_hold();
     test_dual();

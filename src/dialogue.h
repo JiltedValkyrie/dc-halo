@@ -17,6 +17,7 @@ void dialogue_shutdown(void);
 int dialogue_play(uint32_t sound_tag, int volume);
 int dialogue_enqueue(uint32_t sound_tag, int volume); /* bounded FIFO of 16 lines; accepted without blocking gameplay */
 void dialogue_stop(void);
+void dialogue_stop_tag(uint32_t sound_tag);
 int dialogue_busy(void);
 uint32_t dialogue_remaining_ms(void);
 uint32_t dialogue_duration_ms(uint32_t sound_tag); /* first permutation; 0 missing */

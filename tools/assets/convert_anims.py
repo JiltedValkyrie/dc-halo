@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake the antr animation graphs used by the bipeds, first-person weapons and device machines for the engine's own scheme.
 
-  python tools/assets/convert_anims.py [--map a10]
+  python tools/assets/convert_anims.py [--map a10] [--vehicles]   (--vehicles: only a map whose campaign module declares VEHICLES, build_map.py passes it)
 
 The engine animates a *graph* (OpenCE models/model_animations.c): every animation gives each graph node a local orientation,
 the graph's own node tree turns those into matrices, and a model node takes the matrix of the graph node with the same name
@@ -15,6 +15,9 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   key 0xC0000000 | antr tag index          'DCWC' the biped graph's `stand` seat weapon classes (stance clips)
   key 0x20000000 | antr tag index          'DCDV' a machine's device animations: 'DCDV' | int16 position_anim | int16 power_anim,
                                            DCN2 animation indices of antr devices[0].animations[0] / [1] (-1 none)
+  key 0x20000000 | antr tag index          'DCVS' (--vehicles only, vehicles spec D5; the same prefix as DCDV, told apart by the magic, and
+                                           main()'s add() refuses a duplicate key): kind 0 a vehicle graph's steering / ground-speed / suspension
+                                           clips, kind 1 a rider (biped) graph's seat clips for the vehicle seat labels, see below
   key 0xA0000000 | antr tag index          'DCDA' a biped graph's unit damage animations (ping / kill), see below
   key 0xE0000000 | antr tag index          'DCFA' a biped graph's AI weapon overlays (fire / charged / chamber), see below
 'DCN2' (little endian):
@@ -66,6 +69,18 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   A label that several weapon classes of the stand seat share keeps the LAST class (units.c:8151 unit_set_or_test_seat_and_weapon_label
   continues over the classes) and the FIRST type of one class (it breaks out of that class's type loop on a match); DCWC keeps the last
   of a class's duplicates, which retail data never has (tests/test_anim_fire.py pins that).
+'DCVS' (little endian; --vehicles, a map whose campaign module declares VEHICLES; vehicles spec D5; src/vehicle.c reads it in phase P-B3):
+  0 'DCVS', 4 version u16 (1), 6 kind u16
+  kind 0, the vehicle's own graph (the scenario's vehicle palette; the antr node list is empty for the Warthog, so the graph nodes are the model's
+         like a machine's): 8 steering s16, 10 ground_speed s16 (DCN2 clip indices of antr vehicles[0].animations[0] / [5], OpenCE units/vehicles.c
+         vehicle_update_animation; -1 none), 12 suspension_count u16 (<= 8, as update_suspension keeps), 14 pad, 16 steering_frames u16, 18
+         ground_speed_frames u16, 20 yaw_bound f32 (the steering overlay is a grid, models/model_animations.c aiming_screen_apply: yaw / yaw_bound
+         is the frame offset from the middle one; asserted symmetric, no pitch rows), then suspension_count x {mass point s16, DCN2 clip s16}.
+  kind 1, a biped graph that can sit in the palette vehicles' seats: 8 count u16, 10 pad, then count x 48 {label[32] (the antr seat label, case kept;
+         units.c unit_get_seat_entrance_point matches it with _stricmp), enter s16, exit s16, idle s16, acc_front_back s16, acc_left_right s16,
+         acc_up_down s16, look s16, flags u16 (bit 0 the seat has an enter clip)}.  The values are the antr seat's animations[7], [8], the first
+         weapon class' animations[0], [2], [3], [4] and [9] (units/units.h _unit_seat_animation_*); every one is a DCN2 index of the SAME biped graph
+         key 0x80000000 | antr, whose clips the graph already carries (the seat clips are no new clip data, only an index).
 Compressed animations (the cinematic graphs) are skipped.
 Machine graphs (every `scnr` machine palette entry with a model and an animation graph: doors, platforms, lights, cryotubes): a
 door's antr has no node list of its own, OpenCE poses the model's own nodes (devices.c device_preprocess_node_orientations: the
@@ -92,6 +107,9 @@ GRAPH_KEY, ARMS_KEY, STANCE_KEY, DEVICE_KEY = 0x80000000, 0x40000000, 0xC0000000
 # every reader looks anim keys up exactly (tests/test_fp_rigs.py picks the hands maps by "top bits 01 and bit 29 clear", which 101
 # does not match).  tests/test_anim_damage.py pins both.
 DAMAGE_KEY = 0xA0000000
+# DCVS shares the DCDV prefix: a tag index is either a machine's graph or a vehicle's / biped's, never both (add() raises on a duplicate key),
+# and every reader looks a key up exactly and checks the magic.  tests/test_export_vehicles.py pins it.
+VEHICLE_KEY = DEVICE_KEY
 # DCFA: 111 is the last free prefix (011 is free too but a hands-map predicate would have to exclude it); same >= 0x20000000 rule.
 FIRE_KEY = 0xE0000000
 STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
@@ -110,6 +128,14 @@ FIRE_HEAD = struct.Struct("<4sHH")   # 8 bytes
 FIRE_ROW = struct.Struct("<16s6h")   # 28 bytes
 FIRE_CHAIN = struct.Struct("<hhf")   # 8 bytes
 SLOTS = 28
+VEHICLE_HEAD = struct.Struct("<4sHHhhHHHHf")   # 24 bytes (DCVS kind 0)
+VEHICLE_SUSPENSION = struct.Struct("<hh")      # 4 bytes
+RIDER_HEAD = struct.Struct("<4sHHHH")          # 12 bytes (DCVS kind 1)
+RIDER_ROW = struct.Struct("<32s7hH")           # 48 bytes
+DCVS_VERSION = 1
+VEHICLE_ANIMATION_STEERING, VEHICLE_ANIMATION_GROUND_SPEED = 0, 5   # models/model_animation_definitions.c vehicle_animation_list_entries
+SUSPENSION_MAX = 8                                                  # units/vehicles.c: only the first 8 suspensions move
+SEAT_ENTER, SEAT_EXIT, SEAT_ACC_FB, SEAT_ACC_LR, SEAT_ACC_UD, SEAT_LOOK = 7, 8, 2, 3, 4, 9   # units/units.h _unit_seat_animation_*
 ARMS = "characters\\cyborg\\fp\\fp"   # the first-person hands, over every weapon's graph
 # every player weapon kind (export_weapons.py ORDER); a map without one has no such weap tag, so the `t.path in WEAPONS` filter skips it
 WEAPONS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol",
@@ -134,17 +160,21 @@ def slots_of(blob):
     return out
 
 
-def bake_graph(blob, model_nodes=None):
-    """antr blob -> ('DCN2' bytes, animation count, node names)"""
+def bake_graph(blob, model_nodes=None, tag_flags=False):
+    """antr blob -> ('DCN2' bytes, animation count, node names).  tag_flags: a vehicle graph, its overlay clips keep exactly the tag's animated nodes."""
     nodes, anims = al.load_antr(blob, model_nodes=model_nodes)
-    return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None)
+    return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None and not tag_flags, tag_flags=tag_flags)
 
 
-def bake_values(nodes, anims, source_slots=None, overlay_offsets=False):
+def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flags=False):
     """Bake already decoded clips, including offline cinematic retargeting.
 
     overlay_offsets (machine graphs only): an overlay clip adds its values to the node's orientation, so a node whose value is
-    constant but not the identity must still be kept (the usual rule keeps only nodes that change between frames)."""
+    constant but not the identity must still be kept (the usual rule keeps only nodes that change between frames).
+    tag_flags (vehicle graphs): an overlay clip keeps exactly the nodes the antr flags as animated.  OpenCE overlay_animation_apply reads frame data
+    for flagged nodes only and never the default data, but a vehicle clip's default data is the node's whole rest pose (not the identity), so
+    overlay_offsets would turn every node into an offset equal to its own bind pose: children flung out to twice their distance (the Warthog's
+    wheels and turret drawn away from the body)."""
     nn = len(nodes)
     parents = [(-1 if p == i or p < 0 else p) for i, (_, p) in enumerate(nodes)]
     assert all(p < i for i, p in enumerate(parents)), "graph nodes are not parent-first"
@@ -165,6 +195,8 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False):
                 flags[n] |= 1
             if np.ptp(a.pos[:, n], axis=0).max() > 1e-5:
                 flags[n] |= 2
+            if tag_flags and a.type == 1:
+                flags[n] = (1 if a.rot_flags[n] else 0) | (2 if a.pos_flags[n] else 0)
             if overlay_offsets and a.type == 1:
                 if np.abs(np.abs(a.rot[:, n, 3]) - 1.0).max() > 1e-4:
                     flags[n] |= 1
@@ -412,6 +444,133 @@ def stand_seat(antr):
     return -1, -1
 
 
+def bake_vehicle(antr, anims, index):
+    """'DCVS' kind 0 from the antr node (halotags), its anim_lib.load_antr clips and usable_index -> (blob, info).
+
+    OpenCE units/vehicles.c vehicle_update_animation reads graph->vehicle_animations[0] only: animations[0] is the steering overlay (an
+    aiming_screen_apply grid of negative + positive + 1 frames), animations[5] the ground-speed overlay, and `suspension animations` pairs a mass
+    point with an overlay.  The steering grid is kept as ONE yaw bound, so it must be symmetric with no pitch rows (asserted, a vehicle that
+    breaks it has its steering clip dropped and says so in info['steering_note'])."""
+    block = antr["vehicles"]
+    info = {"steering": -1, "ground_speed": -1, "steering_frames": 0, "ground_speed_frames": 0, "yaw_bound": 0.0, "suspensions": [],
+            "steering_note": None, "dropped": []}
+    if not len(block):
+        return VEHICLE_HEAD.pack(b"DCVS", DCVS_VERSION, 0, -1, -1, 0, 0, 0, 0, 0.0), info
+    v = block[0]
+    slots = [x["animation"] for x in v["animations"]]
+
+    def clip(k):
+        a = slots[k] if k < len(slots) and slots[k] is not None and slots[k] >= 0 else -1
+        if a < 0:
+            return -1, 0
+        if a not in index:
+            info["dropped"].append(anims[a].name if a < len(anims) else str(a))
+            return -1, 0
+        return index[a], anims[a].frames
+
+    info["steering"], info["steering_frames"] = clip(VEHICLE_ANIMATION_STEERING)
+    info["ground_speed"], info["ground_speed_frames"] = clip(VEHICLE_ANIMATION_GROUND_SPEED)
+    right, left = v["right frame count"], v["left frame count"]
+    yaw_r, yaw_l = v["right yaw per frame"], v["left yaw per frame"]
+    pitch = v["down pitch frame count"] + v["up pitch frame count"]
+    info["bounds"] = {"right_frames": right, "left_frames": left, "right_yaw": yaw_r, "left_yaw": yaw_l, "pitch_frames": pitch}
+    if info["steering"] >= 0:
+        symmetric = right == left and abs(yaw_r - yaw_l) <= 1e-6 and not pitch and info["steering_frames"] == right + left + 1
+        if symmetric:
+            info["yaw_bound"] = float(yaw_r)
+        else:
+            info["steering_note"] = "steering grid is not symmetric / has pitch rows / does not match its clip: steering clip dropped"
+            info["steering"], info["steering_frames"] = -1, 0
+    for sus in v["suspension animations"][:SUSPENSION_MAX]:
+        a = sus["animation"]
+        if sus["mass point index"] < 0 or a is None or a < 0:
+            continue
+        if a not in index:
+            info["dropped"].append(anims[a].name if a < len(anims) else str(a))
+            continue
+        info["suspensions"].append({"point": int(sus["mass point index"]), "clip": index[a], "extension": float(sus["full extension ground depth"]),
+                                    "compression": float(sus["full compression ground depth"])})
+    blob = VEHICLE_HEAD.pack(b"DCVS", DCVS_VERSION, 0, info["steering"], info["ground_speed"], len(info["suspensions"]), 0,
+                             info["steering_frames"], info["ground_speed_frames"], info["yaw_bound"])
+    blob += b"".join(VEHICLE_SUSPENSION.pack(x["point"], x["clip"]) for x in info["suspensions"])
+    return blob, info
+
+
+def read_vehicle(blob):
+    """'DCVS' kind 0 -> dict(steering, ground_speed, steering_frames, ground_speed_frames, yaw_bound, suspensions[(mass point, clip)])"""
+    magic, version, kind, steering, speed, count, _, sf, gf, bound = VEHICLE_HEAD.unpack_from(blob, 0)
+    assert magic == b"DCVS" and version == DCVS_VERSION and kind == 0, (magic, version, kind)
+    rows = [VEHICLE_SUSPENSION.unpack_from(blob, VEHICLE_HEAD.size + 4 * i) for i in range(count)]
+    return {"steering": steering, "ground_speed": speed, "steering_frames": sf, "ground_speed_frames": gf, "yaw_bound": bound, "suspensions": rows}
+
+
+def seat_clips(seat, index):
+    """one antr unit seat node -> the six seat clips as DCN2 indices (-1 none) and the antr enter clip index (-1)"""
+    slots = [x["animation"] for x in seat["animations"]]
+    antr_of = lambda k: slots[k] if k < len(slots) and slots[k] is not None and slots[k] >= 0 else -1  # noqa: E731
+    idle = -1
+    for cls in seat["weapons"]:   # the first weapon class' idle (the driver's unarmed idle, the gunner's fixed idle)
+        idles = [x["animation"] for x in cls["animations"]]
+        if idles and idles[0] is not None and idles[0] >= 0:
+            idle = idles[0]
+        break
+    pick = lambda a: index.get(a, -1) if a >= 0 else -1  # noqa: E731
+    return {"enter": pick(antr_of(SEAT_ENTER)), "exit": pick(antr_of(SEAT_EXIT)), "idle": pick(idle), "acc_fb": pick(antr_of(SEAT_ACC_FB)),
+            "acc_lr": pick(antr_of(SEAT_ACC_LR)), "acc_ud": pick(antr_of(SEAT_ACC_UD)), "look": pick(antr_of(SEAT_LOOK))}, antr_of(SEAT_ENTER)
+
+
+def bake_riders(antr, index, labels):
+    """'DCVS' kind 1 for a biped graph: one row per antr seat whose label (case-insensitive) is in `labels` (the palette vehicles' seat labels).
+    -> (blob or None when no seat matches, rows[dict])"""
+    rows = []
+    for seat in antr["units"]:
+        label = seat["label"] or ""
+        if label.lower() not in labels:
+            continue
+        if len(label) >= 32:
+            raise ValueError(f"seat label too long: {label!r}")
+        clips, _ = seat_clips(seat, index)
+        if all(v < 0 for v in clips.values()):
+            continue   # a seat the graph has a label for but no clip at all (the x30 cinematic graph): nothing to play
+        rows.append(dict(clips, label=label))
+    if not rows:
+        return None, rows
+    blob = RIDER_HEAD.pack(b"DCVS", DCVS_VERSION, 1, len(rows), 0)
+    for r in rows:
+        blob += RIDER_ROW.pack(r["label"].encode("latin-1"), r["enter"], r["exit"], r["idle"], r["acc_fb"], r["acc_lr"], r["acc_ud"], r["look"],
+                               1 if r["enter"] >= 0 else 0)
+    return blob, rows
+
+
+def read_riders(blob):
+    """'DCVS' kind 1 -> {label.lower(): dict(label, enter, exit, idle, acc_fb, acc_lr, acc_ud, look, flags)}"""
+    magic, version, kind, count, _ = RIDER_HEAD.unpack_from(blob, 0)
+    assert magic == b"DCVS" and version == DCVS_VERSION and kind == 1, (magic, version, kind)
+    out = {}
+    for i in range(count):
+        label, enter, exit_, idle, fb, lr, ud, look, flags = RIDER_ROW.unpack_from(blob, RIDER_HEAD.size + RIDER_ROW.size * i)
+        label = label.rstrip(b"\0").decode("latin-1")
+        out[label.lower()] = {"label": label, "enter": enter, "exit": exit_, "idle": idle, "acc_fb": fb, "acc_lr": lr, "acc_ud": ud,
+                              "look": look, "flags": flags}
+    return out
+
+
+def clip_bytes(dcn2):
+    """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts)"""
+    nn, count = struct.unpack_from("<HH", dcn2, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    offsets = [struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0] for i in range(count)]
+    return [(offsets[i + 1] if i + 1 < count else len(dcn2)) - offsets[i] for i in range(count)]
+
+
+def seat_enter_root(anims, antr_clip):
+    """The translation of node 0 at frame 0 of the enter clip (antr index): OpenCE units.c unit_get_seat_entrance_point reads
+    animation_get_root_matrix(model, animation, 0), entry = seat marker matrix x root matrix.  None when the clip has no data."""
+    if antr_clip < 0 or antr_clip >= len(anims) or anims[antr_clip].data is None or anims[antr_clip].frames < 1:
+        return None
+    return tuple(float(x) for x in anims[antr_clip].pos[0][0])
+
+
 def bake_map(antr_tag, graph_names, model_nodes, identity=False):
     """identity: the graph's nodes ARE the model's (synthesised), so model node i is graph node i even with repeated names"""
     idx = {}
@@ -466,10 +625,27 @@ def main(argv):
     for mt in [k for k in machines if k in pairs or k in weapon_models]:
         del machines[mt]   # a model already baked as a biped / weapon keeps that role
 
+    biped_graphs = set(pairs.values()) | player_graphs | {t.node["animation graph"].tag.index for t in m.tags
+                                                          if t.cls == "bipd" and t.path in BIPEDS and t.node["animation graph"]}
+    vehicles = {}   # --vehicles: vehicle model tag -> antr tag (scenario vehicle palette: warthog, banshee, pelican, c_dropship, lifepod_entry, lifepod)
+    seat_labels = set()   # the palette vehicles' seat labels, lower case: what a rider graph is asked for
+    if "--vehicles" in argv:
+        for e in scn["vehicle palette"]:
+            o = e["name"].tag.node
+            seat_labels |= {(seat["label"] or "").lower() for seat in o["seats"] if seat["label"]}
+            if o["model"] and o["animation graph"]:
+                vehicles[o["model"].tag.index] = o["animation graph"].tag.index
+        seat_labels -= {"stand", "crouch"}   # a biped's own locomotion seats (lifepod_entry's `cyborg stand`): the stance rows (DCWC) cover them
+        for mt in [k for k in vehicles if k in pairs or k in weapon_models or k in machines]:
+            del vehicles[mt]   # a model already baked as a biped / weapon / machine keeps that role
+
     jobs = [(mt, mt, at) for mt, at in sorted(pairs.items())] + [(wm, wm, at) for wm, at in sorted(weapon_models.items())]
     jobs += [(ARMS_KEY | wm, arms[0], at) for wm, at in sorted(weapon_models.items()) if arms]
     jobs += [(mt, mt, at) for mt, at in sorted(machines.items())]
+    jobs += [(mt, mt, at) for mt, at in sorted(vehicles.items())]
     graphs, rows, blobs, report, device_done = {}, [], bytearray(), {}, set()
+    vehicle_done = set()
+    graph_blobs = {}   # antr tag -> its DCN2 blob (for the seat clip report)
     decoded = {}   # antr tag -> anim_lib.load_antr clips (decoding is the slow part; the biped graphs are read twice)
 
     def clips_of(at):
@@ -478,6 +654,8 @@ def main(argv):
         return decoded[at]
 
     def add(key, blob):
+        if any(r[0] == key for r in rows):
+            raise ValueError(f"anims.pak key {key:#x} is already taken (DCVS shares the DCDV prefix: one antr cannot be a machine and a vehicle)")
         while len(blobs) % 32:
             blobs.append(0)
         rows.append((key, len(blobs), len(blob)))
@@ -497,14 +675,16 @@ def main(argv):
     for key, mt, at in jobs:
         if mt not in models or at not in pak:
             continue
-        device = key in machines
+        machine, vehicle = key in machines, key in vehicles
+        device = machine or vehicle
         if device and at in graphs and len(graphs[at]) != len(by_index[mt].node["nodes"]):
             print(f"  SKIP  {by_index[mt].path}: graph {by_index[at].path} was baked for another node layout")
             report[f"device {by_index[mt].path}"] = {"model_tag": mt, "antr_tag": at, "skipped": "graph node count differs from the model"}
             continue
         if at not in graphs:
-            blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None)
+            blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None, tag_flags=bool(vehicle))
             graphs[at] = names
+            graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob)}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB")
@@ -519,7 +699,18 @@ def main(argv):
         label = by_index[mt].path + (f" (hands for {key & 0xFFFFFF})" if key & ARMS_KEY else "")
         report[label] = {"model_tag": mt, "antr_tag": at, "unmapped_nodes": missing}
         print(f"  map   {label:48} {len(by_index[mt].node['nodes']):3} nodes, {missing} without a graph node")
-        if device and at not in device_done:
+        if vehicle and at not in vehicle_done:
+            vehicle_done.add(at)
+            _, anims = al.load_antr(pak[at][1], model_nodes=by_index[mt].node["nodes"])
+            index = usable_index(anims)
+            blob, info = bake_vehicle(by_index[at].node, anims, index)
+            add(VEHICLE_KEY | at, blob)
+            report[f"vehicle {by_index[at].path}"] = dict(info, antr_tag=at, model_tag=mt, synthesised_nodes=synthesised, bytes=len(blob),
+                                                          clips=device_report(anims, index))
+            print(f"  vehicle {by_index[at].path:46} steering {info['steering']} ({info['steering_frames']} frames, bound {info['yaw_bound']:.4f}) "
+                  f"ground-speed {info['ground_speed']} ({info['ground_speed_frames']}) suspension {len(info['suspensions'])}"
+                  + (f" DROPPED {info['dropped']}" if info["dropped"] else "") + (f" {info['steering_note']}" if info["steering_note"] else ""))
+        if machine and at not in device_done:
             device_done.add(at)
             _, anims = al.load_antr(pak[at][1], model_nodes=by_index[mt].node["nodes"])
             index = usable_index(anims)
@@ -543,6 +734,7 @@ def main(argv):
         if at not in graphs:   # the player's graph, lost by the model->graph map above: bake it for its death clips and stance table
             blob, count, names = bake_graph(pak[at][1])
             graphs[at] = names
+            graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob),
                                                     "note": "biped graph without a model map in this pak (damage animations only)"}
@@ -567,6 +759,20 @@ def main(argv):
         print(f"  damage {by_index[at].path:47} {rep['table_populated']:3}/176 table, {rep['damage_clips']:2} clips, {rep['bytes'] / 1024:5.1f} KB, "
               f"{len(rep['variants'])} biped(s)" + ("" if rep["variants_identical"] else "  THRESHOLDS DIFFER between the bipeds (per-tag rows)")
               + (f"  DROPPED {rep['dropped']}" if rep["dropped"] else "") + (f"  BAD FRAME INFO {rep['bad_frame_info']}" if rep["bad_frame_info"] else ""))
+    for at in sorted(graphs):   # --vehicles: the biped graphs that can sit in a palette vehicle's seat get their seat clips (DCVS kind 1)
+        if not seat_labels or at not in graph_blobs or at not in biped_graphs or not len(by_index[at].node["units"]):
+            continue   # a vehicle's or machine's graph is no rider
+        anims = clips_of(at)
+        blob, seats = bake_riders(by_index[at].node, usable_index(anims), seat_labels)
+        if blob is None:
+            continue
+        sizes = clip_bytes(graph_blobs[at])
+        used = {x[k] for x in seats for k in ("enter", "exit", "idle", "acc_fb", "acc_lr", "acc_ud", "look") if x[k] >= 0}
+        add(VEHICLE_KEY | at, blob)
+        report[f"riders {by_index[at].path}"] = {"antr_tag": at, "seats": seats, "bytes": len(blob), "graph_bytes": len(graph_blobs[at]),
+                                                 "seat_clip_bytes": sum(sizes[c] for c in used), "seat_clips": len(used)}
+        print(f"  riders {by_index[at].path:47} {len(seats):2} vehicle seats, {len(used):3} clips = {sum(sizes[c] for c in used) / 1024:6.1f} KB of the "
+              f"{len(graph_blobs[at]) / 1024:.0f} KB graph (already resident), new data {len(blob)} B")
     hdr =(8 + 12 * len(rows) + 31) & ~31
     out = bytearray(b"DCAP" + struct.pack("<I", len(rows)))
     for key, off, size in rows:

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools/assets"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cutscene_baking as cb  # noqa: E402
 import cutscene_profiles as cp  # noqa: E402
-from test_cutscene_profiles import OBJECT_MODELS, make_assets, write  # noqa: E402
+from test_cutscene_profiles import OBJECT_MODELS, impostors, make_assets, write  # noqa: E402
 
 B = chr(92)
 
@@ -125,7 +125,7 @@ class PlanTests(unittest.TestCase):
     def test_missing_static_cards_of_a_profile(self):
         profile = cp.default_profile()
         cp.set_actor_override(profile, "x10", 5, "box_1", None, None, "card")      # box: no atlas, bakeable
-        cp.set_actor_override(profile, "x10", 1, "bomber", None, None, "card")     # vehicle: runtime card, ignored
+        cp.set_actor_override(profile, "x10", 1, "bomber", None, None, "card")     # vehicle: already baked
         cp.set_actor_override(profile, "x10", 0, "crew_a", None, None, "card")     # crewman: already baked
         cp.set_placement_override(profile, "scenery", 1, 1001, (31, 31, 31), "card")   # excluded model: never offered
         self.assertEqual(cb.missing_static_cards(profile, self.ctx), [1000])           # only the box (1000) can be baked
@@ -133,6 +133,10 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(cb.missing_static_cards(profile, self.ctx), [])
         cp.set_placement_override(profile, "scenery", 0, 1000, (30, 30, 30), "card")
         self.assertEqual(cb.missing_static_cards(profile, self.ctx), [1000])
+        # a vehicle set to Card is offered like any model once its atlas is missing
+        write(self.assets / "impostors.json", [r for r in impostors() if r["tag"] != 169])
+        ctx = cp.ProfileContext.from_assets(self.assets, object_models=OBJECT_MODELS)
+        self.assertEqual(cb.missing_static_cards(profile, ctx), [169, 1000])
 
 
 class PrerequisiteTests(unittest.TestCase):

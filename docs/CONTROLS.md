@@ -60,6 +60,22 @@ with two carried, a weapon lying within reach shows "Hold X to swap for <weapon>
 two. The grenade type button cycles fragmentation / plasma (the HUD count follows the selected type; an empty type switches by
 itself). Zoom ends on a reload, a hit, a grenade throw, a pickup or swap and a weapon switch. The sniper zooms 2x then 8x.
 
+In a vehicle (a30 Warthogs, [VEHICLES.md](VEHICLES.md) "Driver mode"): walk to a seat (within about 1 wu of its door) and the hud message `enter_vehicle` ("Press <reload button> to <seat word> the <vehicle>", the words from the tag strings) replaces the weapon swap prompt; the
+press takes the seat (the reload button is OpenCE's action button; X on Classic and Dual stick, D-pad left on Face buttons move, R on Keyboard + mouse). Seated, the same physical controls read like this
+(`controls_vehicle_map`, `tests/controls_test.c`):
+
+| Action | In the driver's seat |
+| --- | --- |
+| Move forward / back | Throttle, -1..1: analog on a stick, +-1 on a button or key (both cancel). The value is the target speed in wu/tick, so more than about 0.255 is full throttle and a light stick gives a slower steady speed |
+| Look left / right (and the mouse) | Turns the facing at the seat's rate (60 deg/s for the Warthog driver); the truck **steers toward the facing**, so holding the look stick right turns it right |
+| Look up / down | Pitch of the facing, held to the seat's range (-30 to +15 degrees) and eased toward -18 degrees while the truck moves; it moves the camera along the seat's camera track |
+| Jump | Handbrake (held) |
+| Strafe | Slide, which the Warthog ignores; crouch is passed on and unused |
+| Reload button (press) | Get out (not while climbing in or out) |
+| Fire, grenade, melee, zoom, swap weapon, grenade type | Nothing (the driver has no weapon in v1) |
+
+The view is the third-person chase camera while seated; START pauses as always.
+
 Pistol: 12-round magazine. Rifle: 60-round magazine. Ammo, health and grenades
 collect nearby. Shield recharges after four seconds without damage. Death uses
 checkpoint retry. Session checkpoints survive pause and BSP loading; the last one is saved to the VMU on quit and win, and the CAMPAIGN page's

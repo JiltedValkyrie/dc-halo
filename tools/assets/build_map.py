@@ -6,11 +6,13 @@
   python tools/assets/build_map.py --stage [DIR] [--disc N]                        stage built maps into DIR (default assets_build/disc)
 
 a10, the full campaign, is still built and staged by build_a10.py; it calls stage_alpha_maps() at the end so a disc folder always
-holds every map that has been built. An Alpha map loads and is walkable: its BSPs, placed objects (minus the ones only scripts
+holds every map that has been built. a30 is built here as a compiled campaign (vehicles spec P-A4): the same steps, and its campaign-runtime
+step writes the full package (scripts, AI, checkpoints) instead of the scriptless one; it has no dialogue, music or cutscenes yet. An Alpha map loads and is walkable: its BSPs, placed objects (minus the ones only scripts
 create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
 
-Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models, placements (--skip-not-automatic),
-weapons, map-info, collision, door-collision, object-collision, anims, impostors, audio (sound effects only), ambient, aivox (nothing
+Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models (--vehicle-lod on a map with VEHICLES), placements
+(--skip-not-automatic), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
+with VEHICLES: export_vehicles.py, vehicles.bin), impostors, audio (sound effects only), ambient, aivox (nothing
 without unit dialog audio), footsteps (sfx/footsteps.bin + play block), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
 
@@ -19,6 +21,7 @@ bsp/*.dcb / .dcc / .dcv, only the host collision converter reads sbsp from tags.
 """
 import argparse
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -33,26 +36,40 @@ T = "tools/assets/"
 
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
-CAMPAIGN = {"a10"}
+CAMPAIGN = {"a10", "a30"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
+PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
+BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, music, cinematics, the editor profile)
+
+
+def has_vehicles(name):
+    """True when the map's campaign module declares VEHICLES (vehicles spec D5): gameplay vehicles as meshes, vehicles.bin, the vehicle graphs.
+    Every other map (a10 included) converts its models and anims exactly as before and gets no vehicles.bin."""
+    import campaign_maps
+    module = campaign_maps.load(name)
+    return bool(module is not None and getattr(module, "VEHICLES", False))
+
+
 ALPHA = [m for m in MAPS if m not in CAMPAIGN]
+BUILDABLE = [m for m in MAPS if m not in BUILT_BY_A10]   # what this tool converts and stages: the Alpha maps and a30
 
 
 def steps(name):
     """step -> command (argv after the python executable), in build order."""
     m = ["--map", name]
-    return {
+    vehicles = has_vehicles(name)
+    table = {
         "tags": [T + "export_tags.py", *m],
-        "bitmaps": [T + "convert_bitmaps.py", *m],
+        "bitmaps": [T + "convert_bitmaps.py", *m] + (["--vehicle-lod"] if vehicles else []),
         "hud-sprites": [T + "export_hud_sprites.py", *m],
         "bsp": [T + "convert_bsp.py", *m],
-        "models": [T + "convert_models.py", *m],
+        "models": [T + "convert_models.py", *m] + (["--vehicle-lod"] if vehicles else []),
         "placements": [T + "convert_placements.py", *m, "--skip-not-automatic"],
         "weapons": [T + "export_weapons.py", *m],
         "map-info": [T + "export_map_info.py", *m],
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
-        "anims": [T + "convert_anims.py", *m],
+        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []),
         "impostors": [T + "bake_impostors.py", *m],
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
@@ -60,8 +77,15 @@ def steps(name):
         "ambient": [T + "ambient_bank.py", *m],   # background sounds, sound scenery loops: play blocks + sfx/ambient.bin; before sfx
         "sfx": [T + "sfx_areas.py", *m],
         "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
-        "campaign-runtime": [T + "convert_campaign.py", *m, "--alpha"],
+        # a30: the full package through its campaign_maps module (audit, objects.bin, ai.bin, cameras.bin); every other map the scriptless one
+        "campaign-runtime": [T + "convert_campaign.py", *m] + ([] if name in CAMPAIGN else ["--alpha"]),
     }
+    if vehicles:   # after models, bitmaps, bsp and anims (it reads their outputs); a map without VEHICLES has no such step
+        order = list(table)
+        order.insert(order.index("anims") + 1, "vehicles")
+        table["vehicles"] = [T + "export_vehicles.py", *m]
+        table = {k: table[k] for k in order}
+    return table
 
 
 def run(command):
@@ -70,7 +94,7 @@ def run(command):
 
 
 def build(name, only=None, skip_audio=False):
-    if name in CAMPAIGN:
+    if name in BUILT_BY_A10:
         raise SystemExit(f"{name} is the full campaign: build it with tools/assets/build_a10.py")
     table = steps(name)
     unknown = set(only or ()) - table.keys()
@@ -139,20 +163,25 @@ def stage_map(name, disc):
         if dst.resolve().parent != disc.resolve():
             raise ValueError("staging path escapes the disc folder")
         shutil.rmtree(dst)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin"):
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "vehicles.bin"):
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn"):
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak"):
+    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objects.bin", "ai.bin", "cameras.bin"):   # the last three: a compiled campaign only (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in (src / "sfx").glob("*.bin"):
         copy(f, dst / "sfx" / f.name)
+    if has_vehicles(name) and os.environ.get("DC_VEHICLE_PREVIEW") == "1":
+        # DEV PREVIEW (vehicles spec P-B3): a30's Warthogs are all script-created, so a dev image could not show one. With this empty marker the
+        # runtime creates the Warthogs of each BSP at load (src/level.c vehicle_preview). Written only on request, and every restage removes it.
+        dst.mkdir(parents=True, exist_ok=True)
+        (dst / PREVIEW_MARKER).write_bytes(b"1")
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 
@@ -163,7 +192,7 @@ def built(name):
 def stage_alpha_maps(disc, maps=None):
     """Stage every built Alpha map (or `maps`) into disc; returns {map: bytes}."""
     sizes = {}
-    for name in maps or ALPHA:
+    for name in maps or BUILDABLE:
         if built(name):
             sizes[name] = stage_map(name, disc)
             print(f"staged {name}: {sizes[name] / 1048576:.1f} MB")
@@ -174,7 +203,7 @@ def stage_alpha_maps(disc, maps=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--map", choices=ALPHA)
+    parser.add_argument("--map", choices=BUILDABLE)
     parser.add_argument("--all", action="store_true", help="every Alpha map")
     parser.add_argument("--only", help="comma-separated steps")
     parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio")
@@ -182,10 +211,10 @@ def main(argv=None):
     parser.add_argument("--disc", type=int, choices=(1, 2), help="with --stage: only that release disc's maps")
     args = parser.parse_args(argv)
     only = set(args.only.split(",")) if args.only else None
-    for name in ALPHA if args.all else [args.map] if args.map else []:
+    for name in BUILDABLE if args.all else [args.map] if args.map else []:
         build(name, only, args.skip_audio)
     if args.stage:
-        maps = [m for m in ALPHA if args.disc is None or MAPS[m] == args.disc]
+        maps = [m for m in BUILDABLE if args.disc is None or MAPS[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)
         print(json.dumps({k: round(v / 1048576, 1) for k, v in sizes.items()}))
 

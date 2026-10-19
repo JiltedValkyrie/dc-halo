@@ -96,7 +96,7 @@ static void test_choose(void) {
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "missing distant card retains mesh fallback");
     c.has_card = 1; c.distance_sq = 0;
     c.force_card = 1;
-    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "parked hangar vehicle: card even nearby");
+    CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_CARD, "Card request (REPRESENTATION 2 / byte 29 == 2): card even nearby");
     c.locked = 1;
     CHECK(impostor_choose(&c) == IMPOSTOR_DRAW_NEAR, "moving hero keeps mesh despite card policy");
     c.locked = 0; c.has_card = 0;
@@ -235,19 +235,19 @@ static void test_force_mesh(void) {
 }
 
 /* The card residency policy (impostor.c) that level.c resolve_card_requests / cinematic_card_complete apply. */
-static impostor_card_state_t st(int vehicle, int card, int mesh, int atlas, unsigned need, unsigned have) {
-    impostor_card_state_t s = { vehicle, card, mesh, atlas, need, have };
+static impostor_card_state_t st(int card, int mesh, int atlas, unsigned need, unsigned have) {
+    impostor_card_state_t s = { card, mesh, atlas, need, have };
     return s;
 }
 
 static void test_card_policy(void) {
     impostor_card_state_t s;
-    s = st(0, 0, 0, IMPOSTOR_ATLAS_UNTRIED, 0, 0);
-    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_NONE, "no request, no vehicle: nothing to settle");
+    s = st(0, 0, IMPOSTOR_ATLAS_UNTRIED, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_NONE, "no request: nothing to settle");
     CHECK(!impostor_card_mesh_skippable(&s), "no request: mesh textures are needed");
     /* x10 a10b crewman: card actors beside mesh actors, atlas and every clip resident. The old predicate returned 0
      * here, which aborted the scene; it is simply resident and its mesh textures stay. */
-    s = st(0, 1, 1, IMPOSTOR_ATLAS_RESIDENT, 9, 9);
+    s = st(1, 1, IMPOSTOR_ATLAS_RESIDENT, 9, 9);
     CHECK(impostor_card_resident(&s) && impostor_card_verdict(&s) == IMPOSTOR_CARD_OK, "mixed card+mesh, resident: ok");
     CHECK(!impostor_card_mesh_skippable(&s), "mixed: mesh textures stay resident");
     s.mesh_requested = 0;
@@ -259,39 +259,47 @@ static void test_card_policy(void) {
     CHECK(strstr(impostor_card_reason(&s), "clip"), "reason names the clips");
     s.mesh_requested = 1;
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "mixed with a clip short: degrade");
-    s = st(0, 1, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
+    s = st(1, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE && strstr(impostor_card_reason(&s), "row"),
           "no atlas row (excluded model): degrade, reason says so");
     static const int failure_states[] = { IMPOSTOR_ATLAS_UNTRIED, IMPOSTOR_ATLAS_NO_PAK, IMPOSTOR_ATLAS_NO_ROW,
                                           IMPOSTOR_ATLAS_BAD, IMPOSTOR_ATLAS_VRAM };
     for (unsigned i = 0; i < sizeof(failure_states) / sizeof(failure_states[0]); i++) {
-        s = st(0, 1, 0, failure_states[i], 0, 0);
+        s = st(1, 0, failure_states[i], 0, 0);
         CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "atlas state %d: degrade", failure_states[i]);
         CHECK(impostor_card_reason(&s)[0] && strcmp(impostor_card_reason(&s), "resident"),
               "atlas state %d has a reason", failure_states[i]);
     }
-    s = st(0, 1, 0, IMPOSTOR_ATLAS_VRAM, 9, 9);
+    s = st(1, 0, IMPOSTOR_ATLAS_VRAM, 9, 9);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "clips alone do not make a card resident");
     /* Hero without scripted atlases: the static atlas exists, its clips never do. */
-    s = st(0, 1, 0, IMPOSTOR_ATLAS_RESIDENT, 3, 0);
+    s = st(1, 0, IMPOSTOR_ATLAS_RESIDENT, 3, 0);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE, "hero with unbaked clips: degrade");
     /* A model without a clip graph needs only the static atlas (grunts, props). */
-    s = st(0, 1, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    s = st(1, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
     CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK, "no clip graph: static atlas is enough");
-    /* Vehicles: always cards; a missing atlas hides them, the scene goes on, no mesh. */
-    s = st(1, 0, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
-    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK && impostor_card_mesh_skippable(&s), "vehicle with atlas");
-    s = st(1, 1, 1, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
-    CHECK(!impostor_card_mesh_skippable(&s), "a vehicle beside an explicit mesh request (editor Model) keeps its mesh textures");
-    s = st(1, 1, 0, IMPOSTOR_ATLAS_VRAM, 0, 0);
-    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE, "requested vehicle without atlas: hidden, not degraded");
-    s = st(1, 0, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
-    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_HIDE && !impostor_card_mesh_skippable(&s),
-          "unrequested vehicle without atlas: hidden");
+    /* Vehicles follow the same rule as every model: a mesh by default (an atlas alone asks for nothing), Card is a request,
+     * and a Card request without its atlas degrades to the mesh (no hide), the scene goes on. */
+    s = st(0, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_NONE && !impostor_card_mesh_skippable(&s),
+          "vehicle on Default with a resident atlas: a mesh, its textures load");
+    s = st(0, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_NONE && !impostor_card_mesh_skippable(&s),
+          "vehicle on Default without an atlas: a mesh, nothing to settle");
+    s = st(1, 0, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_OK && impostor_card_mesh_skippable(&s), "vehicle set to Card with atlas");
+    s = st(1, 1, IMPOSTOR_ATLAS_RESIDENT, 0, 0);
+    CHECK(!impostor_card_mesh_skippable(&s), "a vehicle card beside a Model instance keeps its mesh textures");
+    s = st(1, 0, IMPOSTOR_ATLAS_VRAM, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE && !impostor_card_mesh_skippable(&s),
+          "vehicle set to Card without atlas (VRAM): degrade to the mesh");
+    s = st(1, 0, IMPOSTOR_ATLAS_NO_ROW, 0, 0);
+    CHECK(impostor_card_verdict(&s) == IMPOSTOR_CARD_DEGRADE && strstr(impostor_card_reason(&s), "row"),
+          "vehicle set to Card without an atlas row: degrade, reason says so");
     /* Per-placement representation after the verdict: only a degraded request is cleared. */
     CHECK(impostor_card_representation(2, IMPOSTOR_CARD_DEGRADE) == 0, "degraded: card request cleared");
     CHECK(impostor_card_representation(2, IMPOSTOR_CARD_OK) == 2, "resident: card request kept");
-    CHECK(impostor_card_representation(2, IMPOSTOR_CARD_HIDE) == 2, "vehicle hidden: representation unchanged");
+    CHECK(impostor_card_representation(2, IMPOSTOR_CARD_NONE) == 2, "no verdict: representation unchanged");
     CHECK(impostor_card_representation(1, IMPOSTOR_CARD_DEGRADE) == 1, "mesh request is never touched");
     CHECK(impostor_card_representation(0, IMPOSTOR_CARD_DEGRADE) == 0, "default stays default");
 }

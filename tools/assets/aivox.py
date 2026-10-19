@@ -446,6 +446,11 @@ def split_dialog(audio, class19, scripted):
     return len(move)
 
 
+# A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
+# voices is unmeasured and its dialogue/music is deferred (vehicles spec adaptation 11, follow-up F4). The units are silent.
+NO_VOCALS_YET = {"a30": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured); the units are silent"}
+
+
 # ---- driver ----------------------------------------------------------------------------------------------------------------
 def export(name, plan_path=None, split=True, quiet=False):
     import halotags as ht
@@ -462,6 +467,11 @@ def export(name, plan_path=None, split=True, quiet=False):
         return None
     # Only a map whose campaign spawns actors has anyone to speak (the Alpha maps have no AI yet; an old full conversion of one still
     # holds its class 19 sounds, which must stay untouched and out of the disc).
+    if name in NO_VOCALS_YET:
+        for f in stale:
+            f.unlink(missing_ok=True)
+        print(f"aivox {name}: {NO_VOCALS_YET[name]}")
+        return None
     audit = map_dir / "campaign" / "runtime_audit.json"
     if not audit.exists() or not json.loads(audit.read_text(encoding="utf-8")).get("spawns"):
         for f in stale:

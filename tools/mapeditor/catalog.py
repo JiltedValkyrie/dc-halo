@@ -105,7 +105,7 @@ class Entity:
     block_index: "int | None" = None
     clip: "str | None" = None
     clip_frame: "float | None" = None
-    default_shown_as: str = "model"  # what the port does with no override (vehicles -> card)
+    default_shown_as: str = "model"  # what the port does with no override (the model, for every kind)
     override: "str | None" = None    # None | 'mesh' | 'card' as stored in the working profile
     # extras (all defaulted; the SPEC fields above are the contract)
     script_created: bool = False     # placement_flags bit 0 'not automatic': OpenCE creates it only from a script
@@ -116,7 +116,8 @@ class Entity:
     context: bool = False            # drawn as scene dressing only (a cutscene's static .pl props): never picked, listed or labelled
     cull_distance: "float | None" = None   # placements: profile draw-distance override in wu (None = the port's default reach)
     disabled: bool = False           # placements / spawns: profile 'disabled' (left out of the build)
-    marker: object = None            # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
+    lod: "str | None" = None         # profile character LOD: None Auto | 'high' | 'low' (src/level.c placement_t.lod)
+    marker: object = None           # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
 
     @property
     def shown_as(self):
@@ -832,7 +833,7 @@ class Catalog:
                       model_name=name, position=tuple(float(x) for x in d["position"]),
                       rotation=tuple(float(x) for x in d["rotation"]), scale=1.0, variant=int(d.get("variant", 0)),
                       bsp=bsp, bsp_name=self.bsp_names[bsp] if bsp is not None and bsp < len(self.bsp_names) else None,
-                      block_index=d["block_index"], default_shown_as="card" if is_vehicle_name(name) else "model",
+                      block_index=d["block_index"], default_shown_as="model",
                       script_created=bool(d.get("not_automatic")))
 
     def _load_placements(self):

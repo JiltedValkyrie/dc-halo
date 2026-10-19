@@ -17,6 +17,7 @@ typedef struct {
     uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
     uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
+    uint8_t lod;            /* dce-map-editor character LOD (OP_LOD): 0 auto, 1 high, 2 low; level.c placement_t.lod */
     /* A biped under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
     int16_t path;            /* index of the baked path, -1 none */
@@ -34,7 +35,7 @@ typedef struct {
     float motion_elapsed; /* x10 presentation counter begins at first moving camera */
 } cinematic_frame_t;
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
-               CINEMATIC_SFX = 4 } cinematic_event_type_t;
+               CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5 } cinematic_event_type_t;
 typedef struct { cinematic_event_type_t type; uint32_t tag; int volume; } cinematic_event_t;
 
 /* Reduced in-engine source timeline. Camera/flags/audio/custom animations remain
@@ -56,7 +57,7 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
  * (CINEMATIC_USE_MESH). Both flags: a mixed model (a card crowd member beside its mesh twins), valid; the loader keeps the
  * atlas and the mesh textures. cinematic_card_model_tags / cinematic_mesh_model_tags list the models with one flag. */
 enum { CINEMATIC_USE_CARD = 1, CINEMATIC_USE_MESH = 2,
-       CINEMATIC_USE_MESH_FORCED = 4 };   /* with MESH: some actor asked for the mesh (REPRESENTATION 1), a vehicle included */
+       CINEMATIC_USE_MESH_FORCED = 4 };   /* with MESH: some actor asked for the mesh (REPRESENTATION 1) */
 typedef struct { uint32_t tag; uint8_t flags; } cinematic_model_use_t;
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity);
 size_t cinematic_card_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity);

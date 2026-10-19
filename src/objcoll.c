@@ -22,6 +22,9 @@ static uint32_t inst_count, inst_cap;
 /* XY grid: instance indices per cell (CSR), one visit stamp per instance so a box over several cells is swept once. */
 static uint32_t *cell_start, *cell_items, *stamps, stamp;
 static uint32_t grid_w, grid_h;
+/* float copies of the grid size, set with it: an unsigned to float conversion switches the FPU to double mode under -m4-single, and these
+ * run in every trace */
+static float grid_wm1, grid_hm1, grid_end_x, grid_end_y;
 static float grid_x, grid_y, cell, inv_cell;
 static int built;
 
@@ -126,11 +129,11 @@ int objcoll_add(int entry, const float pos[3], const float r[9], float scale, in
 
 static uint32_t cell_x(float x) {
     float c = shz_floorf((x - grid_x) * inv_cell);
-    return c <= 0 ? 0 : c >= (float)(grid_w - 1) ? grid_w - 1 : (uint32_t)c;
+    return c <= 0 ? 0 : c >= grid_wm1 ? grid_w - 1 : (uint32_t)c;
 }
 static uint32_t cell_y(float y) {
     float c = shz_floorf((y - grid_y) * inv_cell);
-    return c <= 0 ? 0 : c >= (float)(grid_h - 1) ? grid_h - 1 : (uint32_t)c;
+    return c <= 0 ? 0 : c >= grid_hm1 ? grid_h - 1 : (uint32_t)c;
 }
 
 int objcoll_build(void) {
@@ -146,6 +149,8 @@ int objcoll_build(void) {
         cell *= 2;
     }
     grid_x = lo[0]; grid_y = lo[1]; inv_cell = shz_invf(cell);
+    grid_wm1 = (float)(grid_w - 1); grid_hm1 = (float)(grid_h - 1);
+    grid_end_x = grid_x + grid_w * cell; grid_end_y = grid_y + grid_h * cell;
     uint32_t cells = grid_w * grid_h, total = 0;
     cell_start = calloc(cells + 1, sizeof(uint32_t));
     stamps = calloc(inst_count, sizeof(uint32_t));
@@ -232,7 +237,7 @@ int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t
     if (!built || !inst_count) return 0;
     float lo[3], hi[3];
     for (int k = 0; k < 3; k++) { lo[k] = fminf(a[k], b[k]) - radius; hi[k] = fmaxf(a[k], b[k]) + radius; }
-    if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_x + grid_w * cell || lo[1] > grid_y + grid_h * cell) return 0;
+    if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_end_x || lo[1] > grid_end_y) return 0;
     if (++stamp == 0) { memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
     float dx = b[0] - a[0], dy = b[1] - a[1];
     uint32_t y0 = cell_y(lo[1]), y1 = cell_y(hi[1]);

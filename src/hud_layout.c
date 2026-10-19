@@ -139,26 +139,38 @@ static uint32_t pack(const float v[4]) {
 
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-uint32_t hud_meter_pip_argb(const hud_draw_t *d, int alpha, int coverage) {
-    float scale = clamp01((float)coverage * (1.0f / 255.0f)) * clamp01(d->meter_intensity), out[4];
-    if (alpha > d->alpha_flash) {   /* background: constant_0[3] rgb, alpha 255 - empty alpha */
-        unpack(d->argb_empty, out);
-        out[1] *= scale; out[2] *= scale; out[3] *= scale;
+void hud_meter_pip_prepare(const hud_draw_t *d, hud_pip_colors_t *pc) {
+    unpack(d->argb_min, pc->lo); unpack(d->argb_max, pc->hi); unpack(d->argb_flash, pc->fl); unpack(d->argb_empty, pc->empty);
+    pc->intensity = clamp01(d->meter_intensity);
+    pc->lit = (float)d->alpha_lit * (1.0f / 255.0f);
+    pc->fade = clamp01(d->meter_fade);
+    pc->alpha_flash = d->alpha_flash;
+}
+
+uint32_t hud_meter_pip_argb_prepared(const hud_pip_colors_t *pc, int alpha, int coverage) {
+    float scale = clamp01((float)coverage * (1.0f / 255.0f)) * pc->intensity, out[4];
+    if (alpha > pc->alpha_flash) {   /* background: constant_0[3] rgb, alpha 255 - empty alpha */
+        out[0] = pc->empty[0];
+        out[1] = pc->empty[1] * scale; out[2] = pc->empty[2] * scale; out[3] = pc->empty[3] * scale;
         return pack(out);
     }
-    float lo[4], hi[4], fl[4];
-    unpack(d->argb_min, lo); unpack(d->argb_max, hi); unpack(d->argb_flash, fl);
-    float y = (float)(alpha - 1) * (1.0f / 255.0f), lit = (float)d->alpha_lit * (1.0f / 255.0f);
+    float y = (float)(alpha - 1) * (1.0f / 255.0f);
     /* stage 1 alpha: 1 - 2 * clamp(4 * (min_alpha - I)); stage 2 adds the flash scaled by its unsigned clamp: full at and above the
      * lit threshold, fading out 32 levels below it */
-    float glow = clamp01(1.0f - 2.0f * clamp01(4.0f * (lit - y)));
-    for (int i = 1; i < 4; i++) out[i] = clamp01(shz_lerpf(lo[i], hi[i], y) + fl[i] * glow) * scale;
-    out[0] = clamp01(d->meter_fade);
+    float glow = clamp01(1.0f - 2.0f * clamp01(4.0f * (pc->lit - y)));
+    for (int i = 1; i < 4; i++) out[i] = clamp01(shz_lerpf(pc->lo[i], pc->hi[i], y) + pc->fl[i] * glow) * scale;
+    out[0] = pc->fade;
     return pack(out);
 }
 
-static float fmodf_pos(float a, float b) {   /* no SH4ZAM fmod */
-    return b > 0 ? a - b * floorf(a / b) : 0;
+uint32_t hud_meter_pip_argb(const hud_draw_t *d, int alpha, int coverage) {
+    hud_pip_colors_t pc;
+    hud_meter_pip_prepare(d, &pc);
+    return hud_meter_pip_argb_prepared(&pc, alpha, coverage);
+}
+
+static float fmodf_pos(float a, float b) {   /* floored modulo, non-negative for b > 0: shz_wrapf into [0, b) */
+    return b > 0 ? shz_wrapf(a, 0.0f, b) : 0;
 }
 
 int32_t hud_flash_duration(const hud_color_t *c) { return (int32_t)(c->flash_period * 30.0f); }
@@ -830,7 +842,7 @@ void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float h
                    hud_nav_place_t *out) {
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(p->pos[0], p->pos[1], p->pos[2]), shz_vec3_init(view->eye[0], view->eye[1], view->eye[2]));
     float distance = shz_sqrtf(shz_vec3_dot(d, d));
-    /* pow(): SH4ZAM has no equivalent; once per active nav point per frame */
+    /* powf: the exact curve, once per active nav point per frame (shz_powf is a 5-10% approximation, wrong for a visible scale) */
     float scale = distance > 15.0f ? 0.5f : powf(1.0f - distance * (1.0f / 15.0f), 0.7f) + 0.5f;
     float vx = shz_vec3_dot(d, shz_vec3_init(view->right[0], view->right[1], view->right[2]));
     float vy = shz_vec3_dot(d, shz_vec3_init(view->up[0], view->up[1], view->up[2]));
@@ -905,7 +917,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         n.placement.x = (int16_t)(int)(sw * 0.5f * at.scale * 0.33000001f + (float)px) - (int16_t)inset_x;   /* hud_calculate_point adds the inset */
         n.placement.y = (int16_t)(int)(sh * 0.5f * at.scale * 0.66000003f + (float)py) - (int16_t)inset_y;
         float metres = at.distance * 3.0480001f;
-        float frac = fmodf(fabsf(10000.0f * metres), 10000.0f);
+        float frac = shz_fmodf(fabsf(10000.0f * metres), 10000.0f);
         draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0);
     }
 }

@@ -355,6 +355,16 @@ int controls_input_icon(unsigned input) {
     return -1;
 }
 
+void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out) {
+    out->throttle = co->value[ACT_FORWARD] - co->value[ACT_BACK];
+    out->strafe = co->value[ACT_STRAFE_RIGHT] - co->value[ACT_STRAFE_LEFT];
+    out->look_yaw = co->value[ACT_LOOK_RIGHT] - co->value[ACT_LOOK_LEFT];
+    out->look_pitch = co->value[ACT_LOOK_UP] - co->value[ACT_LOOK_DOWN];
+    out->brake = (int)((co->held >> ACT_JUMP) & 1u);
+    out->crouch = (int)((co->held >> ACT_CROUCH) & 1u);
+    out->action_pressed = (int)((co->pressed >> ACT_RELOAD) & 1u);
+}
+
 void controls_bind(controls_map_t *map, int action, int slot, unsigned input) {
     if (action < 0 || action >= ACT_COUNT || slot < 0 || slot >= CONTROLS_SLOTS) return;
     map->slot[action][slot].input = (uint16_t)input;

@@ -31,12 +31,13 @@ adaptation: OpenCE has no impostors.
 
 ## What cards change
 
-- A card-capable object (a vehicle, or a placement whose representation is Card) with a resident card is drawn out to `CARD_FAR` (88 wu; a10's gameplay far clip is 90, other maps take theirs from map.bin), beyond the 15 wu mesh cutoff. For static card-capable models, the Dreamcast projected-radius card transition is 3 px; animated actors keep meshes so cards do not freeze their movement.
-- Objects are sorted nearest first (`draw_models`, as before). By default only
-  vehicles enter `impostor_choose` with a resident atlas (a placement marked Card in the map editor does too); they use that atlas at every
-  distance and disappear if upload fails. Marines, other characters, props,
-  and space-scale geometry use their mesh path. The object vertex budget can
-  still cull meshes under pressure. Vehicle scripted motion needs its matching
+- A card-capable object (a placement or cutscene actor whose representation is Card) with a resident card is drawn out to `CARD_FAR` (88 wu; a10's gameplay far clip is 90, other maps take theirs from map.bin), beyond the 15 wu mesh cutoff. For static card-capable models, the Dreamcast projected-radius card transition is 3 px; animated actors keep meshes so cards do not freeze their movement.
+- Objects are sorted nearest first (`draw_models`, as before). By default no
+  object enters `impostor_choose` with a card: every kind, vehicles included, uses its mesh path (OpenCE
+  `render_objects.c render_object_list`; Halo-64 draws vehicles as models too, `tools/n64/models.py` `LOD_PREFERENCE` /
+  `GROUP_BUDGETS["vehi"]`). Only an actor or placement marked Card in the map editor uses its atlas at every distance;
+  if that card cannot be had it draws the mesh. The object vertex budget can
+  still cull meshes under pressure. Scripted motion of a Card actor needs its matching
   animated atlas; a still card does not replace moving limbs.
 - OpenCE's `detail_cutoff_pixels[0]` is now applied to models whose card carries it.
 - A carded object skips its translucent mesh parts that frame.
@@ -63,32 +64,25 @@ adaptation: OpenCE has no impostors.
 
 - At BSP load in gameplay, placed models' textures are preloaded first. They used to upload when first seen, and cards
   must not starve them of VRAM.
-- Cutscene load order: character/hero/movie-star mesh textures, then vehicle
-  animated and static atlases. Other object types get no atlases.
+- Cutscene load order: mesh-actor (hero/movie-star) mesh textures, then static atlases of the models with a Card actor
+  (most used first), then their animated clip atlases, then the remaining mesh textures. Models without a Card actor get
+  no atlases.
   Cutscene atlas cap 4 MB; gameplay cap 2 MB. Both keep 768 KB free VRAM reserve.
   BSP boundary now releases the previous shot's geometry, models, cards and textures before the next load. Retaining all
   shot atlases and model data exhausted Dreamcast VRAM across x10's 7→1→8→0 BSP sequence. The scene-wide animation
   preload and sound stream remain active; the next BSP reloads only its own visible dependencies. This is a Dreamcast
   residency adaptation to OpenCE `source/scenario/scenario.c` `scenario_switch_structure_bsp`, which unloads the old
-  structure BSP before loading the new one. Cutscene vehicle atlases are card-only,
-  so vehicle mesh textures are never uploaded even when an atlas upload fails.
+  structure BSP before loading the new one. A fully carded model's mesh textures are not uploaded; if its atlas upload
+  fails, the request degrades and the mesh textures load instead.
   Earlier failed allocations retry within one BSP; resident animated clips are not uploaded twice within that BSP.
-- Unless the editor profile asks for a card (section "Explicit card requests"), cutscenes use cards only for models under `vehicles\` or `scenery\vehicles\`. Every marine and other
-  character keeps a mesh at every distance; scenery and BSP props also keep
-  meshes. Vehicle mesh textures are skipped in cutscenes, and a vehicle with a
-  missing atlas is hidden without mesh fallback or aborting the whole scene.
-  The VERBOSE card row counts misses. This is the smallest presentation change
-  requested after scorpion tag 1588 failed its atlas upload in BSP 8. The
-  renderer still reads vehicle model metadata in RAM for bounds and scripted
-  clip validation, but never submits its geometry or mesh textures to PVR.
-  Scripted vehicles require their matching animated atlas rather than an idle
-  picture. By default gameplay loads only vehicle atlases (plus atlases for models with a placement marked Card); vehicles in either mode
-  have no mesh fallback or mesh texture upload, and all marine cards are disabled.
-  OpenCE `source/render/render_objects.c` `object_get_level_of_detail_pixels`
-  gives movie-star actors full detail, and `source/objects/objects.c`
-  `object_beautify` sets that flag. Keeping marines and other characters as
-  meshes follows that source behavior. Vehicle cards are a Dreamcast 8 MB VRAM
-  and vertex-budget adaptation.
+- Unless the editor profile asks for a card (section "Explicit card requests"), cutscenes use no cards: every kind,
+  vehicles included, keeps a mesh at every distance, as OpenCE `source/render/render_objects.c` `render_object_list`
+  draws it (Halo-64 also draws vehicles as models). OpenCE `object_get_level_of_detail_pixels` gives movie-star actors
+  full detail, and `source/objects/objects.c` `object_beautify` sets that flag. The VERBOSE card row counts misses.
+  Scripted Card actors require their matching animated atlas rather than an idle picture. Gameplay loads atlases only for
+  models with a placement marked Card (and held weapons). Unedited x10/x20/x30 cutscene vehicles (bombers, Pelican,
+  lifepod, hangar Warthog/Scorpion) therefore cost mesh VRAM and vertices; mark heavy ones Card in the editor (the old
+  vehicle-card default came from scorpion tag 1588 failing its atlas upload in x10 BSP 8, so watch VRAM there).
 - Compact eight-view animated atlases stay cards even at elevated cutscene views. Nearest yaw approximates elevation;
   vehicle animated atlases already have elevated views. Gameplay view/LOD policy unchanged.
 - Cards draw in the translucent list, because this PVR setup has no punch-through list. The vertex colour is
@@ -135,12 +129,12 @@ rotation relative to that basis, then placement rotation/scale/translation. Root
 - Vehicle clips use all 58 static-card view directions, including high/low elevations, with up to four limb samples
   per 512-square atlas. Full source-rate root movement remains independent of limb sampling. Current selected source
   graphs contain three lifepod vehicle clips; no scripted Warthog clip exists in this selected graph pack. Unscripted
-  hangar vehicles use static cards and normal placement transforms; no invented Warthog clip is added.
+  hangar vehicles are meshes unless marked Card (then static cards with normal placement transforms); no invented Warthog clip is added.
 - Bakes include cinematic-only mesh parts. Region selection remains first permutation, matching existing static-card
   limitation; attached objects still use existing skeletal marker evaluation, not baked marker locations.
 - Scene/model/clip key and graph/model CRC32 identify the exact bake. A stale, absent, malformed, excluded or
-  over-budget clip leaves its model's card incomplete: a vehicle is hidden, an explicitly requested card degrades to the
-  mesh (see "Explicit card requests"). Never an unrelated idle-card fallback. Heroes remain meshes unless a card is
+  over-budget clip leaves its model's card incomplete: the requested card degrades to the mesh, vehicles included (see
+  "Explicit card requests"). Never an unrelated idle-card fallback. Heroes remain meshes unless a card is
   requested.
 - Cutscenes keep animated cards above/below their baked horizon. Compact actor atlases approximate those angles;
   vehicle animated atlases include elevated views. Distances for eligible scripted cards use their
@@ -178,35 +172,33 @@ VRAM/vertex adaptation, and the mesh is the OpenCE-closest result whenever a car
   textures, clears representation 2 on its placements and logs
   `Card request degraded to mesh: <tag name> (tag N): <reason>, ...` once per model. `preload_scene_models` returns -1 only
   for corrupt data. The decision is the pure `impostor_card_verdict` (impostor.c), host-tested.
-- **Vehicles keep their documented behaviour by default.** A vehicle is a card and has no mesh fallback (its textures do not
-  fit 8 MB of PVR VRAM). One without an atlas is hidden, logged `Vehicle card unavailable; vehicle hidden`, and the scene
-  continues (formerly a requested one aborted it). A `mesh` override on a vehicle is ignored at run time (the build
-  rejects it): `.pl` loading turns it into 0 and `draw_models` never sets `force_mesh` for a vehicle.
+- **Vehicles are like every other kind (2026-10-18).** Default is the mesh (OpenCE `render_object_list`; Halo-64
+  `tools/n64/models.py` `LOD_PREFERENCE` / `GROUP_BUDGETS["vehi"]`, the 600-triangle decimated LOD of
+  `tools/assets/convert_models.py`). A Card request on a vehicle follows the degrade policy above and never hides it; the
+  old vehicle card default, `IMPOSTOR_CARD_HIDE` and `vehicle_card` are gone.
 - **Mixed card + mesh of one model in one BSP** (the x10-alt a10b crewman: crew_panic_1-4 cards, six mesh crewmen) is
   supported. `cinematic_model_uses` is one scan of the actor lifecycle giving per model a card flag and a mesh flag
   (`cinematic_card_model_tags`/`cinematic_mesh_model_tags` are views of it). Residency (`impostor_card_resident`: atlas and
   every clip) is separate from "mesh textures skippable" (`impostor_card_mesh_skippable`: resident and no mesh user): a
   mixed model keeps its atlas and its mesh textures, and each actor draws as it is flagged. The old single predicate used
   both meanings, returned 0 for a mixed model, and aborted the campaign scene.
-- **VRAM order.** Static atlases (explicit requests, then scene vehicles, then the rest) load first, scripted clip atlases
-  after, so a requested model's static atlas is reserved before any clip can take the VRAM; no clips are loaded for a
-  requested non-vehicle that has no static atlas.
+- **VRAM order.** Static atlases (explicit requests, plus held weapons in gameplay, most used first) load in one pass,
+  scripted clip atlases after, so a requested model's static atlas is reserved before any clip can take the VRAM.
 - **Gameplay `.pl` override.** DCPL row `<I6fB3x>` byte 29 is the representation (0 default, 1 mesh, 2 card; bytes 30-31
   reserved). `load_models` reads it into `placement_t.representation` (values above 2 ignored; old files hold padding
-  zeros). A non-vehicle model with any card placement is eligible for an atlas (`placement_card`), loaded ahead of the
-  automatic ones; `placement_mesh` records placements that keep the mesh, so a mixed gameplay model draws per placement.
-  The atlas is per model but the card is per placement (`placement_may_card`: a vehicle or representation 2): Default
+  zeros). A model with any card placement is eligible for an atlas (`placement_card`); `placement_mesh` records placements that keep the mesh, so a mixed gameplay model draws per placement.
+  The atlas is per model but the card is per placement (`placement_may_card`: representation 2, never a machine): Default
   (0) and mesh (1) siblings of a carded model keep the mesh rules (`MODEL_FAR` reach, no card by distance, budget or
   size), exactly as before the atlas was resident, and a mesh actor of a mixed cutscene model does no card-pose work
   (`placement_motion` returns early). Unmet requests degrade as above and never hide the object. Campaign mode still skips `.pl` bipeds and vehicles.
-- **`force_mesh`** (`impostor_choice_t`): set for representation 1 on non-vehicles. Order in `impostor_choose`:
+- **`force_mesh`** (`impostor_choice_t`): set for representation 1. Order in `impostor_choose`:
   `force_card` (not locked) -> card or nothing; `list_full` -> nothing for a mesh-forced object (never a card), else the
   old card-or-nothing; `locked` -> near; `force_mesh` -> past the mesh range nothing, otherwise far/near by size, budget
   and pressure like an object without a card (no card rule applies). `force_card` wins over `force_mesh`.
 
 Departure statement (AGENTS.md): cards depart from OpenCE (always a mesh) because the Dreamcast has 8 MB of PVR VRAM, a
 bounded vertex list and SH4 skinning/transform cost. The smallest adaptation is a per-actor/per-placement card the user
-asks for in the editor, plus the vehicle policy above. Remaining differences: a degraded request draws the mesh with the
+asks for in the editor; with no request every kind, vehicles included, is the mesh. Remaining differences: a degraded request draws the mesh with the
 port's usual limits (`MODEL_FAR`, the vertex budget); a card's detail, lighting, permutations and animation are the
 limits listed under "Remaining differences from OpenCE"; mixed models hold both the atlas and the mesh textures for the
 whole BSP (residency is per model per BSP, not per time); a scripted model needs every clip of its scene graph resident,
@@ -220,7 +212,7 @@ not only the ones its BSP plays, or it degrades as a whole.
 - `tests/test_cinematic_residency.py`: runs the real `preload_scene_models`, `resolve_card_requests`,
   `cinematic_card_complete` and `preload_model_textures` from level.c over that synthetic `cinematics.bin` with stubbed
   card loading: mixed model with everything resident, one clip short, no atlas row, VRAM failure with a row, a requested
-  vehicle without an atlas, a fully carded model keeping its mesh textures unloaded, and the gameplay `.pl` placements.
+  vehicle without an atlas (degrades to its mesh like any model), a fully carded model keeping its mesh textures unloaded, and the gameplay `.pl` placements.
   None may return -1.
 - `tests/impostor_test.c`: `force_mesh` rules, `list_full` precedence, `force_card` without an atlas, and the pure
   residency policy (`impostor_card_*`).

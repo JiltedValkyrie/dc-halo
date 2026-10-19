@@ -58,6 +58,124 @@ def apply_cortana_scale(img):
     return Image.fromarray(rgba, "RGBA")
 
 
+# Gameplay vehicles (--vehicle-lod, only the maps whose campaign module declares VEHICLES: a30; docs/VEHICLES.md "Textures").
+# OpenCE shades a vehicle's shader_model (rasterizer_xbox_models.c, set_environment_shader_pixel_shader + the model pass) as
+#   colour = base(t0) x detail(t1, masked by the multipurpose RED channel) x vertex light(v0)  +  self illumination colour x GREEN
+#            +  reflection cube(t3) x (perpendicular / parallel tint x brightness, fresnel v1) x RED
+# The multipurpose map (t2) is read by two dot products with the constants 0x00FF0000 (red = reflection / specular mask) and
+# 0x0000FF00 (green = self illumination mask).  The Dreamcast draws one texture times the vertex light, so the constant part of
+# that sum is baked into the base map: reflection (view averaged: the mean of the two fresnel ends, the cube map's mean colour)
+# and self illumination.  The masked detail map is not baked (its mean 0.26 would darken the hull; the detail pass skips masked
+# layers, docs/DETAIL_MAPS.md).  The Xbox sources average luma 0.16 (Warthog hull), the Dreamcast lights a model with
+# (0.45 + 0.55 n.l) x brightness and cannot overbright, so a base still darker than VEHICLE_LUMA_FLOOR after the bake is
+# lifted by at most VEHICLE_GAIN_MAX (same departure and reason as TINT_GAIN above).  HYPOTHESIS: the floor is a tuning value,
+# not an OpenCE number; the user's boot decides it.
+VEHICLE_TEXTURE_LIMIT = 512           # largest side of a vehicle shader_model base map (Xbox: 512; the per-model budget below halves it where needed)
+VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
+VEHICLE_KMEANS_ITERS = 24             # codebook refinement (10 for everything else): the hull gains ~0.3 dB
+VEHICLE_LUMA_FLOOR = 0.30
+VEHICLE_GAIN_MAX = 2.0
+# Base texture bytes per vehicle model (sum over the base maps its shaders name, the number export_vehicles.py gates), proposed from
+# the measured 2026-10-19 sizes: the lazy model textures share the 768 KB CARD_VRAM_RESERVE of src/level.c with particles and the
+# world's object textures, so the Warthog (the one placed vehicle) gets ~1/5 of it and each script-only vehicle ~1/12.
+VEHICLE_TEXTURE_BUDGET = {
+    "vehicles\\warthog\\warthog": 256 * 1024,
+    "vehicles\\banshee\\banshee": 64 * 1024,
+    "vehicles\\pelican\\pelican": 72 * 1024,
+    "vehicles\\c_dropship\\c_dropship": 48 * 1024,
+    "vehicles\\lifepod_entry\\lifepod_entry": 80 * 1024,
+}
+VEHICLE_DEFAULT_BUDGET = 64 * 1024
+VEHICLE = {}          # base bitmap tag index -> {side, bake (the shader's multipurpose row or None), models}
+VEHICLE_BASES = {}    # vehicle model path -> every base bitmap tag index its shaders name (all classes), for the budget gate
+
+
+def estimate_bytes(side):
+    """DC size of a square opaque / 1-bit / 4-bit base map as convert_tag writes it: VQ from 32x32 up, raw below."""
+    if side * side >= 32 * 32:
+        return 2048 + sum((side >> k) * (side >> k) // 4 if side >> k >= 2 else 1 for k in range(side.bit_length()))
+    return 6 + 2 * sum((side >> k) ** 2 for k in range(side.bit_length()))
+
+
+def vehicle_table(m):
+    """Fill VEHICLE / VEHICLE_BASES from the scenario's placed vehicle palette (the set convert_models.py --vehicle-lod converts)."""
+    import convert_bsp as cbsp   # lazy: only the vehicle path needs the shader -> base map rule
+    VEHICLE.clear()
+    VEHICLE_BASES.clear()
+    scn = m.find("scnr")[0].node
+    placed = {int(v["type"]) for v in scn["vehicles"]}
+    wanted = {}   # model path -> [(base tag, bitmap source tag, soso node or None)]
+    for k, entry in enumerate(scn["vehicle palette"]):
+        if k not in placed or not entry["name"] or not entry["name"].tag.node["model"]:
+            continue
+        model = entry["name"].tag.node["model"].tag
+        rows = wanted.setdefault(model.path, [])
+        for sh in model.node["shaders"]:
+            shader = sh["shader"]
+            base, _kind = cbsp.base_map(shader)
+            if base is None:
+                continue
+            soso = shader.tag.node if shader.cls == "soso" and not shader.tag.node["shader model flags"] & 8 else None
+            rows.append((base, soso))
+    for path, rows in wanted.items():
+        VEHICLE_BASES[path] = sorted({b for b, _ in rows})
+        sides = {}
+        for base, soso in rows:
+            if soso is not None and soso["multipurpose map"]:   # hull-class soso base maps only: glass, meters, lights, decals and gauge faces keep the default policy
+                sides[base] = VEHICLE_TEXTURE_LIMIT
+                prev = VEHICLE.get(base)
+                bake = (prev or {}).get("bake") or soso
+                VEHICLE[base] = {"side": VEHICLE_TEXTURE_LIMIT, "bake": bake, "models": (prev or {}).get("models", []) + [path]}
+        budget = VEHICLE_TEXTURE_BUDGET.get(path, VEHICLE_DEFAULT_BUDGET)
+        sizes = {}
+        for base in sides:   # the source size caps the side (side_for would clamp the same way); fixed up in convert_tag
+            sizes[base] = VEHICLE[base]["side"]
+        other = sum(estimate_bytes(64) for b in VEHICLE_BASES[path] if b not in sides)   # rough: default policy maps are mostly <= 128 px
+        while sizes and other + sum(estimate_bytes(s) for s in sizes.values()) > budget:
+            big = max(sizes, key=lambda b: (sizes[b], b))
+            if sizes[big] <= VEHICLE_TEXTURE_FLOOR:
+                break
+            sizes[big] //= 2
+        for base, s in sizes.items():
+            VEHICLE[base]["side"] = min(VEHICLE[base]["side"], s)
+
+
+def vehicle_bake(m, img, soso):
+    """Bake the constant OpenCE terms into a vehicle base map (see the comment above). img: PIL RGBA. -> (img, luma before, luma after)."""
+    rgba = np.asarray(img).astype(np.float32) / 255.0
+    rgb = rgba[..., :3]
+    keep = rgba[..., 3] >= 0.5
+    weights = keep if keep.any() else np.ones_like(keep)
+
+    def luma(x):
+        return float((x @ np.array([0.299, 0.587, 0.114], np.float32))[weights].mean())
+
+    before = luma(rgb)
+    if soso is not None and soso["multipurpose map"]:
+        mp = decode(m, soso["multipurpose map"].tag.node["bitmap data"][0])
+        if mp is not None:
+            mp = np.asarray(mp.resize(img.size, Image.BILINEAR)).astype(np.float32) / 255.0
+            red, green = mp[..., 0:1], mp[..., 1:2]
+            tint = None
+            cube = soso["reflection cube map"]
+            if cube and cube.tag:
+                c = decode(m, cube.tag.node["bitmap data"][0])
+                if c is not None:
+                    perp = np.array(soso["perpendicular tint color"], np.float32) * soso["perpendicular brightness"]
+                    para = np.array(soso["parallel tint color"], np.float32) * soso["parallel brightness"]
+                    tint = np.asarray(c).astype(np.float32)[..., :3].reshape(-1, 3).mean(0) / 255.0 * 0.5 * (perp + para)
+            if tint is not None:
+                rgb = rgb + red * tint
+            rgb = rgb + green * np.array(soso["color of emitted light"], np.float32)
+    rgb = np.clip(rgb, 0.0, 1.0)
+    mid = luma(rgb)
+    if 0.0 < mid < VEHICLE_LUMA_FLOOR:
+        rgb = np.clip(rgb * min(VEHICLE_LUMA_FLOOR / mid, VEHICLE_GAIN_MAX), 0.0, 1.0)
+    out = rgba.copy()
+    out[..., :3] = rgb
+    return Image.fromarray(np.rint(out * 255.0).astype(np.uint8), "RGBA"), before, luma(rgb)
+
+
 def tint_table(m):
     cols = {}
     for t in m.find("bipd"):
@@ -339,7 +457,7 @@ def kmeans(vecs, k=256, iters=10, seed=1, fixed=None):
     return centers, nearest(vecs, centers)
 
 
-def vq_encode(levels_px, fmt, fixed_px=None):
+def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
     """levels_px: list of (h x w) uint16 arrays, largest first. Returns bytes (codebook + mip indices).
     fixed_px: optional 16-bit pixel forced as codebook entry 0 (a flat 2x2 block of exactly that pixel)."""
     blocks_per_level = []
@@ -354,7 +472,7 @@ def vq_encode(levels_px, fmt, fixed_px=None):
     all_blocks = np.concatenate([b.reshape(-1, 4) for b in blocks_per_level])
     vecs = unpack_vec(all_blocks, fmt).reshape(len(all_blocks), 16)
     fixed = None if fixed_px is None else unpack_vec(np.full(4, fixed_px, np.uint16), fmt).reshape(16)
-    centers, assign = kmeans(vecs, fixed=fixed)
+    centers, assign = kmeans(vecs, iters=iters, fixed=fixed)
     # codebook entries: re-quantise the cluster mean back to the nearest member pixel format by rounding
     cb = np.zeros((256, 4), np.uint16)
     for i, c in enumerate(centers):
@@ -449,6 +567,9 @@ def convert_tag(m, tag):
     for bi, bd in enumerate(bds):
         sub = {"w": bd["width"], "h": bd["height"], "format": bd["format"]}
         cat, limit = choose(node, bd, tag.path)
+        veh = VEHICLE.get(tag.index) if cat == "default" else None
+        if veh:
+            limit = veh["side"]
         if cat is None:
             sub["skipped"] = f"{bd['type']} {bd['format']} {node['usage']}"
             info.setdefault("data", []).append(sub)
@@ -466,6 +587,9 @@ def convert_tag(m, tag):
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
+        if veh and bi == 0 and veh["bake"] is not None:
+            img, sub["luma_before"], sub["luma_after"] = vehicle_bake(m, img, veh["bake"])
+            sub["luma_before"], sub["luma_after"] = round(sub["luma_before"], 3), round(sub["luma_after"], 3)
         side, height = side_for(bd["width"], bd["height"], limit), 0
         if cat == "sky" and bd["width"] != bd["height"]:
             side, height = rect_for(bd["width"], bd["height"], limit)
@@ -493,7 +617,7 @@ def convert_tag(m, tag):
         use_vq = side * (height or side) >= 32 * 32 and cat != "interface"
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
-            blob = vq_encode(px, fmt, grey_px)
+            blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else 10)
             flags |= F_VQ
         else:
             blob = raw_encode(px) if len(levels) > 1 else twiddled_bytes(px[0])
@@ -501,6 +625,24 @@ def convert_tag(m, tag):
         info.setdefault("data", []).append(sub)
         entries.append((tag.index, bd["width"], bd["height"], side, height, fmt, flags, len(levels), blob, img))
     return info, entries
+
+
+def vehicle_report(infos):
+    """Print the base texture bytes of every vehicle model and fail above its budget (VEHICLE_TEXTURE_BUDGET)."""
+    by_tag = {i["tag"]: i for i in infos}
+    over = []
+    print("vehicle base textures:")
+    for path, bases in sorted(VEHICLE_BASES.items()):
+        total = 0
+        for b in bases:
+            data = by_tag.get(b, {}).get("data") or [{}]
+            total += data[0].get("bytes", 0)
+        budget = VEHICLE_TEXTURE_BUDGET.get(path, VEHICLE_DEFAULT_BUDGET)
+        print(f"  {path}: {total / 1024:.1f} KB of {budget / 1024:.0f} KB, {len(bases)} bitmaps")
+        if total > budget:
+            over.append(path)
+    if over:
+        raise SystemExit(f"vehicle base textures over their budget: {over}")
 
 
 def main(argv):
@@ -517,6 +659,11 @@ def main(argv):
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
+    VEHICLE.clear()
+    VEHICLE_BASES.clear()
+    if "--vehicle-lod" in argv:   # a map whose campaign module declares VEHICLES (build_map.py); every other map converts as before
+        vehicle_table(m)
+        print(f"  {len(VEHICLE)} vehicle base maps at up to {VEHICLE_TEXTURE_LIMIT} px, {sum(1 for v in VEHICLE.values() if v['bake'])} baked")
     tags = m.find("bitm")
     if "--limit" in argv:
         tags = tags[:int(argv[argv.index("--limit") + 1])]
@@ -554,6 +701,8 @@ def main(argv):
     # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
     # the json records which data indices were skipped.
     (out / "bitmaps.json").write_text(json.dumps(infos, indent=1))
+    if VEHICLE_BASES:
+        vehicle_report(infos)
     skipped = sum(1 for i in infos for d in i.get("data", []) if "skipped" in d)
     errs = sum(1 for i in infos if "error" in i)
     print(f"{len(rows)} textures, {skipped} skipped, {errs} failed, pak {len(pak) / 1048576:.2f} MB")

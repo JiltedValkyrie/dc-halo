@@ -287,11 +287,103 @@ static void material_regression(const char *program_path) {
     float sa[3] = { 1, 1, 4 }, sb[3] = { 1, 1, 2 };
     CHECK(coll_trace(sa, sb, 0, &t) && fabsf(t.fraction - .5f) < .01f && t.material == 4, "sheet material %u", t.material);
     CHECK(coll_trace(sa, down_b, 0, &t) && fabsf(t.fraction - .2f) < .01f && t.material == 4, "sheet above floor %u", t.material);
+    CHECK(!coll_trace_vision(sa, sb, &t) && t.fraction == 1.0f, "a sight ray ignores two-sided sheets");
+    CHECK(coll_trace_vision(sa, down_b, &t) && t.material == 7 && fabsf(t.fraction - .8f) < .01f, "a sight ray stops on the solid hull");
     float fa[3] = { 1, 1, 1.5f };
     CHECK(coll_trace(fa, down_b, 0, &t) && t.material == 7, "floor below the sheet %u", t.material);
+
+    /* PERF_PLAN phase 0 counters: read and reset, a ray over the sheet reaches the face test, a far ray stops at the bounds test */
+    coll_stats_t st;
+    coll_stats_read_reset(&st);
+    coll_trace(sa, sb, 0, &t);
+    coll_stats_read_reset(&st);
+    CHECK(st.point_traces >= 1 && st.sheet_boxtests == 1 && st.sheet_facetests == 1, "stats over the sheet %u %u %u", st.point_traces, st.sheet_boxtests, st.sheet_facetests);
+    coll_stats_read_reset(&st);
+    CHECK(st.point_traces == 0 && st.sheet_boxtests == 0 && st.sheet_facetests == 0, "stats not reset");
+    float far_a[3] = { 100, 100, 4 }, far_b[3] = { 100, 100, 2 };
+    coll_trace(far_a, far_b, 0, &t);
+    coll_stats_read_reset(&st);
+    CHECK(st.sheet_boxtests == 1 && st.sheet_facetests == 0, "stats far ray %u %u", st.sheet_boxtests, st.sheet_facetests);
+    coll_trace(sa, sb, COLL_RADIUS, &t);
+    coll_stats_read_reset(&st);
+    CHECK(st.point_traces > 1, "a sphere sweep descends the BSP at many points (%u)", st.point_traces);
     coll_free();
     CHECK(write_floor(path, 4, 1, 1, 99, 7) == 0 && coll_load(path) == 0, "load v4 sheet with a bad type");
     CHECK(coll_trace(sa, sb, 0, &t) && t.material == COLL_MATERIAL_NONE, "bad sheet type reads %u", t.material);
+    coll_free();
+    remove(path);
+}
+
+/* PERF_PLAN phase 3: the sheet grid must give the linear scan's answer. One floor node, 300 scattered sheets (axis aligned planes,
+ * random triangles), 4000 random rays and sphere sweeps with the grid on and off: fraction, normal and material are bit-equal, and the
+ * grid tests far fewer sheets. */
+static uint32_t lcg_state = 12345;
+static float lcg(void) { lcg_state = lcg_state * 1664525u + 1013904223u; return (float)(lcg_state >> 8) * (1.0f / 16777216.0f); }
+
+static int write_sheets(const char *path, int count) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    const uint32_t header[4] = { 0x42434344u, 4, 1, 1 };
+    const uint32_t node[4] = { 0, NONE_, 0x80000000u, 0 };
+    const float plane[4] = { 0, 0, 1, 0 };
+    fwrite(header, sizeof(header), 1, f);
+    fwrite(node, 12, 1, f);
+    fwrite(node + 3, 4, 1, f);
+    fwrite(plane, sizeof(plane), 1, f);
+    const uint32_t counts[4] = { (uint32_t)count, 0, 0, 0 };
+    fwrite(counts, sizeof(counts), 1, f);
+    for (int i = 0; i < count; i++) {
+        int axis = i % 3;
+        float o[3] = { lcg() * 40.0f, lcg() * 40.0f, 0.5f + lcg() * 5.0f };
+        float u[3] = { 0, 0, 0 }, v[3] = { 0, 0, 0 }, n[3] = { 0, 0, 0 };
+        n[axis] = 1.0f;
+        int ua = (axis + 1) % 3, va = (axis + 2) % 3;
+        u[ua] = 0.5f + lcg() * 2.5f; v[va] = 0.5f + lcg() * 2.5f;
+        float s[20], lo[3], hi[3];
+        for (int k = 0; k < 3; k++) {
+            lo[k] = fminf(o[k], fminf(o[k] + u[k], o[k] + v[k]));
+            hi[k] = fmaxf(o[k], fmaxf(o[k] + u[k], o[k] + v[k]));
+        }
+        memcpy(s, o, 12); memcpy(s + 3, u, 12); memcpy(s + 6, v, 12);
+        s[9] = n[0]; s[10] = n[1]; s[11] = n[2]; s[12] = n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
+        memcpy(s + 13, lo, 12); memcpy(s + 16, hi, 12);
+        uint32_t material = (uint32_t)(i % 8);
+        memcpy(&s[19], &material, 4);
+        fwrite(s, sizeof(s), 1, f);
+    }
+    const uint8_t m[4] = { 7, 0, 0, 0 };
+    fwrite(m, 4, 1, f);
+    return fclose(f) == 0 ? 0 : -1;
+}
+
+static void sheet_grid_regression(const char *program_path) {
+    char path[1024];
+    snprintf(path, sizeof(path), "%s.grid-test.dcc", program_path);
+    CHECK(write_sheets(path, 300) == 0 && coll_load(path) == 0, "load 300 sheets");
+    coll_stats_t st, linear_total = { 0, 0, 0 }, grid_total = { 0, 0, 0 };
+    int mismatches = 0, hits = 0;
+    for (int i = 0; i < 4000; i++) {
+        float a[3] = { lcg() * 40.0f, lcg() * 40.0f, 0.3f + lcg() * 5.5f }, b[3], r = (i & 1) ? 0.0f : COLL_RADIUS;
+        float len = 0.5f + lcg() * 6.0f, dir[3] = { lcg() - 0.5f, lcg() - 0.5f, (lcg() - 0.5f) * 0.4f };
+        float m = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) + 1e-6f;
+        for (int k = 0; k < 3; k++) b[k] = a[k] + dir[k] / m * len;
+        coll_trace_t lin, grd;
+        coll_debug_sheet_grid(0);
+        coll_stats_read_reset(&st);
+        coll_trace(a, b, r, &lin);
+        coll_stats_read_reset(&st);
+        linear_total.sheet_boxtests += st.sheet_boxtests;
+        coll_debug_sheet_grid(1);
+        coll_trace(a, b, r, &grd);
+        coll_stats_read_reset(&st);
+        grid_total.sheet_boxtests += st.sheet_boxtests;
+        hits += lin.fraction < 1.0f;
+        if (memcmp(&lin.fraction, &grd.fraction, 4) || memcmp(lin.normal, grd.normal, 12) || lin.material != grd.material) mismatches++;
+    }
+    coll_debug_sheet_grid(1);
+    CHECK(hits > 400, "the random traces should hit things (%d)", hits);
+    CHECK(mismatches == 0, "%d traces differ between the sheet grid and the linear scan", mismatches);
+    CHECK(grid_total.sheet_boxtests * 4 < linear_total.sheet_boxtests, "grid boxT %u vs linear %u", grid_total.sheet_boxtests, linear_total.sheet_boxtests);
     coll_free();
     remove(path);
 }
@@ -327,6 +419,7 @@ int main(int argc, char **argv) {
     hook_regression(argv[0]);
     wall_bump_regression(argv[0]);
     material_regression(argv[0]);
+    sheet_grid_regression(argv[0]);
     if(argc>1 && !strcmp(argv[1],"--synthetic-only")) {
         printf(failures ? "FAILED (%d)\n" : "crouch regression passed\n",failures);
         return failures!=0;

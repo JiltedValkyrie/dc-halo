@@ -49,11 +49,14 @@ never makes a saved version stale. A version is **stale** only when an actor/pla
 ## Build behavior and limits
 
 `tools/assets/build_cinematics.py` applies model and variant choices to CREATE events and emits a `REPRESENTATION` event
-only when the choice differs from the model's default (a vehicle set to Card emits nothing). A model swap that changes the
-skeleton or parent hierarchy fails conversion. Build validation rejects missing model/card tags; a Model override on a
-vehicle is allowed (info: its mesh textures then take VRAM) and a Card on a model without a usable card is a warning, because
-the runtime then draws the model.
-`tools/assets/convert_placements.py` writes the level choice into `.pl` byte 29, the draw distance into bytes 30-31, leaves
+only when the choice differs from the model's default: the default is the model for every kind, vehicles included (OpenCE
+`render_objects.c render_object_list`; Halo-64 draws vehicles as models too), so only Card emits one (aux 2) and Model emits
+nothing. An `LOD` event (op 21,
+aux 1 high / 2 low) follows the CREATE of an actor whose row sets `lod` (DCE_MAP_EDITOR.md, LOD). A model swap that changes the
+skeleton or parent hierarchy fails conversion. Build validation rejects missing model/card tags; a Card on a model without a
+usable card (vehicles included) is a warning, because the runtime then draws the model.
+`tools/assets/convert_placements.py` writes the level choice into `.pl` byte 29 (bits 0-1 representation, bits 2-3 LOD), the
+draw distance into bytes 30-31, leaves
 disabled rows out, and refuses a placement whose position or model tag no longer matches the scenario.
 
 Static card choice uses the existing model atlas, whose bake includes the first region permutation: a nonzero variant

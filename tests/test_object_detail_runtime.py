@@ -99,7 +99,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         text = self.level()
         self.assertIn("static __attribute__((noinline)) void draw_part(", text)
         body = self.body(text, "static __attribute__((noinline)) void draw_part(")
-        branch = body.index("if (detail_mode) {", body.index("xf_out[i] = outcode(p.x, p.y, p.z);"))
+        branch = body.index("if (detail_mode) {", body.index("xf_out[i] = outcode_k("))
         self.assertLess(body.index("o[0] = p.x; o[1] = p.y; o[2] = p.z;"), branch)   # positions written before the branch
         self.assertIn("o[3] = uv[0] * du - fu;", body)
         self.assertIn("du = us * detail_su; dv = vs_ * detail_sv;", body)          # runtime base uv x su / sv

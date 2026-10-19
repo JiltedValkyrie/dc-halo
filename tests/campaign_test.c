@@ -441,6 +441,7 @@ static int named_volume(const campaign_t *c,const char *name,float pos[3]) {
  * presentation backend. This checks source gates and phase boundaries; it does
  * not claim collision traversal, renderer performance, or human playthrough. */
 static unsigned seen_events[40],seen_player[8],seen_camera[4],seen_screen[8];
+static unsigned seen_vehicle_ops[16];   /* CAMP_VEHICLE events by op (src/campaign.h CAMP_VEH_*) */
 static void simulate_frame(campaign_t *c,float position[3],float dt,unsigned movies[3],unsigned *checkpoints) {
     unsigned budget=128,i;
     /* Backend actors die once their combat encounter has been completed. */
@@ -461,11 +462,13 @@ static void simulate_frame(campaign_t *c,float position[3],float dt,unsigned mov
         if(e.type==CAMP_PLAYER && e.aux<8) ++seen_player[e.aux];
         if(e.type==CAMP_CAMERA && e.aux<4) ++seen_camera[e.aux];
         if(e.type==CAMP_SCREEN && e.aux<8) ++seen_screen[e.aux];
+        if(e.type==CAMP_VEHICLE && (e.aux&255u)<16) ++seen_vehicle_ops[e.aux&255u];
         if(e.type==CAMP_MOVIE) ++movies[e.arg];
         if(e.type==CAMP_TELEPORT) { memcpy(position,c->points[e.arg].pos,12);position[2]+=.55f; }
         CHECK(campaign_ack(c,e.id)==0);
         /* The backend reaches a desired position at once (campaign_ack leaves aux 0 and 4 to the device runtime). */
         if(e.type==CAMP_DOOR && e.aux==CAMP_DOOR_POSITION) c->state.door_position[e.arg]=e.value;
+        if(e.type==CAMP_DOOR && (e.aux==CAMP_DOOR_GROUP || e.aux==CAMP_DOOR_GROUP_IMMEDIATE) && e.arg<CAMPAIGN_MAX_GROUPS) c->group_value[e.arg]=e.value;   /* device_group_get */
         if(e.type==CAMP_DOOR && e.aux==CAMP_DOOR_GROUP)
             for(unsigned d=0;d<c->door_count;++d) if(c->doors[d].position_group==e.arg) c->state.door_position[c->doors[d].object_name]=e.value;
         if(e.type==CAMP_CHECKPOINT) {
@@ -606,6 +609,526 @@ static void test_real_sections(campaign_t *c) {
     CHECK(campaign_begin_at(c,0)==NULL && campaign_begin_at(c,CAMPAIGN_SECTIONS)==NULL);
 }
 
+/* ---- Vehicles spec D2 / P-A3: hs_wake (hs_runtime.c) as CAMP_WAKE, dormant tracks, 160 tracks, 64 conversations ---- */
+static campaign_predicate_t wake_predicates[] = {
+    {CAMP_P_GLOBAL,0,0}, {CAMP_P_CONST,0,0}, {CAMP_P_CONST,0,1000}, {CAMP_P_CONST,0,1}
+};
+/* globals: 0 go, 2..6 witnesses */
+static campaign_instruction_t wake_code[] = {
+    /* T0 waker: wait for global 0, wake T1 (a sleeping delay), T2 (dormant), T3 (dormant, woken twice), T4 (finished), T5 (a sleep_until that is false) */
+    {CAMP_OP_WAIT,0,1,0,-1},                  /* 0 */
+    {CAMP_OP_EVENT,CAMP_WAKE,1,0,0},          /* 1 */
+    {CAMP_OP_EVENT,CAMP_WAKE,2,0,0},          /* 2 */
+    {CAMP_OP_EVENT,CAMP_WAKE,3,0,0},          /* 3 */
+    {CAMP_OP_EVENT,CAMP_WAKE,3,0,0},          /* 4: the early second wake */
+    {CAMP_OP_EVENT,CAMP_WAKE,4,0,0},          /* 5 */
+    {CAMP_OP_EVENT,CAMP_WAKE,5,0,0},          /* 6 */
+    {CAMP_OP_END,0,0,0,0},                    /* 7 */
+    /* T1: sleeps 1000 ticks, then sets global 2 */
+    {CAMP_OP_DELAY,2,1,0,0},                  /* 8 */
+    {CAMP_OP_SET,2,3,1,0},                    /* 9 */
+    {CAMP_OP_END,0,0,0,0},                    /* 10 */
+    /* T2 dormant: sets global 3 */
+    {CAMP_OP_SET,3,3,1,0},                    /* 11 */
+    {CAMP_OP_END,0,0,0,0},                    /* 12 */
+    /* T3 dormant: sets global 4, sleeps 1000 ticks, sets global 5 */
+    {CAMP_OP_SET,4,3,1,0},                    /* 13 */
+    {CAMP_OP_DELAY,2,1,0,0},                  /* 14 */
+    {CAMP_OP_SET,5,3,1,0},                    /* 15 */
+    {CAMP_OP_END,0,0,0,0},                    /* 16 */
+    /* T4: already finished */
+    {CAMP_OP_END,0,0,0,0},                    /* 17 */
+    /* T5: sleep_until a false condition with no timeout, then sets global 6 */
+    {CAMP_OP_WAIT,1,1,0,-1},                  /* 18 */
+    {CAMP_OP_SET,6,3,1,0},                    /* 19 */
+    {CAMP_OP_END,0,0,0,0},                    /* 20 */
+};
+static campaign_track_t wake_tracks[] = {
+    {0,8,0,"waker"}, {8,3,0,"sleeper"}, {11,2,CAMPAIGN_TRACK_DORMANT,"dormant"}, {13,4,CAMPAIGN_TRACK_DORMANT,"twice"},
+    {17,1,0,"finished"}, {18,3,0,"sleep_until"}
+};
+
+static void wake_fixture(campaign_t *c) {
+    static float globals[CAMPAIGN_MAX_GLOBALS];
+    memset(c,0,sizeof(*c));
+    memset(globals,0,sizeof(globals));
+    c->storage=malloc(1);c->package_id=77;
+    c->tracks=wake_tracks;c->track_count=sizeof(wake_tracks)/sizeof(wake_tracks[0]);
+    c->instructions=wake_code;c->instruction_count=sizeof(wake_code)/sizeof(wake_code[0]);
+    c->predicates=wake_predicates;c->predicate_count=sizeof(wake_predicates)/sizeof(wake_predicates[0]);
+    c->initial_globals=globals;c->global_count=CAMPAIGN_MAX_GLOBALS;
+    campaign_start(c,1);
+}
+
+/* run the frames, acknowledging every event the way the level does (one update between acknowledgements) */
+static void wake_run(campaign_t *c,unsigned frames) {
+    static const float at[3]={0,0,0};
+    unsigned i,budget;
+    for(i=0;i<frames;++i) {
+        campaign_update(c,1.0f/30.0f,at);
+        for(budget=64;campaign_event(c) && budget--;) {
+            CHECK(campaign_ack(c,campaign_event(c)->id)==0);
+            campaign_update(c,0,at);
+        }
+    }
+}
+
+static void test_wake(void) {
+    campaign_t c;
+    wake_fixture(&c);
+    CHECK(c.state.dormant[0]==((1u<<2)|(1u<<3)));                    /* the dormant tracks start asleep */
+    wake_run(&c,5);
+    CHECK(c.state.pc[0]==0 && c.state.pc[1]==8 && c.state.pc[5]==18);   /* the waker waits, the sleeper sleeps, the dormant ones do not run */
+    CHECK(c.state.globals[3]==0 && c.state.globals[4]==0);
+    c.state.globals[0]=1;
+    wake_run(&c,3);
+    CHECK(c.state.globals[2]==1);                                    /* wake cut the 1000 tick delay of a sleeping track */
+    CHECK(c.state.globals[3]==1);                                    /* wake started a dormant track */
+    CHECK(c.state.globals[4]==1 && c.state.globals[5]==0);           /* the second wake found it running, not asleep: dropped, never queued */
+    CHECK(c.state.pc[3]==14);                                        /* still in its own 1000 tick sleep */
+    CHECK(c.state.pc[4]==17);                                        /* a wake of a finished track is a no-op */
+    CHECK(c.state.globals[6]==1);                                    /* a sleep_until with a false condition ends too (hs_wake pops the sleep_until frame) */
+    CHECK(!(c.state.dormant[0]&((1u<<2)|(1u<<3))));
+    wake_run(&c,32*30);
+    CHECK(c.state.globals[5]==0);                                    /* 1000 ticks (33.3 s) have not passed: no stored wake rescued it */
+    wake_run(&c,3*30);
+    CHECK(c.state.globals[5]==1);                                    /* its own delay runs out */
+    campaign_free(&c);
+}
+
+static void test_wake_snapshot(void) {
+    campaign_t c;
+    campaign_snapshot_t saved,bad;
+    wake_fixture(&c);
+    wake_run(&c,5);
+    campaign_save(&c,&saved);
+    CHECK(saved.dormant[0]==((1u<<2)|(1u<<3)));
+    c.state.globals[0]=1;
+    wake_run(&c,3);
+    CHECK(c.state.dormant[0]==0);
+    CHECK(campaign_restore(&c,&saved)==0);                           /* the checkpoint brings the sleeping scripts back */
+    CHECK(c.state.dormant[0]==((1u<<2)|(1u<<3)) && c.state.globals[3]==0);
+    bad=saved;bad.dormant[0]|=1u<<1;                                 /* track 1 is not a dormant script */
+    CHECK(campaign_restore(&c,&bad)==-1);
+    bad=saved;bad.dormant[CAMPAIGN_MAX_TRACKS/32-1]|=1u<<31;         /* a bit past the last track */
+    CHECK(campaign_restore(&c,&bad)==-1);
+    campaign_free(&c);
+}
+
+/* A package file for the loader checks: tracks, instructions, predicates and the 128 globals only. */
+typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } test_header_t;
+static const campaign_spawn_t *package_spawns;   /* load_package: an optional spawn table (count[3]), none when 0 */
+static unsigned package_spawn_count;
+static int load_package(campaign_t *c,const campaign_track_t *tracks,unsigned track_count,const campaign_instruction_t *code,unsigned code_count,
+                        const campaign_predicate_t *predicates,unsigned predicate_count) {
+    static float globals[CAMPAIGN_MAX_GLOBALS];
+    char path[512];
+    const char *dir=getenv("TEMP");
+    size_t body_size=package_spawn_count*sizeof(*package_spawns)+track_count*sizeof(*tracks)+code_count*sizeof(*code)+
+                     predicate_count*sizeof(*predicates)+sizeof(globals);
+    unsigned char *body=malloc(body_size),*at=body;
+    test_header_t h;
+    uint32_t hash=2166136261u;
+    FILE *file;
+    int result;
+    size_t i;
+    if(!dir) dir=getenv("TMPDIR");
+    if(!dir) dir="/tmp";
+    snprintf(path,sizeof(path),"%s/campaign_wake_test.dccp",dir);
+    memset(globals,0,sizeof(globals));
+    if(package_spawn_count) { memcpy(at,package_spawns,package_spawn_count*sizeof(*package_spawns));at+=package_spawn_count*sizeof(*package_spawns); }
+    memcpy(at,tracks,track_count*sizeof(*tracks));at+=track_count*sizeof(*tracks);
+    memcpy(at,code,code_count*sizeof(*code));at+=code_count*sizeof(*code);
+    memcpy(at,predicates,predicate_count*sizeof(*predicates));at+=predicate_count*sizeof(*predicates);
+    memcpy(at,globals,sizeof(globals));
+    for(i=0;i<body_size;++i) hash=(hash^body[i])*16777619u;
+    memset(&h,0,sizeof(h));
+    memcpy(h.magic,"DCAM",4);h.version=CAMPAIGN_VERSION;h.bytes=(uint32_t)(64+body_size);h.hash=hash;
+    h.count[3]=package_spawn_count;h.count[5]=track_count;h.count[6]=code_count;h.count[7]=predicate_count;h.count[8]=CAMPAIGN_MAX_GLOBALS;
+    file=fopen(path,"wb");
+    CHECK(file!=NULL);
+    if(!file) { free(body);return -2; }
+    fwrite(&h,1,sizeof(h),file);fwrite(body,1,body_size,file);fclose(file);
+    free(body);
+    result=campaign_load(c,path);
+    remove(path);
+    return result;
+}
+
+/* track 0 = [wake target, END]; every other track = [END]; the last one may be dormant */
+static void wake_layout(campaign_track_t *tracks,campaign_instruction_t *code,unsigned count,unsigned target) {
+    unsigned i;
+    memset(tracks,0,count*sizeof(*tracks));
+    tracks[0]=(campaign_track_t){0,2,0,{0}};
+    code[0]=(campaign_instruction_t){CAMP_OP_EVENT,CAMP_WAKE,target,0,0};
+    code[1]=(campaign_instruction_t){CAMP_OP_END,0,0,0,0};
+    for(i=1;i<count;++i) {
+        tracks[i]=(campaign_track_t){i+1,1,0,{0}};
+        code[i+1]=(campaign_instruction_t){CAMP_OP_END,0,0,0,0};
+    }
+    for(i=0;i<count;++i) snprintf(tracks[i].name,sizeof(tracks[i].name),"t%u",i);
+}
+
+static void test_package_limits(void) {
+    static campaign_track_t tracks[CAMPAIGN_MAX_TRACKS+1];
+    static campaign_instruction_t code[CAMPAIGN_MAX_TRACKS+4];
+    static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
+    campaign_t c={0};
+    CHECK(CAMPAIGN_VERSION==5 && CAMPAIGN_MAX_TRACKS==160 && CAMPAIGN_MAX_CONVERSATIONS==64);
+    wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS,CAMPAIGN_MAX_TRACKS-1);
+    tracks[CAMPAIGN_MAX_TRACKS-1].gate=CAMPAIGN_TRACK_DORMANT;
+    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==0);      /* 160 tracks load, the wake of the last is in range */
+    CHECK(c.track_count==CAMPAIGN_MAX_TRACKS && c.state.dormant[(CAMPAIGN_MAX_TRACKS-1)/32]==1u<<((CAMPAIGN_MAX_TRACKS-1)%32));
+    {
+        unsigned i,ok=0;
+        for(i=0;i<8;++i) {   /* the wake of the 160th track runs end to end */
+            campaign_update(&c,1.0f/30.0f,(float[3]){0,0,0});
+            if(campaign_event(&c)) { ok=campaign_event(&c)->type==CAMP_WAKE && campaign_ack(&c,campaign_event(&c)->id)==0; break; }
+        }
+        CHECK(ok && !c.state.dormant[(CAMPAIGN_MAX_TRACKS-1)/32] && c.state.status==CAMP_PLAYING);
+    }
+    campaign_free(&c);
+    wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS+1,CAMPAIGN_MAX_TRACKS);
+    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS+1,code,CAMPAIGN_MAX_TRACKS+2,predicates,1)==-1);   /* 161 tracks do not */
+    campaign_free(&c);
+    wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS,CAMPAIGN_MAX_TRACKS);                                  /* a wake of a track that does not exist */
+    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==-1);
+    campaign_free(&c);
+    wake_layout(tracks,code,3,2);
+    tracks[1].gate=0x200;                                                                               /* an unknown gate bit */
+    CHECK(load_package(&c,tracks,3,code,4,predicates,1)==-1);
+    campaign_free(&c);
+    tracks[1].gate=3;                                                                                   /* a stage past the last */
+    CHECK(load_package(&c,tracks,3,code,4,predicates,1)==-1);
+    campaign_free(&c);
+    tracks[1].gate=2|CAMPAIGN_TRACK_DORMANT;                                                            /* gate and dormant together are fine */
+    CHECK(load_package(&c,tracks,3,code,4,predicates,1)==0);
+    campaign_free(&c);
+    /* conversations: 63 is the last status slot, 64 is refused (predicate and event) */
+    {
+        campaign_instruction_t conv[]={{CAMP_OP_EVENT,CAMP_CONVERSATION,CAMPAIGN_MAX_CONVERSATIONS-1,0,0},{CAMP_OP_WAIT,0,3,0,-1},{CAMP_OP_END,0,0,0,0}};
+        campaign_track_t one[]={{0,3,0,"conv"}};
+        static const campaign_predicate_t ok[]={{CAMP_P_CONV_STATUS,CAMPAIGN_MAX_CONVERSATIONS-1,0},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};
+        static const campaign_predicate_t over[]={{CAMP_P_CONV_STATUS,CAMPAIGN_MAX_CONVERSATIONS,0},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};
+        CHECK(load_package(&c,one,1,conv,3,ok,3)==0);
+        campaign_update(&c,0,(float[3]){0,0,0});
+        CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_CONVERSATION && campaign_ack(&c,campaign_event(&c)->id)==0);
+        CHECK(c.state.conv_status[CAMPAIGN_MAX_CONVERSATIONS-1]==1);
+        campaign_update(&c,0,(float[3]){0,0,0});
+        CHECK(!campaign_event(&c) && c.state.pc[0]==2);              /* the wait on status == 1 passed */
+        campaign_free(&c);
+        CHECK(load_package(&c,one,1,conv,3,over,3)==-1);
+        campaign_free(&c);
+        conv[0].b=CAMPAIGN_MAX_CONVERSATIONS;
+        CHECK(load_package(&c,one,1,conv,3,ok,3)==-1);
+        campaign_free(&c);
+    }
+}
+
+/* ---- Vehicles spec P-A4 (D3/D4): device_group_get, game_safe_to_save / _speak, ai_living_fraction, game_time ---- */
+static void setup_none(campaign_t *c) { (void)c; }
+static void setup_group(campaign_t *c) { c->group_value[3]=0.5f; }
+static void setup_unsafe_save(campaign_t *c) { c->unsafe_save=1; }
+static void setup_unsafe_speak(campaign_t *c) { c->unsafe_speak=1; }
+static void setup_two_of_three(campaign_t *c) {   /* encounter 1: three units placed once each, one of them dead */
+    c->state.spawn_active[0]=7;c->state.spawn_dead[0]=2;
+    c->state.spawn_original_count[0]=c->state.spawn_original_count[1]=c->state.spawn_original_count[2]=1;
+}
+static void setup_erased_but_counted(campaign_t *c) {   /* all three placed once and erased: no one alive, the original count stays */
+    c->state.spawn_active[0]=0;
+    c->state.spawn_original_count[0]=c->state.spawn_original_count[1]=c->state.spawn_original_count[2]=1;
+}
+static void setup_ticks(campaign_t *c) { c->game_ticks=100; }
+/* `(sleep_until (<op> <predicate> <value>))`: does the wait pass at once? */
+static int new_predicate_fires(campaign_predicate_t predicate,int compare,float value,void (*setup)(campaign_t *)) {
+    static campaign_predicate_t predicates[3];
+    static campaign_instruction_t instructions[]={ {CAMP_OP_WAIT,0,3,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,7,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static campaign_track_t track={0,3,0,"new_predicates"};
+    const float player[3]={50,50,50};
+    campaign_t c;
+    int fired;
+    fixture(&c);
+    predicates[0]=predicate;predicates[1]=(campaign_predicate_t){CAMP_P_CONST,0,value};predicates[2]=(campaign_predicate_t){(uint32_t)compare,0,0};
+    c.predicates=predicates;c.predicate_count=3;
+    c.instructions=instructions;c.instruction_count=3;
+    c.tracks=&track;c.track_count=1;c.state.pc[0]=0;
+    setup(&c);
+    campaign_update(&c,0,player);
+    fired=campaign_event(&c)!=NULL;
+    campaign_free(&c);
+    return fired;
+}
+
+static void test_a30_predicates(void) {
+    /* devices.c:824 device_group_get_value */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.4f,setup_group));
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.5f,setup_group));
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_GROUP,3,0},CAMP_P_GT,0.0f,setup_none));   /* never published: 0, as the old table constant */
+    /* game.c:533 / :590, published as the inverse so that an unset field is safe */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SAVE,0,0},CAMP_P_EQ,1.0f,setup_none));
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SAVE,0,0},CAMP_P_EQ,1.0f,setup_unsafe_save));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SPEAK,0,0},CAMP_P_EQ,1.0f,setup_unsafe_save));   /* the two are independent */
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_SAFE_SPEAK,0,0},CAMP_P_EQ,1.0f,setup_unsafe_speak));
+    /* ai_script.c:2026: living over the units ever placed; 0 when none was placed */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_GT,0.6f,setup_two_of_three));
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_GT,0.7f,setup_two_of_three));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_EQ,0.0f,setup_none));      /* nothing placed */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_EQ,0.0f,setup_erased_but_counted));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_GAME_TIME,0,0},CAMP_P_GT,99.0f,setup_ticks));
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_GAME_TIME,0,0},CAMP_P_GT,100.0f,setup_ticks));
+}
+
+static void test_a30_predicates_are_validated(void) {
+    static campaign_track_t one[1]={{0,3,0,"p"}};
+    static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,1,0,0}, {CAMP_OP_END,0,0,0,0} };
+    campaign_predicate_t p[1];
+    campaign_t c={0};
+    p[0]=(campaign_predicate_t){CAMP_P_GAME_TIME,0,0};
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_SAFE_SPEAK,0,0};
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_VEH_IN_VOLUME+1,0,0};            /* an op past the table */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_GROUP,0,0};                  /* the package has no device group 0 */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
+}
+
+/* ---- Vehicles spec P-A4: the a30 package in the runtime. A host driver (no collision, no renderer, no AI) walks the first volumes of the mission. ----
+ * The backend is simulate_frame: hostile units die once placed, doors reach their desired position at once. a30 specifics: the bridge control
+ * (device_control `bridge_control`, position group 1) is NOT in the port yet (doors spec F1), so the driver plays it by writing group 1 itself when the
+ * route reaches the control; vehicles are skipped, so every vehicle wait proceeds by the D1 rule. */
+static unsigned a30_track(const campaign_t *c,const char *name) {
+    for(unsigned i=0;i<c->track_count;++i) if(!strncmp(c->tracks[i].name,name,32)) return i;
+    return CAMPAIGN_NONE;
+}
+static int a30_dormant(const campaign_t *c,const char *name) {
+    unsigned t=a30_track(c,name);
+    return t!=CAMPAIGN_NONE && (c->state.dormant[t>>5]>>(t&31)&1u);
+}
+static unsigned a30_placed(const campaign_t *c,unsigned encounter) {
+    unsigned n=0;
+    for(uint32_t i=0;i<c->spawn_count;++i) n+=c->spawns[i].encounter==encounter && campaign_spawn_placed(c,i);
+    return n;
+}
+static void a30_visit(campaign_t *c,const char *volume,unsigned frames,unsigned movies[3],unsigned *checkpoints) {
+    float far[3]={10000,10000,10000},pos[3];
+    simulate_frame(c,far,0,movies,checkpoints);   /* clear the BSP switch overlap latch */
+    CHECK(named_volume(c,volume,pos));
+    pos[2]+=0.1f;
+    for(unsigned f=0;f<frames && c->state.status!=CAMP_FINISHED;++f) { ++sim_frames;simulate_frame(c,pos,.25f,movies,checkpoints); }
+}
+
+/* the level's vehicle table stood in by one jeep (object name 12) whose driver seat the test fills */
+static int fake_seat_driver, fake_vehicle_exists;
+static const campaign_t *fake_c;
+static float fake_vehicle_point[3];
+static int fake_vehicle_query(void *user,uint32_t kind,uint32_t name,uint32_t code,float point[3]) {
+    (void)user;
+    if(name!=12 || !fake_vehicle_exists || (fake_c && !campaign_object_alive(fake_c,12,0))) return 0;                      /* the jeep is object name 12 in a30 */
+    if(kind==CAMP_VQ_SEAT_TEST) return fake_seat_driver && (code&0xffffu)==campaign_label_hash("w-driver") && (code>>16)==0;
+    memcpy(point,fake_vehicle_point,sizeof(float[3]));
+    return 1;
+}
+/* P-B5: the cave section is driven. objective_cave waits for the player to sit in the jeep's w-driver seat (vehicle_test_seat_list, exact label), which used to
+ * pass by the skip constant; save_cave_entrance frees the riders of the jeep when the player drives into the cave. The level's vehicle table is a fake jeep here
+ * (the real table is tested in vehicle_test.c and tests/test_vehicle_scripts.py); this proves the compiled package asks for the right seat and goes on only when it is taken. */
+static int instruction_waits_on(const campaign_t *c,unsigned track,uint32_t predicate_op) {
+    const campaign_instruction_t *in=c->instructions+c->state.pc[track];
+    int found=0;
+    if(in->op!=CAMP_OP_WAIT) return 0;
+    for(uint32_t k=0;k<in->b;++k) found|=c->predicates[in->a+k].op==predicate_op;
+    return found;
+}
+static void test_a30_cave_drive(campaign_t *c,unsigned movies[3],unsigned *checkpoints) {
+    const unsigned t=a30_track(c,"objective_cave");
+    float pos[3];
+    CHECK(t!=CAMPAIGN_NONE && !a30_dormant(c,"objective_cave"));
+    if(t==CAMPAIGN_NONE) return;
+    fake_c=c;fake_seat_driver=0;fake_vehicle_exists=0;
+    c->vehicle_query=fake_vehicle_query;
+    CHECK(named_volume(c,"cave_entrance",pos));
+    memcpy(fake_vehicle_point,pos,sizeof(fake_vehicle_point));
+    CHECK(campaign_object_alive(c,12,0));                                  /* mission_first created the jeep (object_create @jeep) */
+    fake_vehicle_exists=1;
+    a30_visit(c,"cave_entrance",120,movies,checkpoints);
+    CHECK(instruction_waits_on(c,t,CAMP_P_VEH_SEAT_TEST));                 /* after its first wait and the "get in the jeep" line it sits on the seat test */
+    {
+        const uint32_t pc=c->state.pc[t];
+        a30_visit(c,"cave_entrance",300,movies,checkpoints);
+        CHECK(c->state.pc[t]==pc && instruction_waits_on(c,t,CAMP_P_VEH_SEAT_TEST));   /* nobody drives: it holds (the skip constant used to let it pass) */
+        fake_seat_driver=1;                                                 /* the player sits in the w-driver seat */
+        a30_visit(c,"cave_entrance",30,movies,checkpoints);
+        CHECK(c->state.pc[t]>pc);                                           /* it went on */
+    }
+    CHECK(seen_vehicle_ops[CAMP_VEH_FREE_RIDERS]>=1);                       /* save_cave_entrance (cave_driving): ai_free_units (vehicle_riders @jeep), then game_save */
+    fake_seat_driver=0;fake_vehicle_exists=0;c->vehicle_query=NULL;
+}
+
+static void test_a30_route(campaign_t *c) {
+    unsigned movies[3]={0},checkpoints=0;
+    const campaign_point_t *start;
+    float pos[3];
+    campaign_start(c,2);
+    c->cl_status=fake_cl_status;
+    memset(seen_events,0,sizeof(seen_events));
+    start=campaign_start_point(c,0);
+    CHECK(start!=NULL);
+    if(!start) return;
+    memcpy(pos,start->pos,12);
+    CHECK(c->track_count==103 && c->spawn_count==250 && c->group_count==2);
+    simulate_frame(c,pos,0,movies,&checkpoints);
+    for(unsigned f=0;f<300;++f) { ++sim_frames;simulate_frame(c,pos,1.0f/30.0f,movies,&checkpoints); }
+    CHECK(c->state.bsp==0 && c->state.status==CAMP_PLAYING && !c->error[0]);
+    CHECK(movies[0]==0 && seen_events[CAMP_MOVIE]==0);                   /* a30 has no movie replacement (D3b) */
+    CHECK(a30_dormant(c,"mission_first") && a30_dormant(c,"mission_cave") && a30_dormant(c,"mission_cliff"));   /* woken by mission_a30 once the player left the lifeboat */
+    a30_visit(c,"lz_bridge",120,movies,&checkpoints);                    /* out of lz_lifeboat: mission_a30 goes on */
+    CHECK(!a30_dormant(c,"mission_first") && !a30_dormant(c,"mission_cave") && !a30_dormant(c,"mission_lz"));
+    CHECK(a30_dormant(c,"mission_cliff") && a30_placed(c,0)==0);          /* cliff waits for the cave exit; nothing placed before first_arrival */
+    a30_visit(c,"first_arrival",240,movies,&checkpoints);
+    CHECK(a30_placed(c,0)==6 && !a30_dormant(c,"mission_first_wave_1"));  /* ai_place 17:0, then wave 1 */
+    CHECK(checkpoints>=2);                                                /* save_mission_start, save_first_arrival */
+    a30_visit(c,"first_trigger_1",240,movies,&checkpoints);
+    CHECK(a30_placed(c,1)>0);                                             /* wave 1 (no dropship: its squad is placed where it starts, P-A5) */
+    CHECK(checkpoints>=4);
+    a30_visit(c,"first_welcome",240,movies,&checkpoints);
+    a30_visit(c,"first_defend",240,movies,&checkpoints);
+    a30_visit(c,"first_back_lz",240,movies,&checkpoints);
+    a30_visit(c,"cave_entrance",240,movies,&checkpoints);
+    a30_visit(c,"cave_floor_entrance",240,movies,&checkpoints);
+    CHECK(a30_placed(c,4)>0);                                             /* mission_cave: ai_place 17:4 */
+    a30_visit(c,"cave_gap",240,movies,&checkpoints);
+    {   /* mission_cave now waits for device group 1 (bridge_control_position): only the bridge control sets it, and controls are not in the port yet
+         * (doors spec F1). This is the honest block: the real device_group_get does not pass by the old table constant any more. */
+        unsigned t=a30_track(c,"mission_cave");
+        const campaign_instruction_t *in=c->instructions+c->state.pc[t];
+        int on_group=0;
+        for(uint32_t k=0;in->op==CAMP_OP_WAIT && k<in->b;++k) on_group|=c->predicates[in->a+k].op==CAMP_P_GROUP && c->predicates[in->a+k].arg==1;
+        CHECK(on_group);
+    }
+    c->group_value[1]=1.0f;                                               /* the stand-in for the player pulling the control */
+    a30_visit(c,"cave_gap",30,movies,&checkpoints);
+    a30_visit(c,"cave_floor_exit",120,movies,&checkpoints);
+    CHECK(!a30_dormant(c,"save_cave_floor_exit"));
+    a30_visit(c,"bsp0,1",60,movies,&checkpoints);
+    CHECK(c->state.bsp==1);                                               /* the scenario's own BSP switch volume */
+    a30_visit(c,"cave_floor_exit",30,movies,&checkpoints);
+    CHECK(c->state.status==CAMP_PLAYING && !c->error[0]);
+    a30_visit(c,"cave_exit",120,movies,&checkpoints);
+    CHECK(!a30_dormant(c,"mission_cliff") && !a30_dormant(c,"mission_rubble") && !a30_dormant(c,"mission_river"));   /* mission_a30 woke the three missions */
+    CHECK(seen_events[CAMP_CHECKPOINT]>=10 && seen_events[CAMP_SPAWN]>=8 && seen_events[CAMP_WAKE]>=30 && seen_events[CAMP_AI]>=80);
+    test_a30_cave_drive(c,movies,&checkpoints);
+    printf("a30 route: %u checkpoints, bsp %u, %u spawn events, %u wake events\n",checkpoints,c->state.bsp,seen_events[CAMP_SPAWN],seen_events[CAMP_WAKE]);
+    if(failed) dump_blocked(c);
+}
+
+/* ---- Vehicles spec P-B5 (D4/D12): CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME, CAMP_VEHICLE ---- */
+static void setup_vehicle_none(campaign_t *c) { fake_seat_driver=0;fake_vehicle_exists=0;c->vehicle_query=fake_vehicle_query; }
+static void setup_vehicle_parked(campaign_t *c) { fake_seat_driver=0;fake_vehicle_exists=1;fake_vehicle_point[0]=fake_vehicle_point[1]=fake_vehicle_point[2]=1;c->vehicle_query=fake_vehicle_query; }
+static void setup_vehicle_driven(campaign_t *c) { setup_vehicle_parked(c);fake_seat_driver=1; }
+static void setup_vehicle_outside(campaign_t *c) { setup_vehicle_parked(c);fake_vehicle_point[0]=11.0f;fake_vehicle_point[1]=fake_vehicle_point[2]=1.0f; }   /* volume 1 holds x 10..12 */
+static void setup_vehicle_no_callback(campaign_t *c) { (void)c; }
+
+static void test_vehicle_predicates(void) {
+    const campaign_predicate_t seat={CAMP_P_VEH_SEAT_TEST,12,(float)campaign_label_hash("w-driver")};
+    const campaign_predicate_t seat_short={CAMP_P_VEH_SEAT_TEST,12,(float)campaign_label_hash("driver")};
+    const campaign_predicate_t seat_gunner={CAMP_P_VEH_SEAT_TEST,12,(float)campaign_label_hash("w-gunner")};
+    const campaign_predicate_t in_volume={CAMP_P_VEH_IN_VOLUME,12,0.0f*2+0};          /* volume 0, volume_test_objects */
+    const campaign_predicate_t in_volume_all={CAMP_P_VEH_IN_VOLUME,12,0.0f*2+1};      /* volume 0, volume_test_objects_all */
+    const campaign_predicate_t in_other={CAMP_P_VEH_IN_VOLUME,12,1.0f*2+0};           /* volume 1 */
+    /* units.c unit_scripting_vehicle_test_seat_list: EXACT label (case blind), the occupant in the list */
+    CHECK(new_predicate_fires(seat,CAMP_P_EQ,1.0f,setup_vehicle_driven));
+    CHECK(!new_predicate_fires(seat,CAMP_P_EQ,1.0f,setup_vehicle_parked));           /* nobody in the seat */
+    CHECK(!new_predicate_fires(seat,CAMP_P_EQ,1.0f,setup_vehicle_none));             /* the object does not exist: FALSE */
+    CHECK(!new_predicate_fires(seat,CAMP_P_EQ,1.0f,setup_vehicle_no_callback));      /* a map without vehicles: FALSE */
+    CHECK(!new_predicate_fires(seat_short,CAMP_P_EQ,1.0f,setup_vehicle_driven));     /* "driver" is not the label "w-driver" */
+    CHECK(!new_predicate_fires(seat_gunner,CAMP_P_EQ,1.0f,setup_vehicle_driven));    /* the player sits in the other seat */
+    /* hs_trigger_volume_test_objects: the bounding sphere centre in the volume; none: the result stays `all` */
+    CHECK(new_predicate_fires(in_volume,CAMP_P_EQ,1.0f,setup_vehicle_parked));
+    CHECK(!new_predicate_fires(in_volume,CAMP_P_EQ,1.0f,setup_vehicle_outside));
+    CHECK(new_predicate_fires(in_other,CAMP_P_EQ,1.0f,setup_vehicle_outside));
+    CHECK(!new_predicate_fires(in_volume,CAMP_P_EQ,1.0f,setup_vehicle_none));         /* volume_test_objects of nothing: FALSE */
+    CHECK(new_predicate_fires(in_volume_all,CAMP_P_EQ,1.0f,setup_vehicle_none));      /* volume_test_objects_all of nothing: TRUE */
+    CHECK(!new_predicate_fires(in_volume,CAMP_P_EQ,1.0f,setup_vehicle_no_callback));
+    CHECK(new_predicate_fires(in_volume_all,CAMP_P_EQ,1.0f,setup_vehicle_no_callback));
+}
+
+static void test_vehicle_events_are_validated(void) {
+    static campaign_track_t one[1]={{0,3,0,"v"}};
+    static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_VEHICLE,0,CAMP_VEH_ENTER|12u<<8,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t wait[1]={{CAMP_P_CONST,0,1}};
+    campaign_t c={0};
+    struct { uint32_t arg,aux; float value; int ok; } rows[]={
+        { CAMP_VEH_UNIT_PLAYER, CAMP_VEH_ENTER|12u<<8, (float)campaign_label_hash("w-driver"), 1 },
+        { 0x80010001u, CAMP_VEH_ENTER|12u<<8, (float)(campaign_label_hash("w-gunner")|1u<<16), 1 },          /* the first living unit of an ai reference */
+        { CAMP_VEH_UNIT_SELF, CAMP_VEH_EXIT|12u<<8, 0.0f, 1 },
+        { CAMP_VEH_UNIT_PLAYER, CAMP_VEH_EXIT|CAMP_VEH_ANY<<8, 0.0f, 1 },                                     /* whatever the unit sits in */
+        { 1, CAMP_VEH_ENTERABLE|12u<<8, 0.0f, 1 },
+        { 2, CAMP_VEH_ENTERABLE|12u<<8, 0.0f, 0 },                                                            /* enterable is 0 / 1 */
+        { 0, CAMP_VEH_TELEPORT|12u<<8, 0.0f, 0 },                                                             /* arg is a cutscene flag: this package has none */
+        { 0, CAMP_VEH_FREE_RIDERS|12u<<8, 0.0f, 1 },
+        { 0, CAMP_VEH_ENTER|CAMPAIGN_MAX_OBJECTS<<8, 0.0f, 0 },                                               /* an object name beyond the table */
+        { 0, CAMP_VEH_ENTER|CAMP_VEH_ANY<<8, 0.0f, 0 },                                                       /* ANY is for EXIT only */
+        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 9u|12u<<8, 0.0f, 0 }, { 0, 11u|12u<<8, 0.0f, 0 },                     /* unload .. recording are phase C; 11 is unknown */
+        { 0, 0u|12u<<8, 0.0f, 0 }, { 0, 1u|12u<<8, 0.0f, 0 },                                                 /* create / destroy ride on CAMP_OBJECT */
+        { 0, CAMP_VEH_ENTER|12u<<8, -1.0f, 0 }, { 0, CAMP_VEH_ENTER|12u<<8, 16777216.0f, 0 },
+    };
+    for(unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);++i) {
+        code[1].b=rows[i].arg;code[1].c=rows[i].aux;code[1].value=rows[i].value;
+        CHECK(load_package(&c,one,1,code,3,wait,1)==(rows[i].ok ? 0 : -1));
+        campaign_free(&c);
+    }
+    {   /* the predicates: the object name and the volume are range checked, only the players list exists */
+        static const campaign_predicate_t ok_seat[3]={{CAMP_P_VEH_SEAT_TEST,12,100},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};
+        static const campaign_predicate_t bad_name[3]={{CAMP_P_VEH_SEAT_TEST,CAMPAIGN_MAX_OBJECTS,100},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};
+        static const campaign_predicate_t bad_list[3]={{CAMP_P_VEH_SEAT_TEST,12,100.0f+65536.0f},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};
+        static const campaign_predicate_t bad_volume[3]={{CAMP_P_VEH_IN_VOLUME,12,4.0f},{CAMP_P_CONST,0,1},{CAMP_P_EQ,0,0}};   /* volume 2 of a package with no volumes */
+        static campaign_instruction_t wait3[3]={ {CAMP_OP_WAIT,0,3,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,1,0,0}, {CAMP_OP_END,0,0,0,0} };
+        CHECK(load_package(&c,one,1,wait3,3,ok_seat,3)==0);campaign_free(&c);
+        CHECK(load_package(&c,one,1,wait3,3,bad_name,3)==-1);campaign_free(&c);
+        CHECK(load_package(&c,one,1,wait3,3,bad_list,3)==-1);campaign_free(&c);
+        CHECK(load_package(&c,one,1,wait3,3,bad_volume,3)==-1);campaign_free(&c);
+    }
+}
+
+/* P-A4: the BSP file names and the level select sections are per map */
+static void test_map_driven_names(void) {
+    campaign_t c;
+    CHECK(!strcmp(campaign_bsp_name(0,0),"a10a") && !strcmp(campaign_bsp_name(0,6),"a10g") && !campaign_bsp_name(0,7));   /* a10_space, x10hangar: cutscene sets */
+    CHECK(!strcmp(campaign_bsp_name(1,0),"a30_a") && !strcmp(campaign_bsp_name(1,1),"a30_b") && !campaign_bsp_name(1,2));
+    CHECK(!campaign_bsp_name(2,0) && !campaign_bsp_name(99,0));
+    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==0);
+    fixture(&c);   /* flags 0: not an a10 package, so its sections beyond the beginning do not exist whatever the points are called */
+    CHECK(campaign_begin_at(&c,1)==NULL);
+    campaign_free(&c);
+}
+
+/* spawn flags: bit 0 disabled, bits 1-2 the dce-map-editor LOD (1 high, 2 low); 3 and any other bit reject the package */
+static void test_spawn_lod_flags(void) {
+    static campaign_track_t tracks[1];
+    static campaign_instruction_t code[1];
+    static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
+    static campaign_spawn_t spawns[2];
+    static const uint32_t flags[][2]={{CAMPAIGN_SPAWN_DISABLED|(1u<<CAMPAIGN_SPAWN_LOD_SHIFT),2u<<CAMPAIGN_SPAWN_LOD_SHIFT},
+                                      {3u<<CAMPAIGN_SPAWN_LOD_SHIFT,0},{1u<<3,0}};
+    unsigned k;
+    tracks[0]=(campaign_track_t){0,1,0,{0}};
+    snprintf(tracks[0].name,sizeof(tracks[0].name),"t0");
+    code[0]=(campaign_instruction_t){CAMP_OP_END,0,0,0,0};
+    CHECK(CAMPAIGN_SPAWN_LOD_MASK==6u);
+    for(k=0;k<3;++k) {
+        campaign_t c={0};
+        memset(spawns,0,sizeof(spawns));
+        spawns[0].id=0;spawns[1].id=1;spawns[0].flags=flags[k][0];spawns[1].flags=flags[k][1];
+        package_spawns=spawns;package_spawn_count=2;
+        CHECK(load_package(&c,tracks,1,code,1,predicates,1)==(k==0 ? 0 : -1));
+        if(k==0) CHECK(((c.spawns[0].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT)==1 &&
+                       ((c.spawns[1].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT)==2 &&
+                       (c.spawns[0].flags&CAMPAIGN_SPAWN_DISABLED));
+        campaign_free(&c);
+    }
+    package_spawns=NULL;package_spawn_count=0;
+}
+
 int main(int argc,char **argv) {
     test_volume();
     test_events_checkpoint_and_timeout();
@@ -618,11 +1141,33 @@ int main(int argc,char **argv) {
     test_can_see_and_quiet();
     test_player_absent();
     test_player_input_predicates();
+    test_wake();
+    test_wake_snapshot();
+    test_package_limits();
+    test_spawn_lod_flags();
+    test_map_driven_names();
+    test_a30_predicates();
+    test_a30_predicates_are_validated();
+    test_vehicle_predicates();
+    test_vehicle_events_are_validated();
     if(argc>1) {
         campaign_t c={0};
         int result=campaign_load(&c,argv[1]);
         if(argc>2 && !strcmp(argv[2],"reject")) CHECK(result==-1);
-        else {
+        else if(argc>2 && !strcmp(argv[2],"load")) {   /* any map's package: it loads, validates, and runs a few frames (vehicles spec P-A3: version 5, every .dccp rebuilt) */
+            CHECK(result==0);
+            if(result==0) {
+                float at[3]={0,0,0};
+                unsigned i;
+                CHECK(c.track_count>=1 && c.track_count<=CAMPAIGN_MAX_TRACKS && c.global_count==CAMPAIGN_MAX_GLOBALS);
+                for(i=0;i<30;++i) { campaign_update(&c,1.0f/30.0f,at); if(campaign_event(&c)) campaign_ack(&c,campaign_event(&c)->id); }
+                CHECK(c.state.status!=CAMP_FAILED);
+                printf("package loads: %u tracks, %u instructions\n",c.track_count,c.instruction_count);
+            } else fprintf(stderr,"load: %s\n",c.error);
+        } else if(argc>2 && !strcmp(argv[2],"a30")) {   /* the full a30 package: loads, then the host driver walks the first volumes (vehicles spec P-A4) */
+            CHECK(result==0);
+            if(result==0) test_a30_route(&c); else fprintf(stderr,"load: %s\n",c.error);
+        } else {
             CHECK(result==0);
             if(result==0) {
                 CHECK(c.volume_count==126 && c.switch_count==12);

@@ -153,6 +153,9 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
             details.append(("Platoon", platoon))
         if flags & cc.SPAWN_FLAG_DISABLED:
             details.append(("In the baked package", "disabled"))
+        baked_lod = (flags >> cc.SPAWN_LOD_SHIFT) & 3
+        if baked_lod in (1, 2):
+            details.append(("Baked LOD", "High" if baked_lod == 1 else "Low"))
         marker = Marker("encounters", (enc, squad), details, "SPAWN", COLOR.get(fac, COLOR["neutral"]), points=points,
                         bsps=(int(bsp),), spawn_id=int(sid), encounter=enc, squad=squad)
         spawn_pos[sid] = ((x, y, z), int(bsp))
@@ -271,6 +274,8 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
             elif etype == "door":
                 target = door_pos.get(b)
                 where = (object_names[b]["name"] if b < len(object_names) else str(b)) + f" -> {('open', 'close', 'toggle')[c] if c < 3 else c}"
+            elif etype == "wake":
+                where = cstr(tracks[b][3]) if b < len(tracks) else str(b)
             elif etype == "bsp":
                 where = bsp_name(b) or str(b)
             elif etype == "movie":

@@ -1,0 +1,112 @@
+"""a10 (The Pillar of Autumn) as a campaign map: the module of the generic compiler (vehicles spec D1).
+
+Moved out of convert_campaign.py unchanged (phase P-A2, gate: byte-identical a10.dccp, objects.bin, ai.bin, cameras.bin, runtime_audit.json):
+the THREADS list, the cheat entry points, the hand-built opening and bridge tracks, the BSP file names and the stage gates.
+"""
+NAME = "a10"
+PLAYABLE = True
+STRICT = True   # an unsupported REQUIRED operation fails the conversion (it must not deadlock a mission)
+FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
+MOVIES = ("x10", "x20", "x30")
+SKIPPED_STATICS = {}
+strict_starts = True
+SCOPE = "Dreamcast gameplay adaptation of full a10, not complete HSC emulation"
+
+THREADS = (
+    ("mission_bsp", 1), ("mission_cryo_explosion", 1), ("mission_containment_1", 1),
+    ("mission_crossfire", 1), ("tutorial_first_contact", 1),
+    ("mission_shoot", 2), ("mission_cafeteria", 2), ("mission_airlock_1", 2),
+    ("mission_flank", 2), ("mission_loop", 2), ("mission_airlock_2", 2),
+    ("mission_knot", 2), ("mission_stairs", 2), ("mission_containment_2", 2),
+    ("mission_lifepod_1", 2), ("mission_tunnel", 2), ("cryo_search", 2),
+    ("mission_boom", 2), ("mission_final", 2),
+    ("test_looking_cycle_center", 0), ("test_looking_cycle_left", 0), ("test_looking_cycle_right", 0), ("test_looking_cycle_up", 0),
+    ("test_looking_cycle_down", 0), ("test_looking_cycle", 0), ("test_looking_choose_cycle", 0),   # the tutorial's look test (continuous, run from the start)
+    ("tutorial_moving_jump", 1), ("tutorial_moving_crouch", 1), ("tutorial_ladder", 1),   # hint scripts of the tutorial (auto-start)
+    ("test_melee", 2), ("tutorial_light", 2), ("tutorial_weapon", 2),
+    ("flavor_intercom", 1), ("flavor_rumble", 1), ("bridge_flavor_cycle", 1), ("lifepod_1_blasts", 2),   # continuous ship life
+    ("music_a10", 1), ("music_a10_01", 1), ("music_a10_03", 1), ("music_a10_04", 1),
+    ("music_a10_05", 1), ("music_a10_06", 1), ("music_a10_07", 1),
+)
+CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
+LIMITATIONS = [
+    "The tutorial and fast_setup run as scripted. Cryotube unit_open renders the source stand opening clip and unit_exit_vehicle renders the Chief's CT-driver exit clip at the tube driver marker; the tube stays render-only because a10 has no vehicle simulation here. OpenCE's cryotube graph has no closing clip, so unit_close returns to bind pose",
+    "NPC arrival volume tests are approximated complete (real only under or / not)",
+    "AI: simplified navigation (cluster and portal A*), no vehicles, Flood or Sentinels, no cover or flee behaviour (docs/CAMPAIGN_RUNTIME.md)",
+    "Squads use deterministic starting locations and maximum listed difficulty count",
+    "Generic door extent; collision/render integration must use actual model where available",
+    "Conversation variant 1 chosen deterministically; actors do not run to the player and their speech does not interrupt",
+    "Recorded unit-control animations of the cutscenes: bipeds walk the simulated root motion, vehicles hold a pose (docs/CAMPAIGN_PRESENTATION.md)",
+    "Bridge cinematic uses original entry gates and post-scene teleport; captain staging delegated",
+    "Final battle retains original volume groups, enemy waits/timeouts and end trigger timeout",
+]
+
+
+def bsp_names(pack, scn):
+    return [f"a10{chr(97 + bsp)}" for bsp in range(7)]   # a10a..a10g
+
+
+def threads(inventory, scripts):
+    return THREADS
+
+
+def point_bsp(name):
+    """BSP of the hand-placed cutscene flags: the scene points sit in BSP 1, the developer teleports in their mission's BSP."""
+    return 1 if name in ("chief_basea10", "player1_playona10") else CHEAT_BSP.get(name)
+
+
+def startup_tracks(c, k, start_point):
+    """The hand-built tracks of a10: dc_opening (the cryo start) and dc_bridge (the bridge scene). Moved unchanged from Compiler.build;
+    `c` is the Compiler, `k` the convert_campaign module (constants)."""
+    def opening():
+        c.event("movie", 0)
+        c.event("teleport", start_point)
+        # Scenario encounters without 'not initially created' exist before waking missions.
+        for index,encounter in enumerate(c.inv["encounters"]):
+            if not encounter["flags"]&1: c.event("spawn",index)
+        c.event("screen", 0, 4, 0xffffff)    # mission_a10: fade_out 1 1 1 0, the screen is white until the setup fades in
+        # mission_a10: Normal wakes tutorial_setup, any other difficulty fast_setup; both are dormant scripts that become tracks
+        start=len(c.pred);c.token("difficulty");c.token("const",value=1);c.token("=")
+        branch=c.emit("branch",start,3)
+        c.wake_script("tutorial_setup")
+        jump=c.emit("jump")
+        c.code[branch][3]=len(c.code)
+        c.wake_script("fast_setup")
+        c.code[jump][1]=len(c.code)
+        start=len(c.pred);c.token("global",c.globals["mark_fast_setup"]);c.token("global",c.globals["mark_tutorial_setup"]);c.token("or")
+        c.emit("wait", start, 3, value=-1)   # (sleep_until (or $mark_fast_setup $mark_tutorial_setup) 1)
+        c.set_constant(k.STAGE_GLOBAL, 1)
+        c.set_constant(c.globals["global_intercom"], 1)   # main_setup (waked by mission_a10): the announcements and the hull rumble start
+        c.set_constant(c.globals["global_rumble"], 1)
+        c.event("objective", 26)
+        c.event("checkpoint")
+    c.track("dc_opening", 0, opening)
+    # Preserve bridge entry, 2-second staging, and leave-or-approach predicate.
+    def bridge():
+        c.wait_volume("bridge_trigger_1")
+        c.set_constant(c.globals["test_bridge_active"], 1)   # mission_bridge: the crew go about their business while the player is here
+        c.event("checkpoint")
+        c.statement(c.roots["bridge_flavor"]["root"])
+        c.wait_volume("bridge_all")
+        start = len(c.pred); c.token("const", value=60)
+        c.emit("delay", start, 1)
+        start = len(c.pred)
+        c.token("volume", c.volumes["bridge_trigger_3"])
+        c.token("volume", c.volumes["bridge_all"]); c.token("not"); c.token("or")
+        c.emit("wait", start, 4, value=-1)
+        c.set_constant(c.globals["mark_bridge_cutscene_start"], 1)
+        c.set_constant(c.globals["test_bridge_active"], 0)
+        c.event("checkpoint", 0, k.SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start: the save before the bridge scene
+        c.event("movie", 1)
+        points = c.inv["cutscene flags"]
+        c.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))
+        c.set_constant(c.globals["mark_bridge_cutscene"], 1)
+        c.set_constant(c.globals["play_music_a10_03"], 1)
+        c.set_constant(k.STAGE_GLOBAL, 2)
+        for dormant in ("flavor_boarding", "flavor_watchit", "title_escape"):   # mission_a10's wakes after the bridge scene; x20 wakes the escape title
+            c.wake_script(dormant)
+        for name in ("crossfire", "crossfire_anti", "fetch"):
+            c.event("erase", next(i for i,e in enumerate(c.inv["encounters"]) if e["name"]==name))
+        c.event("objective", 27)
+        c.event("checkpoint")
+    c.track("dc_bridge", 1, bridge)

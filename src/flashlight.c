@@ -10,13 +10,6 @@ void flashlight_reset(flashlight_t *f) {
     f->lum_seeded = 0;
 }
 
-void flashlight_sample(flashlight_t *f, float x, float y, float z, float lum) {
-    if (z > 0.0f && x * x + y * y + z * z < FLASHLIGHT_NEAR * FLASHLIGHT_NEAR) {
-        f->lum_sum += lum;
-        f->lum_count++;
-    }
-}
-
 void flashlight_update(flashlight_t *f, float dt, int active) {
     if (!active) {
         f->power = 0.0f;
@@ -42,22 +35,3 @@ void flashlight_update(flashlight_t *f, float dt, int active) {
     f->lum_count = 0;
 }
 
-float flashlight_term(const flashlight_t *f, float x, float y, float z) {
-    if (z <= 0.0f || f->power <= 0.0f) return 0.0f;
-    float d2 = x * x + y * y + z * z;
-    float atten = 1.0f - d2 * (1.0f / (FLASHLIGHT_RADIUS * FLASHLIGHT_RADIUS));
-    if (atten <= 0.0f) return 0.0f;
-    float spot = (shz_divf_fsrra(z * z, d2) - FLASHLIGHT_COS2_OUTER) * (1.0f / (FLASHLIGHT_COS2_INNER - FLASHLIGHT_COS2_OUTER));
-    if (spot <= 0.0f) return 0.0f;
-    if (spot > 1.0f) spot = 1.0f;
-    return spot * spot * (3.0f - 2.0f * spot) * atten * f->power * FLASHLIGHT_STRENGTH;
-}
-
-void flashlight_floor(float *r, float *g, float *b) {
-    float m = *r > *g ? (*r > *b ? *r : *b) : (*g > *b ? *g : *b);
-    if (m >= FLASHLIGHT_FLOOR) return;
-    if (m < 0.01f) { *r = *g = *b = FLASHLIGHT_FLOOR * 0.5f; return; }
-    float k = FLASHLIGHT_FLOOR / m;
-    if (k > 6.0f) k = 6.0f;
-    *r *= k; *g *= k; *b *= k;
-}

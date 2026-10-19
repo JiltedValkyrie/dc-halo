@@ -31,20 +31,23 @@ class LevelRegressions(unittest.TestCase):
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "portal_adj.h"
 typedef struct { float x,y,z,u,v,lu,lv; uint32_t argb; } bsp_vertex;
 typedef struct { uint16_t cluster,material; uint32_t first_index,index_count,first_vertex,vertex_count; float lo[3],hi[3]; uint32_t pad; } bsp_chunk;
 typedef struct { int16_t front,back; uint32_t first_vert,vert_count; float centroid[3]; uint32_t pad; } bsp_portal;
 static uint32_t counts[7],pvs_count,pvs_words,portal_walks;
 static uint32_t pvs_rows[256],*pvs=pvs_rows,vis_bits[8];
-static uint64_t vis64;
+static uint32_t portal_adj_start[257]; static uint16_t portal_adj_buf[512], *portal_adj_items=portal_adj_buf;
 static uint8_t visible[256],has_rect[256];
 static int16_t *leaf_clusters; /* NULL: legacy bounding-box path, cluster_at never reached */
 static int cluster_at(const float p[3]) { (void)p; return -1; }
 static float cluster_lo[256][3],cluster_hi[256][3],cluster_rect[256][4];
 static float cam[3],focal=320,xsq=1,near_z=0.0625f;
 static int portal_cull=1,portal_rects_on,portal_incomplete,bsp_strips;
+static uint32_t prof_portal_overruns,prof_rect_rejected,prof_rect_bypassed,prof_clip_emit;
 static shz_mat3x4_t view_mat;
 static bsp_portal portals[256];
+static void rebuild_adj(void) { portal_adj_build(portals,sizeof(bsp_portal),counts[5],counts[1],portal_adj_start,portal_adj_buf); }
 static const float portal_verts[]={-1,-1,1, 1,-1,1, 0,1,1};
 static bsp_chunk chunks[1];
 static bsp_vertex vertices[4]={{.x=0,.y=0,.z=2},{.x=1,.y=0,.z=2},{.x=0,.y=1,.z=2},{.x=1,.y=1,.z=2}};
@@ -66,6 +69,7 @@ static void setup_portals(unsigned n) {
         if(i) { cluster_lo[i][2]=1; cluster_hi[i][2]=2; }
         portals[i]=(bsp_portal){.front=i,.back=i+1,.vert_count=3};
     }
+    rebuild_adj();
 }
 int main(void) {
     const uint16_t list[]={0,1,2,2,1,3},strip[]={4,0,1,2,3};
@@ -82,8 +86,8 @@ int main(void) {
     setup_portals(18); compute_visibility();
     assert(portal_incomplete && !portal_rects_on);
     for(unsigned i=0;i<18;i++) assert(visible[i]);
-    assert(vis_bits[0]==(1u<<18)-1 && vis64==(1u<<18)-1);
-    setup_portals(3); counts[5]=1; compute_visibility();
+    assert(vis_bits[0]==(1u<<18)-1);
+    setup_portals(3); counts[5]=1; rebuild_adj(); compute_visibility();
     assert(!portal_incomplete && portal_rects_on && visible[0] && visible[1] && !visible[2]);
     memset(has_rect,0,sizeof(has_rect)); portal_walks=PORTAL_WALK_MAX; portal_incomplete=0;
     const float screen[]={-1,-1,1,1}; const uint8_t allowed[256]={1,1,1};
@@ -96,7 +100,7 @@ int main(void) {
             cfile, executable = path / "level_regression.c", path / "level_regression.exe"
             cfile.write_text(harness + defines + "\n" + "\n".join(functions) + cases)
             subprocess.run([gcc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra",
-                            "-I" + str(ROOT / "third_party/sh4zam/include"), str(cfile),
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(cfile),
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(executable)], check=True)
             subprocess.run([str(executable)], check=True)

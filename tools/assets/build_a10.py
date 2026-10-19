@@ -454,7 +454,7 @@ def main(argv):
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn"):
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two

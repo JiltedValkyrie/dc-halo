@@ -31,7 +31,7 @@ typedef struct {
     int unit_count;
 } hud_sensor_in_t;
 
-typedef struct { int8_t type, size; int16_t unit; float rel[2]; } hud_sensor_blip_t;
+typedef struct { int8_t type, size; int16_t unit; float rel[2]; float map; } hud_sensor_blip_t;   /* map: the blip's distance compression factor, set where rel is (refresh) */
 typedef struct { hud_sensor_blip_t blip[SENSOR_MAX_BLIPS]; float yaw; } hud_sensor_slot_t;
 typedef struct { hud_sensor_slot_t slot[SENSOR_HISTORY]; int active; int32_t last_update; } hud_sensor_t;
 

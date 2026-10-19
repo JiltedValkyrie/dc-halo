@@ -19,6 +19,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import convert_ai
+import campaign_maps
+from campaign_maps import a10 as A10
 from inspect_campaign import PackedMap, plain, cstring, span
 
 NONE = 0xFFFFFFFF
@@ -26,21 +28,26 @@ STAGE_GLOBAL = 127
 OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
 PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
-                                 "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal"))}
+                                 "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
+                                 "group", "safe_save", "safe_speak", "living_fraction", "game_time",
+                                 "veh_seat_test", "veh_in_volume"))}   # the last seven: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera"))}
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle"))}
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
+VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10}                                # src/campaign.h CAMP_VEH_* (P-B5)
+VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
+VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 INLINE_STATIC = ("test_looking_tech",)   # static scripts whose body runs in the caller's thread
 STAGING_NOTES = {
     "unit_enter_vehicle": "The player is not seated in the cryo tube: the controls are locked by player_enable_input and the view is the player's",
-    "unit_exit_vehicle": "No exit animation: the cryo exit is the scripted camera, the fades and the teleport to the exit flag",
-    "unit_open": "The cryo tube is not drawn in campaign mode (vehicles have no .pl row): its hatch has no animation",
-    "unit_close": "The cryo tube is not drawn in campaign mode (vehicles have no .pl row): its hatch has no animation",
-    "object_beautify": "The player's body is not drawn: no cyborg exit animation in the package",
+    "unit_exit_vehicle": "Only the a10 cryotube player's source exit animation is rendered; vehicle seat simulation is omitted",
+    "unit_open": "Only the a10 cryotube source hatch animation is rendered",
+    "unit_close": "The cryotube graph has no closing clip; its source closing state returns to the bind pose",
+    "object_beautify": "The visible Chief body is rendered by the cryotube exit choreography; object_beautify itself has no separate render state",
     "player_camera_control": "Only gates the zoom rotation (player_control.c:743), which input control already disables",
     "ai_grenades": "Actors do not throw grenades, so there is nothing to switch",
     "game_skip_ticks": "main.c:1639 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
@@ -52,26 +59,23 @@ STAGING_NOTES = {
 }
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect
 RUMBLE_TEMP_LOW, RUMBLE_TEMP_HIGH = 125, 126
-THREADS = (
-    ("mission_bsp", 1), ("mission_cryo_explosion", 1), ("mission_containment_1", 1),
-    ("mission_crossfire", 1), ("tutorial_first_contact", 1),
-    ("mission_shoot", 2), ("mission_cafeteria", 2), ("mission_airlock_1", 2),
-    ("mission_flank", 2), ("mission_loop", 2), ("mission_airlock_2", 2),
-    ("mission_knot", 2), ("mission_stairs", 2), ("mission_containment_2", 2),
-    ("mission_lifepod_1", 2), ("mission_tunnel", 2), ("cryo_search", 2),
-    ("mission_boom", 2), ("mission_final", 2),
-    ("test_looking_cycle_center", 0), ("test_looking_cycle_left", 0), ("test_looking_cycle_right", 0), ("test_looking_cycle_up", 0),
-    ("test_looking_cycle_down", 0), ("test_looking_cycle", 0), ("test_looking_choose_cycle", 0),   # the tutorial's look test (continuous, run from the start)
-    ("tutorial_moving_jump", 1), ("tutorial_moving_crouch", 1), ("tutorial_ladder", 1),   # hint scripts of the tutorial (auto-start)
-    ("test_melee", 2), ("tutorial_light", 2), ("tutorial_weapon", 2),
-    ("flavor_intercom", 1), ("flavor_rumble", 1), ("bridge_flavor_cycle", 1), ("lifepod_1_blasts", 2),   # continuous ship life
-    ("music_a10", 1), ("music_a10_01", 1), ("music_a10_03", 1), ("music_a10_04", 1),
-    ("music_a10_05", 1), ("music_a10_06", 1), ("music_a10_07", 1),
-)
+RANDOM_DRAW = 124          # begin_random: the draw of the entry being dispatched (read at once, never across a yield, so every site shares it)
+RANDOM_MASKS = (122, 123)  # begin_random: one 'children already run' bit mask per site (kept across the children's waits)
+RANDOM_EXACT_MAX = 4       # begin_random children for which the exact OpenCE rule is emitted (spec D1); more run in order
+MAX_INLINE_DEPTH = 4       # nested static script bodies inlined into one call site (spec D1)
+SKIP_ERRORS = (ValueError, KeyError, IndexError, TypeError)   # what skip-and-log mode records instead of raising
+SKIP_CONSTANTS = {}        # op name -> constant of a skipped predicate outside a gating context (default 0); one entry per op that needs another
+
+
+class MapSkip(ValueError):
+    """A call the map module says to skip and log (campaign_maps SKIPPED_STATICS)."""
+THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map module says its own
 
 
 ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3}
-MAX_TRACKS = 96   # src/campaign.h CAMPAIGN_MAX_TRACKS
+MAX_TRACKS = 160   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5)
+MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
+TRACK_DORMANT = 0x100    # src/campaign.h CAMPAIGN_TRACK_DORMANT: bit 8 of a track's gate, a dormant script that runs only after a CAMP_WAKE of it
 SAVE_AUX = {"game_save": 0, "game_save_no_timeout": 1, "game_save_totally_unsafe": 2, "game_save_cancel": 3}
 HELP_AUX = {"show_hud_help_text": 0, "enable_hud_help_flash": 1, "hud_set_help_text": 2, "display_scenario_help": 3, "player_action_test_reset": 4}
 # player_control.c:1665-1740: the action bits src/campaign.h CAMP_ACT_*
@@ -84,13 +88,14 @@ ACTION_TESTS = {"player_action_test_primary_trigger": 1, "player_action_test_gre
 AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_try_to_fight": 2, "ai_try_to_fight_player": 3,
           "ai_try_to_fight_nothing": 4, "ai_braindead": 5, "ai_playfight": 6, "ai_force_active": 7, "ai_free": 8, "ai_migrate": 9,
           "ai_defend": 10, "ai_attack": 11, "ai_retreat": 12, "ai_follow_target_players": 13, "ai_follow_target_disable": 13,
-          "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17}
+          "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17,
+          "ai_disregard": 18, "ai_maneuver_enable": 19}   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate"}
-AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active"}
+AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
               "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
-CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
+CHEAT_BSP = A10.CHEAT_BSP
 
 
 def name32(value):
@@ -105,6 +110,12 @@ def fnv1a(data):
     for byte in data:
         value = ((value ^ byte) * 16777619) & NONE
     return value
+
+
+def label_hash(text):
+    """src/campaign.h campaign_label_hash: FNV-1a over the lower case text, folded to 16 bits. A seat label is compared whole and without case (_stricmp)."""
+    value = fnv1a(text.lower().encode("ascii"))
+    return (value ^ (value >> 16)) & 0xffff
 
 
 def chunk_bounds(path):
@@ -237,9 +248,30 @@ def scripted_sound_durations(manifest, map_name):
     return durations
 
 
+class DryRunDurations(dict):
+    """--dry-run of a map whose audio is not built: every scripted sound lasts 30 ticks (the output is never written)."""
+    def __bool__(self): return True   # Compiler does `sound_durations or {}`
+    def __contains__(self, key): return True
+    def __getitem__(self, key): return 30
+    def get(self, key, default=None): return 30
+
+
 class Compiler:
-    def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None, effect_info=None, damage_info=None, sfx_loops=()):
+    def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None, effect_info=None, damage_info=None, sfx_loops=(),
+                 strict=True, module=None):
         self.inv, self.scripts = inventory, scripts
+        self.map = module or A10   # campaign_maps module: threads, hand-built tracks, cutscene movies, skipped statics
+        self.strict = strict       # False: skip-and-log mode (spec D1), an unsupported operation is recorded instead of failing the conversion
+        self.threads = tuple(self.map.threads(inventory, scripts))
+        self.thread_names = {name for name, _ in self.threads}
+        self.statics = {s["name"]: s for s in inventory.get("scripts", []) if s.get("script type") == "static"}
+        self.skips = []              # skip-and-log mode: one row per skipped node {script, node, op, kind, reason, behaviour, polarity}
+        self.skipped_nodes = set()   # datums of the skipped predicate calls
+        self.gated = []              # waits whose condition is only skipped predicates and constants
+        self.gate = None             # (not parity, only logic between the wait and the leaf) while a sleep_until condition compiles
+        self.inline_stack = []       # static scripts being inlined, outermost first
+        self.random_sites = 0        # begin_random sites that took a mask global
+        self.track_overflow = 0      # non-strict only: tracks past MAX_TRACKS (a dry run reports it, a real write refuses)
         self.sfx_loops = set(sfx_loops)   # lsnd tags whose sounds are sfx clips (tools/audio/convert_audio.py pak 'sfx'): no streamed track to play
         self.damage_info = damage_info or (lambda tag: None)   # jpt! tag -> damage_info() dict
         self.effect_info = effect_info or (lambda tag: (NONE, 0.0))   # effe tag -> (first snd! tag, damage cutoff radius)
@@ -257,9 +289,11 @@ class Compiler:
         self.sound_durations = sound_durations or {}
         self.tag_classes = tag_classes
         self.npc_real = 0   # inside an `or` / `not`: a volume test over units is evaluated for real, else it is an arrival wait
-        self.stage_slot, self.stage = None, 0   # the wake counter of the woken script being compiled and the `sleep -1` stages seen
-        self.wake_slots, self.wake_queue = {}, []   # dormant scripts a compiled script wakes: script name -> its wake global
+        self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
+        self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
+        self.cryo_tubes = {row["name"]: i for i, row in enumerate(inventory.get("object names", []))
+                           if row.get("object type") == "vehicle" and row.get("name") in ("cryotube_1", "cryotube_2")}
         for e in scripts["expressions"]:
             if e["category"] == "global":
                 self.initial[e["index"]] = self.constant(e["root"])
@@ -305,29 +339,19 @@ class Compiler:
         return float(self.sound_durations[tag])
 
     def wake_script(self, script):
-        """`(wake script)` from the hand-built tracks: the same counter increment the compiled wake statement makes."""
-        slot = self.wake_slot(script)
-        pred = len(self.pred)
-        self.token("global", slot); self.token("const", value=1); self.token("+")
-        self.emit("set", slot, pred, 3)
+        """`(wake script)` from the hand-built tracks, and from compiled code for a dormant script: CAMP_WAKE of its track (hs_runtime.c hs_wake:
+        sleep_until = 0 on a live thread, never queued). The script gets a dormant track in the order it is first woken; the event's track index is
+        patched in build()."""
+        if script not in self.dormant_names:
+            self.dormant_names.append(script)
+        self.wake_patches.append((self.event("wake", NONE), script))
 
-    def stage_wait(self):
-        """`(sleep -1)` in a woken script: it sleeps until the next `wake` of it (a staged script such as dialog_flavor_captain); in any other
-        script it ends the thread, as hs does when nothing wakes it."""
-        self.stage += 1
+    def sleep_forever(self):
+        """`(sleep -1)`: hs_evaluate_sleep gives the calling thread sleep_until NONE-1, so it sleeps until a `wake` of it (hs_wake) and never otherwise.
+        A wait on a false condition without a timeout is exactly that: nothing but CAMP_WAKE gets the track past it."""
         pred = len(self.pred)
-        self.token("global", self.stage_slot); self.token("const", value=self.stage + 1); self.token(">=")
-        self.emit("wait", pred, 3, value=-1)
-
-    def wake_slot(self, script):
-        """The global a `wake script` sets and the dormant script's track waits on (hs_runtime.c:1280 hs_wake_by_name)."""
-        if script not in self.wake_slots:
-            slot = len(self.globals) + len(self.wake_slots)
-            if slot >= SHAKE_TEMP:
-                raise ValueError("too many woken scripts for the global table")
-            self.wake_slots[script] = slot
-            self.wake_queue.append(script)
-        return self.wake_slots[script]
+        self.token("const", value=0)
+        self.emit("wait", pred, 1, value=-1)
 
     def scale_constant(self, datum):
         """A sound scale: a constant, or the middle of a (real_random_range a b) (the port plays one volume per call site)."""
@@ -337,6 +361,41 @@ class Compiler:
 
     def note(self, datum, reason):
         self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
+
+    def vehicle_arg(self, datum):
+        """(scenario object name, palette type name) when `datum` is a leaf that names a placed vehicle of the scenario, else None."""
+        node = self.nodes[datum]
+        if not node["flags"] & 1 or node["flags"] & 4: return None
+        index = node["data"] & 0xffff
+        rows = self.inv.get("object names", [])
+        if index >= len(rows) or rows[index].get("object type") != "vehicle": return None
+        for row in self.inv.get("vehicles", []):
+            if row["name"] == index:
+                return index, self.inv["vehicle palette"][row["type"]]["name"]["path"].replace("\\", "/").split("/")[-1]
+        return None
+
+    def sim_vehicle(self, datum):
+        """The object name index of a named vehicle whose type the runtime simulates (the map module's SIMULATED_VEHICLES), else None."""
+        simulated = getattr(self.map, "SIMULATED_VEHICLES", ())
+        found = self.vehicle_arg(datum) if simulated else None
+        return found[0] if found and found[1] in simulated else None
+
+    def veh_event(self, op, name, arg=0, value=0.0):
+        """CAMP_VEHICLE: aux = op | the vehicle's object name << 8 (src/campaign.h)."""
+        self.event("vehicle", arg, VEH_OPS[op] | name << 8, value)
+
+    def veh_unit(self, datum):
+        """The unit of unit_enter_vehicle / unit_exit_vehicle as (CAMP_VEH_UNIT arg, n + 1): the player, a living unit of an ai reference, or the vehicle itself."""
+        name, args, node = self.parse(datum)
+        if name in ("player0", "players"): return VEH_UNIT_PLAYER, 0
+        if name == "unit":
+            target, target_args, _ = self.parse(args[0])
+            if target == "list_get":
+                index = int(self.constant(target_args[1]))
+                owner, owner_args, _ = self.parse(target_args[0])
+                if owner == "ai_actors" and 0 <= index < 255: return self.nodes[owner_args[0]]["data"], index + 1
+        elif name is None and self.sim_vehicle(datum) is not None: return VEH_UNIT_SELF, 0
+        raise ValueError(f"{self.owner}: unsupported unit of a vehicle seat op at {datum}: a named biped has no unit in the port (only the player and ai_actors units seat)")
 
     def sound_tag(self, datum, looping=False):
         raw = self.nodes[datum]["data"]
@@ -356,6 +415,156 @@ class Compiler:
         self.pred.append([PRED[op], arg, float(value)])
 
     def expression(self, datum):
+        """A predicate. Skip-and-log mode (spec D1): an unsupported one emits ONE constant chosen by the call site: the value that lets a
+        sleep_until gate pass when only and / or / not lie between the wait and the predicate (1 at an even `not` depth, 0 at an odd one),
+        else 0 (the op's table constant, SKIP_CONSTANTS). Every skip is recorded."""
+        if self.strict:
+            return self._expression(datum)
+        pred_len, npc, stack = len(self.pred), self.npc_real, len(self.inline_stack)
+        gate_in, name = self.gate, self.parse(datum)[0]
+        if gate_in is not None:
+            parity, direct = gate_in
+            self.gate = (parity ^ 1, direct) if name == "not" else gate_in if name in ("and", "or") else (parity, False)
+        try:
+            self._expression(datum)
+        except SKIP_ERRORS as error:
+            del self.pred[pred_len:]
+            del self.inline_stack[stack:]
+            self.npc_real = npc
+            gating = gate_in is not None and gate_in[1]
+            value = float(gate_in[0] == 0) if gating else SKIP_CONSTANTS.get(name, 0.0)
+            self.skipped_nodes.add(datum)
+            polarity = ("gate-odd" if gate_in[0] else "gate-even") if gating else "value"
+            self.skip("predicate", datum, error, f"constant {value:g}", polarity)
+            self.token("const", value=value)
+        finally:
+            self.gate = gate_in
+
+    def statement(self, datum):
+        """A statement. Skip-and-log mode: an unsupported one emits nothing (the code, predicates and notes it started are rolled back)."""
+        if self.strict:
+            return self._statement(datum)
+        code_len, pred_len, audit_len = len(self.code), len(self.pred), len(self.audit)
+        npc, gate, stack = self.npc_real, self.gate, len(self.inline_stack)
+        wakes, dormant = len(self.wake_patches), len(self.dormant_names)
+        try:
+            self._statement(datum)
+        except SKIP_ERRORS as error:
+            del self.code[code_len:]
+            del self.pred[pred_len:]
+            del self.audit[audit_len:]
+            del self.inline_stack[stack:]
+            self.npc_real, self.gate = npc, gate
+            del self.wake_patches[wakes:], self.dormant_names[dormant:]   # a rolled back wake leaves no event and no track behind
+            self.skip("action", datum, error, "emits nothing", "none")
+
+    def skip(self, kind, datum, error, behaviour, polarity):
+        op = self.parse(datum)[0] if datum in self.nodes else None
+        self.skips.append({"script": self.owner, "node": datum, "op": op or "?", "kind": kind, "reason": str(error),
+                           "behaviour": behaviour, "polarity": polarity})
+
+    def skipped_rows(self):
+        """runtime_audit.json `skipped`: the skips folded by (script, op, kind, behaviour, polarity) with a count."""
+        rows = {}
+        for k in self.skips:
+            key = (k["script"], k["op"], k["kind"], k["behaviour"], k["polarity"])
+            row = rows.setdefault(key, {"script": k["script"], "op": k["op"], "kind": k["kind"], "count": 0, "behaviour": k["behaviour"],
+                                        "polarity": k["polarity"], "reason": k["reason"].split(" at ")[0]})
+            row["count"] += 1
+        return list(rows.values())
+
+    def condition_value(self, start, length):
+        """The value of a predicate range made only of constants and logic / arithmetic, or None when it reads the world."""
+        names = {i: n for n, i in PRED.items()}
+        binary = ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max")
+        stack = []
+        for op, arg, value in self.pred[start:start + length]:
+            name = names[op]
+            if name == "const": stack.append(value)
+            elif name == "not": stack.append(float(not stack.pop()))
+            elif name in binary:
+                b, a = stack.pop(), stack.pop()
+                stack.append({"and": float(bool(a) and bool(b)), "or": float(bool(a) or bool(b)), "=": float(a == b), "!=": float(a != b),
+                              "<": float(a < b), "<=": float(a <= b), ">": float(a > b), ">=": float(a >= b), "+": a + b, "-": a - b,
+                              "*": a * b, "max": max(a, b)}[name])
+            else: return None
+        return stack[-1] if len(stack) == 1 else None
+
+    def inline_static(self, name, datum, value=False):
+        """A call of a static script runs its body in the caller's thread (hs_runtime.c: a static script is a procedure): compiled again at every
+        call site. `value`: the call is a predicate (a script that returns a value). Recursion and bodies nested deeper than
+        MAX_INLINE_DEPTH fail (skip-and-log mode records them)."""
+        if name in self.map.SKIPPED_STATICS:
+            raise MapSkip(f"{self.owner}: static script {name} is skipped by the map: {self.map.SKIPPED_STATICS[name]}")
+        info = self.statics.get(name, {})
+        if info.get("parameters"):
+            raise ValueError(f"{self.owner}: static script {name} has parameters (MISSING: no a10 or a30 script passes any)")
+        if name in self.inline_stack or len(self.inline_stack) >= MAX_INLINE_DEPTH:
+            raise ValueError(f"{self.owner}: static script {name} recurses or nests deeper than {MAX_INLINE_DEPTH} bodies")
+        root = self.roots[name]["root"]
+        self.inline_stack.append(name)
+        try:
+            if value:
+                body, body_args, _ = self.parse(root)
+                if body != "begin" or len(body_args) != 1:
+                    raise ValueError(f"{self.owner}: value script {name} is not a single expression")
+                self.expression(body_args[0])
+            else:
+                self.statement(root)
+        finally:
+            self.inline_stack.pop()
+
+    def begin_random(self, datum, args):
+        """hs_runtime.c hs_evaluate_begin_random: re-entered once per child; each entry draws random_range(0, n) and runs the first
+        child not yet run at (draw + index) % n. Emitted as a loop: draw, dispatch on the draw and the 'already run' mask, run the child,
+        add its bit, repeat until the mask is full. Needs a mask global per site (RANDOM_MASKS) and n <= RANDOM_EXACT_MAX; more children
+        run once each IN ORDER (labelled: the same effects and total time, not the random order), strict mode refuses."""
+        n = len(args)
+        if n == 0:
+            return
+        if n > RANDOM_EXACT_MAX or self.random_sites >= len(RANDOM_MASKS) or len(self.globals) > RANDOM_MASKS[0]:
+            if self.strict:
+                raise ValueError(f"{self.owner}: begin_random of {n} children does not fit the scratch globals")
+            for child in args:
+                self.statement(child)
+            self.note(datum, f"begin_random of {n} children: each child runs once, in order, not in a random order "
+                             f"(a {n}-bit run mask and its dispatch need scratch globals the 128 entry table does not have)")
+            return
+        mask = RANDOM_MASKS[self.random_sites]
+        self.random_sites += 1
+        full = float((1 << n) - 1)
+        self.set_constant(mask, 0)
+        top = len(self.code)
+        start = len(self.pred); self.token("global", mask); self.token("const", value=full); self.token("!=")
+        done = self.emit("branch", start, 3)   # every child has run: the entry that returns the value
+        start = len(self.pred); self.token("const", value=0); self.token("const", value=n); self.token("random_int")
+        self.emit("set", RANDOM_DRAW, start, 3)
+        jumps = [[] for _ in range(n)]
+        for draw in range(n):
+            start = len(self.pred); self.token("global", RANDOM_DRAW); self.token("const", value=draw); self.token("=")
+            is_draw = self.emit("branch", start, 3)
+            for index in range(n):
+                child = (draw + index) % n
+                start = len(self.pred)
+                for k, value in enumerate(v for v in range(1 << n) if not v >> child & 1):   # the bit of `child` is clear
+                    self.token("global", mask); self.token("const", value=value); self.token("=")
+                    if k: self.token("or")
+                unrun = self.emit("branch", start, len(self.pred) - start)
+                jumps[child].append(self.emit("jump"))
+                self.code[unrun][3] = len(self.code)
+            self.emit("jump", top)   # not reached: the mask is not full, so some child is clear
+            self.code[is_draw][3] = len(self.code)
+        self.emit("jump", top)
+        for child, body in enumerate(args):
+            for jump in jumps[child]:
+                self.code[jump][1] = len(self.code)
+            self.statement(body)
+            start = len(self.pred); self.token("global", mask); self.token("const", value=1 << child); self.token("+")
+            self.emit("set", mask, start, 3)
+            self.emit("jump", top)
+        self.code[done][3] = len(self.code)
+
+    def _expression(self, datum):
         name, args, n = self.parse(datum)
         if name is None:
             if n["flags"] & 4: self.token("global", n["data"] & 0xffff)
@@ -375,6 +584,18 @@ class Compiler:
             self.expression(args[0]); self.expression(args[1]); self.token("random_range")
         elif name == "random_range":
             self.expression(args[0]); self.expression(args[1]); self.token("random_int")
+        elif name in ("volume_test_objects", "volume_test_objects_all", "volume_test_object") and self.sim_vehicle(args[1]) is not None:
+            # hs_library_external.c hs_trigger_volume_test_objects over the one vehicle (P-B5): its bounding sphere centre in the volume; no such object leaves `all`
+            volume = self.nodes[args[0]]["data"] & 0xffff
+            if volume >= 8388608: raise ValueError(f"{self.owner}: volume index {volume} does not fit a vehicle volume test")
+            self.token("veh_in_volume", self.sim_vehicle(args[1]), volume * 2 + (name == "volume_test_objects_all"))
+        elif name == "vehicle_test_seat_list" and getattr(self.map, "SIMULATED_VEHICLES", ()):
+            # units.c unit_scripting_vehicle_test_seat_list (P-B5): some seat labelled EXACTLY text (_stricmp) holds a unit that is in the list
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: vehicle_test_seat_list of a vehicle the runtime does not simulate (the Pelican riders: phase C) at {datum}")
+            if self.parse(args[2])[0] not in ("players", "player0"): raise ValueError(f"{self.owner}: vehicle_test_seat_list over a unit list other than the players at {datum}")
+            label = self.nodes[args[1]].get("text") or ""
+            self.token("veh_seat_test", vname, label_hash(label))
         elif name in ("volume_test_objects", "volume_test_objects_all", "volume_test_object"):
             if self.parse(args[1])[0] not in ("players", "player0", "player1") and not self.npc_real:
                 # A unit arriving in a volume is the end of a command list or a migration, neither of which moves a unit yet (the
@@ -464,8 +685,28 @@ class Compiler:
         elif name == "game_is_cooperative":
             self.note(datum, "Single-player query: no second player")
             self.token("const", value=0)
+        elif name == "list_count":
+            # object_lists.c object_list_count of hs_library_external.c hs_players: one entry per player whose unit_index != NONE
+            if self.parse(args[0])[0] != "players": raise ValueError(f"{self.owner}: list_count of a list other than (players) at {datum}")
+            self.note(datum, "Single-player query: the players list holds the one living player unit")
+            self.token("const", value=1)
         elif name == "ai_conversation_status":
             self.token("conv_status", self.nodes[args[0]]["data"] & 0xffff)
+        elif name == "device_group_get":
+            # devices.c:824 device_group_get_value: the group's actual value (the level publishes it, campaign_t.group_value)
+            group = self.nodes[args[0]]["data"] & 0xffff
+            if group >= len(self.inv["device groups"]): raise ValueError(f"{self.owner}: device group {group} does not exist at {datum}")
+            self.token("group", group)
+        elif name == "game_safe_to_save":
+            self.token("safe_save")   # game.c:533, published by the level from the conditions the port has data for (docs/CAMPAIGN_RUNTIME.md)
+        elif name == "game_safe_to_speak":
+            self.token("safe_speak")   # game.c:590
+        elif name == "ai_living_fraction":
+            self.token("living_fraction", self.nodes[args[0]]["data"])   # ai_script.c:2026
+        elif name == "game_time":
+            self.token("game_time")
+        elif name in self.statics and name in self.roots and self.statics[name].get("return type") != "void":
+            self.inline_static(name, datum, value=True)   # a value script (player_count): its single expression, per call site
         else:
             raise ValueError(f"{self.owner}: unsupported REQUIRED predicate {name} at {datum}")
 
@@ -474,19 +715,19 @@ class Compiler:
         self.expression(datum)
         return start, len(self.pred)-start
 
-    def statement(self, datum):
+    def _statement(self, datum):
         name, args, n = self.parse(datum)
         if name is None: return
         if name == "begin":
             for a in args: self.statement(a)
         elif name == "if":
             # Movie replacement executes once regardless of watched/skipped path.
-            if self.parse(args[0])[0] == "cinematic_skip_start":
+            if self.parse(args[0])[0] == "cinematic_skip_start" and self.map.MOVIES:
                 movie = self.parse(args[1])[0]
-                if movie not in ("x10", "x20", "x30"):
+                if movie not in self.map.MOVIES:
                     raise ValueError("unexpected cinematic body")
                 if movie != "x10": self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start (a10 script): save before the scene
-                self.event("movie", ("x10", "x20", "x30").index(movie))
+                self.event("movie", self.map.MOVIES.index(movie))
                 self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
                 return
             start, length = self.expr_range(args[0])
@@ -497,17 +738,28 @@ class Compiler:
             if len(args) > 2: self.statement(args[2])
             self.code[jump][1] = len(self.code)
         elif name == "sleep_until":
-            start, length = self.expr_range(args[0])
+            skips, outer = len(self.skips), self.gate
+            self.gate = None if self.strict else (0, True)   # skip-and-log mode: a skipped predicate here takes the proceed value
+            try:
+                start, length = self.expr_range(args[0])
+            finally:
+                self.gate = outer
             timeout = self.timeout_ticks(args[2]) / 30 if len(args) >= 3 else -1.0
             self.emit("wait", start, length, value=timeout)
+            if len(self.skips) > skips:   # D1 report: a wait that is made only of skipped predicates and constants proceeds on purpose
+                value = self.condition_value(start, length)
+                if value is not None:
+                    self.gated.append({"script": self.owner, "node": datum, "timeout": timeout if timeout >= 0 else None,
+                                       "predicates": sorted({k["op"] for k in self.skips[skips:] if k["kind"] == "predicate"}),
+                                       "passes": bool(value), "deadlock_risk": not value and timeout < 0})
         elif name == "sleep":
             if len(args) > 1:
                 self.note(datum, "Original thread cancellation unnecessary after bridge adaptation")
                 return
-            try: forever = self.stage_slot is not None and self.constant(args[0]) == -1
+            try: forever = self.constant(args[0]) == -1
             except ValueError: forever = False
             if forever:
-                self.stage_wait()
+                self.sleep_forever()
                 return
             start, length = self.expr_range(args[0])
             self.emit("delay", start, length)
@@ -529,7 +781,7 @@ class Compiler:
         elif name == "ai_conversation":
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
             conversation=self.inv["ai conversations"][conversation_index]
-            if conversation_index >= 32: raise ValueError(f"{self.owner}: conversation {conversation_index} beyond the status table")
+            if conversation_index >= MAX_CONVERSATIONS: raise ValueError(f"{self.owner}: conversation {conversation_index} beyond the status table")
             self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
             start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
             unable=self.emit("branch",start,3)
@@ -612,9 +864,52 @@ class Compiler:
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
             self.event("camera", point, CAMERA_AUX["set"], self.constant(args[1]))
         elif name == "object_teleport":
+            vname = self.sim_vehicle(args[0])
+            if vname is not None:   # hs_object_teleport of a named, simulated vehicle to a cutscene flag (P-B5): position and facing of the flag, at rest
+                self.veh_event("teleport", vname, self.nodes[args[1]]["data"] & 0xffff)
+                return
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: teleport of a non-player at {datum}")
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
-        elif name in ("unit_enter_vehicle", "unit_exit_vehicle", "unit_open", "unit_close", "object_beautify", "player_camera_control",
+        elif name in ("unit_open", "unit_close"):
+            object_index = self.nodes[args[0]]["data"] & 0xffff
+            row = self.inv["object names"][object_index] if object_index < len(self.inv["object names"]) else {}
+            tube = row.get("name")
+            if tube in self.cryo_tubes and self.cryo_tubes[tube] == object_index:
+                action = 0 if name == "unit_open" else 1
+                self.event("choreo", object_index, action)
+                self.note(datum, "OpenCE units/units.c unit_open/unit_close selects the cryotube unit-seat opening/closing state; the a10 graph has stand opening only")
+            else:
+                self.note(datum, STAGING_NOTES[name])
+        elif name == "unit_exit_vehicle":
+            target, _, _ = self.parse(args[0])
+            tube = {"player0": "cryotube_1", "player1": "cryotube_2"}.get(target)
+            if tube in self.cryo_tubes:
+                self.event("choreo", self.cryo_tubes[tube], 2)
+                self.note(datum, "OpenCE units/units.c unit_try_and_exit_seat selects seat animation slot 8; cryotube CT-driver uses the player's CT-driver exit clip")
+            elif getattr(self.map, "SIMULATED_VEHICLES", ()):
+                # units.c unit_scripting_exit_vehicle (P-B5): the unit leaves the seat it sits in (the exit clip, then unit_exit_seat_end); a vehicle as the unit leaves
+                # its carrier. No carrier exists before phase C (a30's eleven calls all name a Warthog that stands on the ground), so those are no-ops at run time.
+                unit, _ = self.veh_unit(args[0])
+                vname = self.sim_vehicle(args[0]) if unit == VEH_UNIT_SELF else VEH_ANY
+                self.veh_event("exit", vname, unit, 0.0)
+            else:
+                self.note(datum, STAGING_NOTES[name])
+        elif name == "unit_enter_vehicle" and getattr(self.map, "SIMULATED_VEHICLES", ()):
+            # units.c unit_scripting_enter_vehicle (P-B5): the first seat whose label equals the text (without case) and is empty. A carrier the port does not
+            # simulate (the Pelican of the cargo seat: phase C) is a skipped, logged op: the cargo vehicle then simply stands at its placement.
+            vname = self.sim_vehicle(args[1])
+            if vname is None: raise MapSkip(f"{self.owner}: unit_enter_vehicle of a vehicle the runtime does not simulate (a carrier or a lifepod: phase C) at {datum}")
+            unit, count = self.veh_unit(args[0])
+            if unit == VEH_UNIT_SELF: raise MapSkip(f"{self.owner}: a vehicle seating in a simulated vehicle is a carrier (phase C) at {datum}")
+            label = self.nodes[args[2]].get("text") or ""
+            if not label: raise ValueError(f"{self.owner}: unit_enter_vehicle with an empty seat label at {datum}")
+            self.veh_event("enter", vname, unit, label_hash(label) | count << 16)
+        elif name == "unit_set_enterable_by_player":
+            # units.c unit_set_enterable_by_player: the _unit_not_enterable_by_player bit, the player's seat offer. Only simulated vehicles have a seat offer.
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: unit_set_enterable_by_player of a vehicle the runtime does not simulate at {datum}")
+            self.veh_event("enterable", vname, int(self.constant(args[1]) != 0))
+        elif name in ("unit_enter_vehicle", "object_beautify", "player_camera_control",
                       "ai_grenades", "game_skip_ticks", "cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter",
                       "cinematic_screen_effect_set_filter_desaturation_tint", "cinematic_screen_effect_set_convolution"):
             self.note(datum, STAGING_NOTES[name])
@@ -651,6 +946,30 @@ class Compiler:
             self.event("screen", int(self.constant(args[3])), 3 if name == "fade_in" else 4, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
         elif name == "ai_conversation_stop":
             self.event("dialogue", NONE, 2)   # ai_communication.c:3000: the voices stop and their queue is dropped
+        elif name == "ai_erase_all":
+            # ai_script.c:2957 ai_erase(NONE, NONE, NONE, FALSE): every actor of every encounter, a scripted erase (spawn_original_count stays)
+            for encounter in range(len(self.inv["encounters"])):
+                self.event("erase", encounter)
+        elif name in ("ai_disregard", "ai_free_units"):
+            # ai_script.c:4044 / :3802 over an object list. An (ai_actors <ai reference>) list is an ai reference; (vehicle_riders <vehicle>) is the
+            # riders of a vehicle, and no vehicle exists before phase P-B (the list is empty, so there is nothing to free)
+            target, target_args, _ = self.parse(args[0])
+            if target == "vehicle_riders" and name == "ai_free_units":
+                # unit_scripting_unit_riders lists the units seated in the vehicle; ai_scripting_free_units frees the actors among them (the player is no actor)
+                vname = self.sim_vehicle(target_args[0])
+                if vname is None: raise MapSkip(f"{self.owner}: ai_free_units of the riders of a vehicle the runtime does not simulate at {datum}")
+                self.veh_event("free_riders", vname)
+            elif target == "ai_actors":
+                self.event("ai", self.nodes[target_args[0]]["data"], 0 if name == "ai_free_units" else int(self.constant(args[1]) != 0), AI_OPS["ai_free" if name == "ai_free_units" else name])
+            else:
+                raise ValueError(f"{self.owner}: {name} of an object list other than ai_actors at {datum}")
+        elif name == "volume_teleport_players_not_inside":
+            # hs_library_external.c:1066: every player unit that is NOT inside the trigger volume is oriented to the cutscene flag (a teleport)
+            start = len(self.pred); self.token("volume", self.nodes[args[0]]["data"] & 0xffff); self.token("not")
+            outside = self.emit("branch", start, 2)   # a false condition (the player is inside) jumps past the teleport
+            self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
+            self.code[outside][3] = len(self.code)
+            self.note(datum, "Single player: the one player unit; a dead player (no unit) is outside every volume here and is teleported, OpenCE skips a player with no unit")
         elif name in AI_OPS:
             # hs ai_script.c: the references are type 17 nodes (campaign.h ai reference encoding)
             if name == "ai_command_list_by_unit":   # (unit (list_get (ai_actors ref) n)) list
@@ -693,25 +1012,24 @@ class Compiler:
                 value=self.constant(args[1])
             self.event("actor",self.nodes[target_args[0]]["data"],ACTOR_AUX[name],value)
         elif name == "wake":
-            # A script already running as a track (a THREADS entry waits on its own conditions) needs nothing; a dormant one becomes
-            # a track that waits for this global.
+            # A script already running as a track (a THREADS entry waits on its own conditions) needs nothing; any other becomes a dormant
+            # track that this CAMP_WAKE starts, or whose sleep (`delay`, `wait`, `sleep -1`) it ends (spec D2).
             script = self.inv["scripts"][self.nodes[args[0]]["data"] & 0xffff]["name"]
-            if script in THREAD_NAMES:
+            if script in self.thread_names:
                 self.note(datum, "Woken script is already a running track")
             else:
-                slot = self.wake_slot(script)   # a counter: each wake lets a `sleep -1` stage of the script go on
-                pred = len(self.pred)
-                self.token("global", slot); self.token("const", value=1); self.token("+")
-                self.emit("set", slot, pred, 3)
-                self.note(datum, f"Dormant script {script} compiled as a track that waits for its wake counter")
+                self.wake_script(script)
+                self.note(datum, f"Dormant script {script} compiled as a dormant track; the wake is a CAMP_WAKE event")
         elif name == "effect_new":
             # hs_library_external.c:717 effect_new_unattached_from_markers at a cutscene flag. The effect's own sound and its damaging
             # jpt! cutoff radius (the fireball size) are resolved here; the port draws one explosion and plays the sound.
             tag=self.nodes[args[0]]["data"] & 0xffff; flag=self.nodes[args[1]]["data"] & 0xffff
             sound,radius=self.effect_info(tag)
             self.event("effect",flag,sound,radius)
+        elif name == "begin_random":
+            self.begin_random(datum, args)
         elif name in INLINE_STATIC:
-            self.statement(self.roots[name]["root"])   # a static script is a procedure: its body runs in the caller's thread (test_looking_tech)
+            self.inline_static(name, datum)   # a static script is a procedure: its body runs in the caller's thread (test_looking_tech)
         elif name == "game_won": self.event("win")
         else:
             # Explicitly enumerated substitutions. New gameplay operations fail closed.
@@ -722,9 +1040,12 @@ class Compiler:
                         "object_pvs_set_object",
                         "object_pvs_clear",
                         "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic"}
-            if name not in optional:
+            if name in optional:
+                self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
+            elif name in self.statics and name in self.roots:
+                self.inline_static(name, datum)   # any other static script (spec D1): its body runs in the caller's thread
+            else:
                 raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
-            self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
 
     def track(self, name, gate, body, loop=None):
         self.owner = name
@@ -753,78 +1074,32 @@ class Compiler:
         self.emit("wait", start, 1, value=-1)
 
     def build(self, start_point):
-        def opening():
-            self.event("movie", 0)
-            self.event("teleport", start_point)
-            # Scenario encounters without 'not initially created' exist before waking missions.
-            for index,encounter in enumerate(self.inv["encounters"]):
-                if not encounter["flags"]&1: self.event("spawn",index)
-            self.event("screen", 0, 4, 0xffffff)    # mission_a10: fade_out 1 1 1 0, the screen is white until the setup fades in
-            # mission_a10: Normal wakes tutorial_setup, any other difficulty fast_setup; both are dormant scripts that become tracks
-            start=len(self.pred);self.token("difficulty");self.token("const",value=1);self.token("=")
-            branch=self.emit("branch",start,3)
-            self.wake_script("tutorial_setup")
-            jump=self.emit("jump")
-            self.code[branch][3]=len(self.code)
-            self.wake_script("fast_setup")
-            self.code[jump][1]=len(self.code)
-            start=len(self.pred);self.token("global",self.globals["mark_fast_setup"]);self.token("global",self.globals["mark_tutorial_setup"]);self.token("or")
-            self.emit("wait", start, 3, value=-1)   # (sleep_until (or $mark_fast_setup $mark_tutorial_setup) 1)
-            self.set_constant(STAGE_GLOBAL, 1)
-            self.set_constant(self.globals["global_intercom"], 1)   # main_setup (waked by mission_a10): the announcements and the hull rumble start
-            self.set_constant(self.globals["global_rumble"], 1)
-            self.event("objective", 26)
-            self.event("checkpoint")
-        self.track("dc_opening", 0, opening)
-        # Preserve bridge entry, 2-second staging, and leave-or-approach predicate.
-        def bridge():
-            self.wait_volume("bridge_trigger_1")
-            self.set_constant(self.globals["test_bridge_active"], 1)   # mission_bridge: the crew go about their business while the player is here
-            self.event("checkpoint")
-            self.statement(self.roots["bridge_flavor"]["root"])
-            self.wait_volume("bridge_all")
-            start = len(self.pred); self.token("const", value=60)
-            self.emit("delay", start, 1)
-            start = len(self.pred)
-            self.token("volume", self.volumes["bridge_trigger_3"])
-            self.token("volume", self.volumes["bridge_all"]); self.token("not"); self.token("or")
-            self.emit("wait", start, 4, value=-1)
-            self.set_constant(self.globals["mark_bridge_cutscene_start"], 1)
-            self.set_constant(self.globals["test_bridge_active"], 0)
-            self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start: the save before the bridge scene
-            self.event("movie", 1)
-            points = self.inv["cutscene flags"]
-            self.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))
-            self.set_constant(self.globals["mark_bridge_cutscene"], 1)
-            self.set_constant(self.globals["play_music_a10_03"], 1)
-            self.set_constant(STAGE_GLOBAL, 2)
-            for dormant in ("flavor_boarding", "flavor_watchit", "title_escape"):   # mission_a10's wakes after the bridge scene; x20 wakes the escape title
-                self.wake_script(dormant)
-            for name in ("crossfire", "crossfire_anti", "fetch"):
-                self.event("erase", next(i for i,e in enumerate(self.inv["encounters"]) if e["name"]==name))
-            self.event("objective", 27)
-            self.event("checkpoint")
-        self.track("dc_bridge", 1, bridge)
-        for name, gate in THREADS:
+        """The map's hand-built tracks (a10: opening and bridge), then its threads, then the dormant scripts they wake."""
+        startup = getattr(self.map, "startup_tracks", None)
+        if startup:
+            startup(self, sys.modules[__name__], start_point)
+        for name, gate in self.threads:
             self.track(name, gate, lambda name=name: self.statement(self.roots[name]["root"]))
-        while self.wake_queue:   # woken scripts may wake more
-            name = self.wake_queue.pop(0)
-            slot = self.wake_slots[name]
-            def dormant(name=name, slot=slot):
-                start = len(self.pred); self.token("global", slot); self.token("const", value=1); self.token(">=")
-                self.emit("wait", start, 3, value=-1)
-                self.stage_slot, self.stage = slot, 0
-                self.statement(self.roots[name]["root"])
-                self.stage_slot = None
-            self.track(name, 0, dormant, loop=False)
+        done = 0
+        while done < len(self.dormant_names):   # woken scripts may wake more
+            name = self.dormant_names[done]
+            done += 1
+            self.track(name, TRACK_DORMANT, lambda name=name: self.statement(self.roots[name]["root"]), loop=False)
+        index = {track[3]: i for i, track in enumerate(self.tracks)}
+        for at, script in self.wake_patches:
+            self.code[at][2] = index[script]
         if len(self.tracks) > MAX_TRACKS:
-            raise ValueError("too many campaign tracks")
+            if self.strict:
+                raise ValueError("too many campaign tracks")
+            self.track_overflow = len(self.tracks) - MAX_TRACKS   # dry runs report it
 
 
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
+SPAWN_LOD_SHIFT = 1       # src/campaign.h CAMPAIGN_SPAWN_LOD_SHIFT: flags bits 1-2 the editor's LOD (0 auto, 1 high, 2 low)
 SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
 HEADER = "<4s15I"
-VERSION = 4   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count)
+VERSION = 5   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
+              # 5: CAMP_WAKE and dormant tracks (TRACK_DORMANT in the track gate), 160 tracks, 64 conversations (same row layouts as 4)
 MAX_OBJECTS = 640    # src/campaign.h CAMPAIGN_MAX_OBJECTS
 MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
 # src/campaign.h campaign_door_t, 128 bytes. Field order:
@@ -845,12 +1120,12 @@ SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "
 
 def read_package(path):
     """Parse a DCAM package back into dicts of tuples (the editor's gameplay view reads the Dreamcast file, not a second
-    interpretation). Versions 1-4 load: a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
+    interpretation). Versions 1-5 load (5 changes no row, only the meaning of a track's gate bit 8 and the event enum): a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
     (v4: reserved[0] rows after the globals) is empty before v4."""
     data = Path(path).read_bytes()
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
-    if magic != b"DCAM" or version not in (1, 2, 3, 4):
-        raise ValueError(f"not a DCAM v1-v4 package: {path}")
+    if magic != b"DCAM" or version not in (1, 2, 3, 4, 5):
+        raise ValueError(f"not a DCAM v1-v5 package: {path}")
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]
@@ -877,6 +1152,20 @@ def disabled_spawn_ids(profile):
     if not profile:
         return set()
     return {int(r["id"]) for r in profile.get("spawns", []) if isinstance(r, dict) and r.get("disabled") and isinstance(r.get("id"), int)}
+
+
+def spawn_lod_overrides(profile):
+    """{spawn id: LOD code (1 high, 2 low)} the dce-map-editor profile pins (schema 3 `spawns` rows with `lod`)."""
+    if not profile:
+        return {}
+    import cutscene_profiles as cp   # main() imports it the same way (no module-level dependency)
+    out = {}
+    for r in profile.get("spawns", []):
+        if isinstance(r, dict) and isinstance(r.get("id"), int):
+            code = cp.lod_code(r)
+            if code:
+                out[int(r["id"])] = code
+    return out
 
 
 def spawn_model_overrides(profile):
@@ -933,7 +1222,7 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
 
 
 # .pl kind ids (convert_placements.py): 0 scenery, 3 equipment, 4 weapon, 5 machine, 6 control. Bipeds and vehicles have no .pl row in
-# campaign mode (level.c skips them), so a script creating one changes nothing the port draws.
+# campaign mode (level.c skips them), except a10 cryotubes, drawn as render-only machines for the opening choreography.
 OBJECT_TABLES = (("scenery", "scenery palette", 0), ("equipment", "equipment palette", 3), ("weapons", "weapon palette", 4),
                  ("machines", "machine palette", 5), ("controls", "control palette", 6))
 OBJECT_ROW = "<IIIfffI"   # object name, .pl kind, model tag, position, flags (bit 0: not automatic - a script's object_create makes it)
@@ -953,6 +1242,20 @@ def object_table(pack, inv, scn):
             if name < 0 or not 0 <= index < len(palette) or palette[index] == NONE: continue
             if name >= MAX_OBJECTS: raise ValueError(f"object name {name} beyond the object table")
             rows.append(struct.pack(OBJECT_ROW, name, kind, palette[index], *placement["position"], placement["not placed"] & 1))
+    # The source cryotubes are stationary unit objects. Draw them through the campaign machine-placement path so
+    # unit_open can play their unit-seat animation without enabling vehicle physics for the a10 map.
+    cryotube_tag = next((i for i, tag in pack.tags.items()
+                         if tag.cls == "vehi" and tag.path == "levels\\a10\\devices\\cryotube\\cryotube"), None)
+    cryotube_model = pack.dep(pack.node(cryotube_tag), "model") if cryotube_tag is not None else NONE
+    if cryotube_model != NONE:
+        for placement in inv["vehicles"] or []:
+            name, index = placement["name"], placement["type"]
+            if name < 0 or not 0 <= index < len(scn["vehicle palette"]): continue
+            dep = scn["vehicle palette"][index]["name"]
+            model = pack.dep(pack.node(dep.id), "model") if dep else NONE
+            if model != cryotube_model: continue
+            if name >= MAX_OBJECTS: raise ValueError(f"object name {name} beyond the object table")
+            rows.append(struct.pack(OBJECT_ROW, name, 5, model, *placement["position"], placement["not placed"] & 1))
     return b"DCOB" + struct.pack("<I", len(rows)) + b"".join(rows)
 
 
@@ -980,11 +1283,15 @@ def stats_line(stats, rows):
     return f"machine rows {rows}: {kinds}; {stats['no_graph']} without an animation graph; {stats['no_bsp']} with no single BSP (no .pl row)"
 
 
-def package(directory, profile=None):
+def package(directory, profile=None, module=None, dry_run=False, report=None):
+    """Compile a campaign map through its campaign_maps module (default a10). `dry_run` writes nothing; `report`, a dict, receives the
+    compiler and the audit so a caller can print the skipped operations."""
+    module = module or A10
     source = directory / "campaign"
     inv = json.loads((source / "inventory.json").read_text())
     disabled = disabled_spawn_ids(profile)
     swapped = spawn_model_overrides(profile)
+    lods = spawn_lod_overrides(profile)
     known_models = None
     if swapped:
         models_path = directory / "models.json"
@@ -996,20 +1303,26 @@ def package(directory, profile=None):
             raise ValueError(f"profile swaps spawns to models not in models.pak: {missing[:8]}")
     scripts = json.loads((source / "scripts.json").read_text())
     pack = Pack(directory)
-    audio_path=ht.ROOT / "assets_build/audio/audio_manifest.json"
+    audio_path=ht.audio_dir(directory.name) / "audio_manifest.json"   # a10 keeps assets_build/audio, every other map its own folder (P-A4)
     durations={}
     audio_manifest={}
     if audio_path.exists():
         audio_manifest=json.loads(audio_path.read_text())
-        durations=scripted_sound_durations(audio_manifest, directory.name)
-    compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()}, lambda tag: effect_info(pack, tag), lambda tag: damage_info(pack, tag), sfx_loops(audio_manifest))
+        if dry_run and audio_manifest.get("map") != directory.name:
+            # a manifest of another map: a dry run only wants the call shapes, so every sound lasts 30 ticks and the package is never written
+            durations, audio_manifest = DryRunDurations(), {}
+        else:
+            durations=scripted_sound_durations(audio_manifest, directory.name)
+    compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()}, lambda tag: effect_info(pack, tag), lambda tag: damage_info(pack, tag), sfx_loops(audio_manifest),
+                        strict=module.STRICT, module=module)
     scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
     scn = pack.node(scenario_tag)
     palette = [pack.dep(a, "reference") for a in scn["actor palette"]]
-    spawns, spawn_manifest, spawn_lists = [], [], []
+    bsp_files = module.bsp_names(pack, scn)
+    spawns, spawn_manifest, spawn_lists, unresolved = [], [], [], []
     for ei, encounter in enumerate(inv["encounters"]):
         bsp = encounter["precomputed bsp index"]
-        if bsp > 6: continue
+        if bsp >= len(bsp_files): continue
         for si, squad in enumerate(encounter["squads"]):
             locations = squad["starting locations"]
             # Original squad count limits preserved, deterministic first locations.
@@ -1019,7 +1332,12 @@ def package(directory, profile=None):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
                 if not 0 <= actor_type < len(palette):
-                    raise ValueError(f"unresolved actor: {encounter['name']}/{squad['name']}")
+                    if module.STRICT:
+                        raise ValueError(f"unresolved actor: {encounter['name']}/{squad['name']}")
+                    # skip-and-log: a squad with no actor type (a30 the_last_stand/wolf, all 6 locations -1) cannot be placed by ai_place either
+                    row = {"encounter": encounter["name"], "squad": squad["name"], "actor_type": actor_type}
+                    if row not in unresolved: unresolved.append(row)
+                    continue
                 variant = palette[actor_type]
                 variant_node = pack.node(variant)
                 unit = pack.dep(variant_node, "unit")
@@ -1037,7 +1355,7 @@ def package(directory, profile=None):
                         if command["atom type"] in ("go to", "go to and face", "move immediate") and 0<=point<len(commands["points"]):
                             waypoints.append(commands["points"][point]["position"])
                     waypoints=waypoints[:8]
-                flags = SPAWN_FLAG_DISABLED if sid in disabled else 0
+                flags = (SPAWN_FLAG_DISABLED if sid in disabled else 0) | lods.get(sid, 0) << SPAWN_LOD_SHIFT
                 original_model = model
                 model = swapped.get(sid, model)
                 spawn_lists.append(command_index)
@@ -1045,7 +1363,7 @@ def package(directory, profile=None):
                                           bsp, kind, faction, *location["position"], location["facing"],len(waypoints),
                                           *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point], flags))
                 spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"],
-                                       "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags),
+                                       "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags & SPAWN_FLAG_DISABLED),
                                        "model_original":original_model})
     if len(spawns) > 512: raise ValueError("too many spawn records")
     # Preserve script object-name IDs; unnamed machines take spare ids above the object names. Every machine placement
@@ -1054,7 +1372,7 @@ def package(directory, profile=None):
     stats = new_stats()
     named_machines={n["object index"]:i for i,n in enumerate(inv["object names"]) if n["object type"]=="device machine"}
     next_object_id=len(inv["object names"])
-    boxes=[chunk_bounds(directory / "bsp" / f"a10{chr(97+bsp)}.dcb") for bsp in range(7)]
+    boxes=[chunk_bounds(directory / "bsp" / f"{name}.dcb") for name in bsp_files]
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
         is_door="\\doors\\" in pack.tags[obj].path.lower()
@@ -1071,15 +1389,19 @@ def package(directory, profile=None):
     for p in inv["cutscene flags"]:
         # The scenario's own developer teleports ("cheat_*" cutscene flags) are the mid-mission entry points of the level select.
         # Several overlap two BSPs by bounds; the BSP of the mission's encounters (airlock_1 2, lifepod_1 4, tunnel 5) decides.
-        bsp = 1 if p["name"] in ("chief_basea10", "player1_playona10") else CHEAT_BSP.get(p["name"], NONE)
+        bsp = module.point_bsp(p["name"])
+        if bsp is None: bsp = NONE
         points.append(struct.pack("<32s5fI", name32(p["name"]), *p["position"], *p["facing"], bsp))
     start_point = len(points)
-    for bsp in range(7):
+    for bsp in range(len(bsp_files)):
         starts = [p for p in inv["player starting locations"] if p["bsp index"] == bsp]
         if starts:
             p = starts[0]; pos, yaw = p["position"], p["facing"]
         else:
-            switch = next(s for s in inv["bsp switch trigger volumes"] if s["destination"]==bsp)
+            switch = next((s for s in inv["bsp switch trigger volumes"] if s["destination"]==bsp), None)
+            if switch is None:
+                if module.strict_starts: raise ValueError(f"{module.NAME}: BSP {bsp} has no start location and no switch volume")
+                continue
             v = inv["trigger volumes"][switch["trigger volume"]]
             f,u = v["rotation vector forward"],v["rotation vector up"]
             left=(u[1]*f[2]-u[2]*f[1],u[2]*f[0]-u[0]*f[2],u[0]*f[1]-u[1]*f[0])
@@ -1100,13 +1422,15 @@ def package(directory, profile=None):
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], FLAG_A10_STAGES, len(groups), 0)
-    target = source / "a10.dccp"
-    target.write_bytes(header+body)
+    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], module.FLAGS, len(groups), 0)
+    target = source / f"{module.NAME}.dccp"
+    if compiler.track_overflow and not dry_run:
+        raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
+    if not dry_run: target.write_bytes(header+body)
     audit = {
-        "format": 1, "scope": "Dreamcast gameplay adaptation of full a10, not complete HSC emulation",
+        "format": 1, "scope": module.SCOPE,
         "source_sha256": hashlib.sha256((source/"scripts.json").read_bytes()).hexdigest(),
-        "threads": [dict(name=n,gate=g,instructions=c) for s,c,g,n in compiler.tracks],
+        "threads": [dict(name=n,gate=g&~TRACK_DORMANT,instructions=c,**({"dormant":True} if g&TRACK_DORMANT else {})) for s,c,g,n in compiler.tracks],
         "spawns": spawn_manifest,
         "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"] and i[3]!=2}),   # aux 2: ai_conversation_stop
         "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"]}),
@@ -1114,20 +1438,23 @@ def package(directory, profile=None):
         "disabled_spawns": sorted(disabled),
         "swapped_spawns": {str(k): v for k, v in sorted(swapped.items())},
         "profile": {"id": profile.get("id"), "name": profile.get("name")} if profile else None,
-        "limitations": ["The tutorial and fast_setup run as scripted, but the cryo tube is not drawn and the player has no exit animation: the camera points, the fades and the teleport to the exit flag stand in",
-                        "NPC arrival volume tests are approximated complete (real only under or / not)",
-                        "AI: simplified navigation (cluster and portal A*), no vehicles, Flood or Sentinels, no cover or flee behaviour (docs/CAMPAIGN_RUNTIME.md)",
-                        "Squads use deterministic starting locations and maximum listed difficulty count",
-                        "Generic door extent; collision/render integration must use actual model where available",
-                        "Conversation variant 1 chosen deterministically; actors do not run to the player and their speech does not interrupt",
-                        "Recorded unit-control animations of the cutscenes: bipeds walk the simulated root motion, vehicles hold a pose (docs/CAMPAIGN_PRESENTATION.md)",
-                        "Bridge cinematic uses original entry gates and post-scene teleport; captain staging delegated",
-                        "Final battle retains original volume groups, enemy waits/timeouts and end trigger timeout"],
+        "limitations": module.LIMITATIONS,
     }
-    (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
-    (source / "objects.bin").write_bytes(object_table(pack, inv, scn))
-    (source / "ai.bin").write_bytes(convert_ai.ai_table(inv, spawn_lists))
-    (source / "cameras.bin").write_bytes(camera_table(inv))
+    if not module.STRICT:   # skip-and-log maps (spec D1) list what they dropped; a10 fails the conversion instead, so its audit has no such keys
+        audit["skipped"] = compiler.skipped_rows()
+        audit["gated_waits"] = compiler.gated
+        audit["tracks_past_the_table"] = compiler.track_overflow
+        audit["unresolved_spawns"] = unresolved
+    objects, ai_rows, camera_rows = object_table(pack, inv, scn), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+    if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
+        report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
+                      files={f"{module.NAME}.dccp": header+body, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
+                             "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii")})
+    if not dry_run:
+        (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
+        (source / "objects.bin").write_bytes(objects)
+        (source / "ai.bin").write_bytes(ai_rows)
+        (source / "cameras.bin").write_bytes(camera_rows)
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)
 
@@ -1206,26 +1533,50 @@ def alpha_package(directory, name):
     return target, [len(s) for s in parts]
 
 
+def skip_summary(compiler):
+    """The per-op totals of the skipped operations, most frequent first (printed by --dry-run)."""
+    totals = {}
+    for k in compiler.skips:
+        totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
+    lines = [f"{n:>4}  {op}  ({kind})" for (op, kind), n in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return lines
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", default="a10")
     parser.add_argument("--alpha", action="store_true", help="a scriptless map: volumes, switches, doors, start points only")
+    parser.add_argument("--dry-run", action="store_true", help="compile the map through its campaign_maps module and print the skipped operations; write nothing")
     parser.add_argument("--profile", type=Path, help="frozen dce-map-editor profile snapshot (default: the pinned build version); its `spawns` rows disable spawns")
     args=parser.parse_args(argv)
     import cutscene_profiles as cp
     root = ht.ROOT / "assets_build" / args.map
-    if args.alpha or args.map != "a10":
+    module = campaign_maps.load(args.map)
+    if args.dry_run:
+        if module is None: parser.error(f"{args.map} has no campaign module (campaign_maps)")
+        report = {}
+        package(root, None, module, dry_run=True, report=report)
+        comp = report["compiler"]
+        print(f"{args.map}: dry run, nothing written: {len(comp.tracks)} tracks, {len(comp.code)} instructions, {len(comp.skips)} skipped nodes, "
+              f"{len(comp.gated)} waits made only of skipped predicates ({sum(g['deadlock_risk'] for g in comp.gated)} deadlock risks), "
+              f"{len(comp.dormant_names)} dormant scripts woken, {comp.track_overflow} tracks past {MAX_TRACKS}")
+        print("\n".join(skip_summary(comp)))
+        return
+    if args.alpha or module is None or not module.PLAYABLE:   # a30 stays the Alpha package until phase P-A4 makes its module PLAYABLE
         target, counts = alpha_package(root, args.map)
         print(f"{target}: {target.stat().st_size:,} bytes (alpha), {counts[0]} volumes, {counts[1]} switches, "
               f"{counts[2]} start points, {counts[4]} devices")
         return
-    if args.profile:
+    if module.NAME != "a10":
+        profile = None   # the editor profile (disabled spawns by id, re-modelled spawns) is a10's: its ids mean nothing on another map
+    elif args.profile:
         profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
     else:
         profile = cp.load_selected_build_profile(root)   # read-only: never writes the editor project
-    target, counts, approximations = package(root, profile)
+    target, counts, approximations = package(root, profile, module)
     print(f"{target}: {target.stat().st_size:,} bytes, {counts[5]} tracks, {counts[3]} spawns, {counts[4]} devices, "
-          f"{len(disabled_spawn_ids(profile))} spawns disabled, {len(spawn_model_overrides(profile))} re-modelled by the editor profile")
+          f"{len(disabled_spawn_ids(profile))} spawns disabled, {len(spawn_model_overrides(profile))} re-modelled, "
+          f"{len(spawn_lod_overrides(profile))} LOD-pinned by the editor profile")
     print(f"{approximations} explicit approximations in campaign/runtime_audit.json")
 
 

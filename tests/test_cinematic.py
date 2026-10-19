@@ -99,6 +99,22 @@ def mixed_fixture():
     return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
 
 
+def lod_fixture():
+    """Editor LOD (op 21): actor 5 low, actor 6 high; actor 5 re-created at tick 2 (CREATE resets it to auto)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 21, 5, 2),
+        event(1, 3, 6, 43, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(1, 21, 6, 1),
+        event(2, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 18, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 6, 6, 10, 0) for i in range(3)) + events * 3
+
+
 class CinematicTests(unittest.TestCase):
     def test_source_beautify_emits_per_object_flag(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -135,12 +151,27 @@ class CinematicTests(unittest.TestCase):
         compiler.profile = {"schema": 2, "actors": actors, "placements": []}
         compiler.emit_redundant_representation = redundant
         compiler.representation_events = compiler.representation_suppressed = 0
+        compiler.lod_events = 0
         return compiler
+
+    def test_lod_is_emitted_after_create_only_when_set(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import CREATE, LOD, REPRESENTATION
+        rows = [{"scene": "x10", "object_index": 1, "representation": "card", "lod": "low"},
+                {"scene": "x10", "object_index": 2, "lod": "high"}]
+        compiler = self.create_compiler(rows)
+        compiler.create(1); compiler.create(2)
+        ops = [(e[1], e[2], e[3]) for e in compiler.events]
+        self.assertEqual(ops, [(CREATE, 1, 208), (REPRESENTATION, 1, 2), (LOD, 1, 2), (CREATE, 2, 169), (LOD, 2, 1)])
+        self.assertEqual((LOD, compiler.lod_events), (21, 2))
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 1, "lod": "auto"}])   # Auto emits nothing
+        compiler.create(1)
+        self.assertEqual([e[1] for e in compiler.events], [CREATE])
 
     def test_representation_is_emitted_only_when_it_differs_from_the_model_default(self):
         from build_cinematics import CREATE, REPRESENTATION
         rows = [{"scene": "x10", "object_index": 1, "representation": "card"},    # crewman as card: differs from default
-                {"scene": "x10", "object_index": 2, "representation": "card"}]    # vehicle as card: already the default
+                {"scene": "x10", "object_index": 2, "representation": "mesh"}]    # vehicle as model: already the default
         compiler = self.create_compiler(rows)
         compiler.create(1); compiler.create(2)
         ops = [(e[1], e[2], e[3]) for e in compiler.events]
@@ -155,11 +186,12 @@ class CinematicTests(unittest.TestCase):
         compiler.create(1); compiler.create(2)
         self.assertEqual([e[1] for e in compiler.events], [CREATE, REPRESENTATION, CREATE, REPRESENTATION])
 
-    def test_model_request_on_a_vehicle_emits_a_mesh_representation(self):
+    def test_card_request_on_a_vehicle_emits_a_card_representation(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
         from build_cinematics import CREATE, REPRESENTATION
-        compiler = self.create_compiler([{"scene": "x10", "object_index": 2, "representation": "mesh"}])
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 2, "representation": "card"}])
         compiler.create(2)
-        self.assertEqual([(e[1], e[2], e[3]) for e in compiler.events], [(CREATE, 2, 169), (REPRESENTATION, 2, 1)])
+        self.assertEqual([(e[1], e[2], e[3]) for e in compiler.events], [(CREATE, 2, 169), (REPRESENTATION, 2, 2)])
         self.assertEqual((compiler.representation_events, compiler.representation_suppressed), (1, 0))
 
     def test_schema1_source_rows_read_as_default(self):
@@ -168,7 +200,7 @@ class CinematicTests(unittest.TestCase):
         compiler.create(1)
         self.assertEqual([e[1] for e in compiler.events], [CREATE])
 
-    def test_pinned_profile_stream_differs_from_legacy_only_by_vehicle_representation_events(self):
+    def test_pinned_profile_stream_differs_from_legacy_only_by_model_representation_events(self):
         real = ROOT / "assets_build/a10"
         pin = ROOT / "assets_build/cutscene-profile-build.json"
         audio = ROOT / "assets_build/audio/audio_manifest.json"
@@ -190,12 +222,10 @@ class CinematicTests(unittest.TestCase):
                 count = struct.unpack_from("<I", blob, 12)[0]
                 out[label] = [struct.unpack_from("<4I8f", blob, 72 + i * 48) for i in range(count)]
                 out[label + "_report"] = json.loads((scratch / "campaign/cinematics_report.json").read_text())
-        models = {r["tag"]: r["name"] for r in json.loads((real / "models.json").read_text())}
-        vehicle_creates = {e[2] for e in out["legacy"] if e[1] == 3 and models.get(e[3], "").startswith(("vehicles" + chr(92), "scenery" + chr(92) + "vehicles"))}
         dropped = [e for e in out["legacy"] if e not in out["default"]]
-        # only REPRESENTATION events that repeat the object's default are dropped: Card (2) on a vehicle, Model (1) on anything
-        # else (build_cinematics.py: a profile may name the default explicitly, e.g. a crewman set to Model)
-        self.assertTrue(all(e[1] == 18 and e[3] == (2 if e[2] in vehicle_creates else 1) for e in dropped), dropped[:3])
+        # only REPRESENTATION events that repeat the object's default are dropped: Model (1), the default for every model,
+        # vehicles included (build_cinematics.py: a profile may name the default explicitly, e.g. a crewman set to Model)
+        self.assertTrue(all(e[1] == 18 and e[3] == 1 for e in dropped), dropped[:3])
         self.assertEqual([e for e in out["legacy"] if e in out["default"]], out["default"])
         report = out["default_report"]["cutscene_profile"]
         self.assertEqual(report["representation_events_suppressed_as_default"], len(dropped))
@@ -268,6 +298,13 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "beautify"], check=True)
             path.write_bytes(mixed_fixture())
             subprocess.run([str(exe), str(path), "mixed"], check=True)
+            path.write_bytes(lod_fixture())
+            subprocess.run([str(exe), str(path), "lod"], check=True)
+            for value in (0, 3):           # OP_LOD aux must be 1 (high) or 2 (low)
+                damaged = bytearray(lod_fixture())
+                struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             timeline, sidecar = path_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)

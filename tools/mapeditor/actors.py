@@ -56,7 +56,7 @@ def is_imported(catalog, tag: int) -> bool:
 
 
 def settings_of(state, key: str) -> dict:
-    """What one instance had: representation, draw distance, variant (None / absent = Default)."""
+    """What one instance had: representation, draw distance, variant, character LOD (None / absent = Default)."""
     row = state._row(key) or {}
     out = {}
     if row.get("representation"):
@@ -65,6 +65,8 @@ def settings_of(state, key: str) -> dict:
         out["cull_distance"] = row["cull_distance"]
     if row.get("variant") is not None:
         out["variant"] = row["variant"]
+    if row.get("lod") in ("high", "low"):
+        out["lod"] = row["lod"]
     return out
 
 
@@ -146,4 +148,6 @@ def apply_to(state, keys: list, record: dict) -> list:
     cutscene = [k for k in changed if k.startswith("cs:")]
     if cutscene and settings.get("variant") is not None:
         summaries.append(state.set_variant(cutscene, settings["variant"]).summary())
+    if changed and settings.get("lod") in ("high", "low"):    # cutscene actors and AI spawns alike
+        summaries.append(state.set_lod(changed, settings["lod"]).summary())
     return summaries

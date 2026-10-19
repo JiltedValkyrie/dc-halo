@@ -111,6 +111,17 @@ class SpawnOverrideTests(unittest.TestCase):
         self.assertEqual(cc.disabled_spawn_ids(profile),{3,5})
         self.assertEqual((cc.spawn_model_overrides(None),cc.disabled_spawn_ids(None)),({},set()))
 
+    def test_lod_overrides_pack_into_flags_bits_1_2(self):
+        profile={"spawns":[{"id":3,"lod":"high","disabled":True},{"id":5,"lod":"low"},{"id":6,"lod":"auto"},
+                           {"id":7,"lod":"bogus"},{"id":"x","lod":"low"},"junk"]}
+        self.assertEqual(cc.spawn_lod_overrides(profile),{3:1,5:2})
+        self.assertEqual(cc.spawn_lod_overrides(None),{})
+        self.assertEqual(cc.SPAWN_LOD_SHIFT,1)
+        flags=lambda sid:(cc.SPAWN_FLAG_DISABLED if sid in cc.disabled_spawn_ids(profile) else 0)|cc.spawn_lod_overrides(profile).get(sid,0)<<cc.SPAWN_LOD_SHIFT
+        self.assertEqual((flags(3),flags(5),flags(6)),(0b011,0b100,0))
+        src=(ROOT/'src/campaign.h').read_text()
+        self.assertIn('#define CAMPAIGN_SPAWN_LOD_SHIFT 1u',src)
+
 
 class ConversionTests(unittest.TestCase):
     def test_scripted_sound_uses_source_tag_timer(self):
@@ -375,7 +386,8 @@ class DeviceRowTests(unittest.TestCase):
         if not (ROOT / "assets_build/a10/campaign/scripts.json").exists(): self.skipTest("local scenario not extracted")
         cc.package(ROOT / "assets_build/a10")
         pkg = cc.read_package(path)
-        self.assertEqual(pkg["version"], 4)
+        self.assertEqual(pkg["version"], cc.VERSION)
+        self.assertEqual(cc.VERSION, 5)   # P-A3: CAMP_WAKE, dormant tracks, 160 tracks, 64 conversations
         self.assertEqual(len(pkg["groups"]), 9)
         rows = pkg["doors"]
         self.assertEqual(len(rows), 245)
@@ -431,7 +443,10 @@ class HostRuntimeTests(unittest.TestCase):
         # command list executor, squads, migration, stances against synthetic tables, then the real a10 ai.bin
         binary=self.compile_host('ai',['tests/ai_test.c','src/ai.c','src/ai_nav.c','src/campaign.c','src/gameplay.c','src/weapon.c','src/collision.c'])
         real=ROOT/'assets_build/a10/campaign/ai.bin'
-        subprocess.run([str(binary),*([str(real)] if real.exists() else [])],cwd=ROOT,env=self.env,check=True)
+        second=ROOT/'assets_build/a30/campaign/ai.bin'   # vehicles spec P-A4: the a30 file (22 encounters, 250 spawn rows) read by the same loader
+        args=[str(real)] if real.exists() else []
+        if args and second.exists() and second.stat().st_size>200: args.append(str(second))
+        subprocess.run([str(binary),*args],cwd=ROOT,env=self.env,check=True)
 
     def test_autosave_state_machine(self):
         # OpenCE main.c checkpoint request: safe checks every 11 ticks, four in a row, 240 tick give-up, unsafe and cancel
@@ -444,6 +459,47 @@ class HostRuntimeTests(unittest.TestCase):
         # ROADMAP M6: the VMU save is written field by field with a checksum; round trip, damage, version, and the 30 block cap
         binary=self.compile_host('savegame',['tests/savegame_test.c','src/savegame.c'])
         subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
+
+    def test_every_built_package_loads_at_version_5(self):
+        # vehicles spec P-A3: the loader refuses any other version, so all ten .dccp must have been rebuilt (build_a10.py + build_map.py --all)
+        found = sorted((ROOT / 'assets_build').glob('*/campaign/*.dccp'))
+        if not found: self.skipTest('no built campaign package')
+        for path in found:
+            with self.subTest(map=path.stem): self.run_host(path, 'load')
+
+    def test_compiled_a30_package_loads_in_the_runtime(self):
+        # the full a30 compile (not yet written to disk, P-A4): 103 tracks, 85 of them dormant, every CAMP_WAKE in range
+        import campaign_maps
+        source = ROOT / 'assets_build/a30'
+        if not (source / 'campaign/scripts.json').exists() or not (source / 'tags.pak').exists(): self.skipTest('a30 not extracted')
+        report = {}
+        cc.package(source, None, campaign_maps.load('a30'), dry_run=True, report=report)
+        path = Path(self.temp.name) / 'a30_full.dccp'
+        path.write_bytes(report['files']['a30.dccp'])
+        self.run_host(path, 'load')
+        pkg = cc.read_package(path)
+        self.assertEqual((pkg['version'], len(pkg['tracks'])), (5, 103))
+        self.assertEqual(85, sum(1 for t in pkg['tracks'] if t[2] & cc.TRACK_DORMANT))
+
+    def test_a30_route_in_the_runtime(self):
+        # vehicles spec P-A4: the staged a30 package (build_map.py --map a30 --only campaign,campaign-runtime) in the C runtime. A host driver walks the
+        # first volumes: the intro, the first encounter and its waves, the cave (device_group_get blocks on the missing bridge control until the test plays it),
+        # the BSP switch, the cave exit that wakes the three missions. No collision, AI or renderer: source gates and phase boundaries only.
+        path = ROOT / 'assets_build/a30/campaign/a30.dccp'
+        if not path.exists(): self.skipTest('a30 not built')
+        self.assertGreater(path.stat().st_size, 50000, 'the Alpha package is on disk: rebuild with build_map.py --map a30 --only campaign,campaign-runtime')
+        self.run_host(path, 'a30')
+
+    def test_real_a10_wakes_name_dormant_tracks(self):
+        path = ROOT / 'assets_build/a10/campaign/a10.dccp'
+        if not path.exists(): self.skipTest('local runtime package absent')
+        pkg = cc.read_package(path)
+        wake = cc.EVENT['wake']
+        targets = [row[2] for row in pkg['instructions'] if row[0] == cc.OPS['event'] and row[1] == wake]
+        dormant = {i for i, t in enumerate(pkg['tracks']) if t[2] & cc.TRACK_DORMANT}
+        self.assertEqual(27, len(dormant))
+        self.assertTrue(targets and set(targets) == dormant)
+        self.assertTrue(all(t[2] in (0, 1, 2) for i, t in enumerate(pkg['tracks']) if i not in dormant))   # the stage gates of a10 are untouched
 
     def test_real_package_and_corruption(self):
         path=ROOT/'assets_build/a10/campaign/a10.dccp'

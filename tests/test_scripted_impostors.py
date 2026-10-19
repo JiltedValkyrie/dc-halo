@@ -41,18 +41,18 @@ def moving_fixture():
 
 
 class ScriptedTests(unittest.TestCase):
-    def test_renderer_hangar_vehicle_and_missing_actor_clip_policy(self):
+    def test_renderer_vehicle_default_mesh_and_missing_actor_clip_policy(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host C compiler unavailable")
         source = (ROOT / "src/level.c").read_text()
         choice = re.search(r"impostor_choice_t choice = \{.*?\n        \};", source, re.S).group()
-        classifier = re.search(r"static int prop_requires_card\(.*?^\}", source, re.S | re.M).group()
+        self.assertNotIn("prop_requires_card", source)   # no name rule makes a vehicle (or a prop) a card any more
         policy = "\n".join(re.search(rf"^static [^\n]*\b{name}\(.*?^\}}", source, re.S | re.M).group()
                            for name in ("placement_may_card", "placement_reach", "placement_motion"))
         cull_unit = re.search(r"^#define CULL_UNIT .*$", source, re.M).group()
         # the fixture's model_t / placement_t are the fields the copied policy reads, not level.c's whole structs: positional initializers stop at them
-        fixture = '#include <string.h>\n#pragma GCC diagnostic ignored "-Wmissing-field-initializers"\n' + classifier + r'''
+        fixture = '#include <string.h>\n#pragma GCC diagnostic ignored "-Wmissing-field-initializers"\n' + r'''
 #include <assert.h>
 #include <math.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -61,11 +61,11 @@ class ScriptedTests(unittest.TestCase):
 #define CARD_FAR 88.0f
 static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];   /* VIDEO MORE: high */
 #define OBJECT_VERTEX_BUDGET 1000u
-static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles may own an atlas too */
+static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles own an atlas too (a vehicle model always has one here) */
 typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;
-typedef struct { int card_required,distant,hero,has_opaque,card_only,character,vehicle; void *card_mem; motion_card_t *motion_cards; int machine; } model_t;
-typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; } placement_t;
-static int vehicle_card(const model_t *m) { return m->vehicle; }   /* level.c: a vehicle model with no placement asking for its mesh */
+typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem; motion_card_t *motion_cards; int machine; } model_t;
+typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
+static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
 typedef struct { float m[12]; } anim_mat_t;
 static int cinema_mode, samples;
@@ -80,9 +80,9 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
 ''' + cull_unit + '\n' + policy + r'''
 static int select_card(int cinema_mode, int loading_bsp, int vehicle, int scripted,
                        int animated_atlas, int static_atlas, int hero, int movie_star, float distance) {
-    model_t model = {vehicle,0,hero,1,static_atlas!=0,0,vehicle,static_atlas>0&&(vehicle||g_card_any)?(void*)1:0,0}, *m=&model;
+    model_t model = {0,hero,1,static_atlas!=0,0,static_atlas>0&&(vehicle||g_card_any)?(void*)1:0,0}, *m=&model;
     placement_t placement = {scripted,movie_star,0,g_rep,{0,0},0,-1}, *pl=&placement;
-    void *motion=animated_atlas&&vehicle?(void*)1:0;
+    void *motion=animated_atlas&&placement_may_card(m,pl)?(void*)1:0;   /* level.c placement_motion: a Card placement's clip */
     int translucent=0,posed=scripted,lod_pressure=0,posed_device=0;   /* posed_device: level.c draw_models, a machine off its bind pose */
     (void)loading_bsp;
     unsigned verts_left=2000,floor=0,start=2000;
@@ -91,23 +91,21 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     return impostor_choose(&choice);
 }
 int main(void) {
-    assert(prop_requires_card("vehicles\\warthog\\warthog"));
-    assert(prop_requires_card("scenery\\h_barricade_large\\h_barricade_large"));
-    assert(!prop_requires_card("levels\\a10\\devices\\doors\\door blast\\door blast"));   /* doors follow the .pl representation byte: they animate */
-    assert(!prop_requires_card("levels\\a10\\devices\\doors\\door_blast_collision\\door_blast_collision"));
-    assert(select_card(1,8,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);
-    assert(select_card(1,8,1,1,1,1,0,0,1)==IMPOSTOR_DRAW_CARD);
-    assert(select_card(1,8,1,1,0,1,0,0,1)==IMPOSTOR_DRAW_NONE);
+    /* A vehicle on Default is a mesh like every other model, with or without a resident atlas or clips: cutscene hangar
+     * vehicles and gameplay vehicles alike (OpenCE render_object_list draws them as meshes; no more hide). */
+    assert(select_card(1,8,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* parked hangar vehicle */
+    assert(select_card(1,8,1,1,1,1,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* scripted vehicle with clips */
+    assert(select_card(1,8,1,1,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* scripted vehicle missing a clip */
     assert(select_card(1,8,0,1,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,8,0,1,1,1,0,0,20)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,8,0,1,1,1,0,0,14)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,8,0,0,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,8,0,1,1,1,1,0,20)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(0,0,0,0,0,1,0,0,16)==IMPOSTOR_DRAW_NEAR);
-    assert(select_card(0,0,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);
-    assert(select_card(0,0,1,0,0,0,0,0,1)==IMPOSTOR_DRAW_NONE);
-    assert(select_card(1,8,1,1,0,0,0,0,20)==IMPOSTOR_DRAW_NONE);
-    assert(select_card(1,0,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);
+    assert(select_card(0,0,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* gameplay vehicle, atlas resident */
+    assert(select_card(0,0,1,0,0,0,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* gameplay vehicle, no atlas: the mesh, not hidden */
+    assert(select_card(1,8,1,1,0,0,0,0,20)==IMPOSTOR_DRAW_NEAR);
+    assert(select_card(1,0,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,3,0,1,1,1,0,0,1)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,3,0,0,0,0,0,0,20)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(1,3,0,0,0,0,0,0,14)==IMPOSTOR_DRAW_NEAR);
@@ -116,13 +114,13 @@ int main(void) {
     /* Per-placement representation: .pl byte 29 in gameplay, REPRESENTATION in cutscenes (props with an atlas). */
     g_card_any=1;
     /* Default is the mesh rules even when a sibling placement of the model made its atlas resident (one Card placement
-     * must not turn the model's unmarked placements into cards); only a vehicle or a rep 2 placement may be a card. */
+     * must not turn the model's unmarked placements into cards); only a rep 2 placement may be a card, vehicles included. */
     assert(select_card(0,0,0,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);
     assert(select_card(0,0,0,0,0,1,0,0,50)==IMPOSTOR_DRAW_NONE);   /* past the mesh range: culled, not carded */
     assert(select_card(0,0,0,0,0,1,0,0,200)==IMPOSTOR_DRAW_NONE);
     g_rep=1;
     assert(select_card(0,0,0,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* mesh override: the mesh, whatever the distance */
-    assert(select_card(0,0,1,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* a vehicle set to Model is a mesh (user's choice, vehicle_card) */
+    assert(select_card(0,0,1,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* a vehicle set to Model is a mesh */
     assert(select_card(1,8,0,0,0,1,0,0,20)==IMPOSTOR_DRAW_NEAR);   /* cutscene mesh actor */
     assert(select_card(0,0,0,0,0,1,0,0,50)==IMPOSTOR_DRAW_NONE);   /* mesh placement beyond the mesh range */
     g_rep=2;
@@ -130,27 +128,38 @@ int main(void) {
     assert(select_card(0,0,0,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);    /* card override, even close */
     assert(select_card(1,8,0,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);    /* cutscene card actor (not locked) */
     assert(select_card(1,8,0,0,0,0,0,0,1)==IMPOSTOR_DRAW_NONE);    /* unmet request, before the model degrades */
+    assert(select_card(0,0,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_CARD);    /* a vehicle set to Card: a card like any model */
+    assert(select_card(1,8,1,1,1,1,0,0,1)==IMPOSTOR_DRAW_CARD);    /* cutscene vehicle card actor with its clip */
+    assert(select_card(0,0,1,0,0,0,0,0,1)==IMPOSTOR_DRAW_NONE);    /* vehicle Card without atlas, before it degrades */
     g_rep=0; g_card_any=0;                                         /* resolve_card_requests cleared it: mesh again */
     assert(select_card(1,8,0,0,0,0,0,0,1)==IMPOSTOR_DRAW_NEAR);
+    assert(select_card(0,0,1,0,0,0,0,0,1)==IMPOSTOR_DRAW_NEAR);    /* the degraded vehicle: its mesh */
     assert(select_card(0,0,0,0,0,0,0,0,20)==IMPOSTOR_DRAW_NEAR);
     {   /* which placements are card-capable, how far they reach, and which pay for a card pose */
         int one;
-        model_t veh = {0,0,0,1,0,0,1,&one,0}, prop = {0,0,0,1,0,0,0,&one,0}, bare = {0,0,0,1,0,0,0,0,0};
+        model_t veh = {0,0,1,0,0,&one,0,0}, prop = {0,0,1,0,0,&one,0,0}, bare = {0,0,1,0,0,0,0,0};   /* veh: a vehicle model with its atlas */
         placement_t d = {0,0,0,0,{0,0},0,-1}, mesh = {0,0,0,1,{0,0},0,-1}, card = {0,0,0,2,{0,0},0,-1}, near = {0,0,0,2,{0,0},55,-1};
-        assert(placement_may_card(&veh, &d) && placement_may_card(&prop, &card));
+        assert(!placement_may_card(&veh, &d) && placement_may_card(&veh, &card) && placement_may_card(&prop, &card));   /* Default: a mesh */
         assert(!placement_may_card(&veh, &mesh));   /* a vehicle placement set to Model is a mesh */
         assert(!placement_may_card(&prop, &d) && !placement_may_card(&prop, &mesh));
-        assert(placement_reach(&veh, &d, 0) == CARD_FAR && placement_reach(&prop, &card, 0) == CARD_FAR);
+        assert(placement_reach(&veh, &d, 0) == MODEL_FAR && placement_reach(&veh, &card, 0) == CARD_FAR);
+        assert(placement_reach(&prop, &card, 0) == CARD_FAR);
         assert(placement_reach(&prop, &d, 0) == MODEL_FAR && placement_reach(&prop, &mesh, 0) == MODEL_FAR);
         assert(placement_reach(&prop, &card, 1) == MODEL_FAR && placement_reach(&bare, &card, 0) == MODEL_FAR);
         assert(fabsf(placement_reach(&veh, &near, 0) - 5.5f) < 1e-4f);   /* a .pl draw distance overrides both ranges */
+        /* P-B3: a gameplay vehicle (placement.vehicle, a model with the vehicle/card flags cleared by vehicle_models_load) is a mesh out to the far plane and never a card */
+        model_t gvm = {0,0,1,0,0,0,0,0};
+        placement_t gv = {0,0,0,1,{0,0},0,-1,0,1}, gv_far = {0,0,0,1,{0,0},55,-1,0,1};
+        assert(!placement_may_card(&gvm, &gv) && placement_reach(&gvm, &gv, 0) == far_gameplay && placement_reach(&gvm, &gv, 1) == far_gameplay);
+        assert(placement_reach(&gvm, &gv_far, 0) == far_gameplay);   /* its .pl draw distance does not apply: the pixel cutoffs (vehicle_lod) do the culling */
         motion_card_t clip = {0, 0, {{8}}};
         prop.motion_cards = &clip; veh.motion_cards = &clip; cinema_mode = 1;
         placement_t actor_default = {1,0,0,0,{0,0},0,-1}, actor_card = {1,0,0,2,{0,0},0,-1};
         float centre[3], basis[9]; impostor_sample_t sample;
         assert(!placement_motion(&prop, &actor_default, &sample, centre, basis) && samples == 0);   /* mesh twin: no work */
         assert(placement_motion(&prop, &actor_card, &sample, centre, basis) == &clip && samples == 1);
-        assert(placement_motion(&veh, &actor_default, &sample, centre, basis) == &clip && samples == 2);
+        assert(!placement_motion(&veh, &actor_default, &sample, centre, basis) && samples == 1);   /* vehicle on Default: mesh */
+        assert(placement_motion(&veh, &actor_card, &sample, centre, basis) == &clip && samples == 2);
     }
     return 0;
 }

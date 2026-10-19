@@ -4,7 +4,8 @@ Start here after a context reset. This file is the live status of the full-game 
 sub-phase (status, date, what the user verified on boot, what comes next).
 
 - Full plan (approved 2026-10-15, background and per-milestone design): [plans/FULL_GAME_PLAN.md](plans/FULL_GAME_PLAN.md)
-- Current specs in progress: [plans/weapons/SPEC.md](plans/weapons/SPEC.md), [plans/doors/SPEC.md](plans/doors/SPEC.md)
+- Current specs in progress: [plans/weapons/SPEC.md](plans/weapons/SPEC.md), [plans/doors/SPEC.md](plans/doors/SPEC.md), [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md)
+- **M8 perf plan (approved 2026-10-18, read before any perf/render/AI/collision/culling work): [plans/PERF_PLAN.md](plans/PERF_PLAN.md)**
 - Rules: [../AGENTS.md](../AGENTS.md) (OpenCE authoritative, SH4ZAM math, dev image only, never boot the emulator)
 
 Status words: **todo**, **next**, **wip**, **coded** (host tests pass, in dev image), **booted** (user booted the dev image and
@@ -24,12 +25,12 @@ accepted it), **promoted** (copied to `out/halo-dce.cdi`, only on the user's wor
 | M4 | Death, hard/soft ping, fire overlay, persistent per-actor animator, corpse pool, player death (Chief body, dead camera, 92-tick revert) | **coded** 2026-10-16 (host tested); in the dev image after the next rebuild, **waiting for the user's boot test** | [WEAPON_AUDIT.md](WEAPON_AUDIT.md) M4, [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) Actor and player death |
 | M5 | AI vocals and combat sound (`ai_vox.c`, positional sfx) | todo | plan M5 |
 | M6 | VMU campaign save (quit-to-menu + map won), CAMPAIGN page Continue; the disc swap rides on the won save (Continue starts the next map) | **coded** (host tested, in dev image out/halo-dce-dev.cdi, not booted) | [SAVEGAME.md](SAVEGAME.md) |
-| M8 | Perf gate (16 fps now, target stable 30 or a measured floor); outdoor map perf | todo | plan M8 |
-| M9 | HSC census + generic campaign compiler; **shared tag pack per disc** (deferred here from M7) | todo | plan M9 |
-| M10-11 | Vehicles: Warthog core, then gunner, Ghost, Scorpion, Banshee | todo | plan M10-11 |
+| M8 | Perf gate (16 fps now, target stable 30 or a measured floor); outdoor map perf | **plan approved 2026-10-18**, implementation queued (Ultracode); boot ladder A-E | [plans/PERF_PLAN.md](plans/PERF_PLAN.md) |
+| M9 | HSC census + generic campaign compiler; **shared tag pack per disc** (deferred here from M7) | **wip**: census (V P-A1), compiler split (V P-A2), runtime capacity and wake (V P-A3) and the a30 package with the non-alpha switch (V P-A4) done 2026-10-18; dropship waves (V P-A5) deferred. Coded, in dev image (2026-10-19), not booted | [plans/vehicles/CENSUS.md](plans/vehicles/CENSUS.md), plan M9 |
+| M10-11 | Vehicles: Warthog core, then gunner, Ghost, Scorpion, Banshee | **Warthog core coded, in dev image, not booted** (P-B1 to P-B6, P-B3b below; host tested, 2026-10-19 integration build). Gunner weapon, Ghost, Scorpion, Banshee: todo | [VEHICLES.md](VEHICLES.md), plan M10-11 |
 | M12-13 | Multiplayer: 2P Slayer on Blood Gulch, then game types + 13 MP maps | todo | plan M12-13 |
 | M14-16 | AI pathfinding/vehicle AI, new actor types (Jackal, Hunter, Flood, Sentinel), dropships/recordings | todo | plan M14-16 |
-| M17+ | One Alpha map at a time to full campaign: a30, b30, a50, b40, then disc 2 | todo | plan M17+ |
+| M17+ | One Alpha map at a time to full campaign: a30, b30, a50, b40, then disc 2 | a30 **coded as a compiled campaign, in dev image, not booted** (P-A4 package, Warthog, cave objective wait). Dropship waves (P-A5) and the rest of a30 (Part C), b30 and later: todo | plan M17+ |
 
 The user skipped M3 once ("Just skip m3. Make all maps available and with level select. Then do M3."), so M7 ran before M3, and
 then asked for the extra weapons first ("Add those weapons first").
@@ -43,13 +44,60 @@ The scripted gaps of a10 are filled; every row has its OpenCE trace and its rema
   help text, objectives, the PAGE_HELP screen, checkpoints as requests (`autosave.c`); `object_create/destroy` (`objects.bin`); AI (`ai.c`, `ai_nav.c`, `ai.bin`:
   command lists, squads, firing positions, migration, A* over the cluster graph); conversations bound to actors; chapter titles, fades, the letterbox;
   camera shake; music alternates; ambient flavor scripts; the real `tutorial_setup` / `fast_setup` (input lock, vitality, the zapper flash, look and accept tests,
-  the scripted camera, `cameras.bin`); recorded biped movement in x10 (`recorded_paths.py`, `cinematic_paths.bin`); the VMU save and CONTINUE (M6).
-* Not done, and why: the cryo tube and the cyborg's `CT-driver exit` clip are not drawn (campaign mode has no vehicle placements and the cyborg model is not
-  resident in a level; the opening shows the room with the scripted camera moving); vehicle recordings (bombers, pelicans, the scorpion: 23 plays) hold a pose
+  the scripted camera, `cameras.bin`, source cryotube hatch and Chief exit clips); recorded biped movement in x10 (`recorded_paths.py`, `cinematic_paths.bin`); the VMU save and CONTINUE (M6).
+* Not done, and why: vehicle recordings (bombers, pelicans, the scorpion: 23 plays) hold a pose
   (vehicle simulation is M10-11 / M14-16); the screen filters of `cinematic_screen_effect_*`; actor speech is placed nowhere; seated bridge crew
   (`vehicle_load_magic`); `ai_conversation` actors do not walk to the player.
 * To check on the boot: the Normal opening (voice lines, prompts, HUD pieces appearing one by one, the zap flash, the camera move and fades at the
   tube exit), the marines walking their command lists, the x10 crew and Keyes walking, camera shake in the airlocks, Continue after quitting to the title.
+
+## Vehicles and a30 (V) phases
+
+Spec: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md) (Part A a30 as a campaign map, Part B Warthog driver core, Part C the rest of a30). Settled by the user
+2026-10-18: Halo-64 mesh policy (about 600 triangles, one textured LOD, never cards); the first Warthog is created at its scenario placement and physics settles it;
+enter/exit on the action/reload button; the driver is drawn seated (seated clip baked, RAM measured). Deferred until the user says: P-A5 dropship waves, all of Part C.
+
+| Phase | What | Status |
+|---|---|---|
+| P-A1 | Evidence and census: `tools/assets/hsc_census.py`, `tests/test_hsc_census.py`, spec D3/D12 regenerated, `VEHICLE_MAX` 10 | **done 2026-10-18** (host tested; no runtime code, no image change) |
+| P-A2 | Compiler split (`campaign_maps/a10.py`, `a30.py`), skip-and-log mode, static inlining, `begin_random`, a10 byte-identical gate | **done 2026-10-18** (host tested; golden gate green; a30 stays the Alpha package, `--dry-run` compiles it; no image change) |
+| P-A3 | Runtime capacity and wake (`CAMPAIGN_VERSION` 5, tracks 160, conversations 64, `CAMP_WAKE`, dormant tracks, `SAVE_VERSION` 2) | **done 2026-10-18** (host tested; all ten `.dccp` rebuilt and restaged as v5; no dev image yet, it follows P-A4) |
+| P-A4 | a30 package + non-alpha switch (dev image) | **done 2026-10-18** (host tested; a10 byte-identical to the end-of-P-A3 golden; `out/halo-dce-dev.cdi` built, not booted by the agent; `halo-dce.cdi` untouched) |
+| P-A5 | Encounter capacity and dropship waves | deferred by the user |
+| P-B1 | Export: `export_vehicles.py` (`vehicles.bin` `DCVH`), `DCVS` anim blobs (vehicle graphs, the Chief's seat clips), `convert_models.py --vehicle-lod` (600 triangle meshes), budget report | **done 2026-10-18** (host tested; a10 `models.pak` / `anims.pak` byte-identical to the golden; a30 assets rebuilt; no dev image, nothing booted) |
+| P-B2 | Warthog solver: `src/vehicle.c` (OpenCE `vehicle_update` / `physics_update_new` port on a point-ray ground adapter), `tests/vehicle_test.c`, `tests/vehicle_timing.c`, [VEHICLES.md](VEHICLES.md) "The solver" | **done 2026-10-18** (host tested on a fixture and the real a30 file, and on the real a30 collision BSPs; nothing calls it in the game yet; no dev image, nothing booted) |
+| P-B3 | Warthog placement and drawing: `vehicle_node_pose` / `vehicle_lod`, `level.c` reconcile (object bits), mesh draw with steering / wheel / suspension overlays, the seated Chief, VERBOSE `VEHICLES` row, dev preview flag | **done 2026-10-18** (host tested; `out/halo-dce-dev.cdi` built with `DC_VEHICLE_PREVIEW=1`; not booted by the agent; `halo-dce.cdi` untouched) |
+| P-B4 | Warthog driver mode: seat choice and action priority, enter / exit with the Chief's baked clips, driving on the action map, chase camera, prompts, exit spot (`vehicle.c`, `level.c`, `controls.c`, `hud_game.c`) | **done 2026-10-18** (host tested: 2,597 vehicle checks, a level.c glue harness, controls test; the dev image is `out/halo-dce-dev.tmp.cdi` because Demul held `halo-dce-dev.cdi` open; not booted by the agent; `halo-dce.cdi` untouched) |
+| P-B5 | Warthog scripts and gameplay flow: `CAMP_VEHICLE`, `CAMP_P_VEH_SEAT_TEST` / `CAMP_P_VEH_IN_VOLUME`, enter / exit / teleport / enterable / rider freeing, actor riders (`GP_AI_SEATED`), the vehicle rule of `game_safe_to_save`; `objective_cave` waits for the jeep's driver seat | **done 2026-10-18** (host tested: 44 vehicle checks, campaign route on the real a30 package, 18 script tests, a level.c glue harness; dev image `out/halo-dce-dev.cdi` built 2026-10-18 with `DC_VEHICLE_PREVIEW=1`, not booted by the agent; `halo-dce.cdi` untouched) |
+| P-B6 | Warthog: checkpoint, save and perf: `vehicles_t` and the player's seat in the checkpoint (a revert restores the table bit for bit and puts the player back at the wheel, a saved game puts him on foot beside the truck and the trucks at their placements, F11), `VEHICLE_TRACE_BUDGET` 140 per-frame gate (100 held the second vehicle at a normal frame), timing proxy, [VEHICLES.md](VEHICLES.md) completed | **done 2026-10-18** (host tested: trace budget checks, revert / save / BSP harness; the dev image keeps `DC_VEHICLE_PREVIEW=1`, an empty Warthog 9 wu ahead of the a30 start, because the scripted first Warthog is six waves away; not booted by the agent; `halo-dce.cdi` untouched). **Open for the user's boot:** revert while driving, quit while seated then Continue, feel and frame cost |
+| P-B3b | Warthog pose fix (dev image screenshot): wheels, turret and gun drawn far from the chassis. Root cause: the vehicle graph was baked with the machine rule `overlay_offsets`, so every overlay clip added each node's rest pose again (children at twice their distance, the chassis lifted 0.42 wu). `convert_anims.py` now keeps exactly the nodes the antr flags for vehicle overlays (`bake_values tag_flags`), as OpenCE `overlay_animation_apply`; `tests/vehicle_pose_test.c` + `tests/test_vehicle_pose.py` pin every node of the real a30 Warthog to its bind position (1777 checks) | **done 2026-10-18** (a30 `anims.pak` rebuilt, a10 untouched; `out/halo-dce-dev.cdi` rebuilt with `DC_VEHICLE_PREVIEW=1`, not booted by the agent; `halo-dce.cdi` untouched). The dev image keeps the preview Warthog (empty, 9 wu ahead of the a30 start) because the scripted first Warthog is six waves away |
+| P-V0 | Vehicles default to Model (card rule removed): every kind, vehicles included, is a mesh unless the editor marks Card (OpenCE `render_object_list`; Halo-64 vehicle models); an unmet Card degrades to the mesh, `IMPOSTOR_CARD_HIDE` / `vehicle_card` gone ([IMPOSTORS.md](IMPOSTORS.md)). `cinematics.bin` must be rebuilt; unedited x10/x20/x30 cutscene vehicles now cost mesh VRAM and vertices, watch VRAM on x10 (scorpion, BSP 8) | **coded 2026-10-18**, dev image, boot pending |
+| P-C1..P-C5 | Pelican, dropships, Banshee, lifepod | deferred by the user |
+
+P-A1 findings that change later phases: the D1 skip rule can deadlock a value-position wait (`mission_cave` on `device_group_get`), so that op must be real in P-A4;
+`ai_conversation` needs 64 slots (indices up to 58); a30 needs a vehicle-in-volume predicate (27 uses); `VEHICLE_MAX` is 10. See [plans/vehicles/CENSUS.md](plans/vehicles/CENSUS.md).
+
+P-A2 findings: all 12 a30 `begin_random` sites have 8 children, so they run in order (labelled departure; exact order needs a runtime op, offered not coded); the a30 dry run is 103 tracks (96 fit),
+77 woken scripts past the 8 free globals (P-A3), 19 gated waits with one deadlock risk; the single audio manifest is a10's (a30 audio is P-A4). `python tools/assets/convert_campaign.py --map a30 --dry-run` prints it all and writes nothing.
+
+P-A4 findings: a30 is a compiled campaign (alpha 0, scripts, 250 AI units across both BSPs, 32 checkpoint sites, the player starts with the assault rifle and pistol of the scenario's starting profile); `device_group_get`,
+`game_safe_to_save/speak`, `ai_living_fraction`, `game_time`, `ai_disregard`, `ai_maneuver_enable`, `ai_free_units`, `ai_erase_all` and `volume_teleport_players_not_inside` are real now (the dry run has 7 gated waits, none a deadlock
+risk, and 423 skipped nodes in 27 groups, all vehicle class, cutscene or logged by decision). **Open item for the user (log 40):** the cave's `device_group_get` waits for the scenario's bridge control (`bridge_control`, group 1), and
+controls are not in the port (doors spec F1): the cave cannot be passed on the dev image until that one control exists, which Definition of done item 6 needs; the spec does not schedule it. Dialogue, music, cutscenes and unit
+vocals of a30 are absent on purpose (adaptations 11 and 15, F3 and F4): scripted lines are dropped, the script timing is the real one.
+
+P-A3 findings: `wake` is OpenCE's "sleep_until = 0 on a live thread" (it also ends a `sleep_until` whose condition is false, and it never queues), so the 77 woken-script counters are gone from the global table and the a30
+dry run is 103 tracks (160 fit); a10 does not depend on a queued wake (same route frames and checkpoints as before); the worst-case a30 save is 12,078 of 14,208 bytes; the 28 `ai_conversation` sites of a30 now compile. Rebuild note:
+`test_campaign_conversion.test_real_a10_machine_rows` calls `package()` without the pinned profile and overwrites `assets_build/a10/campaign/a10.dccp`; rerun `build_a10.py --only campaign-runtime` and `--stage-only` after a full test run.
+
+P-B1 findings: `vehicles.bin` (14.8 KB) and the `DCVS` blobs are baked from the cache tags; the Warthog matches the confirmed dump (15 mass points, 2 powered, mass 5000, 3 seats flags 20 / 96 / 408 with no requires_driver bit, 4 suspension
+rows, nine camera points per track). The Chief's antr has enter clips for all three Warthog seats and his seat clips are already inside the resident cyborg graph, so the seated driver costs an index (396 B), not RAM
+(player body 824 KB of 1 MiB). Vehicle meshes: Warthog 558 near / 408 far triangles, Pelican 601 / 370, c_dropship 617 / 346, lifepod_entry 603 / 348, Banshee 181 / 181; textures 139 KB / 109 KB per BSP of 1 MB. `VEHICLE_MAX_SEATS`
+must be 16 (Pelican 12 seats, c_dropship 14). The only ground material scale in a30 is ice (friction 0.125). See [VEHICLES.md](VEHICLES.md).
+
+P-B3 findings: the object-name bits that `object_create` already sets are the vehicle state (no `CAMP_VEHICLE` create / destroy); the seated Chief makes the vehicle gate 2,753 triangles (8,259 of 12,000 object vertices, 68.8%) against 1,374 without him, because his model has one 1,379 triangle geometry: **open item for the user** (profile it on the dev image, VERBOSE row `VEHICLES`; a cheaper seated body is a change to his model). `vehicle.c` did not compile for the SH4 (gcc internal error on the quaternion transform inlined in the point loop), fixed without changing the numbers. The dev image needs `DC_VEHICLE_PREVIEW=1` at staging to show a Warthog (all four are script-created). Vehicles are reset by a BSP load or a revert until P-B6.
+
+P-B4 findings: `player_examine_nearby_objects` only examines for a unit with no parent, enter outranks the weapon swap in the action enum (8 against 6), and a PLAYER driver's control reaches the vehicle in every animation state, so the player drives while the 50 frame enter clip plays; `crouched` in `following_camera_update` only drives observer smoothing, it does not shift the track (the SPEC said it did); the following camera is the seat's first track at the facing's pitch, turned by the facing's heading. **Open items for the user:** (1) the observer's camera smoothing (the 1 s transition between the first person and the chase view, parameter timers) was not read, the camera cuts; (2) the Chief's pelvis height for the 1.0 wu seat test and the seated eye are estimates; (3) passenger and gunner seats use the chase camera with their own track (OpenCE would use the vehicle's block / the gun); (4) a BSP switch while seated puts the player on foot at the seat position until P-B6; (5) feel (steering rate, camera, 50 frame enter) is for the user's boot.
 
 ## Weapon expansion (W) phases
 
@@ -68,6 +116,20 @@ hold reload 7+ ticks to swap; FP rigs resident per BSP; AI projectiles last).
 | W7 | Projectile/tracer rendering, per-map fx sheets | **coded** (same) |
 | W8 | AI projectiles behind `GP_AI_PROJECTILES` | **coded** (same); reworked 2026-10-17: OpenCE burst aim model, 8 in flight, damage through the OpenCE chain (see "Difficulty, enemy fire and headshots") |
 | W9 | Tests, docs (departures into WEAPON_AUDIT.md) | **coded**: [WEAPON_AUDIT.md](WEAPON_AUDIT.md) W2-W8; waits for the user's bulk boot test |
+
+## Vehicles and a30: check on boot (2026-10-19 dev image)
+
+State: M9 (a30 package), M10-11 (Warthog core) and the M17 a30 slice are coded, host tested and in `out/halo-dce-dev.cdi`; **nothing was booted by the agent**,
+`out/halo-dce.cdi` is untouched. The dev image is staged with `DC_VEHICLE_PREVIEW=1`: an empty Warthog stands 9 wu ahead of the a30 start because the
+scripted first Warthog arrives only after `mission_first`'s six waves (dropship waves are P-A5, deferred). Other maps (a50 to d40) were not rebuilt by this work
+(their `.dccp` are older than `CAMPAIGN_VERSION` 5; they are Alpha maps without a compiled campaign).
+
+On the user's boot, in order: (1) start a30 and find the Warthog 9 wu ahead, side on; (2) walk to a door, the prompt shows, press the reload / action button
+(X on Classic and Dual stick) to enter; (3) drive: throttle, steering, handbrake, suspension, speed on slopes and ice; (4) the chase camera (it cuts, the
+1 s observer smoothing was not read); (5) exit with the action button, the Chief lands on the exit spot; (6) wheels, suspension arms, turret and gun sit on the
+chassis (pose fix P-B3b: no streaks, no doubled offsets); the Chief is drawn seated; (7) VRAM / RAM on the HUD overlay and VERBOSE row `VEHICLES` (VRAM 95% is
+a HYPOTHESIS: the impostor card atlas preload fills towards `CARD_VRAM_RESERVE`; the Warthog is 43 KB of VRAM); frame cost with the seated Chief (2,753 triangles on the vehicle gate); (8) revert while driving, quit while seated then Continue; (9) the cave objective
+(`objective_cave`) only goes on once you sit in the driver seat; (10) a30_b Warthog at (-408, 45, 46) after the BSP switch.
 
 ## Doors and device machines (D)
 
@@ -180,7 +242,7 @@ To check on boot (HYPOTHESES until played):
 ## User decisions (standing)
 
 - NPC weapons are sprite cards (vertex budget departure).
-- All maps get vehicles; every map except a10 shows the "Alpha" warning.
+- All maps get vehicles; every map except a10 and a30 (compiled campaigns) shows the "Alpha" warning.
 - Two discs. Disc 1: a10, a30, a50, b30, b40 + MP. Disc 2: c10, c20, c40, d20, d40 + same MP. Dev image is ONE CDI with all 10 maps.
 - All dialogue 11025 Hz mono. A shared tag pack per disc is vital (M9).
 - VMU save on quit-to-menu and on map won.
@@ -191,7 +253,7 @@ To check on boot (HYPOTHESES until played):
 ## How to build and test
 
 - Host tests (Bash): `PATH="/c/Program Files/Python312:/c/msys64/mingw64/bin:$PATH" python -m unittest discover -s tests`
-  (editor suites need `QT_QPA_PLATFORM=offscreen`). 609 tests green on 2026-10-16.
+  (editor suites need `QT_QPA_PLATFORM=offscreen`). 609 tests green on 2026-10-16; 984 on 2026-10-18 with the known failures (pak decode, `card_policy` in `test_scripted_impostors`).
 - Rebuild one Alpha map: `python tools/assets/build_map.py --map a30` (`--all`, `--only step,step`, `--skip-audio`).
 - a10 + staging: `python tools/assets/build_a10.py` (`--stage-only` restages every built map into `assets_build/disc`).
 - Dev image (PowerShell, repo root): `.\tools\build-game.ps1` writes `out/halo-dce-dev.cdi`. If make says nothing to do after a
@@ -275,3 +337,5 @@ To check on boot (HYPOTHESES until played):
   damage for linked actors. Host tests green (gameplay 50,412 B state, weapon_test 320 checks, test_weapons 32, 913-test suite with the 2 known
   unrelated failures); `gameplay.c` compiles for the SH4 to assembly, no ICE. Not in an image (staged `weapons.bin` is still v3), not booted, not
   play-tested. Details: [WEAPON_AUDIT.md](WEAPON_AUDIT.md) "Difficulty, enemy fire and headshots (2026-10-17)".
+- 2026-10-18: vehicles default to Model (card rule removed, V table P-V0): dev image, boot pending. `cinematics.bin` must be rebuilt;
+  watch VRAM on x10 (cutscene vehicles are meshes now unless the editor marks Card).
