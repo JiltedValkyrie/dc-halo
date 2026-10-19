@@ -270,12 +270,29 @@ class SelectionAndDetails(WindowCase):
         self.assertFalse(any(b.isChecked() for b in self.w.details.rep.buttons.values()))
         self.assertIn("disagrees", self.w.details.rep_note.text())
 
-    def test_vehicle_offers_model_and_explains_card_default(self):
+    def test_lod_control_sets_undoes_and_shows_mixed(self):
+        w, d = self.w, self.w.details
+        self.pick_in_viewport(self.key(0), self.key(4))          # two crewmen: characters
+        self.assertTrue(d.lod.isVisibleTo(d) and d.lod_title.isVisibleTo(d))
+        self.assertTrue(d.lod.buttons["auto"].isChecked())
+        d.lod.buttons["low"].click()
+        pump(20)
+        self.assertEqual([r.get("lod") for r in w.state.profile["actors"]], ["low", "low"])
+        self.assertTrue(d.lod.buttons["low"].isChecked())
+        self.assertTrue(w.a_undo.isEnabled())
+        w.state.set_lod([self.key(4)], "high")
+        self.pick_in_viewport(self.key(0))
+        self.pick_in_viewport(self.key(0), self.key(4))
+        self.assertFalse(any(b.isChecked() for b in d.lod.buttons.values()))   # mixed: no checked segment
+        self.assertIn("disagrees", d.lod_note.text())
+        self.pick_in_viewport(self.key(1))                        # the bomber: a vehicle takes no LOD
+        self.assertFalse(d.lod.isVisibleTo(d))
+
+    def test_vehicle_offers_model_and_card_like_any_model(self):
         self.pick_in_viewport(self.key(1))
-        b = self.w.details.rep.buttons["model"]
-        self.assertTrue(b.isEnabled())                              # the user's call
-        self.assertFalse(self.w.details.rep.buttons["card"].isEnabled())   # already the default
-        self.assertIn("cards by default", self.w.details.notes.text())
+        self.assertTrue(self.w.details.rep.buttons["model"].isEnabled())
+        self.assertTrue(self.w.details.rep.buttons["card"].isEnabled())   # Default is the model: Card is a real choice
+        self.assertNotIn("by default", self.w.details.notes.text())       # no vehicle note
 
     def test_outliner_selection_drives_state_and_viewport(self):
         w = self.w
@@ -717,11 +734,11 @@ class ConvertAndBakeFlow(WindowCase):
         dialog.deleteLater()
         quiet.deleteLater()
 
-    def test_vehicle_conversion_explains_itself(self):
+    def test_vehicle_converts_to_card_like_any_model(self):
         w = self.w
         w.convert_to_card([self.key(1)])
-        self.assertEqual(w.state.profile["actors"], [])
-        self.assertIn("cards by default", w.statusBar().currentMessage())
+        self.assertEqual([(r["object_index"], r["representation"]) for r in w.state.profile["actors"]], [(1, "card")])
+        self.assertNotIn("by default", w.statusBar().currentMessage())
 
 
 class OutlinerLayout(WindowCase):

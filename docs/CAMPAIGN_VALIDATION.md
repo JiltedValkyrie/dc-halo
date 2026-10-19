@@ -61,7 +61,10 @@ Cutscene card selection now carries OpenCE `source/objects/objects.c`
 `object_beautify` movie-star calls into the timeline, preserving those actors
 as meshes. Distant/unimportant nonhero extras use the staged card assets;
 eligible card-only extras do not fall back to a mesh on an atlas miss. Required
-scripted actor, vehicle and gate cards fail scene load if missing. This is a
+scripted actor, vehicle and gate cards fail scene load if missing (superseded: a
+card request that cannot be met now degrades to the mesh and never fails scene
+load or hides the object, and since 2026-10-18 vehicles default to Model like
+every kind, see [IMPOSTORS.md](IMPOSTORS.md)). This is a
 Dreamcast VRAM and submission adaptation, not OpenCE rendering behavior;
 [card audit](IMPOSTORS.md) records the source caller trace and limits.
 
@@ -330,7 +333,9 @@ Dreamcast adaptations:
 - Screenshots show CPU saturated and model work around 58-68 ms. Stationary hangar vehicles now use Claude's existing
   baked cards even nearby; animated actors, including arriving Warthog, retain meshes. Only hangar vehicle atlases load in
   cutscenes, inside existing VRAM cap/reserve and loading boundary. Cards remain flat, fixed-pose approximations with view
-  transitions and approximate depth. No authored spawn/destruction events changed.
+  transitions and approximate depth. No authored spawn/destruction events changed. (Superseded 2026-10-18: vehicles
+  default to Model everywhere, OpenCE `render_object_list` / Halo-64 vehicle models; hangar vehicles are meshes unless
+  marked Card in the editor, and cutscenes load atlases only for Card actors.)
 - DCCB v3 adds bounded triangles for authored two-sided surfaces, preserving v2 hull support. Sphere-face sweeps supplement
   existing ring-sampled solid hull. This avoids a full Xbox collision rewrite; exact rounded triangle-edge contacts and
   breakable-surface state remain unimplemented. Solid sheets remain solid; no synthetic floor added.

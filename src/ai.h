@@ -80,7 +80,7 @@ typedef struct {
     int16_t stuck;           /* ticks on the current go to */
 } ai_cl_t;
 
-enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16 };
+enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32 };
 typedef struct {
     ai_cl_t cl;
     uint16_t encounter;      /* the unit's current encounter, squad and platoon: they start as the spawn row's and migration changes them */
@@ -103,6 +103,7 @@ typedef struct {
     uint8_t follow;          /* ai_follow_target_players */
     uint8_t playfight;
     uint8_t rule_done;       /* platoon bits whose defend rule already fired */
+    uint8_t maneuver_off;    /* platoon bits ai_maneuver_enable switched off (platoon->maneuver_disable) */
 } ai_encounter_state_t;
 typedef struct {
     ai_unit_t unit[CAMPAIGN_MAX_SPAWNS];
@@ -126,7 +127,10 @@ void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);       /* 
 /* CAMP_AI ops (value of the event) */
 enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGHT_PLAYER, AI_OP_TRY_FIGHT_NOTHING, AI_OP_BRAINDEAD, AI_OP_PLAYFIGHT,
        AI_OP_FORCE_ACTIVE, AI_OP_FREE, AI_OP_MIGRATE, AI_OP_DEFEND, AI_OP_ATTACK, AI_OP_RETREAT, AI_OP_FOLLOW, AI_OP_TIMER_EXPIRE,
-       AI_OP_COMMAND_LIST, AI_OP_ADVANCE, AI_OP_COMMAND_LIST_UNIT, AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
+       AI_OP_COMMAND_LIST, AI_OP_ADVANCE, AI_OP_COMMAND_LIST_UNIT,
+       AI_OP_DISREGARD,         /* ai_disregard (ai_script.c:4044 ai_scripting_ignore): extra 0 / 1, the units are ignored by every actor's perception (_unit_ignored_by_actors_bit, actor_perception.c:3806) */
+       AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3927) */
+       AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
 /* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */

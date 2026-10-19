@@ -17,10 +17,16 @@ typedef struct {
 int coll_load(const char *path);                 /* 0 ok */
 void coll_free(void);
 int coll_loaded(void);
+/* Per-frame cost counters (PERF_PLAN phase 0): BSP point descents, sheets that got a bounds test, sheets that reached the face test. */
+typedef struct { uint32_t point_traces, sheet_boxtests, sheet_facetests; } coll_stats_t;
+void coll_stats_read_reset(coll_stats_t *out);
+void coll_debug_sheet_grid(int enable);   /* tests only: 0 forces the linear sheet scan (the grid is a conservative speed-up with the same hits) */
 int coll_point_leaf(const float p[3]);            /* BSP leaf index, -1 for solid/unavailable */
 
 /* Sweep a sphere of `radius` from a to b against the level BSP and the extra hook. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
+/* A sight ray: the level BSP's solid hull only, no two-sided sheets and no extra hook (placed scenery). Returns 1 when it hits. */
+int coll_trace_vision(const float a[3], const float b[3], coll_trace_t *t);
 /* Extra world geometry swept by every coll_trace after the BSP (objcoll_trace: placed scenery). Fill t (fraction 1 on a miss),
  * return 1 on a hit; the nearer of BSP and hook wins. Not called from inside itself or from coll_model_trace. NULL clears it. */
 typedef int (*coll_extra_fn)(const float a[3], const float b[3], float radius, coll_trace_t *t);

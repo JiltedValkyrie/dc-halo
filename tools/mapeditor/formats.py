@@ -717,6 +717,7 @@ def dcb_triangles(dcb):
 CCI_EVENT = np.dtype([("tick", "<u4"), ("op", "<u4"), ("arg", "<u4"), ("aux", "<u4"), ("v", "<f4", 8)])
 OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE, OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR = range(1, 11)
 OP_SFX, OP_ANIMATION, OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION = range(11, 19)
+OP_LOD = 21          # aux 1 high / 2 low: the actor's character LOD (src/cinematic.c, profile actor 'lod')
 NONE = 0xFFFFFFFF
 SCENES = ("x10", "x20", "x30")
 
@@ -740,17 +741,29 @@ def parse_dcci(data):
 # ----------------------------------------------------------------------------------------------------------- DCPL
 PL_ROW = np.dtype([("model", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 3), ("kind", "u1"), ("representation", "u1"),
                    ("cull", "<u2")])   # bytes 30-31: draw distance in tenths of a wu, 0 = default (cutscene_profiles.CULL_UNIT)
+PL_LOD_SHIFT = 2     # byte 29 bits 2-3: character LOD (0 auto, 1 high, 2 low); bits 0-1 the representation
 PL_KINDS = ("scenery", "biped", "vehicle", "equipment", "weapon", "machine", "control", "light_fixture")
 
 
 def parse_dcpl(data):
-    """.pl placement rows. Byte 29 is the representation override (0 default, 1 mesh, 2 card), bytes 30-31 the draw distance."""
+    """.pl placement rows. Byte 29 bits 0-1 are the representation override (0 default, 1 mesh, 2 card), bits 2-3 the
+    character LOD (pl_lod), bytes 30-31 the draw distance."""
     if data[:4] != b"DCPL":
         raise ValueError("not a DCPL file")
     count = struct.unpack_from("<I", data, 4)[0]
     if len(data) != 8 + 32 * count:
         raise ValueError("DCPL size mismatch")
     return np.frombuffer(data, PL_ROW, count, 8)
+
+
+def pl_representation(rows):
+    """Byte 29 bits 0-1 of parse_dcpl rows."""
+    return rows["representation"] & 3
+
+
+def pl_lod(rows):
+    """Byte 29 bits 2-3 of parse_dcpl rows: 0 auto, 1 high, 2 low."""
+    return (rows["representation"] >> PL_LOD_SHIFT) & 3
 
 
 def load_json(path, default=None):

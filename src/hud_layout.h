@@ -221,6 +221,11 @@ int hud_meter_bands(const hud_draw_t *d, hud_meter_band_t out[3]);   /* count of
  * coverage * (1 - opacity) with alpha fade; empty = background rgb * coverage * (1 - opacity) with alpha 255 - empty alpha. Drawn with
  * src ONE, dst SRCALPHA (OpenCE: src CONSTANTCOLOR = 1 - opacity, folded into the rgb; dst SRCALPHA). */
 uint32_t hud_meter_pip_argb(const hud_draw_t *d, int alpha, int coverage);
+/* The same colour with the meter's constant part unpacked once (a full shield and health bar is about 765 pips a frame: unpacking
+ * three colours per pip was most of the HUD's 3 ms, Boot F HUDSPLIT). hud_meter_pip_argb is prepare + prepared. */
+typedef struct { float lo[4], hi[4], fl[4], empty[4], intensity, lit, fade; int alpha_flash; } hud_pip_colors_t;
+void hud_meter_pip_prepare(const hud_draw_t *d, hud_pip_colors_t *pc);
+uint32_t hud_meter_pip_argb_prepared(const hud_pip_colors_t *pc, int alpha, int coverage);
 
 /* ---- pure helpers ---- */
 const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned element_size, int index);

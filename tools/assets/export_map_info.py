@@ -10,14 +10,14 @@ resolved here by tag path. The starting profile is the scenario's `player starti
 single player spawns (game/players.c:1491-1510 player_add_equipment).
 
 Layout (little endian, NONE = 0xFFFFFFFF), 228 bytes:
-  'DCMI', version u16 (2), flags u16 (bit 0: Alpha map: no scripts / AI / vehicles yet),
+  'DCMI', version u16 (2), flags u16 (bit 0: Alpha map: no scripts / AI / vehicles yet; a10 and a30 are compiled campaigns, bit 0 clear),
   primary weapon tag u32, primary rounds loaded s16, reserved s16, secondary weapon tag u32, loaded s16, reserved s16,
   frag grenades u8, plasma grenades u8, pad u16, health modifier f32, shield modifier f32,
   hud messages tag u32 (levels\\<map>\\hud messages), hud warning sounds u32[5] (shield charge, shield hit, shield low,
   shield depleted, health low heart: src/hud_sound.c order), far clip f32 (world units; 0: the port default),
   sky count u32, 8 x {sky model tag u32, outdoor fog colour rgb f32[3], outdoor fog opaque distance f32}: the scenario `skies`
   (the cluster sky index of the BSP). OpenCE render_sky.c draws the sky model at the camera; the port clears to the fog colour
-  behind it. An Alpha map's far clip is its skies' largest fog opaque distance, within [90, 400] world units (docs/MAPS.md).
+  behind it. The far clip of every map but a10 is its skies' largest fog opaque distance, within [90, 400] world units (docs/MAPS.md).
 """
 import json
 import struct
@@ -34,7 +34,7 @@ SKY = "<I3ff"
 FORMAT = "<4sHHIhhIhhBBHff6If"
 assert struct.calcsize(FORMAT) == 64 and struct.calcsize(SKY) == 20
 SIZE = 64 + 4 + MAX_SKIES * 20
-CAMPAIGN = {"a10"}
+CAMPAIGN = {"a10", "a30"}   # compiled campaigns (campaign_maps/): scripts, AI and checkpoints; the others are Alpha maps (docs/MAPS.md)
 HUD_SOUNDS = ("sound\\sfx\\ui\\shield_charge", "sound\\sfx\\ui\\shield_hit", "sound\\sfx\\ui\\shield_low",
               "sound\\sfx\\ui\\shield_depleted", "sound\\sfx\\ui\\health_low_heart")
 
@@ -64,7 +64,7 @@ def build(m, name):
         fog = tuple(float(c) for c in n["outdoor fog color"]) if n is not None else (0.0, 0.0, 0.0)
         far = float(n["outdoor fog opaque distance"]) if n is not None else 0.0
         info["skies"].append(dict(model=model, fog=fog, fog_far=far, path=sky.tag.path if sky else None))
-    if info["alpha"]:   # no fog on the Dreamcast yet: draw out to where OpenCE's outdoor fog turns opaque
+    if name != "a10":   # no fog on the Dreamcast yet (a30 is an outdoor map too): draw out to where OpenCE's outdoor fog turns opaque
         far = max((s["fog_far"] for s in info["skies"]), default=0.0)
         info["far_clip"] = min(max(far, 90.0), 400.0)
     blob = struct.pack(FORMAT, b"DCMI", VERSION, int(info["alpha"]), info["primary"], *info["primary_rounds"],

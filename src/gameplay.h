@@ -35,6 +35,8 @@
 #define GP_AI_PLAYFIGHT 2u   /* ai_playfight (ai_script.c:1290): bursts 1.7 times further apart (actor_combat.c:612) */
 #define GP_AI_OBEY 4u        /* a command list controls the unit: it does not chase its target */
 #define GP_AI_HOLD 8u        /* at its firing position: it shoots from there and does not chase */
+#define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it neither moves nor fires and src/ai.c leaves it alone; damage and sight still apply */
+#define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_PREFER_NONE (-1)       /* gameplay_actor_t.prefer: no preferred target */
 #define GP_PREFER_PLAYER (-3)     /* ai_try_to_fight_player */
 #define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
@@ -324,6 +326,7 @@ float gameplay_actor_body_vitality(const gameplay_actor_t *actor);
  * units.c:2322 any_unit_is_dangerous). */
 int gameplay_enemies_endanger_player(const gameplay_t *g);   /* an enemy aware of the player, or within 4 wu */
 int gameplay_danger_near_player(const gameplay_t *g);        /* a projectile in flight, or a unit still dying */
+int gameplay_projectiles_near_player(const gameplay_t *g);   /* a projectile in flight (game_safe_to_speak) */
 /* Unit or non-unit dir accepted. Returns nearest actor slot, -1 for miss/wall.
  * Allies block shots; damage follows g->friendly_fire (off by default). */
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],

@@ -10,7 +10,7 @@
 #include "campaign.h"
 #include "weapon.h"
 
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations) */
 #define SAVE_BLOCK 512
 #define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
 #define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */

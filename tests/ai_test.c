@@ -127,6 +127,22 @@ int main(int argc, char **argv) {
         CHECK(ai_load(&missing, "does-not-exist.bin") == -1 && !missing.storage);
     }
 
+    if (argc > 2) {   /* a second real file (a30, vehicles spec P-A4): the same invariants without a10's counts; every spawn of its package has a row */
+        ai_data_t real;
+        CHECK(ai_load(&real, argv[2]) == 0);
+        if (real.storage) {
+            CHECK(real.encounter_count == 22 && real.spawn_list_count == 250 && real.list_count > 0 && real.squad_count > 0);
+            for (uint32_t i = 0; i < real.atom_count; i++) CHECK(real.atoms[i].type <= AI_ATOM_TELEPORT || real.atoms[i].type == AI_ATOM_NONE);
+            for (uint32_t e = 0; e < real.encounter_count; e++) {
+                const ai_encounter_t *enc = &real.encounters[e];
+                CHECK(enc->first_squad + enc->squad_count <= real.squad_count && enc->first_position + enc->position_count <= real.position_count);
+                CHECK(enc->first_platoon + enc->platoon_count <= real.platoon_count);
+            }
+            printf("real ai.bin 2: %u lists, %u encounters, %u spawn lists\n", real.list_count, real.encounter_count, real.spawn_list_count);
+            ai_free(&real);
+        }
+    }
+
     /* membership: references by encounter, platoon and squad (campaign.h encoding) */
     setup();
     ai_reset(&state, &campaign, &d);
@@ -221,6 +237,20 @@ int main(int argc, char **argv) {
     ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 0);
     CHECK(!(game.actors[0].ai_flags & GP_AI_BRAINDEAD));
 
+    /* vehicles spec P-B5: a unit in a vehicle seat takes no orders: ai_update keeps the seat flag, sets no goal and runs no command list or squad logic for it */
+    setup();
+    ai_reset(&state, &campaign, &d);
+    game.actors[0].pos[0] = 12;
+    game.actors[1].pos[0] = 19;
+    game.actors[0].ai_flags |= GP_AI_SEATED;
+    ticks(&d, 3, 0.1f);
+    CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && !game.actors[0].goal_valid && state.unit[0].position == -1);   /* seated: no firing position chosen */
+    CHECK(!(game.actors[1].ai_flags & GP_AI_SEATED) && state.unit[1].position == 1);                                 /* its neighbour still gets one */
+    ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 1);
+    CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && (game.actors[0].ai_flags & GP_AI_BRAINDEAD));                  /* a scripted order keeps the seat */
+    game.actors[0].ai_flags &= (uint8_t)~GP_AI_SEATED;
+    ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 0);
+
     /* magically see: the two sides take each other as targets and keep doing so */
     setup();
     ai_reset(&state, &campaign, &d);
@@ -256,6 +286,28 @@ int main(int argc, char **argv) {
     CHECK(state.encounter[0].defending == 1);
     ai_op(&state, &d, &campaign, &game, AI_OP_ATTACK, 0x40000000u, 0, 0);
     CHECK(state.encounter[0].defending == 0);
+
+    /* ai_disregard (ai_script.c:4044): the units of the reference are ignored by the other actors until it is switched off */
+    setup();
+    ai_reset(&state, &campaign, &d);
+    ai_op(&state, &d, &campaign, &game, AI_OP_DISREGARD, 0x80010000u, 0, 1);   /* left/b */
+    CHECK((state.unit[2].flags & AI_U_IGNORED) && (game.actors[2].ai_flags & GP_AI_IGNORED) && !(state.unit[0].flags & AI_U_IGNORED) && !(game.actors[0].ai_flags & GP_AI_IGNORED));
+    ticks(&d, 3, 0.0f);
+    CHECK(game.actors[2].ai_flags & GP_AI_IGNORED);                               /* ai_update mirrors it every tick */
+    ai_op(&state, &d, &campaign, &game, AI_OP_DISREGARD, 0x80010000u, 0, 0);
+    CHECK(!(state.unit[2].flags & AI_U_IGNORED) && !(game.actors[2].ai_flags & GP_AI_IGNORED));
+
+    /* ai_maneuver_enable (ai_script.c:1232): a platoon with maneuver_disable does not take its maneuver squad (encounters.c:3927) */
+    setup();
+    ai_reset(&state, &campaign, &d);
+    ai_op(&state, &d, &campaign, &game, AI_OP_MANEUVER_ENABLE, 0x40000000u, 0, 0);   /* left platoon 0 off */
+    CHECK(state.encounter[0].maneuver_off == 1);
+    ai_op(&state, &d, &campaign, &game, AI_OP_RETREAT, 0x40000000u, 0, 0);
+    CHECK(state.encounter[0].maneuvering == 0);
+    ai_op(&state, &d, &campaign, &game, AI_OP_MANEUVER_ENABLE, 0x40000000u, 0, 1);
+    CHECK(state.encounter[0].maneuver_off == 0);
+    ai_op(&state, &d, &campaign, &game, AI_OP_RETREAT, 0x40000000u, 0, 0);
+    CHECK(state.encounter[0].maneuvering == 1);
 
     /* ai_conversation: unable to begin (status 5) without a required participant, a voice always plays */
     setup();

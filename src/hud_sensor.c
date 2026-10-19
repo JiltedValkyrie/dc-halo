@@ -41,6 +41,11 @@ static void refresh(hud_sensor_slot_t *slot, const hud_sensor_in_t *in) {   /* u
         }
         b->rel[0] = unit->pos[0] - in->eye[0];
         b->rel[1] = unit->pos[1] - in->eye[1];
+        /* motion_sensor.c's distance compression: depends on the blip's range alone (rotation keeps it), so the powf runs here once per
+         * refresh instead of once per blip per history slot per frame. */
+        float d2 = b->rel[0] * b->rel[0] + b->rel[1] * b->rel[1];
+        float d = d2 > 0.015625f * 0.015625f ? d2 * shz_inv_sqrtf(d2) : 0.015625f;
+        b->map = in->range * powf(d / in->range, 0.7f) * (in->scale / in->range) / d;
     }
     slot->yaw = in->yaw + 1.5707964f;
 }
@@ -66,11 +71,16 @@ void hud_sensor_tick(hud_sensor_t *s, int32_t now, const hud_sensor_in_t *in) {
 #define SENSOR_PANEL_RADIUS 42.0f   /* local_player_count() > 1 ? 32 : 42, the panel texture's half size (:601) */
 
 void hud_sensor_draw(const hud_sensor_t *s, const hud_sensor_in_t *in, const hud_sink_t *sink, uint32_t bitmap, int cx, int cy, int32_t now) {
-    float relative_scale = in->scale / in->range;
+    static float radius_tab[SENSOR_HISTORY];   /* the per history slot radius: constants, computed on first use */
+    static int radius_ready;
+    if (!radius_ready) {
+        for (int h = 0; h < SENSOR_HISTORY; h++) radius_tab[h] = powf(1.0f - (float)(SENSOR_HISTORY - h) * 0.1f, 3.5f) * 7.0f + 1.0f;
+        radius_ready = 1;
+    }
     for (int h = 0; h < SENSOR_HISTORY; h++) {   /* newest first, render_motion_sensor :666 */
         const hud_sensor_slot_t *slot = &s->slot[(s->active - h + SENSOR_HISTORY) % SENSOR_HISTORY];
         float weight = (float)(SENSOR_HISTORY - h) * 0.1f, fade = weight * weight;
-        float radius = powf(1.0f - weight, 3.5f) * 7.0f + 1.0f;
+        float radius = radius_tab[h];
         float sn = shz_sinf(-slot->yaw), cs = shz_cosf(-slot->yaw);
         for (int i = 0; i < SENSOR_MAX_BLIPS; i++) {
             const hud_sensor_blip_t *b = &slot->blip[i];
@@ -78,9 +88,7 @@ void hud_sensor_draw(const hud_sensor_t *s, const hud_sensor_in_t *in, const hud
             float x = b->rel[0] * cs - b->rel[1] * sn, y = b->rel[0] * sn + b->rel[1] * cs;   /* rotate_vector2d */
             float d2 = x * x + y * y;
             if (d2 >= in->range * in->range) continue;
-            float d = d2 > 0.015625f * 0.015625f ? d2 * shz_inv_sqrtf(d2) : 0.015625f;
-            float mapped = in->range * powf(d / in->range, 0.7f) * relative_scale / d;
-            x *= mapped; y *= mapped;   /* pixels from the centre, rotated so the view's forward is -y */
+            x *= b->map; y *= b->map;   /* pixels from the centre, rotated so the view's forward is -y */
             float size = size_scale[b->size < 0 || b->size > 2 ? 0 : b->size] + radius;
             float half = size * 0.0625f * SENSOR_PANEL_RADIUS;
             if (half < 2.0f) half = 2.0f;   /* halo-64: no blip smaller than 2 pixels */

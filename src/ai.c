@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "ai.h"
+#include "perf_counters.h"
 
 #define TICKS 30
 #define MAX_PATH 8
@@ -326,6 +327,7 @@ static void steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const floa
         if ((unsigned)nc->index + 1u < nc->count && w && w->trace) {   /* the next point in plain sight: do not walk the corner */
             float from[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.35f };
             float to[3] = { nc->pts[nc->index + 1][0], nc->pts[nc->index + 1][1], a->pos[2] + 0.35f };
+            PERF_ADD(trace_steer);
             if (w->trace(w->user, from, to) >= 0.999f) { nc->index++; continue; }
         }
         break;
@@ -371,6 +373,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
             if (a->target == -1) memcpy(to, g->player_pos, sizeof(to)); else memcpy(to, g->actors[a->target].pos, sizeof(to));
             float from[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.5f };
             to[2] += 0.5f;
+            PERF_ADD(trace_pick);
             if (w->trace(w->user, from, to) < 0.999f) cost += 1000.0f;
         }
         if (cost < best_cost) { best_cost = cost; best = (int)i; }
@@ -458,7 +461,8 @@ typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_c
 
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
     a->ai_flags = (uint8_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
-                            (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD)));
+                            (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) |
+                            (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED)));
 }
 
 static void op_unit(ai_unit_t *u, uint32_t i, op_ctx_t *x) {
@@ -467,6 +471,7 @@ static void op_unit(ai_unit_t *u, uint32_t i, op_ctx_t *x) {
     case AI_OP_BRAINDEAD: if (x->extra) u->flags |= AI_U_BRAINDEAD; else u->flags &= (uint8_t)~AI_U_BRAINDEAD; break;
     case AI_OP_PLAYFIGHT: if (x->extra) u->flags |= AI_U_PLAYFIGHT; else u->flags &= (uint8_t)~AI_U_PLAYFIGHT; break;
     case AI_OP_FREE: u->flags |= AI_U_FREE; break;
+    case AI_OP_DISREGARD: if (x->extra) u->flags |= AI_U_IGNORED; else u->flags &= (uint8_t)~AI_U_IGNORED; break;
     case AI_OP_TIMER_EXPIRE: if (u->flags & AI_U_HELD) u->release_tick = 0; break;   /* released on the next tick */
     case AI_OP_TRY_FIGHT: if (a) a->prefer = (int16_t)(x->b & 0xffffu); break;
     case AI_OP_TRY_FIGHT_PLAYER: if (a) a->prefer = GP_PREFER_PLAYER; break;
@@ -517,9 +522,16 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             s->encounter[enc].rule_done |= bits;   /* an explicit order settles the platoon: its defend rule no longer toggles it */
         }
         return;
+    case AI_OP_MANEUVER_ENABLE:
+        platoon_bits(d, a, &bits, &enc);
+        if (enc < d->encounter_count && enc < CAMPAIGN_MAX_ENCOUNTERS) {
+            if (extra) s->encounter[enc].maneuver_off &= (uint8_t)~bits; else s->encounter[enc].maneuver_off |= bits;
+        }
+        return;
     case AI_OP_RETREAT:
         platoon_bits(d, a, &bits, &enc);
         if (enc >= d->encounter_count || enc >= CAMPAIGN_MAX_ENCOUNTERS) return;
+        bits &= (uint8_t)~s->encounter[enc].maneuver_off;   /* encounters.c:3927: a platoon with maneuver_disable does not maneuver */
         s->encounter[enc].maneuvering |= bits;
         for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* encounters.c:3899: to the squad's maneuver squad */
             ai_unit_t *u = &s->unit[i];
@@ -706,8 +718,9 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (!a->occupied || a->id >= c->spawn_count || a->id >= CAMPAIGN_MAX_SPAWNS) continue;
         ai_unit_t *u = &s->unit[a->id];
         if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
-        a->ai_flags = 0;
+        a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
+        if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
         if (u->flags & AI_U_WAKE_SIGHT) {   /* squad_magic_sight_after_timer: a released squad knows where the player is */
             u->flags &= (uint8_t)~AI_U_WAKE_SIGHT;
             if (!g->player.dead) { a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }

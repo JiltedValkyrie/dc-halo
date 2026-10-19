@@ -1822,9 +1822,56 @@ static void combat_a10(void) {
     fight_determinism();
 }
 
+/* ai_disregard (ai_script.c:4044, actor_perception.c:3806 prop->ignore): an ignored unit is nobody's target, one already targeted is let go. */
+static void disregard(void) {
+    gameplay_init(&game, 1, 3);
+    int grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, enemy, 0);
+    float marine_pos[3] = {1, 0, 0};
+    int marine = gameplay_spawn(&game, 2, 2, 400, GP_MARINE, GP_HUMAN, marine_pos, 0);
+    game.player.dead = 1;   /* no player to prefer */
+    game.actors[grunt].cooldown = 1000;   /* the grunt holds its fire: the marine is never killed */
+    game.actors[marine].cooldown = 1000;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == grunt, "the marine targets the grunt: %d", game.actors[marine].target);
+    game.actors[grunt].ai_flags |= GP_AI_IGNORED;
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == -2, "the target is let go once it is disregarded: %d", game.actors[marine].target);
+    game.actors[marine].last_seen = 0;
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == -2, "and nobody else is chosen: %d", game.actors[marine].target);
+    game.actors[grunt].ai_flags &= (uint8_t)~GP_AI_IGNORED;
+    ticks(60, &w);
+    CHECK(game.actors[marine].target == grunt, "ai_disregard false: it is a target again: %d", game.actors[marine].target);
+}
+
+/* vehicles spec P-B5: a unit in a vehicle seat (GP_AI_SEATED) is held where the seat is: it neither walks nor fires (docs/plans/vehicles/SPEC.md D8), but it can be hit */
+static void seated(void) {
+    float start[3] = {3, 0, 0}, after[3];
+    fixture_t free_run = {0}, held_run = {0};
+    gameplay_world_t w;
+    gameplay_init(&game, 1, 3);
+    int free_grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    w = world(&free_run);
+    ticks(240, &w);
+    memcpy(after, game.actors[free_grunt].pos, sizeof(after));
+    CHECK(free_run.moves > 0 || free_run.shots > 0 || after[0] != start[0], "the control grunt moves or fires (%d moves %d shots)", free_run.moves, free_run.shots);
+    gameplay_init(&game, 1, 3);
+    int grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    game.actors[grunt].ai_flags |= GP_AI_SEATED;
+    w = world(&held_run);
+    ticks(240, &w);
+    CHECK(held_run.moves == 0 && held_run.shots == 0, "a seated unit neither walks nor fires (%d moves %d shots)", held_run.moves, held_run.shots);
+    CHECK(game.actors[grunt].pos[0] == start[0] && game.actors[grunt].pos[1] == start[1] && game.actors[grunt].state != GP_DEAD, "and stays where the seat put it");
+    CHECK((game.actors[grunt].ai_flags & GP_AI_SEATED), "the flag is the vehicle table's: gameplay_update does not clear it");
+    float health = game.actors[grunt].health, shield = game.actors[grunt].shield;
+    gameplay_damage_actor(&game, grunt, 5, &w);
+    CHECK(game.actors[grunt].health < health || game.actors[grunt].shield < shield, "damage still applies to a rider");
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
-    death_and_ping_tests(); voice_events();
+    death_and_ping_tests(); voice_events(); disregard(); seated();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); voice_scream(); headshots_c40(); }

@@ -1,13 +1,15 @@
 # All campaign maps (M7)
 
-All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn) is the full campaign; the other nine are
-**Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
+All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn) is the full campaign; a30 (Halo) has been a
+compiled campaign since vehicles spec phase P-A4 (its scenario scripts, AI, encounters and checkpoints run; no vehicles, dropships,
+dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); the other
+eight are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
 generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
 
 | Map | Title | Release disc | BSPs |
 | --- | --- | --- | --- |
 | a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |
-| a30 | Halo | 1 | 2 |
+| a30 | Halo (compiled campaign since P-A4, `map.bin` alpha 0, level select offers its beginning only) | 1 | 2 |
 | a50 | The Truth and Reconciliation | 1 | 4 |
 | b30 | The Silent Cartographer | 1 | 2 |
 | b40 | Assault on the Control Room | 1 | 13 |
@@ -38,11 +40,11 @@ point), dialogue, music, vehicles, an ending.
 ## Level select
 
 The campaign page has LEVEL (all ten maps, in OpenCE order), DIFFICULTY and START POINT. On a10 the start point is the existing
-campaign section. On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
+campaign section. On a30 it is the beginning only (its scenario has no developer teleports the port uses). On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
 (`hs/hs.c:14990`); OpenCE itself always starts at BSP 0 (`scenario/scenario.c:1211`). Some BSPs are joined only by scripts
 (a50 0->1, d20 0/1->2, d40 7->8->9), so START POINT is the only way into them until the script milestones land.
 
-On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, scripts, vehicles or cutscenes yet".
+On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, scripts, vehicles or cutscenes yet". a30 shows neither the line nor the banner.
 
 ## Build
 
@@ -50,12 +52,18 @@ On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, 
   hud sprites, bsp, models, placements (`--skip-not-automatic`), weapons, map info, collision, door collision, anims, impostors,
   audio (sound effects only), sfx areas, the scenario inventory, and the Alpha campaign package. It takes about 2-3 minutes per
   map.
+- a30 is built by the same tool, but `campaign-runtime` writes its full package (`convert_campaign.py --map a30`: scripts, AI, checkpoints, `objects.bin`, `ai.bin`,
+  `cameras.bin`, `runtime_audit.json`; staging copies those four too). `--only campaign,campaign-runtime` rebuilds just that after a compiler change. Its unit vocals (`aivox`) are skipped on purpose (F4).
+- a30 also has gameplay vehicles (its campaign module sets `VEHICLES = True`, vehicles spec P-B1): its `models` step runs `convert_models.py --vehicle-lod` (the five placed palette vehicles as 600 triangle meshes
+  with a far version), its `anims` step `convert_anims.py --vehicles` (the vehicle graphs and the seat clips of the riders, `DCVS`), and an extra `vehicles` step after `anims` writes `vehicles.bin` (staged to
+  `a30/`). `--only models,anims,vehicles` rebuilds just that. No other map has the step or the flags; [VEHICLES.md](VEHICLES.md). Since P-B3 the game creates, simulates and draws the a30 Warthogs; with `DC_VEHICLE_PREVIEW=1` in the environment
+  at staging time (`build_map.stage_map`) the staged `a30/` also gets the empty `vehicle_preview.flag`, which makes a dev image create the Warthogs at load so one can be looked at (VEHICLES.md "Look at it on a dev image"); a normal build never has it.
 - a10 is still built by `tools/assets/build_a10.py`. Its staging step then also stages every built Alpha map into the same
   disc folder (`build_map.stage_alpha_maps`).
 - `map.bin` (`export_map_info.py`, `DCMI` version 2, 228 bytes) carries what used to be a10 constants in the runtime: the starting profile, the HUD messages
   tag, the five HUD warning sounds (tag numbers differ per map: a30's shield-hit sound is tag 1288, not a10's 1416), the skies
   and the far clip.
-- The Alpha campaign package (`convert_campaign.py --alpha`, DCAM version 3) holds the trigger and switch volumes, doors, one
+- The Alpha campaign package (`convert_campaign.py --alpha`, DCAM version 5) holds the trigger and switch volumes, doors, one
   start point per BSP and a single track that ends at once. Its header flags word is 0. a10's package sets
   `CAMPAIGN_FLAG_A10_STAGES`, which keeps its cryo and bridge stage gates on BSP switching.
 - Staging leaves the `sbsp` blobs out of `tags.pak`. The console reads BSPs from `bsp/*.dcb/.dcc/.dcv`, so the blobs are dead
@@ -108,6 +116,6 @@ The port does the same:
   - PC-only files never reach the disc;
   - per-map build steps;
   - staging touches only its own map;
-  - the a30 Alpha package and a10's v3 flags;
+  - an Alpha package (a50) and the full a30 package (version, 250 spawns, 103 tracks, byte-equal to a fresh compile) and a10's v3 flags;
   - `map.bin` values.
 - `tests/menu_test.c`: LEVEL wraps over ten maps, START POINT wraps per map and resets with the level.

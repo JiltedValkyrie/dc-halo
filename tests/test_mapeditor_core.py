@@ -88,7 +88,7 @@ class GameplayLayerTests(unittest.TestCase):
             path = Path(tmp) / "a10.dccp"
             path.write_bytes(self.package())
             pkg = cc.read_package(path)
-        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (4, 2, 1, 4))
+        self.assertEqual((pkg["version"], len(pkg["spawns"]), len(pkg["volumes"]), len(pkg["instructions"])), (cc.VERSION, 2, 1, 4))
         self.assertEqual((len(pkg["doors"][0]), pkg["groups"][0][1:]), (32, (1.0, 0)))
         self.assertEqual(pkg["spawns"][1][-1], cc.SPAWN_FLAG_DISABLED)
         audit = {"spawns": [{"id": 0, "encounter": "cryo", "squad": "grunts", "unit": "characters\\grunt\\grunt", "model": 208, "bsp": 0},
@@ -217,11 +217,10 @@ class RotationConvention(unittest.TestCase):
         np.testing.assert_allclose(m @ (1, 0, 0, 1), np.r_[(1, 2, 3) + 2.0 * F.opence_rotation(0.3, 0.4, 0.5)[:, 0], 1])
 
     def test_shown_as(self):
-        e = K.Entity("k", "placement", "x", "vehicle", 1, "vehicles\\a", (0, 0, 0), (0, 0, 0), default_shown_as="card")
-        self.assertEqual(e.shown_as, "card")
+        e = K.Entity("k", "placement", "x", "vehicle", 1, "vehicles\\a", (0, 0, 0), (0, 0, 0))
+        self.assertEqual(e.shown_as, "model")   # Default is the model, vehicles included
         e.override = "mesh"
         self.assertEqual(e.shown_as, "model")
-        e.default_shown_as = "model"
         e.override = "card"
         self.assertEqual(e.shown_as, "card")
         e.override = None
@@ -529,11 +528,11 @@ class TimelineSemantics(unittest.TestCase):
         self.assertEqual(by[1][2], [3])
         self.assertNotIn(2, by[0])
 
-    def test_default_shown_as_vehicles_are_cards(self):
+    def test_default_shown_as_is_model_for_every_kind(self):
         t = self.tl([create(0, 1, 1), create(0, 2, 2, kind=2), create(0, 3, 3, kind=4)])
         by = {e.object_index: e for e in t.entities_at(0)}
         self.assertEqual(by[1].default_shown_as, "model")
-        self.assertEqual(by[2].default_shown_as, "card")
+        self.assertEqual(by[2].default_shown_as, "model")   # vehicles too
         self.assertEqual(by[3].default_shown_as, "model")
         self.assertEqual(by[2].kind, "vehicle")
         self.assertEqual(by[3].kind, "weapon")
@@ -1203,12 +1202,10 @@ class RealPlacements(unittest.TestCase):
         self.assertEqual(e.variant, row["desired permutation"])
         self.assertEqual(e.script_created, bool(row["not placed"] & 1))
 
-    def test_default_shown_as_for_vehicles(self):
+    def test_default_shown_as_is_model_for_vehicles_too(self):
         pl = self.cat.placements()
-        veh = [e for e in pl if K.is_vehicle_name(e.model_name)]
-        self.assertTrue(veh)
-        self.assertTrue(all(e.default_shown_as == "card" for e in veh))
-        self.assertTrue(all(e.default_shown_as == "model" for e in pl if not K.is_vehicle_name(e.model_name)))
+        self.assertTrue([e for e in pl if K.is_vehicle_name(e.model_name)])
+        self.assertTrue(all(e.default_shown_as == "model" for e in pl))
 
     def disabled_keys(self):
         """Placements the pinned profile disables: convert_placements.py leaves them out of the .pl (placements.json pl_disabled)."""
@@ -1346,11 +1343,11 @@ class RealTimeline(unittest.TestCase):
         self.assertTrue({"x10_crew_panic_1", "x10_crew_panic_2", "x10_crew_1l", "x10_crew_pr"} <= set(names.values()), names)
         self.assertTrue(set(by_bsp) <= set(range(9)))
 
-    def test_bomber_vehicles_default_to_card(self):
+    def test_bomber_vehicles_default_to_model(self):
         es = {e.label: e for e in self.cat.timeline("x10").entities_at(700)}
         bombers = [e for n, e in es.items() if n.startswith("space_bomber")]
         self.assertTrue(bombers)
-        self.assertTrue(all(e.default_shown_as == "card" and e.kind == "vehicle" for e in bombers))
+        self.assertTrue(all(e.default_shown_as == "model" and e.kind == "vehicle" for e in bombers))
 
     def test_bsp_and_camera_per_tick(self):
         tl = self.cat.timeline("x10")

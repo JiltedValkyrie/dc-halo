@@ -10,10 +10,12 @@ DCCI v1: <4s5I header, 3 x <4I scenes(first,count,duration_ticks,initial_bsp),
 then <4I8f events(tick,opcode,arg,aux,values[8]). All source ticks are 30 Hz.
 VARIANT follows a CREATE whose placement has a nonzero desired permutation: arg object, aux variant (u16 of the s16).
 Editor REPRESENTATION (op 18) follows CREATE and is emitted ONLY when the editor's choice differs from the model's
-default: aux 2 requests a Dreamcast card for a non-vehicle model, aux 1 the mesh of a vehicle (cards by default at
-runtime: their textures are the VRAM cost; the user may still choose the mesh, OpenCE's only behaviour). Card on a
-vehicle and Model on a non-vehicle emit nothing. `--emit-redundant-representation` restores the older "emit for every
-non-source choice" stream (used to reproduce a pack built before this rule). The DCCI format is unchanged.
+default: aux 2 requests a Dreamcast card. Every model, vehicles included, is a mesh by default (OpenCE's only
+behaviour; Halo-64 draws vehicles as models too), so Model emits nothing. `--emit-redundant-representation` restores
+the older "emit for every non-source choice" stream (used to reproduce a pack built before this rule). The DCCI
+format is unchanged.
+Editor LOD (op 21) follows CREATE when the actor's profile row has a `lod`: arg object, aux 1 high (never lowered) or
+2 low (always the low version) for the src/level.c character LOD rule; Auto emits nothing (CREATE resets it).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
 by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP); a vehicle's recording is not replayed.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
@@ -33,10 +35,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
 from convert_campaign import scripted_sound_durations
-from cutscene_profiles import is_vehicle_model, normalize_representation
+from cutscene_profiles import normalize_representation, lod_code
 
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
+SOUND_STOP = 20
 SFX = 11
 ANIMATION = 12
 ATTACH, DETACH = 13, 14
@@ -44,6 +47,7 @@ VARIANT = 15
 RECORDING = 16
 BEAUTIFY = 17  # OpenCE object_beautify: per-object movie-star LOD flag
 REPRESENTATION = 18  # editor override: Dreamcast card for a model that would otherwise be a mesh
+LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/level.c placement_t.lod)
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
@@ -107,6 +111,7 @@ class Compiler:
         self.model_names = model_names or {}
         self.emit_redundant_representation = emit_redundant_representation
         self.representation_events = self.representation_suppressed = 0
+        self.lod_events = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
@@ -173,18 +178,21 @@ class Compiler:
             representation = normalize_representation(override.get("representation"))
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
-            vehicle = is_vehicle_model(self.model_names.get(model, ""))
             self.emit(CREATE, index, model, values)
             # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
             # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
             if variant:
                 self.emit(VARIANT, index, variant & 0xFFFF)
-            # Emitted only when the choice differs from the model's default: Card on a non-vehicle, Model on a vehicle.
-            if representation and (self.emit_redundant_representation or (representation == "card") != vehicle):
+            # Emitted only when the choice differs from the model's default (the mesh, for every model): Card.
+            if representation and (self.emit_redundant_representation or representation == "card"):
                 self.emit(REPRESENTATION, index, 2 if representation == "card" else 1)
                 self.representation_events += 1
             elif representation:
                 self.representation_suppressed += 1   # equals the runtime default for this model
+            lod = lod_code(override)
+            if lod:
+                self.emit(LOD, index, lod)
+                self.lod_events += 1
             self.active[index] = list(values)
             self.active_models[index] = model
             self.peak = max(self.peak, len(self.active))
@@ -463,7 +471,9 @@ class Compiler:
             if name == "sound_impulse_start":
                 if tag not in self.durations:
                     raise ValueError(f"required cinematic audio missing: tag {tag}")
-                self.sound_end[tag] = self.tick + self.durations[tag]
+                end_tick = self.tick + self.durations[tag]
+                self.sound_end[tag] = end_tick
+                self.emit_at(end_tick, SOUND_STOP, tag)
         elif name == "sound_looping_stop":
             self.emit(MUSIC_STOP, val(0))
         else:
@@ -614,6 +624,7 @@ def main(argv=None):
                        "placement_overrides": len(profile.get("placements", [])),
                        "representation_events": compiler.representation_events,
                        "representation_events_suppressed_as_default": compiler.representation_suppressed,
+                       "lod_events": compiler.lod_events,
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",

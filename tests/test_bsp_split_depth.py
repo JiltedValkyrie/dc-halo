@@ -1,0 +1,25 @@
+"""PERF_PLAN phase 4: the per-BSP lightmap split depth table of tools/assets/convert_bsp.py."""
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+
+
+class SplitDepthTable(unittest.TestCase):
+    def test_default_depth_and_table(self):
+        import convert_bsp
+        self.assertEqual(convert_bsp.DEFAULT_SPLIT_DEPTH, 2, "the global lightmap split depth is Halo-look 2")
+        self.assertEqual(convert_bsp.SPLIT_DEPTH, convert_bsp.DEFAULT_SPLIT_DEPTH)
+        self.assertEqual(convert_bsp.BSP_SPLIT_DEPTH, {"a10_space": 0},
+                         "only the PoA exterior drops the split (user ruling 2026-10-18); a10a measured -3.6% at depth 1")
+        self.assertEqual(convert_bsp.BSP_RATIO, {"a10_space": 0.4})
+        self.assertEqual(convert_bsp.HALO64_DECIMATE, {"a10_space"})
+        self.assertEqual(convert_bsp.HALO64_UNLOCK, set(), "unlocked open edges were the triangle disaster")
+        for depth in convert_bsp.BSP_SPLIT_DEPTH.values():
+            self.assertIn(depth, (0, 1, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

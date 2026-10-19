@@ -57,7 +57,14 @@ float aim_zoom_magnification(const aim_weapon_t *w, int zoom_level) {   /* weapo
     if (zoom_level < 0 || zoom_level >= w->zoom_levels) return 1.0f;
     float fraction = w->zoom_levels > 1 ? (float)zoom_level / (float)(w->zoom_levels - 1) : 0.0f;
     float lo = w->zoom_min > 0.0f ? w->zoom_min : 1.0f, hi = w->zoom_max > 0.0f ? w->zoom_max : 1.0f;
-    return powf(hi / lo, fraction) * lo;   /* no SH4ZAM pow */
+    /* The last answer is kept: this runs every frame for the same weapon and level, and SH4ZAM's shz_powf is a bit-trick approximation
+     * (5-10% error), not a stand-in for a zoom factor, so the exact powf stays and is only called when the inputs change. */
+    static float memo_lo, memo_hi, memo_fraction, memo_value;
+    if (lo != memo_lo || hi != memo_hi || fraction != memo_fraction || memo_lo == 0.0f) {
+        memo_value = powf(hi / lo, fraction) * lo;
+        memo_lo = lo; memo_hi = hi; memo_fraction = fraction;
+    }
+    return memo_value;
 }
 
 int aim_zoom_rotate(const aim_weapon_t *w, int zoom_level, int reloading) {   /* weapons.c:1200 */
@@ -208,7 +215,8 @@ void aim_projectile(const aim_params_t *p, const aim_target_t *target, const flo
     float m2 = shz_vec3_dot(desired, desired);
     desired = m2 > 0.0f ? shz_vec3_scale(desired, shz_inv_sqrtf(m2)) : direction;
     /* pin_normal_to_cone3d(desired, dir, sin dev, cos dev) */
-    float sn = shz_sinf(p->deviation_angle), cs = shz_cosf(p->deviation_angle);
+    shz_sincos_t dev = shz_sincosf(p->deviation_angle);
+    float sn = dev.sin, cs = dev.cos;
     if (shz_vec3_dot(desired, direction) >= cs) { put(out, desired); return; }
     shz_vec3_t axis = shz_vec3_cross(direction, desired);
     float a2 = shz_vec3_dot(axis, axis);

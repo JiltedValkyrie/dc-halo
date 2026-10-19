@@ -27,13 +27,13 @@ Halo script fidelity or measured 30 FPS.
   and zoom. Source trace and departures: docs/HUD.md.
 - `tools/assets/convert_campaign.py`: compiler from inspector evidence and
   relocated tag dependencies. No retail cache reread; no raw tag pack on device.
-  A frozen dce-map-editor profile can disable or re-model spawns
-  (`--profile`; `CAMPAIGN_SPAWN_DISABLED`).
+  A frozen dce-map-editor profile can disable, re-model or LOD-pin spawns
+  (`--profile`; `CAMPAIGN_SPAWN_DISABLED`, flags bits 1-2 `CAMPAIGN_SPAWN_LOD_SHIFT`: 1 high, 2 low, 3 rejected).
 - `src/map.c,h`: per-map disc root (`/cd/<map>`); the runtime reads the package
   from `<root>/campaign/<map>.dccp`.
 
-Current `assets_build/a10/campaign/a10.dccp`: DCAM version 4, 111,392 bytes,
-28 independent tracks, 126 oriented trigger volumes, 12 BSP switches, 233 source
+Current `assets_build/a10/campaign/a10.dccp`: DCAM version 5, 160,652 bytes,
+72 tracks (45 running from the start or by stage, 27 dormant scripts a `wake` starts), 126 oriented trigger volumes, 12 BSP switches, 233 source
 actor starts, one row per machine placement (named and unnamed), device group table. Its header flags word sets
 `CAMPAIGN_FLAG_A10_STAGES` (cryo and bridge stage gates hold BSP switches).
 Runtime load checks version, table sizes, checksum, geometry, expression stack
@@ -125,7 +125,7 @@ support for all 189 opcodes in the original mission closure.
 
 ## Approximation limits
 
-- The tutorial and fast_setup run as scripted (see "The opening" below); the cryo tube and the cyborg's exit animation are not drawn.
+- The tutorial and fast_setup run as scripted (see "The opening" below). `unit_open cryotube_1` plays the source `stand opening` clip on the tube; `unit_exit_vehicle player0` plays Chief's `CT-driver exit` clip from the tube's `driver` marker. This is render-only because the cryotube has no a10 vehicle simulation. `unit_close` returns to bind pose because the OpenCE cryotube graph has no closing clip. The source trace is OpenCE `source/units/units.c::unit_open` and `::unit_try_and_exit_seat` (slot 8), with the clips and seat marker in the a10 cryotube vehicle tag and cyborg animation graph.
 - NPC command-list arrival and witness/visibility checks can complete early.
   Player volume tests stay exact. Initial movement commands provide at most eight
   source waypoints per actor; later tactical routes and full navigation absent.
@@ -329,7 +329,7 @@ Port:
   `anim_orient_overlay_continuous`), power overlay at `N * power`, `anim_world`, `rig_skin`. One function serves drawing and
   collision. `devices_refresh_poses` re-poses the boxes of devices whose position changed, and once for all after `load_models`.
 - Drawing: a device is a mesh whenever it is not at rest, closed and powered (`device_posed`); the old "hide at 0.9" rule is gone.
-  Posed devices are `locked` so the impostor chooser never turns them into a card. `prop_requires_card` no longer matches doors.
+  Posed devices are `locked` so the impostor chooser never turns them into a card. Machines are never cards (`placement_may_card`); `prop_requires_card` is gone (2026-10-18).
 
 Dreamcast adaptations:
 
@@ -525,7 +525,7 @@ OpenCE source, what the port does, what stays different.
 | `activate/deactivate_team_nav_point_flag` | `hud_nav_points.c` :140, :639, :678, :900; `hs.c` :14672 | `CAMP_NAV_ON/OFF`, 4 slots in `campaign_snapshot_t`, `hud_nav_place`/`hud_nav_render` (docs/HUD.md) | flag kind only; the object kind (a30, a50, b30) waits for the generic compiler |
 | `effect_new` | `hs_library_external.c` :717 | `CAMP_EFFECT`: the effect tag's first `snd!` and damaging `jpt!` cutoff radius are resolved by the converter; `fx_explosion` plus `sfx_play` (volume and pan by the flag's place) | one fireball per effect; no shock wave, decal, debris, light or damage (the a10 scripts `ai_kill` the staged crew themselves). `lifepod device explosion` and `space beam` effects are only reached by the woken lifepod scripts |
 | `object_cannot_take_damage`, `object_can_take_damage`, `unit_doesnt_drop_items`, `units_set_current_vitality` | `damage.c` :758; `units.c` :2268, :12104; `unit_scripting_commands.c` :103 | `CAMP_ACTOR` on an `ai_actors` reference; flags per spawn in the snapshot, mirrored to `gameplay_actor_t.flags`; `ai_kill` bypasses, a fresh `ai_place` clears them | only `ai_actors` lists, shield must be 0 |
-| `wake` | `hs_runtime.c` :972, :1280 | a woken dormant script becomes a track (limit raised to 48) waiting for its wake global; a script that already is a track needs nothing | lifepod set-piece, `containment_1_slam` and the two `_post` scripts now run |
+| `wake` | `hs_runtime.c` :972, :1280, :1468 (`hs_wake`) | `CAMP_WAKE` (vehicles spec P-A3, "Wake and capacity" below): a woken dormant script is a dormant track the event starts; a wake on a track waiting in a `delay` or a `wait` ends that wait; a wake that finds nothing asleep is lost; a script that already is a running track needs nothing | lifepod set-piece, `containment_1_slam` and the two `_post` scripts run; a wake never queues (the earlier counter model did) |
 | `volume_test_objects(_all)` on `ai_actors` / `list_get` | `hs_library_external.c` :205 | `CAMP_P_ACTORS_VOLUME` over the living units of a reference; positions from `campaign_t.spawn_pos` (live actor, persistent record or start point) | real only under `or` / `not` (the cafeteria door, the cryo explosion); an arrival wait stays "complete" until units can walk to it (command lists) |
 | `objects_can_see_object/flag` | `hs_library_external.c` :307-360, `units.c` :2927 | `CAMP_P_CAN_SEE`: head to point against the looking vector, a cone, no line of sight, no range | a unit's head is 0.5 wu over its feet; a machine's centre is its origin plus half its height; a machine missing from the package counts as seen |
 | `game_all_quiet` | `game.c` :518 | `CAMP_P_QUIET` = not (`gameplay_enemies_endanger_player` or `gameplay_danger_near_player`) | OpenCE's dangerous items and effects are not modelled; "dying" is the actor's death clip length (M4: `death_duration` = frames / 30 of the chosen `DCDA` clip, OpenCE `any_unit_is_dangerous` `units.c:2322`; the old one-second guess only remains for a model with no `DCDA` row); the aware-enemy test uses the actor's `target == -1` and sight memory |
@@ -546,6 +546,8 @@ stand-in (`CAMP_TUTORIAL`, the stage machine in `level.c`) is gone. What the com
 | Op | OpenCE | Port |
 | --- | --- | --- |
 | `player_enable_input` | `players.c` :893, :4856 ("the player can still free-look, but nothing else") | `CAMP_PLAYER_INPUT`; `level.c` masks every action but the four looks; the scripts' action tests still read the unmasked input (`player_control.c` :1805) |
+| `unit_open` / `unit_close` on `cryotube_1` | `source/units/units.c::unit_open` / `::unit_close` | `CAMP_CHOREO` plays the vehicle graph's 154-frame `stand opening` clip from `levels\\a10\\devices\\cryotube\\cryotube`; no closing clip exists, so close returns to bind pose |
+| `unit_exit_vehicle player0` | `source/units/units.c::unit_try_and_exit_seat` (seat animation slot 8), called by `unit_scripting_exit_vehicle` | `CAMP_CHOREO` plays the 250-frame `CT-driver exit` clip from `characters\\cyborg\\cyborg`, attached to the cryotube's `driver` marker; source tube stays render-only |
 | `hud_show_*`, `hud_blink_*` | `hud.c`, `hud_unit.c` | `CAMP_PLAYER_HUD_SHOW/BLINK` on the existing `hud_hide` / `hud_blink` bits (saved in checkpoints) |
 | `unit_set_maximum_vitality`, `unit_set_current_vitality` (player) | `unit_scripting_commands.c` :21, :46; `damage.c` :414 | `CAMP_PLAYER_MAX/CURRENT`: the maximums, then the fractions of them; a shield maximum of 0 sets `gameplay_player_t.shield_off` (no absorb, no recharge). Since 2026-10-17 the maximum also calls `gameplay_set_player_max` (the pools damage divides by) and the script maximums default to the cyborg's 75 / 75 (only the a10 Normal tutorial sets 100 / 75) |
 | `damage_new` of the zapper | `hs_library_external.c`; `player_effects.c` :530 (flash), the jpt! fields | the jpt is read at conversion: yellow additive screen flash (`CAMP_SCREEN_FLASH`, linear fade over the effect's duration), high-frequency rumble impulse and the sound; applied unconditionally (the flag lies inside `yellow_square`, where the player is held) |
@@ -559,8 +561,7 @@ stand-in (`CAMP_TUTORIAL`, the stage machine in `level.c`) is gone. What the com
 | `test_looking_tech` | static script | its body is compiled into the callers |
 | the continuous look-test scripts (`test_looking_cycle*`, `test_looking_choose_cycle`) | | tracks that run from the start (gate 0) |
 
-No counterpart (noted in `runtime_audit.json`): `unit_enter_vehicle`, `unit_exit_vehicle`, `unit_open`, `unit_close` and `object_beautify` of the cryo tube and the
-player's body (the tube is not drawn in campaign mode and the package has no cyborg exit animation), `player_camera_control` (it only gates the zoom rotation),
+No counterpart (noted in `runtime_audit.json`): `unit_enter_vehicle` (the player is not seated and controls stay locked), `object_beautify` as a separate render-state operation (the exit event draws the Chief body), `player_camera_control` (it only gates the zoom rotation),
 `ai_grenades` (actors do not throw grenades), `game_skip_ticks` (hides a load stutter), and the screen filters of `cinematic_screen_effect_*` (a post pass the
 console cannot afford). The marines speak from nowhere: `sound_impulse_start` with an actor as source plays the line without placing it.
 
@@ -583,7 +584,7 @@ model tag and position, as the machine and scenery-collision matches already do)
 the campaign snapshot; a placement is *absent* until created when it is 'not automatic' (OpenCE `object_new_from_scenario` skips those at level
 load) and after it is destroyed. An absent placement is not drawn, not solid (its `objcoll` instance is hidden, no longer skipped at load), and
 gives no pickup (the cafeteria rifle). The cinematic scenes keep the `.pl` as it was (their props come from the scene data).
-Differences: bipeds and vehicles have no `.pl` row in campaign mode (the lifepod chairs, the bridge bodies), so creating them changes nothing;
+Differences: bipeds and vehicles have no `.pl` row in campaign mode (the lifepod chairs, the bridge bodies); the a10 cryotube is the render-only exception for the opening choreography. Creating other bipeds or vehicles changes nothing;
 emitter scenery (steam, sparks, flames) is a 3 vertex marker mesh and has no particle emitter; a machine that is destroyed stays in the device
 table (its collision box, if it is a door collider, remains).
 
@@ -634,3 +635,107 @@ Differences from OpenCE that remain: no vehicles, swarms (Flood) or Sentinels; o
 and `ai_strength` use the unit's *scenario* squad (no a10 script reads them after a migration); no cover seeking, grenade avoidance, flee behaviour (fleeing squads
 stand) or dialogue triggers (`ai_dialogue_triggers` is a no-op); firing position choice is a simplified `actor_select_firing_position` (distance, a free position,
 line of sight while fighting). `ai_force_active` is accepted and ignored (the nearest 32 units are always active).
+
+## Compiler modules and skip-and-log mode (vehicles spec P-A2)
+
+`tools/assets/convert_campaign.py` is the generic compiler; one module per map in `tools/assets/campaign_maps/` says what is specific (contract in its `__init__.py`). `a10.py` holds what used to be
+hard-coded (THREADS, cheat teleports, the opening and bridge tracks, `a10a..a10g`, the stage-gate flag word); `a30.py` derives its tracks from the scenario's 18 automatic entry points (2 startup, 16 continuous),
+its BSP names from the scenario (`a30_a`, `a30_b`) and uses flags 0. Gate: the a10 package (`a10.dccp`, `objects.bin`, `ai.bin`, `cameras.bin`, `runtime_audit.json`) is byte-identical to the one the unchanged
+converter wrote (`tests/test_campaign_split.py`, `A10_GOLDEN`).
+
+* a10 is STRICT: an unsupported operation fails the conversion. A map with `STRICT = False` (a30) is compiled in skip-and-log mode: an unsupported action emits nothing, an unsupported predicate emits one
+  constant (the value that lets a `sleep_until` pass when only `and`/`or`/`not` lie between the wait and the predicate, 1 at an even `not` depth and 0 at an odd one; else 0), and every skip is a row of
+  `runtime_audit.json` `skipped` (script, op, kind, count, behaviour, polarity). `gated_waits` lists the waits made only of skipped predicates and constants, with `passes` and `deadlock_risk`.
+* Static scripts are compiled into their call site (OpenCE runs a static script in the caller's thread); recursion or more than 4 nested bodies fail; parameters are not supported (no script uses them).
+* `begin_random`: exact OpenCE rule for up to 4 children (globals 122..124), larger sites run their children once each in order. Departure and constraint: vehicles SPEC D1 and adaptation 14.
+* `python tools/assets/convert_campaign.py --map a30 --dry-run` compiles a30 in memory and prints the skip table; it writes nothing. Since P-A4 (below) `build_map.py --map a30` writes the full package.
+
+## Wake and capacity (vehicles spec P-A3)
+
+`CAMPAIGN_VERSION` 5: 160 tracks (a10 uses 72, the a30 compile 103), 64 conversation statuses (a30 reaches index 58), the event `CAMP_WAKE` and a per-track dormant bit. The loader refuses every other version, so every `.dccp`
+was rebuilt (a10, a30 and the eight other Alpha maps all carry v5); a saved game from before is refused with the package id, as after any rebuild.
+
+* A dormant script (`hs_thread_new`: `sleep_until` NONE-1) is a track whose gate word carries `CAMPAIGN_TRACK_DORMANT` (bit 8; the stage gate stays in the low byte). It does not run until a wake.
+* `CAMP_WAKE` (arg = track index) is applied by `campaign_ack` (the level acknowledges it like any event): a dormant track starts at its first instruction; a track standing on a `WAIT` (`sleep_until`) or `DELAY` (`sleep`,
+  including `sleep -1`, which the compiler emits as a wait on a false constant) moves on, because OpenCE's `hs_wake` sets `sleep_until` to 0 and pops the `sleep_until` frame; a running track, a track at an event and a finished
+  track are left alone. A wake is never stored: a wake that comes before the script reached its sleep is lost. A track whose stage gate is not reached is not asleep either.
+* The compiler gives each script that a `wake` names (and that is not already a running thread track) a dormant track in first-wake order and patches the event's track index once every track exists. Differences and the a10 evidence
+  (the route test is unchanged): vehicles spec D2 "As built (P-A3)".
+* Checkpoints copy the dormant bits with the rest of `campaign_snapshot_t` (13,924 bytes); the VMU save stores them after the conversation statuses (`SAVE_VERSION` 2, [SAVEGAME.md](SAVEGAME.md)).
+
+## a30 as a compiled campaign (vehicles spec P-A4)
+
+a30 (Halo) is no longer an Alpha map: `src/map.c` row alpha 0, `map.bin` flag bit 0 clear (`export_map_info.py`, `build_map.CAMPAIGN = {a10, a30}`), no "ALPHA: MAP ONLY" banner, checkpoints and the VMU save are on
+(`level.c save_build` only refuses an Alpha map). `tools/assets/campaign_maps/a30.py` is PLAYABLE: `build_map.py --map a30 --only campaign,campaign-runtime` writes `a30.dccp` (126,668 bytes, 103 tracks of which 85 are
+dormant, 250 spawns, 2 device groups, 2308 instructions), `objects.bin`, `ai.bin`, `cameras.bin` and `runtime_audit.json`; `build_map.stage_map` stages the first four (no json). The editor profile (disabled spawns by id) is a10's and is
+not applied to another map. The 256 precomputed spawns are 250 units placed (107 in `a30_a`, 143 in `a30_b`, not "all bsp 0": review log 43) plus the 6 locations of the one squad with no actor type (`the_last_stand/wolf`).
+
+**What the runtime does differently for a map that is not a10** (`map.h`): the level select offers the beginning only (`campaign_section_count`, `map_start_count`; the six sections are a10's `cheat_*` teleports, `campaign_begin_at`
+refuses a package without `CAMPAIGN_FLAG_A10_STAGES`); the BSP file names come from `campaign_bsp_name(map, bsp)` (a10 `a10a..a10g`, a30 `a30_a`, `a30_b`); the player starts with the scenario's starting profile when it has one
+(`players.c:1491 player_add_equipment`: a30 assault rifle 60/120 and pistol 12/64; a10's profile is empty and its pistol comes from the cryo script, so a10 is unchanged); the dialogue index and the cutscene file are loaded only for a map
+that has them (`map_has_dialogue`, `map_has_cinematics`: a10 only, a30 has neither yet: vehicles spec adaptations 11 and 15, follow-up F4). Without a dialogue index every scripted line is dropped by the voice queue (its duration is 0), the
+script still waits the line's real length from the a30 audio manifest (the compiler reads `assets_build/a30/audio/audio_manifest.json` now, `halotags.audio_dir`), and music never starts; the units are silent (`aivox.py` `NO_VOCALS_YET`, F4).
+
+**New predicates** (appended to `CAMP_P_*`, no enum value reused; `CAMPAIGN_VERSION` stays 5 because a10 must stay byte-identical and an old runtime rejects the new ops by its op check):
+
+| Predicate | OpenCE | Port |
+|---|---|---|
+| `CAMP_P_GROUP` (group index) | `devices/devices.c:824 device_group_get_value` returns `group->actual_value`; hs `device_group_get` | `campaign_t.group_value[g]` from `devices_group_get`, published by the level each frame; the loader refuses an index past `group_count` |
+| `CAMP_P_SAFE_SAVE` | `game/game.c:533 game_safe_to_save`: enemies see the player, dangerous projectiles / items / effects, a dangerous unit, a player in the air, a dead player, `vehicle_moving_near_any_player` | `!campaign.unsafe_save`, set from the test `autosave_frame` applies to a checkpoint request: `busy` (enemy aware or within 4 wu, a projectile in flight, a unit dying), `player_grounded`, player alive, and since P-B5 `vehicle_moving_near_player` (a vehicle moving within 10 wu of a player on foot). MISSING data: dangerous items and effects near the player |
+| `CAMP_P_SAFE_SPEAK` | `game.c:590 game_safe_to_speak`: a dangerous projectile near the player, or the player dead | `!campaign.unsafe_speak` = no projectile in flight and the player alive (`gameplay_projectiles_near_player`) |
+| `CAMP_P_LIVING_FRACTION` (ai ref) | `ai/ai_script.c:2026 ai_scripting_living_fraction`: living count over `original_count` (`:4620 ai_scripting_count_internal`), 0 when none was placed | living units over the sum of `spawn_original_count` (a death or a scripted erase keeps it, as `CAMP_P_STRENGTH` notes) |
+| `CAMP_P_GAME_TIME` | hs `game_time` = `game_time_get`, "ticks elapsed since the start of the game" | `campaign_t.game_ticks` = `gameplay.tick` (restored with a checkpoint) |
+
+The unset defaults are the safe ones (`unsafe_*` 0, group value 0, ticks 0), so a host without a level (tests) passes `game_safe_*`.
+
+**New AI orders** (`AI_OP_*` appended; `src/ai.c`, `src/gameplay.c`): `ai_disregard` -> `AI_OP_DISREGARD` (`ai/ai_script.c:4044 ai_scripting_ignore` sets `_unit_ignored_by_actors_bit` on the units of the object list;
+`ai/actor_perception.c:3806` turns it into `prop->ignore`, so no actor targets that unit): the unit carries `AI_U_IGNORED`, mirrored to `GP_AI_IGNORED`, and `sense` skips it and lets an ignored target go. `ai_maneuver_enable` ->
+`AI_OP_MANEUVER_ENABLE` (`ai_script.c:1232` sets `platoon->maneuver_disable = !enable`; `ai/encounters.c:3555` and `:3927` ignore the maneuver of a disabled platoon): `maneuver_off` platoon bits, and `ai_retreat`
+skips those platoons (the port has no automatic maneuver rule, `ai_retreat` is its only maneuver trigger). `ai_free_units (ai_actors ref)` is `AI_OP_FREE` (`ai_script.c:3802` detaches the actors from their encounter; the
+port's free flag is the same op as `ai_free`); `(vehicle_riders X)` over a Warthog is a `CAMP_VEHICLE` free-riders event since P-B5. `ai_erase_all` (`ai_script.c:2957 ai_erase(NONE, NONE, NONE)`) expands at compile time to one
+`CAMP_ERASE` per encounter (22). `volume_teleport_players_not_inside` (`hs/hs_library_external.c:1066`) compiles to `if not (player in volume) CAMP_TELEPORT flag` for the one player (co-op spreading is not in the port).
+
+**Still skipped and logged** (the audit's `skipped`; the expected set is frozen in `tests/test_campaign_a30.py EXPECTED_SKIPS`, 393 nodes in 27 (op, kind) groups since P-B5): the vehicle class of phase C (`vehicle_unload`, `ai_go_to_vehicle`,
+`vehicle_test_seat_list` of the Pelican, `vehicle_hover`, `recording_*`, `object_teleport` of an object, `unit_set_enterable_by_player` and `unit_enter_vehicle` of vehicles that are not Warthogs, the object nav points, `object_destroy` of an actor), `object_set_collideable` (11,
+the c_dropship only: no objcoll toggle), `camera_time` (3, cutscene scripts), the cutscene and presentation ops (`custom_animation`, `objects_attach`, `ai`, `cutscene_intro`, `cutscene_bridge`), `damage_object`, `ai_allegiance`,
+`ai_attach` and the two `tutorial_sniper` predicates. Waits made only of skipped predicates: 6, all passing, none a deadlock risk.
+
+**Known dependency, not a bug of the compiler:** `mission_cave` and `obj_cave_prompt` wait on `device_group_get` of `bridge_control_position` (group 1). Only the scenario's `bridge_control` (a device control, the one control
+of a30) changes that group, and the port has no controls yet (doors spec F1). With the predicate real, the cave stays at its gap wait until the control exists; the old skip constant hid that. The host route test plays the control by
+writing the group. Vehicles spec review log 44 and the open item in the ROADMAP.
+
+**Checkpoints:** 32 `CAMP_CHECKPOINT` events (14 `game_save`, 17 `game_save_no_timeout`, 1 `game_save_totally_unsafe`). The census counts 39 call nodes: five `save_*` scripts that nothing wakes in the scenario
+(`save_rubble_arrival`, `save_rubble_wave_1`, `save_river_wave_1/3/4`), `save_cave_bridge` (woken only by the skipped `cutscene_bridge`) and the totally-unsafe save inside the static `cinematic_skip_start`. That static
+(`cinematic_skip_start_internal`, `game_save_totally_unsafe`, wait for `game_saving`, `not game_reverted`) stays the approximated-true predicate: a30 loses the checkpoint it would write before its intro and before each extraction.
+
+Tests: `tests/campaign_test.c` (`test_a30_predicates`, `test_a30_predicates_are_validated`, `test_map_driven_names`, and the real a30 route: `campaign_test <a30.dccp> a30` walks the intro, `first_arrival`, the first waves, the cave,
+the BSP switch and the cave exit that wakes the three missions), `tests/ai_test.c` (disregard, maneuver, the a30 `ai.bin`), `tests/gameplay_test.c` (`disregard`), `tests/map_test.c`, `tests/menu_test.c`,
+`tests/test_campaign_a30.py`, `tests/test_maps.py`, `tests/test_campaign_conversion.py`, `tests/test_campaign_split.py` (a10 byte-identical against the golden of the end of P-A3).
+
+## Vehicles: the export (vehicles spec P-B1)
+
+Data only, no runtime code yet: `assets_build/a30/vehicles.bin` (`DCVH`) holds the six palette vehicles' tag values, the 31 placements and the ground material scales; the anim graphs carry `DCVS` side blobs. What is baked,
+from which OpenCE function, the Dreamcast departures (meshes of about 600 triangles instead of cards, the Chief seated through baked clips, no volatile-surface bit, old-physics vehicles refused until phase C) and the
+measured budgets are in [VEHICLES.md](VEHICLES.md) and the SPEC (`plans/vehicles/SPEC.md`, "P-B1 as built", review log 50-57). `campaign/objects.bin` and the `object_create` path are unchanged: `.pl` vehicle rows are
+still skipped in campaign mode except the render-only a10 cryotube (`level.c load_models`); since P-B3 gameplay vehicles come from `vehicles.bin` placements (next section).
+
+Tests: `tests/test_export_vehicles.py`, `tests/test_models.py`, `tests/test_a10_pak_unchanged.py` (a10 `models.pak` / `anims.pak` byte-identical against a golden, `A10_PAK_GOLDEN=<dir>`).
+
+## Vehicles: placement and drawing (vehicles spec P-B3)
+
+`object_create`, `object_create_anew` and `object_destroy` of a vehicle name stay `CAMP_OBJECT` events (the object name index, the checkpointed object bits that the doors and scenery use); `src/level.c vehicles_reconcile` creates
+the `vehicles.bin` placement that carries that name (at its scenario position, awake, `vehicle_create`), destroys it when the bit says destroyed, and does nothing for a live name (OpenCE `object_new_from_scenario`: a live name is
+not created again). A placement that is not `not placed` exists from the BSP load. Only simulated types (the Warthog) get a model and a vehicle; the other four palette types stay a state bit until phase C. The vehicles are reset by a BSP
+load and a new game and recreated from the object bits at their placements; a checkpoint restore puts the saved `vehicles_t` back after its BSP load (P-B6, the saved game keeps no poses, F11). Drawing, the LOD rule, the seated Chief, the dev preview flag and the budget gate:
+[VEHICLES.md](VEHICLES.md) "Placement and drawing", SPEC "P-B3 as built", review log 65-73. No campaign format change (`CAMPAIGN_VERSION` stays 5).
+
+Tests: `tests/test_vehicle_draw.py`, `tests/vehicle_test.c`, `tests/test_campaign_integration.py` (stubs for the new statics).
+
+## Vehicles: scripts (vehicles spec P-B5)
+
+`CAMP_VEHICLE` (event 31; `aux = op | scenario object name << 8`, ops 2 teleport, 3 enter, 4 exit, 5 enterable, 10 free riders; 6..9 are phase C and refused by `validate()`) and the two predicates `CAMP_P_VEH_SEAT_TEST` (40) and `CAMP_P_VEH_IN_VOLUME` (41)
+are appended to the enums; `CAMPAIGN_VERSION` stays 5 and a10 stays byte-identical. The level publishes the vehicle table through `campaign_t.vehicle_query` (NULL, as in every map without vehicles: both predicates are false, `_all` true) every
+`campaign_step`. `level.c campaign_events` applies a `CAMP_VEHICLE` event after the ack, like `CAMP_OBJECT`. The checkpoint rule is `vehicle_moving_near_player` in both copies of `game_safe_to_save` (the script predicate and the checkpoint request).
+Seat labels travel as 16 bit hashes (`campaign_label_hash`). Everything, the OpenCE sources and the labelled differences: [VEHICLES.md](VEHICLES.md) "Scripts", SPEC "P-B5 as built", review log 86-93.
+
+Tests: `tests/campaign_test.c`, `tests/test_vehicle_scripts.py`, `tests/vehicle_test.c`, `tests/test_campaign_a30.py`.

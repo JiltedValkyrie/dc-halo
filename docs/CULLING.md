@@ -119,3 +119,30 @@ of either winding, two hops, a room with no portal never reached, sphere beside 
 opening rejected, clipping an edge accepted); `tests/test_bsp_cells.py` partition
 (split by bounds, small cell merge, gap fallback, single subcluster). All BSPs
 regenerated. Triangle counts and the wall case await the user's dev image boot.
+
+## M8 culling repairs (PERF_PLAN phase 5, 2026-10-18)
+
+Source: OpenCE `structure_visibility_traverse_cluster` (the rectangle walk this port already follows); the changes below are speed and
+completeness, not new behaviour.
+
+- **DCO2 chunk owners.** `convert_bsp.py` `pack_owners`: `'DCO2' | count u32 | count x 4 x u64`, bit c of the 256 bit mask = cluster c lists
+  a surface of the chunk. The first format (DCOW, one u64) cut the mask at cluster 63, so the 11 BSPs with more than 64 clusters
+  (a50_hangar, a50_muster, c10_exterior a-d, c20_2/3, d20_hangar, d20_muster, d40e) fell back to the home cluster rule and
+  `chunk_in_view` skipped the rectangle test for every chunk. Runtime (`level.c`): `chunk_owner` is `uint32_t (*)[8]`, `build_chunk_order`
+  ANDs eight words with `vis_bits` (the `vis64` mask is gone), and `chunk_in_view` walks the set owner bits with `__builtin_ctz`. The loader
+  reads DCO2, and a DCOW file only when the BSP has 64 clusters or fewer (then in words 0 and 1, identical to before); a DCOW file for a
+  larger BSP is ignored, which is today's home cluster behaviour. Maps get DCO2 when their converter runs (`build_map.py` runs
+  `convert_bsp.py`); a10 was regenerated 2026-10-18. a10 has at most 58 clusters, so DCO2 changes nothing there: that is what the
+  `CULL byp` counter shows (a10 byp 8-28 per frame in Boot A was all the near-the-eye case below, none the cluster limit).
+- **Portal adjacency** (`src/portal_adj.h`, built at BSP load): `portal_walk` loops its cluster's own portals, ascending, instead of
+  scanning every portal of the BSP per visit (same visit order, same result; `tests/portal_adj_test.c` checks it against the scan), and
+  loads XMTRX once per visit instead of once per portal. Without adjacency (allocation failure) rectangles stay off, so everything in the
+  PVS draws.
+- **Budget overrun**: unchanged. A stopped walk keeps the conservative all-on fallback. Boot A read `CULL ovf 0` in every shot with 6-8
+  walks per frame, so `PORTAL_WALK_MAX` (4096) stays.
+- **Near-plane rectangles: not done (departure from the plan, with the reason).** The plan clips a straddling portal or chunk box to
+  z = near_z and projects the rest. A ray in the view frustum that passes through the part of a portal nearer than near_z in depth
+  continues into the next room and is visible, but the clipped polygon has no footprint for it, so the next room would be culled while the
+  eye is within about 10 cm of the portal plane (standing in the doorway). Clipping at an epsilon instead keeps those rays, and then the
+  clipped polygon's extent is huge on one axis, so there is nothing left to narrow. For chunk boxes the bypass is the box reaching the eye:
+  the floor and walls around the camera, which are in view anyway. The pass-through stays (`prof_rect_bypassed` counts those chunks).

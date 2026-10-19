@@ -206,9 +206,7 @@ void anim_mat_identity(anim_mat_t *m) {
 }
 
 void anim_mat_mul(const anim_mat_t *a, const anim_mat_t *b, anim_mat_t *out) {
-    shz_xmtrx_load_3x4(a);
-    shz_xmtrx_apply_3x4(b);
-    shz_xmtrx_store_3x4(out);
+    shz_xmtrx_load_apply_store_3x4(out, a, b);   /* the load, multiply and store pipelined; out never aliases a or b at the call sites */
 }
 
 /* OpenCE matrix4x3_rotation_from_quaternion: forward, left and up are the images of the x, y, z axes (columns here); not-quite-unit

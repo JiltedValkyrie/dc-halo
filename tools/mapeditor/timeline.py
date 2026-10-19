@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from . import formats as F
-from .catalog import Entity, KIND_NAMES, is_vehicle_name
+from .catalog import Entity, KIND_NAMES
 
 CHECKPOINT = 60                 # ticks between state snapshots (2 s)
 DEFAULT_FOV = 1.22173048        # src/cinematic.c cinematic_stop: 70 degrees
@@ -424,7 +424,7 @@ class CutsceneTimeline:
                       model_tag=a.model, model_name=model_name, position=tuple(float(x) for x in pos),
                       rotation=tuple(float(x) for x in rot), scale=float(scale), variant=int(a.variant), bsp=bsp,
                       bsp_name=bsp_name, scene=self.scene, object_index=a.object_index, clip=clip, clip_frame=clip_frame,
-                      default_shown_as="card" if is_vehicle_name(model_name) else "model", override=override,
+                      default_shown_as="model", override=override,
                       parent_object=a.parent if pose else None, clip_index=clip_index, clip_frames=clip_frames)
 
 

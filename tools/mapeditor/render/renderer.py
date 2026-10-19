@@ -7,9 +7,9 @@ What is drawn (all of it matches what the Dreamcast does, see docs/DCE_MAP_EDITO
   - models  the catalog's models.pak mesh, first permutation per region, idle pose; shade = 0.45 + 0.55 n.sun (level.c draw_part),
             (0.65 + 0.35 n.sun) * 1.3 in a cutscene on the a10_space BSP (level.c:1853)
   - cards   the baked cel nearest to the eye, camera-facing quad pulled toward the eye (level.c draw_cards, render/cards.py).
-            A Card request the model cannot meet (static atlas missing, scripted clips incomplete) is what the game does: a
-            non-vehicle falls back to its model (level.c resolve_card_requests / impostor_card_representation), a vehicle is
-            hidden, which the editor shows as the red NO CARD quad so it can be found
+            A Card request the model cannot meet (static atlas missing, scripted clips incomplete) is what the game does: it
+            falls back to its model (level.c resolve_card_requests / impostor_card_representation), vehicles included. A card
+            the editor itself cannot load is the red NO CARD quad so it can be found
   - BSP     baked vertex light x texture, culled per chunk AABB; no brightness lift unless asked (bsp_floor)
   - context a cutscene's static .pl props (Entity.context): drawn like any entity but with no pick id, label or bounds
 Depth is reverse-Z on a 32 bit float buffer when ARB_clip_control exists (near 0.02 wu, far 20 000 wu need it).
@@ -22,7 +22,7 @@ from OpenGL import GL
 from . import shaders as S
 from .cards import card_quads
 from .geometry import aabbs_visible, frustum_planes, project_points, spheres_visible
-from ..catalog import READY, is_vehicle_name
+from ..catalog import READY
 from .gpu import (INSTANCE_DTYPE, INSTANCE_STRIDE, TRANSLUCENT_KINDS, BspGL, Targets, TextureStore, marker_mesh, mesh_from_model,
                   voidp)
 
@@ -380,8 +380,7 @@ class Renderer:
                         c = np.asarray(card.centre, np.float64)
                         lmin, lmax = c - card.half * 0.7, c + card.half * 0.7
                 else:
-                    kind, gkey = "nocard", ("nocard",)    # a card the game cannot show: a red NO CARD quad, never a silent model
-                    note = f"the game hides this vehicle: {why}" if verdict == "hide" else ""
+                    kind, gkey = "nocard", ("nocard",)    # a card the editor cannot show: a red NO CARD quad, never a silent model
             else:
                 kind, gkey = ("model" if gk != ("marker",) else "marker"), gk
             mk = getattr(e, "marker", None) if e.source == "gameplay" else None
@@ -426,9 +425,9 @@ class Renderer:
         return [e for e in self.entities if not e.context]
 
     def _card_verdict(self, e):
-        """What the Dreamcast does with a Card request for this entity: ('ok' | 'degrade' | 'hide', reason).
+        """What the Dreamcast does with a Card request for this entity: ('ok' | 'degrade', reason).
         src/impostor.c impostor_card_verdict: a card is shown only when its static atlas is resident and every scripted clip of the
-        model in this scene is (catalog.card_status READY); otherwise a vehicle is hidden and everything else is drawn as its model
+        model in this scene is (catalog.card_status READY); otherwise it is drawn as its model, vehicles included
         (level.c resolve_card_requests, impostor_card_representation)."""
         scene = e.scene if e.source == "cutscene" else None
         key = (int(e.model_tag), scene)
@@ -442,8 +441,7 @@ class Renderer:
                 except Exception:  # noqa: BLE001 - unknown model: the plain card path decides
                     st = None
                 if st is not None and st.state != READY:
-                    vehicle = is_vehicle_name(e.model_name or self.catalog.model_name(int(e.model_tag)) or "")
-                    hit = ("hide" if vehicle else "degrade", st.reason)
+                    hit = ("degrade", st.reason)
             self._verdicts[key] = hit
         return hit
 

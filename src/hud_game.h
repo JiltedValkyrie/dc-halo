@@ -57,6 +57,9 @@ int hud_game_ready(void);
 void hud_game_release(void);
 /* Updates the OpenCE HUD state and queues its quads. Call inside the translucent list. */
 void hud_game_frame(const hud_frame_t *frame);
+/* Diagnosis: microseconds per hud_game_frame section and in the meter pips, and the pips drawn, since the last call (then zeroed). */
+enum { HUD_PROF_UPDATE, HUD_PROF_WEAPON, HUD_PROF_UNIT, HUD_PROF_SENSOR, HUD_PROF_NAV, HUD_PROF_MESSAGES, HUD_PROF_SCREEN, HUD_PROF_PIPS, HUD_PROF_SLOTS };
+void hud_game_profile(uint32_t us[HUD_PROF_SLOTS], uint32_t *pips);
 /* The sound tags hud_game_frame plays (preload them before the first frame): ui\hud\cyborg unhi sounds block. */
 #define hud_game_sound_tags hud_sound_tags   /* five tags by flag bit, hud_sound.c */
 /* Stops the looping warning sounds (pause to menu, level exit); hud_game_reset and hud_game_release do this too. */
@@ -68,6 +71,10 @@ void hud_game_reset(void);
 void hud_game_help(const char *name);
 /* The swap prompt ("Hold X to swap for <weapon>", hud message swap_weapon): the items string of the weapon, -1 to clear. Call each frame. */
 void hud_game_swap_prompt(int string_index);
+/* The vehicle prompts (vehicles spec P-B4): kind 1 "Press <action> to <seat text> the <vehicle>." (hud message enter_vehicle; arg0 = the seat's
+ * hud text message index, arg1 = the vehicle's, strings of the globals' alternate icon text), kind 2 exit_vehicle (arg0 = the vehicle's), 0 clears. Call each frame;
+ * it replaces the swap prompt and the help text while it is up. */
+void hud_game_vehicle_prompt(int kind, int arg0, int arg1);
 /* hud item message text, formatted with the quantity when it takes a %d (hud_add_item_message). index: hud_item_messages string. */
 void hud_game_item(int string_index, int quantity, int ticks);
 /* A hit on the player from `source` (the damage arrows). */

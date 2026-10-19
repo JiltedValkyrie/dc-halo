@@ -110,6 +110,27 @@ counts as list-full; processed geometry can
 greatly exceed visible/submitted triangles. Instrumentation is wall-clock sampling,
 not an assertion that the named job spent every measured microsecond executing.
 
+## M8 sim and culling counters (PERF_PLAN phase 0, 2026-10-18)
+
+Four VERBOSE rows under `GPU screen`, from `src/perf_counters.h`, `coll_stats_read_reset` (collision.c) and level.c. Sim counters
+accumulate over the ticks since the previous render and are snapshot and cleared at the start of each render (`frame_counters_reset`);
+culling counters are the previous render's. One frame of lag, shown as the last completed frame. They never feed gameplay.
+
+- `TRACE sight fire steer pick move proj plyr`: world traces by caller. sight = `sense()` and `attack()` visibility; fire =
+  `fire_line_clear()` per bursting tick; steer = ai.c corner-cut; pick = one per firing-position candidate; move = actor body
+  sweeps (`actor_move`, one slide plus ground per call, each several traces); proj = `find_hit()` world sweep (projectiles and
+  shots); plyr = the player's body sweeps.
+- `COLL pt boxT faceT  PRED`: BSP point descents (a radius sweep is ~14), sheets that got a bounds test, sheets that reached the face
+  test (boxT/faceT is the cost the phase 3 sheet grid removes), and campaign WAIT predicate evaluations.
+- `CULL walks ovf rej byp clip`: portal-walk visits, walks that overran the budget and switched rectangle rejection off (the all-on
+  fallback), chunks rejected by a portal rectangle, chunks that skipped the rectangle test (more than 64 clusters, or a box reaching
+  the eye) and triangles sent through `clip_emit`.
+- `SIM ai gp drop`: AI ticks and gameplay ticks run since the previous render, and gameplay's dropped-tick total.
+
+PEAK semantics changed: `sample_resource_peaks()` (a mallinfo free-list walk) now runs each frame only while DEBUG INFO is not OFF; it
+still samples after every BSP load. With the overlay off, PEAK freezes at the last load sample, so read it with the overlay on. The
+overlay snprintf rows were already VERBOSE-only (`draw_stats` is gated on `show_stats`, `draw_verbose` on `show_stats>=2`).
+
 ## Reduced-resolution RTT: wait accounting and pipelining (2026-10-16, REMOVED the same day)
 
 **Removed.** Measured on hardware: 26 fps at 100% against 21 fps at 25%. The second scene (stretched world texture plus HUD) and its
@@ -120,8 +141,11 @@ VERBOSE row reads `GPU screen X ms (WxH direct)`. What follows is the history of
 KOS (`kernel/arch/dreamcast/hardware/pvr`), checked in source:
 
 - `pvr_scene.c` `pvr_start_ta_rendering`: the first `pvr_list_begin` after a `pvr_scene_begin*` calls `pvr_wait_ready`,
-  then `pvr_wait_render_done` when the vertex buffer is not double-buffered. `level_pvr` disables double buffering and
-  DMA, so the block happens at that first list begin, not at `pvr_scene_begin`.
+  then `pvr_wait_render_done` when the vertex buffer is not double-buffered. `level_pvr` disabled double buffering until
+  2026-10-19, so the block happened at that first list begin, not at `pvr_scene_begin`. It now double buffers: KOS
+  `pvr_buffers.c` `pvr_allocate_buffers` (:249-310) allocates both TA banks either way, so the single buffer saved no
+  VRAM, it only serialised CPU and GPU. `render_drain` (`pvr_wait_ready` + `pvr_wait_render_done`) now fences every
+  VRAM free, since the CPU runs a frame ahead of the render.
 - `pvr_wait_ready` waits only for `ta_busy`, and `pvr_irq.c` `pvr_render_lists` clears `ta_busy` when a render
   **starts**. So `pvr_wait_ready` alone does not mean the last render is done.
 - A render to texture starts without waiting for vblank; a screen render waits for the last flip.
@@ -156,3 +180,10 @@ Source trace: OpenCE `source/render/render.c:render_window` separates visibility
 objects and structure passes; `source/structures/structure_render.c` uses
 `structure_render_preprocess` and `structure_render_lightmaps`. These motivate
 diagnostic boundaries only. No source behavior changed by the profiler.
+
+## Vehicles row (vehicles spec P-B3)
+
+On a map with `vehicles.bin` (a30) the VERBOSE overlay has one more row under CARDS: `VEHICLES n live  m seated  T tris drawn  K traces  evict E refused R  verts left V`. `T` is the triangles the vehicles and their
+seated riders drew this frame (both passes), `K` the world traces of the solver in the frame (at most 34 per awake Warthog tick, up to four ticks), `E` / `R` the table-full audit counters of `vehicle_create`, `V` the object list
+vertices still free after the frame's models. It is read-only; it never feeds gameplay. The host estimate of the solver cost (about 0.1 ms per driven tick on the Dreamcast) is a x25 extrapolation, a HYPOTHESIS until this row and the
+frame profile are read on hardware.

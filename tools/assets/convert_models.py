@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Convert every a10 `mode` (model) tag into a compact skinned model 'DCMD' and pack them in models.pak.
 
-  python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low] [--no-import]
+  python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low] [--no-import] [--vehicle-lod]
                                           [--decimate RATIO [--max-deviation D]] [--only-model TAG]
+  --vehicle-lod: the scenario's vehicle palette models get the gameplay policy (600 triangles near from the low slot, far >= 250, never a card;
+  vehicles spec D9).  Only maps whose campaign module declares VEHICLES pass it (build_map.py); a10 and every other map convert as before.
   --decimate: quadric edge-collapse every part (>= 48 tris, not hand-imported) down to RATIO of its triangles.
 
 Output: assets_build/<map>/models.pak ('DCMP' | count | count x {tag u32, offset u32, size u32} | blobs, 32B aligned)
@@ -138,6 +140,45 @@ BUDGETS = {}   # model tag index -> near budget, filled in by main()
 # Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
 # (the lifepod: 4370 triangles near, a whole list's object share for one model).
 FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
+# Gameplay vehicles (--vehicle-lod, vehicles spec D9; only the maps whose campaign module declares VEHICLES, a30 first): the user ruled that a
+# vehicle in gameplay is never a card, and Halo-64 (tools/n64/models.py LOD_PREFERENCE, GROUP_BUDGETS["vehi"]) draws every model from ONE low
+# geometry decimated to 600 triangles.  Slots are OpenCE geometry_indices[k] (models/model_definitions.h: k = 0 super low .. 4 super high; the
+# tag's detail_cutoff_pixels[k] pairs with the same k, halotags names those fields in the opposite order).  Near = the first slot of the
+# preference that has a geometry (low, super low, medium, high, super high); far = the next lower-detail slot with a DIFFERENT geometry, else
+# the near geometry decimated again (Warthog: super low and low are one geometry).  Far target = max(250, 40% of the near triangles): a
+# Halo-64 deviation (Halo-64 gives units no far version); the far geometry keeps its textures.
+VEHICLE_BUDGET = 600
+VEHICLE_MAX_TRIANGLES = 700          # the build fails above this per drawn near version (the decimator overshoots articulated models)
+VEHICLE_FAR_MIN = 250
+VEHICLE_FAR_SHARE = 0.4
+VEHICLE_SLOT_PREFERENCE = (1, 0, 2, 3, 4)   # Halo-64 low, super low, medium, high, super high as OpenCE slot indices
+SLOT_NAMES = ("super low", "low", "medium", "high", "super high")
+# Characters (the user's rulings 2026-10-18, PERF_NOTES): near stays the best geometry at GROUP_BUDGETS["bipd"] (1200). The far version is
+# halo-64's biped (tools/n64/models.py: the first slot of LOD_PREFERENCE with a geometry, GROUP_BUDGETS["bipd"] = 600 triangles) instead of
+# the lowest slot at a quarter of the near budget, which lost heads. A first try used the 600 version as the NEAR one: too harsh close up.
+# Heroes (level.c HERO_MODELS: Cortana, the captain, the Chief) keep the old rule.
+BIPED_BUDGET = 600
+# The user found the hard 600 too steep (2026-10-18): the far biped is decimated the halo-64 way, shape first. A collapse that moves the
+# surface further than this share of the part's size is refused (halo-64 FIRST_PERSON_DEVIATION, 0.015), so 600 is a most, not a cap.
+BIPED_DEVIATION = 0.015
+HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
+BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
+VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
+VEHICLE_UNLOCK = set()   # vehicle models whose first pass left more than VEHICLE_MAX_TRIANGLES near: converted again with the seam edges free
+
+
+def vehicle_slots(permutation, geoms):
+    """One region permutation -> (near slot, near geometry, far slot, far geometry); (-1, -1, -1, -1) when it has none (vehicle policy above)."""
+    by_slot = [permutation[name] for name in SLOT_NAMES]
+    for near_slot in VEHICLE_SLOT_PREFERENCE:
+        near = by_slot[near_slot]
+        if 0 <= near < len(geoms):
+            for far_slot in range(near_slot - 1, -1, -1):
+                far = by_slot[far_slot]
+                if 0 <= far < len(geoms) and far != near:
+                    return near_slot, near, far_slot, far
+            return near_slot, near, max(near_slot - 1, 0), near   # no distinct lower slot: the far mesh is the near geometry decimated again
+    return -1, -1, -1, -1
 # Parts drawn only in cutscenes (part flag PART_CINEMATIC_ONLY, level.c draw_regions): model path -> shader paths. OpenCE
 # (models.c render_model) draws every part of the chosen detail level, so every a10 cryotube shows the Chief baked into its near
 # geometry (1833 of its 2960 vertices). Port departure: the player never sees him in a tube in gameplay, and eight tubes in one room
@@ -146,14 +187,18 @@ PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 CINEMATIC_ONLY = {"levels\\a10\\devices\\cryotube\\cryotube": {"characters\\cyborg\\shaders\\armor"}}
 
 
-def decimate_to(v, tris, target, lock_open=True):
+def decimate_to(v, tris, target, lock_open=True, deviation=None):
     """Quadric edge collapse (halo-64) of a part down to `target` triangles, cross-node collapses allowed (not for the hands).
     lock_open False (far versions): open edges move too, or hard-surface models (lifepod, cryotube) barely simplify."""
     if len(tris) // 3 <= target:
         return v, tris
     verts = [(int(v["n0"][i]), tuple(float(c) for c in v["p"][i]), tuple(int(c) for c in v["uv"][i])) for i in range(len(v))]
     tri_in = [tuple(tris[i:i + 3]) for i in range(0, len(tris), 3)]
-    out = decimate_mod.decimate(verts, tri_in, target, True, None, lock_open)
+    max_dev = None
+    if deviation is not None:   # halo-64 FIRST_PERSON_DEVIATION style: a share of the part's bounding box diagonal; the target is a most
+        used_p = v["p"][sorted(set(tris))]
+        max_dev = deviation * float(np.linalg.norm(used_p.max(0) - used_p.min(0)))
+    out = decimate_mod.decimate(verts, tri_in, target, True, max_dev, lock_open)
     used = sorted({i for t in out for i in t})
     remap = {old: new for new, old in enumerate(used)}
     return v[used], [remap[i] for t in out for i in t]
@@ -269,6 +314,21 @@ def detail_census(infos):
         print(f"  detail {state:24} models {r['models']:<3} {r['shader']}")
 
 
+def vehicle_census(infos):
+    """--vehicle-lod: the triangle count of every gameplay vehicle model; fails above VEHICLE_MAX_TRIANGLES near (vehicles spec D9)."""
+    rows = [i for i in infos if "vehicle_lod" in i]
+    if not rows:
+        return
+    print(f"vehicle models (budget {VEHICLE_BUDGET} near, far >= {VEHICLE_FAR_MIN}, limit {VEHICLE_MAX_TRIANGLES}):")
+    for i in rows:
+        v = i["vehicle_lod"]
+        print(f"  {i['name']:42} near {v['near_tris']:4} far {v['far_tris']:4}  slot {v['near_slot_name']} -> {v['far_slot']}"
+              + ("  far decimated" if v["far_decimated"] else "") + ("  SEAMS UNLOCKED" if v["seams_unlocked"] else ""))
+    over = [i["name"] for i in rows if i["vehicle_lod"]["near_tris"] > VEHICLE_MAX_TRIANGLES]
+    if over:
+        raise SystemExit(f"vehicle models over {VEHICLE_MAX_TRIANGLES} near triangles: {over}")
+
+
 def shader_uv_ratio(Va, Ia, parts, shader, uscale, vscale):
     """convert_bsp.uv_ratio over every stored part of one shader, in runtime base uv (raw / 32767 * u/vscale)."""
     tris = [Ia[fi:fi + ni].reshape(-1, 3).astype(np.int64) + fv for sh, _, fv, _, fi, ni, _ in parts if sh == shader and ni >= 3]
@@ -288,6 +348,9 @@ def convert(m, tag, only_low=False):
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
     need = set()
+    vehicle = tag.index in VEHICLE_MODELS and not only_low
+    biped = tag.index in BIPED_MODELS and not only_low and not vehicle
+    slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
     for r in n["regions"]:
         first = len(perms)
         for p in r["permutations"]:
@@ -297,6 +360,13 @@ def convert(m, tag, only_low=False):
             low = order[-1] if order else -1
             if only_low:
                 best = low
+            if vehicle:
+                near_slot, best, far_slot, low = vehicle_slots(p, geoms)
+                slots[len(perms)] = (near_slot, far_slot)
+            elif biped:
+                _, preferred, _, _ = vehicle_slots(p, geoms)   # the halo-64 slot preference: low, super low, medium, high, super high
+                if preferred >= 0:
+                    low = preferred
             first_marker = len(markers)
             for mk in p["markers"]:
                 markers.append(mk)
@@ -313,6 +383,8 @@ def convert(m, tag, only_low=False):
                             "rotation": inst["rotation"], "translation": inst["translation"]})
 
     budget = None if (DECIMATE or only_low or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    if vehicle and budget is not None:
+        budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
     read = {}   # geometry index -> [(part, vertices, triangles)] as stored
 
     def parts_of(gi):
@@ -335,7 +407,14 @@ def convert(m, tag, only_low=False):
     model_total = sum(max((gtris(b) for _, b, _, _, _ in perms[f:f + c] if b >= 0), default=0) for _, f, c in regions)
     ratio = 1.0 if budget is None or model_total <= budget else budget / model_total
     far_ratio = 1.0 if budget is None else max(min(1.0, FAR_MIN / max(1, model_total)), ratio * FAR_SHARE)
-    far_only = tag.path in FAR_ONLY and budget is not None
+    if vehicle and budget is not None:
+        far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
+        far_target = max(VEHICLE_FAR_MIN, VEHICLE_FAR_SHARE * min(model_total, budget))
+        far_ratio = min(1.0, far_target / max(1, far_total))
+    if biped and budget is not None:   # far = the halo-64 biped: its geometry at BIPED_BUDGET for the model as drawn
+        far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
+        far_ratio = min(1.0, BIPED_BUDGET / max(1, far_total))
+    far_only = tag.path in FAR_ONLY and budget is not None and not vehicle
     if far_only:
         ratio = far_ratio
 
@@ -366,14 +445,22 @@ def convert(m, tag, only_low=False):
                 # Articulated models share neck/shoulder seams between shader
                 # parts. Unlocking those edges in far LOD opened visible holes
                 # in the captain's uniform and detached his head.
-                keep_seams = len(nodes) > 1 or (role == "near" and not far_only)
-                v, tris = decimate_to(v, tris, share, keep_seams)
+                keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK
+                v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else None)
             sh = p["shader index"]
             tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
             if 0 <= sh < len(shaders):
                 w = wind.setdefault(sh, [0, 0])
                 w[0] += weak
                 w[1] += len(tris) // 3
+            # Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last
+            # one's, so a part stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped.
+            order = np.lexsort((v["n1"], v["n0"]))
+            if not np.array_equal(order, np.arange(len(v))):
+                inv = np.empty_like(order)
+                inv[order] = np.arange(len(order))
+                v = v[order]
+                tris = [int(inv[i]) for i in tris]
             nv = len(v)
             flags = p["flags"] if isinstance(p["flags"], int) else 0
             if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
@@ -436,8 +523,34 @@ def convert(m, tag, only_low=False):
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
                  detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
                          for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF])
-    obj = None
+    if vehicle and budget is not None:
+        stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK)
     return bytes(out), stats, (Va, Ia, parts)
+
+
+def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked):
+    """What a vehicle model draws: per region the largest non-blur permutation (a '~' name is the speed blur), summed.  near_slot / far_slot
+    are the OpenCE slots (SLOT_NAMES) of the region with the most near triangles; far_slot is the slot BELOW the near one even when the far
+    mesh is the near geometry decimated again (far_decimated)."""
+    def tris(key):
+        first, count = out_geoms[geom_map[key]]
+        return sum(p[5] for p in parts[first:first + count]) // 3
+    near = far = best_region = 0
+    near_slot = far_slot = -1
+    decimated = False
+    for _, first, count in regions:
+        rows = [i for i in range(first, first + count) if not perms[i][0]["name"].startswith("~") and perms[i][1] >= 0]
+        if not rows:
+            continue
+        i = max(rows, key=lambda r: tris((perms[r][1], "near")))
+        _, b, l, _, _ = perms[i]
+        n, f = tris((b, "near")), tris((l, "far"))
+        near, far = near + n, far + f
+        if n > best_region:
+            best_region, (near_slot, far_slot), decimated = n, slots[i], (b == l)
+    return {"near_tris": near, "far_tris": far, "near_slot": near_slot, "far_slot": far_slot,
+            "near_slot_name": SLOT_NAMES[near_slot] if near_slot >= 0 else None, "far_decimated": decimated,
+            "seams_unlocked": unlocked, "budget": VEHICLE_BUDGET}
 
 
 def write_obj(path, data):
@@ -501,6 +614,17 @@ def main(argv):
         for t in m.tags:
             if t.cls in GROUP_BUDGETS and t.node["model"]:
                 BUDGETS[t.node["model"].tag.index] = max(BUDGETS.get(t.node["model"].tag.index, 0), GROUP_BUDGETS[t.cls])
+        for t in m.tags:   # characters: the halo-64 policy above, heroes excepted
+            if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.path not in HERO_MODELS:
+                BIPED_MODELS.add(t.node["model"].tag.index)
+        if "--vehicle-lod" in argv:   # gameplay vehicles of the scenario's vehicle palette: ONE low geometry, 600 triangles, never a card
+            scn = m.find("scnr")[0].node
+            placed = {int(v["type"]) for v in scn["vehicles"]}   # a palette entry no placement uses is never created: it keeps the old rule
+            for k, entry in enumerate(scn["vehicle palette"]):
+                if k in placed and entry["name"] and entry["name"].tag.node["model"]:
+                    VEHICLE_MODELS.add(entry["name"].tag.node["model"].tag.index)
+            for index in VEHICLE_MODELS:
+                BUDGETS[index] = VEHICLE_BUDGET
         BUDGETS[-1] = 0   # marks "budgets on"
     infos, blobs, rows = [], bytearray(), []
     for t in tags:
@@ -514,6 +638,9 @@ def main(argv):
                 DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
         try:
             blob, stats, data = convert(m, t, "--lod-only-low" in argv)
+            if t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES:
+                VEHICLE_UNLOCK.add(t.index)   # the decimator overshoots a model whose seam edges are locked: once more with them free
+                blob, stats, data = convert(m, t, "--lod-only-low" in argv)
         except Exception as e:  # noqa: BLE001
             print(f"  FAILED {t}: {e!r}")
             infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
@@ -546,6 +673,7 @@ def main(argv):
     for i in sorted(ok, key=lambda i: -i["triangles"])[:8]:
         print(f"  {i['name']:50} tris {i['triangles']:6} nodes {i['nodes']}")
     detail_census(ok)
+    vehicle_census(ok)
 
 
 if __name__ == "__main__":

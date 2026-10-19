@@ -60,7 +60,7 @@ int impostor_card(const float centre[3], const float up[3], const float right[3]
 enum { IMPOSTOR_DRAW_NEAR, IMPOSTOR_DRAW_FAR, IMPOSTOR_DRAW_CARD, IMPOSTOR_DRAW_NONE };
 typedef struct {
     int has_card;        /* an impostor with a resident texture */
-    int force_card;      /* card required (vehicle, cutscene REPRESENTATION card, .pl byte 29 card); missing card never selects a mesh */
+    int force_card;      /* card required (cutscene REPRESENTATION card, .pl byte 29 card); missing card never selects a mesh */
     int force_mesh;      /* mesh required (.pl byte 29 mesh / cutscene mesh actor): no card rule applies. force_card wins when both */
     int locked;          /* never a card and never far: space-scale geometry, a hero in a cinematic */
     int animated;        /* a posed biped near enough to animate: its card would freeze it */
@@ -92,15 +92,12 @@ extern const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS];
 
 /* Card residency policy of one model, a pure seam over level.c so it is host-testable. OpenCE draws every object as a mesh
  * (render_objects.c render_object_list), so a card is a Dreamcast adaptation and a card request that cannot be satisfied
- * degrades to the mesh, the OpenCE behaviour, instead of failing the scene or hiding the object.
- * Exception kept from the vehicle policy: a vehicle with no atlas is hidden (not meshed by default: its mesh textures do not
- * fit the 8 MB PVR), and never aborts the scene. A vehicle whose every instance asked for the mesh (.pl byte 29 == 1 /
- * REPRESENTATION 1, the user's choice) is not a `vehicle` here at all (level.c vehicle_card); one with card and mesh
- * instances is a mixed model whose mesh textures stay resident. The scene is never aborted for a card. */
+ * degrades to the mesh, the OpenCE behaviour, instead of failing the scene or hiding the object. Vehicles follow the same
+ * rule as every other model (Default is the mesh, as in Halo-64). A model with card and mesh instances is a mixed model
+ * whose mesh textures stay resident. The scene is never aborted for a card. */
 enum { IMPOSTOR_ATLAS_UNTRIED, IMPOSTOR_ATLAS_RESIDENT, IMPOSTOR_ATLAS_NO_PAK, IMPOSTOR_ATLAS_NO_ROW,
        IMPOSTOR_ATLAS_BAD, IMPOSTOR_ATLAS_VRAM };
 typedef struct {
-    int vehicle;               /* vehicle under the card policy: a card, hidden without its atlas (no mesh fallback) */
     int card_requested;        /* some actor/placement of the model asks for a card (REPRESENTATION 2, .pl byte 29 == 2) */
     int mesh_requested;        /* some other actor/placement of the same model still draws its mesh */
     int atlas;                 /* IMPOSTOR_ATLAS_*: the static atlas of impostors.pak */
@@ -109,12 +106,11 @@ typedef struct {
 } impostor_card_state_t;
 enum { IMPOSTOR_CARD_NONE,     /* nothing asks for a card */
        IMPOSTOR_CARD_OK,       /* atlas (and every clip) resident: card actors draw cards */
-       IMPOSTOR_CARD_DEGRADE,  /* request unsatisfied: the model's placements draw as meshes */
-       IMPOSTOR_CARD_HIDE };   /* vehicle without its atlas: hidden, scene continues */
+       IMPOSTOR_CARD_DEGRADE }; /* request unsatisfied: the model's placements draw as meshes */
 int impostor_card_resident(const impostor_card_state_t *s);
 int impostor_card_verdict(const impostor_card_state_t *s);
 /* Mesh textures may stay unloaded: card resident and no other instance needs the mesh. Mixed card + mesh instances of one
- * model (a vehicle with a Model placement beside its card twins included) keep its mesh textures. */
+ * model keep its mesh textures. */
 int impostor_card_mesh_skippable(const impostor_card_state_t *s);
 /* Short reason a card is not resident (for the loading log). */
 const char *impostor_card_reason(const impostor_card_state_t *s);

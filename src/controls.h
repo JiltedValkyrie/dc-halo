@@ -103,6 +103,18 @@ void controls_binding_text(const controls_map_t *map, int action, char *out, siz
 int controls_input_icon(unsigned input);
 /* Whether any slot of action a and of action b hold the same plain input. */
 int controls_actions_share_input(const controls_map_t *map, int a, int b);
+/* The same actions read for a seated player (vehicles spec D10, docs/CONTROLS.md "In a vehicle"): the physical controls keep their meaning, the
+ * actions that drive a unit on foot become the driver's. Forward minus back is the throttle (-1..1, analog on a stick, +-1 on a button or key),
+ * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),
+ * crouch is passed on. The action button exits (a press; it enters on foot). Fire, grenade, melee, zoom and the two switches do nothing. */
+typedef struct {
+    float throttle, strafe;       /* -1..1 */
+    float look_yaw, look_pitch;   /* -1..1, right and up positive; the same values the on-foot look reads */
+    int brake, crouch;            /* held */
+    int action_pressed;           /* the action button went down this frame */
+} controls_vehicle_t;
+void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out);
+
 /* Drops every input id that is not a real one (a damaged or newer save). */
 void controls_map_sanitize(controls_map_t *map);
 /* Sets one slot to a plain input (no modifier). */

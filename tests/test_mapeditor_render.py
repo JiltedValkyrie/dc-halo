@@ -272,7 +272,7 @@ class Snapshots(GLBase):
         return int(((img[:, :, 0] > 150) & (img[:, :, 1] < 90) & (img[:, :, 2] < 90)).sum())
 
     def test_unsatisfiable_card_request_falls_back_to_the_model_like_the_game(self):
-        # the old editor drew a red NO CARD quad for this. The runtime degrades a non-vehicle model's request to its mesh
+        # the old editor drew a red NO CARD quad for this. The runtime degrades the request to the mesh, for every model
         # (level.c resolve_card_requests): the editor must show the model, and say so.
         self.assertIsNone(CATALOG.card(self.CASKET))
         cam = EditorCamera(position=(2.5, 0.0, 0.8), yaw=math.pi, pitch=0.0, fov=math.radians(60), aspect=480 / 360)
@@ -288,11 +288,15 @@ class Snapshots(GLBase):
         np.testing.assert_array_equal(as_card, self.render(r, cam))                 # pixel for pixel the Model override
         r.dispose()
 
-    def test_vehicle_without_a_ready_card_is_hidden_by_the_game_and_red_here(self):
+    def test_vehicle_without_a_ready_card_falls_back_to_the_model_like_any_model(self):
         from unittest import mock
         from tools.mapeditor.catalog import CardStatus, NEEDS_SCRIPTED_BAKE
         warthog = 1441
         cam = EditorCamera(position=(7.0, 0.0, 1.4), yaw=math.pi, pitch=-0.1, fov=math.radians(60), aspect=480 / 360)
+        r = make_renderer([placed("pl:vehicle:0", warthog, (0, 0, 0))])                    # Default: the model, vehicles too
+        r._prepare()
+        self.assertEqual(r.rec_by_key["pl:vehicle:0"].kind, "model")
+        r.dispose()
         r = make_renderer([placed("pl:vehicle:0", warthog, (0, 0, 0), override="card")])   # a vehicle's card is READY here
         r._prepare()
         self.assertEqual(r.rec_by_key["pl:vehicle:0"].kind, "card")
@@ -301,10 +305,15 @@ class Snapshots(GLBase):
             r = make_renderer([placed("pl:vehicle:0", warthog, (0, 0, 0), override="card")])
             r._prepare()
             rec = r.rec_by_key["pl:vehicle:0"]
-            self.assertEqual(rec.kind, "nocard")                                     # vehicles have no mesh fallback (level.c:2457)
-            self.assertIn("the game hides this vehicle", rec.note)
-            self.assertGreater(self.red_pixels(r, cam), 300, "the NO CARD placeholder must be a clear red quad")
+            self.assertEqual(rec.kind, "model")                                      # degraded to the mesh, never hidden
+            self.assertTrue(rec.note.startswith("falls back to the model"), rec.note)
+            self.assertNotIn("hides", rec.note)
+            self.assertLess(self.red_pixels(r, cam), 200)                            # no red NO CARD quad
+            as_card = self.render(r, cam)
             r.dispose()
+        r = make_renderer([placed("pl:vehicle:0", warthog, (0, 0, 0), override="mesh")])
+        np.testing.assert_array_equal(as_card, self.render(r, cam))                 # pixel for pixel the Model override
+        r.dispose()
 
     def test_card_verdict_is_per_scene_clips_not_just_the_static_atlas(self):
         from unittest import mock

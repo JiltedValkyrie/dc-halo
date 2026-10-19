@@ -62,19 +62,19 @@ runs the editor; the editor checks that **before** it launches anything and tell
 
 | State | Profile row | What the Dreamcast does |
 |---|---|---|
-| **Default** | none | The port's own policy: vehicles are cards, everything else is a model (only placements marked Card, and vehicles, are ever drawn as cards). |
-| **Model** | `mesh` | Always the model. On a vehicle this is your call: its mesh textures then take the VRAM the card policy saved (the Issues dock says so, info only); a vehicle whose every instance in a BSP is Model is an ordinary mesh model there, one with Model and card instances is mixed (`src/level.c vehicle_card`). |
+| **Default** | none | The model, for every kind, vehicles included (OpenCE `render_objects.c render_object_list` draws every object as a mesh; Halo-64 draws vehicles as models too, `tools/n64/models.py` `LOD_PREFERENCE` / `GROUP_BUDGETS["vehi"]`). Only actors and placements marked Card are ever drawn as cards. |
+| **Model** | `mesh` | Always the model; same as Default. A model with Model and Card instances in one BSP is mixed: it keeps its atlas and its mesh textures. |
 | **Card** | `card` | The baked impostor card, chosen by view direction like `src/impostor.c` does. |
 
 Runtime policy (`docs/IMPOSTORS.md`, `src/level.c`, `src/impostor.c`):
 
 - A card request that cannot be satisfied (no atlas, a clip missing, VRAM cap) **degrades to the model for that model and
-  never aborts or hides the object**; the log says why. A requested vehicle without an atlas is hidden, as before.
+  never aborts or hides the object**, vehicles included; the log says why.
   The viewport does the same (`src/impostor.c impostor_card_verdict`, `src/level.c resolve_card_requests`): a Card actor whose
   model has no complete card in that scene is drawn as its **model** and labelled `[CARD -> MODEL]` with the reason in the
-  hover text; a vehicle in that state is the red **NO CARD** quad (the game hides it).
+  hover text. The red **NO CARD** quad only marks a card the editor itself cannot load.
 - A model can be card for some actors and model for others in the same BSP; both its atlas and its textures stay resident.
-- Level placements: `.pl` byte 29 is 0 default, 1 model, 2 card. Campaign mode does not load `.pl` biped and vehicle rows
+- Level placements: `.pl` byte 29 is 0 default (model, for every kind), 1 model, 2 card. Campaign mode does not load `.pl` biped and vehicle rows
   (`src/level.c load_models`), so those placements are badged **unused** in the Outliner with a tooltip; a card override on
   them has no effect in the campaign (the validator warns).
 
@@ -87,6 +87,7 @@ The Details panel only shows controls that apply to the whole selection:
 | Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
 | Source-specific rows (alive, in campaign, script created, *Draws out to*) | the selection does not mix cutscene actors and placements |
 | **Dreamcast tuning**: *Exists on the Dreamcast*, *Draw distance* (wu) | level placements only (cutscenes draw everything, as OpenCE's movie stars) |
+| **LOD** (Auto / High / Low, no segment checked when the selection disagrees) | some selected item is a cutscene actor or level placement with a `characters\` model, or an AI spawn; the others are skipped (the note says so) |
 
 ## Gameplay layers (level views)
 
@@ -157,6 +158,20 @@ load unchanged) and ride in the `.pl` rows (`tools/assets/convert_placements.py`
 |---|---|---|---|
 | **Draw distance** | `cull_distance` wu (0.1 steps, up to 6553.5) | bytes 30-31, u16 tenths of a wu, 0 = default | `src/level.c placement_reach`: the placement stops being drawn beyond that distance instead of the port's 15 wu (model) / 88 wu (card with a resident atlas). The cluster/portal and frustum tests stay (OpenCE visibility); the halo ring is never culled; cutscenes ignore it. The card/model switch still happens at 15 wu. |
 | **Exists on the Dreamcast** off | `disabled: true` | the row is left out of every `.pl` | The object does not exist in the build. Not allowed for machines and controls: the mission scripts address devices by name (validator error). Pickups: kind equipment/weapon rows disabled this way are never spawned (`src/level.c populate_pickups` reads the `.pl`). |
+
+**LOD** (Details, under Representation): the per-instance character LOD, profile `lod` on actor, placement and spawn rows
+(absent = Auto; `high`, `low`). One undo step per click; every other edit keeps it, and a row that only sets a LOD is kept.
+It feeds `src/level.c placement_t.lod` (`draw_models`, the character LOD rule, a Dreamcast departure, docs/PERF_NOTES.md):
+Auto lets a non-hero character draw its low version past 9 wu or while the frame is over 5000 triangles, High never lowers it,
+Low always draws the low version. Hero models (`HERO_MODELS`) keep their near version whatever the choice. Baked as:
+
+| Item | Binary |
+|---|---|
+| cutscene actor `cs:` | `cinematics.bin` op 21 `LOD` after the actor's CREATE, aux 1 high / 2 low (`build_cinematics.py`; `src/cinematic.c` validates aux 1..2, CREATE resets to Auto) |
+| level placement `pl:` | `.pl` byte 29 bits 2-3 (0 auto, 1 high, 2 low; bits 0-1 stay the representation). Campaign mode skips `.pl` biped rows, so there it only matters for character scenery |
+| AI spawn `gp:spawn:` | campaign spawn `flags` bits 1-2 (`CAMPAIGN_SPAWN_LOD_SHIFT`; value 3 rejects the package). No DCAM version change: older packages hold zeros |
+
+Old files hold zeros in those bits, which read as Auto.
 
 *Draws out to* in Details shows the effective reach (default, override, or `always` for the ring). The Outliner flags column
 shows `off` and `<n>wu`. Old `.pl` files hold zeros in bytes 30-31, so an older disc image ignores both.
@@ -252,7 +267,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 
 | Departure | Constraint | Smallest adaptation | Remaining difference |
 |---|---|---|---|
-| **Impostor cards** | 16 MB RAM, PVR VRAM, vertex-list and SH4 skinning cost | A per-actor / per-placement card that **you** choose (vehicles are cards unless you choose Model) | A card is a baked view, not the live skinned model; a request that cannot be met draws the model (closest to OpenCE). |
+| **Impostor cards** | 16 MB RAM, PVR VRAM, vertex-list and SH4 skinning cost | A per-actor / per-placement card that **you** choose (every kind, vehicles included, is a model unless you choose Card) | A card is a baked view, not the live skinned model; a request that cannot be met draws the model (closest to OpenCE). |
 | A card shows an animated actor as one still cel | the editor has no card-sequence playback | the idle cel, labelled | the game plays the baked motion card (`level.c` placement_motion) |
 | Editor assist light (optional) | the baked BSP light is very dark | off by default; a View choice | not what the console shows |
 | Card residency per BSP, mixed card+model | VRAM caps 4096 KB cinematic / 2048 KB gameplay, 768 KB free reserve | Per-model residency, both atlas and textures kept for a mixed model | A mixed model costs both. |

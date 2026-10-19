@@ -24,6 +24,19 @@ static uint32_t sheet_count;
 static const uint8_t *plane_material;   /* DCCB v4: one material type per plane, NULL for v2/v3 files and coll models */
 static int sheet_material;              /* DCCB v4: the sheets' last word is a material type */
 
+/* Sheet grid (PERF_PLAN phase 3): a 16 x 16 XY grid over the level's sheets, built at load. The sheets are static and a trace used to scan
+ * all of them (up to 912 x 80 B per trace against a 16 KB data cache). A trace now tests the sheets listed in the cells its swept box
+ * covers, still in ascending sheet order (a bitmap), so the hit and the tie-breaking are the linear scan's. */
+#define SHEET_GRID 16
+#define SHEET_GRID_MIN 32                /* fewer sheets than this: the linear scan is cheaper than the grid */
+static uint32_t *grid_start;             /* SHEET_GRID * SHEET_GRID + 1 offsets into grid_items */
+static uint16_t *grid_items;
+static uint32_t *grid_bits;              /* scratch: one bit per sheet, all clear between traces */
+static uint32_t grid_words;
+static float grid_lo[2], grid_inv[2];
+static const sheet_t *grid_sheets;       /* the sheet array the grid describes: a swapped in coll model's sheets get the linear scan */
+static int grid_enabled = 1;
+
 int coll_loaded(void) { return nodes != NULL; }
 
 void coll_free(void) {
@@ -31,6 +44,65 @@ void coll_free(void) {
     file_buf = NULL; nodes = NULL; planes = NULL; node_count = plane_count = 0;
     sheets = NULL; sheet_count = 0;
     plane_material = NULL; sheet_material = 0;
+    free(grid_start); free(grid_items); free(grid_bits);
+    grid_start = NULL; grid_items = NULL; grid_bits = NULL; grid_words = 0; grid_sheets = NULL;
+}
+
+static int grid_cell(float x, float lo, float inv) {
+    int c = (int)((x - lo) * inv);
+    return c < 0 ? 0 : c >= SHEET_GRID ? SHEET_GRID - 1 : c;
+}
+
+/* A sheet is listed in every cell that its bounds, widened by 2 EPS (trace_sheets tests with EPS), touch. */
+static void sheet_cells(const sheet_t *s, int *x0, int *x1, int *y0, int *y1) {
+    *x0 = grid_cell(s->lo[0] - 2 * EPS, grid_lo[0], grid_inv[0]); *x1 = grid_cell(s->hi[0] + 2 * EPS, grid_lo[0], grid_inv[0]);
+    *y0 = grid_cell(s->lo[1] - 2 * EPS, grid_lo[1], grid_inv[1]); *y1 = grid_cell(s->hi[1] + 2 * EPS, grid_lo[1], grid_inv[1]);
+}
+
+static void build_sheet_grid(void) {
+    if (sheet_count < SHEET_GRID_MIN || sheet_count > 0xFFFF) return;
+    float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    for (uint32_t i = 0; i < sheet_count; i++)
+        for (int k = 0; k < 2; k++) {
+            if (sheets[i].lo[k] < lo[k]) lo[k] = sheets[i].lo[k];
+            if (sheets[i].hi[k] > hi[k]) hi[k] = sheets[i].hi[k];
+        }
+    for (int k = 0; k < 2; k++) {
+        if (!(hi[k] - lo[k] > 1e-3f)) return;   /* degenerate (or NaN) bounds: keep the linear scan */
+        grid_lo[k] = lo[k] - 2 * EPS;
+        grid_inv[k] = (float)SHEET_GRID / (hi[k] - lo[k] + 4 * EPS);
+    }
+    const uint32_t cells = SHEET_GRID * SHEET_GRID;
+    uint32_t *start = calloc(cells + 1, sizeof(uint32_t)), *cursor = calloc(cells, sizeof(uint32_t));
+    uint32_t words = (sheet_count + 31) / 32;
+    uint32_t *bits = calloc(words, sizeof(uint32_t));
+    uint16_t *items = NULL;
+    if (!start || !cursor || !bits) goto fail;
+    for (uint32_t i = 0; i < sheet_count; i++) {   /* pass 1: how many sheets each cell lists */
+        int x0, x1, y0, y1;
+        sheet_cells(&sheets[i], &x0, &x1, &y0, &y1);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) start[y * SHEET_GRID + x]++;
+    }
+    uint32_t total = 0;
+    for (uint32_t c = 0; c < cells; c++) { uint32_t n = start[c]; start[c] = total; total += n; }
+    start[cells] = total;
+    items = malloc(total ? total * sizeof(uint16_t) : 1);
+    if (!items) goto fail;
+    for (uint32_t i = 0; i < sheet_count; i++) {   /* pass 2: fill, ascending sheet order within a cell */
+        int x0, x1, y0, y1;
+        sheet_cells(&sheets[i], &x0, &x1, &y0, &y1);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                uint32_t c = (uint32_t)(y * SHEET_GRID + x);
+                items[start[c] + cursor[c]++] = (uint16_t)i;
+            }
+    }
+    free(cursor);
+    grid_start = start; grid_items = items; grid_bits = bits; grid_words = words; grid_sheets = sheets;
+    return;
+fail:
+    free(start); free(cursor); free(bits); free(items);
 }
 
 int coll_load(const char *path) {
@@ -71,6 +143,7 @@ int coll_load(const char *path) {
     plane_count = buf[3];
     nodes = (node_t *)(buf + 4);
     planes = (plane_t *)((uint8_t *)buf + 16 + (((size_t)node_count * 12 + 15) & ~(size_t)15));   /* 16 byte aligned: FIPR */
+    build_sheet_grid();
     return 0;
 }
 
@@ -94,7 +167,7 @@ int coll_model_parse(const void *data, size_t size, coll_model_t *m) {
 }
 
 /* signed distance a*x + b*y + c*z - d: one FIPR of (a b c d) . (x y z -1) */
-static float dist(const plane_t *p, const float v[3]) { return shz_vec4_dot(shz_vec4_init(p->a, p->b, p->c, p->d), shz_vec4_init(v[0], v[1], v[2], -1.0f)); }
+static inline __attribute__((always_inline)) float dist(const plane_t *p, const float v[3]) { return shz_vec4_dot(shz_vec4_init(p->a, p->b, p->c, p->d), shz_vec4_init(v[0], v[1], v[2], -1.0f)); }
 
 int coll_point_leaf(const float p[3]) {
     if (!nodes) return -1;
@@ -182,7 +255,14 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
     return 0;
 }
 
+static coll_stats_t coll_stats;   /* phase 0 perf counters (docs/plans/PERF_PLAN.md), read and reset once per frame */
+void coll_stats_read_reset(coll_stats_t *out) {
+    if (out) *out = coll_stats;
+    coll_stats = (coll_stats_t){ 0 };
+}
+
 static void point_trace(const float a[3], const float b[3], coll_trace_t *t) {
+    coll_stats.point_traces++;
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;
     t->material = COLL_MATERIAL_NONE;
@@ -199,42 +279,66 @@ static void point_trace(const float a[3], const float b[3], coll_trace_t *t) {
 /* Authored two-sided sheets have empty leaves on both sides. The solid hull
  * cannot hit them. Sweep the sphere against their faces, with one bounds test
  * per triangle (not per ring sample). OpenCE uses leaf BSP2D surface tests. */
-static void trace_sheets(const float a[3], const float b[3], float radius, coll_trace_t *t) {
-    for (uint32_t i = 0; i < sheet_count; i++) {
-        const sheet_t *s = &sheets[i];
-        int outside = 0;
-        for (int k = 0; k < 3; k++)
-            if (fminf(a[k], b[k]) - radius > s->hi[k] + EPS ||
-                fmaxf(a[k], b[k]) + radius < s->lo[k] - EPS) { outside = 1; break; }
-        if (outside) continue;
-        float d1 = dist(&s->plane, a), d2 = dist(&s->plane, b);
-        float sign = d1 < 0 ? -1.0f : 1.0f;
-        float travel = (d1 - d2) * sign;
-        if (travel <= 1e-8f || d2 * sign > radius + EPS) continue;
-        float f = (fabsf(d1) - radius - EPS) / travel;
-        if (f < 0) f = 0;
-        if (f >= t->fraction) continue;
-        shz_vec3_t normal = shz_vec3_init(s->plane.a, s->plane.b, s->plane.c);
-        shz_vec3_t u_axis = shz_vec3_init(s->u[0], s->u[1], s->u[2]);
-        shz_vec3_t v_axis = shz_vec3_init(s->v[0], s->v[1], s->v[2]);
-        shz_vec3_t point = shz_vec3_sub(
-            shz_vec3_sub(shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
-                                           shz_vec3_init(b[0], b[1], b[2]), f),
-                         shz_vec3_scale(normal, sign * radius)),
-            shz_vec3_init(s->a[0], s->a[1], s->a[2]));
-        float uu=shz_vec3_dot(u_axis,u_axis), uv=shz_vec3_dot(u_axis,v_axis);
-        float vv=shz_vec3_dot(v_axis,v_axis), pu=shz_vec3_dot(point,u_axis), pv=shz_vec3_dot(point,v_axis);
-        float det = uu*vv - uv*uv, u = pu*vv-pv*uv, v = pv*uu-pu*uv;
-        if (det <= 1e-12f || u < -det*1e-5f || v < -det*1e-5f || u+v > det*1.00001f) continue;
-        t->fraction = f;
-        normal = shz_vec3_scale(normal, sign);
-        t->normal[0] = normal.x; t->normal[1] = normal.y; t->normal[2] = normal.z;
-        t->push[0] = t->push[1] = 0;
-        uint32_t kind = COLL_MATERIAL_NONE;
-        if (sheet_material) memcpy(&kind, &s->pad, 4);   /* v4: the pad word is the sheet's material type */
-        t->material = kind < 32 ? (uint8_t)kind : COLL_MATERIAL_NONE;
-    }
+static inline __attribute__((always_inline)) void trace_one_sheet(const sheet_t *s, const float a[3], const float b[3], float radius,
+                                                                   const float lo[3], const float hi[3], coll_trace_t *t) {
+    coll_stats.sheet_boxtests++;
+    for (int k = 0; k < 3; k++)
+        if (lo[k] > s->hi[k] + EPS || hi[k] < s->lo[k] - EPS) return;   /* the swept box (hoisted: min - radius, max + radius) misses the sheet */
+    float d1 = dist(&s->plane, a), d2 = dist(&s->plane, b);
+    float sign = d1 < 0 ? -1.0f : 1.0f;
+    float travel = (d1 - d2) * sign;
+    if (travel <= 1e-8f || d2 * sign > radius + EPS) return;
+    float f = shz_divf_fsrra(fabsf(d1) - radius - EPS, travel);   /* travel > 0 above */
+    if (f < 0) f = 0;
+    if (f >= t->fraction) return;
+    coll_stats.sheet_facetests++;
+    shz_vec3_t normal = shz_vec3_init(s->plane.a, s->plane.b, s->plane.c);
+    shz_vec3_t u_axis = shz_vec3_init(s->u[0], s->u[1], s->u[2]);
+    shz_vec3_t v_axis = shz_vec3_init(s->v[0], s->v[1], s->v[2]);
+    shz_vec3_t point = shz_vec3_sub(
+        shz_vec3_sub(shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
+                                   shz_vec3_init(b[0], b[1], b[2]), f),
+                     shz_vec3_scale(normal, sign * radius)),
+        shz_vec3_init(s->a[0], s->a[1], s->a[2]));
+    float uu=shz_vec3_dot(u_axis,u_axis), uv=shz_vec3_dot(u_axis,v_axis);
+    float vv=shz_vec3_dot(v_axis,v_axis), pu=shz_vec3_dot(point,u_axis), pv=shz_vec3_dot(point,v_axis);
+    float det = uu*vv - uv*uv, u = pu*vv-pv*uv, v = pv*uu-pu*uv;
+    if (det <= 1e-12f || u < -det*1e-5f || v < -det*1e-5f || u+v > det*1.00001f) return;
+    t->fraction = f;
+    normal = shz_vec3_scale(normal, sign);
+    t->normal[0] = normal.x; t->normal[1] = normal.y; t->normal[2] = normal.z;
+    t->push[0] = t->push[1] = 0;
+    uint32_t kind = COLL_MATERIAL_NONE;
+    if (sheet_material) memcpy(&kind, &s->pad, 4);   /* v4: the pad word is the sheet's material type */
+    t->material = kind < 32 ? (uint8_t)kind : COLL_MATERIAL_NONE;
 }
+
+static void trace_sheets(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    float lo[3], hi[3];
+    for (int k = 0; k < 3; k++) { lo[k] = fminf(a[k], b[k]) - radius; hi[k] = fmaxf(a[k], b[k]) + radius; }
+    if (grid_enabled && grid_start && sheets == grid_sheets) {
+        int x0 = grid_cell(lo[0], grid_lo[0], grid_inv[0]), x1 = grid_cell(hi[0], grid_lo[0], grid_inv[0]);
+        int y0 = grid_cell(lo[1], grid_lo[1], grid_inv[1]), y1 = grid_cell(hi[1], grid_lo[1], grid_inv[1]);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                uint32_t c = (uint32_t)(y * SHEET_GRID + x);
+                for (uint32_t k = grid_start[c]; k < grid_start[c + 1]; k++)
+                    grid_bits[grid_items[k] >> 5] |= 1u << (grid_items[k] & 31);
+            }
+        for (uint32_t w = 0; w < grid_words; w++)   /* ascending sheet order, as the linear scan: ties break the same way */
+            while (grid_bits[w]) {
+                uint32_t bit = (uint32_t)__builtin_ctz(grid_bits[w]);
+                grid_bits[w] &= grid_bits[w] - 1;
+                trace_one_sheet(&sheets[w * 32 + bit], a, b, radius, lo, hi, t);
+            }
+        return;
+    }
+    for (uint32_t i = 0; i < sheet_count; i++)
+        trace_one_sheet(&sheets[i], a, b, radius, lo, hi, t);
+}
+
+/* Host tests: compare the grid against the linear scan on the same level. */
+void coll_debug_sheet_grid(int enable) { grid_enabled = enable; }
 
 /* A sphere is approximated by a ring of points around its equator plus the two poles, each swept as an exact point.
  * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points.
@@ -259,7 +363,7 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
     /* Horizontal travel direction, for the side-point rule below. Vertical moves keep the full ring. */
     float hx = b[0] - a[0], hy = b[1] - a[1];
     float hlen2 = hx * hx + hy * hy;
-    float hinv = hlen2 > 1e-10f ? shz_invf(sqrtf(hlen2)) : 0.0f;
+    float hinv = hlen2 > 1e-10f ? shz_inv_sqrtf(hlen2) : 0.0f;
     hx *= hinv; hy *= hinv;
     for (int i = 0; i < RING + 2; i++) {
         float o[3] = { 0, 0, 0 };
@@ -324,6 +428,16 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
         extra_depth--;
     }
     return hit;
+}
+
+int coll_trace_vision(const float a[3], const float b[3], coll_trace_t *t) {
+    t->fraction = 1.0f;
+    t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->material = COLL_MATERIAL_NONE;
+    t->push[0] = t->push[1] = 0;
+    if (!nodes) return 0;
+    point_trace(a, b, t);
+    return t->fraction < 1.0f;
 }
 
 /* Sweep against one baked collision model (a machine's coll node) by running the level trace with its tree swapped in. */
@@ -395,7 +509,7 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
             /* a flank caught head-on on a recess jamb or deep frame: slide the body out sideways by this move's length
              * (once per slide) instead of clipping the move dead against the face. Ends clear after a few frames. */
             nudged = 1;
-            float len = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]) * (1.0f - t.fraction);
+            float len = shz_sqrtf(vel[0] * vel[0] + vel[1] * vel[1]) * (1.0f - t.fraction);
             float side_end[3] = { pos[0] + t.push[0] * len, pos[1] + t.push[1] * len, pos[2] };
             coll_trace_t side;
             coll_trace_body_height(pos, side_end, head, &side);

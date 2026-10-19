@@ -221,15 +221,12 @@ int impostor_card_resident(const impostor_card_state_t *s) {
 }
 
 int impostor_card_verdict(const impostor_card_state_t *s) {
-    if (!s->vehicle && !s->card_requested)
+    if (!s->card_requested)
         return IMPOSTOR_CARD_NONE;
-    if (impostor_card_resident(s))
-        return IMPOSTOR_CARD_OK;
-    return s->vehicle ? IMPOSTOR_CARD_HIDE : IMPOSTOR_CARD_DEGRADE;
+    return impostor_card_resident(s) ? IMPOSTOR_CARD_OK : IMPOSTOR_CARD_DEGRADE;
 }
 
 int impostor_card_mesh_skippable(const impostor_card_state_t *s) {
-    /* A vehicle's mesh_requested is only ever set by an explicit mesh choice (dce-map-editor Model), which needs textures. */
     return impostor_card_verdict(s) == IMPOSTOR_CARD_OK && !s->mesh_requested;
 }
 

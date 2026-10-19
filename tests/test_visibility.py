@@ -45,8 +45,10 @@ static int16_t map[2]={1,0}, *leaf_clusters=map;
 static uint32_t leaf_cluster_count=2;
 static float cam[3], cluster_lo[256][3], cluster_hi[256][3];
 static uint8_t visible[256], has_rect[256];
-static uint32_t vis_bits[8]; static uint64_t vis64;
+static uint32_t vis_bits[8];
+static uint32_t portal_adj_start[257]={0,1,2}; static uint16_t portal_adj_buf[2]={0,0}, *portal_adj_items=portal_adj_buf;
 static int portal_cull=1, portal_rects_on, portal_incomplete;
+static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit;
 static uint32_t portal_walks;
 #define PORTAL_DEPTH 16
 #define PORTAL_WALK_MAX 1024

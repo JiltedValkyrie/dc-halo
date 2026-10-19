@@ -2,6 +2,7 @@
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "gameplay.h"
+#include "perf_counters.h"
 
 #define GP_SENSE_BUDGET 4
 #define GP_MOVE_GROUPS 4 /* Eight actors move per tick; 7.5 Hz each. */
@@ -231,6 +232,13 @@ int gameplay_danger_near_player(const gameplay_t *g) {
         if (g->projectiles[i].active) return 1;
     for (int i = 0; i < GP_MAX_ACTORS; i++)
         if (g->actors[i].occupied && gameplay_actor_dying(&g->actors[i])) return 1;
+    return 0;
+}
+
+/* dangerous_projectiles_near_player alone (game.c:590 game_safe_to_speak tests it and the player's death, not the dying units). */
+int gameplay_projectiles_near_player(const gameplay_t *g) {
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++)
+        if (g->projectiles[i].active) return 1;
     return 0;
 }
 
@@ -816,6 +824,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     if (a->weapon == GP_NO_WEAPON || a->faction == GP_NEUTRAL || (a->ai_flags & GP_AI_BRAINDEAD)) return;   /* an unarmed actor never fights */
     float best = 18.0f * 18.0f;
     int target = -2;
+    if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
     if (!g->player.dead && hostile(a->faction, GP_HUMAN)) {
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
@@ -823,7 +832,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *b = &g->actors[i];
-        if (!b->occupied || b->state == GP_DEAD || !hostile(a->faction, b->faction)) continue;
+        if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_IGNORED) || !hostile(a->faction, b->faction)) continue;   /* ai_disregard */
         float d2 = distance2(a->pos, b->pos);
         if (a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = i; }
@@ -832,7 +841,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     int16_t previous = a->target;
     a->target = (int16_t)target;
     float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
-    if (target_position(g, a, to) && trace(world, from, to, 0.0f) >= 0.999f) {
+    if (target_position(g, a, to) && (PERF_ADD(trace_sight), trace(world, from, to, 0.0f)) >= 0.999f) {
         a->last_seen = 2.0f;
         memcpy(a->last_target, to, sizeof(to));
         a->yaw = shz_atan2f(to[1] - a->pos[1], to[0] - a->pos[0]);
@@ -841,6 +850,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
 
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
+    if (a->ai_flags & GP_AI_SEATED) { a->state = GP_IDLE; return; }   /* the seat carries it (level.c vehicle_riders_frame) */
     if (a->ai_flags & GP_AI_BRAINDEAD) { a->state = GP_IDLE; return; }
     if (a->goal_valid) {
         goal = a->goal;   /* src/ai.c: a command list's destination, a path point or a firing position */
@@ -952,6 +962,7 @@ typedef struct { const gameplay_world_t *world; float from[3]; } fire_line_t;
 /* ai_test_line_of_fire from the muzzle to the burst target (a door that closed since the sighting still blocks the shot) */
 static int fire_line_clear(void *user, const float to[3]) {
     const fire_line_t *l = user;
+    PERF_ADD(trace_fire);
     return trace(l->world, l->from, to, 0.0f) >= 0.999f;
 }
 
@@ -1019,6 +1030,7 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
 }
 
 static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    if (a->ai_flags & GP_AI_SEATED) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* a seated unit does not fire in v1 (docs/plans/vehicles/SPEC.md D8, D14: no gun aiming) */
     if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
     if (a->cooldown > 0.0f) return;   /* held back by the caller (a scripted hold-off, the host tests): the model does not run */
     float to[3];
@@ -1035,7 +1047,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
             float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
-            a->vis = distance2(from, to) < maximum * maximum && trace(world, from, to, 0.0f) >= 0.999f;
+            a->vis = distance2(from, to) < maximum * maximum && (PERF_ADD(trace_sight), trace(world, from, to, 0.0f)) >= 0.999f;
         }
         fire = a->vis;
     }
@@ -1137,6 +1149,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
     float dir[3] = { seg[0] * inv, seg[1] * inv, seg[2] * inv };
     hit->dist = len;
     if (world_trace) {
+        PERF_ADD(trace_proj);
         float n[3] = { -dir[0], -dir[1], -dir[2] }, fraction;
         if (world && world->trace_n) {
             fraction = world->trace_n(world->user, from, to, radius, n);

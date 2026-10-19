@@ -312,6 +312,29 @@ class ProfileDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cp.set_placement_override(profile, "sound_scenery", 1, 1, (0, 0, 0), "card")
 
+    def test_lod_rows_normalize_and_survive_alone(self):
+        self.assertEqual([cp.normalize_lod(v) for v in (None, "", "auto", "High", "low")], [None, None, None, "high", "low"])
+        with self.assertRaises(ValueError):
+            cp.normalize_lod("medium")
+        profile = cp.default_profile()
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, lod="auto")
+        self.assertEqual(profile["actors"], [])                                   # Auto alone is no row
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, lod="Low")
+        self.assertEqual(profile["actors"], [{"scene": "x10", "object_index": 5, "object_name": "a", "lod": "low"}])
+        cp.set_placement_override(profile, "biped", 2, 208, (1, 2, 3), None, lod="high")
+        self.assertEqual(profile["placements"][0]["lod"], "high")
+        cp.set_spawn_override(profile, 4, "e", "s", lod="low")
+        self.assertEqual(profile["spawns"], [{"id": 4, "encounter": "e", "squad": "s", "lod": "low"}])
+        up = cp.upgrade_profile(profile)                                         # a lod-only spawn row survives an upgrade
+        self.assertEqual((up["actors"], up["placements"], up["spawns"]), (profile["actors"], profile["placements"], profile["spawns"]))
+        old = {"schema": 3, "actors": [], "placements": [], "spawns": [{"id": 1, "encounter": "e", "squad": "s", "lod": "auto"}]}
+        self.assertEqual(cp.upgrade_profile(old)["spawns"], [])                  # an Auto-only row is a no-op and is dropped
+        self.assertEqual([cp.lod_code({"lod": v}) for v in (None, "high", "low", "bogus")], [0, 1, 2, 0])
+        self.assertEqual(cp.pl_flags_byte(2, 1), 2 | 1 << 2)
+        self.assertEqual(cp.pl_flags_byte(1, 2), 0b1001)
+        with self.assertRaises(ValueError):
+            cp.pl_flags_byte(3, 0)
+
     def test_object_type_normalization(self):
         self.assertEqual(cp.normalize_object_kind("device machine"), "machine")
         self.assertEqual(cp.normalize_object_kind("device control"), "control")
@@ -365,13 +388,16 @@ class ValidatorTests(unittest.TestCase):
             inventory=inventory(), model_rows=[{"tag": t, "name": n} for t, n in MODELS], impostor_rows=impostors()))
         self.assertIn("model_lookup_unavailable", self.codes(issues, cp.INFO))
 
-    def test_vehicle_rules(self):
+    def test_vehicles_follow_the_same_rules_as_every_model(self):
+        # Model is the default for a vehicle too: an explicit Model row is the same note as on any other actor
         issues = cp.check_profile(self.profile(self.row(1, "bomber", "mesh")), self.ctx())
-        self.assertEqual(self.codes(issues, cp.ERROR), [])                 # the user's call, never a build error
-        self.assertIn("vehicle_mesh", self.codes(issues, cp.INFO))
-        info = cp.check_profile(self.profile(self.row(1, "bomber", "card")), self.ctx())
-        self.assertEqual(self.codes(info, cp.ERROR), [])
-        self.assertIn("vehicle_card_redundant", self.codes(info, cp.INFO))
+        self.assertEqual(self.codes(issues), ["mesh_is_default"])
+        # Card on a vehicle is a real request: checked against the atlas like any card (baked here: nothing to report)
+        self.assertEqual(cp.check_profile(self.profile(self.row(1, "bomber", "card")), self.ctx()), [])
+        write(self.assets / "impostors.json", [r for r in impostors() if r["tag"] != 169])
+        issues = cp.check_profile(self.profile(self.row(1, "bomber", "card")), self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])                 # degrades to the mesh, never a build error
+        self.assertEqual(self.codes(issues, cp.WARNING), ["card_needs_static_bake"])
 
     def test_card_requests_that_degrade_are_warnings_never_errors(self):
         for index, name, tag, code in ((3, "cap", None, "card_hero_unbaked"), (0, "crew_a", 390, "card_excluded"),
@@ -420,10 +446,11 @@ class ValidatorTests(unittest.TestCase):
             self.assertIn(code, self.codes(cp.check_profile(self.profile(placements=[{**ok, **change}]), self.ctx()), cp.ERROR), change)
         biped = {"kind": "biped", "block_index": 0, "model_tag": 208, "pos": [1, 2, 3], "representation": "card"}
         self.assertIn("placement_not_in_campaign", self.codes(cp.check_profile(self.profile(placements=[biped]), self.ctx()), cp.WARNING))
-        vehicle = {"kind": "vehicle", "block_index": 0, "model_tag": 169, "pos": [10, 10, 10], "representation": "mesh"}
-        found = cp.check_profile(self.profile(placements=[vehicle]), self.ctx())
-        self.assertIn("vehicle_mesh", self.codes(found, cp.INFO))
-        self.assertEqual(self.codes(found, cp.ERROR), [])
+        for rep in ("mesh", "card"):   # a vehicle placement: no vehicle-specific notes either way
+            vehicle = {"kind": "vehicle", "block_index": 0, "model_tag": 169, "pos": [10, 10, 10], "representation": rep}
+            found = cp.check_profile(self.profile(placements=[vehicle]), self.ctx())
+            self.assertFalse([c for c in self.codes(found) if c.startswith("vehicle")], rep)
+            self.assertEqual(self.codes(found, cp.ERROR), [])
         script = {"kind": "scenery", "block_index": 0, "model_tag": 1000, "pos": [30, 30, 30], "representation": "card"}
         issues = cp.check_profile(self.profile(placements=[script]), self.ctx())
         self.assertIn("placement_script_created", self.codes(issues, cp.INFO))
@@ -449,6 +476,27 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(cp.upgrade_profile(profile)["spawns"], profile["spawns"])              # model-only rows survive an upgrade
         cp.set_spawn_override(profile, 0, "e", "s", False, None)
         self.assertEqual(profile["spawns"], [])
+
+    def test_lod_rows_validate(self):
+        ctx = self.ctx()
+        ctx.__dict__["runtime_audit"] = {"spawns": [{"id": 0, "encounter": "e", "squad": "s", "unit": "characters\grunt\grunt",
+                                                      "model": 208, "bsp": 0}]}
+        actor = {"scene": "x10", "object_index": 0, "object_name": "crew_a", "lod": "low"}
+        issues = cp.check_profile(self.profile(actor), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertIn("lod_unknown", self.codes(cp.check_profile(self.profile({**actor, "lod": "mid"}), ctx), cp.ERROR))
+        biped = {"kind": "biped", "block_index": 0, "model_tag": 208, "pos": [1, 2, 3], "lod": "high"}
+        issues = cp.check_profile(self.profile(placements=[biped]), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertIn("lod_unknown", self.codes(cp.check_profile(self.profile(placements=[{**biped, "lod": 7}]), ctx), cp.ERROR))
+        spawn = {"id": 0, "encounter": "e", "squad": "s", "lod": "high"}
+        issues = cp.check_profile(self.profile(spawns=[spawn]), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertNotIn("noop_row", self.codes(cp.check_profile(self.profile(spawns=[{**spawn, "model_tag": 208}]), ctx)))
+        self.assertIn("lod_unknown", self.codes(cp.check_profile(self.profile(spawns=[{**spawn, "lod": "x"}]), ctx), cp.ERROR))
 
     def test_placement_cull_and_disabled_checks(self):
         box = {"kind": "scenery", "block_index": 1, "model_tag": 1001, "pos": [31, 31, 31]}
@@ -562,21 +610,26 @@ class BudgetTests(unittest.TestCase):
         entry = next(s for s in budget["scenes"] if s["scene"] == "x10" and s["bsp"] == 1)
         by_tag = {m["tag"]: m for m in entry["card_models"]}
         self.assertEqual(by_tag[208]["bytes"], 91574 + 2 * 92150)   # static + every clip of the (x10, 208) graph
-        self.assertEqual(by_tag[169]["bytes"], 91574)               # the bomber is a vehicle: always a card
-        self.assertTrue(by_tag[169]["vehicle"])
-        self.assertEqual(entry["card_bytes"], 91574 * 2 + 2 * 92150)
+        self.assertNotIn(169, by_tag)                               # the bomber is a vehicle on Default: a model
+        self.assertNotIn("vehicle", by_tag[208])
+        self.assertEqual(entry["card_bytes"], 91574 + 2 * 92150)
         self.assertEqual(entry["mixed_models"], [208])
         self.assertEqual(entry["cap_bytes"], 4096 * 1024)
         self.assertEqual(entry["headroom_bytes"], entry["cap_bytes"] - entry["card_bytes"])
         self.assertFalse(entry["over_cap"])
         self.assertEqual(by_tag[208]["keys"], ["cs:x10:0"])
         self.assertEqual(budget["caps"], {"cinema_bytes": 4194304, "gameplay_bytes": 2097152, "reserve_bytes": 786432})
+        # Card on the bomber is counted like any other card request
+        cp.set_actor_override(profile, "x10", 1, "bomber", None, None, "card")
+        entry = next(s for s in cp.estimate_budget(profile, ctx=self.ctx)["scenes"] if s["scene"] == "x10" and s["bsp"] == 1)
+        by_tag = {m["tag"]: m for m in entry["card_models"]}
+        self.assertEqual((by_tag[169]["bytes"], by_tag[169]["keys"]), (91574, ["cs:x10:1"]))
+        self.assertEqual(entry["card_bytes"], 91574 * 2 + 2 * 92150)
 
-    def test_default_profile_has_only_vehicle_cards(self):
+    def test_default_profile_has_no_cards(self):
         budget = cp.estimate_budget(cp.default_profile(), ctx=self.ctx)
-        entry = next(s for s in budget["scenes"] if s["scene"] == "x10" and s["bsp"] == 1)
-        self.assertEqual([m["tag"] for m in entry["card_models"]], [169])
-        self.assertEqual(entry["mixed_models"], [])
+        for entry in budget["scenes"]:   # vehicles included: Default is the model for every kind
+            self.assertEqual((entry["card_models"], entry["card_bytes"], entry["mixed_models"]), ([], 0, []), entry["bsp"])
 
     def test_model_swap_changes_what_is_counted(self):
         profile = cp.default_profile()
@@ -648,9 +701,16 @@ class BudgetTests(unittest.TestCase):
         pinned = cp.ProfileStore(real, read_only=True).build_profile()
         issues = cp.check_profile(pinned, ctx)
         self.assertFalse([i for i in issues if i.severity == cp.ERROR])
-        bridge = next(s for s in cp.estimate_budget(pinned, ctx=ctx)["scenes"] if s["scene"] == "x10" and s["bsp_name"] == "a10b")
-        self.assertEqual(bridge["mixed_models"], [208])   # the x10-alt shape that aborted the cutscene: now reported, not an error
-        self.assertFalse(bridge["over_cap"])
+        # Every counted card is one the pinned profile asks for (no implicit vehicle cards); a mixed card + mesh model (the
+        # x10-alt shape that aborted the cutscene) is reported, never an error. Which models those are is the user's data.
+        requested = {cp.actor_key(r["scene"], r["object_index"]) for r in pinned["actors"] if r.get("representation") == "card"}
+        scenes = cp.estimate_budget(pinned, ctx=ctx)["scenes"]
+        self.assertTrue(any(s["scene"] == "x10" and s["bsp_name"] == "a10b" for s in scenes))
+        for entry in scenes:
+            self.assertTrue(set(entry["mixed_models"]) <= {m["tag"] for m in entry["card_models"]}, entry["bsp_name"])
+            for model in entry["card_models"]:
+                self.assertTrue(model["keys"] and set(model["keys"]) <= requested, model)
+            self.assertFalse(entry["over_cap"], entry["bsp_name"])
 
 
 if __name__ == "__main__":

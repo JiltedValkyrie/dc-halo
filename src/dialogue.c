@@ -297,6 +297,11 @@ int dialogue_play(uint32_t tag, int volume) {
     return start_channel(0, tag, volume, 256);
 }
 
+void dialogue_stop_tag(uint32_t tag) {
+    if (initialized && channels[0].active && channels[0].entry && find_entry(tag, 0) == channels[0].entry)
+        stop_channel(&channels[0]);
+}
+
 int dialogue_enqueue(uint32_t tag, int volume) {
     if (!initialized || !find_entry(tag, 0)) return last_error = DIALOGUE_MISSING;
     if (!channels[0].active && queue_read == queue_write) return dialogue_play(tag, volume);

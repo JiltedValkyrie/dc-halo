@@ -374,28 +374,32 @@ class Chip(QLabel):
 
 
 class SegmentedControl(QWidget):
-    """Default | Model | Card. `chosen(id)` fires on a click (also on the current one); value MIXED shows no selection."""
+    """Default | Model | Card (or the `options` given). `chosen(id)` fires on a click (also on the current one); value MIXED
+    shows no selection."""
     chosen = Signal(str)
 
-    OPTIONS = (("default", "Default", "default"), ("model", "Model", "model"), ("card", "Card", "card"))
+    # (id, label, icon glyph, icon colour key)
+    OPTIONS = (("default", "Default", "default", "dim"), ("model", "Model", "model", "model"), ("card", "Card", "card", "card"))
+    LOD_OPTIONS = (("auto", "Auto", "default", "dim"), ("high", "High", "model", "model"), ("low", "Low", "model", "dim"))
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, options=None):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.buttons = {}
-        for i, (oid, text, glyph) in enumerate(self.OPTIONS):
+        options = options or self.OPTIONS
+        for i, (oid, text, glyph, color) in enumerate(options):
             b = QToolButton()
             b.setText(" " + text)
-            b.setIcon(icon(glyph, C["card"] if oid == "card" else C["model"] if oid == "model" else C["dim"]))
+            b.setIcon(icon(glyph, C[color]))
             b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setCheckable(True)
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             b.setMinimumHeight(28)
             radius = {0: "border-top-left-radius:5px;border-bottom-left-radius:5px;",
-                      2: "border-top-right-radius:5px;border-bottom-right-radius:5px;"}.get(i, "border-radius:0;")
+                      len(options) - 1: "border-top-right-radius:5px;border-bottom-right-radius:5px;"}.get(i, "border-radius:0;")
             b.setStyleSheet(f"QToolButton {{ background:{C['panel2']}; border:1px solid {C['border']}; {radius} padding:3px 10px; }}"
                             f"QToolButton:hover {{ background:{C['hover']}; }}"
                             f"QToolButton:checked {{ background:{C['select_dim']}; border-color:{C['select']}; color:white; }}"
@@ -1019,8 +1023,6 @@ class CardRow(QFrame):
             bits.append(f"~{fmt_bytes(req.bytes)} VRAM")
         if req.clips_text:
             bits.append(req.clips_text)
-        if req.vehicle:
-            bits.append("vehicle (card by default)")
         lay.addWidget(make_label("  -  ".join(bits), "dim"))
         if req.reason and not req.ready:
             lay.addWidget(make_label(req.reason, "dim", wrap=True))
@@ -1040,6 +1042,7 @@ class CardRow(QFrame):
 class DetailsPanel(QWidget):
     """Shows only the controls shared by every selected item (state.shared_fields decides which)."""
     representationChosen = Signal(str)
+    lodChosen = Signal(str)             # 'auto' | 'high' | 'low'
     modelChosen = Signal(object)
     variantChanged = Signal(object)
     cullChanged = Signal(object)        # float wu or None (Default)
@@ -1083,6 +1086,16 @@ class DetailsPanel(QWidget):
         self.rep_note = make_label("", "dim", wrap=True)
         for w in (self.rep_title, self.rep, self.shown, self.rep_note):
             self.lay.addWidget(w)
+        # character LOD (Dreamcast departure: src/level.c draw_models character LOD rule)
+        self.lod_title = make_label("LOD", "section")
+        self.lod = SegmentedControl(options=SegmentedControl.LOD_OPTIONS)
+        self.lod.setToolTip("Auto: the low version past 9 wu or while the frame is over 5000 triangles. "
+                            "High: never lowered. Low: always the low version.")
+        self.lod.chosen.connect(self._lod_chosen)
+        self.lod_note = make_label("", "dim", wrap=True)
+        for w in (self.lod_title, self.lod, self.lod_note):
+            self.lay.addWidget(w)
+            w.setVisible(False)
         # model swap
         self.model_title = make_label("MODEL", "section")
         self.model = QComboBox()
@@ -1194,6 +1207,10 @@ class DetailsPanel(QWidget):
         if not self._updating:
             self.representationChosen.emit(oid)
 
+    def _lod_chosen(self, oid):
+        if not self._updating:
+            self.lodChosen.emit(oid)
+
     def _model_activated(self, index):
         if self._updating:
             return
@@ -1271,6 +1288,19 @@ class DetailsPanel(QWidget):
             if value is S.MIXED:
                 self.rep_note.setText(("The selection disagrees: pick one to apply it to all. " + self.rep_note.text()).strip())
         self.rep_note.setVisible(bool(self.rep_note.text()) and has_rep)
+        # character LOD
+        has_lod = f.lod.visible
+        self.lod_title.setVisible(has_lod)
+        self.lod.setVisible(has_lod)
+        note = ""
+        if has_lod:
+            value = f.lod.value
+            self.lod.set_state(None if value is S.MIXED else {None: "auto", "high": "high", "low": "low"}[value], f.lod.choices)
+            note = f.lod.reason
+            if value is S.MIXED:
+                note = ("The selection disagrees: pick one to apply it to all. " + note).strip()
+        self.lod_note.setText(note)
+        self.lod_note.setVisible(has_lod and bool(note))
         # model swap
         self.model_box.setVisible(f.model.visible)
         if f.model.visible:
@@ -1491,7 +1521,7 @@ class IssuesPanel(QTabWidget):
                 child.setText(1, fmt_bytes(m["bytes"]))
                 glyph, color = STATE_ICON.get(m.get("state", cp.READY), ("check", C["ok"]))
                 child.setIcon(0, icon(glyph, color))
-                child.setText(3, S.STATE_TEXT.get(m.get("state"), "") + ("  (vehicle)" if m.get("vehicle") else ""))
+                child.setText(3, S.STATE_TEXT.get(m.get("state"), ""))
                 child.setForeground(3, QBrush(QColor(C["dim"])))
                 child.setData(0, Qt.UserRole + 2, list(m.get("keys", [])))
                 keys += list(m.get("keys", []))
@@ -1636,7 +1666,7 @@ CONTROLS_ROWS = (
     ("F  /  Home", "Focus the selection  /  frame everything"),
     ("Ctrl + 1..9  /  1..9", "Store / jump to a camera bookmark"),
     ("G", "Game view: hides the grid, labels and overlays"),
-    ("Ctrl+Z / Ctrl+Y", "Undo / redo any representation, model, variant, draw-distance or enabled edit"),
+    ("Ctrl+Z / Ctrl+Y", "Undo / redo any representation, LOD, model, variant, draw-distance or enabled edit"),
     ("Alt+P, Alt+Left, Alt+Right", "Cutscene: play/pause, step back, step forward one tick"),
 )
 
@@ -2175,6 +2205,7 @@ class MainWindow(QMainWindow):
         o.tree.installEventFilter(self)
         d = self.details
         d.representationChosen.connect(self.slot_arg(self._rep_chosen))
+        d.lodChosen.connect(self.slot_arg(lambda oid: self._report(self.state.set_lod(self.state.selection, S.LOD_IDS[oid]))))
         d.modelChosen.connect(self.slot_arg(lambda tag: self.state.set_model(self.state.selection, tag)))
         d.variantChanged.connect(self.slot_arg(lambda v: self.state.set_variant(self.state.selection, v)))
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
@@ -2954,7 +2985,7 @@ class MainWindow(QMainWindow):
         s = self.state
         plan = s.plan_convert_to_card(keys)
         if not plan.keys:
-            self.say("Nothing to convert: vehicles are cards by default already." if plan.already_card else "Nothing selected.")
+            self.say("Nothing selected.")
             return None
         unresolved = [*plan.requirements, *plan.excluded]
         if not unresolved:

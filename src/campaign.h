@@ -3,11 +3,14 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 4u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
-                               * 4: machine rows (type, groups, tag velocities, bounds), device group table */
+#define CAMPAIGN_VERSION 5u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
+                               * 4: machine rows (type, groups, tag velocities, bounds), device group table;
+                               * 5: CAMP_WAKE and dormant tracks (vehicles spec D2), 160 tracks, 64 conversations */
 #define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
 #define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
-#define CAMPAIGN_MAX_TRACKS 96   /* 28 mission/music tracks, the continuous hint and flavor scripts and the dormant scripts they wake */
+#define CAMPAIGN_MAX_TRACKS 160  /* a10 needs 96 or fewer; a30 compiles to 103 (18 automatic entry points and the dormant scripts they wake) */
+#define CAMPAIGN_TRACK_GATE_MASK 0xffu   /* campaign_track_t.gate: the stage the track starts at (0..2) ... */
+#define CAMPAIGN_TRACK_DORMANT 0x100u    /* ... and bit 8: a dormant script, not running until a CAMP_WAKE of it (hs_runtime.c script type dormant) */
 #define CAMPAIGN_MAX_GLOBALS 128
 #define CAMPAIGN_MAX_ENCOUNTERS 64
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
@@ -31,7 +34,10 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_SCREEN,                   /* presentation: aux CAMP_SCREEN_*, arg the flag / string index / ticks, value the packed rgb of a fade */
        CAMP_SHAKE,                    /* player_effect_set_max_translation (aux 0) / _rotation (aux 1): arg the first of three consecutive globals */
        CAMP_PLAYER,                   /* the player's unit and controls: aux CAMP_PLAYER_*, arg and value as listed there */
-       CAMP_CAMERA };                 /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */
+       CAMP_CAMERA,                   /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */
+       CAMP_WAKE,                     /* wake a dormant HSC track */
+       CAMP_CHOREO,                   /* a10 cryotube's render-only unit animation state */
+       CAMP_VEHICLE };                /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
 /* CAMP_PLAYER aux. INPUT: arg 0 / 1, player_enable_input (players.c:893). HUD_SHOW / HUD_BLINK: arg the CAMP_HUD_* piece, value 0 / 1 (hud_show_*, hud_blink_*,
  * hud.c). MAX: unit_set_maximum_vitality (unit_scripting_commands.c:21), value the body maximum, arg the shield maximum (0 takes the shield away).
  * CURRENT: unit_set_current_vitality (:46), value the body, arg the shield, both absolute. INVERT_PITCH: arg 0 / 1 (player0_look_invert_pitch).
@@ -46,8 +52,32 @@ enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FA
        CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
  * (player_effects.c:432, :448; arg = ticks, value = r << 16 | g << 8 | b) */
-#define CAMPAIGN_MAX_CONVERSATIONS 32   /* a10 has 20 */
+#define CAMPAIGN_MAX_CONVERSATIONS 64   /* a10 has 20, a30 59 (indices up to 58) */
 enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
+/* CAMP_VEHICLE (vehicles spec P-B5, D4 and D12). aux = op | (the vehicle's scenario object name << 8). The create / destroy of a vehicle are CAMP_OBJECT (P-B3).
+ * TELEPORT (hs_object_teleport): arg the cutscene flag. ENTER (unit_scripting_enter_vehicle): arg the unit (CAMP_VEH_UNIT_PLAYER, or an ai reference whose
+ * (value >> 16) - 1'th living unit is meant, 0 the first), value & 0xffff the seat label hash (campaign_label_hash: the label is compared whole and without
+ * case, like _stricmp). EXIT (unit_scripting_exit_vehicle): the same unit, or CAMP_VEH_UNIT_SELF, the vehicle itself as a unit (a cargo vehicle leaving its
+ * carrier). ENTERABLE (unit_set_enterable_by_player): arg 0 / 1. FREE_RIDERS (ai_free_units over vehicle_riders): the actors seated in the vehicle leave AI control.
+ * 6..9 are reserved for phase C (unload, load_magic, hover, recording_play); validate() refuses them until then. */
+enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_ENTERABLE = 5, CAMP_VEH_FREE_RIDERS = 10 };
+#define CAMP_VEH_ANY 1023u   /* the object name field of an EXIT of whatever vehicle the unit sits in (player or actor) */
+#define CAMP_VEH_UNIT_PLAYER 0xFFFFFFFFu
+#define CAMP_VEH_UNIT_SELF 0xFFFFFFFEu
+/* Seat labels travel as 16 bit hashes (FNV-1a over the lower case text, folded): the package has no string table and the labels of one map are checked to be
+ * distinct by tests/test_vehicle_scripts.py. Identical to campaign_maps / convert_campaign.py label_hash. */
+static inline uint32_t campaign_label_hash(const char *s) {
+    uint32_t h=2166136261u;
+    for (; *s; ++s) h=(h^(uint32_t)(unsigned char)((*s>='A' && *s<='Z') ? *s+32 : *s))*16777619u;
+    return (h^(h>>16))&0xffffu;
+}
+/* The level answers the vehicle predicates (it owns the vehicle table); no callback: no vehicle exists (false). kind CAMP_VQ_SEAT_TEST: is the occupant of a
+ * seat labelled (code & 0xffff) hash in the unit list (code >> 16: 0 = the players)? CAMP_VQ_POSITION: where is the bounding sphere centre of the vehicle named
+ * `name` (returns 0 when it does not exist). */
+enum { CAMP_VQ_SEAT_TEST, CAMP_VQ_POSITION };
+/* a10's cryotube unit-seat animation, kept render-only because its stationary vehi has no physics runtime here.
+ * arg: scenario object name (cryotube_1 / cryotube_2); aux: opening, closing, or player exit. */
+enum { CAMP_CHOREO_HATCH_OPEN, CAMP_CHOREO_HATCH_CLOSE, CAMP_CHOREO_PLAYER_EXIT };
 /* show_hud_help_text, enable_hud_help_flash, hud_set_help_text (hud_messaging.c:610,629: the message only takes while help is shown),
  * display_scenario_help (a modal help screen, ui_widget.c:4703) and player_action_test_reset (player_control.c:1611) */
 enum { CAMP_HELP_SHOW, CAMP_HELP_FLASH, CAMP_HELP_TEXT, CAMP_HELP_SCREEN, CAMP_ACTION_RESET };
@@ -80,7 +110,17 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_RANDOM_INT,        /* binary: random_range a b, the integer in [a, b) */
        CAMP_P_CONV_STATUS,       /* ai_conversation_status (ai_communication.c:2570): 0 not begun, 1 running, 5 unable to begin, 6 finished */
        CAMP_P_LOOK_INVERTED,     /* player0_look_pitch_is_inverted: campaign_t.look_inverted, set by the level */
-       CAMP_P_JOYSTICK_NORMAL }; /* player0_joystick_set_is_normal: campaign_t.joystick_normal (a look stick of its own), set by the level */
+       CAMP_P_JOYSTICK_NORMAL,   /* player0_joystick_set_is_normal: campaign_t.joystick_normal (a look stick of its own), set by the level */
+       /* appended for a30 (vehicles spec P-A4, D3/D4): enum values are never reused */
+       CAMP_P_GROUP,             /* device_group_get (devices.c:824 device_group_get_value): the group's actual value, campaign_t.group_value[arg], set by the level */
+       CAMP_P_SAFE_SAVE,         /* game_safe_to_save (game.c:533): not campaign_t.unsafe_save, set by the level */
+       CAMP_P_SAFE_SPEAK,        /* game_safe_to_speak (game.c:590): not campaign_t.unsafe_speak, set by the level */
+       CAMP_P_LIVING_FRACTION,   /* ai_living_fraction (ai_script.c:2026): living units of an ai reference over the units ever placed, 0 when none was */
+       CAMP_P_GAME_TIME,         /* game_time: the game tick, campaign_t.game_ticks, set by the level */
+       /* appended for the vehicles (P-B5, D12) */
+       CAMP_P_VEH_SEAT_TEST,     /* vehicle_test_seat_list (units.c unit_scripting_vehicle_test_seat_list): arg the vehicle's object name, value = seat label hash | list << 16 (0 = players) */
+       CAMP_P_VEH_IN_VOLUME };   /* volume_test_objects(_all) over one named vehicle (hs_library_external.c hs_trigger_volume_test_objects: its bounding sphere centre in the volume, false when it
+                                  * does not exist): arg the vehicle's object name, value = trigger volume * 2 + 1 for volume_test_objects_all */
 /* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
 /* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
 #define CAMP_SEE_DOOR 0xC0000000u   /* | object name: a placed machine (hs_unit_can_see_object: the object's centre) */
@@ -94,6 +134,10 @@ typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campai
  * activated by a CAMP_SPAWN event, so living/strength predicates count it as never placed (scripts waiting for the squad to
  * die proceed as if it were). OpenCE has no such switch; this is the user's departure (docs/DCE_MAP_EDITOR.md). */
 #define CAMPAIGN_SPAWN_DISABLED 1u
+/* flags bits 1-2: the dce-map-editor per-spawn character LOD (profile spawn 'lod'): 0 auto, 1 high, 2 low (level.c
+ * placement_t.lod; 3 is invalid, the package is rejected). A Dreamcast departure (docs/PERF_NOTES.md), drawing only. */
+#define CAMPAIGN_SPAWN_LOD_SHIFT 1u
+#define CAMPAIGN_SPAWN_LOD_MASK (3u << CAMPAIGN_SPAWN_LOD_SHIFT)
 typedef struct {
     uint32_t id, encounter, squad, platoon, model_tag, variant_tag, bsp, kind, faction;
     float pos[3], yaw;
@@ -152,6 +196,7 @@ typedef struct {
     int32_t help_message;                           /* hmt message index, -1 none */
     uint32_t object_touched[CAMPAIGN_MAX_OBJECTS / 32], object_alive[CAMPAIGN_MAX_OBJECTS / 32];   /* by object name: scripted create / destroy */
     uint8_t conv_status[CAMPAIGN_MAX_CONVERSATIONS];
+    uint32_t dormant[CAMPAIGN_MAX_TRACKS / 32];   /* a bit per track: a dormant script that has not been woken (campaign_start sets it from CAMPAIGN_TRACK_DORMANT) */
     uint8_t spawn_flags[CAMPAIGN_MAX_SPAWNS];     /* CAMPAIGN_SPAWN_F_*: scripted object flags of the current generation of each spawn */
     float spawn_health[CAMPAIGN_MAX_SPAWNS];      /* absolute health a CAMP_ACTOR_HEALTH op set (valid with CAMPAIGN_SPAWN_F_HEALTH or a live actor) */
 } campaign_snapshot_t;
@@ -189,6 +234,12 @@ typedef struct {
     int player_absent;            /* the player has no unit (dead: players.c:815 unit_index NONE, so hs_players lists nobody, hs_library_external.c:184-203): the
                                    * volume tests over the player and its can-see predicates are false. The level sets it each frame; 0 when never set */
     int busy;                     /* not game_all_quiet (game.c:518): the level sets it each frame; 0 (quiet) when never set */
+    int unsafe_save;              /* not game_safe_to_save (game.c:533): the level sets it each frame; 0 (safe) when never set */
+    int unsafe_speak;             /* not game_safe_to_speak (game.c:590): the level sets it each frame; 0 (safe) when never set */
+    uint32_t game_ticks;          /* game_time: the level sets it each frame (the game tick of the running game) */
+    float group_value[CAMPAIGN_MAX_GROUPS];   /* device group actual values (devices.c group->actual_value), set by the level each frame; 0 when never set */
+    int (*vehicle_query)(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]);   /* CAMP_VQ_*, the level's vehicle table; NULL: no vehicles */
+    void *vehicle_user;
     char error[128];
 } campaign_t;
 
@@ -214,9 +265,12 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
 void campaign_note_actions(campaign_t *c, uint32_t bits);
 /* Whether the named scenario object exists: a script's object_create / object_destroy decides, else `initially` (an automatic placement). */
 int campaign_object_alive(const campaign_t *c, uint32_t name, int initially);
-const char *campaign_bsp_name(unsigned bsp);
+/* The BSP file name of section `bsp` of map index `map` (map.h order: 0 a10, 1 a30; NULL otherwise and past the gameplay BSPs), and how many level select
+ * sections that map offers (a10 CAMPAIGN_SECTIONS, a30 1, an Alpha map 0: its start points are its BSPs, map.c map_start_count). */
+const char *campaign_bsp_name(unsigned map, unsigned bsp);
+unsigned campaign_section_count(unsigned map);
 /* Level select: where a new campaign may begin. Section 0 is the beginning; the others are the scenario's own developer teleports
- * (the cheat_* cutscene flags of a10) with the mission scripts of the earlier parts skipped. */
+ * (the cheat_* cutscene flags of a10, CAMPAIGN_FLAG_A10_STAGES packages only) with the mission scripts of the earlier parts skipped. */
 #define CAMPAIGN_SECTIONS 6
 const char *campaign_section_name(unsigned section);
 /* Call right after campaign_start(). Returns the teleport point of a section (NULL for section 0 or if the package lacks it). */

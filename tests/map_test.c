@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
         const map_info_t *m = map_info(i);
         assert(m && !strcmp(m->id, order[i]));
         assert(m->disc == (i < 5 ? 1 : 2));                 /* disc 1: a10-b40, disc 2: c10-d40 */
-        assert(m->alpha == (i != MAP_A10));
+        assert(m->alpha == (i > 1));                        /* a10 and a30 are compiled campaigns (vehicles spec P-A4) */
         assert(m->bsp_count >= 2 && m->bsp_count <= MAP_MAX_BSPS);
         for (unsigned b = 0; b < m->bsp_count; b++) assert(m->bsps[b] && m->bsps[b][0]);
     }
@@ -29,7 +29,8 @@ int main(int argc, char **argv) {
     assert(!map_select(MAP_A10));                            /* same map: nothing to drop */
     assert(!strcmp(map_bsp_name(0), "a10a") && !strcmp(map_bsp_name(6), "a10g"));
     assert(!map_bsp_name(7));                                /* a10_space / x10hangar are cutscene sets */
-    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 2 && map_start_count(4) == 13);
+    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 1 && map_start_count(2) == 4 && map_start_count(4) == 13);
+    assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && !map_has_dialogue(1) && !map_has_cinematics(1));   /* a30: neither yet */
     assert(map_select(4) && map_current() == 4 && !strcmp(map_root(), "/cd/b40"));
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));
     assert(map_select(99) && map_current() == MAP_A10);      /* out of range: back to a10 */
@@ -49,14 +50,14 @@ int main(int argc, char **argv) {
     blob[0] = 'X';
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0 && !d.loaded);
 
-    if (argc > 1) {   /* the exported map.bin of a10 and a30 */
+    if (argc > 1) {   /* the exported map.bin of a10 and a30 (both compiled campaigns: alpha 0) */
         char path[512];
         snprintf(path, sizeof(path), "%s/a10/map.bin", argv[1]);
         int r = parse_file(path, &d);
         if (r != -2) assert(r == 0 && !d.alpha && d.hud_sounds[0] == 1418 && d.hud_messages == 1820 && d.primary == 0xFFFFFFFFu);
         snprintf(path, sizeof(path), "%s/a30/map.bin", argv[1]);
         r = parse_file(path, &d);
-        if (r != -2) assert(r == 0 && d.alpha && d.primary_loaded == 60 && d.primary_reserved == 120 && d.secondary_loaded == 12 &&
+        if (r != -2) assert(r == 0 && !d.alpha && d.primary_loaded == 60 && d.primary_reserved == 120 && d.secondary_loaded == 12 &&
                             d.sky_count >= 2 && d.skies[1].model != 0xFFFFFFFFu && d.far_clip >= 90.0f);
     }
     puts("map_test: ok");

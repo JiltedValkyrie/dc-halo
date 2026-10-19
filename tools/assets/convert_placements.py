@@ -9,9 +9,10 @@ chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = a
   'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8,
   cull u16
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
-representation (byte 29): 0 default (the port decides, as before), 1 model, 2 card. Written from the pinned dce-map-editor
-profile's `placements` rows (tools/assets/cutscene_profiles.py); rows whose position or model tag no longer match the scenario
-are rejected, never silently applied. Older runtimes treat the byte as padding.
+representation (byte 29): bits 0-1 representation: 0 default (the port decides, as before), 1 model, 2 card; bits 2-3 the
+character LOD (profile `lod`): 0 auto, 1 high, 2 low (src/level.c placement_t.lod); bits 4-7 zero. Written from the pinned
+dce-map-editor profile's `placements` rows (tools/assets/cutscene_profiles.py); rows whose position or model tag no longer
+match the scenario are rejected, never silently applied. Older runtimes treat the byte as padding.
 cull (bytes 30-31, little endian): 0 default (MODEL_FAR / CARD_FAR as before), else the draw distance in tenths of a world unit
 (profile `cull_distance`, src/level.c placement_reach). Older runtimes treat it as padding.
 A profile row with `disabled: true` is left out of every .pl (the object does not exist on the Dreamcast); placements.json
@@ -22,8 +23,8 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   id '<kind>:<block index>' (block index = index inside the scenario block = inventory.json array order = 'object index' of
   the named object), kind, kind_id, block_index, name, name_index, palette_index, model_tag, pos, rot, placement_flags,
   not_automatic, variant, on_bsp_flags (scenery only), bsps (BSPs whose .pl holds the row), in_campaign (the campaign
-  runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 written), pl_cull (bytes 30-31
-  written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty).
+  runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 bits 0-1 written), pl_lod (byte 29 bits
+  2-3 written), pl_cull (bytes 30-31 written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty).
 
 placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
 later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10,
@@ -88,14 +89,14 @@ def placement_records(scn, palettes):
                 "placement_flags": flags, "not_automatic": bool(flags & NOT_AUTOMATIC),
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
-                "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_cull": 0, "pl_disabled": False})
+                "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False})
     return records
 
 
 def apply_profile(records, profile, model_names=None):
-    """Per-record .pl fields from the profile's placement rows: representation byte, cull u16, disabled. Returns
-    (issues, {id: representation byte}) for rows that set a representation; cull and disabled land in the records
-    (`pl_cull`, `pl_disabled`).
+    """Per-record .pl fields from the profile's placement rows: representation, LOD, cull u16, disabled. Returns
+    (issues, {id: representation byte}) for rows that set a representation; LOD, cull and disabled land in the records
+    (`pl_lod`, `pl_cull`, `pl_disabled`).
 
     A row is rejected (ERROR) when no scenario placement has that (kind, block), when its position differs, or when its
     model tag differs from the palette's model; the .pl writer refuses to build rather than apply a stale choice."""
@@ -137,6 +138,11 @@ def apply_profile(records, profile, model_names=None):
         except (TypeError, ValueError) as error:
             issues.append(cp.Issue(cp.ERROR, "cull_distance_invalid", f"{key}: {error}", [key]))
             continue
+        try:
+            lod = cp.LOD_CODE[cp.normalize_lod(row.get("lod"))]
+        except (TypeError, ValueError):
+            issues.append(cp.Issue(cp.ERROR, "lod_unknown", f"{key}: unknown lod {row.get('lod')!r}", [key]))
+            continue
         disabled = row.get("disabled", False)
         if not isinstance(disabled, bool):
             issues.append(cp.Issue(cp.ERROR, "disabled_invalid", f"{key}: disabled must be true or false", [key]))
@@ -150,6 +156,7 @@ def apply_profile(records, profile, model_names=None):
         if rep is not None:
             applied[record["id"]] = cp.REPRESENTATION_BYTE[rep]
             record["pl_representation"] = applied[record["id"]]
+        record["pl_lod"] = lod
         record["pl_cull"] = cull
         record["pl_disabled"] = disabled
     return issues, applied
@@ -170,7 +177,8 @@ def build_pl(records, boxes_by_bsp):
             if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
                 continue
             yaw, pitch, roll = r["rot"]
-            rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"], r["pl_representation"], r.get("pl_cull", 0)))
+            rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
+                                cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0)), r.get("pl_cull", 0)))
             r["bsps"].append(short)
         out[short] = rows
     for r in records:
@@ -215,7 +223,7 @@ def main(argv=None):
             if r.get("not_automatic"):
                 r["pl_disabled"] = True   # never created without a script: no .pl row, listed as such
     pl = build_pl(records, boxes)
-    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"]]
+    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"]]
     for record in overridden:
         key = record["id"]
         if record["pl_disabled"]:

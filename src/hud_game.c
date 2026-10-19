@@ -55,6 +55,7 @@ static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
+static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, and the alternate icon text strings of its arguments */
 static struct { char text[192]; int start, valid; } log_lines[MAX_LOG];
 
 void hud_game_set_aspect(float s) { squeeze = s; }
@@ -141,18 +142,22 @@ static uint32_t lerp_rgb(uint32_t a, uint32_t b, float t) {
 /* One strip of four vertices under the polygon header already submitted (the TA keeps a header's state across strips: each strip
  * ends in its own EOL vertex). */
 static void quad_verts(const float x[4], const float y[4], float u0, float v0, float u1, float v1, uint32_t argb_left, uint32_t argb_right) {
-    pvr_vertex_t v;
-    memset(&v, 0, sizeof(v));
-    v.z = next_z;
+    /* Straight into the store queues (pvr_dr_target / pvr_dr_commit) instead of pvr_prim per vertex: the meters are about 1260 pips of four
+     * vertices on a full bar, and a full shield and health read 3.8 ms of FP_FX through pvr_prim (Boot B and C FXSPLIT; 1.7 ms with the
+     * shield low and fewer pips lit). Same fields as before, oargb 0 (the old struct was zeroed). */
+    const float z = next_z;
     next_z += 0.01f;
     for (int k = 0; k < 4; k++) {   /* top left, top right, bottom left, bottom right */
-        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale;
-        v.y = y[k] * hud_scale;
-        v.u = (k & 1) ? u1 : u0;
-        v.v = (k & 2) ? v1 : v0;
-        v.argb = (k & 1) ? argb_right : argb_left;
-        pvr_prim(&v, sizeof(v));
+        pvr_vertex_t *d = pvr_dr_target();
+        d->flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        d->x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale;
+        d->y = y[k] * hud_scale;
+        d->z = z;
+        d->u = (k & 1) ? u1 : u0;
+        d->v = (k & 2) ? v1 : v0;
+        d->argb = (k & 1) ? argb_right : argb_left;
+        d->oargb = 0;
+        pvr_dr_commit(d);
     }
 }
 
@@ -164,6 +169,17 @@ static void quad(const pvr_poly_hdr_t *hdr, const float x[4], const float y[4], 
 
 /* OpenCE's meter blend (rasterizer_xbox_dynavobgeom.c:433-436): src * tint (1 - opacity, folded into the pip colour) + dst * src alpha,
  * so a lit pip dims what is behind it to `fade` and the background to 255 - empty alpha. Flat: the pip colour is the combiner's output. */
+/* PERF_PLAN diagnosis (VERBOSE HUDSPLIT row): microseconds per section of hud_game_frame and in draw_pips, and the pips drawn, summed
+ * since the last hud_game_profile read. Boot C/D: the HUD cost follows the lit pip count (3.8 ms full shield, 0.8 ms empty) but did not move
+ * when the pip vertices went to the store queues, so the time is somewhere else in the pip path or the sections around it. */
+static uint32_t prof_us[HUD_PROF_SLOTS], prof_pips;
+static uint64_t prof_mark;
+static void prof_lap(int slot) { uint64_t now = timer_us_gettime64(); prof_us[slot] += (uint32_t)(now - prof_mark); prof_mark = now; }
+void hud_game_profile(uint32_t us[HUD_PROF_SLOTS], uint32_t *pips) {
+    memcpy(us, prof_us, sizeof(prof_us)); *pips = prof_pips;
+    memset(prof_us, 0, sizeof(prof_us)); prof_pips = 0;
+}
+
 static const pvr_poly_hdr_t *meter_header(void) {
     static pvr_poly_hdr_t header;
     static int built;
@@ -185,6 +201,10 @@ static const pvr_poly_hdr_t *meter_header(void) {
 static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], const hud_draw_t *d) {
     uint32_t first, n = hud_pip_range(&spr.pips[mt->first], mt->count, above, up_to, &first);   /* ascending alphas: a binary search */
     if (!n) return;
+    uint64_t pip_t0 = timer_us_gettime64();
+    prof_pips += n;
+    hud_pip_colors_t colors;
+    hud_meter_pip_prepare(d, &colors);   /* the meter's colours unpacked once, not per pip */
     const pvr_poly_hdr_t *hdr = meter_header();
     pvr_prim((void *)hdr, sizeof(*hdr));   /* one header for the whole range: a pip is just its four vertices */
     for (uint32_t k = 0; k < n; k++) {
@@ -196,9 +216,10 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
             px[i] = tx + (bx - tx) * fy[i];
             py[i] = ty + (by - ty) * fy[i];
         }
-        uint32_t argb = hud_meter_pip_argb(d, p->alpha, p->coverage);
+        uint32_t argb = hud_meter_pip_argb_prepared(&colors, p->alpha, p->coverage);
         quad_verts(px, py, 0, 0, 0, 0, argb, argb);
     }
+    prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);   /* inside the render sections too: a share of them, not extra */
 }
 
 /* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/HUD.md). */
@@ -336,6 +357,7 @@ void hud_game_reset(void) {
     sensor_prev_tick = -1;
     help_name[0] = 0;
     swap_item = -1;
+    veh_prompt = 0; veh_arg0 = veh_arg1 = -1;
     memset(log_lines, 0, sizeof(log_lines));
     hud_game_screen_reset();
 }
@@ -528,7 +550,10 @@ static void draw_messages(int now) {
     /* hud.c:471 _player_action_result_swap_for_weapon: the state message "swap_weapon" (hud message 4) with the weapon as argument 0
      * (icon 32). OpenCE shows the weapon's messaging icon; the port names it from the item message strings (the sprite sheet of the
      * messaging icons is not mapped here). It replaces the help text while it is up. */
-    const char *message = swap_item >= 0 ? "swap_weapon" : help_name;
+    /* hud.c _player_action_result_enter_vehicle / exit_vehicle: the state messages "enter_vehicle" (hud message 6: the seat's and the vehicle's
+     * alternate icon text as arguments 0 and 1) and "exit_vehicle" (hud message 7: the vehicle's, argument 0). They outrank the swap message the
+     * way the actions do. */
+    const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : swap_item >= 0 ? "swap_weapon" : help_name;
     if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);
         hud_run_t raw[12];
@@ -542,6 +567,16 @@ static void draw_messages(int now) {
             int count = 0;
             for (int i = 0; i < n && count < 20; i++) {
                 if (raw[i].icon < 0) { to_ascii(raw[i].text, raw[i].length, runs[count].text, sizeof(runs[count].text)); runs[count++].icon = -1; }
+                else if ((raw[i].icon == 32 || raw[i].icon == 33) && veh_prompt) {   /* arguments 0 / 1 of a vehicle message */
+                    const uint8_t *alt = tag_blob(NULL, alt_text_tag, &size);
+                    const uint16_t *text;
+                    int length, arg = raw[i].icon == 32 ? veh_arg0 : veh_arg1;
+                    runs[count].icon = -1;
+                    if (veh_prompt == 2 && raw[i].icon == 32) arg = veh_arg0;
+                    if (arg >= 0 && alt && hud_string_get(alt, size, arg, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
+                    else snprintf(runs[count].text, sizeof(runs[count].text), "<unknown>");   /* hud_messaging.c: string_index NONE */
+                    count++;
+                }
                 else if (raw[i].icon == 32 && swap_item >= 0) {   /* argument 0: the weapon's name */
                     const uint8_t *items = tag_blob(NULL, items_tag, &size);
                     const uint16_t *text;
@@ -554,7 +589,7 @@ static void draw_messages(int now) {
                 else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
             }
             /* hud_messaging.c:1443: flashing help takes get_flash_color of the messaging colour from the flash start */
-            uint32_t color = help_flash_on && swap_item < 0 ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
+            uint32_t color = help_flash_on && swap_item < 0 && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
                                                             : hud_color_alpha(g->messaging.color.color);
             y = draw_runs(runs, count, (float)ox, y, color, g);
             help_shown = 1;
@@ -584,6 +619,7 @@ static void draw_messages(int now) {
 }
 
 void hud_game_swap_prompt(int string_index) { swap_item = string_index; }
+void hud_game_vehicle_prompt(int kind, int arg0, int arg1) { veh_prompt = kind; veh_arg0 = arg0; veh_arg1 = arg1; }
 
 void hud_game_help(const char *name) {
     if (!name) { help_name[0] = 0; return; }
@@ -836,8 +872,11 @@ static void draw_screen_effects(int now) {
 static void hud_game_frame_inner(const hud_frame_t *f);
 
 void hud_game_frame(const hud_frame_t *f) {
+    prof_mark = timer_us_gettime64();
     hud_game_frame_inner(f);
+    prof_lap(HUD_PROF_MESSAGES);   /* whatever the inner frame did after its last lap (an early return lands here too) */
     if (ready) draw_screen_effects(f->ticks);
+    prof_lap(HUD_PROF_SCREEN);
 }
 
 static void hud_game_frame_inner(const hud_frame_t *f) {
@@ -918,19 +957,23 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         hud_sensor_tick(&sensor, now, &in);
     }
 
+    prof_lap(HUD_PROF_UPDATE);
     if (!f->visible || (f->hide & HUD_PIECE_ALL)) { draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
         if (f->weapon_kind >= 0 || f->grenades > 0) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
+    prof_lap(HUD_PROF_WEAPON);
     hud_unit_render(&state, &sink, unhi_tag, &unit_state, now, f->motion_sensor);
+    prof_lap(HUD_PROF_UNIT);
     if (hg && f->motion_sensor && !(f->hide & HUD_PIECE_MOTION)) {
         const hud_unhi_t *u = (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &size);
         int cx, cy;
         hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, u->blip.x, u->blip.y, &cx, &cy);
         hud_sensor_draw(&sensor, &in, &sink, blip_tag, cx, cy, now);
     }
+    prof_lap(HUD_PROF_SENSOR);
     if (f->nav_count > 0) {   /* hud.c:1443: after the unit interface, before the damage indicators */
         hud_nav_view_t view;
         memcpy(view.eye, f->eye, sizeof(view.eye)); memcpy(view.right, f->right, sizeof(view.right));
@@ -938,6 +981,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         view.focal = f->focal;
         hud_nav_render(&sink, hudg_tag, digits_tag, &view, f->nav, f->nav_count > HUD_MAX_NAV ? HUD_MAX_NAV : f->nav_count);
     }
+    prof_lap(HUD_PROF_NAV);
     hud_damage_render(&state, &sink, hudg_tag, now);
     draw_messages(now);
 }

@@ -168,7 +168,7 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
         rec = d["rec"]
         ax, ay = d["anchor"][0] * scale, d["top"][1] * scale
         if rec.kind == "nocard":
-            text = f"NO CARD  {rec.entity.label}" + ("  (the game hides it)" if rec.note else "")
+            text = f"NO CARD  {rec.entity.label}"
             color = NO_CARD
         elif _fallback(rec):
             text = _label_text(rec)

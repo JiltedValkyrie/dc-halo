@@ -47,6 +47,7 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include "collision.h"
 #include "menu.h"
 #include "map.h"
+#include "vehicle.h"
 #define map_data_load() 0   /* the a10 package needs no map.bin here: the harness passes its own paths */
 static void loading_set_banner(const char *text) { (void)text; }
 static campaign_t campaign;
@@ -100,6 +101,21 @@ static int save_apply(const save_t *save) { (void)save; return -1; }
 static void level_set_map(unsigned map) { (void)map; }
 static void actor_death_reset(int drops) { (void)drops; }   /* level.c M4: the corpse pool, the deferred weapon drops and the animator clock */
 static void scripted_objects_load(const char *path) { (void)path; }
+static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
+static float vehicle_accum;
+static uint32_t vehicle_retry_tick;
+static void vehicle_defs_load(const char *path, const char *preview) { (void)path; (void)preview; }
+static void vehicle_defs_free(void) {}
+static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harness has none */
+static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */
+static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
+static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
+static unsigned char cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS];   /* the a10 cryotube choreography (level.c): not under test here */
+static void cryo_choreo_stop_exits(void) {}
+static void cryo_choreo_event(uint32_t object, uint32_t action) { (void)object; (void)action; }
+static void vehicle_checkpoint_eye(float eye[3]) { memcpy(eye, cam, 12); }
+static void vehicle_checkpoint_save(void) {}
+static void vehicle_checkpoint_restore(void) {}
 static void hud_game_screen(int kind,int arg,uint32_t rgb,int now) { (void)kind;(void)arg;(void)rgb;(void)now; }
 static void hud_game_autosave(int begin,int now) { (void)begin;(void)now; }
 static void scripted_effect(const float pos[3],uint32_t sound,float radius) { (void)pos;(void)sound;(void)radius; }
@@ -290,7 +306,7 @@ int main(int argc,char **argv) {
             subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
                             "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),
                             *[str(ROOT / "src" / name) for name in ("campaign.c", "ai.c", "ai_nav.c", "autosave.c", "cinematic.c", "gameplay.c",
-                                                                    "devices.c", "weapon.c", "map.c", "savegame.c")],
+                                                                    "devices.c", "weapon.c", "map.c", "savegame.c", "vehicle.c")],
                             "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe), str(package), str(scene_data)], check=True)
 

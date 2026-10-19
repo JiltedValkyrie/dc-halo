@@ -187,14 +187,14 @@ def bake_card_plan(model_tag: int, scene=None, include_heroes: bool = False, **k
 
 
 def missing_static_cards(profile: dict, ctx: cp.ProfileContext) -> list[int]:
-    """Distinct non-vehicle card models of the profile that have no static atlas yet (bakeable ones only)."""
+    """Distinct card models of the profile that have no static atlas yet (bakeable ones only)."""
     tags = set()
     for row in profile.get("actors", []):
         if cp.normalize_representation(row.get("representation")) == "card":
             tag = row.get("model_tag")
             if tag is None and ctx.object_models is not None and 0 <= row.get("object_index", -1) < len(ctx.objects):
                 tag = ctx.actor_source_model(row["object_index"])
-            if tag is not None and not ctx.is_vehicle(tag):
+            if tag is not None:
                 tags.add(int(tag))
     for row in profile.get("placements", []):
         if cp.normalize_representation(row.get("representation")) == "card" and row.get("model_tag") is not None \

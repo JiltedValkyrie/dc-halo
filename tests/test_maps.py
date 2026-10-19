@@ -99,16 +99,35 @@ class StagingTests(unittest.TestCase):
             self.assertGreater(size, 1 << 20)
 
 
-@unittest.skipUnless((B / "a30/campaign/a30.dccp").exists(), "a30 not built")
+@unittest.skipUnless((B / "a50/campaign/a50.dccp").exists(), "a50 not built")
 class AlphaPackageTests(unittest.TestCase):
-    def test_a30_package(self):
+    def test_alpha_package(self):
+        """a50 is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
+        import convert_campaign as cc
+        p = cc.read_package(B / "a50/campaign/a50.dccp")
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (cc.VERSION, 0, 0, 1, 128))
+        names = [r[0].split(b"\0")[0] for r in p["points"]]
+        self.assertTrue(names and all(n.startswith(b"__start_") for n in names), names)    # a start point per BSP that has one
+        self.assertEqual(p["instructions"][0][0], cc.OPS["end"])
+
+    @unittest.skipUnless((B / "a30/campaign/a30.dccp").exists(), "a30 not built")
+    def test_a30_is_a_compiled_campaign(self):
+        """P-A4: the staged a30 package is the full compile (scripts, 250 units, checkpoints), not the Alpha one; rebuild with
+        `build_map.py --map a30 --only campaign,campaign-runtime` when this fails after a compiler change."""
+        import campaign_maps
         import convert_campaign as cc
         p = cc.read_package(B / "a30/campaign/a30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (4, 0, 0, 1, 128))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 250, 103))
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 85)
         self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
         names = [r[0].split(b"\0")[0] for r in p["points"]]
-        self.assertEqual(names, [b"__start_0", b"__start_1"])         # a start point per BSP
-        self.assertEqual(p["instructions"][0][0], cc.OPS["end"])
+        self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])
+        self.assertTrue(campaign_maps.load("a30").PLAYABLE)
+        for extra in ("objects.bin", "ai.bin", "cameras.bin", "runtime_audit.json"):
+            self.assertTrue((B / "a30/campaign" / extra).exists(), extra)
+        report = {}
+        cc.package(B / "a30", None, campaign_maps.load("a30"), dry_run=True, report=report)
+        self.assertEqual((B / "a30/campaign/a30.dccp").read_bytes(), report["files"]["a30.dccp"], "a30.dccp is stale: rebuild it")
 
     def test_a10_package_keeps_its_gates(self):
         import convert_campaign as cc
@@ -116,14 +135,14 @@ class AlphaPackageTests(unittest.TestCase):
         if not path.exists():
             self.skipTest("a10 not built")
         p = cc.read_package(path)
-        self.assertEqual((p["version"], p["flags"]), (4, cc.FLAG_A10_STAGES))
+        self.assertEqual((p["version"], p["flags"]), (cc.VERSION, cc.FLAG_A10_STAGES))
 
 
 @unittest.skipUnless((B / "a30/map.bin").exists(), "a30 map.bin not built")
 class MapInfoTests(unittest.TestCase):
     def test_map_bin(self):
         import export_map_info as mi
-        for name, alpha in (("a10", 0), ("a30", 1)):
+        for name, alpha in (("a10", 0), ("a30", 0)):   # a30 is a compiled campaign since P-A4: bit 0 clear
             path = B / name / "map.bin"
             if not path.exists():
                 continue
@@ -131,7 +150,7 @@ class MapInfoTests(unittest.TestCase):
             self.assertEqual((v[0], v[1], v[2], len(path.read_bytes())), (b"DCMI", 2, alpha, mi.SIZE), name)
         data = (B / "a30/map.bin").read_bytes()
         v = struct.unpack_from(mi.FORMAT, data)
-        self.assertGreaterEqual(v[-1], 90.0)                              # an Alpha map's far clip: its skies' fog distance
+        self.assertGreaterEqual(v[-1], 90.0)                              # every map but a10: the far clip is its skies' fog distance
         skies = struct.unpack_from("<I", data, 64)[0]
         models = [struct.unpack_from(mi.SKY, data, 68 + 20 * i)[0] for i in range(skies)]
         self.assertTrue(skies >= 2 and all(m != 0xFFFFFFFF for m in models[1:]))   # a30 skydusk0 / skydusk1

@@ -143,6 +143,7 @@ def load_antr(blob, decode_compressed=False, model_nodes=None):
             anims.append(a)
             continue
         tf, rf, sf = (bits(*g(n, "<2I"), nn) for n in ("node transform flag data", "node rotation flag data", "node scale flag data"))
+        a.rot_flags, a.pos_flags = rf, tf   # the tag's own animated-node flags (an overlay applies only these: models/model_animations.c overlay_animation_apply)
         def tag_data(n):
             size, _, _, off = g(n, "<4I")
             return blob[off:off + size]
