@@ -236,7 +236,7 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(va.pick_range([1.0, 1.5], 1.5, 1.5), 1)
 
     def test_a_map_without_vehicles_gets_nothing_and_loses_stale_output(self):
-        for name in ("a10", "b30"):   # a50 has vehicles since J1
+        for name in ("a10", "b40"):   # a50 has vehicles since J1, b30 since K2
             self.assertFalse(getattr(__import__("campaign_maps").load(name), "VEHICLES", False), name)
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
@@ -257,8 +257,9 @@ class WiringTests(unittest.TestCase):
         self.assertLess(order.index("ambient"), order.index("vehicle-audio"))
         self.assertLess(order.index("vehicle-audio"), order.index("sfx"))
         self.assertEqual(bm.steps("a30")["vehicle-audio"][-2:], ["--map", "a30"])
-        for name in ("b30", "c40"):
+        for name in ("b40", "c40"):
             self.assertNotIn("vehicle-audio", bm.steps(name))
+        self.assertIn("vehicle-audio", bm.steps("b30"))   # work item K2
         self.assertNotIn("vehicle-audio", (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8"))   # a10: cutscene cards, no gameplay vehicles
 
     def test_staging_takes_the_bank_but_no_json(self):

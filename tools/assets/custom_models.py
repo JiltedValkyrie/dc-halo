@@ -49,7 +49,8 @@ NO_BITMAP = 0xFFFFFFFF
 CUSTOM_MARK = "\\custom\\"
 PACKAGE_FORMAT = 1
 MAX_SIDE = 128
-KINDS = {"opaque": 0, "alpha": 1, "additive": 2, "alpha_tested": 3, "glass": 4}
+SHADER_RAIN = 4   # shader flags bit 2 (src/level.c MODEL_SHADER_RAIN); bits 0 / 1: two sided / numeric digits
+KINDS = {"opaque": 0, "alpha": 1, "additive": 2, "alpha_tested": 3, "glass": 4, "multiply": 5}
 
 
 class CustomModelError(ValueError):
@@ -367,59 +368,98 @@ def apply_limb_skin(nodes: bytes, count: int, pos: np.ndarray, out: np.ndarray, 
     return changed
 
 
-def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None) -> tuple:
+def read_skin(text: str, donor_blob: bytes) -> np.ndarray:
+    """A package's skin.json -> (N, 3) int rows [n0, n1, w] per OBJ `v` (donor node indices, n0's share 0..32767).
+    The package names its nodes; they must be the donor's, in the donor's order (h2_cortana.py writes the H1 Cortana's)."""
+    try:
+        data = json.loads(text)
+        rows = np.array(data["vertices"], np.int64).reshape(-1, 3)
+    except (ValueError, KeyError, TypeError) as error:
+        raise CustomModelError(f"skin.json is not valid: {error}") from error
+    nn, = struct.unpack_from("<H", donor_blob, 4)
+    if len(data.get("nodes", ())) != nn:
+        raise CustomModelError(f"skin.json names {len(data.get('nodes', ()))} nodes, the rig donor has {nn}")
+    if len(rows) and (rows[:, :2].min() < 0 or rows[:, :2].max() >= nn or rows[:, 2].min() < 0 or rows[:, 2].max() > 32767):
+        raise CustomModelError("skin.json has a node index or weight out of range")
+    return rows
+
+
+TIER_ORDER = ("performance", "balanced", "fidelity")   # geometry order of a package with detail tiers (lod0 = Performance)
+
+
+def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None,
+               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None) -> tuple:
     """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
     The mesh must stand in the donor's bind pose and scale (export writes it that way). `limb_skin` (LIMB_SKIN row): skin the limbs by
-    bone distance instead of copying the nearest donor vertex."""
+    bone distance instead of copying the nearest donor vertex. `skin` (read_skin): the package's own bones per OBJ vertex, used as is.
+    `tiers` {"performance": (groups, skin), "balanced": (groups, skin)}: OBJECT DETAIL versions (src/level.c hero_tier). The model then
+    has three geometries: Performance (near and far, lod0 / lod1), Balanced and Fidelity (`groups`) through the tier table at header @88
+    (convert_models.py layout: per permutation s16 balanced, s16 fidelity). `extras` [(bitmap tag, kind)]: part-less shaders after the
+    others, flagged SHADER_RAIN (shader flags bit 2): the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN)."""
     donor = donor_parts(donor_blob)
     dv = donor["verts"]
     if not len(dv):
         raise CustomModelError("rig donor has no vertices to copy skinning from")
-    welded = []
-    for name, obj in sorted(groups.items()):
-        pos, uv, nrm, tris = i3.weld(obj)
-        if not len(tris):
-            continue
-        if len(pos) > 65535:
-            raise CustomModelError(f"material {name!r} has {len(pos)} vertices (max 65535 per part)")
-        welded.append((name, pos, uv, nrm, tris))
-    if not welded:
-        raise CustomModelError("model.obj has no usable triangles")
-    all_uv = np.concatenate([w[2] for w in welded if w[2] is not None]) if any(w[2] is not None for w in welded) else None
+    sets = [(t, *tiers[t]) for t in TIER_ORDER[:2]] + [("fidelity", groups, skin)] if tiers else [("fidelity", groups, skin)]
+    welded_sets = []
+    for tier, tier_groups, tier_skin in sets:
+        welded = []
+        for name, obj in sorted(tier_groups.items()):
+            pos, uv, nrm, tris, vi = i3.weld(obj, with_vi=True)
+            if not len(tris):
+                continue
+            if len(pos) > 65535:
+                raise CustomModelError(f"material {name!r} has {len(pos)} vertices (max 65535 per part)")
+            if tier_skin is not None and vi.max() >= len(tier_skin):
+                raise CustomModelError(f"{tier} skin has {len(tier_skin)} vertices, its OBJ uses vertex {vi.max() + 1}")
+            welded.append((name, pos, uv, nrm, tris, vi))
+        if not welded:
+            raise CustomModelError(f"{tier} model has no usable triangles")
+        welded_sets.append((tier, welded, tier_skin))
+    every = [w for _t, welded, _s in welded_sets for w in welded]
+    all_uv = np.concatenate([w[2] for w in every if w[2] is not None]) if any(w[2] is not None for w in every) else None
     us = vs = 1.0
     if all_uv is not None:
         us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
         vs = max(1.0, float(np.ceil(np.abs(1.0 - all_uv[:, 1]).max())))
-    V, I, parts, shaders = [], [], [], []
+    V, I, parts, shaders, geoms, tier_stats = [], [], [], [], [], []
     vcount = icount = 0
-    for name, pos, uv, nrm, tris in welded:
-        out = np.zeros(len(pos), cm.VOUT)
-        out["p"] = pos
-        near = i3.nearest(dv["p"].astype(np.float32), pos.astype(np.float32))
-        for k in ("n0", "n1", "w"):
-            out[k] = dv[k][near]
-        if limb_skin:
-            skinned = apply_limb_skin(donor["nodes"], donor["node_count"], pos, out, limb_skin)
-            print(f"  limb skin: {skinned} of {len(pos)} vertices of {name!r} skinned by bone distance")
-        if nrm is not None:
-            length = np.linalg.norm(nrm, axis=1, keepdims=True)
-            out["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1) * 127), -127, 127).astype(np.int8)
-        else:
-            out["n"] = dv["n"][near]
-        if uv is not None:
-            out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
-        mat = materials.get(name, {})
-        two = bool(mat.get("two_sided"))
-        flat, weak = cm.orient(out, [int(i) for i in tris.reshape(-1)], not two)
-        sides = int(two or weak > 0.25 * max(1, len(flat) // 3))
-        shader = len(shaders)
-        shaders.append((NO_BITMAP, 0, KINDS.get(mat.get("kind", "opaque"), 0) if isinstance(mat.get("kind"), str) else int(mat.get("kind", 0)),
-                        bitmap_of.get(name, NO_BITMAP), sides))
-        parts.append((shader, 0, vcount, len(out), icount, len(flat), pos.mean(axis=0)))
-        V.append(out)
-        I.append(np.array(flat, np.uint16))
-        vcount += len(out)
-        icount += len(flat)
+    for tier, welded, tier_skin in welded_sets:
+        first_part, first_index, first_vertex = len(parts), icount, vcount
+        for name, pos, uv, nrm, tris, vi in welded:
+            out = np.zeros(len(pos), cm.VOUT)
+            out["p"] = pos
+            near = i3.nearest(dv["p"].astype(np.float32), pos.astype(np.float32))
+            for k in ("n0", "n1", "w"):
+                out[k] = dv[k][near]
+            if tier_skin is not None:
+                out["n0"], out["n1"], out["w"] = tier_skin[vi, 0], tier_skin[vi, 1], tier_skin[vi, 2]
+            elif limb_skin:
+                skinned = apply_limb_skin(donor["nodes"], donor["node_count"], pos, out, limb_skin)
+                print(f"  limb skin: {skinned} of {len(pos)} vertices of {name!r} skinned by bone distance")
+            if nrm is not None:
+                length = np.linalg.norm(nrm, axis=1, keepdims=True)
+                out["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1) * 127), -127, 127).astype(np.int8)
+            else:
+                out["n"] = dv["n"][near]
+            if uv is not None:
+                out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
+            mat = materials.get(name, {})
+            two = bool(mat.get("two_sided"))
+            flat, weak = cm.orient(out, [int(i) for i in tris.reshape(-1)], not two)
+            sides = int(two or weak > 0.25 * max(1, len(flat) // 3))
+            shader = len(shaders)
+            shaders.append((NO_BITMAP, 0, KINDS.get(mat.get("kind", "opaque"), 0) if isinstance(mat.get("kind"), str) else int(mat.get("kind", 0)),
+                            bitmap_of.get(name, NO_BITMAP), sides))
+            parts.append((shader, 0, vcount, len(out), icount, len(flat), pos.mean(axis=0)))
+            V.append(out)
+            I.append(np.array(flat, np.uint16))
+            vcount += len(out)
+            icount += len(flat)
+        geoms.append((first_part, len(parts) - first_part))
+        tier_stats.append(dict(tier=tier, triangles=(icount - first_index) // 3, vertices=vcount - first_vertex))
+    for tag, kind in extras or []:
+        shaders.append((NO_BITMAP, 0, KINDS[kind] if isinstance(kind, str) else int(kind), tag, SHADER_RAIN))
     Va, Ia = np.concatenate(V), np.concatenate(I)
     if len(Va) > 1 << 20:
         raise CustomModelError("model is too large")
@@ -430,25 +470,33 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         "perms": name32("base") + struct.pack("<hhHHIh2x", 0, 0, 0, donor["marker_count"], 0, 0),
         "markers": donor["markers"],
         "shaders": b"".join(struct.pack("<IHHII", *s) for s in shaders),
-        "geoms": struct.pack("<HH4x", 0, len(parts)),
+        "geoms": b"".join(struct.pack("<HH4x", f, c) for f, c in geoms),
         "parts": b"".join(struct.pack("<hHIIII3f8x", sh, fl, fv, nv, fi, ni, *c) for sh, fl, fv, nv, fi, ni, c in parts),
         "vertices": Va.tobytes(),
         "indices": Ia.astype("<u2").tobytes(),
     }
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices"]
+    if tiers:
+        sec["tier"] = struct.pack("<hh", 1, 2)   # the one permutation: Balanced geometry 1, Fidelity geometry 2
+        order.append("tier")
     pos_, offs = 96, []
     for k in order:
         pos_ = (pos_ + 31) & ~31
         offs.append(pos_)
         pos_ += len(sec[k])
-    header = b"DCMD" + struct.pack("<8H2I2f9I", donor["node_count"], donor["marker_count"], 1, 1, len(shaders), 1, len(parts), 1,
-                                   len(Va), len(Ia), us, vs, *offs)
+    header = b"DCMD" + struct.pack("<8H2I2f9I", donor["node_count"], donor["marker_count"], 1, 1, len(shaders), len(geoms), len(parts), 1,
+                                   len(Va), len(Ia), us, vs, *offs[:9])
     blob = bytearray(header)
     for k, o in zip(order, offs):
         blob += b"\0" * (o - len(blob))
         blob += sec[k]
+    if tiers:
+        blob[88:96] = struct.pack("<II", offs[order.index("tier")], 1)
+    base = tier_stats[0]   # triangles / vertices: the base geometry (lod0), as convert_models reports a hero model
     stats = dict(nodes=donor["node_count"], regions=1, perms=1, markers=donor["marker_count"], parts=len(parts),
-                 vertices=len(Va), triangles=len(Ia) // 3, bytes=len(blob))
+                 vertices=base["vertices"], triangles=base["triangles"], bytes=len(blob))
+    if tiers:
+        stats["tiers"] = tier_stats[1:]
     return bytes(blob), stats
 
 

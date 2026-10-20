@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Minimal read-only Halo 2 (Xbox retail, cache version 8) map reader: tag table, string ids, render_model geometry, bitmaps.
+
+  python tools/assets/h2map.py export/h2/maps/01b_spacestation.map [--find cortana]
+
+Used by h2_cortana.py to lift the Halo 2 Cortana from the user's own Halo 2 disc (maps pulled with tools/audio/xiso.py into the
+git-ignored export/h2/maps/). Layouts: XboxChaos Assembly, src/Blamite/Formats/Halo2Xbox/Layouts/H2X_Layouts_Core.xml (header,
+index, tag table) and src/Assembly/Plugins/Halo2/{mode,bitm,shad}.xml (tag fields). The section raw block layout (global geometry
+section: parts, subparts, strip indices, vertex buffer descriptors, node map; then the vertex buffers) was read off the data and is
+checked against each section's own vertex / triangle counts (render_model() raises on a mismatch).
+
+OpenCE has no Halo 2 anything: this is an asset source for a user-requested model swap, never gameplay behaviour.
+"""
+from __future__ import annotations
+
+import mmap
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+MAPS = ROOT / "export" / "h2" / "maps"
+# Raw locator top two bits -> the map the data lives in (Halo 2 Xbox: 0 this map, 1 mainmenu, 2 shared, 3 single player shared).
+SHARED = {1: "mainmenu.map", 2: "shared.map", 3: "single_player_shared.map"}
+# Vertex buffer descriptor types seen in skinned character sections (stride in the descriptor's second byte).
+VB_SKINNED_POSITION = 0x08   # int16 x3 position (compression bounds), u8 x3 node (section node map), u8 x3 weight /255
+VB_TEXCOORD = 0x19           # int16 x2 texcoord (compression bounds)
+VB_TANGENT_SPACE = 0x1B      # 3 x packed 11:11:10 normal, binormal, tangent
+BITMAP_FORMATS = {0: "a8", 1: "y8", 2: "ay8", 3: "a8y8", 6: "r5g6b5", 8: "a1r5g5b5", 9: "a4r4g4b4", 10: "x8r8g8b8",
+                  11: "a8r8g8b8", 14: "dxt1", 15: "dxt3", 16: "dxt5"}
+
+
+class H2Error(ValueError):
+    pass
+
+
+class H2Map:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._f = open(self.path, "rb")
+        self.m = mmap.mmap(self._f.fileno(), 0, access=mmap.ACCESS_READ)
+        m = self.m
+        if m[:4] != b"daeh" or self.u32(4) != 8:
+            raise H2Error(f"{self.path.name}: not a Halo 2 Xbox map (cache version 8)")
+        meta_off, tag_data_off = self.u32(0x10), self.u32(0x14)
+        group_addr, _ngroups, tag_addr, _scn, _matg, _, ntags, _magic = struct.unpack_from("<8I", m, meta_off)
+        table = tag_addr - (group_addr - 0x20) + meta_off
+        fcount, ftoff, ftsize, fidx = struct.unpack_from("<4I", m, 0x2C0)
+        names = m[ftoff:ftoff + ftsize]
+        index = struct.unpack_from(f"<{fcount}I", m, fidx)
+        self.tags = []
+        for i in range(ntags):
+            group, datum, addr, size = struct.unpack_from("<4I", m, table + 16 * i)
+            name = names[index[i]:names.index(b"\0", index[i])].decode("latin-1") if i < fcount else ""
+            self.tags.append((struct.pack("<I", group)[::-1].decode("latin-1"), datum, addr, size, name))
+        self.mask = self.tags[0][2] - (meta_off + tag_data_off)
+        self.by_datum = {t[1] & 0xFFFF: t for t in self.tags}
+        count, size, index_off, table_off = self.u32(0x164), self.u32(0x168), self.u32(0x16C), self.u32(0x170)
+        self._sid_index = struct.unpack_from(f"<{count}I", m, index_off)
+        self._sid_table = m[table_off:table_off + size]
+        self._shared = {}
+
+    def u32(self, off: int) -> int:
+        return struct.unpack_from("<I", self.m, off)[0]
+
+    def off(self, addr: int) -> int:
+        return addr - self.mask
+
+    def tag(self, group: str, name: str):
+        for t in self.tags:
+            if t[0] == group and t[4] == name:
+                return t
+        raise H2Error(f"{self.path.name}: no {group} tag {name!r}")
+
+    def tag_offset(self, group: str, name: str) -> int:
+        return self.off(self.tag(group, name)[2])
+
+    def ref_name(self, datum: int) -> str:
+        t = self.by_datum.get(datum & 0xFFFF)
+        return t[4] if t and datum != 0xFFFFFFFF else ""
+
+    def sid(self, value: int) -> str:
+        i = value & 0xFFFFFF
+        if not value or i >= len(self._sid_index):
+            return ""
+        o = self._sid_index[i]
+        return self._sid_table[o:self._sid_table.index(b"\0", o)].decode("latin-1")
+
+    def block(self, base: int, rel: int):
+        """Tag block at base+rel -> (count, file offset of the first element)."""
+        n, a = struct.unpack_from("<iI", self.m, base + rel)
+        return (n, self.off(a)) if n > 0 else (0, 0)
+
+    def raw(self, locator: int, size: int) -> bytes:
+        where, off = (locator >> 30) & 3, locator & 0x3FFFFFFF
+        if where == 0:
+            return self.m[off:off + size]
+        other = self._shared.get(where)
+        if other is None:
+            path = self.path.parent / SHARED[where]
+            if not path.is_file():
+                raise H2Error(f"raw data lives in {SHARED[where]}; extract it next to {self.path.name}")
+            f = open(path, "rb")
+            other = self._shared[where] = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        return other[off:off + size]
+
+    # ------------------------------------------------------------------------------------------------ render_model
+    def render_model(self, name: str) -> dict:
+        """-> dict(nodes, regions, materials, sections). Positions / uvs decompressed, strips turned into triangle lists."""
+        m, o = self.m, self.tag_offset("mode", name)
+        nodes = []
+        n, no = self.block(o, 0x48)
+        for k in range(n):
+            b = no + 0x60 * k
+            parent, child, sibling = struct.unpack_from("<3h", m, b + 4)
+            t = struct.unpack_from("<3f", m, b + 0xC)
+            q = struct.unpack_from("<4f", m, b + 0x18)
+            inv = struct.unpack_from("<13f", m, b + 0x28)   # inverse scale, forward, left, up, position
+            nodes.append(dict(name=self.sid(self.u32(b)), parent=parent, translation=t, rotation=q,
+                              inverse=dict(scale=inv[0], forward=inv[1:4], left=inv[4:7], up=inv[7:10], position=inv[10:13])))
+        regions = []
+        n, ro = self.block(o, 0x1C)
+        for r in range(n):
+            pn, po = self.block(ro + 16 * r, 8)
+            perms = [dict(name=self.sid(self.u32(po + 16 * k)), sections=struct.unpack_from("<6h", m, po + 16 * k + 4)) for k in range(pn)]
+            regions.append(dict(name=self.sid(self.u32(ro + 16 * r)), permutations=perms))
+        materials = []
+        n, mo = self.block(o, 0x60)
+        for k in range(n):
+            materials.append(self.ref_name(struct.unpack_from("<I", m, mo + 0x20 * k + 0xC)[0]))
+        cn, co = self.block(o, 0x14)
+        bounds = np.array(struct.unpack_from("<14f", m, co), np.float64) if cn else None
+        sections = []
+        n, so = self.block(o, 0x24)
+        for s in range(n):
+            sections.append(self._section(so + 0x5C * s, name, s, bounds))
+        return dict(name=name, nodes=nodes, regions=regions, materials=materials, sections=sections)
+
+    def _section(self, sb: int, name: str, index: int, model_bounds) -> dict:
+        m = self.m
+        nverts, ntris = struct.unpack_from("<HH", m, sb + 4)
+        cn, co = self.block(sb, 0x1C)   # a section's own compression bounds, else the model's (render models carry them there)
+        bounds = np.array(struct.unpack_from("<14f", m, co), np.float64) if cn else model_bounds
+        if bounds is None:
+            raise H2Error(f"{name} section {index}: no compression bounds")
+        locator, raw_size, header_size, _res_size = struct.unpack_from("<iIII", m, sb + 0x38)
+        raw = self.raw(locator, raw_size)
+        if raw[:4] != b"hklb":
+            raise H2Error(f"{name} section {index}: raw block has no blkh header")
+        base = 8 + header_size   # 'blkh' + size, the section header, then 'rsrc' and the resources (offsets count from 'rsrc')
+        if raw[base:base + 4] != b"crsr":
+            raise H2Error(f"{name} section {index}: raw block has no rsrc marker")
+        rn, rro = self.block(sb, 0x48)
+        blocks, buffers = {}, []
+        for k in range(rn):
+            kind, _u8, _u16, primary, secondary, size, off = struct.unpack_from("<BBhhhII", m, rro + 16 * k)
+            data = raw[base + off:base + off + size]
+            if kind == 0:
+                blocks[primary] = (secondary, data)   # tag block: secondary = element size
+            elif kind == 2:
+                buffers.append((secondary, data))
+        parts = []
+        elem, data = blocks[0]
+        for k in range(len(data) // elem):
+            _type, _flags, material, start, length = struct.unpack_from("<hhhHH", data, elem * k)
+            parts.append(dict(material=material, start=start, length=length))
+        strip = np.frombuffer(blocks[32][1], "<u2")
+        descs = blocks[56][1]
+        node_map = list(blocks[100][1]) if 100 in blocks else []
+        vb = {}
+        for k in range(len(descs) // 32):
+            vtype, stride = descs[32 * k], descs[32 * k + 1]
+            _idx, data = buffers[k]
+            vb[vtype] = np.frombuffer(data, np.uint8).reshape(-1, stride)
+        if VB_SKINNED_POSITION not in vb or VB_TEXCOORD not in vb:
+            raise H2Error(f"{name} section {index}: vertex buffer types {sorted(vb)} (need skinned position + texcoord)")
+        pv = vb[VB_SKINNED_POSITION]
+        if len(pv) != nverts:
+            raise H2Error(f"{name} section {index}: {len(pv)} vertices, the section says {nverts}")
+
+        def unpack(raw16, lo, hi):
+            return lo + (raw16.astype(np.float64) + 32768.0) / 65535.0 * (hi - lo)
+
+        p16 = pv[:, :6].copy().view("<i2").reshape(-1, 3)
+        pos = np.stack([unpack(p16[:, a], bounds[2 * a], bounds[2 * a + 1]) for a in range(3)], -1)
+        t16 = vb[VB_TEXCOORD][:, :4].copy().view("<i2").reshape(-1, 2)
+        uv = np.stack([unpack(t16[:, a], bounds[6 + 2 * a], bounds[7 + 2 * a]) for a in range(2)], -1)
+        local = pv[:, 6:9].astype(np.int64)
+        weights = pv[:, 9:12].astype(np.float64)
+        weights /= np.maximum(weights.sum(1, keepdims=True), 1.0)   # bytes sum to 254..256: blend exactly (an unnormalised 0.4 % moves the face)
+        if node_map and local.max() >= len(node_map):
+            raise H2Error(f"{name} section {index}: node index {local.max()} past the node map ({len(node_map)})")
+        bones = np.array(node_map, np.int64)[local] if node_map else local
+        normals = None
+        if VB_TANGENT_SPACE in vb:
+            normals = unpack_normal(vb[VB_TANGENT_SPACE][:, :4].copy().view("<u4").reshape(-1))
+        tris, mats = [], []
+        for p in parts:
+            s = strip[p["start"]:p["start"] + p["length"]]
+            for i in range(len(s) - 2):
+                a, b, c = (int(s[i]), int(s[i + 1]), int(s[i + 2])) if i % 2 == 0 else (int(s[i + 1]), int(s[i]), int(s[i + 2]))
+                if a != b and b != c and a != c:
+                    tris.append((a, b, c))
+                    mats.append(p["material"])
+        if len(tris) != ntris:
+            raise H2Error(f"{name} section {index}: {len(tris)} strip triangles, the section says {ntris}")
+        return dict(positions=pos, uvs=uv, normals=normals, bones=bones, weights=weights,
+                    triangles=np.array(tris, np.int64), materials=np.array(mats, np.int64))
+
+    # ------------------------------------------------------------------------------------------------ shaders, bitmaps
+    def shader_bitmaps(self, name: str) -> list:
+        """shad -> bitmap tag names in the order of its postprocess definition (the cache drops the named parameters)."""
+        m, o = self.m, self.tag_offset("shad", name)
+        out = []
+        n, po = self.block(o, 0x20)
+        for k in range(n):
+            bn, bo = self.block(po + 0x7C * k, 0x4)
+            out += [self.ref_name(struct.unpack_from("<I", m, bo + 0xC * j)[0]) for j in range(bn)]
+        return out
+
+    def bitmap(self, name: str, index: int = 0):
+        """bitm -> PIL RGBA image of the base mip of bitmap `index`."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import convert_bitmaps as cbm
+        m, o = self.m, self.tag_offset("bitm", name)
+        n, bo = self.block(o, 0x44)
+        if index >= n:
+            raise H2Error(f"{name}: bitmap {index} of {n}")
+        b = bo + 0x74 * index
+        w, h = struct.unpack_from("<hh", m, b + 4)
+        fmt, flags = struct.unpack_from("<HH", m, b + 0xC)
+        locator, = struct.unpack_from("<I", m, b + 0x1C)
+        size, = struct.unpack_from("<I", m, b + 0x34)
+        if fmt not in BITMAP_FORMATS:
+            raise H2Error(f"{name}: bitmap format {fmt} not supported")
+
+        class Raw:
+            data = self.raw(locator, size)
+        return cbm.decode(Raw, {"width": w, "height": h, "format": BITMAP_FORMATS[fmt], "flags": flags,
+                                "pixel data offset": 0, "pixel data size": size})
+
+
+def unpack_normal(packed: np.ndarray) -> np.ndarray:
+    """Xbox NORMPACKED3: x 11 bits, y 11 bits, z 10 bits, each signed."""
+    def signed(v, bits):
+        v = v.astype(np.int64)
+        return np.where(v >= 1 << (bits - 1), v - (1 << bits), v) / float((1 << (bits - 1)) - 1)
+    x = signed(packed & 0x7FF, 11)
+    y = signed((packed >> 11) & 0x7FF, 11)
+    z = signed((packed >> 22) & 0x3FF, 10)
+    n = np.stack([x, y, z], -1)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        print(__doc__)
+        return
+    mp = H2Map(Path(argv[0]))
+    want = argv[argv.index("--find") + 1].lower() if "--find" in argv else ""
+    for group, datum, _addr, size, name in mp.tags:
+        if want in name.lower():
+            print(f"{group} {datum & 0xFFFF:5d} {size:7d} {name}")
+
+
+if __name__ == "__main__":
+    main()

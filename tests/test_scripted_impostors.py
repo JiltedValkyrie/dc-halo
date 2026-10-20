@@ -87,6 +87,7 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     placement_t placement = {scripted,movie_star,0,g_rep,{0,0},0,-1}, *pl=&placement;
     void *motion=animated_atlas&&placement_may_card(m,pl)?(void*)1:0;   /* level.c placement_motion: a Card placement's clip */
     int translucent=0,posed=scripted,lod_pressure=0,posed_device=0;   /* posed_device: level.c draw_models, a machine off its bind pose */
+    int performance_chief_far=0;   /* level.c draw_models: the Performance cutscene Chief past ACTOR_LOW_DISTANCE; this fixture has no Chief (the copied initializer reads it) */
     (void)loading_bsp;
     unsigned verts_left=2000,floor=0,start=2000;
     float dist2=distance*distance,size=100000;

@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import convert_ai
+import actor_kinds
 import campaign_maps
 import placed_bodies
 from campaign_maps import a10 as A10
@@ -36,7 +37,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle"))}
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2)
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
@@ -53,6 +54,11 @@ CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3}                
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
+# game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): player and human are one
+# faction (GP_HUMAN, the marines share the player's team), covenant 2, flood 3, sentinel 4; default (0) and unused6..9 are GP_NEUTRAL (0), nobody's enemy and nobody's friend
+TEAM_FACTION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4}
+GAME_TEAMS = 10           # NUMBER_OF_GAME_TEAMS (game/game_allegiance.h), src/campaign.h CAMPAIGN_GAME_TEAMS
+GAME_TEAM_NONE = 0xFFFF   # a team datum of NONE: ai_scripting_allegiance / _remove do nothing for it
 INLINE_STATIC = ("test_looking_tech",)   # static scripts whose body runs in the caller's thread
 STAGING_NOTES = {
     "unit_enter_vehicle": "The player is not seated in the cryo tube: the controls are locked by player_enable_input and the view is the player's",
@@ -483,6 +489,33 @@ class Compiler:
     def note(self, datum, reason):
         self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
 
+    def allegiance(self, name, args, datum):
+        """(ai_allegiance <team> <team>) / (ai_allegiance_remove <team> <team>): ai/ai_script.c:3297 ai_scripting_allegiance and :2758 ai_scripting_allegiance_remove.
+        CONFIRMED (OpenCE): both do nothing for a NONE team (`team_index0 != NONE && team_index1 != NONE`); the create form calls game_allegiance_create (game/game_allegiance.c:477),
+        which sets the pair's ally and friendly bits (game_allegiance_broken(.., FALSE, FALSE)) so game_team_is_enemy (:192) turns false both ways; the remove form calls
+        game_allegiance_remove (:555), which clears both bits for good. The create form of the player and a human or sentinel team also arms an incident counter
+        (suspicious, threshold 5, a decay time by difficulty): a betrayal breaks the friendship. NOT MODELLED by the port (docs/CAMPAIGN_RUNTIME.md).
+        The runtime keeps one friendly bit per faction pair (gameplay_t.friend_mask), so only a pair of two DIFFERENT real factions can change anything; player and human are one
+        faction, so their pair (every a10, a30, a50, b30 and b40 use) stays a skipped, logged op: the two teams are friends from the start and the betrayal rule is not ported."""
+        teams = []
+        for arg in args[:2]:
+            node = self.nodes[arg]
+            if len(args) != 2 or not node["flags"] & 1 or node["flags"] & 4: raise ValueError(f"{self.owner}: {name} of something other than two literal teams at {datum}")
+            teams.append(node["data"] & 0xffff)
+        if GAME_TEAM_NONE in teams:
+            self.note(datum, f"{name} with a NONE team: ai_script.c does nothing")
+            return
+        if any(team >= GAME_TEAMS for team in teams): raise ValueError(f"{self.owner}: {name} of a team past the {GAME_TEAMS} game teams at {datum}")
+        first, second = (TEAM_FACTION.get(team, 0) for team in teams)
+        if not first or not second:
+            raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins a team without a faction in the port (default or unused: nobody's enemy already) at {datum}")
+        if first == second:
+            raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins teams that are one faction in the port (the player and the marines are friends from the start; "
+                             f"{'OpenCE would make them enemies, the port keeps them friends' if name.endswith('remove') else 'the incident counter and betrayal rule of ai_script.c:3297 are not ported'}) at {datum}")
+        self.event("allegiance", teams[0], teams[1], 0.0 if name.endswith("remove") else 1.0)
+        self.note(datum, f"OpenCE game_allegiance_{'remove' if name.endswith('remove') else 'create'} of teams {teams[0]} and {teams[1]}: factions {first} and {second} are "
+                         f"{'enemies again' if name.endswith('remove') else 'not enemies'} (gameplay_set_allegiance); the incident counter and betrayal rule are not ported")
+
     def cryo_enter(self, args):
         """`(unit_enter_vehicle (player0) cryotube_N "ct-driver")` of a10: CAMP_CHOREO_PLAYER_ENTER on the tube (OpenCE units.c
         unit_scripting_enter_vehicle seats the unit; the port draws the Chief at the tube's driver marker while a scripted camera is on, until
@@ -895,6 +928,12 @@ class Compiler:
             self.token("const", value=1)
         elif name == "ai_conversation_status":
             self.token("conv_status", self.nodes[args[0]]["data"] & 0xffff)
+        elif name == "ai_conversation_line":
+            # ai_script.c:1128 ai_scripting_conversation_line -> ai_communication.c:2691 ai_conversation_line: the line_index of the conversation_datum of that
+            # scenario conversation, 999 when it has none (not begun, unable to begin, or finished and deleted). The port's ai_conversation runs its lines inline in the
+            # calling thread (it blocks until the last line and its delay), so a later read in that thread finds the conversation finished: 999, as OpenCE after the end.
+            self.note(datum, "ai_conversation_line is 999 (no conversation datum): the port's conversation blocks its calling thread to the last line; another thread would see the lines in OpenCE")
+            self.token("const", value=999)
         elif name == "device_group_get":
             # devices.c:824 device_group_get_value: the group's actual value (the level publishes it, campaign_t.group_value)
             group = self.nodes[args[0]]["data"] & 0xffff
@@ -1207,7 +1246,12 @@ class Compiler:
             if vname is None: raise MapSkip(f"{self.owner}: camera_set_relative to an object the runtime does not simulate at {datum}")
             point = self.nodes[args[0]]["data"] & 0xffff
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
-            if self.constant(args[1]) != 0: raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
+            if self.constant(args[1]) != 0:
+                # K2 (b30): a map module with CAMERA_RELATIVE_JUMP takes the transition as a jump. OpenCE camera_scripting.c scripted_camera_set interpolates the camera from its current pose to
+                # the point over `ticks`, the point staying an offset of the object (b30's cutscene_extraction_exit: 13:19 at once, then 13:20 over 240 ticks, both on the extraction Pelican).
+                # The runtime's CAMP_VEH_CAMERA is a jump (campaign.c refuses a value other than 0, level.c script_camera_set_relative): departure, the camera is at the end point from the start.
+                if not getattr(self.map, "CAMERA_RELATIVE_JUMP", False): raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
+                self.note(datum, f"camera_set_relative with a transition of {self.constant(args[1])} ticks: the port jumps to the point (no relative camera transition in level.c script_camera_set_relative)")
             self.veh_event("camera", vname, point, 0.0)
         elif name == "ai_attach" and self.named_biped(args[0]) is not None:
             # ai_script.c ai_scripting_attach: the unit becomes an actor of the squad. The named biped is that squad's spawn row already, so there is nothing left to do - when it is the squad the module says
@@ -1376,6 +1420,8 @@ class Compiler:
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
             self.code[outside][3] = len(self.code)
             self.note(datum, "Single player: the one player unit; a dead player (no unit) is outside every volume here and is teleported, OpenCE skips a player with no unit")
+        elif name in ("ai_allegiance", "ai_allegiance_remove"):
+            self.allegiance(name, args, datum)
         elif name == "ai_migrate_by_unit" and self.named_biped(args[0]) is not None:
             # ai_script.c:2637 ai_scripting_migrate_by_unit: the unit of the object (a scenario biped the module turns into a squad unit, its spawn row) becomes an actor of the target reference
             named = self.named_biped(args[0])
@@ -1408,6 +1454,17 @@ class Compiler:
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
                 if name == "ai_command_list": self.banshee_command(ref, extra, datum)
+        elif name in ("object_create_containing", "object_create_anew_containing"):
+            # hs_library_external.c:580 / :933 hs_object_iterate_names_containing (:549): strstr over every scenario object name in order, then hs_object_create (:446) /
+            # hs_object_create_anew (:916). Each match is the same CAMP_OBJECT create event as object_create on that name; a biped match is not supported (a named biped is a squad row)
+            text = self.nodes[args[0]].get("text")
+            if not text: raise ValueError(f"{self.owner}: {name} without a name string at {datum}")
+            names = self.inv.get("object names", [])
+            hits = [i for i, row in enumerate(names) if text in row["name"]]
+            for i in hits:
+                if names[i].get("object type") == "biped" or i >= MAX_OBJECTS: raise ValueError(f"{self.owner}: {name} {text} matches {names[i]['name']}, which cannot be created here (biped or beyond the object table) at {datum}")
+                self.event("object", i, 0)
+            self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each created as object_create")
         elif name in ("object_create", "object_create_anew", "object_destroy"):
             # hs_library_external.c:446 / :916 / :474 on a named scenario object; campaign/objects.bin says what the name is
             target, target_args, _ = self.parse(args[0])
@@ -1939,8 +1996,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                 unit = pack.dep(variant_node, "unit")
                 model = pack.dep(pack.node(unit), "model")
                 path = pack.tags[unit].path.lower()
-                kind = next((n for token,n in (("hunter",5),("elite",4),("jackal",3),("grunt",2),("marine",1)) if token in path), 0)
-                faction = 2 if kind >= 2 else 1
+                kind, faction = actor_kinds.spawn_kind_faction(path, pack.node(unit)["default team"], encounter["team index"])   # tools/assets/actor_kinds.py (Flood, sentinel, monitor kinds)
                 sid = len(spawns)
                 waypoints=[]
                 command_index=location["command list"]
@@ -1973,11 +2029,11 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         unit = pack.dep(pack.node(variant), "unit")
         model = pack.dep(pack.node(unit), "model")
         path = pack.tags[unit].path.lower()
-        kind = next((n for token,n in (("hunter",5),("elite",4),("jackal",3),("grunt",2),("marine",1)) if token in path), 0)
+        kind, faction = actor_kinds.spawn_kind_faction(path, pack.node(unit)["default team"], encounter["team index"])
         sid = len(spawns)
         spawn_lists.append(-1)
         spawn_keys.append((nb["encounter"], nb["squad"], squad["platoon"] & NONE))
-        spawns.append(struct.pack(SPAWN_ROW, sid, nb["encounter"], nb["squad"], squad["platoon"] & NONE, model, variant, bsp, kind, 2 if kind >= 2 else 1,
+        spawns.append(struct.pack(SPAWN_ROW, sid, nb["encounter"], nb["squad"], squad["platoon"] & NONE, model, variant, bsp, kind, faction,
                                   *nb["row"]["position"], nb["row"]["rotation"][0], 0, *([0.0] * 24), (index + 1) << SPAWN_NAMED_SHIFT))
         spawn_manifest.append({"id": sid, "encounter": encounter["name"], "squad": squad["name"], "unit": pack.tags[unit].path, "model": model, "bsp": bsp, "disabled": False,
                                "model_original": model, "named": nb["object"]})

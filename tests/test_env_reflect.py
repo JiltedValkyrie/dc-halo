@@ -489,7 +489,7 @@ class LevelTests(unittest.TestCase):
         if not cc:
             self.skipTest("host gcc unavailable")
         src = self.level()
-        parts = [re.search(r"^typedef struct \{ int tex; float perp_tint\[3\].*?\} model_env_t;", src, re.M | re.S).group(),
+        parts = [re.search(r"^typedef struct \{ int tex, mask; float perp_tint\[3\].*?\} model_env_t;", src, re.M | re.S).group(),
                  re.search(r"^static inline int env_texture\(.*?\}", src, re.M | re.S).group(),
                  re.search(r"^static model_env_t \*load_model_env\(.*?^\}", src, re.M | re.S).group()]
         good = env_row(1005)
@@ -514,6 +514,7 @@ class LevelTests(unittest.TestCase):
             "stale": (env_blob(2, [env_row(1007), env_row(1005)]), [0, 0], [3, 3]),      # entry 7 is an old pak's 64 px cube face
             "wrongfmt": (env_blob(2, [env_row(1008), env_row(1009)]), [0, 0], [3, 3]),   # VQ, VQ and mipped
             "wrongfmt2": (env_blob(2, [env_row(1010), env_row(1011)]), [0, 0], [3, 3]),  # ARGB1555, a rectangle
+            "ring": (env_blob(2, [env_row(1006, ext=5 | 2001 << 8), env_row(1006, ext=5 | 2002 << 8)]), [0, 0], [3, 3]),   # x10 ring: its mask found / absent
         }
         c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", '#include "env_levels.h"',
              "#define ENV_ENTRY_BYTES 56", "#define ENV_FLAG_ELIGIBLE 1", "#define ENV_MAPPING_SPHERE_NEG_Z 1",
@@ -522,7 +523,7 @@ class LevelTests(unittest.TestCase):
              # entries 5: the plain baked sphere map; 6: with the chain; 7 an old pak's 64 px cube face; 8 VQ; 9 VQ and mipped; 10 ARGB1555; 11 a rectangle; 12 a 256 with the chain; 13 a 512
              "static pak_texture entries[16] = { [5] = {128, 0, 1, 1}, [6] = {128, 0, 1, 5}, [7] = {64, 0, 1, 1}, [8] = {128, 0, 1, 3}, [9] = {128, 0, 1, 7}, [10] = {128, 0, 0, 1}, "
              "[11] = {128, 64, 1, 1}, [12] = {256, 0, 1, 5}, [13] = {512, 0, 1, 5} };",
-             "static int find_entry(uint32_t tag, int data_index) { return data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
+             "static int find_entry(uint32_t tag, int data_index) { return data_index == ENV_MASK_DATA_INDEX ? (tag == 2001 ? 14 : -1) : data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts
         main = ["int main(void) {"]
         for name, (data, kinds, base) in cases.items():
@@ -558,6 +559,8 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(out[name], "NULL", name)
         # a bitmaps.pak older than the models.pak: only the stale entry is refused, the real sphere map beside it still loads
         self.assertEqual([x.split(":")[0] for x in out["stale"].split()], ["-1", "5"])
+        # the x10 ring sheen (ring_sheen.py): level 5, never the reflection pass (env_texture), and nothing without its mask entry
+        self.assertEqual([(f[0], f[4], f[5]) for f in fields("ring")], [("6", "5", "-1"), ("-1", "5", "-1")])
 
     def test_alternative_part_lookup(self):
         """level.c env_alt_part on a synthetic part table: the alternative is found by the part record's bytes 32..35 (index + 1), refused when absent, out of range
@@ -843,10 +846,12 @@ class RealDataTests(unittest.TestCase):
         self.assertEqual([r[14] for r in rows], [0, 0, 3, 1])           # armor: full level only; visor: from level 1
         self.assertAlmostEqual(rows[3][7], 0.447059, places=5)
         self.assertEqual([round(x, 3) for x in rows[2][3:11]], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # armor: perpendicular = parallel = white, brightness 1: flat
-        self.assertEqual(len(blob), env_off + 4 * 56)
+        tier_off, tier_count = struct.unpack_from("<II", blob, 88)   # the hero tiers (test_model_tier) follow the env table and end the blob
+        self.assertLessEqual(env_off + 4 * 56, tier_off)
+        self.assertEqual(len(blob), tier_off + 4 * tier_count)
         parts = part_rows(blob)
         visor = [i for i, p in enumerate(parts) if p[0] == 3 and p[6]]
-        self.assertEqual(len(visor), 1)
+        self.assertEqual(len({parts[i][2:] for i in visor}), 1)   # one visor; a hero tier repeats its record (same vertices and alternatives)
         base = parts[visor[0]]
         alt1, alt2 = parts[base[6] - 1], parts[base[7] - 1]
         self.assertEqual((alt1[0], alt2[0]), (3, 3))
@@ -875,7 +880,7 @@ class RealDataTests(unittest.TestCase):
         armor = [r[5] // 3 for r in rows[:5] if r[0] == armor_shader]
         self.assertEqual(armor, [1134, 153])                    # near and far, inside the budget (1134 + the visor and the small parts = 1423)
         self.assertEqual(len(self.tris) // 3, 104)
-        self.assertEqual(len(rows), 7)
+        self.assertEqual(len(rows), 7 + 2 * 4)   # + the Balanced and Fidelity tiers (test_model_tier), four parts each
 
     def test_pole_fade_removes_the_sphere_map_streaks(self):
         """Review 1, defect 1, extended to the tessellations: the real visor meshes from cameras all around and up to 80 degrees above.  A pixel's uv from the

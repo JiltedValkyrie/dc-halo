@@ -998,6 +998,29 @@ A50_PLANE_CHAINS = {
     "c_dropship_a#c_dropship_area5": ("c_dropship", 38, ((19, "hover"), (20, "delete"))),
     "hangar_dropship_b#hangar_dropship_b": ("c_dropship", ("placement", "hangar_dropship_b"), ((7, "delete"),)),
 }
+# K2 (b30 ships): the b30 plane chains, decoded the same way (hsc_census.py --map b30 --dump <script>). Key "<object name>#<script>[ variant]": one object can play several
+# chains and the shaft A entrance dropship picks one of two exits, so a chain key may carry a suffix after the script name (the part before '#' is the scenario object).
+# `flag` is a cutscene flag index. Every ship is `object_create`d and `object_teleport`ed to its flag, then plays its recordings in order, each one after `vehicle_hover false`.
+#   cutscene_insertion      insertion_pelican_1 flag 4:  rec 15 recording_play_and_hover, (the cinematic), rec 18 recording_play_and_delete (after vehicle_hover false)
+#                           insertion_pelican_2 flag 5:  rec 16 _and_hover, rec 17 _and_delete
+#   mission_beach_lz        hog_pelican flag 23:         rec 28 _and_hover (carries the jeep in its cargo seat), rec 29 _and_delete
+#   obj_shafta_goal         extraction_pelican flag 10:  rec 19 _and_hover; the player boards; cutscene_extraction_exit (inlined) vehicle_hover false, rec 20 recording_play (no end action:
+#                           the thread ends and OpenCE leaves the Pelican to its physics, recorded_animations.c :361-366; the port holds the last pose, RECORDING_PLAY_ENDS_IN_HOVER);
+#                           extraction_pelican_2 flag 21: rec 22 recording_play (the same)
+#   flavor_lid_cship        lid_cship flag 2: hover until the player is at valley_mouth, rec 9 _and_delete
+#   flavor_shafta_inv_cship shafta_inv_cship flag 22: hover until the player is at shaftA_entrance, rec 33 _and_delete
+#   flavor_shafta_entrance_cship  shafta_cship flag 24: hover until the player is at beach_3 or beach_5, then rec 27 (beach_5), rec 26 (beach_3 and the default branch), all _and_delete
+B30_PLANE_CHAINS = {
+    "insertion_pelican_1#cutscene_insertion": ("pelican", 4, ((15, "hover"), (18, "delete"))),
+    "insertion_pelican_2#cutscene_insertion": ("pelican", 5, ((16, "hover"), (17, "delete"))),
+    "hog_pelican#mission_beach_lz": ("pelican", 23, ((28, "hover"), (29, "delete"))),
+    "extraction_pelican#obj_shafta_goal": ("pelican", 10, ((19, "hover"), (20, "hover"))),
+    "extraction_pelican_2#obj_shafta_goal": ("pelican", 21, ((22, "hover"),)),
+    "lid_cship#flavor_lid_cship": ("c_dropship", 2, ((9, "delete"),)),
+    "shafta_inv_cship#flavor_shafta_inv_cship": ("c_dropship", 22, ((33, "delete"),)),
+    "shafta_cship#flavor_shafta_entrance_cship beach_5": ("c_dropship", 24, ((27, "delete"),)),
+    "shafta_cship#flavor_shafta_entrance_cship beach_3": ("c_dropship", 24, ((26, "delete"),)),
+}
 PATH_STRIDE = 4                  # ticks between keys, chosen in the appendix (stride sweep)
 HOLD_TICKS = 60                  # the pause between two recordings of a chain (vehicle_hover false then the next play): no effect, measured 0 wu
 
@@ -1033,7 +1056,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
     flags = ht.load_map(root.name).find("scnr")[0].node["cutscene flags"]
     models = {t["path"].replace("\\", "/").split("/")[-1]: plane_model(vj, i) for i, t in enumerate(vj["types"]) if t["vehicle_type"] == 3}
     out = {}
-    chains = A50_PLANE_CHAINS if root.name == "a50" else A30_PLANE_CHAINS
+    chains = A50_PLANE_CHAINS if root.name == "a50" else B30_PLANE_CHAINS if root.name == "b30" else A30_PLANE_CHAINS
     for key, (path, flag, steps) in chains.items():
         name = key.split("#")[0]
         if only is not None and name not in only: continue
@@ -1052,7 +1075,8 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
         state = pose_state(tuple(fl["position"]), euler_vector(*fl["facing"]), dtype)
         g = None
         if ground:
-            dcc = a50_ground_bsp(root, fl["position"]) if root.name == "a50" else "a30_b" if fl["position"][0] < -300 else "a30_a"   # a30: which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
+            dcc = (a50_ground_bsp(root, fl["position"]) if root.name == "a50" else b30_ground_bsp(root, key, fl["position"]) if root.name == "b30"
+                   else "a30_b" if fl["position"][0] < -300 else "a30_a")   # a30: which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
             if dcc: g = PlaneProbe(root / "bsp" / f"{dcc}.dcc", work=work).ground
         for (index, _), (blob, poses) in zip(steps, bake_chain(models[path], state, controls, [mode for _, mode in steps], stride, g, dtype)):
             out[(name, index)] = (blob, poses)
@@ -1066,6 +1090,14 @@ def a50_ground_bsp(root, position, margin=5.0):
         lo, hi = row.get("lo"), row.get("hi")
         if lo and hi and all(lo[k] - margin <= position[k] <= hi[k] + margin for k in range(3)): return name
     return None
+
+
+def b30_ground_bsp(root, key, position):
+    """K2: the b30 collision BSP (bsp/<name>.dcc) a chain is baked over: always b30a. OpenCE collides a ship with the structure BSP that is loaded, and every b30 script that flies a ship
+    runs while b30a (index 0) is loaded: players.c :5072-5114 returns the player to BSP 0 at the `bsp1,0` volume on the shaft A walkway, and obj_shafta_goal creates the extraction Pelican and
+    wakes flavor_shafta_inv_cship only once the player stands in vol:shaftA_entrance, past it (campaign_maps/b30.py, "No SHIP_EXTRA_BSPS"). An earlier pass baked the three shaft A ships over b30b
+    (which has no collision at the pickup platform) and so let them fly through the floor the player stands on."""
+    return "b30a"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------

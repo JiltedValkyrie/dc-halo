@@ -26,24 +26,25 @@ const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f,
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16 };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS },
-    { VROW_QUALITY, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP },
-    { VROW_QUALITY, VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },
-    { VROW_QUALITY, VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
-    { VROW_QUALITY, VROW_PARTICLES, VROW_FLASHLIGHT },
+    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },
+    { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
+    { VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
 };
-const int video_tab_row_count[VIDEO_TABS] = { 5, 4, 4, 5, 3 };
+const int video_tab_row_count[VIDEO_TABS] = { 5, 3, 3, 4, 3 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
-/* Performance: the cheapest of everything (24 scorches, 8 s; the fixed sun on objects, no object shadows; only the visor reflects).
- * Balanced: 640x480, 80% draw distance, 64 particles, 64 scorches / 22 s, medium object detail, detail maps to 9 wu, flashlight on
- * objects, lightmap object lighting, 8 object shadows, MEDIUM reflections (the fast sheen on walls to 12 wu, near vehicles, the 4x visor).
- * Fidelity: the most of everything (128 scorches, 45 s; detail maps to 24 wu; 16 shadows; the real wall reflection to 16 wu, every
- * vehicle, the 16x visor and the armour). Particles row also sets the scorch pool (OpenCE 2048; Dreamcast cap). */
+/* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows). Basic reflections keep a cheap sheen on every target.
+ * Balanced: 640x480, 80% draw, medium objects, 64 particles, 12 wu detail maps, no costly bump relief, basic world/vehicle reflections
+ * to 12 wu and a medium Chief visor.
+ * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
+ * adding 24 wu detail, 24 wu bump relief and 24 wu reflections. Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { 0, 0, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0 },
+    { VIDEO_RES_DEFAULT, 0, 0, 0, 0, 2, 0, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT },
-    { 1, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3 },
+      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT },
+    { VIDEO_RES_DEFAULT, 2, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3 },
+    { 0, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 4 },
 };
 
 int video_preset_of(const video_t *v) {
@@ -81,6 +82,7 @@ void video_apply_preset(video_t *v, int preset) {
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
+    m->video.anti_aliasing = VIDEO_AA_OFF;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
@@ -118,6 +120,7 @@ void menu_sanitize(menu_t *m) {
     m->video.object_lighting = clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1);
     m->video.object_shadows = clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1);
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
+    m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
 }
 
 /* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
@@ -129,6 +132,19 @@ static int step_option(int *value, int count, unsigned movement, int accept) {
     }
     *value = v;
     return 1;
+}
+
+/* Resolution changes rebuild the PVR, so they wait for the player to leave the game and load again. Xtreme is the one quality tier
+ * that recommends 320x240; the player may instead preserve the current resolution. */
+static void video_request(menu_t *m, const video_t *next, int xtreme) {
+    m->video_pending = *next;
+    m->video_confirm_choice = 0;   /* 0 accepts the requested low / high resolution; 1 preserves the current resolution */
+    if (xtreme && m->video.res_index != 0) {
+        m->video_confirm = 1;
+        m->page = PAGE_VIDEO_CONFIRM;
+    } else {
+        m->video = *next;
+    }
 }
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
@@ -196,6 +212,21 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->launch_level = 2;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_VIDEO_CONFIRM) {
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            m->video_confirm_choice ^= 1;
+            return MENU_MOVE;
+        }
+        if (pressed & INPUT_BACK) {
+            m->page = PAGE_VIDEO;
+            return MENU_BACK;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
+        m->video = m->video_pending;
+        m->page = PAGE_VIDEO;
+        return MENU_ACCEPT;
+    }
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
@@ -203,7 +234,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS : PAGE_MAIN;
         return MENU_BACK;
     }
-    if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at the tab's top row (QUALITY) */
+    if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
         m->video_tab = clamp(m->video_tab, 0, VIDEO_TABS - 1);
         m->video_row = clamp(m->video_row, 0, video_tab_row_count[m->video_tab] - 1);
         if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) {
@@ -330,7 +361,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                         next = 0;
                     }
                 }
-                video_apply_preset(&m->video, next);
+                video_t pending = m->video;
+                video_apply_preset(&pending, next);
+                video_request(m, &pending, next == VIDEO_PRESET_XTREME);
                 break;
             }
             case VROW_WIDESCREEN: m->video.widescreen ^= 1; break;
@@ -338,7 +371,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!horizontal) return MENU_SILENT;
                 int index = m->video.res_index + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (index < 0 || index >= VIDEO_RES_COUNT) return MENU_SILENT;
-                m->video.res_index = index;
+                video_t pending = m->video;
+                pending.res_index = index;
+                video_request(m, &pending, 0);
                 break;
             }
             case VROW_HUD_MARGIN: {
@@ -350,7 +385,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                video_defaults(m);
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.anti_aliasing = VIDEO_AA_OFF;
+                  video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
                 if (!step_option(&m->video.draw_distance, VIDEO_DRAW_COUNT, movement, accept)) return MENU_SILENT;
@@ -386,6 +422,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.particles, VIDEO_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
+            case VROW_ANTI_ALIASING:
+                if (!step_option(&m->video.anti_aliasing, VIDEO_AA_COUNT, movement, accept)) return MENU_SILENT;
+                break;
         }
         return MENU_ACCEPT;
     }

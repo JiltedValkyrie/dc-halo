@@ -710,3 +710,68 @@ Read from `level.c` (no boot numbers yet; the VERBOSE `refl` figure is the check
 - VERBOSE `refl` line now ends `(sheen N new M cached)` vertices.
 - Boot checklist (dev image): wall BASIC/MEDIUM `refl` ms standing still (new ~0) and running; vehicle BASIC in a30 Warthog vs FULL
   (triangle count lower, no pass); no visible pop on the wall sheen while moving or on turning the view.
+
+## Hero detail tiers: Chief and first-person arms (user ruling 2026-10-20), dev image, boot pending
+
+User: "For Balanced and Fidelity, me want better looking Chief. Don't care if cost more polygon ... For Fidelity, full Xbox triangle. Break rule. Same for
+1st-person arms." The 1200 hero budget and the 0.5 hands decimation now hold for Performance only.
+
+- OpenCE: `models/models.c:1046-1051 render_model` picks the highest geometry whose `detail_cutoff_pixels` the object reaches, no triangle budget;
+  `render/render_objects.c:454 object_get_level_of_detail_pixels` gives a cinematic movie star `REAL_MAX` (super high); `interface/first_person_weapons.c:583-596`
+  draws the hands with 0 pixels over all-zero cutoffs and one geometry, so always super high. Fidelity is OpenCE; Performance and Balanced are the
+  Dreamcast departure (SH4 vertex cost: `draw_part` is ~75% of model time, see Character LOD above).
+- Converter (`convert_models.py HERO_TIERS`): two extra near geometries in the same DCMD blob, tier table at header @88/@92. The tier visor repeats the
+  base visor record (same vertices, same 4x / 16x tessellations). Every other model is byte-identical.
+
+  | OBJECT DETAIL | Chief near (tris / verts) | FP arms (tris / verts) |
+  |---|---|---|
+  | Performance (lod0, unchanged) | 1270 / 1677 | 990 / 1042 |
+  | Balanced | 1643 / 1977 | 1300 / 1248 |
+  | Fidelity (whole Xbox) | 2023 / 2256 | 1618 / 1440 |
+
+- Runtime (`src/model_tier.h`, `level.c draw_regions`): near draws (`lod == 0`) of a model with a tier table take the tier of `hero_tier`
+  (= OBJECT DETAIL index, set in `video_apply_options`, so a pause-menu change applies on resume). Cutscenes, the seated Chief, the player body
+  and the hands all follow it. The far mesh, cards and LOD rules are unchanged; the object budget counts the drawn vertices live.
+- Cost: RAM all tiers resident: Chief blob 97,536 -> 216,900 B, hands 33,032 -> 115,236 B (+~200 KB per map with both). VRAM 0. Per frame:
+  FP rig was 4.2-4.4 ms for 1956 vertices (Boot D), so Fidelity arms (+398 verts) estimate +~0.9 ms every frame, Balanced +~0.45 ms. The a30
+  seated-Chief triangle gate (test_vehicle_draw) holds for Performance only, by this ruling. FP_LIMIT: c40/d20 1,083,988 -> ~1,166,192 of 1,310,720.
+  Player body (player_body.py): 980 of 1024 KB. Campaign asset floor (campaign_floor.py): a50_hangar 9.82 -> 10.01 MiB, tripwire raised to 10.5 MiB
+  (test_anims_alpha_maps); HYPOTHESIS it fits, read VERBOSE PEAK on a50_hangar at boot. If it does not: load only the chosen tier (a pause change then
+  waits for the next level, like resolution).
+
+## Video preset revision and Performance cutscene Chief (2026-10-20), dev image pending
+
+- OpenCE trace: `models/models.c render_model` (:991, :1046-1051) selects model geometry from projected pixels and its
+  `detail_cutoff_pixels`; `interface/first_person_weapons.c:583-596` submits the hands at 0 pixels. OpenCE supplies no Dreamcast
+  quality presets or resolution confirmation. The four QUALITY tiers and their 320x240 Xtreme recommendation are therefore a
+  Dreamcast UI/performance adaptation.
+- The port preserves the hero exception: `src/level.c draw_models` keeps the Performance Chief on the second-lowest near mesh in
+  cutscenes until 12 wu, then forces his far mesh only. It never substitutes a card or drops him. This is the smallest SH4/PVR
+  vertex-list adaptation; other tiers keep their existing hero behavior.
+- `src/menu.c video_presets`: Performance and Balanced are 640x480; Fidelity is the new middle tier; Xtreme inherits the old
+  maximum tier and recommends 320x240, with an explicit keep-current-resolution choice. Resolution takes effect after exit to
+  the menu and reload. Bump relief is off through Fidelity and 24 wu on Xtreme; reflection ranges are 6/6/16/24 wu and detail ranges 6/12/16/24 wu.
+- Boot: compare the Chief in the a10 cryo cutscene and the arms at each OBJECT DETAIL; read FP_MODELS ms on the perf HUD. Result: pending.
+
+## ANTI-ALIASING 2X: PVR horizontal FSAA (2026-10-20), dev image, boot pending
+
+User: spend the idle PVR on anti-aliasing. OpenCE port precedent: `port/linux/src/d3d8_gl.c:90-131` `display.anti_aliasing`
+("off" default, "the Xbox drew without any"; fxaa / smaa / ssaa2x / msaa2x-8x), applied to the 3D view at `source/render/render.c:415`.
+The PVR's one supersample is KOS `pvr_init_params_t.fsaa_enabled` (pvr.h:687): tiles 2x wide (pvr_buffers.c:180), frame buffer
+640 wide (:302), `PVR_SCALER_CFG_FSAA` averages pixel pairs on write-back (pvr_init_shutdown.c:117). New EFFECTS row OFF / 2X
+(default OFF, not in QUALITY, settings byte 15: zero padding in every older save = OFF), applied at `level_pvr_start`.
+
+- Dreamcast departure: horizontal only (no vertical supersample, MSAA or FXAA on the PVR); the HUD shares the render, so it is
+  supersampled too (OpenCE antialiases before the HUD).
+- X scale: `fsaa_x` / `rscale_x` (level.c) and `hud_scale_x` (hud.h); focal stays in output pixels, so LOD pixel thresholds do not
+  move. Sites: `screen_consts` (emit, strip_put, models), card quads, flashlight aim, `draw_streak` (width in output px, x scaled
+  last), fx, decals, shadows, `space_quad`, `space_emit`, `rect`, `hud.c text_draw`, `hud_game.c quad_verts` / `draw_pips` (+ cache
+  key), `loading.c quad`.
+- VRAM: OPB area = bin bytes x tiles x (1 + overflow). 32 / 32 bins at 600 tiles would be 1,075,200 B a bank (+1.05 MiB off the
+  texture pool); `level_pvr_fsaa` uses 16 / 16 bins: 537,600 B a bank, as the 1x set-up. Tile matrix +7.2 KB a bank.
+- Cost guess: PVR ISP/TSP ~2x (GPU row 6-14% -> ~12-28%), CPU none (scale baked into per-frame constants).
+
+Boot checklist (2X vs OFF, same spots as Boot C): `PVR: 640x480 AA 2X ... texture RAM free` line (should match OFF within ~15 KB),
+VERBOSE `GPU screen` ms and frame ms; missing / flickering triangles in busy views (16-primitive bins overflowing: fallback 32 / 32
+with overflow 2, 460,800 B a bank); HUD and pips aligned; tracer width; space backdrop and sky full width; loading screen, pause
+menu, cutscene letterbox and fades; 320x240 + 2X. Emulator GPU timing may not model the PVR's fill rate: real-hardware numbers win.

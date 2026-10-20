@@ -32,6 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
+import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
+
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
 USE_IMPORT = True     # --no-import clears it
 
@@ -78,6 +80,7 @@ TINT = {}
 # as before (its first face).  RGB565, 128 x 128, twiddled, no VQ, WITH the box filtered mip chain (43 KB): the convex visor minifies the map heavily (measured
 # 1.6 texels per pixel at 0.4 world units, 11 at 3: docs/CAMPAIGN_PRESENTATION.md), so without mips it shimmered; a 256 px map measured no better (docs).
 ENV_CUBES = {}
+SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
 
 # The original Cortana transparent-generic hair/body shaders use additive
 # framebuffer blending and their last combiner stage says "color scale by 4".
@@ -733,6 +736,18 @@ def convert_tag(m, tag):
     return info, entries
 
 
+def sheen_mask_entry(tag):
+    """The derived ring sheen mask of a bitmap tag (ring_sheen.py): grey RGB565, square, mipmapped (the ring tiles six times in x10), VQ.
+    -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+    side, make = SHEEN_MASKS[tag.index]
+    img = make()
+    if img is None:
+        return None
+    levels = mip_chain(img.convert("RGB").convert("RGBA"), side)
+    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
+    return img.width, img.height, side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
+
+
 def vehicle_report(infos):
     """Print the base texture bytes of every vehicle model and fail above its budget (VEHICLE_TEXTURE_BUDGET)."""
     by_tag = {i["tag"]: i for i in infos}
@@ -813,6 +828,9 @@ def main(argv):
     ENV_CUBES.clear()
     ENV_CUBES.update(er.env_cube_tags(m))
     print(f"  {len(ENV_CUBES)} cube maps baked as reflection sphere maps")
+    SHEEN_MASKS.clear()
+    SHEEN_MASKS.update(rs.mask_sources(m))
+    print(f"  {len(SHEEN_MASKS)} ring sheen masks")
     print(f"  {len(TINT)} bitmaps tinted (change color baked)")
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
@@ -850,6 +868,15 @@ def main(argv):
                 p = out / "preview"
                 p.mkdir(exist_ok=True)
                 img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
+        if t.index in SHEEN_MASKS:
+            e = sheen_mask_entry(t)
+            if e is not None:
+                ow, oh, side, height, fmt, flags, mips, blob = e
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, rs.MASK_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info["sheen_mask"] = {"data index": rs.MASK_DATA_INDEX, "side": side, "bytes": len(blob)}
         if n % 50 == 0:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
     if only is not None:

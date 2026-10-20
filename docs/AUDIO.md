@@ -390,7 +390,7 @@ What the a30 tags say (all `vehicle engine` class, mono clips except the wind):
 6. **Pitch limit per 30 Hz tick**: `limit_pitch` runs once per sound update in OpenCE; the port assumes the update is the game tick. Only the Banshee (1.0016, 1.006) has a bend limit.
 7. **Not covered:** the start / end / alternate sounds of the tracks, the effects of the vehicles (Banshee wingtip contrail, the lifepod's retro rockets and burning debris are `cont`, `effe`
    and `pctl` attachments, not `lsnd`), machine and control attachments (`a30_bridge`, `b30computer`: doors F3 / controls F1 have no attachment player; the same limit as the device effects),
-   the Warthog's chaingun and collision sounds, other maps' vehicles (b30, b40 would need `VEHICLES` and their own bake).
+   the Warthog's chaingun and collision sounds, other maps' vehicles (a30, a50 (item 9) and b30 have their own bank since the vehicle work items, `vehsfx.bin` 1,036, 744 and 1,088 B; b40 and the c / d maps would need `VEHICLES` and their own bake).
 8. **Why a10 and the Alpha maps are unaffected.** Their vehicles are cutscene cards or absent: `VEHICLES` is False for them, so they get no `vehicles.bin`, no `vehicle-audio` step (`build_map.py`
    adds it only for `has_vehicles`), no `vehsfx.bin`, and `level.c` calls `vehsound_load` only when `vehicle_ready`. a10 stays byte-identical (`tests/test_campaign_split.py`); its ships
    in the cutscenes remain silent until the cinematic player plays attachments (`docs/CAMPAIGN_PRESENTATION.md` vehicles, unchanged).

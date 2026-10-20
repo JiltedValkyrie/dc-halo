@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 9
+#define VERSION 10
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump; v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
@@ -10,6 +10,27 @@ _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 vi
 _Static_assert(VIDEO_MORE_AT + 14 <= SETTINGS_SIZE, "video options past the blob");
 #define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
 #define OLD_RES_FULL 5      /* versions 1-3: index 5 was 100%; 0-4 were the render-to-texture scales, now the 320x240 video mode */
+
+/* Version 9 was the three-tier table before Fidelity became the middle tier and Xtreme inherited the old maximum tier. Exact old
+ * presets migrate as presets; any custom mix is left exactly as the player saved it. */
+static int video_preset_of_v9(const video_t *v) {
+    static const video_preset_t old[3] = {
+        { 0, 0, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0 },
+        { 1, 1, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2 },
+        { 1, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3 },
+    };
+    for (int p = 0; p < 3; p++) {
+        const video_preset_t *q = &old[p];
+        if (v->res_index == q->res_index && v->draw_distance == q->draw_distance && v->object_detail == q->object_detail &&
+            v->particles == q->particles && v->flash_objects == q->flash_objects && v->detail_distance == q->detail_distance &&
+            v->bump_distance == q->bump_distance && v->reflection_environment == q->reflection_environment &&
+            v->reflection_vehicles == q->reflection_vehicles && v->reflection_armour == q->reflection_armour &&
+            v->object_lighting == q->object_lighting && v->object_shadows == q->object_shadows &&
+            v->reflection_distance == q->reflection_distance)
+            return p;
+    }
+    return -1;
+}
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
@@ -25,6 +46,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[12] = (uint8_t)m->video.res_index;
     out[13] = (uint8_t)m->debug_info;   /* old saves hold 0 here = OFF */
     out[14] = (uint8_t)m->video.hud_margin;
+    out[15] = (uint8_t)m->video.anti_aliasing;   /* old saves hold 0 here = OFF */
     /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
     uint8_t *p = out + 16;
     for (int s = 0; s < CONTROLS_SCHEMES; s++)
@@ -100,9 +122,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         if (version >= 8)
             m->video.reflection_distance = data[VIDEO_MORE_AT + 13];
         if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
-            static const int old_quality_of[VIDEO_PRESETS] = { 1, 2, 2 };
-            for (int p = 0; p < VIDEO_PRESETS && old_preset_reflections; p++) {
-                if (old_quality >= 0 && old_quality != old_quality_of[p]) continue;
+            static const int old_quality_of[3] = { 1, 2, 2 };
+            static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
+            for (int old_preset = 0; old_preset < 3 && old_preset_reflections; old_preset++) {
+                int p = current_preset_of_old[old_preset];
+                if (old_quality >= 0 && old_quality != old_quality_of[old_preset]) continue;
                 video_t v = m->video;
                 v.reflection_environment = video_presets[p].reflection_environment;
                 v.reflection_vehicles = video_presets[p].reflection_vehicles;
@@ -118,6 +142,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version >= 2) {
         m->video.hud_margin = data[14];
+        m->video.anti_aliasing = data[15];   /* zero padding before it existed: OFF */
         const uint8_t *p = data + 16;
         for (int s = 0; s < CONTROLS_SCHEMES; s++)
             for (int a = 0; a < ACT_COUNT; a++)
@@ -131,6 +156,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier = (uint16_t)(p[0] | p[1] << 8);
                 p += 2;
             }
+    }
+    if (version == 9) {
+        static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
+        int old_preset = video_preset_of_v9(&m->video);
+        if (old_preset >= 0) video_apply_preset(&m->video, current_preset_of_old[old_preset]);
     }
     menu_sanitize(m);
     return 0;

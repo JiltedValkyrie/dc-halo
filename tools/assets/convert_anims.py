@@ -21,6 +21,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
                                            clips, kind 1 a rider (biped) graph's seat clips for the vehicle seat labels, see below
   key 0xA0000000 | antr tag index          'DCDA' a biped graph's unit damage animations (ping / kill), see below
   key 0xE0000000 | antr tag index          'DCFA' a biped graph's AI weapon overlays (fire / charged / chamber), see below
+  key 0x30000000 | antr tag index          'DCMC' a biped graph's melee attack clip per weapon label (--melee, or a map in MELEE_MAPS only), see below
 'DCN2' (little endian):
   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28] (first person weapon animation slot -> animation, -1),
   64 parents int16[node_count] (root -1, parent < node; padded to 4), then anim_count x 48:
@@ -70,6 +71,19 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   A label that several weapon classes of the stand seat share keeps the LAST class (units.c:8151 unit_set_or_test_seat_and_weapon_label
   continues over the classes) and the FIRST type of one class (it breaks out of that class's type loop on a match); DCWC keeps the last
   of a class's duplicates, which retail data never has (tests/test_anim_fire.py pins that).
+'DCMC' (little endian; AI melee, MELEE_MAPS or --melee only, so a10's anims.pak keeps its bytes; readers src/anim.c anim_melee_find / anim_melee_next):
+        the clip OpenCE plays for a unit's melee swing.  units/units.c unit_melee_attack_begin (:4334) -> unit_animation_set_state(_unit_state_melee_attack)
+        (:10501): the clip is the WEAPON CLASS animation _unit_weapon_class_animation_melee_attack (units.h: slot 39, not a weapon type slot) of the stand
+        seat's class that unit_set_or_test_seat_and_weapon_label (:8151) chose for the unit's weapon label, then a permutation
+        (animation_choose_random_permutation_internal).  unit_get_melee_range_and_ticks (:1342) reads the same slot, WITHOUT the permutation pick.
+        The runtime plays the permutation gameplay.c drew (src/gameplay.c melee_try_strike, GP_EVENT_ACTOR_MELEE target[2]): the head, or the link its chain
+        row names (the elite sword class 'stand sword melee%0' 28 frames key 15 -> '%1' 35 frames key 13, the flood elite form 'stand pistol melee%0' 51 frames
+        key 16 -> '%1' 37 frames key 16, both with a 0.5 head weight), gameplay.c's melee_def_t numbers being the baked ones (tests/test_anim_melee.py).
+  0 'DCMC', 4 label_count u16, 6 chain_count u16, then label_count x 20 {label char[16] (lower case, NUL padded, "" = unarmed), attack s16 (the DCN2
+  index of the slot's head clip, -1 none), 2 spare bytes (0)} then chain_count x 12 {clip s16, next s16, weight f32 (cumulative), key_frame u16 (the antr
+  `key frame index`: the tick the blow lands, units.c:10326), 2 spare bytes (0)}: every clip reachable from a head through next, once each.
+  A label that several classes share keeps the LAST class and the FIRST type of one class, as DCFA does.  Only the attack slot (the airborne and the
+  continuous melee, the leap melee are not ported).
 'DCVS' (little endian; --vehicles, a map whose campaign module declares VEHICLES; vehicles spec D5; src/vehicle.c reads it in phase P-B3):
   0 'DCVS', 4 version u16 (1), 6 kind u16
   kind 0, the vehicle's own graph (the scenario's vehicle palette; the antr node list is empty for the Warthog, so the graph nodes are the model's
@@ -113,6 +127,17 @@ DAMAGE_KEY = 0xA0000000
 VEHICLE_KEY = DEVICE_KEY
 # DCFA: 111 (011 went to DCMA below, which a hands-map predicate must exclude); same >= 0x20000000 rule.
 FIRE_KEY = 0xE0000000
+# DCMC: 001 with bit 28 set (>= 0x20000000, so custom_models keeps it; export_vehicles.py tells DCVS from it by the magic; tests/test_anim_melee.py
+# pins that no antr tag index reaches bit 28).  Written only for MELEE_MAPS / --melee: a10's anims.pak stays byte-identical.
+MELEE_KEY = 0x30000000
+# Every map but a10 (whose package and anims.pak are frozen): a30 (elites, jackals), a50 (elites, hunters), b30 (elites, hunters) and b40 (elites, hunters) carry
+# the sword and hunter clips; c10, c20, c40, d20 and d40 the flood forms' (the floodcombat elite's 51 / 37 frame chain, the floodcombat_human, the carrier and
+# the infection form).  An Alpha map's row is a few hundred bytes of index over clips the graph bakes anyway, unused until the map gets a campaign module.
+MELEE_MAPS = frozenset({"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})
+MELEE_SLOT = 39   # units/units.h _unit_weapon_class_animation_melee_attack (idle is 0; the list in units.h counts to it)
+MELEE_HEAD = struct.Struct("<4sHH")     # 8 bytes
+MELEE_ROW = struct.Struct("<16shH")     # 20 bytes
+MELEE_CHAIN = struct.Struct("<hhfHH")   # 12 bytes
 # DCMA: 011, the last free prefix (>= 0x20000000; bit 29 is set, so test_fp_rigs's hands-map predicate 'top bits 01 and bit 29 clear' skips it).
 MOUTH_KEY = 0x60000000
 STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
@@ -346,6 +371,81 @@ def read_fire(blob):
     for i in range(chain_count):
         clip, nxt, weight = FIRE_CHAIN.unpack_from(blob, at + FIRE_CHAIN.size * i)
         chains[clip] = (nxt, weight)
+    return {"labels": labels, "chains": chains}
+
+
+def melee_labels(antr):
+    """antr node (units -> stand seat -> weapon classes -> weapon types) -> {weapon type label (lower case): the antr animation index of the class's
+    melee attack animation (weapon class animation slot MELEE_SLOT), -1 none}.  The label resolution is fire_labels' (units.c:8151): the FIRST type of
+    a class whose label matches, a later class with the same label replaces an earlier one.  Unlike the fire clips this slot belongs to the class,
+    not to the weapon type (unit_animation_set_state reads weapon_class->animations)."""
+    rows = {}
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        for cls in seat["weapons"]:
+            slots = [x["animation"] for x in cls["animations"]]
+            clip = slots[MELEE_SLOT] if MELEE_SLOT < len(slots) and slots[MELEE_SLOT] is not None and slots[MELEE_SLOT] >= 0 else -1
+            first = set()
+            for wt in cls["weapon types"]:
+                label = (wt["label"] or "").lower()
+                if len(label) >= 16:
+                    raise ValueError(f"weapon type label too long: {label!r}")
+                if label not in first:
+                    first.add(label)
+                    rows[label] = clip
+    return rows
+
+
+def clip_keys(blob):
+    """antr blob -> the `key frame index` of every antr animation (the tick the unit's key frame event fires, units.c:10326)"""
+    count, offset, _ = struct.unpack_from("<III", blob, al.RF["animations"][0])
+    return [struct.unpack_from("<h", blob, offset + al.ANIM_SIZE * k + al.AF["key frame index"][0])[0] for k in range(count)]
+
+
+def bake_melee(antr, anims, fields, keys, index):
+    """'DCMC' blob.  antr: the antr node; anims: anim_lib.load_antr clips; fields: clip_fields; keys: clip_keys; index: usable_index.  -> (blob, report).
+    A clip that is not baked (no data) is -1 and a chain is cut where its next is not baked, as bake_fire does; both are reported."""
+    n = len(anims)
+    baked = lambda i: index.get(i, -1) if i is not None and 0 <= i < n else -1   # noqa: E731
+    labels = melee_labels(antr)
+    used, order = set(), []
+    for head in labels.values():
+        c = head
+        while c is not None and 0 <= c < n and c not in used:   # the permutation chain, once each (a loop ends here, as the port's guard)
+            used.add(c)
+            order.append(c)
+            if c not in index:
+                break
+            c = anims[c].next
+    dropped = sorted({anims[c].name for c in used if c not in index})
+    chains = sorted((index[c], baked(anims[c].next), fields[c][0], max(0, keys[c]) & 0xFFFF, anims[c].frames, anims[c].name) for c in order if c in index)
+    rows = {label: baked(head) for label, head in labels.items()}
+    blob = MELEE_HEAD.pack(b"DCMC", len(rows), len(chains))
+    for label, clip in rows.items():
+        blob += MELEE_ROW.pack(label.encode("latin-1"), clip, 0)
+    for clip, nxt, weight, key, _, _ in chains:
+        blob += MELEE_CHAIN.pack(clip, nxt, weight, key, 0)
+    report = {"labels": {label or "unarmed": clip for label, clip in rows.items()}, "with_clips": sum(1 for c in rows.values() if c >= 0),
+              "chains": [{"clip": clip, "name": name, "next": nxt, "weight": weight, "key_frame": key, "frames": frames}
+                         for clip, nxt, weight, key, frames, name in chains],
+              "dropped": dropped, "bytes": len(blob)}
+    return blob, report
+
+
+def read_melee(blob):
+    """'DCMC' blob -> dict(labels {label: attack clip}, chains {clip: (next, weight, key_frame)}).  The Python mirror of src/anim.c anim_melee_find."""
+    magic, count, chain_count = MELEE_HEAD.unpack_from(blob, 0)
+    assert magic == b"DCMC", magic
+    labels = {}
+    for i in range(count):
+        label, clip, _ = MELEE_ROW.unpack_from(blob, MELEE_HEAD.size + MELEE_ROW.size * i)
+        labels[label.rstrip(b"\0").decode("latin-1")] = clip
+    at = MELEE_HEAD.size + MELEE_ROW.size * count
+    chains = {}
+    for i in range(chain_count):
+        clip, nxt, weight, key, _ = MELEE_CHAIN.unpack_from(blob, at + MELEE_CHAIN.size * i)
+        chains[clip] = (nxt, weight, key)
     return {"labels": labels, "chains": chains}
 
 
@@ -633,8 +733,26 @@ def bake_map(antr_tag, graph_names, model_nodes, identity=False):
     return raw + b"\0" * (-len(raw) % 4), sum(1 for m in mapping if m == 255)
 
 
+def actor_palette_bipeds(scn):
+    """The bipd tags the scenario ACTOR palette spawns (OpenCE actors/actor_definitions.c: actv `unit` -> the bipd the actor is created
+    as, units/units.c unit_new reads its model + animation graph; actor_create_for_unit.  The encounter squads name palette entries, so a
+    jackal / hunter / engineer exists in the map only through here, never in the biped palette).  Order of first use, no duplicates."""
+    out, seen = [], set()
+    for a in scn["actor palette"]:
+        if not a["reference"]:
+            continue
+        unit = a["reference"].tag.node["unit"]
+        t = unit.tag if unit else None
+        if (t is not None and t.cls == "bipd" and t.index not in seen and t.node["model"] and t.node["animation graph"]
+                and len(t.node["animation graph"].tag.node["nodes"])):   # a graph with no nodes (the engineer's) maps nothing
+            seen.add(t.index)
+            out.append(t)
+    return out
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    melee = name in MELEE_MAPS or "--melee" in argv   # the AI melee clips (DCMC): a map that ports them; every other map's pak stays as it was
     root = ht.ROOT / "assets_build" / name
     m = ht.load_map(name)
     scn = m.find("scnr")[0].node
@@ -651,11 +769,15 @@ def main(argv):
     for t in m.tags:
         if t.cls == "bipd" and t.path in BIPEDS and t.node["model"] and t.node["animation graph"]:
             pairs[t.node["model"].tag.index] = t.node["animation graph"].tag.index
+    actor_units = actor_palette_bipeds(scn)
+    for t in actor_units:   # setdefault: a model the passes above already mapped keeps that graph (a30 marine_armored shares the marine model)
+        pairs.setdefault(t.node["model"].tag.index, t.node["animation graph"].tag.index)
     # M4: the graphs of every biped the map can place or spawn get a DCDA, and `pairs` above is keyed by MODEL so a model used with
     # two graphs keeps only the last one (a10: the player's cyborg model 1386 has graphs 1393 and 1911, the empty cinematic x30).
     damage_graphs = {e["name"].tag.node["animation graph"].tag.index for e in scn["biped palette"] if e["name"].tag.node["animation graph"]}
     damage_graphs |= {t.node["animation graph"].tag.index for t in m.tags if t.cls == "bipd" and t.path in BIPEDS and t.node["animation graph"]}
     player_graphs = {t.node["animation graph"].tag.index for t in m.tags if t.cls == "bipd" and t.path in PLAYER_BIPEDS and t.node["animation graph"]}
+    damage_graphs |= {t.node["animation graph"].tag.index for t in actor_units}   # DCDA for jackal / hunter / engineer graphs too
     damage_graphs |= player_graphs
     bipeds_of = {}   # antr tag -> every bipd tag of the map that uses it
     for t in m.tags:
@@ -724,6 +846,18 @@ def main(argv):
         print(f"  fire   {by_index[at].path:47} {rep['with_clips']:2}/{len(rep['labels'])} weapon labels, {rep['chains']} chain clips, {rep['bytes']} B"
               + (f"  DROPPED {rep['dropped']}" if rep["dropped"] else "") + (f"  NOT OVERLAY {rep['not_overlay']}" if rep["not_overlay"] else ""))
 
+    def add_melee(at):
+        """the biped graph's DCMC (the melee attack clip per weapon label); no row when no label has one, the runtime then plays no swing clip"""
+        anims = clips_of(at)
+        blob, rep = bake_melee(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims))
+        if not rep["with_clips"]:
+            print(f"  melee  {by_index[at].path:47} no melee attack clip: no DCMC")
+            return
+        add(MELEE_KEY | at, blob)
+        report[f"melee {by_index[at].path}"] = dict(rep, antr_tag=at)
+        print(f"  melee  {by_index[at].path:47} {rep['with_clips']:2}/{len(rep['labels'])} weapon labels, {len(rep['chains'])} chain clips, {rep['bytes']} B"
+              + (f"  DROPPED {rep['dropped']}" if rep["dropped"] else ""))
+
     for key, mt, at in jobs:
         if mt not in models or at not in pak:
             continue
@@ -747,6 +881,8 @@ def main(argv):
                 add(MOUTH_KEY | at, bake_mouth(by_index[at].node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
+                if melee:
+                    add_melee(at)
         synthesised = device and not len(by_index[at].node["nodes"])
         mapped, missing = bake_map(at, graphs[at], by_index[mt].node["nodes"], identity=synthesised)
         add(key, mapped)
@@ -799,6 +935,8 @@ def main(argv):
                 add(MOUTH_KEY | at, bake_mouth(node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
+                if melee:
+                    add_melee(at)
         anims = clips_of(at)
         index = usable_index(anims)
         table = [x["animation"] for x in node["unit damage"]]

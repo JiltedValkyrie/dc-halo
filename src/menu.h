@@ -5,7 +5,7 @@
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_HELP } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_HELP, PAGE_VIDEO_CONFIRM } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -40,11 +40,13 @@ typedef struct {
     int object_lighting;  /* VIDEO_LIGHTING_*: models lit from the lightmap under them (OpenCE) or by the old fixed sun */
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
+    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa), a
+                           * display choice like widescreen that QUALITY leaves alone; applied when a level starts, like the resolution */
 } video_t;
 #define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
 #define SETTINGS_ROWS 6 /* music, volume, menu sounds, debug info, god mode, defaults */
-/* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is the first row of every
- * tab: the preset is always one press away, and any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
+/* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
+ * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
 enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTIONS, VIDEO_TAB_EFFECTS, VIDEO_TABS };
 typedef enum {
@@ -52,7 +54,7 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP,                                                 /* WORLD */
     VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS,                                       /* OBJECTS */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_FLASHLIGHT                                                                      /* EFFECTS */
+    VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 5
 extern const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS];
@@ -71,10 +73,10 @@ extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.6 0.8 1.0 */
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 (fx.h FX_MAX) */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
-#define VIDEO_DETAIL_DISTANCE_DEFAULT 3   /* 9 wu */
+#define VIDEO_DETAIL_DISTANCE_DEFAULT 4   /* 12 wu: Balanced */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
-#define VIDEO_BUMP_DISTANCE_DEFAULT 2   /* 6 wu: the fallback covers nearly every opaque PoA interior surface */
+#define VIDEO_BUMP_DISTANCE_DEFAULT 0   /* off: bump relief is Xtreme-only by default */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_REFL_OFF 0
 #define VIDEO_REFL_BASIC 1
@@ -88,21 +90,26 @@ extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world un
 #define VIDEO_SHADOW_COUNT 4
 #define VIDEO_SHADOW_DEFAULT 2      /* 8 */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 objects with a shadow per frame, nearest first */
+#define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
+#define VIDEO_AA_2X 1
+#define VIDEO_AA_COUNT 2
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
-#define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu */
+#define VIDEO_REFLECTION_DISTANCE_DEFAULT 0   /* 6 wu: Balanced */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
 
-/* Quality presets (VIDEO page, first row): one choice sets the resolution and every performance option. Widescreen and the HUD
+/* Quality presets (DISPLAY tab, first row): one choice sets the resolution and every performance option. Widescreen and the HUD
  * margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
-#define VIDEO_PRESETS 3
+#define VIDEO_PRESETS 4
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
 #define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
+#define VIDEO_PRESET_FIDELITY 2
+#define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance; } video_preset_t;
-extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity */
+extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
 
@@ -112,6 +119,8 @@ typedef struct {
     int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
+    video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */
+    int video_confirm, video_confirm_choice; /* Xtreme recommends 320; 0 = proposed resolution, 1 = current resolution */
     int campaign_active, difficulty; /* session only; no settings save migration */
     char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
     int help_scroll;                 /* first wrapped help line; session only */

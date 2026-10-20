@@ -5,6 +5,9 @@ DEATH_BLEND_TICKS block with corpse_hold_time, the graph_t typedef and the corps
 a10 marine and elite graphs (assets_build/a10/anims.pak, skipped when missing), gameplay.c, corpse.c and anim.c. What the pure
 selection and wiring tests in gameplay_test.c / anim_test.c / corpse_test.c cannot see is here: the glue that reads the kill record,
 picks the clip, snaps the facing, starts the body, blends and returns a hard ping to locomotion, and queues the weapon drop.
+
+The AI melee swing (GP_EVENT_ACTOR_MELEE, the DCMC clip, melee_age posing) runs over the real b30 hunter and elite graphs, b30's weapons.bin and the
+real gameplay.c swing (assets_build/b30/anims.pak and weapons.bin, skipped when missing or baked before DCMC).
 """
 import os
 import re
@@ -16,6 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAK = ROOT / "assets_build/a10/anims.pak"
+B30_PAK = ROOT / "assets_build/b30/anims.pak"
+B30_WEAPONS = ROOT / "assets_build/b30/weapons.bin"
 
 HARNESS = r'''
 #include <assert.h>
@@ -62,6 +67,9 @@ static graph_t graph_of(uint32_t antr) {
     uint32_t fire_size;
     uint8_t *fire = entry(ANIM_FIRE_KEY | antr, &fire_size);
     if (fire) { g.fire_blob = fire; g.fire_size = fire_size; }
+    uint32_t melee_size;
+    uint8_t *melee = entry(ANIM_MELEE_KEY | antr, &melee_size);
+    if (melee) { g.melee_blob = melee; g.melee_size = melee_size; }
     return g;
 }
 static model_t model_of(graph_t *g, uint32_t tag) {
@@ -76,14 +84,23 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     return m;
 }
 
-static unsigned events_dead, events_ping, last_drop_delay;
+static unsigned events_dead, events_ping, events_melee, last_drop_delay, event_perm;
+static int force_perm = -1;   /* melee tests: the permutation gameplay.c drew as the swing began is replaced (the actor's and the event's) by this one, -1 keeps the draw */
 static void on_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float target[3]) {
-    (void)user; (void)pos; (void)target;
+    (void)user; (void)pos;
     int slot = -1;
     for (int i = 0; i < GP_MAX_ACTORS; i++) if (gameplay.actors[i].occupied && gameplay.actors[i].id == id) slot = i;
     if (slot < 0) return;
     if (kind == GP_EVENT_ACTOR_DEAD) { events_dead++; actor_death_start(slot, &gameplay.actors[slot], &last_drop_delay); }
     if (kind == GP_EVENT_ACTOR_PING) { events_ping++; actor_ping[slot].id = id; actor_ping[slot].tick = gameplay.tick; actor_ping[slot].pending = 1; }
+    if (kind == GP_EVENT_ACTOR_MELEE) {   /* combat_event's own handler, verbatim (the forced draw first: gameplay.c's `facing` array is writable and melee_swing reads melee_perm on the ticks after) */
+        events_melee++;
+        if (force_perm >= 0) { gameplay.actors[slot].melee_perm = (uint8_t)force_perm; ((float *)target)[2] = (float)force_perm; }
+        if (actor_melee[slot].id != id) actor_melee[slot].active = 0;
+        actor_melee[slot].id = id; actor_melee[slot].tick = gameplay.tick; actor_melee[slot].pending = 1;
+        actor_melee[slot].perm = (uint8_t)target[2];
+        event_perm = actor_melee[slot].perm;
+    }
 }
 static const gameplay_world_t world = { NULL, NULL, on_event, NULL, NULL, NULL, NULL, NULL };
 
@@ -94,8 +111,9 @@ static int spawn(uint32_t id, uint32_t model, unsigned kind, unsigned faction, f
     actor_set_thresholds(slot, &gameplay.actors[slot]);
     return slot;
 }
+static uint32_t reset_seed = 7;
 static void reset_all(void) {
-    gameplay_init(&gameplay, 1, 7);
+    gameplay_init(&gameplay, 1, reset_seed);
     actor_death_reset(0);
 }
 static gameplay_hit_t hit_from(const float dir[3], unsigned part, unsigned kind) {
@@ -488,6 +506,419 @@ static void soft_ping_tests(model_t *elite, graph_t *g) {
     CHECK(a->ping_kind == GP_PING_NONE && a->soft_age == 255);
 }
 
+/* ---- the AI melee swing over the b30 hunter and elite graphs and b30's weapons.bin (units.c:4334 unit_melee_attack_begin, :10501
+ * unit_animation_set_state, :10312 the key frame): gameplay.c's real swing, the level glue animating it tick by tick ---- */
+static void load_pak(const char *path) {
+    FILE *f = fopen(path, "rb");
+    assert(f);
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    pak = malloc((size_t)size);
+    assert(pak && fread(pak, 1, (size_t)size, f) == (size_t)size);
+    fclose(f);
+    assert(!memcmp(pak, "DCAP", 4));
+    memcpy(&pak_count, pak + 4, 4);
+    pak_table = (const uint32_t *)(pak + 8);
+}
+
+enum { B30_ELITE_RIFLE = 2526, B30_HUNTER = 2532, B30_SWORD = 2827 };   /* the actv tags of tests/gameplay_test.c melee_ai */
+typedef struct {
+    const char *name, *label, *head_name, *clip_name;   /* head_name: the DCMC row's clip of the label; clip_name: the permutation the swing plays (the head's, or its next) */
+    unsigned kind;
+    uint32_t variant;
+    float distance;
+    int frames, key;   /* the antr clip of the permutation: frame count and key frame index (convert_anims.py bake_melee, gameplay.c melee_def_t / melee_picked) */
+    unsigned perm;     /* the permutation gameplay.c draws as the swing begins (GP_EVENT_ACTOR_MELEE target[2]): 0 the chain head, 1 its next */
+} melee_case_t;
+static const melee_case_t melee_cases[] = {
+    { "hunter", "fr", "stand unarmed melee", "stand unarmed melee", GP_HUNTER, B30_HUNTER, 3.5f, 61, 18, 0 },
+    { "sword elite", "fb", "stand sword melee%%0", "stand sword melee%%0", GP_ELITE, B30_SWORD, 6.0f, 28, 15, 0 },
+    { "rifle elite", "pr", "stand pistol melee", "stand pistol melee", GP_ELITE, B30_ELITE_RIFLE, 1.5f, 40, 20, 0 },
+    { "sword elite, permutation 1", "fb", "stand sword melee%%0", "stand sword melee%%1", GP_ELITE, B30_SWORD, 6.0f, 35, 13, 1 },
+};
+
+static float melee_trace(void *user, const float from[3], const float to[3], float radius) { (void)user; (void)from; (void)to; (void)radius; return 1.0f; }
+static const gameplay_world_t melee_world = { melee_trace, actor_move, on_event, NULL, NULL, NULL, NULL, NULL };
+static const float melee_feet[3] = { 0.0f, 0.0f, 0.0f };
+
+static int melee_graph(const char *label, uint32_t *antr) {
+    for (uint32_t i = 0; i < pak_count; i++) {
+        uint32_t key = pak_table[i * 3];
+        int16_t clip;
+        if ((key & 0xF0000000u) != ANIM_MELEE_KEY) continue;
+        if (anim_melee_find(pak + pak_table[i * 3 + 1], pak_table[i * 3 + 2], label, strlen(label), &clip) == 0 && clip >= 0) { *antr = key & 0x0FFFFFFFu; return 1; }
+    }
+    return 0;
+}
+static model_t melee_model(graph_t *g, uint32_t tag) {   /* model_of without the move-front requirement (the hunter's idle has no move sibling) */
+    model_t m;
+    memset(&m, 0, sizeof m);
+    m.tag = tag; m.graph = g; m.rig = (void *)1;
+    m.idle = anim_find_idle(&g->set);
+    m.move = m.idle >= 0 ? anim_find_related(&g->set, m.idle, "move-front") : -1;
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int d = 0; d < 3; d++) m.move_dir_clip[d] = -1;
+    return m;
+}
+static float player_total(void) { return gameplay.player.shield + gameplay.player.health; }
+
+/* An actor of the case, linked to its b30 variant the way populate_actors does, holding its fire. */
+static int melee_actor(const melee_case_t *c, uint32_t id) {
+    float at[3] = { c->distance, 0.0f, 0.0f };
+    int slot = gameplay_spawn(&gameplay, id, 1, 777, (uint8_t)c->kind, GP_COVENANT, at, 3.14159f);
+    CHECK(slot >= 0);
+    if (slot < 0) return -1;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    gameplay_set_actor_variant_tag(&gameplay, slot, c->variant);
+    const wpn_variant_t *v = weapon_variant(c->variant);
+    a->variant_tag = c->variant;
+    a->weapon = GP_WEAPON_UNKNOWN;
+    a->ai_trigger = v ? v->ai_trigger : WPN_NO_TRIGGER;
+    a->cooldown = 1000;
+    actor_set_thresholds(slot, a);
+    return slot;
+}
+
+/* One swing, `span` ticks per animated frame. span 1 checks every tick. */
+static void melee_swing(const melee_case_t *c, unsigned span) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    if (!antr) return;
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    reset_all();
+    events_melee = 0;
+    force_perm = (int)c->perm;
+    int slot = melee_actor(c, 90);
+    if (slot < 0) return;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    int clip = anim_find(&g.set, c->clip_name), head = anim_find(&g.set, c->head_name);
+    CHECK(clip >= 0 && head >= 0 && anim_frame_count(&g.set, clip) == c->frames);   /* the antr numbers gameplay.c's melee_def_t (melee_picked) were read from */
+    int16_t found = -2, next = -2;
+    CHECK(anim_melee_find(g.melee_blob, g.melee_size, c->label, strlen(c->label), &found) == 0 && found == head);
+    CHECK(anim_melee_next(g.melee_blob, g.melee_size, head, &next) == 0 && (c->perm == 0 || next == clip));   /* the chain: the head's next is the second permutation */
+    CHECK(actor_melee_clip(a, &model, c->perm) == clip);   /* the variant's label, through the same link gameplay.c takes its numbers from */
+    float total0 = player_total(), max_t = -1.0f;
+    uint32_t begin_tick = 0, blow_tick = 0, end_tick = 0;
+    unsigned swing_ticks = 0;
+    int seen = 0, before_clip = -1;
+    animator_tick = gameplay.tick;
+    for (unsigned guard = 0; guard < 1200 && !end_tick; guard += span) {
+        for (unsigned k = 0; k < span; k++) {
+            if (!seen) before_clip = a->anim.base.anim;
+            gameplay_update(&gameplay, GP_STEP, melee_feet, &melee_world);
+            int sw = a->melee_state == GP_MELEE_SWING;
+            if (sw && !seen) { seen = 1; begin_tick = gameplay.tick; }
+            if (sw) swing_ticks++;
+            if (seen && !sw && !end_tick) end_tick = gameplay.tick;
+            if (!blow_tick && player_total() < total0) blow_tick = gameplay.tick;
+        }
+        actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+        animator_tick = gameplay.tick;
+        if (actor_swinging(a)) {
+            float want = a->melee_age > 0 ? (float)(a->melee_age - 1) : 0.0f;
+            CHECK(actor_melee[slot].active && a->anim.base.anim == clip && a->anim.base.t == want && !a->anim.base.looping);
+            CHECK(gameplay_actor_melee_perm(a) == c->perm && actor_melee[slot].perm == c->perm && event_perm == c->perm);   /* one draw: gameplay.c's actor, the event, the level's copy */
+            CHECK(actor_unit_state(a) == ANIM_UNIT_MELEE_ATTACK);
+            if (a->anim.base.t > max_t) max_t = a->anim.base.t;
+            if (begin_tick == gameplay.tick - (span - 1) || begin_tick == gameplay.tick) {   /* the span the swing began in */
+                unsigned since = gameplay.tick - actor_melee[slot].tick;
+                CHECK(a->anim.blend.count == STATE_BLEND_TICKS && a->anim.blend.prev_anim == before_clip && a->anim.blend.index == since);   /* 6 ticks, from the pose it left, counted from the event's own tick */
+            }
+        }
+        if (span == 1 && blow_tick == gameplay.tick) CHECK(a->anim.base.t == (float)c->key && a->anim.base.anim == clip);   /* the key frame is on screen on the tick of the blow */
+    }
+    CHECK(events_melee == 1 && seen && end_tick && blow_tick);
+    CHECK(swing_ticks == (unsigned)c->frames);                       /* gameplay.c times the swing from this clip's frame count */
+    CHECK(blow_tick == begin_tick + (uint32_t)c->key + 1);          /* and lands the blow on swing tick key + 1 (begin tick = 0) */
+    CHECK(span == 1 ? max_t == (float)(c->frames - 2) : (max_t <= (float)(c->frames - 2) && max_t > (float)(c->frames - 2 - (int)span)));   /* the last frame shown is frame_count - 2, as OpenCE's (a span may skip the last tick's frame) */
+    CHECK(!actor_melee[slot].active && a->anim.base.looping && a->anim.blend.prev_anim == clip && a->anim.blend.count == STATE_BLEND_TICKS);   /* back to the desired state, 6 tick blend */
+    CHECK(a->anim.base.anim == model.idle || a->anim.base.anim == model.move);
+    CHECK(a->melee_state == GP_MELEE_NONE && actor_unit_state(a) != ANIM_UNIT_MELEE_ATTACK);
+    force_perm = -1;
+}
+
+/* A hard ping in the swing: the ping's clip replaces the swing's, the flag goes without a locomotion restart over the ping; the soft ping overlay does not
+ * end the swing. */
+static void melee_interrupt(const melee_case_t *c) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    reset_all();
+    force_perm = (int)c->perm;
+    int slot = melee_actor(c, 91);
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    animator_tick = gameplay.tick;
+    for (int i = 0; i < 600 && !(a->melee_state == GP_MELEE_SWING && a->melee_age >= 6); i++) {
+        gameplay_update(&gameplay, GP_STEP, melee_feet, &melee_world);
+        actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+        animator_tick = gameplay.tick;
+    }
+    CHECK(a->melee_state == GP_MELEE_SWING && actor_melee[slot].active);
+    int clip = actor_melee[slot].clip;
+    /* a soft ping overlay: the swing goes on */
+    a->ping_kind = GP_PING_SOFT; a->ping_side = GP_SIDE_BACK; a->ping_part = GP_PART_CHEST;
+    CHECK(actor_swinging(a));
+    a->ping_kind = GP_PING_NONE;
+    /* the hard ping through gameplay.c's own classifier (the damage chain -> unit_ping_animation, GP_HITF_FORCE_HARD): it writes the record and emits the event
+     * (on_event queued it); the swing's gameplay state ends in the tick of the ping (classify_ping) or, in a gameplay.c that leaves it to melee_swing, on the next tick */
+    gameplay.tick++;
+    float back[3] = { cosf(a->yaw), sinf(a->yaw), 0.0f };   /* the damage travels the way the unit faces: it hits the back */
+    gameplay_hit_t hit = hit_from(back, GP_PART_CHEST, GP_HIT_BULLET);
+    hit.flags |= GP_HITF_FORCE_HARD;
+    gameplay_damage_actor_ex(&gameplay, slot, 1.0f, &hit, &melee_world);
+    CHECK(a->ping_kind == GP_PING_HARD && a->ping_side == GP_SIDE_BACK && actor_ping[slot].pending);
+    CHECK(!actor_swinging(a) && actor_unit_state(a) == ANIM_UNIT_HARD_PING);
+    actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+    animator_tick = gameplay.tick;
+    int head = anim_damage_head(&g.damage, ANIM_DAMAGE_HARD_PING, GP_SIDE_BACK, GP_PART_CHEST);
+    CHECK(head >= 0);
+    CHECK(!actor_melee[slot].active);
+    CHECK(!a->anim.base.looping && a->anim.base.anim != clip && anim_damage_main(&g.damage, a->anim.base.anim) == head);   /* the ping clip, not locomotion over it */
+    CHECK(a->anim.blend.prev_anim == clip && a->anim.blend.count == PING_BLEND_TICKS);                                       /* blended from the swing's pose */
+    int ping_clip = a->anim.base.anim;
+    gameplay_update(&gameplay, GP_STEP, melee_feet, &melee_world);   /* one more tick: the swing is over whichever of the two ended it */
+    CHECK(a->melee_state == GP_MELEE_NONE);
+    actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+    animator_tick = gameplay.tick;
+    CHECK(a->anim.base.anim == ping_clip && !a->anim.base.looping && !actor_melee[slot].active);
+    force_perm = -1;
+}
+
+/* A hard ping that falls inside a multi-tick frame of a swing: `lead` ticks into a frame of `delta` ticks. The swing ends AT the ping's tick (units.c:6683-6720
+ * unit_ping_animation sets the hard_ping state at once; unit_update_animation :10425-10500 then counts every later tick), so the ping clip, its 3 tick blend and its
+ * `done` test all run for the (delta - lead) ticks after it. Before the fix actor_melee[slot].active stayed 1 until the second actor_advance had run, which skips the
+ * base clip and the blend of a swinging actor: the ping clip lost those ticks and popped (a frame spanning a hard ping always did). */
+static void melee_interrupt_span(const melee_case_t *c, unsigned lead, unsigned delta) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    reset_all();
+    force_perm = (int)c->perm;
+    int slot = melee_actor(c, 93);
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    animator_tick = gameplay.tick;
+    for (int i = 0; i < 600 && !(a->melee_state == GP_MELEE_SWING && a->melee_age >= 6); i++) {
+        gameplay_update(&gameplay, GP_STEP, melee_feet, &melee_world);
+        actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+        animator_tick = gameplay.tick;
+    }
+    CHECK(a->melee_state == GP_MELEE_SWING && actor_melee[slot].active);
+    int clip = actor_melee[slot].clip;
+    a->ping_kind = GP_PING_HARD; a->ping_side = GP_SIDE_BACK; a->ping_part = GP_PART_CHEST;
+    uint32_t start = animator_tick;
+    gameplay.tick += delta;                                                       /* one frame of `delta` ticks, the ping on its `lead`th */
+    actor_ping[slot].id = a->id; actor_ping[slot].tick = start + lead; actor_ping[slot].pending = 1;
+    actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+    animator_tick = gameplay.tick;
+    unsigned after = delta - lead;
+    int ping_clip = a->anim.base.anim;
+    if (a->ping_kind == GP_PING_NONE) {
+        /* a graph whose hard ping table has no clip for this hit (the hunter's back / chest row): actor_ping_start frees the gate at once and clears the kind, no animation state
+         * changes (units.c:6786-6805), and gameplay.c's swing (melee_state is still SWING here) goes on: the swing clip, its flag and its pose stay, nothing returns to locomotion */
+        CHECK(anim_damage_head(&g.damage, ANIM_DAMAGE_HARD_PING, GP_SIDE_BACK, GP_PART_CHEST) < 0);
+        CHECK(actor_melee[slot].active && ping_clip == clip && !a->anim.base.looping && actor_swinging(a));
+        CHECK(fabsf(a->anim.base.t - (float)(a->melee_age > 0 ? a->melee_age - 1 : 0)) < 1.0e-3f);
+        gameplay.tick += 1;
+        actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+        animator_tick = gameplay.tick;
+        CHECK(actor_melee[slot].active && a->anim.base.anim == clip);
+        force_perm = -1;
+        return;
+    }
+    CHECK(!actor_melee[slot].active && ping_clip != clip && !a->anim.base.looping);   /* the swing flag is gone and the swing's clip with it: the ping clip plays */
+    CHECK(anim_frame_count(&g.set, ping_clip) > (int)after + 1);                    /* long enough that the clip is still playing */
+    CHECK(fabsf(a->anim.base.t - (float)after) < 1.0e-3f);                          /* it played every tick after its start (it stood at 0.0: the ticks were lost) */
+    CHECK(a->anim.blend.prev_anim == clip && a->anim.blend.count == PING_BLEND_TICKS && a->anim.blend.index == after);   /* its blend counted the ticks too */
+    CHECK(!a->anim.base.done);
+    /* the next frame goes on from there, a tick at a time */
+    gameplay.tick += 1;
+    actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+    animator_tick = gameplay.tick;
+    CHECK(!actor_melee[slot].active && a->anim.base.anim == ping_clip && fabsf(a->anim.base.t - (float)(after + 1)) < 1.0e-3f);
+    force_perm = -1;
+}
+
+/* The weapon overlay: refused in the swing (units.c:3533), allowed after it; and a swing the animator never saw (a restored checkpoint), no clip. */
+static void melee_overlay_and_restore(const melee_case_t *c) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    reset_all();
+    int slot = melee_actor(c, 92);
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    a->weapon = WPN_PLASMA_RIFLE;   /* label "pr": the elite pistol class has its fire-1 overlay */
+    animator_tick = gameplay.tick = 100;
+    actor_animate(slot, a, &model, 0);
+    a->melee_state = GP_MELEE_SWING; a->melee_age = 10;   /* no event: what a snapshot restore leaves (melee_state is in it, the level side is not) */
+    gameplay.tick = 101;
+    actor_animate(slot, a, &model, 1);
+    int clip = anim_find(&g.set, c->clip_name);
+    CHECK(actor_melee[slot].active && a->anim.base.anim == clip && a->anim.base.t == 9.0f);
+    CHECK(a->anim.blend.count == STATE_BLEND_TICKS && a->anim.blend.index == 1);   /* started at the frame's first tick */
+    animator_tick = 101;
+    actor_fire_start(slot, a);
+    CHECK(!actor_fire[slot].active);                                                /* units.c:3533: a melee unit starts no weapon overlay */
+    a->melee_age = 39;
+    gameplay.tick = 102;
+    actor_animate(slot, a, &model, 1);
+    animator_tick = 102;
+    CHECK(a->anim.base.t == (float)(anim_frame_count(&g.set, clip) - 1 < 38 ? anim_frame_count(&g.set, clip) - 1 : 38));   /* a swing that outlasts its clip holds the last frame it has */
+    a->melee_state = GP_MELEE_NONE; a->melee_age = 0;
+    gameplay.tick = 103;
+    actor_animate(slot, a, &model, 1);
+    animator_tick = 103;
+    CHECK(!actor_melee[slot].active && a->anim.base.looping);
+    actor_fire_start(slot, a);
+    CHECK(actor_fire[slot].active);
+    /* a reused slot (another id) drops a stale swing, and a spawn into it starts clean */
+    actor_melee[slot].id = a->id + 5; actor_melee[slot].active = 1; actor_melee[slot].pending = 1;
+    gameplay.tick = 104;
+    actor_animate(slot, a, &model, 1);
+    CHECK(!actor_melee[slot].active && !actor_melee[slot].pending && actor_melee[slot].id == a->id);
+    actor_melee[slot].active = 1;
+    actor_set_thresholds(slot, a);
+    CHECK(!actor_melee[slot].active);
+    /* no DCMC row (a map that does not port the clips): the swing is gameplay.c's timer alone and the unit keeps its locomotion pose */
+    graph_t bare = g;
+    bare.melee_blob = NULL; bare.melee_size = 0;
+    model.graph = &bare;
+    a->melee_state = GP_MELEE_SWING; a->melee_age = 3;
+    gameplay.tick = 105;
+    actor_animate(slot, a, &model, 1);
+    CHECK(!actor_melee[slot].active && a->anim.base.looping && actor_unit_state(a) == ANIM_UNIT_MELEE_ATTACK);
+    model.graph = &g;
+    /* the labels of the b30 elite: the pistol class swings "stand pistol melee", the rifle and sword classes "stand sword melee%%0" */
+    if (!strcmp(c->label, "pr")) {
+        static const char *const pistol[] = { "pr", "hp", "pp", "ne", "PR" }, *const sword[] = { "pb", "c needler", "fb" };
+        for (unsigned i = 0; i < sizeof(pistol) / sizeof(pistol[0]); i++) {
+            int16_t found = -2;
+            CHECK(anim_melee_find(g.melee_blob, g.melee_size, pistol[i], strlen(pistol[i]), &found) == 0 && found == anim_find(&g.set, "stand pistol melee"));
+        }
+        for (unsigned i = 0; i < sizeof(sword) / sizeof(sword[0]); i++) {
+            int16_t found = -2;
+            CHECK(anim_melee_find(g.melee_blob, g.melee_size, sword[i], strlen(sword[i]), &found) == 0 && found == anim_find(&g.set, "stand sword melee%%0"));
+        }
+        int16_t found = -2;
+        CHECK(anim_melee_find(g.melee_blob, g.melee_size, "zz", 2, &found) == -1 && anim_melee_find(g.melee_blob, g.melee_size, "", 0, &found) == -1);   /* the elite has no unarmed row */
+    }
+}
+
+/* A swing the animator never saw (a restored checkpoint: melee_state and melee_perm are in the gameplay_t snapshot, the event is not) plays the permutation the actor
+ * holds, both of them (the sword's %%0 and %%1), and a chain the bake cut plays the head. */
+static void melee_restore_perm(const melee_case_t *c) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    for (unsigned perm = 0; perm < 2; perm++) {
+        reset_all();
+        int slot = melee_actor(c, 94);
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        animator_tick = gameplay.tick = 100;
+        actor_animate(slot, a, &model, 0);
+        a->melee_state = GP_MELEE_SWING; a->melee_age = 10; a->melee_perm = (uint8_t)perm;   /* no event: nothing queued, actor_melee[slot].perm is stale */
+        actor_melee[slot].perm = (uint8_t)(1 - perm);
+        gameplay.tick = 101;
+        actor_animate(slot, a, &model, 1);
+        int clip = anim_find(&g.set, perm ? "stand sword melee%%1" : "stand sword melee%%0");
+        CHECK(clip >= 0 && gameplay_actor_melee_perm(a) == perm);
+        CHECK(actor_melee[slot].active && a->anim.base.anim == clip && a->anim.base.t == 9.0f);
+    }
+    reset_all();
+    int slot = melee_actor(c, 95);
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    int head = anim_find(&g.set, "stand sword melee%%0");
+    CHECK(actor_melee_clip(a, &model, 5) == anim_find(&g.set, "stand sword melee%%1"));   /* %%1 ends the chain: a longer walk stays on the last link */
+    CHECK(actor_melee_clip(a, &model, 0) == head);
+    graph_t cut = g;   /* a DCMC whose chain rows lost the %%1 link: the head's next is -1, the clip stays the head */
+    uint8_t *copy = malloc(g.melee_size);
+    CHECK(copy != NULL);
+    if (!copy) return;
+    memcpy(copy, g.melee_blob, g.melee_size);
+    uint16_t labels, chains;
+    memcpy(&labels, copy + 4, 2);
+    memcpy(&chains, copy + 6, 2);
+    for (unsigned i = 0; i < chains; i++) {
+        uint8_t *row = copy + 8 + (size_t)labels * 20 + (size_t)i * 12;
+        int16_t clip, none = -1;
+        memcpy(&clip, row, 2);
+        if (clip == head) memcpy(row + 2, &none, 2);
+    }
+    cut.melee_blob = copy;
+    model.graph = &cut;
+    CHECK(actor_melee_clip(a, &model, 1) == head);
+    model.graph = &g;
+    free(copy);
+}
+
+/* gameplay.c's own draw (no forced permutation): over many seeds the sword swings both permutations and the level shows the one the event carries, with the
+ * numbers gameplay.c times that permutation with. */
+static void melee_natural_draw(const melee_case_t *c) {
+    uint32_t antr = 0;
+    CHECK(melee_graph(c->label, &antr));
+    graph_t g = graph_of(antr);
+    model_t model = melee_model(&g, 777);
+    models = &model; model_count = 1;
+    unsigned seen[2] = { 0, 0 };
+    for (uint32_t seed = 1; seed <= 48; seed++) {
+        reset_seed = seed * 2654435761u + 12345u;   /* small seeds start a xorshift stream with small draws */
+        reset_all();
+        force_perm = -1;
+        events_melee = 0;
+        int slot = melee_actor(c, 96);
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        animator_tick = gameplay.tick;
+        unsigned perm = 9, ticks = 0;
+        for (int i = 0; i < 1200 && !(events_melee && a->melee_state == GP_MELEE_NONE); i++) {
+            gameplay_update(&gameplay, GP_STEP, melee_feet, &melee_world);
+            actor_animate(slot, a, &model, gameplay.tick - animator_tick);
+            animator_tick = gameplay.tick;
+            if (actor_swinging(a)) {
+                perm = gameplay_actor_melee_perm(a);
+                ticks++;
+                CHECK(actor_melee[slot].perm == perm && event_perm == perm);
+                CHECK(a->anim.base.anim == anim_find(&g.set, perm ? "stand sword melee%%1" : "stand sword melee%%0"));
+            }
+        }
+        CHECK(events_melee == 1 && perm < 2);
+        if (perm < 2) { seen[perm]++; CHECK(ticks == (perm ? 35u : 28u)); }   /* melee_picked's frames: the swing lasts as long as the clip that plays */
+    }
+    CHECK(seen[0] > 4 && seen[1] > 4);   /* a 0.5 head weight: both are drawn (the cumulative weights 0.5 / 1.0) */
+    reset_seed = 7;
+    models = NULL; model_count = 0;   /* the model is a local */
+}
+
+static void melee_tests(const char *weapons_path) {
+    CHECK(weapon_defs_load_file(weapons_path) == 0);
+    const wpn_projectile_def_t *defs; const wpn_response_t *resp; unsigned nd, nr;
+    weapon_projectile_tables(&defs, &nd, &resp, &nr);
+    gameplay_set_projectile_defs(defs, nd, resp, nr);
+    gameplay_set_grenade_defs(weapon_grenade(0)->projectile_def, weapon_grenade(1)->projectile_def);
+    for (unsigned i = 0; i < sizeof(melee_cases) / sizeof(melee_cases[0]); i++) {
+        melee_swing(&melee_cases[i], 1);
+        melee_swing(&melee_cases[i], 3);   /* a frame spanning three ticks: the same poses, the blend counted from the event's tick */
+    }
+    melee_interrupt(&melee_cases[2]);
+    for (unsigned i = 0; i < sizeof(melee_cases) / sizeof(melee_cases[0]); i++) {   /* the ping on the first tick of a 3 tick frame, the second of a 3, the first of a 2 */
+        melee_interrupt_span(&melee_cases[i], 1, 3);
+        melee_interrupt_span(&melee_cases[i], 2, 3);
+        melee_interrupt_span(&melee_cases[i], 1, 2);
+    }
+    melee_overlay_and_restore(&melee_cases[2]);
+    melee_restore_perm(&melee_cases[1]);
+    melee_natural_draw(&melee_cases[1]);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     FILE *f = fopen(argv[1], "rb");
@@ -514,8 +945,13 @@ int main(int argc, char **argv) {
     soft_ping_tests(&elite, &elite_graph);
     fire_tests(&marine, &marine_graph, &elite);
     chief_body_tests(&chief, &chief_graph, &elite);
+    if (argc > 3) {   /* the b30 anims.pak and weapons.bin: the AI melee swing over the real hunter and elite */
+        load_pak(argv[2]);
+        melee_tests(argv[3]);
+    }
     if (fails) return 1;
     puts("actor death: ok");
+    if (argc > 3) puts("actor melee: ok");
     return 0;
 }
 '''
@@ -523,6 +959,15 @@ int main(int argc, char **argv) {
 
 def level_source():
     return (ROOT / "src/level.c").read_text(encoding="utf8")
+
+
+def has_b30_melee():
+    """b30's anims.pak was baked with the DCMC rows (convert_anims.py MELEE_MAPS) and its weapons.bin is built"""
+    if not (B30_PAK.exists() and B30_WEAPONS.exists()):
+        return False
+    data = B30_PAK.read_bytes()
+    count = int.from_bytes(data[4:8], "little")
+    return any(int.from_bytes(data[8 + 12 * i:12 + 12 * i], "little") & 0xF0000000 == 0x30000000 for i in range(count))
 
 
 def sliced(source, start, end):
@@ -621,9 +1066,14 @@ class ActorDeathHarness(unittest.TestCase):
                             *[str(ROOT / "src" / name) for name in ("anim.c", "corpse.c", "gameplay.c", "weapon.c", "collision.c")],
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(exe)], check=True)
-            run = subprocess.run([str(exe), str(PAK)], capture_output=True, text=True, cwd=ROOT)
+            args = [str(exe), str(PAK)]
+            if has_b30_melee():
+                args += [str(B30_PAK), str(B30_WEAPONS)]
+            run = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("actor death: ok", run.stdout)
+        if has_b30_melee():
+            self.assertIn("actor melee: ok", run.stdout)
 
 
 if __name__ == "__main__":

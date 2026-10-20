@@ -14,6 +14,7 @@ static save_t *sample(void) {
     campaign_snapshot_t *c = &s->script;
     unsigned i;
     s->map = 0; s->difficulty = 2; s->won = 0; s->bsp = 3; s->package_id = 0xabcdef12u;
+    s->allegiance = (1u << 2) | (1u << 5);   /* human+sentinel and flood+sentinel allied by a script (level.c allegiance_pack) */
     s->track_count = 72; s->spawn_count = 233;
     for (i = 0; i < 72; ++i) { c->pc[i] = 1000 + i * 7; c->delay_target[i] = -1.0f; c->wait[i] = i % 5 == 0 ? 1.5f * i : 0.0f; }
     c->delay_target[4] = 30.0f;
@@ -65,7 +66,7 @@ static void test_round_trip(void) {
     CHECK(size > 0 && size <= SAVE_MAX_BYTES);
     printf("save: %zu bytes (%zu VMU blocks with the file overhead), %u units\n", size, (size + SAVE_FILE_OVERHEAD + SAVE_BLOCK - 1) / SAVE_BLOCK, a->actor_count);
     CHECK(save_unpack(b, buffer, size) == SAVE_OK);
-    CHECK(b->map == a->map && b->difficulty == 2 && b->bsp == 3 && b->package_id == a->package_id && !b->won);
+    CHECK(b->map == a->map && b->difficulty == 2 && b->bsp == 3 && b->package_id == a->package_id && !b->won && b->allegiance == a->allegiance);
     CHECK(!memcmp(b->script.pc, a->script.pc, sizeof(uint32_t) * 72));
     CHECK(!memcmp(b->script.wait, a->script.wait, sizeof(float) * 72) && !memcmp(b->script.delay_target, a->script.delay_target, sizeof(float) * 72));
     CHECK(!memcmp(b->script.globals, a->script.globals, sizeof(a->script.globals)));
@@ -290,7 +291,35 @@ static void test_spawn_packing(void) {
     free(a); free(b);
 }
 
+/* ai_allegiance (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the allied pairs ride in the header word that used to be a 0 pad, so SAVE_VERSION stays 5 and an older file reads as no
+ * allegiance. The word is outside the body checksum like the rest of the header: only the range is checked. */
+static void test_allegiance(void) {
+    static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
+    save_t *a = sample(), *b = calloc(1, sizeof(*b));
+    size_t size;
+    for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the six pairs */
+        a->allegiance = (uint16_t)bits;
+        size = save_pack(a, buffer, sizeof(buffer));
+        CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance == bits);
+        CHECK(buffer[18] == (bits & 255u) && buffer[19] == 0);   /* the header's reserved word: offset 18, little endian */
+    }
+    a->allegiance = 1u << SAVE_ALLEGIANCE_PAIRS;   /* a seventh pair does not exist: refused, never written */
+    CHECK(save_pack(a, buffer, sizeof(buffer)) == 0);
+    a->allegiance = 0;
+    size = save_pack(a, buffer, sizeof(buffer));
+    memcpy(copy, buffer, size);
+    copy[18] = 1u << SAVE_ALLEGIANCE_PAIRS;        /* a damaged word is out of range */
+    CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT && save_peek(NULL, copy, size) == SAVE_CORRUPT);
+    memcpy(copy, buffer, size);
+    copy[19] = 1;
+    CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT);
+    memcpy(copy, buffer, size);                     /* a file written before the word was used: a 0 pad, same version, loads with no allegiance */
+    CHECK(copy[4] == SAVE_VERSION && copy[18] == 0 && copy[19] == 0 && save_unpack(b, copy, size) == SAVE_OK && b->allegiance == 0);
+    free(a); free(b);
+}
+
 int main(void) {
+    test_allegiance();
     test_spawn_packing();
     test_a50_worst_case();
     test_round_trip();

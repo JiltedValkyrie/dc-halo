@@ -85,7 +85,7 @@ class FirstPersonRigs(unittest.TestCase):
         if built("c40"):
             r = fp_rigs.report("c40")
             self.assertLess(r["graph_bytes"], 750000)   # spec estimate 742,536
-            self.assertLess(r["hands_bytes"], 40000)
+            self.assertLess(r["hands_bytes"], 120000)   # 33,032 before the hero tiers (Balanced + Fidelity hands, test_model_tier): 115,236
 
     def test_over_budget_fails_clearly(self):
         if not built("c40"):

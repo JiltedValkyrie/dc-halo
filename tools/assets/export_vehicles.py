@@ -49,7 +49,7 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
   placement 44  block_index u16 (scenario vehicle block), type u16 (palette index), name_index s16 (object name, the objects.bin namespace),
               flags u16 (the scenario `not placed` word: bit 0 not placed / script-created, bits 1..3 the difficulty bits), variant s16,
               team s16, pos[3], rot[3] (yaw, pitch, roll radians), body_vitality f32, bsp_mask u16 (bit i: structure BSP i holds the position;
-              0xFFFF when no BSP does, e.g. a flying carrier's start), pad
+              0xFFFF when no BSP does, e.g. a flying carrier's start, or an object the map's NEVER_CREATED_VEHICLES names: never made, no model loaded), pad
   strings     the vehi tag path of each type, NUL terminated, in type order (diagnostics; the runtime does not read it)
   camera_track 108  9 x (i, j, k) f32: the control points of the seats' first camera tracks, deduplicated (camera/following_camera.c
               camera_track_splut uses the position only)
@@ -378,10 +378,20 @@ def ship_extra_masks(scn, map_name):
     """{scenario object name index: extra BSP mask bits} from the map module's SHIP_EXTRA_BSPS {object name: (BSP indices)}.  Work item J2b (a50): OpenCE keeps an object wherever a script
     puts it (hs object_teleport, a recording): the Pelican that is placed in the exterior is teleported to the hangar flags (pelican_hangar_a / _b, which lie under the exterior and outside every
     BSP box) and flies into the hangar BSP, which is the one loaded while that script runs. The port creates a vehicle only in the BSPs its mask names, so these BSPs are added to the mask of the
-    named ship's placements (here and in vehicle_audio.py, which wants the ship's loops in the same areas). a30 has none: its vehicles.bin is unchanged."""
+    named ship's placements (here and in vehicle_audio.py, which wants the ship's loops in the same areas). a30 has none: its vehicles.bin is unchanged. b30 has none either (a first pass added b30b for its shaft A ships; they fly while b30a is loaded, campaign_maps/b30.py "No SHIP_EXTRA_BSPS")."""
     import campaign_maps
     object_names = [str(n["name"]) for n in scn["object names"]]
     return {object_names.index(name): sum(1 << b for b in bsps) for name, bsps in dict(getattr(campaign_maps.load(map_name), "SHIP_EXTRA_BSPS", {})).items()}
+
+
+def never_created_names(scn, map_name):
+    """{scenario object name index} from the map module's NEVER_CREATED_VEHICLES (object names). Work item K2 (b30): a placement that is `not placed` and that no script creates (b30's
+    seven falling boxes are only object_teleport'ed, hs_library_external.c hs_object_teleport :1037 does nothing for an object that is not there) can never exist, so it gets no BSP
+    (bsp_mask 0xFFFF: src/level.c vehicle_models_load loads no model for it and vehicles_reconcile never creates it). tests/test_b30_ships.py proves from the compiled scripts that nothing
+    creates the named objects. A map without the attribute (a30, a50) is unchanged."""
+    import campaign_maps
+    names = {str(n["name"]): i for i, n in enumerate(scn["object names"])}
+    return {names[name] for name in tuple(getattr(campaign_maps.load(map_name), "NEVER_CREATED_VEHICLES", ()))}
 
 
 def collect(m, root):
@@ -516,18 +526,24 @@ def collect(m, root):
         return mask
 
     flight_mask = ship_extra_masks(scn, root.name)   # work item J2b, see ship_extra_masks
+    inert = never_created_names(scn, root.name)      # work item K2, see never_created_names
     placements, outside = [], 0
     for block, pl in enumerate(scn["vehicles"]):
         pos = tuple(pl["position"])
         mask = bsp_mask_of(pos)
         outside += mask == 0
         mask |= flight_mask.get(int(pl["name"]), 0)
+        never = int(pl["name"]) in inert
+        if never and not int(pl["not placed"]) & 1:
+            raise ValueError(f"vehicle placement {block}: NEVER_CREATED_VEHICLES names an object that is placed from the start (it exists without any script)")
         placements.append({"block_index": block, "type": int(pl["type"]), "name_index": int(pl["name"]), "flags": int(pl["not placed"]) & 0xFFFF,
                            "variant": int(pl["desired permutation"]), "team": int(pl["multiplayer team index"]), "pos": pos,
-                           "rot": tuple(pl["rotation"]), "body_vitality": pl["body vitality"], "bsp_mask": mask or 0xFFFF})
+                           "rot": tuple(pl["rotation"]), "body_vitality": pl["body vitality"], "bsp_mask": 0xFFFF if never else mask or 0xFFFF})
+        if never: placements[-1]["never_created"] = True   # not packed: the budget leaves it out of every BSP
         if not 0 <= placements[-1]["type"] < len(types):
             raise ValueError(f"vehicle placement {block}: palette index {placements[-1]['type']} outside the palette")
     report["placements_outside_every_bsp"] = outside
+    report["placements_never_created"] = sum(1 for p in placements if p.get("never_created"))
 
     matg = m.find("matg")[0].node
     names = ht.schema().defs["MaterialType"]["options"]
@@ -575,12 +591,13 @@ def budget(model, report, root, blob):
         per_type.append({"path": t["path"], "bitmaps": bitmaps, "bitmap_bytes": sum(bitmaps.values()), "model_bytes": info["model_bytes"],
                          "triangles_total": models_json.get(t["model_tag"], {}).get("triangles"), "lod": lod})
         info["lod"] = lod
-    used = {p["type"] for p in model["placements"]}
-    bsp_count = max([p["bsp_mask"].bit_length() for p in model["placements"] if p["bsp_mask"] != 0xFFFF] + [1])
+    live = [p for p in model["placements"] if not p.get("never_created")]   # K2: a placement no script creates loads nothing
+    used = {p["type"] for p in live}
+    bsp_count = max([p["bsp_mask"].bit_length() for p in live if p["bsp_mask"] != 0xFFFF] + [1])
     vram = {}
     for b in range(bsp_count):
         unique = {}
-        for p in model["placements"]:
+        for p in live:
             if p["bsp_mask"] == 0xFFFF or p["bsp_mask"] >> b & 1:
                 unique.update(per_type[p["type"]]["bitmaps"])
         vram[b] = sum(unique.values())

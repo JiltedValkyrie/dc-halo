@@ -46,6 +46,10 @@
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
 #define GP_AI_KEEP_YAW 128u      /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
+/* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
+ * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
+ * moves under its own control nor shoots), melee_age counts its frames. */
+enum { GP_MELEE_NONE = 0, GP_MELEE_CHARGE = 1, GP_MELEE_SWING = 2 };
 /* gameplay_actor_t.move_dir: OpenCE's _actor_facing_* candidates (actor_moving.c:248-254) */
 enum { GP_MOVE_FRONT = 0, GP_MOVE_BACK = 1, GP_MOVE_FACE_LEFT = 2, GP_MOVE_FACE_RIGHT = 3 };
 #define GP_PREFER_NONE (-1)       /* gameplay_actor_t.prefer: no preferred target */
@@ -53,8 +57,14 @@ enum { GP_MOVE_FRONT = 0, GP_MOVE_BACK = 1, GP_MOVE_FACE_LEFT = 2, GP_MOVE_FACE_
 #define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
 #define GP_WEAPON_UNKNOWN 0xFEu    /* armed, weapon not given by the caller (tests, actors without a variant row) */
 
-enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL };
-enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER };
+enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_FACTIONS };
+/* Actor kinds: the spawn row's kind byte (tools/assets/actor_kinds.py, the one rule convert_campaign.py and export_weapons.py share).
+ * GP_FLOODCOMBAT: both combat forms (floodcombat_human and floodcombat elite, OpenCE actor type combat_form); GP_INFECTION: infection_form;
+ * GP_CARRIER: carrier_form; GP_SENTINEL_K: the sentinel (actor type sentinel); GP_MONITOR: the monitor (343 Guilty Spark, actor type
+ * monitor, which OpenCE runs with the sentinel's decision function, actor_types.c actor_type_definitions[]). */
+enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER,
+       GP_FLOODCOMBAT, GP_INFECTION, GP_CARRIER, GP_SENTINEL_K, GP_MONITOR, GP_KINDS };
+#define GP_KIND_LAST GP_MONITOR   /* the highest valid kind: src/campaign.c validates the spawn rows against it (as the literal 10) */
 enum { GP_IDLE, GP_MOVE, GP_ATTACK, GP_DEAD };
 /* gameplay_actor_t.aim_flags: biped tag unit flag bits the aim assist reads (unit_definitions.h:42,44) */
 enum { GP_AIM_INCONSEQUENTIAL = 1, GP_AIM_IGNORED = 2 };
@@ -70,7 +80,19 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32, GP_EVENT_PROJECTILE_IMPACT = 64,
        GP_EVENT_ACTOR_PING = 128,
-       GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048 };
+       GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048,
+       GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192 };
+/* GP_EVENT_ACTOR_MELEE: an actor began its melee swing (units.c:4334 unit_melee_attack_begin, from ai/action_charge.c:714): id = its id, pos = its
+ * feet, target = its facing (unit, xy) and target[2] = the drawn melee attack permutation (0 the head clip of the weapon class' chain, 1 its next;
+ * the same value stays in gameplay_actor_t.melee_perm for the whole swing, gameplay_actor_melee_perm). The swing runs gameplay_actor_t.melee_age
+ * ticks of 30 Hz (the permutation's frame count, one frame a tick); the blow lands on its key frame. level.c plays the clip on this event.
+ * GP_EVENT_CARRIER_BURST: a carrier form was destroyed (units.c:2689 unit_destroy -> unit_test_spawning :1617 -> ai/actors.c:2851 actors_spawn_from_unit): id =
+ * the carrier's id, pos = its feet, target[0] = how many infection forms to spawn (GP_BURST_FORMS_MIN..GP_BURST_FORMS_MAX), target[1] = the throw velocity
+ * in wu per tick. The pop's area damage has already been dealt by gameplay.c. The runtime spawn is the level's: one infection form per count, in the
+ * carrier's encounter and squad, in the alert state, placed and thrown by gameplay_burst_form; the carrier's body is gone (no corpse). */
+#define GP_BURST_FORMS_MIN 3      /* bipd `spawned actor count` of floodcarrier (characters\floodcarrier\floodcarrier: 3 .. 6) */
+#define GP_BURST_FORMS_MAX 6
+#define GP_BURST_THROW (3.0f * 0.033333335f)   /* bipd `spawned velocity` 3.0 x 0.033333335 (units.c:1637): wu per tick of the throw acceleration */
 /* GP_EVENT_SOUND: a projectile effect's sound (bounce, detonation started, explosion): id = the snd! tag, pos where it plays. */
 /* Voice events (src/aivox.c; id = the actor id, pos = its feet):
  * GP_EVENT_ACTOR_HURT: a hit that did not kill (units.c:7195 unit_make_damage_sound's alive branch): target[0] = the actor's recent body
@@ -140,7 +162,8 @@ typedef struct {
     float autoaim_width;   /* biped tag autoaim_width (bipeds.c:1070), the aim pill; radius stays the hit sphere */
     float cooldown, last_seen, flash, hurt, death_age;
     int16_t target; /* -2 none, -1 player, otherwise actor slot. */
-    uint8_t waypoint_count, waypoint, pad_move;
+    uint8_t waypoint_count, waypoint;
+    uint8_t pop_done;      /* a destroyed-after-dying kind (carrier, infection form) has popped (units/units.c:2689 unit_destroy): once per death, gameplay.c destroyed_after_dying */
     uint8_t aim_flags;     /* GP_AIM_*: _unit_is_inconsequential_bit (19), _unit_ignored_by_autoaiming_bit (21) of the biped tag unit flags (0x17c) */
     uint8_t weapon;        /* WPN_* kind the actor variant carries (actors.c:2440 actor_customize_unit), GP_NO_WEAPON, GP_WEAPON_UNKNOWN */
     uint8_t grenades, grenade_type;   /* actors.c:2459: grenade count and type (GP_NO_WEAPON: none) */
@@ -196,6 +219,12 @@ typedef struct {
      * ticks of desire while it may sleep, reset only on a wake, actors.c:3041); dormant = actor->meta.dormant: no sense, sight memory, move, fire,
      * damage decay or shield recharge (actors.c:4217, actor_perception.c:6178, objects.c:4510 object_update of an active object only). */
     uint8_t dormant, dormant_desire, dormant_ticks;
+    /* AI melee (gameplay.c "AI melee"; ai/actions.c:2255-2350 decision, ai/action_charge.c, units.c:4334, :8840): melee_state GP_MELEE_*; melee_age = ticks since
+     * the charge began (CHARGE) or the swing began (SWING: the animation frame); melee_check = emotions.last_melee_check_time and melee_last =
+     * emotions.last_melee_attack_time as gameplay ticks (0: NONE, the tick counter starts at 1). */
+    uint8_t melee_state, melee_perm;   /* melee_perm: the melee attack permutation drawn at the strike (animation_choose_random_permutation_internal), 0 the chain head */
+    uint16_t melee_age;
+    uint32_t melee_check, melee_last;
     gameplay_animator_t anim;
 } gameplay_actor_t;
 
@@ -297,6 +326,10 @@ typedef struct {
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint16_t persistent_count, pickup_save_count;
     uint8_t difficulty, friendly_fire, sense_cursor;
+    /* game_allegiance_globals.friendly_bitvector (game/game_allegiance.c): friend_mask[a] bit b = faction b is not an enemy of faction a.
+     * gameplay_init sets what OpenCE's game_allegiance_initialize_for_new_map sets (every team friendly to itself only); the mission script's
+     * ai_allegiance changes it (gameplay_set_allegiance). Part of the snapshot. */
+    uint8_t friend_mask[GP_FACTIONS];
 } gameplay_t;
 
 /* A weapon: amount = reserve rounds, loaded = magazine (GP_LOADED_FULL), age_q = battery age * 255. */
@@ -306,6 +339,21 @@ typedef struct { unsigned kind, amount; uint32_t id; unsigned loaded, age_q; } g
 typedef struct { unsigned ammo[GP_WEAPON_KINDS], weapon[GP_WEAPON_KINDS]; uint8_t carried[GP_WEAPON_KINDS]; } gameplay_inventory_room_t;
 
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed);
+/* Team relations (game/game_allegiance.c game_team_is_enemy :192, game_allegiance_create :477 / game_allegiance_remove :555, the hs ops
+ * ai_allegiance / ai_allegiance_remove). CONFIRMED: after game_allegiance_initialize_for_new_map only a team's own diagonal is friendly, so
+ * covenant, flood, sentinel and human are enemies of each other until a script makes an allegiance. The port has no player team apart from
+ * the humans (the player and the marines are GP_HUMAN); ai_allegiance player human is therefore the default state.
+ * gameplay_set_allegiance(a, b, 1): the two factions are not enemies (symmetric); 0: they are (game_allegiance_remove). Not modelled: the
+ * allegiance incidents / suspicion (game_allegiance_incident), so a betrayal does not break it by itself (a50 traitor_bitch). A faction
+ * past GP_FACTIONS or GP_NEUTRAL is refused (returns 0). The mission scripts' calls (c10: player+sentinel, human+sentinel, player+human,
+ * player+flood then removed; c20: sentinel+player) are compiled by tools/assets/convert_campaign.py (CAMP_ALLEGIANCE) and applied by level.c script_allegiance (lane B, wave 2, docs/CAMPAIGN_RUNTIME.md "Allegiance and faction tests").
+ * gameplay_faction_of_team maps an OpenCE game team index (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel
+ * 5) to the port faction; any other team (default, unused6..9) is GP_NEUTRAL. */
+int gameplay_set_allegiance(gameplay_t *g, unsigned faction_a, unsigned faction_b, int friendly);
+int gameplay_faction_of_team(int team);
+/* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read
+ * the faction numbers directly (level.c enemy tests, aim.c hostile_to_player): a sentinel is an enemy of the player now unless a script allied them. */
+int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned faction_b);
 /* Preserve persistent actor/pickup history and player inventory across BSP loads.
  * In-flight projectiles disappear at a loading boundary. */
 void gameplay_clear_actors(gameplay_t *g);
@@ -340,6 +388,15 @@ int gameplay_set_actor_thresholds(gameplay_t *g, int actor, float soft, float ha
 int gameplay_set_actor_soft_interrupt(gameplay_t *g, int actor, unsigned ticks);
 /* The level finished playing the ping (the overlay ended, the hard ping clip ended): frees its interrupt gate and clears ping_kind. */
 void gameplay_ping_finished(gameplay_t *g, int actor, unsigned kind);
+/* Does the actor's animation graph have a clip for a ping of this kind (GP_PING_*), side (GP_SIDE_*) and part (GP_PART_*)? Only the hard ping asks. Process-wide like
+ * gameplay_set_projectile_defs (a callback does not belong in the snapshot, and a new gameplay_world_t member would break every positional initialiser). OpenCE units.c:6797
+ * (unit_ping_animation): the hard_ping state, the unit's new animation and the end of a running melee swing all happen only when animation_choose_random_permutation_internal
+ * found a clip (`animation_index != NONE`); a hit whose table entry is empty (b30's hunter, back / chest) changes nothing, so the swing goes on. gameplay.c decides this when
+ * it classifies the ping, in the tick of the damage, because the level's animator runs once a FRAME (up to GP_MAX_STEPS ticks later) and a decision taken there depends on
+ * how the ticks were batched. A hard ping the query refuses is dropped whole: no ping record, no GP_EVENT_ACTOR_PING, no interrupt gate. Answer exactly what the
+ * animator's ping start would find (level.c actor_ping_start: anim_damage_head >= 0 and a clip with frames). NULL (the default): every actor has a clip. */
+typedef int (*gameplay_ping_clip_fn)(void *user, int actor, unsigned kind, unsigned side, unsigned part);
+void gameplay_set_ping_clip_query(gameplay_ping_clip_fn query, void *user);
 /* Seconds the dead actor keeps its slot (default GP_DEATH_DURATION_DEFAULT): the death clip's length. Replaces the old fixed second in
  * slot reuse (gameplay_spawn) and in gameplay_danger_near_player. */
 int gameplay_set_death_duration(gameplay_t *g, int actor, float seconds);
@@ -350,6 +407,21 @@ int gameplay_actor_death_done(const gameplay_actor_t *actor);
 /* actor_set_dormant(actor, FALSE) (actors.c:2978-3043): a dormant actor wakes and its become_dormant_timer restarts; an awake one is unchanged
  * (the timer keeps what it counted, as in OpenCE). Callers: damage, the player's magic sight, a command list that moves it (actor_moving.c:2270). */
 static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { a->dormant = 0; a->dormant_ticks = 0; } }
+/* A weaponless Flood form (combat form, infection form, carrier): it fights by melee alone, so it never holds at a firing position and closes in on its
+ * target (gameplay.c move_actor, "AI melee"). src/ai.c chases with such a unit (and with any other charging unit, gameplay_actor_charges) instead of sending it to a firing position. */
+int gameplay_actor_melee_only(const gameplay_actor_t *actor);
+/* Whether OpenCE keeps this actor in the charge action (goal close range) instead of the fight action while it is engaged, so it never goes to a firing
+ * position (only action_fight / action_avoid / action_uncover select one, actor_firing_position.c:2477): ai/actions.c:2411-2423 desires_charge =
+ * emotions.forced_to_charge, or a weaponless actor whose actr has charge_in_attacking_mode; actor_perception.c:3365-3379 forced_to_charge = berserk or actr
+ * always_charge, and charge_in_attacking_mode while the platoon is not defending. By tag flag: infection form and carrier always_charge; both combat forms
+ * charge_in_attacking_mode; everything else fights. `defending`: the unit's platoon is in the defending state (src/ai.c). */
+int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
+/* The melee attack permutation of the swing (0 the chain head, 1 the next): see GP_EVENT_ACTOR_MELEE. 0 for an actor that is not swinging. */
+unsigned gameplay_actor_melee_perm(const gameplay_actor_t *actor);
+/* One infection form of a carrier burst (ai/actors.c:2877-2935 actors_spawn_from_unit), in the order OpenCE draws: the angle, then the throw factors. offset:
+ * from the carrier's origin to where the form is placed (0.3 along the angle and 0.3 up); velocity: the throw to add to the form, wu per tick (biped_accelerate).
+ * Draws three numbers from the gameplay stream. */
+void gameplay_burst_form(gameplay_t *g, float offset[3], float velocity[3]);
 /* GP_SIDE_* of a damage travel direction against an actor facing yaw (radians, forward = cos, sin): units.c:6593 signed angle of the
  * 2D direction to the forward, |a| < 0.785398 BACK, |a| > 2.159845 FRONT, a > 0 LEFT else RIGHT. A zero 2D direction is BACK (OpenCE
  * leaves the angle 0 when direction_valid is FALSE, so scripted kills and damage without a direction fall BACK). */

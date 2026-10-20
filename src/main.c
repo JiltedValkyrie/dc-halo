@@ -162,7 +162,7 @@ static int level_paused;   /* the level was left with START: CAMPAIGN reads RESU
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
-    static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< CUSTOM >" };
+    static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
     static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
     static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
     static const char *const reflection_levels[] = { "< OFF >", "< BASIC >", "< MEDIUM >", "< FULL >" };
@@ -179,7 +179,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
-            *note = width >= 640 ? "Full 640x480. Sharp; applies when a level starts." : "320x240, pixel doubled: faster, HUD softer. Applies at level start.";
+            *note = width >= 640 ? "Full 640x480. Sharp; game changes after menu exit and reload." : "320x240, pixel doubled: faster, HUD softer. Game changes after menu exit and reload.";
             snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
@@ -200,7 +200,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
             break;
         case VROW_OBJECT_DETAIL:
-            *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer Chief.";
+            *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer heroes.";
             snprintf(value, cap, "%s", levels[v->object_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = "Lightmap: characters take the room's light. Simple: faster.";
@@ -228,6 +228,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = "Off: the flashlight lights the world only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
+            *label = "ANTI-ALIASING"; *note = "2X: smoother edges, more GPU. Applies on reload.";
+            snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
     }
@@ -271,6 +274,16 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
             line++;
         }
         hint = menu_help_lines(m->help) > MENU_HELP_VISIBLE ? "UP/DOWN: SCROLL   A / B: CONTINUE" : "A / B: CONTINUE";
+    } else if (m->page == PAGE_VIDEO_CONFIRM) {
+        int low = m->video_confirm_choice == 0;
+        heading(64,140,"XTREME",dim);
+        small(64,178,"XTREME RECOMMENDS 320X240 FOR",white);
+        small(64,198,"BEST PERFORMANCE.",white);
+        small(64,238,"GAME RESOLUTION CHANGES AFTER MENU",dim);
+        small(64,258,"EXIT AND RELOAD.",dim);
+        item(304,"USE 320X240",low,now);
+        item(338,"KEEP CURRENT RESOLUTION",!low,now);
+        hint="LEFT/RIGHT: CHOOSE   A / START: SELECT   B: CANCEL";
     } else if (m->page == PAGE_PAUSE) {
         heading(64,140,"PAUSED",dim);
         if (m->objective[0]) {
@@ -309,7 +322,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         small(64, 380, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
-        /* Tabs (menu.h video_tab_rows): L / R switch, QUALITY is the first row of every tab. The strip sits where the page title does elsewhere. */
+        /* Tabs (menu.h video_tab_rows): L / R switch; QUALITY only lives on DISPLAY. The strip sits where the page title does elsewhere. */
         static const char *const tab_names[VIDEO_TABS] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS" };
         int tab_x = 64;
         for (int t = 0; t < VIDEO_TABS; ++t) {

@@ -447,6 +447,25 @@ static void v4_c40(const char *path) {
     const wpn_body_t *h = a ? wpn_body_at(a->body) : NULL;
     CHECK(a && a->gp_kind == 5 && vitality_is(a, 225.0f, 0.0f) && h && NEAR(h->max_body, 200.0f), "hunter: variant 225 / 0 over the collision model's 200");
     CHECK(wpn_player_body() && NEAR(wpn_player_body()->max_body, 75.0f) && wpn_body_count() == 13, "c40: 13 bodies, the cyborg among them");
+    /* the Flood, the sentinel and their melee numbers (tools/assets/actor_kinds.py gp_kind, ai/actions.c:2283 berserk melee range for a weaponless actor) */
+    a = wpn_variant_ai_fire(2695);   /* floodcombat elite unarmed */
+    CHECK(a && a->gp_kind == 6 && vitality_is(a, 100.0f, 0.0f) && NEAR(a->melee_range, 4.0f) && NEAR(a->berserk_melee_range, 14.0f) && NEAR(a->melee_attack_delay, 2.0f),
+          "floodcombat elite unarmed: kind 6, 100 / 0, melee range 4, berserk melee range 14, delay 2");
+    a = wpn_variant_ai_fire(2666);   /* floodcombat elite assault rifle */
+    CHECK(a && a->gp_kind == 6 && vitality_is(a, 120.0f, 0.0f) && NEAR(a->melee_range, 1.75f), "floodcombat elite assault rifle: kind 6, 120 / 0, melee range 1.75");
+    a = wpn_variant_ai_fire(2704);   /* floodcombat_human unarmed */
+    CHECK(a && a->gp_kind == 6 && vitality_is(a, 100.0f, 0.0f) && NEAR(a->berserk_melee_range, 6.0f), "floodcombat_human unarmed: kind 6, 100 / 0, berserk melee range 6");
+    a = wpn_variant_ai_fire(2619);   /* flood_infection */
+    const wpn_body_t *ib = a ? wpn_body_at(a->body) : NULL;
+    CHECK(a && a->gp_kind == 7 && vitality_is(a, 0.01f, 0.0f) && NEAR(a->berserk_melee_range, 1.5f) && NEAR(a->melee_attack_delay, 3.0f) && ib && NEAR(ib->max_body, 80.0f),
+          "flood_infection: kind 7, 0.01 / 0 over the collision model's 80, berserk melee range 1.5, delay 3");
+    a = wpn_variant_ai_fire(2641);   /* floodcarrier */
+    CHECK(a && a->gp_kind == 8 && vitality_is(a, 50.0f, 0.0f) && NEAR(a->berserk_melee_range, 4.5f) && NEAR(a->melee_attack_delay, 0.0f), "floodcarrier: kind 8, 50 / 0, berserk melee range 4.5, delay 0");
+    a = wpn_variant_ai_fire(2325);   /* sentinel */
+    const wpn_body_t *sb = a ? wpn_body_at(a->body) : NULL;
+    CHECK(a && a->gp_kind == 9 && vitality_is(a, 80.0f, 0.0f) && sb && NEAR(sb->max_shield, 80.0f), "sentinel: kind 9, variant 80 / 0 over the collision model's 80 / 80");
+    a = wpn_variant_ai_fire(2731);   /* sentinel_shielded major */
+    CHECK(a && a->gp_kind == 9 && vitality_is(a, 80.0f, 80.0f), "sentinel_shielded major: kind 9, 80 / 80");
 }
 
 /* ---- a synthetic v4 blob: every block written from known numbers, read back through the accessors, then broken in turn ---- */

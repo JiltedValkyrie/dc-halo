@@ -1,6 +1,7 @@
 # Private per-user paths + generated data. NEVER commit.
 config/config.local
 config/*.local
+docs/local/
 assets_build/
 assets_editable/
 build/

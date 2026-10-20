@@ -1052,13 +1052,15 @@ def spec_for(shader):
     return ENV_SPECS.get(getattr(shader, "path", None))
 
 
-def env_entry(soso, cube_tag, spec=None):
-    """The record row of an eligible shader (spec: its EnvSpec, default the visor's)."""
+def env_entry(soso, cube_tag, spec=None, mask_tag=None):
+    """The record row of an eligible shader (spec: its EnvSpec, default the visor's). mask_tag: a ring sheen's mask bitmap (ring_sheen.py), in ext
+    bits 8..31; cube_tag None: no cube (a sky ring's invented sheen)."""
     spec = spec or ENV_SPECS[VISOR]
     perp, para = soso["perpendicular tint color"], soso["parallel tint color"]
-    return (cube_tag.index, ENV_ELIGIBLE, ENV_MAPPING_SPHERE_NEG_Z, float(perp[0]), float(perp[1]), float(perp[2]), float(soso["perpendicular brightness"]),
-            float(para[0]), float(para[1]), float(para[2]), float(soso["parallel brightness"]), float(soso["reflection falloff distance"]),
-            float(soso["reflection cutoff distance"]), 1.0, spec.min_level)
+    return (0xFFFFFFFF if cube_tag is None else cube_tag.index, ENV_ELIGIBLE, ENV_MAPPING_SPHERE_NEG_Z, float(perp[0]), float(perp[1]), float(perp[2]),
+            float(soso["perpendicular brightness"]), float(para[0]), float(para[1]), float(para[2]), float(soso["parallel brightness"]),
+            float(soso["reflection falloff distance"]), float(soso["reflection cutoff distance"]), 1.0,
+            spec.min_level | (0 if mask_tag is None else mask_tag << 8))
 
 
 def part_vertex_mask(m, soso, v, tris, uscale, vscale):

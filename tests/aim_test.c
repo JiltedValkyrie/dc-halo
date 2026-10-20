@@ -124,6 +124,21 @@ static void test_target(void) {
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
     spawn_elite(40.0f, 0.0f, 0.5f - 0.72f * 0.5f);
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
+    /* aim_assist.c:430 game_team_is_enemy(player team, object team) through the allegiance table: a sentinel is a target until a script allies it (c10, c20 ai_allegiance),
+     * the Flood are targets, the marines (GP_HUMAN) and the neutral monitor never */
+    spawn_elite(10.0f, 0.0f, 0.5f - 0.72f * 0.5f);
+    g.actors[0].faction = GP_SENTINEL;
+    CHECK(aim_find(&g, &p, eye, dir, NULL, &t) && t.actor == 0);
+    gameplay_set_allegiance(&g, GP_HUMAN, GP_SENTINEL, 1);
+    CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
+    gameplay_set_allegiance(&g, GP_HUMAN, GP_SENTINEL, 0);
+    CHECK(aim_find(&g, &p, eye, dir, NULL, &t));
+    g.actors[0].faction = GP_FLOOD;
+    CHECK(aim_find(&g, &p, eye, dir, NULL, &t));
+    gameplay_set_allegiance(&g, GP_HUMAN, GP_FLOOD, 1);   /* c10's temporary player+flood */
+    CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
+    g.actors[0].faction = GP_NEUTRAL;
+    CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
 }
 
 /* aim_assist.c:359-363, :421-431: ignored-by-autoaiming actors are skipped, inconsequential ones have their magnetism scaled by matg,

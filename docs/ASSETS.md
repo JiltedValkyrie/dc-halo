@@ -159,7 +159,7 @@ opt single materials out.
 
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](CAMPAIGN_IMPLEMENTATION_PLAN.md).
-- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions.
+- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions. Exception, the hero tiers (user ruling 2026-10-20, `convert_models.py HERO_TIERS`, `src/model_tier.h`): the Chief and his first-person hands also store a Balanced (Chief 1600 budget, hands 0.8) and a Fidelity (whole Xbox source) near geometry; OBJECT DETAIL picks one.
 - Stereo SFX, skipped bitmaps (3D, bump), `antr` keyframe quantization (animations are raw tag data, 4.5 MB).
 - `credits.bik` and attract videos (intentionally skipped).
 - Xbox-only `Soul` tag class has no struct mapping (1 tag, unreachable).
@@ -216,3 +216,45 @@ overlay. Its safety constraint follows OpenCE `models/model_animations.c`
 `animation_get_node_orientations` (base clips require matching model/animation
 node counts) and `models/models.c` `render_model` (pose matrices multiply the
 model's inverse-bind matrices).
+
+Skinning of a preferred package, first rule that applies (`apply_preferred_models.skin_rule`):
+- `skin.json` in the package: the package's own bones per OBJ `v`, `{"nodes": [donor node names], "vertices": [[n0, n1, w], ...]}`
+  (donor node indices, `w` = n0's share 0..32767), used as is (`custom_models.read_skin`, the node count must be the donor's);
+- `"skin": "nearest"` in `actor.json`: each vertex copies the nearest donor vertex's bones;
+- else the target's `custom_models.LIMB_SKIN` row (limbs by bone distance), if any.
+A package whose material names differ from the earlier one's reuses that earlier bitmap tag (no orphan texture row).
+
+#### Halo 2 Cortana (`tools/assets/h2_cortana.py`)
+
+The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retargeted onto the Halo 1 rig (user request
+2026-10-20; supersedes the fan-made 3DS conversion `import_h2_cortana.py`, kept in `import/3d/H2_Cortana/` as a backup package):
+1. `python tools/audio/xiso.py extract "<Halo 2 iso>" maps/01b_spacestation.map export/h2/maps/01b_spacestation.map`
+   (also `shared.map`, `single_player_shared.map`; `export/` is git-ignored).
+2. `python tools/assets/h2_cortana.py` (needs the built a10): reads `objects\characters\cortana\cortana` at its hollywood LOD
+   (1999 vertices, 2688 triangles, 65 bones; `tools/assets/h2map.py`, Halo 2 Xbox cache layout from XboxChaos Assembly) and moves
+   each main H2 bone onto its H1 node (`BONE_MAP`): body scale 0.315, every limb segment stretched to the H1 bone's length, so
+   she stands H1 tall (0.18 wu) with the H1 bind arms. Face, hair and finger bones ride the head / hand; their weights go to the H1
+   face frames and `finger0`. Two bones per vertex kept (2.2 % of weight dropped on average). One additive texture: H2
+   `cortana_alpha` with its alpha baked in and a faint still `trace_a` code in the circuit lines (the runtime draws her ONE + ONE). The moving rain is a
+   second tiny texture, a 128 px `trace_a` tile, shipped as the package's part-less `"extras"` entry (`actor.json`): `custom_models.build_blob` gives it a
+   shader with no parts and flags bit 2 (`SHADER_RAIN`, `MODEL_SHADER_RAIN` in `src/level.c`), `apply_preferred_models.py` its own bitmap tag.
+   OBJECT DETAIL tiers (user ruling 2026-10-20, `tier_meshes`): Halo 2's own levels of detail, each retargeted the same way:
+   Performance (and her far LOD in every mode) the H2 low sections (1162 triangles), Balanced the high ones (1820), Fidelity the
+   hollywood ones (2688). A first try decimated the hollywood mesh to 720 / 1500: fins on the arms (long triangles across the
+   elbow), a broken hair bob, spiky fingers; Bungie's sections are made to deform. Her model is 158 KB per map (a10, d40).
+   Hidden layers (`hide_layers`, user boot 2026-10-20): H2 draws her depth-tested, the DC additive (ONE + ONE, no depth write;
+   the TR list autosorts, so no per-object depth pre-pass), so everything under her skin shone through: whole white eyeball
+   discs, doubled lips. Each tier drops the teeth, cuts the eyeballs where they go into the head (signed distance to the head
+   shell) and drops head-zone triangles hidden over 3x as much as shown from front views (mouth pocket, lid folds under the eye
+   caps): 1162 / 1820 / 2688 -> 1135 / 1738 / 2551 triangles. Left as is: the far cheek and ears seen through her face at an
+   angle and the back of the hair bob behind her face (real surfaces, shown from other views).
+   Writes `import/prefer/characters/cortana/cortana.dcactor` (`model.obj` + `skin.json` = Fidelity, `model_<tier>.obj` +
+   `skin_<tier>.json` for Performance / Balanced, listed under `"tiers"` in `actor.json`; `custom_models.build_blob` makes three
+   geometries and the `model_tier.h` table) and `export/h2/cortana/preview.npz`.
+3. Check in Blender: run `tools/assets/blender_cortana_preview.py` inside Blender (MCP: `exec(open(path).read())`). It builds the
+   "Cortana Retarget" collection: H2 source pose, retail H1, retargeted H2 on the H1 rig, both rigs playing every H1 Cortana base
+   and a10 cinematic clip (timeline markers).
+4. Map build: the `preferred-models` step (a10, d40). She is never a card (user ruling 2026-10-20): `characters\cortana\` is in
+   `bake_impostors.EXCLUDE` / `cutscene_profiles.EXCLUDE_PREFIXES` and no longer defaults to Card in cutscenes; a profile row that
+   still asks for a card gets the "will draw the model" warning.
+Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour); only mesh, skin and texture change.

@@ -44,6 +44,7 @@
 #include "loading.h"
 #include "impostor.h"
 #include "placement_lod.h"
+#include "model_tier.h"
 #include "flashlight.h"
 #include "detail_fade.h"
 #include "env_reflect.h"
@@ -94,9 +95,30 @@ static const pvr_init_params_t level_pvr = {
      * while N renders, so every VRAM free goes through render_drain (pvr_wait_render_done). */
     .vbuf_doublebuf_disabled = 0
 };
+/* ANTI-ALIASING 2X (VIDEO EFFECTS; OpenCE port display.anti_aliasing, port/linux/src/d3d8_gl.c:90-131, "off" by default: the Xbox drew
+ * without any). The PVR's one supersample is KOS fsaa: tiles twice the frame buffer's width (pvr_buffers.c:180), the scaler averaging
+ * each horizontal pixel pair on write-back (PVR_SCALER_CFG_FSAA, pvr_init_shutdown.c:117); the frame buffer stays 640 (or 320) wide.
+ * Dreamcast departure: horizontal only (OpenCE ssaa2x doubles both axes; no MSAA / FXAA on the PVR), and the HUD is drawn in the same
+ * render, so it is supersampled too (OpenCE antialiases the 3D view before the HUD, render.c:415). Every vertex X goes through rscale_x /
+ * hud_scale_x. VRAM: the OPBs scale with the tile count (pvr_buffers.c:221), so 32 / 32 bins over twice the tiles would take ~1 MiB of
+ * texture memory; a half-width tile holds about half the primitives, so 16 / 16 keeps the OPB area at the 1x size (only the tile
+ * matrix grows, 7 KB a bank). */
+static const pvr_init_params_t level_pvr_fsaa = {
+    .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_0 },
+    .vertex_buf_size = 2 * 1024 * 1024,
+    .opb_overflow_count = 6,
+    .vbuf_doublebuf_disabled = 0,
+    .fsaa_enabled = 1
+};
 static uint32_t verts_left;
 static campaign_t campaign;
 static gameplay_t gameplay;
+/* game_team_is_enemy(player team, actor team) (game/game_allegiance.c:192) through the allegiance table a mission script edits (ai_allegiance,
+ * gameplay_set_allegiance): the one enemy test of the level glue. gameplay.c reads the same table (hostile). Covenant, Flood and sentinel are enemies of
+ * the player until a script allies them; the player and the marines are GP_HUMAN; GP_NEUTRAL (monitor, cinematic wounded) is nobody's enemy. */
+static int faction_hostile_to_player(unsigned faction) {
+    return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);
+}
 static devices_t devices;
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
@@ -347,6 +369,10 @@ static float camera_roll;
  * them. HUD code keeps 640x480 coordinates and scales through hud_scale (hud.h). */
 static float xsq = 1.0f, rscale = 1.0f;
 static int screen_low;   /* the 320x240 video mode is active */
+/* ANTI-ALIASING 2X is active (level_pvr_fsaa): fsaa_x 2, the X scale of the PVR's tile space over the frame buffer; rscale_x = rscale *
+ * fsaa_x, the X scale of every vertex sent to the PVR (y keeps rscale). focal stays in output pixels, so pixel-size LOD tests do not move. */
+static int screen_fsaa;
+static float fsaa_x = 1.0f, rscale_x = 1.0f;
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
 static float right_axis[3], up_axis[3], fwd_axis[3];
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
@@ -379,7 +405,7 @@ static const env_probe_t *env_probe_for(int entry);   /* the fake reflections' m
  * reflection layers never come here. */
 /* offset: also turn on the PVR offset colour (cmd bit 2, oargb_en: texture x colour + offset), the fake wall reflection (sheen_setup). */
 static inline void prim_world(const pvr_poly_hdr_t *h, int offset) {
-    const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE;
+    const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE && ((h->mode2 >> 29) & 7u) != PVR_BLEND_DESTCOLOR;   /* multiply: fog would tint the factor */
     if (fog || offset) {
         pvr_poly_hdr_t f = *h;
         if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
@@ -389,6 +415,16 @@ static inline void prim_world(const pvr_poly_hdr_t *h, int offset) {
         pvr_prim((void *)h, sizeof(*h));
 }
 static inline void prim_fogged(const pvr_poly_hdr_t *h) { prim_world(h, 0); }
+
+/* Shader kind 5 (convert_bsp.base_map): OpenCE framebuffer blend multiply, rasterizer_xbox.c rasterizer_set_framebuffer_blend_function
+ * DESTCOLOR / ZERO, frame * texel, drawn unlit (flat white vertices). The translucent header with its blend swapped: no extra
+ * header per texture. Users: the x10 Halo ring's night side, Cortana's holo pedestal. */
+#define KIND_MULTIPLY 5
+static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {
+    pvr_poly_hdr_t h = *tr;
+    h.mode2 = (h.mode2 & ~(0x3Fu << 26)) | ((uint32_t)PVR_BLEND_DESTCOLOR << 29) | ((uint32_t)PVR_BLEND_ZERO << 26);
+    return h;
+}
 
 /* ---- the Chief's flashlight (src/flashlight.c, docs/CAMPAIGN_RUNTIME.md "Flashlight") ----
  * Power ramp, automatic switch, beam term and ambient floor live in flashlight.c (portable, host tested). Here: the one instance
@@ -1285,12 +1321,12 @@ static inline __attribute__((always_inline)) uint32_t pack_color(const float *v)
 }
 
 /* view -> screen: x = scr_cx + vx / vz * scr_sx, y = scr_cy - vy / vz * scr_sy. Set once per frame (render_world) from focal, xsq and
- * rscale, which only change between frames; the per-vertex products were recomputed on every vertex. */
+ * rscale / rscale_x, which only change between frames; the per-vertex products were recomputed on every vertex. */
 static float scr_cx, scr_cy, scr_sx, scr_sy;
 static void screen_consts(void) {
-    scr_cx = 320.0f * rscale;
+    scr_cx = 320.0f * rscale_x;
     scr_cy = 240.0f * rscale;
-    scr_sx = focal * xsq * rscale;
+    scr_sx = focal * xsq * rscale_x;
     scr_sy = focal * rscale;
 }
 
@@ -1331,6 +1367,20 @@ static void emit(const float *a, const float *b, const float *c) {
  * carry the end-of-strip flag, as strip_put does for the world. */
 static uint32_t mstrip_pending;
 static int mstrip_open;
+
+/* Cortana's code rain (docs/CAMPAIGN_PRESENTATION.md): Halo's shader slides two stream maps over her additive body (a10 cortana_body: particle_stream
+ * x5 every 3 s and x4 every 7 s; Halo 2 plasma_alpha the same with trace_a / trace_b) and the retail shader does it per pixel in its combiner. The PVR
+ * has no UV transform, so the second pass is the same strips with the UVs scaled and slid: draw_part records the vertex order it sent (rain_seq) and
+ * rain_replay sends it again under the tile's header. Vertices are NOT transformed again (xf / xf_scr / xf_argb are still this part's): the cost is
+ * the strip walk, about a vertex write per vertex, and the PVR does the texturing (one more additive layer on her pixels). One stream, not two.
+ * A triangle the base pass sent through clip_emit (a corner at the near plane or past the guard band) is not recorded: it shows no rain. */
+#define RAIN_SEQ_MAX 6144
+#define RAIN_BREAK 0xFFFFu
+#define RAIN_TILE 5.0f          /* uv repeats over her texture (a10 cortana_body map 3, Halo 2 trace_a) */
+#define RAIN_PERIOD 3.0f        /* seconds for one slide (the same) */
+static const pvr_poly_hdr_t *rain_hdr;   /* set by draw_regions around one draw_part: the tile's header (add_full), NULL no rain */
+static float rain_phase;                  /* v offset of this frame, 0..1 */
+static uint16_t rain_seq[RAIN_SEQ_MAX];
 
 static inline void mstrip_send(uint32_t i, uint32_t flags) {
     const float *s = &xf_scr[i * 4], *o = &xf[i * XF_STRIDE];
@@ -1711,7 +1761,8 @@ static void sheen_chunk(const bsp_chunk *c, const bsp_vertex *src) {
 /* Reflection mode (draw_env_part, draw_part): the Chief visor's OpenCE cube map reflection, one more additive pass of the part over its own base
  * pass (src/env_reflect.h, docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection"). env_shade: the part's tints after OpenCE's multiplications;
  * draw_env_distance: the placement's distance along the camera forward (OpenCE's camera_distance, rasterizer_xbox_models.c:1736). */
-static int env_mode;
+static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part) */
+static const env_probe_t *ring_probe;   /* env_mode 2: the sphere map's RAM copy, sampled along R per vertex */
 static env_shade_t env_shade;
 static float draw_env_distance;
 static int draw_env_vehicle;
@@ -1719,6 +1770,7 @@ static int draw_env_on;   /* the placement being drawn gets its reflection pass 
 /* Reflection quality (src/env_levels.h): BASIC is the base visor, FULL unlocks selected high-cost passes. draw_env_level is the
  * placement level (env_level_for: every cutscene keeps its mesh level, but the player option still gates whether a pass exists). */
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
+static unsigned hero_tier = MODEL_TIER_FIDELITY;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
 /* The level whose textures stay resident / are preloaded: a gameplay Chief is a seated driver (armor reflection off) or a corpse, so the armor sphere map
  * uploads lazily; a cutscene preloads everything. */
 static unsigned env_resident_level(void) {
@@ -1855,6 +1907,7 @@ static void draw_chunk(const bsp_chunk *c) {
         else if (space_engine_ready && materials[c->material].shader == space_engine_shader) xform_chunk(c, src, XF_ENGINE, 0);
         else if (!use_lighting) xform_chunk(c, src, XF_FLAT, 0);
         else if (kind == 2) xform_chunk(c, src, XF_ADD, 0);
+        else if (kind == KIND_MULTIPLY) xform_chunk(c, src, XF_FLAT, 0);   /* unlit: the texel alone scales the frame */
         else if (flash.power > 0.0f) xform_chunk(c, src, XF_BEAM, floor_on);
         else xform_chunk(c, src, XF_LIT, floor_on);
         if (sheen_on) {   /* the fake wall reflection, as the offset colour (sheen_setup chose this chunk) */
@@ -2115,8 +2168,9 @@ static int lod_pressure, lod_calm_frames;
 static int actor_tris_low, actor_tris_calm;
 static uint32_t last_frame_tris;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
+#define CHIEF_MODEL_NAME "characters\\cyborg\\cyborg"
 static const char *const HERO_MODELS[] = {
-    "characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
+    "characters\\cortana\\cortana", "characters\\captain\\captain", CHIEF_MODEL_NAME,
     "scenery\\halo\\halo",
 };
 
@@ -2141,6 +2195,9 @@ typedef struct motion_card {
  * rasterizer_xbox_models.c:214-252 draws a soso shader's detail map in the model pass, uv = the map-scaled base uv times
  * (detail_map_scale, detail_map_scale * v_scale) (:2107-2109); su / sv fold the shader's map scale in, so the runtime takes the
  * base uv it already draws times su / sv. Only eligible entries (kind 0, 2ab or ab, no mask) get a pak entry. */
+/* DCMD shader flag bit 2: a part-less shader whose bitmap is the model's scrolling code rain tile (tools/assets/h2_cortana.py, custom_models.build_blob
+ * extras). Cortana only: draw_part sends her additive parts a second time under it (rain_replay). Bits 0 / 1: two sided / numeric digits. */
+#define MODEL_SHADER_RAIN 4u
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
 typedef struct { int tex; float su, sv, far_sq; uint8_t func; } model_detail_t;
@@ -2148,7 +2205,7 @@ typedef struct { int tex; float su, sv, far_sq; uint8_t func; } model_detail_t;
 /* DCMD env record (convert_models.py + tools/assets/env_reflect.py ENV_ENTRY, header @80 env_off / @84 env_count, ENV_ENTRY_BYTES each): the Chief
  * visor's OpenCE shader_model reflection (src/env_reflect.h). tex: pak entry of the SPHERE MAP baked from the shader's cube map (-1 none). The
  * mask is each vertex's pad byte (byte 15 of the 24 byte vertex). */
-typedef struct { int tex; float perp_tint[3], perp_brightness, para_tint[3], para_brightness, falloff, cutoff, mask_scale; uint8_t min_level; } model_env_t;
+typedef struct { int tex, mask; float perp_tint[3], perp_brightness, para_tint[3], para_brightness, falloff, cutoff, mask_scale; uint8_t min_level; } model_env_t;   /* mask: ENV_LEVEL_RING's mask entry, else -1 */
 /* The sphere map pak entry of a shader's reflection, or -1 when `level` does not draw it (the armor's needs ENV_LEVEL_FULL, env_levels.h). */
 static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) ? ev->tex : -1; }
 
@@ -2168,6 +2225,7 @@ typedef struct {
     int *num_first;             /* per shader: pak entry of the first of them */
     model_detail_t *detail;     /* per shader detail layer (tex -1: none); NULL for v1 blobs and models without an eligible one */
     model_env_t *env;           /* per shader reflection (tex -1: none); NULL for blobs without the env table (every pak built before it) */
+    const uint8_t *tier;        /* hero detail tiers (model_tier.h: the Chief, his hands) inside data; NULL none. Mesh copies share it */
     uint8_t has_env;            /* some shader has one: the translucent pass visits the model to draw its reflection pass */
     uint8_t has_sheen;          /* some shader is an enemy's sheen-only record (ENV_LEVEL_SHEEN): its near mesh gets the base pass sheen (sheen_part) */
     struct graph *graph;       /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
@@ -2182,8 +2240,10 @@ typedef struct {
     int16_t device_position_anim, device_power_anim, mouth_anim;   /* DCDV machine overlays; DCMA stand-seat mouth overlay */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
+    uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t cortana;            /* additive hologram keeps its source colour */
+    int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -2220,8 +2280,10 @@ typedef struct {
 /* damage: the graph's DCDA row (unit damage table, ping and death clips, thresholds; anims.pak ANIM_DAMAGE_KEY | antr, M4), kept resident
  * in damage_blob (anim_damage_t points into it); has_damage 0: no row, the biped keeps the old death (rolled idle that vanishes). */
 /* fire_blob / fire_size: the graph's DCFA row (the weapon overlays by weapon label: fire-1, fire-2, charged, chamber; anims.pak ANIM_FIRE_KEY |
- * antr, M4 fire overlay), resident for anim_fire_find / anim_fire_pick; NULL: no row, no actor of this graph shows a fire overlay. */
-typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; } graph_t;
+ * antr, M4 fire overlay), resident for anim_fire_find / anim_fire_pick; NULL: no row, no actor of this graph shows a fire overlay.
+ * melee_blob / melee_size: its DCMC row (the melee attack clip by weapon label, ANIM_MELEE_KEY | antr, AI melee animation), resident for
+ * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
+typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
 typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
@@ -2382,6 +2444,7 @@ static void unload_models(void) {
         free(graphs[i].blob);
         free(graphs[i].damage_blob);
         free(graphs[i].fire_blob);
+        free(graphs[i].melee_blob);
     }
     close_anims();
     if (model_pak) fclose(model_pak);
@@ -2480,6 +2543,7 @@ static const uint8_t *anim_entry(uint32_t key, uint32_t *size, uint32_t *offset)
 }
 
 #define GRAPH_KEY 0x80000000u
+#define MELEE_BLOB_MAX 1024u   /* a DCMC row is 40 to 184 B on b30; convert_anims.py bake_melee writes one row per weapon class, so a bigger blob is a bad bake */
 static graph_t *load_graph(uint32_t antr_tag) {
     for (int i = 0; i < graph_count; i++)
         if (graphs[i].tag == antr_tag)
@@ -2521,6 +2585,27 @@ static graph_t *load_graph(uint32_t antr_tag) {
         else {
             free(g->fire_blob);
             g->fire_blob = NULL;
+        }
+    }
+    /* AI melee animation: the DCMC row (convert_anims.py bake_melee; 40 to 184 B on b30, written only for a map that ports the AI melee clips).
+     * Absent: melee_blob stays NULL and the actors of this graph play no swing clip (a map that does not port the clips). A row that is there
+     * but cannot be used (outside 8 to MELEE_BLOB_MAX bytes, no memory, a failed read) is logged, never dropped silently: the same missing swing
+     * would otherwise look like a map baked before DCMC. anim_melee_find validates the layout. */
+    g->melee_blob = NULL;
+    g->melee_size = 0;
+    if (anim_entry(ANIM_MELEE_KEY | antr_tag, &size, &offset)) {
+        if (size < 8 || size > MELEE_BLOB_MAX)
+            printf("DCMC row of antr %lu dropped: %lu bytes, accepted 8 to %u (no melee clip for its actors)\n", (unsigned long)antr_tag,
+                   (unsigned long)size, (unsigned)MELEE_BLOB_MAX);
+        else {
+            g->melee_blob = malloc(size);
+            if (g->melee_blob && loading_read(anim_pak, offset, g->melee_blob, size)) g->melee_size = size;
+            else {
+                printf("DCMC row of antr %lu dropped: %s (%lu bytes)\n", (unsigned long)antr_tag, g->melee_blob ? "read failed" : "out of memory",
+                       (unsigned long)size);
+                free(g->melee_blob);
+                g->melee_blob = NULL;
+            }
         }
     }
     graph_count++;
@@ -2654,8 +2739,12 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
         memcpy(&ext, e + 52, 4);
         et[i].min_level = (uint8_t)env_record_min_level(ext);   /* 0 in every pak built before the armor: the visor, level 1 */
         int ok = (flags & ENV_FLAG_ELIGIBLE) && mapping == ENV_MAPPING_SPHERE_NEG_Z && tag != 0xFFFFFFFFu && kind[i] == 0 && base_tex[i] >= 0 &&
-                 et[i].mask_scale >= 0.0f && et[i].mask_scale <= 4.0f && ((ext & 255u) <= ENV_LEVELS || (ext & 255u) == ENV_LEVEL_SHEEN);
+                 et[i].mask_scale >= 0.0f && et[i].mask_scale <= 4.0f &&
+                 ((ext & 255u) <= ENV_LEVELS || (ext & 255u) == ENV_LEVEL_SHEEN || (ext & 255u) == ENV_LEVEL_RING);
         et[i].tex = ok ? find_entry(tag, 0) : -1;
+        et[i].mask = ok && (ext & 255u) == ENV_LEVEL_RING ? find_entry(env_record_mask_tag(ext), ENV_MASK_DATA_INDEX) : -1;
+        if ((ext & 255u) == ENV_LEVEL_RING && et[i].mask < 0)
+            et[i].tex = -1;   /* a bitmaps.pak without the mask: no pass */
         if (et[i].tex >= 0) {   /* a bitmaps.pak older than this models.pak holds the cube map's 64 px first face under the same tag: not a sphere map */
             const pak_texture *s = &entries[et[i].tex];
             if ((s->side != ENV_SPHERE_SIDE && s->side != ENV_SPHERE_SIDE_MAX) || s->height || s->fmt != ENV_SPHERE_FMT_565 || (s->flags & ENV_SPHERE_BAD_FLAGS))
@@ -2691,6 +2780,7 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->num_first = calloc(m->shaders ? m->shaders : 1, sizeof(int));
     if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first)
         return -1;
+    int rain_shader = -1;
     for (unsigned i = 0; i < m->shaders; i++) {
         const uint8_t *sh = d + m->off[4] + i * 16;
         uint16_t kind, permutation;
@@ -2717,12 +2807,15 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
             }
         }
         m->kind[i] = kind;
+        if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
     }
+    m->rain_tex = rain_shader;
     m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
     m->env = load_model_env(d, size, h[7], m->shaders, m->kind, m->tex);
+    m->tier = model_tier_table(d, size, m->perms);
     m->has_env = m->has_sheen = 0;
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].tex >= 0) {
@@ -2808,6 +2901,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     const char *name = asset_tag_name(m->tag);
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
+    m->chief = name && !strcmp(name, CHIEF_MODEL_NAME);
     m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->character = name && !strncmp(name, "characters\\", 11);
@@ -2856,7 +2950,7 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
  * a10b asset floor is 9.09 MiB with it); the first dev boot reads the PROFILING PEAK on a10b. Death-only graph (112 KB) is a possible
  * follow-up in convert_anims. DEPARTURE (platform): any failure (no cyborg tags, no DCDA row on a map baked before it, MAX_GRAPHS,
  * allocation) leaves player_body -1 and the death plays with the camera-only dead camera, focused on the creation eye; it is logged. */
-#define PLAYER_BODY_NAME "characters\\cyborg\\cyborg"
+#define PLAYER_BODY_NAME CHIEF_MODEL_NAME
 static uint32_t named_tag(const char cls[4], const char *name) {
     for (uint32_t i = 0; i < asset_tag_count(); i++) {
         const char *c = asset_tag_class(i), *n = asset_tag_name(i);
@@ -2892,7 +2986,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
         return;
     }
     m->tag = mtag;
-    m->hero = 1; m->character = 1;   /* HERO_MODELS: it keeps its near version under LOD pressure */
+    m->hero = 1; m->chief = 1; m->character = 1;   /* HERO_MODELS: it keeps its near version under LOD pressure */
     m->card_tried = m->motion_tried = 1;   /* never an impostor atlas: the VRAM is the 7.5 KB texture only */
     load_anims_graph(m, mtag, gtag);
     if (!m->graph || !m->rig || !m->graph->has_damage || m->graph->tag != gtag) {
@@ -3941,6 +4035,7 @@ static int load_models(const char *name) {
             for (unsigned h = 0; tn && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
                 if (!strcmp(tn, HERO_MODELS[h]))
                     models[model_count].hero = 1;
+            models[model_count].chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
             models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
             models[model_count].holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
@@ -4279,6 +4374,54 @@ static __attribute__((noinline)) void env_vertices(const model_t *m, const uint8
     }
 }
 
+/* The x10 ring sheen's vertices (env_mode 2, draw_ring_part): env_vertices' maths, but the base uv stays (it addresses the mask) and the colour
+ * takes the sphere map sampled along R (ring_probe); no vertex mask (the texture is the mask). */
+static __attribute__((noinline)) void ring_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const draw_ctx_t *c = &draw_ctx;
+    const float *ve = view_mat.elem;
+    const shz_vec3_t axes[3] = { shz_vec3_init(ve[0], ve[3], ve[6]), shz_vec3_init(ve[1], ve[4], ve[7]), shz_vec3_init(ve[2], ve[5], ve[8]) };
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    unsigned loaded = 0xFFFF;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        unsigned n0 = c->skinned ? vb[20] : 0;
+        if (n0 >= m->nodes) n0 = 0;
+        if (n0 != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n0]);
+            loaded = n0;
+        }
+        const int8_t *n = (const int8_t *)(vb + 12);
+        float *o = &xf[i * XF_STRIDE];
+        shz_vec3_t normal = shz_vec3_normalize(shz_xmtrx_transform_vec3(shz_vec3_init((float)n[0], (float)n[1], (float)n[2])));
+        env_vertex_t ev = env_vertex(normal, shz_vec3_init(-o[0], -o[1], -o[2]), axes, &env_shade, 255u);
+        float map[3];
+        env_probe_sample(ring_probe, ev.u, ev.v, map);
+        o[5] = ev.r * map[0]; o[6] = ev.g * map[1]; o[7] = ev.b * map[2];
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {
+            xf_scr[i * 4 + 2] *= ENV_Z_BIAS;
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+        }
+    }
+}
+
+/* The code rain pass of the part draw_part just sent: its uv slid and scaled in place (xf[3], xf[4]: the base pass has already sent them), then the
+ * recorded strips again under the tile's header. Colour is the base pass's (xf_argb: Cortana's flat additive level, its flicker included). */
+static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_t n) {
+    const float phase = rain_phase;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        float *o = &xf[i * XF_STRIDE];
+        o[3] *= RAIN_TILE;
+        o[4] = o[4] * RAIN_TILE + phase;
+    }
+    pvr_prim(rain_hdr, sizeof(*rain_hdr));
+    mstrip_open = 0;
+    for (uint32_t k = 0; k < n && verts_left > 6; k++) {
+        if (rain_seq[k] == RAIN_BREAK) mstrip_close();
+        else mstrip_put(rain_seq[k]);
+    }
+    mstrip_close();
+}
+
 /* One part through draw_ctx. Detail mode (draw_detail, object detail): the same part again under a detail layer header, the
  * base pass's exact transform, outcodes, cull and clip (noinline: one copy of the position code, so z matches the opaque pass
  * bit for bit); only the UV (the base uv times detail_su / sv, less the first vertex's whole texels, as draw_chunk) and the
@@ -4310,7 +4453,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (draw_kind == 4) { fr = .65f; fg = .78f; fb = .90f; }
         else if (m->cortana && draw_kind == 2) fr = fg = fb = brightness * cortana_level;
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
-        else if (use_nrm) {
+        else if (use_nrm && draw_kind != KIND_MULTIPLY) {   /* multiply stays flat white: the texel alone scales the frame */
             /* Space shots have no local lightmap. Lift the ship's ambient term so its dark Xbox texture remains visible against the sky. */
             const int space = cinema_mode && space_exterior;
             const float k = space ? 1.3f * brightness : brightness;
@@ -4333,7 +4476,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             else if (mode == PV_LIT) part_vertices(m, src, vertex_count, 0, PV_LIT, 0, 0, 0, 0, 0);
             else part_vertices(m, src, vertex_count, 0, PV_LIT_FLASH, 0, 0, 0, 0, 0);
         }
-        if (env_mode)   /* the reflection pass (draw_env_part passes use_nrm 0: the flat loop above): the same positions, its own uv and colour */
+        if (env_mode == 2)   /* the x10 ring sheen (draw_ring_part) */
+            ring_vertices(m, src, vertex_count);
+        else if (env_mode)   /* the reflection pass (draw_env_part passes use_nrm 0: the flat loop above): the same positions, its own uv and colour */
             env_vertices(m, src, vertex_count);
     } else
     for (uint32_t i = 0; i < vertex_count; i++) {
@@ -4412,6 +4557,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     prof_part_tris += index_count / 3;
     uint32_t s1 = UINT32_MAX, s2 = UINT32_MAX;   /* the running strip's last two vertices */
     mstrip_open = 0;
+    const pvr_poly_hdr_t *const rain = detail_mode || env_mode ? NULL : rain_hdr;   /* Cortana's code rain: record what is sent (rain_replay) */
+    uint32_t rain_n = 0;
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
@@ -4431,10 +4578,12 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             }
             if (next != UINT32_MAX) {
                 mstrip_put(next);
+                if (rain && rain_n < RAIN_SEQ_MAX) rain_seq[rain_n++] = (uint16_t)next;
                 s1 = s2; s2 = next;
             } else {
                 mstrip_close();
                 mstrip_put(a); mstrip_put(b); mstrip_put(cc);
+                if (rain && rain_n + 4 <= RAIN_SEQ_MAX) { rain_seq[rain_n++] = RAIN_BREAK; rain_seq[rain_n++] = (uint16_t)a; rain_seq[rain_n++] = (uint16_t)b; rain_seq[rain_n++] = (uint16_t)cc; }
                 s1 = b; s2 = cc;
             }
             frame_triangles++;
@@ -4444,6 +4593,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         }
     }
     mstrip_close();
+    if (rain && rain_n && rain_n < RAIN_SEQ_MAX - 4)   /* a part that filled the record is left as it is: a half strip set would show seams */
+        rain_replay(vertex_count, rain_n);
     if (timed) {
         uint64_t part_t2 = timer_us_gettime64();
         prof_part_vtx_us += (uint32_t)(part_t1 - part_t0);
@@ -4700,6 +4851,32 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     env_mode = 0;
 }
 
+/* The x10 ring's water sheen (ENV_LEVEL_RING, tools/assets/ring_sheen.py): OpenCE's `halo inner ring` cube reflection, masked per pixel by the
+ * multipurpose RED. Dreamcast adaptation: one additive GEQUAL pass of the part with the mask as its texture (base uv, wrapped: the ring repeats the
+ * map six times) and as vertex colour env_vertex's tints and Fresnel times the sphere map sampled along R (env_probe.h), so the glint is Gouraud
+ * between vertices; the coastlines are the mask's. Always drawn: no quality setting (the user's ruling 2026-10-20). */
+static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader) {
+    const model_env_t *ev = &m->env[shader];
+    if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the opaque pass drew the base */
+        return;
+    gpu_texture *t = texture_for(ev->mask);
+    ring_probe = env_probe_for(ev->tex);
+    if (!t || !ring_probe)
+        return;
+    float perp[3], para[3];
+    for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
+    env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness,
+                   env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff), draw_env_light[0], 1.0f, ev->mask_scale);
+    env_shade.pole_start = 2.0f;   /* no -Z cap fade: it hides sphere uv interpolation, and this pass samples the map at each vertex */
+    pvr_poly_hdr_t header;
+    env_header(t, &entries[ev->mask], &header);
+    header.mode2 &= ~(3u << 15);   /* uv wrap, not env_header's clamp (KOS PVR_TA_PM2_UVCLAMP) */
+    pvr_prim(&header, sizeof(header));
+    env_mode = 2;
+    draw_part(m, part, 0, m->cull[shader]);
+    env_mode = 0;
+}
+
 /* The enemy sheen (ARMOUR REFLECTIONS MEDIUM or FULL; never on Performance): an enemy soso shader's OpenCE cube reflection (env_reflect.py SHEEN_ENV_SPEC:
  * the record's tints and brightness times the lighting's reflection tint, the shader's falloff / cutoff fraction, the per vertex multipurpose RED mask)
  * times the sphere map's mean colour, added through the base pass's offset colour, on the near mesh only (draw_regions lod 0; the mask is baked on it).
@@ -4751,6 +4928,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
+        if (!lod && m->tier) g = (int16_t)model_tier_geom(m->tier, perm, hero_tier, g, m->geoms);   /* OBJECT DETAIL hero tier */
         if (g < 0 || g >= m->geoms)
             continue;
         uint16_t first_part, part_count;
@@ -4762,6 +4940,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             uint16_t part_flags;
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
+            if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
+                m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
+                draw_ring_part(m, part, (unsigned)shader);
+                continue;
+            }
             if (translucent && m->env && !lod && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders) {
                 if (draw_env_on &&   /* VEHICLE / ARMOUR REFLECTIONS (draw_models); the level picks visor or armour below */
                     env_texture(&m->env[shader], draw_env_level) >= 0 && m->kind[shader] == 0 &&
@@ -4796,12 +4979,22 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_kind = kind;
             draw_alpha = kind == 4 ? 72 : 255;
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
+            pvr_poly_hdr_t mul;
+            if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
             const pvr_poly_hdr_t *header = !t ? &glass_header :
-                !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : &t->tr;
+                !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
             const int sheen = draw_sheen && !lod && !translucent && draw_fade <= 0.0f && t && m->env &&
                               (m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_sheen) && m->env[shader].tex >= 0 && sheen_part(m, part, &m->env[shader]);
             prim_world(header, sheen);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged; sheen: the enemy's offset colour */
+            if (m->cortana && kind == 2 && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up */
+                gpu_texture *rt = texture_for(m->rain_tex);
+                if (rt) {
+                    rain_hdr = &rt->add_full;
+                    rain_phase = shz_fmodf(fx_time, RAIN_PERIOD) * (1.0f / RAIN_PERIOD);
+                }
+            }
             draw_part(m, part, use_lighting, m->cull[shader]);
+            rain_hdr = NULL;
             sheen_on = 0;
             draw_alpha = 255;
             draw_kind = 0;
@@ -5011,7 +5204,7 @@ static int placement_shooter(const placement_t *pl) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     if (!a->occupied || a->state == GP_DEAD) return 0;
     if (a->state == GP_ATTACK && a->target == -1) return 1;
-    return a->weapon == WPN_SNIPER && a->faction >= GP_COVENANT;
+    return a->weapon == WPN_SNIPER && faction_hostile_to_player(a->faction);   /* an enemy of the player: a sentinel allied by a script is not */
 }
 
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
@@ -5223,14 +5416,19 @@ static void draw_models(int translucent) {
         /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
+        /* Dreamcast departure: the Performance cutscene Chief keeps his second-lowest (near) mesh until 12 wu, then uses only his
+         * far mesh. OpenCE models/models.c render_model selects by projected pixels; this tighter fixed switch protects the SH4 list.
+         * The far mesh is forced rather than a card/drop: he remains the hero asset. */
+        int performance_chief_far = cinema_mode && m->chief && hero_tier == MODEL_TIER_PERFORMANCE &&
+                                    dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE;
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
             .force_card = placement_may_card(m, pl),
             /* Mesh override (OpenCE's only behaviour): the user chose it in dce-map-editor. */
-            .force_mesh = pl->representation == 1,
+            .force_mesh = pl->representation == 1 || performance_chief_far,
             /* Never replace source limb animation with an idle picture. */
-            .locked = m->distant || (cinema_mode && pl->representation != 2) ||
+            .locked = m->distant || (cinema_mode && pl->representation != 2 && !performance_chief_far) ||
                       (pl->cinema_anim && !motion && !cinema_mode) ||
                       posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
@@ -5262,6 +5460,7 @@ static void draw_models(int translucent) {
             else if (lod != VEHICLE_LOD_NONE && verts_left <= 60) lod = VEHICLE_LOD_NONE;   /* only a truly full list drops it */
             mode = lod == VEHICLE_LOD_NEAR ? IMPOSTOR_DRAW_NEAR : lod == VEHICLE_LOD_FAR ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
         } else mode = impostor_choose(&choice);
+        if (performance_chief_far) mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_NEAR && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
             mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
@@ -5380,7 +5579,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = 0;
         v.argb = argb;
-        v.x = 320.0f * rscale + q[i][0] * inv * focal * xsq * rscale;
+        v.x = 320.0f * rscale_x + q[i][0] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
         v.z = inv;
         v.u = (i & 1) ? uv[2] : uv[0];
@@ -5999,7 +6198,7 @@ static void draw_flashlight_aim(void) {
         pvr_vertex_t v;
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = 0; v.argb = argb;
-        v.x = 320.0f * rscale + d[0] * inv * focal * xsq * rscale;
+        v.x = 320.0f * rscale_x + d[0] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - d[1] * inv * focal * rscale;
         v.z = inv;
         v.u = (k & 1) ? uv[2] : uv[0]; v.v = (k & 2) ? uv[3] : uv[1];
@@ -6037,7 +6236,7 @@ static void draw_streak(unsigned sheet, int add, const float head[3], const floa
         pvr_vertex_t v;
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = 0; v.argb = argb;
-        v.x = px[k]; v.y = py[k]; v.z = vi[k];
+        v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];   /* the width is worked out in output pixels: only the result is stretched */
         v.u = (k & 1) ? uv[2] : uv[0];
         v.v = (k & 2) ? uv[3] : uv[1];
         pvr_prim(&v, sizeof(v));
@@ -6170,7 +6369,7 @@ static void draw_fx(void) {
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             v.oargb = 0;
             v.argb = argb;
-            v.x = 320.0f * rscale + (vx + cx * co - cy * si) * inv * focal * xsq * rscale;
+            v.x = 320.0f * rscale_x + (vx + cx * co - cy * si) * inv * focal * xsq * rscale_x;
             v.y = 240.0f * rscale - (vy + cx * si + cy * co) * inv * focal * rscale;
             v.z = inv;
             v.u = (k & 1) ? uv[2] : uv[0];
@@ -6243,7 +6442,7 @@ static void draw_decals(void) {
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             v.oargb = oargb;
             v.argb = argb;
-            v.x = 320.0f * rscale + vx[k] * inv * focal * xsq * rscale;
+            v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
             v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
             v.z = inv;
             v.u = (k & 1) ? uv[2] : uv[0];
@@ -6365,7 +6564,7 @@ static void draw_shadows(void) {
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             v.oargb = 0;
             v.argb = argb;
-            v.x = 320.0f * rscale + vx[k] * inv * focal * xsq * rscale;
+            v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
             v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
             v.z = inv;
             v.u = (k & 1) ? 1.0f : 0.0f;
@@ -6525,9 +6724,11 @@ static void draw_list(int translucent) {
         gpu_texture *t = texture_land(material_texture[c->material]);
         if (!t && kind != 4) continue;
         draw_alpha = kind == 4 ? 72 : 255;
+        pvr_poly_hdr_t mul;
+        if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
         const pvr_poly_hdr_t *header = !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
-                ? &space_engine_header : !translucent ? &t->op : kind == 2 ? &t->add : &t->tr;
+                ? &space_engine_header : !translucent ? &t->op : kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;
         const int sheen = !translucent && t && sheen_setup(c, chunk_order[k].d);   /* WALL REFLECTIONS BASIC / MEDIUM: the fake reflection */
         prim_world(header, sheen);   /* structure_render_fog: the BSP takes the atmospheric fog; sheen: the offset colour */
         draw_chunk(c);
@@ -6577,7 +6778,7 @@ static void rect(float x, float y, float w, float h, uint32_t argb) {
         x = 320.0f + (x - 320.0f) * xsq;
         w *= xsq;
     }
-    x *= hud_scale; y *= hud_scale; w *= hud_scale; h *= hud_scale;
+    x *= hud_scale_x; y *= hud_scale; w *= hud_scale_x; h *= hud_scale;
     pvr_vertex_t v = { 0 };
     v.argb = argb;
     v.z = 1000.0f;
@@ -6683,7 +6884,7 @@ static void draw_verbose(float y) {
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
              vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
     verbose_row(y+70,line);
-    snprintf(line,sizeof(line),"GPU screen %.1fms (%s direct)",stats_present_ns*1e-6,screen_low?"320x240":"640x480");
+    snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)",stats_present_ns*1e-6,screen_low?"320x240":"640x480",screen_fsaa?" AA 2X":"");
     verbose_row(y+84,line);
     snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu",(unsigned long)perf_frame.trace_sight,
              (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
@@ -6840,19 +7041,6 @@ static float floor_below(float x, float y, float zmax) {
     return best;
 }
 
-/* Muzzle flash and bullet impacts: flat quads projected from world space (drawn over the scene, no occlusion test). */
-static int project(const float p[3], float *sx, float *sy, float *depth) {
-    shz_xmtrx_load_3x4(&view_mat);
-    shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(p[0], p[1], p[2]));
-    if (v.z < near_z)
-        return 0;
-    float inv = shz_invf_fsrra(v.z);
-    *sx = 320.0f + v.x * inv * focal * xsq;   /* full-resolution (HUD) space */
-    *sy = 240.0f - v.y * inv * focal;
-    *depth = v.z;
-    return 1;
-}
-
 static int vehicle_slot_of_name(uint32_t name);
 
 /* Where an object nav point is (hud_nav_points.c hud_render_nav_points :934-945 and hud_update_nav_point_local_player :1020-1040: the object's
@@ -6915,7 +7103,8 @@ static void draw_weapon_effects(void) {
             unit_flag[i] = 0;
             if (!a->occupied || a->state == GP_DEAD) continue;
             unit_pos[i][0] = a->pos[0]; unit_pos[i][1] = a->pos[1]; unit_pos[i][2] = a->pos[2] + a->height * 0.5f;
-            unit_flag[i] = HUD_UNIT_VALID | (a->faction == GP_COVENANT || a->faction == GP_FLOOD ? HUD_UNIT_ENEMY : 0) |
+            /* interface/motion_sensor.c:901 (the unit blip type): game_team_is_enemy(unit->object.owner_team_index, the local player's team) picks the enemy blip */
+            unit_flag[i] = HUD_UNIT_VALID | (faction_hostile_to_player(a->faction) ? HUD_UNIT_ENEMY : 0) |
                            (a->state == GP_ATTACK ? HUD_UNIT_FIRING : 0);
         }
         f.unit_count = GP_MAX_ACTORS; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
@@ -6974,6 +7163,7 @@ static void video_apply_options(const video_t *video) {
     card_far = CARD_FAR_BASE * draw_scale;
     object_detail = &impostor_detail_levels[video_option(video ? video->object_detail : -1, IMPOSTOR_DETAIL_LEVELS,
                                                          IMPOSTOR_DETAIL_LEVELS - 1)];
+    hero_tier = (unsigned)(object_detail - impostor_detail_levels);   /* Performance lod0, Balanced / Fidelity the Chief's and the hands' tiers */
     env_refl = video_option(video ? video->reflection_environment : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     vehicle_refl = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
@@ -7010,6 +7200,9 @@ static int video_low(const video_t *video) {
 static void video_setup_target(const video_t *video) {
     rscale = screen_low ? 0.5f : 1.0f;
     hud_scale = rscale;
+    fsaa_x = screen_fsaa ? 2.0f : 1.0f;   /* the PVR set-up level_pvr_start made, not the menu's current choice (it applies on reload) */
+    rscale_x = rscale * fsaa_x;
+    hud_scale_x = hud_scale * fsaa_x;
     (void)video;
 }
 
@@ -7017,21 +7210,23 @@ static void video_setup_target(const video_t *video) {
 static void level_pvr_start(const video_t *video) {
     pvr_shutdown();
     screen_low = video_low(video);
+    screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X;
     vid_set_mode(screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
-    pvr_init(&level_pvr);
+    pvr_init(screen_fsaa ? &level_pvr_fsaa : &level_pvr);
     shadow_tex_forget();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
     /* The texture pool KOS leaves after both TA banks (vertex + OPBs x (1 + overflow) + tile matrix + frame buffer, x2 for the
      * 64-bit texture view): the number the VRAM budget work measures against, per video mode. */
-    printf("PVR: %s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : "640x480",
+    printf("PVR: %s%s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : "640x480",
+           screen_fsaa ? " AA 2X" : "",
            (unsigned long)(level_pvr.vertex_buf_size / 1024), (unsigned long)(pvr_mem_available() / 1024));
 }
 
 static void menu_pvr_start(void) {
     pvr_shutdown();
-    screen_low = 0;
-    rscale = hud_scale = 1.0f;
+    screen_low = screen_fsaa = 0;
+    rscale = hud_scale = rscale_x = hud_scale_x = fsaa_x = 1.0f;
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
     shadow_tex_forget();
@@ -7142,7 +7337,7 @@ static void build_chunk_order(void) {
 
 static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z,
                        float u0, float v0, float u1, float v1, uint32_t color) {
-    float w = 640.0f * rscale;
+    float w = 640.0f * rscale_x;
     pvr_vertex_t v = { 0 };
     v.argb = color;
     v.z = z;
@@ -7275,9 +7470,9 @@ static void space_emit(const float *a, const float *b, const float *c, uint32_t 
         float inv = shz_invf_fsrra(v[2]);
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out->argb = argb;
+        out->argb = argb ? argb : pack_rgb(0xff000000u, v[5], v[6], v[7]);   /* 0: the vertex's own colour (a sky ring sheen, gsky) */
         out->oargb = 0;
-        out->x = (320.0f + v[0] * inv * focal * xsq) * rscale;
+        out->x = (320.0f + v[0] * inv * focal * xsq) * rscale_x;
         out->y = (240.0f - v[1] * inv * focal) * rscale;
         /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
          * A constant makes the card affine (warps at its diagonal). Scale
@@ -7402,11 +7597,11 @@ static int sky_mesh_backdrop(void) {
  * first, alpha / additive parts on the translucent list, each later region in front of the earlier ones (00.sky, then land,
  * clouds, rings...). One sky resident; it reloads when the cluster's sky changes. */
 #define GSKY_MAX_PARTS 48
-typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count; uint8_t blended; } gsky_part_t;
+typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count; uint8_t blended, sheen; } gsky_part_t;
 static struct {
     int sky;
     uint16_t nv, ni, np;
-    float (*v)[5];
+    float (*v)[8];   /* unit position, uv, the sheen colour (a sky ring's vertices) */
     float (*xv)[XF_STRIDE];
     uint16_t *idx;
     gsky_part_t part[GSKY_MAX_PARTS];
@@ -7421,6 +7616,39 @@ static void gsky_free(void) {
 static int gsky_uses(int entry) {
     for (unsigned i = 0; i < gsky.np; i++) if (gsky.part[i].entry == entry) return 1;
     return 0;
+}
+
+/* A sky ring's water sheen (ENV_LEVEL_SKY_RING, tools/assets/ring_sheen.py). NOT OpenCE: the sky ring is a sotr with one painted map; the user asked
+ * for it (2026-10-20), fixed at the BASIC kind whatever the reflection settings. One more additive part over the ring's triangles: its mask texture
+ * (bitmaps.pak data index ENV_MASK_DATA_INDEX of the record's mask tag), and per vertex the record's tints (the sky's fog colour times the x10 ring's
+ * tints, converter side) through env_vertex_colour's Fresnel. The sky sits at the camera and never translates (gsky_draw), so the eye vector of a
+ * vertex is fixed: the colour is baked here once, no per frame CPU. src: the part's DCMD vertices; v: its first index in gsky.v. */
+static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsigned v, uint32_t count, const gsky_part_t *ring) {
+    uint32_t ext, mask_tag;
+    memcpy(&ext, d + rec + 52, 4);
+    if ((ext & 255u) != ENV_LEVEL_SKY_RING || !(mask_tag = env_record_mask_tag(ext)))
+        return;
+    int entry = find_entry(mask_tag, ENV_MASK_DATA_INDEX);
+    gpu_texture *t = texture_for(entry);
+    if (!t)
+        return;
+    float perp[3], para[3], pb, qb;
+    memcpy(perp, d + rec + 8, 12); memcpy(&pb, d + rec + 20, 4);
+    memcpy(para, d + rec + 24, 12); memcpy(&qb, d + rec + 36, 4);
+    env_shade_t sh;
+    env_shade_init(&sh, perp, pb, para, qb, 1.0f, 1.0f, 1.0f, 1.0f);
+    for (uint32_t i = 0; i < count; i++) {
+        const int8_t *n = (const int8_t *)(src + i * 24 + 12);
+        const float *pos = (const float *)(src + i * 24);
+        shz_vec3_t normal = shz_vec3_normalize(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]));
+        env_vertex_colour(normal, shz_vec3_init(-pos[0], -pos[1], -pos[2]), &sh, &gsky.v[v + i][5]);
+    }
+    gsky_part_t *gp = &gsky.part[gsky.np++];
+    *gp = *ring;   /* the same triangles */
+    gp->entry = entry;
+    gp->blended = 1;
+    gp->sheen = 1;
+    gp->hdr = t->add_full;   /* ONE / ONE: mask x vertex colour added */
 }
 
 static void gsky_load(int sky) {
@@ -7440,6 +7668,9 @@ static void gsky_load(int sky) {
     float us, vs;
     memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4);
     memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    uint32_t env_off = 0, env_count = 0;   /* the env table (load_model_env): a sky ring's invented sheen, ENV_LEVEL_SKY_RING */
+    if (h[7] >= 2) { memcpy(&env_off, d + 80, 4); memcpy(&env_count, d + 84, 4); }
+    if (env_count != h[4] || env_off < 96 || (env_off & 3) || env_off > size || (size - env_off) / ENV_ENTRY_BYTES < env_count) env_count = 0;
     gsky.v = malloc(vcount * sizeof(*gsky.v));
     gsky.idx = malloc((icount ? icount : 1) * sizeof(*gsky.idx));
     gsky.xv = malloc(vcount * sizeof(*gsky.xv));
@@ -7474,7 +7705,7 @@ static void gsky_load(int sky) {
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
             gp->blended = kind != 0 && kind != 3;   /* opaque and alpha tested on the opaque list */
-            gp->hdr = kind == 2 ? t->add : gp->blended ? t->tr : t->op;
+            gp->hdr = kind == 2 ? t->add : kind == KIND_MULTIPLY ? multiply_header(&t->tr) : gp->blended ? t->tr : t->op;
             gp->first = (uint16_t)ni;
             for (uint32_t i = 0; i < p[1]; i++) {
                 const uint8_t *src = d + off[7] + (p[0] + i) * 24;
@@ -7483,6 +7714,7 @@ static void gsky_load(int sky) {
                 memcpy(uv, src + 16, 4);
                 gsky.v[nv + i][3] = uv[0] * (us / 32767.0f);
                 gsky.v[nv + i][4] = uv[1] * (vs / 32767.0f);
+                gsky.v[nv + i][5] = gsky.v[nv + i][6] = gsky.v[nv + i][7] = 1.0f;
                 shz_vec3_t pos = shz_vec3_init(gsky.v[nv + i][0], gsky.v[nv + i][1], gsky.v[nv + i][2]);
                 float l = shz_sqrtf(shz_vec3_dot(pos, pos));
                 if (l > radius) radius = l;
@@ -7492,8 +7724,11 @@ static void gsky_load(int sky) {
                 if (src[i] < p[1] && src[i + 1] < p[1] && src[i + 2] < p[1])
                     for (int c = 0; c < 3; c++) gsky.idx[ni++] = (uint16_t)(nv + src[i + c]);
             gp->count = (uint16_t)(ni - gp->first);
-            nv += p[1];
+            gp->sheen = 0;
             gsky.np++;
+            if (env_count && gsky.np < GSKY_MAX_PARTS)
+                gsky_sheen(d, env_off + (uint32_t)shader * ENV_ENTRY_BYTES, d + off[7] + p[0] * 24, nv, p[1], gp);
+            nv += p[1];
         }
     }
     free(d);
@@ -7514,20 +7749,19 @@ static void gsky_draw(int blended) {
                 const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
                 gsky.xv[i][k] = gsky.v[i][0] * axis[0] + gsky.v[i][1] * axis[1] + gsky.v[i][2] * axis[2];
             }
-            gsky.xv[i][3] = gsky.v[i][3];
-            gsky.xv[i][4] = gsky.v[i][4];
+            for (int k = 3; k < 8; k++) gsky.xv[i][k] = gsky.v[i][k];
         }
         gsky_xf_frame = 1;
     }
     for (unsigned p = 0; p < gsky.np; p++) {
         const gsky_part_t *gp = &gsky.part[p];
         if (gp->blended != blended || !gp->count) continue;
-        float depth = (float)(p + 1) * 1e-12f;   /* later regions in front, all behind the world */
+        float depth = (gp->sheen ? (float)p + 0.5f : (float)(p + 1)) * 1e-12f;   /* later regions in front, all behind the world; a sheen just over its ring */
         pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
             const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
             if (a[2] < .001f && b[2] < .001f && c[2] < .001f) continue;   /* behind the eye */
-            space_planet_triangle(a, b, c, 0xffffffff, depth);
+            space_planet_triangle(a, b, c, gp->sheen ? 0 : 0xffffffff, depth);
         }
     }
 }
@@ -7625,10 +7859,6 @@ static void render_world(void) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
         if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);
-        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].flash>0) {
-            float pos[3];memcpy(pos,gameplay.actors[i].pos,12);pos[2]+=.35f;
-            float x,y,z;if(project(pos,&x,&y,&z)) rect(x-3,y-3,6,6,0xffff8040);
-        }
     }
     if(cinema_mode) {
         const cinematic_frame_t *frame=cinematic_frame();
@@ -7985,6 +8215,44 @@ static devices_t *save_reference_devices(void) {
     return ref;
 }
 
+/* ---- ai_allegiance / ai_allegiance_remove (OpenCE paths relative to OpenCE/source; CONFIRMED unless marked) ----
+ *  - ai/ai_script.c:3297 ai_scripting_allegiance(team 0, team 1): nothing for a NONE team; else game_allegiance_create (game/game_allegiance.c:477), which finds the pair's
+ *    record or adds one (at most 8: "too many allegiances" is an error() and the pair is dropped) and calls game_allegiance_broken(record, FALSE, FALSE) (:363): the ally and
+ *    the friendly bit of both orders are set, so game_team_is_enemy (:192) is false both ways. When one team is the player's and the other the human or the sentinel team the
+ *    record is `suspicious` (incident threshold 5, decay time 300 / 450 / 1200 / 2700 ticks by difficulty): game_allegiance_incident counts a betrayal (3) or accident (1)
+ *    against the suspicious team and breaks the pair at the threshold (:593; game_allegiance_broken(.., TRUE, FALSE) clears the friendly bit, the ally bit stays).
+ *  - ai/ai_script.c:2758 ai_scripting_allegiance_remove: nothing for a NONE team; else game_allegiance_remove (:555) breaks the pair for good (both bits cleared) and drops the record.
+ *  - game_allegiance_initialize_for_new_map (:142) starts every map with only each team's own diagonal friendly: gameplay_init does the same, so a new map or a retry from the
+ *    map's start has no allegiance. The state lives in gameplay_t.friend_mask: the in-memory checkpoint copies the whole gameplay_t (restore_checkpoint puts it back, so a
+ *    revert to a checkpoint made before the script ran un-allies the pair, and the script, restored to the same instant, makes it again), and a saved game keeps it in
+ *    save_t.allegiance (savegame.h; allegiance_pack / allegiance_apply).
+ * DC adaptations: the player and the marines are one faction (GP_HUMAN), so ai_allegiance player human is the start state and ai_allegiance player flood also allies the Flood
+ * with the marines (OpenCE would not); the compiler refuses a pair of one faction (convert_campaign.py allegiance), so the runtime never sees it. NOT MODELLED: the incident
+ * counter and betrayal rule (a50's traitor_bitch waits on ai_allegiance_broken), the 8 record limit, and two records that map to one faction pair (c10 allies player+sentinel and
+ * human+sentinel: one pair here, so a remove of either would undo both; c10 removes only player+flood). HYPOTHESIS (not traced): the actors re-evaluate their props the next
+ * tick, as gameplay.c does for every hostile() test; the max health an actor was given at its variant link (the enemy or friend difficulty row) is not rescaled by a later allegiance. */
+static void script_allegiance(uint32_t team_a,uint32_t team_b,int friendly) {
+    if(team_a>=CAMPAIGN_GAME_TEAMS || team_b>=CAMPAIGN_GAME_TEAMS) return;   /* campaign.c refuses these rows at load; ai_script.c does nothing for NONE */
+    gameplay_set_allegiance(&gameplay,(unsigned)gameplay_faction_of_team((int)team_a),(unsigned)gameplay_faction_of_team((int)team_b),friendly);   /* a pair of one faction or GP_NEUTRAL is refused: nothing changes */
+}
+
+/* save_t.allegiance: one bit for each pair of the fighting factions in a fixed order (human+covenant, human+flood, human+sentinel, covenant+flood, covenant+sentinel,
+ * flood+sentinel), set when the pair is NOT hostile. gameplay_init's start state is 0. */
+_Static_assert(SAVE_ALLEGIANCE_PAIRS==(GP_FACTIONS-1)*(GP_FACTIONS-2)/2,"one save bit per pair of the fighting factions");
+static uint16_t allegiance_pack(const gameplay_t *g) {
+    unsigned bits=0,pair=0;
+    for(unsigned a=GP_HUMAN;a<GP_FACTIONS;a++)
+        for(unsigned b=a+1;b<GP_FACTIONS;b++,pair++)
+            if(!gameplay_factions_hostile(g,a,b)) bits|=1u<<pair;
+    return (uint16_t)bits;
+}
+static void allegiance_apply(gameplay_t *g,unsigned bits) {
+    unsigned pair=0;
+    for(unsigned a=GP_HUMAN;a<GP_FACTIONS;a++)
+        for(unsigned b=a+1;b<GP_FACTIONS;b++,pair++)
+            gameplay_set_allegiance(g,a,b,(int)((bits>>pair)&1u));
+}
+
 /* The checkpoint (or, for a won map, nothing but the header and the script) as a save; NULL when there is nothing to write. */
 static save_t *save_build(int won) {
     if(!campaign_valid || map_info(map_current())->alpha || (!won && !checkpoint_valid)) return NULL;
@@ -8001,6 +8269,7 @@ static save_t *save_build(int won) {
     s->armed=(uint8_t)checkpoint.armed;s->hud_hide=checkpoint.hud_hide;s->hud_blink=checkpoint.hud_blink;
     s->input_off=(uint8_t)checkpoint.player_input_off;s->cinematic_on=(uint8_t)checkpoint.cinematic_on;s->look_invert=(int8_t)checkpoint.look_invert_script;
     s->max_body=checkpoint.player_max_body;s->max_shield=checkpoint.player_max_shield;
+    s->allegiance=allegiance_pack(&checkpoint.combat);   /* the pairs ai_allegiance allied before the checkpoint */
     s->music=checkpoint.music;s->music_alt=(uint32_t)checkpoint.music_alt;s->music_volume=(uint8_t)checkpoint.music_volume;
     const gameplay_player_t *p=&checkpoint.combat.player;
     s->health=p->health;s->shield=p->shield;s->grenades=p->grenades;s->plasma_grenades=p->plasma_grenades;s->grenade_type=p->grenade_type;s->shield_off=p->shield_off;
@@ -8095,10 +8364,12 @@ int level_save_peek(unsigned *map,unsigned *difficulty,int *won) {
 
 /* The saved state in place of the checkpoint (restore_checkpoint then does the rest, as for a retry). The campaign is the freshly loaded one of the
  * saved map; -1 when the save does not belong to this package. */
+static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part);   /* gameplay.c ping clip query, below */
 static int save_apply(const save_t *s) {
     if(s->package_id!=campaign.package_id || s->track_count!=campaign.track_count || s->spawn_count!=campaign.spawn_count || s->script.generation!=campaign.package_id) return -1;
     checkpoint.script=s->script;
-    gameplay_init(&checkpoint.combat,s->difficulty,7);
+    gameplay_init(&checkpoint.combat,s->difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);
+    allegiance_apply(&checkpoint.combat,s->allegiance);
     gameplay_player_t *p=&checkpoint.combat.player;
     p->health=s->health;p->shield=s->shield;p->grenades=s->grenades;p->plasma_grenades=s->plasma_grenades;p->grenade_type=s->grenade_type;p->shield_off=s->shield_off;
     p->god_mode=(uint8_t)god_mode;p->invulnerable=(uint8_t)god_mode;
@@ -8347,6 +8618,39 @@ static uint32_t animator_tick;   /* the gameplay tick the actor animators have b
 /* A ping seen by combat_event, started by sync_actor_models at its own tick (a frame can span several ticks). */
 typedef struct { uint32_t id, tick; uint8_t pending; } actor_ping_t;
 static actor_ping_t actor_ping[GP_MAX_ACTORS];
+/* ---- AI melee animation (OpenCE, all CONFIRMED unless marked; paths relative to OpenCE/source) ----
+ *  - ai/action_charge.c:714 -> units/units.c:4334 unit_melee_attack_begin: a unit not in hard ping, dying, a seat transition, ai impulse, another melee,
+ *    a grenade throw, a resurrect or a leap (4345-4361) takes unit_animation_set_state(_unit_state_melee_attack) (4388), or melee_airborne when its biped
+ *    is airborne; melee_attack_state = 1 (4412). gameplay.c melee_try_strike is that call: GP_EVENT_ACTOR_MELEE, melee_state GP_MELEE_SWING, melee_age 0.
+ *  - units.c:10501 unit_animation_set_state: the clip is the stand seat's weapon CLASS animation _unit_weapon_class_animation_melee_attack (10611; units.h
+ *    :294, the 40th of the list) of the class unit_set_or_test_seat_and_weapon_label (8151) chose for the unit's weapon label, a permutation drawn with
+ *    animation_choose_random_permutation_internal (10753), started at frame 0 with object_start_interpolation(6) (10762 unit_animation_compute_
+ *    interpolation_frame_count: 6 for every state but idle/turn <-> idle/turn and the landings). A state with no clip is refused (10739: the melee
+ *    states are not in unit_animation_state_can_be_entered_without_animation), which unit_melee_attack_begin reports as no swing.
+ *  - units.c:10312-10341 unit_update_animation: one frame a tick; the counter reaching the key frame (animation_update result 1) calls unit_cause_melee_damage
+ *    (8840, gameplay.c melee_blow); reaching the last frame (result 2) ends the state and applies the desired state again (10445-10496, 6 tick blend), so
+ *    the clip shows frames 0 .. n - 2. The unit state is melee_attack for all of it: a weapon overlay cannot start (3533 anim_overlay_may_start).
+ *    unit_preprocess_node_orientations (11327) puts a running weapon overlay and the soft ping over the base clip whatever the state (pose_layers).
+ *  - units.c:1342 unit_get_melee_range_and_ticks reads the same slot WITHOUT the permutation pick (the head clip): it times the CHARGE (the strike test,
+ *    gameplay.c melee_try_strike reads the head's key tick), while the picked permutation times the swing itself (10312 unit_update_animation).
+ * DC adaptations: the clip is the pose of gameplay_actor_t.melee_age, not a counter of its own, so the blow and the animation cannot drift apart and a
+ * checkpoint restored in a swing resumes it (melee_state is in the snapshot, the animator is not): base.t = max(melee_age - 1, 0). gameplay.c's
+ * melee_swing lands the blow on the tick that starts with melee_age == key tick and then counts it up, so the key frame is on screen on the tick of the
+ * blow (OpenCE: the counter reaching the key frame is the blow, 10326), and the last frame shown is frame_count - 2 like OpenCE's.
+ * The permutation (10753 animation_choose_random_permutation_internal; the sword class' "stand sword melee%0" 28 frames key 15 -> "%1" 35 frames key 13, the
+ * flood elite's 51 -> 37 frames, a 0.5 cumulative head weight on both) is gameplay.c's draw, NOT the level's: gameplay.c melee_try_strike draws it from the game
+ * state stream as the swing begins and times the whole swing and the blow from that permutation's numbers (melee_picked), so the level must show the same
+ * clip or the animation and the blow drift (the head clip ends 7 ticks before the sword's %1 swing does). GP_EVENT_ACTOR_MELEE carries it in target[2]
+ * (actor_melee_t.perm); a swing the animator first sees without its event (a checkpoint restored in a swing) takes it from the actor
+ * (gameplay_actor_melee_perm: melee_perm is in the gameplay_t snapshot). actor_melee_clip walks the DCMC chain `perm` links from the head
+ * (anim_melee_next), the chain animation_choose_random_permutation_internal (model_animations.c:692) walks with gameplay.c's draw in place of its own; a bake
+ * that cut the chain plays the head. The melee airborne clip is not played (the actors never leave the ground). The animation sound (the clip's `sound` reference) and the hit sound (units.c:8802 unit_melee_sound)
+ * are not played: the sfx pack carries neither and gameplay.c reports no hit material.
+ * Level-side per actor slot, runtime only like actor_ping (actor_death_reset and a new spawn clear it). pending / tick: GP_EVENT_ACTOR_MELEE is in,
+ * sync_actor_models starts the clip at that tick; active: the animator's base clip is the swing (clip), the hard ping end and the locomotion follow
+ * of actor_advance stand aside. */
+typedef struct { uint32_t id, tick; int16_t clip; uint8_t pending, active, perm; } actor_melee_t;
+static actor_melee_t actor_melee[GP_MAX_ACTORS];
 /* A weapon that falls weapon_drop_delay ticks after the death (units.c:6817). */
 typedef struct { uint32_t id, due; float pos[3]; unsigned kind, reserve, loaded, age_q; } weapon_drop_t;
 static weapon_drop_t weapon_drops[GP_MAX_ACTORS];
@@ -8431,12 +8735,20 @@ static void animator_advance_base(const anim_set_t *set, gameplay_anim_t *b, uns
     b->done = (uint8_t)t.done;
 }
 
+/* The swing gameplay.c is running (melee_swing; a hard ping whose clip exists ends it in the damage tick, units.c:6797 / :7965-7985, and one with no clip leaves it running; a dead actor has a body). */
+static int actor_swinging(const gameplay_actor_t *a) {
+    return a->melee_state == GP_MELEE_SWING && a->ping_kind != GP_PING_HARD && a->state != GP_DEAD;
+}
+
 /* One actor's animator by `ticks` ticks (the order of objects.c:3843 then units.c:10454 unit_update_animation): the running blend
  * counts first, so one started in this call begins at its first weight; then the base clip (a loop follows the locomotion state with a
- * 6 tick blend, a hard ping that reached its end returns to it), then the soft ping overlay. */
+ * 6 tick blend, a hard ping that reached its end returns to it), then the soft ping overlay. A swing's base clip (actor_melee[slot].active)
+ * is posed from gameplay.c's melee_age by actor_animate and ends with gameplay.c's swing: neither the locomotion follow nor the hard ping end
+ * applies to it. */
 static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int locomotion, unsigned ticks) {
     gameplay_animator_t *an = &a->anim;
     const anim_set_t *set = &m->graph->set;
+    int swing = actor_melee[slot].active;
     if (an->blend.count && ticks) {
         unsigned index = (unsigned)an->blend.index + ticks;
         if (index >= an->blend.count) { an->blend.count = 0; an->blend.index = 0; }
@@ -8446,8 +8758,8 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
         if (locomotion >= 0) animator_start(an, locomotion, 1, 0);
     } else if (an->base.looping && locomotion >= 0 && an->base.anim != locomotion)
         animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
-    animator_advance_base(set, &an->base, ticks);
-    if (an->base.anim >= 0 && !an->base.looping && an->base.done) {   /* units.c:10440: the hard ping ended, back to the desired state */
+    if (!swing) animator_advance_base(set, &an->base, ticks);
+    if (!swing && an->base.anim >= 0 && !an->base.looping && an->base.done) {   /* units.c:10440: the hard ping ended, back to the desired state */
         gameplay_ping_finished(&gameplay, slot, GP_PING_HARD);
         if (locomotion >= 0) animator_start(an, locomotion, 1, STATE_BLEND_TICKS);
     }
@@ -8479,7 +8791,8 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
  * replay and a checkpoint agree. HYPOTHESIS (not traced, at most one tick): whether frame 0 is shown on the tick of the shot. */
 static int actor_unit_state(const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return ANIM_UNIT_DYING;
-    if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only non-looping base of a living actor */
+    if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4388 (the DC actors never leave the ground: no melee_airborne), refuses a weapon overlay */
+    if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only other non-looping base of a living actor */
     return a->moving > 0 ? move_dir_state(a->move_dir) : ANIM_UNIT_IDLE;   /* WP7b: move_dir is the throttle's direction; WP7: from the movement, not the combat state (bipeds.c:3607-3634 derives it from the throttle) */
 }
 
@@ -8529,6 +8842,49 @@ static void actor_fire_advance(int slot, const gameplay_actor_t *a, const model_
     }
 }
 
+/* The melee attack clip of this actor's weapon class (units.c:10611): the DCMC row of the weapon label the variant carries, the label
+ * unit_get_current_weapon_label hands unit_set_or_test_seat_and_weapon_label (wpn_variant_t.weapon_label, "" unarmed), read through the same variant
+ * link gameplay.c's melee_def_of takes its numbers from, then the permutation gameplay.c drew (`perm` links down the chain from the head, 0 the head: see the
+ * block above). -1: no row, no such label, a class with no melee animation, or a clip too short to pose. */
+static int actor_melee_clip(const gameplay_actor_t *a, const model_t *m, unsigned perm) {
+    const wpn_variant_t *v = a->vlink == GP_VLINK_LINKED ? wpn_variant_at(a->variant) : NULL;
+    int16_t clip;
+    if (!v || !m->graph->melee_blob) return -1;
+    if (anim_melee_find(m->graph->melee_blob, m->graph->melee_size, v->weapon_label, sizeof(v->weapon_label), &clip) < 0) return -1;
+    for (unsigned i = 0; i < perm && clip >= 0; i++) {
+        int16_t next;
+        if (anim_melee_next(m->graph->melee_blob, m->graph->melee_size, clip, &next) < 0 || next < 0) break;   /* the chain ends: the clip stays */
+        clip = next;
+    }
+    return clip >= 0 && clip < m->graph->set.anim_count && anim_frame_count(&m->graph->set, clip) > 1 ? clip : -1;
+}
+
+/* The swing clip's frame at gameplay.c's melee_age (see the block above): the key frame is on screen on the tick of the blow, and the last
+ * frame shown is frame_count - 2 (a swing that outlasts its clip holds the last frame it has). */
+static float actor_melee_time(const gameplay_actor_t *a, const model_t *m) {
+    int last = anim_frame_count(&m->graph->set, a->anim.base.anim) - 1;
+    int frame = a->melee_age > 0 ? (int)a->melee_age - 1 : 0;
+    return (float)(frame < last ? frame : last);
+}
+
+/* The swing begins (units.c:10501 unit_animation_set_state): the clip of the permutation gameplay.c drew replaces the base clip with a 6 tick blend from
+ * the pose it leaves. No clip: the swing stays gameplay.c's timer alone (the unit keeps its locomotion pose). */
+static void actor_melee_start(int slot, gameplay_actor_t *a, const model_t *m, unsigned perm) {
+    int clip = actor_melee_clip(a, m, perm);
+    if (clip < 0) return;
+    animator_start(&a->anim, clip, 0, STATE_BLEND_TICKS);
+    actor_melee[slot].clip = (int16_t)clip;
+    actor_melee[slot].active = 1;
+}
+
+/* The swing is over (melee_end, or a hard ping that interrupted it): the unit applies its desired state again, with the 6 tick blend, unless
+ * a ping already replaced the swing's clip (actor_ping_start ran first). */
+static void actor_melee_end(int slot, gameplay_actor_t *a, int locomotion) {
+    actor_melee_t *g = &actor_melee[slot];
+    g->active = 0;
+    if (locomotion >= 0 && a->anim.base.anim == g->clip && !a->anim.base.looping) animator_start(&a->anim, locomotion, 1, STATE_BLEND_TICKS);
+}
+
 /* The bipd's DCDA row: the variant's unit tag (wpn_variant_t.unit_tag, export_weapons.py: actv `unit`) picks its thresholds, an actor
  * with no variant gets the graph's default row. 1 when the row exists. */
 static int actor_damage_row(const gameplay_actor_t *a, const model_t *m, anim_damage_thresholds_t *th) {
@@ -8543,6 +8899,7 @@ static int actor_damage_row(const gameplay_actor_t *a, const model_t *m, anim_da
  * one leaves the actor unable to ping, as before. */
 static void actor_set_thresholds(int slot, const gameplay_actor_t *a) {
     actor_fire[slot].active = 0;   /* a new unit in the slot starts with no weapon overlay (the spawn zeroes its animator the same way) */
+    memset(&actor_melee[slot], 0, sizeof(actor_melee[slot]));   /* and no swing clip: the animator it zeroed is not in a swing */
     const model_t *m = animated_model(a->model_tag);
     anim_damage_thresholds_t th;
     if (!m || !actor_damage_row(a, m, &th)) return;
@@ -8560,6 +8917,26 @@ static float snapped_yaw(float yaw, const float dir[3], unsigned side) {
     shz_vec2_t f = side == GP_SIDE_FRONT ? shz_vec2_init(-v.x, -v.y) : side == GP_SIDE_LEFT ? shz_vec2_init(-v.y, v.x) :
                    side == GP_SIDE_RIGHT ? shz_vec2_init(v.y, -v.x) : v;
     return shz_atan2f(f.y, f.x);
+}
+
+/* gameplay.c asks, in the damage tick, whether a ping has a clip (units.c:6797: the state changes only when the animation is found; a hard ping with none
+ * leaves a swing running). Same test as actor_ping_start, over every permutation of the chain so the random pick there cannot disagree with this answer. */
+static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part) {
+    (void)user;
+    if (actor < 0 || actor >= GP_MAX_ACTORS) return 0;
+    const model_t *m = animated_model(gameplay.actors[actor].model_tag);
+    if (!m || !m->graph || !m->graph->has_damage) return 0;
+    const anim_set_t *set = &m->graph->set;
+    const anim_damage_t *d = &m->graph->damage;
+    int type = kind == GP_PING_HARD ? ANIM_DAMAGE_HARD_PING : ANIM_DAMAGE_SOFT_PING;
+    int head = anim_damage_head(d, type, (int)side, (int)part);
+    if (head < 0) return 0;
+    int steps = 0;
+    for (int c = head; c >= 0 && steps <= d->clip_count; c = anim_damage_next(d, c), steps++) {
+        int frames = anim_frame_count(set, c);
+        if (frames <= 0 || (kind == GP_PING_SOFT && (!anim_is_overlay(set, c) || frames < 2))) return 0;
+    }
+    return 1;
 }
 
 /* A ping gameplay.c accepted (GP_EVENT_ACTOR_PING), started where its tick falls in this frame's span. A soft ping is the overlay clip
@@ -8589,25 +8966,45 @@ static void actor_ping_start(int slot, gameplay_actor_t *a, const model_t *m) {
     animator_start(&a->anim, clip, 0, PING_BLEND_TICKS);
 }
 
-/* One living actor's animator for this frame: the ticks since the last call, split at a ping's tick. */
+/* One living actor's animator for this frame: the ticks since the last call, split at a ping's tick or at the tick a swing began (the clip of a
+ * swing already running when the actor is first seen here, a checkpoint restored in one, starts at the frame's first tick). */
 static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsigned delta) {
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
     actor_ping_t *pg = &actor_ping[slot];
+    actor_melee_t *mg = &actor_melee[slot];
+    if (mg->id != a->id) { mg->id = a->id; mg->active = mg->pending = 0; }   /* a reused slot drops the stale swing */
     unsigned before = delta;
     int ping = pg->pending && pg->id == a->id && a->state != GP_DEAD && m->graph->has_damage &&
                (a->ping_kind == GP_PING_SOFT || a->ping_kind == GP_PING_HARD);
-    if (ping) {
-        before = pg->tick > animator_tick ? pg->tick - animator_tick : 0u;
+    int swing = actor_swinging(a);
+    int begin = swing && !mg->active, end = !swing && mg->active;
+    if (ping || (begin && mg->pending)) {
+        uint32_t at = ping ? pg->tick : mg->tick;
+        before = at > animator_tick ? at - animator_tick : 0u;
         if (before > delta) before = delta;
-    }
+    } else if (begin) before = 0;
+    int hard = ping && a->ping_kind == GP_PING_HARD;   /* read before actor_ping_start: a ping with no clip finishes at once and clears the kind */
     pg->pending = 0;
-    actor_advance(slot, a, m, locomotion, before);
-    if (ping) {
-        actor_ping_start(slot, a, m);
-        actor_advance(slot, a, m, locomotion, delta - before);
+    unsigned perm = mg->pending ? mg->perm : gameplay_actor_melee_perm(a);   /* the event's draw; a swing seen without its event (a restored checkpoint) reads the actor's */
+    mg->pending = 0;
+    actor_advance(slot, a, m, begin ? -1 : locomotion, before);   /* a unit that strikes while walking leaves the walk pose for the swing, not an idle in between (units.c:10501 blends from the pose it is in) */
+    if (ping) actor_ping_start(slot, a, m);
+    if (begin) actor_melee_start(slot, a, m, perm);
+    /* A hard ping that interrupts the swing ends it AT the ping's tick (units.c:6683-6720 unit_ping_animation sets the hard_ping state at once; the
+     * state then counts every later tick, 10425-10500 unit_update_animation). The swing flag must go before the ticks after the ping are advanced:
+     * actor_advance skips the base clip and the blend of a swinging actor, so with the flag still set the ping clip lost those (delta - before)
+     * ticks and popped. actor_melee_end leaves a ping clip that replaced the swing alone. */
+    if (hard) {
+        /* A hard ping with no clip for this hit (actor_ping_start freed the gate and cleared the kind) changes no animation state in OpenCE: unit_ping_animation sets the hard_ping
+         * state only when animation_choose_random_permutation_internal found a clip (units.c:6786-6805), so a swing gameplay.c still runs goes on (actor_swinging again). */
+        if (actor_swinging(a)) end = 0;
+        else if (end) { actor_melee_end(slot, a, locomotion); end = 0; }
     }
+    actor_advance(slot, a, m, locomotion, delta - before);
+    if (end) actor_melee_end(slot, a, locomotion);   /* the swing ended on its own (melee_end), or under a soft ping: after the ticks, as before */
+    if (mg->active) a->anim.base.t = actor_melee_time(a, m);
     actor_fire_advance(slot, a, m, animator_tick + delta);   /* the weapon overlay counts the ticks since its shot, after the base clip's state is known */
 }
 
@@ -8657,6 +9054,7 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
 static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay) {
     *drop_delay = 0;
     actor_fire[slot].active = 0;   /* unit_died (units.c:2844) clears the weapon overlay; the soft ping overlay is NOT cleared (it keeps its counter) */
+    actor_melee[slot].active = actor_melee[slot].pending = 0;   /* and the melee attack state (2846 melee_attack_state = 0); the body blends from the swing's pose */
     const model_t *m = animated_model(a->model_tag);
     if (!m || !m->graph->has_damage) return 0;
     anim_damage_thresholds_t th;
@@ -8737,6 +9135,7 @@ static void actor_death_reset(int drops) {
     memset(corpse_vis, 0, sizeof(corpse_vis));
     memset(actor_ping, 0, sizeof(actor_ping));
     memset(actor_fire, 0, sizeof(actor_fire));
+    memset(actor_melee, 0, sizeof(actor_melee));
     animator_tick = gameplay.tick;
 }
 
@@ -8868,6 +9267,48 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
     sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
 }
 
+/* ---- Carrier burst: GP_EVENT_CARRIER_BURST (OpenCE, CONFIRMED, paths relative to OpenCE/source) ----
+ *  - units/units.c:10374 unit_update_animation (the dying animation has ended) -> unit_destroy (2689): object_destroy(unit) first (objects/damage.c:623: the `body destroyed
+ *    effect`, then object_delete, so the carrier's body is gone), then unit_test_spawning (1617): once (unit flag _unit_spawned_actors_bit), `spawned actor count`
+ *    forms = random_range(lower, upper + 1) (3 .. 6 for characters\floodcarrier), actors_spawn_from_unit (ai/actors.c:2866) with the bipd's `spawned actor` variant
+ *    (characters\flood_infection\flood_infection) and `spawned velocity` * 0.033333335. gameplay.c carrier_pop is the pop and the count draw.
+ *  - ai/actors.c:2866 actors_spawn_from_unit: the encounter and squad are the carrier actor's (2882-2883; a unit with no actor reads fake_encounter / fake_squad); only
+ *    when BOTH exist (2897) does it make forms: per form a random angle, object_new at the carrier's origin + 0.3 up and 0.3 along the angle, biped_fix_position,
+ *    actor_customize_unit, actor_create_for_unit into that encounter and squad in actor_default_state_alert, actor_verify_activation, then biped_accelerate by
+ *    (forward * random(0.5, 1), random(0.8, 1.5)) * the throw velocity (2933-2940). gameplay_burst_form draws the angle, speed and lift in that order.
+ * DONE: the carrier's body goes with the pop (its corpse is removed: object_delete); a carrier whose spawn row has no encounter or squad makes no form (2897); the
+ *   forms' placement draws are made from the gameplay stream in OpenCE's order, form by form, so the stream (a replay, a checkpoint) does not depend on whether the
+ *   forms can exist; each burst is logged and counted (carrier_burst_log).
+ * NOT DONE, the gap (docs/CAMPAIGN_RUNTIME.md "Carrier burst"): the infection forms. Every actor of this port is a campaign spawn row: campaign.c counts units
+ *   (ai_living_count, strength, volume tests, migration), src/ai.c keeps its unit state, populate_actors makes the actor and the checkpoint / save keep the row's
+ *   active / dead bits, all by row index below campaign_t.spawn_count (a package table with no spare rows; the save refuses a different count). A form with a new
+ *   id would be invisible to the scripts and the squads, populate_actors would suspend it at once, its slot would come out of the 32 GP_MAX_ACTORS the real
+ *   squads need, and the save would keep a record with no row. The data is not baked either (the carrier bipd's `spawned actor` variant and its bipd model are
+ *   probed by tools/assets/probe_actor_kinds.py, written nowhere). Needs a campaign layer that grows rows at run time (package or save change), the AI unit init for
+ *   them and a slot budget: the lead's decision. No c-map has a campaign module yet, so none of this has run in a level: tests/test_carrier_burst.py is a harness. */
+static unsigned carrier_burst_log[3];   /* bursts seen, forms drawn (OpenCE's placement draws), forms not spawned (all of them, see the gap) */
+
+static unsigned carrier_burst(uint32_t id,const float feet[3],const float info[3]) {
+    unsigned count=info[0]>0.0f ? (unsigned)(info[0]+0.5f) : 0u;
+    (void)feet;   /* the forms' feet would be feet + the offset below */
+    int cs=corpse_find_by_actor(&corpse_pool,id);
+    if(cs>=0) { corpse_remove(&corpse_pool,cs);corpse_vis[cs].valid=0; }   /* object_destroy: the body is deleted with the pop */
+    carrier_burst_log[0]++;
+    const campaign_spawn_t *row=campaign.spawns && id<campaign.spawn_count ? &campaign.spawns[id] : NULL;
+    if(!row || row->encounter==CAMPAIGN_NONE || row->squad==CAMPAIGN_NONE) {   /* actors.c:2897 */
+        printf("carrier %lu burst: no encounter and squad, no infection forms (as OpenCE)\n",(unsigned long)id);
+        return 0;
+    }
+    for(unsigned k=0;k<count;k++) {
+        float offset[3],velocity[3];
+        gameplay_burst_form(&gameplay,offset,velocity);   /* placement (feet + offset) and throw (velocity, wu per tick) of form k */
+        carrier_burst_log[1]++;
+        carrier_burst_log[2]++;   /* the gap: no spawn row to put the form in */
+    }
+    printf("carrier %lu burst: %u infection forms not spawned (no runtime spawn rows; docs/CAMPAIGN_RUNTIME.md \"Carrier burst\")\n",(unsigned long)id,count);
+    return 0;
+}
+
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
     if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
@@ -8910,6 +9351,14 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             break;
         }
     }
+    if(kind==GP_EVENT_ACTOR_MELEE) {   /* a swing began (units.c:4334 unit_melee_attack_begin): sync_actor_models starts its clip at this tick (actor_animate) */
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
+            if(actor_melee[i].id!=id) actor_melee[i].active=0;
+            actor_melee[i].id=id;actor_melee[i].tick=gameplay.tick;actor_melee[i].pending=1;
+            actor_melee[i].perm=(uint8_t)target[2];   /* the permutation gameplay.c drew as the swing began (0 the chain head, 1 its next): it times the swing */
+            break;
+        }
+    }
     if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2591) */
         /* weapons.c:2802 weapon_fire -> units.c:3590 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
          * weapon type's fire-1 overlay (actor_fire_start: the restart priority, the refused states, the DCFA clip by weapon label; the pose
@@ -8924,6 +9373,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         sfx_play(sound,100,128);
     }
     if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f);   /* the detonating projectile's damage cutoff radius */
+    if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are the gap above */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
@@ -9201,7 +9651,7 @@ static void sync_actor_models(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {
         gameplay_actor_t *a=&gameplay.actors[i];
         /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
-        if(!a->occupied || (a->state==GP_DEAD && (gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
+        if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
         if(model==model_count) { loading_error=1;continue; }
@@ -10094,7 +10544,7 @@ static float scripted_actor_health(const campaign_spawn_t *s,float value) {
     const wpn_body_t *b=wpn_body_at(f->body);
     if(!(body>0.0f) && !(f->shield_vitality>0.0f) && b) body=b->max_body;   /* gameplay_set_actor_variant: the collision model's maximum */
     if(!(body>0.0f)) return 0.0f;
-    int enemy=s->faction!=GP_NEUTRAL && s->faction!=GP_HUMAN && s->faction!=GP_SENTINEL;   /* gameplay.c hostile(faction, GP_HUMAN) */
+    int enemy=faction_hostile_to_player(s->faction);   /* game_difficulty_get_team_value (game_globals.c:203): the enemy rows unless the team is not an enemy of the player; gameplay.c hostile(faction, GP_HUMAN) */
     return (value<body ? value : body)*wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)gameplay.difficulty,enemy);
 }
 
@@ -10271,6 +10721,7 @@ static int campaign_events(float dt) {
             else ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
+        if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
         if(e.type==CAMP_OBJECT) {
             apply_scripted_objects();
             if(e.aux==CAMP_OBJECT_DESTROY && e.arg<CAMPAIGN_MAX_OBJECTS) {
@@ -10853,7 +11304,7 @@ after_input:
                     const gameplay_actor_t *a=&gameplay.actors[i];
                     if(!a->occupied || a->state==GP_DEAD) continue;
                     memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
-                    list[listed].enemy=(uint8_t)(a->faction>=GP_COVENANT);listed++;
+                    list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 PROFILE_JOB(FP_PHYSICS, devices_update(&devices,dt,list,listed));
                 devices_refresh_poses(0);
@@ -11498,7 +11949,7 @@ static void give_starting_profile(void) {
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
-    gameplay_init(&gameplay,difficulty,7);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    gameplay_init(&gameplay,difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;skip_window=skip_saved=0;

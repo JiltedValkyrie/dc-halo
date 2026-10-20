@@ -93,9 +93,10 @@ def find_idle(entries):
             return i
     return next((i for i, (name, frames) in enumerate(entries) if "idle" in name and frames > 1), None)
 # Never cards: space-scale geometry and skies (level.c model_t.distant: no distance cut), first-person rigs, effects that are additive
-# throughout, markers. Cortana is not listed any more: her card is its own thing (cortana_card.py, one additive 256 px view).
+# throughout, markers, and Cortana: the user ruled 2026-10-20 that she is always her mesh (the Halo 2 swap's OBJECT DETAIL tiers,
+# h2_cortana.py; her far LOD is the Performance mesh). cortana_card.py stays for a later change of mind.
 EXCLUDE = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "effects\\",
-           "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
+           "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\", "characters\\cortana\\")
 
 
 def views():

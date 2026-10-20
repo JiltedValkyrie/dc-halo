@@ -352,7 +352,7 @@ static int validate(campaign_t *c) {
     }
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
-        if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>5 || s->faction>4) return 0;
+        if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>10 || s->faction>4) return 0;   /* kind: gameplay.h GP_CREW..GP_MONITOR (10); faction GP_NEUTRAL..GP_SENTINEL */
         if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|(CAMPAIGN_SPAWN_NAMED_MAX<<CAMPAIGN_SPAWN_NAMED_SHIFT))) ||
             (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
@@ -395,7 +395,8 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_VEHICLE) return 0;
+                if (in->a>CAMP_ALLEGIANCE) return 0;
+                if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && in->b>=c->track_count) return 0;
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
                 if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_DAMAGE || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
@@ -813,13 +814,15 @@ const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     static const char *a10[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};   /* the gameplay sections: a10_space and x10hangar are cutscene sets */
     static const char *a30[]={"a30_a","a30_b"};
     static const char *a50[]={"a50_exterior","a50_muster","a50_hangar","a50_control"};   /* work item J1: the scenario's four structure BSPs in index order */
+    static const char *b30[]={"b30a","b30b"};   /* work item K1: the scenario's two structure BSPs in index order */
     if (map==0) return bsp<7 ? a10[bsp] : NULL;
     if (map==1) return bsp<2 ? a30[bsp] : NULL;
     if (map==2) return bsp<4 ? a50[bsp] : NULL;
+    if (map==3) return bsp<2 ? b30[bsp] : NULL;
     return NULL;
 }
 
-unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map==1 || map==2 ? 1 : 0; }
+unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=3 ? 1 : 0; }
 
 /* flag: the point at the middle of the first trigger volume the segment's mission thread waits on (a10.py SECTION_TRIGGERS; the scenario's cheat_* flags lie
  * 4 to 23 wu past it); volume: that volume's name, which level.c settles the player's feet inside (the middle can be a wall). */

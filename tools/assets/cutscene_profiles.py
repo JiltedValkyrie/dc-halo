@@ -84,7 +84,7 @@ MODEL_FAMILIES = {
 }
 # Same rules as tools/assets/bake_impostors.py EXCLUDE and bake_scripted_impostors.py HEROES (tests pin the equality).
 EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "effects\\",
-                    "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
+                    "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\", "characters\\cortana\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
 VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # vehicle models: a model by default, like everything else (Card allowed)
 # Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
@@ -737,8 +737,6 @@ def effective_actor(profile: dict, ctx: ProfileContext, scene: str, object_index
     if model is None:
         model = bin_model
     rep = normalize_representation(row.get("representation"))
-    if rep is None and ctx.model_name(int(model)) == "characters\\cortana\\cortana":
-        rep = "card"   # the port's default for Cortana, as build_cinematics.py emits it (cortana_card.py)
     return int(model), rep, row.get("variant")
 
 

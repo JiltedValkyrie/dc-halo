@@ -11,7 +11,10 @@ static float dist3(const float a[3], const float b[3]) {
 /* A* over portals: the state is "standing in portal p". From a portal you step into the cluster on its far side and out through any of
  * that cluster's other portals; the cost is the distance between the portal centres. The start joins every portal of its cluster, the
  * goal is reached from every portal of its cluster. */
+unsigned ai_nav_path_calls;   /* searches made since the program started: the port's dearest AI call; host tests count them (declare it extern), not game state */
+
 int ai_nav_path(const ai_nav_t *nav, const float from[3], const float to[3], float out[][3], int max) {
+    ai_nav_path_calls++;
     int start = nav->cluster_at(nav->user, from), goal = nav->cluster_at(nav->user, to);
     if (start < 0 || goal < 0) return -1;
     if (start == goal) return 0;

@@ -4,20 +4,20 @@ All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn
 compiled campaign since vehicles spec phase P-A4 (its scenario scripts, AI, encounters and checkpoints run; no vehicles, dropships,
 dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); a50 (The Truth and
 Reconciliation) is a **bring-up** compiled campaign since work item J1 (2026-10-19: its package compiles and its encounters, scripts and checkpoints exist; it is not
-complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"); the other seven are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
+complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"), and so is b30 (The Silent Cartographer) since work item K1 (2026-10-20, "b30 as a compiled campaign"); the other six are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
 generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
 
-**Mission chain.** Winning a compiled map (`alpha == 0`) begins the next map in this order at the same difficulty and writes a "won" save (a10 -> a30 -> a50;
-OpenCE `main.c` `main_won_map_private`: level+1, `ui_set_next_level`). The last compiled map (a50 until b30 is compiled) shows the THANK YOU screen instead, because
+**Mission chain.** Winning a compiled map (`alpha == 0`) begins the next map in this order at the same difficulty and writes a "won" save (a10 -> a30 -> a50 -> b30;
+OpenCE `main.c` `main_won_map_private`: level+1, `ui_set_next_level`). The last compiled map (b30 until b40 is compiled) shows the THANK YOU screen instead, because
 OpenCE would go on to a map that is only an Alpha map here (a Dreamcast adaptation; past the last real level OpenCE rolls the credits). CONTINUE after a won save begins
-the next compiled map, or the last compiled map again; it never drops the player into an Alpha map. When b30 is compiled the chain extends by itself (`map.c` alpha flag).
+the next compiled map, or the last compiled map again; it never drops the player into an Alpha map. When b40 is compiled the chain extends by itself (`map.c` alpha flag).
 
 | Map | Title | Release disc | BSPs |
 | --- | --- | --- | --- |
 | a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |
 | a30 | Halo (compiled campaign since P-A4, `map.bin` alpha 0, level select offers its beginning only) | 1 | 2 |
 | a50 | The Truth and Reconciliation (compiled campaign bring-up since J1, `map.bin` alpha 0, level select offers its beginning only; NOT complete) | 1 | 4 |
-| b30 | The Silent Cartographer | 1 | 2 |
+| b30 | The Silent Cartographer (compiled campaign bring-up since K1, `map.bin` alpha 0, level select offers its beginning only; NOT complete) | 1 | 2 |
 | b40 | Assault on the Control Room | 1 | 13 |
 | c10 | 343 Guilty Spark | 2 | 6 |
 | c20 | The Library | 2 | 4 |
@@ -97,6 +97,21 @@ The port does the same:
 - One sky is resident at a time and reloads when the cluster's sky changes.
 - a10 keeps its hand-tuned space backdrop.
 
+### Sky ring sheen (not OpenCE, user request 2026-10-20)
+
+The Halo arch in the a30, a50, b30, d20 and d40 skies (`sky\ring\ring dusk` / `night` / `clear afternoon` / `doom`) is a
+sotr shader in OpenCE: alpha blend, one painted map, no cube map, no mask. OpenCE gives it no sheen. The port adds a fixed
+water sheen anyway, one extra additive part over the ring's triangles (`tools/assets/ring_sheen.py`, `level.c gsky_sheen`):
+- Mask: a 128 px texture derived from the painted map (bitmaps.pak data index `0xF0` of the ring map's tag). Per UV island of
+  the ring's own triangles, texels bluer and darker than that island's median count as water; it fades out over the island's
+  border (the blue rim walls) and is off on haze islands (median brightness above 0.7, the horizon glow).
+- Colour: the sky tag's outdoor fog colour times the x10 ring shader's own tints (perpendicular 0.60 0.59 0.76, parallel
+  1.0 0.98 0.98) with their Fresnel, at brightness 0.4. Night skies (dark fog) barely show it.
+- The sky sits at the camera and never translates, so each vertex's colour is baked once at sky load: no per-frame CPU.
+- It is the BASIC kind (no reflected image) and is always drawn: no reflection setting turns it on, off or up.
+
+Cost: one more additive pass over the ring part (86 triangles) and one 7.5 KB VQ texture per sky.
+
 ## Dreamcast departures
 
 1. **All ten levels are unlocked.** OpenCE unlocks a level by profile progress (`ui_widget_event_handler_functions.c:4224, 4349`).
@@ -122,12 +137,12 @@ The port does the same:
 ## Tests
 
 - `tests/test_maps.py`:
-  - `map_test.c` (the table, `map_select`, start counts, `map.bin` parsing against the a10, a30 and a50 exports);
+  - `map_test.c` (the table, `map_select`, start counts, `map.bin` parsing against the a10, a30, a50 and b30 exports);
   - the runtime BSP names against each built map;
   - sbsp stripping;
   - PC-only files never reach the disc;
   - per-map build steps;
   - staging touches only its own map;
-  - an Alpha package (b30) and the full a30 package (version, 250 spawns, 103 tracks, byte-equal to a fresh compile) and a10's v3 flags;
+  - an Alpha package (b40) and the full a30 package (version, 250 spawns, 103 tracks, byte-equal to a fresh compile) and a10's v3 flags;
   - `map.bin` values.
 - `tests/menu_test.c`: LEVEL wraps over ten maps, START POINT wraps per map and resets with the level.

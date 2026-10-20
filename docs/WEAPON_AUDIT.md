@@ -737,8 +737,10 @@ are measured, on the host, through the real `gameplay_update` path.
     scaled maximum), so a scripted `CAMP_ACTOR_HEALTH` value is in scaled units. The player keeps the 0..100 percent of the scaled maximum
     (`gameplay_player_t.health / shield`); `gameplay_player_pools` returns the scaled maxima. Actor health from a save written before this change
     is legacy absolute and is clamped to the new maximum on link.
-  - **`GP_SENTINEL` is treated as not hostile to the player**, so it reads the FRIEND rows (`hostile()` table); OpenCE decides by team allegiance.
-    Which team pair a10's one `ai_allegiance` call joins is not resolved (OPEN).
+  - **`GP_SENTINEL` is hostile to the player until a script allies it** (2026-10-20, was "treated as not hostile"): `hostile()` reads `gameplay_t.friend_mask` as OpenCE's
+    `game_team_is_enemy` does (`game/game_allegiance.c` :192; only each team's own diagonal is friendly at the start of a map), so a sentinel reads the ENEMY rows unless
+    `ai_allegiance` (c10 and c20 player+sentinel) has made the pair friendly, and `GP_NEUTRAL` (the monitor, the cinematic wounded marines) is nobody's enemy. a10's one
+    `ai_allegiance` call is player+human, which is one faction in the port (the start state): resolved, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Allegiance and faction tests".
   - **`gameplay_damage_player` is both falling and scripted damage**: raw tag units against the UNSCALED cyborg maxima, no enemy row, no
     material. OpenCE exempts only falling from the friend vitality row; no a10 script damages the player (not verified for other maps).
   - **The projectile damage modifier is read from the owner's slot at impact** (`cause_damage` reads `k->fire.damage_mod` from the attacker's
