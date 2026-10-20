@@ -20,31 +20,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import convert_ai
 import campaign_maps
+import placed_bodies
 from campaign_maps import a10 as A10
 from inspect_campaign import PackedMap, plain, cstring, span
 
 NONE = 0xFFFFFFFF
 STAGE_GLOBAL = 127
+MAX_SPAWNS = 768   # src/campaign.h CAMPAIGN_MAX_SPAWNS
 OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
 PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision"))}   # the last nine: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted"))}   # reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle"))}
-PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
-           "load_squad": 12, "unload": 13, "camera": 14}                                                              # P-C3, P-C5 (camera_set_relative)
+           "load_squad": 12, "unload": 13, "camera": 14,                                                              # P-C3, P-C5 (camera_set_relative)
+           "go_to": 15,                                                                                               # work item E: ai_go_to_vehicle (CAMP_VEH_GO_TO)
+           "door": 16, "collideable": 17}                                                                             # work item F: unit_open / unit_close (CAMP_VEH_DOOR), object_set_collideable (CAMP_VEH_COLLIDEABLE)
+CAMP_AI_NAMED = 0xC0000000   # src/campaign.h: an ai reference of a named biped (kind 3 | the scenario object name)
+SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the object name + 1 of a named biped in the spawn row flags
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
 VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
-CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2}                                                              # CAMP_CAMERA_*
+CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
+NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
+PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
 INLINE_STATIC = ("test_looking_tech",)   # static scripts whose body runs in the caller's thread
 STAGING_NOTES = {
     "unit_enter_vehicle": "The player is not seated in the cryo tube: the controls are locked by player_enable_input and the view is the player's",
@@ -73,9 +81,27 @@ SKIP_CONSTANTS = {}        # op name -> constant of a skipped predicate outside 
 
 class MapSkip(ValueError):
     """A call the map module says to skip and log (campaign_maps SKIPPED_STATICS)."""
+
+
+def named_bipeds(inventory, module):
+    """Work item E: the scenario bipeds the map module's NAMED_BIPEDS ({object name: (encounter, squad)}) turns into units of a squad. OpenCE creates such a biped with
+    object_create and makes it an actor of the squad with ai_attach (ai_script.c); the port makes it a spawn row of that squad, placed by its object_create. Returns
+    {object name index: {object, encounter, squad, ref (the squad reference, kind 2), row (the scenario biped placement)}}; {} for a map without any."""
+    found = {}
+    if not inventory.get("encounters"): return found   # a synthetic inventory of a test or the census fixtures: no scenario to look the squad up in
+    for name, (encounter_name, squad_name) in getattr(module, "NAMED_BIPEDS", {}).items():
+        index = next((i for i, n in enumerate(inventory.get("object names", [])) if n.get("name") == name and n.get("object type") == "biped"), None)
+        ei = next((i for i, e in enumerate(inventory.get("encounters", [])) if e["name"] == encounter_name), None)
+        if index is None or ei is None: raise ValueError(f"{getattr(module, 'NAME', '?')}: NAMED_BIPEDS names {name} / {encounter_name}/{squad_name}, which the scenario does not have")
+        si = next((i for i, s in enumerate(inventory["encounters"][ei]["squads"]) if s["name"] == squad_name), None)
+        row = next((b for b in inventory.get("bipeds", []) if b["name"] == index), None)
+        if si is None or row is None: raise ValueError(f"{getattr(module, 'NAME', '?')}: NAMED_BIPEDS {name}: no squad {squad_name} in {encounter_name} or no placement of the biped")
+        found[index] = {"object": name, "encounter": ei, "squad": si, "ref": 2 << 30 | si << 16 | ei, "row": row}
+    return found
 THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map module says its own
 
 
+ACTOR_DESTROY = 4   # src/campaign.h CAMP_ACTOR_DESTROY (object_destroy of a list_get of ai_actors; value = the list element)
 ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3}
 MAX_TRACKS = 160   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5)
 MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
@@ -94,7 +120,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_defend": 10, "ai_attack": 11, "ai_retreat": 12, "ai_follow_target_players": 13, "ai_follow_target_disable": 13,
           "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17,
           "ai_disregard": 18, "ai_maneuver_enable": 19,   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
-          "ai_land": 20}   # 20: AI_OP_LAND, the dropship interim (P-A5): not an hs function, only emitted when the map module sets DROPSHIP_INTERIM
+          "ai_land": 20,   # 20: AI_OP_LAND, the dropship interim (P-A5): not an hs function, only emitted when the map module sets DROPSHIP_INTERIM
+          "ai_active": 21}  # 21: AI_OP_ACTIVE, hs `ai` (ai_globals_ai_active, ai.c:556), work item F
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -215,7 +242,10 @@ def damage_info(pack, tag):
     jpt = pack.node(tag)
     upper = jpt["damage upper bound"]
     scalar = lambda v: float(max(v) if isinstance(v, (tuple, list)) else v)
-    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), flash_type=jpt["type"], fade=jpt["fade function"],
+    # halotags' names are shifted against OpenCE's damage_definition: "damage lower bound" is damage_minimum and "damage upper bound" the pair (damage_lower_bound, damage_upper_bound)
+    lowest = float(min(upper) if isinstance(upper, (tuple, list)) else upper)
+    player_rows = [float(jpt[k]) for k in ("cyborg armor", "cyborg energy shield")]
+    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), lower=lowest, player_modifiers=player_rows, flash_type=jpt["type"], fade=jpt["fade function"],
                 intensity=float(jpt["maximum intensity"]), color=[float(x) for x in jpt["color"]], duration=float(jpt["duration"]),
                 low=(float(jpt["low frequency vibrate frequency"]), float(jpt["low frequency vibrate duration"]), jpt["low frequency vibrate fade function"]),
                 high=(float(jpt["high frequency vibrate frequency"]), float(jpt["high frequency vibrate duration"]), jpt["high frequency vibrate fade function"]))
@@ -283,11 +313,19 @@ class Compiler:
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.roots = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         self.globals = {g["name"]: i for i, g in enumerate(inventory["globals"])}
-        if len(self.globals) >= STAGE_GLOBAL:
+        # J1 (a50): a map module with PRUNE_UNUSED_GLOBALS drops the scenario globals no script node reads or writes (a50 has 128, the table 128 with 12 scratch slots), the others
+        # are renumbered in scenario order. gslot maps a scenario global index to its table slot; a map without the flag keeps the identity (a10, a30 and every older package unchanged)
+        referenced = {n["data"] & 0xffff for n in scripts["nodes"] if n["flags"] & 4}
+        keep = [i for i in range(len(inventory["globals"])) if i in referenced] if getattr(self.map, "PRUNE_UNUSED_GLOBALS", False) else list(range(len(inventory["globals"])))
+        self.gslot_map = {orig: slot for slot, orig in enumerate(keep)}
+        self.pruned_globals = [inventory["globals"][i]["name"] for i in range(len(inventory["globals"])) if i not in self.gslot_map]
+        if len(keep) >= STAGE_GLOBAL:
             raise ValueError("too many scenario globals")
-        if len(self.globals) > RUMBLE_TEMP_LOW:
+        if len(keep) > RUMBLE_TEMP_LOW:
             raise ValueError("scenario globals overlap rumble scratch slots")
+        self.global_count = len(keep)
         self.initial = [0.0] * 128
+        self.initial_scenario = [0.0] * max(len(inventory["globals"]), 1)   # compile-time value of every scenario global (constant() reads a global initialiser through it)
         self.code, self.pred, self.tracks, self.audit = [], [], [], []
         self.track_start = 0
         self.owner = "initializers"
@@ -303,12 +341,18 @@ class Compiler:
         self.flights = []            # P-C4: one row per (Banshee, command list) a script flies {object, name_index, list, recording, start, mode}; runtime_audit.json "banshee_flights", baked by recorded_paths.py
         self.banshee_flag = {}       # P-C4: Banshee object name index -> the cutscene flag it was last teleported to (where its first flight starts)
         self.banshee_last = {}       # P-C4: Banshee object name index -> the command list of its latest flight (where the next one starts)
+        # PLACED_DEAD_OBJECTS maps (a30): the objects_attach / custom_animation a script runs on a placed-dead biped are baked into bodies.bin, not emitted
+        self.dead_names = placed_bodies.dead_bipeds(inventory) if getattr(self.map, "PLACED_DEAD_OBJECTS", False) else {}
+        self.body_attach = {}        # child object name -> (parent object name, parent marker)
+        self.body_custom = {}        # unit object name -> (antr tag index, clip name)
         self.pilot_driven = {}       # P-C4: ai reference (a30: one squad = one pilot) -> every Banshee whose driver seat its pilots took
+        self.named_bipeds = named_bipeds(inventory, self.map)   # work item E: the scenario bipeds that are spawn rows of a squad (a30: gunner)
         self.cryo_tubes = {row["name"]: i for i, row in enumerate(inventory.get("object names", []))
                            if row.get("object type") == "vehicle" and row.get("name") in ("cryotube_1", "cryotube_2")}
         for e in scripts["expressions"]:
             if e["category"] == "global":
-                self.initial[e["index"]] = self.constant(e["root"])
+                self.initial_scenario[e["index"]] = self.constant(e["root"])
+                if e["index"] in self.gslot_map: self.initial[self.gslot_map[e["index"]]] = self.initial_scenario[e["index"]]
 
     def parse(self, datum):
         node = self.nodes[datum]
@@ -325,7 +369,7 @@ class Compiler:
     def constant(self, datum):
         name, args, n = self.parse(datum)
         if n["flags"] & 4:
-            return self.initial[n["data"] & 0xffff]
+            return self.initial_scenario[n["data"] & 0xffff]
         if name:
             values = [self.constant(a) for a in args]
             if name == "*": return math.prod(values)
@@ -384,6 +428,36 @@ class Compiler:
         name, args, _ = self.parse(datum)
         if name == "real_random_range": return (self.constant(args[0]) + self.constant(args[1])) * 0.5
         return self.constant(datum)
+
+    def placed_body_call(self, name, args, datum):
+        """objects_attach (hs objects_scripting_attach, objects.c:4056) / custom_animation (unit_scripting_custom_animation) on a biped the scenario
+        places dead: the transform and the pose are baked into campaign/bodies.bin (placed_bodies.py) instead of emitted. True when handled; False
+        for any other call (the caller then reports it as unsupported, as before)."""
+        if not self.dead_names or self.owner not in getattr(self.map, "PLACED_DEAD_SCRIPTS", ()):
+            return False   # only the scripts the map module names: cutscene_intro also attaches and animates pilot_intro, in a pod that flies, alive
+        if name == "objects_attach":
+            if len(args) != 4: return False
+            parent, child = self.nodes[args[0]]["data"] & 0xffff, self.nodes[args[2]]["data"] & 0xffff
+            marker, child_marker = self.nodes[args[1]].get("text", ""), self.nodes[args[3]].get("text", "")
+            if child not in self.dead_names or child_marker or self.inv["object names"][parent]["object type"] != "scenery": return False
+            self.body_attach[child] = (parent, marker)
+            self.note(datum, f"The placed-dead body {self.inv['object names'][child]['name']} is put at the {marker!r} marker of its parent (campaign/bodies.bin)")
+            return True
+        if len(args) != 4: return False
+        unit = self.nodes[args[0]]["data"] & 0xffff
+        if unit not in self.dead_names: return False
+        self.body_custom[unit] = (self.nodes[args[1]]["data"] & 0xffff, self.nodes[args[2]].get("text", ""))
+        self.note(datum, f"The placed-dead body {self.inv['object names'][unit]['name']} plays {self.body_custom[unit][1]!r} when its model's graph has it (campaign/bodies.bin)")
+        return True
+
+    def player_effect_events(self, info):
+        """The screen flash, the two vibration motors and the sound of a damage effect on the player (player_effects.c; hs damage_new / damage_object)."""
+        ticks, intensity = int(round(info["duration"] * 30)), int(round(max(0.0, min(1.0, info["intensity"])) * 255))
+        rgb = [int(round(max(0.0, min(1.0, c)) * 255)) for c in info["color"][1:4]]   # real_argb_color: alpha first
+        self.event("screen", ticks | intensity << 16, SCREEN_FLASH, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
+        for motor, (frequency, duration, _) in enumerate((info["low"], info["high"])):
+            if frequency > 0 and duration > 0: self.event("player", int(round(duration * 30)) | motor << 16, PLAYER_AUX["rumble"], frequency)
+        if info["sound"] != NONE: self.event("dialogue", info["sound"], 1, 1.0)
 
     def note(self, datum, reason):
         self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
@@ -472,10 +546,20 @@ class Compiler:
         """CAMP_VEHICLE: aux = op | the vehicle's object name << 8 (src/campaign.h)."""
         self.event("vehicle", arg, VEH_OPS[op] | name << 8, value)
 
+    def named_biped(self, datum):
+        """The object name index of a scenario object name leaf that is one of the module's named bipeds, else None."""
+        node = self.nodes[datum]
+        if not node["flags"] & 1 or node["flags"] & 4: return None
+        index = node["data"] & 0xffff
+        rows = self.inv.get("object names", [])
+        return index if index in self.named_bipeds and index < len(rows) and rows[index].get("object type") == "biped" else None
+
     def veh_unit(self, datum):
         """The unit of unit_enter_vehicle / unit_exit_vehicle as (CAMP_VEH_UNIT arg, n + 1): the player, a living unit of an ai reference, or the vehicle itself."""
         name, args, node = self.parse(datum)
         if name in ("player0", "players"): return VEH_UNIT_PLAYER, 0
+        named = self.named_biped(datum)
+        if named is not None: return CAMP_AI_NAMED | named, 1   # the unit of the spawn row of that name (CAMP_AI_NAMED: the one spawn), count 1 = the first living unit of that reference
         if name == "unit":
             target, target_args, _ = self.parse(args[0])
             if target == "list_get":
@@ -610,7 +694,7 @@ class Compiler:
         n = len(args)
         if n == 0:
             return
-        if n > RANDOM_EXACT_MAX or self.random_sites >= len(RANDOM_MASKS) or len(self.globals) > RANDOM_MASKS[0]:
+        if n > RANDOM_EXACT_MAX or self.random_sites >= len(RANDOM_MASKS) or self.global_count > RANDOM_MASKS[0]:
             if self.strict:
                 raise ValueError(f"{self.owner}: begin_random of {n} children does not fit the scratch globals")
             for child in args:
@@ -655,7 +739,7 @@ class Compiler:
     def _expression(self, datum):
         name, args, n = self.parse(datum)
         if name is None:
-            if n["flags"] & 4: self.token("global", n["data"] & 0xffff)
+            if n["flags"] & 4: self.token("global", self.gslot_map[n["data"] & 0xffff])
             else: self.token("const", value=self.constant(datum))
         elif name in ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max"):
             self.npc_real += name == "or"
@@ -682,6 +766,11 @@ class Compiler:
             self.token("veh_rec_time", self.sim_vehicle(args[0]))
         elif name == "recording_time":
             raise MapSkip(f"{self.owner}: recording_time of a vehicle the runtime does not simulate (dropship, lifepod: phase C) at {datum}")
+        elif name == "ai_going_to_vehicle":
+            # ai/ai_script.c ai_scripting_going_to_vehicle :2078 (work item E): the number of actors whose action is the vehicle action with this vehicle; the level answers (CAMP_VQ_GOING)
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: ai_going_to_vehicle of a vehicle the runtime does not simulate at {datum}")
+            self.token("veh_going", vname)
         elif name == "vehicle_test_seat_list" and getattr(self.map, "SIMULATED_VEHICLES", ()):
             # units.c unit_scripting_vehicle_test_seat_list (P-B5): some seat labelled EXACTLY text (_stricmp) holds a unit that is in the list
             vname = self.sim_vehicle(args[0])
@@ -775,6 +864,8 @@ class Compiler:
             self.token("joystick_normal")   # the level answers from the control scheme: a look stick or a mouse is the normal set
         elif name == "game_saving":
             self.token("saving")   # main_saving_map
+        elif name == "game_reverted":
+            self.token("reverted")   # game_state.c game_state_reverted (work item F: the cinematic skip)
         elif name == "game_is_cooperative":
             self.note(datum, "Single-player query: no second player")
             self.token("const", value=0)
@@ -814,6 +905,11 @@ class Compiler:
         else:
             raise ValueError(f"{self.owner}: unsupported REQUIRED predicate {name} at {datum}")
 
+    def skippable_body(self, args):
+        """`(if (cinematic_skip_start) (body))` of a map whose module lists the body in SKIPPABLE_BODIES (a30: cutscene_intro). Every other use keeps the approximated-true predicate."""
+        bodies = getattr(self.map, "SKIPPABLE_BODIES", ())
+        return bool(bodies) and len(args) == 2 and self.parse(args[0])[0] == "cinematic_skip_start" and self.parse(args[1])[0] in bodies
+
     def expr_range(self, datum):
         start = len(self.pred)
         self.expression(datum)
@@ -824,6 +920,21 @@ class Compiler:
         if name is None: return
         if name == "begin":
             for a in args: self.statement(a)
+        elif name == "if" and self.skippable_body(args):
+            # work item F. The scenario's static script `cinematic_skip_start` is (begin (cinematic_skip_start_internal) (game_save_totally_unsafe) (sleep_until (not (game_saving)) 1)
+            # (not (game_reverted))): the window opens (cinematics.c:163), the game saves right away, and when the player presses accept in the window main_skip_cinematic reverts to that
+            # save (player_control.c:1804, main.c:2013); the script then resumes after the save with game_reverted true, so the body is not run (the else of the if is empty).
+            self.event("camera", 1, CAMERA_AUX["skip"])
+            self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])
+            start = len(self.pred); self.token("saving"); self.token("not")
+            self.emit("wait", start, 2, 1, value=-1.0)
+            start = len(self.pred); self.token("reverted"); self.token("not")
+            branch = self.emit("branch", start, 2)
+            self.statement(args[1])
+            jump = self.emit("jump")
+            self.code[branch][3] = len(self.code)
+            self.code[jump][1] = len(self.code)
+            self.note(datum, "OpenCE cinematic_skip_start: the skip window, the save, the wait for it and the revert test are compiled (the body is skipped after a revert)")
         elif name == "if":
             # Movie replacement executes once regardless of watched/skipped path.
             if self.parse(args[0])[0] == "cinematic_skip_start" and self.map.MOVIES:
@@ -869,7 +980,7 @@ class Compiler:
             self.emit("delay", start, length)
         elif name == "set":
             start, length = self.expr_range(args[1])
-            self.emit("set", self.nodes[args[0]]["data"] & 0xffff, start, length)
+            self.emit("set", self.gslot_map[self.nodes[args[0]]["data"] & 0xffff], start, length)
         elif name in ("ai_place", "ai_erase", "ai_kill"):
             self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill"}[name], self.nodes[args[0]]["data"])
         elif name in SAVE_AUX:
@@ -920,6 +1031,7 @@ class Compiler:
         elif name in ("player_effect_set_max_translation", "player_effect_set_max_rotation"):
             # player_effects.c:672 / :397: horizontal, vertical, depth (units) / yaw, pitch, roll (degrees); the shake is scaled by the effect ramp
             base = SHAKE_TEMP + (3 if name.endswith("rotation") else 0)
+            if self.global_count > SHAKE_TEMP: raise ValueError(f"{self.owner}: {name} needs the shake scratch globals {SHAKE_TEMP}..{SHAKE_TEMP + 5}, which {self.global_count} scenario globals overlap")
             for k in range(3): self.set_expression(base + k, args[k])
             self.event("shake", base, int(name.endswith("rotation")))
         elif name in ("player_effect_rumble", "player_effect_impact"):
@@ -948,13 +1060,38 @@ class Compiler:
             if info is None or info["damage"] > 0: raise ValueError(f"{self.owner}: damage_new of a damaging effect at {datum}")
             if info["flash_type"] != "lighten" or info["fade"] != "linear" or any(m[2] != "linear" for m in (info["low"], info["high"])):
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
-            ticks, intensity = int(round(info["duration"] * 30)), int(round(max(0.0, min(1.0, info["intensity"])) * 255))
-            rgb = [int(round(max(0.0, min(1.0, c)) * 255)) for c in info["color"][1:4]]   # real_argb_color: alpha first
-            self.event("screen", ticks | intensity << 16, SCREEN_FLASH, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
-            for motor, (frequency, duration, _) in enumerate((info["low"], info["high"])):
-                if frequency > 0 and duration > 0: self.event("player", int(round(duration * 30)) | motor << 16, PLAYER_AUX["rumble"], frequency)
-            if info["sound"] != NONE: self.event("dialogue", info["sound"], 1, 1.0)
+            self.player_effect_events(info)
             self.note(datum, "Damage effect applied to the player unconditionally: the zapper's flag lies in the volume the player is held in")
+        elif name == "damage_object":
+            # hs_library_external.c hs_damage_object :807 -> damage_data_new + object_cause_damage (damage.c :1410) on the object; a30's one use is con_emitter_death on (player0) and
+            # (player1) inside the beam emitter volumes. damage.c :1458-1465: total = ((1 - scale) * damage_minimum + random_range(lower bound, upper bound) * scale) * multiplier with the
+            # scale and multiplier 1 (damage_data_new), so the amount is random_range(lower, upper) of the tag; owner team NONE: no difficulty factor (:1493-1499). The player's material
+            # modifiers are not applied by the runtime (its raw damage goes straight into the shield and body pools): the tag must hold 1.0 for the cyborg rows, checked here.
+            who = self.parse(args[1])[0]
+            if who == "player1":
+                self.note(datum, "Single player: player1 does not exist (object_cause_damage needs an object)")
+                return
+            if who != "player0": raise ValueError(f"{self.owner}: damage_object of a non-player at {datum}")
+            info = self.damage_info(self.nodes[args[0]]["data"] & 0xffff)
+            if info is None or not info.get("damage", 0) > 0 or info.get("lower") is None: raise ValueError(f"{self.owner}: damage_object of a tag without damage at {datum}")
+            if any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]): raise ValueError(f"{self.owner}: damage effect with a player material modifier other than 1 at {datum}")
+            if info["flash_type"] != "lighten" or info["fade"] != "linear" or any(m[2] != "linear" for m in (info["low"], info["high"])):
+                raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
+            self.event("player", struct.unpack("<I", struct.pack("<f", float(info["lower"])))[0], PLAYER_AUX["damage"], float(info["damage"]))
+            self.player_effect_events(info)
+            self.note(datum, "damage.c object_cause_damage on the player: random_range(lower bound, upper bound) of the tag through the shield and body pools (gameplay raw damage), plus the effect's flash, vibration and sound")
+        elif name == "object_set_collideable":
+            # objects.c object_scripting_set_collideable :763: the _object_no_collisions_bit of the object. Consumers in OpenCE: collisions.c :1794 (object features of a sphere query) and
+            # vehicles.c :2677 (the plane / fighter floor and ceiling push, both 0 on the a30 BSPs). The runtime keeps the bit on the vehicle (checkpointed); the port's ships have no
+            # collision geometry for the player, the AI or the Warthog at all, so nothing reads it yet (docs/VEHICLES.md "Ship presentation").
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
+            self.veh_event("collideable", vname, int(self.constant(args[1]) != 0))
+            self.note(datum, "OpenCE objects.c object_scripting_set_collideable: the vehicle's no-collisions bit; the port has no collision of a kinematic ship to switch")
+        elif name == "ai":
+            # hs ai (ai.c :556 ai_globals_ai_active): ai_update :1946 then skips the conversations, the encounters and the actors (a frozen world: actors_freeze)
+            self.event("ai", 0, int(self.constant(args[0]) != 0), AI_OPS["ai_active"])
+            self.note(datum, "OpenCE ai.c ai_globals_ai_active: no AI update while off, the actors are frozen")
         elif name == "sound_impulse_stop":
             self.event("dialogue", self.sound_tag(args[0]), 3)   # game_sound.c: the impulse stops, a line queued behind it is dropped
         elif name == "cinematic_start":
@@ -977,6 +1114,9 @@ class Compiler:
                     self.banshee_flag[vname] = self.nodes[args[1]]["data"] & 0xffff
                     self.banshee_last.pop(vname, None)
                 return
+            if self.parse(args[0])[0] == "player1":   # hs_library_external.c hs_object_teleport :1037 does nothing for NONE, and (player1) is NONE in single player (a30's extraction cutscenes)
+                self.note(datum, "Single player: player1 does not exist, hs_object_teleport of NONE does nothing")
+                return
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: teleport of a non-player at {datum}")
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
         elif name in ("unit_open", "unit_close"):
@@ -987,6 +1127,11 @@ class Compiler:
                 action = 0 if name == "unit_open" else 1
                 self.event("choreo", object_index, action)
                 self.note(datum, "OpenCE units/units.c unit_open/unit_close selects the cryotube unit-seat opening/closing state; the a10 graph has stand opening only")
+            elif self.sim_vehicle(args[0]) is not None:
+                # work item F: units.c unit_open :5436 / unit_close :5448 -> unit_animation_set_state(opening / closing), whose clip is the unit seat animation slot 27 / 28 of the
+                # vehicle's graph (units.c :10656). The runtime plays it on the vehicle's door nodes; a type whose graph has no such clip (the Warthog, the Pelican) draws nothing.
+                self.veh_event("door", self.sim_vehicle(args[0]), 1 if name == "unit_open" else 0)
+                self.note(datum, "OpenCE units/units.c unit_open/unit_close: the vehicle plays its unit seat opening/closing clip once and holds the last frame; no blend from the previous pose")
             else:
                 self.note(datum, STAGING_NOTES[name])
         elif name == "unit_exit_vehicle":
@@ -1020,7 +1165,11 @@ class Compiler:
             # cutscene/recorded_animations.c recorded_animation_play_internal (P-C2): the baked path of (object, recording) starts this tick
             vname = self.sim_vehicle(args[0])
             if vname is None: raise MapSkip(f"{self.owner}: {name} of a vehicle the runtime does not simulate at {datum}")
-            if name == "recording_play" and self.vehicle_arg(args[0])[1] != "lifepod_entry":
+            # J1 (a50): a map module with RECORDING_PLAY_ENDS_IN_HOVER allows the plain recording_play of a ship. OpenCE recorded_animations.c recorded_animation_play (:633) sets no
+            # end flag, so the ship is left to its physics when the recording ends (:361-366); all six a50 calls are followed by `(sleep (- (recording_time x) 60)) (sleep 60)
+            # (vehicle_hover x true)`, i.e. the hover starts at that tick (the same hold that recorded_animation_play_and_hover gets at :376-378). The port holds the last pose
+            # of the baked path from the recording's end (mode 0, recorded_paths.py "hover"). Departure: the hold begins up to a tick or two before the script's vehicle_hover.
+            if name == "recording_play" and self.vehicle_arg(args[0])[1] != "lifepod_entry" and not getattr(self.map, "RECORDING_PLAY_ENDS_IN_HOVER", False):
                 raise ValueError(f"{self.owner}: recording_play (no end action) of a ship has no a30 use and no baked path rule at {datum}")
             # P-C5: the intro pods' recording_play (the thread ends, the pod is left to its physics until the script destroys it): the baked path carries the uncontrolled tail
             # and the runtime holds its last pose (mode 0, like play_and_hover; recorded_paths.py A30_POD_CHAINS)
@@ -1034,6 +1183,20 @@ class Compiler:
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
             if self.constant(args[1]) != 0: raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
             self.veh_event("camera", vname, point, 0.0)
+        elif name == "ai_attach" and self.named_biped(args[0]) is not None:
+            # ai_script.c ai_scripting_attach: the unit becomes an actor of the squad. The named biped is that squad's spawn row already, so there is nothing left to do - when it is the squad the module says
+            index = self.named_biped(args[0])
+            if self.nodes[args[1]]["data"] != self.named_bipeds[index]["ref"]:
+                raise ValueError(f"{self.owner}: ai_attach of {self.named_bipeds[index]['object']} to a squad other than the module's NAMED_BIPEDS squad at {datum}")
+            self.note(datum, f"ai_attach of the named biped {self.named_bipeds[index]['object']}: its spawn row already belongs to the squad")
+        elif name in ("ai_go_to_vehicle", "ai_go_to_vehicle_override"):
+            # ai/ai_script.c ai_scripting_go_to_vehicle(_override) -> :4500 (work item E): the units of the reference walk to the free seats whose lower case label holds the text, nearest first,
+            # one seat each (src/vehicle.c vehicle_board_order). The seat text is a compile time mask like vehicle_load_magic's; bit 16 of the value is the override form.
+            vname = self.sim_vehicle(args[1])
+            if vname is None: raise MapSkip(f"{self.owner}: {name} to a vehicle the runtime does not simulate at {datum}")
+            ref = self.nodes[args[0]]["data"]
+            if ref >> 30 > 2 or not self.nodes[args[0]]["flags"] & 1: raise ValueError(f"{self.owner}: {name} of something other than an ai reference at {datum}")
+            self.veh_event("go_to", vname, ref, float(self.seat_mask(args[1], self.nodes[args[2]].get("text") or "") | (65536 if name.endswith("override") else 0)))
         elif name == "vehicle_hover":
             vname = self.sim_vehicle(args[0])
             if vname is None: raise MapSkip(f"{self.owner}: vehicle_hover of a vehicle the runtime does not simulate at {datum}")
@@ -1112,6 +1275,26 @@ class Compiler:
                 self.event("nav_on",flag,arrow,self.constant(args[3]))
             else:
                 self.event("nav_off",self.nodes[args[1]]["data"] & 0xffff)
+        elif name in ("activate_team_nav_point_object", "deactivate_team_nav_point_object"):
+            # hs.c:14684 hud_activate_team_nav_point_with_object_evaluate [navpoint (hudg arrow index), team, object, real z offset] and the deactivate
+            # [team, object] -> hud_nav_points.c:506 / :565 -> hud_activate_team_nav_point :317: only the players whose team_index equals the script's
+            # team get the point; the one player's team_index is 1 (players.c:1258 = _game_team_player, game.h:38). The object is a scenario object name
+            # (hs object_name datum, a leaf): its index is resolved when the script runs (NONE when nothing of that name exists: hud_activate_nav_point
+            # :276 then adds nothing), the port resolves it each frame in the level (vehicle table, then campaign/objects.bin). The event reference is
+            # CAMP_NAV_OBJECT | name, the type half of OpenCE's (type, reference_index) identity (:286).
+            activate = name.startswith("activate")
+            team_node, object_node = self.nodes[args[1 if activate else 0]], self.nodes[args[2 if activate else 1]]
+            index = object_node["data"] & 0xffff
+            rows = self.inv.get("object names", [])
+            if not object_node["flags"] & 1 or object_node["flags"] & 4 or index >= len(rows):
+                raise ValueError(f"{self.owner}: {name} of something other than a scenario object name at {datum}")
+            if index >= MAX_OBJECTS: raise ValueError(f"{self.owner}: object name {index} beyond the object table at {datum}")
+            if team_node["data"] & 0xffff != PLAYER_TEAM:
+                self.note(datum, f"{name} of team {team_node['data'] & 0xffff}: the only player is on team {PLAYER_TEAM}, so no player gets or loses the nav point")
+            elif activate:
+                self.event("nav_on", NAV_OBJECT | index, self.nodes[args[0]]["data"] & 0xffff, self.constant(args[3]))
+            else:
+                self.event("nav_off", NAV_OBJECT | index)
         elif name == "cinematic_show_letterbox":
             self.event("screen", int(self.constant(args[0]) != 0), 0)
         elif name == "show_hud":
@@ -1143,6 +1326,10 @@ class Compiler:
                 self.veh_event("free_riders", vname)
             elif target == "ai_actors":
                 self.event("ai", self.nodes[target_args[0]]["data"], 0 if name == "ai_free_units" else int(self.constant(args[1]) != 0), AI_OPS["ai_free" if name == "ai_free_units" else name])
+            elif name == "ai_disregard" and target is None and self.owner in getattr(self.map, "PLACED_DEAD_SCRIPTS", ()) and (self.nodes[args[0]]["data"] & 0xffff) in self.dead_names:
+                # setup_dead: _unit_ignored_by_actors_bit (ai_script.c:4044) on a body that unit_place made dead. The port's bodies are corpse-pool
+                # entries, not perceivable props, so no actor ever notices one: nothing to ignore
+                self.note(datum, f"ai_disregard of the placed-dead body {self.inv['object names'][self.nodes[args[0]]['data'] & 0xffff]['name']}: a body is never perceived by the port's AI")
             else:
                 raise ValueError(f"{self.owner}: {name} of an object list other than ai_actors at {datum}")
         elif name == "volume_teleport_players_not_inside":
@@ -1174,9 +1361,31 @@ class Compiler:
                 if name == "ai_command_list": self.banshee_command(ref, extra, datum)
         elif name in ("object_create", "object_create_anew", "object_destroy"):
             # hs_library_external.c:446 / :916 / :474 on a named scenario object; campaign/objects.bin says what the name is
-            index = self.nodes[args[0]]["data"] & 0xffff
-            if index >= MAX_OBJECTS: raise ValueError(f"{self.owner}: object name {index} beyond the object table at {datum}")
-            self.event("object", index, int(name == "object_destroy"))
+            target, target_args, _ = self.parse(args[0])
+            if name == "object_destroy" and target == "list_get":
+                # (object_destroy (list_get (ai_actors <ref>) n)): hs_object_destroy (:474) -> object_delete of the nth unit of the reference's object
+                # list (hs_object_list_get_element :596, ai_script.c object_list_from_ai_reference). a30 cont_*_kill: n 0, the first living unit.
+                owner, owner_args, _ = self.parse(target_args[0])
+                element = int(self.constant(target_args[1]))
+                if owner != "ai_actors" or not 0 <= element < 256: raise ValueError(f"{self.owner}: unsupported object list in object_destroy at {datum}")
+                self.event("actor", self.nodes[owner_args[0]]["data"], ACTOR_DESTROY, float(element))
+            elif self.named_biped(args[0]) is not None:
+                # a named biped (work item E, a30 gunner): its spawn row is made by the object_create (the CAMP_SPAWN of its named reference), erased silently by the object_destroy
+                index = self.named_biped(args[0])
+                ref = CAMP_AI_NAMED | index
+                if name == "object_destroy": self.event("actor", ref, ACTOR_DESTROY, 0.0)
+                else: self.event("spawn", ref)
+                self.note(datum, f"{name} of the named biped {self.named_bipeds[index]['object']}: a campaign spawn row of its squad (the port has no unit outside the AI actors)")
+            else:
+                index = self.nodes[args[0]]["data"] & 0xffff
+                if index >= MAX_OBJECTS: raise ValueError(f"{self.owner}: object name {index} beyond the object table at {datum}")
+                if (name != "object_destroy" and index in self.dead_names and self.inv["bipeds"][self.dead_names[index]]["not placed"] & 1
+                        and self.owner not in getattr(self.map, "PLACED_DEAD_SCRIPTS", ())):
+                    # a30 cutscene_intro (inlined into mission_a30) creates pilot_intro to ride the flying entry pod. Its objects_attach is not ported,
+                    # so the body would stand in the crashed pod (bodies.bin) for the whole opening: only setup_dead's create makes it
+                    self.note(datum, f"{name} of the placed-dead body {self.inv['object names'][index]['name']}: not made here, its attach to the flying pod is not ported (setup_dead makes it)")
+                else:
+                    self.event("object", index, int(name == "object_destroy"))
         elif name in ("show_hud_help_text", "enable_hud_help_flash"):
             self.event("help", int(self.constant(args[0]) != 0), HELP_AUX[name])
         elif name in ("hud_set_help_text", "display_scenario_help"):
@@ -1211,9 +1420,18 @@ class Compiler:
             self.event("effect",flag,sound,radius)
         elif name == "begin_random":
             self.begin_random(datum, args)
+        elif name in ("objects_attach", "custom_animation") and self.placed_body_call(name, args, datum):
+            pass
         elif name in INLINE_STATIC:
             self.inline_static(name, datum)   # a static script is a procedure: its body runs in the caller's thread (test_looking_tech)
         elif name == "game_won": self.event("win")
+        elif name == "cinematic_skip_stop" and getattr(self.map, "SKIPPABLE_BODIES", ()):
+            self.event("camera", 0, CAMERA_AUX["skip"])   # cinematic_skip_stop_internal (cinematics.c:171): the window closes
+        elif name == "switch_bsp":
+            # hs.c:14974 scenario_switch_structure_bsp_evaluate -> scenario.c:1053 scenario_switch_structure_bsp(index): loads the structure BSP `index`, and does nothing for the
+            # BSP that is loaded (:1060 `index != global_structure_bsp_index`). The runtime acks a CAMP_BSP of the loaded BSP at once (campaign.c CAMP_OP_EVENT). a50 only
+            # (mission_area5 switch_bsp 1, ini_prison_cleanup / ini_post_rescue switch_bsp 3); a10 and a30 have no call.
+            self.event("bsp", self.constant(args[0]))
         else:
             # Explicitly enumerated substitutions. New gameplay operations fail closed.
             optional = {
@@ -1222,7 +1440,10 @@ class Compiler:
                         "ai_berserk", "ai_dialogue_triggers",
                         "object_pvs_set_object",
                         "object_pvs_clear",
-                        "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic"}
+                        "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
+                        # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
+                        # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
+                        "cls", "inspect", "object_type_predict"}
             if name in optional:
                 self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
             elif name in self.statics and name in self.roots:
@@ -1295,6 +1516,11 @@ MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
 DOOR_ROW = "<4I8f6I7fI5fI"
 GROUP_ROW = "<32sfI"    # src/campaign.h campaign_group_t, 40 bytes: name, initial value, flags (bit0 can change only once)
 MACHINE_TYPES = {"door": 0, "platform": 1, "gear": 2}
+CONTROL_TYPE = 3   # a control placement's row in the machine table (src/devices.c: a device with groups, no machine behaviour)
+CONTROL_ROW = "<IIHHfIii3f"   # campaign/controls.bin 'DCCT' rows, 40 bytes (src/devices.h device_control_t): object name, model tag, type, triggers_when,
+                               # call value, placement control flags, custom name index (-1 none), icon text index, position
+CONTROL_TYPES = ("toggle switch", "on button", "off button", "call button")   # OpenCE _control_definition.type
+CONTROL_TRIGGERS = ("touched by player", "destroyed")                         # OpenCE _control_definition.triggers_when
 FLAG_A10_STAGES = 1   # src/campaign.h CAMPAIGN_FLAG_A10_STAGES
 MAX_BSPS = 16
 SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, DOOR_ROW, "<3I32s", "<4If", "<2If", "<f")
@@ -1404,14 +1630,122 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
                        *off, radius, node["automatic activation radius"], graph)
 
 
+def machine_collides(module, path):
+    """A machine whose OpenCE collision model (coll tag) is baked into doorcoll.pak and added as boxes: every `\\doors\\` machine (a10's blast doors, gates), plus
+    the ones a map module lists in COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod
+    device) stay without collision on purpose (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
+    path = path.lower()
+    return "\\doors\\" in path or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
+
+
+def write_controls(source, blob):
+    """controls.bin beside the package; a map without controls keeps no (stale) file."""
+    target = source / "controls.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
+
+
+def control_rows(pack, inv, scn, next_object_id, bsp_of, stats):
+    """(machine table rows, DCCT rows, next spare object id) for the scenario's control placements (OpenCE device_controls.c control_place,
+    devices.c device_add_scenario_information). The device half is an ordinary machine row of type CONTROL_TYPE, so the groups are built the way every
+    machine's are; the control tag's behaviour (type, triggers_when, call value) and the placement's flags and custom name go to controls.bin.
+    Rows are appended after every machine row so no machine's runtime group index moves."""
+    groups = inv["device groups"]
+    named = {n["object index"]: i for i, n in enumerate(inv["object names"]) if n["object type"] == "device control"}
+    doors, table = [], []
+    for placement_index, placement in enumerate(inv.get("controls") or []):
+        obj = pack.dep(scn["control palette"][placement["type"]], "name")
+        node = pack.node(obj)
+        model = pack.dep(node, "model")
+        if node["type"] not in CONTROL_TYPES or node["triggers when"] not in CONTROL_TRIGGERS:
+            raise ValueError(f"{pack.tags[obj].path}: control type {node['type']!r} / triggers when {node['triggers when']!r}")
+        name_index = named.get(placement_index)
+        if name_index is None:
+            name_index = next_object_id
+            next_object_id += 1
+        if name_index >= MAX_OBJECTS:
+            break
+        pg, ng = placement["power group"], placement["position group"]
+        pg = pg if 0 <= pg < len(groups) else NONE
+        ng = ng if 0 <= ng < len(groups) else NONE
+        dflags = placement["device flags"] & 0xff
+        position = groups[ng]["initial value"] if ng != NONE else (1.0 if dflags & 1 else 0.0)
+        power = groups[pg]["initial value"] if pg != NONE else (0.0 if dflags & 2 else 1.0)
+        position, power = min(max(position, 0.0), 1.0), min(max(power, 0.0), 1.0)
+        radius = node["bounding radius"]
+        if not radius > 0:
+            raise ValueError(f"{pack.tags[obj].path}: bounding radius {radius}")
+        stats["types"]["control"] = stats["types"].get("control", 0) + 1
+        bsp = bsp_of(placement["position"])
+        doors.append(struct.pack(DOOR_ROW, name_index, model, bsp, 2 | dflags << 8, *placement["position"], placement["rotation"][0],
+                                 0.6, 1.8, position, power,
+                                 CONTROL_TYPE, 0, dflags, int(node["device flags"]) & 0xff, pg, ng,
+                                 node["inverse power transition time"], node["inverse power acceleration time"],
+                                 node["inverse position transition time"], node["inverse position acceleration time"],
+                                 node["inverse depowered position transition time"], node["inverse depowered position acceleration time"],
+                                 node["delay time ticks"], 0,
+                                 *node["bounding offset"], radius, node["automatic activation radius"], NONE))
+        custom = placement["custom control name"] - 1   # control_place: custom_name_index = scenario value - 1; 0 is NONE
+        table.append(struct.pack(CONTROL_ROW, name_index, model, CONTROL_TYPES.index(node["type"]), CONTROL_TRIGGERS.index(node["triggers when"]),
+                                 node["call value"], placement["control flags"] & 1, custom if custom >= 0 else -1,
+                                 node["hud text message index"], *placement["position"]))
+    return doors, table, next_object_id
+
+
+def write_bodies(source, blob, owned):
+    """bodies.bin beside the package; only a map with PLACED_DEAD_OBJECTS owns one (a10 and the Alpha maps keep no file, and a stale one is removed)."""
+    target = source / "bodies.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
+
+
+def build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run=False):
+    """(bodies.bin bytes or None, audit lines) for a map with PLACED_DEAD_OBJECTS: every scenario biped placed dead (placed_bodies.py).
+    A body belongs to the BSP that holds its position under the rule convert_placements.build_pl uses for the .pl (a render cluster's box, and
+    a leaf of the BSP's collision tree when some BSP has one there). The attach markers come from the retail map (halotags); a dry run without it
+    (a machine that has assets_build but no retail image) keeps the placement's own position and says so, a real build refuses."""
+    import convert_placements as cpl
+    biped_models = []
+    for entry in scn["biped palette"]:
+        dep = entry["name"]
+        biped_models.append(pack.dep(pack.node(dep.id), "model") if dep else NONE)
+    boxes = [chunk_bounds(directory / "bsp" / f"{b}.dcb") if (directory / "bsp" / f"{b}.dcb").exists() else [] for b in bsp_files]
+    trees = {i: cpl.load_collision_tree(directory / "bsp" / f"{b}.dcc") for i, b in enumerate(bsp_files) if (directory / "bsp" / f"{b}.dcc").is_file()}
+
+    def bsp_of(pos):
+        inside = [b for b, bounds in enumerate(boxes) if any(all(box[j] - .5 <= pos[j] <= box[j + 3] + .5 for j in range(3)) for box in bounds)]
+        leaf = [b for b in inside if b in trees and cpl.on_bsp(trees[b], pos)]
+        pick = leaf or inside
+        return pick[0] if pick else None
+    world_of, attach = None, compiler.body_attach
+    if attach:
+        try:
+            import cinematic_markers
+            markers = cinematic_markers.Markers(inv, directory.name)
+            scn_source = markers.map.find("scnr")[0].node
+            world_of = lambda parent, marker: placed_bodies.marker_world(markers, scn_source, inv, parent, marker)
+        except (OSError, KeyError, ValueError) as error:
+            if not dry_run: raise
+            attach = {}   # dry run only: no retail map here, the bodies keep their placement positions
+            print(f"  note: attach markers unavailable ({error}); dry run keeps the placement positions", file=sys.stderr)
+    rows, notes = placed_bodies.body_table(inv, biped_models, attach, compiler.body_custom, bsp_of, world_of)
+    return placed_bodies.body_blob(rows), notes
+
+
+def control_blob(table):
+    """campaign/controls.bin: 'DCCT' | count u32 | count x CONTROL_ROW; None when the map has no control (a10: no file, its package is unchanged)."""
+    return b"DCCT" + struct.pack("<I", len(table)) + b"".join(table) if table else None
+
+
 # .pl kind ids (convert_placements.py): 0 scenery, 3 equipment, 4 weapon, 5 machine, 6 control. Bipeds and vehicles have no .pl row in
-# campaign mode (level.c skips them), except a10 cryotubes, drawn as render-only machines for the opening choreography.
+# campaign mode (level.c skips them), except a10 cryotubes, drawn as render-only machines for the opening choreography. A map with
+# PLACED_DEAD_OBJECTS (a30) also lists its named placed-dead bipeds (kind 1, flags bit 1): their object_create is a body of campaign/bodies.bin.
 OBJECT_TABLES = (("scenery", "scenery palette", 0), ("equipment", "equipment palette", 3), ("weapons", "weapon palette", 4),
                  ("machines", "machine palette", 5), ("controls", "control palette", 6))
-OBJECT_ROW = "<IIIfffI"   # object name, .pl kind, model tag, position, flags (bit 0: not automatic - a script's object_create makes it)
+OBJECT_ROW = "<IIIfffI"   # object name, .pl kind, model tag, position, flags (bit 0: not automatic - a script's object_create makes it; bit 1: a biped placed dead, a body)
 
 
-def object_table(pack, inv, scn):
+def object_table(pack, inv, scn, placed_dead=False):
     """campaign/objects.bin 'DCOB' count rows: every named scenario placement the .pl can draw, for object_create / object_destroy."""
     rows = []
     for table, palette_key, kind in OBJECT_TABLES:
@@ -1425,6 +1759,16 @@ def object_table(pack, inv, scn):
             if name < 0 or not 0 <= index < len(palette) or palette[index] == NONE: continue
             if name >= MAX_OBJECTS: raise ValueError(f"object name {name} beyond the object table")
             rows.append(struct.pack(OBJECT_ROW, name, kind, palette[index], *placement["position"], placement["not placed"] & 1))
+    if placed_dead:   # OpenCE units.c unit_place: a named biped with the dead flag; object_create_anew / object_create make the body (bodies.bin has its position)
+        palette = []
+        for entry in scn["biped palette"]:
+            dep = entry["name"]
+            palette.append(pack.dep(pack.node(dep.id), "model") if dep else NONE)
+        for placement in inv["bipeds"] or []:
+            name, index = placement["name"], placement["type"]
+            if name < 0 or not placement["flags"] & 1 or not 0 <= index < len(palette) or palette[index] == NONE: continue
+            if name >= MAX_OBJECTS: raise ValueError(f"object name {name} beyond the object table")
+            rows.append(struct.pack(OBJECT_ROW, name, 1, palette[index], *placement["position"], (placement["not placed"] & 1) | 2))
     # The source cryotubes are stationary unit objects. Draw them through the campaign machine-placement path so
     # unit_open can play their unit-seat animation without enabling vehicle physics for the a10 map.
     cryotube_tag = next((i for i, tag in pack.tags.items()
@@ -1562,7 +1906,26 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                 spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"],
                                        "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags & SPAWN_FLAG_DISABLED),
                                        "model_original":original_model})
-    if len(spawns) > 512: raise ValueError("too many spawn records")
+    for index, nb in compiler.named_bipeds.items():
+        # work item E: a scenario biped the scripts attach to a squad (a30 gunner) is one more spawn row of that squad, after every encounter row (a10 and every other row keep their ids),
+        # placed by its object_create only (campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT)
+        encounter = inv["encounters"][nb["encounter"]]
+        squad = encounter["squads"][nb["squad"]]
+        bsp, actor_type = encounter["precomputed bsp index"], squad["actor type"]
+        if bsp >= len(bsp_files) or not 0 <= actor_type < len(palette): raise ValueError(f"{module.NAME}: named biped {nb['object']}: squad {squad['name']} has no BSP or actor type")
+        variant = palette[actor_type]
+        unit = pack.dep(pack.node(variant), "unit")
+        model = pack.dep(pack.node(unit), "model")
+        path = pack.tags[unit].path.lower()
+        kind = next((n for token,n in (("hunter",5),("elite",4),("jackal",3),("grunt",2),("marine",1)) if token in path), 0)
+        sid = len(spawns)
+        spawn_lists.append(-1)
+        spawn_keys.append((nb["encounter"], nb["squad"], squad["platoon"] & NONE))
+        spawns.append(struct.pack(SPAWN_ROW, sid, nb["encounter"], nb["squad"], squad["platoon"] & NONE, model, variant, bsp, kind, 2 if kind >= 2 else 1,
+                                  *nb["row"]["position"], nb["row"]["rotation"][0], 0, *([0.0] * 24), (index + 1) << SPAWN_NAMED_SHIFT))
+        spawn_manifest.append({"id": sid, "encounter": encounter["name"], "squad": squad["name"], "unit": pack.tags[unit].path, "model": model, "bsp": bsp, "disabled": False,
+                               "model_original": model, "named": nb["object"]})
+    if len(spawns) > MAX_SPAWNS: raise ValueError(f"too many spawn records ({len(spawns)} > {MAX_SPAWNS}, src/campaign.h CAMPAIGN_MAX_SPAWNS)")
     # Preserve script object-name IDs; unnamed machines take spare ids above the object names. Every machine placement
     # gets a row (OpenCE ticks every machine, not only doors): a gear or light is not a collider but still has a position.
     doors = []
@@ -1572,7 +1935,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     boxes=[chunk_bounds(directory / "bsp" / f"{name}.dcb") for name in bsp_files]
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
-        is_door="\\doors\\" in pack.tags[obj].path.lower()
+        is_door=machine_collides(module, pack.tags[obj].path)
         name_index=named_machines.get(placement_index)
         if name_index is None:
             name_index=next_object_id; next_object_id+=1
@@ -1580,6 +1943,11 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         containing=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=placement["position"][j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
         bsp=containing[0] if len(containing)==1 else NONE
         doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
+    def containing_bsp(position):
+        hit=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=position[j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
+        return hit[0] if len(hit)==1 else NONE
+    control_doors, control_table, next_object_id = control_rows(pack, inv, scn, next_object_id, containing_bsp, stats)
+    doors += control_doors
     groups = group_rows(inv)
     print(stats_line(stats, len(doors)))
     points = []
@@ -1626,6 +1994,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     if compiler.track_overflow and not dry_run:
         raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
     if not dry_run: target.write_bytes(header+body)
+    bodies, body_notes = build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run) if getattr(module, "PLACED_DEAD_OBJECTS", False) else (None, [])
     audit = {
         "format": 1, "scope": module.SCOPE,
         "source_sha256": hashlib.sha256((source/"scripts.json").read_bytes()).hexdigest(),
@@ -1644,18 +2013,27 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         audit["gated_waits"] = compiler.gated
         audit["tracks_past_the_table"] = compiler.track_overflow
         audit["unresolved_spawns"] = unresolved
+        if compiler.pruned_globals: audit["pruned_globals"] = compiler.pruned_globals   # J1: the scenario globals no script reads or writes (PRUNE_UNUSED_GLOBALS), left out of the table
         audit["dropship_squads"] = dropship_audit(inv, compiler, spawn_keys, bool(getattr(module, "DROPSHIP_INTERIM", False)))
         audit["banshee_flights"] = compiler.flights   # P-C4: recorded_paths.py bakes these into vehpaths.bin (the recording index is BANSHEE_RECORDING_BASE + the list)
-    objects, ai_rows, camera_rows = object_table(pack, inv, scn), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+        if getattr(module, "PLACED_DEAD_OBJECTS", False):
+            audit["placed_bodies"] = body_notes   # campaign/bodies.bin: one line per scenario biped placed dead (placed_bodies.py)
+        if hasattr(module, "initial_encounters"):
+            audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
+    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False))), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+    controls = control_blob(control_table)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
                       files={f"{module.NAME}.dccp": header+body, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
-                             "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii")})
+                             "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii"),
+                             **({"controls.bin": controls} if controls else {}), **({"bodies.bin": bodies} if bodies else {})})
     if not dry_run:
         (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
         (source / "objects.bin").write_bytes(objects)
         (source / "ai.bin").write_bytes(ai_rows)
         (source / "cameras.bin").write_bytes(camera_rows)
+        write_controls(source, controls)
+        write_bodies(source, bodies, getattr(module, "PLACED_DEAD_OBJECTS", False))
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)
 
@@ -1717,6 +2095,9 @@ def alpha_package(directory, name):
         containing = bsp_of(placement["position"])
         bsp = containing[0] if len(containing) == 1 else NONE
         doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
+    control_doors, control_table, next_object_id = control_rows(pack, inv, scn, next_object_id,
+                                                                lambda pos: (lambda hit: hit[0] if len(hit) == 1 else NONE)(bsp_of(pos)), stats)
+    doors += control_doors
     groups = group_rows(inv)
     print(f"{name}: {stats_line(stats, len(doors))}")
     points = []
@@ -1749,6 +2130,7 @@ def alpha_package(directory, name):
     header = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(s) for s in parts], 0, len(groups), 0)
     target = source / f"{name}.dccp"
     target.write_bytes(header + body)
+    write_controls(source, control_blob(control_table))
     pack.stream.close()
     return target, [len(s) for s in parts]
 

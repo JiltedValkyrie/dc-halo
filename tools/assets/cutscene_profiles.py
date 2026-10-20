@@ -83,7 +83,7 @@ MODEL_FAMILIES = {
     "scenery": {"scenery", "devices", "powerups", "effects", "cinematics"},
 }
 # Same rules as tools/assets/bake_impostors.py EXCLUDE and bake_scripted_impostors.py HEROES (tests pin the equality).
-EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
+EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "effects\\",
                     "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
 VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # vehicle models: a model by default, like everything else (Card allowed)
@@ -736,7 +736,10 @@ def effective_actor(profile: dict, ctx: ProfileContext, scene: str, object_index
         model = ctx.actor_source_model(object_index) if ctx.object_models is not None else None
     if model is None:
         model = bin_model
-    return int(model), normalize_representation(row.get("representation")), row.get("variant")
+    rep = normalize_representation(row.get("representation"))
+    if rep is None and ctx.model_name(int(model)) == "characters\\cortana\\cortana":
+        rep = "card"   # the port's default for Cortana, as build_cinematics.py emits it (cortana_card.py)
+    return int(model), rep, row.get("variant")
 
 
 def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:

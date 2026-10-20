@@ -94,7 +94,7 @@ All under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`.
 | `objects/objects.c` `object_compute_node_matrices` (:2537-2542), `devices/devices.c` `device_preprocess_node_orientations` (:352-424), `models/model_animations.c:1297-1337` `overlay_animation_apply_continuous` | Pose = model DEFAULT node orientations (no base animation), then the device overlay. antr `devices[0].animations`: [0] position, [1] power, overlay type. `frame = (reversed ? 1 - position : position) * (loops ? N : N - 1)`; not-interpolated flag -> `overlay_animation_apply((short)frame)`, else continuous: lerp frame i to i+1 (wrap to 0 after the last), `frame >= N` clamps to N-1 with fraction 1. Power overlay at `N * power`. Overlays multiply rotations, add translations, multiply scale. Machines never interpolate between ticks. |
 | `physics/collision_models.c`, `physics/collisions.c:1778` `object_get_features_in_sphere` | Each coll node's BSP is tested in that node's CURRENT matrix space, so panels collide where they are drawn. Bipeds collide with machines; doors never push bipeds; no crush logic. |
 | `devices/devices.c` `device_export_function_values` (:306-327) | `locked` shader function (power 0, does-not-operate-automatically, one-sided, change-once used; cleared at position 1 or never-appears-locked). Presentation only. |
-| `game/players.c` `player_examine_nearby_device`, `devices/device_controls.c` `control_toggle` | Controls toggle their position group on the action key. a10 has 0 controls (other maps 1-22): follow-up F1. |
+| `game/players.c` `player_examine_nearby_device`, `devices/device_controls.c` `control_toggle` | Controls toggle their position group on the action key. a10 has 0 controls (other maps 1-22): follow-up F1, done 2026-10-19 ([../../CAMPAIGN_RUNTIME.md](../../CAMPAIGN_RUNTIME.md) "Controls (F1)"). |
 | `scenario/scenario_definitions.h` | Machine placement: `power_group_index`, `position_group_index`, device flags bit0 initially open, bit1 initially off, bit2 can change only once, bit3 position reversed, bit4 not usable from any side; machine flags byte = runtime machine flags. `scenario_device_group { name[32]; initial_value; flags bit0 can change only once }`, max 128 groups, 400 machines. |
 | `game/game.c:357-391` `game_tick` | Order: units, ai, players, effects, `hs_update` (scripts set groups), then `objects_update` (device_update, machine_update, node matrices). |
 
@@ -115,7 +115,7 @@ graph and zero velocities. Bipeds: cyborg bounding radius 0.45 offset (-0.02,0,0
    do not exist.
 2. Every bound machine of the loaded BSP ticks at 30 Hz; OpenCE ticks only PVS-active objects. A far scripted door
    finishes moving sooner here. Constraint: no object activity model.
-3. No `locked` shader function, no door effects/sounds (F3), no elevator riding (F2), no controls (F1).
+3. No `locked` shader function, no door effects/sounds (F3), no elevator riding (F2). Controls (F1) exist since 2026-10-19.
 4. A door model draws as a card only at rest and closed (position 0, velocity 0, power 1); otherwise it is a mesh within
    `MODEL_FAR`. Constraint: PVR vertex budget (`LIST_VERTEX_BUDGET`); door meshes 888-2016 triangles near.
 5. DCN2 has rotation and translation only; the d40 bashed door's scale channel is dropped (one melee door).
@@ -302,7 +302,8 @@ tests `test_cinematic.py`, `test_cutscene_baking.py`, `test_cutscene_profiles.py
 ### D7. Out of scope, follow-ups (list in ROADMAP under D)
 
 - F1 controls (`ctrl`): action key, `device_frontfacing`, `device_can_change_position` (power group == 1, not changed-once,
-  usable), `control_toggle` on the position group. Maps a30, a50, b30, b40, c10, c40, d40.
+  usable), `control_toggle` on the position group. Maps a30, a50, b30, b40, c10, c40, d40. **Done 2026-10-19** (coded, host tested, dev image, not booted): type 3 rows in the
+  machine table + `campaign/controls.bin`, `devices.c device_control_*`, `level.c control_offer_update`, the a30 bridge collision; see CAMPAIGN_RUNTIME.md "Controls (F1)".
 - F2 elevators (`mach` flag bit2): carry bipeds by the elevator node delta (`units/bipeds.c:3003-3030`).
 - F3 door effects: open/close/opened/closed/depowered/repowered/delay effects via positional `sfx_play`; `locked` cue.
 - F4 `objcoll` wiring into `level.c` (separate uncommitted work; do not break, do not wire here).

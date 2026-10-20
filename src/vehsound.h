@@ -1,0 +1,100 @@
+/* Vehicle sound: the looping sounds OpenCE attaches to vehicles (engines, the dropship, the Pelican's wind and jets, the Banshee, the lifepod).
+ * Data: sfx/vehsfx.bin 'DCVF' (tools/assets/vehicle_audio.py), clips: the sfx index's "play" blocks vehl<n> (loops) and vehs0 (one-shots).
+ * OpenCE: objects/objects.c attachments_new :3272-3370 + object_compute_function_values :5144-5290 + object_get_function_value :1548-1580,
+ * sound/game_sound.c game_looping_sound_new :357-395 + update_potentially_audible_looping_sound :1183-1300, sound/sound_manager.c
+ * update_channel_for_looping_sound :2882-3080 + limit_pitch :1648; docs/AUDIO.md "Vehicle sound".
+ *
+ * Portable: no KOS, no PVR. The level samples each vehicle (vehsound_sample) and hands the poses to vehsound_update once per frame.
+ * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (8) loop voices and ambient.c keeps 6, so the vehicles share VEHSND_VOICES (2): the loudest
+ * (vehicle, attachment) pairs win. */
+#ifndef HALO_VEHSOUND_H
+#define HALO_VEHSOUND_H
+
+#include <stdint.h>
+#include "ambient.h"
+#include "vehicle.h"
+
+#define VEHSND_VOICES 2          /* loop voices left by SFX_MAX_LOOPS 8 - ambient 6 */
+#define VEHSND_MAX_ATT 4         /* sound attachments simulated per vehicle (the Pelican has three) */
+#define VEHSND_MAX_FN 4          /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS */
+#define VEHSND_MAX_TYPES 8       /* level.c VEHICLE_TYPES_MAX */
+
+/* ---- vehsfx.bin rows (little endian; sizes asserted in vehsound.c and tests/test_vehicle_audio.py) ---- */
+typedef struct { char magic[4]; uint16_t version, type_count, att_count, fn_count, loop_count, block_count; uint32_t off_types, off_atts, off_fns, off_loops, off_blocks; } vehsnd_header_t;   /* 36 */
+typedef struct { uint8_t modes[4][3]; uint16_t att_first; uint8_t att_count, fn_count; uint16_t fn_first; uint8_t vehicle_type, pad; } vehsnd_type_t;                                   /* 20 */
+typedef struct { uint16_t flags; uint8_t wave, transition, bounds; int8_t scale_by, add, scale_result, turn_off; uint8_t pad[3]; float lower, upper, scale; } vehsnd_fn_t;            /* 24 */
+typedef struct {
+    uint32_t lsnd;
+    int16_t loop, marker;
+    int8_t function;
+    uint8_t track_flags;
+    uint16_t pad;
+    float gain, zero_gain, one_gain, natural_pitch, zero_pitch, one_pitch, min_dist, max_dist, fade_in, fade_out, max_bend;
+} vehsnd_att_t;                                                                                                                                                                   /* 56 */
+typedef struct { uint16_t block, entry, rate, pad; } vehsnd_loop_t;                                                                                                              /* 8 */
+
+enum { VEHSND_FN_INVERT = 1, VEHSND_FN_ADDITIVE = 2, VEHSND_FN_ALWAYS_ACTIVE = 4 };   /* object function flags (object_definitions.h) */
+enum { VEHSND_TRACK_FADE_IN = 1, VEHSND_TRACK_FADE_OUT = 2 };
+
+/* The mode enums of the tags (halotags UnitFunctionIn / VehicleFunctionIn); the baker refuses a sound function that reads any other. */
+enum { VEHSND_UNIT_NONE = 0, VEHSND_UNIT_DRIVER_SEAT_POWER = 1, VEHSND_UNIT_GUNNER_SEAT_POWER = 2 };
+enum { VEHSND_VEH_NONE = 0, VEHSND_VEH_SPEED_ABSOLUTE = 1, VEHSND_VEH_SPEED_FORWARD = 2, VEHSND_VEH_SPEED_BACKWARD = 3, VEHSND_VEH_CROUCH = 11, VEHSND_VEH_JUMP = 12,
+       VEHSND_VEH_HOVER = 33, VEHSND_VEH_THRUST = 34, VEHSND_VEH_ENGINE_HACK = 35, VEHSND_VEH_BOOST = 36 };
+
+/* What the functions read of a vehicle, in the units of the OpenCE vehicle datum (wu/tick). */
+typedef struct {
+    float seat_power[2];         /* unit.seat_power: driver, gunner */
+    float speed;                 /* vehicle.speed, signed */
+    float vel_forward;           /* dot(translational velocity, forward) */
+    float vel_mag;               /* |translational velocity| */
+    float hover, thrust;         /* vehicle.hover / vehicle.thrust (planes and fighters; the sound state fills them when the level cannot) */
+    float max_fwd, max_rev;      /* the type's maximum speeds (definition->unknown2f8 / 2fc) */
+    float turn_rate_raw;         /* a fighter's turn rate as the tag stores it (definition->unknown314), 0 none */
+    uint32_t flags;              /* vehicle.flags: bit 1 hover hold, 2 crouch, 3 jump (handbrake) */
+    uint8_t airborne_ticks;
+    uint8_t vehicle_type;        /* Invader order: 1 jeep, 3 plane, 5 fighter */
+    uint8_t kinematic;           /* moved by a baked path, not by the solver: hover / thrust / seat power are derived from its motion */
+    uint8_t pad;
+} vehsnd_in_t;
+
+/* One live vehicle for one frame. serial (vehicle_t.serial) is the identity of its sound state across frames. */
+typedef struct {
+    uint32_t serial;
+    uint16_t type;               /* vehicle palette index = the vehsfx.bin type row */
+    float origin[3];             /* the model origin in world space (vehicle_pose_t.origin) */
+    float r[9];                  /* row major model -> world (vehicle_pose_t.r) */
+    vehsnd_in_t in;
+} vehsnd_source_t;
+
+/* The model-frame position of a DCMD marker of a palette type (level.c vehicle_marker + the node's bind pose); returns 0 when there is none. */
+typedef int (*vehsound_marker_fn)(void *user, unsigned type, int marker_index, float out[3]);
+
+/* Reads the table and preloads this BSP's loop blocks (sfx_preload_block, after sfx_enter_area). 0 on success, -1 when there is no table, it is
+ * refused, or it names no sound for this BSP (silence; every other call is then a no-op). */
+int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user);
+/* Stops every loop at once and frees the table. Call before sfx_shutdown. Safe without load and twice. */
+void vehsound_shutdown(void);
+/* Pause: every voice silent now (the loops keep their phase), back with a short ramp on resume. */
+void vehsound_set_paused(int paused);
+/* Once per frame: dt real seconds, the listener (cam, right, dialogue), the live vehicles. Runs the 30 Hz state for the time that has passed
+ * (at most 4 ticks), picks the voices, sends the loop updates. */
+void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t *src, int count);
+
+/* The functions' inputs from the vehicle datum. A solver vehicle (the Warthog) reads its own speed, flags and seat power; a path ship
+ * (vehicle_type_simulated is false: Pelican, dropships, Banshees, lifepods) has no solver: its speed is the forward part of the path's velocity,
+ * it counts as airborne, and its seat power is 1 while it is under script control (a path plays or it holds) or has a pilot, else 0. */
+void vehsound_sample(const dcvh_type_t *type, const vehicle_t *v, vehsnd_in_t *out);
+
+/* ---- the pieces, exposed for the host test ---- */
+typedef struct { float outgoing[VEHSND_MAX_FN]; uint8_t active; } vehsnd_fnstate_t;   /* object.outgoing_function_values / functions_active_flags */
+float vehsound_mode_value(int vehicle_mode, const vehsnd_in_t *in);                    /* vehicle_export_function_values for one mode */
+/* object_compute_function_values: every function in order. incoming[4] = a..d in. */
+void vehsound_eval_functions(const vehsnd_fn_t *fns, int count, const float incoming[4], vehsnd_fnstate_t *state);
+/* object_get_function_value: function -1 = always audible at scale 1, else the function's output and active flag. Returns the active flag. */
+int vehsound_function_value(const vehsnd_fnstate_t *state, int function, float *scale);
+/* sound_manager.c limit_pitch: desired pitch, old pitch, maximum bend (0 = none). */
+float vehsound_limit_pitch(float desired, float old, float maximum_bend);
+/* The loop voices in use (tests, debug). */
+uint32_t vehsound_voice_count(void);
+
+#endif

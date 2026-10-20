@@ -152,7 +152,7 @@ Halo-64 (`D:/Workspace-Claude/game-decomps/n64/halo-64`), optimisation only, nev
 9. **Alpha-style skipping on a30** (labelled departure, D1): unsupported hs ops are skipped and logged to `runtime_audit.json`. a10 stays fail-closed.
 10. **Wake becomes OpenCE's "set sleep to 0 on a live thread"** (D2). Constraint: a30 wakes 86 distinct dormant scripts and the 128-slot global table has 8 free, so the `Compiler.wake_slot` counters
     cannot stay in globals. `CAMPAIGN_VERSION` 5 (a package-format change that forces a rebuild of every `.dccp`; saves are already tied to the package id, see D2). Done in P-A3, as built in D2.
-11. **Dialogue/music/cutscene audio for a30 deferred.** Constraint: stale 70.8 MB dialog + 15.9 MB music must be trimmed like a10 first
+11. **Dialogue/music/cutscene audio for a30 deferred (dialogue and music done in F4, 2026-10-19: 22.3 MB staged, docs/AUDIO.md; cutscenes still F3).** Constraint: stale 70.8 MB dialog + 15.9 MB music must be trimmed like a10 first
     (disc 1 budget). Conversations still run with their real source durations and are silent (review log 46; the first text said "unable", wrong); the units are silent too (F4).
 12. **Vehicles are not obstacles for on-foot units in v1** (D14). OpenCE's vehicle collision model (33 coll tags in a30) is a solid for bodies. Constraint: the objcoll hook has no moving
     solids and 16 fps. Difference: the player and actors walk through a parked or driven Warthog; exit never places the player inside the cab (D8).
@@ -567,7 +567,7 @@ vehicle bounding box; `created` jeep present at its placement. Harness note: the
 | `unit_enter_vehicle` (10: the unit is a jeep 8 times (cargo seat of a Pelican) and a biped twice (Warthog gunner / lifepod); vehicle argument Pelican 8, Warthog 1, lifepod_entry 1), `unit_exit_vehicle` (11, all Warthog) | `unit_scripting_enter_vehicle`/`exit` | real for player and actor units; a carrier that does not exist yet (Pelican before phase C) logs and leaves the target un-parented, which for the cargo seat means "jeep appears on the ground" (see Decisions) |
 | `vehicle_load_magic` (22), `vehicle_unload` (96) | `vehicle_scripting_load_magic`/`unload` | phase C for dropship/Pelican riders; the Warthog and the extraction `p-riderlf` (player) become real in P-C2; until then skip+log |
 | `recording_play*` (63), `recording_time` (36), `vehicle_hover` (40) | `recorded_animations.c`, `vehicle_hover` | phase C kinematic path |
-| `ai_go_to_vehicle` (45: Pelican 25, Warthog 20), `ai_going_to_vehicle` (4, Pelican), `ai_vehicle_*` | `ai_script.c` | deferred, skip+log; marines never board |
+| `ai_go_to_vehicle` (45: Pelican 25, Warthog 20), `ai_going_to_vehicle` (4, Pelican), `ai_vehicle_*` | `ai_script.c` | deferred, skip+log; marines never board (`ai_go_to_vehicle` / `ai_going_to_vehicle` became real in work item E, 2026-10-19: [VEHICLES.md](../../VEHICLES.md) "Marines boarding"; `ai_vehicle_*` stay out) |
 | `objects_attach` (7: lifepod_entry 2, biped 1, scenery 4)/`detach` (1, lifepod_entry) | `objects_scripting_attach` | cargo seat attach in P-C1; cutscene pod uses skip+log |
 | `volume_test_objects` over a named vehicle list (27 with `jeep`, `jeep2`, `jeep3`; 9 rejected under `or`/`not` in cliff/rubble/river, 18 approximated complete by today's compiler) | `hs_library_external.c` volume test over the object list | a `CAMP_P_VEH_IN_VOLUME` predicate (vehicle placement index, volume) real from P-B5; until then the rejected 9 take the plain-`if` constant 0, which sends `mission_cliff/rubble/river` to the "jeep not in the volume" branch (labelled temporary) |
 
@@ -855,6 +855,7 @@ the phase (record `git rev-parse HEAD` and dirty state in the phase notes; the t
     (bind, flag), `vehicle_script_event` (the two ops), `vehicle_actor_place_at_seat` (the exit spot, then `coll_ground` up to 40 wu). `vehicles_t` 2,572 B of 4,096.
   * Results (`tests/dropship_route_test.c`, run from `tests/test_dropship.py`): 12 squads, 100 units, 94 seated (8 passenger seats), 96 unloads, every seat emptied, none aboard at departure, 13 of 14 placements flown, 4 fly-bys deleted, the five fine-frame
     squads unload exactly 5 ticks apart, 16 riders pinned at the most. Other tests: `vehicle_test.c test_squad_rides`, `test_vehicle_scripts.py` section 9, `test_campaign_a30.py`, `test_vehicle_paths.py` + `vehicle_path_test.c` (38 paths), `test_hsc_census.py`, `campaign_test.c` (validation rows).
+  * Work item F (2026-10-19) closed two of those open items: the doors (`unit_open` / `unit_close`, `CAMP_VEH_DOOR`) are drawn and `object_set_collideable` is a kept flag (`CAMP_VEH_COLLIDEABLE`, no reader yet); the riders' exit and seat clips are still open. VEHICLES.md "Ship presentation and misc gaps".
   * Differences and open items: VEHICLES.md "Dropships and riders" (instant exit and landing, idle pose, doors and collideable skipped, riders resident, BSP switch, `ai_go_to_vehicle`) and the ROADMAP row. Not done: a dev image (the last step of the workflow builds one), `level.c` build (no KOS here).
 * **P-C4 Banshee.** (P-C1 appendix: no a30 script plays a recording on a Banshee, so there is nothing to bake from; the AI pilot and `physics_update_new` need their own evidence step first.) AI-piloted kinematic paths (`lz_banshee_N` command lists, `mid_banshee`), pilot kill/destroy events. Player-flyable Banshee is a follow-up. Tests: `campaign_test.c` banshee route for `lz_banshee`
   and `final_banshee`. Done: the 4 banshee placements fly their paths and `final_banshee` completes in the host route test.
@@ -1043,8 +1044,8 @@ Playback contract (the OpenCE behaviour to reproduce, items 2 to 4):
 
 ## Follow-ups
 
-F1 vehicle weapons and gunner firing (weapons.bin bump); F2 run-over/vehicle health/hit tests; F3 in-level cutscene path for a30 (`cutscene_intro`, `cutscene_bridge`, extraction); F4 dialogue/music/aivox for a30 trimmed like a10; F5 AI vehicle entry
-(`ai_go_to_vehicle`, `action_vehicle.c`) and marines in the Warthog; F6 Banshee/Ghost/Scorpion player vehicles (M11); F7 vehicle sounds; F8 seated Chief and rider clips; F9 water; F10 b30/b40 reuse (same converter, `DCVH` per map); F11 vehicle pose in the VMU save; F12 vehicle collision model as a solid for on-foot units; F13 un-flip action once the `approach_type` -> `upending_type` evidence exists.
+F1 vehicle weapons and gunner firing (weapons.bin bump); F2 run-over/vehicle health/hit tests; F3 in-level cutscene path for a30 (`cutscene_intro`, `cutscene_bridge`, extraction); F4 dialogue/music/aivox for a30 trimmed like a10 (CODED 2026-10-19: [AUDIO.md](../../AUDIO.md) "Dialogue and music on a30"); F5 AI vehicle entry
+(`ai_go_to_vehicle`, `action_vehicle.c`: coded in work item E, the gun does not fire) and marines in the Warthog; F6 Banshee/Ghost/Scorpion player vehicles (M11); F7 vehicle sounds (CODED 2026-10-19: [AUDIO.md](../../AUDIO.md) "Vehicle sound"); F8 seated Chief and rider clips; F9 water; F10 b30/b40 reuse (same converter, `DCVH` per map); F11 vehicle pose in the VMU save; F12 vehicle collision model as a solid for on-foot units; F13 un-flip action once the `approach_type` -> `upending_type` evidence exists.
 
 ## Settled decisions (2026-10-18, from the user, recorded in P-A1)
 

@@ -11,7 +11,6 @@ numpy only. Halo world space: right-handed, +Z up, 1 unit = 10 feet.
 """
 import json
 import math
-import mmap
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,10 +30,18 @@ GRAPH_KEY = bi.GRAPH_KEY
 
 
 # --------------------------------------------------------------------------------------------------------------- paks
+class _Blob(bytes):
+    """A pak's bytes in memory, with the close() the readers call on an mmap."""
+    def close(self):
+        pass
+
+
 def _map_file(path):
-    """Read-only mmap of a file; the handle is closed at once (the mapping keeps its own)."""
+    """The whole file read into memory, the handle closed at once. Not an mmap: on Windows a mapping keeps the file locked, so a game build
+    (build_a10.py profile-bake rewrites models.pak and the other paks, also from the editor's own Build button) failed with Errno 22 while
+    the editor was open. The a10 paks are about 60 MB together; F5 (reload) picks up rebuilt ones."""
     with open(path, "rb") as f:
-        return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        return _Blob(f.read())
 
 
 class Pak:
@@ -606,7 +613,8 @@ BSP_CHUNK = np.dtype([("cluster", "<u2"), ("material", "<u2"), ("first_index", "
 BSP_MATERIAL = np.dtype([("shader", "<u4"), ("lightmap", "<i2"), ("flags", "<u2"), ("base", "<u4"), ("kind", "<u2"),
                          ("two_sided", "<u2")])
 # DCBS v5 side blob (convert_bsp.py layout): per material 2 layers {bitmap_tag u32 (0xFFFFFFFF none), scale_u, scale_v,
-# far_sq f32, func u32}; layer 0 primary/secondary detail map, layer 1 micro. Read-only here: the editor never writes DCBS.
+# far_sq f32, func u32}; low func bits are the OpenCE detail function; bit 31 marks Dreamcast P8 bump relief. Layer 0 is
+# primary/secondary detail or the fallback, layer 1 micro. Read-only here: the editor never writes DCBS.
 BSP_DETAIL_LAYER = np.dtype([("bitmap", "<u4"), ("scale", "<f4", 2), ("far_sq", "<f4"), ("func", "<u4")])
 
 
@@ -721,7 +729,10 @@ def dcb_triangles(dcb):
 CCI_EVENT = np.dtype([("tick", "<u4"), ("op", "<u4"), ("arg", "<u4"), ("aux", "<u4"), ("v", "<f4", 8)])
 OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE, OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR = range(1, 11)
 OP_SFX, OP_ANIMATION, OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION = range(11, 19)
+OP_PATH = 19         # a biped's baked recorded path from this tick (src/cinematic.c; timeline.py only notes that the actor has one)
 OP_LOD = 21          # aux 1 high / 2 low: the actor's character LOD (src/cinematic.c, profile actor 'lod')
+OP_NEAR = 23         # cinematic_set_near_clip_distance: v0 the distance, 0 = default (no actor state; timeline.screen_events)
+OP_FADE = 24         # fade_in (arg 0) / fade_out (arg 1): aux ticks, v0..v2 the colour (no actor state; timeline.screen_events)
 NONE = 0xFFFFFFFF
 SCENES = ("x10", "x20", "x30")
 

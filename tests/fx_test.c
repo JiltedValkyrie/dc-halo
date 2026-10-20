@@ -23,6 +23,8 @@ int main(void) {
 
     fx_impact(&fx, origin, up);
     CHECK(fx_live(&fx) == 5, "impact spawns 4 sparks + puff, got %u", fx_live(&fx));
+    CHECK(fx_decal_live(&fx) == 1, "impact stamps one scorch, got %u", fx_decal_live(&fx));
+    CHECK(fx.d[(fx.decal_next + fx.decal_cap - 1) % fx.decal_cap].radius < 0.06f, "bullet scorch tiny");
     unsigned spark = (fx.next + FX_MAX - 5) % FX_MAX;   /* first of the five just spawned */
     float z0 = fx.p[spark].pos[2];
     fx_update(&fx, 0.05f);
@@ -33,6 +35,11 @@ int main(void) {
 
     fx_explosion(&fx, origin, 2.5f);
     CHECK(fx_live(&fx) == 13, "explosion = flash + 6 fire + 6 smoke, got %u", fx_live(&fx));
+    CHECK(fx_decal_live(&fx) >= 1, "explosion stamps a scorch");
+    {
+        const fx_decal_t *blast = &fx.d[(fx.decal_next + fx.decal_cap - 1) % fx.decal_cap];
+        CHECK(blast->live && blast->radius > 0.3f, "blast scorch larger than a bullet, r=%f", blast->radius);
+    }
 
     /* pool never overflows: oldest particles are recycled */
     for (int i = 0; i < 500; i++)
@@ -61,6 +68,30 @@ int main(void) {
     CHECK(fabsf(fx_fade(&p) - 1.0f) < 1e-5f && fabsf(fx_size(&p) - 1.0f) < 1e-5f, "birth fade/size");
     p.age = 2;
     CHECK(fx_fade(&p) == 0.0f && fabsf(fx_size(&p) - 3.0f) < 1e-5f, "clamped past death");
+
+    /* VIDEO presets: Performance 24/8s, Balanced 64/22s, Fidelity 128/45s. Extra stamps die. */
+    fx_init(&fx);
+    fx_set_decal_quality(&fx, 0);
+    CHECK(fx.decal_cap == 24 && fx.decal_quality == 0, "Performance cap");
+    for (int i = 0; i < 40; i++)
+        fx_decal(&fx, origin, up, 0.03f);
+    CHECK(fx_decal_live(&fx) == 24, "Performance full, got %u", fx_decal_live(&fx));
+    float life0 = fx.d[0].life;
+    CHECK(life0 > 7.0f && life0 < 9.0f, "Performance life ~8s, got %f", life0);
+    fx_set_decal_quality(&fx, 2);
+    CHECK(fx.decal_cap == 128 && fx_decal_live(&fx) == 24, "Fidelity keeps the 24 live");
+    fx_decal(&fx, origin, up, 1.0f);
+    CHECK(fx.d[(fx.decal_next + fx.decal_cap - 1) % fx.decal_cap].life > 40.0f, "Fidelity life ~45s");
+    fx_set_decal_quality(&fx, 1);
+    CHECK(fx.decal_cap == 64, "Balanced cap");
+    fx_decal_t fade = { .live = 1, .life = 10, .decay = 2, .age = 0 };
+    CHECK(fabsf(fx_decal_fade(&fade) - 1.0f) < 1e-5f, "full intensity before decay");
+    fade.age = 9.0f;
+    CHECK(fabsf(fx_decal_fade(&fade) - 0.5f) < 1e-5f, "OpenCE fade in the last decay_time");
+    fade.age = 10.0f;
+    CHECK(fx_decal_fade(&fade) == 0.0f, "dead at lifetime");
+    fade.life = 0.0f; fade.age = 100.0f; fade.live = 1;
+    CHECK(fx_decal_fade(&fade) == 1.0f, "OpenCE lifetime 0 stays");
 
     /* sprite rectangles are valid and inside the sheet */
     for (unsigned s = 0; s < FX_SHEETS; s++) {

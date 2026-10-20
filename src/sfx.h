@@ -17,11 +17,14 @@
 #define SFX_ENTRY_UNPLAYABLE 1u          /* stereo, or over 65534 samples (the AICA loop counter): never loaded */
 #define SFX_ENTRY_LOOP 2u                /* a looping clip: sfx_loop_start only */
 
-#define SFX_MAX_LOOPS 8                  /* concurrent looping voices (ambient reserves 6) */
+#define SFX_MAX_LOOPS 8                  /* concurrent looping voices (ambient reserves 6, vehicle sound the other 2) */
 #ifndef SFX_LOOP_PACKETS_PER_TICK
 #define SFX_LOOP_PACKETS_PER_TICK 8      /* AICA update packets sfx_loop_update may send per call */
 #endif
 #define SFX_LOOP_RAMP_STEP 64            /* volume removed per update while a stopping loop fades out */
+#define SFX_PITCH_ONE 256                /* sfx_loop_set_pitch: the clip's own rate */
+#define SFX_PITCH_MIN 64                 /* a quarter */
+#define SFX_PITCH_MAX 1024               /* four times */
 
 int sfx_init(void);                          /* 0 on success. Reads index version 1 and 2 */
 uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_bytes() - margin: 1728 KB campaign, 1792 KB Alpha */
@@ -61,6 +64,7 @@ int sfx_preload_block(uint32_t first, uint32_t count);
  * stopped (sfx_shutdown does it, and an eviction of its clip does too). The returned value is the channel; pass it back. */
 int sfx_loop_start(uint32_t entry, int volume, int pan);   /* channel, -1 on failure (not resident, no loop slot, no free channel) */
 void sfx_loop_set(int chan, int volume, int pan);          /* new targets; sent by sfx_loop_update. Ignored for a stopping loop */
+void sfx_loop_set_pitch(int chan, int pitch256);          /* target playback rate as a ratio of the clip's baked rate in 1/256 (256 = unchanged); sent by sfx_loop_update, quantised, clamped to a quarter..4x */
 void sfx_loop_stop(int chan);                              /* ramps to 0 over a few updates, then keys off and frees the channel */
 void sfx_loop_kill(int chan);                              /* immediate key off (scene change, pause teardown) */
 uint32_t sfx_loop_count(void);                             /* live loops, including ones still fading out */

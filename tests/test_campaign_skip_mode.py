@@ -252,9 +252,12 @@ class StaticInlineTests(unittest.TestCase):
     def test_an_optional_staging_name_is_not_inlined(self):
         # a10 compat: a script named like an omitted staging op stays a noted omission (cinematic_skip_stop is a static script in a30)
         scripts = {"cinematic_skip_stop": ("static", "void", ["sleep", 99.0], [])}
-        c = compiled(("script", 1, "cinematic_skip_stop"), scripts, strict=True)
+        c = compiled(("script", 1, "cinematic_skip_stop"), scripts, strict=True, module=A10)
         self.assertEqual([], c.code)
         self.assertEqual(["cinematic_skip_stop"], [a["operation"] for a in c.audit])
+        # work item F: a map with skippable bodies (a30) turns the call into the window's close, CAMP_CAMERA_SKIP 0, and still never inlines the body (the sleep 99)
+        c = compiled(("script", 1, "cinematic_skip_stop"), scripts, strict=True)
+        self.assertEqual([[cc.OPS["event"], cc.EVENT["camera"], 0, 3, 0.0]], c.code)
 
 
 class VM:

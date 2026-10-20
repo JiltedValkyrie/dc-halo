@@ -77,7 +77,7 @@ def refresh_bsp(data, lookup):
     if len(data) < 128 or data[:4] != b"DCBS":
         raise ValueError("not a DCBS level")
     version, count = struct.unpack_from("<II", data, 4)
-    if version not in (2, 3, 4, 5):   # 5 adds the detail_layers side blob; material stride stays 16 B
+    if version not in (2, 3, 4, 5, 6):   # v5 detail and v6 world-reflection side blobs; material stride stays 16 B
         raise ValueError("unsupported DCBS version")
     table, = struct.unpack_from("<I", data, 64)
     span(data, table, count, 16, 128)

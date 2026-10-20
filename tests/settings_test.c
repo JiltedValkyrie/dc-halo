@@ -42,7 +42,7 @@ int main(void) {
     old[4] = 1; old[8] = 1; old[10] = 7;
     assert(settings_unpack(&b, old, sizeof(old)) == 0);
     assert(b.controls.scheme == SCHEME_DUAL_STICK && b.controls.look_sens == 7 && b.video.hud_margin == HUD_MARGIN_DEFAULT);
-    assert(b.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);
+    assert(b.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_DDOWN);
     /* damaged binding ids are dropped, an out of range scheme is clamped */
     settings_pack(&a, blob);
     blob[8] = 77; blob[16] = 0xff; blob[17] = 0xff;
@@ -53,18 +53,62 @@ int main(void) {
     /* version 3: the video options at byte 304 round trip, past the last binding byte */
     menu_init(&a);
     a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
-    a.video.detail_distance = 6;
+    a.video.detail_distance = 6; a.video.bump_distance = 6;
+    a.video.reflection_environment = VIDEO_REFL_BASIC; a.video.reflection_vehicles = VIDEO_REFL_OFF; a.video.reflection_armour = VIDEO_REFL_FULL;
+    a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5;
     settings_pack(&a, blob);
-    assert(blob[4] == 4 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6);
+    assert(blob[4] == 9 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+           blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0 && blob[314] == 0 &&
+           blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));
-    blob[304] = 9; blob[305] = 9; blob[306] = 9; blob[307] = 9; blob[308] = 99;   /* clamped */
+    blob[304] = 9; blob[305] = 9; blob[306] = 9; blob[307] = 9; blob[308] = 99; blob[309] = 99;
+    blob[310] = 99; blob[311] = 99; blob[312] = 7; blob[315] = 9; blob[316] = 9; blob[317] = 99;   /* clamped */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(b.video.draw_distance == VIDEO_DRAW_COUNT - 1 && b.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
            b.video.particles == VIDEO_PARTICLE_COUNT - 1 && b.video.flash_objects == 1 &&
-           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1);
+           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && b.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
+           b.video.reflection_environment == VIDEO_REFL_LEVELS - 1 && b.video.reflection_vehicles == VIDEO_REFL_LEVELS - 1 &&
+           b.video.reflection_armour == VIDEO_REFL_LEVELS - 1 && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 &&
+           b.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && b.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+    /* versions 6 to 8 (reflection quality OFF / BASIC / FULL, a selected target, three toggles at 310-314): a save that was a preset stays that
+     * preset (its new reflection levels, lighting, shadows, distance); the old presets stored BASIC / FULL / FULL with every toggle on */
+    static const unsigned char old_quality[VIDEO_PRESETS] = { 1, 2, 2 };
+    for (int version = 6; version <= 8; version++)
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            menu_init(&a);
+            video_apply_preset(&a.video, p);
+            settings_pack(&a, blob);
+            blob[4] = (uint8_t)version;
+            blob[310] = old_quality[p]; blob[311] = 0; blob[312] = 1; blob[313] = 1; blob[314] = 1;
+            if (version < 7) { blob[315] = 0xEE; blob[316] = 0xEE; }   /* whatever lay there */
+            if (version < 8) blob[317] = 0xEE;
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p &&
+                   b.video.reflection_environment == video_presets[p].reflection_environment &&
+                   b.video.reflection_armour == video_presets[p].reflection_armour &&
+                   b.video.object_lighting == video_presets[p].object_lighting && b.video.object_shadows == video_presets[p].object_shadows);
+        }
+    /* a version 6 custom mix maps each target: FULL quality with the environment toggle -> the real wall reflection, the vehicles toggle off -> off,
+     * the visor level from OBJECT DETAIL (Balanced: the 4x visor) */
+    menu_init(&a);
+    a.video.particles = 0;   /* CUSTOM */
+    settings_pack(&a, blob);
+    blob[4] = 6; blob[310] = 2; blob[311] = 0; blob[312] = 1; blob[313] = 0; blob[314] = 1;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
+           b.video.reflection_environment == VIDEO_REFL_FULL && b.video.reflection_vehicles == VIDEO_REFL_OFF &&
+           b.video.reflection_armour == VIDEO_REFL_MEDIUM && b.video.object_lighting == VIDEO_LIGHTING_DEFAULT &&
+           b.video.object_shadows == VIDEO_SHADOW_DEFAULT && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT);
+    blob[310] = 0;   /* quality OFF: nothing reflects */
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_REFL_OFF &&
+           b.video.reflection_vehicles == VIDEO_REFL_OFF && b.video.reflection_armour == VIDEO_REFL_OFF);
+    menu_init(&a);
+    a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
+    a.video.detail_distance = 6; a.video.bump_distance = 6;
     /* a version 2 save keeps its bindings and leaves the new options at their defaults (whatever lies at 304) */
     a.video.res_index = 1;
     settings_pack(&a, blob);
@@ -74,7 +118,9 @@ int main(void) {
     assert(b.video.res_index == 1 && !memcmp(&a.controls, &b.controls, sizeof(a.controls)));
     assert(b.video.draw_distance == VIDEO_DRAW_DEFAULT && b.video.object_detail == VIDEO_DETAIL_DEFAULT &&
            b.video.particles == VIDEO_PARTICLE_DEFAULT && b.video.flash_objects == 1 &&
-           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT);
+           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT && b.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT &&
+           b.video.reflection_environment == VIDEO_REFL_MEDIUM && b.video.reflection_vehicles == VIDEO_REFL_MEDIUM &&
+           b.video.reflection_armour == VIDEO_REFL_MEDIUM);
     assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.8f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&
            video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 9.0f && video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
@@ -89,7 +135,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 5;
+    blob[4] = 10;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);

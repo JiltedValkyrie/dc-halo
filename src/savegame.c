@@ -120,13 +120,35 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     for (i = 0; i < s->group_count; ++i) { put16(w, s->groups[i].index); putf(w, s->groups[i].value); put8(w, s->groups[i].flags); }
     put16(w, s->collected_count);
     for (i = 0; i < s->collected_count; ++i) put32(w, s->collected[i]);
+    put8(w, s->vehicle_count);
+    for (i = 0; i < s->vehicle_count; ++i) {
+        const save_vehicle_t *v = &s->vehicles[i];
+        unsigned k;
+        put8(w, v->slot); put16(w, v->placement); put16(w, v->type);
+        for (k = 0; k < 3; ++k) putf(w, v->com[k]);
+        for (k = 0; k < 3; ++k) putf(w, v->forward[k]);
+        for (k = 0; k < 3; ++k) putf(w, v->up[k]);
+        for (k = 0; k < 3; ++k) putf(w, v->vel[k]);
+        put32(w, v->flags); put32(w, v->serial);
+        put8(w, v->enterable); put8(w, v->parent); put8(w, v->parent_seat); put8(w, v->door_state); put16(w, v->door_tick);
+        put8(w, v->driver_seat); put8(w, v->gunner_seat); put8(w, v->pilot); put8(w, v->pilot_seat);
+        put8(w, v->path_state);
+        if (v->path_state) {
+            put8(w, v->path_mode); put16(w, v->path_index); put16(w, v->path_tick); put16(w, v->path_key);
+            for (k = 0; k < 3; ++k) putf(w, v->path_kpos[k]);
+            for (k = 0; k < 3; ++k) putf(w, v->path_off[k]);
+        }
+        put8(w, v->rider_count);
+        for (k = 0; k < v->rider_count; ++k) { put8(w, v->riders[k].seat); put8(w, v->riders[k].kind); put16(w, v->riders[k].ref); }
+    }
 }
 
 size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
     unsigned actors = s->actor_count;
     if (!out || capacity < HEADER_BYTES || s->track_count > CAMPAIGN_MAX_TRACKS || s->spawn_count > CAMPAIGN_MAX_SPAWNS ||
         actors > SAVE_MAX_ACTORS || s->device_count > SAVE_MAX_DEVICES || s->group_count > SAVE_MAX_GROUPS ||
-        s->collected_count > SAVE_MAX_COLLECTED) return 0;
+        s->collected_count > SAVE_MAX_COLLECTED || s->vehicle_count > SAVE_MAX_VEHICLES) return 0;
+    for (unsigned i = 0; i < s->vehicle_count; ++i) if (s->vehicles[i].rider_count > SAVE_MAX_RIDERS) return 0;
     for (;;) {
         writer_t body = { out + HEADER_BYTES, 0, capacity - HEADER_BYTES, 0 };
         put_body(&body, s, actors);
@@ -233,6 +255,34 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     if (count > SAVE_MAX_COLLECTED) return SAVE_CORRUPT;
     s->collected_count = (uint16_t)count;
     for (i = 0; i < count && !r.bad; ++i) s->collected[i] = get32(&r);
+    count = get8(&r);
+    if (count > SAVE_MAX_VEHICLES) return SAVE_CORRUPT;
+    s->vehicle_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) {
+        save_vehicle_t *v = &s->vehicles[i];
+        unsigned k;
+        v->slot = (uint8_t)get8(&r); v->placement = (uint16_t)get16(&r); v->type = (uint16_t)get16(&r);
+        for (k = 0; k < 3; ++k) v->com[k] = getf(&r);
+        for (k = 0; k < 3; ++k) v->forward[k] = getf(&r);
+        for (k = 0; k < 3; ++k) v->up[k] = getf(&r);
+        for (k = 0; k < 3; ++k) v->vel[k] = getf(&r);
+        v->flags = get32(&r); v->serial = get32(&r);
+        v->enterable = (uint8_t)get8(&r); v->parent = (uint8_t)get8(&r); v->parent_seat = (uint8_t)get8(&r); v->door_state = (uint8_t)get8(&r); v->door_tick = (uint16_t)get16(&r);
+        v->driver_seat = (uint8_t)get8(&r); v->gunner_seat = (uint8_t)get8(&r); v->pilot = (uint8_t)get8(&r); v->pilot_seat = (uint8_t)get8(&r);
+        v->path_state = (uint8_t)get8(&r);
+        if (v->path_state) {
+            v->path_mode = (uint8_t)get8(&r); v->path_index = (uint16_t)get16(&r); v->path_tick = (uint16_t)get16(&r); v->path_key = (uint16_t)get16(&r);
+            for (k = 0; k < 3; ++k) v->path_kpos[k] = getf(&r);
+            for (k = 0; k < 3; ++k) v->path_off[k] = getf(&r);
+        }
+        v->rider_count = (uint8_t)get8(&r);
+        if (v->slot >= SAVE_MAX_VEHICLES || v->rider_count > SAVE_MAX_RIDERS) { r.bad = 1; break; }
+        for (k = 0; k < v->rider_count; ++k) {
+            v->riders[k].seat = (uint8_t)get8(&r); v->riders[k].kind = (uint8_t)get8(&r); v->riders[k].ref = (uint16_t)get16(&r);
+            if (v->riders[k].seat >= SAVE_MAX_RIDERS || (v->riders[k].kind != 2 && v->riders[k].kind != 3)) r.bad = 1;
+        }
+        for (unsigned j = 0; j < i; ++j) if (s->vehicles[j].slot == v->slot) r.bad = 1;   /* one row per table slot */
+    }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;
 }

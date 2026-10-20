@@ -30,6 +30,8 @@ class PauseResidencyTests(unittest.TestCase):
 #define CONT_A 16
 #define CONT_B 32
 #define CONT_START 64
+#define CONT_LTRIG 128   /* the L / R triggers (controls_dc.c: the VIDEO page's tabs) */
+#define CONT_RTRIG 256
 typedef int maple_device_t;
 typedef struct { unsigned buttons; int joyx,joyy; } cont_state_t;
 static menu_t menu,*pause_menu=&menu;
@@ -54,6 +56,8 @@ static unsigned controls_dc_menu_input(int *have) {
     if(st->buttons&CONT_DPAD_RIGHT) input|=INPUT_RIGHT;
     if(st->buttons&(CONT_A|CONT_START)) input|=INPUT_ACCEPT;
     if(st->buttons&CONT_B) input|=INPUT_BACK;
+    if(st->buttons&CONT_LTRIG) input|=INPUT_TAB_PREV;
+    if(st->buttons&CONT_RTRIG) input|=INPUT_TAB_NEXT;
     return input;
 }
 static void controls_dc_service_capture(menu_t *m,unsigned *input) { (void)m;(void)input; }
@@ -72,6 +76,8 @@ static int settings_save(menu_t *m) { (void)m;saves++;return 0; }
 static void dialogue_set_volumes(int a,int b) { assert(a==255);assert(b>=0 && b<=255); }
 static int ambient_state;   /* the ambient loops go silent with the pause and come back with the resume, in strict pairs */
 static void ambient_set_paused(int paused) { assert(pause_active);assert(paused==!ambient_state);ambient_state=paused; }
+static int vehsound_state;   /* so do the vehicle loops (src/vehsound.c), in the same strict pairs */
+static void vehsound_set_paused(int paused) { assert(pause_active);assert(paused==!vehsound_state);vehsound_state=paused; }
 static int aivox;   /* the enemy and ally voices (src/aivox.c) are stopped when the pause opens */
 static int aivox_silences;
 static void aivox_silence(int *a) { assert(pause_active);assert(a==&aivox);aivox_silences++; }
@@ -102,12 +108,12 @@ int main(void) {
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
     tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
     tap(CONT_B);check(2);
-    /* VIDEO MORE from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
+    /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
     tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);            /* VIDEO */
-    tap(CONT_DPAD_UP);tap(CONT_DPAD_UP);tap(CONT_A);                /* MORE... */
+    tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
     tap(CONT_DPAD_DOWN);tap(CONT_DPAD_LEFT);                        /* particles 128 -> 64 */
-    tap(CONT_B);tap(CONT_B);tap(CONT_B);tap(CONT_B);                /* VIDEO, main menu, pause, resume */
+    tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* main menu, pause, resume */
     assert(resident_pause()==2);
     assert(menu.video.particles==VIDEO_PARTICLE_DEFAULT-1 && menu.page==PAGE_PAUSE);
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);

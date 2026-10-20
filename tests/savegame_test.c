@@ -41,6 +41,17 @@ static save_t *sample(void) {
     for (i = 0; i < s->group_count; ++i) s->groups[i] = (save_group_t){ (uint16_t)(i * 5), 0.25f * (float)(i & 3), (uint8_t)(i & 3) };
     s->collected_count = 40;
     for (i = 0; i < s->collected_count; ++i) s->collected[i] = 9000 + i * 3;
+    /* F11: a ship mid path with its squad aboard, a truck on the ground, a Pelican carrying a jeep */
+    s->vehicle_count = 3;
+    s->vehicles[0] = (save_vehicle_t){ .slot = 0, .placement = 7, .type = 3, .enterable = 1, .parent = 0, .parent_seat = 0xff, .door_state = 1, .door_tick = 17, .path_state = 1, .path_mode = 0,
+                                       .path_index = 9, .path_tick = 412, .path_key = 33, .flags = 2, .serial = 5, .rider_count = 3,
+                                       .com = { 10.5f, -3.25f, 40.0f }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 }, .path_kpos = { 1, 2, 3 }, .path_off = { 0.5f, 0, -0.25f } };
+    for (i = 0; i < 3; ++i) s->vehicles[0].riders[i] = (save_rider_t){ (uint8_t)(i + 2), 2, (uint16_t)(100 + i) };
+    s->vehicles[1] = (save_vehicle_t){ .slot = 2, .placement = 1, .type = 0, .enterable = 1, .parent_seat = 0xff, .pilot = 0, .flags = 0, .serial = 6, .rider_count = 1,
+                                       .driver_seat = 1, .com = { -5, 6, 7.5f }, .forward = { 1, 0, 0 }, .up = { 0, 0, 1 }, .vel = { 0.01f, 0, -0.002f } };
+    s->vehicles[1].riders[0] = (save_rider_t){ 0, 2, 77 };
+    s->vehicles[2] = (save_vehicle_t){ .slot = 5, .placement = 3, .type = 2, .enterable = 1, .parent = 0, .parent_seat = 0xff, .serial = 7, .rider_count = 1, .com = { 1, 1, 1 }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 } };
+    s->vehicles[2].riders[0] = (save_rider_t){ 0, 3, 5 };   /* the cargo seat: the vehicle in slot 4 */
     return s;
 }
 
@@ -74,6 +85,18 @@ static void test_round_trip(void) {
     CHECK(b->device_count == 120 && !memcmp(b->devices, a->devices, sizeof(save_device_t) * 120));
     CHECK(b->group_count == 60 && !memcmp(b->groups, a->groups, sizeof(save_group_t) * 60));
     CHECK(b->collected_count == 40 && !memcmp(b->collected, a->collected, sizeof(uint32_t) * 40));
+    CHECK(b->vehicle_count == 3 && a->vehicle_count == 3);
+    for (unsigned v = 0; v < 3; ++v) {   /* field by field: the rows hold padding, so no memcmp over the struct */
+        const save_vehicle_t *x = &a->vehicles[v], *y = &b->vehicles[v];
+        CHECK(x->slot == y->slot && x->placement == y->placement && x->type == y->type && x->flags == y->flags && x->serial == y->serial);
+        CHECK(!memcmp(x->com, y->com, 12) && !memcmp(x->forward, y->forward, 12) && !memcmp(x->up, y->up, 12) && !memcmp(x->vel, y->vel, 12));
+        CHECK(x->enterable == y->enterable && x->parent == y->parent && x->parent_seat == y->parent_seat && x->door_state == y->door_state && x->door_tick == y->door_tick);
+        CHECK(x->driver_seat == y->driver_seat && x->gunner_seat == y->gunner_seat && x->pilot == y->pilot && x->path_state == y->path_state);
+        CHECK(x->path_state == 0 || (x->path_mode == y->path_mode && x->path_index == y->path_index && x->path_tick == y->path_tick && x->path_key == y->path_key &&
+                                    !memcmp(x->path_kpos, y->path_kpos, 12) && !memcmp(x->path_off, y->path_off, 12)));
+        CHECK(x->rider_count == y->rider_count);
+        for (unsigned r = 0; r < x->rider_count && r < SAVE_MAX_RIDERS; ++r) CHECK(x->riders[r].seat == y->riders[r].seat && x->riders[r].kind == y->riders[r].kind && x->riders[r].ref == y->riders[r].ref);
+    }
     save_info_t info;
     CHECK(save_peek(&info, buffer, size) == SAVE_OK && info.map == 0 && info.difficulty == 2 && info.bsp == 3 && info.package_id == a->package_id);
     free(a); free(b);
@@ -131,7 +154,7 @@ static void test_a30_worst_case(void) {
     save_t *a = sample(), *b = calloc(1, sizeof(*b));
     campaign_snapshot_t *c = &a->script;
     unsigned i;
-    a->track_count = CAMPAIGN_MAX_TRACKS; a->spawn_count = 256;
+    a->track_count = CAMPAIGN_MAX_TRACKS; a->spawn_count = 256; a->vehicle_count = 0;   /* the sample carries three vehicles; the worst case first without a table, then with one */
     for (i = 0; i < CAMPAIGN_MAX_TRACKS; ++i) { c->pc[i] = 70000 + i * 13; c->wait[i] = 0.25f * (float)(i + 1); c->delay_target[i] = 1.5f + (float)i; }
     for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) c->conv_status[i] = (uint8_t)(1 + i % 6);
     for (i = 0; i < CAMPAIGN_MAX_TRACKS / 32; ++i) c->dormant[i] = 0xa5a5a5a5u;
@@ -145,6 +168,35 @@ static void test_a30_worst_case(void) {
     CHECK(size > 0 && size <= SAVE_MAX_BYTES);
     CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->track_count == CAMPAIGN_MAX_TRACKS);
     CHECK(b->actor_count == 32);   /* nothing had to be dropped */
+    {   /* F11 (work item H): the vehicle table on top. a30's table peaks at 8 vehicles (VEHICLE_MAX 10): a dropship with 8 riders, a Pelican with 12 and a jeep in its cargo seat, two more ships, three
+         * trucks. The measured price must leave the script and the 32 units whole. */
+        const size_t without = size;
+        a->vehicle_count = 8;
+        for (i = 0; i < 8; ++i) {
+            a->vehicles[i] = (save_vehicle_t){ .slot = (uint8_t)i, .placement = (uint16_t)(i + 1), .type = (uint16_t)(i % 4), .enterable = 1, .parent_seat = 0xff, .path_state = i < 5, .path_mode = 1, .path_index = (uint16_t)(i + 1),
+                                               .path_tick = (uint16_t)(100 * i), .path_key = (uint16_t)(7 * i), .serial = i + 1, .flags = 2, .door_state = 1, .door_tick = 3, .pilot = 1,
+                                               .com = { 1.5f * i, 2, 3 }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 }, .vel = { 0.1f, 0.2f, 0.3f }, .path_kpos = { 1, 2, 3 }, .path_off = { 4, 5, 6 } };
+            a->vehicles[i].rider_count = i == 0 ? 8 : i == 1 ? 12 : 2;
+            for (unsigned r = 0; r < a->vehicles[i].rider_count; ++r) a->vehicles[i].riders[r] = (save_rider_t){ (uint8_t)r, 2, (uint16_t)(1 + i * 16 + r) };
+        }
+        size = save_pack(a, buffer, sizeof(buffer));
+        CHECK(size > without && size <= SAVE_MAX_BYTES);
+        CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->actor_count == 32 && b->vehicle_count == 8 && !memcmp(b->script.pc, a->script.pc, sizeof(c->pc)));
+        printf("a30 worst case with 8 vehicles and 30 riders: %zu of %d bytes (+%zu for the table), 32 units kept\n", size, SAVE_MAX_BYTES, size - without);
+        /* and the absolute worst table: 10 vehicles, every seat taken (160 riders), all on a path */
+        a->vehicle_count = 10;
+        for (i = 0; i < 10; ++i) {
+            a->vehicles[i] = a->vehicles[i % 8];
+            a->vehicles[i].slot = (uint8_t)i; a->vehicles[i].path_state = 1; a->vehicles[i].rider_count = SAVE_MAX_RIDERS;
+            for (unsigned r = 0; r < SAVE_MAX_RIDERS; ++r) a->vehicles[i].riders[r] = (save_rider_t){ (uint8_t)r, 2, (uint16_t)(1 + i * 16 + r) };
+        }
+        size = save_pack(a, buffer, sizeof(buffer));
+        CHECK(size > 0 && size <= SAVE_MAX_BYTES);
+        CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->actor_count > 0 && b->vehicle_count == 10);
+        printf("a30 worst case with a full table (10 vehicles, 160 riders): %zu of %d bytes, %u units kept\n", size, SAVE_MAX_BYTES, b->actor_count);
+        a->vehicle_count = 0;
+        size = save_pack(a, buffer, sizeof(buffer));
+    }
     CHECK(!memcmp(b->script.pc, a->script.pc, sizeof(c->pc)) && !memcmp(b->script.wait, a->script.wait, sizeof(c->wait)));
     CHECK(!memcmp(b->script.delay_target, a->script.delay_target, sizeof(c->delay_target)));
     CHECK(!memcmp(b->script.conv_status, a->script.conv_status, sizeof(c->conv_status)) && !memcmp(b->script.dormant, a->script.dormant, sizeof(c->dormant)));

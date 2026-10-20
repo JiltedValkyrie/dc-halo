@@ -1,8 +1,9 @@
 /* Host test of src/env_reflect.h (the Chief visor reflection per vertex maths). Two modes:
  *   env_reflect_test            self checks that need no oracle (mapping inverse, poles, fraction, fresnel ends)
- *   env_reflect_test <file>     reads rows of 28 floats and prints "u v r g b" per row; tests/test_env_reflect.py compares them with the numpy
+ *   env_reflect_test <file>     reads rows of 29 floats and prints "u v r g b" per row; tests/test_env_reflect.py compares them with the numpy
  *                               oracle (tools/assets/env_reflect.py, which mirrors the decoded vertex program 9).
- *   row: n(3) e(3) axes(9) mask perp_tint(3) perp_brightness para_tint(3) para_brightness fraction light_alpha light_rgb mask_scale */
+ *   row: n(3) e(3) axes(9) mask perp_tint(3) perp_brightness para_tint(3) para_brightness fraction light_alpha light_rgb mask_scale mesh
+ *   (mesh 0 the part itself, 1 and 2 its tessellations: env_shade_pole) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +35,42 @@ static env_shade_t visor_shade(void) {   /* the visor soso: perpendicular 1 (1,1
     env_shade_t s;
     env_shade_init(&s, perp, 1.0f, para, 1.0f, 1.0f, ENV_LIGHT_ALPHA, ENV_LIGHT_RGB, 1.0f);
     return s;
+}
+
+/* The quality levels (src/env_levels.h): which preset draws what. */
+static void level_checks(void) {
+    CHECK(env_record_min_level(0) == ENV_LEVEL_VISOR, "an old record (ext 0) is the visor, level 1");
+    CHECK(env_record_min_level(3) == ENV_LEVEL_FULL && env_record_min_level(0xFFFFFF01u) == 1, "ext bits 0..7 only");
+    CHECK(env_level_draws(1, 1) && !env_level_draws(1, 3) && !env_level_draws(2, 3) && env_level_draws(3, 3), "the armor (min level 3) needs the full level");
+    CHECK(!env_level_draws(0, 1) && !env_level_draws(3, 0) && !env_level_draws(3, 4), "levels outside 1..3 draw nothing");
+    /* env_mesh_for_level: 0 the part, 1 / 2 its alternatives; a missing alternative falls back to the next lower one, an old pak has none */
+    CHECK(env_mesh_for_level(1, 1, 1) == 0 && env_mesh_for_level(2, 1, 1) == 1 && env_mesh_for_level(3, 1, 1) == 2, "mesh per level");
+    CHECK(env_mesh_for_level(3, 1, 0) == 1 && env_mesh_for_level(3, 0, 1) == 2 && env_mesh_for_level(2, 0, 1) == 0, "missing alternative: next lower (level 3 may take alt 2 without alt 1)");
+    CHECK(env_mesh_for_level(3, 0, 0) == 0 && env_mesh_for_level(2, 0, 0) == 0, "an old pak draws the base mesh at any level");
+    /* env_level_for: a cutscene is always full; a seated gameplay driver never gets the armor; out of range clamps */
+    CHECK(env_level_for(1, 1, 0) == 3 && env_level_for(2, 1, 1) == 3, "cutscene: full");
+    CHECK(env_level_for(3, 0, 0) == 3 && env_level_for(3, 0, 1) == 2 && env_level_for(2, 0, 1) == 2 && env_level_for(1, 0, 1) == 1, "seated driver capped at the visor tessellation");
+    CHECK(env_level_for(0, 0, 0) == 1 && env_level_for(9, 0, 0) == 3, "preset level clamps to 1..3");
+    /* the pole fade of each mesh: base 0.97 / 0.17, then 0.99 / 0.05 and 0.995 / 0.03 (full weight above start - 1/slope) */
+    env_shade_t s = visor_shade();
+    const float zs[3] = { 0.97f, 0.99f, 0.995f }, ws[3] = { 0.17f, 0.05f, 0.03f };
+    for (unsigned mesh = 0; mesh < 3; mesh++) {
+        env_shade_pole(&s, mesh);
+        CHECK(fabsf(s.pole_start - zs[mesh]) < 1e-6f && fabsf(1.0f / s.pole_slope - ws[mesh]) < 1e-5f, "pole params of mesh %u: %f %f", mesh, s.pole_start, 1.0f / s.pole_slope);
+        for (int i = 0; i < 3; i++) {   /* n = -Z, e = (sx, 0, sz) 3: R.z / |R| = sz; zero at -start, full from -start + width, half between */
+            float zl = i == 0 ? -zs[mesh] - 0.002f : i == 1 ? -zs[mesh] + 0.5f * ws[mesh] : -zs[mesh] + ws[mesh] + 0.01f, sx = sqrtf(1.0f - zl * zl);
+            env_vertex_t v = env_vertex(shz_vec3_init(0, 0, -1), shz_vec3_init(sx * 3.0f, 0, zl * 3.0f), IDENT, &s, 255);
+            float base = shz_saturatef(s.para[0] - zl * s.delta[0]) * shz_saturatef(s.para[3] - zl * s.delta[3]), want = i == 0 ? 0.0f : i == 1 ? 0.5f : 1.0f;
+            CHECK(fabsf(v.r - base * want) < 3e-3f, "mesh %u fade at %f: %f want %f", mesh, zl, v.r, base * want);
+        }
+    }
+    env_shade_init(&s, (const float[3]){ 1, 1, 1 }, 1.0f, (const float[3]){ 1, 1, 1 }, 1.0f, 1.0f, ENV_LIGHT_ALPHA, ENV_LIGHT_RGB, 1.0f);
+    CHECK(s.pole_start == ENV_POLE_START && s.pole_slope == ENV_POLE_SLOPE, "env_shade_init defaults to the base mesh's fade");
+    /* the armor shader (perpendicular = parallel = white, brightness 1): no fresnel, the colour is mask x 0.5 at any angle */
+    for (int i = 0; i < 4; i++) {
+        env_vertex_t v = env_vertex(shz_vec3_init(0, 0, 1), shz_vec3_init(i * 0.7f, 0.2f, 2.0f), IDENT, &s, 255);
+        CHECK(fabsf(v.r - 0.5f) < 1e-5f && fabsf(v.b - 0.5f) < 1e-5f, "armor colour is flat: %f", v.r);
+    }
 }
 
 static void self_checks(void) {
@@ -108,16 +145,17 @@ static int rows_mode(const char *path) {
         printf("FAIL cannot open %s\n", path);
         return 1;
     }
-    float in[28];
+    float in[29];
     for (;;) {
         int n = 0;
-        while (n < 28 && fscanf(f, "%f", &in[n]) == 1)
+        while (n < 29 && fscanf(f, "%f", &in[n]) == 1)
             n++;
-        if (n < 28)
+        if (n < 29)
             break;
         shz_vec3_t axes[3] = { shz_vec3_init(in[6], in[7], in[8]), shz_vec3_init(in[9], in[10], in[11]), shz_vec3_init(in[12], in[13], in[14]) };
         env_shade_t s;
         env_shade_init(&s, &in[16], in[19], &in[20], in[23], in[24], in[25], in[26], in[27]);
+        env_shade_pole(&s, (unsigned)in[28]);
         env_vertex_t v = env_vertex(shz_vec3_init(in[0], in[1], in[2]), shz_vec3_init(in[3], in[4], in[5]), axes, &s, (uint32_t)in[15]);
         printf("%.7f %.7f %.7f %.7f %.7f\n", v.u, v.v, v.r, v.g, v.b);
     }
@@ -129,6 +167,7 @@ int main(int argc, char **argv) {
     if (argc > 1)
         return rows_mode(argv[1]);
     self_checks();
+    level_checks();
     if (failures) {
         printf("env_reflect_test: %d FAIL\n", failures);
         return 1;

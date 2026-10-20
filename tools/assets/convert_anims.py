@@ -136,6 +136,7 @@ DCVS_VERSION = 1
 VEHICLE_ANIMATION_STEERING, VEHICLE_ANIMATION_GROUND_SPEED = 0, 5   # models/model_animation_definitions.c vehicle_animation_list_entries
 SUSPENSION_MAX = 8                                                  # units/vehicles.c: only the first 8 suspensions move
 SEAT_ENTER, SEAT_EXIT, SEAT_ACC_FB, SEAT_ACC_LR, SEAT_ACC_UD, SEAT_LOOK = 7, 8, 2, 3, 4, 9   # units/units.h _unit_seat_animation_*
+SEAT_OPENING, SEAT_CLOSING = 27, 28   # units/units.h _unit_seat_animation_opening / _closing: what unit_open / unit_close play (units.c :10656-:10661)
 ARMS = "characters\\cyborg\\fp\\fp"   # the first-person hands, over every weapon's graph
 # every player weapon kind (export_weapons.py ORDER); a map without one has no such weap tag, so the `t.path in WEAPONS` filter skips it
 WEAPONS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol",
@@ -198,7 +199,11 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
             if tag_flags and a.type == 1:
                 flags[n] = (1 if a.rot_flags[n] else 0) | (2 if a.pos_flags[n] else 0)
             if overlay_offsets and a.type == 1:
-                if np.abs(np.abs(a.rot[:, n, 3]) - 1.0).max() > 1e-4:
+                # A constant rotation is an offset only when the tag flags the node's rotation (overlay_animation_apply_scaled: TEST_FLAG(rotation_flags)). The
+                # a30 torpedo_bridge clip flags no rotation at all and carries (0, 0, -1, 0) as unused default data on its west nodes: applied, it turned the
+                # west half of the bridge round (its bind pose already carries that 180 degrees).
+                rot_tag_flags = getattr(a, "rot_flags", None)
+                if np.abs(np.abs(a.rot[:, n, 3]) - 1.0).max() > 1e-4 and (rot_tag_flags is None or rot_tag_flags[n]):
                     flags[n] |= 1
                 if np.abs(a.pos[:, n]).max() > 1e-5:
                     flags[n] |= 2
@@ -453,7 +458,23 @@ def bake_vehicle(antr, anims, index):
     breaks it has its steering clip dropped and says so in info['steering_note'])."""
     block = antr["vehicles"]
     info = {"steering": -1, "ground_speed": -1, "steering_frames": 0, "ground_speed_frames": 0, "yaw_bound": 0.0, "suspensions": [],
-            "steering_note": None, "dropped": []}
+            "steering_note": None, "dropped": [], "door_open": 0, "door_close": 0, "door_frames": [0, 0]}
+    # unit_open / unit_close (units.c :5436, :5448) set the unit state opening / closing; unit_animation_set_state looks the clip up in the `stand` unit seat
+    # (the only seat of the c_dropship and the Banshee graphs) at the seat animation slot 27 / 28. door_open / door_close = DCN2 clip index + 1, 0 none.
+    try:
+        seats = antr["units"]
+    except (KeyError, TypeError):   # a synthetic graph of the tests has no unit seats
+        seats = []
+    for seat in seats:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        seat_slots = [x["animation"] for x in seat["animations"]]
+        for key, slot in (("door_open", SEAT_OPENING), ("door_close", SEAT_CLOSING)):
+            clip = seat_slots[slot] if slot < len(seat_slots) and seat_slots[slot] is not None and seat_slots[slot] >= 0 else -1
+            if clip >= 0 and clip in index:
+                info[key] = index[clip] + 1
+                info["door_frames"][0 if key == "door_open" else 1] = anims[clip].frames
+        break
     if not len(block):
         return VEHICLE_HEAD.pack(b"DCVS", DCVS_VERSION, 0, -1, -1, 0, 0, 0, 0, 0.0), info
     v = block[0]

@@ -1,0 +1,304 @@
+"""Device controls (`ctrl`) and the a30 torpedo bridge: OpenCE devices/device_controls.c control_toggle / control_touched, devices.c device_touched /
+device_can_change_position / device_frontfacing, game/players.c player_examine_nearby_device (+ touch_device in player_handle_action), and the machine
+collision of the bridge. The C halves (tests/devices_test.c, tests/bridge_test.c, tests/control_route_test.c) are compiled and run here; the converter
+halves (control rows, controls.bin, machine_collides, the tag-flagged overlay rotation) use synthetic data; the built-asset checks skip without a build."""
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import anim_lib as al  # noqa: E402
+import convert_anims as ca  # noqa: E402
+import convert_campaign as cc  # noqa: E402
+
+CC = shutil.which(os.environ.get("CC", "gcc")) or (r"C:\msys64\mingw64\bin\gcc.exe" if Path(r"C:\msys64\mingw64\bin\gcc.exe").exists() else None)
+B = ROOT / "assets_build"
+A30 = B / "a30"
+CFLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+
+
+class FakeTag:
+    def __init__(self, path): self.path = path
+
+
+class FakePack:
+    """The three calls control_rows makes on convert_campaign.Pack."""
+    def __init__(self, nodes, paths): self.nodes, self.tags = nodes, {i: FakeTag(p) for i, p in paths.items()}
+    def dep(self, node, key): return node[key]
+    def node(self, index): return self.nodes[index]
+
+
+def control_tag(**over):
+    node = {"type": "toggle switch", "triggers when": "touched by player", "call value": 0.0, "model": 1947, "bounding radius": 0.35,
+            "bounding offset": (0.0, 0.0, 0.0), "device flags": 0, "hud text message index": 0, "automatic activation radius": 0.0,
+            "delay time ticks": 0.0, "inverse power transition time": 0.0, "inverse power acceleration time": 0.0,
+            "inverse position transition time": 1 / 30, "inverse position acceleration time": 1 / 30,
+            "inverse depowered position transition time": 1 / 30, "inverse depowered position acceleration time": 1 / 30}
+    node.update(over)
+    return node
+
+
+def build(controls, groups=None, names=None, tag=None):
+    inv = {"device groups": groups if groups is not None else [{"name": "g0", "initial value": 0.0, "flags": 0}, {"name": "bridge_control_position", "initial value": 0.0, "flags": 1}],
+           "object names": names if names is not None else [{"name": f"n{i}", "object type": "scenery", "object index": i} for i in range(5)] +
+                                                              [{"name": "bridge_control", "object type": "device control", "object index": 0}],
+           "controls": controls}
+    pack = FakePack({7: tag or control_tag()}, {7: "levels\\b30\\devices\\interior tech objects\\holo control\\holo control"})
+    scn = {"control palette": [{"name": 7}]}
+    stats = cc.new_stats()
+    return cc.control_rows(pack, inv, scn, len(inv["object names"]), lambda pos: 0, stats), stats
+
+
+def placement(**over):
+    p = {"type": 0, "name": 5, "position": [-178.04, 20.11, 35.04], "rotation": [1.56, 0.003, 0.338], "power group": -1, "position group": 1,
+         "device flags": 4, "control flags": 1, "custom control name": 1}
+    p.update(over)
+    return p
+
+
+class ControlRowTests(unittest.TestCase):
+    def test_a30_control_row_and_table(self):
+        (doors, table, next_id), stats = build([placement()])
+        self.assertEqual(len(doors), 1)
+        self.assertEqual(len(doors[0]), struct.calcsize(cc.DOOR_ROW))
+        row = struct.unpack(cc.DOOR_ROW, doors[0])
+        self.assertEqual((row[0], row[1], row[2]), (5, 1947, 0))                       # object name, model tag, bsp
+        self.assertEqual(row[3], 2 | 4 << 8)                                           # operates automatically bit, device flags 4 (change once)
+        self.assertEqual((row[12], row[13], row[14], row[15]), (3, 0, 4, 0))           # type 3 control, no machine flags, device flags 4, tag flags
+        self.assertEqual((row[16], row[17]), (cc.NONE, 1))                             # no power group, position group 1
+        self.assertAlmostEqual(row[-3], 0.35, places=5)                                # bounding radius
+        self.assertEqual(row[-1], cc.NONE)                                             # no animation graph
+        self.assertEqual(next_id, 6)                                                   # a named control takes no spare id
+        self.assertEqual(stats["types"], {"control": 1})
+        blob = cc.control_blob(table)
+        self.assertEqual(blob[:4], b"DCCT")
+        self.assertEqual(struct.unpack_from("<I", blob, 4)[0], 1)
+        self.assertEqual(len(blob), 8 + 40)
+        name, model, kind, when, call, flags, custom, icon, *pos = struct.unpack_from(cc.CONTROL_ROW, blob, 8)
+        self.assertEqual((name, model, kind, when, call, flags, custom, icon), (5, 1947, 0, 0, 0.0, 1, 0, 0))   # custom name 1 -> string index 0
+        self.assertAlmostEqual(pos[0], -178.04, places=2)
+
+    def test_initial_values_follow_the_groups_or_the_placement_flags(self):
+        (doors, _, _), _ = build([placement(**{"position group": 1}), placement(**{"position group": -1, "device flags": 1 | 2, "name": -1})])
+        grouped, loose = (struct.unpack(cc.DOOR_ROW, d) for d in doors)
+        # fields 10 and 11 are the initial position and power. Grouped: the group's initial value (0.0) and, with no power group, on (1.0).
+        # Loose: initially open (device flag 1) and initially off (device flag 2). OpenCE devices.c device_add_scenario_information.
+        self.assertEqual((grouped[10], grouped[11]), (0.0, 1.0))
+        self.assertEqual((loose[10], loose[11]), (1.0, 0.0))
+
+    def test_unnamed_controls_take_spare_ids_and_no_custom_name_is_minus_one(self):
+        (doors, table, next_id), _ = build([placement(name=-1, **{"custom control name": 0}), placement(name=-1, **{"custom control name": 3})],
+                                           names=[{"name": "x", "object type": "scenery", "object index": 0}])
+        self.assertEqual([struct.unpack(cc.DOOR_ROW, d)[0] for d in doors], [1, 2])
+        self.assertEqual(next_id, 3)
+        self.assertEqual([struct.unpack(cc.CONTROL_ROW, t)[6] for t in table], [-1, 2])
+
+    def test_every_control_type_and_trigger_has_its_opence_number(self):
+        self.assertEqual(cc.CONTROL_TYPES, ("toggle switch", "on button", "off button", "call button"))
+        self.assertEqual(cc.CONTROL_TRIGGERS, ("touched by player", "destroyed"))
+        for number, name in enumerate(cc.CONTROL_TYPES):
+            (_, table, _), _ = build([placement()], tag=control_tag(type=name, **{"call value": 0.25}))
+            self.assertEqual(struct.unpack(cc.CONTROL_ROW, table[0])[2:5], (number, 0, 0.25))
+        (_, table, _), _ = build([placement()], tag=control_tag(**{"triggers when": "destroyed"}))
+        self.assertEqual(struct.unpack(cc.CONTROL_ROW, table[0])[3], 1)
+        with self.assertRaises(ValueError):
+            build([placement()], tag=control_tag(type="lever"))
+
+    def test_no_controls_no_file(self):
+        (doors, table, _), _ = build([])
+        self.assertEqual((doors, table, cc.control_blob(table)), ([], [], None))
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "controls.bin").write_bytes(b"stale")
+            cc.write_controls(source, None)
+            self.assertFalse((source / "controls.bin").exists())                        # a rebuild of a map without controls leaves no stale file
+            cc.write_controls(source, cc.control_blob(build([placement()])[0][1]))
+            self.assertTrue((source / "controls.bin").exists())
+
+    def test_machine_collides(self):
+        class Module: COLLIDING_MACHINES = ("levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge",)
+        self.assertTrue(cc.machine_collides(None, "levels\\a10\\devices\\doors\\door small\\door small"))
+        self.assertFalse(cc.machine_collides(None, "levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge"))
+        self.assertTrue(cc.machine_collides(Module, "Levels\\A30\\Devices\\Torpedo_Bridge\\torpedo_bridge"))   # case blind, like the tag index
+        self.assertFalse(cc.machine_collides(Module, "levels\\a10\\devices\\light\\light"))
+        import campaign_maps
+        self.assertEqual(campaign_maps.load("a30").COLLIDING_MACHINES, Module.COLLIDING_MACHINES)
+        self.assertFalse(hasattr(campaign_maps.load("a10"), "COLLIDING_MACHINES"))     # a10's package stays as it was
+
+
+class OverlayRotationTests(unittest.TestCase):
+    """OpenCE overlay_animation_apply_scaled applies a node's rotation only when the tag flags it. The a30 torpedo_bridge clip flags no rotation and holds
+    (0, 0, -1, 0) as unused default data on its west nodes; baking it turned the west half of the bridge round."""
+    def clip(self, rot_flags):
+        a = al.Anim()
+        a.name, a.type, a.frames, a.loop, a.next, a.data = "device position", 1, 3, 0, -1, True
+        rot = np.zeros((3, 2, 4), np.float32)
+        rot[..., 3] = 1
+        rot[:, 1] = (0, 0, -1, 0)                           # node 1: a constant half turn
+        pos = np.zeros((3, 2, 3), np.float32)
+        pos[:, 1, 0] = (0, 6, 12)                           # and it slides
+        a.rot, a.pos, a.scale = rot, pos, np.ones((3, 2), np.float32)
+        if rot_flags is not None:
+            a.rot_flags, a.pos_flags = rot_flags, [False, True]
+        return a
+
+    def flags(self, rot_flags):
+        blob, count, _ = ca.bake_values([("root", -1), ("west", 0)], [self.clip(rot_flags)], overlay_offsets=True)
+        table = 64 + ((2 * 2 + 3) & ~3)
+        offset = struct.unpack_from("<I", blob, table + 40)[0]
+        return list(blob[offset:offset + 2])
+
+    def test_unflagged_constant_rotation_is_not_baked(self):
+        self.assertEqual(self.flags([False, False]), [0, 2])      # the slide stays, the half turn does not
+        self.assertEqual(self.flags([False, True]), [0, 3])       # flagged by the tag: it is an offset
+        self.assertEqual(self.flags(None), [0, 3])                # a clip with no tag flags (synthetic): the old rule, kept
+
+
+@unittest.skipUnless(CC, "host compiler unavailable")
+class HostCTests(unittest.TestCase):
+    def compile(self, name, sources, out):
+        exe = Path(out) / (name + (".exe" if os.name == "nt" else ""))
+        subprocess.run([CC, *CFLAGS, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True, cwd=ROOT)
+        return exe
+
+    def test_devices_and_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = self.compile("devices_test", ["tests/devices_test.c", "src/devices.c"], directory)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("devices test passed", run.stdout)
+
+    @unittest.skipUnless((A30 / "campaign/doorcoll.pak").exists() and (A30 / "anims.pak").exists() and (A30 / "models.pak").exists() and (A30 / "bsp/a30_a.dcc").exists(),
+                         "a30 not built")
+    def test_the_bridge_closes_the_gap_when_extended(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = self.compile("bridge_test", ["tests/bridge_test.c", "src/devices.c", "src/collision.c", "src/anim.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], directory)
+            run = subprocess.run([str(exe), str(A30 / "models.pak"), str(A30 / "anims.pak"), str(A30 / "campaign/doorcoll.pak"), str(A30 / "bsp/a30_a.dcc")],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.strip(), "ok", run.stdout)
+
+    @unittest.skipUnless((A30 / "campaign/a30.dccp").exists() and (A30 / "campaign/controls.bin").exists(), "a30 not built")
+    def test_the_bridge_control_on_the_built_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = self.compile("control_route_test", ["tests/control_route_test.c", "src/campaign.c", "src/devices.c", "src/collision.c"], directory)
+            run = subprocess.run([str(exe), str(A30 / "campaign/a30.dccp"), str(A30 / "campaign/controls.bin")], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.strip(), "ok", run.stdout)
+
+
+class WiringSourceRules(unittest.TestCase):
+    """level.c and hud_game.c cannot be built on the host (the KOS build of the dev image compiles them): the rules of the F1 wiring are pinned as text."""
+    LEVEL = (ROOT / "src/level.c").read_text(errors="replace").replace("\r\n", "\n")
+    HUD = (ROOT / "src/hud_game.c").read_text(errors="replace").replace("\r\n", "\n")
+
+    def function(self, name):
+        start = self.LEVEL.index(f"static {'void' if name != 'vehicle_trace' else 'int'} {name}(") if f"static void {name}(" in self.LEVEL or f"static int {name}(" in self.LEVEL else -1
+        self.assertGreaterEqual(start, 0, name)
+        return self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
+
+    def test_table_is_loaded_with_the_package_and_cleared_with_the_map(self):
+        self.assertIn('controls_load(map_file("campaign/controls.bin"));', self.LEVEL)
+        self.assertIn("controls_load(NULL);", self.LEVEL)
+
+    def test_placements_bind_in_the_area_load(self):
+        load = self.LEVEL[self.LEVEL.index("devices_clear_area(&devices);"):]
+        load = load[:load.index("add_object_collision();")]
+        self.assertIn("device_controls_clear_area(&device_controls);", load)
+        self.assertIn("if(p->kind==6) { control_bind_placement(p,m);continue; }", load)
+        bind = self.function("control_bind_placement")
+        self.assertIn("d->type != 3", bind)
+        self.assertIn('vehicle_marker_named(m, "front"', bind)
+        self.assertIn("devices_bind(&devices, d->object_name, p->pos, p->r);", bind)
+        self.assertIn("device_control_bind(&device_controls, c, p->r", bind)
+
+    def test_offer_press_and_priorities(self):
+        offer = self.function("control_offer_update")
+        self.assertIn("device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, fwd_axis)", offer)
+        self.assertIn("player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on", offer)
+        self.assertIn("vehicle_action_reset(&vehicle_offer);", offer)                    # touch_device (10) outranks enter_vehicle (8)
+        self.assertIn("hud_game_vehicle_prompt(3, c->custom_name, -1);", offer)
+        self.assertIn("hud_game_vehicle_prompt(4, c->icon_text, -1);", offer)
+        touch = self.function("control_player_touch")
+        self.assertIn("device_control_touch(&devices, c)", touch)
+        self.assertIn("control_latch = 1;", touch)
+        self.assertIn("control_offer>=0 && ((co.pressed>>ACT_RELOAD)&1)) control_player_touch();", self.LEVEL)
+        self.assertIn("control_offer<0 && !control_latch && !wall_kit, dt)", self.LEVEL)   # the press that used it does not reload
+
+    def test_machines_are_floors_for_the_player_and_the_vehicles(self):
+        self.assertIn("body_devices_clip(feet, end, head, &t);", self.LEVEL)
+        self.assertIn("devices_trace(&devices,a,b,COLL_RADIUS,n)", self.function("body_devices_clip"))
+        self.assertIn("devices_trace(&devices, a, b, radius, n)", self.function("vehicle_trace"))
+        self.assertLess(self.LEVEL.index("coll_trace_body_height(feet, end,head, &t)"), self.LEVEL.index("body_devices_clip(feet, end, head, &t);"))
+
+    def test_prompts_use_the_opence_messages(self):
+        self.assertIn('veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device"', self.HUD)
+        self.assertIn("custom_object_names", self.HUD)
+        self.assertIn("load_tag(&pak, custom_names_tag, 0);", self.HUD)
+
+
+class BuiltDataTests(unittest.TestCase):
+    @unittest.skipUnless((A30 / "campaign/controls.bin").exists(), "a30 not built")
+    def test_a30_controls_bin_matches_the_scenario(self):
+        blob = (A30 / "campaign/controls.bin").read_bytes()
+        self.assertEqual((blob[:4], struct.unpack_from("<I", blob, 4)[0], len(blob)), (b"DCCT", 1, 48))
+        name, model, kind, when, call, flags, custom, icon, *pos = struct.unpack_from(cc.CONTROL_ROW, blob, 8)
+        self.assertEqual((name, model, kind, when, flags, custom), (5, 1947, 0, 0, 1, 0))   # bridge_control: toggle, touched, both sides, "activate light bridge"
+        package = cc.read_package(A30 / "campaign/a30.dccp")
+        controls = [d for d in package["doors"] if d[12] == 3]
+        self.assertEqual(len(controls), 1)
+        self.assertEqual((controls[0][0], controls[0][1], controls[0][17]), (5, 1947, 1))    # same name, model, position group 1 (change only once)
+        self.assertEqual(package["groups"][1][2], 1)
+        self.assertEqual(package["doors"][-1][0], 5, "control rows come after every machine row, so no machine's runtime group index moves")
+        bridge = [d for d in package["doors"] if d[0] == 10]
+        self.assertEqual((bridge[0][12], bridge[0][3] & 1, bridge[0][17]), (1, 1, 1))        # a platform that collides, on the same group
+
+    @unittest.skipUnless((A30 / "campaign/doorcoll.pak").exists(), "a30 not built")
+    def test_a30_door_collision_holds_the_bridge(self):
+        data = (A30 / "campaign/doorcoll.pak").read_bytes()
+        self.assertEqual(data[:4], b"DCD2")
+        count, = struct.unpack_from("<I", data, 4)
+        self.assertEqual(count, 1)                                                         # was empty (16 bytes): a non-door machine had no collision
+        tag, first, parts = struct.unpack_from("<3I", data, 8)
+        self.assertEqual((tag, first, parts), (1924, 0, 4))                                # torpedo_bridge, four collision nodes
+
+    def test_every_built_map_with_controls_has_matching_rows(self):
+        checked = 0
+        for directory in sorted(B.iterdir()):
+            controls = directory / "campaign/controls.bin"
+            package = directory / "campaign" / f"{directory.name}.dccp"
+            if not controls.exists() or not package.exists():
+                continue
+            blob = controls.read_bytes()
+            count, = struct.unpack_from("<I", blob, 4)
+            self.assertEqual((blob[:4], len(blob)), (b"DCCT", 8 + 40 * count), directory.name)
+            self.assertLessEqual(count, 32, directory.name)                                # DEVICE_CONTROL_MAX
+            rows = [d for d in cc.read_package(package)["doors"] if d[12] == 3]
+            if len(rows) != count:
+                self.skipTest(f"{directory.name}: package and controls.bin are from different builds")
+            for i in range(count):
+                name, model, kind, when, *_ = struct.unpack_from(cc.CONTROL_ROW, blob, 8 + 40 * i)
+                self.assertEqual((name, model), (rows[i][0], rows[i][1]), directory.name)
+                self.assertTrue(kind < 4 and when < 2, directory.name)
+            checked += 1
+        if not checked:
+            self.skipTest("no built map has a control")
+
+    def test_a10_has_no_controls(self):
+        package = B / "a10/campaign/a10.dccp"
+        if not package.exists():
+            self.skipTest("a10 not built")
+        self.assertFalse((B / "a10/campaign/controls.bin").exists())
+        self.assertFalse([d for d in cc.read_package(package)["doors"] if d[12] == 3])
+
+
+if __name__ == "__main__":
+    unittest.main()

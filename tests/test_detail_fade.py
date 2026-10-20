@@ -39,17 +39,19 @@ class DetailFadeTests(unittest.TestCase):
     def test_draw_detail_uses_slider(self):
         text = self.level()
         body = self.body(text, "static void draw_detail(void)")
-        self.assertIn("detail_far <= 0.0f", body)                 # Off: returns at once
-        self.assertNotIn("DETAIL_FAR", body)                      # the slider, not the old constant
+        self.assertIn("detail_far <= 0.0f && bump_far <= 0.0f", body)  # both overlay types off: returns at once
+        self.assertNotIn("DETAIL_FAR", body)                           # the sliders, not the old constant
         self.assertIn("detail_fade_init(detail_far)", body)
-        self.assertRegex(body, r"detail_offset_n = layer->func == DETAIL_FUNC_MUL \? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2")
+        self.assertIn("int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;", body)
+        self.assertIn("float layer_far = is_bump ? bump_far : detail_far;", body)
+        self.assertRegex(body, r"detail_offset_n = func == DETAIL_FUNC_MUL \? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2")
         self.assertIn("detail_offset_n = 0.0f;", body)            # nothing else drawn after it gets an offset
 
     def test_offset_written_by_both_emitters(self):
         text = self.level()
         self.assertIn("detail_fade_offset(v[i][5], detail_offset_n)", self.body(text, "static void emit("))
         self.assertIn("detail_fade_offset(v[5], detail_offset_n)", self.body(text, "static inline uint32_t chunk_oargb("))   # strip_put takes it as an argument
-        self.assertIn("chunk_oargb(a)", self.body(text, "static void draw_chunk("))
+        self.assertIn("chunk_oargb(st[k], a)", self.body(text, "static void draw_chunk("))
         self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p,", self.body(text, "static void draw_chunk("))
 
     def test_specular_only_on_detail_headers(self):

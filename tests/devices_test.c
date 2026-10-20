@@ -248,6 +248,119 @@ int main(void) {
         devices_update(d, 0, NULL, 0);
         assert(d->tick == DEVICE_MAX_TICKS);
     }
+    /* ---- controls: device_controls.c control_toggle / control_touched, devices.c device_can_change_position / device_frontfacing,
+     * players.c player_examine_nearby_device. a30's bridge_control: a type 3 row on position group 1 (change only once), no power group, usable from both sides ---- */
+    {
+        uint8_t blob[8 + 3 * 40];
+        device_control_t c0 = { .id = 5, .model_tag = 1947, .type = DEVICE_CONTROL_TOGGLE, .triggers_when = DEVICE_CONTROL_TOUCHED, .flags = DEVICE_CONTROL_BOTH_SIDES, .custom_name = 0, .icon_text = 0 };
+        c0.pos[0] = -178.0f;
+        device_controls_t t;
+        memcpy(blob, "DCCT", 4);
+        uint32_t one = 1;
+        memcpy(blob + 4, &one, 4);
+        memcpy(blob + 8, &c0.id, 4); memcpy(blob + 12, &c0.model_tag, 4); memcpy(blob + 16, &c0.type, 2); memcpy(blob + 18, &c0.triggers_when, 2);
+        memcpy(blob + 20, &c0.call_value, 4); memcpy(blob + 24, &c0.flags, 4); memcpy(blob + 28, &c0.custom_name, 4); memcpy(blob + 32, &c0.icon_text, 4);
+        memcpy(blob + 36, c0.pos, 12);
+        assert(device_controls_parse(&t, blob, 8 + 40) == 0 && t.count == 1 && t.c[0].id == 5 && t.c[0].model_tag == 1947 && t.c[0].type == DEVICE_CONTROL_TOGGLE &&
+               t.c[0].flags == DEVICE_CONTROL_BOTH_SIDES && t.c[0].custom_name == 0 && t.c[0].pos[0] == -178.0f);
+        assert(device_controls_parse(&t, blob, 8 + 39) < 0 && t.count == 0);                 /* wrong size */
+        assert(device_controls_parse(&t, NULL, 0) < 0 && device_controls_parse(&t, blob, 4) < 0);
+        uint8_t bad[sizeof(blob)];
+        memcpy(bad, blob, sizeof(blob)); bad[0] = 'X';
+        assert(device_controls_parse(&t, bad, 8 + 40) < 0);                                   /* magic */
+        memcpy(bad, blob, sizeof(blob)); bad[16] = 4;
+        assert(device_controls_parse(&t, bad, 8 + 40) < 0 && t.count == 0);                  /* type 4 */
+        memcpy(bad, blob, sizeof(blob)); bad[18] = 2;
+        assert(device_controls_parse(&t, bad, 8 + 40) < 0);                                   /* triggers_when 2 */
+        memcpy(bad, blob, sizeof(blob)); bad[8] = 0x80; bad[9] = 0x02;                       /* id 640 == DEVICE_NAMES */
+        assert(device_controls_parse(&t, bad, 8 + 40) < 0);
+        memcpy(bad, blob, sizeof(blob)); one = DEVICE_CONTROL_MAX + 1; memcpy(bad + 4, &one, 4);
+        assert(device_controls_parse(&t, bad, 8 + 40) < 0);                                   /* more rows than the table holds */
+    }
+    {
+        campaign_group_t g[2] = {{"first_beam_emitter_power_group", 0.0f, 0}, {"bridge_control_position", 0.0f, 1}};
+        campaign_door_t r[2] = { row(10, 1, CAMPAIGN_NONE, 1), row(5, 3, CAMPAIGN_NONE, 1) };   /* the bridge machine (a platform) and the control share the group */
+        r[1].bound_radius = 0.35f; r[1].bound_offset[2] = 0.0f; r[1].device_flags = 4; r[1].v_pos = r[1].a_pos = 0.0333f; r[1].door_open_ticks = 0;
+        devices_t *d = make(r, 2, g, 2);
+        const float zero[3] = {0, 0, 0};
+        devices_bind(d, 5, zero, IDENT);
+        assert(d->dev[5].valid && d->dev[5].type == 3 && d->dev[5].position_group == 1 && d->dev[10].position_group == 1);
+        assert(d->groups[d->dev[5].power_group].value == 1.0f && d->dev[5].power_group >= 2);   /* an ungrouped control gets a runtime power group, on */
+        device_controls_t t;
+        memset(&t, 0, sizeof(t));
+        t.count = 1;
+        t.c[0] = (device_control_t){ .id = 5, .type = DEVICE_CONTROL_TOGGLE, .triggers_when = DEVICE_CONTROL_TOUCHED, .flags = DEVICE_CONTROL_BOTH_SIDES, .custom_name = 0 };
+        device_control_bind(&t, 0, IDENT, NULL);
+        const float body[3] = {-0.5f, 0, 0}, cam[3] = {-0.6f, 0, 0.1f}, toward[3] = {1, 0, 0}, away[3] = {-1, 0, 0};
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == 0);   /* looking at it, close: on offer */
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, away) == -1);    /* looking the other way: the ray starts outside and points off */
+        const float far_body[3] = {-2.0f, 0, 0}, far_cam[3] = {-2.1f, 0, 0};
+        assert(device_control_examine(d, &t, far_body, DEVICE_BIPED_RADIUS, far_cam, toward) == -1);   /* bounding spheres (0.35 + 0.45) do not overlap */
+        const float body2[3] = {-0.7f, 0, 0}, cam2[3] = {-1.6f, 0, 0};
+        assert(device_control_examine(d, &t, body2, DEVICE_BIPED_RADIUS, cam2, toward) == -1);   /* fast_vector_intersects_sphere is the 1 wu segment: it falls short */
+        const float cam3[3] = {-0.9f, 0, 0};
+        assert(device_control_examine(d, &t, body2, DEVICE_BIPED_RADIUS, cam3, toward) == 0);    /* 0.9 wu from the centre: the segment reaches the sphere's edge */
+        t.c[0].bound = 0;
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);     /* not bound into the loaded BSP */
+        t.c[0].bound = 1;
+        /* device_frontfacing: without "usable from both sides" and with a front marker facing +x, the player must look against it (from the +x side) */
+        t.c[0].flags = 0; t.c[0].has_front = 1; t.c[0].front[0] = 1;
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);     /* looking along the front: from behind */
+        assert(device_control_frontfacing(&t.c[0], away) && !device_control_frontfacing(&t.c[0], toward));
+        const float body_f[3] = {0.5f, 0, 0}, cam_f[3] = {0.6f, 0, 0.1f};
+        assert(device_control_examine(d, &t, body_f, DEVICE_BIPED_RADIUS, cam_f, away) == 0);    /* in front of it, looking at it */
+        t.c[0].has_front = 0;
+        assert(device_control_frontfacing(&t.c[0], toward));                                     /* a model with no "front" marker: always front facing */
+        t.c[0].flags = DEVICE_CONTROL_BOTH_SIDES;
+        assert(device_can_change_position(d, 5) && !device_can_change_position(d, 77));
+        /* use it: control_touched -> control_toggle sets the shared position group once; the bridge machine follows it */
+        assert(d->groups[1].value == 0 && d->dev[10].position == 0);
+        assert(device_control_touch(d, &t.c[0]) == 1 && d->groups[1].value == 1.0f && (d->groups[1].flags & DEVICE_GROUP_CHANGED));
+        ticks(d, 400, NULL, 0);
+        assert(d->dev[10].position == 1.0f && d->dev[5].position == 1.0f);
+        /* the group is change-only-once and now spent: no offer, a second touch is denied (control_toggle -> the denied effect) */
+        assert(!device_can_change_position(d, 5));
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);
+        assert(device_control_touch(d, &t.c[0]) == 0 && d->groups[1].value == 1.0f);
+    }
+    {   /* control_toggle: type toggle / on button / off button / call button, triggers_when, usability, power; the nearer of two controls is the offer */
+        campaign_door_t r[3] = { row(1, 3, CAMPAIGN_NONE, CAMPAIGN_NONE), row(2, 3, CAMPAIGN_NONE, CAMPAIGN_NONE), row(3, 3, CAMPAIGN_NONE, CAMPAIGN_NONE) };
+        for (int i = 0; i < 3; i++) { r[i].bound_radius = 0.35f; r[i].bound_offset[2] = 0; }
+        r[2].device_flags = 16;                       /* not usable from any side (bit 4) */
+        devices_t *d = make(r, 3, NULL, 0);
+        device_control_t c = { .id = 1, .type = DEVICE_CONTROL_TOGGLE, .triggers_when = DEVICE_CONTROL_TOUCHED, .flags = DEVICE_CONTROL_BOTH_SIDES };
+        unsigned pg = (unsigned)d->dev[1].position_group;
+        assert(device_control_touch(d, &c) == 1 && d->groups[pg].value == 1.0f);   /* toggle 0 -> 1 */
+        assert(device_control_touch(d, &c) == 1 && d->groups[pg].value == 0.0f);   /* 1 -> 0 (the group is not change-once) */
+        c.type = DEVICE_CONTROL_ON;
+        assert(device_control_touch(d, &c) == 1 && d->groups[pg].value == 1.0f && device_control_touch(d, &c) == 0 && d->groups[pg].value == 1.0f);   /* already on: denied */
+        c.type = DEVICE_CONTROL_OFF;
+        assert(device_control_touch(d, &c) == 1 && d->groups[pg].value == 0.0f);
+        c.type = DEVICE_CONTROL_CALL; c.call_value = 0.25f;
+        assert(device_control_touch(d, &c) == 1 && d->groups[pg].value == 0.25f);
+        c.type = DEVICE_CONTROL_TOGGLE; c.triggers_when = DEVICE_CONTROL_DESTROYED;
+        assert(device_control_touch(d, &c) == 0 && d->groups[pg].value == 0.25f);  /* triggers when destroyed: a touch does nothing */
+        c.type = DEVICE_CONTROL_TOGGLE;
+        assert(device_control_toggle(d, &c) == 1 && d->groups[pg].value == 1.0f);  /* 0.25 is not above 0.5: a toggle switches on ... */
+        assert(device_control_toggle(d, &c) == 1 && d->groups[pg].value == 0.0f);  /* ... and off again */
+        device_control_t missing = { .id = 99, .type = DEVICE_CONTROL_ON };
+        assert(device_control_toggle(d, &missing) == 0);                           /* no such device */
+        assert(!device_can_change_position(d, 3));                                 /* device flag not usable */
+        devices_set_power(d, 1, 0.0f);
+        assert(!device_can_change_position(d, 1) && device_can_change_position(d, 2));   /* depowered: power group != 1 */
+        /* two controls in reach: the nearer wins */
+        device_controls_t t;
+        memset(&t, 0, sizeof(t));
+        t.count = 2;
+        t.c[0] = (device_control_t){ .id = 2, .flags = DEVICE_CONTROL_BOTH_SIDES };
+        t.c[1] = (device_control_t){ .id = 3, .flags = DEVICE_CONTROL_BOTH_SIDES };
+        d->dev[3].dflags = 0;                                                      /* usable again for this part */
+        devices_bind(d, 2, (float[3]){0.0f, 0.3f, 0}, IDENT);
+        devices_bind(d, 3, (float[3]){0.0f, -0.2f, 0}, IDENT);
+        device_control_bind(&t, 0, IDENT, NULL); device_control_bind(&t, 1, IDENT, NULL);
+        const float body[3] = {-0.5f, 0, 0}, cam[3] = {-0.6f, 0, 0}, aim[3] = {1, 0, 0};
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, aim) == 1);   /* id 3 is nearer the body */
+    }
     puts("devices test passed");
     return 0;
 }

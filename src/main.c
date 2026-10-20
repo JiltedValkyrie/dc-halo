@@ -160,6 +160,79 @@ static void item(int y, const char *label, int selected, uint64_t now) {
 static int saved_ok;
 static int level_paused;   /* the level was left with START: CAMPAIGN reads RESUME and continues from the same spot */   /* the last VMU save succeeded (or nothing to save yet and a card is present) */
 
+/* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
+static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
+    static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< CUSTOM >" };
+    static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
+    static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
+    static const char *const reflection_levels[] = { "< OFF >", "< BASIC >", "< MEDIUM >", "< FULL >" };
+    static const char *const lighting[] = { "< SIMPLE >", "< LIGHTMAP >" };
+    const video_t *v = &m->video;
+    int width = video_res_width[v->res_index];
+    value[0] = 0;
+    switch (id) {
+        case VROW_QUALITY:
+            *label = "QUALITY"; *note = "Sets every option on every tab. Changing one reads CUSTOM.";
+            snprintf(value, cap, "%s", presets[video_preset_of(v)]); break;
+        case VROW_WIDESCREEN:
+            *label = "WIDESCREEN 16:9"; *note = "Stretch picture on TV to 16:9.";
+            snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
+        case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
+            *label = "RESOLUTION";
+            *note = width >= 640 ? "Full 640x480. Sharp; applies when a level starts." : "320x240, pixel doubled: faster, HUD softer. Applies at level start.";
+            snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
+        case VROW_HUD_MARGIN:
+            *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
+            snprintf(value, cap, "%s", margins[v->hud_margin]); break;
+        case VROW_DEFAULTS:
+            *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
+        case VROW_DRAW_DISTANCE:
+            *label = "DRAW DISTANCE"; *note = "Shorter is faster; far objects pop in sooner.";
+            snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
+        case VROW_DETAIL_DISTANCE:
+            *label = "DETAIL DISTANCE"; *note = "Detail texture range, world units.";
+            if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
+            break;
+        case VROW_BUMP:
+            *label = "BUMP MAP"; *note = "Bump-relief range, world units.";
+            if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
+            break;
+        case VROW_OBJECT_DETAIL:
+            *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer Chief.";
+            snprintf(value, cap, "%s", levels[v->object_detail]); break;
+        case VROW_OBJECT_LIGHTING:
+            *label = "OBJECT LIGHTING"; *note = "Lightmap: characters take the room's light. Simple: faster.";
+            snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
+        case VROW_OBJECT_SHADOWS:
+            *label = "OBJECT SHADOWS"; *note = "Soft shadows under the nearest characters.";
+            if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
+            else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
+            break;
+        case VROW_WALL_REFLECTIONS:
+            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: fast sheen. Full: real reflection.";
+            snprintf(value, cap, "%s", reflection_levels[v->reflection_environment]); break;
+        case VROW_REFLECTION_DISTANCE:
+            *label = "REFLECTION DISTANCE"; *note = "Wall and floor reflection range, world units.";
+            snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
+        case VROW_VEHICLE_REFLECTIONS:
+            *label = "VEHICLE REFLECTIONS"; *note = "Basic: your vehicle. Medium: near ones. Full: all.";
+            snprintf(value, cap, "%s", reflection_levels[v->reflection_vehicles]); break;
+        case VROW_ARMOUR_REFLECTIONS:
+            *label = "ARMOUR REFLECTIONS"; *note = "Chief visor detail. Medium and Full: enemy sheen.";
+            snprintf(value, cap, "%s", reflection_levels[v->reflection_armour]); break;
+        case VROW_PARTICLES:
+            *label = "PARTICLES"; *note = "Most effect sprites at once.";
+            snprintf(value, cap, "< %d >", video_particle_cap[v->particles]); break;
+        case VROW_FLASHLIGHT:
+            *label = "FLASHLIGHT ON OBJECTS"; *note = "Off: the flashlight lights the world only.";
+            snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        default:
+            *label = ""; *note = ""; break;
+    }
+}
+
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     uint16_t white = rgb(220, 235, 245), dim = rgb(130, 165, 190);
     list_count = 0;
@@ -167,8 +240,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         case PAGE_MAIN: list_begin(m->main_row, MAIN_ROWS); break;
         case PAGE_PAUSE: list_begin(m->pause_row, 5); break;
         case PAGE_SETTINGS: list_begin(m->settings_row, SETTINGS_ROWS); break;
-        case PAGE_VIDEO: list_begin(m->video_row, VIDEO_ROWS); break;
-        case PAGE_VIDEO_MORE: list_begin(m->video_more_row, VIDEO_MORE_ROWS); break;
+        case PAGE_VIDEO: list_begin(m->video_row, video_tab_row_count[m->video_tab]); break;
         case PAGE_CONTROLS: list_begin(m->controls_row, CONTROLS_ROWS); break;
         case PAGE_CAMPAIGN: list_begin(m->campaign_row, m->campaign_active ? 7 : 4 + !!m->save_present); break;
         default: break;
@@ -237,52 +309,27 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         small(64, 380, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
-        char res[40];
-        int width = video_res_width[m->video.res_index];
-        snprintf(res, sizeof(res), "< %dx%d >", width, width * 3 / 4);
-        /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
-        char res_note[96];
-        if (width >= 640) snprintf(res_note, sizeof(res_note), "Full 640x480. Sharp; applies when a level starts.");
-        else snprintf(res_note, sizeof(res_note), "320x240, pixel doubled: faster, HUD softer. Applies at level start.");
-        heading(64, 140, "VIDEO SETTINGS", dim);
-        static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-        char draw[24];
-        snprintf(draw, sizeof(draw), "< %d%% >", (int)(video_draw_scale[m->video.draw_distance] * 100.0f + 0.5f));
-        static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< CUSTOM >" };
-        item_value(168, "QUALITY", presets[video_preset_of(&m->video)], m->video_row == 0, now);
-        item_value(198, "WIDESCREEN 16:9", m->video.widescreen ? "ON" : "OFF", m->video_row == 1, now);
-        item_value(228, "RESOLUTION", res, m->video_row == 2, now);
-        item_value(258, "HUD MARGIN", margins[m->video.hud_margin], m->video_row == 3, now);
-        item_value(288, "DRAW DISTANCE", draw, m->video_row == 4, now);
-        item(318, "MORE...", m->video_row == 5, now);
-        item(348, "RESTORE DEFAULTS", m->video_row == 6, now);
-        static const char *notes[] = {
-            "Sets resolution and the options below. Changing one reads CUSTOM.", "Stretch picture on TV to 16:9.", "",
-            "Keeps the HUD off the screen edges.", "Shorter is faster; far objects pop in sooner.",
-            "Object detail, particles, flashlight, detail maps.", "Balanced quality, all video options."
-        };
-        small(64, 366, m->video_row == 2 ? res_note : notes[m->video_row], dim);
+        /* Tabs (menu.h video_tab_rows): L / R switch, QUALITY is the first row of every tab. The strip sits where the page title does elsewhere. */
+        static const char *const tab_names[VIDEO_TABS] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS" };
+        int tab_x = 64;
+        for (int t = 0; t < VIDEO_TABS; ++t) {
+            int w = text_width(FONT_SMALL, tab_names[t]);
+            small(tab_x, 140, tab_names[t], t == m->video_tab ? rgb(235, 248, 255) : rgb(110, 145, 170));
+            if (t == m->video_tab) bar(tab_x - 4, 162, w + 8, 2, rgb(120, 205, 245));
+            tab_x += w + 22;
+        }
+        const char *note = "";
+        for (int r = 0; r < video_tab_row_count[m->video_tab]; ++r) {
+            const char *label, *row_note;
+            char value[40];
+            video_row_text(m, video_tab_rows[m->video_tab][r], &label, value, sizeof(value), &row_note);
+            if (value[0]) item_value(168, label, value, r == m->video_row, now);
+            else item(168, label, r == m->video_row, now);
+            if (r == m->video_row) note = row_note;
+        }
+        small(64, 366, note, dim);
         small(64, 384, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
-        hint = "LEFT/RIGHT: ADJUST   B: BACK";
-    } else if (m->page == PAGE_VIDEO_MORE) {
-        static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
-        char particles[24], detail[24];
-        snprintf(particles, sizeof(particles), "< %d >", video_particle_cap[m->video.particles]);
-        if (video_detail_distance[m->video.detail_distance] <= 0.0f) snprintf(detail, sizeof(detail), "< OFF >");
-        else snprintf(detail, sizeof(detail), "< %d >", (int)video_detail_distance[m->video.detail_distance]);
-        heading(64, 140, "MORE VIDEO SETTINGS", dim);
-        item_value(186, "OBJECT DETAIL", levels[m->video.object_detail], m->video_more_row == 0, now);
-        item_value(220, "PARTICLES", particles, m->video_more_row == 1, now);
-        item_value(254, "FLASHLIGHT ON OBJECTS", m->video.flash_objects ? "ON" : "OFF", m->video_more_row == 2, now);
-        item_value(288, "DETAIL DISTANCE", detail, m->video_more_row == 3, now);
-        item(322, "BACK", m->video_more_row == 4, now);
-        static const char *notes[] = {
-            "Lower uses simpler models and cards sooner.", "Most effect sprites at once.",
-            "Off: the flashlight lights the world only.", "Detail texture range, world units.", "Back to VIDEO SETTINGS."
-        };
-        small(64, 366, notes[m->video_more_row], dim);
-        small(64, 384, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
-        hint = "LEFT/RIGHT: ADJUST   B: BACK";
+        hint = "L / R: TAB   LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_CAMPAIGN) {
         heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);
         static const char *const names[]={"EASY","NORMAL","HEROIC","LEGENDARY"};

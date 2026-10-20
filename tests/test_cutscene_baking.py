@@ -433,15 +433,16 @@ class ExplicitProfileBakeTests(unittest.TestCase):
 
     def test_profile_bake_group_has_the_explicit_order(self):
         self.assertEqual(self.builder.expand_steps(["profile-bake"]),
-                         ["custom-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"])
+                         ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"])
         self.assertEqual(self.builder.expand_steps(["cinematics", "profile-bake", "sfx"]),
-                         ["cinematics", "custom-models", "campaign-runtime", "placements", "scripted-impostors", "sfx"])
+                         ["cinematics", "custom-models", "preferred-models", "campaign-runtime", "placements", "scripted-impostors", "sfx"])
         # imported actors are appended after the converters that build the files and before everything that reads models.json
         order = list(self.builder.STEPS)
         for before in ("models", "bitmaps", "anims", "tags", "impostors"):
             self.assertLess(order.index(before), order.index("custom-models"), before)
+        self.assertLess(order.index("custom-models"), order.index("preferred-models"))
         for after in ("campaign-runtime", "cinematics", "scripted-impostors"):
-            self.assertLess(order.index("custom-models"), order.index(after), after)
+            self.assertLess(order.index("preferred-models"), order.index(after), after)
         self.assertTrue(set(self.builder.PROFILE_STEPS) <= set(self.builder.STEPS))
         self.assertLess(order.index("weapons"), order.index("custom-models"))   # weapons.bin comes with the converted tags
         self.assertLess(list(self.builder.STEPS).index("placements"), list(self.builder.STEPS).index("cinematics"))

@@ -38,18 +38,21 @@ MIXED_HARNESS = r'''
 #include "impostor.h"
 #include "cinematic.h"
 #include "texcap.h"
-typedef struct motion_card { struct motion_card *next; unsigned clip; void *mem; uint32_t bytes, metadata_bytes; void *data; } motion_card_t;
+typedef struct motion_card { struct motion_card *next; unsigned clip; void *mem; uint32_t bytes, metadata_bytes; void *data; uint8_t *tex_ram; uint8_t lazy; } motion_card_t;
 typedef struct {
     uint32_t tag;
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
             motion_tried, held_card, machine;
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
+    void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
     unsigned shaders; int *tex;
     struct { int tex; } *detail;   /* level.c model_detail_t: DCMD v2 object detail layers, none here */
-    struct { int tex; } *env;   /* level.c model_env_t: the Chief visor's reflection sphere map, none here */
+    struct { int tex; unsigned char min_level; } *env;   /* level.c model_env_t: the Chief's reflection sphere maps, none here */
 } model_t;
+static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
+static unsigned env_resident_level(void) { return 3; }
 typedef struct { uint16_t model; uint8_t representation; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
@@ -58,7 +61,7 @@ static placement_t *placements; static uint32_t static_placement_count;
 static pak_texture *entries; static gpu_texture *textures;
 static int cinema_mode, loading_textures;
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
-static void *xf, *xf_out, *xf_argb, *xf_scr;
+static void *xf, *xf_out, *xf_argb, *xf_oargb, *xf_scr;
 #define memalign(a, n) malloc(n)
 #define XF_STRIDE 8
 static unsigned frees;
@@ -236,7 +239,9 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <string.h>
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
-typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; struct { int tex; } *env; } model_t;
+typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; struct { int tex; unsigned char min_level; } *env; } model_t;
+static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no reflection here */
+static unsigned env_resident_level(void) { return 3; }
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
@@ -249,9 +254,10 @@ static uint32_t model_count=1,counts[7],entry_count=7;
 static pak_texture *entries;
 static gpu_texture *textures;
 static FILE *pak;
-static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
+static void *bsp,*xf,*xf_out,*xf_argb,*xf_oargb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
 static uint32_t portal_adj_start[257], entry_epoch;   /* find_entry's cache stamp */
-static int *material_texture;
+static int *material_texture, *material_env_texture;
+static void *world_env;
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 static void *detail_layers;
 static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;
@@ -261,6 +267,9 @@ static int space_threshold,space_basis,space_engine_ready;
 static uint32_t space_engine_shader;
 static unsigned gpu_frees,model_unloads;
 static void reset_fx_headers(void) {}
+typedef struct { int unused; } objlight_grid_t;
+static objlight_grid_t light_grid;   /* level.c: the object light grid (objlight.h); not under test */
+static void objlight_free(objlight_grid_t *grid) { (void)grid; }
 static void coll_free(void) {}
 static int extra_set=1,objcoll_clears;
 static void coll_set_extra(void *fn) { extra_set=fn!=NULL; }   /* collision.h hook; the objcoll trace in the game */
@@ -356,14 +365,15 @@ typedef struct { unsigned anim_count; } anim_set_t;
 typedef struct {
     uint32_t tag;
     uint8_t hero, distant, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
-            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine, far_card;
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine, far_card, cortana;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
+    pvr_ptr_t motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
 } model_t;
 typedef struct { uint16_t model; } placement_t;
 static int far_scenery(const placement_t *pl) { (void)pl; return 0; }   /* level.c: gameplay far scenery; none in these cutscene fixtures */
 typedef struct { uint8_t side, fmt, flags, mips; } pak_texture;
-typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr; } gpu_texture;
+typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr, add_full; } gpu_texture;
 static model_t *models; static uint32_t model_count, placement_count, card_vram, motion_card_ram;
 static placement_t *placements;
 static int cinema_mode; static unsigned stats_scene;

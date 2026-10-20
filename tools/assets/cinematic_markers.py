@@ -32,8 +32,8 @@ def quaternion(m):
 
 
 class Markers:
-    def __init__(self, inventory):
-        self.map = ht.load_map('a10')
+    def __init__(self, inventory, map_name='a10'):
+        self.map = ht.load_map(map_name)
         self.tags = {t.index: t for t in self.map.tags}
         self.inventory = inventory
 

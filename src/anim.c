@@ -740,6 +740,19 @@ void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count
     }
 }
 
+void anim_orient_state(const anim_set_t *set, int anim, float frame, int prev_anim, float prev_frame, float weight, anim_orient_t io[]) {
+    if (anim < 0 || anim >= set->anim_count || set->node_count > ANIM_MAX_NODES) return;
+    anim_orient_t clip[ANIM_MAX_NODES];
+    anim_orient_base(set, anim, frame, clip);
+    if (weight < 1.0f) {
+        anim_orient_t from[ANIM_MAX_NODES];
+        if (prev_anim >= 0 && prev_anim < set->anim_count) anim_orient_base(set, prev_anim, prev_frame, from);
+        else memcpy(from, io, (size_t)set->node_count * sizeof(io[0]));
+        anim_orient_blend(from, clip, set->node_count, weight);
+    }
+    memcpy(io, clip, (size_t)set->node_count * sizeof(io[0]));
+}
+
 void anim_world(const anim_set_t *set, const anim_orient_t o[], const anim_mat_t *root, anim_mat_t world[]) {
     for (int n = 0; n < set->node_count; n++) {
         anim_mat_t local;

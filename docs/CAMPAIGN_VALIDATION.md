@@ -140,7 +140,7 @@ Implemented route: opening x10 -> cryo controls exercise -> bridge x20 ->
 combat across a10a..a10g -> lifeboat escape x30 -> Thank You -> title.
 New campaign, difficulty, pause/resume, checkpoint retry and abandon connected.
 Where crouch and weapon swap share a button (`controls.c`), a hold crouches and a
-tap swaps. Standing blocked by low ceiling.
+tap crouches. Standing blocked by low ceiling.
 
 ## Checks passed
 

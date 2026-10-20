@@ -1,16 +1,28 @@
 #include "fx.h"
 
+#include <math.h>
 #include <string.h>
 
 /* Sheet tags and sprite rectangles are from assets_build/a10/bitmaps.json (the first sequence of each Halo particle bitmap):
- * flash h generic muzzle, sparks impact, smoke cloud, fire cloud. */
-static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83 };   /* a10; tag indices differ per map: fx_set_sheet_tag */
+ * flash h generic muzzle, sparks impact, smoke cloud, fire cloud, plasma burn (the one black explosion scorch). */
+static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83, 1646 };   /* a10; tag indices differ per map: fx_set_sheet_tag */
 static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
     { { 0.0f, 0.40625f, 0.390625f, 0.8046875f }, { 0.0f, 0.0f, 0.390625f, 0.3984375f }, { 0.390625f, 0.0f, 0.78125f, 0.3984375f } },
     { { 0.5625f, 0.0f, 0.96875f, 0.40625f }, { 0.0f, 0.0f, 0.53125f, 0.5f }, { 0.0f, 0.5f, 0.453125f, 0.9375f } },
     { { 0.0f, 0.78125f, 0.14453125f, 0.921875f }, { 0.734375f, 0.78125f, 0.875f, 0.91796875f }, { 0.4375f, 0.78125f, 0.578125f, 0.921875f } },
     { { 0.703125f, 0.84375f, 0.84375f, 0.984375f }, { 0.0f, 0.0f, 0.140625f, 0.140625f }, { 0.140625f, 0.0f, 0.28125f, 0.140625f } },
+    { { 0.0f, 0.0f, 0.5f, 0.5f }, { 0.0f, 0.0f, 0.5f, 0.5f }, { 0.0f, 0.0f, 0.5f, 0.5f } },
 };
+
+/* VIDEO presets: visible count, life, decay (seconds). OpenCE keeps a stamp until lifetime then fades over decay_time
+ * (decals.c decal_update); lifetime 0 stays forever. Dreamcast caps the pool and uses a finite life. */
+static const unsigned decal_cap_by_quality[FX_DECAL_QUALITY_COUNT] = { 24, 64, 128 };
+static const float decal_life_by_quality[FX_DECAL_QUALITY_COUNT] = { 8.0f, 22.0f, 45.0f };
+static const float decal_decay_by_quality[FX_DECAL_QUALITY_COUNT] = { 2.0f, 5.0f, 10.0f };
+#define FX_DECAL_BULLET 0.035f
+#define FX_DECAL_BLAST 0.40f
+#define FX_DECAL_BLAST_MIN 0.35f
+#define FX_DECAL_BLAST_MAX 1.80f
 
 static float frand(fx_t *fx) {   /* 0..1 */
     uint32_t x = fx->rng;
@@ -25,6 +37,20 @@ void fx_init(fx_t *fx) {
     memset(fx, 0, sizeof(*fx));
     fx->rng = 0x9e3779b9u;
     fx->cap = FX_MAX;
+    fx_set_decal_quality(fx, 1);   /* Balanced */
+}
+
+void fx_set_decal_quality(fx_t *fx, int level) {
+    if (level < 0)
+        level = 0;
+    if (level >= FX_DECAL_QUALITY_COUNT)
+        level = FX_DECAL_QUALITY_COUNT - 1;
+    fx->decal_quality = (uint8_t)level;
+    fx->decal_cap = decal_cap_by_quality[level];
+    for (unsigned i = fx->decal_cap; i < FX_DECAL_MAX; i++)
+        fx->d[i].live = 0;
+    if (fx->decal_next >= fx->decal_cap)
+        fx->decal_next = 0;
 }
 
 void fx_set_cap(fx_t *fx, unsigned cap) {
@@ -40,6 +66,26 @@ unsigned fx_live(const fx_t *fx) {
     for (int i = 0; i < FX_MAX; i++)
         n += fx->p[i].live;
     return n;
+}
+
+unsigned fx_decal_live(const fx_t *fx) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < FX_DECAL_MAX; i++)
+        n += fx->d[i].live;
+    return n;
+}
+
+float fx_decal_fade(const fx_decal_t *d) {
+    if (!d->live)
+        return 0.0f;
+    if (d->life <= 0.0f)
+        return 1.0f;   /* OpenCE: lifetime 0 never expires */
+    float remain = d->life - d->age;
+    if (remain <= 0.0f)
+        return 0.0f;
+    if (d->decay > 0.0f && remain < d->decay)
+        return remain / d->decay;
+    return 1.0f;
 }
 
 static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const float pos[3], float life, float size0, float size1) {
@@ -81,7 +127,35 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
     tint(s, 0.55f, 0.55f, 0.55f);
 }
 
+void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius) {
+    unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
+    if (cap > FX_DECAL_MAX)
+        cap = FX_DECAL_MAX;
+    fx_decal_t *d = &fx->d[fx->decal_next % cap];
+    fx->decal_next = (fx->decal_next + 1) % cap;
+    memset(d, 0, sizeof(*d));
+    memcpy(d->pos, pos, sizeof(d->pos));
+    float nx = normal[0], ny = normal[1], nz = normal[2];
+    float len2 = nx * nx + ny * ny + nz * nz;
+    if (len2 < 1.0e-8f) {
+        nx = 0.0f; ny = 0.0f; nz = 1.0f;
+    } else {
+        float inv = 1.0f / sqrtf(len2);
+        nx *= inv; ny *= inv; nz *= inv;
+    }
+    d->n[0] = nx; d->n[1] = ny; d->n[2] = nz;
+    d->radius = radius > 0.01f ? radius : 0.01f;
+    d->rot = frand(fx) * 6.2831853f;   /* OpenCE random rotation unless the tag sets no_random_rotation */
+    unsigned q = fx->decal_quality;
+    if (q >= FX_DECAL_QUALITY_COUNT)
+        q = 1;
+    d->life = decal_life_by_quality[q];
+    d->decay = decal_decay_by_quality[q];
+    d->live = 1;
+}
+
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
+    fx_decal(fx, pos, normal, FX_DECAL_BULLET);
     for (int i = 0; i < 4; i++) {
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f, 0.004f);
         cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
@@ -105,6 +179,12 @@ void fx_trail(fx_t *fx, const float pos[3]) {
 
 void fx_explosion(fx_t *fx, const float pos[3], float radius) {
     static const float up[3] = { 0, 0, 1 };
+    float burn = radius * FX_DECAL_BLAST;
+    if (burn < FX_DECAL_BLAST_MIN)
+        burn = FX_DECAL_BLAST_MIN;
+    if (burn > FX_DECAL_BLAST_MAX)
+        burn = FX_DECAL_BLAST_MAX;
+    fx_decal(fx, pos, up, burn);
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
     tint(f, 1.0f, 0.9f, 0.7f);
     for (int i = 0; i < 6; i++) {   /* fireball puffs */
@@ -148,6 +228,14 @@ void fx_update(fx_t *fx, float dt) {
             p->pos[k] += p->vel[k] * dt;
         }
         p->rot += p->spin * dt;
+    }
+    for (unsigned i = 0; i < FX_DECAL_MAX; i++) {
+        fx_decal_t *d = &fx->d[i];
+        if (!d->live)
+            continue;
+        d->age += dt;
+        if (d->life > 0.0f && d->age >= d->life)
+            d->live = 0;
     }
 }
 

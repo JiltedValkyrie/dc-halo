@@ -239,6 +239,17 @@ static void test_cargo(void) {
     for (unsigned k = (unsigned)warthog_pl + 1; k < defs.placement_count; k++) if (defs.placements[k].type == 0) { warthog_pl2 = (int)k; break; }
     int jeep_b = vehicle_create(&vs, &defs, NULL, warthog_pl2, wpos, wrot, 0);
     CHECK(jeep_b >= 0 && vehicle_cargo_load(&vs, &defs, pel, jeep_b, h_cargo) == -1 && vs.v[jeep_b].parent == 0, "a second jeep finds the one cargo seat filled");
+    {   /* work item E: mission_first lifts the jeep with its gunner in it; the player's vehicle is never lifted */
+        const unsigned h_gunner = campaign_label_hash("w-gunner");
+        vehicle_cargo_unload(&vs, jeep);
+        CHECK(vehicle_ride_reserve(&vs, &defs, jeep_b, h_gunner, 5) >= 0 && vehicle_cargo_load(&vs, &defs, pel, jeep_b, h_cargo) == seat && vs.v[jeep_b].parent == pel + 1,
+              "a Warthog with a unit of the AI in its gunner seat is cargo, too (objects.c moves the children with the parent)");
+        vehicle_cargo_unload(&vs, jeep_b);
+        vs.v[jeep_b].rider[0] = 1;
+        CHECK(vehicle_cargo_load(&vs, &defs, pel, jeep_b, h_cargo) == -1 && vs.v[jeep_b].parent == 0, "with the player in a seat it is not");
+        vs.v[jeep_b].rider[0] = 0;
+        CHECK(vehicle_cargo_load(&vs, &defs, pel, jeep, h_cargo) == seat, "the first jeep boards again");
+    }
     vehicle_destroy(&vs, jeep_b);
     CHECK(vehicle_cargo_load(&vs, &defs, jeep, pel, h_cargo) == -1 && vehicle_cargo_load(&vs, &defs, pel, pel, h_cargo) == -1, "no loops, not itself");
     vehicle_pose_t pp, cp;

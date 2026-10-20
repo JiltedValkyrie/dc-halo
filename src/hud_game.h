@@ -72,7 +72,8 @@ void hud_game_help(const char *name);
 /* The swap prompt ("Hold X to swap for <weapon>", hud message swap_weapon): the items string of the weapon, -1 to clear. Call each frame. */
 void hud_game_swap_prompt(int string_index);
 /* The vehicle prompts (vehicles spec P-B4): kind 1 "Press <action> to <seat text> the <vehicle>." (hud message enter_vehicle; arg0 = the seat's
- * hud text message index, arg1 = the vehicle's, strings of the globals' alternate icon text), kind 2 exit_vehicle (arg0 = the vehicle's), 0 clears. Call each frame;
+ * hud text message index, arg1 = the vehicle's, strings of the globals' alternate icon text), kind 2 exit_vehicle (arg0 = the vehicle's), kind 3 a control's
+ * custom_device (arg0 = its custom name, a string of the scenario's custom_object_names), kind 4 touch_device (arg0 = the control tag's hud text message index), 0 clears. Call each frame;
  * it replaces the swap prompt and the help text while it is up. */
 void hud_game_vehicle_prompt(int kind, int arg0, int arg1);
 /* hud item message text, formatted with the quantity when it takes a %d (hud_add_item_message). index: hud_item_messages string. */

@@ -338,14 +338,14 @@ Dreamcast adaptations:
    root biped). Constraint: actors are slots without tag data. Enemy for the one-sided rule: faction >= `GP_COVENANT`.
 2. Every valid machine ticks at 30 Hz (OpenCE ticks PVS-active objects only), so a far scripted door finishes sooner.
    Constraint: no object activity model.
-3. No `locked` shader function, no door effects or sounds (F3), no elevator riding (F2), no controls (F1).
+3. No `locked` shader function, no door effects or sounds (F3), no elevator riding (F2). Controls: see "Controls (F1)" below.
 4. A door model is a card only at rest, closed and powered, otherwise a mesh. A posed door between `MODEL_FAR` and `CARD_FAR`
    still draws as near mesh. Constraint: PVR vertex budget (door meshes 888-2016 triangles).
 5. DCN2 has rotation and translation only; the d40 bashed door's scale channel is dropped (one melee door).
 6. Node collision is refreshed only on ticks where a device moved (OpenCE relinks the same way). A door without a graph
    (`door blast closed`, `door blast half`) keeps its bind collision, as OpenCE.
 7. Script events apply at the next 30 Hz device tick (one tick later than OpenCE's `hs_update` -> `objects_update`).
-8. Non-door machines get no collision (`doorcoll.pak` bakes `\doors\` models only); OpenCE collides every machine's coll tag.
+8. Non-door machines get no collision (`doorcoll.pak` bakes `\doors\` models only) except the ones a map module lists in `COLLIDING_MACHINES` (a30: the torpedo bridge, F1); OpenCE collides every machine's coll tag.
 
 Smaller differences: `devices_set_power` clamps to 0..1 (OpenCE stores it raw). A model whose graph node count differs from its
 model stays in bind pose. 15 a10 door rows (ids 413-427, 462-465) lie in no BSP chunk bounds, have no `.pl` row and stay unbound.
@@ -358,6 +358,80 @@ Tests: `tests/devices_test.c` (accelerate values, delay, auto-open, stagger, clo
 snap, one-sided, biped cap, live `to_node` trace), `tests/campaign_test.c` (the route driver owns the proximity rule),
 `tests/test_campaign_integration.py` (all six aux events through the real `campaign_events`), `tests/door_collision_test.c` and
 `tests/test_door_collision.py` (DCD2, 88 B parts, synthetic lift skins), `tests/anim_test.c`, `tests/test_scripted_impostors.py`.
+
+## Controls (F1, 2026-10-19)
+
+Status: coded, host tested, built into `out/halo-dce-dev.cdi` (the KOS build of `level.c`, `hud_game.c`, `devices.c` is clean), **not booted**. It exists because a30's `mission_cave` waits for
+`device_group_get bridge_control_position` and the port had no way to set that group (Definition of done item 6, [VEHICLES.md](VEHICLES.md)).
+
+OpenCE (read in `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`):
+
+- `devices/device_controls.c` `control_place` (:120-135): the placement's control flag 0 becomes the control's flag 0 (usable from both sides), `custom_name_index = scenario value - 1`
+  (0 is NONE). `control_touched` (:137-148) toggles when the tag's `triggers_when` is 0 (touched by player); `control_destroyed` (:150-161) when it is 1. `control_toggle` (:164-221) on the
+  control's POSITION group: type 0 toggle (`actual_value > 0.5 ? 0 : 1`), 1 on (1), 2 off (0), 3 call (the tag's call value), then `device_group_set_desired_value`; a change plays the on or the
+  off effect, a refusal (a change-once group already used, or the value unchanged) the denied effect. Those effects are the tag's `on` / `off` / `deny` references.
+- `devices/devices.c` `device_group_change` (:756-801): the group takes the value, sets `changed_once`, and every member eases there (so the control and the machines of group 1 move together).
+  `device_can_change_position` (:895-925): a position group, not (change-only-once and already changed), the device not flagged not usable, power group exactly 1.
+  `device_frontfacing` (:1075-1093): a control without "usable from both sides" and with a `front` marker is used from its front only (`dot(facing, front.forward) > 0` fails it).
+  `device_touched` (:875-893) dispatches machine_bumped / control_touched.
+- `game/players.c` `player_examine_nearby_objects` (:4494-4547) takes the objects within the unit's bounding sphere (`objects_in_sphere`: the two radii added) and for a control calls
+  `player_examine_nearby_device` (:4367-4393): the aiming ray from the unit's camera (`fast_vector_intersects_sphere`, `math/real_math.c:408-460`, which is the SEGMENT camera .. camera + aiming vector,
+  one world unit) must meet the control's bounding sphere, and `device_frontfacing` and `device_can_change_position` must hold; the result is `_player_action_result_touch_device` (10), which outranks
+  enter_vehicle (8), swap_for_weapon (6) and reload (0) in `player_set_action_result` (:4033-4072; the nearer object wins between two of the same result). `player_handle_action` (:1900-1905) then
+  calls `device_touched(action_object, unit)`. `interface/hud.c` `hud_show_action_response` (:441-468): `custom_device` (hud message 3, argument 0 the control's custom name, a string of the scenario's
+  `custom_object_names`, `hud_messaging.c` :1629-1660) or, with no custom name, `touch_device` (message 2, argument 0 the control tag's `hud text message index`, an alternate icon text string).
+
+Data (`tools/assets/convert_campaign.py` `control_rows`, `control_blob`; read from the control tag `levels\b30\devices\interior tech objects\holo control`, which is in `tags.pak`):
+
+- The device half of a control is an ordinary row of the machine table with type 3 (`campaign.h`; `campaign_load` accepts types 0-3). `devices_load_scenario` therefore builds its groups the way it does
+  for every machine (a30: no power group, so a runtime power group on; position group 1, `bridge_control_position`, change-only-once, shared with the `bridge` machine), checkpoints and saves
+  keep it, and control rows are appended AFTER every machine row so no machine's runtime group index moves. `machine_tick` ignores type 3.
+- The behaviour is `campaign/controls.bin` (`DCCT`, 40 bytes per control: object name, model tag, tag type, triggers_when, call value, placement control flags, custom name index, icon text index,
+  position). It is written only for a map that has a control (a10 has none: its package and staging are unchanged), by the full compiler and by the Alpha package alike, staged by
+  `build_map.py stage_map`, and read by `level.c controls_load`. Maps with controls: a30 1, a50 8, b30 6, b40 22, c10 13, c40 22, d40 5 (all rebuilt and load: `campaign_test <map>.dccp load`).
+- a30's one control (`bridge_control`, object name 5, model tag 1947, (-178.04, 20.11, 35.04), bounding radius 0.35): toggle, touched by player, usable from both sides (so the `front` marker is not
+  consulted), custom name 0 = "activate light bridge". Its tag names no on / off / deny effect (the ones `control_toggle` plays), but its device `open` and `close` references are both `effect\sound\impulse\panel\activate_panel`, which `device_update`
+  (`devices.c` :507-527, the positive / negative start effects) plays when the control's own position starts to move: OpenCE clicks on the press, the port is silent (F3).
+
+Runtime (`src/devices.c` `device_controls_parse`, `device_control_bind`, `device_can_change_position`, `device_control_frontfacing`, `device_control_examine`, `device_control_toggle`,
+`device_control_touch`; `src/level.c` `controls_load`, `control_bind_placement`, `control_offer_update`, `control_player_touch`; `src/hud_game.c`):
+
+- A kind 6 placement binds to its type 3 row (model tag and position, like the machines) in `load_models`; `devices_bind` gives the device its bounding sphere and the model's `front` marker
+  (`vehicle_marker_named`) gives the world front direction. Each frame on foot `control_offer_update` examines (the player's pelvis sphere radius 0.45 as the vehicle seat test uses, with the same HYPOTHESIS for its centre height, the eye,
+  `fwd_axis`), clears the vehicle offer and the swap prompt when a control is on offer, and sets the prompt (`hud_game_vehicle_prompt` kinds 3 and 4). The action key is the reload button
+  (CONTROLS.md): its press calls `control_player_touch`; a press that touched does not also reload (`control_latch` until release).
+- The group value reaches the script through the existing `campaign.group_value[]` feed (`level.c`, `device_group_get`), so `mission_cave`'s wait ends the frame after the press.
+
+The bridge itself:
+
+- **Collision.** `campaign_maps/a30.py COLLIDING_MACHINES` lists the torpedo_bridge mach tag; `convert_campaign.machine_collides` sets the collider bit of its row and `convert_door_collision.py` bakes its
+  coll tag (4 nodes) into `doorcoll.pak` (it was an empty 16 byte file: the `\doors\` filter). The bake checks the coll vertices against the model bounds with 0.5 wu of slack for such a machine
+  (this slab sticks out of the mesh by 0.24 wu). OpenCE collides every machine; a10's lights, displays and the lifepod device stay without collision on purpose (item 8 of the Devices list), which
+  keeps a10's package byte identical.
+- **Pose.** The device position overlay of the bridge (250 frames, the nodes slide 13.449 wu toward the centre) was baked with a rotation offset on its two west nodes: the tag flags NO rotation
+  for any node (`overlay_animation_apply_scaled`, `model_animations.c` :1233, applies a rotation only when its flag is set) and keeps (0, 0, -1, 0) as unused default data, which the baker's
+  "constant offset" rule turned into a 180 degree turn of the west half (arm and plate drawn and collided pointing the wrong way, 3.3 .. 19.5 wu into the gap). `convert_anims.bake_values` now keeps a
+  constant rotation only for a node the tag flags. This changes the baked clips of a30's bridge, b30's `holo control room display` and c10's `door_small_bashed`; a10's graphs are unchanged. The same
+  rule is still broader than OpenCE for TRANSLATION (it keeps constant unflagged translations: a10 `alert_light`, `shield charge device`, the bashed door); left alone on purpose, a10 is not touched.
+- **Walking and driving.** The player's fall / jump trace and `vehicle_trace` (the Warthog's suspension rays and hull) now include the machines' collision (`body_devices_clip`; `devices_trace`):
+  until now only the BSP and the scenery were in them, so a deck would have been a ghost. Doors can now also be stood on and stop a jump (OpenCE: bipeds collide with machines). AI actors still use the BSP
+  only for their ground (`actor_move`'s `coll_ground`), so marines do not cross the bridge.
+- **Measured** (`tests/bridge_test.c`, the real a30 data): the cave floor beside the bridge is 1.84 wu above the machine's origin, the gap along the centre line is x -9 .. +9 of the machine, retracted
+  the arms rest inside the cliffs (x -36.2 .. -13.3 and 13.3 .. 36.2) and the gap is open, extended (position 1, 450 ticks = 15 s: the tag's inverse position transition 0.00222) the two arms meet at the centre
+  and close the gap at 1.82 (a 0.2 wu dip at the seam), and a sphere walks ledge to ledge. The older notes of a "31 wu gap" were wrong for this line: the floor gap is 18 wu.
+- **`cutscene_bridge` (decision: stays skipped, `SKIPPED_STATICS`).** In OpenCE `mission_cave` runs it after the control is used (`(if (game_all_quiet) (cutscene_bridge))`): fade out, both players teleported
+  to `player0_bridge_base` (-153.3, 20.2, 33.0), the holo showcase (`b30holomapshort`, `camera_set` x6, a looping sound), `device_set_position @bridge 1` (a no-op here: the control already moved the group), fade
+  in, the players teleported to `player0_bridge_done` (-178.1, 20.5, 34.5, beside the control) and `wake save_cave_bridge` (a `game_save_totally_unsafe`). The port skips the whole static: the player
+  stays where he pressed the control (about where `bridge_done` is), the bridge extends in the open over the 15 s, and the `save_cave_bridge` checkpoint is not written. The cutscene's gameplay-relevant
+  effects are only that teleport and that checkpoint; the rest is presentation (F3).
+
+Dreamcast departures: none beyond the ones above (the 30 Hz tick of every device, the pelvis sphere centre). Not done: co-op relay (`network_coop_devices_remote`), `control_destroyed` (nothing destroys a
+control), every device effect and its sound (F3: the `activate_panel` click above, the bridge machine's own effects, the control's two `lsnd` hum attachments), `custom_object_names` for any map but by the convention `levels\<map>\custom_object_names`.
+
+Tests: `tests/devices_test.c` (DCCT parser and its refusals, the ray test as OpenCE writes it including the one-unit reach, the bounding sphere overlap, front facing, both sides, the nearer of two controls,
+toggle / on / off / call / destroyed, change-only-once spent, not usable, depowered, the bridge machine following the shared group), `tests/control_route_test.c` (the built a30 package and controls.bin
+end to end), `tests/bridge_test.c` (the pose, the coll tag and the cave BSP), `tests/test_device_controls.py` (the converter rows, controls.bin, `machine_collides`, the overlay rotation rule, every
+built map's controls.bin against its package, a10 unchanged), `tests/campaign_test.c` (the a30 route: `mission_cave` holds on group 1 until it is set, then goes on).
 
 ## Flashlight
 
@@ -379,6 +453,10 @@ Dreamcast adaptations, all because the PVR has no per-pixel or dynamic lights an
 - The cone is added to vertex colours in `draw_chunk` (BSP) and `draw_part` (actors, scenery): Gouraud, so the beam is as coarse as
   the triangles. Additive surfaces (shader kind 2: fog, shafts, glow) take neither the beam, the floor nor part of the darkness sample,
   because black there means "adds nothing".
+- The BSP has very large floor and ceiling triangles in dark rooms. The port traces one reticle ray, at most once per 33 ms, out to the
+  authored 6 wu light radius and draws a tiny depth-tested additive splash at its hit. This makes the surface under the crosshair visible
+  while keeping the OpenCE marker direction/range. It is a Dreamcast-only PVR fix for vertex-only lighting; OpenCE submits the dynamic
+  first-person light itself (`object_lights.c:1182-1212`, `rasterizer_lights.c:725-742`).
 - The first-person gun and arms are NOT lit. OpenCE would light them (the flags above lack `dont_light_own_object`). Reason: the light starts
   at the eye, not the weapon marker, so the gun sits well inside the full-strength cone under 1 wu from the origin and a vertex-colour
   beam would saturate it to white. Remaining difference: the gun does not brighten with the light.
@@ -522,7 +600,7 @@ OpenCE source, what the port does, what stays different.
 
 | Op | OpenCE | Port | Difference |
 | --- | --- | --- | --- |
-| `activate/deactivate_team_nav_point_flag` | `hud_nav_points.c` :140, :639, :678, :900; `hs.c` :14672 | `CAMP_NAV_ON/OFF`, 4 slots in `campaign_snapshot_t`, `hud_nav_place`/`hud_nav_render` (docs/HUD.md) | flag kind only; the object kind (a30, a50, b30) waits for the generic compiler |
+| `activate/deactivate_team_nav_point_flag` | `hud_nav_points.c` :140, :639, :678, :900; `hs.c` :14672 | `CAMP_NAV_ON/OFF`, 4 slots in `campaign_snapshot_t`, `hud_nav_place`/`hud_nav_render` (docs/HUD.md) | flag kind; `activate/deactivate_team_nav_point_object` (a30 work item C, `hud_nav_points.c` :506, :565, :934-945, :1020-1040) is `CAMP_NAV_ON/OFF` with `arg = CAMP_NAV_OBJECT or object name` (no format change; `level.c nav_object_position` resolves it each frame: vehicle table, then `objects.bin`); team != 1 emits nothing |
 | `effect_new` | `hs_library_external.c` :717 | `CAMP_EFFECT`: the effect tag's first `snd!` and damaging `jpt!` cutoff radius are resolved by the converter; `fx_explosion` plus `sfx_play` (volume and pan by the flag's place) | one fireball per effect; no shock wave, decal, debris, light or damage (the a10 scripts `ai_kill` the staged crew themselves). `lifepod device explosion` and `space beam` effects are only reached by the woken lifepod scripts |
 | `object_cannot_take_damage`, `object_can_take_damage`, `unit_doesnt_drop_items`, `units_set_current_vitality` | `damage.c` :758; `units.c` :2268, :12104; `unit_scripting_commands.c` :103 | `CAMP_ACTOR` on an `ai_actors` reference; flags per spawn in the snapshot, mirrored to `gameplay_actor_t.flags`; `ai_kill` bypasses, a fresh `ai_place` clears them | only `ai_actors` lists, shield must be 0 |
 | `wake` | `hs_runtime.c` :972, :1280, :1468 (`hs_wake`) | `CAMP_WAKE` (vehicles spec P-A3, "Wake and capacity" below): a woken dormant script is a dormant track the event starts; a wake on a track waiting in a `delay` or a `wait` ends that wait; a wake that finds nothing asleep is lost; a script that already is a running track needs nothing | lifepod set-piece, `containment_1_slam` and the two `_post` scripts run; a wake never queues (the earlier counter model did) |
@@ -557,7 +635,7 @@ stand-in (`CAMP_TUTORIAL`, the stage machine in `level.c`) is gone. What the com
 | `player0_look_pitch_is_inverted`, `player0_look_invert_pitch` | profile look setting | the control scheme's setting; the script's override lasts for the session (OpenCE changes the profile) |
 | `player0_joystick_set_is_normal` | profile joystick set | true for the dual stick and keyboard schemes (a look stick or a mouse), false for the single stick schemes: the tutorial then shows the legacy messages |
 | `sound_impulse_stop` | `game_sound.c` | `CAMP_DIALOGUE` aux 3 drops the line from the voice queue and stops it if it plays |
-| `sound_looping_start/stop` of an sfx-only loop | | omitted (the plasma charging hum): the console's looping voices belong to the ambience bank |
+| `sound_looping_start/stop` of an sfx-only loop | | omitted (a10's plasma charging hum): the console's looping voices belong to the ambience bank. a30 has none: its 23 scripted loop events are 14 music streams and 9 cutscene foley streams (checked 2026-10-19, [AUDIO.md](AUDIO.md) "Vehicle sound") |
 | `object_teleport` (player) | | the existing teleport event to the cutscene flag |
 | `test_looking_tech` | static script | its body is compiled into the callers |
 | the continuous look-test scripts (`test_looking_cycle*`, `test_looking_choose_cycle`) | | tracks that run from the start (gate 0) |
@@ -585,9 +663,66 @@ model tag and position, as the machine and scenery-collision matches already do)
 the campaign snapshot; a placement is *absent* until created when it is 'not automatic' (OpenCE `object_new_from_scenario` skips those at level
 load) and after it is destroyed. An absent placement is not drawn, not solid (its `objcoll` instance is hidden, no longer skipped at load), and
 gives no pickup (the cafeteria rifle). The cinematic scenes apply the same absent state once per BSP load (2026-10-19): a not automatic prop does not exist during a scene until the scene's own events or an earlier script create it (`apply_scripted_objects` after `preload_scene_models`).
-Differences: bipeds and vehicles have no `.pl` row in campaign mode (the lifepod chairs, the bridge bodies); the a10 cryotube is the render-only exception for the opening choreography. Creating other bipeds or vehicles changes nothing;
+Differences: bipeds and vehicles have no `.pl` row in campaign mode (the lifepod chairs, the bridge bodies); the a10 cryotube is the render-only exception for the opening choreography, and a30's placed-dead bipeds are bodies from `campaign/bodies.bin` (next section). Creating other living bipeds changes nothing; vehicles come from `vehicles.bin`;
 emitter scenery (steam, sparks, flames) is a 3 vertex marker mesh and has no particle emitter; a machine that is destroyed stays in the device
 table (its collision box, if it is a door collider, remains).
+
+### a30: things that did not spawn (work item B, 2026-10-19, coded, host tested, dev image pending, not booted)
+
+Audit tool: `python tools/assets/audit_a30_spawns.py [--strict]` (reads the built package, writes nothing; `tests/test_placed_dead.py` runs it).
+
+**1. Scenario bipeds placed dead.** OpenCE: `objects.c object_new_from_scenario` calls `units.c:4731 unit_place`; the scenario unit flag bit 0
+(`_scenario_unit_dead_bit`, the placement's `flags & 1`) runs `unit_ping_animation` as a kill (`:6509-6953`) with damage direction BACK (angle 0 is inside
+`UNIT_DAMAGE_REAR_CONE_ANGLE`), part gut (NONE becomes 0), no hard ping (`current_body_damage` is 0), no alignment vector (the placement's facing stays);
+then `unit_delete_all_weapons`, grenades zeroed, equipment deleted, `frame_index = MAX(0, frame_count - 4)` at once (no clip plays, no root motion),
+`_object_cannot_be_garbage_bit` and `_unit_placed_here_dead_bit` (never collected). a30 has 21 biped placements: 18 are dead (14 automatic: 5 in
+`a30_a`, 9 in `a30_b`; `pilot_intro` and `dead_marine_1..3` are `not placed` and made by `setup_dead`'s `object_create`), 3 are living and script-made
+(`gunner`, `shotgun`, `chief`, see the audit). Port: `convert_campaign.build_bodies` (`placed_bodies.py`) writes `campaign/bodies.bin` (`DCBD`, 60 byte
+rows: name, model tag, BSP, position, yaw, flags, custom graph, custom clip) for maps whose module sets `PLACED_DEAD_OBJECTS` (a30 only; a10's package
+and `.pl` stay byte-identical, `tests/test_campaign_split.py`); the BSP of a body is the one that holds it under `convert_placements.build_pl`'s rule.
+`level.c placed_bodies_load / _sync` make a `corpse_pool` entry per resident row at the BSP load, on every object event and after a checkpoint
+restore (idempotent; an automatic body always, a script-made one once `campaign_object_alive`, so `object_create` / `object_destroy` of the four named
+bodies work; `objects.bin` lists them as kind 1, flags bit 1). The entry has `corpse_t.placed`: it holds `MAX(0, frames - 4)` from its first tick, never
+moves, never fades (`corpse_fade_alpha`), and is evicted last (all 16 slots placed: the oldest placed one). The clip is the graph's soft-kill row for
+BACK / gut (`anim_damage_head`; a30's `marine_armored` graph 1308 has `s-kill front gut`, 60 frames, so frame 56) or, where the table has none, the
+stand seat's landing-dead clip. The permutation is hashed from the placement (OpenCE draws from the game's random stream): same clip on every load, the
+gameplay stream is not consumed. Both BSPs hold 9 bodies, so 6 slots remain for actors' bodies, which evict each other first.
+
+`setup_dead` (a dormant script woken after `cutscene_intro`; module `PLACED_DEAD_SCRIPTS`): `objects_attach` (`hs objects_scripting_attach` `objects.c:4056`,
+`object_attach_to_marker :3969`: an empty child marker puts the child's origin and forward at the parent marker) of `pod_of_death`'s markers `rider left b`,
+`rider right c`, `rider right a`, `driver` is baked: marker node chain at the bind pose, rotated by the pod's yaw / pitch / roll as `level.c rotation()`, 0.5 to 1.5 wu
+from the pod's origin (the pilot's own placement is 170 wu away). `custom_animation` of the pilot is his model's own graph (antr 1305, `death_pose`, one
+frame): used. The marines' `death_pose_1/2` belong to the cinematic graph `cinematics\animations\marines\x30\x30` (antr 2828), which a30's `anims.pak` does not hold:
+DEPARTURE (asset budget), those three show the standard dead clip. `ai_disregard` of the four is a note (a body is not perceivable by the port's AI).
+`cutscene_intro` also attaches and animates `pilot_intro`, alive, in the flying entry pod: not baked, still skipped and logged. Its `object_create` / `object_create_anew` of `pilot_intro` are not emitted either (noted, review fix): without the attach the body would stand in the crashed pod during the whole opening; only `setup_dead` makes it. Unverified: how the bodies sit in the
+pod (never seen: markers inside the hull), the RAM / VRAM of the `marine_armored` (347) and pilot (1299) models per BSP, the cost of nine skinned static bodies.
+
+**2. Script-made scenery in the `.pl`.** `build_map.py` no longer passes `--skip-not-automatic` to a compiled campaign (a30; an Alpha map still does): `intro_tree`
+(scenery 295) and `rifle` (657) are in `a30_a.pl` / `a30_b.pl` and in `objects.bin` with flags bit 0, so `apply_scripted_objects` keeps them absent (not drawn, not solid, no pickup) until
+`object_create`. Rotation needs no `objects.bin` column: the row's yaw is in the `.pl`. The same step also writes the 7 not-automatic bipeds and 31 vehicles into the `.pl`; the loader skips them
+(`level.c` `r[28]==1`, `r[28]==2`), vehicles come from `vehicles.bin`. Of the 702 scenery placements 699 are automatic, 2 script-made, 1 has palette type -1 (`scenery:469`; OpenCE creates nothing for it).
+Equipment 61, weapons 19, machines 4, control 1: all in exactly one BSP.
+
+**3. `object_destroy (list_get (ai_actors <encounter>) 0)`** (`cont_first_kill`, `cont_cliff_kill`, `cont_rubble_kill`, `cont_river_kill`: delete one leftover wave unit the player cannot see, so it
+stops holding one of the 32 actor slots). OpenCE: `hs_library_external.c:474 hs_object_destroy` -> `object_delete` (not the player), `:596 hs_object_list_get_element`, list from
+`ai_script.c:1084 object_list_from_ai_reference` (living actors of the encounter). Port: `CAMP_ACTOR` aux `CAMP_ACTOR_DESTROY` (value = the list element), `campaign_nth_living_spawn`; the level picks the unit
+before the ack and `gameplay_forget_actor`s it after (no death, no body, no drop: OpenCE deletes the unit with its weapon). Departure: OpenCE's list is newest actor first (`encounters.c:2091` links a new
+actor at the head); the port counts lowest spawn id first, the order `objects_can_see_object (list_get ...)` already used, so the script tests and deletes the same unit.
+
+**4. `the_last_stand` / `wolf` (actor type -1): not a bug.** All six starting locations and the squad have no actor palette entry; OpenCE `encounters.c:3208-3262 encounter_place_actor` only prints "cannot spawn actors ... because the actor
+variant ... is NONE or invalid" and places nothing; the encounter is `not initially created` and no script places it. Unresolved in the package, as in OpenCE. Unused the same way: `jeep_marine_2`, `final_banshee`
+(not initially created, no script places them), `first_jeep_marine`, `jeep_marine` (no starting locations).
+
+**5. Encounters created at map load.** `encounters.c:1735 encounters_create_for_new_map` calls `encounter_create` (`:2150`, every squad placed) for each encounter whose flags bit 0 is clear. a30 has one: `mid_cliff_1`
+(3 jackals at the cliff). a30's module now has `startup_tracks` (`dc_initial_encounters`, one `ai_place` of it on the first tick, like a10's opening); `mission_mid_cliff_1`'s later `ai_place` finds them alive. OpenCE would also add a second batch when the
+script runs; the port keeps one.
+
+**6. Pickups.** Placed pickups spawn within 3 wu of the player and take one of `GP_MAX_PICKUPS` slots, dropped weapons are held to `GP_MAX_DROP_RESIDENT` 16 of them. The crash site has 20 placed pickups within 3 wu of one
+spot, so 32 slots less 16 for drops could leave 4 invisible until the player stepped away: `GP_MAX_PICKUPS` is 40. Pickup records: 80 placed + 250 possible drops is under `GP_MAX_PERSISTENT` 512, so `spawn_pickup` never
+answers `GP_SPAWN_FULL`. A body's dropped weapon is not lost to a limit. Placed-dead bodies drop nothing (`unit_place` deletes their weapons).
+
+**7. What the audit still lists** (each with its cause in the tool's `KNOWN`): the three living scripted bipeds; the unresolved squad. Vehicles: 31 placements, all `not placed`; 29 are `object_create`d by a script (all five types are simulated),
+`river_pipe_cship` and `test_jeep_2` are named by no script (never exist in OpenCE). Whether each created ship flies, boards or fights is work items C to F, not spawning.
 
 ### Checkpoints (`src/autosave.c`)
 
@@ -628,11 +763,16 @@ checkpoint.
   takes another firing position; a unit that cannot reach the target it chases fights from where it stands. Inside one cluster there is still no path round an obstacle (no pathfinding surface); the detour is a Dreamcast substitute for OpenCE's
   avoidance rays (`actor_moving.c:1380-1470`), HYPOTHESIS that it behaves alike.
 * **Movement** (`gameplay.c` `move_actor`, WP7): every actor moves every 30 Hz tick (`actors.c:4200-4243`; `GP_MOVE_GROUPS` 1, it was 4: 7.5 Hz hops). The body turns toward its goal
-  at 300 deg/s (`bipeds.c:3428-3460`; the a10 cyborg's `moving_turning_speed`, used for every actor kind: HYPOTHESIS) and the throttle opens only within 30 degrees of the goal
-  (18 after a blocked tick; `actor_moving.c:2416, :2613-2636, :2682`). `sense()` no longer writes the facing; a unit that is not moving turns toward the target it perceives at the same
-  rate. The walk clip and the footsteps follow `a->moving` (the throttle, `bipeds.c:3607-3634`), not the combat state. The sidestep shove is gone: a blocked move slides along the
-  wall (`a->blocked` counts the thwarted ones, `actor_moving.c:2169`). A moving unit faces its movement, not its target (OpenCE strafes with the left / right / back clips; the port has
-  only move front).
+  at its kind's turning speed (`bipeds.c:3428-3460`; WP7b: elite 338, grunt 180, the rest 300 deg/s, from the a10 bipd tags as read by an earlier investigation, not re-read) and the throttle opens
+  only within 30 degrees of the desired facing (18 after a blocked tick; `actor_moving.c:2416, :2613-2636, :2682`; the a10 tag's own begin-movement cosine is computed in a tag postprocess that is not in
+  the OpenCE source: unverified, kept at 30). `sense()` no longer writes the facing. WP7b (2026-10-19, `docs/PERF_NOTES.md` "AI facing while fighting"): a unit that holds its firing position
+  (`GP_AI_HOLD`), and a command list unit that is armed and perceives a target (not while a go-to-and-face order owns the yaw, `GP_AI_KEEP_YAW`), turns to the target at its turning rate
+  (`action_fight.c:100-122` aiming priority 5/7, `action_obey.c:1170-1176`). A moving unit that is engaged keeps one of OpenCE's four candidate facings of its movement
+  (`actor_moving.c:2854-2929`, hysteresis `:2913-2916`, selected through `actor_look_affect_movement` `actor_looking.c:1961-1988`): front, back, or +-90 degrees, and plays the matching
+  move-front / back / left / right clip (`bipeds.c:3607-3635`; candidate facing m+90 degrees is move-RIGHT). The world movement stays along the movement vector. The aim stays the body
+  facing (OpenCE aims independently within `maximum_aiming_deviation`, `actor_looking.c:1501-1544`; and fires only when aligned, `actor_combat.c:2010`: not in the port). The walk clip and
+  the footsteps follow `a->moving` (the throttle, `bipeds.c:3607-3634`), not the combat state. The sidestep shove is gone: a blocked move slides along the
+  wall (`a->blocked` counts the thwarted ones, `actor_moving.c:2169`).
 * **Squads**: a unit takes a firing position of its encounter whose group is in its squad's mask (attacking / defending by the platoon, search / guard by its state,
   the plain mask while it fights), the nearest one nobody holds, with a clear line to the target while it fights; it holds there and shoots, and gives a position
   up after 4 s without getting nearer (or at once when the steering reports it out of reach). WP7: the position it holds is kept against a near equal (3 wu), a position left or given
@@ -692,8 +832,8 @@ not applied to another map. The 256 precomputed spawns are 250 units placed (107
 **What the runtime does differently for a map that is not a10** (`map.h`): the level select offers the beginning only (`campaign_section_count`, `map_start_count`; the six sections are a10's `cheat_*` teleports, `campaign_begin_at`
 refuses a package without `CAMPAIGN_FLAG_A10_STAGES`); the BSP file names come from `campaign_bsp_name(map, bsp)` (a10 `a10a..a10g`, a30 `a30_a`, `a30_b`); the player starts with the scenario's starting profile when it has one
 (`players.c:1491 player_add_equipment`: a30 assault rifle 60/120 and pistol 12/64; a10's profile is empty and its pistol comes from the cryo script, so a10 is unchanged); the dialogue index and the cutscene file are loaded only for a map
-that has them (`map_has_dialogue`, `map_has_cinematics`: a10 only, a30 has neither yet: vehicles spec adaptations 11 and 15, follow-up F4). Without a dialogue index every scripted line is dropped by the voice queue (its duration is 0), the
-script still waits the line's real length from the a30 audio manifest (the compiler reads `assets_build/a30/audio/audio_manifest.json` now, `halotags.audio_dir`), and music never starts; the units are silent (`aivox.py` `NO_VOCALS_YET`, F4).
+that has them (`map_has_dialogue`, `map_has_cinematics`: a10 has both; a30 has the dialogue and music index since F4 (2026-10-19) and no cinematics yet, vehicles spec adaptation 15). Without a dialogue index (an Alpha map) every scripted line is dropped by the voice queue (its duration is 0), the
+script still waits the line's real length from the a30 audio manifest (the compiler reads `assets_build/a30/audio/audio_manifest.json` now, `halotags.audio_dir`), and music never starts. a30 plays its lines and music through the a10 path and its units speak (`aivox.py`, docs/AUDIO.md "Dialogue and music on a30").
 
 **New predicates** (appended to `CAMP_P_*`, no enum value reused; `CAMPAIGN_VERSION` stays 5 because a10 must stay byte-identical and an old runtime rejects the new ops by its op check):
 
@@ -718,20 +858,22 @@ skips those platoons (the port has no automatic maneuver rule, `ai_retreat` is i
 port's free flag is the same op as `ai_free`); `(vehicle_riders X)` over a Warthog is a `CAMP_VEHICLE` free-riders event since P-B5. `ai_erase_all` (`ai_script.c:2957 ai_erase(NONE, NONE, NONE)`) expands at compile time to one
 `CAMP_ERASE` per encounter (22). `volume_teleport_players_not_inside` (`hs/hs_library_external.c:1066`) compiles to `if not (player in volume) CAMP_TELEPORT flag` for the one player (co-op spreading is not in the port).
 
-**Still skipped and logged** (the audit's `skipped`; the expected set is frozen in `tests/test_campaign_a30.py EXPECTED_SKIPS`, 112 nodes in 22 (op, kind) groups since P-C5, 109 after P-C4, 117 after P-C3, 322 after P-C2 and 393 before): the vehicle class (`ai_go_to_vehicle`, `ai_going_to_vehicle`,
-`object_teleport` (3, the Chief of the extractions) and `unit_enter_vehicle` (2) of the named bipeds `gunner` and the Chief, the object nav points, `object_destroy` of an actor), `object_set_collideable` (11,
+**Still skipped and logged** (the audit's `skipped`; the expected set is frozen in `tests/test_campaign_a30.py EXPECTED_SKIPS`, 33 nodes since work item E (the 45 `ai_go_to_vehicle`, the 4 `ai_going_to_vehicle`, the gunner's `unit_enter_vehicle` and `ai_attach` became real), 84 after work item C, 112 in 22 (op, kind) groups since P-C5, 109 after P-C4, 117 after P-C3, 322 after P-C2 and 393 before): the vehicle class (
+`object_teleport` (3, the Chief of the extractions) and `unit_enter_vehicle` (1) of the Chief; the 4 + 4 object nav points are real since work item C, 92 -> 84 skipped nodes), `object_set_collideable` (11,
 the c_dropship only: no objcoll toggle), the cutscene and presentation ops (`custom_animation` (7), `objects_attach` (6), `objects_detach`, `recording_play` of the Chief, `camera_set_first_person`, `cinematic_set_near_clip_distance`, `ai`, `cutscene_bridge`), `damage_object`, `ai_allegiance`,
-`ai_attach` and the two `tutorial_sniper` predicates. Waits made only of skipped predicates: 6, all passing, none a deadlock risk.
+`ai_attach` (its one use, the gunner's, compiles since work item E) and the two `tutorial_sniper` predicates. Waits made only of skipped predicates: 6, all passing, none a deadlock risk; since work item E none is left (the four boarding waits are real).
+
+**Work item F (ship presentation, 2026-10-19): the set above is now 12 nodes in 9 (op, kind) groups** (`ai_allegiance`, `objects_attach` x2, `objects_detach`, `custom_animation` x3, `unit_enter_vehicle` and `recording_play` of the Chief, `camera_set_first_person`, `cinematic_set_near_clip_distance`, `cutscene_bridge`). Became real or a single-player no-op: the 11 `object_set_collideable` (`CAMP_VEH_COLLIDEABLE`, a flag on the vehicle that nothing reads yet), the 34 `unit_open` / `unit_close` (they were notes, not skips: `CAMP_VEH_DOOR`, the dropship door clips), the 3 `ai` (`AI_OP_ACTIVE`), the 4 `damage_object` of `con_emitter_death` (`CAMP_PLAYER_DAMAGE`, the `shock explosion` effect: 30 to 50 damage) and the 3 `object_teleport (player1)` (NONE in single player). `cinematic_skip_start` is a real window for the bodies a map module lists in `SKIPPABLE_BODIES` (a30: `cutscene_intro`): `CAMP_CAMERA_SKIP`, a totally unsafe `CAMP_CHECKPOINT`, a wait for `not game_saving`, a branch on `not` `CAMP_P_REVERTED` (`game_reverted`); every other use keeps the always-true predicate (the a10 package is byte for byte the same). Details, OpenCE lines and the boot list: [VEHICLES.md](VEHICLES.md) "Ship presentation and misc gaps".
 
 **Known dependency, not a bug of the compiler:** `mission_cave` and `obj_cave_prompt` wait on `device_group_get` of `bridge_control_position` (group 1). Only the scenario's `bridge_control` (a device control, the one control
-of a30) changes that group, and the port has no controls yet (doors spec F1). With the predicate real, the cave stays at its gap wait until the control exists; the old skip constant hid that. The host route test plays the control by
-writing the group. Vehicles spec review log 44 and the open item in the ROADMAP.
+of a30) changes that group; with the predicate real, the cave holds at its gap wait until the player uses it. The control is in the port since 2026-10-19 ("Controls (F1)" above); the host route test of `campaign_test` still writes the group
+itself where the player would press, and `tests/control_route_test.c` runs the real chain. Vehicles spec review log 44 and the ROADMAP F1 entry.
 
 **Checkpoints:** 32 `CAMP_CHECKPOINT` events (14 `game_save`, 17 `game_save_no_timeout`, 1 `game_save_totally_unsafe`). The census counts 39 call nodes: five `save_*` scripts that nothing wakes in the scenario
 (`save_rubble_arrival`, `save_rubble_wave_1`, `save_river_wave_1/3/4`), `save_cave_bridge` (woken only by the skipped `cutscene_bridge`) and the totally-unsafe save inside the static `cinematic_skip_start`. That static
-(`cinematic_skip_start_internal`, `game_save_totally_unsafe`, wait for `game_saving`, `not game_reverted`) stays the approximated-true predicate: a30 loses the checkpoint it would write before its intro and before each extraction.
+(`cinematic_skip_start_internal`, `game_save_totally_unsafe`, wait for `game_saving`, `not game_reverted`) was the approximated-true predicate: a30 lost the checkpoint it would write before its intro and before each extraction. Work item F compiles it for real for `cutscene_intro` (below and VEHICLES.md "Ship presentation and misc gaps"); the three extraction bodies still use the approximated predicate.
 
-**The a30 opening (P-C5, F3).** `mission_a30` calls `cutscene_intro` under `(if (cinematic_skip_start) ...)`; the predicate is approximated true, so the opening (about 23 s) is compiled and plays at every new game: black, three `camera_set` shots, the looping and impulse sounds, the chapter title, `intro_pod` flying its baked recording with `camera_set_relative` on it, the white fades and rumble, `intro_pod_2`. Left out and logged: the pilot (`objects_attach`, `objects_detach`, `custom_animation`), the Chief (`unit_enter_vehicle`, `recording_play`, `camera_set_first_person`) and `cinematic_set_near_clip_distance`. There is no skip input. `cutscene_bridge` is still a skipped static (its `device_set_position @bridge 1` needs the bridge control and the machine collision, vehicles spec log 44). The pod physics and the baked paths: [VEHICLES.md](VEHICLES.md) "Lifepods and the a30 opening".
+**The a30 opening (P-C5, F3).** `mission_a30` calls `cutscene_intro` under `(if (cinematic_skip_start) ...)`; (work item F: a real skip window now, see the paragraph above; before it the predicate was approximated true) the opening (about 23 s) is compiled and plays at every new game unless the player skips it with A / Enter / Space: black, three `camera_set` shots, the looping and impulse sounds, the chapter title, `intro_pod` flying its baked recording with `camera_set_relative` on it, the white fades and rumble, `intro_pod_2`. Left out and logged: the pilot (`objects_attach`, `objects_detach`, `custom_animation`), the Chief (`unit_enter_vehicle`, `recording_play`, `camera_set_first_person`) and `cinematic_set_near_clip_distance`. `cutscene_bridge` is still a skipped static by decision (the control and the machine collision it waited for exist since F1; what the skip costs is listed under "Controls (F1)"). The pod physics and the baked paths: [VEHICLES.md](VEHICLES.md) "Lifepods and the a30 opening".
 
 Tests: `tests/campaign_test.c` (`test_a30_predicates`, `test_a30_predicates_are_validated`, `test_map_driven_names`, and the real a30 route: `campaign_test <a30.dccp> a30` walks the intro, `first_arrival`, the first waves, the cave,
 the BSP switch and the cave exit that wakes the three missions), `tests/ai_test.c` (disregard, maneuver, the a30 `ai.bin`), `tests/gameplay_test.c` (`disregard`), `tests/map_test.c`, `tests/menu_test.c`,
@@ -760,6 +902,23 @@ value the seat mask, arg 0). The mask is the compile-time form of OpenCE's lower
 gives the labels (a30: the 14 seats of the c_dropship, bit 1..8 = the eight `CD-passenger` seats). Validation: a mask of 1 to 65535. The compiled a30 has 12 loads (100 units, the eight passenger seats take 94) and 96 unloads, the dropships'
 16 teleports, 32 hovers, 38 recordings and 23 `recording_time` are real too (322 -> 117 skipped nodes). `DROPSHIP_INTERIM` is superseded (it compiles nothing where the ship is simulated). Runtime, differences and the dev image check list:
 [VEHICLES.md](VEHICLES.md) "Dropships and riders". Host proof: `tests/dropship_route_test.c` (12 squads, 13 ships, 4 fly-bys, unloads exactly 5 ticks apart at 1/30 s frames).
+
+## Marines boarding (work item E)
+
+Caveman notes. The compile contract of the boarding; the run time, the OpenCE trace and the departures are in [VEHICLES.md](VEHICLES.md) "Marines boarding". All of it is appended (package version stays 5, no a10 byte changes).
+- `CAMP_VEHICLE` op `CAMP_VEH_GO_TO` 15: `ai_go_to_vehicle` and `ai_go_to_vehicle_override` (`ai/ai_script.c` :2903 / :2930). `aux` = op | the vehicle's object name << 8, `arg` = the ai reference (encounter, platoon or squad: the loader rejects kind 3),
+  `value` = the seat mask (bit n = the n'th seat of the type whose lower case label holds the script's text, from the module's `SEAT_LABELS`: a30 now lists the Warthog and the Pelican too, `test_the_seat_labels_of_the_module_are_the_ones_of_vehicles_bin`)
+  + 65536 for the override form. The loader accepts masks of 1 to 65535 and the override bit, nothing above.
+- Predicate `CAMP_P_VEH_GOING` (`ai_going_to_vehicle`, `ai_script.c` :2078): `arg` the vehicle's object name (range checked like the other vehicle predicates), answered by the level through `campaign_t.vehicle_query` kind `CAMP_VQ_GOING`; 0 with no
+  vehicle table, so a package run by a host driver without vehicles (`campaign_test a30`) passes the waits at once as before.
+- Named bipeds (`campaign_maps` `NAMED_BIPEDS`, a30: `gunner` = `first_marine/left_back`): the scenario biped is one more spawn row appended after the encounter rows (a30: id 250), `flags >> 8` = its object name + 1
+  (`CAMPAIGN_SPAWN_NAMED_SHIFT`). The ai reference `CAMP_AI_NAMED | object name` (kind 3, bits 16-29 zero) matches only that row (`campaign_spawn_matches`); the encounter and squad references match it as a member, but a `CAMP_SPAWN`
+  of the encounter or squad skips it (`ai_place first_marine` does not create a unit that `object_create` makes). Compiled: `object_create` = `CAMP_SPAWN` of the named reference, `object_destroy` = `CAMP_ACTOR_DESTROY` of it (no
+  death, no body), `unit_enter_vehicle` = `CAMP_VEH_ENTER` with the named reference as unit, `ai_attach` to the squad the module names = nothing (any other squad: a skipped op). `campaign_named_spawn` finds the row,
+  `campaign_erase_spawn` is `object_delete` of one unit (the level uses it for the riders of a deleted vehicle).
+- a30 numbers: 45 `ai_go_to_vehicle` (masks: Warthog `gunner` 4, `passenger` 2; Pelican `rider` and the four `riderXX` texts), 4 `ai_going_to_vehicle`, 1 named enter, 251 spawns (the 250 encounter units, 107 in a30_a and 143 in a30_b, plus the gunner in a30_a), skipped nodes 84 -> 33, gated waits 4 -> 0.
+- Tests: `tests/test_campaign_a30.py` (skip table, no gated wait, the four waits with the scripts' own periods and no timeout, the masks, the gunner row), `tests/test_vehicle_scripts.py` (the compiler, with a synthetic module), `tests/campaign_test.c`
+  (validation, `test_named_spawns`), `tests/test_hsc_census.py`, `tools/assets/audit_a30_spawns.py` (`bipeds:gunner` ok).
 
 ## Dropship waves (vehicles spec P-A5)
 
@@ -810,3 +969,54 @@ User report: Xbox versus Dreamcast differences in the a10 opening and mission. E
 | Foreign doors and props in the hangar floor | an object exists on a BSP when `scenario_leaf_index_from_point` (`physics/bsp3d.c bsp3d_test_point`) finds a leaf for its position or bounding offset (`objects/object_types.c:1076-1158`); only objects in a rendered cluster draw | `.pl` membership was the cluster box alone; x10hangar's box overlaps a10a-g and held 370 rows (about 200 corridor props); the cutscenes drew every not automatic row | `convert_placements.py build_pl`: a row is in a BSP when a render cluster box holds it AND the BSP's collision tree (`bsp/<name>.dcc`) has a leaf at the position or 0.3 wu above it (271 of 273 scenery rows agree with the stored `on_bsp_flags`); x10hangar 370 to 92 rows, a10 gameplay BSPs lose 27 rows that belonged to a neighbour. Cutscene scenes also hide not automatic rows (above) |
 | Cutscene soldiers vanish | no vertex budget; `render/render_objects.c:454-469 object_get_level_of_detail_pixels` gives a movie star in a cinematic the highest LOD; `models/models.c:991,1045-1049` lower LODs by projected size, none drops an object | `impostor_choose` returned NONE for a locked cutscene actor once the object share (`OBJECT_VERTEX_BUDGET`, 12000) was spent, so the rear ranks of a 15 marine formation vanished (HYPOTHESIS, 75 percent) | `impostor_choice_t.keep_far`: a cutscene character keeps its far mesh while 9000 list vertices (`CINEMA_WORLD_RESERVE`) remain; a movie star is exempt from the character LOD rule. Remaining difference: far mesh, not OpenCE's size LOD; a drop only when the list is that full. If the boot shows a starved hangar, the next rung is a static card per formation model |
 | Chief outside the pod | `units/units.c unit_scripting_enter_vehicle` seats the player in the tube; `unit_scripting_exit_vehicle` leaves it | `unit_enter_vehicle` was a note: the Chief appeared only when the exit clip started | `CAMP_CHOREO_PLAYER_ENTER` (3): the Chief is drawn at the tube's `driver` marker with `CT-driver unarmed idle` while a scripted camera is on, until the exit clip. First person never draws it (the eye is inside his head). The x10 `cryo` scene was checked by arithmetic only |
+
+## a50 as a compiled campaign (work item J1, 2026-10-19: compiler bring-up, host tested, assets built and staged, dev image NOT built, nothing booted, a50 is NOT complete)
+
+OpenCE `main/main.c:712 scenario_paths` puts `a50` (The Truth and Reconciliation) after `a30`. a50 was an Alpha map (a scriptless package). Now `tools/assets/campaign_maps/a50.py` is PLAYABLE (`STRICT False`): `src/map.c` row alpha 0, `map.bin` bit 0 clear, `campaign.c campaign_bsp_name(2, ..)` returns `a50_exterior, a50_muster, a50_hangar, a50_control`, `campaign_section_count(2)` is 1 (beginning only), `build_map.CAMPAIGN` and `export_map_info.CAMPAIGN` list it. Package: `a50.dccp` 247,460 bytes, 139 tracks (19 automatic: 1 startup `mission_a50` and 18 continuous; 120 dormant scripts they wake), 689 spawns, 216 devices, 2826 instructions, 2999 predicates, plus `objects.bin`, `ai.bin`, `cameras.bin`, `controls.bin`, `vehpaths.bin` (47,462 bytes, 19 paths) and `runtime_audit.json`.
+
+**Table sizes (what was measured, what was raised).**
+
+| Table | a50 needs | Limit | Decision |
+| --- | --- | --- | --- |
+| Scenario globals | 128 (`inventory globals`), 113 referenced by a script node | 128 with scratch slots 116..126 (`SHAKE_TEMP` 116-121, `RANDOM_MASKS` 122-123, `RANDOM_DRAW` 124, `RUMBLE_TEMP` 125-126) and `CAMPAIGN_GLOBAL_STAGE` 127 | Pruned, table NOT raised. `PRUNE_UNUSED_GLOBALS` in the map module: `Compiler.gslot_map` keeps the referenced globals in scenario order (a node with `flags & 4` is a global reference), the 15 others are left out and listed in `runtime_audit.json pruned_globals` (`global_music_on`, `global_delay_music`, `global_delay_music_alt`, `default_encounter_delay`, `default_gravity_delay`, `default_muster_delay`, the five `grav_*_delay`, `hangar_second_limit_a/e/i/q`). 113 is below the shake scratch slots, which a new guard enforces (`player_effect_set_max_*` refuses a map whose globals reach slot 116). A map without the flag keeps the identity map: a10 and a30 are byte-identical to their packages on disk (checked 2026-10-19). `CAMPAIGN_VERSION` stays 5. |
+| Spawn rows | 689 (one per placed starting location of the 33 encounters; 674 of them belong to an encounter or squad some script names, 15 do not (`muster_hangar_hall_cov`, `prison_marines_ini`), so pruning cannot reach 512) | `CAMPAIGN_MAX_SPAWNS` 512 | Raised to 768 (`src/campaign.h`; a multiple of 32 for the spawn bit arrays). `GP_MAX_PERSISTENT` 512 to 768 (`src/gameplay.h`: one record per spawn; `tests/stream_test.c` asserts it). `SAVE_VERSION` 2 to 3 (`src/savegame.h`: the spawn bit arrays are 24 words). The package format is unchanged (the header carries the counts), so `CAMPAIGN_VERSION` and the a10 golden do not move. RAM cost: `ai_state_t` 38 KB to 57 KB and `campaign_snapshot_t` +4 KB, each held twice (live and checkpoint), plus the `gameplay_t` persistent records: about 60 KB static on a 16 MB machine. Save size of a50 is not measured (docs/SAVEGAME.md). |
+| Tracks | 139 | 160 | fits |
+| Encounters | 33 | 64 | fits |
+| Device groups | 26 | 32 | fits |
+| Object names / machines | 176 names, 216 machine rows | 640 | fits |
+| Conversations | 44 | 64 | fits |
+
+**What the compiler gained for a50** (each one is gated so that a10 and a30 do not change):
+- `switch_bsp` (event `CAMP_BSP`). OpenCE `hs/hs.c:14974 scenario_switch_structure_bsp_evaluate` calls `scenario/scenario.c:1053 scenario_switch_structure_bsp(index)`, which loads that structure BSP and does nothing for the BSP that is already loaded (the `index != global_structure_bsp_index` test at its top). The script track blocks on the event like a trigger-volume switch (the level already loads the BSP of a pending `CAMP_BSP`, see the `level.c` comment "a script's own switch_bsp"); `campaign.c CAMP_OP_EVENT` acks a switch to the current BSP at once, and `validate()` refuses a BSP index past `CAMPAIGN_MAX_BSPS`. Uses: `mission_area5` `switch_bsp 1` (exterior to muster), `ini_prison_cleanup` and `ini_post_rescue` `switch_bsp 3`. The uses inside the skipped `cutscene_rescue` (3) and `cutscene_extraction` (2) are not compiled. The scenario's three BSP switch volumes (1 to 2, 2 to 3, 3 to 2) are the engine's (`players.c:5072-5114`). Unverified: where the player stands after a script switch (the level reuses its trigger-volume path).
+- `cls`, `inspect` and `object_type_predict` are noted omissions: OpenCE `hs.c` `terminal_clear_evaluate` (console), `hs_evaluate_inspect` (debug print), `object_definition_predict_evaluate` (texture preload hint). No gameplay effect.
+- `recording_play` of a ship (no end action) when the module sets `RECORDING_PLAY_ENDS_IN_HOVER`. OpenCE `cutscene/recorded_animations.c recorded_animation_play` (:633) sets no end flag and the thread end leaves the unit to its physics (:361-366); `recorded_animation_play_and_hover` adds `vehicle_hover(unit, TRUE)` at the end (:376-378). All six a50 calls are followed by `(sleep (- (recording_time x) 60)) (sleep 60) (vehicle_hover x true)`. Departure: the port holds the last pose of the baked path from the recording's end (path flag HOLD, the same as `recording_play_and_hover`), up to a tick or two before the script's own `vehicle_hover`.
+- Constants: `MAX_SPAWNS` (`convert_campaign.py`, equals `CAMPAIGN_MAX_SPAWNS`). `hsc_census.py load()` now compiles with the map's own module.
+
+**Vehicles.** The palette is `c_dropship` (3 placements: `c_dropship_a`, `hangar_dropship_a`, `hangar_dropship_b`), `c gun turret` (14 turrets, `area2_turret_a` .. `area5_turret_e`), `pelican` (`insertion_pelican`) and `wraith` (palette only: no placement and no script op). `VEHICLES = True`: `vehicles.bin` carries the four types (7 palette rows) and 18 placements. `SIMULATED_VEHICLES = ("pelican", "c_dropship")`, the two kinematic types the runtime flies from baked recordings (P-C2 / P-C3). `recorded_paths.py A50_PLANE_CHAINS` bakes the 10 chains the scripts play: `insertion_pelican` from seven flags (`cutscene_insertion` rec 0/1, `pelican_area4_a` 10/11, `pelican_area4_b` 12/13, `pelican_area5_a` 21/3, `pelican_area5_b` 16/17, `pelican_hangar_a` 5/6, `pelican_hangar_b` 8/9), `c_dropship_a` from two (14/15, 19/20) and `hangar_dropship_b` from its placement (rec 7). The chain key is `<object>#<script>` (one object plays several chains; a `(object, recording)` pair still names one path; `tests/test_campaign_a50.py` checks the table against the recordings the compiled scripts play). Ground contact uses `a50_ground_bsp` (the BSP whose `bsp_index.json` bounds hold the start flag, else free flight). NOT supported, so skipped and logged: the gun turret (`vehicle_type` 6, 43 `ai_go_to_vehicle` calls, 11 `object_create` that only set a state bit: nothing is drawn or boarded) and the Wraith. `SEAT_LABELS` are the a30 tags' (the same `pelican` and `c_dropship` tags). The Pelican and dropship loads use the scripts' generic labels `rider` and `passenger` (lower case substring, `units.c`).
+
+**Skip census** (`runtime_audit.json skipped`, 405 nodes in 143 rows, `tests/test_campaign_a50.py EXPECTED_SKIPS`; `python tools/assets/hsc_census.py --map a50` prints the same with the class of each op):
+
+| Count | Op | Why / consequence |
+| --- | --- | --- |
+| 55 | `ai_automatic_migration_target` | the squads' automatic migration rule (OpenCE `ai_script.c`); migration scripts run without it (prison marines, gravity and muster waves) |
+| 43 | `ai_go_to_vehicle` | the 14 gun turrets are not simulated |
+| 39 | `ai_conversation` | `missing source duration for conversation sound`: a50's audio is sound effects only (no dialogue stream built, F4 not done for a50); the lines are silent |
+| 33 | `ai_command_list_by_unit` | per-unit command lists (cutscene-like marine moves) |
+| 25, 14, 4 | `custom_animation_list`, `custom_animation`, `unit_stop_custom_animation` | scripted animations (area5 hunters, captain, marines) |
+| 22 | `ai_attach` | named bipeds turned into squad members (`enc_spawn_captain`, `enc_spawn_marines`, `mission_a50`, `mission_area5`, `mission_prison`); Keyes and the marine squads are not attached |
+| 19 | `ai_status` (predicate) | encounter status (OpenCE `ai_script.c ai_scripting_status` returns the maximum `ai_scripting_assess_status` of the squad's actors); see the deadlocks |
+| 16 | `object_set_permutation` | prison marine variants |
+| 15, 1, 6 | `unit_exit_vehicle`, `unit_enter_vehicle`, `unit_set_seat` | Pelican passengers named as scenario bipeds (`ship_marine_*`, which are not squads) |
+| 13 | `device_one_sided_set` | one-sided device power |
+| 10, 9, 8, 8, 7, 5, 5, 4, 3, 1 | `ai_renew`, `ai_allow_dormant`, `ai_migrate_by_unit`, `ai_migrate_and_speak`, `ai_braindead_by_unit`, `ai_teleport_to_starting_location_if_unsupported`, `ai_kill_silent`, `ai_link_activation`, `ai_allegiance`, `ai_detach` | AI orders without a port equivalent |
+| 7, 1, 1, 1 | `object_teleport`, `objects_attach`, `recording_play`, `recording_kill` | teleports of non-player objects (named bipeds), one attach, the Chief and marine recordings of `mission_area5` |
+| 5, 4, 4, 3, 2, 2, 1 each | `sound_class_set_gain`, `sound_impulse_time`, `units_set_desired_flashlight_state`, `camera_set_relative`, `object_set_facing`, `object_destroy_containing`, `players_unzoom_all`, `object_create_anew_containing`, `camera_set_dead`, `activate_team_nav_point_object`, `device_group_change_only_once_more_set`, `unit_get_health`, `ai_allegiance_broken`, `game_lost` | presentation and rare ops; `game_lost` (Keyes dies) never fires, `unit_get_health` is the predicate that would trigger it |
+| 1, 1 | `cutscene_rescue`, `cutscene_extraction` | the two in-level cutscenes the module skips (SKIPPED_STATICS, spec D3b). `game_win_script` still reaches `game_won`; `cutscene_insertion` and `cutscene_energy_lift` compile as written |
+
+**Deadlock-risk waits** (6 `sleep_until` made only of skipped predicates, `runtime_audit.json gated_waits`): three can never pass, because the proceed value of a skipped `ai_status` is 0 and they wait for status 6: `mission_gravity_room` (`(= (ai_status 17:0) 6)`: the gravity-room script never goes on), `mig_marines_area5` (`(= (ai_status 17:21) 6)`) and `dialog_area5_guns` (five `or`ed status tests). The three that pass at once: `traitor_bitch` (`ai_allegiance_broken`), `dialog_muster_clear` (`(< (ai_status 17:2) 4)`) and `game_lost_script` (`unit_get_health <= 0`, so Keyes cannot lose the mission). The fix is the `ai_status` predicate (OpenCE `ai_scripting_assess_status`) in `src/ai.c` plus a new campaign predicate: not done in J1.
+
+**Unresolved spawns:** `hangar_marines/marines_ini` (its locations have actor type -1, like a30's `the_last_stand/wolf`): 1 squad, `ai_place` cannot place it either. Initial encounters (OpenCE `encounters.c:1735 encounters_create_for_new_map`, flag bit 0 `_encounter_not_initially_created_bit`): none, all 33 encounters are placed by scripts, so `startup_tracks` emits no track.
+
+**Not done / known gaps (a50 is not playable end to end):** the `ai_status` predicate (three stuck scripts); the gun turrets and the Wraith; dialogue, music and unit vocals (`aivox.NO_VOCALS_YET` lists a50, `map_has_dialogue(a50)` is 0, `ai_conversation` is skipped); the mission chain a30 to a50 in `level.c` (work item I); `ai_attach` of the named bipeds (Keyes, the marine squads); placed-dead bodies (`PLACED_DEAD_OBJECTS` not set); `vehicle-audio` was not rerun for a50; save size; the baked paths were built but not flown (no route test yet, unlike `pelican_route_test` / `dropship_route_test` for a30); the dev image was not built here, and `level.c` / `vehicle.c` were not compiled for SH4.
+
+Tests: `tests/test_campaign_a50.py` (module contract, pruning, spawns, `switch_bsp`, skip census, gated waits, baked recordings), `tests/campaign_test.c` (`campaign_bsp_name`, `campaign_section_count`), `tests/map_test.c`, `tests/menu_test.c`, `tests/test_maps.py`, `tests/test_campaign_a30.py` (registry), and the C package load of `a50.dccp` (`test_campaign_conversion.py test_every_built_package_loads_at_version_5`).

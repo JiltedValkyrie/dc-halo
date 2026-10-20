@@ -7,10 +7,12 @@ editor shows at tick N is what cinematic_update has applied by then:
   3 CREATE        actor appears (re-create resets it)       4 DESTROY  removed (a recording token in aux must match)
   5 MOVE          position + angles                         6 SCALE
   7-9, 11 audio   ignored here                              10 CLEAR   every actor removed
-  12 ANIMATION    clip index (aux, 0xFFFFFFFF stops) from this tick, v0 = frames
+  12 ANIMATION    clip index (aux, 0xFFFFFFFF stops) from this tick, v0 = frames; an actor with a PATH (19) leaves it after its
+                  last frame (src/cinematic.c end_custom_animations, OpenCE units.c:10445), the others hold that frame
   13 ATTACH       child follows parent's node (cinematic_mount)   14 DETACH
   15 VARIANT      permutation variant (s16 of aux)          16 RECORDING  sets the destroy token
   17 BEAUTIFY     movie-star flag                           18 REPRESENTATION  1 mesh / 2 card (editor override, build output)
+  19-22 paths / LOD  only "has a path" is kept (19)       23 NEAR / 24 FADE  screen state, no actor: screen_events()
 
 OpenCE evidence: the events are build_cinematics.py's reduction of the scenario's cinematic scripts (hs object_create,
 object_destroy, object_teleport, objects_attach, custom_animation, camera_set); scripted_camera_set
@@ -43,7 +45,7 @@ class CameraState:
     yaw: float
     pitch: float
     roll: float
-    fov: float                   # horizontal, radians
+    fov: float                   # the camera point's field of view, radians (drawn as 2 atan(0.85 tan(fov / 2)) across at 4:3)
     bsp: "int | None" = None
     tick: float = 0.0
 
@@ -62,9 +64,9 @@ class CameraState:
     @property
     def opence_vertical_fov(self):
         """OpenCE's vertical field of view for this camera value (main.c:1163-1167 set_window_camera_values:
-        2 * atan(0.75 * 0.85 * tan(fov / 2)), render_cameras.c:298-302 'adjusted field of view tangent'). The port draws
-        `fov` as the horizontal angle without the 0.85 adjustment (src/level.c focal = 320 / tan(fov / 2)): a recorded
-        difference, so `fov` itself is what the port shows and this is what OpenCE shows."""
+        2 * atan(0.75 * 0.85 * tan(fov / 2)), render_cameras.c:298-302 'adjusted field of view tangent'). The port draws the
+        same projection in cutscenes and scripted cameras (src/level.c cutscene_focal = 320 / (0.85 tan(fov / 2))): at 4:3 its
+        horizontal angle is opence_horizontal_fov(). `fov` is the camera point's raw value."""
         return 2.0 * math.atan(0.75 * 0.85 * math.tan(self.fov * 0.5))
 
     def opence_horizontal_fov(self, aspect=4.0 / 3.0):
@@ -99,7 +101,7 @@ class ActorLife:
 
 class _Actor:
     __slots__ = ("object_index", "model", "pos", "rot", "scale", "kind", "variant", "parent", "attach", "anim", "anim_tick",
-                 "anim_frames", "token", "movie", "rep", "created")
+                 "anim_frames", "token", "movie", "rep", "created", "path")
 
     def copy(self):
         c = _Actor.__new__(_Actor)
@@ -141,6 +143,17 @@ class CutsceneTimeline:
     def bsp_events(self):
         """[(tick, bsp)] every BSP switch (BSP ops and the BSP a CAMERA key names), in order."""
         return list(self._bsp_events)
+
+    def screen_events(self):
+        """[(tick, 'near', distance)] (OP_NEAR, 0 = the default) and [(tick, 'fade_in' | 'fade_out', (r, g, b), ticks)] (OP_FADE), in order.
+        They carry no actor state (src/cinematic.c keeps them in cinematic_frame_t near_clip / fade_argb)."""
+        out = []
+        for tick, op, arg, aux, v in self._ev:
+            if op == F.OP_NEAR:
+                out.append((tick, "near", v[0]))
+            elif op == F.OP_FADE:
+                out.append((tick, "fade_out" if arg == 1 else "fade_in", tuple(v[0:3]), aux))
+        return out
 
     @property
     def actors(self):
@@ -290,6 +303,7 @@ class CutsceneTimeline:
             a.parent, a.attach = None, None
             a.anim, a.anim_tick, a.anim_frames = -1, 0, 0
             a.token, a.movie, a.rep, a.created = 0, 0, 0, tick
+            a.path = False
             if record:
                 self._record_create(arg, a, tick)
         elif op == F.OP_VARIANT:
@@ -314,6 +328,12 @@ class CutsceneTimeline:
             a = state.get(arg)
             if a:
                 a.pos, a.rot = tuple(v[0:3]), tuple(v[3:6])
+                if a.parent is None:
+                    a.path = False                      # src/cinematic.c OP_MOVE: the teleport ends a free unit's path
+        elif op == F.OP_PATH:
+            a = state.get(arg)
+            if a:
+                a.path = True
         elif op == F.OP_SCALE:
             a = state.get(arg)
             if a:
@@ -327,6 +347,8 @@ class CutsceneTimeline:
             a = state.get(arg)
             if a:
                 a.token = aux
+                if not aux:
+                    a.path = False                      # recording_kill
         elif op == F.OP_ATTACH:
             a = state.get(arg)
             if a and aux in state and a.parent is None and arg != aux:
@@ -408,7 +430,9 @@ class CutsceneTimeline:
         kind = KIND_NAMES[a.kind] if a.kind < len(KIND_NAMES) else "scenery"
         clip = clip_frame = clip_frames = None
         clip_index = None
-        if a.anim >= 0:
+        if a.anim >= 0 and a.path and a.anim_frames and tick >= a.anim_tick + a.anim_frames - 1:
+            pass   # src/cinematic.c end_custom_animations (OpenCE units.c:10445): a unit with a path leaves its finished clip; the editor shows its idle
+        elif a.anim >= 0:
             clip_index = a.anim
             nm, frames = self.catalog.cinematic_clip(self.scene_index, a.model, a.anim)
             clip = nm or f"clip {a.anim}"

@@ -67,6 +67,8 @@ class ScriptedDialogs(A.DialogProvider):
         self.on_bake = None
         self.confirm_answer = True
         self.text_answer = "scripted version"
+        self.choose_answer = "discard"          # closing a window with unsaved changes: close without saving
+        self.menus = []
 
     def error(self, parent, title, text, details=""):
         self.calls.append(("error", title, text, details))
@@ -84,6 +86,13 @@ class ScriptedDialogs(A.DialogProvider):
     def get_text(self, parent, title, label, default=""):
         self.calls.append(("get_text", title, default))
         return self.text_answer
+
+    def choose(self, parent, title, text, options):
+        self.calls.append(("choose", title, text, [k for k, _ in options]))
+        return self.choose_answer
+
+    def popup(self, parent, menu, pos):
+        self.menus.append([a.text() for a in menu.actions()])     # a context menu: recorded, never executed
 
     def convert_card(self, parent, plan):
         self.calls.append(("convert_card", [r.title for r in plan.requirements], [r.title for r in plan.excluded]))
@@ -107,6 +116,7 @@ class WindowCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.settings = QSettings(str(self.root / "settings.ini"), QSettings.IniFormat)
+        self.settings.setValue("help/getting_started_seen", True)     # the first-run panel stays out of the way here
         self.dialogs = ScriptedDialogs()
         self.windows = []
 
@@ -190,10 +200,10 @@ class BasicWindow(WindowCase):
         flags = {}
         for key, items in w.outliner._by_key.items():
             flags[key] = items[0].text(5)
-        self.assertIn("unused", flags["pl:biped:0"])
-        self.assertNotIn("unused", flags["pl:machine:0"])
-        self.assertIn("vehicle", flags["pl:vehicle:0"])
-        self.assertIn("Unused in the campaign", w.outliner._by_key["pl:biped:0"][0].toolTip(0))
+        self.assertIn("Not in campaign", flags["pl:biped:0"])          # plain badges (user decision D)
+        self.assertNotIn("Not in campaign", flags["pl:machine:0"])
+        self.assertIn("Not in the campaign", w.outliner._by_key["pl:biped:0"][0].toolTip(0))
+        self.assertEqual(w.outliner._by_key["pl:biped:0"][0].text(0), "Crewman (crew_a)")   # plain name, scenario name in brackets
         self.assertGreater(tree.topLevelItemCount(), 0)
 
     def test_switching_to_cutscene_shows_timeline_and_scene_wide_outliner(self):
@@ -203,8 +213,10 @@ class BasicWindow(WindowCase):
         self.assertEqual(len(w.outliner._by_key), 7)
         self.assertTrue(w.timeline.b_pilot.isEnabled())
         self.assertGreater(len(w.timeline.scrub.cam_marks), 0)
-        # BSP groups: the captain lives in two BSPs and appears under both
-        self.assertEqual(len(w.outliner._by_key[self.key(3)]), 2)
+        # categories, not BSPs: the captain (in two BSPs) is listed once, under People
+        self.assertEqual(len(w.outliner._by_key[self.key(3)]), 1)
+        tops = [w.outliner.tree.topLevelItem(i).text(0) for i in range(w.outliner.tree.topLevelItemCount())]
+        self.assertEqual(tops[:3], ["People", "Vehicles", "Doors & switches"])
 
     def test_scene_arg_accepts_bare_names(self):
         w = self.fake_window(scene="x10")
@@ -240,20 +252,23 @@ class SelectionAndDetails(WindowCase):
         w = self.w
         self.pick_in_viewport(self.key(0), self.key(4))          # crew_a and crew_b: one model
         self.assertEqual(sorted(w.state.selection), [self.key(0), self.key(4)])
-        self.assertEqual(w.details.header.text(), "2 actors selected")
+        self.assertEqual(w.details.header.text(), "2 things selected")
         self.assertEqual(self.visible_controls(), {"representation", "model", "variant", "cards"})     # crewman card is READY
         self.assertTrue(w.details.rep.buttons["default"].isChecked())
+        self.assertEqual(w.details.rep.buttons["card"].text().strip(), "Flat picture (card)")        # plain words
+        self.assertEqual(w.details.rep.buttons["model"].text().strip(), "3D model")
+        self.assertTrue(w.details.rep.buttons["card"].toolTip())                                   # hover help on every choice
         w.details.rep.buttons["card"].click()
         pump(20)
         self.assertEqual([r["representation"] for r in w.state.profile["actors"]], ["card", "card"])
         self.assertTrue(w.details.rep.buttons["card"].isChecked())
-        self.assertIn("a card", w.details.shown.text())
+        self.assertIn("a flat picture", w.details.shown.text())
         self.assertEqual(self.dialogs.kinds(), [])               # a ready card needs no dialog
         self.assertTrue(w.a_undo.isEnabled())
         self.assertEqual(w.a_undo.text(), "Undo Convert to Card")
         # outliner row updated in place
         row = w.outliner._by_key[self.key(0)][0]
-        self.assertEqual(row.text(2), "Card")
+        self.assertEqual(row.text(2), "Picture")
         self.assertFalse(row.icon(3).isNull())
         # the viewport was fed the resolved override
         self.assertEqual({e.key: e.override for e in w.viewport.entities}[self.key(0)], "card")
@@ -285,8 +300,19 @@ class SelectionAndDetails(WindowCase):
         self.pick_in_viewport(self.key(0), self.key(4))
         self.assertFalse(any(b.isChecked() for b in d.lod.buttons.values()))   # mixed: no checked segment
         self.assertIn("disagrees", d.lod_note.text())
-        self.pick_in_viewport(self.key(1))                        # the bomber: a vehicle takes no LOD
-        self.assertFalse(d.lod.isVisibleTo(d))
+        self.assertEqual(d.lod.buttons["high"].text().strip(), "Always high")
+        self.pick_in_viewport(self.key(1))                        # the bomber: vehicles take a detail choice too now
+        self.assertTrue(d.lod.isVisibleTo(d) and d.lod.isEnabled())
+        self.pick_in_viewport(self.key(3))                        # the captain: a hero, always full detail
+        self.assertTrue(d.lod.isVisibleTo(d))
+        self.assertFalse(d.lod.isEnabled())
+        self.assertIn("always shows heroes in full detail", d.lod_note.text())
+        self.pick_in_viewport(self.key(5))                        # the box: one detail level only
+        self.assertIn("only one detail level", d.lod_note.text())
+        self.assertEqual(d.lod.buttons["auto"].toolTip(), "This model has only one detail level.")   # disabled: says why
+        self.pick_in_viewport(self.key(0))
+        self.assertNotIn("9 wu", d.lod.buttons["auto"].toolTip())  # bug 3: the runtime line is 12 world units
+        self.assertIn("12 world units", d.lod.buttons["auto"].toolTip())
 
     def test_vehicle_offers_model_and_card_like_any_model(self):
         self.pick_in_viewport(self.key(1))
@@ -310,7 +336,7 @@ class SelectionAndDetails(WindowCase):
 
     def test_clicking_a_model_group_selects_all_its_actors(self):
         w = self.w
-        group = next(g for g in w.outliner._all_groups() if g.text(0) == "crewman")
+        group = next(g for g in w.outliner._all_groups() if g.text(0) == "Crewman")       # People > Crewman
         group.setSelected(True)
         pump(10)
         self.assertEqual(sorted(w.state.selection), [self.key(0), self.key(4)])
@@ -351,16 +377,31 @@ class SelectionAndDetails(WindowCase):
         self.assertTrue(w.a_redo.isEnabled())
         self.assertEqual(w.state.profile["actors"], [])
 
-    def test_delete_key_in_outliner_resets_to_default(self):
-        w = self.w
-        w.state.convert_to_card([self.key(0)])
-        w.state.set_selection([self.key(0)])
-        pump(10)
+    def test_delete_key_in_outliner_removes_from_game_not_reset(self):
+        # changed on purpose (user decision B): Delete removes from the game; reset to Automatic is Ctrl+Shift+D only
         from PySide6.QtGui import QKeyEvent
         from PySide6.QtCore import QEvent
+        w = self.w
+        w.state.convert_to_card([self.key(0)])
+        w.state.set_selection([self.key(0)])                      # a cutscene actor: refused, in plain words
+        pump(10)
         ev = QKeyEvent(QEvent.KeyPress, Qt.Key_Delete, Qt.NoModifier)
         self.assertTrue(w.eventFilter(w.outliner.tree, ev))
-        self.assertEqual(w.state.profile["actors"], [])
+        self.assertEqual([r["representation"] for r in w.state.profile["actors"]], ["card"])     # the card choice stays
+        self.assertEqual(self.dialogs.calls[-1][:2], ("info", "Can't remove"))
+        self.assertIn("Cutscene people can't be removed", self.dialogs.calls[-1][2])
+        self.assertEqual(w.a_default.shortcut().toString(), "Ctrl+Shift+D")
+        self.assertEqual(w.a_remove.shortcut().toString(), "Del")
+        w._switch_scene("level:a10b")
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        self.assertTrue(w.eventFilter(w.outliner.tree, QKeyEvent(QEvent.KeyPress, Qt.Key_Delete, Qt.NoModifier)))
+        self.assertTrue(w.state.lookup("pl:scenery:1").disabled)
+        self.assertIn("Removed 1 thing from the game", w.statusBar().currentMessage())
+        self.assertIn("Removed", w.outliner._by_key["pl:scenery:1"][0].text(5))
+        self.assertTrue(w.a_restore.isEnabled())
+        w.a_undo.trigger()
+        self.assertFalse(w.state.lookup("pl:scenery:1").disabled)
 
     def test_issue_click_selects_offenders(self):
         w = self.w
@@ -749,12 +790,13 @@ class OutlinerLayout(WindowCase):
         self.assertTrue(w.outliner.tree.isColumnHidden(1))
         groups = [g.text(0) for g in w.outliner._all_groups()]
         self.assertTrue(groups and all(g.endswith(")") for g in groups), groups)
-        self.assertIn("crewman  (2)", groups)
+        self.assertIn("Crewman  (2)", groups)
+        self.assertIn("People  (4)", groups)                     # plain categories at the top
 
     def test_cutscene_view_keeps_the_model_column_because_actors_are_named(self):
         w = self.fake_window(scene="x10")
         self.assertFalse(w.outliner.tree.isColumnHidden(1))
-        group = next(g for g in w.outliner._all_groups() if g.text(0) == "crewman")
+        group = next(g for g in w.outliner._all_groups() if g.text(0) == "Crewman")
         self.assertEqual(group.text(1), "2")
 
     def test_name_column_gets_the_room_and_text_elides_in_the_middle(self):
@@ -882,11 +924,48 @@ class VersionsFlow(WindowCase):
 
     def test_pin_chip_tracks_dirty_state(self):
         w = self.w
-        self.assertIn("Pinned", w.pin_chip.text())
+        self.assertEqual(w.pin_chip.text(), A.MainWindow.SAVED_TEXT)
         w.state.convert_to_card([self.key(0)])
         pump(10)
-        self.assertIn("differs", w.pin_chip.text())
+        self.assertEqual(w.pin_chip.text(), A.MainWindow.UNSAVED_TEXT)
+        self.assertEqual(w.pin_chip.color, A.C["warn"])
         self.assertTrue(w.windowTitle().startswith("Source Default*"))
+
+    def test_spawn_edit_turns_the_chip_orange(self):
+        # bug 1: spawn edits did not count, the chip stayed green and Build said 'already used'
+        w = self.fake_window(scene="a10a")
+        w.state.set_enabled(["gp:spawn:0"], False)
+        pump(10)
+        self.assertEqual(w.pin_chip.text(), A.MainWindow.UNSAVED_TEXT)
+        self.assertIn("*", w.windowTitle())
+
+    def test_save_is_one_click_and_makes_the_build_use_it(self):
+        w = self.w
+        w.state.convert_to_card([self.key(0)])
+        w.a_save.trigger()                                        # Ctrl+S
+        self.assertEqual(self.dialogs.kinds(), [])                # no name prompt, no question
+        self.assertTrue(w.state.saved_for_build)
+        self.assertEqual(w.pin_chip.text(), A.MainWindow.SAVED_TEXT)
+        self.assertEqual(w.pin_chip.color, A.C["ok"])
+        self.assertTrue(w.state.versions_by_id()[w.state.pinned_id].name.startswith("Saved "))
+        self.assertEqual(w.a_save.shortcut().toString(), "Ctrl+S")
+        n = len(w.state.versions())
+        w.save()                                                  # nothing new to save
+        self.assertEqual(len(w.state.versions()), n)
+        self.assertIn("Already saved", w.statusBar().currentMessage())
+        self.assertNotIn(w.a_defaults, w.tb_version.actions())    # reset is in the File menu only now
+        self.assertIn("Save as named version...", [a.text() for a in w.menuBar().actions()[0].menu().actions()])
+
+    def test_close_asks_about_unsaved_changes(self):
+        w = self.w
+        w.state.convert_to_card([self.key(0)])
+        self.dialogs.choose_answer = "cancel"
+        self.assertFalse(w.close())                               # cancel keeps the window
+        self.assertEqual(self.dialogs.calls[-1][0], "choose")
+        self.assertEqual(self.dialogs.calls[-1][3], ["save", "discard", "cancel"])
+        self.dialogs.choose_answer = "save"
+        self.assertTrue(w.close())
+        self.assertTrue(w.state.saved_for_build)
 
     def test_build_with_this_version_saves_unsaved_changes_first(self):
         w = self.w
@@ -895,7 +974,8 @@ class VersionsFlow(WindowCase):
         w.pin_working()
         self.assertEqual(self.dialogs.kinds(), ["confirm", "get_text"])
         self.assertEqual(w.state.versions_by_id()[w.state.pinned_id].name, "my cards")
-        self.assertIn("Pinned: my cards", w.pin_chip.text())
+        self.assertEqual(w.pin_chip.text(), A.MainWindow.SAVED_TEXT)
+        self.assertIn("my cards", w.pin_chip.toolTip())
         self.assertFalse(w.state.dirty_vs_pinned)
 
     def test_declining_the_save_prompt_pins_nothing(self):
@@ -919,7 +999,12 @@ class VersionsFlow(WindowCase):
         w.state.convert_to_card([self.key(0)])
         self.dialogs.text_answer = "keep"
         w.save_version()
+        self.dialogs.confirm_answer = False
+        w.reset_defaults()                                        # asks first now; No changes nothing
+        self.assertEqual(len(w.state.profile["actors"]), 1)
+        self.dialogs.confirm_answer = True
         w.reset_defaults()
+        self.assertEqual(self.dialogs.kinds()[-1], "confirm")
         self.assertEqual(w.state.profile["actors"], [])
         self.assertEqual(len(w.state.versions()), 2)
         w.undo()
@@ -929,6 +1014,188 @@ class VersionsFlow(WindowCase):
         w = self.w
         w.pin_working()
         self.assertIn("already", w.statusBar().currentMessage())
+
+
+def wait_until(predicate, seconds=30.0):
+    end = time.monotonic() + seconds
+    while not predicate() and time.monotonic() < end:
+        pump(20)
+    return predicate()
+
+
+class BuildGame(WindowCase):
+    """Build > Build dev image: a background process with a live log (a fake command here; the real build never runs)."""
+
+    def setUp(self):
+        super().setUp()
+        self.w = self.fake_window(scene="x10")
+
+    def test_build_saves_first_streams_the_log_and_says_done(self):
+        w = self.w
+        w.build_command = [sys.executable, "-c", "print('compiling halo', flush=True); print('disc image written')"]
+        w.state.convert_to_card([self.key(0)])
+        self.assertTrue(w.build_game())
+        self.assertTrue(w.state.saved_for_build)                          # saved before the build started
+        dlg = w.build_dialog
+        self.assertFalse(dlg.isModal())                                   # keep editing while it builds
+        self.assertTrue(wait_until(lambda: dlg.result is not None))
+        self.assertEqual(dlg.result, (True, "Build finished"))
+        self.assertIn("compiling halo", dlg.log.toPlainText())
+        self.assertIn("Done", dlg.outcome.text())
+        self.assertIn("halo-dce-dev.cdi", dlg.outcome.text())
+        self.assertIn("Build done", w.statusBar().currentMessage())
+        self.assertEqual(w.a_build.shortcut().toString(), "Ctrl+B")
+
+    def test_failed_build_says_failed(self):
+        w = self.w
+        w.build_command = [sys.executable, "-c", "print('make: *** [disc] Error 2'); raise SystemExit(2)"]
+        self.assertTrue(w.build_game())
+        dlg = w.build_dialog
+        self.assertTrue(wait_until(lambda: dlg.result is not None))
+        self.assertFalse(dlg.result[0])
+        self.assertEqual(dlg.title.text(), "Build failed")
+        self.assertIn("Error 2", dlg.outcome.text())
+        self.assertIn("Build failed", w.statusBar().currentMessage())
+
+    def test_a_second_build_is_refused_while_one_runs(self):
+        w = self.w
+        w.build_command = [sys.executable, "-c", "import time; print('slow', flush=True); time.sleep(30)"]
+        self.assertTrue(w.build_game())
+        self.assertTrue(w.build_dialog.running)
+        self.assertFalse(w.build_game())
+        self.assertEqual(self.dialogs.calls[-1][:2], ("warn", "A build is running"))
+        w.build_dialog.runner.cancel()
+        self.assertTrue(wait_until(lambda: not w.build_dialog.running))
+        self.assertEqual(w.build_dialog.title.text(), "Build stopped")
+
+    def test_the_build_only_ever_writes_the_dev_image(self):
+        steps = B.game_build_steps(ROOT)
+        self.assertEqual(Path(steps[0].env["CDI_OUT"]).name, "halo-dce-dev.cdi")
+        self.assertEqual(steps[0].argv[-1], str(ROOT / "tools" / "build-game.ps1"))
+        self.assertIn("Bypass", steps[0].argv)
+        with mock.patch.object(B, "dev_image_path", return_value=Path("out/halo-dce.cdi")):
+            with self.assertRaises(ValueError):
+                B.game_build_steps(ROOT)
+
+
+class ContextMenuHelpAndInspector(WindowCase):
+    def test_right_click_selects_and_opens_the_menu(self):
+        from PySide6.QtCore import QPoint
+        w = self.fake_window(scene="a10b")
+        w.viewport.contextMenuRequested.emit(QPoint(10, 10), None)       # nothing selected: no menu
+        self.assertEqual(self.dialogs.menus, [])
+        w.state.set_selection(["pl:scenery:1"])
+        w.viewport.contextMenuRequested.emit(QPoint(10, 10), "pl:scenery:1")
+        pump(10)
+        menu = self.dialogs.menus[-1]
+        self.assertTrue(menu[0].startswith("Crate #1 - Props"))          # what it is, in plain words
+        self.assertIn("Remove from game", menu)
+        self.assertIn("Show as", menu)
+        self.assertIn("Detail", menu)
+
+    def test_right_click_in_the_plan_view_picks_what_is_under_the_cursor(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+        w = self.fake_window(scene="a10b")
+        vp = w.viewport
+        vp.resize(400, 300)
+        vp._center, vp._zoom = (30.0, 30.0), 10.0                         # pl:scenery:0 sits at the centre
+        ev = QMouseEvent(QEvent.MouseButtonPress, QPointF(200, 150), QPointF(200, 150), Qt.RightButton, Qt.RightButton, Qt.NoModifier)
+        vp.mousePressEvent(ev)
+        pump(10)
+        self.assertEqual(w.state.selection, ["pl:scenery:0"])
+        self.assertTrue(self.dialogs.menus[-1][0].startswith("Box (box_1) - Props"))   # the menu opened for the pick
+
+    def test_removed_things_are_put_back_from_the_inspector_box(self):
+        w = self.fake_window(scene="a10b")
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        d = w.details
+        self.assertEqual(d.enabled.text(), "In the game")
+        d.enabled.setChecked(False)                                      # untick = remove
+        pump(10)
+        self.assertTrue(w.state.lookup("pl:scenery:1").disabled)
+        self.assertIn("Removed from the game", d.dc_note.text())
+        self.assertTrue(any(e.disabled for e in w.viewport.entities if e.key == "pl:scenery:1"))   # drawn as a ghost
+        d.enabled.setChecked(True)
+        pump(10)
+        self.assertFalse(w.state.lookup("pl:scenery:1").disabled)
+
+    def test_door_refusal_puts_the_box_back(self):
+        w = self.fake_window(scene="a10a")
+        w.state.set_selection(["pl:machine:0"])
+        pump(10)
+        self.assertFalse(w.details.enabled.isEnabled())
+        self.assertIn("this door", w.details.dc_note.text())
+        w.remove_selection()
+        self.assertEqual(self.dialogs.calls[-1][:2], ("info", "Can't remove"))
+        self.assertFalse(w.state.lookup("pl:machine:0").disabled)
+
+    def test_script_object_asks_before_removing(self):
+        w = self.fake_window(scene="a10a")
+        self.dialogs.confirm_answer = False
+        w.remove_selection(["pl:biped:2"])                                # a script destroys crew_b
+        self.assertEqual(self.dialogs.calls[-1][1], "Remove from game")
+        self.assertIn("A mission script uses this - remove anyway?", self.dialogs.calls[-1][2])
+        self.assertFalse(w.state.lookup("pl:biped:2").disabled)
+        self.dialogs.confirm_answer = True
+        w.remove_selection(["pl:biped:2"])
+        self.assertTrue(w.state.lookup("pl:biped:2").disabled)
+        self.assertIn("no effect in the campaign", w.statusBar().currentMessage())
+
+    def test_visible_up_to_is_in_metres_and_stored_in_world_units(self):
+        w = self.fake_window(scene="a10b")
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        d = w.details
+        self.assertEqual(d.cull.suffix(), " m")
+        self.assertEqual(d.cull_override.text(), "Visible up to")
+        d.cull_override.setChecked(True)
+        d.cull.setValue(30.0)
+        pump(10)
+        self.assertEqual(cp.placement_override(w.state.profile, "scenery", 1)["cull_distance"], 9.8)   # 30 m / 3.048
+        w._refresh_details()
+        self.assertEqual(round(d.cull.value()), 30)
+
+    def test_category_chips_filter_the_outliner(self):
+        w = self.fake_window(scene="a10a")
+        o = w.outliner
+        self.assertIn("Vehicles", o.chips)
+        o.set_category_filter({"Vehicles"})
+        pump(10)
+        self.assertEqual(set(o._by_key), {"pl:vehicle:0"})
+        o.clear_filters()
+        pump(10)
+        self.assertGreater(len(o._by_key), 1)
+
+    def test_status_line_and_hover_describe_the_thing(self):
+        w = self.fake_window(scene="a10b")
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        self.assertEqual(w.sb_sel.text(), "Crate #1 - Props - a10b - 3D model, automatic detail")
+        w._viewport_hover("pl:scenery:0")
+        self.assertIn("Box", w.viewport.toolTip())
+        self.assertIn("a script creates it", w.viewport.toolTip())
+
+    def test_getting_started_on_first_run_only(self):
+        self.settings.remove("help/getting_started_seen")
+        w = self.fake_window(scene="x10")
+        self.assertTrue(w.getting_started.isVisibleTo(w))
+        self.assertEqual(len(w.getting_started.STEPS), 5)
+        w.getting_started.close_button.click()
+        self.assertFalse(w.getting_started.isVisibleTo(w))
+        self.assertEqual(str(self.settings.value("help/getting_started_seen")).lower(), "true")
+        w.a_getting_started.trigger()
+        self.assertTrue(w.getting_started.isVisibleTo(w))
+        w2 = self.fake_window(scene="x10")
+        self.assertFalse(w2.getting_started.isVisibleTo(w2))
+
+    def test_detail_preview_reaches_the_viewport(self):
+        w = self.fake_window(scene="x10", force_fallback=False)
+        w.detail_actions["low"].trigger()
+        self.assertEqual(w.viewport.renderer.show["detail"], "low")
+        w.detail_actions["chosen"].trigger()
+        self.assertEqual(w.viewport.renderer.show["detail"], "chosen")
 
 
 class Robustness(WindowCase):
@@ -1107,7 +1374,7 @@ class RealWindow(WindowCase):
         w.state.set_selection(keys)
         pump(10)
         d = w.details
-        self.assertEqual(d.header.text(), "2 actors selected")
+        self.assertEqual(d.header.text(), "2 things selected")
         self.assertTrue(d.model_box.isVisibleTo(d) and d.variant_box.isVisibleTo(d))
         d.rep.buttons["card"].click()
         pump(20)
@@ -1117,7 +1384,7 @@ class RealWindow(WindowCase):
 
     def test_placement_kinds_not_used_in_campaign_are_badged(self):
         w = self.real_window("a10a")
-        flagged = [k for k, its in w.outliner._by_key.items() if "unused" in its[0].text(5)]
+        flagged = [k for k, its in w.outliner._by_key.items() if "Not in campaign" in its[0].text(5)]
         self.assertTrue(flagged)
         self.assertTrue(all(k.split(":")[1] in ("biped", "vehicle") for k in flagged))
 

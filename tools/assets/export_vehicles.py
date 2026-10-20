@@ -74,7 +74,7 @@ NONE = 0xFFFFFFFF
 VERSION = 1
 MAGIC = b"DCVH"
 HEADER = struct.Struct("<4sHHHH10I")
-TYPE = struct.Struct("<5IBB2x2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f")
+TYPE = struct.Struct("<5IBBBB2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f")
 PHYSICS = struct.Struct("<38f")
 POINT = struct.Struct("<bbHf9ffB3x2f")
 POWERED = struct.Struct("<I6f")
@@ -159,7 +159,7 @@ def pack(model):
 
 
 def _type_row(t):
-    return (t["vehi_tag"], t["model_tag"], t["antr_tag"], t["phys_tag"], t["coll_tag"], t["vehicle_type"], t["type_flags"],
+    return (t["vehi_tag"], t["model_tag"], t["antr_tag"], t["phys_tag"], t["coll_tag"], t["vehicle_type"], t["type_flags"], t.get("door_open", 0), t.get("door_close", 0),
             t["vehicle_flags"], t["unit_flags"], t["max_fwd"], t["max_rev"], t["accel"], t["decel"], t["turn_left"], t["turn_right"],
             t["wheel_circumference"], t["turn_rate"], t["blur_speed"], t["slide_max_left"], t["slide_max_right"], t["slide_accel"], t["slide_decel"],
             t["flip_min"], t["flip_max"], t["bounding_radius"], *fpad(t["bounding_offset"], 3), *fpad(t["seat_accel_scale"], 3),
@@ -236,18 +236,18 @@ def unpack(blob):
             "materials": rows("materials", MATERIAL, material_count)}
 
 
-_TYPE_KEYS = ("vehi_tag", "model_tag", "antr_tag", "phys_tag", "coll_tag", "vehicle_type", "type_flags", "vehicle_flags", "unit_flags", "max_fwd", "max_rev",
+_TYPE_KEYS = ("vehi_tag", "model_tag", "antr_tag", "phys_tag", "coll_tag", "vehicle_type", "type_flags", "door_open", "door_close", "vehicle_flags", "unit_flags", "max_fwd", "max_rev",
               "accel", "decel", "turn_left", "turn_right", "wheel_circumference", "turn_rate", "blur_speed", "slide_max_left", "slide_max_right",
               "slide_accel", "slide_decel", "flip_min", "flip_max", "bounding_radius")
 
 
 def _type_from(r):
-    t = dict(zip(_TYPE_KEYS, r[:25]))
-    t["bounding_offset"], t["seat_accel_scale"] = tuple(r[25:28]), tuple(r[28:31])
+    t = dict(zip(_TYPE_KEYS, r[:27]))
+    t["bounding_offset"], t["seat_accel_scale"] = tuple(r[27:30]), tuple(r[30:33])
     (t["powered_seat_up"], t["powered_seat_down"], t["first_point"], t["point_count"], t["first_powered"], t["powered_count"], t["first_susp"],
      t["susp_count"], t["first_seat"], t["seat_count"], t["steering_clip"], t["ground_speed_clip"], t["steer_yaw_bound"], t["steer_frames"],
-     t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t["icon_text"]) = r[31:50]
-    t["lod_cutoff"] = tuple(r[50:55])
+     t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t["icon_text"]) = r[33:52]
+    t["lod_cutoff"] = tuple(r[52:57])
     return t
 
 
@@ -326,6 +326,28 @@ def marker_index(names, marker):
     return low.index(marker.lower()) if marker.lower() in low else -1
 
 
+FUNCTION_OUT = {"none": -1, "a out": 0, "b out": 1, "c out": 2, "d out": 3}   # attachment primary_scale_function_reference - 1 (objects.c attachments_new)
+
+
+def sound_attachments(v, names):
+    """The looping sound (lsnd) attachments of one object tag in the order of OpenCE objects.c attachments_new :3272-3370, which makes one
+    game_looping_sound_new per lsnd attachment (game_sound.c :357-395: marker lookup, function index = primary scale function reference - 1).
+    Each row: attachment index in the tag, lsnd tag index and path, marker name, its DCMD marker index (-1: none or '' = the model's node 0
+    origin, objects.c object_get_marker_by_name :1979-1996 returns marker 1 at node 0 for an empty name), function (-1 none = always audible
+    at scale 1, objects.c object_get_function_value :1556-1560; 0..3 = the object's `a out`..`d out`).  names: the DCMD marker names of the
+    model (dcmd_tables).  The sound baker (tools/assets/vehicle_audio.py) turns these into vehsfx.bin; vehicles.json keeps them for review."""
+    out = []
+    for index, att in enumerate(v["attachments"]):
+        if not att["type"] or att["type"].cls != "lsnd":
+            continue
+        function = att["primary scale"]
+        if function not in FUNCTION_OUT:
+            raise ValueError(f"{att['type'].path}: attachment function {function!r} is not a/b/c/d out or none")
+        out.append({"index": index, "lsnd": att["type"].tag.index, "path": att["type"].path, "marker": att["marker"] or "",
+                    "marker_index": marker_index(names, att["marker"]), "function": FUNCTION_OUT[function]})
+    return out
+
+
 def physics_of(node):
     """halotags phys node -> (physics dict, points, powered).  physics/physics_definitions.h physics_definition / mass_point_definition."""
     inertia = node["inertial matrix and inverse"]
@@ -402,6 +424,7 @@ def collect(m, root):
                 taillight = marker_index(names, marker)
             elif cls == "lsnd" and engine < 0:
                 engine = marker_index(names, marker)
+        sounds = sound_attachments(v, names)
         cutoffs = (model.node["super high detail cutoff"], model.node["high detail cutoff"], model.node["medium detail cutoff"],
                    model.node["low detail cutoff"], model.node["super low detail cutoff"])   # halotags names are reversed vs index (spec D9)
         first_seat = len(seats)
@@ -454,6 +477,7 @@ def collect(m, root):
             "first_point": len(points), "point_count": len(pts), "first_powered": len(powered), "powered_count": len(pw),
             "first_susp": len(susp), "susp_count": len(sus), "first_seat": first_seat, "seat_count": len(v["seats"]),
             "steering_clip": vinfo["steering"], "ground_speed_clip": vinfo["ground_speed"], "steer_yaw_bound": vinfo["yaw_bound"],
+            "door_open": vinfo["door_open"], "door_close": vinfo["door_close"],   # unit_open / unit_close clips (DCN2 index + 1, 0 none), work item F
             "steer_frames": vinfo["steering_frames"], "speed_frames": vinfo["ground_speed_frames"], "marker_engine": engine,
             "marker_headlight": headlight, "marker_taillight": taillight, "icon_text": int(v["hud text message index"]), "lod_cutoff": tuple(cutoffs)})
         physics.append(p)
@@ -463,7 +487,8 @@ def collect(m, root):
         report["types"].append({"path": tag.path, "model_tag": model.index, "antr_tag": antr.index, "seats": len(v["seats"]),
                                 "enterable": [s["label"] for s, ok in zip(v["seats"], enterable) if ok],
                                 "not_enterable": [s["label"] for s, ok in zip(v["seats"], enterable) if not ok], "vehicle": vinfo,
-                                "shaders": shaders, "detail_bitmaps": detail, "model_bytes": model_bytes, "physics_old": p["radius"] > 0})
+                                "shaders": shaders, "detail_bitmaps": detail, "model_bytes": model_bytes, "physics_old": p["radius"] > 0,
+                                "sound_attachments": sounds})
     if missing:
         raise ValueError("the Chief's antr has no enter clip for these vehicle seats (OpenCE could not enter either, so the baker will not guess "
                          f"an offset): {missing}")

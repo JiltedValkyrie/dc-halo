@@ -31,7 +31,7 @@ the D-pad at one fixed speed. All of that is replaced.
 | `interface/hud_unit.c` :508, :785 | Shield memory and fade, overcharge colours, health colour cutoffs, shield and health flash, motion sensor panel. | `hud_unit_update`, `hud_unit_render` |
 | `hud_unit.c` :614, `effects/player_effects.c` :1282 | Damage arrows: top/bottom when the attacker is more than 30 degrees above/below, left/right by the angle, shown while the tick counter is 1..29. | `hud_damage_hit`, `hud_damage_render` |
 | `interface/motion_sensor.c` :292, :507, :637, :1011, :1050; halo-64 `rasterizer/xbox/rasterizer_xbox_motion_sensor.c` :134-:343 | History ring of 10, full scan every 15 ticks, moving or firing units in range, blip type colours, `distance^0.7` mapping, fading ripple. Blip position `p * -1/32` (x) and `p / 32` (y) in panel units, radius `size / 16` units, one unit = the 42 px panel radius, colour times intensity, additive. | `hud_sensor.c` |
-| `interface/hud_nav_points.c` :639 `hud_get_nav_point_render_type`, :678 `custom_render_nav_point`, :900 `hud_render_nav_points`, :975 update; `hud_definitions.h` :90; `hs/hs.c` :14672-14690; `render/render_cameras.c` `render_camera_view_to_screen` | Four nav slots per player (`activate_team_nav_point_flag` updates a slot with the same flag, else takes a free one). Flag points sit at the cutscene flag plus the script's z offset. Occluded when a line-of-sight test from the head hits anything but the target. Arrow scale 0.5 beyond 15 wu, else `(1 - d/15)^0.7 + 0.5`. Projection in view space (x right, y up); behind the camera or outside the ellipse (`hudg` waypoint offsets inset the window) the arrow clamps to the ellipse and turns by `-atan2(x, y)` unless the arrow has `dont_rotate_offscreen`. Three sprite sequences per arrow (on screen, off screen, occluded); colour times `1 - fade`, alpha = opacity. Distance in metres (`d * 3.048`), 3 digits + 1 decimal + `m`, drawn by the arrow only while it is not off screen. | `campaign.c` `CAMP_NAV_ON/OFF`, `level.c`, `hud_nav_place`, `hud_nav_render` |
+| `interface/hud_nav_points.c` :639 `hud_get_nav_point_render_type`, :678 `custom_render_nav_point`, :900 `hud_render_nav_points`, :975 update; `hud_definitions.h` :90; `hs/hs.c` :14672-14690; `render/render_cameras.c` `render_camera_view_to_screen` | Four nav slots per player (`activate_team_nav_point_flag` updates a slot with the same flag, else takes a free one; the object kind `activate_team_nav_point_object` the same for an object). Flag points sit at the cutscene flag plus the script's z offset; object points at the object's bounding sphere centre plus it. Occluded when a line-of-sight test from the head hits anything but the target. Arrow scale 0.5 beyond 15 wu, else `(1 - d/15)^0.7 + 0.5`. Projection in view space (x right, y up); behind the camera or outside the ellipse (`hudg` waypoint offsets inset the window) the arrow clamps to the ellipse and turns by `-atan2(x, y)` unless the arrow has `dont_rotate_offscreen`. Three sprite sequences per arrow (on screen, off screen, occluded); colour times `1 - fade`, alpha = opacity. Distance in metres (`d * 3.048`), 3 digits + 1 decimal + `m`, drawn by the arrow only while it is not off screen. | `campaign.c` `CAMP_NAV_ON/OFF`, `level.c`, `hud_nav_place`, `hud_nav_render` |
 | `interface/hud_messaging.c` :1361, :522, `interface/hud.c` :849 `hud_autosave` | Help text from the level hmt, icons from `messaging_icons`, item log: 4 lines, 2 s up, 2 s fade (`alpha * fade^1.9`), "Checkpoint... done". | `hud_game.c` `draw_messages` |
 | `game/aim_assist.c` :142-:700 | Autoaim/magnetism levels (attenuation to half angle and half distance), target ordering, line of sight, projectile bend toward the target, pinned to the deviation cone. | `aim.c` |
 | `game/player_control.c` :567, :1131-:1361, :762, :2067, :747 | Look function (matg), look rates 120/60 deg/s, yaw acceleration (x3 after 1 s pegged), zoom slows look, magnetism friction/adhesion, autocenter, zoom toggle. | `aim.c`, `level.c` |
@@ -70,8 +70,8 @@ their panels while a cinematic is in progress).
 Each is the smallest change a Dreamcast constraint forces; what still differs from OpenCE is stated.
 
 1. **Pitch on a one-stick pad.** OpenCE reads analog yaw and pitch. Any look bound to a stick feeds the look function its analog
-   value: the FACE BUTTONS MOVE scheme (stick looks both ways, the face buttons walk) and DUAL STICK give true analog pitch. A look
-   bound to a button or key (the CLASSIC scheme's D-pad) gets a full-scale input that ramps 0.3 -> 1.0 over half a second held
+   value: SOUTHPAW (STICK LOOKS) (stick looks both ways, the face buttons walk) and DUAL STICK give true analog pitch. A look
+   bound to a button or key (CLASSIC (STICK MOVES) face buttons) gets a full-scale input that ramps 0.3 -> 1.0 over half a second held
    (`aim_pitch_input`), so a tap is a fine adjustment and a hold is full speed; the ramp constants are mine, not OpenCE's. OpenCE
    autocenter (walking forward with no pitch input and no magnetism) eases the view level, which takes load off the D-pad.
 2. **Meters.** OpenCE's meter combiner (`hud_draw.c:1863 hud_draw_meter`, register words at `rasterizer_xbox_dynavobgeom.c:422-481`,
@@ -191,6 +191,11 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   zero up and fade ticks, so OpenCE would show no objective text. Say if it should go.
 * The tutorial prompts are the level's hmt messages the scripts name (`hud_set_help_text`), the normal or the legacy variant by
   `player0_joystick_set_is_normal` (true for the dual stick and keyboard schemes).
+* Control prompts (2026-10-19, doors spec F1): a control the player looks at within reach shows `interface/hud.c hud_show_action_response` `_player_action_result_touch_device`: the hud message
+  `custom_device` ("Press [action] to <custom name>.", a30's bridge control: "activate light bridge", a string of `levels\<map>\custom_object_names`) or, with no custom name, `touch_device` ("Press [action] to
+  <the control tag's alternate icon text>."). Drawn through the vehicle prompt path of `hud_game.c` (`hud_game_vehicle_prompt` kinds 3 and 4), so it replaces the swap and enter-vehicle prompts and the help
+  text while it is up, as the action results rank (touch_device 10 > enter_vehicle 8 > swap_for_weapon 6). The action icon is the same text-for-icon expansion as the other prompts. Not booted. Details:
+  [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Controls (F1)".
 
 ## Not implemented, or unverified
 
@@ -226,8 +231,20 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   digit never uploads mid-frame after a trim, and a failed digit upload draws the static bitmap. The pistol's display is not
   verified in game.
 * **Flashlight:** see docs/CAMPAIGN_RUNTIME.md, "Flashlight". Its HUD meter shows (full) once the light power reaches 1 (`hud_unit.c:879`), not when the switch trips.
-* Waypoints: only the cutscene-flag kind (a10 `mission_tunnel`: flag `tunnel_flag_1`, arrow 1, z offset 0). The object kind
-  (`activate_team_nav_point_object`, a30, a50, b30) needs an object-name to position chart and waits for the generic script compiler.
+* Waypoints: the cutscene-flag kind (a10 `mission_tunnel`: flag `tunnel_flag_1`, arrow 1, z offset 0) and, since a30 work item C, the object
+  kind (`activate/deactivate_team_nav_point_object`, hs.c:14684 -> `hud_nav_points.c` :506, :565; a30: the `jeep` of `objective_cave` at arrow 1
+  z 0.5, `foehammer_cliff/rubble/river` of the extractions at arrow 1 z 1.0). Identity is (type, reference) as in OpenCE (:286, :383): the
+  event word is `CAMP_NAV_OBJECT | object name`, so object 12 and flag 12 are two points. The point sits at the object's bounding sphere
+  centre plus the z offset (:934-945, :961): `level.c nav_object_position` reads a scenario vehicle from the vehicle table
+  (`vehicle_bounding_centre`, the volume tests' point), else a row of `campaign/objects.bin` (placement origin; departure: no bounding
+  sphere for scenery, a30 has none) while `campaign_object_alive` says it exists. A team other than the player's (1, `players.c:1258`)
+  reaches no player, so `convert_campaign.py` emits nothing for it (:331). The line of sight, the arrow scale, the clamp and the
+  distance digits are the flag path unchanged (a hit on the referenced object does not occlude, :661-663; `coll_trace` sees the level
+  and scenery, not vehicles, so one trace answers it). Departure: OpenCE deletes an object's nav point when the object is gone or dead
+  (:1026-1031); here a point whose object is not in the vehicle table that frame is skipped and kept (an evicted vehicle, or one not
+  yet recreated after a checkpoint restore, would otherwise lose its point for good). All four a30 object points are switched off by
+  their own scripts. Not verified in game (nothing booted); the Pelican is a scripted ship whose recording moves it, so the arrow should
+  follow it to the pickup.
   Only the player's team exists, so team variants are one list. The line-of-sight test has no target object for a flag and stops
   0.5% short of it so a flag lying on the floor does not occlude itself (hypothesis, OpenCE's `collision_test_vector` end tolerance
   was not traced). The HUD margin shrinks the clamp ellipse by its pixels (port addition, as for the damage arrows); OpenCE uses the
@@ -248,3 +265,9 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   screenshot shows the layout without hardware.
 * Full suite (`python -m unittest discover -s tests`, Windows: Python 3.12 and MinGW `gcc` first in `PATH`; without `gcc` the
   compile-based tests skip): the command and the current count are in docs/ROADMAP.md, "How to build and test".
+
+## Marines boarding (work item E, 2026-10-19)
+
+The HUD is untouched. The marines that board a Pelican or a Warthog are not nav points and have no HUD element; the extraction waypoint above the Pelican (`activate_team_nav_point_object`, "Waypoints") stays on until the player boards, as
+before, whether or not the marines have sat down. The seat prompts ("ride", "man the gun") are the player's and `W-gunner` is still offered to the player only while no marine holds it (the named biped `gunner` sits in it from the
+creation of the jeep; the player takes the driver seat, which is what `objective_cave` waits for). Details: [VEHICLES.md](VEHICLES.md) "Marines boarding".

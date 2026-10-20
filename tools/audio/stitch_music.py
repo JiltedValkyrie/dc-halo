@@ -125,5 +125,14 @@ def stitch(audio=None):
     return len(replacement)
 
 
+def main(argv=None):
+    """stitch_music.py [--map a30]: a10 keeps assets_build/audio, every other map its own folder (tools/assets/halotags.py audio_dir)."""
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--map", default="a10")
+    a = ap.parse_args(argv)
+    stitch(None if a.map == "a10" else ROOT / "assets_build" / a.map / "audio")
+
+
 if __name__ == "__main__":
-    stitch()
+    main()

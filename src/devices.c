@@ -349,3 +349,105 @@ float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], 
     }
     return best;
 }
+
+/* ---- controls ---- */
+int device_controls_parse(device_controls_t *t, const void *blob, size_t size) {
+    memset(t, 0, sizeof(*t));
+    const uint8_t *b = blob;
+    uint32_t count;
+    if (!b || size < 8 || memcmp(b, "DCCT", 4)) return -1;
+    memcpy(&count, b + 4, 4);
+    if (count > DEVICE_CONTROL_MAX || size != 8 + (size_t)count * 40) return -1;
+    for (uint32_t i = 0; i < count; i++) {   /* name u32, model tag u32, type u16, triggers_when u16, call value f32, flags u32, custom name i32, icon text i32, pos 3f */
+        const uint8_t *r = b + 8 + (size_t)i * 40;
+        device_control_t *c = &t->c[i];
+        memcpy(&c->id, r, 4); memcpy(&c->model_tag, r + 4, 4); memcpy(&c->type, r + 8, 2); memcpy(&c->triggers_when, r + 10, 2);
+        memcpy(&c->call_value, r + 12, 4); memcpy(&c->flags, r + 16, 4); memcpy(&c->custom_name, r + 20, 4); memcpy(&c->icon_text, r + 24, 4);
+        memcpy(c->pos, r + 28, 12);
+        if (c->id >= DEVICE_NAMES || c->type > DEVICE_CONTROL_CALL || c->triggers_when > DEVICE_CONTROL_DESTROYED || !(c->call_value == c->call_value)) {
+            memset(t, 0, sizeof(*t));
+            return -1;
+        }
+    }
+    t->count = count;
+    return 0;
+}
+
+void device_controls_clear_area(device_controls_t *t) {
+    for (unsigned i = 0; i < t->count; i++) t->c[i].bound = t->c[i].has_front = 0;
+}
+
+void device_control_bind(device_controls_t *t, unsigned index, const float rotation[9], const float front_local[3]) {
+    if (index >= t->count) return;
+    device_control_t *c = &t->c[index];
+    c->bound = 1;
+    c->has_front = front_local != NULL;
+    if (!front_local) return;
+    for (int k = 0; k < 3; k++)
+        c->front[k] = shz_vec3_dot(shz_vec3_init(rotation[k * 3], rotation[k * 3 + 1], rotation[k * 3 + 2]), shz_vec3_init(front_local[0], front_local[1], front_local[2]));
+}
+
+int device_can_change_position(const devices_t *d, unsigned id) {   /* devices.c device_can_change_position */
+    if (id >= DEVICE_NAMES || !d->dev[id].valid) return 0;
+    const device_t *dev = &d->dev[id];
+    if (dev->position_group < 0 || dev->power_group < 0) return 0;
+    const device_group_t *pos = &d->groups[dev->position_group];
+    if ((pos->flags & DEVICE_GROUP_ONCE) && (pos->flags & DEVICE_GROUP_CHANGED)) return 0;
+    if (dev->dflags & DEVICE_F_NOT_USABLE) return 0;
+    return d->groups[dev->power_group].value == 1.0f;
+}
+
+int device_control_frontfacing(const device_control_t *c, const float aim[3]) {   /* devices.c device_frontfacing */
+    if ((c->flags & DEVICE_CONTROL_BOTH_SIDES) || !c->has_front) return 1;
+    return !(shz_vec3_dot(shz_vec3_init(aim[0], aim[1], aim[2]), shz_vec3_init(c->front[0], c->front[1], c->front[2])) > 0.0f);
+}
+
+/* math/real_math.c fast_vector_intersects_sphere: the segment point .. point + vector against the sphere (OpenCE's quadratic reduces to: the camera is
+ * inside, or the closest approach lies on the segment and the line crosses the sphere, or the end of the segment is inside). Kept as OpenCE writes it. */
+static int vector_intersects_sphere(const float point[3], const float vector[3], const float centre[3], float radius) {
+    shz_vec3_t p = shz_vec3_sub(shz_vec3_init(point[0], point[1], point[2]), shz_vec3_init(centre[0], centre[1], centre[2]));
+    shz_vec3_t v = shz_vec3_init(vector[0], vector[1], vector[2]);
+    float c = shz_vec3_dot(p, p) - radius * radius;
+    if (c < 0.0f) return 1;
+    float b = shz_vec3_dot(v, p);
+    if (b >= 0.0f) return 0;
+    float a = shz_vec3_dot(v, v), disc = b * b - a * c;
+    if (disc <= 0.0f) return 0;
+    float nab = -a - b;
+    if (nab < 0.0f) return 1;
+    return nab * nab < disc;
+}
+
+int device_control_examine(const devices_t *d, const device_controls_t *t, const float body_centre[3], float body_radius, const float camera[3], const float aim[3]) {
+    int best = -1;
+    float best_d2 = 0;
+    shz_vec3_t body = shz_vec3_init(body_centre[0], body_centre[1], body_centre[2]);
+    for (unsigned i = 0; i < t->count; i++) {
+        const device_control_t *c = &t->c[i];
+        if (!c->bound || c->id >= DEVICE_NAMES || !d->dev[c->id].valid || !d->dev[c->id].bound) continue;
+        const device_t *dev = &d->dev[c->id];
+        float reach = dev->bound_radius + body_radius;   /* objects_in_sphere: point_in_sphere(centre, object centre, object radius + radius) */
+        float d2 = shz_vec3_distance_sqr(body, shz_vec3_init(dev->centre[0], dev->centre[1], dev->centre[2]));
+        if (!(d2 < reach * reach)) continue;
+        if (!vector_intersects_sphere(camera, aim, dev->centre, dev->bound_radius) || !device_control_frontfacing(c, aim) || !device_can_change_position(d, c->id)) continue;
+        if (best < 0 || d2 < best_d2) { best = (int)i; best_d2 = d2; }   /* player_set_action_result: the nearer of two of the same result */
+    }
+    return best;
+}
+
+int device_control_toggle(devices_t *d, const device_control_t *c) {   /* device_controls.c control_toggle */
+    if (c->id >= DEVICE_NAMES || !d->dev[c->id].valid || d->dev[c->id].position_group < 0) return 0;
+    int group = d->dev[c->id].position_group;
+    float desired;
+    switch (c->type) {
+    case DEVICE_CONTROL_TOGGLE: desired = d->groups[group].value > 0.5f ? 0.0f : 1.0f; break;
+    case DEVICE_CONTROL_ON: desired = 1.0f; break;
+    case DEVICE_CONTROL_OFF: desired = 0.0f; break;
+    default: desired = c->call_value; break;
+    }
+    return group_change(d, group, desired);
+}
+
+int device_control_touch(devices_t *d, const device_control_t *c) {   /* devices.c device_touched -> control_touched */
+    return c->triggers_when == DEVICE_CONTROL_TOUCHED ? device_control_toggle(d, c) : 0;
+}

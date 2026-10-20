@@ -8,7 +8,7 @@ static const map_info_t maps[MAP_COUNT] = {
     { "a10", "THE PILLAR OF AUTUMN", 1, 0, 9,
       { "a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar" } },
     { "a30", "HALO", 1, 0, 2, { "a30_a", "a30_b" } },   /* vehicles spec P-A4: scripts, AI and checkpoints; no vehicles or cutscenes yet */
-    { "a50", "THE TRUTH AND RECONCILIATION", 1, 1, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
+    { "a50", "THE TRUTH AND RECONCILIATION", 1, 0, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
     { "b30", "THE SILENT CARTOGRAPHER", 1, 1, 2, { "b30a", "b30b" } },
     { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 1, 13,
       { "b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2" } },
@@ -45,9 +45,10 @@ int map_data_parse(map_data_t *out, const void *blob, size_t size) {
     const uint8_t *b = blob;
     uint16_t version, flags;
     memset(out, 0, sizeof(*out));
-    if (!b || size != MAP_DATA_SIZE || memcmp(b, "DCMI", 4)) return -1;
+    if (!b || size < 8 || memcmp(b, "DCMI", 4)) return -1;
     memcpy(&version, b + 4, 2); memcpy(&flags, b + 6, 2);
-    if (version != 2) return -1;
+    if (!((version == 2 && size == MAP_DATA_SIZE_V2) || (version == 3 && size == MAP_DATA_SIZE))) return -1;
+    const size_t stride = version == 2 ? 20 : 52;
     memcpy(&out->primary, b + 8, 4); memcpy(&out->primary_loaded, b + 12, 2); memcpy(&out->primary_reserved, b + 14, 2);
     memcpy(&out->secondary, b + 16, 4); memcpy(&out->secondary_loaded, b + 20, 2); memcpy(&out->secondary_reserved, b + 22, 2);
     out->frag = b[24]; out->plasma = b[25];
@@ -60,9 +61,17 @@ int map_data_parse(map_data_t *out, const void *blob, size_t size) {
     if (skies > MAP_MAX_SKIES) return -1;
     out->sky_count = skies;
     for (unsigned i = 0; i < MAP_MAX_SKIES; i++) {
-        memcpy(&out->skies[i], b + 68 + i * 20, 20);
-        for (int c = 0; c < 3; c++)
+        memcpy(&out->skies[i], b + 68 + i * stride, stride);
+        for (int c = 0; c < 3; c++) {
             if (!(out->skies[i].fog[c] >= 0.0f && out->skies[i].fog[c] <= 1.0f)) out->skies[i].fog[c] = 0.0f;
+            if (!(out->skies[i].indoor_fog[c] >= 0.0f && out->skies[i].indoor_fog[c] <= 1.0f)) out->skies[i].indoor_fog[c] = 0.0f;
+        }
+        /* a damaged distance or density draws no fog rather than garbage (opaque 0 is OpenCE's no fog) */
+        float *f = &out->skies[i].fog_far, *g = &out->skies[i].indoor_far;
+        if (!(*f >= 0.0f && *f < 100000.0f) || !(out->skies[i].fog_start >= 0.0f && out->skies[i].fog_start < 100000.0f) ||
+            !(out->skies[i].fog_density >= 0.0f && out->skies[i].fog_density <= 1.0f)) { *f = 0.0f; out->skies[i].fog_start = out->skies[i].fog_density = 0.0f; }
+        if (!(*g >= 0.0f && *g < 100000.0f) || !(out->skies[i].indoor_start >= 0.0f && out->skies[i].indoor_start < 100000.0f) ||
+            !(out->skies[i].indoor_density >= 0.0f && out->skies[i].indoor_density <= 1.0f)) { *g = 0.0f; out->skies[i].indoor_start = out->skies[i].indoor_density = 0.0f; }
     }
     out->alpha = flags & 1;
     out->loaded = 1;
@@ -94,5 +103,5 @@ unsigned map_start_count(unsigned map) {
     return !m ? 1 : m->alpha ? m->bsp_count : map == MAP_A10 ? A10_SECTIONS : 1;
 }
 
-int map_has_dialogue(unsigned map) { return map == MAP_A10; }
+int map_has_dialogue(unsigned map) { return map == MAP_A10 || map == 1; }   /* a10 and a30 (F4): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */
 int map_has_cinematics(unsigned map) { return map == MAP_A10; }

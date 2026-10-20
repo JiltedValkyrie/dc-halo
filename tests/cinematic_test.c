@@ -98,6 +98,40 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "animpath")) {
+        /* tests/test_cinematic.py animpath_fixture: actor 5 plays clip 3 (10 frames) from tick 0 and gets PATH 0 at tick 20 (OpenCE: the user animation ended
+         * at tick 9, units.c:10445, the recording's move clip drives it); actor 6 plays the same clip with no path and holds it; actor 5 plays clip 4
+         * (30 frames) from tick 22 while it walks (a new user animation interrupts) and leaves it at tick 51 */
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(5.0f / 30.0f) == 1);   /* tick 5 */
+        assert(actor_of(5)->animation_index == 3 && actor_of(6)->animation_index == 3);
+        assert(cinematic_update(16.0f / 30.0f) == 1);  /* tick 21: the path runs, the clip has finished */
+        assert(actor_of(5)->path == 0 && actor_of(5)->animation_index == -1 && actor_of(5)->locomotion_clip &&
+               !strcmp(actor_of(5)->locomotion_clip, "alert pistol move-front"));
+        assert(actor_of(6)->animation_index == 3 && actor_of(6)->path == -1);
+        assert(cinematic_update(4.0f / 30.0f) == 1);   /* tick 25 */
+        assert(actor_of(5)->animation_index == 4 && fabsf(actor_of(5)->animation_end - 51.0f) < 1e-4f);
+        assert(cinematic_update(25.5f / 30.0f) == 1);  /* tick 50.5 */
+        assert(actor_of(5)->animation_index == 4);
+        assert(cinematic_update(1.0f / 30.0f) == 1);   /* tick 51.5 */
+        assert(actor_of(5)->animation_index == -1 && actor_of(6)->animation_index == 3);
+        cinematic_unload();
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[2], "keyes")) {
+        /* the real x10 pack: KEYES (actor 206) plays how_did_they (clip 0, 184 frames) from tick 1510, his recording keyes_walk_1 starts at 1706;
+         * OpenCE leaves the user animation at 1693, so from 1706 he walks in his own move clip, not as the held last frame */
+        assert(cinematic_start(0) == 0);
+        while (cinematic_frame()->elapsed * 30.0f < 1690.0f) assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(206) && actor_of(206)->animation_index == 0);
+        while (cinematic_frame()->elapsed * 30.0f < 1800.0f) assert(cinematic_update(1.0f / 30.0f) == 1);
+        const cinematic_actor_t *k = actor_of(206);
+        assert(k && k->path >= 0 && k->animation_index == -1 && k->locomotion_clip);
+        printf("keyes at 1800: %s frame %.1f\n", k->locomotion_clip, (double)k->locomotion_frame);
+        assert(!strcmp(k->locomotion_clip, "alert unarmed move-front"));
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "novpath")) {
         /* the vpath_fixture timeline without cinematic_vpaths.bin (an older pack, or no baker): VPATH events find no path and the actor keeps its pose */
         assert(cinematic_start(0) == 0);
@@ -148,6 +182,38 @@ int main(int argc, char **argv) {
         assert(actor_of(16) && actor_of(16)->representation == 2);
         assert(cinematic_update(4.0f / 30.0f) == 1);
         assert(!actor_of(10) && !actor_of(11) && actor_of(16) && actor_of(16)->representation == 0);
+        cinematic_unload();
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[2], "screen")) {
+        /* tests/test_cinematic.py screen_fixture: OP_NEAR into frame.near_clip, OP_FADE into frame.fade_argb (player_effects.c:755-771:
+         * cosine transition, a fade in ends after its ticks, a fade out holds) */
+        const cinematic_frame_t *f;
+        assert(cinematic_start(0) == 0);
+        f = cinematic_frame();
+        assert(f->near_clip == 0 && f->fade_argb == 0xff000000u);           /* fade_out 0 0 0 0: black at once */
+        assert(cinematic_update(2.01f / 30.0f) == 1);                        /* every later step lands 0.01 tick past its tick */
+        assert(f->fade_argb == 0xffffffffu);                                 /* the fade in from white starts opaque */
+        assert(cinematic_update(3.0f / 30.0f) == 1);                         /* tick 5 */
+        assert(fabsf(f->near_clip - 0.01f) < 1e-6f);
+        assert(cinematic_update(2.0f / 30.0f) == 1);                         /* tick 7: half way, cosine 0.5 */
+        unsigned a = f->fade_argb >> 24;
+        assert(a >= 126 && a <= 129 && (f->fade_argb & 0xffffff) == 0xffffff);
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 8: x 0.6, 1 - (1 - cos 0.6 pi) / 2 = 0.345 */
+        a = f->fade_argb >> 24;
+        assert(a >= 86 && a <= 90);
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 9: the near clip back to the default */
+        assert(f->near_clip == 0);
+        assert(cinematic_update(3.5f / 30.0f) == 1);                         /* tick 12.5: past the fade in's 10 ticks */
+        assert(f->fade_argb == 0);
+        assert(cinematic_update(16.5f / 30.0f) == 1);                        /* tick 29: half of the 30 tick fade out */
+        a = f->fade_argb >> 24;
+        assert(a >= 126 && a <= 129 && (f->fade_argb & 0xffffff) == 0xcc00ffu);
+        assert(cinematic_update(20.0f / 30.0f) == 1);                        /* tick 49: the fade out holds its colour */
+        assert(f->fade_argb == 0xffcc00ffu);
+        cinematic_stop();
+        assert(cinematic_frame()->fade_argb == 0 && cinematic_frame()->near_clip == 0);
+        assert(cinematic_start(0) == 0 && cinematic_frame()->fade_argb == 0xff000000u);   /* a restart replays from the scene start */
         cinematic_unload();
         return 0;
     }
@@ -244,6 +310,13 @@ int main(int argc, char **argv) {
                 const cinematic_frame_t *f = cinematic_frame();
                 if (f->actor_count > max_actors) max_actors = f->actor_count;
                 assert(f->fov > 0.05f && f->bsp < 9 && f->actor_count <= CINEMATIC_MAX_ACTORS);
+                /* source screen state: x10 bridge near clip 0.01 (2496) until the hangar sets 0.0625 (3382); x20 near 0.01 from 389 and the
+                 * white fade_out of final_words (3968, 30 ticks) held to the scene end; x10 opens black, fading in from tick 60 */
+                if (scene == 0 && tick == 30) assert(f->fade_argb == 0xff000000u);
+                if (scene == 0 && tick == 3000) assert(fabsf(f->near_clip - 0.01f) < 1e-6f);
+                if (scene == 0 && tick == 3400) assert(f->near_clip == 0.0625f);
+                if (scene == 1 && tick == 500) assert(fabsf(f->near_clip - 0.01f) < 1e-6f);
+                if (scene == 1 && tick == 4100) assert(f->fade_argb == 0xffffffffu);
                 uint32_t available[CINEMATIC_MAX_ACTORS];
                 size_t count = cinematic_model_tags(scene, f->bsp, available, CINEMATIC_MAX_ACTORS);
                 for (uint32_t a = 0; a < f->actor_count; ++a) {

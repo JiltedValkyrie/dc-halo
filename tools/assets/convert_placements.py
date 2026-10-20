@@ -28,8 +28,10 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   2-3 written), pl_cull (bytes 30-31 written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty).
 
 placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
-later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10,
-whose campaign package handles them) they are still written as always-present.
+later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10 and a30,
+whose campaign packages handle them: objects.bin flags each named row 'not automatic' and src/level.c apply_scripted_objects keeps it absent
+until the script's object_create) they are still written. Bipeds and vehicles are written but the campaign runtime never loads their .pl rows
+(src/level.c load_models): placed-dead bodies come from campaign/bodies.bin (placed_bodies.py), vehicles from vehicles.bin.
 `not_automatic` is exported so the editor can show them as script-created."""
 import argparse
 import json

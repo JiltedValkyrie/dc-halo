@@ -39,12 +39,15 @@ def _gameplay(rec):
 def _label_text(rec):
     e = rec.entity
     if _gameplay(rec):
-        return f"{e.label}  [{e.marker.text}{', OFF' if e.disabled else ''}]"
+        return f"{e.label}  [{e.marker.text}{', REMOVED' if e.disabled else ''}]"
+    if getattr(rec, "ghost", False) or e.disabled:
+        return f"{e.label}  [REMOVED]"      # removed from the game: drawn as a ghost so it can be found and put back
     if _fallback(rec):
         return f"{e.label}  [CARD -> MODEL]"
     if rec.kind == "card" and rec.note:
         return f"{e.label}  [CARD, static idle view]"
-    return f"{e.label}  [{badge(e)}]"
+    low = isinstance(rec.gkey, tuple) and len(rec.gkey) == 4 and rec.gkey[3] == 1
+    return f"{e.label}  [{badge(e)}{', LOW DETAIL' if low else ''}]"
 
 
 def _draw_label(p, anchor, text, color, dim=False):

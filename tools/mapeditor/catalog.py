@@ -80,7 +80,7 @@ def context_entities(placements, actors, radius_sq=0.01):
             by_model.setdefault(int(a.model_tag), []).append(a.position)
     out = []
     for p in placements:
-        if not p.in_campaign or p.model_tag is None:
+        if not p.in_campaign or p.model_tag is None or p.disabled:   # a row removed from the game is not in the .pl at all
             continue
         near = by_model.get(int(p.model_tag), ())
         if any((p.position[0] - q[0]) ** 2 + (p.position[1] - q[1]) ** 2 + (p.position[2] - q[2]) ** 2 < radius_sq for q in near):
@@ -120,8 +120,14 @@ class Entity:
     context: bool = False            # drawn as scene dressing only (a cutscene's static .pl props): never picked, listed or labelled
     cull_distance: "float | None" = None   # placements: profile draw-distance override in wu (None = the port's default reach)
     disabled: bool = False           # placements / spawns: profile 'disabled' (left out of the build)
-    lod: "str | None" = None         # profile character LOD: None Auto | 'high' | 'low' (src/level.c placement_t.lod)
+    lod: "str | None" = None         # profile detail choice: None Auto | 'high' | 'low' (src/level.c placement_t.lod)
     marker: object = None           # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
+    full_detail: bool = False        # a hero model or a cutscene movie star: the game always draws its high version
+
+    @property
+    def draw_lod(self) -> int:
+        """The geometry the game draws for the detail choice: 1 (far) for 'low' unless the game keeps it in full detail."""
+        return 1 if self.lod == "low" and not self.full_detail else 0
 
     @property
     def shown_as(self):
@@ -425,6 +431,8 @@ class Catalog:
         self._placements = None
         self._placement_bsps = None
         self._gameplay = None
+        self._script_objects = None
+        self._lod_levels = {}
         self._bsp_boxes = {}
         self._trees = None
         self._bsp_names = None
@@ -597,6 +605,21 @@ class Catalog:
                          parts, materials, batches, lo, hi, radius, posed, cinematic, bind, pose_world)
         self._model_cache[key] = data
         return data
+
+    @_locked
+    def lod_levels(self, tag):
+        """2 when some permutation of the model has a far geometry that differs from its near one (DCMD perms lod1 >= 0 and
+        != lod0; src/level.c draw_regions draws lod1 for its far version), else 1 (the far version is the near one)."""
+        tag = int(tag)
+        hit = self._lod_levels.get(tag)
+        if hit is None:
+            pak = self.model_pak
+            if pak is None or tag not in pak:
+                raise KeyError(f"model tag {tag} is not in models.pak")
+            d = F.parse_dcmd_blob(pak[tag])
+            hit = 2 if any(p[2] >= 0 and p[2] != p[1] for p in d.perms) else 1
+            self._lod_levels[tag] = hit
+        return hit
 
     # -- textures ------------------------------------------------------------------------------------------------
     def _exported(self):
@@ -950,6 +973,19 @@ class Catalog:
             return list(self._gameplay)
         b = self.bsp_index(bsp_index)
         return [replace(e, bsp=b, bsp_name=self.bsp_names[b]) for e in self._gameplay if b in e.marker.bsps]
+
+    @_locked
+    def script_objects(self):
+        """{scenario object name: {'create', 'destroy'}} the mission scripts of the campaign package create or destroy
+        (tools/mapeditor/gameplay.py script_objects). Empty when campaign/a10.dccp is not built."""
+        if self._script_objects is None:
+            from . import gameplay as G
+            try:
+                self._script_objects = G.load_script_objects(self)
+            except Exception as error:  # noqa: BLE001
+                self.warnings.append(f"script object list unavailable: {error}")
+                self._script_objects = {}
+        return {k: set(v) for k, v in self._script_objects.items()}
 
     # -- cutscenes -----------------------------------------------------------------------------------------------
     @property

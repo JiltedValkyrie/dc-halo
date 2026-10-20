@@ -162,7 +162,8 @@ def render_source(path):
 def cache_fingerprint(root):
     """Invalidate on converter/renderer change as well as source graphs/models/textures."""
     version = b"".join(render_source(p) for p in (Path(__file__), Path(bi.__file__), Path(cbm.__file__),
-                                                Path(__file__).with_name("cinematic_markers.py")))
+                                                Path(__file__).with_name("cinematic_markers.py"),
+                                                Path(__file__).with_name("cortana_card.py")))
     version += (Path(root) / "bitmaps.pak").read_bytes()
     return hashlib.sha256(version).digest()
 
@@ -329,6 +330,23 @@ def _main(argv=None):
             reused += 1
         else:
             progress.emit("scripted", model=tag, clip=clip, done=done, total=total, status="baking", scene=scene)
+            if path == "characters\\cortana\\cortana":   # one additive 256 px front view per pose (cortana_card.py)
+                import cortana_card
+                if tag not in textures_for:
+                    model = bi.parse_dcmd(models[tag], cinematic=True)
+                    textures_for[tag] = (model, cortana_card.load_textures(root, model))
+                model, textures = textures_for[tag]
+                blob, image, info = cortana_card.clip_card(model, textures, graph, clip, zlib.crc32(models[tag]))
+                target.write_bytes(blob)
+                info_path.write_text(json.dumps(info))
+                if args.preview:
+                    image.save(target.with_suffix(".png"))
+                rows.append((packed_key, blob))
+                report.append(dict(scene=scene, model=tag, clip=clip, path=path, **info))
+                done += 1
+                progress.emit("scripted", model=tag, clip=clip, done=done, total=total, status="baked", scene=scene, bytes=len(blob))
+                progress.log(f"scene {scene} model {tag} clip {clip}: baked {info}")
+                continue
             src, tint = source()
             if tag not in textures_for:
                 model = bi.parse_dcmd(models[tag], cinematic=True)

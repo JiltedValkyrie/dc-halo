@@ -23,15 +23,22 @@
 #include <stdint.h>
 #include <sh4zam/shz_sh4zam.h>
 
+#include "env_levels.h"
+
 #define ENV_ENTRY_BYTES 56            /* DCMD env record row (convert_models.py / env_reflect.py ENV_ENTRY) */
 #define ENV_FLAG_ELIGIBLE 1           /* flags bit 0 */
 #define ENV_MAPPING_SPHERE_NEG_Z 1    /* mapping id: the sphere map above */
-#define ENV_SPHERE_SIDE 128           /* the baked sphere map in bitmaps.pak (convert_bitmaps.py ENV_CUBES): 128 x 128 square, */
-#define ENV_SPHERE_FMT_565 1          /* RGB565 (pak fmt 1), twiddled (flags bit 0) but not VQ (bit 1) and no mips (bit 2): the loader refuses any other entry */
-#define ENV_SPHERE_BAD_FLAGS 6
-#define ENV_POLE_START 0.97f          /* the reflection fades to nothing at R.z/|R| = -ENV_POLE_START, reaches full at -ENV_POLE_START + 1 / ENV_POLE_SLOPE */
+#define ENV_SPHERE_SIDE 128           /* the baked sphere map in bitmaps.pak (convert_bitmaps.py ENV_CUBES): 128 x 128 square (tools/assets/env_reflect.py SPHERE_SIDE), */
+#define ENV_SPHERE_SIDE_MAX 256       /* RGB565, twiddled, with the mip chain of an upgrade build; an old pak holds 128 without one. The loader takes 128 or 256 */
+#define ENV_SPHERE_FMT_565 1          /* (flags bit 0 twiddled, bit 1 VQ refused, bit 2 mips either way); anything else (the cube's 64 px first face of an older bitmaps.pak) is refused */
+#define ENV_SPHERE_BAD_FLAGS 2
+#define ENV_POLE_START 0.97f          /* the reflection fades to nothing at R.z/|R| = -ENV_POLE_START, reaches full at -ENV_POLE_START + 1 / ENV_POLE_SLOPE (the base visor mesh) */
 #define ENV_POLE_SLOPE (1.0f / 0.17f)
-#define ENV_Z_BIAS 1.0003f          /* the pass is drawn over its own base pass with depth GEQUAL: nudged nearer so equal z survives rounding */
+#define ENV_POLE_START_TESS1 0.99f    /* the tessellated meshes have smaller triangles, so the uv of a pixel strays less and a narrower fade is enough: measured on the */
+#define ENV_POLE_SLOPE_TESS1 (1.0f / 0.05f)   /* real visor, worst weighted uv error 0.027 (first tessellation) and 0.014 (second) against the acceptance 0.1 (base mesh 0.043) */
+#define ENV_POLE_START_TESS2 0.995f
+#define ENV_POLE_SLOPE_TESS2 (1.0f / 0.03f)
+#define ENV_Z_BIAS 1.0003f          /* the pass is drawn over its own base pass with depth GEQUAL: nudged nearer so equal z survives the rasteriser's rounding */
 
 /* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */
@@ -43,6 +50,7 @@ typedef struct {
     float para[4];
     float delta[4];
     float mask_scale;    /* the vertex mask byte 255 = this (the record's mask scale, 1.0) */
+    float pole_start, pole_slope;   /* the -Z cap fade of the mesh being drawn (env_shade_pole) */
 } env_shade_t;
 
 /* rasterizer_xbox_models.c:1748-1761. cutoff 0: fraction 1 (the visor's). distance = camera distance along the camera's forward to the object. */
@@ -67,6 +75,14 @@ static inline void env_shade_init(env_shade_t *s, const float perp_tint[3], floa
     s->para[3] = para_a;
     s->delta[3] = perp_a - para_a;
     s->mask_scale = mask_scale;
+    s->pole_start = ENV_POLE_START;
+    s->pole_slope = ENV_POLE_SLOPE;
+}
+
+/* The pole fade of the mesh being drawn: 0 the part itself (base visor, the armor), 1 and 2 the tessellations (env_mesh_for_level). */
+static inline void env_shade_pole(env_shade_t *s, unsigned mesh) {
+    s->pole_start = mesh == 2 ? ENV_POLE_START_TESS2 : mesh == 1 ? ENV_POLE_START_TESS1 : ENV_POLE_START;
+    s->pole_slope = mesh == 2 ? ENV_POLE_SLOPE_TESS2 : mesh == 1 ? ENV_POLE_SLOPE_TESS1 : ENV_POLE_SLOPE;
 }
 
 typedef struct { float u, v, r, g, b; } env_vertex_t;
@@ -95,12 +111,21 @@ static inline env_vertex_t env_vertex(shz_vec3_t n, shz_vec3_t e, const shz_vec3
      * linear uv of vertices on opposite sides of the rim runs through the bright +Z centre). Fade the reflection out over the cap, the dark -Z
      * face of the cube (mean 0.21 against 0.6): 0 at R.z/|R| = -0.97, 1 at -0.80. Real visor mesh, camera sweep: 48 of 48 cameras at 80 deg
      * elevation had a UV error above 0.1 before, 0 after (largest weighted error 0.044). */
-    float pole = shz_saturatef((w.z * inv_len + ENV_POLE_START) * ENV_POLE_SLOPE);
+    float pole = shz_saturatef((w.z * inv_len + s->pole_start) * s->pole_slope);
     float weight = a * pole * (float)mask * (1.0f / 255.0f) * s->mask_scale;
     out.r = shz_saturatef(s->para[0] + cosine * s->delta[0]) * weight;
     out.g = shz_saturatef(s->para[1] + cosine * s->delta[1]) * weight;
     out.b = shz_saturatef(s->para[2] + cosine * s->delta[2]) * weight;
     return out;
+}
+
+/* env_vertex's colour alone, without the sphere map uv and the pole fade (one inverse square root instead of two): the fake wall reflection's
+ * BASIC level, which multiplies it by the map's mean colour (src/env_probe.h). The pole fade only hides sphere uv errors, which a mean has none of. */
+static inline void env_vertex_colour(shz_vec3_t n, shz_vec3_t e, const env_shade_t *s, float rgb[3]) {
+    float cosine = shz_vec3_dot(n, e) * shz_inv_sqrtf(shz_vec3_dot(e, e));
+    float weight = shz_saturatef(s->para[3] + cosine * s->delta[3]) * s->mask_scale;
+    for (int k = 0; k < 3; k++)
+        rgb[k] = shz_saturatef(s->para[k] + cosine * s->delta[k]) * weight;
 }
 
 #endif

@@ -106,9 +106,34 @@ static int w_move(void *user, float pos[3], const float delta[3]) {
     thwarted_calls += made < 0.5f * want;   /* by progress alone, as gameplay.c a->blocked */
     return blocked;
 }
+/* Shot-time facing (the "enemies face away from the player to shoot" report): per shot, the angle between the shooter's body yaw and the
+ * direction from the shooter to game.player_pos, bucketed over 45 / 90 / 135 degrees. Categories: held (GP_AI_HOLD), moving (a->moving > 0),
+ * other (standing, no hold flag). The phase says which scenario fired it. */
+enum { PH_FIGHT, PH_FIGHTGRUNT, PH_FIGHTHOLD, PH_ENC, PH_COUNT };
+enum { CAT_HELD, CAT_MOVING, CAT_OTHER, CAT_COUNT };
+typedef struct { long n, gt45, gt90, gt135; long dir[4]; } shot_face_t;
+static shot_face_t shot_face[PH_COUNT][CAT_COUNT];
+static int shot_phase;
+static const gameplay_t *shot_game;
+static float wrap(float a);
+static float deg(float rad);
 static void w_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
-    (void)user; (void)id; (void)pos; (void)to;
-    if (kind == GP_EVENT_ACTOR_SHOT) shots++;
+    (void)user; (void)pos; (void)to;
+    if (kind != GP_EVENT_ACTOR_SHOT) return;
+    shots++;
+    if (!shot_game) return;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &shot_game->actors[i];
+        if (!a->occupied || a->id != id) continue;
+        float off = fabsf(deg(wrap(atan2f(shot_game->player_pos[1] - a->pos[1], shot_game->player_pos[0] - a->pos[0]) - a->yaw)));
+        shot_face_t *s = &shot_face[shot_phase][(a->ai_flags & GP_AI_HOLD) ? CAT_HELD : a->moving > 0 ? CAT_MOVING : CAT_OTHER];
+        if (s == &shot_face[shot_phase][CAT_MOVING]) s->dir[a->move_dir & 3]++;
+        if (getenv("DBG_SHOT") && s == &shot_face[shot_phase][CAT_MOVING] && off > 90.0f)
+            fprintf(stderr, "DBGSHOT ph %d kind %d dir %d off %.0f yaw %.0f vel %.0f aimtgt %.0f seen %.2f blocked %d\n", shot_phase, a->kind, a->move_dir, off, deg(a->yaw),
+                    deg(atan2f(a->vel[1], a->vel[0])), deg(atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0])), a->last_seen, a->blocked);
+        s->n++; s->gt45 += off > 45.0f; s->gt90 += off > 90.0f; s->gt135 += off > 135.0f;
+        break;
+    }
 }
 static const gameplay_world_t combat = { .trace = w_trace, .move = w_move, .event = w_event };
 
@@ -126,9 +151,9 @@ static float ai_body_cb(void *user, const float a[3], const float b[3]) {
     float made = sqrtf((pos[0] - a[0]) * (pos[0] - a[0]) + (pos[1] - a[1]) * (pos[1] - a[1]));
     return made >= 0.999f * length ? 1.0f : made / length;
 }
-static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb };
+static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb, NULL };
 #else
-static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat };
+static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, NULL, NULL };
 #endif
 
 static float dist2d(const float a[3], const float b[3]) { float dx = a[0] - b[0], dy = a[1] - b[1]; return sqrtf(dx * dx + dy * dy); }
@@ -233,7 +258,9 @@ static void new_campaign(unsigned spawn_count, const uint16_t *enc, const uint8_
 static const float far_player[3] = { 10000.0f, 10000.0f, 0.0f };
 
 /* One actor from A to the single firing position B. player: NULL = nobody sees it (a patrol), else the player's feet (engaged, shooting). */
-static void run_leg(const float A[3], const float B[3], const float *player, unsigned kind, metrics_t *m) {
+static void run_leg(const float A[3], const float B[3], const float *player, unsigned kind, metrics_t *m, int phase, int hold_after) {
+    shot_phase = phase;
+    int hold_left = -1;   /* after arriving: keep running (and shooting) for hold_after ticks, the unit holds its firing position */
     static const uint16_t enc0[1] = { 0 };
     static const uint8_t zero[1] = { 0 };
     ai_data_t d = synthetic(B);
@@ -301,7 +328,12 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
         }
         prev_state = a->state;
         memcpy(prev, a->pos, sizeof(prev)); prev_yaw = a->yaw;
-        if (dist2d(a->pos, B) <= 0.3f) { arrived = 1; t++; break; }
+        if (hold_left >= 0) { if (--hold_left < 0) { t++; break; } continue; }
+        if (dist2d(a->pos, B) <= 0.3f) {
+            arrived = 1;
+            if (hold_after > 0) { hold_left = hold_after; continue; }
+            t++; break;
+        }
     }
     if (still_run > m->longest_still) m->longest_still = still_run;
     m->ticks += t;
@@ -396,6 +428,7 @@ static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_
         }
     }
     if (!spot_count) return;
+    shot_phase = PH_ENC;
     memcpy(player, spots[0], 12);   /* the player walks from spot to spot every 5 s: the line of sight to the firing positions changes */
     uint16_t encs[3]; uint8_t sq[3], pl[3];
     unsigned count = enc->squad_count < 3 ? enc->squad_count : 3;
@@ -459,6 +492,7 @@ static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: ai_walk_test a10a.dcc a10a.dcb a10a.dcv ai.bin\n"); return 2; }
     if (load_level(argv[1], argv[2], argv[3]) != 0) { fprintf(stderr, "level load failed\n"); return 2; }
+    shot_game = &game;
     verbose = argc > 5 ? (!strcmp(argv[5], "-vvv") ? 3 : !strcmp(argv[5], "-vv") ? 2 : 1) : 0;
     ai_data_t real;
     if (ai_load(&real, argv[4]) != 0) { fprintf(stderr, "ai.bin load failed\n"); return 2; }
@@ -472,11 +506,15 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < leg_count; i++) {
         if (argc > 6 && (unsigned)atoi(argv[6]) != i) continue;   /* debugging: one leg only */
         metrics_t one = { 0 };
-        run_leg(legs[i].a, legs[i].b, NULL, GP_MARINE, &one);
+        run_leg(legs[i].a, legs[i].b, NULL, GP_MARINE, &one, PH_FIGHT, 0);
         add(&walk, &one);
         add(legs[i].portals > 0 ? &walk_multi : &walk_single, &one);
-        if (legs[i].has_player) { run_leg(legs[i].a, legs[i].b, legs[i].player, GP_MARINE, &fight); fight_legs++; }
-        if (legs[i].has_player) run_leg(legs[i].a, legs[i].b, legs[i].player, GP_GRUNT, &fight_grunt);
+        if (legs[i].has_player) { run_leg(legs[i].a, legs[i].b, legs[i].player, GP_MARINE, &fight, PH_FIGHT, 0); fight_legs++; }
+        if (legs[i].has_player) run_leg(legs[i].a, legs[i].b, legs[i].player, GP_GRUNT, &fight_grunt, PH_FIGHTGRUNT, 0);
+        if (legs[i].has_player) {   /* the unit arrives at its position and keeps shooting for 5 s (not part of the movement metrics above) */
+            metrics_t hold = { 0 };
+            run_leg(legs[i].a, legs[i].b, legs[i].player, GP_MARINE, &hold, PH_FIGHTHOLD, 150);
+        }
     }
     printf("fight_leg_count %u\n", fight_legs);
     show("walk", &walk);
@@ -495,6 +533,22 @@ int main(int argc, char **argv) {
     printf("enc_encounters %u\nenc_runs %ld\nenc_actors %ld\nenc_hold_ticks %ld\nenc_position_switches %ld\nenc_reversals %ld\nenc_stuck_ticks %ld\nenc_blocked %ld\nenc_moved_ticks %ld\nenc_path %.0f\nenc_shots %ld\n",
            runs, em.runs, em.actors, em.hold_ticks, em.switches, em.reversals, em.stuck_ticks, em.blocked, em.moved_ticks, em.path, em.shots);
     printf("enc_thwarted %ld\n", em.thwarted);
+    {   /* shot-time facing: shot_<phase>_<category>_{n,gt45,gt90,gt135}; see the enum comment above w_event */
+        static const char *const phase_name[PH_COUNT] = { "fight", "fightgrunt", "fighthold", "enc" };
+        static const char *const cat_name[CAT_COUNT] = { "held", "moving", "other" };
+        for (int p = 0; p < PH_COUNT; p++) {
+            shot_face_t all = { 0 };
+            for (int c = 0; c < CAT_COUNT; c++) {
+                const shot_face_t *s = &shot_face[p][c];
+                printf("shot_%s_%s_n %ld\nshot_%s_%s_gt45 %ld\nshot_%s_%s_gt90 %ld\nshot_%s_%s_gt135 %ld\n", phase_name[p], cat_name[c], s->n, phase_name[p], cat_name[c],
+                       s->gt45, phase_name[p], cat_name[c], s->gt90, phase_name[p], cat_name[c], s->gt135);
+                for (int k = 0; k < 4 && c == CAT_MOVING; k++) printf("shot_%s_moving_dir%d %ld\n", phase_name[p], k, s->dir[k]);
+                all.n += s->n; all.gt45 += s->gt45; all.gt90 += s->gt90; all.gt135 += s->gt135;
+            }
+            printf("shot_%s_all_n %ld\nshot_%s_all_gt45 %ld\nshot_%s_all_gt90 %ld\nshot_%s_all_gt135 %ld\n", phase_name[p], all.n, phase_name[p], all.gt45, phase_name[p],
+                   all.gt90, phase_name[p], all.gt135);
+        }
+    }
     CHECK(runs >= 3);
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;

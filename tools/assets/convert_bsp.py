@@ -6,19 +6,20 @@
 Output: assets_build/<map>/bsp/<bsp name>.dcb  (+ .obj preview with --obj) and bsp/bsp_index.json
 
 Layout (little endian, every section 32-byte aligned):
-  header 128B: 'DCBS', version u32=5 (3: triangles wound front = (b-a)x(c-a) along the surface normal, see orient();
-              4: indices are strips, see below; 5: detail_layers side blob), counts: materials, clusters, chunks, vertices, indices,
+  header 128B: 'DCBS', version u32=6 (3: triangles wound front = (b-a)x(c-a) along the surface normal, see orient();
+              4: indices are strips; 5: detail_layers side blob; 6: world_env side blob), counts: materials, clusters, chunks, vertices, indices,
               portals, portal_verts (7 x u32), bounds min xyz max xyz (6 x f32), lightmap_bitmap_tag_index u32, 7 section offsets u32
               (materials, clusters, chunks, vertices, indices, portals, portal_verts),
               start position xyz f32 + yaw f32 (player start inside this BSP, else centre of cluster 0),
-              @108 detail_layers offset u32, @112 detail_layers count u32 (= materials; both 0 in v2-4 files), reserved
+              @108 detail_layers offset u32, @112 detail_layers count u32 (= materials; both 0 in v2-4 files),
+              @116 world_env offset u32, @120 world_env count u32 (= materials; v6), reserved
   material 16B : shader_tag_index u32, lightmap_index s16 (index into the lightmap bitmap's data list, -1 none), flags u16,
                  base_bitmap_tag_index u32 (0xFFFFFFFF none), kind u16 (0 opaque, 1 alpha, 2 additive, 3 punch-through, 4 glass),
                  two_sided u16 (1: drawn without back-face culling)
   (tag indices = indices into tagindex.bin, the same ids used by bitmaps.pak / tags.pak / models.pak)
   cluster  32B : first_chunk u32, chunk_count u32, first_portal u32, portal_count u32, sky s16, fog s16, sound_env s16, bg_sound s16, reserved 8
   chunk    48B : cluster u16, material u16, first_index u32, index_count u32, first_vertex u32, vertex_count u32, aabb min/max 6 x f32
-  vertex   32B : x y z (f32), u v (f32), lightmap_u lightmap_v (f32; only valid at --ratio 1), argb u32 (the lightmap
+  vertex   32B : x y z (f32), u v (f32), oct_normal_x oct_normal_y (f32; v6; old lightmap_u/v), argb u32 (the lightmap
                  sampled per vertex = baked lighting, ready for the PVR vertex colour)  -- the PVR 32-byte vertex slot
   Chunks keep Halo's own triangles (as halo-64 does: --ratio < 1 decimates with quadric edge collapse, but MeshLab's collapses
   leave stretched texture slivers) and are lit per vertex, so no lightmap texture or second pass is needed at runtime.
@@ -43,6 +44,9 @@ Layout (little endian, every section 32-byte aligned):
                  far_sq = squared world-unit distance past which the layer samples only its fully grey (faded) mip, i.e. draws
                  nothing visible for func 0; DETAIL_FAR_UNLIMITED (3.4e38) when no grey mip is reached or func 1 (grey is not
                  neutral under multiply). Compare against the eye-to-chunk squared distance (world units).
+  world_env 40B per material: cube bitmap tag u32 (0xFFFFFFFF none), perpendicular tint rgb, parallel tint rgb,
+                 perpendicular / parallel brightness, flags u32. OpenCE senv bumped-cube shader inputs; the runtime uses its
+                 stored vertex normal for the PVR sphere-map reflection pass.
 World units are Halo world units (1 wu = 10 feet); the engine scales."""
 import json
 import math
@@ -54,6 +58,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bitmaps as cbm  # noqa: E402
+import env_reflect as er  # noqa: E402
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
@@ -152,6 +157,7 @@ def base_map(shader):
 # Detail layers (DCBS v5). func values are OpenCE's detail map function enum (rasterizer_xbox_environment.c :251-257).
 DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY = 0   # rgb_inputs 0x080C080C: C = 2*C*D
 DETAIL_FUNC_MULTIPLY = 1                 # rgb_inputs 0x080C0000: C = C*D
+DETAIL_LAYER_BUMP = 0x80000000           # P8 bump-relief fallback; low bits stay the OpenCE detail function
 DETAIL_FUNCS = {"double biased multiply": DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, "multiply": DETAIL_FUNC_MULTIPLY}
 DETAIL_NONE = (0xFFFFFFFF, 0.0, 0.0, 0.0, 0)
 DETAIL_FAR_UNLIMITED = 3.4e38            # far_sq when the layer never turns neutral: the runtime's DETAIL_FAR governs
@@ -241,7 +247,51 @@ def detail_layers(shader, kind, ratio):
     pick = (prim, n["primary detail map scale"]) if w >= 0.5 else (sec, n["secondary detail map scale"])
     first = layer(pick[0], pick[1], n["detail map function"]) if pick[0] else DETAIL_NONE
     micro = layer(n["micro detail map"], n["micro detail map scale"], n["micro detail map function"])
-    return [first, micro]
+    if first[0] != DETAIL_NONE[0] or micro[0] != DETAIL_NONE[0]:
+        return [first, micro]
+
+    # Pillar of Autumn has no OpenCE primary, secondary, or micro detail maps,
+    # but does have P8 bump maps for its bumped-cube environment reflections.
+    # The PVR cannot reproduce that per-pixel dot/cube program; convert_bitmaps
+    # makes a neutral-centred scalar from OpenCE's vector palette and this uses
+    # the existing one-texture 2ab pass as the smallest hardware adaptation.
+    # A real detail layer always wins, so this affects only otherwise-empty
+    # senv materials.
+    bump = n["bump map"] if "bump map" in n else None
+    if not bump or not bump.tag:
+        return [first, micro]
+    bsize = bitmap_size(bump.tag)
+    bds = bump.tag.node["bitmap data"]
+    if not bsize or not bds or bds[0]["format"] != "p8 bump":
+        return [first, micro]
+    scale = float(n["bump map scale"])
+    if scale <= 0.0:
+        return [first, micro]
+    if n["diffuse flags"] & 2:  # OpenCE _shader_environment_diffuse_rescale_bump_map_bit
+        scale_u = scale * base_size[0] / bsize[0] if base_size else scale
+        scale_v = scale * base_size[1] / bsize[1] if base_size else scale
+    else:
+        scale_u = scale_v = scale
+    return [(bump.tag.index, scale_u, scale_v, DETAIL_FAR_UNLIMITED,
+             DETAIL_LAYER_BUMP | DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), DETAIL_NONE]
+
+
+WORLD_ENV_NONE = 0xFFFFFFFF
+WORLD_ENV = struct.Struct("<I8fI")
+
+
+def world_env(shader, kind):
+    """OpenCE senv bumped-cube inputs for one opaque material, or an empty v6 row."""
+    empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+    if kind != 0:
+        return empty
+    src = er.world_env_source(shader)
+    if not src:
+        return empty
+    n, cube = src
+    perp, para = n["perpendicular color"], n["parallel color"]
+    return (cube.index, float(perp[0]), float(perp[1]), float(perp[2]), float(para[0]), float(para[1]), float(para[2]),
+            float(n["perpendicular brightness"]), float(n["parallel brightness"]), 1)
 
 
 def uv_ratio(pos, uv, tris):
@@ -737,19 +787,20 @@ def player_start(m, lo, hi, chunks):
     return (float(c[0]), float(c[1]), float(c[2]), 0.0)
 
 
-DCBS_ORDER = ["materials", "clusters", "chunks", "vertices", "indices", "portals", "portal_verts", "detail_layers"]
+DCBS_ORDER = ["materials", "clusters", "chunks", "vertices", "indices", "portals", "portal_verts", "detail_layers", "world_env"]
 
 
 def pack_dcbs(blobs, counts, lo, hi, lightmap_tag, start):
     """Header + 32-byte aligned sections (layout in the module docstring). The 7 section offsets name the v4 sections;
-    detail_layers' offset and count (= materials) sit in the header's spare words at 108 / 112."""
+    v5 detail and v6 world reflection side blobs use the remaining header words."""
     hdr_size = 128
     offs, pos = [], hdr_size
     for k in DCBS_ORDER:
         pos = (pos + 31) & ~31
         offs.append(pos)
         pos += len(blobs[k])
-    header = b"DCBS" + struct.pack("<I7I6fI7I4fII", 5, *counts, *lo, *hi, lightmap_tag, *offs[:7], *start, offs[7], counts[0])
+    header = b"DCBS" + struct.pack("<I7I6fI7I4fIIII", 6, *counts, *lo, *hi, lightmap_tag, *offs[:7], *start,
+                                    offs[7], counts[0], offs[8], counts[0])
     out = bytearray(header)
     out += bytes(hdr_size - len(out))
     for k, off in zip(DCBS_ORDER, offs):
@@ -798,7 +849,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mtri = tri[first:first + count].astype(np.int64)
             mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
             ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
-            mats.append(dict(detail=detail_layers(shader, kind, ratio), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mats.append(dict(detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
@@ -902,7 +953,18 @@ def convert(m, entry, tag_by_id, with_obj=False):
                 used_c = np.unique(cidx)
                 remap = np.zeros(len(v), np.int64)
                 remap[used_c] = np.arange(len(used_c))
-                cv, cidx = v[used_c], remap[cidx]
+                cv, cidx = v[used_c].copy(), remap[cidx]
+                # v6 reuses the two lightmap UV words: vertex colour is already baked, so they have had no runtime reader.
+                # Octahedral normals keep the source normal through splitting/decimation without widening the 32-byte PVR vertex.
+                cn = vn_out[used_c]
+                denom = np.maximum(np.abs(cn).sum(axis=1), 1e-12)
+                octn = cn[:, :2] / denom[:, None]
+                below = (cn[:, 2] < 0.0)
+                if below.any():
+                    xy = octn[below].copy()
+                    sign = np.where(xy >= 0.0, 1.0, -1.0)
+                    octn[below] = (1.0 - np.abs(xy[:, ::-1])) * sign
+                cv[:, 5:7] = octn
                 cidx, n_strips = strip_indices(cidx)
                 strip_count += n_strips
                 if len(cv) > 65535:
@@ -964,6 +1026,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
     blobs["portals"] = bytes(b)
     blobs["portal_verts"] = b"".join(struct.pack("<3f", *p) for p in pverts)
     blobs["detail_layers"] = b"".join(DETAIL_LAYER.pack(*ly) for mt in mats for ly in mt["detail"])
+    blobs["world_env"] = b"".join(WORLD_ENV.pack(*mt["env"]) for mt in mats)
 
     counts = [len(mats), cl_count, len(chunks), len(V), len(I), len(portals), len(pverts)]
     start = player_start(m, lo, hi, chunks)

@@ -290,9 +290,87 @@ def donor_parts(blob: bytes) -> dict:
                 verts=np.frombuffer(blob, cm.VOUT, nv, offs[7]))
 
 
-def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict) -> tuple:
+# Limb skinning for a replacement model whose arms and legs are not where the donor's are. Copying the nearest donor vertex's weights
+# (the default) gives a vertex the bones of whatever donor vertex is closest, so a limb of another shape picks up the wrong bones and
+# the elbows and knees twist. `chains` are the donor's limbs, root bone first; each bone is a segment from its node to the next one
+# of the chain (the last continues past its node by `reach`); `root` is the torso bone the first segment blends into at the joint; `torso`
+# are the other bones' segments, which only compete for a vertex (a vertex nearer to one keeps the donor's weights). Indices are donor
+# node numbers; the tables below are for the retail biped rigs, which share their node order within a model.
+LIMB_SKIN = {
+    "characters\\cortana\\cortana": dict(   # bip01 pelvis 0, l/r thigh 1/2, spine 3, l/r calf 4/5, spine1 6, l/r clavicle 7/10, l/r foot 8/11, neck 9, head 12,
+        chains=[([1, 4, 8, 13], 0), ([2, 5, 11, 15], 0), ([14, 17, 35, 39], 7), ([16, 18, 36, 40], 10)],   # l/r toe0 13/15, l/r upperarm 14/16, l/r forearm 17/18, l/r hand 35/36, l/r finger0 39/40
+        torso=[(0, 3), (3, 6), (6, 9), (9, 12), (6, 7), (7, 14), (6, 10), (10, 16)], reach=0.008),
+}
+BLEND = 0.35   # share of a segment next to a joint that blends into the neighbouring bone (50 / 50 at the joint)
+
+
+def node_world(nodes: bytes, count: int) -> np.ndarray:
+    """Bind-pose world position of every node (parent before child, as the converter writes them)."""
+    mats = []
+    for i in range(count):
+        parent, tx, ty, tz, qx, qy, qz, qw = struct.unpack_from("<h6x3f4f", nodes, 44 * i)
+        n2 = qx * qx + qy * qy + qz * qz + qw * qw
+        s = 2.0 / n2 if n2 > 1e-12 else 0.0
+        m = np.eye(4)   # the standard rotation of the conjugate quaternion (anim.c mat_from)
+        m[:3, :3] = np.array([[1 - s * (qy * qy + qz * qz), s * (qx * qy + qw * qz), s * (qx * qz - qw * qy)],
+                              [s * (qx * qy - qw * qz), 1 - s * (qx * qx + qz * qz), s * (qy * qz + qw * qx)],
+                              [s * (qx * qz + qw * qy), s * (qy * qz - qw * qx), 1 - s * (qx * qx + qy * qy)]])
+        m[:3, 3] = (tx, ty, tz)
+        mats.append(m if parent < 0 else mats[parent] @ m)
+    return np.array([m[:3, 3] for m in mats])
+
+
+def segment_distance(points: np.ndarray, a: np.ndarray, b: np.ndarray):
+    """Distance from every point to segment a-b and the position along it (0..1)."""
+    ab = b - a
+    length2 = float(ab @ ab)
+    t = np.clip(((points - a) @ ab) / length2, 0.0, 1.0) if length2 > 1e-12 else np.zeros(len(points))
+    return np.linalg.norm(points - (a + t[:, None] * ab), axis=1), t
+
+
+def apply_limb_skin(nodes: bytes, count: int, pos: np.ndarray, out: np.ndarray, spec: dict) -> int:
+    """Re-skin the vertices nearest to a limb bone of `spec` by distance to the bone segments; -> how many."""
+    world = node_world(nodes, count)
+    pts = pos.astype(np.float64)
+    segments = []   # (bone, chain, index in chain, a, b)
+    for c, (chain, _root) in enumerate(spec["chains"]):
+        for j, bone in enumerate(chain):
+            a = world[bone]
+            if j + 1 < len(chain):
+                b = world[chain[j + 1]]
+            else:
+                d = a - world[chain[j - 1]]
+                b = a + d / max(float(np.linalg.norm(d)), 1e-9) * spec["reach"]
+            segments.append((bone, c, j, a, b))
+    for bone, nxt in spec["torso"]:
+        segments.append((bone, -1, 0, world[bone], world[nxt]))
+    dist = np.empty((len(segments), len(pts)))
+    along = np.empty_like(dist)
+    for s, (_bone, _c, _j, a, b) in enumerate(segments):
+        dist[s], along[s] = segment_distance(pts, a, b)
+    best = dist.argmin(axis=0)
+    changed = 0
+    for i in range(len(pts)):
+        bone, c, j, _a, _b = segments[best[i]]
+        if c < 0:
+            continue   # the torso, head or a clavicle is nearest: the donor's weights stay
+        chain, root = spec["chains"][c]
+        t = float(along[best[i], i])
+        other, share = bone, 0.0
+        if t < BLEND:
+            other, share = (chain[j - 1] if j > 0 else root), 0.5 * (1.0 - t / BLEND)
+        elif t > 1.0 - BLEND and j + 1 < len(chain):
+            other, share = chain[j + 1], 0.5 * (1.0 - (1.0 - t) / BLEND)
+        out["n0"][i], out["n1"][i] = bone, other
+        out["w"][i] = int(round((1.0 - share) * 32767))
+        changed += 1
+    return changed
+
+
+def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None) -> tuple:
     """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
-    The mesh must stand in the donor's bind pose and scale (export writes it that way)."""
+    The mesh must stand in the donor's bind pose and scale (export writes it that way). `limb_skin` (LIMB_SKIN row): skin the limbs by
+    bone distance instead of copying the nearest donor vertex."""
     donor = donor_parts(donor_blob)
     dv = donor["verts"]
     if not len(dv):
@@ -320,6 +398,9 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         near = i3.nearest(dv["p"].astype(np.float32), pos.astype(np.float32))
         for k in ("n0", "n1", "w"):
             out[k] = dv[k][near]
+        if limb_skin:
+            skinned = apply_limb_skin(donor["nodes"], donor["node_count"], pos, out, limb_skin)
+            print(f"  limb skin: {skinned} of {len(pos)} vertices of {name!r} skinned by bone distance")
         if nrm is not None:
             length = np.linalg.norm(nrm, axis=1, keepdims=True)
             out["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1) * 127), -127, 127).astype(np.int8)

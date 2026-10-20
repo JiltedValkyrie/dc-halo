@@ -69,6 +69,8 @@ static float shake_translation[3], shake_rotation[3];
 static void apply_player_event(const campaign_event_t *e) { (void)e; }
 static void script_camera_set(uint32_t index,float ticks) { (void)index;(void)ticks; }
 static void camera_points_load(const char *path) { (void)path; }
+static void controls_load(const char *path) { (void)path; }   /* level.c: campaign/controls.bin (device controls, doors spec F1) */
+static void placed_bodies_load(const char *path) { (void)path; }   /* level.c: campaign/bodies.bin (scenario bipeds placed dead) */
 static void hud_game_screen_reset(void) {}
 static unsigned voice_read, voice_write;
 static struct { uint32_t tag; int volume; } voice_queue[32];
@@ -82,7 +84,7 @@ static int player_grounded;
 static char campaign_error[128];
 static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
-static int retry_before_checkpoint, level_view_calls;
+static int retry_before_checkpoint, level_view_calls, skip_stub, reverted_seen;   /* skip_stub: the next level_view returns 5 as a cinematic skip (1) or a death revert (2) */
 static void dialogue_poll(void) {}
 static uint64_t timer_ms_gettime64(void) { return 0; }
 static void hud_game_clear(void) {}
@@ -92,6 +94,7 @@ static float fwd_axis[3];
 static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
 static autosave_t autosave;
+static uint8_t skip_window, skip_saved;   /* level.c: the cinematic skip (work item F; skip_accept_prev is the frame loop's) */
 static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;
@@ -160,6 +163,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 static int level_view(const char *name,const controls_t *controls,const video_t *video,int resume) {
     (void)controls;(void)video;(void)resume; assert(name && audio_live==1);
     ++level_view_calls;
+    if(skip_stub) {   /* work item F: accept in the skip window (level_view returns 5 with the window open) or a retry without one */
+        if(skip_stub==1) { skip_window=1;skip_saved=1; }
+        skip_stub=0;
+        return 5;
+    }
+    reverted_seen=campaign.reverted;
     if(retry_before_checkpoint && level_view_calls<=retry_before_checkpoint) {
         /* Death before a usable save: OpenCE resets the mission. */
         checkpoint_valid=0;gameplay.player.dead=1;gameplay.player.health=0;
@@ -200,6 +209,8 @@ int main(int argc,char **argv) {
     assert(campaign_valid && !gameplay.player.dead && gameplay.player.health==100);
     assert(campaign.state.difficulty==3 && !audio_live);
     retry_before_checkpoint=0;
+    autosave_request(&autosave,AUTOSAVE_SAFE);campaign.saving=1;
+    assert(campaign_begin_state(1)==0 && !autosave.saving && !campaign.saving);   /* main_reset_map: a new map starts with no request */
     /* Checkpoint owns values, not live pointers: inventory, reload, actor/pickup
        history, RNG, doors and script state all survive corruption of live state. */
     campaign.pending_valid=0;campaign.state.status=CAMP_PLAYING;
@@ -224,6 +235,30 @@ int main(int argc,char **argv) {
     assert(cam[0]==12 && cam[1]==34 && cam[2]==56 && yaw==.4f && pitch==-.2f && campaign_armed);
     assert(player_head==COLL_CROUCH_HEAD && player_fall==-.7f && player_grounded==1 && gameplay.player.crouched==1);
     assert(player_death_resets==1 && !air_time && !weapon.melee_ticks && !voice_read && !voice_write && !voice_started && stop_calls>0);
+    /* work item F: the cinematic skip window, its checkpoint and the revert */
+    skip_window=skip_saved=0;
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){960,CAMP_CAMERA,1,CAMP_CAMERA_SKIP,0};campaign.reverted=1;
+    assert(campaign_events(0)==0 && skip_window==1 && !skip_saved && campaign.reverted==0);      /* cinematic_skip_start_internal: the window opens, game_reverted is over */
+    gameplay.player.dead=0;campaign.pending_valid=0;
+    save_checkpoint();
+    assert(skip_saved);                                                                            /* the save the script asked for arms the revert */
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){961,CAMP_CAMERA,0,CAMP_CAMERA_SKIP,0};campaign.reverted=1;
+    assert(campaign_events(0)==0 && !skip_window && !skip_saved && campaign.reverted==0);        /* cinematic_skip_stop */
+    campaign.pending_valid=0;
+    save_checkpoint();
+    assert(!skip_saved);                                                                           /* a checkpoint outside the window arms nothing */
+    checkpoint_valid=1;campaign_valid=1;
+    skip_stub=1;reverted_seen=-1;level_view_calls=0;
+    assert(level_campaign(3,1,NULL,NULL,180)==1);
+    assert(level_view_calls==2 && reverted_seen==1 && !skip_window && !skip_saved);   /* the skip: restore_checkpoint, then the script that resumes sees game_reverted */
+    /* H (checkpoint audit): main_revert_map / main_reset_map / main_skip_cinematic clear saving_map. A request left over from the lost timeline (a no-time-out save the
+       script asked for before the player died) must not fire after the revert: the restored script sits AFTER that game_save, nobody would ask again. */
+    autosave_request(&autosave,AUTOSAVE_NO_TIMEOUT);campaign.saving=1;autosave.completed=1;
+    assert(autosave.saving && autosave.completed);
+    skip_stub=2;reverted_seen=-1;level_view_calls=0;   /* a retry from the pause menu or a death: no window */
+    assert(level_campaign(3,1,NULL,NULL,180)==1);
+    assert(!autosave.saving && !autosave.completed && !campaign.saving);
+    assert(level_view_calls==2 && reverted_seen==1 && !skip_window && !skip_saved);                 /* so is any other revert (OpenCE game_state_reverted is true on the tick of every game_state_revert) */
     gameplay.rng=9;campaign.pending_valid=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     campaign.pending_valid=0;gameplay.player.dead=1;save_checkpoint();assert(checkpoint.combat.rng==0x12345678);
     gameplay.player.dead=0;checkpoint.script.generation++;
@@ -245,7 +280,9 @@ int main(int argc,char **argv) {
     player_grounded=1;campaign.busy=0;
     for(int tick=0;tick<33;tick++) autosave_frame(1.0f/30.0f);
     assert(autosave.saving && checkpoint.combat.rng!=77);
-    autosave_frame(1.0f/30.0f);autosave_frame(1.0f/30.0f);   /* the request is met, then the write */
+    autosave_frame(1.0f/30.0f);   /* the request is met */
+    assert(!autosave.saving && autosave.completed && campaign.saving && checkpoint.combat.rng!=77);   /* work item F: game_saving stays true until the write (the thread that waits for it is then saved AT the wait) */
+    autosave_frame(1.0f/30.0f);   /* the write */
     assert(!autosave.saving && checkpoint.combat.rng==77 && !campaign.saving);
     assert(campaign_ack(&campaign,903)==-1);
     /* every script door event reaches the OpenCE group model: group change, power, snap, automatic flag */

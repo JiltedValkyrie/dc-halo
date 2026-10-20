@@ -80,7 +80,9 @@ typedef struct {
     int16_t stuck;           /* ticks on the current go to */
 } ai_cl_t;
 
-enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32 };
+enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32,
+       AI_U_BOARD = 64 };   /* AI_U_BOARD (work item E): the unit walks to a vehicle seat (actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle): ai_update steers it to the spot
+                             * ai_world_t.board_dest answers and runs no command list, firing position or chase for it; the flag clears itself when board_dest has no walk for the unit */
 typedef struct {
     ai_cl_t cl;
     uint16_t encounter;      /* the unit's current encounter, squad and platoon: they start as the spawn row's and migration changes them */
@@ -117,6 +119,7 @@ typedef struct {
     /* The actor timeslice (OpenCE actors.c:1381-1419 actor_get_timeslice, PERF_PLAN phase 8): service[] = actor->meta.service_timer per unit;
      * service_last / service_now = ai_globals->last_highest_service_timer / current_highest_service_timer. */
     uint8_t service_last, service_now;
+    uint8_t inactive;        /* ai_globals->ai_active == FALSE (work item F, AI_OP_ACTIVE): zero = active, so a zeroed state is the OpenCE default (ai_initialize_for_new_map sets ai_active TRUE) */
     uint8_t service[CAMPAIGN_MAX_SPAWNS];
 } ai_state_t;
 
@@ -132,6 +135,9 @@ typedef struct {
      * instead of a point ray (OpenCE smooths a path with a 0.3 wu pill, path_smoothing.c:587). Last member so the older positional initialisers stay valid;
      * NULL: no corner is ever skipped, no detour is probed, a unit walks every portal centre in turn. */
     float (*body_trace)(void *user, const float from[3], const float to[3]);
+    /* work item E: where the unit of campaign spawn `spawn` walks to as a boarding marine (the floor under its seat): 1 with dest filled, 2 it has a walk but no spot yet (it stands),
+     * 0 it has no walk. NULL: nobody boards. */
+    int (*board_dest)(void *user, uint32_t spawn, float dest[3]);
 } ai_world_t;
 #define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 
@@ -144,6 +150,7 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_DISREGARD,         /* ai_disregard (ai_script.c:4044 ai_scripting_ignore): extra 0 / 1, the units are ignored by every actor's perception (_unit_ignored_by_actors_bit, actor_perception.c:3806) */
        AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3927) */
        AI_OP_LAND,              /* the dropship interim (vehicles spec P-A5): not an OpenCE order; ai_land puts the squad at a cutscene flag (aux), the stand-in for unloading a dropship */
+       AI_OP_ACTIVE,            /* hs `ai` (ai.c:556 ai_globals_ai_active): the ref is unused, extra 0 / 1; while off, ai_update does nothing and every actor is frozen (ai.c:1946-1969) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
@@ -163,6 +170,11 @@ int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref);
 
 /* One 30 Hz game tick. Runs the resident units; the campaign and gameplay state are read, actors are steered. */
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w);
+/* ai_go_to_vehicle sent the unit to a seat (on), or its walk ended (off): AI_U_BOARD. The squad and command list state stay as they were and carry on afterwards. */
+void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on);
+/* The steering of ai_update for one actor, for a caller that owns the destination (the boarding walk of work item E drives it through ai_world_t.board_dest; tests/ai_walk_test.c). Sets
+ * the actor's goal toward `dest` through the nav portals, with the stuck detour. Returns 1 when the unit has given up (stuck GIVE_UP_STRIKES times in a row). */
+int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]);
 /* Mirrors the unit flags to a freshly created actor (populate_actors). */
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a);
 /* A unit whose squad delay has not ended has no actor at all (populate_actors skips it): no one sees, hits or hears it. */

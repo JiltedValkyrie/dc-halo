@@ -236,10 +236,8 @@ class RealA30(unittest.TestCase):
         expected = sorted([
             ("tutorial_sniper", ("unit_has_weapon_readied",), True, False),
             # the second tutorial_sniper wait is no longer all-rejected: night vision is a real predicate (the census has no tag index, so weapon_readied still lists as rejected here)
-            ("mission_first", ("ai_going_to_vehicle",), True, False),
-            ("mission_cliff", ("ai_going_to_vehicle",), True, False),
-            ("mission_rubble", ("ai_going_to_vehicle",), True, False),
-            ("mission_river", ("ai_going_to_vehicle",), True, False),
+            # work item E made ai_going_to_vehicle real (CAMP_P_VEH_GOING): the four `(= 0 (ai_going_to_vehicle @pelican))` waits of mission_first / _cliff / _rubble / _river wait for the
+            # real boarding now and are not gated waits any more
         ])
         self.assertEqual(expected, got)
         self.assertEqual([], sorted({w["script"] for w in waits if w["deadlock_risk"]}))   # P-A4: device_group_get is real

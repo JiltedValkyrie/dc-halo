@@ -152,26 +152,66 @@ def clips_of(animations):
     return {a.name: Clip(a.name, a.frames, a.loop, frame_info_rows(a)) for a in animations}
 
 
+def find_clip(clips, name):
+    """{name: Clip} -> the clip `name`, else a '<name>%N' permutation as src/anim.c find_name_or_permutation picks it (the runtime's
+    anim_find_idle rule; bake_impostors.find_name_or_permutation), else None. The captain's graph has only 'stand unarmed idle%1' and
+    'alert unarmed idle%1/%2', no plain name. The returned clip keeps its own (graph) name, which anim_find matches exactly."""
+    clip = clips.get(name)
+    if clip is not None:
+        return clip
+    from bake_impostors import find_name_or_permutation
+    names = list(clips)
+    index = find_name_or_permutation(names, name)
+    return clips[names[index]] if index >= 0 else None
+
+
 def _wrap_angle(a):
     return a - 2 * math.pi * math.floor((a + math.pi) / (2 * math.pi))
 
 
-def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_threshold):
+def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_threshold, held=0, user=None, user_frame=0):
     """-> per tick (x, y, yaw, clip name, frame) of a biped under `controls`, from the pose (x, y, yaw) in the idle clip of its seat.
 
     clips: {name: Clip} of the unit's graph; label: the weapon type label ("pistol"); turn_speed: biped `moving turning speed`
-    (radians per second); cosine_threshold: biped `cosine stationary turning threshold`."""
+    (radians per second); cosine_threshold: biped `cosine stationary turning threshold`.
+    held: the first `held` ticks the unit is still in a custom (user) animation the recording started under (x10_crew_salute_1/_2: stand_salute,
+    then recording_play at once): units.c:8013 unit_animation_state_interruptable refuses every state change out of _unit_state_user_animation,
+    so the controls only take effect when the clip ends (units.c:10445 / :10491, the update its frame reaches frame_count - 1). Meanwhile
+    biped.state is unknown (bipeds.c:4280-4296), so biped_update_turning neither turns a moving unit nor asks for a turn clip (bipeds.c:3428,
+    :3511); the root motion is the user clip's own frame info (bipeds.c:3643, object.animation.state is that clip): `user` (a Clip, None for
+    none) from its frame `user_frame`. On the last held tick the unit takes the throttle's state (bipeds.c:3604-3636) at frame 0. These held
+    samples carry the seat's idle clip name; the runtime draws the custom animation over them. HYPOTHESIS (unverified): the crew biped has
+    neither _biped_turns_without_animating_bit nor a throwing turn (bipeds.c:3429-3430), which would turn it while held."""
     def clip_for(seat, state):
         for s in (seat, "alert" if seat == "stand" else "stand"):
-            name = f"{s} {label} {STATE_CLIP[state]}"
-            if name in clips: return clips[name]
+            clip = find_clip(clips, f"{s} {label} {STATE_CLIP[state]}")
+            if clip is not None: return clip
         return None
     out = []
     state, frame = IDLE, 0
     seat = "stand"
     step = turn_speed / 30.0
-    for c in controls:
+    for k, c in enumerate(controls):
         seat = "alert" if c.flags & CONTROL_FORCE_ALERT else "stand"
+        if k < held:
+            idle = clip_for(seat, IDLE)
+            if idle is None: return None
+            rows = user.rows if user is not None else ()
+            dx, dy, dyaw = rows[min(user_frame + k, len(rows) - 1)] if rows else (0.0, 0.0, 0.0)
+            out.append((x, y, yaw, idle.name, 0))
+            cos_y, sin_y = math.cos(yaw), math.sin(yaw)
+            x += cos_y * dx - sin_y * dy
+            y += sin_y * dx + cos_y * dy
+            if dyaw: yaw = _wrap_angle(yaw + dyaw)
+            if k == held - 1:   # the user animation ends: unit_animation_set_state(desired), desired from the throttle only (no turn state)
+                thr_x, thr_y = c.throttle
+                if abs(thr_x) < 0.1 and abs(thr_y) < 0.1: thr_x = thr_y = 0.0
+                state = IDLE
+                if thr_x or thr_y:
+                    if abs(thr_x) >= abs(thr_y): state = MOVE_FRONT if thr_x >= 0 else MOVE_BACK
+                    else: state = MOVE_LEFT if thr_y >= 0 else MOVE_RIGHT
+                frame = 0
+            continue
         # base seat changes apply when the unit may change clips (unit_update_animation :10186); the clip restarts
         clip = clip_for(seat, state)
         if clip is None: return None
@@ -941,6 +981,23 @@ A30_PLANE_CHAINS = {
     "midrubble_cship_1": ("c_dropship", 50, ((59, "delete"),)),
     "midriver_cship_1": ("c_dropship", 49, ((58, "delete"),)),
 }
+# J1 (a50 bring-up): the a50 plane chains, decoded the same way (hsc_census.py --map a50 --dump <script>). Unlike a30, one object plays several chains from different flags
+# (insertion_pelican is created again by every pelican script), so the key is "<object name>#<script>" (the part before '#' is the scenario object, the recordings are
+# distinct per script, so (object, recording) still names one path). `flag` is a cutscene flag index, or ("placement", object name) for a ship that is not teleported
+# (hangar_dropship_b hovers where the scenario placed it). "hover" also covers the `recording_play` that the script follows with vehicle_hover true inside the last 60 ticks of the
+# recording (pelican_area5_*, pelican_hangar_*, cutscene_insertion): the pose is held at the end, as for recording_play_and_hover.
+A50_PLANE_CHAINS = {
+    "insertion_pelican#cutscene_insertion": ("pelican", 9, ((0, "hover"), (1, "delete"))),
+    "insertion_pelican#pelican_area4_a": ("pelican", 32, ((10, "hover"), (11, "delete"))),
+    "insertion_pelican#pelican_area4_b": ("pelican", 33, ((12, "hover"), (13, "delete"))),
+    "insertion_pelican#pelican_area5_a": ("pelican", 43, ((21, "hover"), (3, "delete"))),
+    "insertion_pelican#pelican_area5_b": ("pelican", 35, ((16, "hover"), (17, "delete"))),
+    "insertion_pelican#pelican_hangar_a": ("pelican", 24, ((5, "hover"), (6, "delete"))),
+    "insertion_pelican#pelican_hangar_b": ("pelican", 27, ((8, "hover"), (9, "delete"))),
+    "c_dropship_a#c_dropship_area4": ("c_dropship", 34, ((14, "hover"), (15, "delete"))),
+    "c_dropship_a#c_dropship_area5": ("c_dropship", 38, ((19, "hover"), (20, "delete"))),
+    "hangar_dropship_b#hangar_dropship_b": ("c_dropship", ("placement", "hangar_dropship_b"), ((7, "delete"),)),
+}
 PATH_STRIDE = 4                  # ticks between keys, chosen in the appendix (stride sweep)
 HOLD_TICKS = 60                  # the pause between two recordings of a chain (vehicle_hover false then the next play): no effect, measured 0 wu
 
@@ -965,7 +1022,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
     """Bake every a30 plane chain -> {(object name, recording index): (blob, poses)}.
 
     root: assets_build/a30 (vehicles.json, bsp/*.dcc, the scenario through tags). ground: use the real collision BSP through PlaneProbe.
-    only: the chain (object) names to bake, None for all 17."""
+    only: the chain (object) names to bake, None for all 17. J1: a50 bakes A50_PLANE_CHAINS the same way (a chain key "<object>#<script>" names the object before the '#')."""
     root = Path(root)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import halotags as ht
@@ -976,22 +1033,39 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
     flags = ht.load_map(root.name).find("scnr")[0].node["cutscene flags"]
     models = {t["path"].replace("\\", "/").split("/")[-1]: plane_model(vj, i) for i, t in enumerate(vj["types"]) if t["vehicle_type"] == 3}
     out = {}
-    for name, (path, flag, steps) in A30_PLANE_CHAINS.items():
+    chains = A50_PLANE_CHAINS if root.name == "a50" else A30_PLANE_CHAINS
+    for key, (path, flag, steps) in chains.items():
+        name = key.split("#")[0]
         if only is not None and name not in only: continue
         controls = []
         for index, _ in steps:
             r = rows[index]
             c, finished = decode(r["recorded animation event stream"].bytes(), r["unit control data version"], r["length of animation"])
             controls.append(c)
-        fl = flags[flag]
+        if isinstance(flag, tuple):   # ("placement", object name): the scenario vehicle placement (position, yaw / pitch rotation) of a ship that is never teleported
+            inventory = json.loads((root / "campaign" / "inventory.json").read_text())
+            at = next(i for i, n in enumerate(inventory["object names"]) if n["name"] == flag[1])
+            fl = next(v for v in inventory["vehicles"] if v["name"] == at)
+            fl = {"position": fl["position"], "facing": fl["rotation"][:2]}
+        else:
+            fl = flags[flag]
         state = pose_state(tuple(fl["position"]), euler_vector(*fl["facing"]), dtype)
         g = None
         if ground:
-            dcc = "a30_b" if fl["position"][0] < -300 else "a30_a"      # which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
-            g = PlaneProbe(root / "bsp" / f"{dcc}.dcc", work=work).ground
+            dcc = a50_ground_bsp(root, fl["position"]) if root.name == "a50" else "a30_b" if fl["position"][0] < -300 else "a30_a"   # a30: which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
+            if dcc: g = PlaneProbe(root / "bsp" / f"{dcc}.dcc", work=work).ground
         for (index, _), (blob, poses) in zip(steps, bake_chain(models[path], state, controls, [mode for _, mode in steps], stride, g, dtype)):
             out[(name, index)] = (blob, poses)
     return out
+
+
+def a50_ground_bsp(root, position, margin=5.0):
+    """J1: the a50 BSP whose bounds (bsp_index.json lo / hi) hold `position` (margin wu around), else None: a ship that starts in no BSP is baked in free flight."""
+    index = json.loads((Path(root) / "bsp" / "bsp_index.json").read_text())
+    for name, row in index.items():
+        lo, hi = row.get("lo"), row.get("hi")
+        if lo and hi and all(lo[k] - margin <= position[k] <= hi[k] + margin for k in range(3)): return name
+    return None
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -1184,6 +1258,7 @@ def bake_banshee_flights(root, flights, stride=PATH_STRIDE):
     """flights: runtime_audit.json "banshee_flights" -> {(object name index, recording): (blob, poses, end state)}.  A flight starts at the cutscene flag (position and
     facing: object_teleport) or at the end state of the earlier flight of the same Banshee (it hovers there)."""
     root = Path(root)
+    if not flights: return {}   # a map with no Banshee flight (a50, J1: no banshee in its palette)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import halotags as ht
     vj = json.loads((root / "vehicles.json").read_text())["model"]

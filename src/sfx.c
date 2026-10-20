@@ -50,6 +50,20 @@ static void hw_chan_update(int chan, int vol, int pan) {
     ch->pan = (uint32_t)pan;
     snd_sh4_to_aica(tmp, cmd->size);
 }
+/* One AICA_CH_CMD_UPDATE packet carrying the playback frequency in Hz (arm/main.c: AICA_CH_UPDATE_SET_FREQ -> aica_freq). */
+static void hw_chan_freq(int chan, int hz) {
+    AICA_CMDSTR_CHANNEL(tmp, cmd, ch);
+    memset(tmp, 0, sizeof(tmp));
+    cmd->cmd = AICA_CMD_CHAN;
+    cmd->timestamp = 0;
+    cmd->size = AICA_CMDSTR_CHANNEL_SIZE;
+    cmd->cmd_id = (uint32_t)chan;
+    ch->cmd = AICA_CH_CMD_UPDATE | AICA_CH_UPDATE_SET_FREQ;
+    ch->freq = (uint32_t)hz;
+    snd_sh4_to_aica(tmp, cmd->size);
+}
+#elif !defined(SFX_HW_HAS_FREQ)
+static void hw_chan_freq(int chan, int hz) { (void)chan; (void)hz; }   /* a host test that does not model pitch */
 #endif
 
 #define FLAG_UNPLAYABLE 1u   /* index flags: SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP in sfx.h */
@@ -67,7 +81,7 @@ typedef struct { char name[16]; uint32_t first, count; } area_row;
 typedef struct { char name[BLOCK_NAME_BYTES]; uint32_t first, count, area_mask, flags; } block_row;
 typedef struct { sfxhnd_t handle; uint32_t used; uint8_t pinned; } slot_t;
 typedef struct { uint32_t mask, last_plus1; } tagstate_t;   /* per-tag no-repeat state: played permutations, last pick + 1 */
-typedef struct { int chan; uint32_t entry; int vol, pan, tvol, tpan; uint8_t active, stopping; } loop_t;
+typedef struct { int chan; uint32_t entry; int vol, pan, tvol, tpan, pitch, tpitch; uint8_t active, stopping; } loop_t;
 
 static uint8_t *blob;
 static uint32_t group_count, entry_count, area_count, tag_count, preload_count, block_count, index_version;
@@ -468,6 +482,14 @@ static int quant_pan(int p) {
     return p > 255 ? 255 : p;
 }
 
+/* Pitch is a ratio of the clip's own rate in 1/256 steps (256 = as baked). Quantised to 4/256 (about 27 cents) so a glide costs a packet
+ * every few ticks, not every tick; clamped to the range the AICA frequency register and a 16 bit rate field hold (a quarter to four times). */
+static int quant_pitch(int q) {
+    if (q < SFX_PITCH_MIN) q = SFX_PITCH_MIN;
+    else if (q > SFX_PITCH_MAX) q = SFX_PITCH_MAX;
+    return (q + 2) & ~3;
+}
+
 int sfx_loop_start(uint32_t entry, int volume, int pan) {
     if (!slots || entry >= entry_count || !slots[entry].handle || !(entries[entry].flags & SFX_ENTRY_LOOP))
         return -1;
@@ -490,6 +512,7 @@ int sfx_loop_start(uint32_t entry, int volume, int pan) {
     l->active = 1; l->chan = chan; l->entry = entry;
     l->vol = l->tvol = vol;
     l->pan = l->tpan = p;
+    l->pitch = l->tpitch = SFX_PITCH_ONE;
     slots[entry].used = ++tick;
     return chan;
 }
@@ -500,6 +523,12 @@ void sfx_loop_set(int chan, int volume, int pan) {
         l->tvol = volume;
         l->tpan = pan;
     }
+}
+
+void sfx_loop_set_pitch(int chan, int pitch256) {
+    loop_t *l = loop_find(chan);
+    if (l && !l->stopping)
+        l->tpitch = pitch256;
 }
 
 void sfx_loop_stop(int chan) {
@@ -538,13 +567,18 @@ int sfx_loop_update(void) {
             packets++;
             continue;
         }
-        int v = quant_vol(l->tvol), p = quant_pan(l->tpan);
-        if (v == l->vol && p == l->pan)
-            continue;
-        hw_chan_update(l->chan, v, p);
-        l->vol = v;
-        l->pan = p;
-        packets++;
+        int v = quant_vol(l->tvol), p = quant_pan(l->tpan), f = quant_pitch(l->tpitch);
+        if (v != l->vol || p != l->pan) {
+            hw_chan_update(l->chan, v, p);
+            l->vol = v;
+            l->pan = p;
+            packets++;
+        }
+        if (f != l->pitch && packets < SFX_LOOP_PACKETS_PER_TICK) {   /* a second packet only for a loop whose pitch moved */
+            hw_chan_freq(l->chan, (int)((uint64_t)entries[l->entry].rate * (uint32_t)f / SFX_PITCH_ONE));
+            l->pitch = f;
+            packets++;
+        }
     }
     return packets;
 }

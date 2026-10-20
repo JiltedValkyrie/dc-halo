@@ -34,7 +34,7 @@ After a write the CAMPAIGN page shows the result: `Game saved to VMU (N blocks).
 `SAVE_MAX_BYTES` = 30 blocks minus the package overhead (14208 bytes); a typical a10 save is about 11 KB (25 blocks); `save_pack` drops
 the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the devices and groups alone are too many.
 
-Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (2), map, difficulty, flags (bit 0 won), bsp, track
+Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (3), map, difficulty, flags (bit 0 won), bsp, track
 count, package id, spawn count, body size, CRC-32 of the body. The body: the script snapshot (track program counters, waits, globals, bits of
 placed / dead units and created / destroyed objects, device positions and powers by object name, unit health fractions and flags, nav
 points, help text state), the level state (eye, yaw, pitch, crouch height, HUD flags, input lock, cinematic flag, look invert override,
@@ -42,6 +42,9 @@ vitality maximums, looping music tag and alternate), the player (health, shield,
 and every slot's rounds, heat and battery), the units (a persistent record each: id, position, yaw, health, shield, waypoint; nearest first),
 the devices and groups that differ from the scenario's start (position, power, machine flags; group value and flags), and the ids of the
 placed pickups already taken. Arrays of floats, shorts and bytes are sparse (a count, then index and value of what is not the array's default).
+
+Version 3 (work item J1, a50) raises `CAMPAIGN_MAX_SPAWNS` from 512 to 768: the placed and dead spawn bit arrays are 24 words instead of 16 and the sparse arrays index up to 767, so a version 2 save is refused (`SAVE_BAD_FORMAT`; Continue starts nothing, a new game is needed). The a50 worst case is not measured: its 689 spawn rows are
+about 19 bytes each if all four sparse spawn arrays were non-zero (more than the 14,208 byte cap together with the rest), about 4 bytes each when only the generation counts are (the usual case); `tests/savegame_test.c` still measures a30 only.
 
 Version 2 (vehicles spec P-A3) stores the 160 track program counters, waits and sleep targets, the 64 conversation statuses and the dormant-script bits (one bit per track: a dormant script nobody has woken yet). The worst case of a30 (160 tracks
 all running with waits and sleep targets, 64 conversation statuses, 256 spawns placed, 61 busy objects, 4 devices, 8 groups, 40 pickups, 32 units) is 12,078 bytes of the 14,208; with 200 units asked, `save_pack` keeps 92 and writes 13,878

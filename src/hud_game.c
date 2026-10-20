@@ -43,6 +43,7 @@ static uint32_t grhi_plasma_tag = HUD_NONE;   /* matg grenades[1].hud interface:
 static uint32_t unhi_tag = HUD_NONE, grhi_tag = HUD_NONE, digits_tag = HUD_NONE, hudg_tag = HUD_NONE;
 static int help_flash_on, help_flash_start;
 static uint32_t help_text_tag = HUD_NONE;
+static uint32_t custom_names_tag = HUD_NONE;   /* levels\<map>\custom_object_names (ustr): the scenario's custom names, a control's custom_device prompt */
 static uint32_t hmt_level_tag = HUD_NONE, hmt_default_tag = HUD_NONE, items_tag = HUD_NONE, alt_text_tag = HUD_NONE, blip_tag = HUD_NONE;
 static hud_state_t state;
 static hud_weapon_state_t weapon_state;
@@ -362,6 +363,8 @@ int hud_game_ready(void) {
         char name[96];
         snprintf(name, sizeof(name), "ui\\shell\\solo_game\\player_help\\player_help_text_%s", map_info(map_current())->id);
         help_text_tag = find_tag("rtsu", name);
+        snprintf(name, sizeof(name), "levels\\%s\\custom_object_names", map_info(map_current())->id);
+        custom_names_tag = find_tag("rtsu", name);
     }
     load_tag(&pak, unhi_tag, 0);
     load_tag(&pak, grhi_tag, 0);
@@ -370,6 +373,7 @@ int hud_game_ready(void) {
     load_tag(&pak, hudg_tag, 0);
     load_tag(&pak, hmt_level_tag, 0);
     load_tag(&pak, help_text_tag, 0);
+    load_tag(&pak, custom_names_tag, 0);
     for (unsigned k = 0; k < WPN_TYPES; k++) load_tag(&pak, wphi_for[k], 1);
     wphi_empty = find_tag("ihpw", "ui\\hud\\empty");
     load_tag(&pak, wphi_empty, 1);
@@ -609,7 +613,10 @@ static void draw_messages(int now) {
     /* hud.c _player_action_result_enter_vehicle / exit_vehicle: the state messages "enter_vehicle" (hud message 6: the seat's and the vehicle's
      * alternate icon text as arguments 0 and 1) and "exit_vehicle" (hud message 7: the vehicle's, argument 0). They outrank the swap message the
      * way the actions do. */
-    const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : swap_item >= 0 ? "swap_weapon" : help_name;
+    /* hud.c _player_action_result_touch_device: "custom_device" (hud message 3) when the control has a custom name, else "touch_device" (message 2, the tag's
+     * alternate icon text); hud_set_state_message_text(..., TRUE) reads the custom name from the scenario's custom_object_names (hud_messaging.c :1629). */
+    const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device" :
+                          swap_item >= 0 ? "swap_weapon" : help_name;
     if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);
         hud_run_t raw[12];
@@ -623,7 +630,16 @@ static void draw_messages(int now) {
             int count = 0;
             for (int i = 0; i < n && count < 20; i++) {
                 if (raw[i].icon < 0) { to_ascii(raw[i].text, raw[i].length, runs[count].text, sizeof(runs[count].text)); runs[count++].icon = -1; }
-                else if ((raw[i].icon == 32 || raw[i].icon == 33) && veh_prompt) {   /* arguments 0 / 1 of a vehicle message */
+                else if (raw[i].icon == 32 && veh_prompt == 3) {   /* argument 0 of custom_device: the control's custom name */
+                    const uint8_t *names = tag_blob(NULL, custom_names_tag, &size);
+                    const uint16_t *text;
+                    int length;
+                    runs[count].icon = -1;
+                    if (veh_arg0 >= 0 && names && hud_string_get(names, size, veh_arg0, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
+                    else snprintf(runs[count].text, sizeof(runs[count].text), "<unknown>");
+                    count++;
+                }
+                else if ((raw[i].icon == 32 || raw[i].icon == 33) && veh_prompt) {   /* arguments 0 / 1 of a vehicle or touch_device message */
                     const uint8_t *alt = tag_blob(NULL, alt_text_tag, &size);
                     const uint16_t *text;
                     int length, arg = raw[i].icon == 32 ? veh_arg0 : veh_arg1;

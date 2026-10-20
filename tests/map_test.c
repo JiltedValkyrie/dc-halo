@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
         const map_info_t *m = map_info(i);
         assert(m && !strcmp(m->id, order[i]));
         assert(m->disc == (i < 5 ? 1 : 2));                 /* disc 1: a10-b40, disc 2: c10-d40 */
-        assert(m->alpha == (i > 1));                        /* a10 and a30 are compiled campaigns (vehicles spec P-A4) */
+        assert(m->alpha == (i > 2));                        /* a10, a30 (vehicles spec P-A4) and a50 (work item J1) are compiled campaigns */
         assert(m->bsp_count >= 2 && m->bsp_count <= MAP_MAX_BSPS);
         for (unsigned b = 0; b < m->bsp_count; b++) assert(m->bsps[b] && m->bsps[b][0]);
     }
@@ -29,19 +29,50 @@ int main(int argc, char **argv) {
     assert(!map_select(MAP_A10));                            /* same map: nothing to drop */
     assert(!strcmp(map_bsp_name(0), "a10a") && !strcmp(map_bsp_name(6), "a10g"));
     assert(!map_bsp_name(7));                                /* a10_space / x10hangar are cutscene sets */
-    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 1 && map_start_count(2) == 4 && map_start_count(4) == 13);
-    assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && !map_has_dialogue(1) && !map_has_cinematics(1));   /* a30: neither yet */
+    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 1 && map_start_count(2) == 1 && map_start_count(3) == 2 && map_start_count(4) == 13);   /* a50: compiled, its beginning only; b30 an Alpha map: its two BSPs */
+    assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && map_has_dialogue(1) && !map_has_cinematics(1));   /* a30: dialogue and music (F4), no cinematics yet */
+    for (unsigned i = 2; i < MAP_COUNT; i++) assert(!map_has_dialogue(i) && !map_has_cinematics(i));   /* every Alpha map: neither */
     assert(map_select(4) && map_current() == 4 && !strcmp(map_root(), "/cd/b40"));
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));
     assert(map_select(99) && map_current() == MAP_A10);      /* out of range: back to a10 */
 
-    unsigned char blob[MAP_DATA_SIZE] = { 'D', 'C', 'M', 'I', 2, 0, 1, 0 };
+    unsigned char blob[MAP_DATA_SIZE] = { 'D', 'C', 'M', 'I', 3, 0, 1, 0 };
     map_data_t d;
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0);       /* health / shield modifiers 0: refused */
     float one = 1.0f;
     memcpy(blob + 28, &one, 4); memcpy(blob + 32, &one, 4);
     assert(map_data_parse(&d, blob, sizeof(blob)) == 0 && d.loaded && d.alpha);
     assert(map_data_parse(&d, blob, MAP_DATA_SIZE - 1) < 0);
+    assert(map_data_parse(&d, blob, MAP_DATA_SIZE_V2) < 0);   /* version 3 header, version 2 size */
+    {   /* version 3 sky 1: outdoor fog (colour, opaque, density, start) and indoor fog (colour, density, start, opaque) */
+        float sky[13] = { 0, 0.4f, 0.5f, 0.6f, 160.0f, 0.5f, 0.0f, 0.2f, 0.1f, 0.3f, 0.8f, 1.0f, 120.0f };
+        uint32_t model = 77, count = 2;
+        memcpy(blob + 64, &count, 4);
+        memcpy(blob + 68 + 52, &model, 4);
+        memcpy(blob + 68 + 52 + 4, sky + 1, 48);
+        assert(map_data_parse(&d, blob, sizeof(blob)) == 0 && d.sky_count == 2 && d.skies[1].model == 77);
+        assert(d.skies[1].fog[2] == 0.6f && d.skies[1].fog_far == 160.0f && d.skies[1].fog_density == 0.5f && d.skies[1].fog_start == 0.0f);
+        assert(d.skies[1].indoor_fog[1] == 0.1f && d.skies[1].indoor_density == 0.8f && d.skies[1].indoor_start == 1.0f && d.skies[1].indoor_far == 120.0f);
+        float bad = -5.0f;
+        memcpy(blob + 68 + 52 + 4 + 44, &bad, 4);                 /* a negative indoor opaque distance: that fog is dropped */
+        assert(map_data_parse(&d, blob, sizeof(blob)) == 0 && d.skies[1].indoor_far == 0.0f && d.skies[1].indoor_density == 0.0f);
+        count = 0;
+        memcpy(blob + 64, &count, 4);
+        memset(blob + 68, 0, MAP_DATA_SIZE - 68);
+    }
+    {   /* version 2 (20 byte skies): still read, without fog */
+        unsigned char v2[MAP_DATA_SIZE_V2];
+        memcpy(v2, blob, sizeof(v2));
+        v2[4] = 2;
+        uint32_t model = 9, count = 1;
+        float colour[4] = { 0.1f, 0.2f, 0.3f, 200.0f };
+        memcpy(v2 + 64, &count, 4);
+        memcpy(v2 + 68, &model, 4);
+        memcpy(v2 + 72, colour, 16);
+        assert(map_data_parse(&d, v2, sizeof(v2)) == 0 && d.skies[0].model == 9 && d.skies[0].fog_far == 200.0f && d.skies[0].fog[1] == 0.2f);
+        assert(d.skies[0].fog_density == 0.0f && d.skies[0].indoor_far == 0.0f);
+        assert(map_data_parse(&d, v2, sizeof(v2) - 1) < 0);
+    }
     uint32_t too_many = MAP_MAX_SKIES + 1;
     memcpy(blob + 64, &too_many, 4);
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0);       /* sky count past the table */
@@ -50,15 +81,22 @@ int main(int argc, char **argv) {
     blob[0] = 'X';
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0 && !d.loaded);
 
-    if (argc > 1) {   /* the exported map.bin of a10 and a30 (both compiled campaigns: alpha 0) */
+    if (argc > 1) {   /* the exported map.bin of a10, a30 and a50 (compiled campaigns: alpha 0) */
         char path[512];
         snprintf(path, sizeof(path), "%s/a10/map.bin", argv[1]);
         int r = parse_file(path, &d);
         if (r != -2) assert(r == 0 && !d.alpha && d.hud_sounds[0] == 1418 && d.hud_messages == 1820 && d.primary == 0xFFFFFFFFu);
+        /* the a10 skies: no outdoor fog (space), black indoor fog from 1 to 120 wu at full density */
+        if (r != -2) assert(d.sky_count >= 1 && d.skies[0].fog_far == 0.0f && d.skies[0].indoor_far == 120.0f && d.skies[0].indoor_start == 1.0f &&
+                            d.skies[0].indoor_density == 1.0f && d.skies[0].indoor_fog[0] == 0.0f);
         snprintf(path, sizeof(path), "%s/a30/map.bin", argv[1]);
         r = parse_file(path, &d);
         if (r != -2) assert(r == 0 && !d.alpha && d.primary_loaded == 60 && d.primary_reserved == 120 && d.secondary_loaded == 12 &&
-                            d.sky_count >= 2 && d.skies[1].model != 0xFFFFFFFFu && d.far_clip >= 90.0f);
+                            d.sky_count >= 2 && d.skies[1].model != 0xFFFFFFFFu && d.far_clip >= 90.0f &&
+                            d.skies[0].fog_far == 160.0f && d.skies[0].fog_density == 0.5f && d.skies[0].indoor_density > 0.79f);
+        snprintf(path, sizeof(path), "%s/a50/map.bin", argv[1]);   /* work item J1: a compiled campaign, alpha clear */
+        r = parse_file(path, &d);
+        if (r != -2) assert(r == 0 && !d.alpha);
     }
     puts("map_test: ok");
     return 0;

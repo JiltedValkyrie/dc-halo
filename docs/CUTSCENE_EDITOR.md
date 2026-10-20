@@ -14,14 +14,15 @@ This page keeps what still applies unchanged: how versions and the build pin beh
 - **Load version** copies a saved snapshot into the working copy (undoable).
 - **Reset to source defaults** resets the working copy to the source baseline (undoable). It does not change saved versions
   or the baseline backup.
-- **Build with this version** pins one saved version for builds. The build snapshots that immutable version when cinematic
+- **Save** (Ctrl+S) and **Save as named version** pin the version they write for builds; **Use this version for the game
+  build** (File menu) pins a version you loaded. The build snapshots that immutable version when cinematic
   conversion starts and writes its name, ID, source fingerprint, profile fingerprint and overrides to the cinematic report
   (`assets_build/a10/campaign/cinematics_report.json`) and `assets_build/disc_report/a10_index.json` (both PC only).
-- Editing the working copy does not change the build pin. Save as a new version and pin that version to change what the next
+- Editing the working copy does not change the build pin. Press Save (it pins the new version) to change what the next
   build uses. The editor's chip says whether the working copy equals the pin.
 - A model-swap bake from the editor rebuilds `cinematics.bin` from the **working** profile (the swap exists only there).
   A normal build (`make disc`, `tools/build-game.ps1`) bakes it again from the pin; `-SkipProfileBake` or `PROFILE_BAKED=1` ships
-  the file as it is, so pin the version first. The bake dialog says this when it applies.
+  the file as it is, so Save first. The bake dialog says this when it applies.
 
 Project files live under `assets_editable/dce-map-editor/` (git-ignored; an older `assets_editable/cutscene-editor/`
 folder is moved there once, by the editor or the build, the first time either opens the project):

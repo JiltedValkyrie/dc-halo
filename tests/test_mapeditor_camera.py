@@ -552,18 +552,23 @@ class PilotCamera(unittest.TestCase):
             np.testing.assert_allclose(cf, f, atol=1e-9)
             np.testing.assert_allclose(cu, u, atol=1e-9)
             np.testing.assert_allclose(c.position, (10, -4, 2))
-            self.assertAlmostEqual(c.fov, 1.1)
+            self.assertAlmostEqual(c.fov, 2.0 * math.atan(0.85 * math.tan(0.55)))   # level.c cutscene_focal: OpenCE's 0.85 at 4:3
 
     def test_fov_conventions(self):
         from tools.mapeditor.timeline import CameraState
         state = CameraState((0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 1.2217304706573486)      # 70 degrees
         c = cam(aspect=4 / 3)
-        c.apply_camera_state(state)                                    # the port draws fov as the horizontal angle
-        self.assertAlmostEqual(c.fov, state.fov)
+        c.apply_camera_state(state)                                    # the port: horizontal 2 atan(0.85 tan(fov / 2)) (level.c cutscene_focal)
+        self.assertLess(c.fov, state.fov)
+        self.assertAlmostEqual(c.fov, state.opence_horizontal_fov(4 / 3))
+        self.assertAlmostEqual(c.vertical_fov, state.opence_vertical_fov)   # at 4:3 the port is OpenCE
         c.apply_camera_state(state, "opence")                          # OpenCE: vertical = 2 atan(0.75 * 0.85 * tan(fov / 2))
         self.assertAlmostEqual(c.vertical_fov, state.opence_vertical_fov)
         self.assertLess(c.fov, state.fov)
         self.assertAlmostEqual(c.fov, state.opence_horizontal_fov(4 / 3))
+        wide = cam(aspect=16 / 9)
+        wide.apply_camera_state(state)                                 # 'port' keeps the horizontal angle whatever the editor viewport
+        self.assertAlmostEqual(wide.fov, state.opence_horizontal_fov(4 / 3))
 
 
 if __name__ == "__main__":

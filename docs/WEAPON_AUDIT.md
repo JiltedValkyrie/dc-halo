@@ -226,6 +226,8 @@ eviction, hitscan overpenetration, rocket radius, needle super combine, charged 
 
 ## M4 (2026-10-16): death, ping, fire overlay, corpses, player death
 
+(2026-10-19: scenario bipeds placed dead, `units.c:4731 unit_place`, are bodies of the same pool with `corpse_t.placed`: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a30: things that did not spawn".)
+
 Status: coded and host tested; goes into the dev image at the next rebuild, waiting for the user's boot test. Nothing here was run in game
 or on hardware; the SH4 cross compile was a `-fsyntax-only` check of `level.c`, the new modules were compiled on the host. Paths below are
 relative to `OpenCE/source`. CONFIRMED means read in code or dumped from the a10 tags (`tools/assets/halotags.py`); HYPOTHESIS means inferred.
@@ -831,3 +833,16 @@ a10 values: pistol jpt 40 / 50-60, 45 frames, key frame 4 (34 ticks, the blow on
 * A door's collision material is not baked (`coll_model_trace` reports none), so bashing a door opens it but plays no material sound. The BSP surfaces do carry one.
 * The unit tag's `melee damage` fallback (a weapon with no `player melee damage`, `units.c:9160`) and the port's unarmed melee are not wired: every shipped player weapon has a melee jpt!.
 * Not verified on hardware: user boot test pending (dev image only).
+
+## Grenade sounds (2026-10-19)
+
+Confirmed in OpenCE:
+- Throw: `units/units.c:4575 unit_throw_grenade_begin` plays the matg grenade's `throwing effect` at the thrower (`weaponsrag grenade\effects	hrow` -> `throwgren`; the plasma grenade uses the same sound).
+- Pickup: `items/equipment.c:64 equipment_handle_pickup` plays the equipment's `pickup sound` unspatialized at volume 1 (`grenade_ammo`, `grenade_plas_ammo`).
+- Bounce: `items/projectiles.c:1685-1722` (`projectile_collision`) plays the material response's default (or potential) effect when the impact velocity is above 1/120; frag has dirt / metal / energy / water sounds, plasma has dirthits / med_splash.
+- Detonation started (plasma, `detonation started` effect `dirthits`): `projectiles.c:1713`, once the grenade stops or sticks and its timer is not yet running.
+- Explosion: `projectiles.c:1435` the projectile's `effect` (`expl`, `plasmagrenexpl`); `:1465` the struck material's `detonation effect`.
+
+Port: `export_weapons.py` writes these sounds into weapons.bin (grenade throw / pickup sound, projectile started sound, response default / potential / detonation sound; records now 76 / 200 / 60 B, version 5 kept: it has not shipped). `gameplay.c collide / detonate` emit `GP_EVENT_SOUND`; `level.c world_sound` plays it louder when near and panned by side (the port has no OpenCE sound distance model). The explosion sound plays for every exploding projectile (rocket included), bounce / started / material sounds only for grenades.
+
+Not done: the plasma grenade's flight loop (`lsnd plasma_projectile`, a projectile attachment) and its armed effect; the throw animation's own sound frames; actors throwing grenades (the port has no actor throw yet, so there is no enemy throw sound). Not verified by ear: the user boots the dev image.

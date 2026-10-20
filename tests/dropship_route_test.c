@@ -89,6 +89,7 @@ static int query(void *user, uint32_t kind, uint32_t name, uint32_t code, float 
     if (vi < 0) return 0;
     if (kind == CAMP_VQ_SEAT_TEST) return vehicle_test_seat_list_players(&defs, &vs.v[vi], code & 0xffffu);
     if (kind == CAMP_VQ_REC_TIME) return vehicle_recording_time(&vs, &defs, vi);
+    if (kind == CAMP_VQ_GOING) return vehicle_board_count(&vs, vi);   /* ai_going_to_vehicle (work item E): this route has no walking marines, so it is 0 */
     vehicle_bounding_centre(&defs, &vs.v[vi], point);
     return 1;
 }
@@ -230,6 +231,7 @@ static void drive_script(campaign_t *c, const char *script, unsigned (*progress)
     for (unsigned f = 0; f < 600; ++f) { ++sim_frames; simulate_frame(c, far_away, 1.0f / 30.0f, movies, checkpoints); }   /* the ship leaves, the squad is released */
 }
 
+#ifndef DROPSHIP_ROUTE_LIBRARY   /* tests/checkpoint_route_test.c includes this file for its hooks and runs its own main */
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: dropship_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin>\n"); return 2; }
     size_t vsize, psize;
@@ -339,3 +341,4 @@ int main(int argc, char **argv) {
     printf("dropship route: %s\n", failed ? "FAILED" : "passed");
     return failed ? 1 : 0;
 }
+#endif

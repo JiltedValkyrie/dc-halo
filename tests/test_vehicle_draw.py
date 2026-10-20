@@ -98,6 +98,10 @@ static vehicles_t vehicles;
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];
 static uint32_t vehicle_traces_frame, vehicle_retry_tick;
+static int campaign_mode = 1;   /* level.c: vehicle_trace adds the machines' collision in campaign mode (doors spec F1; the a30 bridge) */
+typedef struct { int unused; } devices_t;
+static devices_t devices;       /* the harness has no machines: a miss, so the BSP stand-in decides as before */
+static float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) { (void)d; (void)a; (void)b; (void)radius; (void)normal; return 1.0f; }
 
 /* ---- the player's side: the statics of level.c the driver mode glue reads and writes ---- */
 #define VEHICLE_SEATS_DRAWN 8
@@ -138,6 +142,7 @@ static struct { vehicles_t vehicles; int vehicles_valid, vehicles_bsp, vehicle_s
 static int vehicle_checkpoint_pending;
 static void vehicle_player_frame(float feet[3]);
 static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */
+static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
           "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_exit_hint",
           "vehicle_exit_fit", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
@@ -607,9 +612,12 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("campaign_armed && player_vehicle<0 && gameplay_collect_inventory", view)                                      # no pickups seated
         self.assertIn("foot.grounded=walk_mode && grounded && player_vehicle<0;", view)                                              # no footsteps seated
         # the reload command is held back while the seat is on offer, and the offer is made before the weapon swap looks
-        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result!=VEH_ACT_ENTER_VEHICLE, dt)", view)
+        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result!=VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !wall_kit, dt)", view)
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("update_weapon_swap(feet);"))
-        self.assertIn("if(vehicle_offer.result==VEH_ACT_ENTER_VEHICLE) { reload_hold=0;return; }", function("update_weapon_swap"))
+        self.assertIn("if(vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) outranks enter_vehicle (8) and swap (6): doors spec F1
+        self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("control_offer_update();"))   # a control on offer is examined after the seat and clears it
+        self.assertLess(view.index("control_offer_update();"), view.index("update_weapon_swap(feet);"))
+        self.assertIn("control_offer<0 && vehicle_offer.result==VEH_ACT_ENTER_VEHICLE && ((co.pressed>>ACT_RELOAD)&1)", view)   # the seat is not entered by the press that used a control
         # the vehicles run with the driver control, then the player follows his seat (inside vehicles_frame, before gameplay_update sees the feet)
         frame = function("vehicles_frame")
         self.assertIn("&world, vehicle_ctl, focus", frame)
@@ -674,11 +682,11 @@ class StagingMarkerTests(unittest.TestCase):
                     bm.stage_map("a30", disc)
                     self.assertFalse((disc / "a30" / bm.PREVIEW_MARKER).exists())
                 # a map without vehicles never gets it, whatever the environment says
-                (built / "a50").mkdir()
-                (built / "a50" / "map.bin").write_bytes(b"map")
+                (built / "b30").mkdir()
+                (built / "b30" / "map.bin").write_bytes(b"map")
                 with unittest.mock.patch.dict(os.environ, {"DC_VEHICLE_PREVIEW": "1"}):
-                    bm.stage_map("a50", disc)
-                self.assertFalse((disc / "a50" / bm.PREVIEW_MARKER).exists())
+                    bm.stage_map("b30", disc)
+                self.assertFalse((disc / "b30" / bm.PREVIEW_MARKER).exists())
             finally:
                 bm.B = old
 

@@ -168,6 +168,30 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual([(c[1],c[2],c[3],c[4]) for c in compiler.code],[(cc.EVENT['nav_on'],40,1,0.5),(cc.EVENT['nav_off'],40,0,0.0)])
         self.assertEqual(len(events),2)
 
+    def test_team_nav_point_objects_compile_to_object_events(self):
+        # hs.c:14684: activate [navpoint, team, object, real]; deactivate [team, object]. Values match a30's objective_cave (the jeep, object name 12, z 0.5).
+        # The reference is NAV_OBJECT | name; a team other than the player's (1) reaches no player (hud_activate_team_nav_point :331) and emits nothing.
+        def arg(datum,nxt,type_id,data,flags=9): return {'datum':datum,'flags':flags,'next':nxt,'type_id':type_id,'data':data,'index_union':type_id}
+        def call(datum,child,name,first): return [{'datum':datum,'flags':0,'child':child,'index_union':0},
+                                                   {'datum':child,'flags':1,'text':name,'next':first}]
+        half=struct.unpack('<I',struct.pack('<f',0.5))[0]
+        nodes=(call(1,2,'activate_team_nav_point_object',3)+
+               [arg(3,4,21,1),arg(4,5,33,0xffff0001),arg(5,6,37,0xffff000c),arg(6,cc.NONE,6,half)]+
+               call(10,11,'deactivate_team_nav_point_object',12)+[arg(12,13,33,0xffff0001),arg(13,cc.NONE,37,0xffff000c)]+
+               call(20,21,'activate_team_nav_point_object',22)+[arg(22,23,21,1),arg(23,24,33,0xffff0003),arg(24,25,37,0xffff000c),arg(25,cc.NONE,6,half)]+
+               call(30,31,'deactivate_team_nav_point_object',32)+[arg(32,33,33,0xffff0001),arg(33,cc.NONE,37,0xffff0009,flags=13)]+     # a global variable (flag 4), not an object name leaf
+               call(40,41,'deactivate_team_nav_point_object',42)+[arg(42,43,33,0xffff0001),arg(43,cc.NONE,37,0xffff0100)])               # past the object name table
+        inventory={'globals':[],'trigger volumes':[],'object names':[{'name':'n%d'%i,'object type':'vehicle'} for i in range(16)]}
+        compiler=cc.Compiler(inventory,{'nodes':nodes,'expressions':[]})
+        compiler.owner='t'
+        compiler.statement(1); compiler.statement(10); compiler.statement(20)
+        rows=[(c[1],c[2],c[3],c[4]) for c in compiler.code]
+        self.assertEqual(rows,[(cc.EVENT['nav_on'],cc.NAV_OBJECT|12,1,0.5),(cc.EVENT['nav_off'],cc.NAV_OBJECT|12,0,0.0)])
+        self.assertEqual(cc.NAV_OBJECT,0x80000000)
+        self.assertEqual(len([a for a in compiler.audit if 'team 3' in a['adaptation']]),1)
+        with self.assertRaisesRegex(ValueError,'scenario object name'): compiler.statement(30)
+        with self.assertRaisesRegex(ValueError,'scenario object name'): compiler.statement(40)
+
     def test_player_effect_shake_maxima_compile_to_events(self):
         # player_effects.c:672 / :397: translation (horizontal, vertical, depth) and rotation (yaw, pitch, roll degrees); events read three scratch globals
         def f(x): return struct.unpack('<I',struct.pack('<f',x))[0]
@@ -502,7 +526,7 @@ class HostRuntimeTests(unittest.TestCase):
             with self.subTest(map=path.stem): self.run_host(path, 'load')
 
     def test_compiled_a30_package_loads_in_the_runtime(self):
-        # the full a30 compile (not yet written to disk, P-A4): 103 tracks, 85 of them dormant, every CAMP_WAKE in range
+        # the full a30 compile (not yet written to disk, P-A4): 104 tracks, 85 of them dormant, every CAMP_WAKE in range
         import campaign_maps
         source = ROOT / 'assets_build/a30'
         if not (source / 'campaign/scripts.json').exists() or not (source / 'tags.pak').exists(): self.skipTest('a30 not extracted')
@@ -512,7 +536,7 @@ class HostRuntimeTests(unittest.TestCase):
         path.write_bytes(report['files']['a30.dccp'])
         self.run_host(path, 'load')
         pkg = cc.read_package(path)
-        self.assertEqual((pkg['version'], len(pkg['tracks'])), (5, 103))
+        self.assertEqual((pkg['version'], len(pkg['tracks'])), (5, 104))
         self.assertEqual(85, sum(1 for t in pkg['tracks'] if t[2] & cc.TRACK_DORMANT))
 
     def test_a30_route_in_the_runtime(self):

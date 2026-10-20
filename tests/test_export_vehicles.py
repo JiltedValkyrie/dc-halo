@@ -149,7 +149,8 @@ class FormatTests(unittest.TestCase):
 
     def test_build_map_runs_the_vehicle_steps_only_for_a_map_with_vehicles(self):
         self.assertTrue(bm.has_vehicles("a30"))
-        for name in ("a10", "a50", "b30", "c40", "d40"):
+        self.assertTrue(bm.has_vehicles("a50"))   # work item J1: the c_dropship, gun turret, pelican and wraith palette
+        for name in ("a10", "b30", "c40", "d40"):
             self.assertFalse(bm.has_vehicles(name), name)
         steps = bm.steps("a30")
         self.assertIn("--vehicle-lod", steps["models"])
@@ -158,7 +159,7 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(order[order.index("anims") + 1], "vehicles")
         self.assertLess(order.index("models"), order.index("vehicles"))
         self.assertLess(order.index("bsp"), order.index("vehicles"))
-        for name in ("a50", "b40", "c20"):
+        for name in ("b30", "b40", "c20"):
             other = bm.steps(name)
             self.assertNotIn("vehicles", other)
             self.assertNotIn("--vehicle-lod", other["models"])

@@ -10,8 +10,13 @@
  *    the last frame is held forever (--frame_index replays it each tick).
  *  - units/bipeds.c:biped_update_moving 3635-3715: while ignore_translation is clear, the clip's frame_info[frame_index] (dx, dy, dyaw)
  *    moves and turns the body each tick, in the body's own forward/left frame.
+ *  - units/units.c:unit_place 4731-4799 (a scenario biped with the dead flag, scenario_unit_dead_bit): unit_ping_animation(killed) starts
+ *    the soft kill row for damage direction BACK (angle 0), part 0 (gut), no hard ping (current_body_damage 0), the weapons and the
+ *    equipment are deleted, the clip frame is set to MAX(0, frame_count - 4) at once (no clip plays, no root motion), the object gets
+ *    _object_cannot_be_garbage_bit and _unit_placed_here_dead_bit: such a body is never collected. corpse_spawn_t.placed is that body.
  * DC departures (concrete reason: no object memory pool, 16 MB RAM): 16 slots instead of the object pool, and when every slot is
- * recently rendered the OLDEST non-player one is evicted anyway, where OpenCE would simply decline to collect. */
+ * recently rendered the OLDEST non-player one is evicted anyway, where OpenCE would simply decline to collect. A placed body is the last
+ * to be evicted (only when every other slot is a placed body too), as the closest stand-in for cannot_be_garbage. */
 #ifndef CORPSE_H
 #define CORPSE_H
 
@@ -35,6 +40,7 @@ typedef struct {
     int16_t clip;           /* DCN2 clip index of the death clip, <0: none (the body is posed at frame 0 and never moves) */
     uint16_t clip_frames;   /* frame count of that clip, 30 frames per second, one per tick */
     uint8_t is_player;      /* the player's Chief body: goes to the reserved slot */
+    uint8_t placed;         /* a scenario "placed dead" biped (unit_place): it holds frame MAX(0, clip_frames - 4) from the start, never moves, is evicted last */
 } corpse_spawn_t;
 
 typedef struct {
@@ -47,7 +53,7 @@ typedef struct {
     uint16_t clip_frames;
     uint16_t next_frame;    /* root-motion frames already consumed: frame_info[0..next_frame-1] has been applied */
     uint8_t used, done, is_player, seen;    /* done: the clip is over, the body holds its last frame and no longer moves */
-    uint16_t reserved;
+    uint8_t placed, reserved;               /* placed: see corpse_spawn_t (always done) */
 } corpse_t;
 
 typedef struct {
@@ -78,7 +84,7 @@ int corpse_find_player(const corpse_pool_t *p);
 const corpse_t *corpse_get(const corpse_pool_t *p, int slot);   /* NULL for a bad or empty slot */
 
 /* Clip time in frames at `tick`: (tick - start_tick), clamped to [0, clip_frames-1] so the last frame is held (units.c:10351-10391).
- * 0 for a body without a clip. HYPOTHESIS: OpenCE may hold frame_count-2 because of the decrement; open question, one frame. */
+ * 0 for a body without a clip. A placed body (units.c:4782 death_frame_index) is at MAX(0, clip_frames - 4) at any tick. HYPOTHESIS: OpenCE may hold frame_count-2 because of the decrement; open question, one frame. */
 float corpse_pose_time(const corpse_t *c, uint32_t tick);
 
 /* Advances root motion to `tick`: for each body whose clip is not over, consumes the frame_info frames up to corpse_pose_time(tick) in

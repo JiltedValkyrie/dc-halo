@@ -1,0 +1,508 @@
+/* Host test of src/vehsound.c on top of the real src/sfx.c (hardware seam faked, as in tests/sfx_test.c and tests/ambient_test.c), the real
+ * src/vehicle.c (vehicle_type_simulated) and a vehsfx.bin + sfx index that tests/test_vehicle_audio.py writes with tools/assets/vehicle_audio.py
+ * and tools/assets/sfx_areas.py.
+ *   gcc -std=gnu11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/vehsound_test.c src/vehicle.c -lm -o out/vehsound_test.exe
+ * Run: vehsound_test <fixture dir>   (a relative name: sfx.c keeps 64 byte path buffers)
+ * Fixture (tests/test_vehicle_audio.py): area bspA holds block vehl0 (loop clips tags 301 302 303 305 = first bytes 45 46 47 49), area bspB holds vehl1
+ * (tag 304 = 48). Palette types: 0 jeep (Warthog-like: unit a in = driver seat power, c in = engine hack, engine = function 2, clip A), 1 plane (Pelican-like: hover,
+ * thrust, engine hack into functions 0 1 2; engine, wind, jet), 2 pod (no function, always audible), 3 fighter (Banshee-like: seat power, boost, engine hack),
+ * 4 a type whose only clip is in vehl1. */
+#undef NDEBUG
+#include <assert.h>
+#include <malloc.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define memalign(a, n) malloc(n)
+#define SFX_HW_EXTERNAL 1
+#define SFX_HW_HAS_FREQ 1
+
+typedef uint32_t sfxhnd_t;
+#define SFXHND_INVALID 0
+
+enum { E_LOAD = 1, E_UNLOAD, E_STOP, E_STOPALL, E_CHFREE, E_UPDATE, E_LOOPPLAY, E_PLAY, E_CHALLOC, E_FREQ };
+typedef struct { int type, a, b, c; } ev_t;
+static ev_t ev[65536];
+static int nev;
+static void note(int type, int a, int b, int c) {
+    assert(nev < 65536);
+    ev[nev++] = (ev_t){type, a, b, c};
+}
+static int count_ev(int type) {
+    int n = 0;
+    for (int i = 0; i < nev; i++) n += ev[i].type == type;
+    return n;
+}
+
+static struct { uint8_t first; size_t size; uint32_t rate; int live; } hn[512];
+static uint32_t next_handle = 1;
+static int next_chan = 40;
+static int chan_vol[128], chan_pan[128], chan_hz[128];
+
+static sfxhnd_t hw_load(const void *adpcm, size_t padded, uint32_t rate) {
+    uint32_t h = next_handle++;
+    hn[h].first = ((const uint8_t *)adpcm)[0];
+    hn[h].size = padded;
+    hn[h].rate = rate;
+    hn[h].live = 1;
+    note(E_LOAD, (int)h, (int)padded, 0);
+    return h;
+}
+static void hw_unload(sfxhnd_t h) { assert(hn[h].live); hn[h].live = 0; note(E_UNLOAD, (int)h, 0, 0); }
+static int hw_play(sfxhnd_t h, int vol, int pan) { assert(hn[h].live); note(E_PLAY, (int)h, vol, pan); return 3; }
+static void hw_stop(int chan) { note(E_STOP, chan, 0, 0); }
+static void hw_stop_all(void) { note(E_STOPALL, 0, 0, 0); }
+static int hw_chn_alloc(void) { note(E_CHALLOC, next_chan, 0, 0); return next_chan++; }
+static void hw_chn_free(int chan) { note(E_CHFREE, chan, 0, 0); }
+static uint32_t hw_reserved_bytes(void) { return 0; }
+static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
+    (void)loopend;
+    assert(hn[h].live);
+    chan_vol[chan] = vol; chan_pan[chan] = pan; chan_hz[chan] = (int)rate;
+    note(E_LOOPPLAY, chan, (int)h, vol);
+    return chan;
+}
+static void hw_chan_update(int chan, int vol, int pan) { chan_vol[chan] = vol; chan_pan[chan] = pan; note(E_UPDATE, chan, vol, pan); }
+static void hw_chan_freq(int chan, int hz) { chan_hz[chan] = hz; note(E_FREQ, chan, hz, 0); }
+
+static char root[64];
+const char *map_root(void) { return root; }
+int loading_read(FILE *file, long offset, void *data, size_t bytes) {
+    if (fseek(file, offset, SEEK_SET)) return 0;
+    return fread(data, 1, bytes, file) == bytes;
+}
+void loading_show(const char *a, const char *b) { (void)a; (void)b; }
+
+#include "../src/sfx.c"
+#include "../src/vehsound.c"
+
+static char dir[64], bank[96];
+static void use(const char *d) {
+    snprintf(dir, sizeof(dir), "%s", d);
+    snprintf(root, sizeof(root), "%s", d);
+}
+static void bank_path(const char *name) { snprintf(bank, sizeof(bank), "%s/sfx/%s", dir, name); }
+
+static int near_f(float a, float b, float tol) { return fabsf(a - b) <= tol; }
+
+/* ---- the function chain (objects.c object_compute_function_values) ---- */
+static vehsnd_fn_t fn(uint16_t flags, int scale_by, float lower, float upper, int bounds, int turn_off) {
+    vehsnd_fn_t f;
+    memset(&f, 0, sizeof(f));
+    f.flags = flags; f.scale_by = (int8_t)scale_by; f.lower = lower; f.upper = upper; f.bounds = (uint8_t)bounds; f.turn_off = (int8_t)turn_off;
+    return f;
+}
+
+static void test_functions(void) {
+    /* the Warthog: f0 headlights (a in), f2 engine (c in, always active, turns off with f0) */
+    vehsnd_fn_t w[4] = { fn(0, 1, 0, 1, 0, -1), fn(0, 2, 0, 1, 0, -1), fn(VEHSND_FN_ALWAYS_ACTIVE, 3, 0, 1, 0, 0), fn(2, 4, 0, 0.18f, 2, -1) };
+    w[1].wave = 1;   /* zero */
+    vehsnd_fnstate_t st;
+    float scale;
+    memset(&st, 0, sizeof(st));
+    float in_off[4] = {0, 0, 0.5f, 0};                       /* nobody in the driver seat: a in 0 */
+    vehsound_eval_functions(w, 4, in_off, &st);
+    assert(!vehsound_function_value(&st, 0, &scale) && scale == 0.0f);
+    assert(!vehsound_function_value(&st, 2, &scale) && near_f(scale, 0.5f, 1e-6f));   /* flag 4 alone does not help: turn off with f0 */
+    float in_on[4] = {1, 0, 0.5f, 0.5f};
+    vehsound_eval_functions(w, 4, in_on, &st);
+    assert(vehsound_function_value(&st, 0, &scale) && scale == 1.0f);
+    assert(vehsound_function_value(&st, 2, &scale) && near_f(scale, 0.5f, 1e-6f));
+    assert(!vehsound_function_value(&st, 1, &scale) && scale == 0.0f);   /* the zero wave */
+    assert(vehsound_function_value(&st, 3, &scale) && near_f(scale, 0.09f, 1e-6f));   /* scale to fit 0..0.18 of 0.5 */
+    assert(vehsound_function_value(&st, -1, &scale) && scale == 1.0f);   /* no function: audible at scale 1 */
+    assert(!vehsound_function_value(&st, 7, &scale) && scale == 0.0f);   /* a function the object cannot have reads as off */
+
+    /* clip and normalize: the Banshee contrail (0.1 .. 0.3 of c in, turn off with f0), flags 0: inactive at the lower bound */
+    vehsnd_fn_t b[4] = { fn(0, 1, 0, 1, 0, -1), fn(0, 0, 0, 1, 0, -1), fn(0, 3, 0.1f, 0.3f, 1, 0), fn(0, 0, 0, 1, 0, -1) };
+    float c0[4] = {1, 0, 0.2f, 0};
+    memset(&st, 0, sizeof(st));
+    vehsound_eval_functions(b, 4, c0, &st);
+    assert(vehsound_function_value(&st, 2, &scale) && near_f(scale, 0.5f, 1e-5f));
+    float c1[4] = {1, 0, 0.5f, 0};
+    vehsound_eval_functions(b, 4, c1, &st);
+    assert(vehsound_function_value(&st, 2, &scale) && near_f(scale, 1.0f, 1e-5f));    /* clipped to the upper bound, then normalized */
+    float c2[4] = {1, 0, 0.05f, 0};
+    vehsound_eval_functions(b, 4, c2, &st);
+    assert(!vehsound_function_value(&st, 2, &scale) && near_f(scale, 0.0f, 1e-5f));   /* at or below the lower bound: off */
+    float c3[4] = {1, 0, 0.1f + 0.00005f, 0};
+    vehsound_eval_functions(b, 4, c3, &st);
+    assert(!vehsound_function_value(&st, 2, &scale));                                 /* lower bound + epsilon (0.0001) counts as at it */
+
+    /* transition curves, invert, add, scale result, the scale-by constant, outgoing references, additive */
+    static const struct { int kind; float in, out; } curves[] = {
+        {0, 0.25f, 0.25f}, {1, 0.25f, 0.5f}, {2, 0.0625f, 0.5f}, {3, 0.5f, 0.25f}, {4, 0.5f, 0.0625f}, {5, 0.5f, 0.5f}, {5, 0.25f, 0.14644661f}, {3, 2.0f, 1.0f} };
+    for (unsigned i = 0; i < sizeof(curves) / sizeof(curves[0]); i++) {
+        vehsnd_fn_t f[1] = { fn(0, 1, 0, 1, 0, -1) };
+        f[0].transition = (uint8_t)curves[i].kind;
+        float in[4] = { curves[i].in, 0, 0, 0 };
+        memset(&st, 0, sizeof(st));
+        vehsound_eval_functions(f, 1, in, &st);
+        assert(near_f(st.outgoing[0], curves[i].out, 1e-4f));
+    }
+    vehsnd_fn_t g[4] = { fn(VEHSND_FN_INVERT, 1, 0, 1, 0, -1), fn(0, 0, 0, 1, 0, -1), fn(0, 0, 0, 1, 0, -1), fn(0, 6, 0, 1, 0, -1) };
+    g[1].add = 2; g[1].scale_result = 3;                     /* (one + b in) clamped to 1, times c in */
+    g[2].scale = 0.5f;
+    float gi[4] = {0.25f, 0.5f, 0.5f, 0};
+    memset(&st, 0, sizeof(st));
+    vehsound_eval_functions(g, 4, gi, &st);
+    assert(near_f(st.outgoing[0], 0.75f, 1e-6f));            /* invert */
+    assert(near_f(st.outgoing[1], 0.5f, 1e-6f));             /* min(1 + 0.5, 1) x 0.5 */
+    assert(near_f(st.outgoing[2], 0.5f, 1e-6f));             /* scale by 0.5 */
+    assert(near_f(st.outgoing[3], 0.5f, 1e-6f));             /* scale by `b out` = f1, already computed this tick */
+    gi[2] = 1.0f;
+    vehsound_eval_functions(g, 4, gi, &st);
+    assert(near_f(st.outgoing[3], 1.0f, 1e-6f));
+    vehsnd_fn_t h[1] = { fn(VEHSND_FN_ADDITIVE, 0, 0, 1, 0, -1) };
+    h[0].scale = 0.375f;
+    float zero4[4] = {0, 0, 0, 0};
+    memset(&st, 0, sizeof(st));
+    float seen[4];
+    for (int i = 0; i < 4; i++) { vehsound_eval_functions(h, 1, zero4, &st); seen[i] = st.outgoing[0]; }
+    assert(near_f(seen[0], 0.375f, 1e-6f) && near_f(seen[1], 0.75f, 1e-6f) && near_f(seen[2], 0.125f, 1e-5f) && near_f(seen[3], 0.5f, 1e-5f));   /* fmod(out + last, 1) */
+    vehsnd_fn_t big[1] = { fn(0, 1, 0, 1, 0, -1) };          /* more functions than the object holds are not computed */
+    memset(&st, 0, sizeof(st));
+    vehsound_eval_functions(big, 9, zero4, &st);
+}
+
+static void test_modes(void) {
+    vehsnd_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.max_fwd = 0.255f; in.max_rev = 0.1f; in.speed = 0.1275f; in.vel_forward = 0.1275f; in.vel_mag = 0.255f; in.hover = 0.4f; in.thrust = 0.8f;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_SPEED_ABSOLUTE, &in), 0.5f, 1e-5f));
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_SPEED_FORWARD, &in), 0.5f, 1e-5f));
+    assert(vehsound_mode_value(VEHSND_VEH_SPEED_BACKWARD, &in) == 0.0f);
+    in.speed = -0.05f;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_SPEED_ABSOLUTE, &in), 0.05f / 0.255f, 1e-5f));   /* over the larger of the two maxima */
+    assert(vehsound_mode_value(VEHSND_VEH_SPEED_FORWARD, &in) == 0.0f);
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_SPEED_BACKWARD, &in), 0.5f, 1e-5f));
+    in.speed = 0.5f;                                          /* over the maximum: pinned to 1 */
+    assert(vehsound_mode_value(VEHSND_VEH_SPEED_FORWARD, &in) == 1.0f);
+    assert(vehsound_mode_value(VEHSND_VEH_HOVER, &in) == 0.4f && vehsound_mode_value(VEHSND_VEH_THRUST, &in) == 0.8f);
+    in.flags = VEH_F_BRAKE;
+    assert(vehsound_mode_value(VEHSND_VEH_JUMP, &in) == 1.0f && vehsound_mode_value(VEHSND_VEH_CROUCH, &in) == 0.0f);
+    in.flags = VEH_F_CROUCH | VEH_F_HOVER;
+    assert(vehsound_mode_value(VEHSND_VEH_JUMP, &in) == 0.0f && vehsound_mode_value(VEHSND_VEH_CROUCH, &in) == 1.0f);
+    /* the speed blend ("engine hack"): half the ground speed and half the commanded speed on the ground, only the commanded speed 5 ticks airborne */
+    in.speed = 0.0f; in.vel_forward = 0.255f; in.airborne_ticks = 0;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &in), 0.5f, 1e-5f));   /* blend (0 x 0.2 + 1) x 0.5 */
+    in.airborne_ticks = 5;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &in), 0.0f, 1e-5f));   /* blend 1: the commanded speed is 0 */
+    in.speed = 0.1275f; in.airborne_ticks = 255;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &in), 0.5f, 1e-5f));
+    in.speed = 0.255f; in.vel_forward = -0.1275f; in.airborne_ticks = 1;              /* blend 0.6 */
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &in), 0.5f * 0.4f + 1.0f * 0.6f, 1e-5f));
+    /* boost: (|v| / forward x thrust - 0.05) / 0.85 */
+    in.vel_mag = 0.255f; in.thrust = 0.9f;
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_BOOST, &in), (0.9f - 0.05f) / 0.85f, 1e-5f));
+    in.thrust = 0.01f;
+    assert(vehsound_mode_value(VEHSND_VEH_BOOST, &in) == 0.0f);                       /* negative: pinned to 0 */
+    assert(vehsound_mode_value(32, &in) == 0.0f && vehsound_mode_value(0, &in) == 0.0f);   /* a mode nobody implements reads 0 (the baker refuses to emit one) */
+}
+
+static void test_limit_pitch(void) {
+    assert(vehsound_limit_pitch(2.0f, 1.0f, 0.0f) == 2.0f);                           /* maximum bend 0: none */
+    assert(vehsound_limit_pitch(2.0f, 2.0f, 1.1f) == 2.0f);
+    assert(near_f(vehsound_limit_pitch(2.0f, 1.0f, 1.1f), 1.1f, 1e-6f));              /* up by at most old x bend */
+    assert(near_f(vehsound_limit_pitch(1.05f, 1.0f, 1.1f), 1.05f, 1e-6f));
+    assert(near_f(vehsound_limit_pitch(0.5f, 1.0f, 1.25f), 0.8f, 1e-6f));             /* down by at most old / bend */
+    assert(near_f(vehsound_limit_pitch(0.9f, 1.0f, 1.25f), 0.9f, 1e-6f));
+}
+
+static dcvh_type_t type_of(int vtype, float fwd, float rev, float turn_rate) {
+    dcvh_type_t t;
+    memset(&t, 0, sizeof(t));
+    t.vehicle_type = (uint8_t)vtype; t.max_fwd = fwd; t.max_rev = rev; t.turn_rate = turn_rate;
+    t.point_count = 1;                                        /* vehicle_type_simulated: a jeep with mass points and no old physics */
+    return t;
+}
+
+static void test_sample(void) {
+    dcvh_type_t jeep = type_of(1, 0.255f, 0.1f, 3.1415927f), plane = type_of(3, 0.5f, 0.1f, 3.1415927f), fighter = type_of(5, 0.22f, 0.03f, 0.003f);
+    vehicle_t v;
+    vehsnd_in_t in;
+    memset(&v, 0, sizeof(v));
+    v.driver = -1;
+    v.forward[0] = 1.0f; v.vel[0] = 0.1f; v.vel[1] = 0.1f;
+    v.speed = 0.12f; v.seat_power[0] = 0.4f; v.seat_power[1] = 0.2f; v.airborne_ticks = 3; v.flags = VEH_F_BRAKE;
+    vehsound_sample(&jeep, &v, &in);                          /* the solver's own numbers */
+    assert(!in.kinematic && in.speed == 0.12f && in.seat_power[0] == 0.4f && in.seat_power[1] == 0.2f && in.airborne_ticks == 3 && in.flags == VEH_F_BRAKE);
+    assert(near_f(in.vel_forward, 0.1f, 1e-6f) && near_f(in.vel_mag, 0.14142136f, 1e-6f) && in.max_fwd == 0.255f && in.max_rev == 0.1f && in.vehicle_type == 1);
+    vehsound_sample(&plane, &v, &in);                         /* a path ship: speed from the motion, airborne, no power until scripted */
+    assert(in.kinematic && near_f(in.speed, 0.1f, 1e-6f) && in.airborne_ticks == 255 && in.seat_power[0] == 0.0f);
+    v.path_state = VEH_PATH_PLAY;
+    vehsound_sample(&plane, &v, &in);
+    assert(in.seat_power[0] == 1.0f);                         /* under a recording: its crew is flying it */
+    v.path_state = VEH_PATH_NONE; v.flags = VEH_F_HOVER;
+    vehsound_sample(&plane, &v, &in);
+    assert(in.seat_power[0] == 1.0f && (in.flags & VEH_F_HOVER));   /* holding at the end of a recording */
+    v.flags = 0;
+    vehsound_sample(&plane, &v, &in);
+    assert(in.seat_power[0] == 0.0f);
+    v.driver = 0;
+    vehsound_sample(&plane, &v, &in);
+    assert(in.seat_power[0] == 1.0f);                         /* the player at the controls */
+    v.driver = -1; v.path_state = VEH_PATH_PLAY;
+    vehsound_sample(&fighter, &v, &in);
+    assert(in.seat_power[0] == 0.0f);                         /* a Banshee flies only with its pilot, a path alone is not a crew */
+    v.pilot = VEH_PILOT_SEATED;
+    vehsound_sample(&fighter, &v, &in);
+    assert(in.seat_power[0] == 1.0f && near_f(in.turn_rate_raw, 0.003f * 180.0f / 3.1415927f, 1e-4f));
+    v.pilot = VEH_PILOT_LOST;
+    vehsound_sample(&fighter, &v, &in);
+    assert(in.seat_power[0] == 0.0f);                         /* the pilot is gone: no power */
+}
+
+/* ---- the runtime ---- */
+static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0};
+static int ticks;
+static void run(const vehsnd_source_t *s, int n, int frames) {
+    for (int i = 0; i < frames; i++) { vehsound_update(1.0f / 30.0f, &view, s, n); ticks++; }
+}
+static vehsnd_source_t mk(uint32_t serial, unsigned type, float x, float y, float z) {
+    vehsnd_source_t s;
+    memset(&s, 0, sizeof(s));
+    s.serial = serial; s.type = (uint16_t)type;
+    s.origin[0] = x; s.origin[1] = y; s.origin[2] = z;
+    s.r[0] = s.r[4] = s.r[8] = 1.0f;
+    s.in.vehicle_type = 1;
+    s.in.max_fwd = 0.255f; s.in.max_rev = 0.1f;
+    return s;
+}
+static void fly(vehsnd_source_t *s, float speed, int vehicle_type, float fwd) {
+    s->in.vehicle_type = (uint8_t)vehicle_type; s->in.kinematic = 1; s->in.airborne_ticks = 255;
+    s->in.speed = s->in.vel_forward = s->in.vel_mag = speed; s->in.max_fwd = fwd; s->in.max_rev = 0.1f; s->in.seat_power[0] = 1.0f;
+}
+/* the channel a clip (first byte = tag & 255) was started on by the most recent E_LOOPPLAY of it, -1 none */
+static int chan_of(int first) {
+    for (int i = nev - 1; i >= 0; i--)
+        if (ev[i].type == E_LOOPPLAY && hn[ev[i].b].first == (uint8_t)first) return ev[i].a;
+    return -1;
+}
+static int chan_live(int chan) {   /* started and not freed since */
+    for (int i = nev - 1; i >= 0; i--) {
+        if (ev[i].type == E_CHFREE && ev[i].a == chan) return 0;
+        if (ev[i].type == E_CHALLOC && ev[i].a == chan) return 1;
+    }
+    return 0;
+}
+static int near_i(int a, int b, int tol) {
+    if (abs(a - b) > tol) { printf("got %d, want %d +- %d\n", a, b, tol); return 0; }
+    return 1;
+}
+enum { CLIP_A = 45, CLIP_B = 46, CLIP_C = 47, CLIP_D = 48, CLIP_E = 49 };   /* tags 301..305 (first byte of the clip) */
+
+static void begin(const char *d, const char *area, const char *bankname) {
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0 && sfx_enter_area(area) == 0);
+    bank_path(bankname);
+}
+
+static void test_runtime(const char *d) {
+    /* a Warthog: audible only with a driver, scale = the speed blend, gain 0.6 x scale law, pitch 1 + scale played by the 1.25 range */
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && vehsound_voice_count() == 0);
+    assert(count_ev(E_LOAD) == 4);                            /* vehl0: four clips resident; vehl1 is another area's */
+    vehsnd_source_t w = mk(11, 0, 2.0f, 0.0f, 0.0f);
+    w.in.seat_power[0] = 1.0f; w.in.speed = w.in.vel_forward = 0.1275f; w.in.vel_mag = 0.1275f;
+    run(&w, 1, 3);
+    assert(vehsound_voice_count() == 1 && chan_of(CLIP_A) >= 0);   /* started at once: the track fades in from 0, not silent forever */
+    run(&w, 1, 80);
+    int ch = chan_of(CLIP_A);
+    assert(near_i(chan_vol[ch], 152, 4));                     /* to_volume(0.6), quantised to 4 */
+    assert(near_i(chan_pan[ch], 192, 8));                     /* 2 wu to the right, inside the 3 wu minimum distance: 0.75 x 2/3 of full pan */
+    assert(near_i(chan_hz[ch], 8000 * 308 / 256, 1));         /* pitch 1 + 0.5 over the 1.25 range = 1.2 of the clip's rate, quantised to 4/256 */
+    w.in.speed = w.in.vel_forward = 0.255f; w.in.vel_mag = 0.255f;   /* full speed: scale 1, pitch 2 */
+    run(&w, 1, 4);
+    assert(near_i(chan_hz[ch], 8000 * 1.6f, 100));   // the 4/256 pitch quantum is up to 2/256 of 8000 Hz = 62 Hz
+    w.in.speed = w.in.vel_forward = 0.0f; w.in.vel_mag = 0.0f;       /* parked, engine still on: scale 0, pitch 1 over 1.25 */
+    run(&w, 1, 4);
+    assert(near_i(chan_hz[ch], 8000 * 0.8f, 100));
+    /* nobody at the wheel: the chain turns off, the track fades out over its 1 s, the voice ramps to 0 and the channel is freed */
+    w.in.seat_power[0] = 0.0f;
+    run(&w, 1, 20);
+    assert(chan_vol[ch] > 0 && chan_vol[ch] < 152 && vehsound_voice_count() == 1);
+    run(&w, 1, 40);
+    assert(vehsound_voice_count() == 0 && !chan_live(ch));
+    /* back in the seat: it starts again */
+    w.in.seat_power[0] = 1.0f;
+    run(&w, 1, 3);
+    assert(vehsound_voice_count() == 1);
+    ch = chan_of(CLIP_A);
+    /* the vehicle is destroyed: its sound state and voice go with it */
+    run(NULL, 0, 1);
+    assert(vehsound_voice_count() == 0);
+    for (int i = 0; i < 6; i++) vehsound_update(1.0f / 30.0f, &view, NULL, 0);
+    assert(!chan_live(ch));
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* a Pelican (plane): engine always on, wind with hover, jet with thrust; two voices for three attachments */
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    vehsnd_source_t p = mk(21, 1, 10.0f, 0.0f, 0.0f);
+    fly(&p, 0.25f, 3, 0.5f);                                  /* half the maximum speed */
+    run(&p, 1, 110);
+    assert(vehsound_voice_count() == 2);
+    int engine = chan_of(CLIP_B), wind = chan_of(CLIP_C), jet = chan_of(CLIP_E);
+    assert(engine >= 0 && wind >= 0 && jet < 0);              /* the jet is the quietest of the three */
+    assert(near_i(chan_vol[engine], 188, 4));                 /* 0.75 at full fade */
+    assert(near_i(chan_hz[engine], (int)(8000 * (1.0f + 0.8f * 0.5f) / 1.2f), 100));   /* speed blend 0.5 (airborne): pitch 1.4 over the 1.2 range */
+    /* hover settles at 0.75 x (1 - throttle) with throttle = (speed / max)^2 = 0.25: 0.5625; gain 0.6 x (0.01 + 0.99 x hover) x (3 / 10) */
+    float wind_gain = 0.6f * (0.01f + 0.99f * 0.5625f) * 0.3f;
+    assert(near_i(chan_vol[wind], (int)(255 * wind_gain + 0.5f), 6));
+    /* a pod closer to its (large) minimum distance than the others are to theirs beats the wind: louder pairs win the two voices */
+    vehsnd_source_t both[2] = { p, mk(22, 2, 40.0f, 0.0f, 0.0f) };
+    run(both, 2, 60);
+    int pod = chan_of(CLIP_A);
+    assert(pod >= 0 && vehsound_voice_count() == 2 && chan_live(pod) && chan_live(engine));
+    for (int i = 0; i < 4; i++) vehsound_update(1.0f / 30.0f, &view, both, 2);
+    assert(chan_vol[pod] > chan_vol[engine] || chan_vol[pod] > 200);
+    /* the pod leaves: its voice stops, the wind comes back */
+    nev = 0;
+    run(&p, 1, 80);
+    assert(!chan_live(pod) && vehsound_voice_count() == 2 && chan_of(CLIP_C) >= 0);
+    /* dialogue ducks everything to 0.7, down at 0.03 per tick */
+    view.dialogue = 1;
+    run(&p, 1, 20);
+    assert(near_i(chan_vol[engine], (int)(255 * 0.75f * 0.7f + 0.5f), 6));   /* the engine kept its voice through the pod's coming and going */
+    view.dialogue = 0;
+    run(&p, 1, 80);
+    assert(near_i(chan_vol[engine], 188, 6));
+    /* beyond the sound's maximum distance (75 wu for the engine): the range fade takes 2 s, then the voice stops */
+    view.cam[0] = -200.0f;
+    run(&p, 1, 20);
+    assert(vehsound_voice_count() == 2);
+    run(&p, 1, 80);
+    assert(vehsound_voice_count() == 0);
+    view.cam[0] = 0.0f;
+    run(&p, 1, 40);
+    assert(vehsound_voice_count() >= 1);                      /* back into hearing: fades in again */
+    /* pause: silent at once, the loops keep their channel; resume ramps back */
+    int e2 = chan_of(CLIP_B);
+    vehsound_set_paused(1);
+    assert(chan_vol[e2] == 0);
+    vehsound_update(1.0f / 30.0f, &view, &p, 1);              /* paused: nothing runs */
+    assert(chan_vol[e2] == 0);
+    vehsound_set_paused(0);
+    run(&p, 1, 12);
+    assert(chan_vol[e2] > 100);
+    vehsound_shutdown();
+    assert(!chan_live(e2));                                   /* every loop keyed off and freed before sfx_shutdown */
+    assert(vehsound_voice_count() == 0);
+    sfx_shutdown();
+
+    /* a Banshee (fighter): thrust follows the turning, the contrail is audible only while it turns; the engine needs the pilot */
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    vehsnd_source_t b = mk(31, 3, 20.0f, 0.0f, 0.0f);
+    fly(&b, 0.22f, 5, 0.22f);
+    b.in.turn_rate_raw = 0.1726f;
+    run(&b, 1, 70);
+    assert(chan_of(CLIP_B) >= 0);                             /* the engine plays at full speed, the contrail does not: not turning, thrust 0 */
+    assert(vehsound_voice_count() == 1);
+    float angle = 0.0f;
+    for (int i = 0; i < 120; i++) {                           /* 0.1 rad per tick: spin 0.58 of the turn rate */
+        angle += 0.1f;
+        b.r[0] = cosf(angle); b.r[1] = -sinf(angle); b.r[3] = sinf(angle); b.r[4] = cosf(angle);
+        vehsound_update(1.0f / 30.0f, &view, &b, 1);
+    }
+    assert(vehsound_voice_count() == 2 && chan_of(CLIP_C) >= 0);   /* thrust rose, the contrail function is active */
+    b.in.seat_power[0] = 0.0f;                                /* the pilot is gone: the cockpit function is off and both turn off with it */
+    run(&b, 1, 120);
+    assert(vehsound_voice_count() == 0);
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* a pod: no function at all, audible at scale 1 */
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    vehsnd_source_t q = mk(41, 2, 30.0f, 0.0f, 0.0f);
+    run(&q, 1, 90);
+    assert(vehsound_voice_count() == 1 && near_i(chan_vol[chan_of(CLIP_A)], 255, 4));
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* the other area: only its own block is resident; the types whose clips are not here are silent */
+    begin(d, "bspB", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1);
+    vehsnd_source_t pl = mk(51, 1, 10.0f, 0.0f, 0.0f);
+    fly(&pl, 0.25f, 3, 0.5f);
+    vehsnd_source_t o = mk(52, 4, 10.0f, 0.0f, 0.0f);
+    vehsnd_source_t two[2] = { pl, o };
+    run(two, 2, 90);
+    assert(vehsound_voice_count() == 1 && chan_of(CLIP_D) >= 0);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
+/* a marker offset is applied in the model frame: the engine of a vehicle turned a quarter circle sits 4 wu to its left, here 4 wu nearer the listener */
+static int marker_calls, marker_last_type, marker_last_index;
+static int marker_cb(void *user, unsigned type, int index, float out[3]) {
+    (void)user;
+    marker_calls++; marker_last_type = (int)type; marker_last_index = index;
+    out[0] = 0.0f; out[1] = 4.0f; out[2] = 0.0f;
+    return 1;
+}
+
+static void test_markers(const char *d) {
+    begin(d, "bspA", "vehsfx_marker.bin");
+    assert(vehsound_load(bank, marker_cb, NULL) == 0);
+    assert(marker_calls == 1 && marker_last_type == 0 && marker_last_index == 7);   /* asked once, for the one attachment that names a marker */
+    vehsnd_source_t w = mk(61, 0, 10.0f, 0.0f, 0.0f);
+    w.in.seat_power[0] = 1.0f; w.in.speed = w.in.vel_forward = 0.1275f; w.in.vel_mag = 0.1275f;
+    w.r[0] = 0.0f; w.r[1] = -1.0f; w.r[3] = 1.0f; w.r[4] = 0.0f;   /* model +y points along world -x */
+    run(&w, 1, 80);
+    int ch = chan_of(CLIP_A);
+    assert(ch >= 0);
+    assert(near_i(chan_vol[ch], 77, 4));                      /* the sound is at x = 6, not 10: 3 / 6 of 0.6 */
+    assert(near_i(chan_pan[ch], 224, 8));                     /* fully to the right beyond the minimum distance */
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
+static void test_refusals(const char *d) {
+    const char *bad[] = { "vehsfx_trunc.bin", "vehsfx_magic.bin", "vehsfx_loop.bin", "vehsfx_align.bin", "vehsfx_att.bin", "no_such_file.bin" };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        begin(d, "bspA", bad[i]);
+        assert(vehsound_load(bank, NULL, NULL) == -1);
+        vehsnd_source_t w = mk(1, 0, 2.0f, 0.0f, 0.0f);
+        w.in.seat_power[0] = 1.0f;
+        run(&w, 1, 5);                                        /* a refused bank is silence, never a crash */
+        assert(vehsound_voice_count() == 0);
+        vehsound_shutdown();
+        sfx_shutdown();
+    }
+    begin(d, "bspA", "vehsfx.bin");                           /* an area with none of the bank's blocks: nothing to play */
+    sfx_enter_area("bspC");
+    assert(vehsound_load(bank, NULL, NULL) == -1);
+    vehsound_shutdown();
+    sfx_shutdown();
+    assert(vehsound_load(NULL, NULL, NULL) == -1);
+    vehsound_update(0.1f, &view, NULL, 0);
+    vehsound_set_paused(1);
+    vehsound_shutdown();
+    vehsound_shutdown();
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    assert(vehsound_voice_count() == 0);   /* before any load no voice reads as channel 0 (a zero-filled table would)
+                                            and vehsound_shutdown must not kill a channel it never started */
+    vehsound_shutdown();
+    assert(count_ev(E_STOP) == 0 && count_ev(E_STOPALL) == 0);
+    test_functions();
+    test_modes();
+    test_limit_pitch();
+    test_sample();
+    test_runtime(argv[1]);
+    test_markers(argv[1]);
+    test_refusals(argv[1]);
+    for (uint32_t h = 1; h < next_handle; h++) assert(!hn[h].live);   /* nothing leaked */
+    puts("vehsound_test: ok");
+    return 0;
+}

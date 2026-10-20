@@ -55,7 +55,7 @@ class BakePlanSet:
 
 WORKING_CINEMATICS_NOTE = ("cinematics.bin is rebuilt from the WORKING profile (it contains your model swap), not from the pinned "
                            "version. A normal disc build bakes it again from the pin; a build with -SkipProfileBake or PROFILE_BAKED=1 "
-                           "ships this file as is. Save the working copy and use Build with this version before shipping.")
+                           "ships this file as is. Press Save (Ctrl+S) before shipping.")
 
 
 def plan_bakes(ctx, requirements, profile, *, assets=None, python=None, check_prereq=True, working_is_pinned=None) -> BakePlanSet:
@@ -153,6 +153,48 @@ def parse_progress(line: str) -> "ProgressEvent | None":
                          {k: v for k, v in data.items() if k not in known})
 
 
+DEV_IMAGE = "halo-dce-dev.cdi"       # the game build writes the DEV image only; halo-dce.cdi is promoted by hand (AGENTS.md)
+
+
+@dataclass
+class BuildStep:
+    """One command of the game build (the BakeRunner reads label, stage, argv and env)."""
+    label: str
+    stage: str
+    argv: list
+    env: dict = field(default_factory=dict)
+
+
+def _config_value(root: Path, key: str) -> str:
+    cfg = Path(root) / "config" / "config.local"
+    try:
+        for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def dev_image_path(root: Path = ROOT) -> Path:
+    """Where the editor's game build writes: <DC_OUT>/halo-dce-dev.cdi (DC_OUT from the environment, config/config.local,
+    else <root>/out), the same default tools/build-game.sh uses."""
+    dc_out = os.environ.get("DC_OUT") or _config_value(root, "DC_OUT") or str(Path(root) / "out")
+    return Path(dc_out) / DEV_IMAGE
+
+
+def game_build_steps(root: Path = ROOT, command=None) -> list:
+    """The editor's 'Build game' (Build > Build dev image): tools/build-game.ps1 (pinned-version bake, then make disc) with
+    CDI_OUT forced to the dev image, so a config CDI_OUT can never make it overwrite halo-dce.cdi. `command` replaces the
+    argv (tests run a fake command; the real build never runs in tests)."""
+    out = dev_image_path(root)
+    if out.name != DEV_IMAGE:
+        raise ValueError(f"the editor only builds the dev image ({DEV_IMAGE}), not {out.name}")
+    argv = list(command) if command else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                          str(Path(root) / "tools" / "build-game.ps1")]
+    return [BuildStep("Build the game (dev image)", "build", argv, {"CDI_OUT": str(out)})]
+
+
 def prerequisite_text(problems) -> str:
     """The dialog text for a bake that cannot start: every problem with its fix."""
     return "The bake cannot start yet:\n\n" + "\n".join(f"  - {p}" for p in problems)
@@ -170,8 +212,9 @@ if HAVE_QT:
         progress = Signal(float, str)
         finished = Signal(bool, str)
 
-        def __init__(self, parent=None):
+        def __init__(self, parent=None, done_message="Bake finished"):
             super().__init__(parent)
+            self.done_message = done_message      # the finished(True, ...) text (the game build reuses this runner)
             self._steps, self._index = [], -1
             self._proc = None
             self._cancelled = False
@@ -216,7 +259,7 @@ if HAVE_QT:
         def _next(self):
             self._index += 1
             if self._index >= len(self._steps):
-                self._finish(True, "Bake finished")
+                self._finish(True, self.done_message)
                 return
             step = self._steps[self._index]
             self.stepStarted.emit(self._index, len(self._steps), step.label)
@@ -225,6 +268,8 @@ if HAVE_QT:
             env = QProcessEnvironment.systemEnvironment()
             env.insert("PYTHONUNBUFFERED", "1")
             env.insert("PYTHONIOENCODING", "utf-8")
+            for name, value in (getattr(step, "env", None) or {}).items():   # e.g. the game build's CDI_OUT
+                env.insert(str(name), str(value))
             proc.setProcessEnvironment(env)
             proc.setWorkingDirectory(str(ROOT))
             proc.readyReadStandardOutput.connect(lambda: self._read(proc, "out"))
@@ -282,7 +327,7 @@ if HAVE_QT:
                 return
             step = self._steps[self._index]
             self._proc = None
-            self._finish(False, f"Could not start {step.argv[0]}: check that Python is installed and on PATH.")
+            self._finish(False, f"Could not start {step.argv[0]}: check that it is installed and on PATH.")
 
         def _finish(self, ok, message):
             if not self._running:

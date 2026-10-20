@@ -77,6 +77,25 @@ def path_fixture():
     return header + scenes + events * 3, sidecar
 
 
+def animpath_fixture():
+    """Custom animations that end under a path (OpenCE units.c:10445): actor 5 clip 3 of 10 frames at tick 0 then PATH 0 at tick 20, clip 4 of
+    30 frames at tick 22; actor 6 clip 3 with no path. Uses path_fixture's sidecar: (events bytes, sidecar bytes)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 3, 6, 42, (4, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 12, 5, 3, (10,)),
+        event(0, 12, 6, 3, (10,)),
+        event(20, 19, 5, 0, (0, 0, 0, 0)),
+        event(22, 12, 5, 4, (30,)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 21, 48, 0)
+    scenes = b"".join(struct.pack("<4I", i * 7, 7, 60, 0) for i in range(3))
+    return header + scenes + events * 3, path_fixture()[1]
+
+
 def mixed_fixture():
     """A crewman-like model (208) that is a card for some actors and a mesh for others in one BSP: the x10-alt a10b case.
     Object ids: 10 card, 11 default, 12 explicit mesh, 13 vehicle card, 14 plain mesh; 15 is a card for one tick; 16 is a
@@ -115,7 +134,125 @@ def lod_fixture():
     return header + b"".join(struct.pack("<4I", i * 6, 6, 10, 0) for i in range(3)) + events * 3
 
 
+def screen_fixture():
+    """NEAR (op 23) and FADE (op 24): black at once, a 10 tick fade in from white at tick 2, near 0.01 from tick 5 to 9, a 30 tick
+    fade out to (0.8, 0, 1) from tick 14 that holds to the scene end (60)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 24, 1, 0, (0, 0, 0)),
+        event(2, 24, 0, 10, (1, 1, 1)),
+        event(5, 23, values=(0.01,)),
+        event(9, 23, values=(0,)),
+        event(14, 24, 1, 30, (0.8, 0, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 18, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 6, 6, 60, 0) for i in range(3)) + events * 3
+
+
 class CinematicTests(unittest.TestCase):
+    @staticmethod
+    def call_nodes(name, args):
+        """scripts.json nodes for (name arg...): args are (type_id, raw data) constants, 6 real, 7 short."""
+        from build_cinematics import NONE
+        nodes = {0: {"flags": 0, "child": 1}, 1: {"text": name, "next": 2 if args else NONE}}
+        for i, (kind, data) in enumerate(args):
+            raw = struct.unpack("<I", struct.pack("<f", data))[0] if kind == 6 else data & 0xFFFF
+            nodes[2 + i] = {"flags": 1, "data": raw, "type_id": kind, "next": 3 + i if i + 1 < len(args) else NONE}
+        return nodes
+
+    def test_near_clip_fades_and_cinematic_stop_compile(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import Compiler, FADE, NEAR
+        compiler = Compiler.__new__(Compiler)
+        compiler.inventory = {"scripts": []}
+        compiler.events, compiler.tick = [], 2496
+        compiler.approximations = __import__("collections").Counter()
+        def run(name, args):
+            compiler.nodes = self.call_nodes(name, args)
+            compiler.eval(0)
+            return compiler.events[-1]
+        e = run("cinematic_set_near_clip_distance", [(6, 0.01)])
+        self.assertEqual(e[:4], (2496, NEAR, 0, 0)); self.assertAlmostEqual(e[4], 0.01, 6)
+        self.assertEqual(run("cinematic_set_near_clip_distance", [(6, -1.0)])[4], 0.0)   # <= 0 reads as the default
+        compiler.tick = 3968
+        e = run("fade_out", [(6, 1.0), (6, 1.0), (6, 1.0), (7, 30)])
+        self.assertEqual(e[:4], (3968, FADE, 1, 30)); self.assertEqual(e[4:7], (1.0, 1.0, 1.0))
+        e = run("fade_in", [(6, 0.8), (6, 0.0), (6, 1.0), (7, 30)])
+        self.assertEqual(e[:4], (3968, FADE, 0, 30)); self.assertAlmostEqual(e[4], 0.8, 6); self.assertEqual(e[5:7], (0.0, 1.0))
+        e = run("fade_out", [(6, 2.0), (6, -1.0), (6, 0.5), (7, -5)])   # clamped into what validate_event accepts
+        self.assertEqual(e[2:7], (1, 0, 1.0, 0.0, 0.5))
+        e = run("cinematic_stop", [])
+        self.assertEqual(e[:5], (3968, NEAR, 0, 0, 0.0))                  # cinematics.c:257 resets the near clip
+        self.assertEqual((NEAR, FADE), (23, 24))
+
+    def test_camera_transitions_run_in_whole_seconds(self):
+        """camera_scripting.c:283 camera_time = (short)transition_time / TICKS_PER_SECOND (integer, cseries.h:34): 200 ticks take 180."""
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import CAMERA, Compiler, camera_transition_ticks
+        self.assertEqual([camera_transition_ticks(t) for t in (0, 29, 30, 200, 375, 500, 32767, 32768, 65535)],
+                         [0, 0, 30, 180, 360, 480, 32760, 0, 0])
+        compiler = Compiler.__new__(Compiler)
+        compiler.inventory = {"scripts": [], "cutscene camera points": [{"position": (1, 2, 3), "orientation": (0.1, 0.2, 0.3), "field of view": 1.2}]}
+        compiler.events, compiler.tick, compiler.bsp = [], 100, 0
+        compiler.approximations = __import__("collections").Counter()
+        compiler.nodes = self.call_nodes("camera_set", [(7, 0), (7, 200)])
+        compiler.eval(0)
+        self.assertEqual(compiler.events[-1][:4], (100, CAMERA, 0, 0))
+        self.assertEqual(compiler.events[-1][11], 180.0)
+        compiler.nodes = self.call_nodes("camera_time", [])
+        self.assertEqual(compiler.eval(0), 180)                           # scripted_camera_time = timer * 30
+        real = ROOT / "assets_build/a10/campaign/cinematics.bin"
+        if real.exists():
+            data = real.read_bytes()
+            for i in range(struct.unpack_from("<I", data, 12)[0]):
+                tick, op, *_ = struct.unpack_from("<4I", data, 72 + i * 48)
+                if op == CAMERA:
+                    self.assertEqual(struct.unpack_from("<f", data, 72 + i * 48 + 44)[0] % 30, 0, tick)
+
+    def test_x10_creates_the_machines(self):
+        """build_cinematics KINDS: the inventory calls a machine 'device machine' (the old key 'machine' never matched): space_display (autumn_glory_2,
+        690), x10_light_1-4 and x10_hangar_light_1/2 are created as kind 5 actors."""
+        campaign = ROOT / "assets_build/a10/campaign"
+        if not (campaign / "cinematics_report.json").exists():
+            self.skipTest("a10 cinematics not built")
+        import json
+        report = json.loads((campaign / "cinematics_report.json").read_text(encoding="utf-8"))
+        x10 = report["scenes"][0]
+        self.assertNotIn("object_without_renderable_model", x10["approximations"])
+        self.assertIn(1704, x10["models_by_bsp"]["7"])                   # the command display model in a10_space
+        names = [r["name"] for r in json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))["object names"]]
+        data = (campaign / "cinematics.bin").read_bytes()
+        first, count = struct.unpack_from("<2I", data, 24)
+        creates = {}
+        for i in range(first, first + count):
+            tick, op, arg, aux, *values = struct.unpack_from("<4I8f", data, 72 + i * 48)
+            if op == 3:
+                creates.setdefault(names[arg], []).append((tick, aux, int(values[7]) & 15))
+        self.assertEqual(creates["space_display"][0], (690, 1704, 5))
+        for name in ("x10_light_1", "x10_light_2", "x10_light_3", "x10_light_4", "x10_hangar_light_1", "x10_hangar_light_2"):
+            self.assertEqual(creates[name][0][2], 5, name)
+
+    def test_scene_clock_holds_through_every_bsp_load(self):
+        """level.c play_campaign_scene: after EVERY BSP load (first_frame) the clock restarts, the SYNC wall clock shifts by the held time;
+        the old 'only the first load restarts the clock' rule is gone; the frame's near clip drives near_z and is reset on exit."""
+        text = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        body = text[text.index("static int play_campaign_scene("):]
+        body = body[:body.index("\n}\n")]
+        self.assertNotIn("Only the first load restarts the clock", body)
+        hold = body[body.index("if(first_frame) {\n            uint64_t resumed=timer_ms_gettime64();"):]
+        hold = hold[:hold.index("loaded_once=1;")]
+        self.assertIn("else diag_cut_start_ms+=resumed-last;", hold)
+        self.assertIn("last=resumed;", hold)
+        self.assertIn("Cinematic BSP %s load: %lu ms", hold)
+        self.assertLess(body.index("while(cinematic_pop_event(&event))"), body.index("uint64_t resumed=timer_ms_gettime64();"))   # after the switch tick's music
+        self.assertLess(body.index("last=resumed;"), body.index("render();"))
+        self.assertIn("world_near_z=frame->near_clip>0", body)
+        self.assertIn("world_near_z=near_z=NEAR_Z_WORLD;", body)
+        viewmodel = text[text.index("static void draw_viewmodel("):]
+        self.assertIn("near_z = world_near_z;", viewmodel[:viewmodel.index("\n}\n")])
+
     def test_source_beautify_emits_per_object_flag(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
         from build_cinematics import BEAUTIFY, Compiler, NONE
@@ -306,6 +443,15 @@ class CinematicTests(unittest.TestCase):
                 struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(screen_fixture())
+            subprocess.run([str(exe), str(path), "screen"], check=True)
+            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 24 are refused
+            for event, field, value in ((3, 8, 1), (3, 12, 1), (3, 16, 1.5), (3, 16, -0.1), (2, 8, 2), (2, 12, 40000),
+                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 25)):
+                damaged = bytearray(screen_fixture())
+                struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             timeline, sidecar = path_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)
@@ -314,6 +460,10 @@ class CinematicTests(unittest.TestCase):
             damaged[-2] = 9            # a clip number past the path's clip count: the whole scene file is refused
             (tmp / "cinematic_paths.bin").write_bytes(bytes(damaged))
             subprocess.run([str(exe), str(path), "reject"], check=True)
+            timeline, sidecar = animpath_fixture()
+            path.write_bytes(timeline)
+            (tmp / "cinematic_paths.bin").write_bytes(sidecar)
+            subprocess.run([str(exe), str(path), "animpath"], check=True)
             (tmp / "cinematic_paths.bin").unlink()
             # REPRESENTATION validation bounds: aux 1..2 and object < 65536 only (events 2 and 14 are op 18).
             data = mixed_fixture()
@@ -336,6 +486,8 @@ class CinematicTests(unittest.TestCase):
             real = ROOT / "assets_build/a10/campaign/cinematics.bin"
             if real.exists():
                 subprocess.run([str(exe), str(real), "source"], check=True)
+                if (real.parent / "cinematic_paths.bin").exists():
+                    subprocess.run([str(exe), str(real), "keyes"], check=True)
 
 
 if __name__ == "__main__":

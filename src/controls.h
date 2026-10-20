@@ -2,10 +2,11 @@
  * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
  *
  * Schemes (CONTROLS page, SCHEME):
- *   CLASSIC      stick moves forward/back and turns, D-pad strafes and looks up/down, A B X Y are the actions
- *   FACE MOVE    face buttons move (Y forward, A back, X strafe left, B strafe right), stick looks both ways, the D-pad is the
- *                diamond of actions the face buttons were (down jump, left reload, right melee, up swap/crouch)
- *   DUAL STICK   left stick moves and strafes, second stick (Maple adapter) looks, A B X Y the actions
+ *   CLASSIC      stick moves (forward/back and strafe); face buttons look (Y up, A down, X left, B right)
+ *   FACE MOVE    southpaw: face buttons move (Y forward, A back, X left, B right); stick looks both ways
+ *                Both share the D-pad diamond (down jump, left reload, right melee, up: tap crouch / hold swap)
+ *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
+ *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
  * Every action takes two bindings that the REMAP page changes. A binding may need a modifier held (the default grenade is L
  * with the melee button held, as before the remap existed). OpenCE: player_control.c (look, zoom), input_abstraction.c. */
@@ -23,7 +24,7 @@ enum {
 };
 enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, CONTROLS_SCHEMES };
 #define CONTROLS_SLOTS 2
-#define CONTROLS_TAP_TIME 0.3f   /* a button held shorter than this is a tap (melee, weapon swap), longer is a hold (crouch) */
+#define CONTROLS_TAP_TIME 0.3f   /* shared crouch/swap button: tap crouch, hold swap; melee tap on release */
 
 /* Input ids. 0 is none. */
 enum {

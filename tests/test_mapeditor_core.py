@@ -492,6 +492,20 @@ class TimelineSemantics(unittest.TestCase):
         self.assertAlmostEqual(e.clip_frame, 99.0)         # clamps to frames - 1 like the runtime
         self.assertIsNone(t.entities_at(250)[0].clip)
 
+    def test_a_finished_clip_gives_way_to_the_path(self):
+        """src/cinematic.c end_custom_animations (OpenCE units.c:10445): an actor with a PATH leaves its custom clip at start + frames - 1;
+        one without a path, or whose path a MOVE ended, holds the last frame."""
+        t = self.tl([create(0, 1, 1), create(0, 2, 1), create(0, 3, 1),
+                     (0, F.OP_ANIMATION, 1, 1, 100.0), (0, F.OP_ANIMATION, 2, 1, 100.0), (0, F.OP_ANIMATION, 3, 1, 100.0),
+                     (50, 19, 1, 0, 0.0), (50, 19, 3, 0, 0.0), (60, F.OP_MOVE, 3, 0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)])
+        at = lambda tick: {e.object_index: e for e in t.entities_at(tick)}   # noqa: E731
+        self.assertEqual(at(98)[1].clip, "salute")
+        self.assertIsNone(at(99)[1].clip)                     # path + frame 99 of 100: the path's clip (the editor shows the idle)
+        self.assertEqual(at(150)[2].clip, "salute")           # no path: holds
+        self.assertAlmostEqual(at(150)[2].clip_frame, 99.0)
+        self.assertEqual(at(150)[3].clip, "salute")           # the teleport ended its path
+        self.assertEqual(F.OP_PATH, 19)
+
     def test_variant_representation_and_source_defaults(self):
         events = [create(0, 1, 3), (0, F.OP_VARIANT, 1, 5), (0, F.OP_REPRESENTATION, 1, 2), create(0, 2, 3),
                   (0, F.OP_REPRESENTATION, 2, 1)]
@@ -691,7 +705,7 @@ class RealModels(unittest.TestCase):
         cls.cat = catalog()
 
     def test_all_76_models_load_with_sane_data(self):
-        self.assertEqual(len(self.cat.models), 76)
+        self.assertEqual(len(self.cat.models), 77)
         for tag, info in self.cat.models.items():
             m = self.cat.model(tag)
             self.assertEqual(m.positions.dtype, np.float32)
@@ -1052,16 +1066,14 @@ class RealCards(unittest.TestCase):
         self.assertTrue(((card.centre >= m.bounds_min - 0.05) & (card.centre <= m.bounds_max + 0.05)).all())
 
     def test_missing_card_is_none(self):
-        self.assertIsNone(self.cat.card(390))                              # cortana: excluded from baking
+        self.assertIsNone(self.cat.card(1206))                              # a first-person rig: excluded from baking (Cortana has her own card now)
 
     def test_card_status_states(self):
         s = self.cat.card_status(420)
         self.assertEqual(s.state, K.READY)
         self.assertGreater(s.bytes, 80000)
-        self.assertEqual(self.cat.card_status(390).state, K.EXCLUDED)
-        self.assertIn("EXCLUDE", self.cat.card_status(390).reason)
+        self.assertEqual(self.cat.card_status(390).state, K.READY)          # Cortana has her own additive 256 px card (cortana_card.py)
         self.assertEqual(self.cat.card_status(1206).state, K.EXCLUDED)      # first-person rig
-        self.assertFalse(self.cat.card_status(390).bakeable)
         self.assertEqual(self.cat.card_status(99999).state, K.EXCLUDED)
         no_opaque = self.cat.card_status(133)                               # hushed casket on
         self.assertEqual(no_opaque.state, K.EXCLUDED)
@@ -1297,12 +1309,15 @@ class RealTimeline(unittest.TestCase):
 
     def test_scenes_and_durations(self):
         self.assertEqual(self.cat.scenes, ["x10", "x20", "x30"])
-        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6774, 4186, 2508])
+        # x10 6774 before camera_set ran in whole seconds (camera_scripting.c:283; the script sleeps on camera_time)
+        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6704, 4186, 2508])
         self.assertEqual([self.cat.timeline(s).start_bsp for s in self.cat.scenes], [7, 1, 6])
 
     def test_actor_inventory_per_scene(self):
         counts = [len(self.cat.timeline(s).actors) for s in self.cat.scenes]
-        self.assertEqual(counts, [109, 9, 26])   # x10: +16 actors from the compiled hangar wakes (hogs, tank, pelican_3, running marines)
+        # x10: +16 actors from the compiled hangar wakes (hogs, tank, pelican_3, running marines); +7 machines ('device machine' templates:
+        # space_display, x10_light_1-4, x10_hangar_light_1/2)
+        self.assertEqual(counts, [116, 9, 26])
         life = {a.object_index: a for a in self.cat.timeline("x10").actors}
         self.assertEqual(min(life), 205)
         a = life[238]
@@ -1431,7 +1446,7 @@ class RealCatalog(unittest.TestCase):
         start = time.time()
         cat = K.Catalog.open(ROOT)
         self.assertLess(time.time() - start, 1.0)
-        self.assertEqual(len(cat.models), 76)
+        self.assertEqual(len(cat.models), 77)
         cat.close()
 
     def test_reload_clears_caches(self):
@@ -1441,7 +1456,7 @@ class RealCatalog(unittest.TestCase):
         cat.reload()
         self.assertEqual(cat._model_cache, {})
         self.assertEqual(cat._bsp_cache, {})
-        self.assertEqual(len(cat.models), 76)
+        self.assertEqual(len(cat.models), 77)
         self.assertIsNotNone(cat.model(420))
         cat.close()
 

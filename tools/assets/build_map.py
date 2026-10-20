@@ -9,9 +9,11 @@ a10, the full campaign, is still built and staged by build_a10.py; it calls stag
 holds every map that has been built. a30 is built here as a compiled campaign (vehicles spec P-A4): the same steps, and its campaign-runtime
 step writes the full package (scripts, AI, checkpoints) instead of the scriptless one; it has no dialogue, music or cutscenes yet. An Alpha map loads and is walkable: its BSPs, placed objects (minus the ones only scripts
 create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
+A map in DIALOGUE_MAPS (a30, F4) converts every audio category, stitches the music chunk chains (tools/audio/stitch_music.py), builds audio/dialogue_index.bin
+(build_dialogue.py) and stages audio/{dialogue_index,music,dialog,cutscene}.bin; its unit vocals come from aivox.py (docs/AUDIO.md "Dialogue and music on a30").
 
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models (--vehicle-lod on a map with VEHICLES), placements
-(--skip-not-automatic), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
+(--skip-not-automatic on an Alpha map; a30 keeps its script-created rows, absent until object_create), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
 with VEHICLES: export_vehicles.py, vehicles.bin), impostors, audio (sound effects only), ambient, aivox (nothing
 without unit dialog audio), footsteps (sfx/footsteps.bin + play block), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
@@ -36,9 +38,10 @@ T = "tools/assets/"
 
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
-CAMPAIGN = {"a10", "a30"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
+CAMPAIGN = {"a10", "a30", "a50"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, music, cinematics, the editor profile)
+DIALOGUE_MAPS = {"a30"}     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
 def has_vehicles(name):
@@ -69,14 +72,18 @@ def steps(name):
         "bitmaps": [T + "convert_bitmaps.py", *m] + (["--vehicle-lod"] if vehicles else []),
         "hud-sprites": [T + "export_hud_sprites.py", *m],
         "bsp": [T + "convert_bsp.py", *m],
+        "object-lights": [T + "export_object_lights.py", *m],   # bsp/<name>.dcl: object lightmap sample grid (optional; docs/CAMPAIGN_PRESENTATION.md)
         "models": [T + "convert_models.py", *m] + (["--vehicle-lod"] if vehicles else []),
-        "placements": [T + "convert_placements.py", *m, "--skip-not-automatic"],
+        # an Alpha map runs no script, so a `not placed` row is never created: it is left out. A compiled campaign (a30) keeps it in the .pl as
+        # always-present, like a10: objects.bin flags it 'not automatic' and src/level.c apply_scripted_objects hides it until object_create
+        "placements": [T + "convert_placements.py", *m] + ([] if name in CAMPAIGN else ["--skip-not-automatic"]),
         "weapons": [T + "export_weapons.py", *m],
         "map-info": [T + "export_map_info.py", *m],
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
         "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []),
+        "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
@@ -91,9 +98,21 @@ def steps(name):
         order = list(table)
         order.insert(order.index("anims") + 1, "vehicles")
         table["vehicles"] = [T + "export_vehicles.py", *m]
+        # F7: the lsnd attachments of those vehicles (engines, dropship, Pelican, Banshee, lifepod): sfx/vehsfx.bin + the play blocks vehl<n> / vehs0.
+        # After audio (the manifest) and ambient, before sfx (which merges the blocks into the index)
+        order.insert(order.index("sfx"), "vehicle-audio")
+        table["vehicle-audio"] = [T + "vehicle_audio.py", *m]
         if has_vehicle_paths(name):   # P-C2: after the campaign inventory (the object name indices) and the collision BSPs (the ground contact of the bake)
             order.insert(order.index("campaign") + 1, "vehicle-paths")
             table["vehicle-paths"] = [T + "recorded_paths.py", *m, "--pack"]
+        table = {k: table[k] for k in order}
+    if name in DIALOGUE_MAPS:   # F4: every audio category (the default), the music chunk chains joined to whole streams, the bounded stream index
+        order = list(table)
+        at = order.index("audio") + 1
+        table["audio"] = ["tools/audio/convert_audio.py", *m]
+        table["stitch-music"] = ["tools/audio/stitch_music.py", *m]
+        table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
+        order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
     return table
 
@@ -180,13 +199,16 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn", ".dcl"):
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objects.bin", "ai.bin", "cameras.bin"):   # the last three: a compiled campaign only (a30)
+    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in (src / "sfx").glob("*.bin"):
         copy(f, dst / "sfx" / f.name)
+    if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
+        for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"):
+            copy(src / "audio" / f, dst / "audio" / f)
     if has_vehicles(name) and os.environ.get("DC_VEHICLE_PREVIEW") == "1":
         # DEV PREVIEW (vehicles spec P-B3): a30's Warthogs are all script-created, so a dev image could not show one. With this empty marker the
         # runtime creates the Warthogs of each BSP at load (src/level.c vehicle_preview). Written only on request, and every restage removes it.

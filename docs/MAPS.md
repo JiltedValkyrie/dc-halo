@@ -2,15 +2,16 @@
 
 All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn) is the full campaign; a30 (Halo) has been a
 compiled campaign since vehicles spec phase P-A4 (its scenario scripts, AI, encounters and checkpoints run; no vehicles, dropships,
-dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); the other
-eight are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
+dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); a50 (The Truth and
+Reconciliation) is a **bring-up** compiled campaign since work item J1 (2026-10-19: its package compiles and its encounters, scripts and checkpoints exist; it is not
+complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"); the other seven are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
 generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
 
 | Map | Title | Release disc | BSPs |
 | --- | --- | --- | --- |
 | a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |
 | a30 | Halo (compiled campaign since P-A4, `map.bin` alpha 0, level select offers its beginning only) | 1 | 2 |
-| a50 | The Truth and Reconciliation | 1 | 4 |
+| a50 | The Truth and Reconciliation (compiled campaign bring-up since J1, `map.bin` alpha 0, level select offers its beginning only; NOT complete) | 1 | 4 |
 | b30 | The Silent Cartographer | 1 | 2 |
 | b40 | Assault on the Control Room | 1 | 13 |
 | c10 | 343 Guilty Spark | 2 | 6 |
@@ -40,9 +41,10 @@ point), dialogue, music, vehicles, an ending.
 ## Level select
 
 The campaign page has LEVEL (all ten maps, in OpenCE order), DIFFICULTY and START POINT. On a10 the start point is the existing
-campaign section. On a30 it is the beginning only (its scenario has no developer teleports the port uses). On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
+campaign section. On a30 and a50 it is the beginning only (their scenarios have no developer teleports the port uses). On an Alpha map it is the BSP the map starts in. That stands in for OpenCE's `switch_bsp` developer command
 (`hs/hs.c:14990`); OpenCE itself always starts at BSP 0 (`scenario/scenario.c:1211`). Some BSPs are joined only by scripts
-(a50 0->1, d20 0/1->2, d40 7->8->9), so START POINT is the only way into them until the script milestones land.
+(a50 0->1, d20 0/1->2, d40 7->8->9), so START POINT is the only way into them until the script milestones land. a50 is a compiled campaign since J1:
+its script `switch_bsp` is a real op (`mission_area5` switches to the muster BSP), so it offers its beginning only.
 
 On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, scripts, vehicles or cutscenes yet". a30 shows neither the line nor the banner.
 
@@ -53,7 +55,11 @@ On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, 
   audio (sound effects only), sfx areas, the scenario inventory, and the Alpha campaign package. It takes about 2-3 minutes per
   map.
 - a30 is built by the same tool, but `campaign-runtime` writes its full package (`convert_campaign.py --map a30`: scripts, AI, checkpoints, `objects.bin`, `ai.bin`,
-  `cameras.bin`, `runtime_audit.json`; staging copies those four too). `--only campaign,campaign-runtime` rebuilds just that after a compiler change. Its unit vocals (`aivox`) are skipped on purpose (F4).
+  `cameras.bin`, `runtime_audit.json`, and `bodies.bin` for the scenario bipeds placed dead; staging copies those and `controls.bin`; the placements step keeps the script-created rows (`intro_tree`, `rifle`) in the `.pl`, absent until `object_create`, where an Alpha map leaves them out). Any map with a `ctrl` placement (a30, a50, b30, b40, c10, c40, d40) also gets `campaign/controls.bin` (`DCCT`, device controls, F1), written by the Alpha package step as well and staged for every map that has one. `--only campaign,campaign-runtime` rebuilds just that after a compiler change. Since F4 (2026-10-19) a30 also converts every audio category (`DIALOGUE_MAPS` in `build_map.py`: `audio`, `stitch-music`, `dialogue`) and stages `audio/{dialogue_index,music,dialog,cutscene}.bin` (22.3 MB) and its unit vocals (`aivox`); docs/AUDIO.md "Dialogue and music on a30".
+- a50 is built the same way as a30 (work item J1, 2026-10-19): `tools/assets/campaign_maps/a50.py` is its module, `build_map.py --map a50 --only models,anims,vehicles,vehicle-paths,campaign,campaign-runtime,map-info,object-lights`
+  (plus `placements`, which keeps its 59 script-created rows in the `.pl`) and `build_a10.py --stage-only`. Its package: 139 tracks, 689 spawns (the table is 768 now), 216 devices, 113 of its 128 scenario globals (the 15 no script touches are
+  left out), `vehpaths.bin` with 19 baked Pelican and c_dropship recordings. Nothing of its audio beyond sound effects is built (no dialogue, music or unit vocals). The census of what it skips and which waits can deadlock:
+  [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign".
 - a30 also has gameplay vehicles (its campaign module sets `VEHICLES = True`, vehicles spec P-B1): its `models` step runs `convert_models.py --vehicle-lod` (the five placed palette vehicles as 600 triangle meshes
   with a far version), its `anims` step `convert_anims.py --vehicles` (the vehicle graphs and the seat clips of the riders, `DCVS`), and an extra `vehicles` step after `anims` writes `vehicles.bin` (staged to
   `a30/`). `--only models,anims,vehicles` rebuilds just that. No other map has the step or the flags; [VEHICLES.md](VEHICLES.md). Since P-B3 the game creates, simulates and draws the a30 Warthogs; with `DC_VEHICLE_PREVIEW=1` in the environment
@@ -100,8 +106,8 @@ The port does the same:
 5. **Sky shading.** Each sky part is drawn with its base map only; the multi-stage sky shaders (cloud scroll, horizon blend)
    are not reproduced. Sky bitmaps are converted larger than the rest (512 px, [ASSETS.md](ASSETS.md)) and a rectangle keeps
    its aspect without mips, so the 1024x128 cloud strips are not crushed square.
-6. **No atmospheric fog.** Instead the far clip is the sky's outdoor fog opaque distance, within 90-400 world units: past it,
-   OpenCE's fog is opaque anyway.
+6. **Atmospheric fog on the PVR fog table** (2026-10-19, `src/atmofog.h`, map.bin version 3 carries each sky's outdoor and indoor
+   fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes) is not drawn.
 7. **Dialogue at 11025 Hz** (`convert_audio.py --dialog-rate`). This is for disc capacity; sound effects were already 11025 Hz.
 8. **No sbsp on the disc** (see Build).
 9. **Weapons the port cannot use yet are skipped** in the starting profile and pickups, e.g. a50's sniper rifle and c40's
@@ -110,12 +116,12 @@ The port does the same:
 ## Tests
 
 - `tests/test_maps.py`:
-  - `map_test.c` (the table, `map_select`, start counts, `map.bin` parsing against the a10 and a30 exports);
+  - `map_test.c` (the table, `map_select`, start counts, `map.bin` parsing against the a10, a30 and a50 exports);
   - the runtime BSP names against each built map;
   - sbsp stripping;
   - PC-only files never reach the disc;
   - per-map build steps;
   - staging touches only its own map;
-  - an Alpha package (a50) and the full a30 package (version, 250 spawns, 103 tracks, byte-equal to a fresh compile) and a10's v3 flags;
+  - an Alpha package (b30) and the full a30 package (version, 250 spawns, 103 tracks, byte-equal to a fresh compile) and a10's v3 flags;
   - `map.bin` values.
 - `tests/menu_test.c`: LEVEL wraps over ten maps, START POINT wraps per map and resets with the level.

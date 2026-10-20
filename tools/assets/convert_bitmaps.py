@@ -51,6 +51,14 @@ HIRES_BITMAPS = {
     "levels\\a10\\bitmaps\\tech rack plate",
 }
 
+# `panel strip` is a 4:1 Xbox wall trim (1024 x 256), not a square material.  Square-resampling it to 256 x 256 threw away
+# three quarters of the horizontal panel detail and changed its aspect.  The PVR supports a twiddled rectangle as a row of
+# 128 x 128 tiles, so preserve all 1024 horizontal texels and halve only the vertical axis for its Dreamcast budget.  Rectangles
+# have no PVR mip chain; texcap therefore keeps this authored exception intact at every quality level.
+WIDE_BITMAP_SIZES = {
+    "levels\\a10\\bitmaps\\panel strip": (1024, 128),
+}
+
 # Xbox tints the Chief's silver diffuse map at runtime: shader_model "change color source" picks an object colour
 # (the biped's change colors[a..d]) and the multipurpose map's blue channel masks where it is applied.  The DC has no
 # shader, so bake it: base tag index -> (multipurpose tag, rgb).  Only the Chief's shaders (default olive green).
@@ -61,7 +69,8 @@ TINT = {}
 
 # The cube map of a model shader that gets the reflection pass (env_reflect.ENV_SHADERS, the Chief's visor) is baked into ONE sphere map of the
 # world direction (the PVR has no cube maps; src/env_reflect.h samples it): cube bitmap tag index -> tag.  Every other cube map keeps converting
-# as before (its first face).  RGB565, 128 x 128, no mips and no VQ: a 32 KB smooth gradient, sampled bilinearly over a visor-sized patch.
+# as before (its first face).  RGB565, 128 x 128, twiddled, no VQ, WITH the box filtered mip chain (43 KB): the convex visor minifies the map heavily (measured
+# 1.6 texels per pixel at 0.4 world units, 11 at 3: docs/CAMPAIGN_PRESENTATION.md), so without mips it shimmered; a 256 px map measured no better (docs).
 ENV_CUBES = {}
 
 # The original Cortana transparent-generic hair/body shaders use additive
@@ -281,6 +290,26 @@ def bump_alpha(m, tag, size):
     return np.asarray(img)
 
 
+def bump_relief(m, bd):
+    """RGB neutral-centred relief texture from an OpenCE P8 bump map.
+
+    OpenCE uses the standard vector palette in its bumped cube/specular
+    shaders. The Dreamcast PVR has one texture and no dot-product or cube
+    lookup, so the material converter uses this bounded scalar in its existing
+    detail pass. It deliberately preserves the source P8 vector field rather
+    than treating the palette index as brightness.
+    """
+    w, h = bd["width"], bd["height"]
+    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+    indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else \
+        np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
+    shade = BUMP_SHADE[indices]
+    rgba = np.empty((h, w, 4), np.uint8)
+    rgba[..., :3] = shade[..., None]
+    rgba[..., 3] = 255
+    return Image.fromarray(rgba, "RGBA")
+
+
 def apply_bump_alpha(m, img, bump):
     a = bump_alpha(m, bump, img.size)
     if a is None:
@@ -293,6 +322,23 @@ def apply_bump_alpha(m, img, bump):
 # detail 128: our mip 0 stands for Xbox mip shift = log2(orig/side), already part-faded to grey (detail_fade); 128 keeps
 # shift at 1 for the 256 px micro detail maps of the outdoor levels.
 LIMIT = {"default": 128, "detail": 128, "sprite": 64, "interface": 256, "cube": 64, "env": 128, "sky": 512}
+
+# OpenCE source/bitmaps/bitmaps.c global_vector_palette, projected onto the
+# fixed tangent-space key used by the Dreamcast bump fallback. The PVR cannot
+# do the Xbox per-pixel bump/cube dot products, so this is a neutral-centred
+# (127 = no change under the 2ab detail blend) relief term. Entries 250..255
+# are transparent in the source palette and stay neutral.
+BUMP_SHADE = np.frombuffer(bytes.fromhex(
+    "7d7d7e7e7f8283848585868881848687878889898b7d818486878888898a8b8c"
+    "757c80838586868687898a8b8c6b747a7e8183848484858788898a8a5e6a7279"
+    "7d7f81828282838587888988854a5c6871777b7e80818181828385868787847c"
+    "485b6770767a7d7f808080818284858685827a485a676f75797c7e7f7f808182"
+    "83858685827a485a666f75797c7e7f7f7f808183848585827a4759656e74787b"
+    "7d7e7e7e7f8082838484807857636c7276797a7b7c7c7d7f808282817f60696e"
+    "7376777879797a7b7d7e7f7e646a6e71737474757677787a7a63686b6d6e6e6e"
+    "6f7072735f61636465656667695556575858595b43444545467f7f7f7f7f7f7f"
+), dtype=np.uint8)
+assert BUMP_SHADE.size == 256
 
 
 def morton_unswizzle(data, w, h, bpp):
@@ -546,7 +592,9 @@ def choose(bm, bd, path):
     parts = path.split("\\")
     if len(parts) == 3 and parts[0] == "levels" and fmt != "p8 bump":  # BSP lightmap atlas, named after the BSP
         return "lightmap", 256
-    if fmt == "p8 bump" or usage in ("height map", "vector map"):
+    if fmt == "p8 bump":
+        return "bump", LIMIT["detail"]
+    if usage in ("height map", "vector map"):
         return None, 0
     if btype == "interface bitmaps" or "\\ui\\" in path or "\\hud" in path or path.startswith("ui\\"):
         return "interface", LIMIT["interface"]
@@ -579,6 +627,16 @@ def rect_for(w, h, limit):
     return max(int(w * scale), 8), max(int(h * scale), 8)
 
 
+def target_size(path, w, h, cat, limit):
+    """PVR upload dimensions. Named wide BSP trims retain their horizontal authored detail; skies retain aspect generally."""
+    wide = WIDE_BITMAP_SIZES.get(path.lower())
+    if wide:
+        return wide
+    if cat == "sky" and w != h:
+        return rect_for(w, h, limit)
+    return side_for(w, h, limit), 0
+
+
 def convert_tag(m, tag):
     node = tag.node
     info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
@@ -602,7 +660,7 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
-        img = er.sphere_for_tag(m, tag) if cat == "env" else decode(m, bd)
+        img = er.sphere_for_tag(m, tag) if cat == "env" else bump_relief(m, bd) if cat == "bump" else decode(m, bd)
         if img is None:
             sub["skipped"] = f"unsupported format {bd['format']}"
             info.setdefault("data", []).append(sub)
@@ -617,13 +675,11 @@ def convert_tag(m, tag):
         if veh and bi == 0 and veh["bake"] is not None:
             img, sub["luma_before"], sub["luma_after"] = vehicle_bake(m, img, veh["bake"])
             sub["luma_before"], sub["luma_after"] = round(sub["luma_before"], 3), round(sub["luma_after"], 3)
-        side, height = side_for(bd["width"], bd["height"], limit), 0
-        if cat == "sky" and bd["width"] != bd["height"]:
-            side, height = rect_for(bd["width"], bd["height"], limit)
+        side, height = target_size(tag.path, bd["width"], bd["height"], cat, limit)
         if cat == "env":
             side = er.SPHERE_SIDE
         a = np.asarray(img)[..., 3]
-        if cat == "detail":
+        if cat in ("detail", "bump"):
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
         elif a.min() >= 250:
             fmt = FMT_565
@@ -632,8 +688,8 @@ def convert_tag(m, tag):
         else:
             fmt = FMT_4444
         levels = mip_chain(img, side, height or None)
-        if cat in ("interface", "env"):
-            levels = levels[:1]  # UI and the reflection sphere map: no mips
+        if cat == "interface":
+            levels = levels[:1]  # UI: no mips (the reflection sphere map keeps its chain)
         grey_px = None
         if cat == "detail":
             shift = int(round(math.log2(bd["width"] / side))) if bd["width"] > 0 else 0

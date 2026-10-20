@@ -24,6 +24,9 @@ of freedom pose (src/cinematic.c). A vehicle teleported while its recording is s
 second VPATH baked from the controls that remain. Without the baker (no host compiler) vehicles hold their pose as before.
 Conditional DESTROY has a recording token in aux, so a stale completion cannot
 delete an actor that was re-created or started a different recording.
+NEAR (op 23): cinematic_set_near_clip_distance, value[0] the distance (0 = the rasterizer default); cinematic_stop compiles to NEAR 0
+(OpenCE cinematics.c:257). FADE (op 24): fade_in (arg 0) / fade_out (arg 1), aux the ticks, value[0..2] the colour. Both have arg/aux
+checks in src/cinematic.c validate_event. Screen effects (convolution blur, filters) stay omitted (counted).
 """
 import argparse
 from collections import Counter
@@ -54,6 +57,8 @@ REPRESENTATION = 18  # editor override: Dreamcast card for a model that would ot
 LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/level.c placement_t.lod)
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
 VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
+NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
+FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -66,11 +71,21 @@ WAKE_INLINE = ("x10_crew_", "x10_hog_", "x10_tankpel", "tank_run_")
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
-         "weapon": ("weapons", "weapon palette", 4), "machine": ("machines", "machine palette", 5),
-         "control": ("controls", "control palette", 6)}
+         "weapon": ("weapons", "weapon palette", 4),
+         # the inventory's "object type" of a device is "device machine" / "device control" (OpenCE object type names); the keys "machine" and
+         # "control" never matched, so no machine was ever created (x10 space_display at 690, x10_light_1-4, x10_hangar_light_1/2). The inventory
+         # has no light fixture table, so "device light fixture" (.pl kind 7) is not listed.
+         "device machine": ("machines", "machine palette", 5), "device control": ("controls", "control palette", 6)}
 
 
 _motion_cache = {}
+
+
+def camera_transition_ticks(value):
+    """The ticks a camera_set transition really takes: (short)ticks / 30 whole seconds, times 30 (camera_scripting.c:283, :297, :370)."""
+    ticks = int(round(value))
+    ticks = ((ticks + 0x8000) & 0xFFFF) - 0x8000   # the (short) cast of the hs word
+    return max(0, int(ticks / 30)) * 30           # C division truncates toward zero; a negative timer is no transition
 
 
 def biped_motion(tag, catalog):
@@ -84,8 +99,10 @@ def biped_motion(tag, catalog):
         graph = node["animation graph"]
         _, animations = catalog.graph(graph.id & 0xFFFF)
         clips = rp.clips_of(animations)
-        label = next((l for l in ("pistol", "rifle", "unarmed") if f"stand {l} idle" in clips or f"alert {l} idle" in clips), None)
-        if label and f"stand {label} idle" in clips:
+        # permutation aware (src/anim.c find_name_or_permutation): the captain's graph has 'stand unarmed idle%1' only
+        label = next((l for l in ("pistol", "rifle", "unarmed")
+                      if rp.find_clip(clips, f"stand {l} idle") or rp.find_clip(clips, f"alert {l} idle")), None)
+        if label and rp.find_clip(clips, f"stand {label} idle"):
             result = clips, label, float(node["moving turning speed"]), float(node["cosine stationary turning threshold"])
     except (KeyError, ValueError, AttributeError):
         result = None
@@ -141,6 +158,7 @@ class Compiler:
             if e["sound"].startswith("sound\\dialog\\"):
                 self.dialogue_tags.add(e["tag"])
         self.templates = {}
+        self.animation_end, self.animation_name = {}, {}   # per scene (compile_scene resets them); here for callers that create without a scene
         self.profile = profile or {"schema": 2, "id": "", "name": "Source", "actors": [], "placements": []}
         self.animations = animations
         self.recordings = recordings or []
@@ -182,6 +200,8 @@ class Compiler:
             self.recording_end.pop(index, None)
         self.teleported.pop(index, None); self.live_vehicle.pop(index, None)
         self.exists.add(index)
+        for table in (getattr(self, "animation_end", {}), getattr(self, "animation_name", {})):
+            table.pop(index, None)   # a new object plays no user animation
         template = self.templates.get(index)
         if template:
             model, values, variant = template
@@ -191,6 +211,8 @@ class Compiler:
             model = int(override.get("model_tag", model))
             variant = int(override.get("variant", variant))
             representation = normalize_representation(override.get("representation"))
+            if representation is None and self.model_names.get(model) == "characters\\cortana\\cortana":
+                representation = "card"   # the port's default for Cortana (cortana_card.py); Model in the profile still wins
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
             self.emit(CREATE, index, model, values)
@@ -216,25 +238,43 @@ class Compiler:
         elif index != -1:
             self.approximations["object_without_renderable_model"] += 1
 
-    def simulate_recording(self, index, recording):
+    def simulate_recording(self, index, recording, skip=0):
         """-> (path number, (x, y, z, yaw)) when the unit is a biped whose own clips can be walked along the recording, else None.
-        The simulation is recorded_paths.simulate_biped from the unit's pose at this tick, assuming it stands in its seat's idle."""
+        The simulation is recorded_paths.simulate_biped from the unit's pose at this tick, assuming it stands in its seat's idle.
+        skip: ticks the recording had already run when the unit was teleported (object_teleport keeps the recording thread, OpenCE
+        recorded_animations_update does not know about the teleport): the controls that remain walk on from the flag."""
         template = self.templates.get(index)
         row = self.recordings[recording] if recording < len(self.recordings) else ()
         if not template or template[1][7] != 1.0 or len(row) < 5 or self.animations is None:
             return None
         motion = biped_motion(self.object_tags.get(index), self.animations)
         pose = self.active.get(index) or template[1]
+        start = (pose[0], pose[1], pose[2], pose[3])
         if not motion: return None
         clips, label, turn_speed, cosine = motion
         try:
             controls, _ = rp.decode(row[4], row[3], row[0])
         except ValueError:
             return None
-        key = (recording, self.object_tags[index], round(pose[3], 3))
+        controls = controls[skip:]
+        if len(controls) < 2:
+            return None
+        # a custom animation still playing (x10_crew_salute_1/_2: stand_salute, then recording_play at once) holds the unit until its last
+        # frame (units.c:8013, :10445): the controls of those ticks change nothing but the clock (recorded_paths.simulate_biped `held`)
+        held = max(0, min(len(controls), self.animation_end.get(index, self.tick) - self.tick))
+        user = user_frame = None
+        if held:
+            clip_name, clip_start = self.animation_name.get(index, ("", self.tick))
+            user = rp.find_clip(clips, clip_name) if clip_name else None
+            user_frame = self.tick - clip_start
+            self.approximations["recorded_biped_held_by_custom_animation"] += 1
+            if user is None:
+                self.approximations["recorded_biped_custom_animation_without_root_motion"] += 1
+        key = (recording, self.object_tags[index], round(pose[3], 3), skip, held, user.name if user else None, user_frame)
         if key not in self.path_keys:
             if len(self.paths) >= MAX_PATHS: return None
-            samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine)
+            samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine,
+                                        held=held, user=user, user_frame=user_frame or 0)
             if not samples or len(samples) > MAX_PATH_TICKS: return None
             names = []
             for _, _, _, clip, _ in samples:
@@ -253,7 +293,7 @@ class Compiler:
         end[0] += rows[-1][0] / 1024.0
         end[1] += rows[-1][1] / 1024.0
         end[3] = rows[-1][2] * math.pi / 32768.0
-        return self.path_keys[key], (pose[0], pose[1], pose[2], pose[3])
+        return self.path_keys[key], start
 
     def seat_pose(self, child, seat_label):
         """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
@@ -413,7 +453,9 @@ class Compiler:
             self.bsp = val(0)
             self.emit(BSP, self.bsp)
         elif name in ("camera_set", "camera_set_relative"):
-            index, ticks = val(0), max(0, round(val(1)))
+            # OpenCE camera_scripting.c:283 scripted_camera_set: camera_time = (short)transition_time / TICKS_PER_SECOND (an integer enum,
+            # cseries.h:34), the timer in whole seconds (:297); scripted_camera_time returns timer * 30 (:370). A transition of 200 ticks takes 180.
+            index, ticks = val(0), camera_transition_ticks(val(1))
             camera = self.inventory["cutscene camera points"][index]
             position, orientation = list(camera["position"]), list(camera["orientation"])
             if name == "camera_set_relative":
@@ -462,7 +504,14 @@ class Compiler:
                     self.active[index][:6] = values
                 self.teleported[index] = (tuple(flag["position"]), tuple(flag["facing"]))
                 live = self.live_vehicle.get(index)
-                if live and self.recording_end.get(index, (0, 0, False))[0] > self.tick:
+                if live and self.recording_end.get(index, (0, 0, False))[0] > self.tick and live[2] == "biped":
+                    # the same for a biped (x10 keyes_walk_2, teleported 35 ticks before its end): src/cinematic.c OP_MOVE ends the path,
+                    # the walk on from the flag follows. Its clip state restarts at the idle (an approximation, counted)
+                    path = self.simulate_recording(index, live[0], skip=self.tick - live[1])
+                    if path is not None:
+                        self.emit(PATH, index, path[0], path[1])
+                        self.approximations["recorded_biped_teleported_mid_recording"] += 1
+                elif live and self.recording_end.get(index, (0, 0, False))[0] > self.tick:
                     # the recording thread outlives the teleport: its remaining controls drive the vehicle from the flag (OpenCE keeps the thread)
                     number = self.simulate_vehicle(index, live[0], live[2], skip=self.tick - live[1])
                     if number is not None:
@@ -503,11 +552,13 @@ class Compiler:
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
+                self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
         elif name == "unit_stop_custom_animation" and self.animations:
             index = val(0)
             if index != -1:
                 self.emit(ANIMATION, index, NONE)
                 self.animation_end.pop(index, None)
+                self.animation_name.pop(index, None)
         elif name in ("recording_play", "recording_play_and_delete", "recording_play_and_hover"):
             index, recording = val(0), val(1)
             if index == -1:
@@ -530,6 +581,7 @@ class Compiler:
             path = self.simulate_recording(index, recording)
             if path is not None:
                 self.emit(PATH, index, path[0], path[1])
+                self.live_vehicle[index] = (recording, self.tick, "biped")   # a live recording a teleport walks on from (object_teleport)
                 self.approximations["recorded_biped_root_motion_replayed"] += 1
             else:
                 number = self.simulate_vehicle(index, recording, "hover" if name == "recording_play_and_hover" else "play")
@@ -561,16 +613,19 @@ class Compiler:
             # Keep their source start times without advancing the camera thread.
             if script.startswith(WAKE_INLINE):
                 saved = (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
-                         self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle)
+                         self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle,
+                         self.animation_name)
                 self.active = {key: list(value) for key, value in self.active.items()}
                 self.active_models = self.active_models.copy()
                 self.exists = self.exists.copy()
                 self.sound_end, self.animation_end = self.sound_end.copy(), self.animation_end.copy()
+                self.animation_name = self.animation_name.copy()
                 self.recording_end, self.globals = self.recording_end.copy(), self.globals.copy()
                 self.teleported, self.live_vehicle = self.teleported.copy(), self.live_vehicle.copy()
                 self.call_script(script, depth + 1)
                 (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
-                 self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle) = saved
+                 self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle,
+                 self.animation_name) = saved
             else:
                 self.approximations[name] += 1
         elif name in ("sound_impulse_start", "sound_looping_start"):
@@ -590,6 +645,18 @@ class Compiler:
                 self.emit_at(end_tick, SOUND_STOP, tag)
         elif name == "sound_looping_stop":
             self.emit(MUSIC_STOP, val(0))
+        elif name == "cinematic_set_near_clip_distance":
+            # rasterizer_cinematics.c:474 rasterizer_set_near_clip_distance; :485-497 a distance <= 0 reads as the default 0.0625
+            distance = float(val(0))
+            self.emit(NEAR, values=(min(1.0, distance) if distance > 0 else 0.0,))
+        elif name in ("fade_in", "fade_out"):
+            # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
+            rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
+            self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
+        elif name == "cinematic_stop":
+            # cinematics.c:257: cinematic_stop resets the near clip distance; its letterbox / input / screen effect resets are not compiled
+            self.emit(NEAR, values=(0.0,))
+            self.approximations[name] += 1
         else:
             self.approximations[name] += 1
         return 0
@@ -600,7 +667,7 @@ class Compiler:
         self.sound_end, self.active, self.active_models, self.globals = {}, {}, {}, {}
         self.speakers = set()
         self.exists = set()
-        self.animation_end = {}
+        self.animation_end, self.animation_name = {}, {}
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
         self.approximations, self.visited, self.peak = Counter(), set(), 0

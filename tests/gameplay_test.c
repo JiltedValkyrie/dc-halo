@@ -224,6 +224,13 @@ static void pickups_and_grenades(void) {
     CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "full health preserves pack");
     game.player.health = 30;
     CHECK(gameplay_collect(&game, player, 100, &got, NULL) && game.player.health == 80, "health pickup works");
+    {
+        float wall[3] = { player[0], player[1], player[2] + 0.8f };
+        gameplay_spawn_pickup(&game, 90, 1, GP_PICKUP_HEALTH, 20, wall);
+        CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "wall kit is not a walk-over");
+        CHECK(gameplay_wall_kit(&game, player, 0, &got, NULL) && got.kind == GP_PICKUP_HEALTH, "wall kit offered");
+        CHECK(gameplay_wall_kit(&game, player, 1, &got, NULL) && game.player.health == 100, "action takes the wall kit");
+    }
     gameplay_spawn_pickup(&game, 2, 1, GP_PICKUP_AMMO, 30, player);
     CHECK(gameplay_collect(&game, player, 12, &got, NULL) && got.amount == 12, "partial ammo pickup");
     gameplay_clear_actors(&game);

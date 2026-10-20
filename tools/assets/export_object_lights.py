@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Export a BSP's OBJECT LIGHT GRID (bsp/<name>.dcl): the OpenCE per object lightmap sample, precomputed on a regular XY grid.
 
-  python tools/assets/export_object_lights.py [--map a10] [--bsp a10a] [--cell 0.5] [--out DIR] [--report]
+  python tools/assets/export_object_lights.py [--map a10] [--bsp a10a] [--cell 0.5] [--budget-kb 256] [--out DIR]
 
 Why (docs/CAMPAIGN_PRESENTATION.md "Object lighting grid"): OpenCE lights every object from the lightmap UNDER it, not from a constant.
-  objects/object_lights.c lights_prepare_for_object_static (:2574-2672) calls lights_distant_lighting_at_point (:2388-2572) for the object's bounding
-  sphere centre and for 4 more points (centre +- 0.7071 radius on x and y, same z), and averages the five results (:2653-2671).
-  lights_distant_lighting_at_point casts the ray (0, 0, -10) world units (lightmap_sample_raycast_down, :487) onto the structure
+  objects/object_lights.c lights_prepare_for_object_static (:2574-2693) calls lights_distant_lighting_at_point (:2388-2572) for the object's bounding
+  sphere centre and for 4 more points (centre +- 0.7071 radius on x and y, same z), and averages the five results (:2660-2691).
+  lights_distant_lighting_at_point casts the ray (0, 0, -10) world units (lightmap_sample_raycast_down, :486) onto the structure
   (structures.c structure_test_vector :838-896: collision_test_vector, FRONT facing structure surfaces, then structure_render_surface_from_point_and_leaf
   :517-607 finds the render triangle and the barycentric s, t), and on a hit with a lightmap and an environment shader that has a base map it samples:
     lightmap colour    sample_lightmap (:591-627): the 3 lightmap vertex uvs shaded by (s, t), bitmap_2d_get_pixel(lightmap bitmap, uv, lod 1.0)
@@ -30,10 +30,12 @@ File 'DCOL' version 1, little endian, byte addressed (no alignment needs):
                  x0 f32, y0 f32 (world position of column 0, 0), z0 f32 (layer z base), layers u32, cells u32 (= nx * ny), 6 f32 bounds (x, y, z min / max),
                  then the BSP default lighting: ambient rgb, tint argb, light 0 rgb + dir, light 1 rgb + dir (19 f32, from the sbsp 'default ...'
                  fields; ambient red 0: the block is invalid and the runtime uses default_object_lighting, as OpenCE)
-  column index   cells x u32: the index of the column's first layer (cells + 1 entries; the last is the layer count)
+  row index      (ny + 1) x u32: the layer index at the start of every row (the last entry is the layer count)
+  column index   nx * ny x u16: the column's first layer, relative to its row's start (row layers < 65536); a column ends where the next one
+                 starts (the last of a row at the next row's start)
   layers         12 B each, highest z first inside a column (the ray goes down from the object):
                    z u16 (z0 + z / 64 world units), lightmap rgb u8 x3, diffuse rgb u8 x3, radiosity normal oct u8 x2, surface normal oct u8 x2
-                 octahedral unit vectors (x, y signed bytes / 127); a zero vector (no radiosity direction) is (0, 0) with the sentinel flag in oct z below
+                 octahedral unit vectors (x, y signed bytes / 127, about 1 degree); a zero vector (no direction) is (-128, -128)
 """
 import argparse
 import json
@@ -51,12 +53,12 @@ import convert_bsp as cb  # noqa: E402
 import halotags as ht  # noqa: E402
 
 # ---- OpenCE constants (objects/object_lights.c) ----
-AMBIENT_BASE = 0.03          # object_light_ambient_base :495
-AMBIENT_SCALE = 0.4          # object_light_ambient_scale :496
-SECONDARY_SCALE = 1.0        # object_light_secondary_scale :497
-RAY_DOWN = 10.0              # lightmap_sample_raycast_down (0, 0, -10) :487
+AMBIENT_BASE = 0.03          # object_light_ambient_base :497
+AMBIENT_SCALE = 0.4          # object_light_ambient_scale :498
+SECONDARY_SCALE = 1.0        # object_light_secondary_scale :499
+RAY_DOWN = 10.0              # lightmap_sample_raycast_down (0, 0, -10) :486
 DIFFUSE_LOD = 0.3            # sample_diffuse_texture :661
-CORNER = 0.70710678          # lights_prepare_for_object_static :2619-2624
+CORNER = 0.70710678          # lights_prepare_for_object_static :2616-2626
 # object_lights.c:469-482 default_object_lighting
 DEFAULT_OBJECT_LIGHTING = dict(ambient=(0.2, 0.2, 0.2), tint=(0.5, 1.0, 1.0, 1.0),   # tint = alpha, red, green, blue
                                l0col=(1.0, 1.0, 1.0), l0dir=(-0.577, -0.577, -0.577), l1col=(0.4, 0.4, 0.5), l1dir=(0.0, 0.0, 1.0))
@@ -68,6 +70,7 @@ HEADER = 144
 LAYER = 12
 Z_SCALE = 64.0
 DEFAULT_CELL = 0.5
+MERGE_Z = 0.15      # layers of a column closer than this below the layer above are dropped (build_grid)
 
 
 def f32(x):
@@ -270,7 +273,7 @@ def derive(lm, diff, rnorm, snorm, brighten=False):
         l1col=diff * f32(SECONDARY_SCALE) * brightness[:, None], l1dir=f32(snorm).copy())
     alpha = np.clip(brightness * f32(1.5) + f32(0.25), 0.0, 1.0)
     rgb = np.clip(diff * f32(3.0) + f32(0.5), 0.0, 1.0) * np.clip(lm * f32(2.0) + f32(0.25), 0.0, 1.0)
-    if brighten:   # :2373-2380, _distant_lighting_brighten_bit
+    if brighten:   # :2376-2383, _distant_lighting_brighten_bit
         out["ambient"] = brighten_rows(out["ambient"], 0.2)
         out["l0col"] = brighten_rows(out["l0col"], 0.3)
         out["l1col"] = brighten_rows(out["l1col"], 0.2)
@@ -281,7 +284,7 @@ def derive(lm, diff, rnorm, snorm, brighten=False):
 
 
 def brighten_rows(c, fraction):
-    """object_lights.c:1676-1700 brighten_real_rgb_color."""
+    """object_lights.c:1676-1698 brighten_real_rgb_color."""
     c = f32(c).copy()
     mx = c.max(1)
     scale = np.full(len(c), fraction + 1.0, np.float32)
@@ -338,7 +341,7 @@ def lighting_at_point_reference(geo, p, brighten=False):
 
 
 def blend_rows(rows):
-    """lights_prepare_for_object_static :2631-2672 average of the successful samples: colours / tint / ambient by the mean, directions by the mean
+    """lights_prepare_for_object_static :2631-2691 average of the successful samples: colours / tint / ambient by the mean, directions by the mean
     renormalized (count > 1 only)."""
     count = len(rows)
     out = {}
@@ -355,7 +358,7 @@ def blend_rows(rows):
 
 
 def object_lighting_reference(geo, center, radius, brighten=False):
-    """lights_prepare_for_object_static (:2574-2672) for an object whose bounding sphere is (center, radius): centre + 4 corner points, down rays."""
+    """lights_prepare_for_object_static (:2574-2693) for an object whose bounding sphere is (center, radius): centre + 4 corner points, down rays."""
     pts = [center] + [(center[0] + (CORNER if c & 1 else -CORNER) * radius, center[1] + (CORNER if c & 2 else -CORNER) * radius, center[2]) for c in range(4)]
     rows = []
     last = None
@@ -372,6 +375,12 @@ def object_lighting_reference(geo, center, radius, brighten=False):
 # ---------------------------------------------------------------- the grid (fast: rasterize the triangles onto the columns)
 def floor_triangles(geo):
     return np.nonzero(geo.up > 1e-4)[0]
+
+
+def empty_grid():
+    """No layers: a one cell grid.  The file then carries only the BSP's default lighting block (objects get what OpenCE gives a ray that misses)."""
+    z = np.zeros(0, np.float64)
+    return dict(x0=0.0, y0=0.0, nx=1, ny=1, cell=1.0, col=np.zeros(0, np.int64), z=z, tri=np.zeros(0, np.int64), s=z, t=z)
 
 
 def build_grid(geo, cell=DEFAULT_CELL):
@@ -426,9 +435,15 @@ def build_grid(geo, cell=DEFAULT_CELL):
     cols, zs, tri_ids, ss, tt = [np.concatenate(a) for a in (cols, zs, tri_ids, ss, tt)]
     order = np.lexsort((-zs, cols))     # by column, highest z first
     cols, zs, tri_ids, ss, tt = cols[order], zs[order], tri_ids[order], ss[order], tt[order]
-    keep = np.ones(len(cols), bool)     # coplanar duplicates (shared edges, decals): one hit per 1/64 wu
-    same = (cols[1:] == cols[:-1]) & (zs[:-1] - zs[1:] < 1.0 / Z_SCALE)
-    keep[1:] = ~same
+    # Layers of one column closer than MERGE_Z below the layer above are dropped (shared edges, decals, rails on a floor): an object's centre is
+    # never that close to a floor it stands on, so the upper layer is the one OpenCE's ray would find.  Greedy from the top of each column.
+    keep = np.ones(len(cols), bool)
+    last_col, last_z = -1, 0.0
+    for i in range(len(cols)):
+        if cols[i] == last_col and last_z - zs[i] < MERGE_Z:
+            keep[i] = False
+        else:
+            last_col, last_z = cols[i], zs[i]
     return dict(x0=x0, y0=y0, nx=nx, ny=ny, cell=cell, col=cols[keep], z=zs[keep], tri=tri_ids[keep], s=ss[keep], t=tt[keep])
 
 
@@ -468,9 +483,9 @@ def pack_dcl(geo, grid):
     cell_count = grid["nx"] * grid["ny"]
     tri = grid["tri"]
     lm, diff, snorm, rnorm = sample_hits(geo, tri, grid["s"], grid["t"])
-    z0 = float(geo.p[floor_triangles(geo)][..., 2].min())
+    z0 = float(geo.p[floor_triangles(geo)][..., 2].min()) if len(tri) else 0.0
     zq = np.rint((grid["z"] - z0) * Z_SCALE)
-    if zq.min() < 0 or zq.max() > 65535:
+    if len(zq) and (zq.min() < 0 or zq.max() > 65535):
         raise ValueError("layer z range does not fit u16 at 1/64 wu")
     records = np.zeros((len(tri), LAYER), np.uint8)
     records[:, 0] = zq.astype(np.uint32) & 0xFF
@@ -480,13 +495,17 @@ def pack_dcl(geo, grid):
     records[:, 8:10] = oct_encode(rnorm).view(np.uint8)
     records[:, 10:12] = oct_encode(snorm).view(np.uint8)
     counts = np.bincount(grid["col"], minlength=cell_count)
-    first = np.zeros(cell_count + 1, np.uint32)
+    first = np.zeros(cell_count + 1, np.int64)
     np.cumsum(counts, out=first[1:])
+    row_base = first[::grid["nx"]]                       # layer index at the start of every row (and the total at index ny)
+    if (np.diff(row_base) > 0xFFFF).any():
+        raise ValueError("a row holds more than 65535 layers: use a coarser cell")
+    cell_off = (first[:-1] - np.repeat(row_base[:-1], grid["nx"])).astype("<u2")   # first layer of each cell, relative to its row
     d = geo.default
     block = list(d["ambient"]) + list(d["tint"]) + list(d["l0col"]) + list(d["l0dir"]) + list(d["l1col"]) + list(d["l1dir"])
     pts = geo.p[floor_triangles(geo)]
     bounds = [float(pts[..., 0].min()), float(pts[..., 0].max()), float(pts[..., 1].min()), float(pts[..., 1].max()),
-              float(pts[..., 2].min()), float(pts[..., 2].max())]
+              float(pts[..., 2].min()), float(pts[..., 2].max())] if len(pts) and len(tri) else [0.0] * 6
     head = bytearray(MAGIC)
     head += struct.pack("<IIHHf", VERSION, 1 if d["valid"] else 0, grid["nx"], grid["ny"], grid["cell"])
     head += struct.pack("<3fII6f", grid["x0"], grid["y0"], z0, len(tri), cell_count, *bounds)
@@ -494,7 +513,7 @@ def pack_dcl(geo, grid):
     if len(head) > HEADER:
         raise AssertionError("header overflow")
     head += bytes(HEADER - len(head))
-    return bytes(head) + first.astype("<u4").tobytes() + records.tobytes()
+    return bytes(head) + row_base.astype("<u4").tobytes() + cell_off.tobytes() + records.tobytes()
 
 
 def parse_dcl(data):
@@ -507,13 +526,20 @@ def parse_dcl(data):
     block = struct.unpack_from("<19f", data, 64)
     if version != VERSION or not nx or not ny or cells != nx * ny or not (cell > 0) or not math.isfinite(cell):
         raise ValueError("bad DCOL grid")
-    if len(data) != HEADER + (cells + 1) * 4 + layers * LAYER:
+    if len(data) != HEADER + (ny + 1) * 4 + cells * 2 + layers * LAYER:
         raise ValueError("bad DCOL size")
-    first = np.frombuffer(data, "<u4", cells + 1, HEADER)
-    if first[0] != 0 or first[-1] != layers or (np.diff(first.astype(np.int64)) < 0).any():
+    row_base = np.frombuffer(data, "<u4", ny + 1, HEADER).astype(np.int64)
+    if row_base[0] != 0 or row_base[-1] != layers or (np.diff(row_base) < 0).any():
+        raise ValueError("bad DCOL row index")
+    off = np.frombuffer(data, "<u2", cells, HEADER + (ny + 1) * 4).astype(np.int64).reshape(ny, nx)
+    row_total = np.diff(row_base)
+    ends = np.concatenate([off[:, 1:], row_total[:, None]], 1)
+    if (off[:, 0] != 0).any() or (ends < off).any() or (ends > row_total[:, None]).any():
         raise ValueError("bad DCOL column index")
-    rec = np.frombuffer(data, np.uint8, layers * LAYER, HEADER + (cells + 1) * 4).reshape(layers, LAYER)
-    return dict(flags=flags, nx=nx, ny=ny, cell=cell, x0=x0, y0=y0, z0=z0, layers=layers, bounds=bounds, block=block, first=first, rec=rec)
+    rec = np.frombuffer(data, np.uint8, layers * LAYER, HEADER + (ny + 1) * 4 + cells * 2).reshape(layers, LAYER)
+    first = (row_base[:-1, None] + off).reshape(-1)      # first layer of every cell
+    last = (row_base[:-1, None] + ends).reshape(-1)
+    return dict(flags=flags, nx=nx, ny=ny, cell=cell, x0=x0, y0=y0, z0=z0, layers=layers, bounds=bounds, block=block, first=first, last=last, rec=rec)
 
 
 def unpack_layers(g, idx):
@@ -549,7 +575,7 @@ def grid_point(g, p, brighten=False):
                 continue
             w = (ax if dx else 1 - ax) * (ay if dy else 1 - ay)
             col = cy * g["nx"] + cx
-            lo, hi = int(g["first"][col]), int(g["first"][col + 1])
+            lo, hi = int(g["first"][col]), int(g["last"][col])
             if lo == hi:
                 continue
             zs, *_ = unpack_layers(g, np.arange(lo, hi))
@@ -587,24 +613,61 @@ def grid_object(g, center, radius, brighten=False):
 
 
 # ---------------------------------------------------------------- driver
-def export_bsp(m, entry, name, cell=DEFAULT_CELL):
-    """(dcl bytes or None, stats dict) of one BSP."""
+CELL_LADDER = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)   # world units; the finest that fits the byte budget is used (--budget-kb), 0.5 wu = 5 ft
+DEFAULT_BUDGET = 256 * 1024
+# BSPs that get the default lighting block only: a10_space is the Pillar of Autumn's hull seen from open space (objects hundreds of world units off
+# any floor, no actor with a visor; 183 KB of grid at 2 wu would buy nothing).  OpenCE would light a ship near the hull from its lightmap: not kept.
+NO_GRID = {"a10_space"}
+
+
+def file_size(grid):
+    """pack_dcl's byte count for a grid, without packing it."""
+    return HEADER + (grid["ny"] + 1) * 4 + grid["nx"] * grid["ny"] * 2 + len(grid["col"]) * LAYER
+
+
+def export_bsp(m, entry, name, cell=None, budget=DEFAULT_BUDGET, geo=None):
+    """(dcl bytes or None, stats dict) of one BSP.  cell None: the finest of CELL_LADDER whose file fits `budget` bytes (a row of 65536+ layers also
+    steps to a coarser cell); a BSP that fits at no cell (a landscape kilometres across) or is in NO_GRID gets the default lighting block only
+    (stats['over_budget'] = the smallest size seen); a given cell is used as is."""
     t0 = time.time()
-    geo = load_geometry(m, entry, name)
-    grid = build_grid(geo, cell) if len(geo.p) else None
-    if grid is None:
-        return None, dict(name=name, layers=0, bytes=0)
-    blob = pack_dcl(geo, grid)
-    occupied = int(len(np.unique(grid["col"])))
-    return blob, dict(name=name, cell=cell, nx=grid["nx"], ny=grid["ny"], cells=grid["nx"] * grid["ny"], occupied=occupied, layers=len(grid["col"]),
-                      bytes=len(blob), seconds=round(time.time() - t0, 1), triangles=int(len(floor_triangles(geo))))
+    geo = geo or load_geometry(m, entry, name)
+    tris = int(len(floor_triangles(geo)))
+
+    def header_only(**extra):
+        blob = pack_dcl(geo, empty_grid())
+        return blob, dict(name=name, cell=0.0, nx=1, ny=1, cells=1, occupied=0, layers=0, bytes=len(blob), seconds=round(time.time() - t0, 1), triangles=tris, **extra)
+
+    if not tris:   # no lightmapped floor (an unlit BSP): OpenCE's ray finds nothing and the BSP's default lighting (when it has one) is what objects get
+        return header_only() if geo.default and geo.default["valid"] else (None, dict(name=name, layers=0, bytes=0))
+    if name in NO_GRID:
+        return header_only()
+    smallest = None
+    for cell_try in ([cell] if cell else CELL_LADDER):
+        grid = build_grid(geo, cell_try)
+        if grid is None:
+            return None, dict(name=name, layers=0, bytes=0)
+        size = file_size(grid)
+        smallest = size if smallest is None else min(smallest, size)
+        if cell is None and budget and size > budget:
+            continue
+        try:
+            blob = pack_dcl(geo, grid)
+        except ValueError:
+            if cell:
+                raise
+            continue
+        occupied = int(len(np.unique(grid["col"])))
+        return blob, dict(name=name, cell=cell_try, nx=grid["nx"], ny=grid["ny"], cells=grid["nx"] * grid["ny"], occupied=occupied, layers=len(grid["col"]),
+                          bytes=len(blob), seconds=round(time.time() - t0, 1), triangles=tris)
+    return header_only(over_budget=smallest)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--map", default="a10")
     ap.add_argument("--bsp", help="one BSP (short name); default all of the map")
-    ap.add_argument("--cell", type=float, default=DEFAULT_CELL, help="grid cell size in world units")
+    ap.add_argument("--cell", type=float, help="grid cell size in world units (default: the finest of 0.5 .. 6 that fits --budget-kb per BSP)")
+    ap.add_argument("--budget-kb", type=float, default=DEFAULT_BUDGET / 1024, help="largest .dcl per BSP when --cell is not given")
     ap.add_argument("--out", help="output folder (default assets_build/<map>/bsp)")
     args = ap.parse_args(argv)
     out = Path(args.out) if args.out else ht.ROOT / "assets_build" / args.map / "bsp"
@@ -620,13 +683,18 @@ def main(argv=None):
         if not cb.bsp_node(m, entry)["surfaces"]:
             print(f"{short:12} no surfaces: skipped")
             continue
-        blob, stats = export_bsp(m, entry, short, args.cell)
+        blob, stats = export_bsp(m, entry, short, args.cell, int(args.budget_kb * 1024))
         path = out / f"{short}.dcl"
         if blob is None:
             path.unlink(missing_ok=True)
             print(f"{short:12} no lit floor: no object light grid")
             continue
         path.write_bytes(blob)
+        if stats.get("over_budget"):
+            print(f"{short:12} no grid fits {args.budget_kb:g} KB (the coarsest, {CELL_LADDER[-1]:g} wu, needs {stats['over_budget'] / 1024:.0f} KB): default lighting block only")
+            report[short] = stats
+            total += len(blob)
+            continue
         report[short] = stats
         total += len(blob)
         print(f"{short:12} grid {stats['nx']}x{stats['ny']} cell {stats['cell']:g}  columns {stats['occupied']:6} layers {stats['layers']:6}  "

@@ -35,10 +35,13 @@ Model blob (little endian):
   detail 20B (v2, after the indices, 32 B aligned, one per shader in shader order): detail bitmap tag u32 (0xFFFFFFFF none),
               su f32, sv f32, far_sq f32, func u8 (0 2ab, 1 ab, 2 a+2b-1), mask u8 (ShaderModelDetailMask, 0 none),
               flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry()
-  env    56B (optional, after the detail table, 32 B aligned, one per shader): the Chief visor reflection, see env_reflect.py ENV_ENTRY.
+  env    56B (optional, after the detail table, 32 B aligned, one per shader): the Chief visor and armor reflection, see env_reflect.py ENV_ENTRY.
               Header @80 env_off u32, @84 env_count u32 (= shaders); both 0 (the old header padding) when no shader of the model is eligible, and then
               the blob ends at the detail table as before.  The version stays 2.  Eligible vertices carry their reflection mask in the vertex pad
-              byte (byte 15, 255 = 1.0)."""
+              byte (byte 15, 255 = 1.0).  The visor part also has two TESSELLATED ALTERNATIVES (4x and 16x triangles, env_reflect.subdivide, masks fitted again)
+              stored as parts at the end of the part table that no geometry lists, their vertices and indices after the geometry's; the base part's record
+              bytes 32..35 (the old pad) hold their part index + 1 (u16 each, 0 none), see src/env_levels.h env_mesh_for_level.  The stats "triangles" and
+              "vertices" count the geometry only (the seated Chief gate of test_vehicle_draw reads them); "env_tess" lists the alternatives."""
 import json
 import math
 import struct
@@ -196,6 +199,17 @@ def vehicle_slots(permutation, geoms):
 # spent the object vertex budget on him.
 PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 CINEMATIC_ONLY = {"levels\\a10\\devices\\cryotube\\cryotube": {"characters\\cyborg\\shaders\\armor"}}
+
+
+def bone_sorted(v, tris):
+    """Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last one's, so a part
+    stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped."""
+    order = np.lexsort((v["n1"], v["n0"]))
+    if np.array_equal(order, np.arange(len(v))):
+        return v, tris
+    inv = np.empty_like(order)
+    inv[order] = np.arange(len(order))
+    return v[order], [int(inv[i]) for i in tris]
 
 
 def decimate_to(v, tris, target, lock_open=True, deviation=None):
@@ -356,17 +370,23 @@ def convert(m, tag, only_low=False):
     geoms = n["geometries"]
     shaders = n["shaders"]
 
-    # Reflection pass (env_reflect.py): soso shaders of ENV_SHADERS with a cube map, drawn opaque with a base map. shader index -> (soso node, cube tag).
+    # Reflection pass (env_reflect.py): hero shaders, plus an opaque cube shader on a scenario vehicle. Vehicle reflection stays FULL
+    # and is independently gated by VIDEO MORE; this avoids spending a second pass on every arbitrary scenery model.
+    vehicle = tag.index in VEHICLE_MODELS and not only_low
     env_src = {}
     for i, s in enumerate(shaders):
         src = er.shader_env_source(s["shader"])
-        if src and cb.base_map(s["shader"])[1] == 0 and cb.base_map(s["shader"])[0] is not None:
-            env_src[i] = src
+        spec = er.spec_for(s["shader"])
+        if not src and vehicle:
+            src, spec = er.vehicle_env_source(s["shader"]), er.VEHICLE_ENV_SPEC
+        if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
+            src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC
+        if src and cb.base_map(s["shader"])[1] == 0 and cb.base_map(s["shader"])[0] is not None and (spec.models is None or tag.path in spec.models):
+            env_src[i] = (*src, spec)
 
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
     need = set()
-    vehicle = tag.index in VEHICLE_MODELS and not only_low
     biped = tag.index in BIPED_MODELS and not only_low and not vehicle
     slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
     for r in n["regions"]:
@@ -446,6 +466,7 @@ def convert(m, tag, only_low=False):
         if role == "far" and (gi, "near") in need and target_for(gi, "far") >= 0.9 * target_for(gi, "near"):
             alias[(gi, role)] = (gi, "near")
     geom_map, out_geoms, parts, V, I = {}, [], [], [], []
+    tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
     wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
     vcount = icount = 0
     for key in sorted(need):
@@ -458,7 +479,7 @@ def convert(m, tag, only_low=False):
         target = target_for(gi, role)
         for p, v, tris in parts_of(gi):
             n = len(tris) // 3
-            full_visor = role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src   # the visor stays whole (comment at FULL_DETAIL_MODELS)
+            full_visor = role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src and env_src[p["shader index"]][2].full_detail   # the visor stays whole (comment at FULL_DETAIL_MODELS), not the armor
             if target < total and n > 8 and not full_visor:
                 share = max(8, target * n // total)
                 # Articulated models share neck/shoulder seams between shader
@@ -474,19 +495,16 @@ def convert(m, tag, only_low=False):
                 w[1] += len(tris) // 3
             # Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last
             # one's, so a part stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped.
-            order = np.lexsort((v["n1"], v["n0"]))
-            if not np.array_equal(order, np.arange(len(v))):
-                inv = np.empty_like(order)
-                inv[order] = np.arange(len(order))
-                v = v[order]
-                tris = [int(inv[i]) for i in tris]
+            v, tris = bone_sorted(v, tris)
             nv = len(v)
-            if sh in env_src:   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte
+            if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
                 v = v.copy()
                 v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
             flags = p["flags"] if isinstance(p["flags"], int) else 0
             if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
                 flags |= PART_CINEMATIC_ONLY
+            if sh in env_src and role == "near" and env_src[sh][2].tess:
+                tess_jobs.append((len(parts), sh, v, tris))   # the tessellated alternatives are made once the geometry is complete
             parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
             V.append(v)
             I.append(np.array(tris, np.uint16))
@@ -495,6 +513,25 @@ def convert(m, tag, only_low=False):
         out_geoms.append((first_part, len(parts) - first_part))
     for k, v in alias.items():
         geom_map[k] = geom_map[v]
+    geom_parts, geom_vcount, geom_icount = list(parts), vcount, icount
+    alt_of = {}   # part index -> (part index + 1 of the 4x alternative, of the 16x alternative): bytes 32..35 of the part record
+    tess_report = []
+    for part_index, sh, v, tris in tess_jobs:
+        base = parts[part_index]
+        alts = []
+        for level in er.TESS_LEVELS:
+            v2, t2 = er.subdivide(v, tris, level)
+            v2, t2 = bone_sorted(v2, t2)
+            v2 = v2.copy()
+            v2["pad"] = er.part_vertex_mask(m, env_src[sh][0], v2, t2, uscale, vscale)
+            parts.append((sh, base[1], vcount, len(v2), icount, len(t2), base[6]))
+            V.append(v2)
+            I.append(np.array(t2, np.uint16))
+            vcount += len(v2)
+            icount += len(t2)
+            alts.append(len(parts))
+            tess_report.append(dict(part=part_index, level=level, vertices=len(v2), triangles=len(t2) // 3))
+        alt_of[part_index] = tuple(alts)
     Va = np.concatenate(V) if V else np.zeros(0, np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
     Ia = np.concatenate(I) if I else np.zeros(0, np.uint16)
     if len(Va) and Va["n0"].max() >= max(1, len(nodes)):
@@ -520,12 +557,13 @@ def convert(m, tag, only_low=False):
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
                      0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0], sides(i, s) | numeric_flags(s["shader"])) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
-    sec["parts"] = b"".join(struct.pack("<hHIIII3f8x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c) for sh, fl, fv, nv_, fi, ni, c in parts)
+    sec["parts"] = b"".join(struct.pack("<hHIIII3fHH4x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c, *alt_of.get(k, (0, 0)))
+                            for k, (sh, fl, fv, nv_, fi, ni, c) in enumerate(parts))
     sec["vertices"] = Va.tobytes()
     sec["indices"] = Ia.astype("<u2").tobytes()
     details = []
     for i, s in enumerate(shaders):
-        entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, parts, i, uscale, vscale))
+        entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, geom_parts, i, uscale, vscale))
         details.append((entry, reason))
     sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
@@ -546,14 +584,15 @@ def convert(m, tag, only_low=False):
     if env_src:
         out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
-                 parts=len(parts), vertices=len(Va), triangles=len(Ia) // 3, bytes=len(out),
+                 parts=len(parts), vertices=geom_vcount, triangles=geom_icount // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
                  detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
                          for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF],
-                 env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index) for i in sorted(env_src)])
+                 env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index) for i in sorted(env_src)],
+                 env_tess=tess_report, env_extra_vertices=len(Va) - geom_vcount, env_extra_triangles=(len(Ia) - geom_icount) // 3)
     if vehicle and budget is not None:
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK)
-    return bytes(out), stats, (Va, Ia, parts)
+    return bytes(out), stats, (Va, Ia, geom_parts)
 
 
 def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked):

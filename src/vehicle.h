@@ -39,7 +39,8 @@ typedef struct {
 } dcvh_header_t;                                        /* 52 */
 typedef struct {
     uint32_t vehi_tag, model_tag, antr_tag, phys_tag, coll_tag;
-    uint8_t vehicle_type, type_flags, pad0[2];          /* type_flags bit 0: physics radius > 0 (the plane path of phase C) */
+    uint8_t vehicle_type, type_flags;                   /* type_flags bit 0: physics radius > 0 (the plane path of phase C) */
+    uint8_t door_open, door_close;                      /* work item F: the DCN2 clip (+ 1, 0 none) of the unit seat animation slot 27 (opening) / 28 (closing): unit_open / unit_close */
     uint32_t vehicle_flags, unit_flags;
     float max_fwd, max_rev, accel, decel;               /* wu/tick */
     float turn_left, turn_right;                        /* radians; left is positive */
@@ -146,7 +147,8 @@ int vehicle_type_simulated(const dcvh_type_t *t);
 int vehicle_rest_test(int rest_points, int points, int ground_points, float lin_v2, float ang_v2, float lin_a2, float ang_a2);
 
 /* ---- runtime state: the checkpointed part, no pointers ---- */
-enum { VEH_F_HOVER = 1u << 1, VEH_F_CROUCH = 1u << 2, VEH_F_BRAKE = 1u << 3, VEH_F_UPEND = 1u << 4 };   /* vehicle datum flag bits */
+enum { VEH_F_HOVER = 1u << 1, VEH_F_CROUCH = 1u << 2, VEH_F_BRAKE = 1u << 3, VEH_F_UPEND = 1u << 4,   /* vehicle datum flag bits */
+       VEH_F_NO_COLLISIONS = 1u << 5 };   /* object flag _object_no_collisions_bit (objects.c object_scripting_set_collideable): nothing in the port reads it yet, see vehicle_set_collideable */
 typedef struct {
     float com[3], forward[3], up[3], vel[3], ang[3];    /* object.position is the centre of mass (physics_instance_new); vel wu/tick, ang rad/tick */
     float speed, slide, turn, wheel, steering_angle;
@@ -172,7 +174,32 @@ typedef struct {
     uint16_t path_index, path_tick, path_key;           /* index + 1 into defs->path_rows (0 none), the next tick to apply, the key the cursor stands on */
     float path_kpos[3], path_off[3];                    /* the cursor key's position (before the offset), the translation of the whole path */
     uint8_t pilot, pilot_seat;                          /* P-C4: VEH_PILOT_*; the seat the pilot of a fighter holds (valid while pilot != 0) */
+    /* work item F: unit_open / unit_close (units.c unit_animation_set_state opening / closing). The clip plays once from frame 0, one frame a tick, and holds its last frame (units.c:10419
+     * `--frame_index`); the pose blends in from the pose the previous state left over 6 ticks (units.c:10033 unit_animation_compute_interpolation_frame_count). */
+    uint8_t door_state, door_prev;                      /* VEH_DOOR_*: the current and the previous state */
+    uint16_t door_tick, door_prev_tick;                 /* ticks the current state has run (its frame), and how long the previous one had run when it was left */
+    uint8_t driver_seat, gunner_seat;                   /* work item E: seat index + 1 of the driver / gunner seat a NON-player unit holds (0 none); `driver` / `gunner` is then its actor slot + 1, or
+                                                         * VEHICLE_RESERVED_SLOT while a boarded squad unit is not resident (vehicle_ride_bind keeps it true) */
 } vehicle_t;
+enum { VEH_DOOR_IDLE = 0, VEH_DOOR_OPENING = 1, VEH_DOOR_CLOSING = 2 };
+#define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
+#define VEHICLE_RESERVED_SLOT 99                        /* v->driver / v->gunner of a seat held by a reserved (spawn id) rider that has no actor slot right now: any value >= 0 but 0 (the player) */
+
+/* ---- marines walking to a seat (work item E, ai_go_to_vehicle, docs/VEHICLES.md "Marines boarding") ---- */
+#define VEHICLE_BOARD_MAX 16                            /* the Pelican has 12 rider seats, the Warthog 3 */
+#define VEHICLE_LOST_MAX 16                             /* riders of a destroyed vehicle waiting for the level to delete their units */
+typedef struct {
+    uint16_t spawn;                                     /* campaign spawn id + 1 of the unit walking, 0 a free row (the unit may not be resident: it is waited for) */
+    int8_t vehicle, seat;                               /* the table slot of the vehicle and the seat index within its type */
+    uint16_t age;                                       /* ticks since the order (a Dreamcast backstop, VEHICLE_BOARD_MAX_TICKS) */
+    uint16_t window;                                    /* ticks since the stuck window began (state_data->stuck_detection_time, 150 ticks) */
+    uint8_t stuck, failures;                            /* stuck_detection_counter (8 ends the walk), pathfinding_failures (50 ends it) */
+    uint16_t pad;
+    float point[2];                                     /* stuck_detection_point */
+    float dest[3];                                      /* where it walks to: the floor under the seat marker, valid when has_dest */
+    uint8_t has_dest, pad2[3];
+} vehicle_board_t;                                      /* 36 */
+typedef struct { int16_t spawn, slot; } vehicle_lost_t; /* spawn id + 1 (0 none) and actor slot + 1 (0 none) of a unit that rode a vehicle that was deleted */
 typedef struct {
     vehicle_t v[VEHICLE_MAX];
     uint32_t tick, serial_next;
@@ -185,6 +212,8 @@ typedef struct {
     float focus[3];                                     /* where the simulation set is centred (the player), set by vehicles_update */
     int16_t pilot_kill[4];                              /* P-C4: vehicle slots whose flight ended with `the pilot dies` (VEH_REC_PILOT_DIES), -1 free; the level kills the pilot (vehicle_pop_pilot_kill) */
     int16_t gone[4];                                    /* P-C2: placements whose recording_play_and_delete ended (the vehicle is destroyed), -1 free; the level reads and clears them (vehicle_pop_gone) */
+    vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
+    vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
 } vehicles_t;
 typedef char vehicles_t_must_fit_4k[(sizeof(vehicles_t) <= 4096) ? 1 : -1];
 
@@ -219,6 +248,13 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
                    uint32_t protect);
 void vehicle_destroy(vehicles_t *vs, int vi);
 int vehicle_find_placement(const vehicles_t *vs, int placement);   /* slot or -1 */
+/* unit_open (open 1) / unit_close (open 0) of a created vehicle (units.c :5436 / :5448 -> unit_animation_set_state, which does nothing when the state does not change, :10551). */
+void vehicle_door(vehicles_t *vs, int vi, int open);
+/* object_set_collideable (objects.c :763): the _object_no_collisions_bit. The port's kinematic ships (dropship, Pelican, Banshee, pods) have no collision geometry in the player's, the AI's or the
+ * Warthog's world at all, and a30's BSP vehicle floor / ceiling are 0 (the vehicles.c :2677 consumer), so the bit has no reader yet: it is kept, checkpointed with the table, for the day a
+ * vehicle collides with something (vehicle_collideable). */
+void vehicle_set_collideable(vehicles_t *vs, int vi, int collideable);
+int vehicle_collideable(const vehicle_t *v);
 void vehicle_wake(vehicles_t *vs, int vi);                         /* clears the at-rest state (enter, create, a script push) */
 /* One 30 Hz tick of every created vehicle.  ctl may be NULL.  focus (the player's position) may be NULL: no radius gate.  Returns the number of
  * world traces made (the budget gate: at most 34 per awake Warthog tick). */
@@ -243,6 +279,9 @@ typedef struct {
     int16_t steer_clip, speed_clip;                     /* DCN2 clip indices of the baked vehicle graph, -1 none */
     float steer_frame;                                  /* the steering grid cell, fractional: neg + clamp(turn / yaw_delta, -neg, pos); the clip is drawn at this frame */
     float speed_value;                                  /* wheel / wheel_circumference: the ground-speed overlay frame is value * frame_count */
+    int16_t door_clip, door_prev_clip;                  /* work item F: the base clip of the door state (-1: none, the model's default node orientations) and of the state before it */
+    float door_frame, door_prev_frame;                  /* whole ticks; the clip holds its last frame past its end */
+    float door_blend;                                   /* weight of the clip against the previous pose, (tick + 1) / 6, 1 when the blend is over */
     uint8_t susp_count;
     int16_t susp_clip[VEHICLE_MAX_SUSPENSION];
     float susp_value[VEHICLE_MAX_SUSPENSION];           /* 0..1, 0xff = 1 as OpenCE: the overlay frame is value * (frame_count - 1) */
@@ -432,6 +471,55 @@ void vehicle_ride_bind(vehicles_t *vs, vehicle_ride_slot_fn slot_of, void *user)
 int vehicle_ride_unload(vehicles_t *vs, int vi, unsigned mask, vehicle_unloaded_t *out, int max);
 /* The spawn ids that hold a reserved seat (the level keeps those units resident). Returns the count written. */
 int vehicle_ride_spawns(const vehicles_t *vs, uint16_t *out, int max);
+
+/* ---- marines boarding (work item E, docs/VEHICLES.md "Marines boarding") ----
+ * OpenCE: ai/ai_script.c ai_scripting_go_to_vehicle(_internal :4500, _override) and ai_scripting_going_to_vehicle :2078, ai/actions.c actor_action_try_to_enter_vehicle :3713,
+ * ai/action_vehicle.c (action_vehicle_setup_specific :707, action_vehicle_perform :775, action_vehicle_evaluate_seat :261, action_vehicle_desirable :211),
+ * units/units.c vehicle_scripting_find_available_seats :5252, unit_enter_seat.  A unit that is ordered walks (src/ai.c steer, AI_U_BOARD) to the floor under its seat, and
+ * takes the seat when it is within VEHICLE_BOARD_RANGE of the seat marker.  DC departures (docs/VEHICLES.md): no facing test and no enter clip (the marines' seat clips are not
+ * baked): the unit appears in the seat; the walk ends after VEHICLE_BOARD_MAX_TICKS at the latest. */
+#define VEHICLE_BOARD_RANGE 0.7f                        /* action_vehicle_evaluate_seat: within_range = distance_to_seat < 0.7 (2D, to the seat marker here) */
+#define VEHICLE_BOARD_STUCK_WINDOW 150                  /* action_vehicle_perform: the stuck check runs every 150 ticks ... */
+#define VEHICLE_BOARD_STUCK_DISTANCE2 25.0f             /* ... and counts when the unit moved less than 5 wu (distance squared < 25) */
+#define VEHICLE_BOARD_STUCK_LIMIT 8                     /* ... 8 counts end the walk (vehicle_entry_failed) */
+#define VEHICLE_BOARD_FAILURE_LIMIT 50                  /* pathfinding_failures above this end the walk (impromptu: 5) */
+#define VEHICLE_BOARD_MAX_TICKS 3600                    /* DC backstop, not OpenCE: a walk that has not ended in two minutes ends (no script may wait for ever on a port path that circles) */
+#define VEHICLE_BOARD_DEST_SLACK 0.4f                   /* DC: the walk destination follows a moving seat marker only when it drifted this far (wu); 0.4 + the 0.15 wu arrival stays inside VEHICLE_BOARD_RANGE */
+#define VEHICLE_BOARD_FLOOR_DROP 12.0f                  /* DC adaptation: how far under the seat marker the floor is looked for (OpenCE's entry points are on the floor already: action_vehicle_find_destination traces 4 wu) */
+typedef struct { uint16_t spawn; float dist2; } vehicle_board_cand_t;   /* a living, placed unit of the ai reference: its spawn id and its squared distance to the vehicle origin (ai_script.c :4543) */
+/* ai_go_to_vehicle / ai_go_to_vehicle_override: the units, nearest first and those already going to a vehicle last (:4491), take the seats of `mask` (bit n = the n'th seat of the
+ * type whose lower case label holds the script's text, the compiler resolves it) that nobody holds and nobody walks to, one seat each, in tag order.  Without `override` the loop
+ * stops at the first unit that is already going (:4560).  A unit that sits in a vehicle is skipped (action_vehicle_setup_specific needs vehicle_index NONE), a vehicle that lies on
+ * its side (up.k < 0.5) takes nobody (action_vehicle_desirable).  Returns the number of units sent. */
+int vehicle_board_order(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned mask, const vehicle_board_cand_t *cands, int count, int override);
+/* the row of a unit that walks to a seat, -1 none */
+int vehicle_board_find(const vehicles_t *vs, unsigned spawn);
+/* ai_going_to_vehicle: the units whose action is the vehicle action with this vehicle (:2089), -1 vi counts none */
+int vehicle_board_count(const vehicles_t *vs, int vi);
+/* where the unit walks to (the floor under its seat); 0 when it does not walk or has no spot yet */
+int vehicle_board_dest(const vehicles_t *vs, unsigned spawn, float out[3]);
+/* the spawn ids that walk (the level keeps those units resident like the seated ones) */
+int vehicle_board_spawns(const vehicles_t *vs, uint16_t *out, int max);
+/* the order ends without the seat (the unit died, was erased, was given another order) */
+void vehicle_board_cancel(vehicles_t *vs, unsigned spawn);
+/* The level's answers about a walking unit. actor: 1 the unit is resident and alive (pos = its feet), 0 it is not resident (the walk waits), -1 it is gone. floor: the floor point under a
+ * world point (the unit's feet height), 1 found. done: the row ended, seated 1 when the unit took the seat (it is now a reserved rider: vehicle_ride_bind), 0 when the walk failed. */
+typedef struct {
+    int (*actor)(void *user, unsigned spawn, float pos[3]);
+    int (*floor)(void *user, const float point[3], float out[3]);
+    void (*done)(void *user, unsigned spawn, int seated);
+} vehicle_board_ops_t;
+/* action_vehicle_perform for every row, one 30 Hz tick */
+void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_board_ops_t *ops, void *user);
+/* unit_scripting_enter_vehicle of a unit that is named by its spawn (the gunner): the first free seat whose label hash matches is reserved for the spawn at once (bound to an actor
+ * slot by vehicle_ride_bind while the unit is resident).  Returns the seat, -1 when none is free. A spawn that rides leaves its seat first. */
+int vehicle_ride_reserve(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned label_hash, unsigned spawn);
+/* object_delete of a vehicle deletes its children (objects.c object_delete_recursive): the riders are queued for the level (vehicle_pop_lost) and the vehicle is destroyed; the
+ * rows that walk to it end.  Returns the riders queued. */
+int vehicle_delete(vehicles_t *vs, int vi);
+/* The next unit that rode a deleted vehicle (out->spawn / out->slot hold id + 1, 0 none), 0 when the queue is empty. */
+int vehicle_pop_lost(vehicles_t *vs, vehicle_lost_t *out);
+
 /* unit_set_enterable_by_player */
 void vehicle_set_enterable(vehicles_t *vs, int vi, int enterable);
 /* hs_object_teleport -> hs_object_orient: the vehicle (a carried one is detached) is reset (velocities zero, not at rest) and set to the flag's position

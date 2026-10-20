@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Replace retail model geometry with opt-in ``import/prefer`` actor packages.
+
+Layout maps straight to a retail model path::
+
+  import/prefer/characters/cortana/cortana.dcactor
+
+The package donor must be that exact same retail model.  This keeps the retail
+model tag, node tree, markers and animation graph; only its DCMD geometry and
+base bitmap are replaced.  A missing prefer directory is deliberately a no-op.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import custom_models as cm  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+PREFER = ROOT / "import" / "prefer"
+
+
+def target_path(package: Path) -> str:
+    """``import/prefer/a/b.dcactor`` -> retail tag path ``a\\b``."""
+    return "\\".join(package.relative_to(PREFER).with_suffix("").parts)
+
+
+def packages() -> list[Path]:
+    return sorted(PREFER.rglob("*.dcactor")) if PREFER.is_dir() else []
+
+
+def signature(package: Path, skin) -> str:
+    """The package bytes and the skinning rule a model was built from: a different one rebuilds the geometry."""
+    return ("limbs:" if skin else "nearest:") + hashlib.sha1(package.read_bytes()).hexdigest()[:12]
+
+
+def apply(root: Path) -> dict:
+    """Apply every preferred actor package to one built map, safely and repeatably."""
+    root = Path(root)
+    found = packages()
+    if not found:
+        return {"models": 0, "note": "no import/prefer packages"}
+    model_rows = dict(cm.read_models((root / "models.pak").read_bytes()))
+    bitmap_rows = cm.read_bitmaps((root / "bitmaps.pak").read_bytes())
+    tagindex = cm.read_tagindex((root / "tagindex.bin").read_bytes())
+    infos = json.loads((root / "models.json").read_text(encoding="utf-8"))
+    bitmap_infos = json.loads((root / "bitmaps.json").read_text(encoding="utf-8"))
+    by_name = {row["name"]: row["tag"] for row in infos if "error" not in row}
+    info_by_tag = {row["tag"]: row for row in infos if "error" not in row}
+    updated = []
+    for package in found:
+        path = target_path(package)
+        tag = by_name.get(path)
+        if tag is None or tag not in model_rows:
+            continue  # A map need not contain every preferred retail model.
+        previous = info_by_tag[tag].get("preferred")
+        here = str(package.relative_to(ROOT))
+        if previous:
+            if previous != here:
+                raise cm.CustomModelError(f"{root.name}: {path!r} already has preferred mesh {previous}; rebuild models first")
+            existing = {name.rsplit("\\", 1)[1]: i for i, (_cls, name, _used) in enumerate(tagindex) if name.startswith("preferred\\" + path + "\\")}
+            if existing:
+                pkg = cm.read_package(package)
+                skin = None if pkg["meta"].get("skin") == "nearest" else cm.LIMB_SKIN.get(path)
+                if info_by_tag[tag].get("preferred_skin") == signature(package, skin):
+                    updated.append(path)
+                    continue
+                # the skinning rule changed since this model was built: build the geometry again over the same bitmaps
+                groups = cm.parse_obj_materials(pkg["obj"])
+                materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
+                bitmap_of = {material: existing[cm.clean(material)] for material in materials if cm.clean(material) in existing}
+                if len(bitmap_of) == len(materials):
+                    blob, stats = cm.build_blob(model_rows[tag], groups, materials, bitmap_of, skin)
+                    model_rows[tag] = blob
+                    for i, row in enumerate(infos):
+                        if row.get("tag") == tag:
+                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin))
+                            break
+                    updated.append(path)
+                    continue
+            # custom_models.apply drops every bitmap and tagindex row from its first custom tag up, so when it runs again after an earlier
+            # apply the model still names a preferred bitmap that is gone (the actor drew with no texture and, additive, vanished). The
+            # model keeps its node tree and markers, so it is its own donor: build it again with fresh bitmaps.
+        pkg = cm.read_package(package)
+        donor = pkg["meta"].get("donor")
+        if donor != path:
+            raise cm.CustomModelError(f"{package}: donor {donor!r} must equal replacement target {path!r}")
+        groups = cm.parse_obj_materials(pkg["obj"])
+        materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
+        if not materials:
+            raise cm.CustomModelError(f"{package}: no materials")
+        bitmap_of, entries = {}, []
+        for material in sorted(materials):
+            spec = materials[material]
+            texture = spec.get("texture")
+            if texture and texture not in pkg["files"]:
+                raise cm.CustomModelError(f"{package}: missing texture {texture!r}")
+            from PIL import Image
+            image = Image.open(io.BytesIO(pkg["files"][texture])).convert("RGBA") if texture else cm.flat_image()
+            name = f"preferred\\{path}\\{cm.clean(material)}"
+            old = [i for i, (_c, n, _u) in enumerate(tagindex) if n == name]
+            if old:   # an earlier build of this map (the retail models were converted again, custom_models did not run): keep its tag
+                bitmap_tag = old[0]
+                bitmap_rows = [r for r in bitmap_rows if r[0] != bitmap_tag]
+                bitmap_infos = [b for b in bitmap_infos if b.get("tag") != bitmap_tag]
+            else:
+                bitmap_tag = len(tagindex)
+                tagindex.append((b"mtib", name, 1))
+            encoded = cm.encode_image(image)
+            bitmap_of[material] = bitmap_tag
+            entries.append((bitmap_tag, material, encoded))
+        skin = None if pkg["meta"].get("skin") == "nearest" else cm.LIMB_SKIN.get(path)   # "skin": "nearest" in actor.json keeps the donor-vertex copy
+        blob, stats = cm.build_blob(model_rows[tag], groups, materials, bitmap_of, skin)
+        model_rows[tag] = blob
+        for bitmap_tag, material, encoded in entries:
+            bitmap_rows.append((bitmap_tag, 0, encoded["ow"], encoded["oh"], encoded["side"], encoded["fmt"], encoded["flags"],
+                                encoded["mips"], encoded["blob"]))
+            bitmap_infos.append({"tag": bitmap_tag, "name": f"preferred\\{path}\\{cm.clean(material)}", "type": "2d textures",
+                                 "usage": "default", "sequences": [], "preferred": True,
+                                 "data": [{"w": encoded["ow"], "h": encoded["oh"], "format": "a8r8g8b8", "side": encoded["side"],
+                                           "fmt": encoded["fmt"], "flags": encoded["flags"], "mips": encoded["mips"],
+                                           "bytes": len(encoded["blob"]), "cat": "default"}]})
+        for i, row in enumerate(infos):
+            if row.get("tag") == tag:
+                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin))
+                break
+        updated.append(path)
+    (root / "models.pak").write_bytes(cm.write_models(sorted(model_rows.items())))
+    (root / "bitmaps.pak").write_bytes(cm.write_bitmaps(bitmap_rows))
+    (root / "tagindex.bin").write_bytes(cm.write_tagindex(tagindex))
+    (root / "models.json").write_text(json.dumps(infos, indent=1), encoding="utf-8")
+    (root / "bitmaps.json").write_text(json.dumps(bitmap_infos, indent=1), encoding="utf-8")
+    return {"models": len(updated), "paths": updated,
+            "note": "no preferred targets in this map" if not updated else ""}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--map", default="a10")
+    ns = ap.parse_args(argv)
+    report = apply(ROOT / "assets_build" / ns.map)
+    if report["models"]:
+        print(f"preferred-models: {report['models']} replaced in {ns.map}: " + ", ".join(report["paths"]))
+    else:
+        print("preferred-models: " + report["note"])
+
+
+if __name__ == "__main__":
+    main()

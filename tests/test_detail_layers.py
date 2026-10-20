@@ -30,17 +30,19 @@ class Dep:
         return self.tag is not None
 
 
-def bitmap(index, w=256, h=256, mips=8, fade=0.0):
-    return SimpleNamespace(index=index, m=None, node={"bitmap data": [{"width": w, "height": h, "mipmap count": mips}],
+def bitmap(index, w=256, h=256, mips=8, fade=0.0, fmt="r5g6b5"):
+    return SimpleNamespace(index=index, m=None, node={"bitmap data": [{"width": w, "height": h, "mipmap count": mips, "format": fmt}],
                                                       "detail fade factor": fade})
 
 
 def senv(etype="normal", primary=None, secondary=None, micro=None, base=None, rescale=0, func="double biased multiply",
-         micro_func="double biased multiply", pscale=10.0, sscale=20.0, mscale=30.0):
+         micro_func="double biased multiply", pscale=10.0, sscale=20.0, mscale=30.0, bump=None, bump_scale=1.0):
     node = {"shader environment type": etype, "diffuse flags": rescale, "base map": Dep(base),
             "detail map function": func, "primary detail map scale": pscale, "primary detail map": Dep(primary),
             "secondary detail map scale": sscale, "secondary detail map": Dep(secondary),
             "micro detail map function": micro_func, "micro detail map scale": mscale, "micro detail map": Dep(micro)}
+    if bump is not None:
+        node.update({"bump map": Dep(bump), "bump map scale": bump_scale})
     return SimpleNamespace(cls="senv", path="levels\\test\\shaders\\ground", tag=SimpleNamespace(index=1, node=node))
 
 
@@ -107,6 +109,18 @@ class LayerChoiceTests(unittest.TestCase):
         l0 = cb.detail_layers(senv(primary=bitmap(5), base=bitmap(4), func="multiply"), 0, 1.0)[0]
         self.assertEqual((l0[0], l0[4], l0[3]), (5, cb.DETAIL_FUNC_MULTIPLY, cb.DETAIL_FAR_UNLIMITED))
 
+    def test_bump_fallback_only_without_real_detail(self):
+        bump = bitmap(8, 128, 64, fmt="p8 bump")
+        sh = senv(base=bitmap(4, 512, 256), bump=bump, bump_scale=2.0, rescale=2)
+        l0, l1 = cb.detail_layers(sh, 0, 1.0)
+        self.assertEqual(l0, (8, 8.0, 8.0, cb.DETAIL_FAR_UNLIMITED,
+                              cb.DETAIL_LAYER_BUMP | cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY))
+        self.assertEqual(l1, cb.DETAIL_NONE)
+        sh = senv(primary=bitmap(5), base=bitmap(4), bump=bump)
+        self.assertEqual(cb.detail_layers(sh, 0, 1.0)[0][0], 5)
+        self.assertEqual(cb.detail_layers(senv(base=bitmap(4), bump=bitmap(8, fmt="r5g6b5")), 0, 1.0),
+                         [cb.DETAIL_NONE, cb.DETAIL_NONE])
+
     def test_tested_and_other_classes_get_none(self):
         sh = senv(primary=bitmap(5), micro=bitmap(7), base=bitmap(4))
         self.assertEqual(cb.detail_layers(sh, 3, 1.0), [cb.DETAIL_NONE, cb.DETAIL_NONE])
@@ -141,24 +155,27 @@ class FarTests(unittest.TestCase):
 
 
 def v5_file(layers):
-    """A minimal DCBS v5: one material, no geometry, the given 2 detail layers."""
+    """A minimal DCBS v6: one material, no geometry, detail plus an empty world-reflection row."""
     blobs = {k: b"" for k in cb.DCBS_ORDER}
     blobs["materials"] = struct.pack("<IhHIHH", 10, -1, 3, 9, 0, 0)
     blobs["detail_layers"] = b"".join(cb.DETAIL_LAYER.pack(*ly) for ly in layers)
+    blobs["world_env"] = cb.WORLD_ENV.pack(NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     return cb.pack_dcbs(blobs, [1, 0, 0, 0, 0, 0, 0], (0, 0, 0), (1, 1, 1), NONE, (0, 0, 0, 0))
 
 
 class FormatTests(unittest.TestCase):
     LAYERS = [(5, 10.0, 12.0, 400.0, 0), cb.DETAIL_NONE]
 
-    def test_v5_header(self):
+    def test_v6_header(self):
         data = v5_file(self.LAYERS)
         version, materials = struct.unpack_from("<II", data, 4)
         off, count = struct.unpack_from("<II", data, 108)
-        self.assertEqual((version, materials, count), (5, 1, 1))
+        env_off, env_count = struct.unpack_from("<II", data, 116)
+        self.assertEqual((version, materials, count, env_count), (6, 1, 1, 1))
         self.assertEqual(off % 32, 0)
+        self.assertEqual(env_off % 32, 0)
         self.assertEqual(struct.unpack_from("<I", data, 64)[0], 128)
-        self.assertEqual(len(data), off + 40)
+        self.assertEqual(len(data), env_off + 40)
         self.assertEqual(cb.DETAIL_LAYER.unpack_from(data, off), self.LAYERS[0])
         self.assertEqual(cb.DETAIL_LAYER.unpack_from(data, off + 20), cb.DETAIL_NONE)
 

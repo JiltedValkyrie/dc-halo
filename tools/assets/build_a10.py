@@ -59,6 +59,7 @@ STEPS = {
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
     "hud-sprites": ["tools/assets/export_hud_sprites.py"],   # needs bitmaps.json
     "bsp": ["tools/assets/convert_bsp.py"],
+    "object-lights": ["tools/assets/export_object_lights.py"],   # bsp/<name>.dcl: the OpenCE object lightmap sample as a grid (reflection tint of the Chief visor); optional, needs only the map
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
     "tags": ["tools/assets/export_tags.py"],
@@ -71,6 +72,7 @@ STEPS = {
     "anims": ["tools/assets/convert_anims.py"],   # needs tags and models
     "impostors": ["tools/assets/bake_impostors.py", "--preview"],   # needs models and anims; editor card previews
     "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
+    "preferred-models": ["tools/assets/apply_preferred_models.py"],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/audio/convert_audio.py"],
     "stitch-music": ["tools/audio/stitch_music.py"],
@@ -87,7 +89,7 @@ STEPS = {
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.
-GROUPS = {"profile-bake": ["custom-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]}
+GROUPS = {"profile-bake": ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]}
 PROFILE_STEPS = ("campaign-runtime", "placements", "cinematics", "scripted-impostors")   # steps that depend on the pinned editor version
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 
@@ -389,11 +391,12 @@ def campaign_dependencies(source, staged):
             animation_bytes = graph_bytes(anims, graphs)
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision_bytes = area.with_suffix(".dcc").stat().st_size
+            light_bytes = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0   # object light grid (optional)
             areas[bsp_name] = dict(placements=count, models=len(needed), model_bytes=model_bytes,
                                    animation_graphs=len(graphs), animation_bytes=animation_bytes,
                                    player_body_bytes=body_share,
-                                   bsp_bytes=bsp_bytes, collision_bytes=collision_bytes,
-                                   main_ram_asset_floor=bsp_bytes + collision_bytes + model_bytes + animation_bytes + campaign_bytes)
+                                   bsp_bytes=bsp_bytes, collision_bytes=collision_bytes, object_light_bytes=light_bytes,
+                                   main_ram_asset_floor=bsp_bytes + collision_bytes + light_bytes + model_bytes + animation_bytes + campaign_bytes)
     if missing:
         raise ValueError(f"campaign model tags absent from models.pak: {sorted(missing)}")
     return {"available": True, "missing_models": [], "areas": areas,
@@ -454,7 +457,7 @@ def main(argv):
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn", ".dcl"):
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two

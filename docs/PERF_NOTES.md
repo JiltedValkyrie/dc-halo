@@ -435,12 +435,12 @@ Reading it (CONFIRMED by the harness unless marked):
 
 ### Remaining departures from OpenCE (Dreamcast constraint, or not traced)
 
-- Turn speed 300 deg/s for every actor kind and begin-movement angle 30 degrees: the biped and actor tags' own values are not exported (HYPOTHESIS; 300 is the a10 cyborg's value from
-  `docs/CAMPAIGN_PRESENTATION.md`, 30 is OpenCE's fallback at `actor_moving.c:2416`). The wall test of the gate is the previous tick's thwarted move, not OpenCE's 0.4 wu line test
-  (a world trace per moving unit per tick).
-- A moving unit faces its movement, not its target. OpenCE faces the target and strafes with the move left / right / back clips (`bipeds.c:3607-3634` picks them from the throttle
-  direction); the port has only move front, so a unit that walks away from the player while shooting walks and shoots backward. Fix: move-back/left/right clips
-  and a facing-relative throttle (not done).
+- Begin-movement angle 30 degrees: OpenCE's fallback at `actor_moving.c:2416`. The actr tag's `begin_movement_angle` (`actor_definitions.h:117`) becomes `runtime_begin_movement_angle_cosine`
+  (`:118`, used at `actor_moving.c:2482` beyond 0.8 wu) in a tag postprocess that is NOT in the OpenCE source, so the a10 effective value (the earlier investigation said cosine 0.0, i.e.
+  a 90 degree gate; cos(0) would be 1.0) is unverified: HYPOTHESIS, left at 30 degrees (WP7b item 5: not implemented for that reason). The wall test of the gate is the previous tick's
+  thwarted move, not OpenCE's 0.4 wu line test (a world trace per moving unit per tick).
+- Turn speed: since WP7b per kind (see "WP7b" below); jackal and hunter keep 300 deg/s (not read).
+- (Closed by WP7b) A moving unit faced its movement, not its target, and had only move front. It now keeps OpenCE's candidate facing and plays move back / left / right.
 - No pathfinding surface (`ai/path.c`, up to 131072 surfaces): inside a cluster a unit walks straight. The stuck detour is a Dreamcast substitute for OpenCE's avoidance rays
   (`actor_moving.c:1380-1470`) and path surface, not a port of them (HYPOTHESIS that it behaves similarly on open ground).
 - A stationary unit turns at the same 300 deg/s toward its target; OpenCE turns the upper body first and starts a turn clip past a 90 degree threshold (`biped_update_turning`).
@@ -456,6 +456,90 @@ Reading it (CONFIRMED by the harness unless marked):
 3. Frame time: the `TRACE move` and `steer` counters and FP_PHYSICS in a crowd (the sim moves every unit every tick now).
 4. Enemies turning in place before they set off is intended (gate at 30 degrees); if it looks sluggish the turn speed is the tag value to dig out. A unit just alerted stands for up
    to half a second before it picks a position (phase 8 timeslice); if that looks wrong it is the timeslice, not the steering.
+
+## AI facing while fighting (WP7b, 2026-10-19): coded, host tests green, boot pending
+
+User report after booting WP7: the AI is good, but enemies often face AWAY from the player to shoot him. Two causes, both found in the WP7 code:
+
+- A. A unit at its firing position (`GP_AI_HOLD`, `src/ai.c` squad_tick) never turned to its target: WP7 removed the yaw write from `sense()` and `move_actor`'s HOLD/OBEY branch
+  returned before `face_target`. The held body kept its last walking heading and shot from it.
+- B. A moving unit always faced its movement heading and always played move-front, so a unit that retreats or strafes while shooting looked like it shot backward / sideways.
+
+### OpenCE trace (source `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`, lines re-read for this change)
+
+| Source | What it establishes (CONFIRMED) |
+|---|---|
+| `ai/action_fight.c:100-122` `action_fight_control` | `look.primary_priority = 5`, `primary_direction.type = 2` (target); 7 once `combat_status >= 5`. Priority 5 is `_primary_priority_aiming` (`ai/actors.h:63-71`), above `_primary_priority_facing` (3) |
+| `ai/actor_looking.c:1961-1988` `actor_look_affect_movement` | priority >= facing and a non-movement direction => `control.moving_forced_by_aiming = TRUE`, `moving_forced_aim_direction` = the decoded target direction |
+| `ai/actor_moving.c:3350-3361` | cleared only when `movement_type != combat` or the actr flag `standing_must_move_forward` (crouching: `crouching_must_move_forward`, chosen by `crouch`; `action_fight.c:104` sets `moving_crouch = FALSE` so a fighting unit reads the standing bit) |
+| `ai/actor_moving.c:2529-2538`, `:2854-2929` `actor_move_calculate_controlled_by_aiming` | four candidate facings of the movement vector m: `[0]` m, `[1]` -m, `[2]` (-m.j, m.i), `[3]` (m.j, -m.i) (`:2872-2882`, enum `_actor_facing_*` `:248-254`); picked by best aim dot with hysteresis on the current facing: `aim_dot > best ? (face_dot > best_face \|\| best_face < 0.5) : (face_dot > best_face && aim_dot > 0.5)` (`:2913-2916`) |
+| `ai/actor_moving.c:2680-2699` | body-frame throttle by candidate: front i=1, back i=-1, `[2]` ("left") j=-1, `[3]` ("right") j=+1 |
+| `units/bipeds.c:3607-3635` | clip from the throttle: `\|i\| >= \|j\|`: move_front (i >= 0) or +1 back; else j >= 0 => +2 left, j < 0 => +3 right. So candidate `[2]` plays move-RIGHT (the unit moves to its right while its body faces m rotated +90 degrees), candidate `[3]` move-LEFT. Halo's local j axis points left |
+| `units/bipeds.c:3428-3460` | a moving biped turns `moving_turning_speed / TICKS_PER_SECOND` per tick toward the desired facing |
+| `ai/actor_moving.c:2411-2416`, `:2682` | the throttle opens only when the facing is within the begin-movement angle of the desired facing (the gate is measured against the DESIRED facing, i.e. the candidate) |
+| `ai/action_obey.c:1137-1186` | a command list unit aims at its target only with the targeting bit (`:1170-1176`, priority 7); `destination_facing` at the destination is `exact_facing` (priority 4) toward the facing point (`:1146-1160`) |
+
+### What changed
+
+1. `src/gameplay.c move_actor`: a HOLD unit calls `face_target` every tick (turning rate limited); an OBEY unit does the same while it is armed and perceives a target, and not while a
+   go-to-and-face order owns the facing (new `GP_AI_KEEP_YAW` ai flag, set by `src/ai.c` while `AI_CL_FACE` is up, because `cl_perform` writes the yaw there).
+2. `src/gameplay.c pick_move_facing`: the OpenCE candidate selection above, exactly, in 2D with SH4ZAM (`shz_vec2_dot`, `shz_vec2_normalize`, `shz_sincosf`, `shz_atan2f`). Used when the unit is
+   engaged (armed, `last_seen > 0`, `target != -2`) and not OBEY; otherwise the movement heading as before. The throttle gate and the turn run against the chosen candidate. The world
+   movement `delta` stays along m, so collision, `ai.c` steering and the stuck detector are untouched. `gameplay_actor_t.move_dir` (new, derived each throttle tick, not saved):
+   `GP_MOVE_FRONT/BACK/FACE_LEFT/FACE_RIGHT`.
+3. `src/level.c`: `model_t.move_dir_clip[3]` / `stance_dir[][3]` hold the move-back / left / right clips found with `anim_find_related` on the model idle and on every weapon class idle (the
+   clips are in `anims.pak`; checked: stand rifle, pistol, unarmed, missile and sword all carry back/left/right in the a10 paks); `actor_move_clip` picks the clip of `a->move_dir`
+   (falls back to the move-front of the class when a class lacks it), used by `actor_locomotion` (the animator), `actor_footsteps` (so the steps do not go silent while strafing), and
+   `actor_unit_state` returns the matching `ANIM_UNIT_MOVE_*` (the fire overlay loops only in move_front, `units.c:7951`, as OpenCE).
+4. Per kind turning speed (`turn_step_of`): elite 5.894 rad/s (338 deg/s), grunt 3.1416 (180 deg/s), the rest 300 deg/s. These values are the investigation's reading of the a10 bipd tags (cyborg
+   and elite 5.894, marine / crewman / captain 5.236, grunt 3.1416); I did not re-read the tags. Jackal and hunter: not read, kept at 300 (HYPOTHESIS).
+
+### Departures and differences (labelled)
+
+- CONFIRMED difference: the port has no captain kind (a captain is a `GP_MARINE`). Only the a10 captain has the standing must-move-forward bit (elite, grunt and the armored marine have neither;
+  the crewman only the crouching bit, and the port has no crouching move). So in the port no kind is forward-only and a captain strafes where OpenCE keeps it facing forward. Per-kind switch not
+  added (it would be dead code); add `forward_only(kind)` in `move_actor` if a captain kind appears.
+- The aim stays the body facing. OpenCE aims the weapon independently of the body within `maximum_aiming_deviation` (`ai/actor_looking.c:1501-1544`, `:616-633`) and only fires when the weapon
+  vector is aligned (`actor_combat.c:2010`, not evaluated in the port, see the fire model comment). So a unit that already walks AWAY from the player when it first sees him keeps running with its
+  back turned (the hysteresis keeps the candidate it faces; this is the OpenCE rule, not a port bug), and the port still shoots from that pose where OpenCE would aim over the shoulder or hold
+  fire. This is the remaining off-angle in the table below.
+- No upper-body turn clip, no 0.4 wu wall line test, begin-movement angle 30 degrees (see "Remaining departures").
+
+### Before and after (`AI_WALK_PRINT=1 python -m unittest tests.test_ai_walk`, `tests/ai_walk_test.c`)
+
+Per shot: the angle between the shooter's body yaw and the direction to `game.player_pos`; "held" = `GP_AI_HOLD`, "moving" = under throttle. Counts are shots over 45 / 90 / 135 degrees of n.
+`fight`/`fightgrunt`: the 61 shooting legs (marine / grunt); `fighthold`: the same legs, the unit keeps shooting 5 s after it arrives; `enc`: the real squads of 5 encounters (the player jumps
+to another spot every 150 ticks, so a few shots fall inside a turn).
+
+| shots | baseline (WP7) | WP7b |
+|---|---|---|
+| fight held | 56 / 13 / 0 of 225 | 0 / 0 / 0 of 233 |
+| fightgrunt held | 41 / 14 / 0 of 200 | 0 / 0 / 0 of 209 |
+| fighthold held (after arriving) | 507 / 311 / 128 of 752 | 7 / 3 / 1 of 774 |
+| enc held | 1258 / 956 / 496 of 1639 | 13 / 8 / 5 of 1642 |
+| fight moving | 280 / 194 / 92 of 421 | 99 / 44 / 27 of 423 |
+| fightgrunt moving | 187 / 130 / 62 of 287 | 71 / 32 / 23 of 303 |
+| fighthold moving | 263 / 193 / 89 of 401 | 89 / 42 / 27 of 407 |
+| enc moving | 102 / 91 / 83 of 182 | 15 / 7 / 0 of 189 |
+| moving shots by move_dir (fight; front / back / face-left / face-right) | n/a (all front) | 235 / 68 / 61 / 59 |
+
+Every remaining moving shot over 90 degrees is `move_dir` 0 (front): a unit already walking away when it sighted the player (the hysteresis case above).
+
+Movement (WP7 metrics, same harness): legs arrived (walk 68 / walkm 17 / walks 51 / fight 53 / fightgrunt 53) unchanged; fight moved_ratio 0.961 -> 0.985, fightgrunt 0.980 -> 0.985; thwarted
+moves (wall rubbing) fight 754 -> 789 (10.7 -> 10.9 per 100 moves), fightgrunt 422 -> 473 (5.1 -> 5.5), enc 10 -> 10, walk/walkm/walks identical (no target, nothing
+changes); enc held ticks 34583 -> 34749, firing position switches 3 -> 3, reversals 0; fight idle-legs ticks 82 -> 29 of 5481, fightgrunt 59 -> 78 of 7220 (slower grunt turn); largest yaw change per
+tick 10.0 (marine), 6.0 deg (grunt). `face_off_ticks` (body more than 60 degrees off its motion) rises 693 -> 3512 in the marine fight legs: that is the strafe, intended. The slightly higher
+thwarted counts come from the strafing/backing units spending more ticks at walls; still far below the pre-WP7 baseline (5240 tick-equivalents).
+
+### What to look for when booting
+
+1. Hold a position in front of a group: after they arrive at their firing positions they should turn to face you within about a third of a second and stay facing you (also when you move round them).
+2. Run backwards / sideways while they shoot: units that retreat or strafe to a firing position should keep facing you, and the back-step / strafe clips should play (move-back, move-left,
+   move-right), with footsteps continuing.
+3. Expected leftovers: a unit that was already running away when it saw you can still shoot with its back turned for a moment (OpenCE's hysteresis; the aim-over-the-shoulder / fire gate is not in the port). Grunts turn visibly
+   slower, elites a little faster.
+4. No new wall rubbing: units should still stop pushing at walls after the three strikes and take another position.
+5. A scripted go-to-and-face unit (cutscene, ambush marker) must still end looking where the script says.
 
 ## Phases 6-8 (2026-10-19): OpenCE sim fidelity, coded, host tests green, boot pending
 
@@ -541,3 +625,71 @@ at most 4 per tick (one unit's choice), usually 1-2; PRED about -95% once the pa
 FP_AI + FP_PHYSICS down, hitch lines should stop naming AI.
 Checklist: approach encounters cold (sensible positions when first seen, no statues longer than about a second, no catch-up teleport); a full firefight (cover, bursts,
 reactions; AI seeing through glass is OpenCE); allies do not fire through you; clear a room, leave, return (state sane); report TRACE / PRED / SIM rows against Boot B.
+
+## 2026-10-19: depth cues (object lighting, fog, object shadows), dev image, boot pending
+
+Baseline the user reported before this change: a10a firefight in the cryo / hangar area at 34 fps, ranging 30-40 fps.
+
+What the change costs (design, not measured yet):
+
+| Item | Where it runs | Expected cost |
+|---|---|---|
+| Atmospheric fog | PVR fog table, per pixel | none on the SH4; registers rewritten only when the fog changes |
+| Object lighting LIGHTMAP | model vertex loop | one more FIPR and six multiply-adds per model vertex, about +0.3 to +0.6 ms at 10-13k model vertices; one 5-point grid query per object that moved 0.05 wu |
+| Object shadows (8) | translucent list | one BSP ray per moved caster, 4 vertices each, 2 KB VRAM |
+
+Boot checklist (`out/halo-dce-dev.cdi`):
+
+1. a10a cryo bay (the screenshot spot): the technician and the Chief take the room's light (darker, coloured), soft shadows under feet, the
+   far room fades to black.
+2. The same firefight spot with VERBOSE: frame ms and FP_MODELS against the 30-40 fps baseline. Then VIDEO MORE OBJECT LIGHTING SIMPLE and
+   OBJECT SHADOWS OFF to see what each costs.
+3. a30 outdoors: blue-grey distance fog; inside a structure, purple fog. Sky and space backdrop must not turn into fog colour.
+4. Glow, muzzle flashes, Cortana: additive, never fogged; they should not show a fog-coloured halo.
+5. Report: shadows on stairs or ledges floating, a shadow on a wall, a character too dark in a dim room (OBJ_LIGHT_GAIN 1.6).
+
+## Per-instance detail for every model (user decision C, 2026-10-19): coded, host tests green, next game build, boot pending
+
+The user asked for the editor's LOD choice on every model, not only characters (dce-map-editor *Detail: Automatic / Always high /
+Always low*). Labelled Dreamcast departure (AGENTS.md):
+
+- **OpenCE** (re-read in `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`): `models/models.c:1046-1050` picks the geometry detail
+  level from the projected size alone (`level_of_detail_pixels` against `detail_cutoff_pixels`); `render/render_objects.c
+  object_get_level_of_detail_pixels` returns `REAL_MAX` for a movie star while a cinematic plays (always the highest LOD). There is no
+  per-object choice.
+- **Constraint**: the SH4 is bound on model vertices (Boot E: the draw_part vertex loop is 75% of model time) and the PVR vertex list
+  has a fixed budget; a per-object pin is the user's tool to spend that budget where it shows.
+- **Smallest adaptation**: one rule after every lowering rule of `src/level.c draw_models` (impostor_choose, vehicle_lod, the far
+  scenery LOD line, the character LOD rule), factored into `src/placement_lod.h placement_lod_mode` (host test
+  `tests/placement_lod_test.c`, wiring `tests/test_placement_lod.py`):
+  - Automatic: unchanged (the character rule for characters, the port's size / budget rules for everything).
+  - Always low: a near mesh becomes the far mesh, any model.
+  - Always high: a far mesh chosen by the size, pressure, VIDEO MORE always_far, far-scenery or character rules becomes the near mesh
+    again, **unless the object share of the opaque list is spent** (`choice.list_full`, the cap keep_far and shooters use), so a pinned
+    high object can never draw past the object vertex budget; drops (`NONE`) and cards are never changed.
+  - Exempt: hero models (`HERO_MODELS`) and movie stars in a cinematic, as before and as OpenCE.
+  - The camera-inside fix (a hollow model keeps its near mesh) still runs after it.
+- **Remaining difference**: a pinned object's LOD no longer follows OpenCE's size rule; Always high costs the near mesh's vertices
+  wherever it is drawn (bounded by the object share), Always low shows the far mesh up close. Old files hold zeros (Automatic), so an
+  image without pins draws exactly as before. Characters pinned High were previously only spared the character rule; now the size and
+  pressure rules spare them too (the user's request).
+
+Boot checklist (after the next game build, `out/halo-dce-dev.cdi`): pin a prop or door to Always low in the editor, Save, Build game:
+it shows its simple version up close. Pin a far crate row to Always high: it keeps its detailed version far away; the VERBOSE object
+budget line must not overflow (the cap). Heroes and the cutscene stars look unchanged.
+
+### Same day: reflections rework (user: banding, too far, 9 fps on Fidelity)
+
+- The world reflection pass had no distance limit: it walked chunks nearest first until its 6000 vertex budget ran out. It now stops at
+  REFLECTION DISTANCE (default 12 wu) and fades over the last 30% (`detail_fade.h`), like the detail maps.
+- WALL REFLECTIONS BASIC / MEDIUM are a fake that needs no second pass: the real pass's per vertex colour times the reflection map's mean
+  (BASIC) or a bilinear sample of a 32 px RAM copy (MEDIUM, `env_probe.h`), added through the base pass's PVR offset colour. Cost: the
+  env maths per reflective vertex in range (one or two fsrra and a 4 KB table lookup), no second transform, clip or TA submission, no VRAM
+  for the map. FULL keeps the real pass. Balanced now uses MEDIUM; Fidelity FULL to 16 wu.
+- VERBOSE shows `refl` ms on the `ms AI ...` line: the sheen loop or the real pass.
+- Per target sliders replace REFLECTIONS / TARGET: wall, vehicle, armour (OFF / BASIC / MEDIUM / FULL), and REFLECTION DISTANCE.
+- Fidelity's other costs are unchanged and probably larger than the reflections: detail and bump maps to 24 wu (two more passes over
+  the world), object detail Fidelity (near meshes for everyone), 16 shadows. Compare the `detail`, `refl` and model rows on the boot.
+- Enemy sheen (user request): Elite / Grunt / Jackal soso cube reflections as a base pass offset colour on the near mesh only (ARMOUR
+  REFLECTIONS MEDIUM / FULL; none on Performance). Cost: one FIPR and a few multiply-adds per near enemy vertex, no pass. a30 models.pak
+  rebuilt (only those three models changed; cards re-baked, identical); a10 models.pak still needs the models step (the map editor had it open).

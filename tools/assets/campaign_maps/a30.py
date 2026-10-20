@@ -15,7 +15,9 @@ VEHICLE_PATH_OBJECTS = ("foehammer_first", "foehammer_rubble", "foehammer_cliff"
 VEHICLE_PATH_OBJECTS += ("lifeboat_1", "lifeboat_2", "lifeboat_3", "intro_pod", "intro_pod_2")   # P-C5: the five lifepod_entry placements (recorded_paths.py A30_POD_CHAINS)
 # P-C3: the seat labels of the palette types whose squads are loaded and unloaded by a seat TEXT (units.c uses a lower case substring match, the compiler turns it into a seat mask over these,
 # in the tag's seat order = the order of vehicles.bin). tests/test_vehicle_squads.py compares them with assets_build/a30/vehicles.json.
-SEAT_LABELS = {"banshee": ("B-driver",),   # P-C4: its one seat is driver and gunner in the tag (flags 28)
+SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"),   # work item E: ai_go_to_vehicle picks seats by the same lower case substring rule (units.c vehicle_scripting_find_available_seats)
+              "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),
+              "banshee": ("B-driver",),   # P-C4: its one seat is driver and gunner in the tag (flags 28)
               "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
                               "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}
 # P-A5, Decision 3 (HYPOTHESIS, needs the user's yes): True makes the first vehicle_unload of a squad that vehicle_load_magic put into a c_dropship place the squad on a ring
@@ -23,8 +25,27 @@ SEAT_LABELS = {"banshee": ("B-driver",),   # P-C4: its one seat is driver and gu
 # `dropship_squads` lists them either way. Not OpenCE: OpenCE delivers the squad by the dropship itself (phase P-C3). Since P-C3 the c_dropship is simulated, so the squads ride it and
 # this flag has no effect on a squad that vehicle_load_magic seats.
 DROPSHIP_INTERIM = False
+# The scenario bipeds placed dead (OpenCE units.c unit_place, _scenario_unit_dead_bit) become campaign/bodies.bin (tools/assets/placed_bodies.py):
+# corpse-pool bodies at their placement, or at the objects_attach marker setup_dead gives them. a10 and the Alpha maps do not set this.
+PLACED_DEAD_OBJECTS = True
+# The scripts whose objects_attach / custom_animation / ai_disregard on those bipeds are baked into bodies.bin (setup_dead puts the three dead marines
+# and the dead pilot into the crashed pod). cutscene_intro attaches and animates pilot_intro too, but in the flying entry pod and alive: not baked.
+PLACED_DEAD_SCRIPTS = ("setup_dead",)
+# Machines (mach tag paths) besides the `\doors\` ones whose OpenCE collision model is baked into doorcoll.pak and added as device boxes (convert_door_collision.py,
+# convert_campaign.py machine_collides). OpenCE collides every machine's coll tag (objects collision_model, physics/collisions.c); the port bakes the ones a map needs.
+# a30: the torpedo bridge over the 18 wu floor gap of the cave (measured, tests/bridge_test.c) (device group `bridge_control_position`, driven by the `bridge_control` control): solid where it is posed.
+# Work item E: the scenario bipeds the scripts turn into units of a squad. mission_first runs object_create @gunner, unit_enter_vehicle @gunner @jeep "w-gunner" and ai_attach @gunner
+# first_marine/left_back (OpenCE ai_script.c ai_scripting_attach): the marine of the Warthog's gun. The port has no unit outside the AI actors and the player, so the biped is one more spawn row
+# of that squad (convert_campaign.named_bipeds, campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT): created by its object_create (not by the ai_place of first_marine), seated by name, an actor of the squad.
+NAMED_BIPEDS = {"gunner": ("first_marine", "left_back")}
+COLLIDING_MACHINES = ("levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge",)
 FLAGS = 0
 MOVIES = ()
+# Work item F. The in-level cutscene bodies the player may skip: `(if (cinematic_skip_start) (cutscene_intro))` of mission_a30. OpenCE skips by reverting the game to the save that
+# cinematic_skip_start makes (player_control.c:1804 -> main.c:2013 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false). The three extraction bodies
+# (mission_extraction_*_skip, which end the map) are NOT listed: their revert would restore a Pelican in flight with the player seated, which nothing here has exercised; they stay
+# unskippable (the approximated-true predicate) until a dev image has judged the intro's.
+SKIPPABLE_BODIES = ("cutscene_intro",)
 SKIPPED_STATICS = {
     "cutscene_bridge": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port; follow-up F3",
 }
@@ -33,6 +54,7 @@ SCOPE = "Dreamcast gameplay adaptation of a30 through the generic compiler; unsu
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "The Warthog is real (create, destroy, enterable, teleport, seat tests, volume tests, enter, exit, rider freeing: vehicles spec P-B5); the Pelican is real since P-C2 (baked recording paths, recording_time, hover, cargo seat, player load_magic); dropship, Banshee and lifepod ops, recorded unit control and unload are skipped and logged until phase C",
+    "The marines board (work item E): ai_go_to_vehicle / ai_going_to_vehicle are real for the resident units of the reference (they walk to the floor under the seat and sit down, no enter clip, no facing test); the Warthog gunner seat holds a marine (the named biped gunner) that fires nothing",
     "cutscene_bridge is skipped and logged; cutscene_intro (P-C5, F3) plays its camera, fades, sounds and the two pods, and skips the pilot attach, the custom animations, the Chief and his first person camera",
 ]
 
@@ -44,6 +66,20 @@ def bsp_names(pack, scn):
 def threads(inventory, scripts):
     """The automatic entry points in inventory order, gate 0 (no stage gates)."""
     return tuple((inventory["scripts"][k]["name"], 0) for k in scripts["automatic_entrypoints"])
+
+
+def startup_tracks(c, k, start_point):
+    """The encounters OpenCE creates at map load. encounters.c:1735 encounters_create_for_new_map calls encounter_create (which places every squad of the
+    encounter, :2150) for each encounter whose flags bit 0 (_encounter_not_initially_created_bit, :394) is clear. a10 does the same in its opening track.
+    a30 has one: mid_cliff_1 (3 jackals guarding the cliff); the other 21 are placed by scripts. One track with the spawn events, gate 0, runs once on the first tick."""
+    initial = [i for i, e in enumerate(c.inv.get("encounters", [])) if not e["flags"] & 1 and any(s["starting locations"] for s in e["squads"])]
+    if initial:
+        c.track("dc_initial_encounters", 0, lambda: [c.event("spawn", i) for i in initial], loop=False)
+
+
+def initial_encounters(inventory):
+    """The names startup_tracks places (runtime_audit.json `initial_encounters`, tools/assets/audit_a30_spawns.py)."""
+    return [e["name"] for e in inventory.get("encounters", []) if not e["flags"] & 1 and any(s["starting locations"] for s in e["squads"])]
 
 
 def point_bsp(name):

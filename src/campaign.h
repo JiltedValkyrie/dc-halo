@@ -15,7 +15,7 @@
 #define CAMPAIGN_MAX_ENCOUNTERS 64
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
 #define CAMPAIGN_MAX_GROUPS 32     /* scenario device groups (a50 has 26) */
-#define CAMPAIGN_MAX_SPAWNS 512
+#define CAMPAIGN_MAX_SPAWNS 768   /* a10 296 rows, a30 391, a50 689 (one per placed starting location, tools/assets/convert_campaign.py MAX_SPAWNS); a multiple of 32 (the spawn bit arrays) */
 #define CAMPAIGN_NONE 0xffffffffu
 #define CAMPAIGN_GLOBAL_STAGE 127u
 #define CAMPAIGN_MAX_NAV 4   /* OpenCE MAXIMUM_NUMBER_OF_NAV_POINTS (hud_nav_points.c) per player */
@@ -24,7 +24,7 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_EQUIPMENT, CAMP_TELEPORT, CAMP_DOOR, CAMP_DIALOGUE, CAMP_WIN,
        CAMP_BSP, CAMP_TUTORIAL, CAMP_KILL, CAMP_MUSIC,
        CAMP_RUMBLE_SET, CAMP_RUMBLE_START, CAMP_RUMBLE_STOP,
-       CAMP_NAV_ON, CAMP_NAV_OFF,     /* NAV_ON: arg cutscene flag, aux hudg arrow, value z offset; NAV_OFF: arg cutscene flag */
+       CAMP_NAV_ON, CAMP_NAV_OFF,     /* NAV_ON: arg cutscene flag (or CAMP_NAV_OBJECT | scenario object name), aux hudg arrow, value z offset; NAV_OFF: arg likewise */
        CAMP_EFFECT,                   /* effect_new at a cutscene flag: arg flag, aux the effect's snd! tag (CAMPAIGN_NONE none), value fireball radius */
        CAMP_ACTOR,                    /* staging op on an ai reference: arg the ai ref, aux CAMP_ACTOR_*, value the absolute health for CAMP_ACTOR_HEALTH */
        CAMP_HELP,                     /* scripted HUD help: aux CAMP_HELP_*, arg the bool / message index / help screen */
@@ -41,13 +41,16 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
 /* CAMP_PLAYER aux. INPUT: arg 0 / 1, player_enable_input (players.c:893). HUD_SHOW / HUD_BLINK: arg the CAMP_HUD_* piece, value 0 / 1 (hud_show_*, hud_blink_*,
  * hud.c). MAX: unit_set_maximum_vitality (unit_scripting_commands.c:21), value the body maximum, arg the shield maximum (0 takes the shield away).
  * CURRENT: unit_set_current_vitality (:46), value the body, arg the shield, both absolute. INVERT_PITCH: arg 0 / 1 (player0_look_invert_pitch).
- * RUMBLE: one motor impulse, value the scale, arg = ticks | motor << 16 (0 low frequency, 1 high). */
-enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAYER_MAX, CAMP_PLAYER_CURRENT, CAMP_PLAYER_INVERT_PITCH, CAMP_PLAYER_RUMBLE };
+ * RUMBLE: one motor impulse, value the scale, arg = ticks | motor << 16 (0 low frequency, 1 high).
+ * DAMAGE (work item F, hs damage_object on the player: damage.c object_cause_damage): value the upper and arg the lower bound (the bits of a float) of the effect's
+ * random_range(damage_lower_bound, damage_upper_bound) (damage.c:1458); the runtime draws the amount and puts it through the shield and body pools. */
+enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAYER_MAX, CAMP_PLAYER_CURRENT, CAMP_PLAYER_INVERT_PITCH, CAMP_PLAYER_RUMBLE, CAMP_PLAYER_DAMAGE };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
  * (camera_scripting.c:277). */
-enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET };
+enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET,
+       CAMP_CAMERA_SKIP };   /* cinematic_skip_start_internal / _stop_internal (cutscene/cinematics.c:163, :171): arg 1 / 0, the window in which the accept button reverts the game to the save made right after it */
 enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FADE_IN, CAMP_SCREEN_FADE_OUT,
        CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
@@ -69,9 +72,20 @@ enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
  * seat of the mask leaves it (arg unused, 0). 6 stays reserved.
  * P-C4 (Banshee): LOAD_SQUAD with the driver seat's mask seats the pilot (the Banshee's seat is driver and gunner in the tag); RECORDING plays a flight baked from a command list.
  * P-C5 (lifepods, in-level cutscene F3): CAMERA (camera_set_relative, camera/camera_scripting.c scripted_camera_set with a relative object): aux names the vehicle the camera follows,
- * arg the cutscene camera point (campaign/cameras.bin), value the transition ticks, which must be 0 (a30's one use); the point's position is an offset from the vehicle. */
+ * arg the cutscene camera point (campaign/cameras.bin), value the transition ticks, which must be 0 (a30's one use); the point's position is an offset from the vehicle.
+ * Work item E (marines boarding): GO_TO (ai/ai_script.c ai_scripting_go_to_vehicle(_override)): aux names the vehicle, arg the ai reference, value = the SEAT MASK (as LOAD_SQUAD) | 65536 for the
+ * override form. The living, placed and resident units of the reference that are not seated walk to the free seats of the mask (src/vehicle.c vehicle_board_order) and sit down. ENTER of a
+ * named biped (CAMP_AI_NAMED | the scenario object name as arg, value = hash | 1 << 16) seats the unit of that name at once, resident or not (vehicle_ride_reserve).
+ * Work item F (ship presentation): DOOR (units.c unit_open :5436 / unit_close :5448): arg 1 opening, 0 closing; the vehicle plays its unit seat animation slot 27 / 28 once and holds
+ * the last frame (a type whose graph has no such clip draws nothing). COLLIDEABLE (objects.c object_scripting_set_collideable :763): arg 1 collideable, 0 the _object_no_collisions_bit.
+ * 6 stays reserved. */
 enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_ENTERABLE = 5, CAMP_VEH_FREE_RIDERS = 10,
-       CAMP_VEH_LOAD_MAGIC = 7, CAMP_VEH_HOVER = 8, CAMP_VEH_RECORDING = 9, CAMP_VEH_CARGO = 11, CAMP_VEH_LOAD_SQUAD = 12, CAMP_VEH_UNLOAD = 13, CAMP_VEH_CAMERA = 14 };
+       CAMP_VEH_LOAD_MAGIC = 7, CAMP_VEH_HOVER = 8, CAMP_VEH_RECORDING = 9, CAMP_VEH_CARGO = 11, CAMP_VEH_LOAD_SQUAD = 12, CAMP_VEH_UNLOAD = 13, CAMP_VEH_CAMERA = 14,
+       CAMP_VEH_GO_TO = 15, CAMP_VEH_DOOR = 16, CAMP_VEH_COLLIDEABLE = 17 };
+/* An ai reference of a NAMED biped (work item E, a30 gunner): a scenario biped that the script ai_attach turns into a unit of a squad is a campaign spawn row of that squad, created by its
+ * object_create, never by an ai_place. Kind 3 (the top two bits; 0..2 are encounter / platoon / squad) | the scenario object name: matches the one spawn whose flags name that object.
+ * Its membership in the encounter and squad (ai_living_count, ai_go_to_vehicle, migration) is the plain encounter / squad match. */
+#define CAMP_AI_NAMED 0xC0000000u
 
 #define CAMP_VEH_ANY 1023u   /* the object name field of an EXIT of whatever vehicle the unit sits in (player or actor) */
 #define CAMP_VEH_UNIT_PLAYER 0xFFFFFFFFu
@@ -87,7 +101,8 @@ static inline uint32_t campaign_label_hash(const char *s) {
  * seat labelled (code & 0xffff) hash in the unit list (code >> 16: 0 = the players)? CAMP_VQ_POSITION: where is the bounding sphere centre of the vehicle named
  * `name` (returns 0 when it does not exist). */
 enum { CAMP_VQ_SEAT_TEST, CAMP_VQ_POSITION,
-       CAMP_VQ_REC_TIME };   /* recording_time (cutscene/recorded_animations.c recorded_animation_time): the ticks the object's recording has left, 0 when none plays */
+       CAMP_VQ_REC_TIME,
+       CAMP_VQ_GOING };      /* ai_going_to_vehicle: the count of units walking to the vehicle (0 when it does not exist) */   /* recording_time (cutscene/recorded_animations.c recorded_animation_time): the ticks the object's recording has left, 0 when none plays */
 /* a10's cryotube unit-seat animation, kept render-only because its stationary vehi has no physics runtime here.
  * arg: scenario object name (cryotube_1 / cryotube_2); aux: opening, closing, or player exit. */
 enum { CAMP_CHOREO_HATCH_OPEN, CAMP_CHOREO_HATCH_CLOSE, CAMP_CHOREO_PLAYER_EXIT, CAMP_CHOREO_PLAYER_ENTER };   /* ENTER: unit_enter_vehicle of the player into a cryotube (units.c unit_scripting_enter_vehicle) */
@@ -100,7 +115,10 @@ enum { CAMP_ACT_PRIMARY = 1, CAMP_ACT_GRENADE = 2, CAMP_ACT_JUMP = 4, CAMP_ACT_A
        CAMP_ACT_LOOK_ALL = 32 | 64 | 128 | 256, CAMP_ACT_ACCEPT = 512, CAMP_ACT_BACK = 1024 };
 /* object_cannot_take_damage / object_can_take_damage (damage.c:758), unit_doesnt_drop_items (units.c:2268),
  * units_set_current_vitality (unit_scripting_commands.c:103, shield 0 only) on the units of an ai reference. */
-enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_ACTOR_HEALTH };
+enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_ACTOR_HEALTH,
+       /* object_destroy (hs_library_external.c:474 -> object_delete) of (list_get (ai_actors ref) n): the nth living unit of the reference is deleted,
+        * no death, no body, no drop, the slot is freed (value = n, campaign_nth_living_spawn). The a30 cont_*_kill scripts use n = 0. */
+       CAMP_ACTOR_DESTROY };
 #define CAMPAIGN_SPAWN_F_INVULNERABLE 1u
 #define CAMPAIGN_SPAWN_F_NO_DROP 2u
 #define CAMPAIGN_SPAWN_F_HEALTH 4u   /* spawn_health is waiting for an actor that has not been created yet */
@@ -138,7 +156,9 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_VEH_REC_TIME,      /* recording_time of one named vehicle: arg its object name; the ticks its recording has left (the level answers, CAMP_VQ_REC_TIME), 0 when none plays or it does not exist */
        CAMP_P_CAMERA_TIME,
        CAMP_P_WEAPON_READIED,    /* unit_has_weapon_readied of the player (unit_scripting_commands.c:274): the current weapon's definition is arg = the port's weapon kind (WPN_*); campaign_t.player_weapon, set by the level each frame */
-       CAMP_P_NIGHT_VISION };    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
+       CAMP_P_NIGHT_VISION,
+       CAMP_P_VEH_GOING,         /* ai_going_to_vehicle (ai_script.c :2078): the units whose action is the vehicle action toward the vehicle named by arg (the level answers, CAMP_VQ_GOING) */
+       CAMP_P_REVERTED };        /* game_reverted (game_state.c game_state_reverted): the game state has just been reverted to a checkpoint, campaign_t.reverted, set by the level and cleared by the window's close */    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
 
 /* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
 /* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
@@ -157,6 +177,10 @@ typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campai
  * placement_t.lod; 3 is invalid, the package is rejected). A Dreamcast departure (docs/PERF_NOTES.md), drawing only. */
 #define CAMPAIGN_SPAWN_LOD_SHIFT 1u
 #define CAMPAIGN_SPAWN_LOD_MASK (3u << CAMPAIGN_SPAWN_LOD_SHIFT)
+/* flags bits 8..: the scenario object name + 1 of a named biped the scripts attach to this spawn's squad (work item E). 0: an ordinary spawn. The ai_place of its encounter or squad does not
+ * create it; the CAMP_SPAWN of its CAMP_AI_NAMED reference does (the script's object_create). Dreamcast row: OpenCE creates the unit with object_create and makes it an actor with ai_attach. */
+#define CAMPAIGN_SPAWN_NAMED_SHIFT 8u
+#define CAMPAIGN_SPAWN_NAMED_MAX 1023u   /* object names below CAMPAIGN_MAX_OBJECTS (640) fit in the bits above the shift */
 typedef struct {
     uint32_t id, encounter, squad, platoon, model_tag, variant_tag, bsp, kind, faction;
     float pos[3], yaw;
@@ -170,7 +194,7 @@ typedef struct {
 typedef struct {
     uint32_t object_name, model_tag, bsp, flags;
     float pos[3], yaw, radius, height, position, power;
-    uint32_t type;          /* mach machine type: 0 door, 1 platform, 2 gear */
+    uint32_t type;          /* mach machine type: 0 door, 1 platform, 2 gear; 3 a control placement (ctrl: groups only, its behaviour is campaign/controls.bin, devices.h) */
     uint32_t machine_flags; /* placement: bit0 does not operate automatically, bit1 one sided, bit2 never appears locked, bit3 opened by melee */
     uint32_t device_flags;  /* placement: bit0 initially open, bit1 initially off, bit2 can change only once, bit3 position reversed, bit4 not usable */
     uint32_t tag_flags;     /* devi: bit0 position loops, bit1 animation not interpolated */
@@ -192,7 +216,11 @@ typedef struct { uint32_t start, count, gate; char name[32]; } campaign_track_t;
 /* CAMP_OP_WAIT: a, b the predicate range, value the timeout in seconds (< 0 none), c the sleep_until period in ticks (0: every frame, the port's own
  * waits; tools/assets/convert_campaign.py emits OpenCE's default 30 when the script gives none). */
 typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
-/* One HUD nav point (hud_nav_point_datum): used 0 free; a cutscene flag reference, the hudg arrow, the script's z offset. */
+/* One HUD nav point (hud_nav_point_datum): used 0 free; a reference, the hudg arrow, the script's z offset. The reference is a cutscene flag index
+ * (_hud_nav_point_type_flag) or, with CAMP_NAV_OBJECT set, a scenario object name (_hud_nav_point_type_object, hud_nav_points.c:191); OpenCE keeps
+ * (type, reference_index) as the identity (:286, :383), here the one word `flag` carries both, so a flag and an object never collide. The word keeps
+ * its place and size in campaign_snapshot_t: no format change (CAMPAIGN_VERSION and the save are untouched). */
+#define CAMP_NAV_OBJECT 0x80000000u
 typedef struct { uint32_t used, flag, arrow; float z; } campaign_nav_t;
 typedef struct { uint32_t op, arg; float value; } campaign_predicate_t;
 typedef struct {
@@ -246,6 +274,7 @@ typedef struct {
     const float (*spawn_pos)[3];  /* per spawn id, set by the level each frame: where the unit is (NULL: its start position) */
     float view_eye[3], view_dir[3];   /* the player's head and looking vector, set by the level each frame (unit_can_see_point) */
     int saving;                   /* main_saving_map: set by the level each frame */
+    int reverted;                 /* game_reverted: the level has just reverted the game to a checkpoint (a cinematic skip, a retry, a death); not part of the snapshot, cleared when the skip window opens or closes */
     int (*cl_status)(void *user, uint32_t ref);   /* src/ai.c ai_command_list_status; NULL (no AI): every list is finished */
     void *cl_user;
     float player_grenades;        /* the player's grenades of every type, set by the level each frame */
@@ -286,9 +315,19 @@ int campaign_spawn_matches(const campaign_spawn_t *spawn, uint32_t ai_datum);
  * put it there, else its start position. Always writes out[3]. */
 void campaign_spawn_start_pos(const campaign_t *c, uint32_t spawn_id, float out[3]);
 void campaign_set_dead(campaign_t *c, uint32_t spawn_id);
+/* object_delete of one unit: it is gone like an ai_erase of that unit (inactive, no body), its count of placements stays (the level uses it for the riders of a vehicle that was deleted). */
+void campaign_erase_spawn(campaign_t *c, uint32_t spawn_id);
+/* The spawn id of the named biped of scenario object `name`, -1 when no spawn row carries that name. */
+int campaign_named_spawn(const campaign_t *c, uint32_t name);
 /* Publish resident actor body vitality after combat; dormant actors retain last value. */
 void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction);
 int campaign_spawn_alive(const campaign_t *c, uint32_t spawn_id);
+/* The nth (0 based) living unit of an ai reference in spawn id order, -1 if there is none: the object list index of list_get (ai_actors ref) n
+ * that objects_can_see_object (CAMP_P_CAN_SEE) and object_destroy (CAMP_ACTOR_DESTROY) share, so a script that tests a unit and then deletes
+ * "list element 0" tests and deletes the same one. OpenCE order (ai_script.c object_list_from_ai_reference over encounters.c:2091, which links
+ * each new actor at the head of the encounter's list) is newest first; the port counts oldest spawn id first: a Dreamcast simplification, the
+ * campaign state has no creation order. */
+int campaign_nth_living_spawn(const campaign_t *c, uint32_t ai_datum, uint32_t n);
 int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place has made it (dead or alive) */
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);

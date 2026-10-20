@@ -1,0 +1,130 @@
+"""a30 dialogue, music and unit vocals (vehicles spec follow-up F4, docs/AUDIO.md "Dialogue and music on a30").
+The build-table tests run anywhere; the data tests read the user's built a30 (assets_build/a30) and skip without it.
+Run: python -m unittest tests.test_a30_audio"""
+import json
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+import aivox  # noqa: E402
+import build_dialogue  # noqa: E402
+import build_map as bm  # noqa: E402
+
+A30 = ROOT / "assets_build" / "a30"
+AUDIO = A30 / "audio"
+BUILT = (AUDIO / "dialogue_index.bin").exists() and (A30 / "campaign" / "runtime_audit.json").exists()
+DISC_MB = 700            # one release disc (docs/MAPS.md)
+A30_AUDIO_LIMIT_MB = 40  # dialog + music + cutscene of a30 at the disc budget (measured 23.5 MB, docs/AUDIO.md)
+
+
+class BuildTableTests(unittest.TestCase):
+    def test_a30_builds_every_audio_category_then_stitches_and_indexes(self):
+        table = bm.steps("a30")
+        self.assertEqual(table["audio"][-2:], ["--map", "a30"])           # no --categories sfx: music, dialog, cutscene and aivox too
+        order = list(table)
+        self.assertEqual(order[order.index("audio") + 1:order.index("audio") + 3], ["stitch-music", "dialogue"])
+        self.assertLess(order.index("dialogue"), order.index("aivox"))
+        self.assertEqual(table["stitch-music"][-2:], ["--map", "a30"])
+        self.assertEqual(table["dialogue"][-2:], ["--audio", "assets_build/a30/audio"])
+
+    def test_alpha_maps_stay_sfx_only(self):
+        for name in ("a50", "b40", "d40"):
+            table = bm.steps(name)
+            self.assertEqual(table["audio"][-2:], ["--categories", "sfx"], name)
+            self.assertNotIn("stitch-music", table)
+            self.assertNotIn("dialogue", table)
+
+    def test_a30_vocals_are_enabled_with_a_larger_bank_cap(self):
+        self.assertNotIn("a30", aivox.NO_VOCALS_YET)
+        self.assertEqual(aivox.load_plan(None, "a30")["bank_cap_kb"], 500)
+        self.assertEqual(aivox.load_plan()["bank_cap_kb"], 416)            # a10 and the default are untouched
+        self.assertEqual(aivox.load_plan(None, "a10")["bank_cap_kb"], 416)
+        self.assertEqual(aivox.load_plan(None, "a30")["slots"], aivox.load_plan()["slots"])
+
+
+@unittest.skipUnless(BUILT, "a30 audio not built (build_map.py --map a30 --only audio,stitch-music,dialogue)")
+class A30DataTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = json.loads((AUDIO / "audio_manifest.json").read_text(encoding="utf-8"))
+        self.audit = json.loads((A30 / "campaign" / "runtime_audit.json").read_text(encoding="utf-8"))
+
+    def test_every_scripted_sound_and_music_loop_is_playable(self):
+        """The index must hold every line and music loop the compiled scripts name (build_a10.audio_dependencies does this for a10)."""
+        import build_a10
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = Path(tmp)
+            bm.stage_map("a30", disc)
+            report = build_a10.audio_dependencies(disc / "a30", set(self.audit["sound_tags"]), set(self.audit["music_tags"]), set())
+        self.assertEqual(report["missing_tags"], [])
+        self.assertGreater(report["streamed_sound_references"], 100)
+
+    def test_music_and_cutscene_streams_are_whole_versions(self):
+        """Xbox music is ~1.3 s chunks (`next permutation index` chains). The runtime picks one index entry per tag, so each entry must be a
+        whole stitched version (tools/audio/stitch_music.py), never a chunk."""
+        rows = [e for e in self.manifest["entries"] if e["pak"] in ("music", "cutscene")]
+        self.assertTrue(rows)
+        self.assertTrue(all(e.get("stitched") for e in rows))
+        per_tag = {}
+        for e in rows:
+            per_tag[e["tag"]] = per_tag.get(e["tag"], 0) + 1
+        self.assertLessEqual(max(per_tag.values()), 32)                    # the runtime selector's bound (dialogue.c)
+        self.assertLess(min(e["samples"] / e["rate"] for e in rows), 25.0)  # sanity: not 1.3 s chunks
+        self.assertGreater(min(e["samples"] / e["rate"] for e in rows), 3.0)
+
+    def test_unit_dialog_stays_out_of_the_stream_paks(self):
+        classes19 = {e["tag"] for e in self.manifest["entries"] if e["pak"] == "aivox"}
+        self.assertGreater(len(classes19), 100)
+        streamed = {e["tag"] for e in self.manifest["entries"] if e["pak"] in ("music", "dialog", "cutscene")}
+        self.assertFalse(classes19 & streamed)
+        self.assertLess((AUDIO / "dialog.bin").stat().st_size, 8 * 1024 * 1024)   # a30's scripted lines at 11025 Hz: 2.9 MB (was 70.8 MB with the vocals at 22050)
+        self.assertTrue(all(e["rate"] <= 11025 for e in self.manifest["entries"] if e["pak"] == "dialog"))
+
+    def test_index_matches_the_paks(self):
+        blob = (AUDIO / "dialogue_index.bin").read_bytes()
+        magic, version, rows, loops, entry, loop = struct.unpack_from("<4s5I", blob)
+        self.assertEqual((magic, version, entry, loop), (b"DCDL", 3, 24, 24))
+        sizes = [(AUDIO / f"{n}.bin").stat().st_size for n in build_dialogue.PAKS]
+        for tag, offset, size, _, _, _, pak, _, _ in struct.iter_unpack("<IIIIHBBHH", blob[24:24 + rows * 24]):
+            self.assertLessEqual(offset + size, sizes[pak], tag)
+        self.assertEqual(loops, 16)                                          # a30_01..07 (level music) and the nine cutscene foley / music loops
+        again = build_dialogue.build_index(self.manifest, dict(zip(build_dialogue.PAKS, sizes)))
+        self.assertEqual(again, blob, "dialogue_index.bin is stale: python tools/assets/build_dialogue.py --audio assets_build/a30/audio")
+
+    def test_staged_audio_fits_the_disc_and_leaves_the_pc_files_behind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = Path(tmp)
+            bm.stage_map("a30", disc)
+            audio = disc / "a30" / "audio"
+            names = {p.name for p in audio.iterdir()}
+            self.assertEqual(names, {"dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"})
+            self.assertFalse((audio / "aivox.bin").exists())                 # class 19 is PC only; the vocals ship as sfx/aivox.bin (DCAV) and play blocks
+            self.assertTrue((disc / "a30" / "sfx" / "aivox.bin").exists())
+            self.assertFalse((audio / "audio_manifest.json").exists())
+            mb = sum(p.stat().st_size for p in audio.iterdir()) / 1048576
+            self.assertLess(mb, A30_AUDIO_LIMIT_MB)
+            self.assertLess(sum(p.stat().st_size for p in (disc / "a30").rglob("*") if p.is_file()) / 1048576, DISC_MB / 5)
+
+    def test_vocals_fit_the_sound_ram_budget(self):
+        data = (A30 / "sfx" / "aivox.bin").read_bytes()
+        table = aivox.read_dcav(data)
+        self.assertEqual(len(table["voices"]), 9)
+        report = json.loads((A30 / "sfx" / "sfx_areas.json").read_text(encoding="utf-8"))["report"]
+        per_bsp = {}
+        names = {v["name"] for v in table["voices"]}
+        for block in report["play_blocks"]:
+            if block["name"] in names:
+                for bsp in block["bsps"] or []:
+                    per_bsp[bsp] = per_bsp.get(bsp, 0) + block["bytes"]
+        self.assertTrue(per_bsp and max(per_bsp.values()) <= 500 * 1024, per_bsp)
+        self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024)       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
+        self.assertFalse(report["runtime_over_budget"])
+        self.assertTrue(all(row["total"] < 1100 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles and vocals: 1.0 MB
+
+
+if __name__ == "__main__":
+    unittest.main()

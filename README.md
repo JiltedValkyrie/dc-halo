@@ -48,32 +48,94 @@ Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs
 
 ## Video settings
 
-VIDEO > QUALITY sets the resolution and every performance option at once. Change any one and the label reads CUSTOM;
-pick a preset again, or RESTORE DEFAULTS (Balanced), to set them all. Widescreen and HUD margin are never part of a preset.
+Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or
+PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is the first row of every
+tab. It (Performance, Balanced, Fidelity) sets resolution and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
+to set them all. Defaults are **Balanced**. Widescreen and HUD margin are the TV/layout, never part of a preset
+(RESTORE DEFAULTS still resets those two: widescreen off, HUD margin medium).
 
-| Option | Performance | Balanced (default) | Fidelity |
+All of these are Dreamcast-only (OpenCE has no quality slider). Pause-menu changes apply on resume; a resolution
+change waits until the next level or cutscene starts. Menus and movies stay 640x480. Saved on the first VMU
+(`HALOCFG`). Menu copy and extra notes: [docs/CONTROLS.md](docs/CONTROLS.md).
+
+Keep this section in sync with `menu.c video_presets` / `video_apply_options` (see AGENTS.md).
+
+### Presets (what QUALITY sets)
+
+| Setting | Performance | Balanced (default) | Fidelity |
 |---|---|---|---|
-| Resolution | 320x240 | 640x480 | 640x480 |
-| Draw distance | 60% | 80% | 100% |
+| Resolution | 320x240 (pixel-doubled) | 640x480 | 640x480 |
+| Draw distance | 60% of the map far clip | 80% | 100% |
 | Object detail | Performance | Balanced | Fidelity |
-| Particles | 32 | 64 | 128 |
-| Flashlight on objects | off | on | on |
-| Detail distance | off | 9 wu | 24 wu |
+| Particles (live sprites) | 32 | 64 | 128 |
+| Scorch marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 128 / 45 s / 10 s |
+| Flashlight on objects | off (world only) | on | on |
+| Detail maps | off | 9 wu | 24 wu |
+| Bump maps | off | 6 wu | 24 wu |
+| Wall reflections | off | Medium (fast sheen) | Full (real reflection) |
+| Reflection distance | 6 wu | 12 wu | 16 wu |
+| Vehicle reflections | off | Medium (within reflection distance) | Full (all) |
+| Armour reflections | Basic (visor only) | Medium (finer visor) | Full (finest visor + armour) |
+| Actor + landscape textures | cap 128 px | baked size | baked size |
+| Object lighting | Simple (fixed grey sun) | Lightmap | Lightmap |
+| Object shadows | off | 8 nearest | 16 nearest |
 
-320x240 is the real Dreamcast video mode (the hardware doubles the pixels, HUD included), applied when a level starts.
-Object detail Performance draws actors as cards and everything else in its lowest LOD; Fidelity keeps the full model
-while the vertex budget allows. Actors shooting at you are always drawn, as a card or lowest LOD when far.
-Details: [docs/CONTROLS.md](docs/CONTROLS.md), [docs/CULLING.md](docs/CULLING.md).
+Scorches share the **PARTICLES** row (same 0/1/2 index as the preset). Custom mixes use that row for both sprite
+count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bullets, larger on explosions.
+
+### Not in a preset (display)
+
+| Setting | Choices | Default |
+|---|---|---|
+| Widescreen 16:9 | off / on | off (squeeze 16:9 into 4:3; stretch the TV) |
+| HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
+
+### Every row, by tab (including values a preset does not pick)
+
+| Tab | Rows |
+|---|---|
+| DISPLAY | Quality, Widescreen, Resolution, HUD margin, Restore defaults |
+| WORLD | Quality, Draw distance, Detail distance, Bump map |
+| OBJECTS | Quality, Object detail, Object lighting, Object shadows |
+| REFLECTIONS | Quality, Wall reflections, Reflection distance, Vehicle reflections, Armour reflections |
+| EFFECTS | Quality, Particles, Flashlight on objects |
+
+
+| Setting | Values | What it does |
+|---|---|---|
+| Object detail | Performance, Balanced, Fidelity | Performance: every actor with a card is a card, everything else lowest LOD. Balanced: far mesh then cards by size/distance. Fidelity: near mesh while the vertex budget allows. Gameplay only; cutscenes keep high mesh. Shooters at you stay drawn (card or lowest LOD). |
+| Particles | 32, 64, 128 | Live muzzle/impact/explosion sprites. Also sets scorch count and lifetime (table above). |
+| Flashlight on objects | on / off | Off: beam lights the BSP only. |
+| Detail distance | off, 3, 6, 9, 12, 16, 24 wu | How far real OpenCE detail maps draw; they fade over the last 30%. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
+| Bump map | off, 3, 6, 9, 12, 16, 24 wu | Bump-relief range; it fades over the last 30%. Quality: Performance off, Balanced 6 wu, Fidelity 24 wu. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
+| Wall reflections | off, basic, medium, full | Shiny walls, floors and pipes (the level's metal shaders). FULL is the real reflection: the reflection map drawn over the surface a second time (costs a second pass over every reflective vertex in range). BASIC and MEDIUM are a fast sheen added in the same pass (no second pass): MEDIUM takes the colour the reflection map has in the reflected direction, BASIC the map's average colour. The sheen is soft (no sharp reflected image) and has no banding. Quality: Performance off, Balanced Medium, Fidelity Full. |
+| Reflection distance | 6, 9, 12, 16, 24, 32 wu | How far wall reflections (and Medium vehicle reflections) reach; they fade out over the last 30%, like the detail maps. Quality: Performance 6, Balanced 12, Fidelity 16 wu. |
+| Vehicle reflections | off, basic, medium, full | BASIC: only the vehicle you ride. MEDIUM: also vehicles within the reflection distance. FULL: every vehicle. Quality: Performance off, Balanced Medium, Fidelity Full. |
+| Armour reflections | off, basic, medium, full | Master Chief. BASIC: the visor on its base mesh. MEDIUM: the visor on a 4x finer mesh (smoother reflection). FULL: the visor on a 16x finer mesh plus the armour. Cutscenes always use the finest level unless this is OFF. MEDIUM and FULL also give enemies (Elites, Grunts, Jackals) a faint metal sheen on their close-up model only (never on far models or cards, never on Performance): their shader's own strength and distance fade (Elites fade out between 10 and 12 wu), limited to the armour parts by the shader's mask. Quality: Performance Basic, Balanced Medium, Fidelity Full. |
+| Object lighting | simple, lightmap | LIGHTMAP (OpenCE): characters, vehicles, props and your gun take the colour and direction of the light on the floor under them, so they darken in dim rooms and pick up coloured light. SIMPLE: one fixed grey sun, the same in every room (a little cheaper per model vertex). Quality: Performance Simple, Balanced/Fidelity Lightmap. |
+| Object shadows | off, 4, 8, 16 | How many of the nearest characters, bodies and vehicles get a soft shadow on the floor, cast away from the room's light. Shadows fade out below 30-45 px on screen and in bright light, as on Xbox. Quality: Performance off, Balanced 8, Fidelity 16. |
+
+Draw distance also scales model/card far ranges. Static scenery still draws to the scaled far clip (low LOD sooner:
+always-low at 60%, from 16 wu at 80%, from 24 wu at 100%). Cutscenes and per-placement editor distances are not scaled.
+Object-detail pixel/distance thresholds: Performance 96 px / 6 px / 9 wu, Balanced 64 / 4 / 12, Fidelity near-always /
+3 px / unlimited (`impostor_detail_levels`). Culling: [docs/CULLING.md](docs/CULLING.md).
+
+Distance fog is always on and costs nothing (the Dreamcast fog table): each map uses its sky's fog. On the Pillar of
+Autumn the interior fades to black from 1 wu to fully black at 120 wu; on a30 the outdoors fades toward blue-grey up to
+half density at 160 wu, the interiors toward purple up to 80% at 120 wu.
 
 ## dce-map-editor
 
-![dce-map-editor: level a10a with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)
+![dce-map-editor: a cutscene open with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)
 
-dce-map-editor (PySide6, Unreal Engine 5 viewport controls) edits which cutscene actors and level placements are drawn as
-impostor cards or models, with multi-select, group convert, card baking and saved versions.
-`python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the a10 assets, then run `dce-map-editor.bat` (or
-`python -m tools.mapeditor`). Pin a saved version with **Build with this version**; the next
-`tools/build-game.ps1` or `python tools/assets/build_a10.py` bakes it (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/DCE_MAP_EDITOR.md) and
+dce-map-editor (PySide6, Unreal Engine 5 viewport controls) edits which actors and placements in maps and cutscenes are
+drawn as impostor cards or models, with multi-select, group convert, card baking and saved versions. Map and cutscene
+support grows as Halo DCE development progresses.
+`python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the map assets, then run `dce-map-editor.bat` (or
+`python -m tools.mapeditor`). **Save** (Ctrl+S) stores your changes as a version and makes it the one the next game build
+uses. **Build game** (Ctrl+B) saves if needed and builds the dev disc image `out/halo-dce-dev.cdi`; it never touches
+`out/halo-dce.cdi`. Outside the editor, `tools/build-game.ps1` or `python tools/assets/build_a10.py` bakes the same saved
+version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/DCE_MAP_EDITOR.md) and
 [version settings](docs/CUTSCENE_EDITOR.md).
 
 ## Legal
