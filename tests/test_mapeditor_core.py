@@ -1066,13 +1066,13 @@ class RealCards(unittest.TestCase):
         self.assertTrue(((card.centre >= m.bounds_min - 0.05) & (card.centre <= m.bounds_max + 0.05)).all())
 
     def test_missing_card_is_none(self):
-        self.assertIsNone(self.cat.card(1206))                              # a first-person rig: excluded from baking (Cortana has her own card now)
+        self.assertIsNone(self.cat.card(1206))                              # a first-person rig: excluded from baking
 
     def test_card_status_states(self):
         s = self.cat.card_status(420)
         self.assertEqual(s.state, K.READY)
         self.assertGreater(s.bytes, 80000)
-        self.assertEqual(self.cat.card_status(390).state, K.READY)          # Cortana has her own additive 256 px card (cortana_card.py)
+        self.assertEqual(self.cat.card_status(390).state, K.EXCLUDED)       # Cortana: always her mesh (user ruling 2026-10-20)
         self.assertEqual(self.cat.card_status(1206).state, K.EXCLUDED)      # first-person rig
         self.assertEqual(self.cat.card_status(99999).state, K.EXCLUDED)
         no_opaque = self.cat.card_status(133)                               # hushed casket on
@@ -1489,6 +1489,422 @@ class RealCatalog(unittest.TestCase):
         self.assertEqual(cat.scenario_object("scenery", 0)["model_tag"], 158)
         self.assertEqual(cat.scenario_object("biped", 0)["kind"], "biped")
         self.assertIsNone(cat.scenario_object("biped", 99999))
+
+
+# ------------------------------------------------------------------------------------------------ reflection materials
+def env_blob(shaders, records):
+    """A DCMD header + env table only (parse_dcmd_env reads nothing else): records {shader index: (cube, flags, ext)}."""
+    head = bytearray(96)
+    head[:4] = b"DCMD"
+    struct.pack_into("<8H", head, 4, 0, 0, 0, 0, shaders, 0, 0, 2)
+    table = b"".join(F.ENV_RECORD.pack(*((records[i][0], records[i][1], 1, 1, 1, 1, 1, 0.5, 0.5, 0.5, 1, 10, 12, 1.0, records[i][2])
+                                         if i in records else (0xFFFFFFFF, 0, 0) + (0,) * 12)) for i in range(shaders))
+    if records:
+        struct.pack_into("<II", head, 80, 96, shaders)
+    return bytes(head) + table
+
+
+def world_env_dcb(path, cubes, version=6):
+    """A DCBS file with a material table and a world_env table (the only sections the reflection reader touches)."""
+    n = len(cubes)
+    mats = b"".join(struct.pack("<IhHIHH", 100 + i, 0, 0, 0xFFFFFFFF, 0, 0) for i in range(n))
+    env = b"".join(struct.pack("<I8fI", c, *([0.5] * 8), 1 if c != 0xFFFFFFFF else 0) for c in cubes)
+    head = bytearray(128)
+    head[:4] = b"DCBS"
+    struct.pack_into("<II", head, 4, version, n)
+    struct.pack_into("<I", head, 64, 128)
+    struct.pack_into("<II", head, 116, 128 + len(mats), n)
+    Path(path).write_bytes(bytes(head) + mats + env)
+
+
+class ReflectionFormats(unittest.TestCase):
+    def test_env_table_rows(self):
+        rows = F.parse_dcmd_env(env_blob(3, {0: (43, 1, 0), 2: (222, 1, 4)}))
+        self.assertEqual([r and (r["cube"], r["min_level"]) for r in rows], [(43, 1), None, (222, 4)])
+
+    def test_no_table_and_not_eligible(self):
+        self.assertEqual(F.parse_dcmd_env(env_blob(2, {})), [])
+        self.assertEqual(F.parse_dcmd_env(env_blob(1, {0: (43, 0, 0)})), [None])   # flags without the eligible bit
+
+    def test_bad_blobs(self):
+        with self.assertRaises(ValueError):
+            F.parse_dcmd_env(b"nope" * 30)
+        blob = bytearray(env_blob(2, {0: (1, 1, 0)}))
+        struct.pack_into("<I", blob, 84, 3)   # count != shaders
+        with self.assertRaises(ValueError):
+            F.parse_dcmd_env(bytes(blob))
+        with self.assertRaises(ValueError):
+            F.parse_dcmd_env(env_blob(2, {0: (1, 1, 0)})[:100])
+
+    def test_world_env_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "x.dcb"
+            world_env_dcb(f, [0xFFFFFFFF, 77, 0xFFFFFFFF])
+            env = F.read_dcb_world_env_file(f)
+            self.assertEqual(list(env["cube"]), [0xFFFFFFFF, 77, 0xFFFFFFFF])
+            self.assertEqual(list(env["flags"]), [0, 1, 0])
+            world_env_dcb(f, [5, 6], version=5)    # older file: every record none
+            self.assertEqual(list(F.read_dcb_world_env_file(f)["cube"]), [0xFFFFFFFF] * 2)
+
+    @real
+    def test_real_chief_and_elite_env(self):
+        cat = catalog()
+        seen = {}
+        for tag, info in cat.models.items():
+            if info.name in ("characters\\cyborg\\cyborg", "characters\\elite\\elite"):
+                seen[info.name] = F.parse_dcmd_env(cat.model_pak[tag])
+        for name, rows in seen.items():
+            d = F.parse_dcmd_blob(cat.model_pak[next(t for t, i in cat.models.items() if i.name == name)])
+            self.assertTrue(not rows or len(rows) == len(d.shaders), name)
+        if "characters\\cyborg\\cyborg" in seen:
+            self.assertTrue(any(seen["characters\\cyborg\\cyborg"]))
+
+
+class ReflectionCatalog(unittest.TestCase):
+    CHIEF = "characters\\cyborg\\cyborg"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        a = self.root / "assets_build" / "a30"
+        (a / "bsp").mkdir(parents=True)
+        (a / "models.json").write_text(json.dumps([{"tag": 5, "name": self.CHIEF, "shaders": ["x\\armor", "x\\visor"]},
+                                                   {"tag": 6, "name": "vehicles\\warthog\\warthog"}]))
+        (a / "tag_manifest.json").write_text(json.dumps({"map": "a30", "tags": [[100, "senv", "levels\\a30\\shaders\\glass wall", True],
+                                                                                [101, "senv", "levels\\a30\\shaders\\floor", True]]}))
+        self.cat = K.Catalog(P.Paths(self.root, "a30"))
+        self.refl = self.cat.paths.profiles / "reflection_materials.json"
+
+    def models(self, built=None, side=None, choices=None):
+        built = {"x\\armor": 3, "x\\visor": 1} if built is None else built
+        if side is not None:
+            (self.cat.paths.assets).joinpath("reflection_catalog.json").write_text(json.dumps({"models": {self.CHIEF: side}}))
+        if choices is not None:
+            self.refl.parent.mkdir(parents=True, exist_ok=True)
+            self.refl.write_text(json.dumps({"version": 1, "models": {self.CHIEF: choices}}))
+        with mock.patch.object(K.Catalog, "_model_env_built", return_value=built):
+            return {r["key"]: r for r in self.cat.reflective_materials("model", 5)}
+
+    def test_default_everything_built_reflects(self):
+        rows = self.models()
+        self.assertEqual({k: (r["kind"], r["built"], r["override"], r["effective"]) for k, r in rows.items()},
+                         {"x\\armor": ("armor", True, None, True), "x\\visor": ("visor", True, None, True)})
+        self.assertEqual(rows["x\\visor"]["label"], "visor")
+
+    def test_off_entry_stays_listed_after_rebuild(self):
+        rows = self.models(built={"x\\visor": 1}, side=["x\\armor", "x\\visor"], choices={"x\\armor": False})
+        self.assertEqual((rows["x\\armor"]["built"], rows["x\\armor"]["override"], rows["x\\armor"]["effective"]), (False, False, False))
+        self.assertTrue(rows["x\\visor"]["effective"])
+
+    def test_rebuild_needed_states(self):
+        rows = self.models(choices={"x\\armor": False})   # built but turned off: built != effective
+        self.assertEqual((rows["x\\armor"]["built"], rows["x\\armor"]["effective"]), (True, False))
+        rows = self.models(built={}, side=["x\\armor"], choices={"x\\armor": True})   # forced on again, not rebuilt yet
+        self.assertEqual((rows["x\\armor"]["built"], rows["x\\armor"]["effective"]), (False, True))
+
+    def test_true_never_invents_a_reflection(self):
+        rows = self.models(built={"x\\visor": 1}, choices={"x\\floor": True, "x\\gone": False})
+        self.assertNotIn("x\\floor", rows)
+        self.assertFalse(rows["x\\gone"]["effective"])   # an off entry of a material no longer built is still listed
+
+    def test_kinds(self):
+        with mock.patch.object(K.Catalog, "_model_env_built", return_value={"v\\body": 3}):
+            self.assertEqual(self.cat.reflective_materials("model", 6)[0]["kind"], "vehicle")
+        with mock.patch.object(K.Catalog, "_model_env_built", return_value={"e\\head": 4}):
+            self.assertEqual(self.cat.reflective_materials("model", 5)[0]["kind"], "sheen")
+
+    def test_no_reflection_no_rows_and_bad_scope(self):
+        self.assertEqual(self.models(built={}), {})
+        with self.assertRaises(ValueError):
+            self.cat.reflective_materials("sky", 5)
+        with self.assertRaises(KeyError):
+            self.cat.reflective_materials("model", 99)
+
+    def test_bsp_built_sidecar_and_choices(self):
+        f = self.cat.paths.bsp / "a30_a.dcb"
+        world_env_dcb(f, [0x55, 0xFFFFFFFF])
+        (self.cat.paths.assets / "reflection_catalog.json").write_text(json.dumps({"bsp": {"a30_a": [
+            {"key": "0:levels\\a30\\shaders\\glass wall", "label": "glass wall"}, {"key": "1:levels\\a30\\shaders\\floor", "label": "floor"}]}}))
+        self.refl.parent.mkdir(parents=True)
+        self.refl.write_text(json.dumps({"version": 1, "bsp": {"a30_a": {"1:levels\\a30\\shaders\\floor": False}}}))
+        rows = {r["key"]: r for r in self.cat.reflective_materials("bsp", "a30_a")}
+        glass, floor = rows["0:levels\\a30\\shaders\\glass wall"], rows["1:levels\\a30\\shaders\\floor"]
+        self.assertEqual((glass["kind"], glass["built"], glass["effective"], glass["label"]), ("wall", True, True, "glass wall"))
+        self.assertEqual((floor["built"], floor["override"], floor["effective"]), (False, False, False))
+
+    def test_bsp_without_sidecar_names_the_material(self):
+        world_env_dcb(self.cat.paths.bsp / "a30_a.dcb", [0xFFFFFFFF, 0x55])
+        self.cat._tag_paths = {101: "levels\\a30\\shaders\\floor"}
+        (row,) = self.cat.reflective_materials("bsp", "a30_a")
+        self.assertEqual(row["key"], "1:levels\\a30\\shaders\\floor")
+        self.assertIn("floor", row["label"])
+
+    def shader_blob(self, shaders):
+        """A DCMD blob with only a shader table: shaders [(shader tag, base bitmap)] (everything else empty)."""
+        head = bytearray(96)
+        head[:4] = b"DCMD"
+        struct.pack_into("<8H", head, 4, 0, 0, 0, 0, len(shaders), 0, 0, 2)
+        struct.pack_into("<9I", head, 36, 96, 96, 96, 96, 96, 96, 96, 96, 96)
+        table = b"".join(struct.pack("<IHHII", t, 0, 0, base, 0) for t, base in shaders)
+        struct.pack_into("<II", head, 72, 96 + len(table), len(shaders))      # version 2 detail table (all zero)
+        return bytes(head) + table + bytes(F.DCMD_DETAIL.size * len(shaders))
+
+    def test_material_bitmap_of_a_model_shader(self):
+        blob = self.shader_blob([(100, 0x31), (101, 0xFFFFFFFF), (999, 0x44)])
+        self.cat._tag_paths = {100: "levels\\a30\\shaders\\glass wall", 101: "levels\\a30\\shaders\\floor"}
+        with mock.patch.object(K.Catalog, "model_pak", new_callable=mock.PropertyMock, return_value={5: blob}):
+            bitmap = lambda row: self.cat.reflective_material_bitmap("model", 5, row)
+            self.assertEqual(bitmap("levels\\a30\\shaders\\glass wall"), 0x31)
+            self.assertIsNone(bitmap("levels\\a30\\shaders\\floor"))      # shader without a base bitmap
+            self.assertEqual(bitmap("x\\armor"), None)                    # unknown path
+            self.assertIsNone(self.cat.reflective_material_bitmap("model", 6, "x\\armor"))   # model not in the pak
+
+    def test_material_bitmap_falls_back_to_the_models_json_shader_name(self):
+        blob = self.shader_blob([(777, 0x12), (778, 0x13)])       # tags the manifest does not know: models.json names them
+        with mock.patch.object(K.Catalog, "model_pak", new_callable=mock.PropertyMock, return_value={5: blob}):
+            self.assertEqual(self.cat.reflective_material_bitmap("model", 5, "x\\visor"), 0x13)
+            self.assertEqual(self.cat.reflective_material_bitmap("model", 5, "x\\armor"), 0x12)
+
+    def test_material_bitmap_of_a_bsp_material(self):
+        f = self.cat.paths.bsp / "a30_a.dcb"
+        world_env_dcb(f, [0x55, 0xFFFFFFFF])
+        raw = bytearray(f.read_bytes())
+        size = F.BSP_MATERIAL.itemsize
+        struct.pack_into("<I", raw, 128 + 0 * size + 8, 0x66)             # material 0: base bitmap
+        f.write_bytes(bytes(raw))
+        bitmap = lambda row: self.cat.reflective_material_bitmap("bsp", "a30_a", row)
+        self.assertEqual(bitmap("0:levels\\a30\\shaders\\glass wall"), 0x66)
+        self.assertIsNone(bitmap("1:levels\\a30\\shaders\\floor"))        # base is NO_BITMAP
+        self.assertIsNone(bitmap("7:levels\\a30\\shaders\\gone"))         # index past the table
+        self.assertIsNone(bitmap("no index"))
+        self.assertIsNone(self.cat.reflective_material_bitmap("bsp", "missing", "0:x"))
+
+    def test_set_reflections_is_one_write(self):
+        writes = []
+        import reflection_materials as rm
+        real = rm.save
+        with mock.patch.object(rm, "save", side_effect=lambda *a, **k: (writes.append(1), real(*a, **k))[1]):
+            self.cat.set_reflections("model", 5, [("x\\armor", False), ("x\\visor", True)])
+            self.assertEqual(len(writes), 1)
+            self.cat.set_reflections("model", 5, [("x\\armor", None)])
+        doc = json.loads(self.refl.read_text())
+        self.assertEqual(doc["models"], {self.CHIEF: {"x\\visor": True}})
+        self.cat.set_reflections("model", 5, [("x\\visor", None)])
+        self.assertEqual(json.loads(self.refl.read_text())["models"], {})
+        self.cat.set_reflections("bsp", "a30_a", [("1:k", False)])
+        self.assertEqual(json.loads(self.refl.read_text())["bsp"], {"a30_a": {"1:k": False}})
+
+    def test_set_reflection_needs_the_assets_module_or_writes_it(self):
+        import sys as _sys
+        fake = mock.Mock()
+        with mock.patch.dict(_sys.modules, {"reflection_materials": fake}):
+            self.cat.set_reflection("model", 5, "x\\armor", False)
+            self.cat.set_reflection("bsp", "a30_a", "1:k", None)
+        fake.set_shader.assert_any_call("a30", "model", self.CHIEF, "x\\armor", False, self.root)
+        fake.set_shader.assert_any_call("a30", "bsp", "a30_a", "1:k", None, self.root)
+
+    def test_apply_command(self):
+        cmd = self.cat.reflection_apply_command("model", 5)
+        self.assertIn("convert_models.py", cmd[1])
+        self.assertEqual(cmd[cmd.index("--only-model") + 1], "5")
+        self.assertEqual(cmd[cmd.index("--map") + 1], "a30")
+        cmd = self.cat.reflection_apply_command("bsp", "a30_a")
+        self.assertTrue(cmd[1].endswith("convert_bsp.py"))
+        self.assertEqual(cmd[-2:], ["--bsp", "a30_a"])
+
+    def test_paths_match_the_build_tools(self):
+        from tools.mapeditor import ensure_asset_tools
+        ensure_asset_tools()
+        try:
+            import reflection_materials as rm
+        except ImportError:
+            self.skipTest("tools/assets/reflection_materials.py not landed yet")
+        for m in ("a10", "a30", "a50"):
+            self.assertEqual(rm.file_path(m, self.root), P.Paths(self.root, m).reflection_file)
+            self.assertEqual(rm.project_dir(m, self.root), P.Paths(self.root, m).profiles)
+
+    @real
+    def test_real_a10_chief_lists_its_reflections(self):
+        cat = catalog()
+        tag = next((t for t, i in cat.models.items() if i.name == self.CHIEF), None)
+        if tag is None:
+            self.skipTest("no chief model")
+        rows = cat.reflective_materials("model", tag)
+        self.assertTrue(rows)
+        self.assertTrue(all(r["built"] and r["effective"] and r["override"] is None for r in rows if r["built"]))
+        kinds = {r["kind"] for r in rows}
+        self.assertTrue(kinds & {"visor", "armor"})
+
+
+class SharedReflectionRules(ReflectionCatalog):
+    """The shared 'all maps' rule (tools/assets/reflection_materials.global_*): rows, writes, rebuild-all commands."""
+
+    def setUp(self):
+        super().setUp()
+        self.shared = self.root / "assets_editable" / "dce-map-editor" / "reflection_all_maps.json"
+
+    def test_name_key_matches_the_assets_module(self):
+        from tools.mapeditor import ensure_asset_tools
+        ensure_asset_tools()
+        import reflection_materials as rm
+        for text in ("levels\\a10\\shaders\\Panel Scuff", "3:levels/a30/shaders/Panel Scuff", "Panel Scuff (material 12)",
+                     "  Glass  (Material 4) ", "plain", "7:x\\y\\Z (material 7)", ""):
+            self.assertEqual(K.name_key(text), rm.name_key(text), text)
+        self.assertEqual(K.name_key("3:levels\\a30\\shaders\\Panel Scuff"), "panel scuff")
+        self.assertEqual(K.name_key("Panel Scuff (material 12)"), "panel scuff")
+
+    def test_file_lives_in_the_shared_profile_folder(self):
+        self.assertEqual(K.all_maps_path(self.root), self.root / "assets_editable" / "dce-map-editor" / "reflection_all_maps.json")
+        self.cat.set_all_maps("Armor", False)
+        self.assertEqual(json.loads(self.shared.read_text()), {"version": 1, "names": {"armor": False}})
+
+    def test_rows_source_all_maps_and_effective(self):
+        rows = self.models()
+        self.assertEqual({k: (r["source"], r["all_maps"], r["effective"]) for k, r in rows.items()},
+                         {"x\\armor": ("default", None, True), "x\\visor": ("default", None, True)})
+        self.cat.set_all_maps("armor", False)
+        rows = self.models()          # read on every call: nothing stale
+        self.assertEqual((rows["x\\armor"]["source"], rows["x\\armor"]["all_maps"], rows["x\\armor"]["effective"]),
+                         ("all_maps", False, False))
+        self.assertEqual((rows["x\\armor"]["override"], rows["x\\visor"]["source"]), (None, "default"))
+        self.cat.set_all_maps("armor", None)
+        self.assertTrue(self.models()["x\\armor"]["effective"])
+
+    def test_map_choice_beats_the_shared_rule(self):
+        self.cat.set_all_maps("armor", False)
+        rows = self.models(choices={"x\\armor": True})
+        self.assertEqual((rows["x\\armor"]["source"], rows["x\\armor"]["all_maps"], rows["x\\armor"]["effective"]), ("map", False, True))
+        self.cat.set_all_maps("visor", True)
+        rows = self.models(choices={"x\\visor": False})
+        self.assertEqual((rows["x\\visor"]["source"], rows["x\\visor"]["effective"]), ("map", False))
+
+    def test_shared_true_never_invents_a_reflection(self):
+        self.cat.set_all_maps("floor", True)
+        rows = self.models(built={"x\\visor": 1})
+        self.assertEqual(set(rows), {"x\\visor"})
+        rows = self.models(built={"x\\visor": 1}, choices={"x\\floor": False})   # an off entry for a non-built one stays listed, still off
+        self.assertEqual((rows["x\\floor"]["source"], rows["x\\floor"]["effective"]), ("map", False))
+
+    def test_bsp_keys_use_the_name_after_the_index(self):
+        self.cat.set_all_maps("glass wall", False)
+        (self.cat.paths.assets / "reflection_catalog.json").write_text(json.dumps({"bsp": {"a30_a": [
+            {"key": "4:levels\\a30\\shaders\\Glass Wall", "label": "Glass Wall (material 4)"}]}}))
+        with mock.patch.object(K.Catalog, "_bsp_env_built", return_value={}):
+            rows = self.cat.reflective_materials("bsp", "a30_a")
+        self.assertEqual((rows[0]["source"], rows[0]["effective"]), ("all_maps", False))
+
+    def test_set_all_maps_many_is_one_write_and_clears(self):
+        self.cat.set_all_maps_many([("Armor", False), ("x\\visor", True), ("gone", None)])
+        self.assertEqual(json.loads(self.shared.read_text())["names"], {"armor": False, "visor": True})
+        self.assertTrue(self.shared.read_bytes().endswith(b"\n") and b"\r" not in self.shared.read_bytes())
+        self.cat.set_all_maps_many([("armor", None)])
+        self.assertEqual(json.loads(self.shared.read_text())["names"], {"visor": True})
+
+    def test_set_all_maps_many_rejects_an_empty_name(self):
+        with self.assertRaises(ValueError):
+            self.cat.set_all_maps_many([("armor", False), (" (material 3)", True)])
+        self.assertFalse(self.shared.exists())        # nothing half written
+
+    def test_set_all_maps_needs_the_assets_module(self):
+        import sys as _sys
+        fake = mock.Mock()
+        with mock.patch.dict(_sys.modules, {"reflection_materials": fake}):
+            self.cat.set_all_maps("Armor", True)
+        fake.set_global.assert_called_once_with("armor", True, self.root)
+
+    def test_rows_read_the_file_without_the_assets_module(self):
+        import sys as _sys
+        self.shared.parent.mkdir(parents=True, exist_ok=True)
+        self.shared.write_text(json.dumps({"version": 1, "names": {"armor": False, "bad": "x"}}))
+        stub = mock.Mock(spec=["load", "save", "set_shader"])
+        stub.load.return_value = {"models": {}, "bsp": {}}
+        with mock.patch.dict(_sys.modules, {"reflection_materials": stub}):
+            self.assertEqual(self.cat._reflection_globals(), {"armor": False})
+
+    # -- rebuild all maps that use a material
+    def build_maps(self):
+        """a30 has a sidecar (chief armor), a40 has none (found by scanning), a50 has no material of that name. A sidecar never hides
+        what is built: every map is scanned too."""
+        build = self.root / "assets_build"
+        for m in ("a30", "a40", "a50"):
+            (build / m / "bsp").mkdir(parents=True, exist_ok=True)
+            (build / m / "models.pak").write_bytes(b"")
+        (build / "a30" / "models.json").write_text(json.dumps([{"tag": 5, "name": self.CHIEF, "shaders": []}]))
+        (build / "a30" / "reflection_catalog.json").write_text(json.dumps({"models": {self.CHIEF: ["x\\Armor"]}}))
+        (build / "a40" / "models.json").write_text(json.dumps([{"tag": 9, "name": "scenery\\panel\\panel", "shaders": []},
+                                                              {"tag": 10, "name": "scenery\\other\\other", "shaders": []}]))
+        (build / "a40" / "bsp" / "bsp_index.json").write_text(json.dumps({"0": {"path": "levels\\a40\\a40_a"}}))
+        (build / "a50" / "models.json").write_text("[]")
+        return build
+
+    def scan_patches(self):
+        envs = {9: {"y\\ARMOR": 2}, 10: {"y\\pipe": 1}}
+        return (mock.patch.object(K.Catalog, "_model_env_built", lambda cat, tag: envs.get(tag, {})),
+                mock.patch.object(K.Catalog, "_bsp_env_built", lambda cat, short: {3: "levels\\a40\\shaders\\Armor", 4: ""}))
+
+    def test_rebuild_all_uses_sidecars_and_scans_maps_without_one(self):
+        self.build_maps()
+        closed = []
+        real_close = K.Catalog.close
+        a, b = self.scan_patches()
+        with a, b, mock.patch.object(K.Catalog, "close", lambda cat: (closed.append(cat.map_id), real_close(cat))[1]):
+            cmds, notes = self.cat.reflection_rebuild_all_commands("Armor (material 3)")
+        self.assertEqual(notes, [])
+        self.assertEqual(closed, ["a30", "a40", "a50"])  # every scanned map is released (Windows keeps pak files open)
+        got = sorted((c[c.index("--map") + 1], c[1].replace("\\", "/").rsplit("/", 1)[-1]) for c in cmds)
+        self.assertEqual(got, [("a30", "convert_models.py"), ("a40", "convert_bsp.py"), ("a40", "convert_models.py")])
+        model = next(c for c in cmds if "--only-model" in c and "a40" in c)
+        self.assertEqual(model[model.index("--only-model") + 1], "9")
+        self.assertEqual(next(c for c in cmds if "--bsp" in c)[-2:], ["--bsp", "a40_a"])
+
+    def test_rebuild_all_finds_built_items_a_sidecar_does_not_list(self):
+        build = self.build_maps()
+        (build / "a30" / "models.json").write_text(json.dumps([{"tag": 5, "name": self.CHIEF, "shaders": []},
+                                                              {"tag": 6, "name": "vehicles\\wart\\wart", "shaders": []}]))
+        envs = {6: {"y\\Armor": 2}}
+        with mock.patch.object(K.Catalog, "_model_env_built", lambda cat, tag: envs.get(tag, {}) if cat.map_id == "a30" else {}),                 mock.patch.object(K.Catalog, "_bsp_env_built", return_value={}):
+            cmds, notes = self.cat.reflection_rebuild_all_commands("armor")
+        tags = sorted(c[c.index("--only-model") + 1] for c in cmds)
+        self.assertEqual(tags, ["5", "6"])             # 5 from the sidecar (not built), 6 only from the built file
+        self.assertEqual(notes, [])
+
+    def test_rebuild_all_nothing_and_unreadable_map(self):
+        self.build_maps()
+        a, b = self.scan_patches()
+        with a, b:
+            self.assertEqual(self.cat.reflection_rebuild_all_commands("no such material"), ([], []))
+        with mock.patch.object(K.Catalog, "_model_env_built", side_effect=OSError("locked")), \
+                mock.patch.object(K.Catalog, "_bsp_env_built", return_value={}):
+            cmds, notes = self.cat.reflection_rebuild_all_commands("armor")
+        self.assertEqual(len(cmds), 1)                  # a30 from its sidecar still builds
+        self.assertTrue(any(n.startswith("a40:") and "locked" in n for n in notes))
+
+    def test_rebuild_all_lists_unresolved_models_as_notes(self):
+        build = self.build_maps()
+        (build / "a30" / "models.json").write_text("[]")
+        a, b = self.scan_patches()
+        with a, b:
+            cmds, notes = self.cat.reflection_rebuild_all_commands("armor")
+        self.assertEqual({c[c.index("--map") + 1] for c in cmds}, {"a40"})
+        self.assertTrue(any("a30" in n and "not in models.json" in n for n in notes))
+
+    def test_rebuild_all_with_the_assets_module_stubbed(self):
+        import sys as _sys
+        self.build_maps()
+        fake = mock.Mock()
+        fake.affected_items.return_value = [dict(map="a30", scope="model", key=self.CHIEF, shader_key="x\\armor")]
+        fake.catalog_path.side_effect = lambda m, root: Path(root) / "assets_build" / m / "reflection_catalog.json"
+        fake.apply_commands.return_value = ([["py", "one"]], ["a9: gone (no models.json)"])
+        with mock.patch.dict(_sys.modules, {"reflection_materials": fake}):
+            a, b = self.scan_patches()
+            with a, b:
+                cmds, notes = self.cat.reflection_rebuild_all_commands("Armor")
+        self.assertEqual(cmds, [["py", "one"]])
+        self.assertEqual(notes, ["skipped a9: gone (no models.json)"])
+        self.assertEqual(fake.affected_items.call_args.args[0], "armor")
+        scanned = fake.apply_commands.call_args.args[0]
+        self.assertEqual(sorted((i["map"], i["scope"]) for i in scanned), [("a30", "model"), ("a40", "bsp"), ("a40", "model")])
 
 
 if __name__ == "__main__":

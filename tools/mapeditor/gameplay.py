@@ -1,6 +1,6 @@
 """Gameplay layers of a level: what the Dreamcast campaign package holds, shown where it is.
 
-Reads `campaign/a10.dccp` (DCAM, the file `src/campaign.c campaign_load` reads; parsed by tools/assets/convert_campaign.py
+Reads `campaign/<map>.dccp` (DCAM, the file `src/campaign.c campaign_load` reads; parsed by tools/assets/convert_campaign.py
 read_package so there is one format definition), `campaign/runtime_audit.json` (the spawn manifest with encounter / squad /
 unit names) and `campaign/inventory.json` (encounter, squad and object names). Nothing here is a second interpretation of
 the Xbox scenario: a marker is a row of the package the console loads.
@@ -317,9 +317,13 @@ def script_objects(package, inventory) -> dict:
     return out
 
 
+def _dccp_rel(paths):
+    return f"campaign/{getattr(paths, 'map_id', 'a10')}.dccp"
+
+
 def load_script_objects(catalog) -> dict:
     """script_objects() of `catalog`'s campaign package (empty when it is not built)."""
-    package_path = catalog.paths.file("campaign/a10.dccp")
+    package_path = catalog.paths.file(_dccp_rel(catalog.paths))
     if not package_path.is_file():
         return {}
     return script_objects(cc.read_package(package_path), catalog.inventory)
@@ -328,7 +332,7 @@ def load_script_objects(catalog) -> dict:
 def load(catalog):
     """Entities of every layer for `catalog` (empty when the campaign package is not built)."""
     paths = catalog.paths
-    package_path = paths.file("campaign/a10.dccp")
+    package_path = paths.file(_dccp_rel(paths))
     if not package_path.is_file():
         return []
     package = cc.read_package(package_path)

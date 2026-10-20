@@ -11,7 +11,7 @@ GL_TEXTURE_MAX_ANISOTROPY = 0x84FE
 GL_MAX_TEXTURE_MAX_ANISOTROPY = 0x84FF
 INSTANCE_DTYPE = np.dtype([("m", "<f4", 16), ("id", "<u4"), ("pad", "<u4", 3)])   # 80 bytes: mat4 (columns) + entity id
 INSTANCE_STRIDE = INSTANCE_DTYPE.itemsize
-TRANSLUCENT_KINDS = (1, 2, 3, 4)   # alpha, additive, alpha-tested, glass: drawn back to front after the opaque pass (the Dreamcast
+TRANSLUCENT_KINDS = (1, 2, 3, 4, 5)   # alpha, additive, alpha-tested, glass, multiply: drawn back to front after the opaque pass (the Dreamcast
                                        # has no punch-through list in this setup, so kind 3 blends too: level.c:2636)
 
 

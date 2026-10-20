@@ -8,10 +8,13 @@ Run:  python -m tools.mapeditor     or     python tools/mapeditor/main.py     (d
 """
 from __future__ import annotations
 
+import base64
 import functools
+import html
 import json
 import math
 import os
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -20,21 +23,34 @@ from . import ROOT
 
 try:
     from PySide6 import QtCore, QtGui, QtWidgets
-    from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSettings, QSize, Qt, QTimer, Signal
+    from PySide6.QtCore import QBuffer, QByteArray, QElapsedTimer, QEvent, QIODevice, QPointF, QRectF, QSettings, QSize, Qt, QTimer, Signal
     from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPainterPath,
-                               QPalette, QPen, QPixmap, QPolygonF)
+                               QPalette, QPen, QPixmap, QPolygonF, QImage)
     from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFormLayout, QFrame,
                                    QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                    QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                    QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStatusBar, QTabWidget, QToolBar, QToolButton,
                                    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QCompleter, QStyledItemDelegate,
-                                   QDoubleSpinBox, QFileDialog, QDialogButtonBox)
+                                   QDoubleSpinBox, QFileDialog, QDialogButtonBox, QToolTip)
 except ImportError as _error:   # pragma: no cover - message for machines without PySide6
     raise ImportError("The map editor needs PySide6. Install: python -m pip install PySide6-Essentials PyOpenGL numpy pillow") from _error
 
 from . import state as S
 from . import bake as B
 from .paths import AssetsMissing
+
+DEFAULT_MAP = "a10"
+
+
+def _import_3d():
+    """tools/assets/import_3d.py (on sys.path through tools.mapeditor); a function so tests can substitute it."""
+    import importlib
+    return importlib.import_module("import_3d")
+
+
+def _export_3d():
+    import importlib
+    return importlib.import_module("export_3d")
 
 cp = S.cp
 APP_NAME = "dce-map-editor"
@@ -1167,6 +1183,83 @@ INFO_HELP = {
 }
 
 
+def reflection_base_name(label):
+    """A reflection row's group name: the label without a trailing ' (material N)'."""
+    return re.sub(r"\s*\(material \d+\)\s*$", "", str(label), flags=re.I).strip() or str(label)
+
+
+def reflection_name_key(text):
+    """The material's file name the shared 'all maps' rule is keyed by (tools/assets/reflection_materials.name_key)."""
+    text = str(text)
+    m = re.match(r"\d+:(.*)$", text, re.S)
+    if m:
+        text = m.group(1)
+    text = text.replace("/", "\\").rsplit("\\", 1)[-1].lower()
+    return re.sub(r"\s*\(material \d+\)\s*$", "", text).strip()
+
+
+def reflection_shader_path(key):
+    """The shader path of a reflection row key ('<material index>:<path>' for a BSP, the path for a model)."""
+    return re.sub(r"^\s*\d+:", "", str(key))
+
+
+def reflection_material_index(row):
+    m = re.search(r"\(material (\d+)\)\s*$", str(row.get("label", "")), re.I) or re.match(r"\s*(\d+):", str(row.get("key", "")))
+    return int(m.group(1)) if m else None
+
+
+def preview_png_uri(rgba, size=128, floor=64):
+    """data: URI of a PNG preview of an RGBA (H, W, 4) texture: alpha over a dark checker, longest side <= size (small ones enlarged to floor)."""
+    import numpy as np
+    arr = np.asarray(rgba, dtype=np.uint8)
+    h, w = arr.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    check = (((yy // 8 + xx // 8) % 2) * 20 + 40).astype(np.float32)[..., None]
+    a = arr[..., 3:4].astype(np.float32) / 255.0
+    out = np.empty((h, w, 4), np.uint8)
+    out[..., :3] = (arr[..., :3] * a + check * (1.0 - a)).astype(np.uint8)
+    out[..., 3] = 255
+    img = QImage(out.data, w, h, w * 4, QImage.Format_RGBA8888)      # `out` must outlive img: scaled() below copies
+    longest = max(w, h)
+    if longest > size or longest < floor:
+        target = size if longest > size else floor
+        img = img.scaled(target, target, Qt.KeepAspectRatio,
+                         Qt.SmoothTransformation if longest > size else Qt.FastTransformation)
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "PNG")
+    buf.close()
+    return "data:image/png;base64," + base64.b64encode(bytes(data)).decode("ascii")
+
+
+class HoverCheck(QCheckBox):
+    """A checkbox whose tooltip is built on hover by `tip()` (html or plain text; empty keeps the static tooltip)."""
+
+    def __init__(self, text="", tip=None, parent=None):
+        super().__init__(text, parent)
+        self.tip = tip
+
+    def event(self, e):
+        if e.type() == QEvent.ToolTip and self.tip is not None:
+            text = self.tip()
+            if text:
+                QToolTip.showText(e.globalPos(), text, self)
+                return True
+        return super().event(e)
+
+
+class MasterCheck(HoverCheck):
+    """Tri-state group master: a click turns everything on (from off or partial) or everything off (from on), never partial."""
+
+    def __init__(self, text="", tip=None, parent=None):
+        super().__init__(text, tip, parent)
+        self.setTristate(True)
+
+    def nextCheckState(self):
+        self.setCheckState(Qt.Unchecked if self.checkState() == Qt.Checked else Qt.Checked)
+
+
 class DetailsPanel(QWidget):
     """Shows only the controls shared by every selected item (state.shared_fields decides which)."""
     representationChosen = Signal(str)
@@ -1178,14 +1271,22 @@ class DetailsPanel(QWidget):
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
+    reflectionToggled = Signal(str, bool)      # shader key, wanted
+    reflectionsChanged = Signal(list)          # [(shader key, wanted)] written in one save (a group master)
+    reflectionsBulk = Signal(str)              # 'on' | 'off' | 'reset'
+    reflectionsApply = Signal()
+    reflectionAllMaps = Signal(str, object)    # material name key, True | False | None (the shared rule for every map)
+    reflectionRebuildAll = Signal(str)         # material name key
     CARDS_MAX_HEIGHT = 230
+    REFLECTION_NOTE = ("Build-time performance choice: every reflective surface is drawn twice. Untick a material to stop it "
+                       "reflecting in the game. The original game files stay unchanged; Reset restores the default.")
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._updating = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
+        scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
@@ -1279,6 +1380,56 @@ class DetailsPanel(QWidget):
         self.variant_note = make_label("", "dim", wrap=True)
         vb.addWidget(self.variant_note)
         self.lay.addWidget(self.variant_box)
+        # reflections (per material, build-time opt-out; tools/assets/reflection_materials.py)
+        self.refl_box = QWidget()
+        self.refl_box.setObjectName("reflections")
+        rb = QVBoxLayout(self.refl_box)
+        rb.setContentsMargins(0, 0, 0, 0)
+        rb.setSpacing(4)
+        self.refl_title = make_label("REFLECTIONS", "section")
+        self.refl_title.setToolTip(self.REFLECTION_NOTE)
+        rb.addWidget(self.refl_title)
+        self.refl_note = make_label(self.REFLECTION_NOTE, "dim", wrap=True)
+        rb.addWidget(self.refl_note)
+        self.refl_search = QLineEdit()
+        self.refl_search.setPlaceholderText("Search materials")
+        self.refl_search.setClearButtonEnabled(True)
+        self.refl_search.setToolTip("Show only materials whose name, kind or shader path contains this text.")
+        self.refl_search.textChanged.connect(self._refl_filter_changed)
+        rb.addWidget(self.refl_search)
+        self.refl_rows = QVBoxLayout()
+        self.refl_rows.setSpacing(2)
+        rb.addLayout(self.refl_rows)
+        self.refl_empty = make_label("No material matches", "dim")
+        self.refl_empty.setVisible(False)
+        rb.addWidget(self.refl_empty)
+        self.rebuild_all_ready = None   # callable(name key) -> bool: some map has this material to rebuild (asked when a menu opens)
+        self.last_refl_menu = None
+        self.bitmap_for = None          # callable(row key) -> bitmap tag | None (set by the app; asked on hover only)
+        self.texture_for = None         # callable(bitmap tag) -> RGBA (H, W, 4) | None
+        self._refl_target = None
+        self._refl_groups = []
+        self._refl_tags = {}
+        self._refl_png = {}
+        brow = QHBoxLayout()
+        self.refl_buttons = {}
+        scope = " Only the materials the search shows, when it is used."
+        for oid, text, tip in (("on", "All on", "Every listed material reflects." + scope),
+                               ("off", "All off", "None of the listed materials reflects (cheapest)." + scope),
+                               ("reset", "Reset to default", "Forget this map's choices: the build reflects what it does today. "
+                                      "Rules for all maps are not touched." + scope)):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, o=oid: self.reflectionsBulk.emit(o))
+            brow.addWidget(b)
+            self.refl_buttons[oid] = b
+        rb.addLayout(brow)
+        self.refl_apply = QPushButton("Apply now (rebuild this item)")
+        self.refl_apply.setToolTip("Rebuild this item in assets_build so the game uses the choices above.")
+        self.refl_apply.clicked.connect(lambda _=False: self.reflectionsApply.emit())
+        rb.addWidget(self.refl_apply)
+        self.lay.addWidget(self.refl_box)
+        self.refl_box.setVisible(False)
         # Dreamcast-only placement tuning: draw distance and enabled (departures from OpenCE the user chooses)
         self.dc_box = QWidget()
         db = QVBoxLayout(self.dc_box)
@@ -1382,6 +1533,257 @@ class DetailsPanel(QWidget):
     def _enabled_toggled(self, on):
         if not self._updating:
             self.enabledChanged.emit(bool(on))
+
+    # -- reflections: groups by material name, updated in place
+    def show_reflections(self, title, rows, can_apply=True, target=None):
+        """rows: dicts from Catalog.reflective_materials. No rows hides the group. The same target and row keys only update
+        the widgets in place (state, markers, master); otherwise the list is rebuilt, keeping the scroll position and search."""
+        target = title if target is None else target
+        self.refl_box.setVisible(bool(rows))
+        if not rows:
+            self._refl_clear()
+            self._refl_target = None
+            return
+        self.refl_title.setText(f"REFLECTIONS: {title}")
+        self.refl_apply.setEnabled(can_apply)
+        shown = {r["key"] for g in self._refl_groups for r in g["rows"]}
+        if target == self._refl_target and {r["key"] for r in rows} == shown:
+            self._refl_update(rows)
+            return
+        bar = self.scroll.verticalScrollBar()
+        value = bar.value()
+        if target != self._refl_target:
+            self.refl_search.blockSignals(True)
+            self.refl_search.clear()
+            self.refl_search.blockSignals(False)
+        self._refl_target = target
+        self._refl_tags, self._refl_png = {}, {}
+        self._refl_build(rows)
+        bar.setValue(value)
+        QTimer.singleShot(0, lambda: bar.setValue(value))
+
+    def _refl_clear(self):
+        while self.refl_rows.count():
+            w = self.refl_rows.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+        self._refl_groups = []
+
+    @staticmethod
+    def _refl_marker(r):
+        return "  (rebuild needed)" if bool(r.get("built")) != bool(r["effective"]) else ""
+
+    def _refl_text(self, r):
+        return f"{r['label']}  ({r['kind']})" + self._refl_source_tag(r) + self._refl_marker(r)
+
+    def _refl_child_text(self, r):
+        idx = reflection_material_index(r)
+        where = f"material {idx}" if idx is not None else "/".join(reflection_shader_path(r["key"]).split("\\")[-2:])
+        return f"{r['kind']}  {where}" + self._refl_source_tag(r) + self._refl_marker(r)
+
+    def _refl_build(self, rows):
+        self._refl_clear()
+        by_name = {}
+        for r in rows:
+            by_name.setdefault(reflection_base_name(r["label"]).lower(), []).append(r)
+        for lower in sorted(by_name):
+            members = sorted(by_name[lower], key=lambda r: (reflection_material_index(r) is None, reflection_material_index(r) or 0,
+                                                            r["label"], r["key"]))
+            name = reflection_base_name(members[0]["label"])
+            host = QWidget()
+            hl = QVBoxLayout(host)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(0)
+            g = dict(name=name, rows=members, host=host, open=False, fopen=True, arrow=None, box=None, children={}, master=None,
+                     key=reflection_name_key(reflection_shader_path(members[0]["key"])), button=None, menu=None)
+            self._refl_make_all_maps(g)
+            host.setContextMenuPolicy(Qt.CustomContextMenu)
+            host.customContextMenuRequested.connect(lambda pos, gg=g: self._refl_context_menu(gg, pos))
+            if len(members) == 1:
+                cb = HoverCheck(self._refl_text(members[0]), lambda rs=members, n=name: self.reflection_tooltip(rs, n))
+                cb.toggled.connect(lambda on, k=members[0]["key"]: self.reflectionToggled.emit(k, bool(on)))
+                head = QHBoxLayout()
+                head.setContentsMargins(0, 0, 0, 0)
+                head.setSpacing(2)
+                head.addWidget(cb, 1)
+                head.addWidget(g["button"])
+                hl.addLayout(head)
+                g["master"] = cb
+                g["children"][members[0]["key"]] = cb
+            else:
+                head = QHBoxLayout()
+                head.setContentsMargins(0, 0, 0, 0)
+                head.setSpacing(2)
+                arrow = QToolButton()
+                arrow.setAutoRaise(True)
+                arrow.setFixedSize(18, 18)
+                arrow.setToolTip("Show or hide the materials of this name.")
+                arrow.clicked.connect(lambda _=False, gg=g: self._refl_toggle_open(gg))
+                master = MasterCheck(f"{name}  ({len(members)})", lambda rs=members, n=name: self.reflection_tooltip(rs, n))
+                master.clicked.connect(lambda _=False, gg=g: self._refl_master_clicked(gg))
+                head.addWidget(arrow)
+                head.addWidget(master, 1)
+                head.addWidget(g["button"])
+                hl.addLayout(head)
+                box = QWidget()
+                bl = QVBoxLayout(box)
+                bl.setContentsMargins(22, 0, 0, 0)
+                bl.setSpacing(2)
+                for r in members:
+                    cb = HoverCheck(self._refl_child_text(r), lambda rs=[r], n=name: self.reflection_tooltip(rs, n))
+                    cb.toggled.connect(lambda on, k=r["key"]: self.reflectionToggled.emit(k, bool(on)))
+                    bl.addWidget(cb)
+                    g["children"][r["key"]] = cb
+                hl.addWidget(box)
+                g.update(arrow=arrow, box=box, master=master)
+            self._refl_groups.append(g)
+            self.refl_rows.addWidget(host)
+        self._refl_update(rows)
+
+    ALL_MAPS_CHOICES = ((True, "Set for all maps: reflect"), (False, "Set for all maps: do not reflect"),
+                        (None, "Set for all maps: clear (follow each map's default)"))
+
+    def _refl_make_all_maps(self, g):
+        """The group's 'All maps' button and its menu (also the right-click menu): shared rule on / off / clear, rebuild all."""
+        button = QToolButton()
+        button.setText("All maps")
+        button.setPopupMode(QToolButton.InstantPopup)
+        button.setToolTip("One rule for every map: this material (by its file name) reflects or not on all maps. A choice made on one "
+                          "map still wins there. Applies when each map is rebuilt.")
+        menu = QMenu(button)
+        menu.setToolTipsVisible(True)
+        grp = QActionGroup(menu)
+        grp.setExclusive(True)
+        g["rule_actions"] = {}
+        for value, text in self.ALL_MAPS_CHOICES:
+            a = menu.addAction(text)
+            a.setCheckable(True)
+            grp.addAction(a)
+            a.triggered.connect(lambda _=False, v=value, gg=g: self.reflectionAllMaps.emit(gg["key"], v))
+            g["rule_actions"][value] = a
+        menu.addSeparator()
+        rebuild = menu.addAction("Rebuild all maps that use this")
+        rebuild.setToolTip("Rebuild every model and map that has a material with this name, so the game files use the rules.")
+        rebuild.triggered.connect(lambda _=False, gg=g: self.reflectionRebuildAll.emit(gg["key"]))
+        menu.aboutToShow.connect(lambda gg=g: self._refl_menu_opening(gg))
+        button.setMenu(menu)
+        g.update(button=button, menu=menu, rebuild_action=rebuild)
+
+    def _refl_menu_opening(self, g):
+        ready = True if self.rebuild_all_ready is None else bool(self.rebuild_all_ready(g["key"]))
+        g["rebuild_action"].setEnabled(ready)
+
+    def _refl_context_menu(self, g, pos):
+        self._refl_menu_opening(g)
+        self.last_refl_menu = g["menu"]
+        g["menu"].popup(g["host"].mapToGlobal(pos))
+
+    @staticmethod
+    def _refl_source_tag(r):
+        src = r.get("source")
+        return "  (all maps)" if src == "all_maps" else "  (this map only)" if src == "map" and r.get("all_maps") is not None else ""
+
+    @staticmethod
+    def _refl_group_tag(rows):
+        if rows[0].get("all_maps") is None:
+            return ""
+        mine = sum(r.get("source") == "map" for r in rows)
+        return "  (all maps)" if not mine else "  (this map only)" if mine == len(rows) else f"  (all maps; {mine} this map only)"
+
+    def _refl_update(self, rows):
+        """Push the rows' state into the existing widgets (none is created, moved or deleted)."""
+        by_key = {r["key"]: r for r in rows}
+        for g in self._refl_groups:
+            g["rows"] = [by_key[r["key"]] for r in g["rows"]]
+            for r in g["rows"]:
+                cb = g["children"][r["key"]]
+                cb.blockSignals(True)
+                cb.setChecked(bool(r["effective"]))
+                cb.blockSignals(False)
+                cb.setText(self._refl_text(r) if g["box"] is None else self._refl_child_text(r))
+            rule = g["rows"][0].get("all_maps")
+            g["button"].setText("All maps" if rule is None else "All maps: on" if rule else "All maps: off")
+            for value, action in g["rule_actions"].items():
+                action.setChecked(value is rule)
+            if g["box"] is not None:
+                on = sum(bool(r["effective"]) for r in g["rows"])
+                g["master"].setText(f"{g['name']}  ({len(g['rows'])})" + self._refl_group_tag(g["rows"]))
+                g["master"].blockSignals(True)
+                g["master"].setCheckState(Qt.Checked if on == len(g["rows"]) else Qt.Unchecked if on == 0 else Qt.PartiallyChecked)
+                g["master"].blockSignals(False)
+        self._refl_apply_filter()
+
+    @staticmethod
+    def _refl_matches(r, text):
+        return not text or any(text in str(v).lower() for v in (r["label"], r["kind"], reflection_shader_path(r["key"])))
+
+    def _refl_filter_changed(self, _text=None):
+        for g in self._refl_groups:
+            g["fopen"] = True
+        self._refl_apply_filter()
+
+    def _refl_apply_filter(self):
+        text = self.refl_search.text().strip().lower()
+        shown = 0
+        for g in self._refl_groups:
+            hits = {r["key"] for r in g["rows"] if self._refl_matches(r, text)}
+            g["host"].setVisible(bool(hits))
+            shown += bool(hits)
+            if g["box"] is None:
+                continue
+            for key, cb in g["children"].items():
+                cb.setVisible(key in hits)
+            opened = g["fopen"] if text else g["open"]
+            g["box"].setVisible(opened)
+            g["arrow"].setArrowType(Qt.DownArrow if opened else Qt.RightArrow)
+        self.refl_empty.setVisible(bool(self._refl_groups) and not shown)
+
+    def _refl_toggle_open(self, g):
+        key = "fopen" if self.refl_search.text().strip() else "open"
+        g[key] = not g[key]
+        self._refl_apply_filter()
+
+    def _refl_master_clicked(self, g):
+        want = g["master"].checkState() == Qt.Checked
+        self.reflectionsChanged.emit([(r["key"], want) for r in g["rows"]])
+
+    def reflection_keys_shown(self):
+        """Keys of the rows the search currently shows (every row when it is empty)."""
+        text = self.refl_search.text().strip().lower()
+        return [r["key"] for g in self._refl_groups for r in g["rows"] if self._refl_matches(r, text)]
+
+    def reflection_tooltip(self, rows, name):
+        """Hover text of a material or group: its base texture (when known) plus name, kind and shader path. Built on demand."""
+        paths = [reflection_shader_path(r["key"]) for r in rows]
+        kinds = ", ".join(sorted({str(r["kind"]) for r in rows}))
+        uri = next((u for u in (self._refl_preview(r["key"]) for r in rows) if u), None)
+        shown = paths[:3] + ([f"+{len(paths) - 3} more"] if len(paths) > 3 else [])
+        why = {"map": "this map's choice", "all_maps": "the rule for all maps", "default": "the default"}
+        decided = sorted({why[r["source"]] for r in rows if r.get("source") in why})
+        lines = ([name, f"kind: {kinds}"] + ([f"{len(rows)} materials"] if len(rows) > 1 else [])
+                 + ([f"decided by: {', '.join(decided)}"] if decided else []) + shown)
+        if uri is None:
+            return "\n".join(lines)
+        lines = [f"<b>{html.escape(lines[0])}</b>"] + [html.escape(t) for t in lines[1:]]
+        return f'<div><img src="{uri}"></div>' + "<br>".join(lines)
+
+    def _refl_preview(self, row_key):
+        """data: URI of the row's base texture, cached by bitmap tag; None when unknown (never raises)."""
+        try:
+            if self.bitmap_for is None or self.texture_for is None:
+                return None
+            if row_key not in self._refl_tags:
+                self._refl_tags[row_key] = self.bitmap_for(row_key)
+            tag = self._refl_tags[row_key]
+            if tag is None:
+                return None
+            if tag not in self._refl_png:
+                img = self.texture_for(tag)
+                self._refl_png[tag] = None if img is None else preview_png_uri(img)
+            return self._refl_png[tag]
+        except Exception:   # noqa: BLE001 - a missing texture must not break hovering
+            return None
 
     # -- display
     def show_fields(self, f: S.SharedFields, show_all_models=False):
@@ -2189,6 +2591,53 @@ class ImportActorDialog(QDialog):
         self.accept()
 
 
+class CommandDialog(QDialog):
+    """Runs one command (QProcess) with its output shown; stays open on failure so the output can be read."""
+
+    def __init__(self, title, argv, cwd, parent=None):
+        super().__init__(parent)
+        self.result = (False, "Cancelled")
+        self.setWindowTitle(title)
+        self.resize(760, 420)
+        lay = QVBoxLayout(self)
+        self.step = make_label(title + "...", "dim")
+        lay.addWidget(self.step)
+        self.log = QPlainTextEdit()
+        self.log.setProperty("role", "log")
+        self.log.setReadOnly(True)
+        lay.addWidget(self.log, 1)
+        self.button = QPushButton("Cancel")
+        self.button.clicked.connect(self._button)
+        lay.addWidget(self.button)
+        self._done = False
+        self.proc = QtCore.QProcess(self)
+        self.proc.setWorkingDirectory(str(cwd))
+        self.proc.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(lambda: self.log.appendPlainText(
+            bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace").rstrip()))
+        self.proc.finished.connect(self._finished)
+        self.proc.errorOccurred.connect(lambda e: self._finished(-1, None) if e == QtCore.QProcess.FailedToStart else None)
+        QTimer.singleShot(0, lambda: self.proc.start(str(argv[0]), [str(a) for a in argv[1:]]))
+
+    def _button(self):
+        if self._done:
+            self.accept()
+        else:
+            self.proc.kill()
+
+    def _finished(self, code, _status):
+        if self._done:
+            return
+        self._done = True
+        text = self.log.toPlainText()
+        ok = code == 0
+        self.result = (ok, text if ok else (text or "The command could not start") + f"\n(exit code {code})")
+        self.button.setText("Close")
+        self.step.setText("Done" if ok else "Failed")
+        if ok:
+            QTimer.singleShot(400, self.accept)
+
+
 class DialogProvider:
     """Every blocking dialog goes through here, so tests (and scripts) can substitute answers."""
 
@@ -2253,6 +2702,12 @@ class DialogProvider:
 
     def run_bake(self, parent, plan) -> tuple:
         dlg = BakeDialog(plan, parent)
+        dlg.exec()
+        return dlg.result
+
+    def run_command(self, parent, title, argv, cwd) -> tuple:
+        """Run a converter command with a live log; (ok, output)."""
+        dlg = CommandDialog(title, argv, cwd, parent)
         dlg.exec()
         return dlg.result
 
@@ -2330,7 +2785,7 @@ class MainWindow(QMainWindow):
     """The editor. `state` (EditorState) owns every decision; this class wires widgets to it and the viewport."""
 
     def __init__(self, catalog=None, *, error=None, project_dir=None, settings=None, dialogs=None, scene=None,
-                 force_fallback=False):
+                 force_fallback=False, workspace=None):
         super().__init__()
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(1100, 700)
@@ -2338,6 +2793,8 @@ class MainWindow(QMainWindow):
         self.ui = dialogs or DialogProvider()
         self.settings = settings or QSettings(SETTINGS_ORG, SETTINGS_APP)
         self.project_dir = project_dir
+        self.workspace = workspace
+        self._project_map = None         # the map project_dir belongs to; other maps use their own profile folder
         self.catalog = None
         self.state = None
         self.log_lines = []
@@ -2350,6 +2807,8 @@ class MainWindow(QMainWindow):
         self._pilot = False
         self._bake_busy = False
         self._status_cache = ""
+        self._wanted_map = None
+        self._base_tips = {}
         self.build_command = None        # argv replacing tools/build-game.ps1 (tests inject a fake; never the real build there)
         self.build_dialog = None
         self._build_central(force_fallback)
@@ -2504,6 +2963,15 @@ class MainWindow(QMainWindow):
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
+        d.reflectionToggled.connect(self.slot_arg(self._reflection_toggled))
+        d.reflectionsChanged.connect(self.slot_arg(self._reflections_changed))
+        d.bitmap_for = self._reflection_bitmap
+        d.texture_for = lambda tag: self.catalog.texture(tag, source="pak")
+        d.reflectionsBulk.connect(self.slot_arg(self._reflections_bulk))
+        d.reflectionsApply.connect(self.slot_arg(lambda: self.apply_reflections()))
+        d.reflectionAllMaps.connect(self.slot_arg(self._reflection_all_maps))
+        d.reflectionRebuildAll.connect(self.slot_arg(self.rebuild_all_reflections))
+        d.rebuild_all_ready = lambda name: bool(self._rebuild_all_plan(name)[0])
         self.issues.keysActivated.connect(self.slot_arg(self._select_keys_and_focus))
 
     def _act(self, text, slot, shortcut=None, glyph=None, tip=None, checkable=False, checked=False, color=None):
@@ -2545,6 +3013,10 @@ class MainWindow(QMainWindow):
                                 "Save the selected actor's model, textures and settings as a .dcactor package (edit it in Blender, import it back)")
         self.a_import_actor = A("Import actor...", self.import_actor, None, None,
                                 "Add a .dcactor package to the project's library; every map, scene and saved version can use it")
+        self.a_export_map = A("Export map as OBJ...", self.export_bsp_obj, None, None,
+                              "Write the current level's BSP as an OBJ (export/3d/level/<name>/) to edit in Blender")
+        self.a_export_textures = A("Export all textures...", self.export_all_textures, None, None,
+                                   "Write every texture of this map as a PNG (export/3d/textures/) to edit and import back")
         self.a_quit = A("Quit", self.close, "Ctrl+Q")
         self.a_undo = A("Undo", self.undo, "Ctrl+Z", "undo")
         self.a_redo = A("Redo", self.redo, "Ctrl+Y", "redo")
@@ -2626,8 +3098,13 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
         f = mb.addMenu("&File")
         for a in (self.a_save, self.a_save_named, self.a_versions, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
+                  None, self.a_export_map, self.a_export_textures, "map_import",
                   None, self.a_reload, None, self.a_defaults, None, self.a_quit):
-            f.addSeparator() if a is None else f.addAction(a)
+            if a == "map_import":
+                self.menu_map_import = f.addMenu("Import map mesh override")
+                self.menu_map_import.aboutToShow.connect(self.slot(self._fill_map_import_menu))
+            else:
+                f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
         for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, None, self.a_select_all, self.a_select_none, None,
                   self.a_model, self.a_card, self.a_default, None, self.a_bake):
@@ -2696,6 +3173,12 @@ class MainWindow(QMainWindow):
         vb.setObjectName("tb_view")
         vb.setMovable(False)
         vb.setIconSize(QSize(18, 18))
+        self.map_combo = QComboBox()
+        self.map_combo.setMinimumWidth(70)
+        self.map_combo.setToolTip("Which map's assets (assets_build/<map>) the editor shows; each map has its own scenes and saved versions")
+        self.map_combo.activated.connect(self.slot_arg(lambda i: self._switch_map(self.map_combo.itemData(i))))
+        vb.addWidget(make_label("  Map "))
+        vb.addWidget(self.map_combo)
         self.scene_combo = QComboBox()
         self.scene_combo.setMinimumWidth(220)
         self.scene_combo.setToolTip("Level placements (per BSP) or a cutscene timeline")
@@ -2824,8 +3307,7 @@ class MainWindow(QMainWindow):
             s.setValue("geometry", self.saveGeometry())
             s.setValue("windowState", self.saveState(LAYOUT_VERSION))
             if self.state is not None and self.state.scene is not None:
-                s.setValue("last_scene", self.state.scene.id)
-                self._save_scene_camera()
+                self._remember_scene()
             for key, a in self.show_actions.items():
                 s.setValue(f"show/{key}", a.isChecked())
             s.setValue("view_mode", next((m for m, a in self.view_mode_actions.items() if a.isChecked()), "lit"))
@@ -2835,18 +3317,37 @@ class MainWindow(QMainWindow):
         except Exception as error:   # noqa: BLE001
             self.log(f"settings save failed: {error}")
 
+    def _map_id(self):
+        return getattr(self.catalog, "map_id", DEFAULT_MAP) if self.catalog is not None else DEFAULT_MAP
+
+    def _is_a10(self):
+        return getattr(getattr(self.catalog, "paths", None), "is_a10", self._map_id() == DEFAULT_MAP)
+
+    def _remember_scene(self):
+        """last_map, last_scene/<map> (a10 also keeps the older plain last_scene key) and the scene's camera."""
+        s, m = self.settings, self._map_id()
+        s.setValue("last_map", m)
+        s.setValue(f"last_scene/{m}", self.state.scene.id)
+        if m == DEFAULT_MAP:
+            s.setValue("last_scene", self.state.scene.id)
+        self._save_scene_camera()
+
+    def _camera_key(self):
+        m, sid = self._map_id(), self.state.scene.id
+        return f"camera/{sid}" if m == DEFAULT_MAP else f"camera/{m}/{sid}"
+
     def _save_scene_camera(self):
         cam = self._vp("camera_state")
         if cam is None or self.state is None or self.state.scene is None:
             return
         try:
             text = json.dumps(cam, default=lambda o: o.tolist() if hasattr(o, "tolist") else list(o))
-            self.settings.setValue(f"camera/{self.state.scene.id}", text)
+            self.settings.setValue(self._camera_key(), text)
         except (TypeError, ValueError):
             pass
 
     def _restore_scene_camera(self) -> bool:
-        text = self.settings.value(f"camera/{self.state.scene.id}")
+        text = self.settings.value(self._camera_key())
         if not text:
             return False
         try:
@@ -2873,12 +3374,16 @@ class MainWindow(QMainWindow):
                               (("discard", "Stop build and close"), ("cancel", "Keep working"))) != "discard":
                 return False
             self.build_dialog.runner.cancel()
+        return self._confirm_discard()
+
+    def _confirm_discard(self, leave="Close without saving") -> bool:
+        """Ask before leaving the working copy (close, switch map) when the next game build would not use its changes."""
         s = self.state
         if s is None or s.saved_for_build:
             return True
         choice = self.ui.choose(self, "Unsaved changes",
                                 "You have changes that are not saved, so the next game build will not use them.\n\nSave them now?",
-                                (("save", "Save"), ("discard", "Close without saving"), ("cancel", "Cancel")))
+                                (("save", "Save"), ("discard", leave), ("cancel", "Cancel")))
         if choice == "cancel":
             return False
         if choice == "save":
@@ -2894,18 +3399,19 @@ class MainWindow(QMainWindow):
         for a in self._state_actions():
             a.setEnabled(False)
         self.scene_combo.setEnabled(False)
+        self.map_combo.setEnabled(False)
 
     def _state_actions(self):
         """Every action that dereferences the editor state: disabled (with its shortcut) while no assets are open."""
         return (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
                 self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
                 self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
-                self.a_remove, self.a_restore)
+                self.a_remove, self.a_restore, self.a_export_map, self.a_export_textures)
 
     def retry_open(self):
         from .catalog import Catalog
         try:
-            catalog = Catalog.open()
+            catalog = Catalog.open(self.workspace, map_id=self._wanted_map or DEFAULT_MAP)
         except AssetsMissing as error:
             self.empty.show_error(error)
             self.say("Still missing: run the commands shown, then check again.")
@@ -2914,15 +3420,22 @@ class MainWindow(QMainWindow):
 
     def attach(self, catalog, scene=None):
         self.catalog = catalog
-        self.state = S.EditorState(catalog, project_dir=self.project_dir)
+        map_id = self._map_id()
+        if self._project_map is None:
+            self._project_map = map_id
+        self._shown_bsp = "unset"
+        self.state = S.EditorState(catalog, project_dir=self.project_dir if map_id == self._project_map else None)
         self.state.subscribe(self._on_event)
         self._vp("set_catalog", catalog)
         self.stack.setCurrentWidget(self.editor_page)
         for d in (self.dock_outliner, self.dock_details, self.dock_issues):
             d.setVisible(True)
         for a in (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all,
-                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev):
+                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
+                  self.a_export_map, self.a_export_textures):
             a.setEnabled(True)
+        self._fill_map_combo()
+        self._apply_map_limits()
         self.scene_combo.setEnabled(True)
         self.scene_combo.clear()
         levels = [s for s in self.state.scenes if s.kind == "level"]
@@ -2942,7 +3455,8 @@ class MainWindow(QMainWindow):
             wanted = next((c for c in (scene, f"level:{scene}", f"cutscene:{scene}") if c in ids), None)
             if wanted is None:
                 self.say(f"Unknown scene '{scene}'; known: {', '.join(s.name for s in self.state.scenes)}", 12000)
-        wanted = wanted or next((v for v in (self.settings.value("last_scene"),) if v in ids), None)
+        saved = (self.settings.value(f"last_scene/{map_id}"),) + ((self.settings.value("last_scene"),) if map_id == DEFAULT_MAP else ())
+        wanted = wanted or next((v for v in saved if v in ids), None)
         wanted = wanted or (levels[0].id if levels else self.state.scenes[0].id)
         if wanted != self.state.scene.id:
             self.state.set_scene(wanted)
@@ -2978,6 +3492,70 @@ class MainWindow(QMainWindow):
                 self.log(str(payload))
         except Exception as error:   # noqa: BLE001 - a repaint problem must not abort the state change that caused it
             self.report_error("The view could not be updated", error)
+
+    # -- map picker
+    def _available_maps(self):
+        maps = []
+        try:
+            from . import paths as P
+            maps = list(P.available_maps(P.workspace_root(self.workspace)))
+        except Exception as error:   # noqa: BLE001 - the picker then shows only the open map
+            self.log(f"map list failed: {error}")
+        cur = self._map_id()
+        if cur not in maps:
+            maps.insert(0, cur)
+        return maps
+
+    def _fill_map_combo(self):
+        self.map_combo.blockSignals(True)
+        self.map_combo.clear()
+        for m in self._available_maps():
+            self.map_combo.addItem(m, m)
+        self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(self._map_id())))
+        self.map_combo.setEnabled(True)
+        self.map_combo.blockSignals(False)
+
+    MAP_LIMIT_TIP = "Only the a10 map can do this (it needs the a10 build, the a10 campaign package or the a10 cutscenes)."
+
+    def _apply_map_limits(self):
+        """Bake, game build and actor import work on the a10 pipeline only: off (with the reason) for other maps."""
+        a10 = self._is_a10()
+        for a in (self.a_build, self.a_build_dev, self.a_bake, self.a_export_actor, self.a_import_actor):
+            tip = self._base_tips.setdefault(a, a.toolTip())
+            a.setToolTip(tip if a10 else f"{tip}\n\n{self.MAP_LIMIT_TIP}".strip())
+            a.setEnabled(a10 and a is not self.a_bake)
+        self._update_actions()
+
+    def _switch_map(self, map_id):
+        cur = self._map_id()
+        if self.state is None:
+            return False
+        if not map_id or map_id == cur:
+            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            return False
+        if self._bake_busy or (self.build_dialog is not None and self.build_dialog.running):
+            self.ui.warn(self, "Busy", "A bake or a game build is running. Wait for it to finish (or stop it) before switching map.")
+            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            return False
+        if self._confirm_discard("Switch without saving") is not True:
+            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            return False
+        from .catalog import Catalog
+        new = self._run(lambda: Catalog.open(self.workspace, map_id=map_id))
+        if new is None:
+            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            return False
+        self._stop_play()
+        old = self.catalog
+        self._remember_scene()
+        self.attach(new)
+        self.settings.setValue("last_map", map_id)
+        try:
+            old.close()
+        except Exception as error:   # noqa: BLE001
+            self.log(f"closing {cur} failed: {error}")
+        self.say(f"Map {map_id} opened")
+        return True
 
     def _switch_scene(self, scene_id):
         if scene_id is None or (self.state.scene and scene_id == self.state.scene.id):
@@ -3205,6 +3783,134 @@ class MainWindow(QMainWindow):
 
     def _refresh_details(self):
         self.details.show_fields(self.state.shared_fields(), self._show_all_models)
+        self._refresh_reflections()
+
+    # -- per-material reflections (build-time opt-out; Catalog.reflective_materials / set_reflection)
+    def _reflection_rows(self, scope, key):
+        fn = getattr(self.catalog, "reflective_materials", None)
+        if fn is None or key is None:
+            return []
+        try:
+            return list(fn(scope, key))
+        except Exception as error:   # noqa: BLE001
+            self.log(f"reflective_materials {scope} {key}: {error}")
+            return []
+
+    def _reflection_target(self):
+        """(scope, key, title): the one selected model, else the current BSP when nothing is selected."""
+        s = self.state
+        if s is None:
+            return None
+        sel = list(s.selection)
+        tags = {s.lookup(k).model_tag for k in sel if s.lookup(k)}
+        if len(sel) >= 1 and len(tags) == 1 and None not in tags:
+            tag = next(iter(tags))
+            info = self._export_info(tag)
+            return "model", tag, info[1] if info else f"model {tag}"
+        if not sel:
+            short = self._current_bsp_name()
+            if short is not None:
+                return "bsp", short, f"map {short}"
+        return None
+
+    def _refresh_reflections(self):
+        target = self._reflection_target()
+        rows = self._reflection_rows(target[0], target[1]) if target else []
+        self.details.show_reflections(target[2] if target else "", rows,
+                                      hasattr(self.catalog, "reflection_apply_command"),
+                                      target[:2] if target else None)
+
+    def _reflection_bitmap(self, row_key):
+        target = self._reflection_target()
+        fn = getattr(self.catalog, "reflective_material_bitmap", None)
+        return fn(target[0], target[1], row_key) if target and fn else None
+
+    def _write_reflections(self, scope, key, changes):
+        """One save for many choices: Catalog.set_reflections when it exists, else one set_reflection each."""
+        batch = getattr(self.catalog, "set_reflections", None)
+        if batch is not None:
+            batch(scope, key, changes)
+        else:
+            for k, v in changes:
+                self.catalog.set_reflection(scope, key, k, v)
+
+    def set_reflection(self, scope, key, shader_key, value):
+        self.catalog.set_reflection(scope, key, shader_key, value)
+        self._refresh_reflections()
+        self.say("Reflection choice saved. Press Apply now to rebuild the game files.", 8000)
+
+    def _reflections_bulk(self, mode):
+        target = self._reflection_target()
+        if target is None:
+            return
+        value = {"on": True, "off": False, "reset": None}[mode]
+        self._write_reflections(target[0], target[1], [(k, value) for k in self.details.reflection_keys_shown()])
+        self._refresh_reflections()
+        self.say("Reflection choices saved. Press Apply now to rebuild the game files.", 8000)
+
+    def _reflections_changed(self, changes):
+        target = self._reflection_target()
+        if target is not None and changes:
+            self._write_reflections(target[0], target[1], [(k, bool(v)) for k, v in changes])
+            self._refresh_reflections()
+            self.say("Reflection choices saved. Press Apply now to rebuild the game files.", 8000)
+
+    def _reflection_toggled(self, shader_key, on):
+        target = self._reflection_target()
+        if target is not None and not self.details._updating:
+            self.set_reflection(target[0], target[1], shader_key, bool(on))
+
+    def _reflection_all_maps(self, name, value):
+        """Save the shared rule for a material name; the panel updates in place (same rows, no rebuild of the list)."""
+        fn = getattr(self.catalog, "set_all_maps", None)
+        if fn is None:
+            self.say("Rules for all maps are not available here.")
+            return
+        fn(name, value)
+        self._refresh_reflections()
+        what = "cleared" if value is None else "saved"
+        self.say(f"Rule for all maps {what} for {name}: it applies to every map; rebuild each map to use it "
+                 "(Rebuild all maps that use this).", 10000)
+
+    def _rebuild_all_plan(self, name):
+        """(argv list, notes) from Catalog.reflection_rebuild_all_commands; empty when the catalog cannot say."""
+        fn = getattr(self.catalog, "reflection_rebuild_all_commands", None)
+        if fn is None:
+            return [], []
+        try:
+            cmds, notes = fn(name)
+        except Exception as error:   # noqa: BLE001
+            self.log(f"reflection_rebuild_all_commands {name}: {error}")
+            return [], [f"could not list the maps: {error}"]
+        return list(cmds), list(notes)
+
+    def rebuild_all_reflections(self, name):
+        cmds, notes = self._rebuild_all_plan(name)
+        if not cmds:
+            self.say(f"No map has a reflecting material called {name} to rebuild." + (" " + notes[0] if notes else ""), 10000)
+            return False
+        maps = {argv[argv.index("--map") + 1] for argv in cmds if "--map" in argv}
+        body = (f"This rebuilds {len(cmds)} item{'s' if len(cmds) != 1 else ''} on {len(maps)} map{'s' if len(maps) != 1 else ''} "
+                f"that use a material called {name}, with the current reflection choices. It needs the retail game files "
+                "(HALO_XISO in config/config.local). The original game files stay unchanged; clear the rule and rebuild "
+                "again (or Reset to default) restores them.")
+        if notes:
+            body += "\n\n" + "\n".join(notes)
+        return self._run_commands(f"all maps using {name}", cmds, body=body)
+
+    def apply_reflections(self, scope=None, key=None, title=None):
+        if scope is None:
+            target = self._reflection_target()
+            if target is None:
+                return False
+            scope, key, title = target
+        fn = getattr(self.catalog, "reflection_apply_command", None)
+        if fn is None:
+            self.say("Rebuild is not available here.")
+            return False
+        return self._run_commands(title or str(key), [fn(scope, key)],
+                                  body=f"This rebuilds {title or key} in assets_build with your reflection choices. "
+                                       "The original game files stay unchanged; Reset to default and Apply now restores them.")
 
     def _refresh_panels(self):
         if self.state is None:
@@ -3264,7 +3970,7 @@ class MainWindow(QMainWindow):
         for a in (self.a_card, self.a_model, self.a_default, self.a_focus, self.a_remove):
             a.setEnabled(has)
         self.a_restore.setEnabled(any((e := s.lookup(k)) is not None and e.disabled for k in s.selection))
-        self.a_bake.setEnabled(has and any(r.can_bake for r in s.card_requirements(s.selection)))
+        self.a_bake.setEnabled(has and self._is_a10() and any(r.can_bake for r in s.card_requirements(s.selection)))
         self.a_undo.setEnabled(s.can_undo)
         self.a_redo.setEnabled(s.can_redo)
         self.a_undo.setText(f"Undo {s.undo_label}" if s.can_undo else "Undo")
@@ -3697,9 +4403,319 @@ class MainWindow(QMainWindow):
         if any(r.can_bake for r in s.card_requirements(keys)):
             m.addSeparator()
             m.addAction(self.a_bake)
+        if len(tags) == 1 and None not in tags:
+            self._add_reflection_menu(m, next(iter(tags)))
+            self._add_3d_menus(m, next(iter(tags)))
         self.last_menu = m
         self.ui.popup(self, m, pos)
         return m
+
+    def _add_reflection_menu(self, m, tag):
+        rows = self._reflection_rows("model", tag)
+        if not rows:
+            return
+        m.addSeparator()
+        sub = m.addMenu("Reflections")
+        sub.setToolTipsVisible(True)
+        sub.setToolTip(self.details.REFLECTION_NOTE)
+        for r in rows:
+            text = f"{r['label']} ({r['kind']})"
+            if bool(r.get("built")) != bool(r["effective"]):
+                text += " (rebuild needed)"
+            a = sub.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(bool(r["effective"]))
+            a.triggered.connect(self.slot(self.set_reflection, "model", tag, r["key"], not r["effective"]))
+        sub.addSeparator()
+        info = self._export_info(tag)
+        title = info[1] if info else f"model {tag}"
+        a = sub.addAction("Apply now (rebuild this item)")
+        a.setEnabled(hasattr(self.catalog, "reflection_apply_command"))
+        a.triggered.connect(self.slot(self.apply_reflections, "model", tag, title))
+
+    # -- 3D export / import override (tools/assets/export_3d.py, import_3d.py)
+    IMPORT_NOTE = ("The original game files stay untouched until you press Apply now. To go back, use Revert to original and "
+                   "then Apply now: that rebuilds the item from the original data.")
+
+    def _export_info(self, tag):
+        fn = getattr(self.catalog, "model_export_info", None)
+        info = fn(tag) if fn else None
+        return tuple(info) if info else None
+
+    def _model_textures(self, tag):
+        """Base bitmap tags of the model's materials (what export_textures writes for it)."""
+        data = self.catalog.model(tag)
+        return sorted({int(m.bitmap) for m in data.materials if m.bitmap is not None})
+
+    def _override_file(self, kind, key):
+        I3 = _import_3d()
+        root = I3.import_root(self._map_id())
+        if kind == "model":
+            return root / key / f"{key.split('/')[-1]}.obj"
+        if kind == "bsp":
+            return root / "level" / key / f"{key}.obj"
+        return root / "textures" / f"{key}.png"
+
+    def _override_state(self, kind, key):
+        """(imported file exists, enabled) of one override item."""
+        if not self._override_file(kind, key).exists():
+            return False, False
+        return True, bool(_import_3d().override_enabled(self._map_id(), kind, key, True))
+
+    def _texture_overrides(self, tag):
+        """Stems of the imported PNGs that belong to this model's textures, e.g. 'rifle_body_1234'."""
+        root = _import_3d().import_root(self._map_id()) / "textures"
+        idx = {str(i) for i in self._model_textures(tag)}
+        return sorted(f.stem for f in root.glob("*.png") if f.stem.rsplit("_", 1)[-1] in idx) if root.is_dir() else []
+
+    def _current_bsp_name(self):
+        s = self.state
+        if s is None:
+            return None
+        if s.scene is not None and s.scene.kind == "level":
+            return s.scene.name
+        i = s.bsp_at_tick()
+        names = self.catalog.bsp_names
+        return names[i] if i is not None and 0 <= i < len(names) else None
+
+    def _add_3d_menus(self, m, tag):
+        info = self._export_info(tag)
+        if info is None:
+            return
+        cat, name = info
+        key = f"{cat}/{name}"
+        m.addSeparator()
+        ex = m.addMenu("Export 3D")
+        ex.setToolTip("Write files to edit in Blender. Exporting never changes the game or the editor's data.")
+        ex.addAction("Model as OBJ").triggered.connect(self.slot(self.export_model_obj, tag))
+        ex.addAction("Textures (PNG) for this model").triggered.connect(self.slot(self.export_model_textures, tag))
+        a = ex.addAction("Map (BSP) as OBJ")
+        a.setEnabled(self._current_bsp_name() is not None)
+        a.triggered.connect(self.slot(self.export_bsp_obj))
+        im = m.addMenu("Import 3D override")
+        im.setToolTip(self.IMPORT_NOTE)
+        im.setToolTipsVisible(True)
+        im.addAction("Import edited mesh (OBJ)...").triggered.connect(self.slot(self.import_model_mesh, tag))
+        im.addAction("Import edited texture (PNG)...").triggered.connect(self.slot(self.import_model_texture, tag))
+        have, on = self._override_state("model", key)
+        stems = self._texture_overrides(tag)
+        if have or stems:
+            im.addSeparator()
+        if have:
+            a = im.addAction("Use imported mesh")
+            a.setCheckable(True)
+            a.setChecked(on)
+            a.triggered.connect(self.slot(self.set_override, "model", key, not on))
+        for stem in stems:
+            h, t_on = self._override_state("texture", stem)
+            a = im.addAction("Use imported texture" if len(stems) == 1 else f"Use imported texture: {stem}")
+            a.setCheckable(True)
+            a.setChecked(t_on)
+            a.triggered.connect(self.slot(self.set_override, "texture", stem, not t_on))
+        im.addSeparator()
+        a = im.addAction("Revert to original")
+        a.setToolTip("Stop using the imported mesh and textures of this model (the files stay in import/3d). "
+                     "Press Apply now afterwards to restore the game files.")
+        a.setEnabled(have or bool(stems))
+        a.triggered.connect(self.slot(self.revert_model, tag))
+        a = im.addAction("Apply now (rebuild this item)")
+        a.setToolTip(self.IMPORT_NOTE)
+        a.setEnabled(have or bool(stems))
+        a.triggered.connect(self.slot(self.apply_model, tag))
+
+    def _busy_cursor(self):
+        class _Cursor:
+            def __enter__(_):
+                QApplication.setOverrideCursor(Qt.WaitCursor)
+
+            def __exit__(_, *exc):
+                QApplication.restoreOverrideCursor()
+        return _Cursor()
+
+    def _open_folder(self, folder):
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder)))
+
+    def _exported(self, what, paths):
+        """Tell the user where the files went; the folder can be opened from the question."""
+        paths = [Path(p) for p in paths]
+        folder = paths[0].parent if len(paths) == 1 else Path(os.path.commonpath([str(p.parent) for p in paths]))
+        self.log(f"exported {what}: {folder}")
+        self.say(f"Exported {what} to {folder}", 20000)
+        choice = self.ui.choose(self, "Exported", f"Exported {what}.\n\nFiles are in:\n{folder}\n\nNothing in the game or the editor "
+                                f"changed. Edit the files, then use Import 3D override to bring them back.",
+                                (("open", "Open folder"), ("close", "OK")))
+        if choice == "open":
+            self._open_folder(folder)
+        return folder
+
+    def export_model_obj(self, tag):
+        info = self._export_info(tag)
+        if info is None:
+            self.say("This model has no export name.")
+            return None
+        with self._busy_cursor():
+            path = _export_3d().export_one_model(self._map_id(), int(tag))
+        self._exported(f"{info[0]}/{info[1]} as OBJ", [path])
+        return path
+
+    def export_model_textures(self, tag):
+        tags = self._model_textures(tag)
+        if not tags:
+            self.say("This model has no textures to export.")
+            return []
+        with self._busy_cursor():
+            paths = _export_3d().export_textures(self._map_id(), tags)
+        if not paths:
+            self.say("No texture could be decoded.")
+            return []
+        self._exported(f"{len(paths)} texture(s) as PNG", paths)
+        return paths
+
+    def export_bsp_obj(self):
+        short = self._current_bsp_name()
+        if short is None:
+            self.say("Open a level scene to export its map.")
+            return None
+        with self._busy_cursor():
+            path = _export_3d().export_one_bsp(self._map_id(), short)
+        self._exported(f"map {short} as OBJ", [path])
+        return path
+
+    def export_all_textures(self):
+        with self._busy_cursor():
+            paths = _export_3d().export_textures(self._map_id(), None)
+        if not paths:
+            self.say("No textures were exported.")
+            return []
+        self._exported(f"all {len(paths)} textures as PNG", paths)
+        return paths
+
+    def _after_override_change(self, texture=False):
+        fn = getattr(self.catalog, "refresh_overrides", None)
+        if fn:
+            fn()
+        if texture:
+            self.state.reload()
+
+    def _import(self, kind, key, title, filt, start):
+        src = self.ui.pick_open(self, title, str(start), filt)
+        if not src:
+            return None
+        try:
+            dest = _import_3d().import_files(self._map_id(), kind, key, Path(src), enable=True)
+        except ValueError as error:
+            self.ui.error(self, "Import failed", str(error))
+            return None
+        self._after_override_change(texture=kind == "texture")
+        self.say(f"Imported {Path(src).name}. The game still uses the original until you press Apply now.", 15000)
+        self.log(f"import {kind} {key}: {dest}")
+        return dest
+
+    def import_model_mesh(self, tag):
+        info = self._export_info(tag)
+        if info is None:
+            return None
+        key = f"{info[0]}/{info[1]}"
+        start = _import_3d().export_root(self._map_id()) / key
+        return self._import("model", key, "Import edited mesh", "Wavefront OBJ (*.obj)", start)
+
+    def import_model_texture(self, tag):
+        idx = self._model_textures(tag)
+        src = self.ui.pick_open(self, "Import edited texture", str(_import_3d().export_root(self._map_id()) / "textures"),
+                                "PNG image (*.png)")
+        if not src:
+            return None
+        stem = Path(src).stem
+        if stem.rsplit("_", 1)[-1] not in {str(i) for i in idx}:
+            self.ui.error(self, "Import failed", f"'{Path(src).name}' is not one of this model's textures.\n\nKeep the exported file "
+                          f"name (<name>_<number>.png); this model uses numbers: {', '.join(map(str, idx)) or 'none'}.")
+            return None
+        try:
+            dest = _import_3d().import_files(self._map_id(), "texture", stem, Path(src), enable=True)
+        except ValueError as error:
+            self.ui.error(self, "Import failed", str(error))
+            return None
+        self._after_override_change(texture=True)
+        self.say(f"Imported {Path(src).name}. The game still uses the original until you press Apply now.", 15000)
+        return dest
+
+    def set_override(self, kind, key, on):
+        _import_3d().set_override(self._map_id(), kind, key, bool(on))
+        self._after_override_change(texture=kind == "texture")
+        self.say(f"{'Using' if on else 'Not using'} the imported {kind if kind != 'bsp' else 'map mesh'} {key}. "
+                 "Press Apply now to rebuild the game files.", 12000)
+
+    def revert_model(self, tag):
+        info = self._export_info(tag)
+        I3 = _import_3d()
+        if info is not None and self._override_state("model", f"{info[0]}/{info[1]}")[0]:
+            I3.clear_override(self._map_id(), "model", f"{info[0]}/{info[1]}")
+        for stem in self._texture_overrides(tag):
+            I3.clear_override(self._map_id(), "texture", stem)
+        self._after_override_change(texture=True)
+        self.say("Reverted to the original. Press Apply now to restore the game files.", 12000)
+
+    def _run_commands(self, title, commands, body=None):
+        """Rebuild through the converters with the editor's files released; the editor re-reads assets afterwards."""
+        body = body or (f"This rebuilds {title} in assets_build from your imported files "
+                        f"(or from the original data when you reverted).\n\n{self.IMPORT_NOTE}")
+        if not self.ui.confirm(self, "Apply now", body, "Apply", "Cancel"):
+            return False
+        root = self.catalog.paths.root
+        release = getattr(self.catalog, "release_files", None)
+        if release:
+            release()
+        ok, output = True, ""
+        for argv in commands:
+            ok, output = self.ui.run_command(self, "Applying " + title, argv, root)
+            self.log(" ".join(map(str, argv)) + "\n" + output)
+            if not ok:
+                break
+        self.state.reload()
+        if ok:
+            self.say(f"Applied: {title}", 15000)
+        else:
+            self.ui.error(self, "Apply failed", f"The rebuild of {title} failed.", output)
+        return ok
+
+    def apply_model(self, tag):
+        info = self._export_info(tag)
+        I3, map_id = _import_3d(), self._map_id()
+        cmds = []
+        if info is not None and self._override_state("model", f"{info[0]}/{info[1]}")[0]:
+            cmds.append(I3.apply_command(map_id, "model", f"{info[0]}/{info[1]}", tag_index=int(tag)))
+        for stem in self._texture_overrides(tag):
+            cmds.append(I3.apply_command(map_id, "texture", stem, tag_index=int(stem.rsplit("_", 1)[-1])))
+        if not cmds:
+            self.say("Nothing imported for this model.")
+            return False
+        return self._run_commands(f"{info[1] if info else tag}", cmds)
+
+    def _fill_map_import_menu(self):
+        m = self.menu_map_import
+        m.clear()
+        m.setToolTipsVisible(True)
+        short = self._current_bsp_name() if self.state is not None else None
+        m.setToolTip(self.IMPORT_NOTE)
+        a = m.addAction("Import edited map mesh (OBJ)...")
+        a.setEnabled(short is not None)
+        if short is None:
+            return
+        a.triggered.connect(self.slot(lambda: self._import("bsp", short, "Import edited map mesh", "Wavefront OBJ (*.obj)",
+                                                           _import_3d().export_root(self._map_id()) / "level" / short)))
+        have, on = self._override_state("bsp", short)
+        if have:
+            u = m.addAction("Use imported map mesh")
+            u.setCheckable(True)
+            u.setChecked(on)
+            u.triggered.connect(self.slot(self.set_override, "bsp", short, not on))
+            r = m.addAction("Revert to original")
+            r.triggered.connect(self.slot(lambda: (_import_3d().clear_override(self._map_id(), "bsp", short),
+                                                   self.say("Reverted. Press Apply now to restore the game files."))))
+            ap = m.addAction("Apply now (rebuild this map)")
+            ap.setToolTip(self.IMPORT_NOTE)
+            ap.triggered.connect(self.slot(lambda: self._run_commands(
+                f"map {short}", [_import_3d().apply_command(self._map_id(), "bsp", short)])))
 
     OUTLINER_DIGITS = tuple(getattr(Qt, f"Key_{i}") for i in range(1, 10))
 
@@ -3792,6 +4808,7 @@ class MainWindow(QMainWindow):
 def parse_args(argv):
     import argparse
     p = argparse.ArgumentParser(prog="python -m tools.mapeditor", description="dce-map-editor: Halo Dreamcast map, gameplay and cutscene editor (PySide6, UE5-style viewport).")
+    p.add_argument("--map", help="start on this map (an assets_build/<id> folder; default: the last one used, else a10)")
     p.add_argument("--scene", help="start in this scene: a10a..x10hangar (level placements) or x10/x20/x30 (cutscene)")
     p.add_argument("--workspace", help="project root (default: this repository)")
     p.add_argument("--project-dir", help="profile project directory (default: assets_editable/dce-map-editor)")
@@ -3805,7 +4822,7 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
-def check_install(workspace=None) -> int:
+def check_install(workspace=None, map_id=None) -> int:
     """Print what is installed and what the assets lack. Exit code 0 only when the editor can open."""
     from .catalog import Catalog
     print(f"python {sys.version.split()[0]} at {sys.executable}")
@@ -3816,21 +4833,33 @@ def check_install(workspace=None) -> int:
     except ImportError:
         print("PyOpenGL missing: the 3D viewport needs it (python -m pip install PyOpenGL); the 2D plan view still works")
     print("viewport: " + ("OpenGL viewport available" if _RealViewport else f"2D plan view only ({VIEWPORT_IMPORT_ERROR or 'viewport module missing'})"))
-    try:
-        cat = Catalog.open(workspace)
-    except AssetsMissing as error:
-        print(str(error))
-        return 2
-    print(f"assets ok: {len(cat.models)} models, {len(cat.bsp_names)} BSPs, scenes {', '.join(cat.scenes)}")
-    for w in cat.warnings:
-        print("note: " + w)
-    return 0
+    maps = [map_id] if map_id else None
+    if maps is None:
+        try:
+            from . import paths as P
+            maps = P.available_maps(P.workspace_root(workspace)) or [DEFAULT_MAP]
+        except Exception:   # noqa: BLE001
+            maps = [DEFAULT_MAP]
+        if DEFAULT_MAP not in maps:
+            maps = [DEFAULT_MAP] + list(maps)    # a10 missing is still reported, with its build commands
+    code = 0
+    for m in maps:
+        try:
+            cat = Catalog.open(workspace, map_id=m)
+        except AssetsMissing as error:
+            print(f"[{m}] " + str(error))
+            code = 2 if m == DEFAULT_MAP or map_id else code
+            continue
+        print(f"[{m}] assets ok: {len(cat.models)} models, {len(cat.bsp_names)} BSPs, scenes {', '.join(cat.scenes) or 'none'}")
+        for w in cat.warnings:
+            print("note: " + w)
+    return code
 
 
 def main(argv=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.check:
-        return check_install(args.workspace)
+        return check_install(args.workspace, args.map)
     from .catalog import Catalog
     if hasattr(QtCore.Qt, "HighDpiScaleFactorRoundingPolicy"):
         QApplication.setHighDpiScaleFactorRoundingPolicy(QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
@@ -3847,14 +4876,18 @@ def main(argv=None) -> int:
     if args.reset_settings:
         settings.clear()
     catalog, error = None, None
-    try:
-        catalog = Catalog.open(args.workspace)
-    except AssetsMissing as e:
-        error = e
-    except Exception as e:   # noqa: BLE001 - damaged asset file: show it in the window, not as a traceback
-        error = e
+    map_id = args.map or str(settings.value("last_map") or DEFAULT_MAP)
+    for attempt in ([map_id] if map_id == DEFAULT_MAP or args.map else [map_id, DEFAULT_MAP]):   # a vanished last map falls back to a10
+        try:
+            catalog, error = Catalog.open(args.workspace, map_id=attempt), None
+            break
+        except AssetsMissing as e:
+            error = e
+        except Exception as e:   # noqa: BLE001 - damaged asset file: show it in the window, not as a traceback
+            error = e
     win = MainWindow(catalog, error=error, project_dir=args.project_dir, settings=settings, scene=args.scene,
-                     force_fallback=args.fallback_viewport)
+                     force_fallback=args.fallback_viewport, workspace=args.workspace)
+    win._wanted_map = map_id
     if args.screenshot:
         w, _, h = args.size.partition("x")
         win.resize(int(w), int(h or 900))

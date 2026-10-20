@@ -34,6 +34,12 @@ except ImportError:   # pragma: no cover - exercised only on machines without Py
     QObject = object
 
 
+def unavailable_reason(paths) -> str:
+    """'' when baking / building is allowed for the catalog's map (a10), else why not (the UI disables those actions)."""
+    from .paths import rebuild_unavailable
+    return rebuild_unavailable(paths)
+
+
 @dataclass
 class BakePlanSet:
     steps: list = field(default_factory=list)        # [cutscene_baking.BakeStep]

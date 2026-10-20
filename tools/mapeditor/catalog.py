@@ -17,6 +17,8 @@ permutation per region (src/level.c:1857-1874, region_permutation).
 """
 import functools
 import json
+import os
+import re
 import struct
 import threading
 import time
@@ -61,6 +63,22 @@ def _locked(method):
         with self._lock:
             return method(self, *args, **kwargs)
     return wrapper
+
+
+def name_key(text):
+    """A material's file name for the shared 'all maps' rule (same as tools/assets/reflection_materials.name_key): the part after the
+    last slash, lowercase, without a trailing '(material N)'. Takes a shader path, a BSP key '<index>:<path>' or a row label."""
+    text = str(text)
+    m = re.match(r"\d+:(.*)$", text, re.S)
+    if m:
+        text = m.group(1)
+    text = text.replace("/", "\\").rsplit("\\", 1)[-1].lower()
+    return re.sub(r"\s*\(material \d+\)\s*$", "", text).strip()
+
+
+def all_maps_path(root):
+    """The shared rules file (tools/assets/reflection_materials.global_file_path)."""
+    return Path(root) / "assets_editable" / "dce-map-editor" / "reflection_all_maps.json"
 
 
 def is_vehicle_name(name):
@@ -385,6 +403,13 @@ class BspData:
 
 
 # -------------------------------------------------------------------------------------------------------------- catalog
+def _import_3d():
+    from . import ensure_asset_tools
+    ensure_asset_tools()
+    import import_3d
+    return import_3d
+
+
 class Catalog:
     def __init__(self, paths, optional_missing=()):
         self.paths = paths
@@ -402,17 +427,23 @@ class Catalog:
         self.open_seconds = time.time() - t
 
     @classmethod
-    def open(cls, workspace=None):
-        """Open the editor catalog. Raises paths.AssetsMissing (str(e) lists the exact commands) when required assets are absent."""
+    def open(cls, workspace=None, map_id=P.DEFAULT_MAP):
+        """Open the editor catalog of assets_build/<map_id>. Raises paths.AssetsMissing (str(e) lists the exact commands)
+        when required assets are absent."""
         root = P.workspace_root(workspace)
-        paths = P.Paths(root)
+        paths = P.Paths(root, map_id)
         t = time.time()
         optional = P.check_assets(paths)
         cat = cls(paths, optional)
         cat.open_seconds = time.time() - t
         return cat
 
+    @property
+    def map_id(self):
+        return getattr(self.paths, "map_id", P.DEFAULT_MAP)
+
     def _reset(self):
+        self._imported_pngs = None
         self._model_pak = self._impostor_pak = self._scripted_pak = self._bitmap_pak = self._tags = None
         self._anims = None
         self._model_cache = {}
@@ -437,6 +468,7 @@ class Catalog:
         self._trees = None
         self._bsp_names = None
         self._object_models = {}
+        self._tag_paths = None
 
     def reload(self):
         """Forget every cache and reopen the files (after a bake or a rebuild)."""
@@ -621,7 +653,317 @@ class Catalog:
             self._lod_levels[tag] = hit
         return hit
 
+    # -- reflections (per material, build-time opt-out: tools/assets/reflection_materials.py) --------------------
+    def _tag_path(self, tag):
+        """Tag path from assets_build/<map>/tag_manifest.json ('' when unknown)."""
+        if self._tag_paths is None:
+            doc = F.load_json(self.paths.file("tag_manifest.json"), {})
+            self._tag_paths = {int(r[0]): r[2] for r in doc.get("tags", []) if len(r) >= 3}
+        return self._tag_paths.get(int(tag), "")
+
+    def _reflection_overrides(self):
+        """The choices file as {'models': {...}, 'bsp': {...}}: the assets module when present, else a plain read of the same file."""
+        try:
+            from . import ensure_asset_tools
+            ensure_asset_tools()
+            import reflection_materials as rm
+            return rm.load(self.map_id, self.paths.root)
+        except ImportError:
+            doc = F.load_json(self.paths.reflection_file, {})
+            return doc if isinstance(doc, dict) else {}
+
+    def _reflection_globals(self):
+        """{name_key: bool}, read on every call: the assets module when present, else a plain read of the same file."""
+        try:
+            ensure_asset_tools()
+            import reflection_materials as rm
+            return dict(rm.load_global(self.paths.root))
+        except (ImportError, AttributeError):
+            doc = F.load_json(all_maps_path(self.paths.root), {})
+            names = doc.get("names") if isinstance(doc, dict) else None
+            return {k: v for k, v in names.items() if isinstance(v, bool)} if isinstance(names, dict) else {}
+
+    @staticmethod
+    def _reflection_scope(scope):
+        if scope not in ("model", "bsp"):
+            raise ValueError(f"reflection scope must be 'model' or 'bsp', not {scope!r}")
+        return scope
+
+    def _reflection_scope_key(self, scope, key):
+        """The id the choices file uses: a model's tag path, a BSP's short name."""
+        if self._reflection_scope(scope) == "bsp":
+            return str(key)
+        name = self.model_name(int(key))
+        if not name:
+            raise KeyError(f"model tag {key} is not in models.json")
+        return name
+
+    def _model_env_built(self, tag):
+        """{shader path: min quality level} of the reflection records in the built models.pak entry."""
+        pak = self.model_pak
+        if pak is None or tag not in pak:
+            return {}
+        rows = F.parse_dcmd_env(pak[tag])
+        if not any(rows):
+            return {}
+        d = F.parse_dcmd_blob(pak[tag])
+        names = self.models[tag].shaders if tag in self.models else []
+        out = {}
+        for i, row in enumerate(rows):
+            if row is None:
+                continue
+            path = self._tag_path(d.shaders[i][0]) or (names[i] if i < len(names) else "")
+            if path:
+                out[path] = row["min_level"]
+        return out
+
+    def _bsp_env_built(self, short):
+        """{material index: shader path} of the world_env records with a cube in bsp/<short>.dcb."""
+        f = self.paths.bsp / f"{short}.dcb"
+        if not f.is_file():
+            return {}
+        env = F.read_dcb_world_env_file(f)
+        idx = np.nonzero(env["cube"] != F.NO_BITMAP)[0]
+        if not len(idx):
+            return {}
+        with open(f, "rb") as fh:
+            off = struct.unpack_from("<I", fh.read(128), 64)[0]
+            fh.seek(off)
+            mats = np.frombuffer(fh.read(len(env) * F.BSP_MATERIAL.itemsize), F.BSP_MATERIAL)
+        return {int(i): self._tag_path(int(mats[i]["shader"])) for i in idx}
+
+    @_locked
+    def reflective_materials(self, scope, key):
+        """The materials of a model (scope 'model', key = tag index) or a BSP (scope 'bsp', key = short name) that reflect, or
+        reflected before the user turned them off: dicts {key, label, kind, built, override, all_maps, source, effective}.
+
+        key: the shader tag path (models) or '<material index>:<shader path>' (BSP, the converter's key, unless reflection_catalog.json names the
+        material otherwise). built: the record is in the current pak / dcb. override: the choices file (True / False / None).
+        all_maps: the shared rule for the material's name (True / False / None). source: 'map' | 'all_maps' | 'default', who decides.
+        effective: what the next build draws (override, else the shared rule, else the built-in rule = qualified at the last convert;
+        a True never adds a reflection to a material that does not qualify)."""
+        scope = self._reflection_scope(scope)
+        scope_key = self._reflection_scope_key(scope, key)
+        doc = self._reflection_overrides()
+        shared = self._reflection_globals()
+        section = "models" if scope == "model" else "bsp"
+        overrides = (doc.get(section) or {}).get(scope_key) or {}
+        side = (F.load_json(self.paths.reflection_catalog, {}).get(section) or {}).get(scope_key) or []
+        rows = {}
+        if scope == "model":
+            vehicle = is_vehicle_name(scope_key)
+            built = self._model_env_built(int(key))
+            found = [(p, True, built[p]) for p in built] + [(p, False, 0) for p in side if isinstance(p, str) and p not in built]
+            for path, is_built, level in found:
+                low = path.lower()
+                kind = ("visor" if "visor" in low else "armor" if "armor" in low else "vehicle" if vehicle else
+                        "sheen" if level == 4 else "other")
+                rows[path] = dict(key=path, label=path.split("\\")[-1] or path, kind=kind, built=is_built)
+        else:
+            named = {}
+            for e in side:
+                if isinstance(e, dict) and "key" in e:
+                    m = re.match(r"\s*(\d+):", str(e["key"]))
+                    if m:
+                        named[int(m.group(1))] = (str(e["key"]), str(e.get("label") or e["key"]))
+            for i, path in self._bsp_env_built(scope_key).items():
+                if i not in named and not path:   # no shader path (no tag_manifest.json) and no sidecar yet: the converter's key cannot be built, so list it after the next rebuild
+                    continue
+                k, label = named.get(i) or (f"{i}:{path}", f"{path.split(chr(92))[-1] or 'material'} (material {i})")
+                rows[k] = dict(key=k, label=label, kind="wall", built=True)
+            for e in side:
+                if isinstance(e, dict) and "key" in e and str(e["key"]) not in rows:
+                    rows[str(e["key"])] = dict(key=str(e["key"]), label=str(e.get("label") or e["key"]), kind="wall", built=False)
+        qualified = set(rows)
+        for k, v in overrides.items():
+            if v is False and k not in rows:
+                rows[k] = dict(key=k, label=k.split("\\")[-1] or k, kind="wall" if scope == "bsp" else "other", built=False)
+        out = []
+        for k, row in rows.items():
+            o = overrides.get(k)
+            o = o if isinstance(o, bool) else None
+            a = shared.get(name_key(k))
+            row["override"] = o
+            row["all_maps"] = a
+            row["source"] = "map" if o is not None else "all_maps" if a is not None else "default"
+            row["effective"] = k in qualified and (o if o is not None else True if a is None else a)
+            out.append(row)
+        return out
+
+    def set_reflection(self, scope, key, shader_key, value):
+        """Record the choice (True / False / None = back to the default) in the choices file; the build applies it, rebuild separately."""
+        scope_key = self._reflection_scope_key(scope, key)
+        try:
+            from . import ensure_asset_tools
+            ensure_asset_tools()
+            import reflection_materials as rm
+        except ImportError as error:
+            raise RuntimeError("tools/assets/reflection_materials.py is missing: reflection choices cannot be saved") from error
+        rm.set_shader(self.map_id, scope, scope_key, shader_key, value, self.paths.root)
+
+    def set_reflections(self, scope, key, changes):
+        """set_reflection for many (shader_key, True | False | None) pairs in one read and one write of the choices file."""
+        scope_key = self._reflection_scope_key(scope, key)
+        try:
+            from . import ensure_asset_tools
+            ensure_asset_tools()
+            import reflection_materials as rm
+        except ImportError as error:
+            raise RuntimeError("tools/assets/reflection_materials.py is missing: reflection choices cannot be saved") from error
+        data = rm.load(self.map_id, self.paths.root)
+        items = data["models" if scope == "model" else "bsp"]
+        for shader_key, value in changes:
+            if value is None:
+                items.get(scope_key, {}).pop(shader_key, None)
+                if not items.get(scope_key, True):
+                    del items[scope_key]
+            else:
+                items.setdefault(scope_key, {})[shader_key] = bool(value)
+        rm.save(self.map_id, data, self.paths.root)
+
+    def set_all_maps(self, name, value):
+        """Shared rule for every map: value True | False sets it, None removes it. The maps pick it up when they are rebuilt."""
+        try:
+            ensure_asset_tools()
+            import reflection_materials as rm
+            set_global = rm.set_global
+        except (ImportError, AttributeError) as error:
+            raise RuntimeError("tools/assets/reflection_materials.py is missing: shared reflection rules cannot be saved") from error
+        set_global(name_key(name), value, self.paths.root)
+
+    def set_all_maps_many(self, pairs):
+        """set_all_maps for many (name, True | False | None) pairs in one write of the shared file."""
+        names = self._reflection_globals()
+        for name, value in pairs:
+            if not name_key(name):
+                raise ValueError("a shared reflection rule needs a material name")
+            if value is None:
+                names.pop(name_key(name), None)
+            else:
+                names[name_key(name)] = bool(value)
+        path = all_maps_path(self.paths.root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps({"version": 1, "names": names}, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+        os.replace(tmp, path)
+
+    def _scan_built_items(self, map_id, name):
+        """Items of a map that never got a reflection_catalog.json, found in its built models.pak and bsp .dcb:
+        [dict(map, scope, key, shader_key)]. Opens a Catalog of that map and always releases it."""
+        cat = Catalog(P.Paths(self.paths.root, map_id))
+        out = []
+        try:
+            for tag, info in cat.models.items():
+                for path in cat._model_env_built(tag):
+                    if name_key(path) == name:
+                        out.append(dict(map=map_id, scope="model", key=info.name, shader_key=path))
+            index = F.load_json(cat.paths.bsp / "bsp_index.json", {})
+            for v in index.values():
+                short = str(v["path"]).split("\\")[-1]
+                for i, path in cat._bsp_env_built(short).items():
+                    if path and name_key(path) == name:
+                        out.append(dict(map=map_id, scope="bsp", key=short, shader_key=f"{i}:{path}"))
+        finally:
+            cat.close()
+        return out
+
+    def reflection_rebuild_all_commands(self, name):
+        """(argv list, notes) that rebuild every model / BSP of every map that has a material with this name: the union of the
+        reflection_catalog.json sidecars (materials turned off, not built) and a scan of the built files (items converted before the
+        sidecar existed). The commands are run from the project root."""
+        ensure_asset_tools()
+        import reflection_materials as rm
+        name = name_key(name)
+        root = self.paths.root
+        build = Path(root) / "assets_build"
+        maps = sorted((d.name for d in build.iterdir() if (d / "models.pak").is_file())) if build.is_dir() else []
+        notes = []
+        items = rm.affected_items(name, root, maps)
+        for m in maps:   # every map is scanned too: a sidecar only lists the items converted since it existed (a10 lists a10a only)
+            try:
+                items += self._scan_built_items(m, name)
+            except Exception as error:   # noqa: BLE001 - one unreadable map must not stop the others
+                notes.append(f"{m}: skipped, its built files could not be read ({error})")
+        commands, skipped = rm.apply_commands(items, root)
+        notes += [f"skipped {s}" for s in skipped]
+        return commands, notes
+
+    @_locked
+    def reflective_material_bitmap(self, scope, key, row_key):
+        """Base bitmap tag of the material a reflection row names (a model's shader path, or a BSP's '<material index>:<path>'), or None."""
+        scope = self._reflection_scope(scope)
+        if scope == "model":
+            tag = int(key)
+            pak = self.model_pak
+            if pak is None or tag not in pak:
+                return None
+            d = F.parse_dcmd_blob(pak[tag])
+            names = self.models[tag].shaders if tag in self.models else []
+            for i, shader in enumerate(d.shaders):
+                if (self._tag_path(shader[0]) or (names[i] if i < len(names) else "")) == row_key:
+                    return None if shader[3] == F.NO_BITMAP else int(shader[3])
+            return None
+        m = re.match(r"\s*(\d+):", str(row_key))
+        f = self.paths.bsp / f"{key}.dcb"
+        if m is None or not f.is_file():
+            return None
+        with open(f, "rb") as fh:
+            off = struct.unpack_from("<I", fh.read(128), 64)[0]
+            fh.seek(off + int(m.group(1)) * F.BSP_MATERIAL.itemsize)
+            raw = fh.read(F.BSP_MATERIAL.itemsize)
+        if len(raw) < F.BSP_MATERIAL.itemsize:
+            return None
+        base = int(np.frombuffer(raw, F.BSP_MATERIAL)[0]["base"])
+        return None if base == F.NO_BITMAP else base
+
+    def reflection_apply_command(self, scope, key):
+        """argv (run from the project root) that rebuilds just this model / BSP with the current choices."""
+        scope = self._reflection_scope(scope)
+        import_3d = _import_3d()
+        if scope == "bsp":
+            return import_3d.apply_command(self.map_id, "bsp", str(key))
+        return import_3d.apply_command(self.map_id, "model", self.model_name(int(key)), tag_index=int(key))
+
     # -- textures ------------------------------------------------------------------------------------------------
+    def _imported(self):
+        """{bitmap tag: Path} of the enabled imported PNG overrides (import_3d.texture_override_path), empty when none."""
+        if self._imported_pngs is None:
+            self._imported_pngs = {}
+            try:
+                import_3d = _import_3d()
+                folder = import_3d.import_root(self.map_id) / "textures"
+                if folder.is_dir():
+                    for f in folder.glob("*.png"):
+                        tail = f.stem.rsplit("_", 1)[-1]
+                        path = import_3d.texture_override_path(self.map_id, f.stem) if tail.isdigit() else None
+                        if path is not None:
+                            self._imported_pngs[int(tail)] = Path(path)
+            except Exception as error:  # noqa: BLE001 - a broken override folder must not stop the editor
+                self.warnings.append(f"imported texture overrides unavailable: {error}")
+        return self._imported_pngs
+
+    @_locked
+    def refresh_overrides(self):
+        """Forget the cached textures and the override scan (after an import, a toggle or a revert)."""
+        self._imported_pngs = None
+        self._texture_cache.clear()
+        self._texture_bytes = 0
+        self._export_pngs = None
+
+    @_locked
+    def model_export_info(self, tag_index):
+        """-> (category_dir, name) the model exports under ('characters', 'marine'), or None for an unknown tag."""
+        info = self.models.get(int(tag_index)) if tag_index is not None else None
+        if info is None or not info.name:
+            return None
+        try:
+            key = _import_3d().model_dir(info.name)
+        except Exception:  # noqa: BLE001
+            return None
+        category, _, name = key.partition("/")
+        return (category, name) if name else None
+
     def _exported(self):
         if self._export_pngs is None:
             self._export_pngs = {}
@@ -648,7 +990,11 @@ class Catalog:
             self._texture_cache.move_to_end(key)
             return hit
         img = None
-        png = self._exported().get(int(bitmap_tag)) if source in ("auto", "export") and index == 0 else None
+        png = None
+        if source == "auto" and index == 0:
+            png = self._imported().get(int(bitmap_tag))
+        if png is None:
+            png = self._exported().get(int(bitmap_tag)) if source in ("auto", "export") and index == 0 else None
         if png is not None:
             from PIL import Image
             with Image.open(png) as im:
@@ -961,7 +1307,7 @@ class Catalog:
     @_locked
     def gameplay(self, bsp_index=None):
         """Gameplay entities (tools/mapeditor/gameplay.py): spawns, trigger volumes, events, doors, start points. With a
-        BSP: those that belong to it (.bsp set); without: every one once. Empty when campaign/a10.dccp is not built."""
+        BSP: those that belong to it (.bsp set); without: every one once. Empty when the campaign package (campaign/<map>.dccp) is not built."""
         if self._gameplay is None:
             from . import gameplay as G
             try:
@@ -977,7 +1323,7 @@ class Catalog:
     @_locked
     def script_objects(self):
         """{scenario object name: {'create', 'destroy'}} the mission scripts of the campaign package create or destroy
-        (tools/mapeditor/gameplay.py script_objects). Empty when campaign/a10.dccp is not built."""
+        (tools/mapeditor/gameplay.py script_objects). Empty when the campaign package (campaign/<map>.dccp) is not built."""
         if self._script_objects is None:
             from . import gameplay as G
             try:
@@ -994,12 +1340,15 @@ class Catalog:
             path = self.paths.file("campaign/cinematics.bin")
             if not path.exists():
                 raise P.AssetsMissing([("campaign/cinematics.bin", path)],
-                                      ["python tools/assets/build_a10.py --only campaign-runtime,cinematics"])
+                                      [P.build_command(self.map_id, "campaign-runtime,cinematics")])
             self._cinematics = F.parse_dcci(path.read_bytes())
         return self._cinematics
 
     @property
     def scenes(self):
+        """The cutscenes: none when the map has no campaign/cinematics.bin (a30, a50: only the BSP levels list)."""
+        if not self.paths.file("campaign/cinematics.bin").exists():
+            return []
         return list(F.SCENES)
 
     @_locked

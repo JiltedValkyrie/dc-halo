@@ -59,6 +59,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bitmaps as cbm  # noqa: E402
 import env_reflect as er  # noqa: E402
+import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
@@ -87,6 +88,8 @@ QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thi
 CELL_MIN_TRIS = 48  # subcluster cells with fewer triangles merge into their nearest neighbour (cell_partition)
 LM_GAIN = 1.6     # lightmap -> vertex colour gain (--lm-gain)
 CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecimated chunk (tools/assets/export_3d.py)
+REFLECT_SHORT = ""   # the BSP short being converted (main)
+REFLECT = None    # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 OVERRIDE = {}     # (cluster, material) -> callable(v, idx) -> (v, idx): hand-decimated replacement (import/3d, see import_3d.py)
 
 
@@ -280,8 +283,8 @@ WORLD_ENV_NONE = 0xFFFFFFFF
 WORLD_ENV = struct.Struct("<I8fI")
 
 
-def world_env(shader, kind):
-    """OpenCE senv bumped-cube inputs for one opaque material, or an empty v6 row."""
+def world_env(shader, kind, index=0):
+    """OpenCE senv bumped-cube inputs for one opaque material (index: its material number in the BSP), or an empty v6 row."""
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     if kind != 0:
         return empty
@@ -289,6 +292,11 @@ def world_env(shader, kind):
     if not src:
         return empty
     n, cube = src
+    if REFLECT is not None:
+        key = f"{index}:{shader.path}"
+        REFLECT.note_bsp(REFLECT_SHORT, key, f"{shader.path.split(chr(92))[-1]} (material {index})")
+        if not REFLECT.bsp_on(REFLECT_SHORT, key):   # opt-out: a non-reflective row
+            return empty
     perp, para = n["perpendicular color"], n["parallel color"]
     return (cube.index, float(perp[0]), float(perp[1]), float(perp[2]), float(para[0]), float(para[1]), float(para[2]),
             float(n["perpendicular brightness"]), float(n["parallel brightness"]), 1)
@@ -849,7 +857,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mtri = tri[first:first + count].astype(np.int64)
             mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
             ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
-            mats.append(dict(detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mats.append(dict(detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
@@ -1076,7 +1084,7 @@ def pack_owners(owners):
 
 
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
@@ -1089,6 +1097,8 @@ def main(argv):
     index_path = out / "bsp_index.json"
     index = json.loads(index_path.read_text()) if "--bsp" in argv and index_path.exists() else {}   # one BSP rebuilt: keep the rest
     total = 0
+    REFLECT = rm.Session(name, use_file="--no-reflection-file" not in argv)
+    done = []
     cli_ratio = "--ratio" in argv
     for entry in scn["structure bsps"]:
         dep = entry["structure bsp"]
@@ -1101,14 +1111,16 @@ def main(argv):
         USE_HALO64 = short in HALO64_DECIMATE
         LOCK_OPEN = short not in HALO64_UNLOCK
         PRESERVE_BOUNDARY = short not in FREE_BOUNDARY
+        REFLECT_SHORT = short
         OVERRIDE.clear()
         if "--no-import" not in argv:
-            OVERRIDE.update(i3.bsp_overrides(short))
+            OVERRIDE.update(i3.bsp_overrides(short, name))
         if not bsp_node(m, entry)["surfaces"]:   # d40_space: an empty set the final cutscene flies through; nothing to draw or walk
             print(f"{short:10} no surfaces: skipped")
             continue
         blob, stats, obj = convert(m, entry, m.by_id, want_obj)
         (out / f"{short}.dcb").write_bytes(blob)
+        done.append(short)
         # chunk owners (OpenCE-less, after halo-64 tools/n64/level.py surface_homes): a surface where clusters meet is listed by several of
         # them but a chunk only has one home cluster; with the BSP's visibility sets a chunk must be drawn when ANY cluster listing its
         # surfaces is visible, or ground and walls at cluster borders vanish.  DCO2: 'DCO2' | count u32 | count x 4 x u64 (see pack_owners)
@@ -1126,6 +1138,7 @@ def main(argv):
             desc = ["none" if ly is None else f"bm {ly['bitmap']} x{ly['scale'][0]:g}/{ly['scale'][1]:g} f{ly['func']} far "
                     f"{'-' if ly['far'] is None else ly['far']}" for ly in d["layers"]]
             print(f"  detail m{d['material']:<3} wu/uv {d['uv_ratio']:<8g} L0 {desc[0]:40} L1 {desc[1]:40} {d['shader']}")
+    REFLECT.write_catalog(bsp_seen=done)
     (out / "bsp_index.json").write_text(json.dumps(index, indent=1))
     print(f"total {total / 1048576:.2f} MB")
 

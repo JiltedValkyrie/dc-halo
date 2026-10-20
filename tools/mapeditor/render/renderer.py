@@ -760,13 +760,17 @@ class Renderer:
                 GL.glCullFace(GL.GL_BACK)
 
     def _blend_state(self, mode):
-        """None | 'alpha' | 'add' with depth writes off while blending."""
+        """None | 'alpha' | 'add' | 'multiply' (frame * fragment, level.c kind 5) with depth writes off while blending."""
         if mode == self._blend:
             return
         self._blend = mode
         if mode is None:
             GL.glDisable(GL.GL_BLEND)
             self._depth_mask(True)
+        elif mode == "multiply":
+            GL.glEnable(GL.GL_BLEND)
+            GL.glBlendFunc(GL.GL_DST_COLOR, GL.GL_ZERO)
+            self._depth_mask(False)
         else:
             GL.glEnable(GL.GL_BLEND)
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE if mode == "add" else GL.GL_ONE_MINUS_SRC_ALPHA)
@@ -813,6 +817,8 @@ class Renderer:
             self._blend_state("alpha")
         elif kind == 2:
             self._blend_state("add")
+        elif kind == 5:
+            self._blend_state("multiply")
         else:
             self._blend_state(None)
         return True

@@ -2,7 +2,7 @@
 """Convert every a10 `mode` (model) tag into a compact skinned model 'DCMD' and pack them in models.pak.
 
   python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low] [--no-import] [--vehicle-lod]
-                                          [--decimate RATIO [--max-deviation D]] [--only-model TAG]
+                                          [--decimate RATIO [--max-deviation D]] [--only-model TAG] [--no-reflection-file]
   --vehicle-lod: the scenario's vehicle palette models get the gameplay policy (600 triangles near from the low slot, far >= 250, never a card;
   vehicles spec D9).  Only maps whose campaign module declares VEHICLES pass it (build_map.py); a10 and every other map convert as before.
   --decimate: quadric edge-collapse every part (>= 48 tris, not hand-imported) down to RATIO of its triangles.
@@ -55,6 +55,7 @@ import convert_bsp as cb  # noqa: E402  (base_map: shader -> base bitmap + blend
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated models from import/3d)
 import env_reflect as er  # noqa: E402  (the Chief visor reflection record)
+import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -180,6 +181,7 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "
 # Chief undecimated is 2176 triangles, 1379 before, gate 3000). Review follow-up 2026-10-19.
 FULL_DETAIL_MODELS = {"characters\\cyborg\\cyborg"}
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
+REFLECT = None   # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
 VEHICLE_UNLOCK = set()   # vehicle models whose first pass left more than VEHICLE_MAX_TRIANGLES near: converted again with the seam edges free
 
@@ -410,7 +412,10 @@ def convert(m, tag, only_low=False):
         if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
             src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC
         if src and cb.base_map(s["shader"])[1] == 0 and cb.base_map(s["shader"])[0] is not None and (spec.models is None or tag.path in spec.models):
-            env_src[i] = (*src, spec)
+            if REFLECT is not None and not only_low:
+                REFLECT.note_model(tag.path, s["shader"].path)
+            if REFLECT is None or only_low or REFLECT.model_on(tag.path, s["shader"].path):   # opt-out: no record, no mask, no tessellated alternatives
+                env_src[i] = (*src, spec)
 
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
@@ -724,12 +729,14 @@ def main(argv):
             for index in VEHICLE_MODELS:
                 BUDGETS[index] = VEHICLE_BUDGET
         BUDGETS[-1] = 0   # marks "budgets on"
+    global REFLECT
+    REFLECT = rm.Session(name, use_file="--no-reflection-file" not in argv)
     infos, blobs, rows = [], bytearray(), []
     for t in tags:
         OVERRIDE.clear()
         DECIMATE = everything or MODEL_DECIMATE.get(t.path)
         if "--no-import" not in argv:
-            OVERRIDE.update(i3.model_overrides(m, t, names))
+            OVERRIDE.update(i3.model_overrides(m, t, names, name))
         if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path:
             _, plain, _ = convert(m, t)
             if plain["triangles"] > FP_WEAPON_BUDGET:
@@ -763,6 +770,7 @@ def main(argv):
         pak = replace_model_blobs((out / "models.pak").read_bytes(), replacements)
         previous = json.loads((out / "models.json").read_text())
         infos = [infos[0] if row["tag"] == only else row for row in previous]
+    REFLECT.write_catalog([t.path for t in tags if t.index in {r[0] for r in rows}])
     (out / "models.pak").write_bytes(pak)
     (out / "models.json").write_text(json.dumps(infos, indent=1))
     ok = [i for i in infos if "error" not in i]

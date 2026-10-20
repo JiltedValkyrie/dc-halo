@@ -1,6 +1,6 @@
 """Headless render-to-PNG of a map editor scene (QOffscreenSurface + QOpenGLContext + FBO) with the SAME renderer the viewport uses.
 
-  python -m tools.mapeditor.snapshot --scene x10 --tick 1400 --out shot.png [--bsp a10a] [--select key,key] [--mode lit]
+  python -m tools.mapeditor.snapshot --scene x10 --tick 1400 --out shot.png [--map a30] [--bsp a10a] [--select key,key] [--mode lit]
   python -m tools.mapeditor.snapshot --bsp a10a --placements --out level.png
   python -m tools.mapeditor.snapshot --model 420 --cards all --out marine_card.png          (one model on the grid origin)
 
@@ -130,6 +130,7 @@ def default_camera(renderer, yaw_deg=180.0, pitch_deg=-22.0, margin=1.35, aspect
 
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(prog="python -m tools.mapeditor.snapshot", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--map", default="a10", help="map id of assets_build/<map> (default a10)")
     ap.add_argument("--out", required=True, help="PNG to write")
     ap.add_argument("--scene", choices=("x10", "x20", "x30"))
     ap.add_argument("--tick", type=int, default=0)
@@ -205,7 +206,7 @@ def gather(catalog, args):
 def main(argv=None):
     args = parse_args(argv)
     from .catalog import Catalog
-    catalog = Catalog.open()
+    catalog = Catalog.open(map_id=args.map)
     size = tuple(int(x) for x in args.size.lower().split("x"))
     entities, bsp, cam_state = gather(catalog, args)
     known = {e.key for e in entities}

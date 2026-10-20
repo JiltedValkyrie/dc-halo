@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.mapeditor import state as S  # noqa: E402
 from tools.mapeditor import bake  # noqa: E402
+from tools.mapeditor import paths as P  # noqa: E402
 from tools.mapeditor.catalog import Entity  # noqa: E402
 
 cp = S.cp
@@ -80,7 +81,7 @@ def write(path: Path, data):
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
-def make_assets(root: Path):
+def make_assets(root: Path, map_id: str = "a10"):
     write(root / "campaign/inventory.json", inventory())
     write(root / "campaign/scripts.json", {"nodes": [], "expressions": []})
     write(root / "models.json", [{"tag": t, "name": n} for t, n in MODELS.items()])
@@ -92,6 +93,9 @@ def make_assets(root: Path):
         {"scene": 0, "model": 402, "clips": [{"graph": 2, "name": "c", "index": 0, "frames": 10}]}])
     write(root / "campaign/scripted_impostors.json", [{"scene": 0, "model": 208, "clip": 0, "bytes": 92150},
                                                       {"scene": 0, "model": 208, "clip": 1, "bytes": 92150}])
+    if map_id != "a10":                  # a30 / a50 style: BSP levels only, no cutscene files
+        for name in ("cinematic_anims.json", "scripted_impostors.json"):
+            (root / "campaign" / name).unlink()
     return root
 
 
@@ -150,12 +154,13 @@ class FakeTimeline:
 
 
 class FakeCatalog:
-    scenes = ["x10", "x20", "x30"]
     bsp_names = ["a10a", "a10b"]
     warnings = []
 
-    def __init__(self, assets: Path, profiles: Path):
-        self.paths = SimpleNamespace(assets=assets, profiles=profiles)
+    def __init__(self, assets: Path, profiles: Path, map_id: str = "a10"):
+        self.map_id = map_id
+        self.scenes = ["x10", "x20", "x30"] if map_id == "a10" else []
+        self.paths = SimpleNamespace(assets=assets, profiles=profiles, map_id=map_id, is_a10=map_id == "a10")
         self.models = {t: SimpleNamespace(name=n) for t, n in MODELS.items()}
         self.inv = inventory()
         self.reloads = 0
@@ -1542,6 +1547,110 @@ class ProgressParsing(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_ASSETS, "assets_build/a10 not built")
+class MapSupport(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def build(self, map_id, bsp=True):
+        d = self.root / "assets_build" / map_id
+        (d / "bsp").mkdir(parents=True)
+        (d / "models.pak").write_bytes(b"x")
+        if bsp:
+            (d / "bsp" / "bsp_index.json").write_text("[]")
+        return d
+
+    def test_available_maps_a10_first_then_natural_order(self):
+        for m in ("a50", "a30", "a10", "a100", "b10"):
+            self.build(m)
+        self.build("junk", bsp=False)
+        self.assertEqual(P.available_maps(self.root), ["a10", "a30", "a50", "a100", "b10"])
+        self.assertEqual(P.available_maps(self.root / "nowhere"), [])
+
+    def test_paths_default_is_a10_and_unchanged(self):
+        p = P.Paths(self.root)
+        self.assertEqual(p.map_id, "a10")
+        self.assertTrue(p.is_a10)
+        self.assertEqual(p.assets, self.root / "assets_build" / "a10")
+        self.assertEqual(p.profiles, self.root / "assets_editable" / "dce-map-editor")
+        self.assertEqual(p.export_textures, self.root / "export" / "3d" / "textures")
+        self.assertEqual(p.dccp.name, "a10.dccp")
+        self.assertEqual(P.rebuild_unavailable(p), "")
+
+    def test_paths_of_another_map(self):
+        p = P.Paths(self.root, "a30")
+        self.assertFalse(p.is_a10)
+        self.assertEqual(p.assets, self.root / "assets_build" / "a30")
+        self.assertEqual(p.profiles, self.root / "assets_editable" / "dce-map-editor" / "maps" / "a30")
+        self.assertEqual(p.export_textures, self.root / "export" / "3d" / "a30" / "textures")
+        self.assertEqual(p.dccp.name, "a30.dccp")
+        self.assertIn("build_map.py --map a30", p.build_hint)
+        self.assertIn("a30", P.rebuild_unavailable(p))
+        required, optional = p.scan()
+        self.assertTrue(all("a10" not in cmd for *_, cmd in required))
+        self.assertTrue(any(label == "campaign/a30.dccp" for label, *_ in optional))
+        self.assertTrue(all("build_map.py --map a30" in cmd for *_, cmd in required[:1]))
+
+    def test_catalog_scenes_empty_without_cinematics(self):
+        from tools.mapeditor.catalog import Catalog
+        d = self.build("a30")
+        cat = Catalog.__new__(Catalog)
+        cat.paths = P.Paths(self.root, "a30")
+        self.assertEqual(cat.map_id, "a30")
+        self.assertEqual(cat.scenes, [])
+        (d / "campaign").mkdir()
+        (d / "campaign" / "cinematics.bin").write_bytes(b"x")
+        self.assertEqual(cat.scenes, ["x10", "x20", "x30"])
+
+    def test_model_export_info(self):
+        from tools.mapeditor.catalog import Catalog, ModelInfo
+        cat = Catalog.__new__(Catalog)
+        cat.models = {5: ModelInfo(5, B.join(("characters", "marine", "marine"))), 6: ModelInfo(6, "")}
+        cat._lock = __import__("threading").RLock()
+        self.assertEqual(cat.model_export_info(5), ("characters", "marine"))
+        self.assertIsNone(cat.model_export_info(6))
+        self.assertIsNone(cat.model_export_info(99))
+
+    def test_texture_override_preferred_and_refreshed(self):
+        from PIL import Image
+        from tools.mapeditor import catalog as K
+        folder = self.root / "imp" / "textures"
+        folder.mkdir(parents=True)
+        Image.new("RGBA", (2, 2), (9, 8, 7, 255)).save(folder / "wall_77.png")
+        state = {"on": True}
+        fake = SimpleNamespace(import_root=lambda m: self.root / "imp",
+                               texture_override_path=lambda m, n: folder / f"{n}.png" if state["on"] else None)
+        cat = K.Catalog.__new__(K.Catalog)
+        cat.paths = P.Paths(self.root, "a30")
+        cat.warnings = []
+        cat._lock = __import__("threading").RLock()
+        cat._reset()
+        cat._texture_bytes = 0
+        original, K._import_3d = K._import_3d, lambda: fake
+        self.addCleanup(setattr, K, "_import_3d", original)
+        self.assertEqual(tuple(cat.texture(77)[0, 0]), (9, 8, 7, 255))
+        state["on"] = False
+        self.assertEqual(tuple(cat.texture(77)[0, 0]), (9, 8, 7, 255))     # cached until refreshed
+        cat.refresh_overrides()
+        cat._exported = lambda: {}
+        cat._bitmap_pak = SimpleNamespace(decode=lambda tag, i: np.zeros((2, 2, 4), np.uint8))
+        self.assertEqual(tuple(cat.texture(77)[0, 0]), (0, 0, 0, 0))
+
+    def test_state_of_a_levels_only_map(self):
+        assets = make_assets(self.root / "a30", "a30")
+        catalog = FakeCatalog(assets, self.root / "profile30", "a30")
+        state = S.EditorState(catalog, autosave=False, project_dir=self.root / "profile30")
+        self.assertEqual([s.kind for s in state.scenes], ["level", "level"])
+        self.assertEqual(state.project_dir, self.root / "profile30")
+        self.assertEqual(state.scene.kind, "level")
+
+    def test_snapshot_takes_a_map(self):
+        from tools.mapeditor import snapshot
+        self.assertEqual(snapshot.parse_args(["--out", "x.png"]).map, "a10")
+        self.assertEqual(snapshot.parse_args(["--out", "x.png", "--map", "a30"]).map, "a30")
+
+
 class RealAssets(unittest.TestCase):
     """The same logic against the real catalog, with the project copied to a temp dir (never writes the real one)."""
 
