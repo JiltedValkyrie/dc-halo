@@ -24,6 +24,7 @@ typedef struct {
     float path_start, path_origin[3];
     const char *locomotion_clip;
     float locomotion_frame;
+    float mouth_aperture; /* source speech curve after OpenCE's unit smoothing */
     /* A vehicle under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md "Recorded vehicle movement"): position and yaw / pitch / roll follow the baked
      * six degree of freedom path (OP_VPATH, tools/assets/cinematic_vehicles.py). vpath is its index, -1 none; the path ends holding its last pose. */
     int16_t vpath;
@@ -51,12 +52,13 @@ typedef struct {
 } cinematic_frame_t;
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5 } cinematic_event_type_t;
-typedef struct { cinematic_event_type_t type; uint32_t tag; int volume; } cinematic_event_t;
+typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; } cinematic_event_t;
 
 /* Reduced in-engine source timeline. Camera/flags/audio/custom animations remain
  * from the owned scenario; cinematic_anims.pak is keyed (scene << 16) | model_tag.
  * load(NULL) reads /cd/a10/campaign/cinematics.bin. No GPU/audio ownership here. */
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll);
+void cinematic_set_mouth_aperture(uint32_t source_object, float aperture);
 /* A cutscene camera point stores OpenCE's (yaw, pitch, roll): camera_scripting.c:288 scripted_camera_set builds forward and up with
  * vectors3d_from_euler_angles3d -> matrix4x3_rotation_from_angles (matrix_math.c:656-686), which is NOT the plain yaw / pitch / roll of
  * level.c set_camera (forward (cp cy, cp sy, sp), right (sy, -cy, 0), roll about forward). This converts once, at load, to the angles

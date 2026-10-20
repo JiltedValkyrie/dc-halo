@@ -17,11 +17,13 @@ void save_world_capture_devices(save_t *s, const devices_t *now, const devices_t
 /* d is a freshly loaded scenario (devices_load_scenario); the saved differences are put over it. Rows past the group or device tables are ignored. */
 void save_world_apply_devices(devices_t *d, const save_t *s);
 
-/* The created vehicles of the table. spawn_of_slot[k] is the campaign spawn id of the unit in actor slot k, -1 for none (a rider that only knows its actor slot is saved by spawn id, the
- * slots do not survive a load). The player's own seat is not saved (the Chief is on foot in a saved game). Sets s->vehicle_count. */
+/* The created vehicles of the table, the player's seat (kind 1) and the marines walking to a seat (s->board). spawn_of_slot[k] is the campaign spawn id of the unit in actor slot k, -1 for none (a rider that only knows its actor slot is saved by spawn id, the
+ * slots do not survive a load). Sets s->vehicle_count and s->board_count. */
 void save_world_capture_vehicles(save_t *s, const vehicles_t *vs, const int32_t *spawn_of_slot, unsigned slots);
-/* Rebuilds the table from the rows: every row whose placement still has the saved type, riders reserved by spawn id (vehicle_ride_bind binds them once the units are resident), cargo
+/* Rebuilds the table from the rows: every row whose placement still has the saved type, riders reserved by spawn id (vehicle_ride_bind binds them once the units are resident), the player in his seat, the boarding walks, cargo
  * links kept only when both ends came back. Returns the number of vehicles restored. */
 int save_world_apply_vehicles(vehicles_t *vs, const save_t *s, const vehicle_defs_t *defs);
+/* The slot and seat the table holds the player in (1), or 0: a Continue seats him there (level.c save_apply sets checkpoint.vehicle_seat_slot / vehicle_seat). */
+int save_world_player_seat(const vehicles_t *vs, int *slot, int *seat);
 
 #endif

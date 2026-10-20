@@ -58,6 +58,15 @@ static const int16_t spawn_lists[] = { 1, -1, -1, -1, -1 };
 static const ai_conversation_t conversations[] = { { 0, 1 }, { 1, 2 }, { 3, 1 } };
 static const ai_participant_t participants[] = { { 0, 0, { 0 } }, { 0xffffffffu, 0, { 0 } }, { 1, 1, { 0 } }, { 1, 0, { 0 } } };
 
+/* work item J2a: one encounter whose squads 0 and 1 carry the automatic migration bit (squad 2 does not), attacking groups 0 and 1, two firing positions 50 wu apart */
+static const ai_encounter_t auto_encounters[] = { { 0, 3, 0, 1, 0, 2, 0, 0 } };
+static const ai_squad_t auto_squads[] = {
+    { -1, -1, AI_SQUAD_AUTOMATIC_MIGRATION, 0.0f, AI_STATE_NONE, 0, 0, { 0x1, 0x1, 0x1, 0, 0, 0, 0 } },
+    { -1, -1, AI_SQUAD_AUTOMATIC_MIGRATION, 0.0f, AI_STATE_NONE, 0, 0, { 0x2, 0x2, 0x2, 0, 0, 0, 0 } },
+    { 0, -1, 0, 0.0f, AI_STATE_NONE, 0, 0, { 0, 0, 0, 0, 0, 0, 0 } },
+};
+static const ai_position_t auto_positions[] = { { { 10, 0, 0 }, 0, 0, 0 }, { { 60, 0, 0 }, 1, 0, 0 } };
+
 static ai_data_t data(void) {
     ai_data_t d;
     memset(&d, 0, sizeof(d));
@@ -184,7 +193,7 @@ int main(int argc, char **argv) {
         ai_data_t real;
         CHECK(ai_load(&real, argv[2]) == 0);
         if (real.storage) {
-            CHECK(real.encounter_count == 22 && real.spawn_list_count == 251 && real.list_count > 0 && real.squad_count > 0);
+            CHECK(real.encounter_count == 22 && real.spawn_list_count == 229 && real.list_count > 0 && real.squad_count > 0);
             for (uint32_t i = 0; i < real.atom_count; i++) CHECK(real.atoms[i].type <= AI_ATOM_TELEPORT || real.atoms[i].type == AI_ATOM_NONE);
             for (uint32_t e = 0; e < real.encounter_count; e++) {
                 const ai_encounter_t *enc = &real.encounters[e];
@@ -767,6 +776,93 @@ int main(int argc, char **argv) {
         ai_op(&state, &d, &campaign, &game, AI_OP_COMMAND_LIST, 0x80000000u, 0, 0);   /* squad a: go to (3, 0) */
         ai_update(&state, &d, &campaign, &game, NULL);
         CHECK(!game.actors[0].dormant && game.actors[0].goal_valid);
+    }
+
+    {   /* work item J2a: ai_status (ai_script.c:2988 / :4578), the named biped reference, ai_automatic_migration_target and the follow rule (encounters.c:3594), ai_renew, ai_allow_dormant */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        CHECK(ai_status(&state, &campaign, &game, 0x00000000u) == 1);                  /* nobody has met an enemy: idle (mode below combat) */
+        game.actors[0].seen_ever = 1;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 3);                  /* it fought and lost the target: combat mode, no real target */
+        game.actors[0].target = -1; game.actors[0].last_seen = 0.0f;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 4);                  /* it still knows the target but does not see it */
+        game.actors[0].last_seen = 2.0f;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 5);                  /* a visible enemy, not shooting yet */
+        game.actors[0].fire.state = AIF_BURSTING;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 6);                  /* shoot_at_target */
+        CHECK(ai_status(&state, &campaign, &game, 0x00000000u) == 6 && ai_status(&state, &campaign, &game, 0x00000001u) == 1);   /* the maximum over the encounter; encounter 1 is idle */
+        CHECK(ai_status(&state, &campaign, &game, 0x80010000u) == 1);                  /* squad b: its one unit is idle */
+        campaign.state.spawn_dead[0] |= 1u;                                             /* the shooter dies: meta.active is false, the maximum of the rest */
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 1);
+        campaign.state.spawn_dead[0] |= 0x2u | 0x8u;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 0 && ai_status(&state, &campaign, &game, 0xFFFFFFFFu) == 0);   /* no living unit: 0; the none reference */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_place_unit(&state, &d, &campaign, 2);                                        /* squad b is held forever: no actor yet */
+        CHECK(ai_status(&state, &campaign, &game, 0x80010000u) == 0);
+        game.actors[3].occupied = 0;                                                    /* a living unit with no resident actor counts as idle */
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 1);
+
+        /* ai_renew (ai_script.c:3353): the living actors of the reference get full body and shield; ai_allow_dormant (:1363): squad->disable_dormant keeps the squad's actors awake */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        game.actors[0].health = 10.0f; game.actors[0].shield = 0.0f; game.actors[1].state = GP_DEAD; game.actors[1].health = 7.0f; game.actors[2].health = 5.0f;
+        CHECK(game.actors[0].max_body > 10.0f);
+        ai_op(&state, &d, &campaign, &game, AI_OP_RENEW, 0x80000000u, 0, 0);            /* squad a of encounter 0: units 0, 1 and 3 */
+        CHECK(game.actors[0].health == game.actors[0].max_body && game.actors[0].shield == game.actors[0].max_shield);
+        CHECK(game.actors[1].health == 7.0f);                                           /* a dead actor is not renewed */
+        CHECK(game.actors[2].health == 5.0f);                                           /* squad b is not in the reference */
+        ai_apply_actor(&state, 0, &game.actors[0]); ai_apply_actor(&state, 2, &game.actors[2]);
+        CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE));
+        ai_op(&state, &d, &campaign, &game, AI_OP_ALLOW_DORMANT, 0x80000000u, 0, 0);    /* squad a: no dormancy */
+        ai_apply_actor(&state, 0, &game.actors[0]); ai_apply_actor(&state, 2, &game.actors[2]);
+        CHECK((game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[2].ai_flags & GP_AI_FORCE_ACTIVE));
+        ai_op(&state, &d, &campaign, &game, AI_OP_ALLOW_DORMANT, 0x00000000u, 0, 0);    /* the whole encounter 0 */
+        ai_apply_actor(&state, 2, &game.actors[2]);
+        CHECK(game.actors[2].ai_flags & GP_AI_FORCE_ACTIVE);
+        ai_op(&state, &d, &campaign, &game, AI_OP_ALLOW_DORMANT, 0x00000000u, 0, 1);    /* allowed again */
+        ai_apply_actor(&state, 0, &game.actors[0]); ai_apply_actor(&state, 2, &game.actors[2]);
+        CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[2].ai_flags & GP_AI_FORCE_ACTIVE));
+
+        /* a named biped (CAMP_AI_NAMED | object name, the one spawn row whose flags carry the name): ai_op reaches it, the other units of its squad are not touched */
+        setup();
+        spawns[3].flags = (7u + 1u) << CAMPAIGN_SPAWN_NAMED_SHIFT;
+        ai_reset(&state, &campaign, &d);
+        CHECK(ai_command_list_status(&state, &d, &campaign, CAMP_AI_NAMED | 7u) == 0);
+        ai_op(&state, &d, &campaign, &game, AI_OP_COMMAND_LIST_UNIT, CAMP_AI_NAMED | 7u, 2u | 1u << 16, 2u | 1u << 16);
+        CHECK(state.unit[3].cl.list == 2 && state.unit[0].cl.list == -1 && state.unit[1].cl.list == -1);
+        CHECK(ai_command_list_status(&state, &d, &campaign, CAMP_AI_NAMED | 7u) == 3);
+        CHECK(ai_command_list_status(&state, &d, &campaign, CAMP_AI_NAMED | 8u) == 0);  /* another name: nobody */
+        ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, CAMP_AI_NAMED | 7u, 0, 1);
+        CHECK((state.unit[3].flags & AI_U_BRAINDEAD) && !(state.unit[0].flags & AI_U_BRAINDEAD));
+
+        /* automatic migration: the definition bit sets the target, the order flips it for the squads of the reference; follow_target_players moves the units of every
+         * squad that carries the bit to the target squad whose firing positions are nearest the player (2 wu of hysteresis against the farthest living one) */
+        ai_data_t am = d;
+        am.encounters = auto_encounters; am.encounter_count = 1; am.squads = auto_squads; am.squad_count = 3; am.positions = auto_positions; am.position_count = 2;
+        setup();
+        for (unsigned i = 0; i < 5; i++) { spawns[i].encounter = 0; spawns[i].squad = i == 2 ? 1u : (i == 4 ? 2u : 0u); }
+        ai_reset(&state, &campaign, &am);
+        game.player_pos[0] = 58.0f; game.player_pos[1] = 0.0f; game.player_pos[2] = 0.0f;
+        ai_op(&state, &am, &campaign, &game, AI_OP_FOLLOW, 0x00000000u, 0, 1);
+        for (int i = 0; i < 16; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 1 && state.unit[1].squad == 1 && state.unit[2].squad == 1 && state.unit[3].squad == 1);   /* nearest group 1 (2 wu) beats group 0 (48 wu) */
+        CHECK(state.unit[4].squad == 2);                                                /* squad 2 has no migration bit: it stays */
+        ai_op(&state, &am, &campaign, &game, AI_OP_AUTO_MIGRATION, 0x80010000u, 0, 0);   /* squad 1 is no target any more */
+        game.player_pos[0] = 59.0f;
+        for (int i = 0; i < 15; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* only squad 0 is left to go to, wherever the player is */
+        ai_op(&state, &am, &campaign, &game, AI_OP_AUTO_MIGRATION, 0x00000000u, 0, 0);   /* the whole encounter off: no target at all */
+        ai_op(&state, &am, &campaign, &game, AI_OP_AUTO_MIGRATION, 0x80020000u, 0, 1);   /* squad 2 on, but it has no migration bit: it is not a present squad, so it is no target */
+        state.unit[0].squad = 1;
+        for (int i = 0; i < 15; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 1);                                                /* nothing to move to */
+        ai_op(&state, &am, &campaign, &game, AI_OP_AUTO_MIGRATION, 0x00000000u, 0, 1);   /* the whole encounter on again: squads 0, 1 and 2 */
+        for (int i = 0; i < 15; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 1);                                                /* the player stands by group 1 and the unit is already there */
+        game.player_pos[0] = 11.0f;
+        for (int i = 0; i < 15; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* the player came back: group 0 is nearest */
     }
 
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");

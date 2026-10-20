@@ -10,7 +10,7 @@
 #include "campaign.h"
 #include "weapon.h"
 
-#define SAVE_VERSION 4                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H) */
+#define SAVE_VERSION 5                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits) */
 #define SAVE_BLOCK 512
 #define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
 #define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */
@@ -21,15 +21,18 @@
 #define SAVE_MAX_COLLECTED 256                   /* placed pickups the player has taken (the others are put out again by the level) */
 #define SAVE_MAX_VEHICLES 10                     /* == vehicle.h VEHICLE_MAX (save_world.c asserts it) */
 #define SAVE_MAX_RIDERS 16                       /* == vehicle.h VEHICLE_MAX_SEATS */
+#define SAVE_MAX_BOARD 16                        /* == vehicle.h VEHICLE_BOARD_MAX (save_world.c asserts it) */
 #define SAVE_FILE_NAME "HALOSAV"
 
 typedef struct { uint32_t id; float pos[3], yaw, health, shield; uint8_t dead, waypoint; } save_actor_t;
 typedef struct { uint16_t name; float position, power; uint8_t mflags; } save_device_t;   /* a device whose state differs from the scenario's */
 typedef struct { uint16_t index; float value; uint8_t flags; } save_group_t;
 typedef struct { uint8_t owned, overheated; uint16_t mag, reserve; float heat, age; } save_slot_t;
-/* One created vehicle of the table (vehicles spec F11, docs/SAVEGAME.md "Vehicles"): where it is and what it is doing, by field. The player is never a rider of it (a saved game puts the Chief on
- * foot), a unit rides by its spawn id (kind 2) and a cargo vehicle by the table slot + 1 of its carrier's seat (kind 3). The velocity is kept for a falling wreck; a driven truck restarts at rest. */
+/* One created vehicle of the table (vehicles spec F11, docs/SAVEGAME.md "Vehicles"): where it is and what it is doing, by field. The player rides as kind 1 (ref 1; he sits again after Continue,
+ * as game_state_revert puts him back), a unit rides by its spawn id (kind 2) and a cargo vehicle by the table slot + 1 of its carrier's seat (kind 3). For kind 1 the driver_seat / gunner_seat
+ * fields say that his seat is the driver / gunner seat. The velocity is kept for a falling wreck; a driven truck restarts at rest. */
 typedef struct { uint8_t seat, kind; uint16_t ref; } save_rider_t;
+typedef struct { uint16_t spawn; uint8_t vehicle, seat; } save_board_t;   /* a marine on his way to a seat (ai_go_to_vehicle): spawn id + 1, the table slot and the seat index */
 typedef struct {
     uint8_t slot, enterable, parent, parent_seat;   /* parent_seat: the carrier's seat index (0xff none), parent: the carrier's slot + 1 */
     uint8_t door_state, driver_seat, gunner_seat, pilot, pilot_seat, path_state, path_mode, rider_count;
@@ -60,12 +63,13 @@ typedef struct {
     uint8_t weapon_kind;
     save_slot_t slots[WPN_TYPES];
     /* the world: units (their persistent records), devices, device groups */
-    uint16_t actor_count, device_count, group_count, collected_count, vehicle_count;
+    uint16_t actor_count, device_count, group_count, collected_count, vehicle_count, board_count;
     save_actor_t actors[SAVE_MAX_ACTORS];
     save_device_t devices[SAVE_MAX_DEVICES];
     save_group_t groups[SAVE_MAX_GROUPS];
     uint32_t collected[SAVE_MAX_COLLECTED];     /* gameplay pickup ids with nothing left */
     save_vehicle_t vehicles[SAVE_MAX_VEHICLES]; /* the created vehicles of the checkpoint's BSP (save_world.c fills and applies them) */
+    save_board_t board[SAVE_MAX_BOARD];         /* the marines walking to a seat of those vehicles */
 } save_t;
 
 typedef struct { uint8_t map, difficulty, won; uint16_t bsp; uint32_t package_id; } save_info_t;

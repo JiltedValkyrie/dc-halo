@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Build bounded campaign ADPCM index; audio bytes remain in existing paks.
 
-DCDL v3: 24-byte header (magic, version, entries, loops, entry_size, loop_size); after the loops, one {alt_loop, alt_stop} u32 pair per
-loop (NONE when the looping sound has no alternate).
-Entry: <IIIIHBBHH (24 bytes): tag, offset, bytes, samples/channel, rate,
-channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535.
+DCDL v4: 24-byte header (magic, version, entries, loops, entry_size, loop_size); after the loops, one {alt_loop, alt_stop} u32 pair per
+loop (NONE when the looping sound has no alternate), then source mouth-aperture curves.
+Entry: <IIIIHBBHHII (32 bytes): tag, offset, bytes, samples/channel, rate,
+channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535,
+mouth-offset, mouth-bytes. Mouth offsets are relative to the curve tail.
 Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, once, flags.
 once = 1: the lsnd has the "not a loop" flag (OpenCE _looping_sound_fake_impulse_sound_bit, sound_manager.c:3037): after its start sound the
 loop sound plays ONCE and the track ends (a10_cryoexit_foley, the cstrng stinger, the cutscene foley and music).
@@ -20,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAKS = ("music", "dialog", "cutscene")
 NONE = 0xFFFFFFFF
-ENTRY = struct.Struct("<IIIIHBBHH")
+ENTRY = struct.Struct("<IIIIHBBHHII")
 LOOP = struct.Struct("<IIIIHHI")
 
 
@@ -67,8 +68,38 @@ def fill_source_skips(manifest):
         entry["skip"] = choices[entry["perm"]]
 
 
-def build_index(manifest, pak_sizes):
+def source_mouth_curves(manifest):
+    """Retail snd! mouth bytes keyed by converted (tag, permutation name)."""
+    import halotags as ht
+    source = ht.load_map(manifest["map"])
+    wanted = {(entry["tag"], entry["perm"]) for entry in manifest["entries"] if entry["pak"] in PAKS}
+    curves = {}
+    for tag, name in wanted:
+        if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+            raise ValueError(f"sound {tag} does not bind to source snd! tag")
+        found = []
+        for pitch_range in source.tags[tag].node["pitch ranges"]:
+            for permutation in pitch_range["permutations"]:
+                if permutation["name"] == name:
+                    data = permutation["mouth data"].bytes()
+                    if len(data) > 8192:
+                        raise ValueError(f"sound {tag}/{name} mouth data exceeds OpenCE bound")
+                    found.append(data)
+        if not found:
+            raise ValueError(f"sound {tag}/{name} source permutation missing")
+        if any(data != found[0] for data in found[1:]):
+            raise ValueError(f"ambiguous mouth data for source permutation {tag}/{name}")
+        curves[tag, name] = found[0]
+    return curves
+
+
+def build_index(manifest, pak_sizes, mouths=None):
+    """mouths: {(tag, permutation name): the OpenCE 30 Hz mouth bytes}; None reads them from the source map (source_mouth_curves).
+    A permutation without a curve gets an empty one (no mouth movement)."""
+    if mouths is None:
+        mouths = source_mouth_curves(manifest)
     rows = []
+    mouth_blob = bytearray()
     for entry in manifest["entries"]:
         if entry["pak"] not in PAKS:
             continue
@@ -78,8 +109,13 @@ def build_index(manifest, pak_sizes):
                 0 < size <= pak_sizes[entry["pak"]] - offset and channels in (1, 2) and
                 4000 <= rate <= 48000 and 0 < samples <= rate * 3600 and samples * channels == size * 2):
             raise ValueError(f"invalid sound range/format for tag {tag}")
+        mouth = bytes(mouths.get((tag, entry.get("perm")), b""))
+        if len(mouth) > 8192:   # src/dialogue.c entry bound (OpenCE's mouth data is a short 30 Hz byte array)
+            raise ValueError(f"sound {tag} mouth data exceeds the runtime bound")
+        mouth_offset = len(mouth_blob)
+        mouth_blob += mouth
         rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]),
-                     gain(entry.get("gain", 1)), skip(entry.get("skip", 0))))
+                     gain(entry.get("gain", 1)), skip(entry.get("skip", 0)), mouth_offset, len(mouth)))
     rows.sort(key=lambda row: (row[0], row[1]))
     for i, row in enumerate(rows):
         if i >= 32 and row[0] == rows[i - 32][0]:
@@ -110,9 +146,9 @@ def build_index(manifest, pak_sizes):
     alt_rows = [alternates.get(loop[0], (NONE, NONE)) for loop in loops]
     if not rows or len(rows) > 8192 or len(loops) > 256 or len({x[0] for x in loops}) != len(loops):
         raise ValueError("index exceeds bounded runtime counts or duplicates loop tags")
-    return (struct.pack("<4s5I", b"DCDL", 3, len(rows), len(loops), ENTRY.size, LOOP.size) +
+    return (struct.pack("<4s5I", b"DCDL", 4, len(rows), len(loops), ENTRY.size, LOOP.size) +
             b"".join(ENTRY.pack(*row) for row in rows) + b"".join(LOOP.pack(*row) for row in loops) +
-            b"".join(struct.pack("<II", *alt) for alt in alt_rows))
+            b"".join(struct.pack("<II", *alt) for alt in alt_rows) + mouth_blob)
 
 
 def main(argv=None):

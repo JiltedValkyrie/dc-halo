@@ -55,10 +55,16 @@ class ReflectionWiringTests(unittest.TestCase):
         setup = function("sheen_setup")
         self.assertIn("env_refl != VIDEO_REFL_BASIC && env_refl != VIDEO_REFL_MEDIUM", setup)
         self.assertIn("dist_sq > reflection_far * reflection_far", setup)
-        chunk = function("sheen_chunk")
+        chunk = function("sheen_compute")
         self.assertIn("env_probe_sample(p, ev.u, ev.v, m);", chunk)   # MEDIUM: the map at the vertex's sphere uv
         self.assertIn("env_vertex_colour(", chunk)                    # BASIC: the colour alone, times the mean
         self.assertIn("detail_fade_at(fade", chunk)                   # REFLECTION DISTANCE fade
+        cached = function("sheen_chunk")                              # the cache: exact while still, staggered while moving
+        self.assertIn("moved < SHEEN_STILL_SQ", cached)
+        self.assertIn("(sheen_frame + id) % SHEEN_STAGGER", cached)
+        self.assertIn("sheen_compute(c, src);", cached)
+        self.assertIn("shz_memcpy4(", cached)                         # SH4ZAM copy, not libc
+        self.assertIn("++sheen_epoch", function("video_apply_options"))   # a mode / distance change drops every cached colour
         self.assertIn("if (sheen_on) {", function("draw_chunk"))
         self.assertIn("sheen_on ? xf_oargb[i] : 0", function("chunk_oargb"))
         self.assertIn("sheen_clip_offsets(p0, p1, p2, poly, count, off);", function("clip_emit"))   # clipped triangles keep the sheen
@@ -76,12 +82,15 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("#define ENV_LEVEL_SHEEN 4", levels)
         regions = function("draw_regions")
         self.assertIn("draw_sheen && !lod && !translucent", regions)   # the near mesh, opaque pass
-        self.assertIn("m->env[shader].min_level == ENV_LEVEL_SHEEN", regions)
+        self.assertIn("m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_sheen", regions)   # + the ridden vehicle at VEHICLE REFLECTIONS BASIC
         part = function("sheen_part")
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", part)   # OpenCE's falloff / cutoff
         self.assertIn("(float)vb[15] * mk", part)                     # the per vertex multipurpose mask
         self.assertIn("c->eye[n0]", part)
-        self.assertIn("draw_sheen = m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM;", function("draw_models"))
+        models = function("draw_models")
+        self.assertIn("draw_sheen = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM) || draw_veh_sheen;", models)
+        self.assertIn("vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle", models)
+        self.assertIn("? !draw_veh_sheen && (", models)               # BASIC vehicle: no second pass
         self.assertIn("sheen_on ? xf_oargb[i] : 0", function("mstrip_send"))
 
     def test_real_pass_is_full_and_cut(self):

@@ -120,7 +120,9 @@ class MirrorTests(unittest.TestCase):
             for row in old:
                 if old[row] != new[row]:
                     changed[(bsp, row)] = (self.name(old[row]), self.name(new[row]))
-        self.assertEqual(changed, EXPECTED)
+        # The .pl row numbers move when the pinned editor profile adds or drops a placement (user data): compare per BSP what changes, not where.
+        by_bsp = lambda d: sorted((k[0], v) for k, v in d.items())
+        self.assertEqual(by_bsp(changed), by_bsp(EXPECTED))
 
     def test_every_object_has_at_most_one_row(self):
         for bsp in self.bsps:

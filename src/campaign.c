@@ -219,7 +219,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_REVERTED || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_AI_STATUS || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -295,6 +295,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_LOOK_INVERTED: a=(float)(c->look_inverted!=0); break;
             case CAMP_P_JOYSTICK_NORMAL: a=(float)(c->joystick_normal!=0); break;
             case CAMP_P_CL_STATUS: a=c->cl_status ? (float)c->cl_status(c->cl_user,p->arg) : 1.0f; break;
+            case CAMP_P_AI_STATUS: a=c->ai_status ? (float)c->ai_status(c->cl_user,p->arg) : 0.0f; break;   /* ai_scripting_status; no AI: nothing is active, status 0 */
             case CAMP_P_ACTION: a=(float)((c->state.action_flags&p->arg)==p->arg); break;
             case CAMP_P_STRENGTH: a=body_strength(c,p->arg); break;
             case CAMP_P_GROUP: a=c->group_value[p->arg]; break;

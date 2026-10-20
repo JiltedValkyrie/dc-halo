@@ -229,6 +229,7 @@ static void run_reset(campaign_t *c) {
     memset(c->landing, 0, sizeof(c->landing));
     vehicles_init(&vs);
     memset(ships, 0, sizeof(ships)); memset(visits, 0, sizeof(visits)); visit_count = 0;
+    memset(stuck, 0, sizeof(stuck)); overflow_erased = overflow_stuck = 0;
     vticks = 0; vacc = 0.0f; last_bsp = -1; sim_frames = 0; stray_riders = 0; max_pinned = 0;
     devices_reset(c);
     g_step = 0; g_frame = -1; g_total = 0; died = 0; die_when = NULL; die_how = NULL; presses = 0; press_total = (unsigned long)-1; cave_wait_pc = 0;
@@ -261,7 +262,7 @@ static int vehicles_alike(const vehicles_t *a, const vehicles_t *b, const char *
         if (x->created != y->created) { fprintf(stderr, "%s: slot %d created %d vs %d\n", what, i, x->created, y->created); ok = 0; continue; }
         if (!x->created) continue;
         int same = x->type == y->type && x->placement == y->placement && x->enterable == y->enterable && x->parent == y->parent && x->flags == y->flags && x->path_state == y->path_state &&
-                   x->path_tick == y->path_tick && x->path_index == y->path_index && x->door_state == y->door_state && x->pilot == y->pilot;
+                   (x->path_state != VEH_PATH_PLAY || x->path_tick == y->path_tick) && x->path_index == y->path_index   /* save_world.c keeps path_tick only for a ship on a path; a finished path leaves a stale value nothing reads (ship_tick, vehicle_recording_time) */ && x->door_state == y->door_state && x->pilot == y->pilot;
         same = same && fabsf(x->com[0] - y->com[0]) < 1e-3f && fabsf(x->com[1] - y->com[1]) < 1e-3f && fabsf(x->com[2] - y->com[2]) < 1e-3f;
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) same = same && x->rider[s] == y->rider[s] && x->rider_spawn[s] == y->rider_spawn[s];
         if (!same) { fprintf(stderr, "%s: vehicle slot %d (placement %u) differs\n", what, i, x->placement); ok = 0; }
@@ -394,6 +395,7 @@ static int run_scenario(campaign_t *c, final_t *a, const char *name, int (*when)
     return same;
 }
 
+#ifndef CHECKPOINT_ROUTE_LIBRARY   /* tests/a30_full_route_test.c includes this file for its device layer, route and checkpoints and runs its own main */
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: checkpoint_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin> <controls.bin>\n"); return 2; }
     size_t vsize, psize, csize;
@@ -461,3 +463,4 @@ int main(int argc, char **argv) {
     printf("checkpoint route: %s\n", failed ? "FAILED" : "passed");
     return failed ? 1 : 0;
 }
+#endif

@@ -52,9 +52,9 @@ class MarkerTests(unittest.TestCase):
 #include "cinematic.h"
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 typedef struct { anim_set_t set; } graph_t;
-typedef struct { uint8_t *data; uint32_t off[9]; uint16_t nodes;
+typedef struct { uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim;
     anim_set_t cinema_set; rig_t *cinema_rig,*rig; graph_t *graph; } model_t;
-typedef struct { unsigned model; float pos[3],r[9],scale; animator_t anim; int cinema_anim; } placement_t;
+typedef struct { unsigned model; float pos[3],r[9],scale,mouth_aperture; animator_t anim; int cinema_anim; } placement_t;
 static model_t models[1]; static placement_t placements[3];
 static unsigned static_placement_count;
 void cinematic_actor_pose(uint32_t object,const float p[3],float y,float t,float r) {

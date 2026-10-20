@@ -60,6 +60,17 @@ int vehicle_type_simulated(const dcvh_type_t *t) {
     return t->vehicle_type == 1 && !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
 }
 
+int vehicle_type_fixed(const dcvh_type_t *t) {
+    return t->vehicle_type == DCVH_VEHICLE_TURRET;
+}
+
+int vehicle_fixed_wanted(const vehicles_t *vs, const vehicle_defs_t *defs, const dcvh_placement_t *pl, int live) {
+    if (!vs->has_focus || pl->type >= defs->type_count || !vehicle_type_fixed(&defs->types[pl->type])) return 1;
+    const float dx = pl->pos[0] - vs->focus[0], dy = pl->pos[1] - vs->focus[1], dz = pl->pos[2] - vs->focus[2];
+    const float limit = live ? VEHICLE_FIXED_FAR : VEHICLE_FIXED_NEAR;
+    return dx * dx + dy * dy + dz * dz <= limit * limit;
+}
+
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
  * loading */
 
@@ -829,6 +840,13 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
     v->type = pl->type; v->placement = (uint16_t)placement;
     v->created = 1; v->enterable = 1; v->driver = -1; v->gunner = -1; v->parent_seat = -1;
     v->serial = ++vs->serial_next;
+    if (vehicle_type_fixed(t)) {                         /* work item J2b: a gun turret settles once (vehicle_new raises it, physics_update drops it on its four mass points) and stays */
+        const float lift = t->bounding_radius * 0.5f;
+        v->com[2] += lift;                               /* vehicle_new */
+        if (!drop_to_ground(defs, world, v)) v->com[2] -= lift;   /* no world (a host test) or no floor within VEHICLE_DROP_MAX: it stands where the scenario puts it */
+        v->at_rest = 1; v->enterable = 0;                /* nobody can man it (no turret weapon, see vehicle.h); a script's unit_set_enterable_by_player cannot change that: vehicle_find_seat refuses the type */
+        return slot;
+    }
     if (!vehicle_type_simulated(t)) return slot;         /* kinematic: placed where the scenario says (phase C paths move it) */
     v->com[2] += t->bounding_radius * 0.5f;              /* vehicle_new */
     /* the set it would join: in range of the focus, and a free awake slot */
@@ -999,7 +1017,7 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
     float best_distance = 1.0e30f, best_raw = 0.0f;
     if (seat) *seat = -1;
     if (distance) *distance = 0.0f;
-    if (!v->created || !v->enterable || !markers) return VEHICLE_SEAT_NONE;
+    if (!v->created || !v->enterable || !markers || vehicle_type_fixed(t)) return VEHICLE_SEAT_NONE;   /* a gun turret is a squad unit's seat only (work item J2b) */
     vframe_t f = vframe_of(defs, v);
     shz_vec3_t c = vget(centre);
     for (int s = 0; s < (int)t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
@@ -1295,6 +1313,23 @@ int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsign
     }
     if (loaded) { v->at_rest = 0; v->air_ticks = 0; }
     return loaded;
+}
+
+int vehicle_ride_overflow(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const uint16_t *spawns, int count, uint16_t *out, int max) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !spawns || !out || vs->v[vi].type >= defs->type_count) return 0;
+    const dcvh_type_t *t = &defs->types[vs->v[vi].type];
+    if (!vehicle_type_kinematic(defs, vs->v[vi].type) || t->vehicle_type == 5) return 0;   /* a fighter's pilots are not a squad in the air: its one seat is the pilot's */
+    int n = 0;
+    for (int k = 0; k < count && n < max; k++) {
+        int rides = 0;
+        for (int i = 0; i < VEHICLE_MAX && !rides; i++) {
+            if (!vs->v[i].created) continue;
+            for (int s = 0; s < VEHICLE_MAX_SEATS; s++)
+                if (vs->v[i].rider[s] == 2 && vs->v[i].rider_spawn[s] == spawns[k] + 1u) { rides = 1; break; }
+        }
+        if (!rides) out[n++] = spawns[k];
+    }
+    return n;
 }
 
 void vehicle_ride_bind(vehicles_t *vs, vehicle_ride_slot_fn slot_of, void *user) {

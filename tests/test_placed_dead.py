@@ -592,7 +592,7 @@ class A30SpawnAudit(unittest.TestCase):
         for living in ("shotgun", "chief"):
             self.assertEqual("gap", by_key[f"bipeds:{living}"][2])
         self.assertEqual("ok", by_key["bipeds:gunner"][2])                    # work item E: a spawn row of first_marine/left_back
-        self.assertIn("spawn row 250 of first_marine/left_back", by_key["bipeds:gunner"][3])
+        self.assertIn("spawn row 228 of first_marine/left_back", by_key["bipeds:gunner"][3])
 
 
 @needs_a30

@@ -1386,7 +1386,8 @@ class RealWindow(WindowCase):
         w = self.real_window("a10a")
         flagged = [k for k, its in w.outliner._by_key.items() if "Not in campaign" in its[0].text(5)]
         self.assertTrue(flagged)
-        self.assertTrue(all(k.split(":")[1] in ("biped", "vehicle") for k in flagged))
+        # a placement the pinned editor profile disables (the user's data) is also left out of the .pl
+        self.assertTrue(all(k.split(":")[1] in ("biped", "vehicle") or w.state.lookup(k).disabled for k in flagged))
 
     def test_check_flag_and_main_import(self):
         self.assertEqual(A.check_install(), 0)

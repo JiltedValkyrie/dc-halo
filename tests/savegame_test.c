@@ -52,6 +52,9 @@ static save_t *sample(void) {
     s->vehicles[1].riders[0] = (save_rider_t){ 0, 2, 77 };
     s->vehicles[2] = (save_vehicle_t){ .slot = 5, .placement = 3, .type = 2, .enterable = 1, .parent = 0, .parent_seat = 0xff, .serial = 7, .rider_count = 1, .com = { 1, 1, 1 }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 } };
     s->vehicles[2].riders[0] = (save_rider_t){ 0, 3, 5 };   /* the cargo seat: the vehicle in slot 4 */
+    s->vehicles[1].rider_count = 2; s->vehicles[1].riders[1] = (save_rider_t){ 1, 1, 1 };   /* the player in the second seat of the truck */
+    s->board_count = 2;
+    s->board[0] = (save_board_t){ 301, 2, 1 }; s->board[1] = (save_board_t){ 77, 0, 15 };   /* marines walking to a seat */
     return s;
 }
 
@@ -97,6 +100,8 @@ static void test_round_trip(void) {
         CHECK(x->rider_count == y->rider_count);
         for (unsigned r = 0; r < x->rider_count && r < SAVE_MAX_RIDERS; ++r) CHECK(x->riders[r].seat == y->riders[r].seat && x->riders[r].kind == y->riders[r].kind && x->riders[r].ref == y->riders[r].ref);
     }
+    CHECK(b->vehicles[1].rider_count == 2 && b->vehicles[1].riders[1].kind == 1 && b->vehicles[1].riders[1].seat == 1);
+    CHECK(b->board_count == 2 && !memcmp(b->board, a->board, sizeof(save_board_t) * 2));
     save_info_t info;
     CHECK(save_peek(&info, buffer, size) == SAVE_OK && info.map == 0 && info.difficulty == 2 && info.bsp == 3 && info.package_id == a->package_id);
     free(a); free(b);
@@ -212,7 +217,82 @@ static void test_a30_worst_case(void) {
     free(a); free(b);
 }
 
+/* Work item H review: the a50 worst case against the 14208 byte cap (docs/SAVEGAME.md said it was not measured). a50 compiles to 139 tracks, 689 spawns, 216 devices and 26 scenario groups.
+ * "Late game": every spawn has been placed once (a generation count each), 300 are alive (vitality), every device is busy (door_power is written for EVERY valid device by level.c, so a
+ * power of 1.0 costs 6 bytes each), all 139 tracks wait with a sleep target, 216 devices and 100 groups differ from the scenario, 8 vehicles with 40 riders. The script and the
+ * devices must stay whole and units must still be kept; only the units give way. The absolute worst (every sparse spawn array full) is over the cap: the file is refused, never cut. */
+static void test_a50_worst_case(void) {
+    static uint8_t buffer[SAVE_MAX_BYTES * 2];
+    save_t *a = sample(), *b = calloc(1, sizeof(*b));
+    campaign_snapshot_t *c = &a->script;
+    unsigned i;
+    memset(c, 0, sizeof(*c));
+    a->track_count = 139; a->spawn_count = 689; a->vehicle_count = 0;
+    for (i = 0; i < 139; ++i) { c->pc[i] = 70000 + i * 13; c->wait[i] = 0.25f * (float)(i + 1); c->delay_target[i] = 1.5f + (float)i; }
+    for (i = 139; i < CAMPAIGN_MAX_TRACKS; ++i) c->delay_target[i] = -1.0f;
+    for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) c->conv_status[i] = (uint8_t)(1 + i % 6);
+    for (i = 0; i < CAMPAIGN_MAX_GLOBALS; ++i) c->globals[i] = (float)(i + 1);
+    for (i = 0; i < 689; ++i) { c->spawn_original_count[i] = 1; c->spawn_body_vitality[i] = i < 300 ? 1.0f : 0.0f; }
+    for (i = 0; i < 40; ++i) { c->spawn_flags[i * 7] = 1; c->spawn_health[i * 7] = 40.0f; }
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS / 32; ++i) { c->spawn_active[i] = 0xffffffffu; c->spawn_dead[i] = 0x55555555u; }
+    for (i = 0; i < 216; ++i) { c->door_power[i] = 1.0f; c->door_position[i] = i % 3 ? 0.0f : 1.0f; }
+    for (i = 0; i < 32; ++i) c->sound_tags[i] = CAMPAIGN_NONE;
+    a->actor_count = SAVE_MAX_ACTORS;
+    for (i = 0; i < a->actor_count; ++i) a->actors[i] = (save_actor_t){ i, { 1, 2, 3 }, 1, 50, 25, 0, 1 };
+    a->device_count = 216; a->group_count = 100; a->collected_count = 60;
+    for (i = 0; i < a->device_count; ++i) a->devices[i] = (save_device_t){ (uint16_t)i, 1.0f, 1.0f, 0 };
+    for (i = 0; i < a->group_count; ++i) a->groups[i] = (save_group_t){ (uint16_t)i, 1.0f, 1 };
+    a->vehicle_count = 8;
+    for (i = 0; i < 8; ++i) {
+        a->vehicles[i] = (save_vehicle_t){ .slot = (uint8_t)i, .placement = (uint16_t)i, .type = (uint16_t)(i % 4), .enterable = 1, .parent_seat = 0xff, .path_state = 1, .path_mode = 1, .path_index = (uint16_t)(i + 1),
+                                           .path_tick = 100, .serial = i + 1, .flags = 2, .com = { 1, 2, 3 }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 }, .vel = { 0.1f, 0.2f, 0.3f }, .path_kpos = { 1, 2, 3 }, .path_off = { 4, 5, 6 } };
+        a->vehicles[i].rider_count = 5;
+        for (unsigned r = 0; r < 5; ++r) a->vehicles[i].riders[r] = (save_rider_t){ (uint8_t)r, 2, (uint16_t)(1 + i * 16 + r) };
+    }
+    size_t size = save_pack(a, buffer, sizeof(buffer));
+    CHECK(size > 0 && size <= SAVE_MAX_BYTES);
+    CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->vehicle_count == 8 && b->device_count == 216 && b->group_count == 100 && b->actor_count >= 40);
+    CHECK(!memcmp(b->script.spawn_original_count, c->spawn_original_count, sizeof(c->spawn_original_count)) && !memcmp(b->script.door_power, c->door_power, sizeof(c->door_power)));
+    CHECK(!memcmp(b->script.pc, c->pc, sizeof(c->pc)) && !memcmp(b->script.spawn_body_vitality, c->spawn_body_vitality, sizeof(c->spawn_body_vitality)));
+    printf("a50 late game: %zu of %d bytes, %u of %u units kept, 8 vehicles, 216 devices\n", size, SAVE_MAX_BYTES, b->actor_count, a->actor_count);
+    /* every sparse spawn array full on all 689 spawns (nothing in play does this): refused, never cut */
+    for (i = 0; i < 689; ++i) { c->spawn_body_vitality[i] = 0.5f; c->spawn_flags[i] = 3; c->spawn_health[i] = 40.0f; }
+    size = save_pack(a, buffer, sizeof(buffer));
+    printf("a50 absolute worst: %zu bytes (0 means refused)\n", size);
+    CHECK(size == 0 || size <= SAVE_MAX_BYTES);
+    free(a); free(b);
+}
+
+/* SAVE_VERSION 5: the packed per spawn arrays round-trip every combination, including the ones that differ from the default (a placed living unit is 1.0, anything else 0.0). */
+static void test_spawn_packing(void) {
+    static uint8_t buffer[SAVE_MAX_BYTES + 64];
+    save_t *a = sample(), *b = calloc(1, sizeof(*b));
+    campaign_snapshot_t *c = &a->script;
+    unsigned i;
+    memset(c->spawn_active, 0, sizeof(c->spawn_active)); memset(c->spawn_dead, 0, sizeof(c->spawn_dead));
+    memset(c->spawn_body_vitality, 0, sizeof(c->spawn_body_vitality)); memset(c->spawn_original_count, 0, sizeof(c->spawn_original_count)); memset(c->spawn_flags, 0, sizeof(c->spawn_flags));
+    a->spawn_count = CAMPAIGN_MAX_SPAWNS;
+    c->spawn_active[0] = 0x0000003fu; c->spawn_dead[0] = 0x00000008u;   /* 0..5 placed, 3 dead */
+    c->spawn_body_vitality[0] = 1.0f; c->spawn_original_count[0] = 1;                     /* the common case: nothing but the default */
+    c->spawn_body_vitality[1] = 0.25f; c->spawn_original_count[1] = 2;                    /* a hurt unit placed twice: a byte count and a float */
+    c->spawn_body_vitality[2] = 0.0f; c->spawn_original_count[2] = 300;                   /* alive in the bits with vitality 0, a short count */
+    c->spawn_body_vitality[3] = 0.0f; c->spawn_original_count[3] = 1; c->spawn_flags[3] = 5;   /* dead: the default 0.0 */
+    c->spawn_body_vitality[4] = 1.0f;                                                     /* placed with a zero count (an automatic unit) */
+    c->spawn_body_vitality[7] = 1.0f; c->spawn_flags[7] = 4;                              /* not placed but 1.0 and flags */
+    c->spawn_original_count[CAMPAIGN_MAX_SPAWNS - 1] = 65535; c->spawn_flags[CAMPAIGN_MAX_SPAWNS - 1] = 255;
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS; ++i) { c->spawn_health[i] = 0.0f; }
+    c->spawn_health[3] = 12.0f;
+    size_t size = save_pack(a, buffer, sizeof(buffer));
+    CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK);
+    CHECK(!memcmp(b->script.spawn_body_vitality, c->spawn_body_vitality, sizeof(c->spawn_body_vitality)));
+    CHECK(!memcmp(b->script.spawn_original_count, c->spawn_original_count, sizeof(c->spawn_original_count)));
+    CHECK(!memcmp(b->script.spawn_flags, c->spawn_flags, sizeof(c->spawn_flags)) && b->script.spawn_health[3] == 12.0f);
+    free(a); free(b);
+}
+
 int main(void) {
+    test_spawn_packing();
+    test_a50_worst_case();
     test_round_trip();
     test_damage();
     test_size_cap();

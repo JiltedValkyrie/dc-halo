@@ -693,3 +693,20 @@ budget line must not overflow (the cap). Heroes and the cutscene stars look unch
 - Enemy sheen (user request): Elite / Grunt / Jackal soso cube reflections as a base pass offset colour on the near mesh only (ARMOUR
   REFLECTIONS MEDIUM / FULL; none on Performance). Cost: one FIPR and a few multiply-adds per near enemy vertex, no pass. a30 models.pak
   rebuilt (only those three models changed; cards re-baked, identical); a10 models.pak still needs the models step (the map editor had it open).
+
+### 2026-10-19: BASIC reflections were not cheap (user: BASIC as expensive as FULL)
+
+Read from `level.c` (no boot numbers yet; the VERBOSE `refl` figure is the check).
+- **Vehicle BASIC cost the same as FULL per vehicle.** `vehicle_refl` only chose WHICH vehicles reflect (BASIC the ridden one); each got the
+  real pass at `ENV_LEVEL_FULL` (transform, `env_vertex` with two rsqrt per vertex, clip, TA submit, additive fill). Now BASIC draws the
+  ridden vehicle through `sheen_part` (the enemy sheen: record tints, Fresnel, per vertex mask, times the map's mean, base-pass offset
+  colour, no second pass). MEDIUM and FULL keep the real pass. Departure (CPU): one eye direction per object, no reflected image.
+  OpenCE: `rasterizer_xbox_models.c` 1748-1800 / `set_environment_shader_pixel_shader` (tints, fraction, mask) are the same inputs.
+- **Wall BASIC / MEDIUM recomputed every reflective vertex every frame** (`world_oct_normal` normalize, rsqrt, fade, pack). The colour
+  depends on camera position only, so `sheen_chunk` now caches each chunk's packed offsets (pool 16384 vertices, 64 KB): reused while the
+  camera moved < 0.05 wu; while moving recomputed on every 3rd frame (`(sheen_frame + chunk) % 3`) or past 1 wu, so a colour is at most 2
+  frames old. A full pool computes uncached. `video_apply_options` bumps `sheen_epoch` (mode or distance changed). SH4ZAM: `shz_memcpy4`,
+  `shz_vec3_*`; no new hand math.
+- VERBOSE `refl` line now ends `(sheen N new M cached)` vertices.
+- Boot checklist (dev image): wall BASIC/MEDIUM `refl` ms standing still (new ~0) and running; vehicle BASIC in a30 Warthog vs FULL
+  (triangle count lower, no pass); no visible pop on the wall sheen while moving or on turning the view.

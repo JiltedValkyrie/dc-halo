@@ -213,7 +213,7 @@ class WiringSourceRules(unittest.TestCase):
         load = self.LEVEL[self.LEVEL.index("devices_clear_area(&devices);"):]
         load = load[:load.index("add_object_collision();")]
         self.assertIn("device_controls_clear_area(&device_controls);", load)
-        self.assertIn("if(p->kind==6) { control_bind_placement(p,m);continue; }", load)
+        self.assertIn("if(pass==0 && p->kind==6) { control_bind_placement(p,m);continue; }", load)
         bind = self.function("control_bind_placement")
         self.assertIn("d->type != 3", bind)
         self.assertIn('vehicle_marker_named(m, "front"', bind)
@@ -238,6 +238,17 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("devices_trace(&devices,a,b,COLL_RADIUS,n)", self.function("body_devices_clip"))
         self.assertIn("devices_trace(&devices, a, b, radius, n)", self.function("vehicle_trace"))
         self.assertLess(self.LEVEL.index("coll_trace_body_height(feet, end,head, &t)"), self.LEVEL.index("body_devices_clip(feet, end, head, &t);"))
+
+    def test_low_machine_jamb_steps_without_a_side_push(self):
+        start = self.LEVEL.index("static int device_step(")
+        step = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
+        self.assertIn("COLL_STEP", step)
+        self.assertIn("body_devices_clip(origin,raised,head,&t)", step)
+        self.assertIn("t.normal[2]<0.7f", step)
+        self.assertNotIn("push", step)
+        start = self.LEVEL.index("static int move_body(")
+        move = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
+        self.assertIn("if(device_step(origin,delta,head,pos)) return 0;", move)
 
     def test_prompts_use_the_opence_messages(self):
         self.assertIn('veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device"', self.HUD)

@@ -395,6 +395,8 @@ What the a30 tags say (all `vehicle engine` class, mono clips except the wind):
    adds it only for `has_vehicles`), no `vehsfx.bin`, and `level.c` calls `vehsound_load` only when `vehicle_ready`. a10 stays byte-identical (`tests/test_campaign_split.py`); its ships
    in the cutscenes remain silent until the cinematic player plays attachments (`docs/CAMPAIGN_PRESENTATION.md` vehicles, unchanged).
 
+9. **a50 (work item J2b).** The same step bakes a50's bank (`sfx/vehsfx.bin` 744 B, five loops: the dropship roar, the gun turret hum `c_turret2`, the Pelican engine, wind and jet; the clips are 104 KB). A turret is a fixed vehicle (no solver, hover 0): its hum function (`flags 4`, scaled by hover) is always active at scale 0, so a quiet loop (gain 0.1) plays within 8 wu of any turret; HYPOTHESIS, OpenCE's turret has no hover value to feed it. The Pelican also exists in the hangar BSP (`a50.py SHIP_EXTRA_BSPS`, the hangar scripts fly it there), so its three loops are resident in `a50_hangar` as well (`vehl1` 95 KB in the exterior and the hangar, `vehl0` 7 KB in the exterior): `vehicle_audio.py` reads the same table as `export_vehicles.py`. `tests/test_a50_ships.py` pins the bank. Nothing heard.
+
 ### Not verified by ear or on hardware (needs the dev image)
 
 * Whether the loops are audible and do not click at the ADPCM seam, whether the pitch glide (a packet every few ticks) is smooth, whether two voices are enough in the Pelican / dropship scenes.

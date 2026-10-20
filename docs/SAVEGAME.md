@@ -19,9 +19,9 @@ writes the script, the player and the world's state that matter and rebuilds the
 
 * Quitting to the title from the pause menu, and ABANDON TO TITLE on the CAMPAIGN page: the last checkpoint, if there is one (a quit during
   the opening movie, before the first checkpoint, writes nothing and leaves an older save alone).
-* Winning a map: a header-only save marked *won*. CONTINUE then begins the next map (map.h order) at the same difficulty, as the plan's
+* Winning a map: a header-only save marked *won* (written when the next compiled map begins, and on the thanks screen of the last compiled map; OpenCE main_won_map_private saves the level completed on every win). CONTINUE then begins the next compiled map (map.h order, `alpha == 0`; after the last compiled map, a50, that map again) at the same difficulty, as the plan's
   disc swap needs; a map on the other disc says "X is on disc N" when it loads.
-* Vehicles (vehicles spec P-B6, labelled difference F11): the save holds no vehicle poses and `SAVE_VERSION` is unchanged. The saved eye of a checkpoint taken while seated is the exit spot beside the vehicle, so Continue puts the Chief on foot there; the vehicles come back from the object bits at their scenario placements. A revert (in memory) keeps the whole vehicle table and the seat.
+* Vehicles (vehicles spec P-B6 / F11, work item H, `SAVE_VERSION` 5): the save holds the vehicle table of the checkpoint's BSP (`src/save_world.c`): each created vehicle's pose, velocity, flags, open door clip, the ship's baked path cursor (a path that plays continues tick for tick), the riders (units by spawn id, a cargo vehicle by the carrier's seat, the player by seat), the marines walking to a seat (`ai_go_to_vehicle`) and the driver / gunner seats. OpenCE `game_state_save_to_persistent_storage` (game_state.c :375) calls `game_state_revert` (the checkpoint) and then writes the whole game state image, so a loaded game has every vehicle, its riders and the seated player exactly as the checkpoint had them; the port keeps that part. The saved eye of a checkpoint taken while seated is the exit spot beside the vehicle; `vehicle_checkpoint_apply` snaps the Chief into the saved seat after the BSP load, as it does for an in-memory revert. Differences: a driven truck restarts at rest (its velocity is kept, its wheel and suspension state is not) and the marines restart their AI (below); a player whose exit clip was running when the checkpoint was written stands outside. A table that does not match this build's `vehicles.bin` (a placement with another type) is dropped row by row and those vehicles start from the object bits at their placements. Ship path rows past this build's `vehpaths.bin` are ignored.
 * Never on Alpha maps (no script, no checkpoint state worth keeping). a30 is a compiled campaign since vehicles spec P-A4 and saves like a10 (map byte 1, package id of its own `.dccp`).
 
 Not written at each checkpoint: a VMU write stalls the machine for a second or two, and OpenCE writes on leaving too.
@@ -31,24 +31,34 @@ After a write the CAMPAIGN page shows the result: `Game saved to VMU (N blocks).
 ## File
 
 `HALOSAV` with a 32x32 icon (the LCD logo squeezed to 32 columns, two colours) and no eyecatcher. The payload is at most
-`SAVE_MAX_BYTES` = 30 blocks minus the package overhead (14208 bytes); a typical a10 save is about 11 KB (25 blocks); `save_pack` drops
-the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the devices and groups alone are too many.
+`SAVE_MAX_BYTES` = 30 blocks minus the package overhead (14208 bytes); a typical a10 save is about 11 KB (24 blocks); `save_pack` drops
+the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the script, devices and groups alone are too many (the older save then stays on the card).
 
-Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (3), map, difficulty, flags (bit 0 won), bsp, track
+Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (5), map, difficulty, flags (bit 0 won), bsp, track
 count, package id, spawn count, body size, CRC-32 of the body. The body: the script snapshot (track program counters, waits, globals, bits of
 placed / dead units and created / destroyed objects, device positions and powers by object name, unit health fractions and flags, nav
 points, help text state), the level state (eye, yaw, pitch, crouch height, HUD flags, input lock, cinematic flag, look invert override,
 vitality maximums, looping music tag and alternate), the player (health, shield, grenades by type, shield switch), the weapon inventory (kind
 and every slot's rounds, heat and battery), the units (a persistent record each: id, position, yaw, health, shield, waypoint; nearest first),
-the devices and groups that differ from the scenario's start (position, power, machine flags; group value and flags), and the ids of the
-placed pickups already taken. Arrays of floats, shorts and bytes are sparse (a count, then index and value of what is not the array's default).
+the devices and groups that differ from the scenario's start (position, power, machine flags; group value and flags), the ids of the
+placed pickups already taken, the vehicle table and the boarding walks. Arrays of floats are sparse (a count, then index and value of what is not the array's default). The per spawn arrays
+(generation count, body vitality, object flags) are one bitmap of the spawns that carry anything plus one control byte each (count 0 / 1 / byte / short, a float when the vitality is not 1.0 for a
+placed living spawn or 0.0 otherwise, a byte of flags): version 5, because the sparse (index, value) pairs cost 10 bytes per placed spawn and a50 has 689.
 
-Version 3 (work item J1, a50) raises `CAMPAIGN_MAX_SPAWNS` from 512 to 768: the placed and dead spawn bit arrays are 24 words instead of 16 and the sparse arrays index up to 767, so a version 2 save is refused (`SAVE_BAD_FORMAT`; Continue starts nothing, a new game is needed). The a50 worst case is not measured: its 689 spawn rows are
-about 19 bytes each if all four sparse spawn arrays were non-zero (more than the 14,208 byte cap together with the rest), about 4 bytes each when only the generation counts are (the usual case); `tests/savegame_test.c` still measures a30 only.
+Version 3 (work item J1, a50) raised `CAMPAIGN_MAX_SPAWNS` from 512 to 768 (the spawn bit arrays are 24 words). Version 4 added the vehicle table. Version 5 (work item H review) packs the per spawn
+arrays, adds the player's seat and the boarding walks; every older save is refused (`SAVE_BAD_FORMAT`, a new game is needed).
+
+**a50 measured (`tests/savegame_test.c` `test_a50_worst_case`, 139 tracks, 689 spawns, 216 devices and 100 groups changed, all 689 spawns placed, 300 alive, every device with a power, every track
+waiting with a sleep target, 40 hurt units, 8 vehicles with 40 riders, 60 pickups): 14,127 of 14,208 bytes with 56 of 200 units kept; with only 100 devices and 40 groups changed 105 units fit. Before the
+packing the same late game was refused. The script and the devices are never cut; only the units farthest from the player are, and they restart at their spawn point after Continue. An artificial worst
+case (every sparse spawn array full on all 689 spawns) does not fit and is refused whole (the older save stays); nothing in play reaches it. The a30 worst case of the next paragraph is now 11,986 bytes
+(was 12,143) and 12,853 with an 8 vehicle table (+867 bytes for 8 vehicles and 30 riders).
 
 Version 2 (vehicles spec P-A3) stores the 160 track program counters, waits and sleep targets, the 64 conversation statuses and the dormant-script bits (one bit per track: a dormant script nobody has woken yet). The worst case of a30 (160 tracks
 all running with waits and sleep targets, 64 conversation statuses, 256 spawns placed, 61 busy objects, 4 devices, 8 groups, 40 pickups, 32 units) is 12,078 bytes of the 14,208; with 200 units asked, `save_pack` keeps 92 and writes 13,878
 (`tests/savegame_test.c` `test_a30_worst_case`). The a10 sample of the same test is 11,357 bytes.
+
+Not kept in a Continue, on top of the list below: the walk state of a boarding marine (the stuck timers start over), the Warthog's wheel and suspension state, and the AI of every unit.
 
 A save is only valid for the package that wrote it: the package id (a hash of the converted campaign) must match, every program counter must
 lie inside its track, and every float must be finite. A rebuilt package refuses an old save with "The saved game belongs to another version".

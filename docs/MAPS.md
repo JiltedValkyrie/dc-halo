@@ -7,6 +7,11 @@ Reconciliation) is a **bring-up** compiled campaign since work item J1 (2026-10-
 complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"); the other seven are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
 generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
 
+**Mission chain.** Winning a compiled map (`alpha == 0`) begins the next map in this order at the same difficulty and writes a "won" save (a10 -> a30 -> a50;
+OpenCE `main.c` `main_won_map_private`: level+1, `ui_set_next_level`). The last compiled map (a50 until b30 is compiled) shows the THANK YOU screen instead, because
+OpenCE would go on to a map that is only an Alpha map here (a Dreamcast adaptation; past the last real level OpenCE rolls the credits). CONTINUE after a won save begins
+the next compiled map, or the last compiled map again; it never drops the player into an Alpha map. When b30 is compiled the chain extends by itself (`map.c` alpha flag).
+
 | Map | Title | Release disc | BSPs |
 | --- | --- | --- | --- |
 | a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |

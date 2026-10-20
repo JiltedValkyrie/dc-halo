@@ -258,6 +258,7 @@ static void *bsp,*xf,*xf_out,*xf_argb,*xf_oargb,*xf_scr,*chunk_order,*pvs,*chunk
 static uint32_t portal_adj_start[257], entry_epoch;   /* find_entry's cache stamp */
 static int *material_texture, *material_env_texture;
 static void *world_env;
+static void *sheen_cache; static uint32_t *sheen_pool, sheen_pool_used;   /* the wall sheen cache (level.c bsp_free frees it) */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 static void *detail_layers;
 static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;

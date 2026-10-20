@@ -1,33 +1,54 @@
 """Workspace and asset paths, presence checks and the user-actionable 'assets missing' error."""
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import ROOT
 
-MAP = "a10"
+DEFAULT_MAP = "a10"
 
 # (label, path relative to assets_build/<map>, required, command that produces it)
 BUILD = "python tools/assets/build_a10.py --only {steps}"
-_FILES = (
-    ("models.pak", "models.pak", True, BUILD.format(steps="models")),
-    ("models.json", "models.json", True, BUILD.format(steps="models")),
-    ("bitmaps.pak", "bitmaps.pak", True, BUILD.format(steps="bitmaps")),
-    ("bitmaps.json", "bitmaps.json", True, BUILD.format(steps="bitmaps")),
-    ("bsp/bsp_index.json", "bsp/bsp_index.json", True, BUILD.format(steps="bsp")),
-    ("tags.pak", "tags.pak", True, BUILD.format(steps="tags")),
-    ("campaign/inventory.json", "campaign/inventory.json", True, BUILD.format(steps="campaign")),
-    ("anims.pak", "anims.pak", False, BUILD.format(steps="anims")),
-    ("impostors.pak", "impostors.pak", False, f"python tools/assets/bake_impostors.py --map {MAP} --preview"),
-    ("impostors.json", "impostors.json", False, f"python tools/assets/bake_impostors.py --map {MAP} --preview"),
-    ("campaign/a10.dccp", "campaign/a10.dccp", False, BUILD.format(steps="campaign-runtime")),
-    ("campaign/cinematics.bin", "campaign/cinematics.bin", False, BUILD.format(steps="campaign-runtime,cinematics")),
-    ("campaign/cinematic_anims.json", "campaign/cinematic_anims.json", False,
-     BUILD.format(steps="campaign-runtime,cinematics")),
-    ("campaign/scripted_impostors.json", "campaign/scripted_impostors.json", False,
-     BUILD.format(steps="scripted-impostors")),
-    ("campaign/scripted_impostors.pak", "campaign/scripted_impostors.pak", False,
-     BUILD.format(steps="scripted-impostors")),
-)
+BUILD_MAP = "python tools/assets/build_map.py --map {map_id} --only {steps}"
+
+
+def _files(map_id):
+    build = BUILD if map_id == DEFAULT_MAP else BUILD_MAP.replace("{map_id}", map_id)
+    dccp = f"campaign/{map_id}.dccp"
+    return (
+        ("models.pak", "models.pak", True, build.format(steps="models")),
+        ("models.json", "models.json", True, build.format(steps="models")),
+        ("bitmaps.pak", "bitmaps.pak", True, build.format(steps="bitmaps")),
+        ("bitmaps.json", "bitmaps.json", True, build.format(steps="bitmaps")),
+        ("bsp/bsp_index.json", "bsp/bsp_index.json", True, build.format(steps="bsp")),
+        ("tags.pak", "tags.pak", True, build.format(steps="tags")),
+        ("campaign/inventory.json", "campaign/inventory.json", True, build.format(steps="campaign")),
+        ("anims.pak", "anims.pak", False, build.format(steps="anims")),
+        ("impostors.pak", "impostors.pak", False, f"python tools/assets/bake_impostors.py --map {map_id} --preview"),
+        ("impostors.json", "impostors.json", False, f"python tools/assets/bake_impostors.py --map {map_id} --preview"),
+        (dccp, dccp, False, build.format(steps="campaign-runtime")),
+        ("campaign/cinematics.bin", "campaign/cinematics.bin", False, build.format(steps="campaign-runtime,cinematics")),
+        ("campaign/cinematic_anims.json", "campaign/cinematic_anims.json", False,
+         build.format(steps="campaign-runtime,cinematics")),
+        ("campaign/scripted_impostors.json", "campaign/scripted_impostors.json", False,
+         build.format(steps="scripted-impostors")),
+        ("campaign/scripted_impostors.pak", "campaign/scripted_impostors.pak", False,
+         build.format(steps="scripted-impostors")),
+    )
+
+
+def available_maps(root):
+    """Ids of every assets_build/<id> the editor can open (models.pak + bsp/bsp_index.json): a10 first, then natural order."""
+    base = Path(root) / "assets_build"
+    found = []
+    if base.is_dir():
+        for d in base.iterdir():
+            if d.is_dir() and (d / "models.pak").is_file() and (d / "bsp" / "bsp_index.json").is_file():
+                found.append(d.name)
+    def natural(name):
+        return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
+    found.sort(key=lambda n: (n != DEFAULT_MAP, natural(n)))
+    return found
 
 
 class AssetsMissing(RuntimeError):
@@ -52,6 +73,7 @@ class AssetsMissing(RuntimeError):
 @dataclass(frozen=True)
 class Paths:
     root: Path
+    map_id: str = DEFAULT_MAP
     assets: Path = field(init=False)
     campaign: Path = field(init=False)
     bsp: Path = field(init=False)
@@ -61,13 +83,31 @@ class Paths:
 
     def __post_init__(self):
         object.__setattr__(self, "root", Path(self.root))
-        a = Path(self.root) / "assets_build" / MAP
+        a = Path(self.root) / "assets_build" / self.map_id
         object.__setattr__(self, "assets", a)
         object.__setattr__(self, "campaign", a / "campaign")
         object.__setattr__(self, "bsp", a / "bsp")
-        object.__setattr__(self, "export_textures", Path(self.root) / "export" / "3d" / "textures")
+        object.__setattr__(self, "export_textures", self._export_base() / "textures")
         object.__setattr__(self, "preview", a / "preview")
-        object.__setattr__(self, "profiles", Path(self.root) / "assets_editable" / "dce-map-editor")
+        profiles = Path(self.root) / "assets_editable" / "dce-map-editor"
+        object.__setattr__(self, "profiles", profiles if self.is_a10 else profiles / "maps" / self.map_id)
+
+    @property
+    def is_a10(self):
+        return self.map_id == DEFAULT_MAP
+
+    def _export_base(self):
+        """export/3d (a10, legacy flat) or export/3d/<map>: where export_3d.py writes (import_3d.export_root)."""
+        base = Path(self.root) / "export" / "3d"
+        return base if self.is_a10 else base / self.map_id
+
+    @property
+    def dccp(self):
+        return self.assets / "campaign" / f"{self.map_id}.dccp"
+
+    @property
+    def build_hint(self):
+        return "python tools/assets/build_a10.py" if self.is_a10 else f"python tools/assets/build_map.py --map {self.map_id}"
 
     def file(self, rel):
         return self.assets / rel
@@ -79,13 +119,14 @@ class Paths:
     def scan(self):
         """-> (missing_required, missing_optional): lists of (label, path, command)."""
         required, optional = [], []
-        for label, rel, must, cmd in _FILES:
+        for label, rel, must, cmd in _files(self.map_id):
             if not (self.assets / rel).exists():
                 (required if must else optional).append((label, self.assets / rel, cmd))
         if not any(self.bsp.glob("*.dcb")):
-            required.append(("bsp/*.dcb", self.bsp, BUILD.format(steps="bsp")))
+            required.append(("bsp/*.dcb", self.bsp, _files(self.map_id)[4][3]))
         if not self.export_textures.is_dir() or not any(self.export_textures.glob("*.png")):
-            optional.append(("export/3d/textures", self.export_textures, "python tools/assets/export_3d.py"))
+            optional.append((f"{self.export_textures.relative_to(self.root).as_posix()}", self.export_textures,
+                             "python tools/assets/export_3d.py" + ("" if self.is_a10 else f" --map {self.map_id}")))
         return required, optional
 
 

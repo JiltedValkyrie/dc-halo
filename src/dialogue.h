@@ -35,6 +35,8 @@ uint32_t dialogue_music_take_finished(void);
 void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource transition */
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */
+/* Current voice permutation's OpenCE 30 Hz mouth curve, scaled 0..1. */
+float dialogue_mouth_aperture(void);
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
 uint32_t dialogue_aica_reserved_bytes(void); /* two KOS streams, each 2 x 16 KB */
 

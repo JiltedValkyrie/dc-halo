@@ -1596,13 +1596,16 @@ class RealAssets(unittest.TestCase):
         s.convert_to_default(panic)        # the copied real working copy may already card them
         s.clear_history()
         before = len(s.profile["actors"])
+        # a row that survives Default (the user's model / variant / lod on it) is changed in place, not added
+        have = {(a["scene"], a["object_index"]) for a in s.profile["actors"]}
+        added = len([k for k in panic if ("x10", int(k.split(":")[2])) not in have])
         s.set_selection(panic)
         f = s.shared_fields()
         self.assertTrue(f.model.visible and f.variant.visible)
         self.assertEqual(f.cards[0].title, "crewman")
         s.convert_to_card(panic)
         self.assertTrue(all(s.lookup(k).override == "card" for k in panic))
-        self.assertEqual(len(s.profile["actors"]), before + 4)
+        self.assertEqual(len(s.profile["actors"]), before + added)
         self.assertEqual(s.error_count(), 0)
         s.undo()
         self.assertTrue(all(s.lookup(k).override is None for k in panic))
@@ -1620,7 +1623,8 @@ class RealAssets(unittest.TestCase):
         s = self.make()
         s.set_scene("level:a10a")
         flagged = [i for i in s.outliner_items() if not i.in_campaign]
-        self.assertTrue(all(i.kind in ("biped", "vehicle") for i in flagged))
+        # the pinned editor profile may disable a placement (the user's data), which also leaves it out of the .pl
+        self.assertTrue(all(i.kind in ("biped", "vehicle") or i.disabled for i in flagged))
 
 
 if __name__ == "__main__":

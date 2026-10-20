@@ -14,18 +14,46 @@ STRICT = False
 # writes are left out of the table (convert_campaign.Compiler gslot_map). The pruned names are listed in runtime_audit.json `pruned_globals`.
 PRUNE_UNUSED_GLOBALS = True
 # The vehicle palette: c_dropship (3 placements), c gun turret (14), pelican (1), wraith (palette only, no placement, no script op). vehicles.bin carries all of them (export_vehicles.py).
-# The runtime simulates a plane kinematically from baked recordings (vehicles spec phases P-C2 / P-C3): the Pelican and the c_dropship. The gun turret (vehicle_type 6, a
-# fixed gun that a marine or elite boards, 43 ai_go_to_vehicle calls) and the Wraith (no placement, no script op) have no runtime support yet: their ops are skipped and logged.
+# The runtime simulates a plane kinematically from baked recordings (vehicles spec phases P-C2 / P-C3): the Pelican and the c_dropship. Work item J2b: the gun turret (vehicle_type 6,
+# a fixed gun that a marine or elite boards, 43 ai_go_to_vehicle calls) is a FIXED vehicle (src/vehicle.c vehicle_type_fixed): created at its placement, a squad unit walks to its
+# "GT-gunner" seat and sits in it; it does not fire and the player cannot man it (docs/VEHICLES.md "Gun turrets"). The Wraith has no placement and no script op in a50 (palette
+# only; the c_dropship's cargo_wraith seat is never loaded), so it needs no runtime support here.
 VEHICLES = True
-SIMULATED_VEHICLES = ("pelican", "c_dropship")
+SIMULATED_VEHICLES = ("pelican", "c_dropship", "c gun turret")
 # The ships' recordings, baked into vehpaths.bin by recorded_paths.py A50_PLANE_CHAINS (insertion_pelican plays 7 chains from 7 flags, c_dropship_a 2, hangar_dropship_b 1).
 RECORDING_PLAY_ENDS_IN_HOVER = True   # the six plain recording_play calls of the Pelican: OpenCE recorded_animations.c :361-378, see convert_campaign.py
 VEHICLE_PATH_OBJECTS = ("insertion_pelican", "c_dropship_a", "hangar_dropship_b")
+PELICAN_SQUAD_LOADS = True   # J2b: vehicle_load_magic @insertion_pelican "rider" (ai_actors X) seats the squad (convert_campaign.py); a30's Pelicans carry the player and Warthogs only
+NOTE_UNRESOLVED = True  # J2b: runtime_audit.json explains the one squad with no actor type (hangar_marines/marines_ini: counts 0 and palette NONE, OpenCE places nothing either)
+SHIP_EXTRA_BSPS ={"insertion_pelican": (2,)}   # J2b: export_vehicles.py ORs these BSPs (a50_hangar) into the Pelican's mask: it is placed in the exterior and pelican_hangar_a / _b fly it into the hangar
 # The seat labels of the two ships are the a30 tags' (same pelican and c_dropship tags): units.c matches the script's text as a lower case substring ("rider", "passenger",
 # "p-riderrf", "cd-passengerl01"). tests/test_vehicle_squads.py compares them with assets_build/<map>/vehicles.json.
 SEAT_LABELS = {"pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),
               "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
-                              "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}
+                              "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith"),
+              "c gun turret": ("GT-gunner",)}   # J2b: the scripts say "gunner" (substring of the lower case label); the turret's one seat is a driver and gunner seat (flags 28)
+# Work item J2a: the scenario bipeds the scripts make units of a squad with ai_attach (OpenCE ai_script.c ai_scripting_attach), after an object_create. Each is one more spawn row of its squad
+# (convert_campaign.named_bipeds, campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT, a30's gunner is the first): the seven insertion marines of cutscene_insertion (left squad 1-3, right 4-7), Keyes and the three
+# jailed marines of the prison (enc_spawn_captain / enc_spawn_marines), the freed captain and marines (ini_post_rescue) and the seven marines the second Pelican brings to the gravity pad
+# (pelican_area5_b). A biped the scripts attach but never create (ini_marine_3 and _6, ship_marine_2 and _6: the original scripts skip them) has no row alive, as no object exists in OpenCE.
+# final_hunter_1/2 (cutscene_extraction, skipped) and the lift marines (not scripted) are not listed.
+NAMED_BIPEDS = {
+    "ini_marine_1": ("marines_initial", "marines_ini_left"), "ini_marine_2": ("marines_initial", "marines_ini_left"), "ini_marine_3": ("marines_initial", "marines_ini_left"),
+    "ini_marine_4": ("marines_initial", "marines_ini_right"), "ini_marine_5": ("marines_initial", "marines_ini_right"), "ini_marine_6": ("marines_initial", "marines_ini_right"),
+    "ini_marine_7": ("marines_initial", "marines_ini_right"),
+    "keyes_prison": ("prison_marines_ini", "captain"),
+    "jailed_marine_1": ("prison_marines_ini", "marines_cellblock_d"), "jailed_marine_2": ("prison_marines_ini", "marines_cellblock_d"), "jailed_marine_3": ("prison_marines_ini", "marines_cellblock_d"),
+    "captain_keyes": ("prison_captain", "mig_cap_u"),
+    "free_marine_1": ("prison_marines", "mig_marines_u"), "free_marine_2": ("prison_marines", "mig_marines_u"), "free_marine_3": ("prison_marines", "mig_marines_u"),
+    "ship_marine_1": ("marines_area5", "gravity_pad_fodder"), "ship_marine_2": ("marines_area5", "gravity_pad_fodder"), "ship_marine_3": ("marines_area5", "gravity_pad_fodder"),
+    "ship_marine_4": ("marines_area5", "gravity_pad_fodder"), "ship_marine_5": ("marines_area5", "gravity_pad_fodder"), "ship_marine_6": ("marines_area5", "gravity_pad_fodder"),
+    "ship_marine_7": ("marines_area5", "gravity_pad_fodder"),
+}
+# Work item J2a: a50 has no dialogue stream (audio/ was converted with the sound effects only, `map_has_dialogue(a50)` is 0), so its 39 ai_conversation calls had no clip duration and were
+# skipped. OpenCE times a conversation line by its sound (ai_communication.c: the line ends when the sound has played, then its line delay; game_sound.c scripted_sound_new takes the
+# snd! longest permutation length): the compiler takes that length from the audio manifest's `source_sound_duration_ms` instead, so the scripts wait as they do in OpenCE,
+# ai_conversation_status runs 1 then 6, and only the voice is missing (docs/CAMPAIGN_RUNTIME.md "a50 conversations").
+SILENT_CONVERSATIONS = True
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene scripts of a50 (OpenCE plays them with camera_set, custom_animation and recorded unit control, none of which the port has).

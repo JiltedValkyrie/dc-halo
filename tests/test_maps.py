@@ -117,7 +117,7 @@ class AlphaPackageTests(unittest.TestCase):
         import campaign_maps
         import convert_campaign as cc
         p = cc.read_package(B / "a30/campaign/a30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 251, 104))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 229, 104))
         self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 85)
         self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
         names = [r[0].split(b"\0")[0] for r in p["points"]]

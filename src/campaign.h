@@ -158,7 +158,9 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_WEAPON_READIED,    /* unit_has_weapon_readied of the player (unit_scripting_commands.c:274): the current weapon's definition is arg = the port's weapon kind (WPN_*); campaign_t.player_weapon, set by the level each frame */
        CAMP_P_NIGHT_VISION,
        CAMP_P_VEH_GOING,         /* ai_going_to_vehicle (ai_script.c :2078): the units whose action is the vehicle action toward the vehicle named by arg (the level answers, CAMP_VQ_GOING) */
-       CAMP_P_REVERTED };        /* game_reverted (game_state.c game_state_reverted): the game state has just been reverted to a checkpoint, campaign_t.reverted, set by the level and cleared by the window's close */    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
+       CAMP_P_REVERTED,          /* game_reverted (game_state.c game_state_reverted): the game state has just been reverted to a checkpoint, campaign_t.reverted, set by the level and cleared by the window's close */    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
+       /* appended for a50 (work item J2a) */
+       CAMP_P_AI_STATUS };       /* ai_status (ai_script.c:2988 ai_scripting_status): the highest status (0..6) of the living units of an ai reference, campaign_t.ai_status (the level answers, src/ai.c ai_status) */
 
 /* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
 /* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
@@ -277,6 +279,7 @@ typedef struct {
     int reverted;                 /* game_reverted: the level has just reverted the game to a checkpoint (a cinematic skip, a retry, a death); not part of the snapshot, cleared when the skip window opens or closes */
     int (*cl_status)(void *user, uint32_t ref);   /* src/ai.c ai_command_list_status; NULL (no AI): every list is finished */
     void *cl_user;
+    int (*ai_status)(void *user, uint32_t ref);   /* src/ai.c ai_status (ai_script.c:2988 ai_scripting_status): 0 none, 1 idle .. 6 shooting; NULL (no AI): 0 */
     float player_grenades;        /* the player's grenades of every type, set by the level each frame */
     float player_shield;          /* the player's shield, 0..1, set by the level each frame */
     int joystick_normal;          /* the control scheme has a look stick or a mouse (Halo's normal joystick set), else the legacy one (the stick turns and walks) */

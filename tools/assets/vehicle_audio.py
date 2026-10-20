@@ -274,13 +274,15 @@ def census(m, name, index, boxes, report):
     models_pak = (ROOT / "assets_build" / name / "models.pak").read_bytes()
     areas = [e["structure bsp"].path.split("\\")[-1] for e in scn["structure bsps"]]
     used_bsps = {}                                # palette type -> set of area names with a placement
+    extra_mask = ev.ship_extra_masks(scn, name)    # J2b: BSPs a script flies a ship into besides the one it is placed in (export_vehicles.py)
     for pl in scn["vehicles"]:
         mask = 0
         pos = tuple(pl["position"])
         for b, box in enumerate(boxes):
             if box is not None and bool(((box[0] - 0.5 <= pos) & (pos <= box[1] + 0.5)).all(1).any()):
                 mask |= 1 << b
-        names = {areas[b] for b in range(len(areas)) if (mask == 0 or mask >> b & 1) and areas[b] in index}   # no BSP holds it: any may
+        extra = extra_mask.get(int(pl["name"]), 0)
+        names = {areas[b] for b in range(len(areas)) if (mask == 0 or (mask | extra) >> b & 1) and areas[b] in index}   # no BSP holds it: any may
         used_bsps.setdefault(int(pl["type"]), set()).update(names)
     types, fns_all, atts_all, snds = [], [], [], {}
     for k, entry in enumerate(scn["vehicle palette"]):

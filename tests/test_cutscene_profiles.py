@@ -709,6 +709,9 @@ class BudgetTests(unittest.TestCase):
         for entry in scenes:
             self.assertTrue(set(entry["mixed_models"]) <= {m["tag"] for m in entry["card_models"]}, entry["bsp_name"])
             for model in entry["card_models"]:
+                if model["name"] == "characters\cortana\cortana":
+                    self.assertTrue(model["keys"], model)   # the port's default card (effective_actor), no profile row asks for it
+                    continue
                 self.assertTrue(model["keys"] and set(model["keys"]) <= requested, model)
             self.assertFalse(entry["over_cap"], entry["bsp_name"])
 
