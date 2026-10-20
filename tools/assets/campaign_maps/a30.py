@@ -38,6 +38,9 @@ PLACED_DEAD_SCRIPTS = ("setup_dead",)
 # first_marine/left_back (OpenCE ai_script.c ai_scripting_attach): the marine of the Warthog's gun. The port has no unit outside the AI actors and the player, so the biped is one more spawn row
 # of that squad (convert_campaign.named_bipeds, campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT): created by its object_create (not by the ai_place of first_marine), seated by name, an actor of the squad.
 NAMED_BIPEDS = {"gunner": ("first_marine", "left_back")}
+# OpenCE encounters.c:2158 encounter_create places min_count actors per squad (Easy/Normal; max_count on Impossible) and none for a squad with counts 0/0. The compiler's
+# `len(locations)` fallback for such a squad (a10 depends on it, a50 has 44 of them: not changed) put 5 extra grunts into wave 2 of mission_first, past the 8 seats of the dropship.
+OPENCE_ZERO_COUNT = True
 COLLIDING_MACHINES = ("levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge",)
 FLAGS = 0
 MOVIES = ()

@@ -87,6 +87,8 @@ static void test_vehicles(const char *vpath, const char *ppath) {
     /* a rider that only knows its actor slot (the marines of unit_enter_vehicle) and the player, who must not be saved */
     CHECK(vehicle_enter_actor(&a, &defs, jeep2, 1, 9));
     a.v[jeep2].rider[0] = 1; a.v[jeep2].driver = 0;   /* the player at the wheel of the second jeep */
+    a.board[0] = (vehicle_board_t){ .spawn = 51, .vehicle = (int8_t)jeep2, .seat = 2, .age = 40, .stuck = 3, .has_dest = 1 };   /* a marine walking to the free third seat */
+    a.board[1] = (vehicle_board_t){ .spawn = 52, .vehicle = 9, .seat = 0 };                                                       /* a walk to a vehicle that is not in the table: dropped */
     for (int t = 0; t < 150; t++) vehicles_update(&a, &defs, NULL, NULL, NULL);   /* the ships are well along their paths */
     CHECK(a.v[ship].path_state == VEH_PATH_PLAY && a.v[ship].path_tick == 150);
 
@@ -95,10 +97,10 @@ static void test_vehicles(const char *vpath, const char *ppath) {
     static save_t s, back;
     memset(&s, 0, sizeof(s));
     save_world_capture_vehicles(&s, &a, spawn_of_slot, 32);
-    CHECK(s.vehicle_count == 4);
+    CHECK(s.vehicle_count == 4 && s.board_count == 1 && s.board[0].spawn == 51 && s.board[0].vehicle == jeep2 && s.board[0].seat == 2);
     size_t size = save_pack(&s, packed, sizeof(packed));
     CHECK(size > 0);
-    CHECK(save_unpack(&back, packed, size) == SAVE_OK && back.vehicle_count == 4);
+    CHECK(save_unpack(&back, packed, size) == SAVE_OK && back.vehicle_count == 4 && back.board_count == 1);
     CHECK(save_world_apply_vehicles(&b, &back, &defs) == 4);
 
     for (int i = 0; i < VEHICLE_MAX; i++) CHECK(a.v[i].created == b.v[i].created);
@@ -110,11 +112,29 @@ static void test_vehicles(const char *vpath, const char *ppath) {
     for (int k = 0; k < VEHICLE_MAX_SEATS; k++) CHECK(b.v[ship].rider[k] == a.v[ship].rider[k] && b.v[ship].rider_spawn[k] == a.v[ship].rider_spawn[k] && b.v[ship].rider_actor[k] == 0);   /* reserved: no actor slot until bound */
     CHECK(vehicle_rider_count(&b.v[ship]) == 5);
     CHECK(b.v[jeep].parent == pel + 1 && b.v[jeep].parent_seat == a.v[jeep].parent_seat && b.v[pel].rider[a.v[jeep].parent_seat] == 3 && b.v[pel].rider_actor[a.v[jeep].parent_seat] == jeep + 1);
-    /* the jeep with the actor-slot rider: saved by the spawn id of slot 9; the player is gone from his jeep */
-    CHECK(b.v[jeep2].rider[0] == 0 && b.v[jeep2].driver == -1);
+    /* the jeep with the actor-slot rider: saved by the spawn id of slot 9; the player is still at the wheel (game_state_revert puts him back), seated, not climbing */
+    CHECK(b.v[jeep2].rider[0] == 1 && b.v[jeep2].driver == 0 && b.v[jeep2].seat_phase == VEHICLE_PHASE_SEATED);
+    {
+        int slot = -1, seat = -1;
+        CHECK(save_world_player_seat(&b, &slot, &seat) && slot == jeep2 && seat == 0);
+        CHECK(!save_world_player_seat(&c, &slot, &seat));
+    }
+    /* the marine's walk to the third seat comes back, its timers start over; the walk to nowhere does not */
+    CHECK(b.board[0].spawn == 51 && b.board[0].vehicle == jeep2 && b.board[0].seat == 2 && b.board[0].age == 0 && b.board[0].stuck == 0 && !b.board[0].has_dest && b.board[1].spawn == 0);
+    CHECK(vehicle_board_find(&b, 50) == 0);
     int found = 0;
     for (int k = 0; k < VEHICLE_MAX_SEATS; k++) if (b.v[jeep2].rider[k] == 2) { CHECK(b.v[jeep2].rider_spawn[k] == 78 && b.v[jeep2].rider_actor[k] == 0); found++; }
     CHECK(found == 1);
+    /* the player climbing out at the checkpoint (his exit clip runs) is not put back in */
+    a.v[jeep2].seat_phase = VEHICLE_PHASE_EXITING;
+    {
+        static save_t leaving;
+        static vehicles_t d;
+        memset(&leaving, 0, sizeof(leaving));
+        save_world_capture_vehicles(&leaving, &a, spawn_of_slot, 32);
+        CHECK(save_world_apply_vehicles(&d, &leaving, &defs) == 4 && d.v[jeep2].rider[0] == 0 && d.v[jeep2].driver == -1);
+        a.v[jeep2].seat_phase = VEHICLE_PHASE_SEATED;
+    }
 
     /* the restored table flies on exactly as the original (the cursor, the offset and the tick are the whole path state) */
     for (int t = 0; t < 400; t++) {
@@ -129,6 +149,14 @@ static void test_vehicles(const char *vpath, const char *ppath) {
 
     printf("vehicle table: %u vehicles saved in %zu bytes of file (the whole save file with these rows), ship on tick %d of %d with %d riders, jeep in the Pelican's cargo seat %d\n", s.vehicle_count, size, a.v[ship].path_tick,
            ticks, vehicle_rider_count(&b.v[ship]), (int)b.v[jeep].parent_seat);
+    /* a path row this build's vehpaths.bin does not have: the ship stands where it was instead of reading past the table */
+    {
+        static save_t bad;
+        static vehicles_t d;
+        memcpy(&bad, &back, sizeof(bad));
+        for (unsigned n = 0; n < bad.vehicle_count; n++) if (bad.vehicles[n].slot == ship) bad.vehicles[n].path_index = (uint16_t)(defs.path_count + 1);
+        CHECK(save_world_apply_vehicles(&d, &bad, &defs) == 4 && d.v[ship].path_state == VEH_PATH_NONE && d.v[ship].path_index == 0);
+    }
     /* a damaged record: a placement whose type is not the saved one, and a cargo whose carrier did not come back, are dropped instead of trusted */
     back.vehicles[0].type = (uint16_t)(back.vehicles[0].type + 1);
     int kept = save_world_apply_vehicles(&c, &back, &defs);

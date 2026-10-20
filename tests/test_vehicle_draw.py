@@ -35,7 +35,7 @@ FIXTURE = ROOT / "tests/fixtures/vehicles_warthog_model.json"
 OBJECT_VERTEX_BUDGET = 30000 * 2 // 5
 # The P-B3 gate (SPEC D9, re-derived): the player's Warthog near + the seated Chief + two other Warthogs far.  It may spend this much of the object share.
 GATE_DRIVING_TRIANGLES = 3000
-GATE_PARKED_TRIANGLES = 1500           # three Warthogs, nobody seated: 558 + 2 x 408 = 1374
+GATE_PARKED_TRIANGLES = 1600           # three Warthogs, nobody seated: 558 + 2 x 508 = 1574 (far Warthog keeps wheels and rack, was 408)
 
 
 def function(name):
@@ -553,7 +553,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("return far_gameplay;", reach)
 
     def test_checkpoint_carries_the_vehicles(self):
-        """P-B6 (SPEC D11): save_checkpoint keeps the table and the seat, a revert puts them back after the BSP load, a saved game keeps none."""
+        """P-B6 (SPEC D11): save_checkpoint keeps the table and the seat, a revert puts them back after the BSP load; a saved game (work item H, save_world.c) rebuilds the table in save_apply."""
         self.assertIn("vehicle_checkpoint_save();", function("save_checkpoint"))
         self.assertIn("vehicle_checkpoint_restore();", function("restore_checkpoint"))
         self.assertIn("checkpoint.vehicles_valid=0;checkpoint.vehicle_seat=checkpoint.vehicle_seat_slot=-1;", function("save_apply"))
@@ -579,7 +579,7 @@ class WiringSourceRules(unittest.TestCase):
 
     def test_only_simulated_and_path_driven_types_are_loaded_and_created(self):
         load = function("vehicle_models_load")
-        self.assertIn("if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t)) continue;", load)   # P-C2: the Pelican has paths; dropship, Banshee and pods wait for their phase
+        self.assertIn("if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;", load)   # P-C2: the Pelican has paths; dropship, Banshee and pods wait for their phase; J2b: a50's gun turret is fixed
         rec = function("vehicles_reconcile")
         self.assertIn("vehicle_model[pl->type] < 0", rec)
         self.assertIn("pl->bsp_mask != 0xFFFF", rec)

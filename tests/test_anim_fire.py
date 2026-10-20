@@ -151,7 +151,7 @@ class KeySpaceTests(unittest.TestCase):
         """Every reader looks anim keys up exactly; custom_models.apply drops rows in [first custom tag, 0x20000000); test_fp_rigs picks the hands
         maps by 'top bits 01 and bit 29 clear'.  0xE0000000 | antr is none of those."""
         prefixes = {"graph": ca.GRAPH_KEY, "arms": ca.ARMS_KEY, "stance": ca.STANCE_KEY, "device": ca.DEVICE_KEY, "damage": ca.DAMAGE_KEY,
-                    "fire": ca.FIRE_KEY}
+                    "fire": ca.FIRE_KEY, "mouth": ca.MOUTH_KEY}
         self.assertEqual(ca.FIRE_KEY, 0xE0000000)
         self.assertEqual(len({v & 0xE0000000 for v in prefixes.values()}), len(prefixes))   # distinct top three bits
         self.assertTrue(all(v >= 0x20000000 for v in prefixes.values()))

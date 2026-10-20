@@ -98,6 +98,13 @@ int anim_stance_find(const void *blob, size_t size, const char *label, size_t la
     return -1;
 }
 
+int anim_mouth_find(const void *blob, size_t size, int16_t *mouth) {
+    const uint8_t *b = blob;
+    if (!b || !mouth || size != 8 || memcmp(b, "DCMA", 4)) return -1;
+    memcpy(mouth, b + 4, 2);
+    return 0;
+}
+
 int anim_find_related(const anim_set_t *s, int idle, const char *action) {
     if (!s || idle < 0 || idle >= s->anim_count || !action || !*action)
         return -1;
@@ -357,6 +364,23 @@ void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale
         return;
     adata_t d = adata(set, e);
     overlay_nodes(set, &d, d.frames + (size_t)frame * d.stride, NULL, 0.0f, scale, io);
+}
+
+void anim_orient_overlay_mapped(const anim_set_t *set, int anim, int frame, float scale, const uint8_t map[], int count, anim_orient_t io[]) {
+    if (!set || !map || !io || count < 1 || count > ANIM_MAX_NODES || !anim_is_overlay(set, anim)) return;
+    anim_orient_t delta[ANIM_MAX_NODES];
+    anim_orient_base(set, -1, 0.0f, delta);   /* identity rotation / zero translation */
+    anim_orient_overlay(set, anim, frame, scale, delta);
+    for (int n = 0; n < count; ++n) {
+        unsigned source = map[n];
+        if (source >= set->node_count) continue;
+        float rotation[4];
+        quat_mul(delta[source].rot, io[n].rot, rotation);
+        memcpy(io[n].rot, rotation, sizeof(rotation));
+        io[n].pos[0] += delta[source].pos[0];
+        io[n].pos[1] += delta[source].pos[1];
+        io[n].pos[2] += delta[source].pos[2];
+    }
 }
 
 void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame, float scale, anim_orient_t io[]) {

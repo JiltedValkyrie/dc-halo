@@ -112,7 +112,7 @@ class KeySpaceTests(unittest.TestCase):
         """custom_models.apply drops anims.pak rows k in [first custom tag, 0x20000000) (the rig records); every other prefix stays.
         Like test_held_weapons.test_custom_models_keeps_the_stance_key, for the new prefix."""
         prefixes = {"graph": ca.GRAPH_KEY, "arms": ca.ARMS_KEY, "stance": ca.STANCE_KEY, "device": ca.DEVICE_KEY, "damage": ca.DAMAGE_KEY,
-                    "fire": ca.FIRE_KEY}
+                    "fire": ca.FIRE_KEY, "mouth": ca.MOUTH_KEY}
         self.assertEqual(ca.DAMAGE_KEY, 0xA0000000)
         self.assertEqual(len({v & 0xE0000000 for v in prefixes.values()}), len(prefixes))   # distinct top three bits
         self.assertTrue(all(v >= 0x20000000 for v in prefixes.values()))
@@ -278,6 +278,8 @@ class RealGraphTests(unittest.TestCase):
                 self.assertEqual(blob[:4], b"DCDV")
             elif key & 0xE0000000 == ca.FIRE_KEY:
                 self.assertEqual(blob[:4], b"DCFA")
+            elif key & 0xE0000000 == ca.MOUTH_KEY:
+                self.assertEqual(blob[:4], b"DCMA")
             else:
                 self.assertEqual(blob[:4], b"DCAR")
 

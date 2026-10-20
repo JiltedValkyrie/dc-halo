@@ -515,6 +515,20 @@ void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, f
 static void update_paths(float ticks);
 static void update_vpaths(float ticks);
 
+void cinematic_set_mouth_aperture(uint32_t source_object, float aperture) {
+    if (!(aperture >= 0.0f)) aperture = 0.0f;
+    if (aperture > 1.0f) aperture = 1.0f;
+    for (uint32_t i = 0; i < frame.actor_count; ++i) {
+        cinematic_actor_t *actor = &actors[i];
+        float target = actor->object_index == source_object ? aperture : 0.0f;
+        /* OpenCE units.c unit_set_mouth_aperture: clamp delta to +/- 0.3. */
+        float delta = target - actor->mouth_aperture;
+        if (delta > 0.3f) delta = 0.3f;
+        if (delta < -0.3f) delta = -0.3f;
+        actor->mouth_aperture += delta;
+    }
+}
+
 static int apply(const event_t *e) {
     cinematic_actor_t *actor;
     switch (e->op) {
@@ -544,6 +558,7 @@ static int apply(const event_t *e) {
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
+        actor->mouth_aperture = 0.0f;
         actor->vpath = -1; actor->vpath_start = 0;
         break;
     case OP_VARIANT:
@@ -631,11 +646,12 @@ static int apply(const event_t *e) {
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
-            e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg, (int)e->aux};
+            e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg,
+            e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux};
         break;
     case OP_SOUND_STOP:
         if (pending_write - pending_read >= 64) pending_read++;
-        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, 0};
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0};
         break;
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */

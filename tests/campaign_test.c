@@ -1006,6 +1006,51 @@ static void test_weapon_readied_and_night_vision(void) {
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_NIGHT_VISION,0,0},CAMP_P_EQ,1.0f,setup_night_vision));
 }
 
+/* Work item J2a: ai_status (ai_script.c:2988 ai_scripting_status), the level's answer behind campaign_t.ai_status */
+static int fake_ai_status(void *user,uint32_t ref) { (void)user;return ref==0x80000007u ? 6 : ref==0x80000008u ? 3 : 0; }
+static void setup_ai_status(campaign_t *c) { c->ai_status=fake_ai_status; }
+static void test_ai_status_predicate(void) {
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000007u,0},CAMP_P_EQ,6.0f,setup_ai_status));      /* the wait for status 6 (mission_gravity_room) ends when the level says 6 */
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000008u,0},CAMP_P_EQ,6.0f,setup_ai_status));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000008u,0},CAMP_P_LT,4.0f,setup_ai_status));      /* dialog_muster_clear: (< (ai_status x) 4) */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000009u,0},CAMP_P_EQ,0.0f,setup_ai_status));      /* no living unit: 0 */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000007u,0},CAMP_P_EQ,0.0f,setup_none));           /* no AI (callback NULL): status 0, the wait for 6 does not end */
+    CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_AI_STATUS,0x80000007u,0},CAMP_P_EQ,6.0f,setup_none));
+}
+
+/* Work item J2a: a script's switch_bsp (OpenCE hs.c:14974 scenario_switch_structure_bsp_evaluate -> scenario.c:1053 scenario_switch_structure_bsp): a switch to the BSP that is loaded does nothing and
+ * the track goes on at once; another BSP is one event that the level answers by loading it (campaign_ack sets state.bsp and the transition latch, so the switch volume the player stands in does not
+ * switch back). OpenCE moves nobody (the objects keep their positions, the script's next object_teleport places the player); the campaign neither reads nor writes a position for it. */
+static void test_script_switch_bsp(void) {
+    static campaign_instruction_t code[]={ {CAMP_OP_EVENT,CAMP_BSP,0,0,0}, {CAMP_OP_EVENT,CAMP_BSP,1,0,0}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,7,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static campaign_track_t track={0,4,0,"script_switch"};
+    const float player[3]={50,50,50};
+    campaign_t c;
+    const campaign_event_t *event;
+    fixture(&c);
+    c.instructions=code;c.instruction_count=4;c.tracks=&track;c.track_count=1;c.state.pc[0]=0;
+    CHECK(c.state.bsp==0);
+    campaign_update(&c,0,player);
+    event=campaign_event(&c);
+    CHECK(event && event->type==CAMP_BSP && event->arg==1 && c.state.bsp==0);            /* the switch to BSP 0 (loaded) passed without an event */
+    CHECK(campaign_ack(&c,event->id)==0 && c.state.bsp==1 && c.state.transition_latch);
+    campaign_update(&c,0,player);
+    event=campaign_event(&c);
+    CHECK(event && event->type==CAMP_OBJECTIVE && event->arg==7);                         /* the script goes on after the load */
+    CHECK(campaign_ack(&c,event->id)==0);
+    campaign_update(&c,0,player);
+    CHECK(c.state.bsp==1 && !campaign_event(&c));
+    campaign_free(&c);
+    {                                                                                    /* a BSP index past the table is refused when the package loads */
+        static campaign_track_t one[1]={{0,2,0,"p"}};
+        static campaign_instruction_t bad[2]={ {CAMP_OP_EVENT,CAMP_BSP,CAMPAIGN_MAX_BSPS,0,0}, {CAMP_OP_END,0,0,0,0} };
+        campaign_t d={0};
+        CHECK(load_package(&d,one,1,bad,2,NULL,0)==-1);campaign_free(&d);
+        bad[0].b=CAMPAIGN_MAX_BSPS-1u;
+        CHECK(load_package(&d,one,1,bad,2,NULL,0)==0);campaign_free(&d);
+    }
+}
+
 static void test_a30_predicates_are_validated(void) {
     static campaign_track_t one[1]={{0,3,0,"p"}};
     static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,1,0,0}, {CAMP_OP_END,0,0,0,0} };
@@ -1017,7 +1062,9 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_REVERTED,0,0};                  /* work item F: game_reverted */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
-    p[0]=(campaign_predicate_t){CAMP_P_REVERTED+1,0,0};                /* an op past the table */
+    p[0]=(campaign_predicate_t){CAMP_P_AI_STATUS,0x80000001u,0};      /* work item J2a: ai_status of squad 0 of encounter 1 */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_AI_STATUS+1,0,0};               /* an op past the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
@@ -1118,7 +1165,7 @@ static void test_a30_route(campaign_t *c) {
     CHECK(start!=NULL);
     if(!start) return;
     memcpy(pos,start->pos,12);
-    CHECK(c->track_count==104 && c->spawn_count==251 && c->group_count==2);
+    CHECK(c->track_count==104 && c->spawn_count==229 && c->group_count==2);
     simulate_frame(c,pos,0,movies,&checkpoints);
     /* P-C5 (F3): mission_a30 starts with cutscene_intro, 635 ticks of fades, camera points and sleeps (the camera_time waits are 0 here); the player stands in lz_lifeboat meanwhile */
     for(unsigned f=0;f<700;++f) { ++sim_frames;simulate_frame(c,pos,1.0f/30.0f,movies,&checkpoints); }
@@ -1495,6 +1542,8 @@ int main(int argc,char **argv) {
     test_map_driven_names();
     test_a30_predicates();
     test_weapon_readied_and_night_vision();
+    test_ai_status_predicate();
+    test_script_switch_bsp();
     test_tutorial_sniper_help();
     test_a30_predicates_are_validated();
     test_vehicle_predicates();

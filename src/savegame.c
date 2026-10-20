@@ -40,30 +40,6 @@ static void get_sparse_f(reader_t *r, float *a, unsigned n, float fallback) {
     if (count > n) { r->bad = 1; return; }
     while (count-- && !r->bad) { unsigned index = get16(r); float v = getf(r); if (index >= n) r->bad = 1; else a[index] = v; }
 }
-static void put_sparse_u16(writer_t *w, const uint16_t *a, unsigned n) {
-    unsigned count = 0, i;
-    for (i = 0; i < n; ++i) count += a[i] != 0;
-    put16(w, count);
-    for (i = 0; i < n; ++i) if (a[i]) { put16(w, i); put16(w, a[i]); }
-}
-static void get_sparse_u16(reader_t *r, uint16_t *a, unsigned n) {
-    unsigned count = get16(r);
-    memset(a, 0, n * sizeof(*a));
-    if (count > n) { r->bad = 1; return; }
-    while (count-- && !r->bad) { unsigned index = get16(r), v = get16(r); if (index >= n) r->bad = 1; else a[index] = (uint16_t)v; }
-}
-static void put_sparse_u8(writer_t *w, const uint8_t *a, unsigned n) {
-    unsigned count = 0, i;
-    for (i = 0; i < n; ++i) count += a[i] != 0;
-    put16(w, count);
-    for (i = 0; i < n; ++i) if (a[i]) { put16(w, i); put8(w, a[i]); }
-}
-static void get_sparse_u8(reader_t *r, uint8_t *a, unsigned n) {
-    unsigned count = get16(r);
-    memset(a, 0, n);
-    if (count > n) { r->bad = 1; return; }
-    while (count-- && !r->bad) { unsigned index = get16(r), v = get8(r); if (index >= n) r->bad = 1; else a[index] = (uint8_t)v; }
-}
 static void put_bits(writer_t *w, const uint32_t *a, unsigned words) { for (unsigned i = 0; i < words; ++i) put32(w, a[i]); }
 static void get_bits(reader_t *r, uint32_t *a, unsigned words) { for (unsigned i = 0; i < words; ++i) a[i] = get32(r); }
 
@@ -74,6 +50,50 @@ uint32_t save_crc32(const uint8_t *data, size_t size) {
         for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
     }
     return ~crc;
+}
+
+/* The per spawn arrays that are non-zero for nearly every spawn once a map is under way (work item H review: a50 has 689 spawns, and the sparse (index, value) pairs of the generation count and
+ * the vitality cost 10 bytes each). A bitmap says which spawns carry anything, then one control byte each: bits 0-1 the generation count (0, 1, a byte, a short), bit 2 a vitality that is not
+ * the default (1.0 for a placed living unit, else 0.0: a float follows), bit 3 the object flags (a byte follows). Lossless for every value; only the common case is small. */
+static int spawn_alive_bits(const campaign_snapshot_t *c, unsigned i) { return (int)(c->spawn_active[i >> 5] >> (i & 31) & 1u) && !(c->spawn_dead[i >> 5] >> (i & 31) & 1u); }
+static void put_spawns(writer_t *w, const campaign_snapshot_t *c) {
+    unsigned i;
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS / 8; ++i) {
+        unsigned bits = 0;
+        for (unsigned k = 0; k < 8; ++k) {
+            const unsigned n = i * 8 + k;
+            if (c->spawn_original_count[n] || c->spawn_flags[n] || c->spawn_body_vitality[n] != (spawn_alive_bits(c, n) ? 1.0f : 0.0f)) bits |= 1u << k;
+        }
+        put8(w, bits);
+    }
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS; ++i) {
+        const unsigned count = c->spawn_original_count[i], flags = c->spawn_flags[i];
+        const int odd_vitality = c->spawn_body_vitality[i] != (spawn_alive_bits(c, i) ? 1.0f : 0.0f);
+        if (!count && !flags && !odd_vitality) continue;
+        const unsigned kind = count == 0 ? 0u : count == 1 ? 1u : count < 256 ? 2u : 3u;
+        put8(w, kind | (odd_vitality ? 4u : 0u) | (flags ? 8u : 0u));
+        if (kind == 2) put8(w, count);
+        if (kind == 3) put16(w, count);
+        if (odd_vitality) putf(w, c->spawn_body_vitality[i]);
+        if (flags) put8(w, flags);
+    }
+}
+static void get_spawns(reader_t *r, campaign_snapshot_t *c) {
+    uint8_t present[CAMPAIGN_MAX_SPAWNS / 8];
+    unsigned i;
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS / 8; ++i) present[i] = (uint8_t)get8(r);
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS; ++i) {
+        c->spawn_body_vitality[i] = spawn_alive_bits(c, i) ? 1.0f : 0.0f;
+        c->spawn_original_count[i] = 0; c->spawn_flags[i] = 0;
+    }
+    for (i = 0; i < CAMPAIGN_MAX_SPAWNS && !r->bad; ++i) {
+        if (!(present[i >> 3] >> (i & 7) & 1u)) continue;
+        const unsigned ctrl = get8(r), kind = ctrl & 3u;
+        if (ctrl > 15u) { r->bad = 1; break; }
+        c->spawn_original_count[i] = (uint16_t)(kind == 1 ? 1u : kind == 2 ? get8(r) : kind == 3 ? get16(r) : 0u);
+        if (ctrl & 4u) c->spawn_body_vitality[i] = getf(r);
+        if (ctrl & 8u) c->spawn_flags[i] = (uint8_t)get8(r);
+    }
 }
 
 static void put_body(writer_t *w, const save_t *s, unsigned actors) {
@@ -93,9 +113,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put_bits(w, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     put_sparse_f(w, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     put_sparse_f(w, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
-    put_sparse_f(w, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);
-    put_sparse_u16(w, c->spawn_original_count, CAMPAIGN_MAX_SPAWNS);
-    put_sparse_u8(w, c->spawn_flags, CAMPAIGN_MAX_SPAWNS);
+    put_spawns(w, c);
     put_sparse_f(w, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
     for (i = 0; i < 3; ++i) putf(w, s->eye[i]);
     putf(w, s->yaw); putf(w, s->pitch); putf(w, s->head);
@@ -141,13 +159,15 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
         put8(w, v->rider_count);
         for (k = 0; k < v->rider_count; ++k) { put8(w, v->riders[k].seat); put8(w, v->riders[k].kind); put16(w, v->riders[k].ref); }
     }
+    put8(w, s->board_count);
+    for (i = 0; i < s->board_count; ++i) { put16(w, s->board[i].spawn); put8(w, s->board[i].vehicle); put8(w, s->board[i].seat); }
 }
 
 size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
     unsigned actors = s->actor_count;
     if (!out || capacity < HEADER_BYTES || s->track_count > CAMPAIGN_MAX_TRACKS || s->spawn_count > CAMPAIGN_MAX_SPAWNS ||
         actors > SAVE_MAX_ACTORS || s->device_count > SAVE_MAX_DEVICES || s->group_count > SAVE_MAX_GROUPS ||
-        s->collected_count > SAVE_MAX_COLLECTED || s->vehicle_count > SAVE_MAX_VEHICLES) return 0;
+        s->collected_count > SAVE_MAX_COLLECTED || s->vehicle_count > SAVE_MAX_VEHICLES || s->board_count > SAVE_MAX_BOARD) return 0;
     for (unsigned i = 0; i < s->vehicle_count; ++i) if (s->vehicles[i].rider_count > SAVE_MAX_RIDERS) return 0;
     for (;;) {
         writer_t body = { out + HEADER_BYTES, 0, capacity - HEADER_BYTES, 0 };
@@ -210,9 +230,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     get_bits(&r, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     get_sparse_f(&r, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     get_sparse_f(&r, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
-    get_sparse_f(&r, c->spawn_body_vitality, CAMPAIGN_MAX_SPAWNS, 0.0f);
-    get_sparse_u16(&r, c->spawn_original_count, CAMPAIGN_MAX_SPAWNS);
-    get_sparse_u8(&r, c->spawn_flags, CAMPAIGN_MAX_SPAWNS);
+    get_spawns(&r, c);
     get_sparse_f(&r, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
     for (i = 0; i < 32; ++i) c->sound_tags[i] = CAMPAIGN_NONE;   /* no sound is in flight after a load */
     for (i = 0; i < 3; ++i) s->eye[i] = getf(&r);
@@ -279,9 +297,17 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         if (v->slot >= SAVE_MAX_VEHICLES || v->rider_count > SAVE_MAX_RIDERS) { r.bad = 1; break; }
         for (k = 0; k < v->rider_count; ++k) {
             v->riders[k].seat = (uint8_t)get8(&r); v->riders[k].kind = (uint8_t)get8(&r); v->riders[k].ref = (uint16_t)get16(&r);
-            if (v->riders[k].seat >= SAVE_MAX_RIDERS || (v->riders[k].kind != 2 && v->riders[k].kind != 3)) r.bad = 1;
+            if (v->riders[k].seat >= SAVE_MAX_RIDERS || (v->riders[k].kind < 1 || v->riders[k].kind > 3)) r.bad = 1;
         }
         for (unsigned j = 0; j < i; ++j) if (s->vehicles[j].slot == v->slot) r.bad = 1;   /* one row per table slot */
+    }
+    count = get8(&r);
+    if (count > SAVE_MAX_BOARD) return SAVE_CORRUPT;
+    s->board_count = (uint16_t)count;
+    for (i = 0; i < count && !r.bad; ++i) {
+        save_board_t *b = &s->board[i];
+        b->spawn = (uint16_t)get16(&r); b->vehicle = (uint8_t)get8(&r); b->seat = (uint8_t)get8(&r);
+        if (!b->spawn || b->vehicle >= SAVE_MAX_VEHICLES || b->seat >= SAVE_MAX_RIDERS) r.bad = 1;
     }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;

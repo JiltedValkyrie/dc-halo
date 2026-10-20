@@ -231,16 +231,20 @@ def audio_dependencies(staged, sounds, music, sfx):
         if len(data) < 24:
             raise ValueError("truncated dialogue index")
         magic, version, rows, loop_count, entry_size, loop_size = struct.unpack_from("<4s5I", data)
-        if magic != b"DCDL" or version not in (1, 2, 3) or entry_size != 24 or loop_size != 24 or len(data) != 24 + (rows + loop_count) * 24 + (loop_count * 8 if version == 3 else 0):
+        fixed = 24 + rows * entry_size + loop_count * loop_size + (loop_count * 8 if version in (3, 4) else 0)
+        if magic != b"DCDL" or version not in (1, 2, 3, 4) or entry_size not in (24, 32) or loop_size != 24 or len(data) < fixed or (version < 4 and len(data) != fixed):
             raise ValueError("invalid dialogue index")
         sizes = [(staged / f"audio/{name}.bin").stat().st_size for name in ("music", "dialog", "cutscene")]
-        for tag, offset, size, _, _, _, pak, _, skip in struct.iter_unpack("<IIIIHBBHH", data[24:24 + rows * 24]):
+        entry_format = "<IIIIHBBHHII" if version == 4 else "<IIIIHBBHH"
+        for row in struct.iter_unpack(entry_format, data[24:24 + rows * entry_size]):
+            tag, offset, size, _, _, _, pak, _, skip = row[:9]
             if pak >= len(sizes) or offset > sizes[pak] or size > sizes[pak] - offset:
                 raise ValueError(f"streamed sound {tag} outside staged audio pak")
             if version == 1 and skip:
                 raise ValueError(f"v1 streamed sound {tag} has nonzero reserved field")
             streamed.add(tag)
-        for tag, start, loop, stop, _, _, _ in struct.iter_unpack("<IIIIHHI", data[24 + rows * 24:24 + (rows + loop_count) * 24]):
+        loops_start = 24 + rows * entry_size
+        for tag, start, loop, stop, _, _, _ in struct.iter_unpack("<IIIIHHI", data[loops_start:loops_start + loop_count * loop_size]):
             if any(ref != 0xffffffff and ref not in streamed for ref in (start, loop, stop)):
                 raise ValueError(f"loop {tag} references absent streamed sound")
             loops.add(tag)

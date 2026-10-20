@@ -273,6 +273,37 @@ int main(int argc, char **argv) {
     assert(dist3(before, vehicles.v[pel].com) > 5.0f);                                  /* the Pelican flies away ... */
     vehicle_model_to_world(&vehicle_defs, &vehicles.v[pel], lf_local, seat_w);
     assert(player_vehicle == pel && dist3(seat_w, cam) < 0.5f);                         /* ... and takes the player with it */
+
+    /* ---- a squad larger than the seats of a flying ship (CAMP_VEH_LOAD_SQUAD, vehicle_ride_overflow): the user's mission_first stall. 14 units for the 10 passenger seats of the Pelican
+     *      (the cargo seat is not one): 10 ride, the 4 that cannot are erased (OpenCE lets them fall to the ground; the port has no gravity for actors, they would hang in the air, alive,
+     *      for ai_living_count). A Warthog is not a flying ship: its units stand on the ground and keep standing (tests/test_vehicle_scripts.py). ---- */
+    {
+        static campaign_spawn_t squad[16];
+        reset();
+        vehicle_bsp = 0;
+        create_object(FIRST, 1);
+        vehicles_reconcile();
+        const int pelican = slot_of(FIRST);
+        assert(pelican >= 0);
+        campaign.spawn_count = 16; campaign.spawns = squad;
+        for (uint32_t k = 0; k < 16; k++) { squad[k].id = k; squad[k].encounter = 1; squad[k].bsp = 0; if (k < 14) campaign.state.spawn_active[0] |= 1u << k; }
+        unsigned mask = 0xffffu & ~(1u << cargo_seat);
+        vehicle_op(CAMP_VEH_LOAD_SQUAD, FIRST, 1u, (float)mask);
+        uint16_t riders[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        const int seated = vehicle_ride_spawns(&vehicles, riders, VEHICLE_MAX * VEHICLE_MAX_SEATS);
+        int erased = 0, alive = 0;
+        for (uint32_t k = 0; k < 14; k++) { erased += !campaign_spawn_alive(&campaign, k); alive += campaign_spawn_alive(&campaign, k); }
+        assert(seated == 10 && erased == 4 && alive == 10);
+        for (int k = 0; k < seated; k++) assert(campaign_spawn_alive(&campaign, riders[k]));    /* the riders are exactly the units left alive */
+        assert(vehicle_rider_count(&vehicles.v[pelican]) == 10);
+        assert(!campaign_spawn_alive(&campaign, 14) && !campaign_spawn_alive(&campaign, 15));  /* units that were never placed are not touched */
+        vehicle_op(CAMP_VEH_LOAD_SQUAD, FIRST, 1u, (float)mask);                                  /* a second load of the same list: the seated ones keep their seats, nobody else dies */
+        assert(vehicle_ride_spawns(&vehicles, riders, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 10);
+        alive = 0;
+        for (uint32_t k = 0; k < 14; k++) alive += campaign_spawn_alive(&campaign, k);
+        assert(alive == 10);
+        campaign.spawn_count = 0; campaign.spawns = NULL;
+    }
     printf("0 failures\n");
     return 0;
 }

@@ -96,11 +96,17 @@ static int query(void *user, uint32_t kind, uint32_t name, uint32_t code, float 
 /* the level's vehicle_ride_slot: every living spawn is resident here (the stand-in has no 32 actor limit; the level pins the riders, tests/test_dropship_glue.py) */
 static int ride_slot(void *user, unsigned spawn) {
     (void)user;
-    return spawn < 250 && campaign_spawn_alive((const campaign_t *)user, spawn) ? (int)spawn : -2;
+    return spawn < CAMPAIGN_MAX_SPAWNS && campaign_spawn_alive((const campaign_t *)user, spawn) ? (int)spawn : -2;
 }
 static campaign_t *route_campaign;
 static int ride_slot_c(void *user, unsigned spawn) { (void)user; return ride_slot(route_campaign, spawn); }
+/* The units of a squad list that a flying ship had no seat for. The level erases them (level.c CAMP_VEH_LOAD_SQUAD, vehicle_ride_overflow); with ROUTE_NO_OVERFLOW_ERASE set the driver leaves them
+ * where they are instead and `stuck` marks them: the port has no gravity for actors, so such a unit hangs in the air, alive, and the host driver does not kill it (nobody can reach it). That
+ * is the state the user's dev image was in: mission_first waited for ever on (> 3 (ai_living_count first_wave)). tests/test_a30_full_route.py runs the route both ways. */
+static uint8_t stuck[CAMPAIGN_MAX_SPAWNS];
+static unsigned overflow_erased, overflow_stuck;
 static int riding_spawn(uint32_t id) {
+    if (id < CAMPAIGN_MAX_SPAWNS && stuck[id]) return 1;
     for (int i = 0; i < VEHICLE_MAX; i++)
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (vs.v[i].created && vs.v[i].rider[s] == 2 && vs.v[i].rider_spawn[s] == id + 1u) return 1;
     return 0;
@@ -166,6 +172,15 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         CHECK(is_ship);
         if (!is_ship || !sh || visit_count >= 32) return;
         int loaded = vehicle_ride_load(&vs, &defs, vi, (unsigned)e->value, list, n);
+        {
+            uint16_t over[64];
+            const int over_count = vehicle_ride_overflow(&vs, &defs, vi, list, n, over, 64);
+            CHECK(over_count == n - loaded);                                           /* a dropship: every unit without a seat is reported */
+            for (int k = 0; k < over_count; k++) {
+                if (getenv("ROUTE_NO_OVERFLOW_ERASE")) { if (over[k] < CAMPAIGN_MAX_SPAWNS) stuck[over[k]] = 1; ++overflow_stuck; }
+                else { campaign_erase_spawn(c, over[k]); ++overflow_erased; }
+            }
+        }
         vis = &visits[visit_count++];
         memset(vis, 0, sizeof(*vis));
         sh->cur = (int)visit_count;

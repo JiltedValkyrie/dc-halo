@@ -1,6 +1,6 @@
 /* Host test for src/anim.c and src/fp_weapon.c (SH4ZAM's software back-end off the Dreamcast):
  *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_test
- * synthetic_device() (device overlays, DCDV), synthetic_damage() (DCDA reader, permutation walk, directions), synthetic_hold() and
+ * synthetic_device() (device overlays, DCDV), synthetic_mouth() (the speech mouth overlay, DCMA), synthetic_damage() (DCDA reader, permutation walk, directions), synthetic_hold() and
  * synthetic_fire() (DCFA reader, the overlay timing rules) need no assets; damage_real() and fire_real() need assets_build/a10/anims.pak,
  * the rest also models.pak.  Run from the repo root after python
  * tools/assets/build_a10.py; tests/test_anim_damage.py compiles and runs this (skipping the asset parts without a build).
@@ -166,6 +166,87 @@ static void synthetic_device(void) {
     CHECK(anim_device_find(dcdv, sizeof(dcdv), &position, &power) == 0 && position == 0 && power == -1, "DCDV blob");
     dcdv[0] = 'X';
     CHECK(anim_device_find(dcdv, sizeof(dcdv), &position, &power) == -1 && anim_device_find(dcdv, 4, &position, &power) == -1, "bad DCDV rejected");
+}
+
+/* ---- the speech mouth overlay on synthetic data (no assets): `stand talk`, ONE frame, jaw rotation + lip translation, the root unflagged.
+ * OpenCE units.c:11424-11442 overlay_animation_apply_scaled(clip, 0, mouth_aperture); model_animations.c:1197-1295 applies the flagged nodes only,
+ * rotation lerped from the identity by the scale (overlay * orientation), translation added times the scale.  tools/assets/convert_anims.py bake_mouth
+ * writes the 'DCMA' row; src/anim.c anim_orient_overlay_mapped puts the graph's delta on a retargeted cinematic clip's model nodes. ---- */
+static void synthetic_mouth(void) {
+    static uint8_t blob[512] __attribute__((aligned(4)));
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, "DCN2", 4);
+    put16(blob, 4, 3); put16(blob, 6, 1);
+    for (int i = 0; i < 28; i++) put16(blob, 8 + 2 * i, 0xFFFF);
+    put16(blob, 64, 0xFFFF); put16(blob, 66, 0); put16(blob, 68, 0);   /* graph nodes: root, jaw, lip (both under the root) */
+    const size_t table = 72, data = table + 48;
+    memcpy(blob + table, "stand talk", 10);
+    put16(blob, table + 32, 1); put16(blob, table + 34, 0); put16(blob, table + 36, 0xFFFF); put16(blob, table + 38, 1);   /* 1 frame, overlay */
+    put32(blob, table + 40, (uint32_t)data);
+    blob[data + 1] = 1; blob[data + 2] = 2;                         /* jaw rotation, lip translation */
+    const float angle = 0.2f;
+    int16_t q[4] = { 0, 0, (int16_t)lrintf(sinf(0.5f * angle) * 32767.0f), (int16_t)lrintf(cosf(0.5f * angle) * 32767.0f) };
+    float t[3] = { 0, -0.01f, 0 };
+    memcpy(blob + data + 4 + 60, q, 8); memcpy(blob + data + 4 + 60 + 8, t, 12);   /* flags (4), defaults (3 x 20), frame 0 */
+    anim_set_t set;
+    CHECK(anim_set_init(&set, blob, sizeof(blob)) == 0 && anim_is_overlay(&set, 0), "synthetic mouth set");
+
+    /* the graph's own nodes (a gameplay or a cutscene model drawn with its graph) */
+    anim_orient_t o[3];
+    for (int n = 0; n < 3; n++) { memset(&o[n], 0, sizeof(o[n])); o[n].rot[3] = 1.0f; }
+    anim_orient_overlay(&set, 0, 0, 1.0f, o);
+    CHECK(o[0].rot[3] == 1.0f && o[0].pos[1] == 0.0f, "the root is not flagged: untouched");
+    CHECK(fabsf(zrot(o[1].rot) - angle) < 2e-3f && fabsf(o[2].pos[1] + 0.01f) < 1e-6f, "full aperture: jaw %.4f rad, lip %.4f", zrot(o[1].rot), o[2].pos[1]);
+
+    /* model nodes in another order: model node n takes graph node map[n] (0xFF none) */
+    const uint8_t map[3] = { 2, 0, 1 };                             /* model 0 = lip, 1 = root, 2 = jaw */
+    anim_orient_t m[3];
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, map, 3, m);
+    CHECK(fabsf(zrot(m[2].rot) - angle) < 2e-3f && m[2].pos[1] == 0.0f, "mapped: the jaw delta lands on the jaw's model node (%.4f)", zrot(m[2].rot));
+    CHECK(fabsf(m[0].pos[1] + 0.01f) < 1e-6f && m[0].rot[3] == 1.0f, "mapped: the lip delta lands on the lip's model node (%.4f)", m[0].pos[1]);
+    CHECK(m[1].rot[3] == 1.0f && m[1].rot[2] == 0.0f && m[1].pos[1] == 0.0f, "mapped: the root's model node is untouched");
+
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    anim_orient_overlay_mapped(&set, 0, 0, 0.5f, map, 3, m);        /* half open: half the rotation (quaternion lerp from the identity), half the translation */
+    CHECK(fabsf(zrot(m[2].rot) - 0.5f * angle) < 2e-3f && fabsf(m[0].pos[1] + 0.005f) < 1e-6f, "scale 0.5 (%.4f, %.4f)", zrot(m[2].rot), m[0].pos[1]);
+
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    anim_orient_overlay_mapped(&set, 0, 0, 0.0f, map, 3, m);        /* closed: nothing moves */
+    CHECK(fabsf(zrot(m[2].rot)) < 1e-4f && m[0].pos[1] == 0.0f, "scale 0 leaves the pose alone");
+
+    /* the overlay multiplies the node's own rotation (overlay * orientation): a jaw already turned 90 degrees about z keeps it and opens on top */
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    float turned[4] = { 0, 0, sinf(3.14159265f / 4.0f), cosf(3.14159265f / 4.0f) };
+    memcpy(m[2].rot, turned, 16);
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, map, 3, m);
+    CHECK(fabsf(zrot(m[2].rot) - (3.14159265f / 2.0f + angle)) < 3e-3f, "composes with the orientation (%.4f)", zrot(m[2].rot));
+
+    /* a node with no graph node (0xFF) and bad calls change nothing */
+    const uint8_t holes[3] = { 2, 0xFF, 1 };
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, holes, 3, m);
+    CHECK(m[1].rot[3] == 1.0f && m[1].pos[1] == 0.0f && fabsf(zrot(m[2].rot) - angle) < 2e-3f, "an unmapped model node is skipped");
+    for (int n = 0; n < 3; n++) { memset(&m[n], 0, sizeof(m[n])); m[n].rot[3] = 1.0f; }
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, NULL, 3, m);
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, map, 0, m);
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, map, ANIM_MAX_NODES + 1, m);
+    anim_orient_overlay_mapped(&set, 1, 0, 1.0f, map, 3, m);        /* no such clip */
+    anim_orient_overlay_mapped(&set, 0, 1, 1.0f, map, 3, m);        /* no such frame */
+    CHECK(fabsf(zrot(m[2].rot)) < 1e-4f && m[0].pos[1] == 0.0f, "bad arguments change nothing");
+    put16(blob, table + 38, 0);                                     /* a base clip is not an overlay (overlay_animation_apply ignores it) */
+    anim_orient_overlay_mapped(&set, 0, 0, 1.0f, map, 3, m);
+    CHECK(fabsf(zrot(m[2].rot)) < 1e-4f && m[0].pos[1] == 0.0f, "a base clip is no overlay");
+
+    /* DCMA */
+    uint8_t dcma[8] = { 'D', 'C', 'M', 'A', 5, 0, 0, 0 };
+    int16_t clip = 9;
+    CHECK(anim_mouth_find(dcma, sizeof(dcma), &clip) == 0 && clip == 5, "DCMA blob");
+    dcma[4] = 0xFF; dcma[5] = 0xFF;
+    CHECK(anim_mouth_find(dcma, sizeof(dcma), &clip) == 0 && clip == -1, "DCMA: the graph has no mouth clip");
+    dcma[0] = 'X';
+    CHECK(anim_mouth_find(dcma, sizeof(dcma), &clip) == -1 && anim_mouth_find(dcma, 7, &clip) == -1 && anim_mouth_find(NULL, 8, &clip) == -1 &&
+          anim_mouth_find("DCMA\0\0\0\0", 8, NULL) == -1, "bad DCMA rejected");
 }
 
 /* ---- unit damage animations on a synthetic DCDA (layout: convert_anims.py docstring) ---- */
@@ -790,6 +871,7 @@ static void fire_real(void) {
 int main(int argc, char **argv) {
     size_t mn, an;
     synthetic_device();
+    synthetic_mouth();
     synthetic_damage();
     synthetic_hold();
     synthetic_fire();

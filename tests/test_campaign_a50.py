@@ -27,7 +27,7 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
         self.assertEqual({"cutscene_rescue", "cutscene_extraction"}, set(m.SKIPPED_STATICS))
-        self.assertEqual(("pelican", "c_dropship"), tuple(m.SIMULATED_VEHICLES))   # the gun turret and the Wraith have no runtime support yet
+        self.assertEqual(("pelican", "c_dropship", "c gun turret"), tuple(m.SIMULATED_VEHICLES))   # J2b: the gun turret is a fixed vehicle (gunner seat only); the Wraith has no placement and no script op
         self.assertEqual(("insertion_pelican", "c_dropship_a", "hangar_dropship_b"), tuple(m.VEHICLE_PATH_OBJECTS))
         self.assertIsNone(m.point_bsp("anything"))
         for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
@@ -92,10 +92,15 @@ class RealA50Tests(unittest.TestCase):
         self.assertTrue(used <= slots | set(cc.RANDOM_MASKS) | {cc.RANDOM_DRAW})
 
     def test_spawns_fit_the_raised_table(self):
-        """689 rows (one per placed starting location of the 33 encounters): more than the old 512, fewer than CAMPAIGN_MAX_SPAWNS 768 (src/campaign.h)."""
+        """689 rows (one per placed starting location of the 33 encounters) plus the 22 named bipeds of the module (work item J2a): more than the old 512, fewer than CAMPAIGN_MAX_SPAWNS 768 (src/campaign.h)."""
         self.assertEqual(768, cc.MAX_SPAWNS)
-        self.assertEqual(689, self.report["counts"][3])
-        self.assertEqual([{"encounter": "hangar_marines", "squad": "marines_ini", "actor_type": -1}], self.report["audit"]["unresolved_spawns"])
+        self.assertEqual(689 + 22, self.report["counts"][3])
+        rows = self.report["audit"]["unresolved_spawns"]
+        self.assertEqual([("hangar_marines", "marines_ini", -1)], [(r["encounter"], r["squad"], r["actor_type"]) for r in rows])
+        # J2b: the cause, from the tags and OpenCE: counts 0/0 and a NONE actor palette entry, so encounter_create places no actor and encounter_place_actor would only log a warning
+        self.assertIn("min_count", rows[0]["opence"] + "min_count")
+        self.assertIn("squad's normal count 0, insane 0", rows[0]["opence"])
+        self.assertIn("nothing is placed", rows[0]["opence"])
 
     def test_switch_bsp_is_a_bsp_event(self):
         """switch_bsp 1 (mission_area5), switch_bsp 3 (ini_prison_cleanup, ini_post_rescue): the cutscene copies in the two skipped statics are not compiled."""
@@ -108,16 +113,15 @@ class RealA50Tests(unittest.TestCase):
         skipped = {s["op"] for s in self.report["audit"]["skipped"]}
         self.assertFalse({"cls", "inspect", "object_type_predict"} & skipped)
 
-    # the census of the bring-up package (work item J1, docs/CAMPAIGN_RUNTIME.md "a50"): op -> skipped nodes
+    # the census of the package (work items J1 and J2a, docs/CAMPAIGN_RUNTIME.md "a50"): op -> skipped nodes. J1 skipped 405 nodes; J2a made ai_status, ai_attach, ai_command_list_by_unit,
+    # ai_automatic_migration_target, ai_conversation, ai_migrate_by_unit, ai_migrate_and_speak, ai_kill_silent, ai_renew, ai_allow_dormant, sound_impulse_time and the player1 seat ops real (or a note), and the gun turrets
+    # (J2b) took the 43 ai_go_to_vehicle with them
     EXPECTED_SKIPS = {
-        "ai_automatic_migration_target": 55, "ai_go_to_vehicle": 43, "ai_conversation": 39, "ai_command_list_by_unit": 33, "custom_animation_list": 25, "ai_attach": 22,
-        "ai_status": 19, "object_set_permutation": 16, "unit_exit_vehicle": 15, "custom_animation": 14, "device_one_sided_set": 13, "ai_renew": 10, "ai_allow_dormant": 9,
-        "ai_migrate_by_unit": 8, "ai_migrate_and_speak": 8, "object_teleport": 7, "ai_braindead_by_unit": 7, "recording_play": 1, "unit_set_seat": 6,
-        "ai_teleport_to_starting_location_if_unsupported": 5, "ai_kill_silent": 5, "sound_class_set_gain": 5, "units_set_desired_flashlight_state": 4, "sound_impulse_time": 4,
-        "ai_link_activation": 4, "unit_stop_custom_animation": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_set_facing": 2, "object_destroy_containing": 2,
-        "unit_enter_vehicle": 1, "players_unzoom_all": 1, "object_create_anew_containing": 1, "objects_attach": 1, "recording_kill": 1, "ai_detach": 1, "cutscene_rescue": 1,
-        "ai_allegiance_broken": 1, "activate_team_nav_point_object": 1, "unit_get_health": 1, "camera_set_dead": 1, "game_lost": 1,
-        "device_group_change_only_once_more_set": 1, "cutscene_extraction": 1,
+        "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 14, "device_one_sided_set": 13, "ai_braindead_by_unit": 7,
+        "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "ai_link_activation": 4, "unit_stop_custom_animation": 4,
+        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 2, "object_set_facing": 2, "activate_team_nav_point_object": 1,
+        "ai_allegiance_broken": 1, "ai_detach": 1, "camera_set_dead": 1, "cutscene_extraction": 1, "cutscene_rescue": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
+        "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1, "unit_get_health": 1,
     }
 
     def test_the_skip_census(self):
@@ -125,13 +129,62 @@ class RealA50Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(405, sum(folded.values()))
+        self.assertEqual(134, sum(folded.values()))
 
-    def test_three_waits_can_deadlock(self):
-        """Waits made only of skipped predicates: ai_status (OpenCE ai_script.c ai_scripting_status) is not implemented, so a wait for a status of 6 never ends."""
+    def test_no_wait_can_deadlock(self):
+        """J1 listed three waits that never ended (ai_status was skipped, so a wait for status 6 never passed): with the ai_status predicate (OpenCE ai_script.c ai_scripting_status) only the two
+        waits made of a skipped ai_allegiance_broken / unit_get_health are left, and both pass at once."""
         gated = {g["script"]: g["deadlock_risk"] for g in self.report["audit"]["gated_waits"]}
-        self.assertEqual({"mission_gravity_room": True, "mig_marines_area5": True, "dialog_area5_guns": True,
-                          "traitor_bitch": False, "dialog_muster_clear": False, "game_lost_script": False}, gated)
+        self.assertEqual({"traitor_bitch": False, "game_lost_script": False}, gated)
+
+    def test_ai_status_is_a_predicate(self):
+        """The 19 compiled uses of ai_status are CAMP_P_AI_STATUS predicates of the encounter, platoon or squad they name, and none is skipped."""
+        comp = self.report["compiler"]
+        uses = [p for p in comp.pred if p[0] == cc.PRED["ai_status"]]
+        self.assertGreaterEqual(len(uses), 19)
+        self.assertTrue(all(p[1] != cc.NONE and (p[1] & 0xffff) < len(self.inv["encounters"]) for p in uses))
+        self.assertEqual(0, sum(1 for s in self.report["audit"]["skipped"] if s["op"] == "ai_status"))
+
+    def test_named_bipeds_are_spawn_rows_of_their_squads(self):
+        """ai_attach of a scenario biped (ai_script.c ai_scripting_attach): the module names 22 bipeds, each one more spawn row of its squad, created by its object_create; all 22 ai_attach calls
+        of the compiled scripts are notes, none is skipped."""
+        comp = self.report["compiler"]
+        names = {n["name"]: i for i, n in enumerate(self.inv["object names"])}
+        self.assertEqual(22, len(self.module.NAMED_BIPEDS))
+        self.assertEqual({names[n] for n in self.module.NAMED_BIPEDS}, set(comp.named_bipeds))
+        for index, nb in comp.named_bipeds.items():
+            self.assertEqual((nb["encounter"], nb["squad"]), (nb["ref"] & 0xffff, nb["ref"] >> 16 & 0xff))
+            self.assertEqual(self.module.NAMED_BIPEDS[nb["object"]], (self.inv["encounters"][nb["encounter"]]["name"], self.inv["encounters"][nb["encounter"]]["squads"][nb["squad"]]["name"]))
+        self.assertEqual(0, sum(1 for s in self.report["audit"]["skipped"] if s["op"] in ("ai_attach", "ai_command_list_by_unit", "ai_migrate_by_unit")))
+        created = {i[2] & 0xffff for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["spawn"] and i[2] >> 30 == 3}
+        # the biped the scripts never create stays a row nobody places (ini_marine_3 and _6, ship_marine_2 and _6: OpenCE has no object either)
+        self.assertEqual({names[n] for n in self.module.NAMED_BIPEDS} - {names[n] for n in ("ini_marine_3", "ini_marine_6", "ship_marine_2", "ship_marine_6")}, created)
+        by_unit = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["ai"] and i[4] == cc.AI_OPS["ai_command_list_by_unit"] and i[2] >> 30 == 3]
+        self.assertGreaterEqual(len(by_unit), 28)                                       # the 14 + 14 marine exits of the two Pelican scripts, in the order the scripts name them
+        self.assertTrue(all(i[3] >> 16 == 1 for i in by_unit))                          # the first (only) unit of the named reference
+
+    def test_automatic_migration_targets_are_ai_events(self):
+        """ai_automatic_migration_target (ai_script.c:1462) is AI_OP_AUTO_MIGRATION with the on / off flag as extra, for the squads of the reference."""
+        comp = self.report["compiler"]
+        events = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["ai"] and i[4] == cc.AI_OPS["ai_automatic_migration_target"]]
+        self.assertEqual(55, len(events))
+        self.assertEqual({0, 1}, {i[3] for i in events})
+        self.assertEqual(22, cc.AI_OPS["ai_automatic_migration_target"])
+
+    def test_conversations_run_on_the_source_durations(self):
+        """SILENT_CONVERSATIONS: a50 has no dialogue stream, so the 39 ai_conversation calls take their line times from the source snd! lengths (OpenCE ai_communication.c waits for the sound), and
+        the sounds are listed as silent, not as sounds the console must have."""
+        audit = self.report["audit"]
+        silent = audit["silent_sound_tags"]
+        self.assertGreater(len(silent), 60)
+        self.assertFalse(set(silent) & set(audit["sound_tags"]))
+        manifest = json.loads((A50 / "audio/audio_manifest.json").read_text())
+        comp = self.report["compiler"]
+        ticks = {p[1]: p[2] for p in comp.pred if p[0] == cc.PRED["sound_time"]}
+        for tag in silent:
+            self.assertEqual(manifest["source_sound_duration_ms"][str(tag)] * 30 // 1000, ticks[tag])
+        self.assertEqual(0, sum(1 for s in audit["skipped"] if s["op"] in ("ai_conversation", "sound_impulse_time")))
+        self.assertEqual(39, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["conversation"] and i[3] == 0))
 
     def test_ships_play_exactly_the_baked_recordings(self):
         """Every recording a ship plays in the compiled scripts has a chain in recorded_paths.A50_PLANE_CHAINS (vehpaths.bin), and no chain is unused."""

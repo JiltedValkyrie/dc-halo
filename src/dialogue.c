@@ -18,6 +18,7 @@ typedef struct {
     uint16_t rate;
     uint8_t channels, pak;
     uint16_t gain, skip;
+    uint32_t mouth_offset, mouth_count;
 } entry_t;
 typedef struct {
     uint32_t tag, first, mask;
@@ -33,21 +34,23 @@ typedef struct {
     FILE *file;
     const entry_t *entry;
     uint32_t position;
-    uint64_t end;
+    uint64_t start, end;
     int active, failed, volume, track_gain;
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
-_Static_assert(sizeof(entry_t) == 24, "DCDL entry layout");
+_Static_assert(sizeof(entry_t) == 32, "DCDL entry layout");
 _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
 static channel_t channels[2];
 static void *index_blob;
 static entry_t *entries;
 static loop_t *loops;
 typedef struct { uint32_t alt_loop, alt_stop; } alt_t;
-static alt_t *alts;           /* per loop (DCDL v3): the alternate loop and its stop (sound_looping_set_alternate) */
+static alt_t *alts;           /* per loop (DCDL v4): alternate loop and stop (sound_looping_set_alternate) */
 static int music_alternate;   /* the playing looping sound is on its alternate */
 static selection_t *selections;
 static uint32_t entry_count, loop_count, selection_count, rng;
+static uint8_t *mouth_data;
+static uint32_t mouth_bytes;
 static const loop_t *music_loop;
 #define LOOP_ONCE 1u                /* loop_t.reserved bit 0: the lsnd is "not a loop" (_looping_sound_fake_impulse_sound_bit): its loop sound plays once */
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
@@ -109,6 +112,7 @@ static void stop_channel(channel_t *channel) {
     if (channel->active) snd_stream_stop(channel->handle);
     channel->active = 0;
     channel->entry = NULL;
+    channel->start = 0;
     channel->end = 0;
     if (channel->file) fclose(channel->file);
     channel->file = NULL;
@@ -190,7 +194,8 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     snd_stream_queue_enable(c->handle);
     snd_stream_start_adpcm(c->handle, entry->rate, 0);
     apply_volume(channel);
-    c->end = timer_ms_gettime64() + duration(entry);
+    c->start = timer_ms_gettime64();
+    c->end = c->start + duration(entry);
     snd_stream_queue_go(c->handle);
     if (c->failed) { stop_channel(c); return last_error = DIALOGUE_IO_ERROR; }
     return last_error = DIALOGUE_OK;
@@ -209,27 +214,35 @@ int dialogue_init(const char *base_dir) {
     if (!file) return last_error = DIALOGUE_MISSING;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCDL", 4) ||
-        (head[1] != 1 && head[1] != 2 && head[1] != 3) || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != 24 || head[5] != 24) {
+        head[1] != 4 || !head[2] || head[2] > 8192 || head[3] > 256 || head[4] != sizeof(entry_t) || head[5] != 24) {
         fclose(file);
         return last_error = DIALOGUE_INVALID;
     }
-    size_t bytes = ((size_t)head[2] + head[3]) * 24 + (head[1] == 3 ? (size_t)head[3] * sizeof(alt_t) : 0);
+    if (fseek(file, 0, SEEK_END)) { fclose(file); return last_error = DIALOGUE_IO_ERROR; }
+    long length = ftell(file);
+    size_t fixed = (size_t)head[2] * sizeof(entry_t) + (size_t)head[3] * sizeof(loop_t) + (size_t)head[3] * sizeof(alt_t);
+    if (length < 24 || (size_t)length - 24 < fixed) { fclose(file); return last_error = DIALOGUE_INVALID; }
+    size_t bytes = (size_t)length - 24;
+    if (fseek(file, 24, SEEK_SET)) { fclose(file); return last_error = DIALOGUE_IO_ERROR; }
     index_blob = malloc(bytes);
     if (!index_blob) { fclose(file); return last_error = DIALOGUE_RESOURCE; }
-    int bad = fread(index_blob, 1, bytes, file) != bytes || fgetc(file) != EOF || ferror(file);
+    int bad = fread(index_blob, 1, bytes, file) != bytes || ferror(file);
     fclose(file);
     entry_count = head[2]; loop_count = head[3];
     entries = index_blob;
     loops = (loop_t *)(entries + entry_count);
-    alts = head[1] == 3 ? (alt_t *)(loops + loop_count) : NULL;
+    alts = (alt_t *)(loops + loop_count);
+    mouth_data = (uint8_t *)(alts + loop_count);
+    mouth_bytes = (uint32_t)(bytes - fixed);
     for (uint32_t i = 0; i < entry_count && !bad; ++i) {
         const entry_t *e = &entries[i];
         bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || e->pak > 2 ||
               e->channels < 1 || e->channels > 2 || e->rate < 4000 || e->rate > 48000 ||
               !e->samples || e->samples > (uint32_t)e->rate * 3600 || e->gain > 256 ||
-              (head[1] == 1 && e->skip) || (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
+              (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
               e->size > INT32_MAX - e->offset || (e->channels == 2 && (e->size & 1)) ||
-              (uint64_t)e->samples * e->channels != (uint64_t)e->size * 2;
+              (uint64_t)e->samples * e->channels != (uint64_t)e->size * 2 ||
+              e->mouth_count > 8192 || e->mouth_offset > mouth_bytes || e->mouth_count > mouth_bytes - e->mouth_offset;
     }
     for (uint32_t i = 0; i < loop_count && !bad; ++i) {
         const loop_t *l = &loops[i];
@@ -287,7 +300,7 @@ void dialogue_shutdown(void) {
     channels[0].handle = channels[1].handle = SND_STREAM_INVALID;
     free(index_blob);
     free(selections);
-    index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; music_loop = NULL; music_alternate = 0; music_finished = NO_TAG;
+    index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; mouth_data = NULL; mouth_bytes = 0; music_loop = NULL; music_alternate = 0; music_finished = NO_TAG;
     selections = NULL;
     initialized = 0; entry_count = loop_count = selection_count = 0;
     queue_read = queue_write = 0;
@@ -323,6 +336,15 @@ uint32_t dialogue_remaining_ms(void) {
     return dialogue_busy() && channels[0].end > now ? (uint32_t)(channels[0].end - now) : 0;
 }
 uint32_t dialogue_duration_ms(uint32_t tag) { return duration(find_entry(tag, 0)); }
+
+float dialogue_mouth_aperture(void) {
+    const channel_t *c = &channels[0];
+    if (!initialized || !c->active || !c->entry || !c->entry->mouth_count || !mouth_data) return 0.0f;
+    uint64_t now = timer_ms_gettime64();
+    uint32_t tick = (uint32_t)(((now > c->start ? now - c->start : 0) * 30) / 1000);
+    if (tick >= c->entry->mouth_count) tick = c->entry->mouth_count - 1;
+    return mouth_data[c->entry->mouth_offset + tick] * (1.0f / 255.0f);
+}
 
 int dialogue_music_start(uint32_t tag, int volume) {
     if (!initialized) return last_error = DIALOGUE_MISSING;

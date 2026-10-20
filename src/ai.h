@@ -110,6 +110,8 @@ typedef struct {
     uint8_t rule_done;       /* platoon bits whose defend rule already fired */
     uint8_t maneuver_off;    /* platoon bits ai_maneuver_enable switched off (platoon->maneuver_disable) */
     uint8_t force_active;    /* ai_force_active (ai_script.c:1588 encounter->force_active): its actors never go dormant (PERF_PLAN phase 7) */
+    uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
+    uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
 } ai_encounter_state_t;
 typedef struct {
     ai_unit_t unit[CAMPAIGN_MAX_SPAWNS];
@@ -151,6 +153,9 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_MANEUVER_ENABLE,   /* ai_maneuver_enable (ai_script.c:1232): extra 0 / 1, platoon->maneuver_disable = !extra; a disabled platoon does not maneuver (encounters.c:3927) */
        AI_OP_LAND,              /* the dropship interim (vehicles spec P-A5): not an OpenCE order; ai_land puts the squad at a cutscene flag (aux), the stand-in for unloading a dropship */
        AI_OP_ACTIVE,            /* hs `ai` (ai.c:556 ai_globals_ai_active): the ref is unused, extra 0 / 1; while off, ai_update does nothing and every actor is frozen (ai.c:1946-1969) */
+       AI_OP_AUTO_MIGRATION,    /* ai_automatic_migration_target (ai_script.c:1462): extra 0 / 1, squad->automatic_migration_target of every squad of the reference (work item J2a) */
+       AI_OP_RENEW,             /* ai_renew (ai_script.c:3353): the living actors of the reference get full body and shield vitality (work item J2a) */
+       AI_OP_ALLOW_DORMANT,     /* ai_allow_dormant (ai_script.c:1363): extra 0 / 1, squad->disable_dormant = !extra for the squads of the reference (work item J2a) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
@@ -162,6 +167,9 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
 /* ai_command_list_status of a reference (ai_script.c:4354): the highest status of its units: 0 none, 1 finished or none, 2 waiting for
  * the advance, 3 running. */
 int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t ref);
+/* ai_status (ai_script.c:2988 ai_scripting_status): the highest ai_scripting_assess_status (:4578) of the living units of a reference: 0 none or dead, 1 idle, 2 combat mode without
+ * combat status, 3 no real target, 4 a target not visible, 5 a visible enemy, 6 shooting at it. */
+int ai_status(const ai_state_t *s, const campaign_t *c, const gameplay_t *g, uint32_t ref);
 /* ai_conversation (ai_communication.c:5528): whether the conversation can begin, i.e. every participant that is not optional has a living unit in
  * its encounter (a voice with no body always has). 1: it plays; 5: unable to begin (the ai_conversation_status value, :2570). */
 int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t conversation);

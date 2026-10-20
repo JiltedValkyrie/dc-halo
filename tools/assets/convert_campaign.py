@@ -32,7 +32,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted"))}   # reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status"))}   # reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -121,9 +121,15 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17,
           "ai_disregard": 18, "ai_maneuver_enable": 19,   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
           "ai_land": 20,   # 20: AI_OP_LAND, the dropship interim (P-A5): not an hs function, only emitted when the map module sets DROPSHIP_INTERIM
-          "ai_active": 21}  # 21: AI_OP_ACTIVE, hs `ai` (ai_globals_ai_active, ai.c:556), work item F
-AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate"}
-AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable"}
+          "ai_active": 21,  # 21: AI_OP_ACTIVE, hs `ai` (ai_globals_ai_active, ai.c:556), work item F
+          "ai_automatic_migration_target": 22,  # 22: AI_OP_AUTO_MIGRATION (ai_script.c:1462), work item J2a: extra 0 / 1
+          # ai_script.c:2702 ai_scripting_migrate_and_speak = ai_scripting_migrate_internal(source, target, generate_stimulus TRUE, advancing): the migration of ai_migrate, plus the
+          # stimulus that makes the units say "advance" or "retreat" (speech: units have no such line yet, so only the migration is kept, docs/CAMPAIGN_RUNTIME.md a50 J2a)
+          "ai_migrate_and_speak": 9,
+          "ai_renew": 23,           # 23: AI_OP_RENEW (ai_script.c:3353): full vitality for the living actors of the reference
+          "ai_allow_dormant": 24}   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
+AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
+AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
               "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
@@ -283,6 +289,13 @@ def scripted_sound_durations(manifest, map_name):
     return durations
 
 
+def silent_conversation_durations(manifest):
+    """Work item J2a: the 30 Hz tick length of every source snd! of the audio manifest (`source_sound_duration_ms`, the longest permutation, OpenCE game_sound.c integer
+    truncation), playable on the console or not. A map module with SILENT_CONVERSATIONS times its ai_conversation lines from this when the console has no clip for them (a50: its
+    dialogue stream is not built), so the script flow and ai_conversation_status are OpenCE's and only the voice is missing."""
+    return {int(tag): ms * 30 // 1000 for tag, ms in manifest.get("source_sound_duration_ms", {}).items() if type(ms) is int and 0 <= ms <= 3600000}
+
+
 class DryRunDurations(dict):
     """--dry-run of a map whose audio is not built: every scripted sound lasts 30 ticks (the output is never written)."""
     def __bool__(self): return True   # Compiler does `sound_durations or {}`
@@ -330,6 +343,8 @@ class Compiler:
         self.track_start = 0
         self.owner = "initializers"
         self.sound_durations = sound_durations or {}
+        self.silent_durations = {}   # tag -> ticks of a conversation line the console has no clip for (the module's SILENT_CONVERSATIONS, package())
+        self.silent_sounds = set()   # the tags that were timed that way: no audio exists for them, so they are not in the audit's sound_tags
         self.tag_classes = tag_classes
         self.tag_paths = tag_paths   # tag index -> path (the build has the tag index; the census has none, so weapon_readied stays skipped there)
         self.npc_real = 0   # inside an `or` / `not`: a volume test over units is evaluated for real, else it is an arrival wait
@@ -390,9 +405,15 @@ class Compiler:
         if name != "sound_impulse_time":
             return self.constant(datum)
         tag = self.sound_tag(args[0])
-        if tag not in self.sound_durations:
-            raise ValueError(f"missing sound duration for timeout {tag}")
-        return float(self.sound_durations[tag])
+        return float(self.script_sound_ticks(tag, f"missing sound duration for timeout {tag}"))
+
+    def script_sound_ticks(self, tag, error):
+        """The ticks a scripted sound plays (OpenCE scripted_sound_new): the console's clip, else, for a module with SILENT_CONVERSATIONS, the source snd! length (the sound is silent)."""
+        if tag in self.sound_durations: return self.sound_durations[tag]
+        if tag in self.silent_durations:
+            self.silent_sounds.add(tag)
+            return self.silent_durations[tag]
+        raise ValueError(error)
 
     def sleep_period(self, datum, args):
         """The sleep_until period in ticks for the WAIT's c field (PERF_PLAN phase 6 item 6). OpenCE hs_runtime.c:2492-2568: the arguments are
@@ -855,9 +876,7 @@ class Compiler:
             self.token("const", value=1)
         elif name == "sound_impulse_time":
             tag=self.sound_tag(args[0])
-            if tag not in self.sound_durations:
-                raise ValueError(f"missing sound duration for required script query {tag}")
-            self.token("sound_time", tag, self.sound_durations[tag])
+            self.token("sound_time", tag, self.script_sound_ticks(tag, f"missing sound duration for required script query {tag}"))
         elif name == "player0_look_pitch_is_inverted":
             self.token("look_inverted")
         elif name == "player0_joystick_set_is_normal":
@@ -887,6 +906,8 @@ class Compiler:
             self.token("safe_speak")   # game.c:590
         elif name == "ai_living_fraction":
             self.token("living_fraction", self.nodes[args[0]]["data"])   # ai_script.c:2026
+        elif name == "ai_status":
+            self.token("ai_status", self.nodes[args[0]]["data"])   # ai_script.c:2988 ai_scripting_status (hs.c:14238): the maximum ai_scripting_assess_status of the reference's actors; the level answers (src/ai.c ai_status)
         elif name == "game_time":
             self.token("game_time")
         elif name == "unit_has_weapon_readied":
@@ -981,8 +1002,9 @@ class Compiler:
         elif name == "set":
             start, length = self.expr_range(args[1])
             self.emit("set", self.gslot_map[self.nodes[args[0]]["data"] & 0xffff], start, length)
-        elif name in ("ai_place", "ai_erase", "ai_kill"):
-            self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill"}[name], self.nodes[args[0]]["data"])
+        elif name in ("ai_place", "ai_erase", "ai_kill", "ai_kill_silent"):
+            # ai_script.c ai_scripting_kill_internal(ref, silent) (:624): actor_kill of every actor of the reference; the silent form only leaves out the death vocalisation (units have none here)
+            self.event({"ai_place":"spawn", "ai_erase":"erase", "ai_kill":"kill", "ai_kill_silent":"kill"}[name], self.nodes[args[0]]["data"])
         elif name in SAVE_AUX:
             # main.c:1609 / :1624 / :987 / :915. The save itself happens when the world is safe (game_safe_to_save), not here.
             self.event("checkpoint", 0, SAVE_AUX[name])
@@ -1003,15 +1025,14 @@ class Compiler:
             for line in conversation["lines"]:
                 sound=line["variant 1"]["tag_index"]
                 if sound!=NONE:
-                    if sound not in self.sound_durations:
-                        raise ValueError(f"{self.owner}: missing source duration for conversation sound {sound}")
+                    duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
                     self.event("dialogue",sound,0,1.0)
                     # OpenCE advances after the sound finishes, then counts the
                     # line delay. The port has no actor speech state, so use the
                     # snd! longest-permutation script timer already tracked by
                     # campaign_ack for this tag.
                     start=len(self.pred)
-                    self.token("sound_time",sound,self.sound_durations[sound])
+                    self.token("sound_time",sound,duration)
                     self.token("not")
                     self.emit("wait",start,2,value=-1)
                 delay=line["line delay time"]
@@ -1140,6 +1161,8 @@ class Compiler:
             if tube in self.cryo_tubes:
                 self.event("choreo", self.cryo_tubes[tube], 2)
                 self.note(datum, "OpenCE units/units.c unit_try_and_exit_seat selects seat animation slot 8; cryotube CT-driver uses the player's CT-driver exit clip")
+            elif target == "player1" and getattr(self.map, "SIMULATED_VEHICLES", ()):
+                self.note(datum, "Single player: player1 does not exist")   # hs unit (player1) is NONE with one player: unit_scripting_exit_vehicle does nothing
             elif getattr(self.map, "SIMULATED_VEHICLES", ()):
                 # units.c unit_scripting_exit_vehicle (P-B5): the unit leaves the seat it sits in (the exit clip, then unit_exit_seat_end); a vehicle as the unit leaves
                 # its carrier. No carrier exists before phase C (a30's eleven calls all name a Warthog that stands on the ground), so those are no-ops at run time.
@@ -1153,6 +1176,9 @@ class Compiler:
             # simulate (the Pelican of the cargo seat: phase C) is a skipped, logged op: the cargo vehicle then simply stands at its placement.
             vname = self.sim_vehicle(args[1])
             if vname is None: raise MapSkip(f"{self.owner}: unit_enter_vehicle of a vehicle the runtime does not simulate (a carrier or a lifepod: phase C) at {datum}")
+            if self.parse(args[0])[0] == "player1":
+                self.note(datum, "Single player: player1 does not exist")   # no second unit to seat
+                return
             unit, count = self.veh_unit(args[0])
             label = self.nodes[args[2]].get("text") or ""
             if not label: raise ValueError(f"{self.owner}: unit_enter_vehicle with an empty seat label at {datum}")
@@ -1212,6 +1238,17 @@ class Compiler:
             found = self.vehicle_arg(args[0])
             what, what_args, _ = self.parse(args[2])
             vname = self.sim_vehicle(args[0])
+            if vname is not None and what is None and self.named_biped(args[2]) is not None and found[1] in ("pelican", "c_dropship"):
+                # units.c vehicle_scripting_load_magic of ONE unit (a scenario biped the module turns into a squad unit): the same seating as the squad form, the reference is its spawn row
+                named = self.named_biped(args[2])
+                self.veh_event("load_squad", vname, CAMP_AI_NAMED | named, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                self.note(datum, f"vehicle_load_magic of the named biped {self.named_bipeds[named]['object']}: a campaign spawn row of its squad")
+                return
+            if vname is not None and what == "ai_actors" and found[1] == "pelican" and getattr(self.map, "PELICAN_SQUAD_LOADS", False):
+                # J2b (a50): the reinforcement Pelicans (pelican_area4_a .. pelican_hangar_b) carry a placed squad: units.c vehicle_scripting_load_magic over "rider", the same seating as a dropship's
+                # (a30's Pelicans only ever carry the player and Warthogs, so a30 keeps its package: the flag is a50's)
+                self.veh_event("load_squad", vname, self.nodes[what_args[0]]["data"], self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                return
             if vname is not None and what == "ai_actors" and found[1] == "c_dropship":
                 # P-C3: units.c vehicle_scripting_load_magic of an encounter squad into the dropship's matching free seats, at once (the level keeps the riders resident)
                 self.dropship_rows.append({"script": self.owner, "vehicle": found[0], "ref": self.nodes[what_args[0]]["data"],
@@ -1339,9 +1376,21 @@ class Compiler:
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
             self.code[outside][3] = len(self.code)
             self.note(datum, "Single player: the one player unit; a dead player (no unit) is outside every volume here and is teleported, OpenCE skips a player with no unit")
+        elif name == "ai_migrate_by_unit" and self.named_biped(args[0]) is not None:
+            # ai_script.c:2637 ai_scripting_migrate_by_unit: the unit of the object (a scenario biped the module turns into a squad unit, its spawn row) becomes an actor of the target reference
+            named = self.named_biped(args[0])
+            self.event("ai", CAMP_AI_NAMED | named, self.nodes[args[1]]["data"], AI_OPS["ai_migrate"])
+            self.note(datum, f"ai_migrate_by_unit of the named biped {self.named_bipeds[named]['object']}: its spawn row migrates to the target")
         elif name in AI_OPS:
             # hs ai_script.c: the references are type 17 nodes (campaign.h ai reference encoding)
-            if name == "ai_command_list_by_unit":   # (unit (list_get (ai_actors ref) n)) list
+            if name == "ai_command_list_by_unit":   # (unit (list_get (ai_actors ref) n)) list, or a named biped (the module's NAMED_BIPEDS) list
+                named = self.named_biped(args[0])
+                if named is not None:
+                    # ai_script.c ai_scripting_command_list_by_unit on the unit of a scenario biped: that one actor. The named biped is a spawn row of its squad (CAMP_AI_NAMED | object
+                    # name matches only it, campaign_spawn_matches), so the first unit of that reference is the biped; a biped nobody created has no row alive and nothing happens (OpenCE: no unit)
+                    self.event("ai", CAMP_AI_NAMED | named, (self.nodes[args[1]]["data"] & 0xffff) | 1 << 16, AI_OPS[name])
+                    self.note(datum, f"ai_command_list_by_unit of the named biped {self.named_bipeds[named]['object']}: its spawn row of the squad")
+                    return
                 unit, unit_args, _ = self.parse(args[0])
                 target, target_args, _ = self.parse(unit_args[0]) if unit == "unit" else (None, [], None)
                 if target != "list_get": raise ValueError(f"{self.owner}: unsupported unit expression in {name} at {datum}")
@@ -1854,6 +1903,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             durations=scripted_sound_durations(audio_manifest, directory.name)
     compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()}, lambda tag: effect_info(pack, tag), lambda tag: damage_info(pack, tag), sfx_loops(audio_manifest),
                         strict=module.STRICT, module=module, tag_paths={i:t.path for i,t in pack.tags.items()})
+    if getattr(module, "SILENT_CONVERSATIONS", False): compiler.silent_durations = silent_conversation_durations(audio_manifest)
     scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
     scn = pack.node(scenario_tag)
     palette = [pack.dep(a, "reference") for a in scn["actor palette"]]
@@ -1867,7 +1917,10 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             locations = squad["starting locations"]
             # Original squad count limits preserved, deterministic first locations.
             count = max(squad["normal diff count"], squad["insane diff count"])
-            if count <= 0: count = len(locations)
+            if count <= 0 and not getattr(module, "OPENCE_ZERO_COUNT", False): count = len(locations)
+            # a30 (OPENCE_ZERO_COUNT): OpenCE places nothing for a squad whose counts are 0. encounters.c:2158 encounter_create takes `count = min_count` (Easy, Normal), the average (Hard) or
+            # `max_count` (Impossible) and runs `encounter_place_actor` that many times: 0 times for a 0/0 squad, wave_2_grunt (5 locations) among them. The fallback above gave the wave
+            # 11 units for the 8 passenger seats of the dropship; the 3 left in the air never died and `(> 3 (ai_living_count first_wave))` of mission_first never passed (no timeout).
             for location in locations[:count]:
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
@@ -1876,6 +1929,9 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                         raise ValueError(f"unresolved actor: {encounter['name']}/{squad['name']}")
                     # skip-and-log: a squad with no actor type (a30 the_last_stand/wolf, all 6 locations -1) cannot be placed by ai_place either
                     row = {"encounter": encounter["name"], "squad": squad["name"], "actor_type": actor_type}
+                    if getattr(module, "NOTE_UNRESOLVED", False):   # J2b (a50): why this is OpenCE's own result, not a hole in the port
+                        row["opence"] = ("encounters.c:2158 encounter_create places min_count actors (:2209, the squad's normal count " + str(squad["normal diff count"]) + ", insane " + str(squad["insane diff count"]) +
+                                         "); encounter_place_actor :3235 refuses a NONE or invalid actor palette entry (squad " + str(squad["actor type"]) + ") with a silent warning: nothing is placed")
                     if row not in unresolved: unresolved.append(row)
                     continue
                 variant = palette[actor_type]
@@ -2000,7 +2056,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         "source_sha256": hashlib.sha256((source/"scripts.json").read_bytes()).hexdigest(),
         "threads": [dict(name=n,gate=g&~TRACK_DORMANT,instructions=c,**({"dormant":True} if g&TRACK_DORMANT else {})) for s,c,g,n in compiler.tracks],
         "spawns": spawn_manifest,
-        "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"] and i[3]!=2}),   # aux 2: ai_conversation_stop
+        "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"] and i[3]!=2} - compiler.silent_sounds),   # aux 2: ai_conversation_stop
+        **({"silent_sound_tags": sorted(compiler.silent_sounds)} if compiler.silent_sounds else {}),   # conversation lines timed from the source duration with no clip on the console (SILENT_CONVERSATIONS): the voice is missing, the timing is not
         "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"]}),
         "approximations": compiler.audit,
         "disabled_spawns": sorted(disabled),

@@ -102,6 +102,13 @@ int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) {
     return kind == 2 && u->squad == child;
 }
 
+/* ai_member for every reference kind of the campaign: kind 3 (CAMP_AI_NAMED | object name) is the one spawn row of a named biped (ai_attach made it an actor of its
+ * squad, the converter's NAMED_BIPEDS), which the unit's own encounter and squad do not say; the other kinds are the unit's current encounter, platoon or squad. */
+static int member_of(const ai_state_t *s, const campaign_t *c, uint32_t index, uint32_t ref) {
+    if (ref != CAMPAIGN_NONE && (ref >> 30) == 3u) return index < c->spawn_count && campaign_spawn_matches(c->spawns + index, ref);
+    return ai_member(s, index, ref);
+}
+
 int ai_unit_held(const ai_state_t *s, uint32_t index) { return index < CAMPAIGN_MAX_SPAWNS && (s->unit[index].flags & AI_U_HELD) != 0; }
 
 static gameplay_actor_t *actor_of(gameplay_t *g, uint32_t index) {
@@ -624,6 +631,26 @@ static int rule_fired(int rule, int dead, int total) {
     }
 }
 
+/* Whether a squad is an automatic migration target now (encounters.c:2626 squad->automatic_migration_target): the definition bit (_squad_automatic_migration_bit), flipped by the
+ * squads' ai_automatic_migration_target orders (ai_script.c:1462). The state keeps the flip, so a zeroed state is the definition. */
+static int squad_auto_target(const ai_state_t *s, const ai_squad_t *sq, uint32_t e, uint32_t q) {
+    int flipped = q < 64u && ((s->encounter[e].auto_flip[q >> 5] >> (q & 31u)) & 1u);
+    return ((sq->flags & AI_SQUAD_AUTOMATIC_MIGRATION) != 0) ^ flipped;
+}
+
+/* Whether squad `q` of encounter `e` is one of the squads an order names: the whole encounter (kind 0), the squads of a platoon (1) or one squad (2); ai_script.c ai_index_squad_iterator. */
+static int squad_selected(const ai_squad_t *sq, uint32_t q, uint32_t kind, uint32_t child) {
+    return kind == 0u || (kind == 1u && sq->platoon == (int16_t)child) || (kind == 2u && q == child);
+}
+
+/* Whether the actor of a unit never goes dormant: encounter->force_active (actors.c:3975) or squad->disable_dormant (encounters.c:776 sets dormant_desire FALSE, which the actor update
+ * treats as force_active does, actors.c:3978; the port wakes the actor in gameplay.c for either). */
+static int unit_force_active(const ai_state_t *s, const ai_unit_t *u) {
+    if (u->encounter >= CAMPAIGN_MAX_ENCOUNTERS) return 0;
+    const ai_encounter_state_t *e = &s->encounter[u->encounter];
+    return e->force_active || (u->squad < 64u && ((e->dormant_off[u->squad >> 5] >> (u->squad & 31u)) & 1u));
+}
+
 /* ai_migrate :2558: a unit becomes a unit of squad `to` (the squad of its own index in another encounter when the reference is not a squad). */
 static void migrate_unit(ai_state_t *s, const ai_data_t *d, gameplay_actor_t *a, uint32_t index, uint32_t to) {
     ai_unit_t *u = &s->unit[index];
@@ -730,6 +757,35 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             if (q && q->maneuver_to >= 0) migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)q->maneuver_to << 16) | enc);
         }
         return;
+    case AI_OP_AUTO_MIGRATION: {   /* ai_script.c:1462 ai_scripting_automatic_migration_target: every squad of the reference gets squad->automatic_migration_target = extra */
+        const uint32_t e = a & 0xffffu, kind = a >> 30, child = (a >> 16) & 255u;
+        if (e >= d->encounter_count || e >= CAMPAIGN_MAX_ENCOUNTERS || kind > 2u) return;
+        const ai_encounter_t *ed = &d->encounters[e];
+        for (uint32_t q = 0; q < ed->squad_count && q < 64u; q++) {
+            const ai_squad_t *sq = &d->squads[ed->first_squad + q];
+            if (!squad_selected(sq, q, kind, child)) continue;
+            if (squad_auto_target(s, sq, e, q) != (extra != 0)) s->encounter[e].auto_flip[q >> 5] ^= 1u << (q & 31u);
+        }
+        return;
+    }
+    case AI_OP_ALLOW_DORMANT: {   /* ai_script.c:1363 ai_scripting_allow_dormant: squad->disable_dormant = !allow for every squad of the reference */
+        const uint32_t e = a & 0xffffu, kind = a >> 30, child = (a >> 16) & 255u;
+        if (e >= d->encounter_count || e >= CAMPAIGN_MAX_ENCOUNTERS || kind > 2u) return;
+        const ai_encounter_t *ed = &d->encounters[e];
+        for (uint32_t q = 0; q < ed->squad_count && q < 64u; q++) {
+            if (!squad_selected(&d->squads[ed->first_squad + q], q, kind, child)) continue;
+            if (extra) s->encounter[e].dormant_off[q >> 5] &= ~(1u << (q & 31u)); else s->encounter[e].dormant_off[q >> 5] |= 1u << (q & 31u);
+        }
+        return;
+    }
+    case AI_OP_RENEW:   /* ai_script.c:3353 ai_scripting_renew: body and shield vitality back to full (grenades are not refilled), for the living actors of the reference */
+        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+            gameplay_actor_t *ra;
+            if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, a) || !(ra = actor_of(g, i)) || ra->state == GP_DEAD) continue;
+            if (ra->max_body > 0.0f) ra->health = ra->max_body;
+            if (ra->max_shield > 0.0f) ra->shield = ra->max_shield;
+        }
+        return;
     case AI_OP_LAND: return;   /* ai_land does it: it needs a writable campaign */
     case AI_OP_ACTIVE: s->inactive = (uint8_t)(extra == 0); return;   /* ai_globals_ai_active */
     case AI_OP_FOLLOW:
@@ -740,13 +796,13 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         return;
     case AI_OP_MIGRATE:
         for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
-            if (campaign_spawn_alive(c, i) && ai_member(s, i, a)) migrate_unit(s, d, actor_of(g, i), i, b);
+            if (campaign_spawn_alive(c, i) && member_of(s, c, i, a)) migrate_unit(s, d, actor_of(g, i), i, b);
         return;
     default:
         break;
     }
     for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
-        if (campaign_spawn_alive(c, i) && ai_member(s, i, a)) op_unit(&s->unit[i], i, &x);
+        if (campaign_spawn_alive(c, i) && member_of(s, c, i, a)) op_unit(&s->unit[i], i, &x);
 }
 
 _Static_assert(AI_OP_LAND == CAMP_AI_OP_LAND, "campaign.h CAMP_AI_OP_LAND must equal AI_OP_LAND");
@@ -754,7 +810,7 @@ _Static_assert(AI_OP_LAND == CAMP_AI_OP_LAND, "campaign.h CAMP_AI_OP_LAND must e
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
     if (flag >= c->point_count || flag >= 0xffffu) return;
     for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
-        if (!campaign_spawn_alive(c, i) || !ai_member(s, i, ref)) continue;
+        if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
         float at[3];
         c->landing[i] = (uint16_t)(flag + 1u);
         campaign_spawn_start_pos(c, i, at);
@@ -787,7 +843,7 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
 int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t ref) {
     int result = 0;
     for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
-        if (!campaign_spawn_alive(c, i) || !ai_member(s, i, ref)) continue;
+        if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
         const ai_cl_t *cl = &s->unit[i].cl;
         int status = 0;
         if (cl->list >= 0 && (uint32_t)cl->list < d->list_count) {
@@ -795,6 +851,30 @@ int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campai
             else status = (cl->flags & AI_CL_WAITING) ? 2 : 3;
         }
         if (!status && cl->last_tick && cl->last_tick + 150 >= s->tick) status = 1;   /* ai_script.c:4467 */
+        if (status > result) result = status;
+    }
+    return result;
+}
+
+/* ai_scripting_assess_status (ai_script.c:4578) of one actor, from the port's actor model (the reading of each OpenCE test is in docs/CAMPAIGN_RUNTIME.md "ai_status"):
+ * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots. */
+static int actor_status(const gameplay_actor_t *a) {
+    if (a->state == GP_DEAD) return 0;                 /* meta.active is FALSE for a dead actor: the iterator skips it, status 0 */
+    if (actor_engaged(a)) return a->fire.state != AIF_NONE ? 6 : 5;   /* actor_perception: a visible enemy; shoot_at_target while the fire state runs (a burst, a pause, a hold) */
+    if (a->target != GP_TARGET_NONE) return 4;         /* it keeps a target it does not see now (acknowledged enemy): below _actor_target_visible_enemy */
+    if (a->seen_ever) return 3;                        /* combat mode, combat_status set, the target gone: below _actor_target_definite_orphan */
+    return 1;                                          /* never met an enemy: idle or alert, mode < _actor_mode_combat */
+}
+
+/* ai_scripting_status (ai_script.c:2988): the maximum status over the living actors of the reference. A squad that is still in its delay has no actors yet (encounters.c
+ * creates them when the delay ends); a living unit with no resident actor (more than the 32 nearest, gameplay.c) has no state the port keeps, so it counts as idle (1). */
+int ai_status(const ai_state_t *s, const campaign_t *c, const gameplay_t *g, uint32_t ref) {
+    int result = 0;
+    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+        if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref) || (s->unit[i].flags & AI_U_HELD)) continue;
+        int status = 1;
+        for (int k = 0; k < GP_MAX_ACTORS; k++)
+            if (g->actors[k].occupied && g->actors[k].id == i) { status = actor_status(&g->actors[k]); break; }
         if (status > result) result = status;
     }
     return result;
@@ -826,7 +906,7 @@ void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     const ai_unit_t *u = &s->unit[spawn];
     a->ai_flags = 0;
     mirror_flags(u, a);
-    if (u->encounter < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[u->encounter].force_active) a->ai_flags |= GP_AI_FORCE_ACTIVE;
+    if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
     a->encounter = u->encounter;
 }
 
@@ -866,41 +946,61 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
     }
 }
 
-/* encounters.c:3594 encounter_update_follow: marines of an encounter with ai_follow_target_players take the squad of the 'automatic
- * migration' kind whose firing positions are nearest the player (2 wu of hysteresis). */
+/* encounters.c:3594 encounter_update_follow, follow_target_players with one player (the port has no second one, no ai follow target): the units of the squads that carry the definition's
+ * automatic migration bit ("present") move to the migrating squad (automatic_migration_target set) whose firing positions are nearest the player. The groups a squad is measured by are
+ * its platoon's attacking or defending ones (all three of: plain, search, guard); distances are 3D from the firing position to the player's feet (object_get_origin). The migration
+ * needs a living unit in a present squad and at least one group, and it happens when no migrating squad has a unit left, or the best squad is nearer than the farthest living
+ * migrating one by the tolerance (encounter->follow_target_distance, 2 wu when unset; the port has no ai_follow_distance order). */
 static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, uint32_t phase) {
     if (g->player.dead) return;
     for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
         if (!s->encounter[e].follow) continue;
         const ai_encounter_t *enc = &d->encounters[e];
-        int best_squad = -1, current_squad = -1;
-        float best = 1e30f, current = 1e30f;
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
-            if (campaign_spawn_alive(c, i) && s->unit[i].encounter == e) {
-                const ai_squad_t *own = squad_of(d, &s->unit[i]);
-                if (own && (own->flags & AI_SQUAD_AUTOMATIC_MIGRATION)) { current_squad = s->unit[i].squad; break; }
-            }
-        for (uint32_t q = 0; q < enc->squad_count; q++) {
+        const uint32_t squads = enc->squad_count < 64u ? enc->squad_count : 64u;
+        uint32_t current_count[64], squad_groups[64], all_groups = 0;
+        uint8_t present[64], migrating[64];
+        memset(current_count, 0, sizeof(current_count)); memset(present, 0, sizeof(present)); memset(migrating, 0, sizeof(migrating)); memset(squad_groups, 0, sizeof(squad_groups));
+        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* squad->current_count: the living actors (a squad still in its delay has none) */
+            const ai_unit_t *u = &s->unit[i];
+            if (u->encounter == e && u->squad < squads && campaign_spawn_alive(c, i) && !(u->flags & AI_U_HELD)) current_count[u->squad]++;
+        }
+        uint32_t living = 0;
+        for (uint32_t q = 0; q < squads; q++) {
             const ai_squad_t *sq = &d->squads[enc->first_squad + q];
             if (!(sq->flags & AI_SQUAD_AUTOMATIC_MIGRATION)) continue;
-            uint32_t mask = sq->mask[AI_MASK_ATTACKING_GUARD] | sq->mask[AI_MASK_ATTACKING] | sq->mask[AI_MASK_ATTACKING_SEARCH];
-            float nearest = 1e30f;
-            for (uint32_t p = 0; p < enc->position_count; p++) {
-                const ai_position_t *pos = &d->positions[enc->first_position + p];
-                if (pos->group < 32 && ((mask >> pos->group) & 1u)) {
-                    float dd = dist2d(pos->pos, g->player_pos);
-                    if (dd < nearest) nearest = dd;
-                }
-            }
-            if ((int)q == current_squad) current = nearest;
-            if (nearest < best) { best = nearest; best_squad = (int)q; }
+            present[q] = 1; living += current_count[q];
+            if (!squad_auto_target(s, sq, e, q)) continue;
+            migrating[q] = 1;
+            const int defending = sq->platoon >= 0 && sq->platoon < 8 && ((s->encounter[e].defending >> sq->platoon) & 1u);
+            squad_groups[q] = defending ? sq->mask[AI_MASK_DEFENDING] | sq->mask[AI_MASK_DEFENDING_SEARCH] | sq->mask[AI_MASK_DEFENDING_GUARD]
+                                        : sq->mask[AI_MASK_ATTACKING] | sq->mask[AI_MASK_ATTACKING_SEARCH] | sq->mask[AI_MASK_ATTACKING_GUARD];
+            all_groups |= squad_groups[q];
         }
-        if (best_squad < 0 || best_squad == current_squad || best + 2.0f > current) continue;
+        if (!living || !all_groups) continue;
+        float group_d2[32];
+        for (int k = 0; k < 32; k++) group_d2[k] = 1.0e30f;
+        const shz_vec3_t follow = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
+        for (uint32_t p = 0; p < enc->position_count; p++) {
+            const ai_position_t *pos = &d->positions[enc->first_position + p];
+            if (pos->group >= 32 || !((all_groups >> pos->group) & 1u)) continue;
+            const float d2 = shz_vec3_distance_sqr(shz_vec3_init(pos->pos[0], pos->pos[1], pos->pos[2]), follow);
+            if (d2 < group_d2[pos->group]) group_d2[pos->group] = d2;
+        }
+        float best = 1.0e30f, current = -1.0e30f;
+        int best_squad = -1, current_squad = -1;
+        for (uint32_t q = 0; q < squads; q++) {
+            if (!migrating[q]) continue;
+            float squad_d2 = 1.0e30f;
+            for (int k = 0; k < 32; k++) if (((squad_groups[q] >> k) & 1u) && group_d2[k] < squad_d2) squad_d2 = group_d2[k];
+            if (squad_d2 < best) { best = squad_d2; best_squad = (int)q; }
+            if (current_count[q] && squad_d2 > current) { current = squad_d2; current_squad = (int)q; }
+        }
+        if (best_squad < 0) continue;
+        if (current_squad >= 0 && !(shz_sqrtf(best) < shz_sqrtf(current) - 2.0f)) continue;
         for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
             ai_unit_t *u = &s->unit[i];
-            const ai_squad_t *sq = squad_of(d, u);
-            if (campaign_spawn_alive(c, i) && u->encounter == e && sq && (sq->flags & AI_SQUAD_AUTOMATIC_MIGRATION))
-                migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)best_squad << 16) | e);
+            if (!campaign_spawn_alive(c, i) || (u->flags & AI_U_HELD) || u->encounter != e || u->squad >= squads || !present[u->squad] || u->squad == (uint32_t)best_squad) continue;
+            migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)best_squad << 16) | e);
         }
     }
 }
@@ -959,7 +1059,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
-        if (u->encounter < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[u->encounter].force_active) a->ai_flags |= GP_AI_FORCE_ACTIVE;
+        if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
         if (u->flags & AI_U_WAKE_SIGHT) {   /* squad_magic_sight_after_timer: a released squad knows where the player is */
             u->flags &= (uint8_t)~AI_U_WAKE_SIGHT;

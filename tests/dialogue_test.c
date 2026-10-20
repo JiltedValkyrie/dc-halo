@@ -43,11 +43,17 @@ int main(int argc, char **argv) {
     assert(dialogue_play(12, 255) == DIALOGUE_OK && dialogue_busy());
     assert(volumes[0] == 128 && dialogue_remaining_ms() == 100);
     assert(dialogue_play(13, 255) == DIALOGUE_BUSY);
+    /* The playing permutation's OpenCE mouth curve (fixture bytes 0, 204: 30 Hz, scaled 0..1); past its end the last byte holds
+     * (sound_permutation_get_real_mouth_aperture pins the tick). */
+    assert(dialogue_mouth_aperture() == 0.0f);                                                    /* tick 0 */
+    clock_ms = 34; assert(dialogue_mouth_aperture() > 0.79f && dialogue_mouth_aperture() < 0.81f);   /* tick 1 */
+    clock_ms = 80; assert(dialogue_mouth_aperture() > 0.79f && dialogue_mouth_aperture() < 0.81f);   /* tick 2: held */
     /* Fill already reached EOF during start; the actual voice must still play. */
     clock_ms = 99; dialogue_poll();
     assert(dialogue_busy() && dialogue_remaining_ms() == 1);
     clock_ms = 100; dialogue_poll();
     assert(!dialogue_busy() && !dialogue_remaining_ms());
+    assert(dialogue_mouth_aperture() == 0.0f);   /* the voice ended: the mouth closes */
     assert(dialogue_music_start(20, 255) == DIALOGUE_OK);
     assert(starts[1] == 1 && volumes[1] == 0);
     clock_ms = 200; dialogue_poll();
@@ -96,6 +102,8 @@ int main(int argc, char **argv) {
     assert(dialogue_busy() && channels[0].entry->tag == 13);
     dialogue_stop();
     assert(!dialogue_busy() && queue_read == queue_write);
+    assert(dialogue_play(13, 255) == DIALOGUE_OK && dialogue_mouth_aperture() == 0.0f);   /* no curve in the index: no mouth */
+    dialogue_stop();
     assert(dialogue_play(15, 255) == DIALOGUE_OK);
     dialogue_stop();
     assert(dialogue_play(12, 255) == DIALOGUE_OK);

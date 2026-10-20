@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
@@ -289,7 +290,9 @@ class Split(unittest.TestCase):
         return audio
 
     def test_split_moves_only_class_19_and_rebuilds_the_index(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        import build_dialogue   # split_dialog rebuilds the index with it; the fixture's map "test" has no snd! tags, so its mouth curves are stubbed
+        curves = lambda manifest: {(e["tag"], e["perm"]): bytes([e["tag"]]) * 2 for e in manifest["entries"]}  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_dialogue, "source_mouth_curves", curves):
             audio = self.fixture(tmp)
             moved = av.split_dialog(audio, {1, 2, 4}, scripted={4})
             self.assertEqual(moved, 2, "tag 4 is class 19 but a script plays it: it stays")
@@ -303,10 +306,15 @@ class Split(unittest.TestCase):
                 self.assertEqual(blob[e["offset"]:e["offset"] + e["size"]], bytes([e["tag"]]) * 64, f"tag {e['tag']} keeps its bytes")
             self.assertLess(len(dialog), 5 * 96)
             index = (audio / "dialogue_index.bin").read_bytes()
-            magic, version, rows = struct.unpack_from("<4s2I", index)
-            self.assertEqual((magic, rows), (b"DCDL", 3), "the stream index lists only what dialog.bin still holds")
-            tags = sorted(struct.unpack_from("<I", index, 24 + i * 24)[0] for i in range(rows))
+            magic, version, rows, loops, entry_size, loop_size = struct.unpack_from("<4s5I", index)
+            self.assertEqual((magic, version, rows), (b"DCDL", 4, 3), "the stream index lists only what dialog.bin still holds")
+            tags = sorted(struct.unpack_from("<I", index, 24 + i * entry_size)[0] for i in range(rows))
             self.assertEqual(tags, [3, 4, 5])
+            tail = 24 + rows * entry_size + loops * loop_size + loops * 8
+            for i in range(rows):   # each kept permutation still points at its own curve
+                tag, mouth, count = (struct.unpack_from("<I", index, 24 + i * entry_size)[0],
+                                     *struct.unpack_from("<II", index, 24 + i * entry_size + 24))
+                self.assertEqual(index[tail + mouth:tail + mouth + count], bytes([tag]) * 2)
             self.assertEqual(av.split_dialog(audio, {1, 2, 4}, scripted={4}), 0, "idempotent")
 
     def test_split_refuses_without_proof(self):

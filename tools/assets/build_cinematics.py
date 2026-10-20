@@ -631,12 +631,15 @@ class Compiler:
         elif name in ("sound_impulse_start", "sound_looping_start"):
             tag = val(0)
             opcode = (SOUND if tag in self.streamed else SFX) if name == "sound_impulse_start" else MUSIC
+            source = -1
             if name == "sound_impulse_start" and tag in self.dialogue_tags:
                 source = val(1)
                 if source >= 0:
                     self.speakers.add(source)
-            self.emit(opcode, tag,
-                      max(0, min(255, round(val(2) * 255))))
+            # OpenCE sound_manager.c routes speech mouth data to the impulse
+            # sound's emitting object. Keep it on x10/x20/x30's cue.
+            self.emit(opcode, tag, max(0, min(255, round(val(2) * 255))),
+                      (float(source),) if opcode == SOUND else ())
             if name == "sound_impulse_start":
                 if tag not in self.durations:
                     raise ValueError(f"required cinematic audio missing: tag {tag}")

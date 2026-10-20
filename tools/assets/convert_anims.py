@@ -13,6 +13,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   key model tag index                      'DCAR' model map of a biped / first-person weapon  (its graph: antr tag in the blob)
   key 0x40000000 | fp weapon model tag     'DCAR' map of the first-person hands over that weapon's graph
   key 0xC0000000 | antr tag index          'DCWC' the biped graph's `stand` seat weapon classes (stance clips)
+  key 0x60000000 | antr tag index          'DCMA' the biped graph's `stand` seat mouth-aperture overlay clip
   key 0x20000000 | antr tag index          'DCDV' a machine's device animations: 'DCDV' | int16 position_anim | int16 power_anim,
                                            DCN2 animation indices of antr devices[0].animations[0] / [1] (-1 none)
   key 0x20000000 | antr tag index          'DCVS' (--vehicles only, vehicles spec D5; the same prefix as DCDV, told apart by the magic, and
@@ -102,7 +103,7 @@ import halotags as ht  # noqa: E402
 from convert_collision import read_pak  # noqa: E402
 
 GRAPH_KEY, ARMS_KEY, STANCE_KEY, DEVICE_KEY = 0x80000000, 0x40000000, 0xC0000000, 0x20000000
-# The four keys above use the top three bits 100 / 010 / 110 / 001, DAMAGE_KEY 101 and FIRE_KEY 111.  A key must stay >= 0x20000000, the lower bound of
+# The four keys above use the top three bits 100 / 010 / 110 / 001, DAMAGE_KEY 101, FIRE_KEY 111 and MOUTH_KEY 011.  A key must stay >= 0x20000000, the lower bound of
 # the rows custom_models.apply keeps (it drops rows k in [first custom tag, 0x20000000): the rig records, plain tag indices), and
 # every reader looks anim keys up exactly (tests/test_fp_rigs.py picks the hands maps by "top bits 01 and bit 29 clear", which 101
 # does not match).  tests/test_anim_damage.py pins both.
@@ -110,8 +111,10 @@ DAMAGE_KEY = 0xA0000000
 # DCVS shares the DCDV prefix: a tag index is either a machine's graph or a vehicle's / biped's, never both (add() raises on a duplicate key),
 # and every reader looks a key up exactly and checks the magic.  tests/test_export_vehicles.py pins it.
 VEHICLE_KEY = DEVICE_KEY
-# DCFA: 111 is the last free prefix (011 is free too but a hands-map predicate would have to exclude it); same >= 0x20000000 rule.
+# DCFA: 111 (011 went to DCMA below, which a hands-map predicate must exclude); same >= 0x20000000 rule.
 FIRE_KEY = 0xE0000000
+# DCMA: 011, the last free prefix (>= 0x20000000; bit 29 is set, so test_fp_rigs's hands-map predicate 'top bits 01 and bit 29 clear' skips it).
+MOUTH_KEY = 0x60000000
 STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
 DAMAGE_TYPES, DAMAGE_DIRECTIONS, DAMAGE_PARTS = 4, 4, 11   # models/model_animations.c; the table is 176 shorts
 DAMAGE_TABLE = DAMAGE_TYPES * DAMAGE_DIRECTIONS * DAMAGE_PARTS
@@ -161,13 +164,15 @@ def slots_of(blob):
     return out
 
 
-def bake_graph(blob, model_nodes=None, tag_flags=False):
-    """antr blob -> ('DCN2' bytes, animation count, node names).  tag_flags: a vehicle graph, its overlay clips keep exactly the tag's animated nodes."""
+def bake_graph(blob, model_nodes=None, tag_flags=False, tag_flag_clips=()):
+    """antr blob -> ('DCN2' bytes, animation count, node names).  tag_flags: a vehicle graph, its overlay clips keep exactly the tag's animated nodes.
+    tag_flag_clips: antr animation indices of single overlay clips that keep the tag's flags (the biped mouth, see bake_values)."""
     nodes, anims = al.load_antr(blob, model_nodes=model_nodes)
-    return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None and not tag_flags, tag_flags=tag_flags)
+    return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None and not tag_flags, tag_flags=tag_flags,
+                       tag_flag_clips=tag_flag_clips)
 
 
-def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flags=False):
+def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flags=False, tag_flag_clips=()):
     """Bake already decoded clips, including offline cinematic retargeting.
 
     overlay_offsets (machine graphs only): an overlay clip adds its values to the node's orientation, so a node whose value is
@@ -175,12 +180,17 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
     tag_flags (vehicle graphs): an overlay clip keeps exactly the nodes the antr flags as animated.  OpenCE overlay_animation_apply reads frame data
     for flagged nodes only and never the default data, but a vehicle clip's default data is the node's whole rest pose (not the identity), so
     overlay_offsets would turn every node into an offset equal to its own bind pose: children flung out to twice their distance (the Warthog's
-    wheels and turret drawn away from the body)."""
+    wheels and turret drawn away from the body).
+    tag_flag_clips (biped graphs): antr animation indices of overlay clips that get the tag_flags rule alone.  The `stand` seat's mouth clip
+    (stand talk, OpenCE units.c:11424-11442 overlay_animation_apply_scaled at frame 0) has ONE frame, so the change-between-frames rule
+    above sees no animated node in it and the bake was an empty overlay: no mouth ever moved.  Only that clip: the other biped overlays
+    (aim-still, look, ping, fire) keep the rule they were tuned and booted with."""
     nn = len(nodes)
     parents = [(-1 if p == i or p < 0 else p) for i, (_, p) in enumerate(nodes)]
     assert all(p < i for i, p in enumerate(parents)), "graph nodes are not parent-first"
     usable = [a for a in anims if a.data is not None and a.frames > 0]
     new_index = {anims.index(a): i for i, a in enumerate(usable)}
+    old_of = {id(a): i for i, a in enumerate(anims)}   # clip -> its antr animation index (tag_flag_clips)
     slots = [new_index.get(i, -1) if i >= 0 else -1 for i in (source_slots or [-1] * SLOTS)]
     table_off = 64 + ((nn * 2 + 3) & ~3)
     base = table_off + 48 * len(usable)
@@ -191,12 +201,13 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
         off = base + len(data)
         flags = bytearray(-(-nn // 4) * 4)
         defaults = bytearray()
+        from_tag = (tag_flags or old_of[id(a)] in tag_flag_clips) and a.type == 1
         for n in range(nn):
             if np.ptp(a.rot[:, n], axis=0).max() > 1e-4:
                 flags[n] |= 1
             if np.ptp(a.pos[:, n], axis=0).max() > 1e-5:
                 flags[n] |= 2
-            if tag_flags and a.type == 1:
+            if from_tag:
                 flags[n] = (1 if a.rot_flags[n] else 0) | (2 if a.pos_flags[n] else 0)
             if overlay_offsets and a.type == 1:
                 # A constant rotation is an offset only when the tag flags the node's rotation (overlay_animation_apply_scaled: TEST_FLAG(rotation_flags)). The
@@ -246,6 +257,26 @@ def bake_stances(antr, index):
     for label, (idle, move) in rows.items():
         blob += label.encode("latin-1").ljust(16, b"\0") + struct.pack("<hh", idle, move)
     return blob, rows
+
+
+MOUTH_SLOT = 10   # OpenCE units.h _unit_seat_animation_mouth_aperture
+
+
+def mouth_source_clip(antr):
+    """antr node -> the antr animation index of the `stand` seat's mouth-aperture overlay (units.h _unit_seat_animation_mouth_aperture), -1 none."""
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        slots = [x["animation"] for x in seat["animations"]]
+        old = slots[MOUTH_SLOT] if len(slots) > MOUTH_SLOT and slots[MOUTH_SLOT] is not None else -1
+        return old if old >= 0 else -1
+    return -1
+
+
+def bake_mouth(antr, index):
+    """OpenCE units.h _unit_seat_animation_mouth_aperture, stand seat -> 'DCMA' | int16 DCN2 clip (-1 none) | 2 spare."""
+    old = mouth_source_clip(antr)
+    return b"DCMA" + struct.pack("<hH", index.get(old, -1) if old >= 0 else -1, 0)
 
 
 def fire_labels(antr):
@@ -703,7 +734,8 @@ def main(argv):
             report[f"device {by_index[mt].path}"] = {"model_tag": mt, "antr_tag": at, "skipped": "graph node count differs from the model"}
             continue
         if at not in graphs:
-            blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None, tag_flags=bool(vehicle))
+            blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None, tag_flags=bool(vehicle),
+                                            tag_flag_clips={mouth_source_clip(by_index[at].node)})
             graphs[at] = names
             graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
@@ -712,6 +744,7 @@ def main(argv):
             if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
                 stance, stance_rows = bake_stances(by_index[at].node, usable_index(clips_of(at)))
                 add(STANCE_KEY | at, stance)
+                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
         synthesised = device and not len(by_index[at].node["nodes"])
@@ -753,7 +786,7 @@ def main(argv):
         if at not in graphs and at not in player_graphs:
             continue   # a graph no model chose above (the wounded marines' poses share the marine model): that model draws with the marine graph
         if at not in graphs:   # the player's graph, lost by the model->graph map above: bake it for its death clips and stance table
-            blob, count, names = bake_graph(pak[at][1])
+            blob, count, names = bake_graph(pak[at][1], tag_flag_clips={mouth_source_clip(node)})
             graphs[at] = names
             graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
@@ -763,6 +796,7 @@ def main(argv):
             if node["units"]:
                 stance, stance_rows = bake_stances(node, usable_index(clips_of(at)))
                 add(STANCE_KEY | at, stance)
+                add(MOUTH_KEY | at, bake_mouth(node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
         anims = clips_of(at)

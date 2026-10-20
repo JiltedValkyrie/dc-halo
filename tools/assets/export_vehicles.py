@@ -374,6 +374,16 @@ def physics_of(node):
     return p, points, powered
 
 
+def ship_extra_masks(scn, map_name):
+    """{scenario object name index: extra BSP mask bits} from the map module's SHIP_EXTRA_BSPS {object name: (BSP indices)}.  Work item J2b (a50): OpenCE keeps an object wherever a script
+    puts it (hs object_teleport, a recording): the Pelican that is placed in the exterior is teleported to the hangar flags (pelican_hangar_a / _b, which lie under the exterior and outside every
+    BSP box) and flies into the hangar BSP, which is the one loaded while that script runs. The port creates a vehicle only in the BSPs its mask names, so these BSPs are added to the mask of the
+    named ship's placements (here and in vehicle_audio.py, which wants the ship's loops in the same areas). a30 has none: its vehicles.bin is unchanged."""
+    import campaign_maps
+    object_names = [str(n["name"]) for n in scn["object names"]]
+    return {object_names.index(name): sum(1 << b for b in bsps) for name, bsps in dict(getattr(campaign_maps.load(map_name), "SHIP_EXTRA_BSPS", {})).items()}
+
+
 def collect(m, root):
     """cache map (halotags) + assets_build/<map> -> (model dict for pack(), report dict).  Raises on anything the spec calls a build failure."""
     from convert_collision import read_pak
@@ -498,14 +508,20 @@ def collect(m, root):
         short = e["structure bsp"].path.split("\\")[-1]
         path = root / "bsp" / f"{short}.dcb"
         boxes.append(sa.chunk_boxes(path) if path.exists() else None)
-    placements, outside = [], 0
-    for block, pl in enumerate(scn["vehicles"]):
-        pos = tuple(pl["position"])
+    def bsp_mask_of(pos):
         mask = 0
         for b, box in enumerate(boxes):
             if box is not None and ((box[0] - 0.5 <= pos) & (pos <= box[1] + 0.5)).all(1).any():
                 mask |= 1 << b
+        return mask
+
+    flight_mask = ship_extra_masks(scn, root.name)   # work item J2b, see ship_extra_masks
+    placements, outside = [], 0
+    for block, pl in enumerate(scn["vehicles"]):
+        pos = tuple(pl["position"])
+        mask = bsp_mask_of(pos)
         outside += mask == 0
+        mask |= flight_mask.get(int(pl["name"]), 0)
         placements.append({"block_index": block, "type": int(pl["type"]), "name_index": int(pl["name"]), "flags": int(pl["not placed"]) & 0xFFFF,
                            "variant": int(pl["desired permutation"]), "team": int(pl["multiplayer team index"]), "pos": pos,
                            "rot": tuple(pl["rotation"]), "body_vitality": pl["body vitality"], "bsp_mask": mask or 0xFFFF})

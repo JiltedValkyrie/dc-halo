@@ -143,6 +143,18 @@ int vehicles_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* 1 when the runtime simulates this type (v1: a jeep with the new mass point solver; the plane / fighter / scout / tank solvers and the
  * radius > 0 physics are phase C and stay kinematic). */
 int vehicle_type_simulated(const dcvh_type_t *t);
+/* work item J2b (a50): the covenant gun turret, vehicle_type 6 (units/vehicles.c :179 _vehicle_type_turret, update_turret_physics :1811 is physics_update over its four mass points and
+ * nothing else). The port has no turret physics: the turret is a FIXED vehicle, created at its placement, dropped on the floor under it once (vehicle_create) and never moved, with one
+ * gunner seat a squad unit takes (ai_go_to_vehicle) and the player does not (no turret weapon or projectile in weapons.bin, docs/VEHICLES.md "Gun turrets"). */
+#define DCVH_VEHICLE_TURRET 6
+int vehicle_type_fixed(const dcvh_type_t *t);
+/* Dreamcast adaptation (not OpenCE, which keeps every object alive): a50 places 14 turrets in its one exterior BSP beside the ships, and the table has VEHICLE_MAX 10 slots (vehicles_t must stay
+ * in 4 KB; the checkpoint copies it). A fixed vehicle exists only while the focus (the player) is within VEHICLE_FIXED_NEAR wu of its placement and goes (vehicle_destroy: the object lives on, as in
+ * another BSP) beyond VEHICLE_FIXED_FAR, so the table never thrashes through its eviction rule (pick_eviction + the level's reconcile would evict and re-create every frame). The gap between the
+ * two is a hysteresis. A gunner that sat in a far turret stands beside it when the turret comes back (its seat reservation went with the slot); the units that far are not resident anyway.
+ * Returns 1 for every other type, and 1 when there is no focus yet. `live`: the placement has a vehicle now. */
+#define VEHICLE_FIXED_NEAR 80.0f
+#define VEHICLE_FIXED_FAR 110.0f
 /* The at-rest decision of physics_update_new, exposed for the tests. */
 int vehicle_rest_test(int rest_points, int points, int ground_points, float lin_v2, float ang_v2, float lin_a2, float ang_a2);
 
@@ -239,6 +251,8 @@ typedef struct {
 } vehicle_world_t;
 
 void vehicles_init(vehicles_t *vs);
+/* work item J2b: whether a placement of a fixed type (a gun turret) should exist now, see VEHICLE_FIXED_NEAR */
+int vehicle_fixed_wanted(const vehicles_t *vs, const vehicle_defs_t *defs, const dcvh_placement_t *pl, int live);
 /* OpenCE vehicle_new: the centre of mass is raised by bounding_radius * 0.5 and physics settles the vehicle.  pos / rot NULL = the placement's.
  * Returns the slot, -1 (table full and nothing evictable, or a bad placement; counted in create_refused, the caller retries), -2 (that placement is
  * already live: object_create on a live name is a no-op).  When the table is full the oldest vehicle that has no occupant, is no carrier, has no
@@ -464,6 +478,11 @@ typedef struct { int8_t seat; int16_t spawn; int16_t slot; } vehicle_unloaded_t;
 /* vehicle_scripting_load_magic: the spawns, in order, take the free seats of the mask in tag order (a seat that is filled, or a driver / gunner seat, is not available: the port
  * binds only passengers).  A spawn that already rides leaves its seat first (unit_exit_seat_end).  Returns the number seated; the rest stay where they are. */
 int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned mask, const uint16_t *spawns, int count);
+/* Dreamcast adaptation (docs/VEHICLES.md "Squads larger than the seats"): the units of a vehicle_ride_load list that hold NO seat of any vehicle, when the carrier is a kinematic ship that
+ * flies squads (a dropship or a Pelican, not a fighter's pilot seat). OpenCE leaves such a unit where ai_place put it and units.c / physics let it fall to the ground and fight; the port
+ * has no gravity for actors (level.c actor_move snaps 0.4 wu), so one that starts in the air of the ship's start would stay there alive and out of reach for ever. The level erases
+ * these (campaign_erase_spawn). Writes up to `max` spawn ids to `out`, returns the count. */
+int vehicle_ride_overflow(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const uint16_t *spawns, int count, uint16_t *out, int max);
 /* Called every frame by the level: the actor slot of a reserved spawn (>= 0), -1 when the unit is not resident yet, -2 when it is gone (dead, erased): that seat is freed. */
 typedef int (*vehicle_ride_slot_fn)(void *user, unsigned spawn);
 void vehicle_ride_bind(vehicles_t *vs, vehicle_ride_slot_fn slot_of, void *user);

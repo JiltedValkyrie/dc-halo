@@ -87,10 +87,12 @@ class A30DataTests(unittest.TestCase):
     def test_index_matches_the_paks(self):
         blob = (AUDIO / "dialogue_index.bin").read_bytes()
         magic, version, rows, loops, entry, loop = struct.unpack_from("<4s5I", blob)
-        self.assertEqual((magic, version, entry, loop), (b"DCDL", 3, 24, 24))
+        self.assertEqual((magic, version, entry, loop), (b"DCDL", 4, 32, 24))   # v4: the OpenCE mouth curves trail the alternates
         sizes = [(AUDIO / f"{n}.bin").stat().st_size for n in build_dialogue.PAKS]
-        for tag, offset, size, _, _, _, pak, _, _ in struct.iter_unpack("<IIIIHBBHH", blob[24:24 + rows * 24]):
+        tail = 24 + rows * entry + loops * loop + loops * 8
+        for tag, offset, size, _, _, _, pak, _, _, mouth, mouth_count in struct.iter_unpack("<IIIIHBBHHII", blob[24:24 + rows * 32]):
             self.assertLessEqual(offset + size, sizes[pak], tag)
+            self.assertLessEqual(mouth + mouth_count, len(blob) - tail, tag)
         self.assertEqual(loops, 16)                                          # a30_01..07 (level music) and the nine cutscene foley / music loops
         again = build_dialogue.build_index(self.manifest, dict(zip(build_dialogue.PAKS, sizes)))
         self.assertEqual(again, blob, "dialogue_index.bin is stale: python tools/assets/build_dialogue.py --audio assets_build/a30/audio")

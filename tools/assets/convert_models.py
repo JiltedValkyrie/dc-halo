@@ -156,9 +156,12 @@ FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
 # the near geometry decimated again (Warthog: super low and low are one geometry).  Far target = max(250, 40% of the near triangles): a
 # Halo-64 deviation (Halo-64 gives units no far version); the far geometry keeps its textures.
 VEHICLE_BUDGET = 600
-VEHICLE_MAX_TRIANGLES = 700          # the build fails above this per drawn near version (the decimator overshoots articulated models)
+VEHICLE_MAX_TRIANGLES = 900          # the build fails above this per drawn near version (the decimator overshoots articulated models)
 VEHICLE_FAR_MIN = 250
-VEHICLE_FAR_SHARE = 0.4
+VEHICLE_FAR_SHARE = 0.6    # was 0.4: the far Warthog lost wheels and gun rack, the far dropship got holes (user 2026-10-19)
+VEHICLE_DEVIATION = 0.01   # a vehicle whose seams are free (VEHICLE_UNLOCK) refuses a collapse moving the surface more than this share of the part's size (holes)
+VEHICLE_FAR_IS_NEAR = {"vehicles\pelican\pelican"}   # its seams-locked far came out larger than its near (708 / 778): the near mesh is the far one
+VEHICLE_FAR_KEEP = 40      # a far vehicle bone with at most this many triangles (a wheel, a rack side) is kept whole
 VEHICLE_SLOT_PREFERENCE = (1, 0, 2, 3, 4)   # Halo-64 low, super low, medium, high, super high as OpenCE slot indices
 SLOT_NAMES = ("super low", "low", "medium", "high", "super high")
 # Characters (the user's rulings 2026-10-18, PERF_NOTES): near stays the best geometry at GROUP_BUDGETS["bipd"] (1200). The far version is
@@ -227,6 +230,31 @@ def decimate_to(v, tris, target, lock_open=True, deviation=None):
     used = sorted({i for t in out for i in t})
     remap = {old: new for new, old in enumerate(used)}
     return v[used], [remap[i] for t in out for i in t]
+
+
+def decimate_by_bone(v, tris, target, lock_open=True, deviation=None):
+    """Vehicle far version: decimate each bone's triangles on its own (seams locked), a bone of VEHICLE_FAR_KEEP or fewer stays whole.
+    One pass over the whole part took triangles from small bones (wheels, rack sides) and opened holes."""
+    groups = {}
+    for i in range(0, len(tris), 3):
+        groups.setdefault(int(v["n0"][tris[i]]), []).extend(tris[i:i + 3])
+    big = sum(len(g) // 3 for g in groups.values() if len(g) // 3 > VEHICLE_FAR_KEEP)
+    small = len(tris) // 3 - big
+    ratio = max(0.0, target - small) / max(1, big)
+    vs, ts, base = [], [], 0
+    for node in sorted(groups):
+        g = groups[node]
+        gv, gt = v, g
+        if len(g) // 3 > VEHICLE_FAR_KEEP and ratio < 1.0:
+            gv, gt = decimate_to(v, g, max(24, int(len(g) // 3 * ratio)), lock_open, deviation)
+        else:
+            used = sorted(set(g))
+            remap = {old: new for new, old in enumerate(used)}
+            gv, gt = v[used], [remap[i] for i in g]
+        vs.append(gv)
+        ts += [i + base for i in gt]
+        base += len(gv)
+    return np.concatenate(vs), ts
 
 
 def shader_two_sided(shader):
@@ -463,7 +491,7 @@ def convert(m, tag, only_low=False):
 
     alias = {}   # a far version no smaller than its near one is the near one
     for gi, role in sorted(need):
-        if role == "far" and (gi, "near") in need and target_for(gi, "far") >= 0.9 * target_for(gi, "near"):
+        if role == "far" and (gi, "near") in need and (target_for(gi, "far") >= 0.9 * target_for(gi, "near") or (vehicle and (tag.index in VEHICLE_UNLOCK or tag.path in VEHICLE_FAR_IS_NEAR))):
             alias[(gi, role)] = (gi, "near")
     geom_map, out_geoms, parts, V, I = {}, [], [], [], []
     tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
@@ -486,7 +514,10 @@ def convert(m, tag, only_low=False):
                 # parts. Unlocking those edges in far LOD opened visible holes
                 # in the captain's uniform and detached his head.
                 keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK
-                v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else None)
+                if vehicle and role == "far":
+                    v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
+                else:
+                    v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
             sh = p["shader index"]
             tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
             if 0 <= sh < len(shaders):

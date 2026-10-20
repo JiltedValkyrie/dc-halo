@@ -223,14 +223,39 @@ class RealA30Tests(unittest.TestCase):
             return cc.read_package(path)
 
     def test_spawns_stream_in_both_bsps(self):
-        """250 placed units across the two BSPs (107 in a30_a, 143 in a30_b), the named biped gunner (work item E, a30_a: one more row of first_marine/left_back, last in the table), and
-        the 6 locations of the one unresolved squad: 257 precomputed."""
+        """228 placed units across the two BSPs (92 in a30_a, 136 in a30_b), the named biped gunner (work item E, a30_a: one more row of first_marine/left_back, last in the table), and
+        the 6 locations of the one unresolved squad: 235 precomputed. OPENCE_ZERO_COUNT: the 22 units that the compiler used to add for the squads with counts 0/0 (OpenCE places none,
+        encounters.c:2158) are gone: wave_2_grunt 5, the 2 cave bridge jackal squads 10, river wounded_marine 1, the 6 final_banshee pilots."""
         package = self.package_of_the_dry_run()
-        self.assertEqual(251, len(package["spawns"]))
-        self.assertEqual({0: 108, 1: 143}, {b: sum(1 for s in package["spawns"] if s[6] == b) for b in (0, 1)})
+        self.assertEqual(229, len(package["spawns"]))
+        self.assertEqual({0: 93, 1: 136}, {b: sum(1 for s in package["spawns"] if s[6] == b) for b in (0, 1)})
         self.assertLessEqual(len(package["spawns"]), 768)                            # CAMPAIGN_MAX_SPAWNS
-        self.assertEqual(257, len(package["spawns"]) + 6)
+        self.assertEqual(235, len(package["spawns"]) + 6)
         self.assertEqual((cc.VERSION, 0), (package["version"], package["flags"]))
+
+    def test_a_squad_with_counts_zero_places_nothing_as_in_opence(self):
+        """OpenCE encounters.c:2158 encounter_create places min_count (Easy, Normal) or max_count (Impossible) actors per squad: none for 0/0. The compiler used to place len(locations) for
+        such a squad (OPENCE_ZERO_COUNT is the a30 switch). mission_first wave 2 was 11 units for the 8 seats of its dropship: the 3 in the air kept ai_living_count above 3 and the Pelican
+        never came (tests/test_a30_full_route.py)."""
+        self.assertTrue(self.module.OPENCE_ZERO_COUNT)
+        package = self.package_of_the_dry_run()
+        placed = {(s[1], s[2]) for s in package["spawns"] if not s[-1] >> 8}   # (encounter, squad) of every ordinary spawn row
+        zero = {(ei, si) for ei, e in enumerate(self.inv["encounters"]) for si, q in enumerate(e["squads"])
+                if q["starting locations"] and q["normal diff count"] <= 0 and q["insane diff count"] <= 0}
+        self.assertTrue(zero)                                        # wave_2_grunt among them
+        self.assertEqual(set(), zero & placed)
+        wave = next(i for i, e in enumerate(self.inv["encounters"]) if e["name"] == "first_wave")
+        grunt = next(i for i, q in enumerate(self.inv["encounters"][wave]["squads"]) if q["name"] == "wave_2_grunt")
+        self.assertIn((wave, grunt), zero)
+        # the dropship rows: the second wave of first_wave rides fort_cship with its OpenCE units, not 11
+        rows = [r for r in self.report["audit"]["dropship_squads"] if r["encounter"] == "first_wave" and r["dropship"] == "fort_cship"]
+        self.assertEqual([6, 7], sorted(r["units"] for r in rows))
+        self.assertTrue(all(r["units"] <= 8 for r in self.report["audit"]["dropship_squads"] if r["encounter"] == "first_wave"))   # every wave fits its 8 seats
+
+    def test_the_old_compiler_rule_stays_for_the_other_maps(self):
+        """a10 is byte identical and a50 is untouched: only a30 sets the switch."""
+        self.assertFalse(getattr(campaign_maps.load("a10"), "OPENCE_ZERO_COUNT", False))
+        self.assertFalse(getattr(campaign_maps.load("a50"), "OPENCE_ZERO_COUNT", False))
 
     def test_every_spawn_model_is_in_models_pak(self):
         models = json.loads((A30 / "models.json").read_text())
@@ -299,7 +324,7 @@ class RealA30Tests(unittest.TestCase):
         self.assertEqual(1, len(named))
         spawn = named[0]
         self.assertEqual(((gunner + 1) << 8, 0, 1), (spawn[-1], spawn[1], spawn[2]))   # flags: the object name + 1; encounter first_marine (0), squad left_back (1)
-        self.assertEqual(250, package["spawns"].index(spawn))                          # after every encounter row: the ids of the other 250 units did not move
+        self.assertEqual(228, package["spawns"].index(spawn))                          # after every encounter row: the ids of the other 228 units did not move
         self.assertEqual(1, spawn[7])                                                  # a marine
         audit_rows = [r for r in self.report["audit"]["spawns"] if r.get("named")]
         self.assertEqual(["gunner"], [r["named"] for r in audit_rows])
@@ -355,8 +380,8 @@ class RealA30Tests(unittest.TestCase):
         self.assertEqual(96, sum(r["unloads"] for r in rows))
         self.assertEqual({8}, {r["unloads"] for r in rows})
         self.assertTrue(all(r["dropship"].endswith("_cship") and r["landing_flag"] == r["dropship"] + "_flag" for r in rows))
-        self.assertTrue(all(r["units"] >= 7 and r["seat"] == "passenger" for r in rows))
-        self.assertEqual(100, sum(r["units"] for r in rows))
+        self.assertTrue(all(r["units"] >= 6 and r["seat"] == "passenger" for r in rows))   # wave 2 of first_wave is 6 units since OPENCE_ZERO_COUNT (it was 11 for the 8 seats)
+        self.assertEqual(95, sum(r["units"] for r in rows))
         self.assertTrue(all("rides the c_dropship" in r["behaviour"] for r in rows))
         self.assertEqual({"first_wave": 6, "rubble_wave": 4, "river_wave": 1, "lz_search": 1}, {e: sum(1 for r in rows if r["encounter"] == e) for e in {r["encounter"] for r in rows}})
         self.assertEqual([], self.ai_land_events(self.report["compiler"]))              # no landing order is compiled

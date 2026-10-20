@@ -84,6 +84,7 @@ static int player_grounded;
 static char campaign_error[128];
 static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
+static int win_stub, thanks_calls;
 static int retry_before_checkpoint, level_view_calls, skip_stub, reverted_seen;   /* skip_stub: the next level_view returns 5 as a cinematic skip (1) or a death revert (2) */
 static void dialogue_poll(void) {}
 static uint64_t timer_ms_gettime64(void) { return 0; }
@@ -99,10 +100,14 @@ static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;
 static void apply_scripted_objects(void) {}
-static void save_write(int won) { (void)won; }
-static uint8_t *save_vmu_read(size_t *size) { (void)size; return NULL; }   /* no VMU in the harness: Continue is not exercised here */
+static int save_wins;
+static void save_write(int won) { save_wins += won != 0; }
+static uint8_t vmu_blob[SAVE_MAX_BYTES];
+static size_t vmu_size;   /* the harness VMU: 0 = no file */
+static uint8_t *save_vmu_read(size_t *size) { uint8_t *copy = vmu_size ? malloc(vmu_size) : NULL; if (copy) { memcpy(copy, vmu_blob, vmu_size); *size = vmu_size; } return copy; }
 static int save_apply(const save_t *save) { (void)save; return -1; }
-static void level_set_map(unsigned map) { (void)map; }
+static int set_map_calls; static unsigned set_map_last;
+static void level_set_map(unsigned map) { ++set_map_calls; set_map_last = map; map_select(map); }   /* level.c does more (unloads the old map's data); the chain only needs the map table to move */
 static void actor_death_reset(int drops) { (void)drops; }   /* level.c M4: the corpse pool, the deferred weapon drops and the animator clock */
 static void scripted_objects_load(const char *path) { (void)path; }
 static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
@@ -136,7 +141,7 @@ int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trac
 }
 int coll_model_trace(const coll_model_t *m,const float a[3],const float b[3],float radius,coll_trace_t *trace) { (void)m;return coll_trace(a,b,radius,trace); }
 static int dialogue_init(const char *path) { (void)path; ++audio_live; return 0; }
-static void dialogue_shutdown(void) { --audio_live; }
+static void dialogue_shutdown(void) { if(audio_live>0) --audio_live; }   /* a map without a dialogue index shuts down what is not up */
 static void dialogue_stop(void) { ++stop_calls; }
 static uint32_t dialogue_duration_ms(uint32_t tag) { return tag==42 ? 100 : 0; }
 static void dialogue_music_stop(void) {}
@@ -148,7 +153,9 @@ static void dialogue_set_volumes(int voice,int music) { (void)voice;(void)music;
 static int load_package(campaign_t *c,const char *path) { (void)path;return campaign_load(c,package_path); }
 static int load_scenes(const char *path) { (void)path;return fail_scene_load?-1:cinematic_load(scene_path); }
 static int play_campaign_scene(unsigned scene,const video_t *video) {
-    (void)video; ++scene_runs;
+    (void)video;
+    if(!map_has_cinematics(map_current())) return 0;   /* the chain tests run the a10 script as a30 / a50: no cinematics are loaded there */
+    ++scene_runs;
     assert(cinematic_start(scene)==0);
     if(!scene_skip) {
         int active=1;
@@ -161,8 +168,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinematic_stop();return 0;
 }
 static int level_view(const char *name,const controls_t *controls,const video_t *video,int resume) {
-    (void)controls;(void)video;(void)resume; assert(name && audio_live==1);
+    (void)controls;(void)video;(void)resume; assert(name && audio_live==(map_has_dialogue(map_current()) ? 1 : 0));
     ++level_view_calls;
+    if(win_stub) { --win_stub;return 4; }   /* the map is won */
     if(skip_stub) {   /* work item F: accept in the skip window (level_view returns 5 with the window open) or a retry without one */
         if(skip_stub==1) { skip_window=1;skip_saved=1; }
         skip_stub=0;
@@ -176,7 +184,7 @@ static int level_view(const char *name,const controls_t *controls,const video_t 
     }
     return 1; /* pause at first gameplay handoff */
 }
-static void campaign_thanks(const char *title) { (void)title; }
+static void campaign_thanks(const char *title) { (void)title; ++thanks_calls; }
 #define campaign_load load_package
 static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
 static int door_collision_load(const char *path) { (void)path;return 0; }
@@ -328,6 +336,31 @@ int main(int argc,char **argv) {
     actor=gameplay_spawn(&gameplay,first->id,(uint16_t)first->encounter,first->model_tag,
                          (uint8_t)first->kind,(uint8_t)first->faction,first->pos,first->yaw);
     assert(actor>=0 && gameplay.actors[actor].health>7);
+    /* Mission chain (work item I): main.c main_won_map_private level+1 -> ui_set_next_level. A won compiled map begins the next compiled map at the same
+       difficulty with a won save; the last compiled map ends on the thanks screen; Continue after a win walks the same chain. */
+    {
+        scene_skip=1;set_map_calls=0;save_wins=0;thanks_calls=0;
+        map_select(MAP_A10);win_stub=1;
+        assert(level_campaign(1,2,NULL,NULL,180)==1);
+        assert(set_map_calls==1 && set_map_last==1 && map_current()==1 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==2 && campaign_valid);   /* a10 -> a30 */
+        map_select(1);set_map_calls=0;save_wins=0;win_stub=1;
+        assert(level_campaign(1,3,NULL,NULL,180)==1);
+        assert(set_map_calls==1 && set_map_last==2 && map_current()==2 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==3);   /* a30 -> a50, not the thanks screen */
+        set_map_calls=0;save_wins=0;win_stub=1;
+        assert(level_campaign(1,3,NULL,NULL,180)==0);
+        assert(set_map_calls==0 && save_wins==1 && thanks_calls==1 && !campaign_valid && !checkpoint_valid && !audio_live);   /* a50 is the last compiled map (b30 is Alpha): thanks + won save */
+        /* CONTINUE after a win (the VMU file decides): the next compiled map, or the last one again */
+        save_t *won=calloc(1,sizeof(*won));assert(won);
+        static const struct { unsigned saved, expect; } continues[] = { {0,1}, {1,2}, {2,2} };
+        for(unsigned i=0;i<3;i++) {
+            won->map=(uint8_t)continues[i].saved;won->difficulty=1;won->won=1;won->bsp=0;
+            vmu_size=save_pack(won,vmu_blob,sizeof(vmu_blob));assert(vmu_size);
+            set_map_calls=0;set_map_last=99;
+            assert(level_campaign(5,3,NULL,NULL,180)==1);
+            assert(set_map_calls==1 && set_map_last==continues[i].expect && map_current()==continues[i].expect && campaign.state.difficulty==1);
+        }
+        free(won);vmu_size=0;map_select(MAP_A10);
+    }
     campaign_free(&campaign);
     fail_scene_load=1;
     assert(level_campaign(1,1,NULL,NULL,180)<0);

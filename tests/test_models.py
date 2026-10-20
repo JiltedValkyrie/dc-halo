@@ -24,8 +24,8 @@ class SlotRuleTests(unittest.TestCase):
     GEOMS = list(range(12))
 
     def test_the_policy_constants_are_halo64_and_the_spec(self):
-        self.assertEqual((cm.VEHICLE_BUDGET, cm.VEHICLE_FAR_MIN, cm.VEHICLE_MAX_TRIANGLES), (600, 250, 700))
-        self.assertEqual(cm.VEHICLE_FAR_SHARE, 0.4)
+        self.assertEqual((cm.VEHICLE_BUDGET, cm.VEHICLE_FAR_MIN, cm.VEHICLE_MAX_TRIANGLES), (600, 250, 900))
+        self.assertEqual(cm.VEHICLE_FAR_SHARE, 0.6)
         # Halo-64 LOD_PREFERENCE (low, super low, medium, high, super high) as OpenCE slot indices
         self.assertEqual([SLOTS[k] for k in cm.VEHICLE_SLOT_PREFERENCE], ["low", "super low", "medium", "high", "super high"])
         self.assertEqual(SLOTS, ("super low", "low", "medium", "high", "super high"))
