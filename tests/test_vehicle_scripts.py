@@ -72,6 +72,12 @@ INVENTORY = {
     "vehicle palette": [{"name": {"path": "vehicles\\warthog\\warthog"}}, {"name": {"path": "vehicles\\pelican\\pelican"}}],
 }
 MODULE = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=("warthog",))
+# work item E: a module with seat labels and a named biped, over an inventory that has the scenario the biped is looked up in
+INVENTORY_E = dict(INVENTORY, encounters=[{"name": "enc", "squads": [{"name": "sq0"}, {"name": "sq1"}]}], bipeds=[{"name": 2, "position": [1.0, 2.0, 3.0], "rotation": [0.5, 0.0, 0.0]}])
+MODULE_E = types.SimpleNamespace(NAME="t", threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=("warthog",),
+                                 SEAT_LABELS={"warthog": ("W-driver", "W-passenger", "W-gunner")}, NAMED_BIPEDS={"gunner": ("enc", "sq1")})
+SQ1 = ("ref", 17, 0x80010000)   # enc/sq1: kind 2 (a squad), squad 1, encounter 0
+ENC = ("ref", 17, 0x00000000)
 NO_VEHICLES = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=())
 
 
@@ -102,7 +108,10 @@ class CompilerTests(unittest.TestCase):
         for name, value in (("TELEPORT", 2), ("ENTER", 3), ("EXIT", 4), ("ENTERABLE", 5), ("FREE_RIDERS", 10)):
             self.assertIn(f"CAMP_VEH_{name} = {value}" if name != "FREE_RIDERS" else f"CAMP_VEH_{name} = {value}", header)
         self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
-                                      "load_squad": 12, "unload": 13, "camera": 14})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera
+                                      "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable
+        self.assertEqual(pnames.index("CAMP_P_VEH_GOING"), cc.PRED["veh_going"])
+        self.assertIn("CAMP_VEH_GO_TO = 15", header)
+        self.assertIn("CAMP_VQ_GOING", header)
         self.assertEqual(pnames.index("CAMP_P_VEH_REC_TIME"), cc.PRED["veh_rec_time"])
         self.assertEqual(pnames.index("CAMP_P_CAMERA_TIME"), cc.PRED["camera_time"])
         for name, value in (("LOAD_MAGIC", 7), ("HOVER", 8), ("RECORDING", 9), ("CARGO", 11), ("LOAD_SQUAD", 12), ("UNLOAD", 13)): self.assertIn(f"CAMP_VEH_{name} = {value}", header)
@@ -139,6 +148,59 @@ class CompilerTests(unittest.TestCase):
         c = self.compiler(["unit_enter_vehicle", ["player0"], JEEP, ("text", "")])                # no seat name: OpenCE does nothing, the compiler says so
         self.assertEqual((self.events(c), len(c.skips)), ([], 1))
         with self.assertRaises(ValueError): self.compiler(["unit_enter_vehicle", GUNNER, JEEP, ("text", "w-gunner")], strict=True)
+
+    def compiler_e(self, *statements, strict=False, expression=False):
+        nodes, data = hs_nodes(*statements)
+        c = cc.Compiler(INVENTORY_E, {"nodes": nodes, "expressions": []}, strict=strict, module=MODULE_E)
+        c.owner = "t"
+        for d in data: (c.expression if expression else c.statement)(d)
+        return c
+
+    def test_ai_go_to_vehicle_is_a_seat_mask_event(self):
+        """ai_go_to_vehicle (ai_script.c :2903): the ai reference, the vehicle and the lower case substring of the seat label, compiled to the seat mask of the type (bit n = the n'th seat);
+        the override form (:2930) sets bit 16. A text that matches no seat, or a vehicle the runtime does not simulate, is skipped and logged."""
+        c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "Gunner")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "passenger")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "")],
+                            ["ai_go_to_vehicle_override", SQ1, JEEP, ("text", "w-pass")])
+        self.assertEqual(self.events(c), [(0, 15, 4.0), (0, 15, 2.0), (0, 15, 7.0), (0x80010000, 15, float(2 | 65536))])
+        self.assertEqual(c.skips, [])
+        c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "nonsense")], ["ai_go_to_vehicle", ENC, PELICAN, ("text", "rider")])
+        self.assertEqual((self.events(c), [k["op"] for k in c.skips]), ([], ["ai_go_to_vehicle", "ai_go_to_vehicle"]))
+        with self.assertRaises(ValueError): self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "nonsense")], strict=True)
+        c = self.compiler(["ai_go_to_vehicle", ENC, JEEP, ("text", "gunner")])                  # a module with no seat labels cannot make the mask: skipped
+        self.assertEqual((self.events(c), len(c.skips)), ([], 1))
+
+    def test_ai_going_to_vehicle_is_a_real_predicate(self):
+        c = self.compiler_e(["ai_going_to_vehicle", JEEP], expression=True)
+        self.assertEqual(self.tokens(c), [("veh_going", 0, 0.0)])
+        c = self.compiler_e(["ai_going_to_vehicle", PELICAN], expression=True)                   # not simulated: the skip constant, as before
+        self.assertEqual((len(c.skips), c.skips[0]["kind"], c.skips[0]["op"]), (1, "predicate", "ai_going_to_vehicle"))
+        nodes, data = hs_nodes(["sleep_until", ["=", 0.0, ["ai_going_to_vehicle", JEEP]], 45.0])
+        c = cc.Compiler(INVENTORY_E, {"nodes": nodes, "expressions": []}, strict=False, module=MODULE_E)
+        c.owner = "t"
+        for d in data: c.statement(d)
+        self.assertEqual((c.gated, [self.tokens(c)]), ([], [[("const", 0, 0.0), ("veh_going", 0, 0.0), ("=", 0, 0.0)]]))   # a real wait: no gated row, no proceed constant
+        waits = [r for r in c.code if r[0] == cc.OPS["wait"]]
+        self.assertEqual(len(waits), 1)
+        self.assertEqual((waits[0][3], waits[0][4]), (45, -1.0))                                   # its own period, and no timeout (the script gives none)
+
+    def test_a_named_biped_is_a_spawn_of_its_squad(self):
+        """object_create / object_destroy / unit_enter_vehicle / ai_attach of the module's NAMED_BIPEDS biped: events on the named reference (kind 3 | the object name), the attach is
+        a no-op for the squad the module names and a skipped (logged) op for any other"""
+        ref = cc.CAMP_AI_NAMED | 2
+        c = self.compiler_e(["object_create", GUNNER], ["unit_enter_vehicle", GUNNER, JEEP, ("text", "W-Gunner")], ["ai_attach", GUNNER, SQ1], ["object_destroy", GUNNER])
+        every = [tuple(r[1:5]) for r in c.code if r[0] == cc.OPS["event"]]
+        self.assertEqual(every, [(cc.EVENT["spawn"], ref, 0, 0.0), (cc.EVENT["vehicle"], ref, 3 | 0 << 8, float(cc.label_hash("w-gunner") | 1 << 16)),
+                                 (cc.EVENT["actor"], ref, cc.ACTOR_DESTROY, 0.0)])
+        self.assertEqual(c.skips, [])
+        self.assertEqual({2: {"object": "gunner", "encounter": 0, "squad": 1, "ref": 0x80010000}},
+                         {k: {x: v[x] for x in ("object", "encounter", "squad", "ref")} for k, v in c.named_bipeds.items()})
+        c = self.compiler_e(["ai_attach", GUNNER, ENC])                                            # the encounter, not the squad the module says
+        self.assertEqual((len([r for r in c.code if r[0] == cc.OPS["event"]]), [k["op"] for k in c.skips]), (0, ["ai_attach"]))
+        c = self.compiler(["object_create", GUNNER])                                               # a module without NAMED_BIPEDS: the plain object event (no unit exists)
+        self.assertEqual([tuple(r[1:3]) for r in c.code if r[0] == cc.OPS["event"]], [(cc.EVENT["object"], 2)])
+        bad = types.SimpleNamespace(NAME="t", NAMED_BIPEDS={"nobody": ("enc", "sq1")}, threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=())
+        with self.assertRaises(ValueError): cc.named_bipeds(INVENTORY_E, bad)
+        self.assertEqual({}, cc.named_bipeds(INVENTORY, MODULE_E))                                 # a synthetic inventory with no scenario: nothing to look up
 
     def test_exit_enterable_teleport_and_rider_freeing(self):
         c = self.compiler(["unit_exit_vehicle", ["player0"]], ["unit_exit_vehicle", JEEP], ["unit_set_enterable_by_player", JEEP, False],
@@ -200,7 +262,7 @@ class RealA30Tests(unittest.TestCase):
         # 8 hovers and 15 recordings (mission_first 3, the three build scripts 2 each, the three extractions 1 + the takeoff of their cutscene 1), 7 cargo seats.
         # P-C3 adds the 13 scripted c_dropships: 16 teleports, 32 hovers, 38 recordings, the 12 squad loads and the 96 unloads (12 squads x 8 seats).
         # P-C4 adds the 4 Banshees: 4 teleports, 4 enterable flags, 4 pilot loads (mask 1: the driver seat) and 4 flights (lz_banshee_1 / _2 once each, lz_banshee_3 once per ship).
-        self.assertEqual({2: 32, 4: 10, 5: 14, 7: 3, 8: 40, 9: 62, 10: 8, 11: 7, 12: 16, 13: 96, 14: 1}, by_op)   # P-C5: + the 5 pod teleports and recordings (3 lifeboats, 2 intro pods) and the one camera_set_relative
+        self.assertEqual({2: 32, 3: 1, 4: 10, 5: 14, 7: 3, 8: 40, 9: 62, 10: 8, 11: 7, 12: 16, 13: 96, 14: 1, 15: 45, 16: 34, 17: 11}, by_op)   # P-C5: + the 5 pod teleports and recordings (3 lifeboats, 2 intro pods) and the one camera_set_relative; work item E: the gunner's enter (3) and the 45 ai_go_to_vehicle (15); work item F: the 34 unit_open / unit_close (16) and the 11 object_set_collideable (17)
         jeeps = {i for i, o in enumerate(self.inv["object names"]) if o["name"] in ("jeep", "jeep2", "jeep3")}
         foehammers = {i for i, o in enumerate(self.inv["object names"]) if o["name"].startswith("foehammer_")}
         cships = {i for i, o in enumerate(self.inv["object names"]) if "_cship" in o["name"] and o["name"] != "river_pipe_cship"}   # river_pipe_cship has no script (SPEC P-C1)
@@ -238,9 +300,9 @@ class RealA30Tests(unittest.TestCase):
 
     def test_the_rejected_vehicle_ops_are_the_pelican_ones_only(self):
         rejected = {k["op"] for k in self.comp.skips if k["op"] in ("vehicle_test_seat_list", "unit_set_enterable_by_player", "unit_enter_vehicle")}
-        self.assertEqual({"unit_enter_vehicle"}, rejected)      # P-C2: the Pelican seat tests are real; P-C4: so are the Banshees' enterable flags; the named gunner stays skipped
+        self.assertEqual({"unit_enter_vehicle"}, rejected)      # P-C2: the Pelican seat tests are real; P-C4: so are the Banshees' enterable flags; the Chief's pod entry stays skipped
         self.assertEqual(0, sum(k["op"] == "unit_set_enterable_by_player" for k in self.comp.skips))
-        self.assertEqual(2, sum(k["op"] == "unit_enter_vehicle" for k in self.comp.skips))   # the named gunner and (P-C5) the Chief entering intro_pod_2
+        self.assertEqual(1, sum(k["op"] == "unit_enter_vehicle" for k in self.comp.skips))   # (P-C5) the Chief entering intro_pod_2; the named gunner boards since work item E
         # nothing that names a foehammer is skipped any more except the AI's boarding and the object collision toggles
         for k in self.comp.skips:
             if k["op"] in ("recording_play_and_hover", "recording_play_and_delete", "vehicle_hover", "object_teleport", "recording_time", "vehicle_load_magic", "vehicle_unload"):
@@ -299,9 +361,17 @@ for old, new in (
 PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name) { (void)index; (void)name; }   /* P-C5: level.c camera_set_relative; tests/test_pods.py covers it */\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_frame", "vehicle_script_event")
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
+                    "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
 
-HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n", "static void vehicle_riders_frame(void);\n") \
+HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n"
+                         "static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */\n",
+                         "static void vehicle_riders_frame(void);\nstatic void vehicle_lost_riders(void);\n") \
+    + "#define BOARD_FLOOR_LIFT 3.0f   /* level.c: the same value */\n" \
+    + "static unsigned forgotten[16]; static int forgotten_count;\n" \
+    + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
+    + "__attribute__((weak)) int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) { (void)s; return index < campaign.spawn_count && campaign_spawn_matches(&campaign.spawns[index], ref); }   /* ai.c is not linked: the plain squad match */\n" \
+    + "__attribute__((weak)) void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) { if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD; }\n" \
     + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
     + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
     +"\n".join(level_function(n) for n in SCRIPT_FUNCTIONS) + r'''
@@ -556,6 +626,90 @@ int main(int argc, char **argv) {
         uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
         assert(vehicle_ride_spawns(&vehicles, pinned, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 0);
     }
+
+    /* 10. work item E: ai_go_to_vehicle (units of a reference walk to the free seats of the mask, nearest first), ai_going_to_vehicle, the named biped gunner seated by name, and the units
+     * that ride a vehicle that object_destroy deletes (objects.c object_delete_recursive) */
+    reset();
+    create_object(12, 1);
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    ai_data.storage = (void *)&ai_data;
+    vehicle_defs.seat_markers = &vehicle_seat_marker[0][0];                            /* level.c sets it when the models load: the board step reads the seat markers through it */
+    {
+        float focus[3] = { 30.0f, -8.0f, g_floor_z };
+        for (int i = 0; i < 120; i++) { gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    }
+    static campaign_spawn_t board_spawns[4];
+    memset(board_spawns, 0, sizeof(board_spawns));
+    for (int k = 0; k < 4; k++) { board_spawns[k].id = (uint32_t)k; board_spawns[k].encounter = 1; board_spawns[k].squad = k == 3 ? 1 : 0; }
+    board_spawns[3].flags = (7u + 1u) << CAMPAIGN_SPAWN_NAMED_SHIFT;                 /* the named biped of object 7 */
+    campaign.spawn_count = 4; campaign.spawns = board_spawns;
+    campaign.state.spawn_active[0] = 0x7;                                              /* spawns 0..2 placed; the named one (3) is made by its object_create */
+    {
+        const float *com = vehicles.v[slot].com;
+        const float away[3] = { 6.0f, 3.0f, 9.0f };                                    /* spawn 0, 1, 2: 6, 3 and 9 wu from the origin along x */
+        for (int k = 0; k < 3; k++) {
+            gameplay_actor_t *a = &gameplay.actors[10 + k];
+            memset(a, 0, sizeof(*a));
+            a->occupied = 1; a->id = (uint32_t)k; a->state = GP_IDLE;
+            a->pos[0] = com[0] + away[k]; a->pos[1] = com[1]; a->pos[2] = g_floor_z;
+        }
+    }
+    vehicle_op(CAMP_VEH_GO_TO, 12, 1u, 6.0f);                                         /* the whole encounter 1, the seats passenger and gunner (bits 1, 2) */
+    assert(vehicle_board_count(&vehicles, slot) == 2);
+    assert(vehicle_board_find(&vehicles, 1) >= 0 && vehicles.board[vehicle_board_find(&vehicles, 1)].seat == 1);            /* the nearest unit (spawn 1) takes the passenger seat */
+    assert(vehicle_board_find(&vehicles, 0) >= 0 && vehicles.board[vehicle_board_find(&vehicles, 0)].seat == 2);            /* the next (spawn 0) the gunner seat */
+    assert(vehicle_board_find(&vehicles, 2) < 0);                                      /* and the farthest stays */
+    assert((ai_state.unit[0].flags & AI_U_BOARD) && (ai_state.unit[1].flags & AI_U_BOARD) && !(ai_state.unit[2].flags & AI_U_BOARD));
+    assert(vehicle_campaign_query(NULL, CAMP_VQ_GOING, 12, 0, NULL) == 2 && vehicle_campaign_query(NULL, CAMP_VQ_GOING, 13, 0, NULL) == 0);   /* ai_going_to_vehicle; no such vehicle: 0 */
+    {
+        uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        assert(vehicle_board_spawns(&vehicles, pinned, VEHICLE_BOARD_MAX) == 2);      /* populate_actors keeps them resident */
+    }
+    {
+        float dest[3];
+        assert(level_board_dest(NULL, 1, dest) == 2);                                  /* a walk with no spot yet: the unit stands */
+        vehicle_boarding_tick();
+        assert(level_board_dest(NULL, 1, dest) == 1 && fabsf(dest[2] - g_floor_z) < 1e-3f);   /* the floor under the seat, as the actors position */
+        assert(level_board_dest(NULL, 2, dest) == 0);                                  /* a unit that was not sent */
+        float seat_w[3];
+        vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][1].pos, seat_w);
+        assert(fabsf(dest[0] - seat_w[0]) < 1e-3f && fabsf(dest[1] - seat_w[1]) < 1e-3f);
+        gameplay.actors[11].pos[0] = seat_w[0] + 0.3f; gameplay.actors[11].pos[1] = seat_w[1];   /* spawn 1 arrives within 0.7 wu */
+        vehicle_boarding_tick();
+        assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 2 && vehicle_board_find(&vehicles, 1) < 0);
+        assert(!(ai_state.unit[1].flags & AI_U_BOARD) && (ai_state.unit[0].flags & AI_U_BOARD));   /* it sits: its walk flag clears; the other still walks */
+        assert(vehicle_campaign_query(NULL, CAMP_VQ_GOING, 12, 0, NULL) == 1);
+        { float focus[3] = { 30.0f, -8.0f, g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+        assert(vehicles.v[slot].rider_actor[1] == 12 && (gameplay.actors[11].ai_flags & GP_AI_SEATED));   /* bound to its slot, held at the seat */
+    }
+    vehicle_op(CAMP_VEH_GO_TO, 12, 1u, 6.0f);                                         /* the seats are filled or walked to: nobody else is sent */
+    assert(vehicle_board_count(&vehicles, slot) == 1 && vehicle_board_find(&vehicles, 2) < 0);
+    gameplay.actors[10].state = GP_DEAD;                                               /* the walker dies: its walk ends and the seat is free again */
+    vehicle_boarding_tick();
+    assert(vehicle_board_count(&vehicles, slot) == 0 && !(ai_state.unit[0].flags & AI_U_BOARD) && vehicles.v[slot].rider[2] == 0);
+    /* the named biped gunner: nothing before its object_create (the spawn is not placed), then its seat is reserved by spawn at once, resident or not */
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_AI_NAMED | 7u, (float)(hash("w-gunner") | 1u << 16));
+    assert(vehicles.v[slot].rider[2] == 0);
+    campaign.state.spawn_active[0] |= 0x8;                                             /* object_create @gunner: the spawn is placed */
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_AI_NAMED | 7u, (float)(hash("w-gunner") | 1u << 16));
+    assert(vehicles.v[slot].rider[2] == 2 && vehicles.v[slot].rider_spawn[2] == 4 && vehicles.v[slot].gunner == VEHICLE_RESERVED_SLOT);
+    {
+        uint16_t pinned[VEHICLE_MAX * VEHICLE_MAX_SEATS];
+        assert(vehicle_ride_spawns(&vehicles, pinned, VEHICLE_MAX * VEHICLE_MAX_SEATS) == 2);   /* the passenger (spawn 1) and the gunner (spawn 3) are kept resident */
+    }
+    vehicle_op(CAMP_VEH_GO_TO, 12, 1u, 6.0f + 65536.0f);                              /* the override form: the gunner seat is filled, the passenger seat too: still nobody */
+    assert(vehicle_board_count(&vehicles, slot) == 0);
+    /* object_destroy @jeep: the vehicle and the units seated in it are deleted, not left standing where it was */
+    forgotten_count = 0;
+    create_object(12, 0);
+    vehicles_reconcile();
+    assert(!vehicles.v[slot].created);
+    assert(!campaign_spawn_alive(&campaign, 1) && !campaign_spawn_alive(&campaign, 3));   /* erased: inactive, no body */
+    assert(campaign_spawn_alive(&campaign, 0) && campaign_spawn_alive(&campaign, 2));     /* the others are untouched */
+    assert(forgotten_count == 2 && forgotten[0] + forgotten[1] == 4);
+    assert(!(ai_state.unit[1].flags & AI_U_BOARD) && !(ai_state.unit[3].flags & AI_U_BOARD));
+
     printf("0 failures\n");
     return 0;
 }

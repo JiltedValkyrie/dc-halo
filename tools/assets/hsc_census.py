@@ -59,13 +59,14 @@ for _op in ("ai_disregard", "ai_maneuver_enable", "ai_living_fraction", "object_
     CLASS[_op] = "implement now (new small op)"
 # P-A4 implemented the rest of the two classes above; these three stay skipped (spec log 48): the c_dropship collision toggle, the cutscene camera time,
 # and the four `ai_disregard` calls on named cutscene objects (setup_dead)
-CLASS["object_set_collideable"] = "skip and log (P-A4: c_dropship only, no objcoll toggle)"
+CLASS["object_set_collideable"] = "real since work item F: CAMP_VEH_COLLIDEABLE keeps the vehicle's no-collisions bit (nothing reads it yet: ships have no collision)"
 CLASS["camera_time"] = "skip and log (P-A4: cutscene extraction scripts only)"
 CLASS["ai_disregard"] = "implemented in P-A4 for ai references; the 4 rejected calls name cutscene objects (setup_dead): skip and log"
 CLASS["game_speed"] = "skip and log"
 CLASS["unit_has_weapon_readied"] = "real in the build (CAMP_P_WEAPON_READIED, tag path -> WPN_*); this census has no tag index, so it still lists it as rejected"
 CLASS["unit_solo_player_integrated_night_vision_is_active"] = "implemented (CAMP_P_NIGHT_VISION, units.c:2432)"
-for _op in ("damage_object", "activate_team_nav_point_object", "deactivate_team_nav_point_object",
+CLASS["damage_object"] = "real since work item F for (player0): CAMP_PLAYER_DAMAGE (the census has no tag index, so it still lists it as rejected); (player1) is a single-player no-op"
+for _op in ("activate_team_nav_point_object", "deactivate_team_nav_point_object",
             "cinematic_set_near_clip_distance", "camera_set_first_person",
             "camera_set_relative", "ai_allegiance", "ai_attach", "game_reverted", "list_count", "hud_show_motion_sensor",
             "custom_animation", "cinematic_skip_start_internal", "cinematic_skip_stop_internal", "cinematic_screen_effect_start",
@@ -78,7 +79,7 @@ for _op in ("object_teleport", "unit_set_enterable_by_player", "vehicle_test_sea
     CLASS[_op] = "vehicle class (D12)"
 CLASS["object_destroy"] = "vehicle class (D12); the 4 `cont_*_kill` actor destroys skip and log"
 CLASS["volume_test_objects"] = "vehicle class (D12 addition): a named vehicle list (jeep, jeep2, jeep3) in a volume"
-CLASS["ai"] = "skip and log (OpenCE ai_globals_ai_active, ai.c:556; cutscene scripts only)"
+CLASS["ai"] = "real since work item F: AI_OP_ACTIVE (OpenCE ai_globals_ai_active, ai.c:556; cutscene scripts only)"
 CLASS["ai_conversation"] = "capacity (D2: 64 conversations) and sound durations (real compile has them)"
 CLASS["if"] = "cutscene skip body (D3b): `(if (cinematic_skip_start) (cutscene))`"
 
@@ -429,7 +430,7 @@ def load(map_name):
     source = ht.ROOT / "assets_build" / map_name / "campaign"
     inventory = json.loads((source / "inventory.json").read_text())
     scripts = json.loads((source / "scripts.json").read_text())
-    return Census(inventory, scripts)
+    return Census(inventory, scripts, campaign_maps.load(map_name))   # the map's own module (a50 prunes globals, a30 and a10 behave as before)
 
 
 def report(census, map_name):

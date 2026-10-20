@@ -77,6 +77,7 @@ static int query(void *user, uint32_t kind, uint32_t name, uint32_t code, float 
     if (vi < 0) return 0;
     if (kind == CAMP_VQ_SEAT_TEST) return vehicle_test_seat_list_players(&defs, &vs.v[vi], code & 0xffffu);
     if (kind == CAMP_VQ_REC_TIME) return vehicle_recording_time(&vs, &defs, vi);
+    if (kind == CAMP_VQ_GOING) return vehicle_board_count(&vs, vi);   /* ai_going_to_vehicle (work item E): this route has no walking marines, so it is 0 */
     vehicle_bounding_centre(&defs, &vs.v[vi], point);
     return 1;
 }

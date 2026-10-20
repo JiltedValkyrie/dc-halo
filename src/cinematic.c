@@ -10,7 +10,9 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION, OP_PATH,
        OP_SOUND_STOP = 20,
        OP_LOD = 21,     /* dce-map-editor per-actor character LOD: aux 1 high, 2 low (level.c placement_t.lod); CREATE resets it to auto */
-       OP_VPATH = 22 }; /* a vehicle under a recorded unit control follows the baked DCVP path aux of campaign/cinematic_vpaths.bin from this tick */
+       OP_VPATH = 22,   /* a vehicle under a recorded unit control follows the baked DCVP path aux of campaign/cinematic_vpaths.bin from this tick */
+       OP_NEAR = 23,    /* cinematic_set_near_clip_distance: value[0] the distance in wu, 0 = default (cinematic_stop compiles to NEAR 0); arg = aux = 0 */
+       OP_FADE = 24 };  /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -42,6 +44,8 @@ static cinematic_event_t pending[64];
 static unsigned pending_read, pending_write;
 static float elapsed_ticks, motion_start_ticks, camera_start, camera_end, camera_inverse, camera_from[7], camera_to[7];
 static int playing, failed;
+/* player_effects.c:205 screen_fade_definition: colour, start (here the scene tick), ticks (-1 = NONE: no fade), fading out */
+static struct { float rgb[3], start; int ticks, out; } fade;
 static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE FROM THE AUTUMN"};
 
 /* Bit check remains valid under -ffast-math. */
@@ -59,6 +63,8 @@ void cinematic_stop(void) {
     frame.actors = actors;
     frame.fov = 1.22173048f;
     elapsed_ticks = motion_start_ticks = camera_start = camera_end = camera_inverse = 0;
+    memset(&fade, 0, sizeof(fade));
+    fade.ticks = -1;   /* player_effect_initialize_for_new_map: screen_fade.ticks = NONE */
 }
 
 void cinematic_unload(void) {
@@ -289,7 +295,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_VPATH || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_FADE || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -313,6 +319,9 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
+    if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
+    if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||
+                             e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)) return 0;
     if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX || e->op == OP_SOUND_STOP) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
@@ -407,6 +416,24 @@ done:
     return result;
 }
 
+/* OpenCE camera/camera_scripting.c:288 vectors3d_from_euler_angles3d (math/real_math.c:391 -> matrix_math.c:656-686): forward and up are rows 0 and 2
+ * of matrix4x3_rotation_from_angles:
+ *   forward = (cy cp, sy cr - cy sp sr, cy sp cr + sy sr), up = (-sp, -cp sr, cp cr).
+ * set_camera (level.c) wants forward = (cp' cy', cp' sy', sp'), right = (sy', -cy', 0), up = (-sp' cy', -sp' sy', cp') rolled about forward,
+ * so y' = atan2(f.y, f.x), p' = asin(f.z), r' = atan2(-up.right0, up.up0). Checked against OpenCE's forward and up on 20000 random poses
+ * and on all 292 a10 camera points (max error 1e-14). Hand-written: SH4ZAM's shz_atan2f is 0.01 rad off and this runs once per point at load. */
+void cinematic_camera_angles(float yaw, float pitch, float roll, float out[3]) {
+    shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch), r = shz_sincosf(roll);
+    float fx = y.cos * p.cos, fy = y.sin * r.cos - y.cos * p.sin * r.sin, fz = y.cos * p.sin * r.cos + y.sin * r.sin;
+    float ux = -p.sin, uy = -p.cos * r.sin, uz = p.cos * r.cos;
+    float yaw2 = atan2f(fy, fx), pitch2 = asinf(fz < -1.0f ? -1.0f : fz > 1.0f ? 1.0f : fz);
+    shz_sincos_t y2 = shz_sincosf(yaw2), p2 = shz_sincosf(pitch2);
+    float rx = y2.sin, ry = -y2.cos;                                   /* right0 */
+    float upx = -p2.sin * y2.cos, upy = -p2.sin * y2.sin, upz = p2.cos;   /* up0 */
+    float roll2 = atan2f(-(ux * rx + uy * ry), ux * upx + uy * upy + uz * upz);
+    out[0] = yaw2; out[1] = pitch2; out[2] = roll2;
+}
+
 int cinematic_load(const char *path) {
     cinematic_unload();
     char fallback[64];
@@ -422,6 +449,12 @@ int cinematic_load(const char *path) {
     if (!events || fread(events, sizeof(event_t), event_count, file) != event_count ||
         fgetc(file) != EOF || ferror(file)) goto invalid;
     if (load_paths(path ? path : fallback) < 0 || load_vpaths(path ? path : fallback) < 0) goto invalid;
+    for (uint32_t n = 0; n < event_count; ++n) {   /* OpenCE's camera angles, once: cinematic_camera_angles */
+        event_t *e = &events[n];
+        if (e->op == OP_CAMERA && finite_value(e->value[3]) && finite_value(e->value[4]) && finite_value(e->value[5]) &&
+            e->value[3] >= -100 && e->value[3] <= 100 && e->value[4] >= -100 && e->value[4] <= 100 && e->value[5] >= -100 && e->value[5] <= 100)
+            cinematic_camera_angles(e->value[3], e->value[4], e->value[5], e->value + 3);
+    }
     uint32_t expected_first = 0;
     for (unsigned i = 0; i < 3; ++i) {
         const scene_t *scene = &scenes[i];
@@ -507,7 +540,7 @@ static int apply(const event_t *e) {
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
         actor->parent_object = UINT32_MAX;
-        actor->animation_index = -1; actor->animation_start = 0;
+        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
@@ -540,6 +573,10 @@ static int apply(const event_t *e) {
             memcpy(actor->position, e->value, 12);
             actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
             actor->vpath = -1;   /* object_teleport (hs_object_orient): the vehicle starts again from the flag; a VPATH of the same tick, if any, follows */
+            /* the same for a biped's baked walk: the teleport ends it (a finished path held its last sample over the flag); a recording
+             * still running walks on from the flag in the PATH of this tick the compiler bakes (build_cinematics.py object_teleport).
+             * A seated unit keeps its seat clip path: cinematic_mount places it on the seat whatever its own pose says. */
+            if (actor->parent_object == UINT32_MAX) { actor->path = -1; actor->locomotion_clip = NULL; }
         }
         break;
     case OP_SCALE:
@@ -586,6 +623,7 @@ static int apply(const event_t *e) {
         if (actor) {
             actor->animation_index = e->aux == UINT32_MAX ? -1 : (int32_t)e->aux;
             actor->animation_start = (float)e->tick / 30.0f;
+            actor->animation_end = e->aux == UINT32_MAX ? 0.0f : (float)e->tick + e->value[0] - 1.0f;   /* value[0]: frames, 1..65535 (validate_event) */
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
@@ -598,6 +636,11 @@ static int apply(const event_t *e) {
     case OP_SOUND_STOP:
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, 0};
+        break;
+    case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
+    case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
+        memcpy(fade.rgb, e->value, sizeof(fade.rgb));
+        fade.ticks = (int)e->aux; fade.out = e->arg == 1; fade.start = (float)e->tick;
         break;
     default: return -1;
     }
@@ -691,6 +734,17 @@ static __attribute__((noinline)) void vpath_pose(const vpath_t *p, float t, floa
     *roll = atan2_refined(lz, uz);
 }
 
+/* OpenCE units.c:10441-10445 / :10491: the update on which a user (custom) animation reaches its last frame (model_animations.c:539, frame_index + 1 ==
+ * frame_count, result 2) sets the unit's desired state, the move clip of the recording's throttle (units.c:8013: never sooner, a user animation is not
+ * interruptable). Dreamcast reduction: only a unit with a baked path (a recording, or a seat clip) takes it here, its path's clip being that state; a unit
+ * without one keeps the last frame (its source idle would be seat aware: the bridge crew's pchair idles, the cryo Chief's CT-driver idle). */
+static void end_custom_animations(float ticks) {
+    for (uint32_t n = 0; n < frame.actor_count; ++n) {
+        cinematic_actor_t *a = &actors[n];
+        if (a->path >= 0 && a->animation_index >= 0 && ticks >= a->animation_end) a->animation_index = -1;
+    }
+}
+
 static void update_vpaths(float ticks) {
     for (uint32_t n = 0; n < frame.actor_count; ++n) {
         cinematic_actor_t *a = &actors[n];
@@ -699,6 +753,26 @@ static void update_vpaths(float ticks) {
         if (t < 0) continue;
         vpath_pose(&vpaths[a->vpath], t, a->position, &a->yaw, &a->pitch, &a->roll);
     }
+}
+
+/* player_effects.c:755-771 player_effect_get_screen_flash: while ticks != NONE and (fading out, or the fade has not run its ticks), a lighten
+ * flash of the colour at intensity = the cosine transition (periodic_functions.c:387, (sin(pi x - pi/2) + 1) / 2 = (1 - cos(pi x)) / 2) of
+ * the elapsed fraction, 1 - that for a fade in; ticks 0: intensity 1. A finished fade in clears ticks to NONE. The lighten blend
+ * (rasterizer_xbox_screen_effect.c:1259: ONE, INVSRCALPHA with the colour premultiplied by the intensity) is the plain alpha blend of
+ * the colour at alpha = intensity, which is what level.c draws. */
+static void update_fade(float ticks) {
+    frame.fade_argb = 0;
+    if (fade.ticks < 0) return;
+    float t = ticks - fade.start;
+    if (!fade.out && t > (float)fade.ticks) { fade.ticks = -1; return; }
+    float x = fade.ticks > 0 ? t * shz_invf((float)fade.ticks) : 1.0f;
+    x = x < 0 ? 0 : x > 1 ? 1 : x;
+    float intensity = fade.ticks > 0 ? (1.0f - shz_sincosf(3.14159265f * x).cos) * 0.5f : 1.0f;
+    if (!fade.out) intensity = 1.0f - intensity;
+    intensity = intensity < 0 ? 0 : intensity > 1 ? 1 : intensity;
+    uint32_t argb = (uint32_t)(intensity * 255.0f + 0.5f) << 24;
+    for (int c = 0; c < 3; ++c) argb |= (uint32_t)(fade.rgb[c] * 255.0f + 0.5f) << (16 - 8 * c);
+    frame.fade_argb = argb;
 }
 
 int cinematic_update(float dt) {
@@ -716,7 +790,9 @@ int cinematic_update(float dt) {
     }
     sample_camera(elapsed_ticks);
     update_paths(elapsed_ticks);
+    end_custom_animations(elapsed_ticks);
     update_vpaths(elapsed_ticks);
+    update_fade(elapsed_ticks);
     frame.elapsed = elapsed_ticks / 30.0f;
     frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?
         (elapsed_ticks - motion_start_ticks) / 30.0f : 0;

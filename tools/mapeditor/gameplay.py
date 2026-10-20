@@ -286,6 +286,8 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
                 where = f"objective {b}"
             elif etype == "equipment":
                 where = f"spawn {b}" if b != NONE else ""
+            elif etype == "object":
+                where = (object_names[b]["name"] if b < len(object_names) else str(b)) + (" (remove)" if c else " (create)")
             if target is not None:
                 anchor = target
             if anchor is None:
@@ -297,6 +299,30 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
             marker = Marker("events", (tname,), details, etype.upper(), COLOR["events"], bsps=(bsp,) if bsp is not None else ())
             out.append(make(f"gp:event:{pc}", "event", f"{etype} {where}".strip() + f"  ({tname})", pos, (0.0, 0.0, 0.0), marker))
     return out
+
+
+def script_objects(package, inventory) -> dict:
+    """{scenario object name: {'create', 'destroy'}} of the 'object' events of every compiled track (convert_campaign.py
+    emits one per object_create / object_create_anew / object_destroy of a named object; aux 1 = destroy). The editor asks
+    before removing one of these from the game: the mission script expects it."""
+    object_names = inventory.get("object names", [])
+    kind = cc.EVENT["object"]
+    out = {}
+    for op, a, b, c, _value in package.get("instructions", []):
+        if op != OP_EVENT or a != kind:
+            continue
+        name = object_names[b]["name"] if 0 <= b < len(object_names) else None
+        if name:
+            out.setdefault(name, set()).add("destroy" if c else "create")
+    return out
+
+
+def load_script_objects(catalog) -> dict:
+    """script_objects() of `catalog`'s campaign package (empty when it is not built)."""
+    package_path = catalog.paths.file("campaign/a10.dccp")
+    if not package_path.is_file():
+        return {}
+    return script_objects(cc.read_package(package_path), catalog.inventory)
 
 
 def load(catalog):

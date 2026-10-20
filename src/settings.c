@@ -1,12 +1,13 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 4
+#define VERSION 9
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
-#define VIDEO_MORE_AT 304   /* version 3: draw distance, object detail, particles, flashlight on objects, detail distance */
+#define VIDEO_MORE_AT 304   /* v3 five options; v5 bump; v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
+                               * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
-_Static_assert(VIDEO_MORE_AT + 5 <= SETTINGS_SIZE, "version 3 video options past the blob");
+_Static_assert(VIDEO_MORE_AT + 14 <= SETTINGS_SIZE, "video options past the blob");
 #define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
 #define OLD_RES_FULL 5      /* versions 1-3: index 5 was 100%; 0-4 were the render-to-texture scales, now the 320x240 video mode */
 
@@ -42,6 +43,13 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 2] = (uint8_t)m->video.particles;
     out[VIDEO_MORE_AT + 3] = (uint8_t)m->video.flash_objects;
     out[VIDEO_MORE_AT + 4] = (uint8_t)m->video.detail_distance;
+    out[VIDEO_MORE_AT + 5] = (uint8_t)m->video.bump_distance;
+    out[VIDEO_MORE_AT + 6] = (uint8_t)m->video.reflection_environment;
+    out[VIDEO_MORE_AT + 7] = (uint8_t)m->video.reflection_vehicles;
+    out[VIDEO_MORE_AT + 8] = (uint8_t)m->video.reflection_armour;
+    out[VIDEO_MORE_AT + 11] = (uint8_t)m->video.object_lighting;
+    out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
+    out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -68,6 +76,45 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.particles = data[VIDEO_MORE_AT + 2];
         m->video.flash_objects = data[VIDEO_MORE_AT + 3];
         m->video.detail_distance = data[VIDEO_MORE_AT + 4];
+        if (version >= 5)
+            m->video.bump_distance = data[VIDEO_MORE_AT + 5];
+        int old_preset_reflections = 1;   /* versions 6-8: the reflection bytes are what a preset stored (quality BASIC / FULL / FULL, all three on) */
+        int old_quality = -1;
+        if (version >= 9) {
+            m->video.reflection_environment = data[VIDEO_MORE_AT + 6];
+            m->video.reflection_vehicles = data[VIDEO_MORE_AT + 7];
+            m->video.reflection_armour = data[VIDEO_MORE_AT + 8];
+        } else if (version >= 6) {   /* quality OFF / BASIC / FULL and three target toggles -> a level per target */
+            int q = data[VIDEO_MORE_AT + 6], env = data[VIDEO_MORE_AT + 8], veh = data[VIDEO_MORE_AT + 9], arm = data[VIDEO_MORE_AT + 10];
+            int detail = m->video.object_detail;   /* the visor tessellation used to follow OBJECT DETAIL */
+            old_quality = q;
+            old_preset_reflections = env && veh && arm;
+            m->video.reflection_environment = q == 2 && env ? VIDEO_REFL_FULL : VIDEO_REFL_OFF;
+            m->video.reflection_vehicles = q != 0 && veh ? VIDEO_REFL_FULL : VIDEO_REFL_OFF;
+            m->video.reflection_armour = q == 0 ? VIDEO_REFL_OFF : detail <= 0 ? VIDEO_REFL_BASIC : detail == 1 || !arm ? VIDEO_REFL_MEDIUM : VIDEO_REFL_FULL;
+        }
+        if (version >= 7) {
+            m->video.object_lighting = data[VIDEO_MORE_AT + 11];
+            m->video.object_shadows = data[VIDEO_MORE_AT + 12];
+        }
+        if (version >= 8)
+            m->video.reflection_distance = data[VIDEO_MORE_AT + 13];
+        if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
+            static const int old_quality_of[VIDEO_PRESETS] = { 1, 2, 2 };
+            for (int p = 0; p < VIDEO_PRESETS && old_preset_reflections; p++) {
+                if (old_quality >= 0 && old_quality != old_quality_of[p]) continue;
+                video_t v = m->video;
+                v.reflection_environment = video_presets[p].reflection_environment;
+                v.reflection_vehicles = video_presets[p].reflection_vehicles;
+                v.reflection_armour = video_presets[p].reflection_armour;
+                if (version < 7) {
+                    v.object_lighting = video_presets[p].object_lighting;
+                    v.object_shadows = video_presets[p].object_shadows;
+                }
+                v.reflection_distance = video_presets[p].reflection_distance;
+                if (video_preset_of(&v) == p) { m->video = v; break; }
+            }
+        }
     }
     if (version >= 2) {
         m->video.hud_margin = data[14];

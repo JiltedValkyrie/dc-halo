@@ -881,12 +881,27 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
  * begin_movement_angle of the desired movement direction (facing_allows_movement = facing_dot > minimum_facing_dot, default cos 30 deg :2416,
  * the tag's begin_movement_angle cosine beyond 0.8 wu :2482; 0.95 when a wall lies within 0.4 wu ahead :2613-2636).
  * Dreamcast values: the tags' own are not exported to the port. 300 deg/s is the a10 cyborg's moving_turning_speed (docs/CAMPAIGN_PRESENTATION.md
- * recorded-biped table), used here for every actor kind (HYPOTHESIS for the covenant and marine bipeds). 30 deg is OpenCE's fallback value
+ * recorded-biped table), the default here; WP7b turn_step_of gives the elite and grunt their own. 30 deg is OpenCE's fallback value
  * (HYPOTHESIS: the a10 actor tags keep it). The wall test is the previous tick's blocked move (a->blocked) instead of OpenCE's 0.4 wu BSP line
  * test, which would add a world trace per moving actor per tick. */
 #define GP_TURN_STEP (5.2359878f * (1.0f / 30.0f))   /* 300 degrees a second, radians per tick */
 #define GP_BEGIN_MOVE_ANGLE 0.5235988f                /* acos(0.8660254) */
 #define GP_BEGIN_MOVE_ANGLE_WALL 0.3175604f           /* acos(0.95) */
+
+/* WP7b per kind turning speed (bipeds.c:3428-3460 moving_turning_speed / TICKS_PER_SECOND). Values as read from the a10 bipd tags by the
+ * investigation behind this change (cyborg and elite 5.894 rad/s = 338 deg/s, marine / crewman / captain 5.236 = 300, grunt 3.1416 = 180);
+ * I did not re-read the tags. The port has no cyborg or captain kind: GP_MARINE stands for the marine, captain and armored marine (300).
+ * Jackal and hunter: not read, they keep the old 300 (HYPOTHESIS). */
+static float turn_step_of(int kind) {
+    return kind == GP_ELITE ? 5.894f * (1.0f / 30.0f) : kind == GP_GRUNT ? 3.1416f * (1.0f / 30.0f) : GP_TURN_STEP;
+}
+
+/* actr flags standing_must_move_forward (bit 14) / crouching_must_move_forward (bit 15): actor_moving.c:3350-3361 clears moving_forced_by_aiming
+ * for the one that matches the stance (`crouch ? crouching : standing`). action_fight.c:104 sets moving_crouch FALSE, so a fighting unit reads the
+ * STANDING bit. As read by the investigation behind this change (the actr tags were not re-read by me): elite, grunt and the armored marine have
+ * neither bit, the captain has both, the crewman the crouching bit only, so only the captain turns to its movement and plays move-front. The port
+ * has no captain kind (it is a GP_MARINE here and strafes: a difference) and no crouching move, so every kind uses the aimed facing and there is
+ * no per-kind switch; add one here the day a kind with the standing bit exists. */
 
 static float wrap_pi(float angle) {
     if (!(angle > -1000.0f && angle < 1000.0f)) return 0.0f;   /* NaN, infinity or a runaway yaw: never spin in the loops below */
@@ -896,9 +911,9 @@ static float wrap_pi(float angle) {
 }
 
 /* Turns *yaw toward `want` by at most one tick of turning; returns the angle still to turn (signed). */
-static float turn_toward(float *yaw, float want) {
+static float turn_toward(float *yaw, float want, float max_step) {
     float diff = wrap_pi(want - *yaw);
-    float step = diff > GP_TURN_STEP ? GP_TURN_STEP : diff < -GP_TURN_STEP ? -GP_TURN_STEP : diff;
+    float step = diff > max_step ? max_step : diff < -max_step ? -max_step : diff;
     *yaw = wrap_pi(*yaw + step);
     return diff - step;
 }
@@ -906,7 +921,33 @@ static float turn_toward(float *yaw, float want) {
 /* No movement this tick: the body faces what the unit perceives (the old sense() snap, now at the turning rate). */
 static void face_target(gameplay_actor_t *a) {
     if (a->last_seen <= 0.0f || a->target == -2) return;
-    turn_toward(&a->yaw, shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]));
+    turn_toward(&a->yaw, shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]), turn_step_of(a->kind));
+}
+
+/* An armed unit that perceives a target. OpenCE: action_fight_control (ai/action_fight.c:100-122) sets look.primary_priority 5 (7 once
+ * combat_status >= 5) with the target as the primary direction; the look system aims at it. */
+static int engaged_armed(const gameplay_actor_t *a) {
+    return a->weapon != GP_NO_WEAPON && a->last_seen > 0.0f && a->target != -2;
+}
+
+/* actor_move_calculate_controlled_by_aiming (ai/actor_moving.c:2854-2929), exactly, in 2D. m is the unit movement vector, aim the unit vector to
+ * the target, face the current facing (cos yaw, sin yaw). The candidates are front m, back -m, "left" (-m.j, m.i) and "right" (m.j, -m.i)
+ * (:2872-2882, directions[2] and [3]); the first is taken, then each later one replaces the best when
+ *   aim_dot > best_aim_dot ? (face_dot > best_face_dot || best_face_dot < 0.5) : (face_dot > best_face_dot && aim_dot > 0.5)   (:2913-2916)
+ * so the unit keeps the candidate it already faces unless another aims clearly better: no flip-flop at the 45 degree boundary.
+ * Returns GP_MOVE_* and writes the candidate's vector to *want. */
+static int pick_move_facing(shz_vec2_t m, shz_vec2_t aim, shz_vec2_t face, shz_vec2_t *want) {
+    shz_vec2_t cand[4] = { m, shz_vec2_init(-m.x, -m.y), shz_vec2_init(-m.y, m.x), shz_vec2_init(m.y, -m.x) };
+    int best = -1;
+    float best_aim = 0.0f, best_face = 0.0f;
+    for (int i = 0; i < 4; i++) {
+        float aim_dot = shz_vec2_dot(cand[i], aim), face_dot = shz_vec2_dot(cand[i], face);
+        if (best < 0 || (aim_dot > best_aim ? (face_dot > best_face || best_face < 0.5f) : (face_dot > best_face && aim_dot > 0.5f))) {
+            best = i; best_aim = aim_dot; best_face = face_dot;
+        }
+    }
+    *want = cand[best];
+    return best;
 }
 
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
@@ -917,6 +958,12 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         goal = a->goal;   /* src/ai.c: a command list's destination, a path point or a firing position */
     } else if ((a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD))) {
         a->state = a->state == GP_ATTACK ? GP_ATTACK : GP_IDLE;   /* holds its place; it still shoots (attack()) */
+        /* WP7b: a unit that holds its place (src/ai.c sets GP_AI_HOLD only while engaged) faces what it perceives at its turning rate. WP7 had removed
+         * the yaw write from sense() and left this branch without a turn, so a unit that arrived kept its walking heading and shot from it. OpenCE:
+         * action_fight_control priority 5/7 aims at the target (action_fight.c:100-122) and the biped turns toward the aim (bipeds.c:3428-3526).
+         * A command list unit (OBEY) does the same only while it perceives a target and is armed (action_obey.c:1170-1176 targets then), and not
+         * while a go-to-and-face order owns the facing (GP_AI_KEEP_YAW: action_obey.c:1146-1160 exact_facing, which src/ai.c cl_perform writes). */
+        if ((a->ai_flags & GP_AI_HOLD) || (engaged_armed(a) && !(a->ai_flags & GP_AI_KEEP_YAW))) face_target(a);
         return;
     } else if (a->last_seen > 0.0f && a->target != -2) {
         float d2 = distance2(a->pos, a->last_target);
@@ -939,11 +986,27 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
-    float left = turn_toward(&a->yaw, shz_atan2f(dy, dx));   /* bipeds.c:3428-3460: the body turns toward the movement at the turning rate */
-    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2682 facing_allows_movement: no throttle yet */
+    /* The desired facing. Unengaged, or under a command list order: the movement heading (actor_moving.c:2538-2545, `facing_vector = desired_movement_vector`).
+     * Engaged: moving_forced_by_aiming (actor_looking.c:1961-1988; actor_moving.c:2529-2538) picks one of the four candidate facings of the
+     * movement vector by the aim (pick_move_facing). The world movement `delta` stays along the movement vector either way. */
+    float desired;
+    int dir = GP_MOVE_FRONT;
+    if (engaged_armed(a) && !(a->ai_flags & GP_AI_OBEY)) {
+        float ax = a->last_target[0] - a->pos[0], ay = a->last_target[1] - a->pos[1];
+        shz_vec2_t aim = shz_vec2_init(ax, ay);
+        if (shz_vec2_magnitude_sqr(aim) > 1.0e-8f) {   /* actor_look_decode_direction: a degenerate aim leaves the movement facing */
+            shz_sincos_t sc = shz_sincosf(a->yaw);
+            shz_vec2_t want;
+            dir = pick_move_facing(shz_vec2_init(dx * inv, dy * inv), shz_vec2_normalize(aim), shz_vec2_init(sc.cos, sc.sin), &want);
+            desired = shz_atan2f(want.y, want.x);
+        } else desired = shz_atan2f(dy, dx);
+    } else desired = shz_atan2f(dy, dx);
+    float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind));   /* bipeds.c:3428-3460: the body turns toward the desired facing at the turning rate */
+    if ((left < 0.0f ? -left : left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2682 facing_allows_movement: no throttle yet (measured against the desired facing) */
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         return;
     }
+    a->move_dir = (uint8_t)dir;   /* bipeds.c:3607-3635 reads the throttle: level.c picks move-front / back / left / right from it */
     a->state = GP_MOVE;
     a->moving = GP_MOVING_TICKS;   /* control.moving: the burst pattern (ai_fire) and the walk clip (level.c) read it */
     for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / GP_MOVE_GROUPS);
@@ -2265,14 +2328,19 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
-        } else if (p->kind == GP_PICKUP_HEALTH) {
-            if (g->player.health >= 100.0f) continue;
-            g->player.health += take;
-            if (g->player.health > 100.0f) g->player.health = 100.0f;
-        } else {
-            if (g->player.shield >= 100.0f) continue;
-            g->player.shield += take;
-            if (g->player.shield > 100.0f) g->player.shield = 100.0f;
+        } else if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD) {
+            /* Wall kits sit above the feet (OpenCE examines from the unit sphere centre). Walking-over uses the ground band;
+             * a high one is the action-button path (player_handle_action / _button_action_reload). */
+            if (p->pos[2] - pos[2] > 0.35f) continue;
+            if (p->kind == GP_PICKUP_HEALTH) {
+                if (g->player.health >= 100.0f) continue;
+                g->player.health += take;
+                if (g->player.health > 100.0f) g->player.health = 100.0f;
+            } else {
+                if (g->player.shield >= 100.0f) continue;
+                g->player.shield += take;
+                if (g->player.shield > 100.0f) g->player.shield = 100.0f;
+            }
         }
         if (!take) continue;
         p->amount -= (uint16_t)take;
@@ -2284,4 +2352,42 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         return 1;
     }
     return 0;
+}
+
+int gameplay_wall_kit(gameplay_t *g, const float pos[3], int take, gameplay_collected_t *out, const gameplay_world_t *world) {
+    if (!valid_pos(pos) || !out || g->player.dead) return 0;
+    int best = -1;
+    float best_d = 0.9f * 0.9f;
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        gameplay_pickup_t *p = &g->pickups[i];
+        if (!p->occupied || (p->kind != GP_PICKUP_HEALTH && p->kind != GP_PICKUP_SHIELD)) continue;
+        float dz = p->pos[2] - pos[2];
+        if (dz <= 0.35f || dz > 1.5f) continue;
+        if (p->kind == GP_PICKUP_HEALTH && g->player.health >= 100.0f) continue;
+        if (p->kind == GP_PICKUP_SHIELD && g->player.shield >= 100.0f) continue;
+        float dx = p->pos[0] - pos[0], dy = p->pos[1] - pos[1], d2 = dx * dx + dy * dy;
+        if (d2 > best_d) continue;
+        float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+        float to[3] = { p->pos[0], p->pos[1], p->pos[2] };
+        if (trace(world, from, to, 0.0f) < 0.999f) continue;
+        best_d = d2;
+        best = i;
+    }
+    if (best < 0) return 0;
+    gameplay_pickup_t *p = &g->pickups[best];
+    out->kind = p->kind; out->amount = p->amount; out->id = p->id; out->loaded = 0; out->age_q = 0;
+    if (!take) return 1;
+    unsigned grab = p->amount;
+    if (p->kind == GP_PICKUP_HEALTH) {
+        g->player.health += grab;
+        if (g->player.health > 100.0f) g->player.health = 100.0f;
+    } else {
+        g->player.shield += grab;
+        if (g->player.shield > 100.0f) g->player.shield = 100.0f;
+    }
+    p->amount = 0; p->occupied = 0;
+    for (int k = 0; k < g->pickup_save_count; k++)
+        if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = 0; break; }
+    emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+    return 1;
 }

@@ -69,6 +69,15 @@ class PlayerDeathWiring(unittest.TestCase):
         self.assertNotRegex(before.rstrip()[-40:], r"else\s*\{$")
         self.assertIn("gameplay.player.dead", function(source, "save_checkpoint"))   # and a checkpoint is refused while dead
 
+    def test_a_death_and_a_revert_end_the_checkpoint_request(self):
+        # OpenCE main.c:930 main_lost_map (called by players.c:5139 when every player is dead) and main_revert_map / main_reset_map / main_skip_cinematic all clear saving_map: a request
+        # in progress does not survive the death, and none outlives the revert (the restored script sits after its game_save). The host half is test_campaign_integration.
+        source = level_source()
+        died = function(source, "player_died")
+        self.assertIn("autosave_cancel(&autosave);campaign.saving=0;", died)
+        self.assertIn("autosave_init(&autosave);campaign.saving=0;", function(source, "restore_checkpoint"))
+        self.assertIn("autosave_init(&autosave);campaign.saving=0;", function(source, "campaign_begin_state"))
+
     def test_the_killing_blow_detaches_the_view_and_starts_the_death(self):
         source = level_source()
         event = function(source, "combat_event")

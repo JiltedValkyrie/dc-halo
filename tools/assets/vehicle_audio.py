@@ -1,0 +1,546 @@
+#!/usr/bin/env python3
+"""Bake the object-attached looping sounds of the gameplay vehicles of one map (vehicles spec F7, docs/AUDIO.md "Vehicle sound").
+
+  python tools/assets/vehicle_audio.py --map a30 [--plan]
+      --plan   census only: no audio is converted, nothing is written
+
+Only a map whose campaign module declares VEHICLES = True has gameplay vehicles (tools/assets/export_vehicles.py); every other map (a10
+included, its ships are cutscene cards) is left alone and any earlier output of this tool is removed.
+
+What OpenCE does and what is baked (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+  objects/objects.c attachments_new :3272-3370   every `lsnd` attachment of an object tag becomes a game_looping_sound with the attachment's
+        marker and its primary scale function (function reference - 1, NONE = always audible at scale 1)
+  sound/game_sound.c game_looping_sound_new :357-395, update_potentially_audible_looping_sound :1183-1300   the sound is serviced while its
+        function is active (object_get_function_value: the function's `active` flag); scale = the function's output
+  objects/objects.c object_compute_function_values :5144-5290 + object_get_function_value :1548-1580   the function chain (periodic one/zero,
+        scale by an incoming or outgoing value, invert, add, scale result, transition curve, bounds, scale by, turn off with)
+  units/vehicles.c vehicle_export_function_values :608-790, units/units.c unit_export_function_values :1130-1215   the incoming values
+  sound/sound_manager.c update_channel_for_looping_sound :2882-3080   gain = track gain x ((one - zero) x scale + zero) x gain modifier x
+        permutation gain, pitch = ((one - zero) x scale + zero) x random pitch, played by the pitch range whose bend bounds hold it
+
+Output (assets_build/<map>/):
+  sfx/vehsfx.bin                'DCVF' tables the runtime reads (src/vehsound.c; staged: sfx/*.bin; never any json on the disc)
+  sfx/play_blocks_vehsfx.json   the play blocks vehl<n> (loops, per set of BSPs that have the vehicle) and vehs0 (scripted one-shots that
+                                the sound pak cannot play: stereo or over 65534 samples); read by sfx_areas.py (build step `vehicle-audio`, before `sfx`)
+  vehicle_audio/loops.bin       baked clips (mono AICA ADPCM, at most 65534 samples)   PC only
+  vehicle_audio/vehicle_audio_report.json                                               PC only
+
+Departures (all Dreamcast: the AICA loop counter is 16 bit, only two free loop voices, 2 MB sound RAM): one track per lsnd (the first one that
+has audio; the Warthog's second engine layer and the dropship's second loop are left out), one version of one pitch range per sound
+(the range whose natural pitch is nearest the middle of the pitch the function sweeps; the runtime plays it at pitch / natural pitch),
+mono (the Pelican wind is a stereo pair, mixed down), a loop longer than 65534 samples at its rate is cut (covydrop: 10.6 s become 8.9 s),
+no start or end sound.  The runtime gives the ships two voices in all (nearest wins).
+
+DCVF (little endian, rows 4 byte aligned):
+  header 36   'DCVF', version u16 (1), type_count, att_count, fn_count, loop_count, block_count u16, offsets u32 x 5: types, atts, fns, loops,
+              blocks
+  type 20     modes u8[4][3] (the incoming values a..d: object function in, unit function in, vehicle function in, tag enum order), att_first u16,
+              att_count u8, fn_count u8, fn_first u16, vehicle_type u8, pad u8     one row per vehicle palette entry (= the vehicles.bin type)
+  fn 24       flags u16 (bit0 invert, bit1 additive, bit2 does not deactivate below the lower bound), wave u8 (0 one, 1 zero), transition u8
+              (0 linear, early, very early, late, very late, cosine), bounds u8 (0 clip, 1 clip and normalize, 2 scale to fit), scale_by,
+              add, scale_result s8 (FunctionScaleBy: 0 none, 1..4 a..d in, 5..8 a..d out), turn_off s8 (function index or -1), 3 pad,
+              lower, upper, scale f32
+  att 56      lsnd_tag u32 (review), loop s16 (index into loops, -1 no clip), marker s16 (DCMD marker index, -1 = node 0 origin), function s8
+              (-1 none, else 0..3), track_flags u8 (bit0 fade in at start, bit1 fade out at stop), pad u16, then f32: gain (track gain x gain
+              modifier x permutation gain), zero_gain, one_gain, natural_pitch, zero_pitch, one_pitch, min_dist, max_dist, fade_in, fade_out (s),
+              max_bend
+  loop 8      block u16 (index into blocks), entry u16 (clip inside that block), rate u16 (baked), pad u16
+  block 16    char[16] play block name
+"""
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+
+MAGIC = b"DCVF"
+VERSION = 1
+HEADER = struct.Struct("<4s6H5I")
+TYPE = struct.Struct("<12BHBBHBB")
+FN = struct.Struct("<H3B4b3x3f")
+ATT = struct.Struct("<IhhbB2x11f")
+LOOP = struct.Struct("<4H")
+BLOCK_BYTES = 16
+for _s, _n in ((HEADER, 36), (TYPE, 20), (FN, 24), (ATT, 56), (LOOP, 8)):
+    assert _s.size == _n, (_s.format, _s.size, _n)
+
+NONE16 = -1
+BLOCK_LOOP, BLOCK_ONESHOT = "vehl", "vehs"
+OWN_BLOCK = re.compile(r"^veh[ls]\d+$")
+SOUND_DIR = "vehicle_audio"
+SIDE_FILE = "play_blocks_vehsfx.json"
+BANK = "vehsfx.bin"
+ONESHOT_PREFIX = "sound\\sfx\\vehicles\\"
+UNPLAYABLE_SAMPLES = 65534
+MAX_ATT = 4        # src/vehsound.h VEHSND_MAX_ATT: the Pelican has three
+MAX_FN = 4         # NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS
+
+# Modes of the incoming values the runtime evaluates (src/vehsound.c vehsound_mode_value); the enum order of the tags
+# (halotags ObjectFunctionIn / UnitFunctionIn / VehicleFunctionIn).  A function chain an attachment uses that reads any other mode
+# fails the build instead of playing at a guessed volume.
+SUPPORTED_VEHICLE_MODES = {"none", "speed absolute", "speed forward", "speed backward", "crouch", "jump", "hover", "thrust", "engine hack",
+                           "wingtip contrail new"}
+SUPPORTED_UNIT_MODES = {"none", "driver seat power", "gunner seat power"}
+SUPPORTED_OBJECT_MODES = {"none"}
+WAVES = ("one", "zero")
+SCALE_BY = ("none", "a in", "b in", "c in", "d in", "a out", "b out", "c out", "d out")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# the file: pack / unpack on plain dicts (testable without any tag)
+
+def pack(model):
+    """model dict -> vehsfx.bin bytes.  model: blocks [name], loops [dict(block, entry, rate)], types [dict(modes [[o,u,v] x 4], att_first,
+    att_count, fn_first, fn_count, vehicle_type)], fns [dict(...)], atts [dict(...)]."""
+    types, fns, atts, loops, blocks = model["types"], model["fns"], model["atts"], model["loops"], model["blocks"]
+    for name in blocks:
+        if not re.match(r"^[a-z0-9_]{1,15}$", name):
+            raise ValueError(f"bad block name {name!r}")
+    for t in types:
+        if len(t["modes"]) != 4 or any(len(m) != 3 or not all(0 <= x < 256 for x in m) for m in t["modes"]):
+            raise ValueError("a type holds the three modes of the incoming values a..d")
+        if t["att_count"] > MAX_ATT or t["fn_count"] > MAX_FN:
+            raise ValueError(f"at most {MAX_ATT} sound attachments and {MAX_FN} functions per vehicle")
+        if t["att_first"] + t["att_count"] > len(atts) or t["fn_first"] + t["fn_count"] > len(fns):
+            raise ValueError("type rows outside the tables")
+    out = bytearray(HEADER.size)
+    offsets = []
+
+    def table(rows, struct_, make):
+        while len(out) % 4:
+            out.append(0)
+        offsets.append(len(out))
+        for r in rows:
+            out.extend(make(struct_, r))
+
+    table(types, TYPE, lambda s, t: s.pack(*[x for m in t["modes"] for x in m], t["att_first"], t["att_count"], t["fn_count"], t["fn_first"],
+                                            t["vehicle_type"], 0))
+    table(atts, ATT, lambda s, a: s.pack(a["lsnd"], a["loop"], a["marker"], a["function"], a["track_flags"], a["gain"], a["zero_gain"], a["one_gain"],
+                                         a["natural_pitch"], a["zero_pitch"], a["one_pitch"], a["min_dist"], a["max_dist"], a["fade_in"],
+                                         a["fade_out"], a["max_bend"]))
+    table(fns, FN, lambda s, f: s.pack(f["flags"], f["wave"], f["transition"], f["bounds"], f["scale_by"], f["add"], f["scale_result"], f["turn_off"],
+                                       f["lower"], f["upper"], f["scale"]))
+    table(loops, LOOP, lambda s, l: s.pack(l["block"], l["entry"], l["rate"], 0))
+    table(blocks, struct.Struct("16s"), lambda s, b: s.pack(b.encode()))
+    while len(out) % 4:
+        out.append(0)
+    HEADER.pack_into(out, 0, MAGIC, VERSION, len(types), len(atts), len(fns), len(loops), len(blocks), *offsets)
+    return bytes(out)
+
+
+def unpack(data):
+    """bytes -> the dict pack() takes.  Refuses another magic or version and any table outside the file (the Python mirror of vehsound_load)."""
+    if len(data) < HEADER.size:
+        raise ValueError("vehsfx.bin: truncated header")
+    magic, version, nt, na, nf, nl, nb, *offs = HEADER.unpack_from(data, 0)
+    if magic != MAGIC or version != VERSION:
+        raise ValueError(f"vehsfx.bin: bad magic or version {magic!r} {version}")
+    sizes = (TYPE.size * nt, ATT.size * na, FN.size * nf, LOOP.size * nl, BLOCK_BYTES * nb)
+    for o, n in zip(offs, sizes):
+        if o < HEADER.size or o % 4 or o + n > len(data):
+            raise ValueError("vehsfx.bin: a table lies outside the file")
+    types, atts, fns, loops = [], [], [], []
+    for i in range(nt):
+        r = TYPE.unpack_from(data, offs[0] + TYPE.size * i)
+        types.append(dict(modes=[list(r[3 * k:3 * k + 3]) for k in range(4)], att_first=r[12], att_count=r[13], fn_count=r[14], fn_first=r[15],
+                          vehicle_type=r[16]))
+    keys = ("lsnd", "loop", "marker", "function", "track_flags", "gain", "zero_gain", "one_gain", "natural_pitch", "zero_pitch", "one_pitch",
+            "min_dist", "max_dist", "fade_in", "fade_out", "max_bend")
+    for i in range(na):
+        atts.append(dict(zip(keys, ATT.unpack_from(data, offs[1] + ATT.size * i))))
+    fkeys = ("flags", "wave", "transition", "bounds", "scale_by", "add", "scale_result", "turn_off", "lower", "upper", "scale")
+    for i in range(nf):
+        fns.append(dict(zip(fkeys, FN.unpack_from(data, offs[2] + FN.size * i))))
+    for i in range(nl):
+        b, e, rate, _ = LOOP.unpack_from(data, offs[3] + LOOP.size * i)
+        loops.append(dict(block=b, entry=e, rate=rate))
+    blocks = [data[offs[4] + BLOCK_BYTES * i:offs[4] + BLOCK_BYTES * (i + 1)].rstrip(b"\0").decode() for i in range(nb)]
+    return dict(blocks=blocks, loops=loops, types=types, fns=fns, atts=atts)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# the census (halotags): which attachments exist, which function they read, what the sound tags say
+
+def enum_index(options, name, what):
+    if name not in options:
+        raise ValueError(f"{what}: {name!r} is not one of {list(options)}")
+    return list(options).index(name)
+
+
+def function_rows(v, defs, path):
+    """The object's function block (at most four) as DCVF fn dicts, plus a note list.  Anything the runtime does not evaluate (a periodic
+    function other than one / zero, a period input, wobble, square wave, steps, sawtooth) is an error: the sound functions of the vehicles
+    use none of it, and a silent approximation would be a guess."""
+    out = []
+    transitions = defs["FunctionType"]["options"]
+    bounds = defs["FunctionBoundsMode"]["options"]
+    for i, f in enumerate(v["functions"]):
+        what = f"{path} function {i}"
+        if f["function"] not in WAVES:
+            raise ValueError(f"{what}: periodic function {f['function']!r} is not evaluated by the runtime (one and zero only)")
+        if f["scale period by"] != "none" or f["wobble magnitude"] or f["square wave threshold"] or f["step count"] > 1 or f["sawtooth count"]:
+            raise ValueError(f"{what}: period input, wobble, square wave, steps or sawtooth are not evaluated by the runtime")
+        out.append(dict(flags=int(f["flags"]) & 7, wave=WAVES.index(f["function"]), transition=enum_index(transitions, f["map to"], what),
+                        bounds=enum_index(bounds, f["bounds mode"], what), scale_by=enum_index(SCALE_BY, f["scale function by"], what),
+                        add=enum_index(SCALE_BY, f["add"], what), scale_result=enum_index(SCALE_BY, f["scale result by"], what),
+                        turn_off=int(f["turn off with"]), lower=float(f["bounds"][0]), upper=float(f["bounds"][1]),
+                        scale=float(f["scale by"])))
+    return out
+
+
+def incoming_modes(v, defs):
+    """modes[i] = [object, unit, vehicle] enum indices of the incoming value i (a..d), and their names."""
+    obj, unit, veh = (defs[k]["options"] for k in ("ObjectFunctionIn", "UnitFunctionIn", "VehicleFunctionIn"))
+    names, modes = [], []
+    for letter in "abcd":
+        o, u, w = v[f"{letter} in"], v[f"unit {letter} in"], v[f"vehicle {letter} in"]
+        names.append((o, u, w))
+        modes.append([enum_index(obj, o, f"{letter} in"), enum_index(unit, u, f"unit {letter} in"), enum_index(veh, w, f"vehicle {letter} in")])
+    return modes, names
+
+
+def dependencies(fns, start):
+    """The functions and the incoming values (0..3 = a..d) the chain of function `start` reads (objects.c object_compute_function_values)."""
+    seen, incoming, todo = set(), set(), [start]
+    while todo:
+        k = todo.pop()
+        if k in seen or not 0 <= k < len(fns):
+            continue
+        seen.add(k)
+        f = fns[k]
+        for ref in (f["scale_by"], f["add"], f["scale_result"]):
+            if 1 <= ref <= 4:
+                incoming.add(ref - 1)
+            elif ref >= 5:
+                todo.append(ref - 5)
+        if f["turn_off"] >= 0:
+            todo.append(f["turn_off"])
+    return seen, incoming
+
+
+def check_modes(path, fns, start, names):
+    """Raise when the chain of function `start` reads an incoming value whose mode the runtime does not compute."""
+    _, incoming = dependencies(fns, start)
+    bad = []
+    for i in sorted(incoming):
+        o, u, w = names[i]
+        for mode, ok in ((o, SUPPORTED_OBJECT_MODES), (u, SUPPORTED_UNIT_MODES), (w, SUPPORTED_VEHICLE_MODES)):
+            if mode not in ok:
+                bad.append(f"{'abcd'[i]} in = {mode!r}")
+    if bad:
+        raise ValueError(f"{path}: the sound function reads incoming values the runtime does not compute: {', '.join(bad)}")
+
+
+def snd_numbers(node, cls_options):
+    """The numbers of a snd! tag the loop needs (sound_manager.c update_channel_for_looping_sound)."""
+    import ambient_bank as ab
+    cls = node["sound class"]
+    cls = cls_options[cls] if isinstance(cls, int) and cls < len(cls_options) else cls
+    mn, mx = ab.snd_distances(node["minimum distance"], node["maximum distance"], cls)
+    gm = node["random gain modifier"]
+    gm = gm[0] if isinstance(gm, tuple) else gm
+    return dict(min_dist=float(mn), max_dist=float(mx), base_gain=float(gm), zero_gain=float(node["zero gain modifier"]),
+                one_gain=float(node["one gain modifier"]), zero_pitch=float(node["zero pitch modifier"]),
+                one_pitch=float(node["one pitch modifier"]), max_bend=float(node["maximum bend per second"]),
+                ranges=[float(r["natural pitch"]) for r in node["pitch ranges"]])
+
+
+def pick_range(naturals, zero_pitch, one_pitch):
+    """Index of the pitch range whose natural pitch is nearest (in ratio) the middle of the pitch the function sweeps.  The runtime plays the
+    clip at pitch / natural pitch (sound_manager.c: properties.pitch = pitch x pitch_range->playback_rate, playback rate = 1 / natural)."""
+    lo, hi = sorted((max(zero_pitch, 1e-3), max(one_pitch, 1e-3)))
+    mid = math.sqrt(lo * hi)
+    return min(range(len(naturals)), key=lambda i: abs(math.log(max(naturals[i], 1e-3) / mid)))
+
+
+def census(m, name, index, boxes, report):
+    """Everything the map says about vehicle sound, without any audio.  Returns dict(types, fns, atts, placements_bsps, loops_wanted, oneshots)."""
+    import export_vehicles as ev
+    import halotags as ht
+    scn = m.find("scnr")[0].node
+    defs = ht.schema().defs
+    cls_options = defs["SoundClass"]["options"]
+    models_pak = (ROOT / "assets_build" / name / "models.pak").read_bytes()
+    areas = [e["structure bsp"].path.split("\\")[-1] for e in scn["structure bsps"]]
+    used_bsps = {}                                # palette type -> set of area names with a placement
+    for pl in scn["vehicles"]:
+        mask = 0
+        pos = tuple(pl["position"])
+        for b, box in enumerate(boxes):
+            if box is not None and bool(((box[0] - 0.5 <= pos) & (pos <= box[1] + 0.5)).all(1).any()):
+                mask |= 1 << b
+        names = {areas[b] for b in range(len(areas)) if (mask == 0 or mask >> b & 1) and areas[b] in index}   # no BSP holds it: any may
+        used_bsps.setdefault(int(pl["type"]), set()).update(names)
+    types, fns_all, atts_all, snds = [], [], [], {}
+    for k, entry in enumerate(scn["vehicle palette"]):
+        tag = entry["name"].tag
+        v = tag.node
+        modes, mode_names = incoming_modes(v, defs)
+        vtype = v["vehicle type"]
+        vtype = ev.VEHICLE_TYPES.index(vtype) if vtype in ev.VEHICLE_TYPES else int(vtype)
+        row = dict(modes=modes, att_first=len(atts_all), att_count=0, fn_first=len(fns_all), fn_count=0, vehicle_type=vtype, path=tag.path)
+        sounds = []
+        if k in used_bsps:
+            dcmd_names, _, _, _ = ev.dcmd_tables(models_pak, v["model"].tag.index)
+            sounds = ev.sound_attachments(v, dcmd_names)
+        if sounds:
+            fns = function_rows(v, defs, tag.path)
+            if len(sounds) > MAX_ATT:
+                raise ValueError(f"{tag.path}: {len(sounds)} lsnd attachments, the runtime keeps {MAX_ATT}")
+            row["fn_count"] = len(fns)
+            fns_all.extend(fns)
+            for s in sounds:
+                if s["function"] >= len(fns):
+                    raise ValueError(f"{tag.path}: attachment function {s['function']} but the tag has {len(fns)} functions")
+                if s["function"] >= 0:
+                    check_modes(tag.path, fns, s["function"], mode_names)
+                lsnd = m.tags[s["lsnd"]].node
+                track = None
+                for t in lsnd["tracks"]:
+                    if t["loop"]:
+                        track = t
+                        break
+                att = dict(lsnd=s["lsnd"], path=s["path"], function=s["function"], marker=s["marker_index"], marker_name=s["marker"], type=k,
+                           track=None, bsps=sorted(used_bsps[k]), skipped_tracks=0)
+                if track is not None:
+                    att["track"] = dict(snd=track["loop"].tag.index, snd_path=track["loop"].tag.path, flags=int(track["flags"]) & 3,
+                                        gain=float(track["gain"]), fade_in=float(track["fade in duration"]), fade_out=float(track["fade out duration"]))
+                    att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
+                    snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
+                atts_all.append(att)
+            row["att_count"] = len(sounds)
+        types.append(row)
+    return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, areas=areas)
+
+
+def oneshots(m, name, by_tag, snds_needed_elsewhere):
+    """snd! tags of the vehicle sound folder that a script or the globals play as one-shots and that the sound pak cannot play (stereo or too
+    long): the lifeboat crash is stereo, so sfx_play never started it.  Returns tag list (sorted)."""
+    import ambient_bank as ab
+    import sfx_areas as sa
+    scn = m.find("scnr")[0].node
+    shared = ab.other_users(m, sa.Reach(m), scn)
+    out = []
+    for tag in sorted(shared):
+        t = m.tags[tag]
+        rows = by_tag.get(tag, [])
+        if not rows or not t.path.lower().startswith(ONESHOT_PREFIX) or tag in snds_needed_elsewhere:
+            continue
+        if all(r["pak"] == "sfx" and (r["channels"] > 1 or r["samples"] > UNPLAYABLE_SAMPLES) for r in rows):
+            out.append(tag)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# audio
+
+def bake_oneshot(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=11025):
+    """One snd! (halomap record) -> dict(data, rate, samples): the first version of the first range with data, mixed down to mono at
+    min(source rate, max_rate), at most 65534 samples (the sound pak's playable limit)."""
+    import ambient_bank as ab
+    import halomap
+    for r in sound["ranges"]:
+        for v in range(r["actual"]):
+            chunks = halomap.version_chain(r, v)
+            if not chunks or any(not p["size"] or p["compression"] not in (0, 1) for p in chunks):
+                continue
+            raw = [hm_data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks]
+            rate = min(sound["rate"], max_rate)
+            pcm = ab.decode_chain(raw, sound["compression"], sound["rate"], sound["channels"], ffmpeg, rate, tmp, f"o{sound['index']}")
+            pcm = pcm[:UNPLAYABLE_SAMPLES & ~7]
+            n = len(pcm) & ~7
+            if n < 64:
+                raise ValueError(f"{sound['name']}: too short")
+            return dict(data=ab.adpcm(pcm[:n], rate, wav2adpcm, tmp, f"o{sound['index']}"), rate=rate, samples=n, seconds=n / rate)
+    return None
+
+
+def build(name, plan_only=False, jobs=None):
+    import ambient_bank as ab
+    import halotags as ht
+    import sfx_areas as sa
+    cfg = ht.config()
+    base = ROOT / "assets_build" / name
+    sfx_dir = base / "sfx"
+    out_dir = base / SOUND_DIR
+    import campaign_maps
+    module = campaign_maps.load(name)
+    if module is None or not getattr(module, "VEHICLES", False):
+        clean(base)
+        print(f"{name}: no gameplay vehicles, no vehicle sound")
+        return None
+    audio = ht.audio_dir(name)
+    manifest = json.loads((audio / "audio_manifest.json").read_text(encoding="utf-8"))
+    index = json.loads((base / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))
+    by_tag = {}
+    for e in manifest["entries"]:
+        by_tag.setdefault(e["tag"], []).append(e)
+    m = ht.load_map(name)
+    scn = m.find("scnr")[0].node
+    boxes = []
+    for e in scn["structure bsps"]:
+        short = e["structure bsp"].path.split("\\")[-1]
+        path = base / "bsp" / f"{short}.dcb"
+        boxes.append(sa.chunk_boxes(path) if path.exists() else None)
+    report = dict(map=name, notes=[])
+    c = census(m, name, index, boxes, report)
+    shared = ab.other_users(m, sa.Reach(m), scn)
+    wanted = {}                                   # snd tag -> {area}
+    for a in c["atts"]:
+        t = a["track"]
+        if t is None:
+            report["notes"].append(f"{a['path']}: no track with a loop sound")
+            continue
+        if t["snd"] in shared:
+            report["notes"].append(f"{t['snd_path']}: also played as a one-shot by the globals or a script, so it cannot live in the loop block: silent")
+            a["track"] = None
+            continue
+        rows = by_tag.get(t["snd"], [])
+        if not rows or rows[0]["pak"] != "sfx":
+            report["notes"].append(f"{t['snd_path']}: no sound-effect audio in the manifest")
+            a["track"] = None
+            continue
+        wanted.setdefault(t["snd"], set()).update(a["bsps"])
+    shots = oneshots(m, name, by_tag, set(wanted))
+    report["wanted_loops"] = {str(k): sorted(v) for k, v in wanted.items()}
+    report["oneshots"] = shots
+    if plan_only:
+        print(json.dumps(report, indent=1))
+        print(f"{name}: {len(c['atts'])} sound attachments on {sum(1 for t in c['types'] if t['att_count'])} vehicle types, {len(wanted)} loop sounds, "
+              f"{len(shots)} one-shots to make playable")
+        return report
+
+    ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg") or sys.exit("ffmpeg not found")
+    wav2adpcm = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
+    if not wav2adpcm.exists():
+        wav2adpcm = wav2adpcm.with_suffix("")
+    from halomap import HaloMap
+    from xiso import XIso
+    hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
+    sounds = {s["index"]: s for s in hm.sounds() if s["index"] in wanted or s["index"] in shots}
+    baked, shot_audio, chosen = {}, {}, {}
+    with tempfile.TemporaryDirectory(prefix="halovehsnd_") as t, ThreadPoolExecutor(jobs or os.cpu_count() or 4) as ex:
+        tmp = Path(t)
+        tags = sorted(wanted)
+        jobs_list = []
+        for tag in tags:
+            n = c["snds"][tag]
+            k = pick_range(n["ranges"], n["zero_pitch"], n["one_pitch"]) if n["ranges"] else 0
+            chosen[tag] = k
+            rec = sounds.get(tag)
+            if rec is None or k >= len(rec["ranges"]):
+                jobs_list.append(None)
+            else:
+                jobs_list.append(dict(rec, ranges=[rec["ranges"][k]]))
+        for tag, r in zip(tags, ex.map(lambda rec: ab.bake_loop(rec, ffmpeg, str(wav2adpcm), tmp, hm.data) if rec else None, jobs_list)):
+            if r:
+                baked[tag] = r
+        for tag, r in zip(shots, ex.map(lambda tag: bake_oneshot(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, shots)):
+            if r:
+                shot_audio[tag] = r
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # play blocks: the loops per set of areas (one read per block), the one-shots for every area
+    loops_bin = bytearray()
+    blocks_json, block_names, loop_rows, loop_of = [], [], [], {}
+    uses = {tag: wanted[tag] for tag in baked}
+    for k, (areas, tags) in enumerate(ab.group_by_bsps(uses)):
+        bname = f"{BLOCK_LOOP}{k}"
+        entries = []
+        for i, tag in enumerate(tags):
+            b = baked[tag]
+            while len(loops_bin) % 32:
+                loops_bin.append(0)
+            entries.append(dict(tag=tag, file=f"{SOUND_DIR}/loops.bin", offset=len(loops_bin), size=len(b["data"]), rate=b["rate"], channels=1,
+                                samples=b["samples"], loop=True))
+            loops_bin += b["data"]
+            loop_of[tag] = len(loop_rows)
+            loop_rows.append(dict(block=len(block_names), entry=i, rate=b["rate"]))
+        blocks_json.append(dict(name=bname, bsps=list(areas), entries=entries))
+        block_names.append(bname)
+    if shot_audio:
+        entries = []
+        for tag in sorted(shot_audio):
+            b = shot_audio[tag]
+            while len(loops_bin) % 32:
+                loops_bin.append(0)
+            entries.append(dict(tag=tag, file=f"{SOUND_DIR}/loops.bin", offset=len(loops_bin), size=len(b["data"]), rate=b["rate"], channels=1,
+                                samples=b["samples"]))
+            loops_bin += b["data"]
+        blocks_json.append(dict(name=f"{BLOCK_ONESHOT}0", bsps=None, entries=entries))
+    (out_dir / "loops.bin").write_bytes(loops_bin)
+    sfx_dir.mkdir(parents=True, exist_ok=True)
+    (sfx_dir / SIDE_FILE).write_text(json.dumps({"blocks": blocks_json}, indent=1), encoding="utf-8")
+
+    # tables
+    atts = []
+    for a in c["atts"]:
+        t = a["track"]
+        row = dict(lsnd=a["lsnd"], loop=-1, marker=a["marker"], function=a["function"], track_flags=0, gain=0.0, zero_gain=1.0, one_gain=1.0,
+                   natural_pitch=1.0, zero_pitch=1.0, one_pitch=1.0, min_dist=1.0, max_dist=1.0, fade_in=0.0, fade_out=0.0, max_bend=0.0)
+        if t is not None and t["snd"] in loop_of:
+            n = c["snds"][t["snd"]]
+            b = baked[t["snd"]]
+            k = chosen[t["snd"]]
+            row.update(loop=loop_of[t["snd"]], track_flags=t["flags"], gain=t["gain"] * n["base_gain"] * float(b["perm_gain"]), zero_gain=n["zero_gain"],
+                       one_gain=n["one_gain"], natural_pitch=n["ranges"][k] if n["ranges"] else 1.0, zero_pitch=n["zero_pitch"], one_pitch=n["one_pitch"],
+                       min_dist=n["min_dist"], max_dist=n["max_dist"], fade_in=t["fade_in"], fade_out=t["fade_out"], max_bend=n["max_bend"])
+        elif t is not None:
+            report["notes"].append(f"{t['snd_path']}: no audio could be baked: silent")
+        atts.append(row)
+    types = [{k: v for k, v in t.items() if k != "path"} for t in c["types"]]
+    model = dict(blocks=block_names, loops=loop_rows, types=types, fns=c["fns"], atts=atts)
+    data = pack(model)
+    if pack(unpack(data)) != data:
+        raise ValueError("vehsfx.bin does not read back to the same bytes")
+    (sfx_dir / BANK).write_bytes(data)
+    per_area = {}
+    for b in blocks_json:
+        for area in (b["bsps"] if b["bsps"] is not None else list(index)):
+            per_area[area] = per_area.get(area, 0) + sum(e["size"] for e in b["entries"])
+    report.update(bank_bytes=len(data), clip_bytes=len(loops_bin), resident_bytes_per_area=per_area,
+                  loops={str(t): dict(range=chosen[t], natural_pitch=c["snds"][t]["ranges"][chosen[t]] if c["snds"][t]["ranges"] else None,
+                                      rate=b["rate"], samples=b["samples"], source_seconds=round(b["seconds"], 2), version=b["version"])
+                         for t, b in baked.items()},
+                  oneshot_clips={str(t): dict(rate=b["rate"], samples=b["samples"]) for t, b in shot_audio.items()},
+                  blocks=[dict(name=b["name"], bsps=b["bsps"], bytes=sum(e["size"] for e in b["entries"])) for b in blocks_json],
+                  attachments=[dict(type=c["types"][a["type"]]["path"], lsnd=a["path"], function=a["function"], marker=a["marker_name"],
+                                    loop=a["track"]["snd_path"] if a["track"] else None, skipped_tracks=a["skipped_tracks"]) for a in c["atts"]])
+    (out_dir / "vehicle_audio_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    worst = max(per_area.items(), key=lambda kv: kv[1], default=("-", 0))
+    print(f"{name}: {len(atts)} sound attachments, {len(baked)} loops + {len(shot_audio)} one-shots ({len(loops_bin) / 1024:.0f} KB), vehsfx.bin {len(data)} B, "
+          f"worst area {worst[0]} {worst[1] / 1024:.0f} KB")
+    for n in report["notes"][:8]:
+        print("  note:", n)
+    return report
+
+
+def clean(base):
+    """A map without gameplay vehicles: drop what an earlier run wrote (a stale bank would be staged, a stale block would reach the index)."""
+    (base / "sfx" / BANK).unlink(missing_ok=True)
+    (base / "sfx" / SIDE_FILE).unlink(missing_ok=True)
+    shutil.rmtree(base / SOUND_DIR, ignore_errors=True)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--map", default="a30")
+    ap.add_argument("--plan", action="store_true", help="census only")
+    ap.add_argument("--jobs", type=int, default=0)
+    a = ap.parse_args(argv)
+    build(a.map, a.plan, a.jobs or None)
+
+
+if __name__ == "__main__":
+    main()

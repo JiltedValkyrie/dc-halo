@@ -9,9 +9,11 @@
 #include "ai_fire.h"  /* ai_fire_t: the burst state of one actor (the implementation is compiled into gameplay.c) */
 
 #define GP_MAX_ACTORS 32
-#define GP_MAX_PICKUPS 32
-#define GP_MAX_DROP_RESIDENT (GP_MAX_PICKUPS / 2)
-#define GP_MAX_PERSISTENT 512
+/* Resident pickup slots: placed pickups spawn within 3 wu of the player (level.c populate_pickups) and need a slot each, dropped weapons are held to
+ * GP_MAX_DROP_RESIDENT of them. a30's crash site has 20 placed pickups within 3 wu of one spot (tools/assets/audit_a30_spawns.py), so 20 + 16 drops fit. */
+#define GP_MAX_PICKUPS 40
+#define GP_MAX_DROP_RESIDENT 16
+#define GP_MAX_PERSISTENT 768   /* >= CAMPAIGN_MAX_SPAWNS (a50 has 689 spawn rows; tests/stream_test.c checks it) */
 #define GP_MAX_WAYPOINTS 8
 #define GP_MAX_PROJECTILES 64      /* one pool: player shots, actor shots and grenades (docs/plans/weapons/SPEC.md D3) */
 #define GP_PROJ_TRACE_BUDGET 16    /* world traces per 30 Hz tick; a projectile over budget waits and moves later in one segment */
@@ -43,6 +45,9 @@
 #define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it neither moves nor fires and src/ai.c leaves it alone; damage and sight still apply */
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
+#define GP_AI_KEEP_YAW 128u      /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
+/* gameplay_actor_t.move_dir: OpenCE's _actor_facing_* candidates (actor_moving.c:248-254) */
+enum { GP_MOVE_FRONT = 0, GP_MOVE_BACK = 1, GP_MOVE_FACE_LEFT = 2, GP_MOVE_FACE_RIGHT = 3 };
 #define GP_PREFER_NONE (-1)       /* gameplay_actor_t.prefer: no preferred target */
 #define GP_PREFER_PLAYER (-3)     /* ai_try_to_fight_player */
 #define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
@@ -183,6 +188,9 @@ typedef struct {
     uint8_t moving;                /* control.moving: > 0 while the unit is under throttle (move_actor sets GP_MOVING_TICKS, tick_actor_vitality counts it down);
                                     * level.c picks the walk clip and the footsteps from it (bipeds.c:3607-3634 derives the state from the throttle) */
     uint8_t blocked;               /* WP7: consecutive ticks the body's move was blocked and made under half its step (control.movement_thwarted, actor_moving.c:2169); src/ai.c reads it */
+    uint8_t move_dir;              /* WP7b, derived each throttle tick (not saved): the actor_move_calculate_controlled_by_aiming candidate facing the body keeps while it moves
+                                    * (actor_moving.c:2854-2929): GP_MOVE_FRONT, GP_MOVE_BACK, GP_MOVE_FACE_LEFT (faces m rotated +90 degrees: moves to its right, throttle.j -1, the
+                                    * move-right clip) or GP_MOVE_FACE_RIGHT (faces m rotated -90: the move-left clip, throttle.j +1; bipeds.c:3607-3635). 0 unless it is engaged */
     /* PERF_PLAN phase 7, actor dormancy (OpenCE actors.c:3978-4034 actor_general_update, encounters.c:704-778): dormant_desire = the body's cluster is
      * outside the player's PVS (refreshed every 30 ticks, encounters.c:2300 encounters_test_activation); dormant_ticks = become_dormant_timer (60
      * ticks of desire while it may sleep, reset only on a wake, actors.c:3041); dormant = actor->meta.dormant: no sense, sight memory, move, fire,
@@ -390,6 +398,9 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world);
 int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world);
+/* A wall health/shield kit (above the walk-over band). take 0: report the nearest in reach. take 1: apply it
+ * (OpenCE player_handle_action / _button_action_reload). 0 if none. */
+int gameplay_wall_kit(gameplay_t *g, const float pos[3], int take, gameplay_collected_t *out, const gameplay_world_t *world);
 /* ---- projectiles (docs/plans/weapons/SPEC.md W4; items/projectiles.c) ----
  * The tables come from weapons.bin (weapon.h) and are not copied: set them when a map loads (the pointers must outlive the game). */
 void gameplay_set_projectile_defs(const wpn_projectile_def_t *defs, unsigned def_count, const wpn_response_t *responses, unsigned response_count);

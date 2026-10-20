@@ -21,6 +21,17 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
   M8 plan: audit evidence, phase order, boot ladder, OpenCE citations, and the user's pre-authorized decisions (including the
   KOS `-DNDEBUG -DDBGLOG_DISABLED` rebuild). Follow its phases and workflow; log boot results in `docs/PERF_NOTES.md`.
 
+## Player-facing video settings stay in the README
+
+- `README.md` **Video settings** is what a player (and you) read to know what QUALITY and the VIDEO tabs (DISPLAY, WORLD, OBJECTS, REFLECTIONS, EFFECTS) do.
+- When you **add, change, or remove** a video option, a preset value, a quality side-effect (texture cap, scorches,
+  draw-distance scenery, flashlight, detail maps, …), or the default: **update that README section in the same change**.
+  Keep the preset table complete: every knob QUALITY sets, plus display options that QUALITY does not set.
+- If the in-game hint text or [docs/CONTROLS.md](docs/CONTROLS.md) Video settings paragraph would then lie, fix those too.
+  Do not leave README, CONTROLS.md, and `menu.c video_presets` / `video_apply_options` disagreeing.
+- Player needs to know what the setting **does**, in numbers they can match to the menu (counts, seconds, %, wu, on/off).
+  Engine-only comments stay in `src/`; do not dump OpenCE traces into the README.
+
 ## Dev image first
 
 - Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.

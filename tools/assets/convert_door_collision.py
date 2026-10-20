@@ -26,18 +26,21 @@ import collision_parts as cparts  # noqa: E402
 import convert_campaign as cc  # noqa: E402
 
 BOUNDS_SLACK = 0.05
+EXTRA_SLACK = 0.5
 points_bounds = cparts.points_bounds
 
 
 def bake(directory):
+    import campaign_maps
+    module = campaign_maps.load(Path(directory).name)   # a30 lists COLLIDING_MACHINES besides the \doors\ ones
     pack = cc.Pack(directory)
     scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
     blobs = cparts.model_blobs(directory)
     models, parts = {}, []
     for entry in scenario["machine palette"]:
         mach = pack.dep(entry, "name")
-        if mach == cc.NONE or "\\doors\\" not in pack.tags[mach].path.lower():
-            continue   # same door test as convert_campaign.py
+        if mach == cc.NONE or not cc.machine_collides(module, pack.tags[mach].path):
+            continue   # same collider test as convert_campaign.py (\\doors\\ machines + the map module's COLLIDING_MACHINES)
         node = pack.node(mach)
         model, tag = pack.dep(node, "model"), pack.dep(node, "collision model")
         if model == cc.NONE or tag == cc.NONE or model in models:
@@ -55,9 +58,12 @@ def bake(directory):
         pack.stream.seek(offset)
         raw = pack.stream.read(size)
         found = cparts.node_parts(raw, coll_nodes, world)
+        # A door's collision hugs its mesh. A map-listed machine (the torpedo bridge) has a slab that sticks out of the mesh by 0.24 wu below (z -2.09
+        # against -1.85): the check is only there to catch a mismapped node, so it allows half a world unit for those.
+        slack = BOUNDS_SLACK if cc.machine_collides(None, pack.tags[mach].path) else EXTRA_SLACK
         for n, _, _, points in found:
             for p in points:
-                if any(p[k] < lo[k] - BOUNDS_SLACK or p[k] > hi[k] + BOUNDS_SLACK for k in range(3)):
+                if any(p[k] < lo[k] - slack or p[k] > hi[k] + slack for k in range(3)):
                     raise ValueError(f"{label}: node {n} collision vertex {p} outside the model bounds {lo} {hi}")
         if not found:
             raise ValueError(f"{label}: no collision bsp")

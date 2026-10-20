@@ -99,12 +99,12 @@ class StagingTests(unittest.TestCase):
             self.assertGreater(size, 1 << 20)
 
 
-@unittest.skipUnless((B / "a50/campaign/a50.dccp").exists(), "a50 not built")
+@unittest.skipUnless((B / "b30/campaign/b30.dccp").exists(), "b30 not built")
 class AlphaPackageTests(unittest.TestCase):
     def test_alpha_package(self):
-        """a50 is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
+        """b30 is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
         import convert_campaign as cc
-        p = cc.read_package(B / "a50/campaign/a50.dccp")
+        p = cc.read_package(B / "b30/campaign/b30.dccp")
         self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (cc.VERSION, 0, 0, 1, 128))
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertTrue(names and all(n.startswith(b"__start_") for n in names), names)    # a start point per BSP that has one
@@ -112,12 +112,12 @@ class AlphaPackageTests(unittest.TestCase):
 
     @unittest.skipUnless((B / "a30/campaign/a30.dccp").exists(), "a30 not built")
     def test_a30_is_a_compiled_campaign(self):
-        """P-A4: the staged a30 package is the full compile (scripts, 250 units, checkpoints), not the Alpha one; rebuild with
+        """P-A4: the staged a30 package is the full compile (scripts, 250 units and the named gunner, checkpoints), not the Alpha one; rebuild with
         `build_map.py --map a30 --only campaign,campaign-runtime` when this fails after a compiler change."""
         import campaign_maps
         import convert_campaign as cc
         p = cc.read_package(B / "a30/campaign/a30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 250, 103))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 251, 104))
         self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 85)
         self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
         names = [r[0].split(b"\0")[0] for r in p["points"]]
@@ -142,12 +142,12 @@ class AlphaPackageTests(unittest.TestCase):
 class MapInfoTests(unittest.TestCase):
     def test_map_bin(self):
         import export_map_info as mi
-        for name, alpha in (("a10", 0), ("a30", 0)):   # a30 is a compiled campaign since P-A4: bit 0 clear
+        for name, alpha in (("a10", 0), ("a30", 0), ("a50", 0)):   # a30 (P-A4) and a50 (J1) are compiled campaigns: bit 0 clear
             path = B / name / "map.bin"
             if not path.exists():
                 continue
             v = struct.unpack_from(mi.FORMAT, path.read_bytes())
-            self.assertEqual((v[0], v[1], v[2], len(path.read_bytes())), (b"DCMI", 2, alpha, mi.SIZE), name)
+            self.assertEqual((v[0], v[1], v[2], len(path.read_bytes())), (b"DCMI", 3, alpha, mi.SIZE), name)
         data = (B / "a30/map.bin").read_bytes()
         v = struct.unpack_from(mi.FORMAT, data)
         self.assertGreaterEqual(v[-1], 90.0)                              # every map but a10: the far clip is its skies' fog distance

@@ -136,6 +136,14 @@ static int stub_move(void *user, float pos[3], const float delta[3]) {
 }
 static float stub_ai_trace(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; return 1.0f; }
 /* a body that cannot walk toward +x (a wall) but can go every other way */
+static int board_mode;                 /* work item E: what the level's board_dest answers (0 no walk, 1 a walk with a spot, 2 a walk without a spot yet) */
+static float board_spot[3];
+static int stub_board_dest(void *user, uint32_t spawn, float dest[3]) {
+    (void)user;
+    if (spawn != 2 || board_mode == 0) return 0;
+    if (board_mode == 1) memcpy(dest, board_spot, sizeof(board_spot));
+    return board_mode;
+}
 static float stub_body_trace(void *user, const float a[3], const float b[3]) { (void)user; return b[0] > a[0] + 0.01f ? 0.0f : 1.0f; }
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
@@ -176,7 +184,7 @@ int main(int argc, char **argv) {
         ai_data_t real;
         CHECK(ai_load(&real, argv[2]) == 0);
         if (real.storage) {
-            CHECK(real.encounter_count == 22 && real.spawn_list_count == 250 && real.list_count > 0 && real.squad_count > 0);
+            CHECK(real.encounter_count == 22 && real.spawn_list_count == 251 && real.list_count > 0 && real.squad_count > 0);
             for (uint32_t i = 0; i < real.atom_count; i++) CHECK(real.atoms[i].type <= AI_ATOM_TELEPORT || real.atoms[i].type == AI_ATOM_NONE);
             for (uint32_t e = 0; e < real.encounter_count; e++) {
                 const ai_encounter_t *enc = &real.encounters[e];
@@ -296,6 +304,24 @@ int main(int argc, char **argv) {
     CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && (game.actors[0].ai_flags & GP_AI_BRAINDEAD));                  /* a scripted order keeps the seat */
     game.actors[0].ai_flags &= (uint8_t)~GP_AI_SEATED;
     ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 0);
+
+    /* work item F: hs `ai false` (ai.c:556 ai_globals_ai_active, ai_update :1946): no update at all while off, every actor frozen (no sensing, moving or firing), and the squads' own
+     * flags are back as they were when it is switched on again. A zeroed state is active (ai_initialize_for_new_map sets ai_active TRUE). */
+    setup();
+    ai_reset(&state, &campaign, &d);
+    CHECK(!state.inactive);
+    game.actors[0].pos[0] = 12;
+    game.actors[1].pos[0] = 19;
+    starve();
+    ai_op(&state, &d, &campaign, &game, AI_OP_ACTIVE, 0, 0, 0);
+    CHECK(state.inactive);
+    ticks(&d, 3, 0.1f);
+    CHECK((game.actors[0].ai_flags & GP_AI_BRAINDEAD) && (game.actors[1].ai_flags & GP_AI_BRAINDEAD) && !game.actors[0].goal_valid && state.unit[0].position == -1 && state.unit[1].position == -1);   /* no firing position either */
+    CHECK(!(state.unit[0].flags & AI_U_BRAINDEAD));   /* the squad's own order is untouched */
+    ai_op(&state, &d, &campaign, &game, AI_OP_ACTIVE, 0, 0, 1);
+    CHECK(!state.inactive);
+    ticks(&d, 3, 0.1f);
+    CHECK(!(game.actors[0].ai_flags & GP_AI_BRAINDEAD) && !(game.actors[1].ai_flags & GP_AI_BRAINDEAD) && state.unit[0].position == 0 && state.unit[1].position == 1);   /* thawed: the squads pick their positions */
 
     /* magically see: the two sides take each other as targets and keep doing so */
     setup();
@@ -473,7 +499,7 @@ int main(int argc, char **argv) {
         ai_op(&state, &d, &campaign, &game, AI_OP_COMMAND_LIST, 0x80000000u, 0, 0);   /* squad left/a: go to (3, 0) */
         wall_x = 1.0f;
         game.actors[0].pos[0] = 0.0f; game.actors[0].pos[1] = 0.0f; game.actors[0].yaw = 0.0f;
-        ai_world_t aw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace };
+        ai_world_t aw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
         float detour_y = 0.0f;
         for (int i = 0; i < 90; i++) {
             ai_update(&state, &d, &campaign, &game, &aw);
@@ -510,6 +536,157 @@ int main(int argc, char **argv) {
         a->last_target[0] = 22.0f; a->last_target[1] = 0.0f;           /* within 4 wu: it stops and fights */
         ai_update(&state, &d, &campaign, &game, &aw);
         CHECK(!a->goal_valid);
+    }
+
+    /* ---- work item E: a unit sent to a vehicle seat (ai/ai_script.c ai_scripting_go_to_vehicle -> actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle) ---- */
+    {
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_world_t bw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, stub_board_dest };
+        gameplay_actor_t *b = &game.actors[2];
+        board_spot[0] = 25.0f; board_spot[1] = 5.0f; board_spot[2] = 0.0f;
+        ai_set_boarding(&state, 2, 1);
+        CHECK(state.unit[2].flags & AI_U_BOARD);
+        ai_set_boarding(&state, 99999, 1);                               /* a spawn past the table: nothing */
+        board_mode = 1;
+        b->pos[0] = 0.0f; b->pos[1] = 0.0f; b->goal_valid = 0;
+        ai_update(&state, &d, &campaign, &game, &bw);
+        CHECK(b->goal_valid && fabsf(b->goal[0] - 25.0f) < 1e-4f && fabsf(b->goal[1] - 5.0f) < 1e-4f && (b->ai_flags & GP_AI_OBEY));   /* it walks to the spot, no command list, no firing position */
+        CHECK(state.unit[2].position == -1);                             /* and chose no firing position */
+        for (int k = 0; k < 5; k++) if (k != 2) CHECK(!(state.unit[k].flags & AI_U_BOARD));
+        board_mode = 2;                                                  /* the walk exists, its spot is not known yet: it stands */
+        ai_update(&state, &d, &campaign, &game, &bw);
+        CHECK(!b->goal_valid && (state.unit[2].flags & AI_U_BOARD));
+        board_mode = 0;                                                  /* the walk is over (it sat, failed, or a checkpoint restored a flag the vehicle table does not know) */
+        ai_update(&state, &d, &campaign, &game, &bw);
+        CHECK(!(state.unit[2].flags & AI_U_BOARD));                      /* the unit goes back to its squad by itself */
+        ai_set_boarding(&state, 2, 1);
+        ai_update(&state, &d, &campaign, &game, NULL);                   /* a world with no boarding answer: the same, never a stuck unit */
+        CHECK(!(state.unit[2].flags & AI_U_BOARD));
+        ai_set_boarding(&state, 2, 1);
+        ai_set_boarding(&state, 2, 0);
+        CHECK(!(state.unit[2].flags & AI_U_BOARD));
+        CHECK(AI_U_BOARD == 64 && (AI_U_BOARD & (AI_U_BRAINDEAD | AI_U_FREE | AI_U_HELD | AI_U_PLAYFIGHT | AI_U_WAKE_SIGHT | AI_U_IGNORED)) == 0);
+        {   /* a seated unit is not steered (GP_AI_SEATED wins), a dead one is skipped */
+            ai_set_boarding(&state, 2, 1);
+            board_mode = 1;
+            b->ai_flags |= GP_AI_SEATED; b->goal_valid = 0;
+            ai_update(&state, &d, &campaign, &game, &bw);
+            CHECK(!b->goal_valid);
+            b->ai_flags &= (uint8_t)~GP_AI_SEATED;
+            board_mode = 0;
+            ai_update(&state, &d, &campaign, &game, &bw);
+        }
+    }
+
+    /* ---- WP7b: facing while fighting (ai/actor_moving.c:2854-2929 candidate facings, ai/action_fight.c:100-122, bipeds.c:3428-3526) ---- */
+    {
+        const float pi = 3.14159265f;
+        /* a unit that holds its place faces the target it perceives, at its turning rate (WP7 left the held body on its walking heading) */
+        setup();
+        for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;    /* nobody else to sense */
+        gameplay_actor_t *a = &game.actors[0];
+        a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN; a->yaw = 0.0f;
+        int held_ok = 1, held_done = -1;
+        float held_last = a->yaw;
+        for (int i = 0; i < 40; i++) {
+            a->ai_flags = GP_AI_HOLD; a->goal_valid = 0;
+            a->target = -1; a->last_seen = 2.0f; a->last_target[0] = 0.0f; a->last_target[1] = 10.0f; a->last_target[2] = 0.0f;   /* 90 degrees to its left */
+            gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            held_ok &= yaw_between(a->yaw, held_last) <= 5.2359878f / 30.0f + 1e-4f;
+            held_last = a->yaw;
+            if (held_done < 0 && yaw_between(a->yaw, pi * 0.5f) < 0.02f) held_done = i;
+        }
+        CHECK(held_ok && held_done >= 7 && held_done <= 10);            /* 90 degrees at 10 degrees a tick, well inside 20 ticks */
+        CHECK(a->pos[0] == 0.0f && a->pos[1] == 0.0f && a->moving == 0);   /* it turned in place */
+        /* a grunt turns slower (3.1416 rad/s = 6 degrees a tick), an elite faster (5.894 rad/s) */
+        for (int variant = 0; variant < 2; variant++) {
+            setup();
+            for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+            a = &game.actors[0];
+            a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN; a->yaw = 0.0f; a->kind = variant ? GP_ELITE : GP_GRUNT;
+            float biggest = 0.0f, prev = a->yaw;
+            for (int i = 0; i < 12; i++) {
+                a->ai_flags = GP_AI_HOLD; a->goal_valid = 0;
+                a->target = -1; a->last_seen = 2.0f; a->last_target[0] = -10.0f; a->last_target[1] = 0.1f; a->last_target[2] = 0.0f;   /* behind it */
+                gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+                if (yaw_between(a->yaw, prev) > biggest) biggest = yaw_between(a->yaw, prev);
+                prev = a->yaw;
+            }
+            const float want = (variant ? 5.894f : 3.1416f) / 30.0f;
+            CHECK(biggest > want - 1e-3f && biggest < want + 1e-3f);
+        }
+        /* a command list unit (OBEY) with a perceived target and a weapon turns to it; not while a go-to-and-face order owns the facing, not unarmed */
+        for (int variant = 0; variant < 3; variant++) {
+            setup();
+            for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+            a = &game.actors[0];
+            a->faction = GP_COVENANT; a->weapon = variant == 2 ? GP_NO_WEAPON : GP_WEAPON_UNKNOWN; a->yaw = 0.0f;
+            for (int i = 0; i < 20; i++) {
+                a->ai_flags = (uint8_t)(GP_AI_OBEY | (variant == 1 ? GP_AI_KEEP_YAW : 0)); a->goal_valid = 0;
+                a->target = -1; a->last_seen = 2.0f; a->last_target[0] = 0.0f; a->last_target[1] = 10.0f; a->last_target[2] = 0.0f;
+                gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            }
+            if (variant == 0) CHECK(yaw_between(a->yaw, pi * 0.5f) < 0.02f);
+            else CHECK(yaw_between(a->yaw, 0.0f) < 1e-6f);
+        }
+
+        /* the direction table: a unit that faces its target and moves along +x. The body keeps the candidate facing that aims at the target,
+         * the world movement stays along the movement vector (collision and steering do not see the facing) */
+        static const struct { float tx, ty, yaw; int dir; } table[] = {
+            { 10.0f, 0.0f, 0.0f, GP_MOVE_FRONT },            /* target ahead: front */
+            { -10.0f, 0.0f, 3.14159265f, GP_MOVE_BACK },     /* target behind, the body faces it: it backs away */
+            { 0.0f, 10.0f, 1.5707963f, GP_MOVE_FACE_LEFT },  /* target to the left, the body faces it: candidate m rotated +90 (moves right) */
+            { 0.0f, -10.0f, -1.5707963f, GP_MOVE_FACE_RIGHT },   /* target to the right: candidate m rotated -90 (moves left) */
+        };
+        for (unsigned row = 0; row < sizeof(table) / sizeof(table[0]); row++) {
+            setup();
+            for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+            a = &game.actors[0];
+            a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN; a->yaw = table[row].yaw;
+            a->goal_valid = 1; a->goal[0] = 50.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f;
+            int dir_ok = 1;
+            for (int i = 0; i < 30; i++) {
+                a->target = -1; a->last_seen = 2.0f; a->last_target[0] = a->pos[0] + table[row].tx; a->last_target[1] = a->pos[1] + table[row].ty; a->last_target[2] = 0.0f;
+                gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+                dir_ok &= a->move_dir == table[row].dir && a->moving > 0;
+            }
+            CHECK(dir_ok);
+            CHECK(a->pos[0] > 0.8f && fabsf(a->pos[1]) < 1e-5f);              /* moved along +x only */
+            CHECK(yaw_between(a->yaw, table[row].yaw) < 1e-3f);               /* and did not turn */
+        }
+        /* no flip-flop at the 45 degree boundary: with the target 46 degrees off the movement the candidate it already faces is kept
+         * (the hysteresis of :2913-2916), whichever of the two it started on; and it never changes in 60 ticks */
+        for (int start = 0; start < 2; start++) {
+            setup();
+            for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+            a = &game.actors[0];
+            a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN; a->yaw = start ? 1.5707963f : 0.0f;
+            a->goal_valid = 1; a->goal[0] = 80.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f;
+            int changes = 0, last_dir = -1;
+            for (int i = 0; i < 60; i++) {
+                float rad = 46.0f * (pi / 180.0f);
+                a->target = -1; a->last_seen = 2.0f; a->last_target[0] = a->pos[0] + 10.0f * cosf(rad); a->last_target[1] = a->pos[1] + 10.0f * sinf(rad); a->last_target[2] = 0.0f;
+                gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+                if (last_dir >= 0 && a->move_dir != last_dir) changes++;
+                last_dir = a->move_dir;
+            }
+            CHECK(changes == 0 && a->move_dir == (start ? GP_MOVE_FACE_LEFT : GP_MOVE_FRONT));
+        }
+        /* a unit that is not engaged (no target), or is under a command list order, turns to its movement as before and plays move-front */
+        for (int variant = 0; variant < 2; variant++) {
+            setup();
+            for (int k = 1; k < 5; k++) game.actors[k].state = GP_DEAD;
+            a = &game.actors[0];
+            a->faction = GP_COVENANT; a->weapon = GP_WEAPON_UNKNOWN; a->yaw = pi;
+            a->goal_valid = 1; a->goal[0] = 50.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f;
+            for (int i = 0; i < 30; i++) {
+                if (variant) { a->ai_flags = GP_AI_OBEY; a->target = -1; a->last_seen = 2.0f; a->last_target[0] = -10.0f; a->last_target[1] = 0.0f; a->last_target[2] = 0.0f; }
+                else { a->target = -2; a->last_seen = 0.0f; }
+                gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+            }
+            CHECK(a->move_dir == GP_MOVE_FRONT && a->moving > 0 && yaw_between(a->yaw, 0.0f) < 1e-3f && a->pos[0] > 0.3f);
+        }
     }
 
     /* ---- PERF_PLAN phases 6-8 ---- */

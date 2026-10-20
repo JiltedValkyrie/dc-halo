@@ -2,6 +2,8 @@
 
 Navigation (camera maths lives in camera.py; this file only turns Qt events into calls, see docs/DCE_MAP_EDITOR.md):
   RMB held   fly: cursor hidden and wrapped, mouse looks, W/S/A/D move, E/Space up, Q/C down, Shift x4, wheel = speed 1..8, Esc cancels
+  RMB click  (pressed and released without moving the mouse, a key or the wheel, as UE5): the camera goes back to where it was,
+             the thing under the cursor is selected (unless it already is) and contextMenuRequested asks the window for a menu
   no RMB     wheel dolly, MMB pan, LMB drag = yaw + forward/back, Alt+LMB orbit, Alt+RMB dolly, Alt+MMB pan
   selection  click, Ctrl+click toggles, Shift+click adds, click empty clears, Ctrl+A all, Ctrl+Alt+LMB drag (or B tool + LMB drag) marquee
   keys       F focus selection, Home frame all, Ctrl+1..9 store bookmark, 1..9 jump, B box tool, G game view, L cycles labels
@@ -44,6 +46,8 @@ class ViewportWidget(QOpenGLWidget):
     gameViewChanged = Signal(bool)           # G or set_game_view: the window mirrors it in the View menu
     labelsModeChanged = Signal(str)          # L: 'off' | 'selected' | 'all'
     boxToolChanged = Signal(bool)            # B
+    contextMenuRequested = Signal(object, object)   # (global QPoint, key under the cursor or None): a right click without a drag
+    hoverChanged = Signal(object)            # key under the cursor or None
 
     def __init__(self, parent=None, catalog=None):
         super().__init__(parent)
@@ -61,6 +65,9 @@ class ViewportWidget(QOpenGLWidget):
         self._flying = False
         self._fly_center = QPoint()
         self._fly_anchor = QPoint()
+        self._fly_press = QPointF()
+        self._fly_moved = 0.0                # mouse travel while the right button is held (logical pixels)
+        self._fly_used = False               # the right button flew (moved, a fly key, the wheel): no context menu on release
         self._wheel_accum = 0.0
         self._drag = None                    # None | 'click' | 'nav' | 'orbit' | 'dolly' | 'pan' | 'marquee'
         self._press = QPointF()
@@ -422,6 +429,9 @@ class ViewportWidget(QOpenGLWidget):
         self._anim = None
         self._set_shift(event.modifiers())
         self._fly_anchor = event.globalPosition().toPoint()
+        self._fly_press = QPointF(event.position())
+        self._fly_moved = 0.0
+        self._fly_used = False
         self._fly_center = self.mapToGlobal(self.rect().center())
         self.setCursor(Qt.BlankCursor)
         self._warp_cursor(self._fly_center)
@@ -506,6 +516,9 @@ class ViewportWidget(QOpenGLWidget):
             dx, dy = g.x() - self._fly_center.x(), g.y() - self._fly_center.y()
             if dx == 0 and dy == 0:
                 return                      # the move our own cursor wrap produced
+            self._fly_moved += abs(dx) + abs(dy)
+            if self._fly_moved > DRAG_THRESHOLD:
+                self._fly_used = True
             self.camera.look(dx, dy)
             self._warp_cursor(self._fly_center)
             self.update()
@@ -541,8 +554,13 @@ class ViewportWidget(QOpenGLWidget):
         button = event.button()
         pos = event.position()
         if button == Qt.RightButton and self._flying:
-            self._end_fly(cancel=False)
-            self._drag = None
+            if self._fly_used:
+                self._end_fly(cancel=False)
+                self._drag = None
+            else:                           # a right click: no flight happened, so a context menu (UE5)
+                self._end_fly(cancel=True)
+                self._drag = None
+                self._context_click(self._fly_press, self._fly_anchor)
         elif button == self._press_button:
             drag, self._drag = self._drag, None
             if drag == "click" and not self._skip_release_click:
@@ -590,6 +608,13 @@ class ViewportWidget(QOpenGLWidget):
                 self.camera.set_pivot(rec.centre)
         self._user_selection(selection)
 
+    def _context_click(self, pos, global_pos):
+        """Right click without a drag: select what is under the cursor (unless it is already selected) and ask for a menu."""
+        key = self.pick_key_at(pos.x(), pos.y())
+        if key is not None and key not in self.renderer.selection:
+            self._user_selection({key})
+        self.contextMenuRequested.emit(global_pos, key)
+
     def _finish_marquee(self, pos, mods):
         x0, y0 = self._press.x(), self._press.y()
         self._marquee = None
@@ -632,6 +657,7 @@ class ViewportWidget(QOpenGLWidget):
                 self.statusMessage.emit(f"{e.label}  |  {e.model_name or 'no model'}  |  shown as {e.shown_as}"
                                         f"{'  (NO CARD baked)' if rec.kind == 'nocard' else ''}  |  {e.key}"
                                         f"{'  |  ' + rec.note if rec.note else ''}")
+            self.hoverChanged.emit(key)      # after the technical line: the window shows its plain description instead
             self.update()
 
     # ------------------------------------------------------------------------------------------------ wheel
@@ -645,6 +671,7 @@ class ViewportWidget(QOpenGLWidget):
             return
         self._touched = True
         if self._flying:
+            self._fly_used = True
             self._wheel_accum += delta
             steps = int(self._wheel_accum)
             if steps:
@@ -694,6 +721,8 @@ class ViewportWidget(QOpenGLWidget):
         mods = event.modifiers()
         if key in FLY_KEYS and self._flying:
             self._keys.add(FLY_KEYS[key])
+            if key != Qt.Key_Shift:
+                self._fly_used = True
             event.accept()
             return
         if event.isAutoRepeat():

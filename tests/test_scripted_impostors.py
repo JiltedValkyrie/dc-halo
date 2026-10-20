@@ -63,8 +63,8 @@ static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR
 #define OBJECT_VERTEX_BUDGET 1000u
 #define CINEMA_WORLD_RESERVE 300u   /* level.c: the list vertices a cutscene character leaves for the world */
 static int g_rep, g_card_any;   /* placement representation; g_card_any: non-vehicles own an atlas too (a vehicle model always has one here) */
-typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; } motion_card_t;
-typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem; motion_card_t *motion_cards; int machine; } model_t;
+typedef struct motion_card { struct motion_card *next; unsigned clip; struct { struct { int cels; } atlas; } motion; unsigned char lazy; } motion_card_t;
+typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem; motion_card_t *motion_cards; int machine; struct motion_card *motion_slot_owner; } model_t;
 typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
@@ -155,7 +155,7 @@ int main(void) {
         placement_t gv = {0,0,0,1,{0,0},0,-1,0,1}, gv_far = {0,0,0,1,{0,0},55,-1,0,1};
         assert(!placement_may_card(&gvm, &gv) && placement_reach(&gvm, &gv, 0) == far_gameplay && placement_reach(&gvm, &gv, 1) == far_gameplay);
         assert(placement_reach(&gvm, &gv_far, 0) == far_gameplay);   /* its .pl draw distance does not apply: the pixel cutoffs (vehicle_lod) do the culling */
-        motion_card_t clip = {0, 0, {{8}}};
+        motion_card_t clip = {0, 0, {{8}}, 0};
         prop.motion_cards = &clip; veh.motion_cards = &clip; cinema_mode = 1;
         placement_t actor_default = {1,0,0,0,{0,0},0,-1}, actor_card = {1,0,0,2,{0,0},0,-1};
         float centre[3], basis[9]; impostor_sample_t sample;

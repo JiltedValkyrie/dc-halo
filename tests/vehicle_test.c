@@ -1176,6 +1176,209 @@ static void test_squad_rides(void) {
     CHECK(vehicle_ride_spawns(&vs, pinned, 8) == 0, "a destroyed ship pins nobody");
 }
 
+/* ---- work item E: marines walking to a seat (ai_go_to_vehicle) ---- */
+static struct { float pos[3]; int state; } tb_actor_row[64];   /* state 1 resident and alive, 0 not resident, -1 gone */
+static int tb_floor_ok, tb_seated_calls, tb_failed_calls, tb_last_spawn, tb_last_seated;
+static int tb_actor(void *user, unsigned spawn, float pos[3]) {
+    (void)user;
+    memcpy(pos, tb_actor_row[spawn].pos, 12);
+    return tb_actor_row[spawn].state;
+}
+static int tb_floor(void *user, const float p[3], float out[3]) {
+    (void)user;
+    if (!tb_floor_ok) return 0;
+    out[0] = p[0]; out[1] = p[1]; out[2] = 0.0f;
+    return 1;
+}
+static void tb_done(void *user, unsigned spawn, int seated) {
+    (void)user;
+    tb_last_spawn = (int)spawn; tb_last_seated = seated;
+    if (seated) tb_seated_calls++; else tb_failed_calls++;
+}
+static const vehicle_board_ops_t tb_ops = { tb_actor, tb_floor, tb_done };
+static void tb_reset(void) {
+    memset(tb_actor_row, 0, sizeof(tb_actor_row));
+    for (int i = 0; i < 64; i++) { tb_actor_row[i].state = 1; tb_actor_row[i].pos[0] = 5.0f + (float)i; }
+    tb_floor_ok = 1; tb_seated_calls = tb_failed_calls = 0; tb_last_spawn = -1; tb_last_seated = -1;
+}
+static void tb_walk_to_seat(const vehicle_t *v, unsigned spawn) {
+    float seat[3];
+    to_world(v, 0.0f, 0.0f, 0.0f, seat);       /* no seat markers in the test defs: the model origin, as vehicle.c seat_world */
+    tb_actor_row[spawn].pos[0] = seat[0] + 0.3f; tb_actor_row[spawn].pos[1] = seat[1]; tb_actor_row[spawn].pos[2] = seat[2];
+}
+static void tb_steps(int n) { for (int t = 0; t < n; t++) vehicle_board_step(&vs, &defs, &tb_ops, NULL); }
+
+static void test_boarding(void) {
+    fresh();
+    tb_reset();
+    int a = spawn_p(0, 0.0f, 0.0f, 0.0f), b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[a];
+    const int driver = seat_of(0, "w-driver"), gunner = seat_of(0, "w-gunner"), passenger = seat_of(0, "w-passenger");
+    const unsigned pg = (1u << passenger) | (1u << gunner), all = 7u;
+    vehicle_board_cand_t c3[3] = { { 20, 9.0f }, { 21, 1.0f }, { 22, 4.0f } };
+
+    /* the nearest unit takes the first free seat of the mask in tag order, the next the following one; a seat has one unit (ai_script.c :4556-4573) */
+    CHECK(vehicle_board_order(&vs, &defs, a, pg, c3, 3, 0) == 2, "two seats in the mask: two of three units are sent");
+    int r21 = vehicle_board_find(&vs, 21), r22 = vehicle_board_find(&vs, 22);
+    CHECK(vehicle_board_find(&vs, 20) == -1 && r21 >= 0 && r22 >= 0 && vs.board[r21].seat == passenger && vs.board[r22].seat == gunner && vs.board[r21].vehicle == a,
+          "the nearest (21) goes to the passenger seat, the next (22) to the gunner seat, the farthest (20) stays");
+    CHECK(vehicle_board_count(&vs, a) == 2 && vehicle_board_count(&vs, b) == 0 && vehicle_board_count(&vs, -1) == 0, "ai_going_to_vehicle counts the units that walk to this vehicle");
+    uint16_t pins[VEHICLE_BOARD_MAX];
+    CHECK(vehicle_board_spawns(&vs, pins, VEHICLE_BOARD_MAX) == 2, "the level keeps both resident");
+    CHECK(vehicle_board_order(&vs, &defs, a, pg, c3, 3, 0) == 0, "a second order for the same seats: nobody walks to a seat that is walked to");
+    CHECK(vehicle_board_order(&vs, &defs, a, 1u << driver, c3, 3, 0) == 1 && vehicle_board_find(&vs, 20) >= 0,
+          "the units already going sort last and stop the loop: only the unit that was left behind takes the driver seat");
+    vehicle_board_cancel(&vs, 20);
+
+    /* override: a unit that is going to one seat is sent to another (ai_go_to_vehicle_override) */
+    vehicle_board_cand_t one[1] = { { 21, 1.0f } };
+    CHECK(vehicle_board_order(&vs, &defs, a, 1u << driver, one, 1, 0) == 0 && vs.board[vehicle_board_find(&vs, 21)].seat == passenger, "without override a unit that is going is left alone");
+    CHECK(vehicle_board_order(&vs, &defs, a, 1u << driver, one, 1, 1) == 1 && vs.board[vehicle_board_find(&vs, 21)].seat == driver && vehicle_board_count(&vs, a) == 2,
+          "with override it walks to the new seat and the old row is replaced");
+    vehicle_board_cancel(&vs, 21);
+    CHECK(vehicle_board_find(&vs, 21) == -1 && vehicle_board_count(&vs, a) == 1, "cancel ends one walk");
+
+    /* a walk: the destination is the floor under the seat marker; far away the unit keeps walking, within 0.7 wu it takes the seat */
+    float dest[3];
+    CHECK(!vehicle_board_dest(&vs, 22, dest), "no destination before the first step");
+    tb_steps(1);
+    float seat_w[3];
+    to_world(v, 0.0f, 0.0f, 0.0f, seat_w);
+    CHECK(vehicle_board_dest(&vs, 22, dest) && fabsf(dest[0] - seat_w[0]) < 1e-4f && dest[2] == 0.0f && tb_seated_calls == 0, "the destination is the floor under the seat");
+    /* a seat marker that drifts a little (a landing Pelican) does not move the walk destination (the steering keys its path on the exact point); a real move does */
+    { float before[3], after[3]; memcpy(before, dest, 12);
+      v->com[0] += 0.1f; tb_steps(1);
+      CHECK(vehicle_board_dest(&vs, 22, after) && memcmp(before, after, 12) == 0, "a drift under VEHICLE_BOARD_DEST_SLACK keeps the destination");
+      v->com[0] += 2.0f; tb_steps(1);
+      CHECK(vehicle_board_dest(&vs, 22, after) && fabsf(after[0] - before[0]) > 1.0f, "a real move of the seat moves the destination");
+      to_world(v, 0.0f, 0.0f, 0.0f, seat_w); }
+    tb_walk_to_seat(v, 22);
+    tb_steps(1);
+    CHECK(tb_seated_calls == 1 && tb_last_spawn == 22 && tb_last_seated == 1 && vehicle_board_find(&vs, 22) == -1 && vehicle_board_count(&vs, a) == 0, "within range: the unit takes the seat and the walk ends");
+    CHECK(v->rider[gunner] == 2 && v->rider_spawn[gunner] == 23 && v->rider_actor[gunner] == 0 && v->gunner == VEHICLE_RESERVED_SLOT && v->gunner_seat == gunner + 1,
+          "it holds the gunner seat as a reserved rider; the gunner slot is taken");
+    CHECK(vehicle_ride_spawns(&vs, pins, VEHICLE_BOARD_MAX) == 1 && pins[0] == 22, "and the level keeps it resident as a seated unit");
+    int table[64];
+    for (int i = 0; i < 64; i++) table[i] = -1;
+    table[22] = 5;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider_actor[gunner] == 6 && v->gunner == 6, "bound: the gunner slot follows the actor slot");
+    table[22] = -1;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider_actor[gunner] == 0 && v->gunner == VEHICLE_RESERVED_SLOT, "suspended: reserved again");
+    CHECK(vehicle_board_order(&vs, &defs, a, 1u << gunner, one, 1, 0) == 0, "the gunner seat is filled: nobody is sent to it");
+    vehicle_exit_actor(&vs, a, gunner);
+    CHECK(v->rider[gunner] == 0 && v->gunner == -1 && v->gunner_seat == 0, "leaving frees the seat and the gunner slot");
+    CHECK(!vehicle_occupied(v), "the vehicle is empty again");
+
+    /* the player in the driver seat is not disturbed by a reserved unit that leaves */
+    CHECK(vehicle_enter(&vs, &defs, a, driver, 0) && v->driver == 0, "the player drives");
+    one[0].spawn = 23;
+    CHECK(vehicle_board_order(&vs, &defs, a, all, one, 1, 0) == 1 && vs.board[vehicle_board_find(&vs, 23)].seat == passenger, "the free seats are the passenger and the gunner: the passenger seat comes first");
+    tb_walk_to_seat(v, 23);
+    tb_steps(1);
+    vehicle_exit_actor(&vs, a, passenger);
+    CHECK(v->driver == 0 && v->rider[driver] == 1, "the player keeps the wheel");
+    vehicle_exit_finish(&vs, a);
+
+    /* stuck: the unit has not moved 5 wu in eight windows of 150 ticks (action_vehicle_perform :813-830) */
+    tb_reset();
+    CHECK(vehicle_board_order(&vs, &defs, a, 1u << passenger, one, 1, 0) == 1, "walk to the passenger seat");
+    tb_steps(VEHICLE_BOARD_STUCK_WINDOW * VEHICLE_BOARD_STUCK_LIMIT - 1);
+    CHECK(tb_failed_calls == 0 && vehicle_board_count(&vs, a) == 1, "just under eight windows: still walking");
+    tb_steps(1);
+    CHECK(tb_failed_calls == 1 && tb_last_seated == 0 && vehicle_board_count(&vs, a) == 0, "eight windows without progress: vehicle_entry_failed, the walk ends");
+    CHECK(v->rider[passenger] == 0, "and nobody sits");
+    /* a unit that keeps getting somewhere never counts as stuck, until the backstop */
+    tb_reset();
+    vehicle_board_order(&vs, &defs, a, 1u << passenger, one, 1, 0);
+    for (int t = 0; t < VEHICLE_BOARD_MAX_TICKS - 1; t++) {
+        tb_actor_row[23].pos[0] = 6.0f + (float)(t / 20) * 6.0f; tb_actor_row[23].pos[1] = ((t / 20) & 1) ? 6.0f : -6.0f;
+        tb_steps(1);
+    }
+    CHECK(tb_failed_calls == 0, "a unit that covers 5 wu in every window is never stuck");
+    tb_steps(2);
+    CHECK(tb_failed_calls == 1 && vehicle_board_count(&vs, a) == 0, "but the Dreamcast backstop ends a walk after VEHICLE_BOARD_MAX_TICKS");
+
+    /* a unit that is not resident is waited for, a unit that is gone ends its walk, no floor under the seat ends it after 50 failed steps */
+    tb_reset();
+    tb_actor_row[23].state = 0;
+    vehicle_board_order(&vs, &defs, a, 1u << passenger, one, 1, 0);
+    tb_steps(300);
+    CHECK(tb_failed_calls == 0 && vehicle_board_count(&vs, a) == 1, "not resident: the walk waits");
+    tb_actor_row[23].state = -1;
+    tb_steps(1);
+    CHECK(tb_failed_calls == 1 && vehicle_board_count(&vs, a) == 0, "gone: the walk ends");
+    tb_reset();
+    tb_floor_ok = 0;
+    vehicle_board_order(&vs, &defs, a, 1u << passenger, one, 1, 0);
+    tb_steps(VEHICLE_BOARD_FAILURE_LIMIT);
+    CHECK(tb_failed_calls == 0, "50 steps without a floor are tolerated");
+    tb_steps(1);
+    CHECK(tb_failed_calls == 1, "the 51st ends the walk (pathfinding_failures > 50)");
+
+    /* the seat is taken by the player while the unit walks: evaluate_seat fails, the walk ends */
+    tb_reset();
+    vehicle_board_order(&vs, &defs, a, 1u << driver, one, 1, 0);
+    CHECK(vehicle_enter(&vs, &defs, a, driver, 0), "the player takes the driver seat first");
+    tb_steps(1);
+    CHECK(tb_failed_calls == 1 && v->rider[driver] == 1, "the unit's walk ends and the player stays");
+    vehicle_exit_finish(&vs, a);
+
+    /* a vehicle on its side takes nobody, and a walk to it ends (action_vehicle_desirable) */
+    tb_reset();
+    CHECK(vehicle_board_order(&vs, &defs, a, pg, one, 1, 0) == 1, "upright: sent");
+    v->up[0] = 1.0f; v->up[1] = 0.0f; v->up[2] = 0.2f;
+    tb_steps(1);
+    CHECK(tb_failed_calls == 1 && vehicle_board_order(&vs, &defs, a, pg, one, 1, 0) == 0, "on its side: the walk ends and nobody is sent");
+    v->up[0] = 0.0f; v->up[2] = 1.0f;
+
+    /* a unit that sits somewhere is not sent (setup_specific needs vehicle_index NONE); a dead, bad or missing vehicle and an empty mask send nobody */
+    tb_reset();
+    const uint16_t seated_unit[1] = { 23 };
+    CHECK(vehicle_ride_load(&vs, &defs, b, 1u << passenger, seated_unit, 1) == 1 && vehicle_board_order(&vs, &defs, a, pg, one, 1, 0) == 0, "a seated unit stays seated");
+    vehicle_destroy(&vs, b);
+    b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    CHECK(vehicle_board_order(&vs, &defs, a, 0u, one, 1, 0) == 0 && vehicle_board_order(&vs, &defs, 9, pg, one, 1, 0) == 0 && vehicle_board_order(&vs, &defs, -1, pg, one, 1, 0) == 0 &&
+          vehicle_board_order(&vs, &defs, a, pg, NULL, 1, 0) == 0 && vehicle_board_order(&vs, &defs, a, pg, one, 0, 0) == 0, "an empty mask, a missing vehicle or list send nobody");
+
+    /* a destroyed vehicle ends the walks to it, and a vehicle that takes its slot does not inherit them */
+    tb_reset();
+    CHECK(vehicle_board_order(&vs, &defs, b, pg, one, 1, 0) == 1, "walk to b");
+    vehicle_destroy(&vs, b);
+    CHECK(vehicle_board_count(&vs, b) == 0 && vehicle_board_find(&vs, 23) == -1, "destroying b ends the walk");
+
+    /* object_delete deletes the children: the riders of a deleted vehicle are queued, bound or not (objects.c object_delete_recursive) */
+    tb_reset();
+    b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    vehicle_board_order(&vs, &defs, b, pg, c3, 3, 0);
+    tb_walk_to_seat(&vs.v[b], 21); tb_walk_to_seat(&vs.v[b], 22);
+    tb_steps(1);
+    CHECK(tb_seated_calls == 2 && vs.v[b].rider[passenger] == 2 && vs.v[b].rider[gunner] == 2, "two units sit in b");
+    for (int i = 0; i < 64; i++) table[i] = -1;
+    table[21] = 7;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    vehicle_lost_t lost;
+    CHECK(vehicle_delete(&vs, b) == 2 && !vs.v[b].created, "deleting b queues its two riders");
+    int got = 0, spawn_sum = 0, slot_sum = 0;
+    while (vehicle_pop_lost(&vs, &lost)) { got++; spawn_sum += lost.spawn; slot_sum += lost.slot; }
+    CHECK(got == 2 && spawn_sum == 22 + 23 && slot_sum == 8, "the units are 21 and 22 (ids + 1), one of them in actor slot 7 (+ 1)");
+    CHECK(!vehicle_pop_lost(&vs, &lost) && vehicle_delete(&vs, 9) == 0 && vehicle_delete(&vs, -1) == 0, "the queue is empty; a bad vehicle deletes nothing");
+
+    /* unit_scripting_enter_vehicle of a named unit: the seat is reserved by spawn at once, a taken seat refuses */
+    b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    CHECK(vehicle_ride_reserve(&vs, &defs, b, campaign_label_hash("w-gunner"), 40) == gunner && vs.v[b].rider_spawn[gunner] == 41 && vs.v[b].gunner == VEHICLE_RESERVED_SLOT, "the gunner takes w-gunner");
+    CHECK(vehicle_ride_reserve(&vs, &defs, b, campaign_label_hash("w-gunner"), 41) == -1 && vehicle_ride_reserve(&vs, &defs, 9, campaign_label_hash("w-gunner"), 41) == -1 &&
+          vehicle_ride_reserve(&vs, &defs, b, campaign_label_hash("nonsense"), 41) == -1, "the seat is taken; no vehicle; no such seat");
+    CHECK(vehicle_ride_reserve(&vs, &defs, a, campaign_label_hash("w-gunner"), 40) == gunner && vs.v[b].rider[gunner] == 0 && vs.v[b].gunner == -1 && vs.v[a].rider_spawn[gunner] == 41,
+          "one seat per unit: reserving the same unit elsewhere frees the first seat");
+    one[0].spawn = 23;
+    vehicle_board_order(&vs, &defs, b, 1u << passenger, one, 1, 0);
+    CHECK(vehicle_ride_reserve(&vs, &defs, b, campaign_label_hash("w-passenger"), 41) == -1, "a seat that somebody walks to is not given away");
+    CHECK(vehicle_ride_reserve(&vs, &defs, b, campaign_label_hash("w-passenger"), 23) == passenger && vehicle_board_find(&vs, 23) == -1 && vs.v[b].rider_spawn[passenger] == 24,
+          "the unit that walks to it may take it by script: its walk ends");
+}
+
 static void test_script_ops(void) {
     fresh();
     int a = spawn(0.0f, 0.0f, 0.0f);
@@ -1326,6 +1529,7 @@ int main(int argc, char **argv) {
     test_camera();
     test_script_ops();
     test_squad_rides();
+    test_boarding();
     test_moving_near();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");

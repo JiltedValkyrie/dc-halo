@@ -28,6 +28,11 @@ typedef struct {
      * six degree of freedom path (OP_VPATH, tools/assets/cinematic_vehicles.py). vpath is its index, -1 none; the path ends holding its last pose. */
     int16_t vpath;
     float vpath_start;
+    /* The scene tick of the custom animation's last frame (ANIMATION value[0] = its frame count: start + frames - 1). A user animation does not loop
+     * (units.c:8038 unit_animation_state_loops); on the update its frame reaches frame_count - 1 (model_animations.c:539 result 2) units.c:10445
+     * applies the desired state (:10491 unit_animation_set_state), so a unit under a recording walks on in its move clip. Only an actor with a path
+     * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/CAMPAIGN_PRESENTATION.md). */
+    float animation_end;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
@@ -37,6 +42,12 @@ typedef struct {
     uint32_t actor_count;
     float elapsed, duration;
     float motion_elapsed; /* x10 presentation counter begins at first moving camera */
+    /* OP_NEAR: hs cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-497); 0 = the rasterizer default (rasterizer.c:568
+     * near 0.0625). Reset to 0 by cinematic_start and by the compiled cinematic_stop (cinematics.c:257). level.c clamps it. */
+    float near_clip;
+    /* OP_FADE: player_effects.c screen_fade (fade_in / fade_out, :432-460, drawn :755-771) at this frame: 0 none, else ARGB with
+     * alpha = the cosine transition of the fade. A fade_out holds its colour until the next fade; a fade_in ends at its tick count. */
+    uint32_t fade_argb;
 } cinematic_frame_t;
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5 } cinematic_event_type_t;
@@ -46,6 +57,11 @@ typedef struct { cinematic_event_type_t type; uint32_t tag; int volume; } cinema
  * from the owned scenario; cinematic_anims.pak is keyed (scene << 16) | model_tag.
  * load(NULL) reads /cd/a10/campaign/cinematics.bin. No GPU/audio ownership here. */
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll);
+/* A cutscene camera point stores OpenCE's (yaw, pitch, roll): camera_scripting.c:288 scripted_camera_set builds forward and up with
+ * vectors3d_from_euler_angles3d -> matrix4x3_rotation_from_angles (matrix_math.c:656-686), which is NOT the plain yaw / pitch / roll of
+ * level.c set_camera (forward (cp cy, cp sy, sp), right (sy, -cy, 0), roll about forward). This converts once, at load, to the angles
+ * set_camera reads: the same forward and up. cinematics.bin and cameras.bin stay in OpenCE's angles (the map editor reads them). */
+void cinematic_camera_angles(float yaw, float pitch, float roll, float out[3]);
 int cinematic_load(const char *path);
 void cinematic_unload(void);
 int cinematic_start(unsigned scene); /* 0 x10, 1 x20, 2 x30. -1 missing/invalid */

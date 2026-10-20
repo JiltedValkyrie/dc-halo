@@ -78,9 +78,24 @@ class TextureTests(unittest.TestCase):
         self.assertEqual(out[..., 3].tolist(), [[200, 200, 200, 200]] * 2 + [[0, 0, 0, 0]] * 2)
         self.assertTrue((out[..., :3] == 200).all())
 
+    def test_p8_bump_becomes_neutral_centred_relief(self):
+        # OpenCE's P8 bump indices address global_vector_palette, not luma.
+        idx = np.array([[0, 127], [250, 255]], np.uint8)
+        bd = {"width": 2, "height": 2, "format": "p8 bump", "flags": 0, "pixel data offset": 0, "pixel data size": 4}
+        out = np.asarray(bitmaps.bump_relief(SimpleNamespace(data=idx.tobytes()), bd))
+        self.assertTrue((out[..., 0] == bitmaps.BUMP_SHADE[idx]).all())
+        self.assertTrue((out[..., :3] == out[..., :1]).all())
+        self.assertTrue((out[..., 3] == 255).all())
+        self.assertEqual(bitmaps.choose({"usage": "default", "type": "2d textures"}, bd, "levels\\a10\\bitmaps\\steel bump"),
+                         ("bump", bitmaps.LIMIT["detail"]))
+
     def test_side_for_clamps(self):
         self.assertEqual(bitmaps.side_for(512, 512, 128), 128)
         self.assertEqual(bitmaps.side_for(60, 30, 128), 64)
+
+    def test_poa_panel_strip_keeps_horizontal_authored_detail(self):
+        self.assertEqual(bitmaps.target_size("levels\\a10\\bitmaps\\panel strip", 1024, 256, "default", 256), (1024, 128))
+        self.assertEqual(bitmaps.target_size("levels\\a10\\bitmaps\\steel", 128, 128, "default", 128), (128, 0))
 
 
 class ModelTests(unittest.TestCase):

@@ -58,7 +58,7 @@ build (`snd_stream_alloc` reserves `bufsize * max_channels` per handle).
 ## Limits
 AICA RAM is 2 MB, so the whole `sfx.bin` cannot be resident. `src/sfx.c` keeps only an explicit list of clips resident
 (the level preloads weapon, HUD and dialogue-fallback tags; the feature blocks below add footsteps, ambient loops and
-vocals), within the runtime budget `sfx_budget_bytes()` (Sound core, below; 1728 KB on a10, 1792 KB on an Alpha map).
+vocals), within the runtime budget `sfx_budget_bytes()` (Sound core, below; 1728 KB on a10 and a30, 1792 KB on an Alpha map).
 Music and dialog stay on the disc. Re-encoding Xbox ADPCM into AICA ADPCM loses some quality (both 4 bit).
 
 ## Sound core (`src/sfx.c`, `tools/assets/sfx_areas.py`)
@@ -71,10 +71,10 @@ features used it when this layer landed (ambient does now: see Ambient below). H
 
 `sfx_budget_bytes()` = `SFX_AICA_POOL_BYTES` (2048 KB sound RAM minus the 192 KB KOS driver image, `AICA_RAM_START 0x30000`:
 1856 KB) minus `dialogue_aica_reserved_bytes()` (64 KB while the campaign's two KOS streams exist, 0 on Alpha maps, where
-`dialogue_init` never runs) minus `SFX_MARGIN_BYTES` (64 KB). That is 1728 KB on a10 and 1792 KB on every other map. The old fixed
+`dialogue_init` never runs) minus `SFX_MARGIN_BYTES` (64 KB). That is 1728 KB on a10 and a30 (the maps with dialogue) and 1792 KB on every other map. The old fixed
 `SFX_BUDGET_BYTES` of 1800 KB was above what the pool holds once the streams are in. The value is computed at every load, so it
 follows the dialogue state; `sfx_init` must still run after `dialogue_init` (dialogue.h). The builder uses the same numbers
-(`runtime_budget_bytes`, `CAMPAIGN_MAPS = {a10}`); a test pins the constants against `sfx.h`. There is no LRU cache at play time:
+(`runtime_budget_bytes`, `CAMPAIGN_MAPS = {a10, a30}`); a test pins the constants against `sfx.h`. There is no LRU cache at play time:
 `sfx_play` never reads the disc, and `ensure_loaded` / `sfx_preload_block` evict only unpinned clips (everything an area
 preloads is pinned until the next `sfx_enter_area`).
 
@@ -283,8 +283,8 @@ notes also had the first detail firing at once; it fires one period after the lo
 5. **Not covered:** start / stop / alternate sounds of an lsnd tracks (the lsnd row's flag bit0 marks an lsnd that lost a track or a
    detail), the fog (underwater) background sound (b30 water, d20 coolant, d40 water_dirty: no
    fog-region state in the port), a music-class lsnd (c10 `spooky3`: the stream path `dialogue_music_start` handles it on a campaign
-   map only), the loops of object attachments (doors, machines, vehicles, flames: 1575 placed objects carry an lsnd, none is an
-   ambient bed) and ssce placed by scripts.
+   map only), the loops of object attachments (doors, machines, flames: 1575 placed objects carry an lsnd, none is an
+   ambient bed; the vehicles' are "Vehicle sound" below) and ssce placed by scripts.
 6. **Details are one-shots with fixed volume and pan** (`sfxmgr` has no per-clip update; OpenCE retargets every tick). At most 3
    live, at most 8 permutations of 20 KB per detail sound. A detail sound the globals or scripts also play stays where it was.
 7. **Placement to BSP by the cluster boxes** of the converted `.dcb` (the same test `sfx_areas.py` uses for objects), exact membership
@@ -312,6 +312,98 @@ notes also had the first detail firing at once; it fires one period after the lo
 * Whether the 2.0 s / 0.5 s fades and the 30% hysteresis feel like the original near a border between two scenery loops.
 * Cost: the per-frame work is one cluster lookup, the PAS refresh when the cluster changes (at most 360 lookups) and one distance
   per serviced scenery row (up to 250 on c20); not profiled.
+
+## Vehicle sound (`src/vehsound.c`, `tools/assets/vehicle_audio.py`, vehicles spec F7)
+
+**Coded 2026-10-19, host tested, not in an image, not booted, not heard.** Until now nothing played the `lsnd` attachments of an object, so the Warthog, the
+Pelican, both dropships, the Banshees and the lifepods of a30 were silent. Host tests: `tests/vehsound_test.c` (the runtime on top of the real `sfx.c` and
+`vehicle.c`, hardware seam faked), `tests/test_vehicle_audio.py` (format, census, the built a30 bank), `tests/sfx_test.c` (loop pitch).
+
+### OpenCE trace (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source; read from the functions, the numbers from the a30 tags)
+
+| What | Source | Established |
+|---|---|---|
+| Which sounds | `objects/objects.c` `attachments_new` :3272-3370 | each `lsnd` attachment of the object tag becomes a `game_looping_sound` with the attachment's marker and `primary_scale_function_reference - 1` as its function (NONE = -1) |
+| Marker | `game_sound.c` `game_looping_sound_new` :357-395; `objects.c` `object_get_marker_by_name` :1979-1996 | the position is `node_matrix * marker`; an EMPTY marker name is node 0 at its origin (marker count 1). All 8 vehicle attachments of a30 have an empty name: the sound sits at the model origin |
+| Audible | `game_sound.c` `update_potentially_audible_looping_sound` :1183-1300; `objects.c` `object_get_function_value` :1548-1580 | serviced only while the function is ACTIVE; function NONE = scale 1.0 and always audible (the lifepod); scale = the function's output |
+| Function chain | `objects.c` `object_compute_function_values` :5144-5290 | per tick, in order: periodic (one / zero), x scale-by (incoming 1-4, outgoing 5-8), invert, + add, x scale result, transition curve, x scale-by constant, bounds (clip / clip and normalize / scale to fit; inactive at or below the lower bound unless flag 4), turn off with, additive accumulation. `_real_epsilon` 0.0001 |
+| Incoming values | `units/vehicles.c` `vehicle_export_function_values` :608-790, `units/units.c` `unit_export_function_values` :1130-1215 | a..d in = the unit mode (`driver seat power` = seat_power[0]) and the vehicle mode (`speed absolute`, `jump`, `hover`, `thrust`, `engine hack` = the speed blend, `wingtip contrail new` = boost). The OpenCE enum is "not recovered"; the names are the tag enum (Invader order) and the OpenCE cases agree index for index (33 hover, 34 thrust, 35 speed blend, 36 boost) |
+| Hover and thrust | `vehicles.c` `update_human_plane_physics` :1480-1560, `update_alien_fighter_physics_new` :934-1040, `compute_airborne_ticks` :895-925 | plane: throttle = (speed / max)^2, hover seeks 0.75 x (1 - throttle) x seat power by 0.05 per tick (0.25 crouched, 1.0 on the jump bit), thrust = throttle x seat power; fighter: thrust follows the spin (angular velocity / the tag's turn rate). Flag 1 (hover hold, `vehicle_hover`) skips the whole block: both keep their last value |
+| Gain and pitch | `sound/sound_manager.c` `update_channel_for_looping_sound` :2882-3080, `sound_scale_value` :1049, `limit_pitch` :1648 | gain = track gain x ((one - zero) x scale + zero) x the snd's gain modifier x permutation gain x fade; pitch = (one - zero) x scale + zero, limited per update by `maximum_bend` (ratio against the last pitch), played by the pitch range whose bend bounds hold it at `pitch x playback_rate` (playback rate = 1 / natural pitch) |
+| Distance, pan, fades, ducking | `sound_manager.c` :3263-3330, :3335-3380, :3429-3445, :3606-3640 | as for the ambient loops (table above): min/d beyond the snd's minimum distance, cut past its maximum with the 2.0 s / 0.5 s fades, pan 0.75 x the horizontal direction, ducking 0.7 under dialogue |
+| Recordings drive the controls | `cutscene/recorded_animations.c` :280-340 | a vehicle recording is a stream of UNIT CONTROL data (`unit_control(thread->unit_index, ...)`), so the ship is flown by the flight physics; the port bakes the resulting path (`vehpaths.bin`) and has no solver for it, hence the derived values in departure 3 |
+
+What the a30 tags say (all `vehicle engine` class, mono clips except the wind):
+
+| Vehicle | Attachments (function) | Reads |
+|---|---|---|
+| Warthog | `warthog_7_engine` (c out) | `c in` = engine hack, turns off with the headlights = `a in` = driver seat power: silent without a driver |
+| Pelican | `pelican_engine` (c out), `pel_wind` (a out), `jetsweet` (b out) | engine hack (always active), hover, thrust; wind and jet gain 0.01 .. 1.0 with their value |
+| c_dropship | `covydrop` (c out) | thrust (always active), pitch 1 .. 2 |
+| Banshee | `banshee_engine` (d out), `banshee_contrail` (c out) | engine hack and boost, both turn off with the cockpit function = driver seat power |
+| lifepod_entry | `lifeboat` (no function) | always audible at scale 1, minimum distance 50, maximum 200 |
+
+### Data (`vehicle_audio.py`, build step `vehicle-audio`, after `audio` and `ambient`, before `sfx`; a map with `VEHICLES = True` only)
+
+* `export_vehicles.py` `sound_attachments` reads the attachments (tag, path, marker, DCMD marker index, function) for the review report `vehicles.json`; `vehicle_audio.py` reads
+  them again with the function blocks and the three incoming-mode tables of each palette type, bakes the loops and writes `sfx/vehsfx.bin` (`DCVF` v1, staged with the other
+  `sfx/*.bin`; layout in the module docstring), the play blocks `vehl<n>` (loops, one block per set of BSPs that have the vehicle, so each area loads only its own: a30_a 198 KB,
+  a30_b 166 KB of 1792 KB) and `vehs0` (scripted one-shots the sound pak could not play) in `sfx/play_blocks_vehsfx.json`, and `vehicle_audio/loops.bin` and the report (PC only).
+* A function chain the runtime does not evaluate (a periodic function other than one / zero, period input, wobble, square wave, steps, sawtooth) or an incoming mode it does not compute
+  fails the build; nothing is guessed.
+* **Scripted one-shots.** `lifeboat_crash` (`sound_impulse_start` in `cutscene_intro`) is a stereo clip, which the sound pak marks `SFX_ENTRY_UNPLAYABLE`, so the opening never played it. Every
+  snd! of `sound\sfx\vehicles\` that a script or the globals play and that the pak cannot play is mixed down to mono (at most 65534 samples) into `vehs0` for every area; the existing
+  scripted-sound path (`sfx_preload` at level load, `sfx_play` from the voice queue) plays it. `lifeboat_crash` is the only one on a30.
+* **Scripted `sound_looping_start`.** Checked for work item D: a30 has 23 scripted looping start / stop events, 14 on music loops and 9 on cutscene foley streams; none names a sound-effect
+  loop, so there is nothing to implement (the dialogue stream path plays them). The one scripted sfx loop that is omitted is a10's plasma rifle charging hum
+  (`convert_campaign.py` ~:943, unchanged, a10 byte-identical).
+
+### Runtime (`vehsound.c`, hooks in `level.c`)
+
+* `vehsound_load` after `ambient_init`: the table (validated: sizes, alignment, every index in range), then the BSP's `vehl<n>` blocks by name (`sfx_block_in_area`, `sfx_preload_block`).
+  No table, a refused table or no resident block = silence and every other call is a no-op.
+* `vehicle_sound_frame` (level.c, after `ambient_frame`): per created vehicle the pose (`vehicle_node_pose`) and `vehsound_sample`; the listener is the scripted camera while a cutscene
+  holds it, else the player's view. `vehsound_update` runs the 30 Hz state (at most 4 ticks per frame), picks the voices and sends the loop updates. The pause menu silences the voices
+  (`vehsound_set_paused`); a BSP change, a destroyed or erased vehicle (its state goes with it) and level exit stop them (`vehsound_shutdown` before `sfx_shutdown`).
+* Per (vehicle, attachment): function chain -> scale and active flag; `act` fades with the track's fade in / out, `range` with the 0.5 s / 2.0 s hearing fades; the voice volume is
+  `to_volume(gain x law x act x range x duck x mute)`; pitch ratio = `limit_pitch(pitch) / natural pitch`, sent as `sfx_loop_set_pitch` (new in `sfx.c`: an AICA
+  `AICA_CH_UPDATE_SET_FREQ` packet, 1/256 steps quantised to 4/256, a quarter to four times the baked rate, sent only when it moved).
+* The shared maths (distance law, pan, volume) is `src/sndmath.h`, one copy for `ambient.c` and `vehsound.c`.
+
+### Departures (Dreamcast constraint, smallest adaptation, what stays different)
+
+1. **Two loop voices for all ships.** `SFX_MAX_LOOPS` is 8 and the ambient module keeps 6 (4 bed + 2 scenery), so `VEHSND_VOICES` is 2. The loudest (vehicle, attachment) pairs win, a pair that
+   already sounds counts 30% more, an unpicked voice ramps out in four updates. A Pelican alone wants three voices (engine, wind, jet): the quietest is dropped. OpenCE has no global cap.
+   Remaining difference: with several ships in earshot only the two loudest are heard.
+2. **One track, one version, one pitch range, mono, no start / end sound** (the AICA loop counter is 16 bit, sound RAM is 1856 KB). The first track with audio is baked: the Warthog's second
+   engine layer (`warthog_engine5`) and the dropship's second loop (`covydrop2`) are left out. The clip is the longest version up to 8 s of the pitch range whose natural pitch is nearest the
+   middle of the sweep (Warthog: `porsche_low`, 1.25), played at pitch / natural pitch, so OpenCE's switch between ranges (:2960-2990) is gone: at the far end of the sweep the tone is
+   the low range stretched, not the next range. `pelican_wind` is a stereo pair in the tag and is mixed to mono. `covydrop` (10.6 s, 116,448 samples) and `lifeboat_entry` (15.2 s) are
+   cut to 65,528 samples at 7,350 Hz (8.9 s), the same floor and cut as the ambient loops.
+3. **Path ships have no solver, so their inputs are derived** (HYPOTHESIS: the values OpenCE's flight physics would reach under the recorded controls were not traced): speed = the forward
+   part of the path's velocity per tick, airborne for good (`airborne_ticks` 255: the speed blend is then the commanded speed), seat power 1 while a recording plays, the ship holds
+   (`VEH_F_HOVER`) or the player drives (a Banshee: only with its pilot), hover and thrust by the OpenCE plane formulas above, a fighter's spin from the change of its pose axes
+   (|omega|^2 = sum |d axis|^2 / 2) divided by its turn rate as the tag stores it (the exporter reads that tag number as degrees; for a fighter it is a rate per tick, so the baker's
+   `turn_rate` is converted back: HYPOTHESIS). The Warthog (a solver vehicle) uses its own speed, flags, seat power and airborne ticks.
+4. **No cluster PAS gate, no occlusion or obstruction**: a ship behind a wall inside its maximum distance is audible. The gate needs the object's cluster; vehicles have none in the port.
+5. **Transition curves are analytic** (OpenCE samples 8 bit tables: a difference below 1/255).
+6. **Pitch limit per 30 Hz tick**: `limit_pitch` runs once per sound update in OpenCE; the port assumes the update is the game tick. Only the Banshee (1.0016, 1.006) has a bend limit.
+7. **Not covered:** the start / end / alternate sounds of the tracks, the effects of the vehicles (Banshee wingtip contrail, the lifepod's retro rockets and burning debris are `cont`, `effe`
+   and `pctl` attachments, not `lsnd`), machine and control attachments (`a30_bridge`, `b30computer`: doors F3 / controls F1 have no attachment player; the same limit as the device effects),
+   the Warthog's chaingun and collision sounds, other maps' vehicles (b30, b40 would need `VEHICLES` and their own bake).
+8. **Why a10 and the Alpha maps are unaffected.** Their vehicles are cutscene cards or absent: `VEHICLES` is False for them, so they get no `vehicles.bin`, no `vehicle-audio` step (`build_map.py`
+   adds it only for `has_vehicles`), no `vehsfx.bin`, and `level.c` calls `vehsound_load` only when `vehicle_ready`. a10 stays byte-identical (`tests/test_campaign_split.py`); its ships
+   in the cutscenes remain silent until the cinematic player plays attachments (`docs/CAMPAIGN_PRESENTATION.md` vehicles, unchanged).
+
+### Not verified by ear or on hardware (needs the dev image)
+
+* Whether the loops are audible and do not click at the ADPCM seam, whether the pitch glide (a packet every few ticks) is smooth, whether two voices are enough in the Pelican / dropship scenes.
+* The derived flight values (departure 3): how loud the wind and the jet are on the real recordings, the Banshee contrail on a real turn.
+* The AICA frequency packet (`AICA_CH_UPDATE_SET_FREQ`) is the KOS ARM driver's own (`arm/main.c` :90-93) but nothing here ran on the console.
+* Sound RAM at a30 start: the vehicle blocks load last (after the weapons, footsteps and ambience), 198 KB in a30_a and 166 KB in a30_b on top of the footsteps and ambience (477 KB and 356 KB); a block that does not fit
+  fails whole and the ships stay silent. The total resident bytes were not measured (the HUD stats overlay shows `audio`).
+* `level.c` (the hooks and `vehicle_sound_frame`) cannot be compiled on the host; with the KOS toolchain `kos-cc -O2 -Wall -Wextra` compiled `vehsound.c`, `sfx.c`, `ambient.c` and `level.c` to objects without a
+  warning (2026-10-19, `tools/build-game.ps1 -MakeArgs build/<file>.o`; no link, no image). `vehsound.c`, `sfx.c`, `ambient.c` also compile with `-O2 -Wall -Wextra` on the host and are exercised by the tests.
 
 ## Footsteps (`src/footstep.c`, `tools/assets/export_footsteps.py`)
 
@@ -446,7 +538,7 @@ hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water, 31 ice (the other types 
 ## Vocals (`src/aivox.c`, `tools/assets/aivox.py`)
 
 Steps 7 (data) and 8 (runtime) of the audio plan: the pain, death, scream, sighted and idle speech of the AI units, played from
-resident AICA clips. a10 only: it is the one map with AI (docs/MAPS.md); the Alpha maps have no `aivox.bin` and the runtime is
+resident AICA clips. a10 and a30 (the two maps with AI, docs/MAPS.md; a30 since F4, "Dialogue and music on a30" below); the Alpha maps have no `aivox.bin` and the runtime is
 silent without it (`aivox_load` fails, every call is a no-op). Step 9 (sounds the animations play: creature growls, flood, carrier,
 infection forms) is **not implemented** (it needs an `antr` sound event in the DCN2 rows and persistent actor animators, and flood
 cannot spawn, `gameplay_spawn` takes kinds up to `GP_HUNTER`). Host tests: `tests/aivox_test.c` (the runtime, sfx seam faked),
@@ -617,3 +709,80 @@ Fix: `convert_audio.py` writes the lsnd `flags` into the manifest; `build_dialog
 (`once`); `dialogue.c` ends the music track after the loop sound has played and `dialogue_music_take_finished` tells `level.c`, which
 clears `campaign_music` so a checkpoint or zone change does not start it again. 18 of the 24 streamed looping sounds are "once".
 Not changed: sfx-pak looping sounds (`ambient.c`, the Alpha maps have no streamed music).
+
+## Device controls (2026-10-19)
+
+`control_toggle` itself plays only the tag's `on` / `off` / `deny` effects (`device_effect_new`); a30's `holo control` names none. Its device `open` and `close` references are `effect\sound\impulse\panel\activate_panel`,
+which `devices.c device_update` (:507-527) plays as the positive / negative start effect when the control's position starts to move, so OpenCE clicks when the bridge control is used and the port is SILENT (device
+effects are doors F3; no `effe` player exists yet). The control's two looping sounds (`b30computer_no_detail`, `b30computer_detail`, `lsnd` attachments) and the bridge machine's effects are not played either:
+the machine and control side of the attachment player that "Vehicle sound" built for vehicles only (a vehicle's `lsnd` plays since 2026-10-19; a device's is still missing: it needs the device's function state and a marker position). See [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Controls (F1)".
+
+
+## Marines boarding (work item E, 2026-10-19)
+
+No sound was added. A marine that walks to a vehicle seat makes the sounds every walking actor makes (`actor_footsteps` in `level.c`), and the unit that takes the seat is silent. OpenCE has communication types for it
+(`ai/ai_communication.c` names `vehicle_entry`, `vehicle_exit`, `vehicle_woohoo`, `vehicle_scared`, `vehicle_falling`, :152-160): the marines call out when they get in, and the port's `aivox.c` has no vehicle event, so
+nothing is said (not traced further: which marine variants carry those lines in a30's dialogue, and when `ai_communication` triggers `vehicle_entry`, is open). The scripted lines of the extraction (`sound_impulse_start`
+in `mission_extraction_*`) are unchanged. Details: [VEHICLES.md](VEHICLES.md) "Marines boarding".
+
+
+## Dialogue and music on a30 (vehicles spec follow-up F4, 2026-10-19)
+
+**Coded and host tested, not in an image, not booted, not heard.** a30 now streams its scripted dialogue and music through the same `dialogue.c` path as a10 and has unit vocals. Before, `map_has_dialogue` was a10 only
+(`src/map.c`), a30 had no `dialogue_index.bin`, every scripted line was dropped by the voice queue (duration 0), music never started and `aivox.py` listed a30 in `NO_VOCALS_YET`. Not changed: a30 still has no in-engine
+cinematics (`map_has_cinematics`, F3: the `cutscene_*` scripts run on the script camera and play their sounds through the dialogue path).
+
+### Data
+
+* `build_map.py` (`DIALOGUE_MAPS = {"a30"}`): the `audio` step converts every category (the Alpha maps stay `--categories sfx`), then `stitch-music` and `dialogue` follow it, then `aivox` (before `footsteps`, `ambient`, `sfx`).
+  `python tools/assets/build_map.py --map a30 --only audio,stitch-music,dialogue,aivox,sfx` rebuilds it. `tools/audio/stitch_music.py` takes `--map` now (a10 stays the default).
+* **Music is stitched.** The a30 tags hold ~1.3 s Xbox chunks like a10's: `sound\music\spooky1\loops` is 179 permutations, 9 real versions (`actual permutation count`) of 17-22 chunks each, reached through
+  `next permutation index` (OpenCE `sound/sound_manager.c` `update_channel_for_looping_sound` :3003-3070 plays the chain, then picks the next version at random; `halomap.version_chain`). The stream index holds one entry per
+  permutation and the runtime picks a random entry per tag, so unstitched it would play a random 1.3 s chunk and restart (and `build_dialogue.py` refuses a tag with more than 32 entries, which is how this showed). `stitch_music.py`
+  re-encodes each version's chain as one stream (28 sound tags, 3 to 42 s per stream; the unit test pins that every music and cutscene entry is `stitched` and at most 32 per tag). a10 has the same chains and always went through this step.
+* **Disc size.** a30's old conversion (22050 Hz, class 19 in `dialog.bin`) was 70.8 MB dialog + 15.9 MB music + 4.6 MB cutscene (97 MB staged audio, vehicles spec adaptation 11 and the Disc row). The new `convert_audio.py`
+  run puts the unit dialog (class 19, OpenCE `sound/sound_classes.c`) in the PC-only `aivox.bin` (32.5 MB, never staged) and dialogue at 11025 Hz (the existing Dreamcast departure, docs/MAPS.md 7): `dialog.bin` 2.9 MB,
+  `music.bin` 15.9 MB (22050 Hz, as a10), `cutscene.bin` 4.6 MB, `dialogue_index.bin` 5 KB (187 clips, 16 music loops, DCDL v3): **22.3 MB staged** (the whole a30 folder is 55.9 MB). The dev image grows by about that much
+  (the CDI uses 2352 byte sectors, so roughly 25.6 MB: 741 to about 767 MB; my arithmetic, the image was not rebuilt). Disc 1 (a10 103 MB, a30 56 MB, a50, b30, b40 about 175 MB with their sound effects only) stays well
+  below one CD-R; a50 would add its own audio the same way when it becomes a compiled campaign. Staging (`build_map.stage_map`) copies `audio/{dialogue_index,music,dialog,cutscene}.bin` when the index exists; the manifest and
+  `aivox.bin` stay on the PC.
+* The old a30 conversion's `sfx.bin` and `music.bin` are byte identical to the new ones (compared before the swap), so the other a30 exports (ambient, footsteps, vehicle audio) stayed valid; `audio_manifest.json` gained the
+  lsnd `flags` (the "not a loop" bit, section above). `a30.dccp` is unchanged (its dialogue durations come from `source_sound_duration_ms`, the same in both manifests).
+* **Coverage proof.** `runtime_audit.json` lists 110 scripted sound tags and 15 music tags: 109 sounds are streamed, 1 is a sound effect (`sfx_duration_ms` fallback), all 15 music tags are loops of the index, none is class 19.
+  `tests/test_a30_audio.py` runs `build_a10.audio_dependencies` on the staged a30 and fails if one is missing.
+* **Runtime validation.** The real a30 index was loaded through the real `dialogue_init` validator and every one of its 16 music loops started on a host fake of the KOS stream layer (a scratch harness, not a repo test:
+  `dialogue_init`, `dialogue_music_start`, one `dialogue_poll`, 132 clips with a duration). This proves the file format and bounds, not the console.
+* **Sound RAM.** `sfx_areas.CAMPAIGN_MAPS` and `ambient_bank.CAMPAIGN_MAPS` are {a10, a30}: a30 reserves the two stream buffers (`dialogue_aica_reserved_bytes`, 64 KB), so its runtime budget is 1728 KB like a10's (it was 1792 KB).
+
+### Unit vocals (`aivox.py`)
+
+`NO_VOCALS_YET` is empty. a30's vocals are built with the shared plan (`aivox_plan.json`) except `maps.a30.bank_cap_kb` 500 (default 416): 9 voices (grunt, jackal, elite, crewman, sargeant, four marines; marines 2 of 4 per BSP),
+111 slots, 10 actor variants, 537 KB of clips. Resident vocals per BSP: a30_a 341 KB, a30_b 482 KB (the a10 cap of 416 KB failed a30_b: v_aussie 50, v_mendoza 78, v_sargeant 68, v_grunt 112, v_jackal 58, v_elite 43,
+v_fitzgerald 51, v_crewman 23). The `sfx_areas.py` gate (footsteps + ambience + vehicles + vocals) reads a30_a 1016 KB and a30_b 1000 KB of 1728 KB. The gate does not know the weapons (`play_tags.json` declares no resident tags on
+a30); with the 471 KB worst weapon set of the ambient measurement and the 66 KB HUD tags the worst case is 1553 KB, 175 KB under the budget (an estimate, not measured on a30: its own weapon set counts about 206 KB in
+`weapons.json`). Load order protects the vocals: weapons, HUD, dialogue fallbacks, vocals, footsteps, ambience, vehicles; the vehicle blocks fail first (a block that does not fit fails whole and is silent).
+No code changed in `aivox.c` / `gameplay.c`: both are map independent (the DCAV table names actor variant tags). What the voices are: unchanged from "Vocals" above.
+
+### OpenCE citations used for the stream behaviour (all already implemented for a10; nothing new was invented for a30)
+
+| What | Source (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) | Established |
+|---|---|---|
+| Scripted line | `sound/game_sound.c` `scripted_sound_new`, `hs/hs.c` `scripted_sound_new_evaluate`; this file, "Source behavior" | the script waits the tag's `longest_permutation_length`; the port plays the line on the voice channel |
+| Music loop | `sound/sound_manager.c` :3003-3070, :3037; this file, "Not a loop" | chain then a random version; lsnd flag 2 plays once (a30: `a30_06` and the eight cutscene foley / music loops) |
+| Alternate loop | `sound/game_sound.c` :688, `sound_manager.c` :2711 | `sound_looping_set_alternate` (a30 `battle1\alt_loops`, `spooky1\alt_loops`) |
+| Class 19 | `sound/sound_classes.c` :165 | unit dialog is not scripted dialogue and never streamed |
+
+### Departures and what stays different
+
+1. **Dialogue 11025 Hz, one stream per version** (disc capacity, docs/MAPS.md 7); the music keeps 22050 Hz. A version is one stitched stream, as for a10: the AICA stream cannot chain chunks.
+2. **Two stream channels** (voice, music): OpenCE crossfades music and mixes any number of sounds; a music change is a cut (`dialogue_music_set_alternate`, a10 behaviour).
+3. **Vocals: lean slots, 2 of 4 marine voices per BSP, 1 to 2 versions per sound** (the Vocals departures above), and a larger bank cap (500 KB) than a10's 416 KB for a30_b.
+4. **Cutscenes are not in the engine** (F3): the cutscene music and foley that `cutscene_intro` and `mission_extraction_*_skip` start play under the script camera where the scripts call them. `cutscene_bridge` is skipped
+   (its `a30_bridge_music` is in the index but nothing starts it).
+
+### Not verified (needs the dev image and the user's ears)
+
+* Whether the stitched streams loop without a click, how 22050 Hz music mixes with 11025 Hz dialogue, the load time of a pak open per sound (`start_channel` opens the pak for every stream).
+* Which music plays where on a30 (the seven `music_a30_0N` scripts decide; only the host compiler tests cover the events), whether any cutscene line overlaps another, the balance against the effects.
+* Vocals: whether the lines are audible at the right moments, the a30_b voice load time, the true resident total (weapons + HUD + vocals + footsteps + ambience + vehicles) against the 1728 KB pool.
+* `level.c` was not recompiled for the SH4 (the only change is two comments); `map.c` changes one expression.

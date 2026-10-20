@@ -132,7 +132,7 @@ Then in `players.c:4865`:
 
 **`gameplay_pickup_t`** (`gameplay.h:65`)
 - Only a single `uint16 amount`. There is nowhere to store a dropped weapon's loaded/reserve split or a battery weapon's age.
-- `GP_MAX_PICKUPS 32`, `GP_MAX_DROP_RESIDENT 16`, `GP_MAX_PERSISTENT 512`.
+- `GP_MAX_PICKUPS 40` (32 until the a30 spawn audit: the crash site has 20 placed pickups within 3 wu of one spot), `GP_MAX_DROP_RESIDENT 16`, `GP_MAX_PERSISTENT 512`.
 
 **Drops (model_tag = 0) are invisible**
 - The actor ammo drop is `level.c:3905`.
@@ -144,7 +144,7 @@ Then in `players.c:4865`:
 
 **Controls**
 - There is no `ACT_ACTION`.
-- `ACT_RELOAD` is the X equivalent: CLASSIC and DUAL use `PAD_X` (`controls.c:111`, `:145`), FACE MOVE uses D-pad left (`:96`), keyboard uses R (`:130`).
+- `ACT_RELOAD` is the X equivalent: CLASSIC and FACE MOVE use D-pad left, DUAL uses `PAD_X`, keyboard uses R.
 - The HUD expands the "action" glyph to `ACT_RELOAD` (`hud_game.c:436`).
 - Hold timing is already tracked in `controls_state_t.hold[]` (`controls.c:255-271`).
 - `ACT_SWITCH_GRENADE` is bound (`controls.c:80`, `:133`) but never read in `level.c`.

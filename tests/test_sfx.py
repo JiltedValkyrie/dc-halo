@@ -244,7 +244,7 @@ class BudgetTests(unittest.TestCase):
     def test_runtime_budget_matches_the_engine(self):
         self.assertEqual(sa.runtime_budget_bytes(True), 1728 * 1024)            # campaign: pool 1856 - streams 64 - margin 64
         self.assertEqual(sa.runtime_budget_bytes(False), 1792 * 1024)           # Alpha: no dialogue_init
-        self.assertEqual(sa.CAMPAIGN_MAPS, {"a10"})
+        self.assertEqual(sa.CAMPAIGN_MAPS, {"a10", "a30"})
         src = (ROOT / "src/sfx.h").read_text()
         self.assertIn("#define SFX_AICA_POOL_BYTES (1856 * 1024)", src)
         self.assertIn("#define SFX_MARGIN_BYTES (64 * 1024)", src)

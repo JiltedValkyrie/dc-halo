@@ -9,10 +9,12 @@
 
 #define FX_MAX 128
 
-/* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. */
-enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEETS };
+/* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
+enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEETS };
 enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
 enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */ };
+enum { FX_DECAL_MAX = 128 };
+enum { FX_DECAL_QUALITY_COUNT = 3 };   /* Performance, Balanced, Fidelity (VIDEO presets / particles row) */
 
 typedef struct {
     float pos[3], vel[3];
@@ -24,18 +26,35 @@ typedef struct {
     uint8_t sheet, variant, flags, live;
 } fx_particle_t;
 
+/* World-stuck scorch: OpenCE decals.c (decal_new_from_collision + decal_update). One bitmap for every weapon.
+ * Lifetime 0 in OpenCE means stay forever; here the VIDEO quality sets a finite life + decay (Dreamcast pool). */
+typedef struct {
+    float pos[3], n[3];      /* hit point and surface normal (world, Z up) */
+    float radius, rot;       /* half-size wu, random yaw about the normal */
+    float age, life, decay;  /* seconds; OpenCE fades intensity while remaining < decay_time */
+    uint8_t live;
+} fx_decal_t;
+
 typedef struct {
     fx_particle_t p[FX_MAX];
     unsigned next;           /* ring cursor: oldest particle is recycled when the pool is full */
     unsigned cap;            /* particles in use, 1..FX_MAX: the ring wraps here (VIDEO MORE particles, a Dreamcast option) */
+    fx_decal_t d[FX_DECAL_MAX];
+    unsigned decal_next, decal_cap;
+    uint8_t decal_quality;   /* 0 Performance, 1 Balanced, 2 Fidelity */
     uint32_t rng;
 } fx_t;
 
-void fx_init(fx_t *fx);      /* cap = FX_MAX */
+void fx_init(fx_t *fx);      /* cap = FX_MAX, Balanced decals */
 /* Pool size (clamped to 1..FX_MAX). Particles at or past the new cap die; the ring restarts inside it. */
 void fx_set_cap(fx_t *fx, unsigned cap);
+/* 0 Performance / 1 Balanced / 2 Fidelity: visible count and lifetime. Clamped. Extra stamps die. */
+void fx_set_decal_quality(fx_t *fx, int level);
 void fx_update(fx_t *fx, float dt);
 unsigned fx_live(const fx_t *fx);
+unsigned fx_decal_live(const fx_t *fx);
+/* OpenCE intensity 255 until remaining < decay, then remaining/decay. 0 at/after death. */
+float fx_decal_fade(const fx_decal_t *d);
 
 /* pos: muzzle (world), right/up: camera axes so the flash faces the player. */
 void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
@@ -43,8 +62,10 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]);
 /* A rocket's exhaust: one grey puff, born at the rocket and left behind. */
 void fx_trail(fx_t *fx, const float pos[3]);
-/* Grenade / rocket blast: flash, fireball puffs, smoke. radius in wu. */
+/* Grenade / rocket blast: flash, fireball puffs, smoke, large scorch. radius in wu. */
 void fx_explosion(fx_t *fx, const float pos[3], float radius);
+/* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
+void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
 
 /* bitmaps.pak tag of a sheet, and the sprite rectangle (u0, v0, u1, v1) of a variant inside it. */
 uint32_t fx_sheet_tag(unsigned sheet);

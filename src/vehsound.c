@@ -1,0 +1,534 @@
+#include "vehsound.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "sfx.h"
+#include "sndmath.h"
+#include "loading.h"
+
+/* Vehicle sound. What OpenCE does and what is kept (docs/AUDIO.md, "Vehicle sound"):
+ *  - objects.c attachments_new :3272-3370: every lsnd attachment of a vehicle tag is a game_looping_sound with the attachment's marker and its
+ *    primary scale function (function reference - 1, NONE = always audible at scale 1: object_get_function_value :1556-1560). An empty marker
+ *    name is the object's node 0 origin (object_get_marker_by_name :1979-1996).
+ *  - game_sound.c update_potentially_audible_looping_sound :1183-1300: the sound is serviced while its function is active; scale = the
+ *    function's output; a track starts with its fade-in when the track has the flag and stops with its fade-out.
+ *  - objects.c object_compute_function_values :5144-5290: the function chain, evaluated in order each tick (vehsound_eval_functions).
+ *  - vehicles.c vehicle_export_function_values :608-790 and units.c unit_export_function_values :1130-1215: the incoming values a..d
+ *    (vehsound_mode_value). update_human_plane_physics :1480-1560 (hover, thrust of a plane), update_alien_fighter_physics_new :934-1040 (thrust of
+ *    a fighter), compute_airborne_ticks :895-925.
+ *  - sound_manager.c update_channel_for_looping_sound :2882-3080: gain = track gain x ((one - zero) x scale + zero) x gain modifier x permutation
+ *    gain, pitch = ((one - zero) x scale + zero), limited by limit_pitch :1648 against the last pitch; played by the pitch range whose natural pitch
+ *    the baker picked (rate = pitch / natural pitch). source_audible :3263-3300: past the snd's maximum distance the sound is cut, with the
+ *    2.0 s fade out and 0.5 s fade back in of sound_inaudible_fade_out_time / _back_in_time (the same constants as ambient.c); gain follows min/d
+ *    beyond the minimum distance; pan 0.75 x the horizontal direction against the listener's right (sndmath.h).
+ *  - sound_manager.c :3429-3445: while a dialogue line plays the other sounds duck to 0.7 (as ambient.c).
+ * Departures (Dreamcast hardware, or the port having no state for it; none is a source-evidenced behaviour):
+ *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 8 and ambient.c keeps 6. The (vehicle, attachment) pairs with the highest
+ *    gain win; a pair that already sounds counts 30% more so two near-equal ones do not swap. OpenCE has no global cap.
+ *  - one track per lsnd, one pitch range of one version per sound, mono, no start / end sound (the baker, tools/assets/vehicle_audio.py).
+ *  - no cluster PAS gate, no obstruction or occlusion; the listener is the camera the level hands over.
+ *  - a path ship (Pelican, dropships, Banshees, lifepods) has no solver, so its speed, seat power, hover and thrust are derived from its motion
+ *    (vehsound_sample, vehsound_update): HYPOTHESIS, the values OpenCE's flight physics would reach under the recorded controls are not
+ *    traced. The transition curves are analytic (OpenCE samples 8 bit tables). */
+
+#define NONE16 0xFFFFu
+#define MAX_STATES VEHICLE_MAX
+#define MAX_CAND (VEHICLE_MAX * VEHSND_MAX_ATT)
+#define TICK_MS (1000.0f / 30.0f)
+#define MAX_STEPS 4
+#define RANGE_FADE_IN_TICKS 15.0f     /* 0.5 s: back into hearing (sound_inaudible_fade_back_in_time) */
+#define RANGE_FADE_OUT_TICKS 60.0f    /* 2.0 s: out of hearing (sound_inaudible_fade_out_time) */
+#define DUCK_GAIN 0.7f
+#define DUCK_DOWN 0.03f
+#define DUCK_UP 0.007f
+#define MUTE_STEP 0.125f
+#define HYSTERESIS 1.3f
+#define START_GAIN 0.004f
+#define KEEP_GAIN 0.002f
+#define REAL_EPSILON 0.0001f          /* math/real_math.h _real_epsilon */
+#define HOVER_STEP 0.05f              /* vehicles.c :1522 interpolate_scalar(&hover, factor * seat_power, 0.05) */
+
+_Static_assert(sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56 &&
+               sizeof(vehsnd_loop_t) == 8, "DCVF row sizes");
+
+typedef struct {
+    float act, range;            /* function active fade, hearing range fade */
+    float pitch;                 /* last pitch (OpenCE pitch units), for limit_pitch */
+    float scale;                 /* the function's output this tick */
+    uint8_t audible, in_range, init;
+} att_state_t;
+
+typedef struct {
+    uint32_t serial;
+    uint8_t inuse, used, have_prev;
+    float hover, thrust;         /* derived for a path ship */
+    float prev_r[9];
+    float spin;                  /* rad/tick this frame, from the pose change */
+    vehsnd_fnstate_t fn;
+    att_state_t att[VEHSND_MAX_ATT];
+} vstate_t;
+
+typedef struct { int chan; uint32_t serial; int att; } voice_t;
+
+typedef struct {
+    int src, att;                /* source index in this frame's list, attachment within the type */
+    uint32_t serial;
+    int entry;                   /* sfx entry id of the loop clip */
+    float eff;                   /* gain before ducking: track x scale x distance x fades */
+    float pos[3];
+    int pan, pitch256;
+} cand_t;
+
+static uint8_t *vs_blob;
+static const vehsnd_type_t *vs_types;
+static const vehsnd_att_t *vs_atts;
+static const vehsnd_fn_t *vs_fns;
+static const vehsnd_loop_t *vs_loops;
+static uint32_t vs_type_rows, vs_att_rows, vs_loop_rows, vs_block_rows;
+static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
+static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
+static vstate_t vs_states[MAX_STATES];
+/* chan -1 = free. A zero-filled table would read as "channel 0 is mine" and vehsound_shutdown / vehsound_voice_count would act on it before any load. */
+static voice_t vs_voices[VEHSND_VOICES] = {{-1, 0, -1}, {-1, 0, -1}};
+static float vs_acc, vs_duck, vs_mute, vs_mute_goal;
+static int vs_paused, vs_ready;
+
+/* ---- the pieces ------------------------------------------------------------------------------------------------------------------------------ */
+/* math/periodic_functions.c transition_function_build_table :357-415 (analytic here; OpenCE samples these into 8 bit tables). */
+static float vs_transition(int kind, float v) {
+    v = shz_clampf(v, 0.0f, 1.0f);
+    switch (kind) {
+    case 1: return shz_sqrtf(v);                        /* early */
+    case 2: return shz_sqrtf(shz_sqrtf(v));             /* very early */
+    case 3: return v * v;                               /* late */
+    case 4: { float q = v * v; return q * q; }          /* very late */
+    case 5: return (shz_sinf(v * 3.1415927f - 1.5707964f) + 1.0f) * 0.5f;   /* cosine */
+    default: return v;                                  /* linear */
+    }
+}
+
+static float vs_function_input(const float incoming[4], const vehsnd_fnstate_t *st, int ref) {
+    /* objects.c OBJECT_INCOMING_FUNCTION_GET_VALUE :89-92: 1-4 incoming, 5-8 outgoing, anything else 0 */
+    if (ref >= 1 && ref <= 4) return incoming[ref - 1];
+    if (ref >= 5 && ref <= 8) return st->outgoing[ref - 5];
+    return 0.0f;
+}
+
+void vehsound_eval_functions(const vehsnd_fn_t *f, int count, const float incoming[4], vehsnd_fnstate_t *st) {
+    if (count > VEHSND_MAX_FN) count = VEHSND_MAX_FN;
+    for (int i = 0; i < count; i++, f++) {
+        int active = 1;
+        float value = f->wave == 0 ? 1.0f : 0.0f;       /* periodic_function_evaluate: one = 1; zero = a table of zeros */
+        if (f->scale_by) value *= vs_function_input(incoming, st, f->scale_by);
+        if (f->flags & VEHSND_FN_INVERT) value = 1.0f - value;
+        if (f->add) {
+            value += vs_function_input(incoming, st, f->add);
+            if (value > 1.0f) value = 1.0f;
+        }
+        if (f->scale_result) value *= vs_function_input(incoming, st, f->scale_result);
+        float output = vs_transition(f->transition, value);
+        if (f->scale > 0.0f) output *= f->scale;
+        const float range = f->upper - f->lower;
+        if (f->bounds == 2) {                            /* scale to fit bounds */
+            output = output * range + f->lower;
+            if (f->lower + REAL_EPSILON >= output) active = (f->flags & VEHSND_FN_ALWAYS_ACTIVE) != 0;
+        } else {
+            if (f->lower + REAL_EPSILON >= output) {
+                output = f->lower;
+                active = (f->flags & VEHSND_FN_ALWAYS_ACTIVE) != 0;
+            }
+            if (output > f->upper) output = f->upper;
+            if (f->bounds == 1 && range > 0.0f) output = (output - f->lower) * shz_invf(range);   /* clip and normalize */
+        }
+        if (f->turn_off >= 0 && f->turn_off < VEHSND_MAX_FN && !(st->active >> f->turn_off & 1u)) active = 0;
+        if (f->flags & VEHSND_FN_ADDITIVE) output = shz_fmodf(output + st->outgoing[i], 1.0f);
+        st->outgoing[i] = output;
+        if (active) st->active |= (uint8_t)(1u << i); else st->active &= (uint8_t)~(1u << i);
+    }
+}
+
+int vehsound_function_value(const vehsnd_fnstate_t *st, int function, float *scale) {
+    if (function < 0) { *scale = 1.0f; return 1; }      /* object_get_function_value: NONE = always audible at scale 1 */
+    if (function >= VEHSND_MAX_FN) { *scale = 0.0f; return 0; }
+    *scale = st->outgoing[function];
+    return (st->active >> function & 1u) != 0;
+}
+
+float vehsound_limit_pitch(float desired, float old, float bend) {
+    if (bend == 0.0f || desired == old) return desired;
+    if (desired > old) return desired < old * bend ? desired : old * bend;
+    return desired > old * shz_invf(bend) ? desired : old * shz_invf(bend);
+}
+
+float vehsound_mode_value(int mode, const vehsnd_in_t *in) {
+    const float fwd = in->max_fwd > 0.0f ? in->max_fwd : 1.0e-6f, rev = in->max_rev > 0.0f ? in->max_rev : 1.0e-6f;
+    const float maximum = fwd > rev ? fwd : rev;
+    float r = 0.0f;
+    switch (mode) {
+    case VEHSND_VEH_SPEED_ABSOLUTE: r = shz_fabsf(in->speed) / maximum; break;
+    case VEHSND_VEH_SPEED_FORWARD: r = (in->speed < 0.0f ? 0.0f : in->speed) / fwd; break;
+    case VEHSND_VEH_SPEED_BACKWARD: r = shz_fabsf(in->speed > 0.0f ? 0.0f : in->speed) / rev; break;
+    case VEHSND_VEH_CROUCH: r = (in->flags >> 2 & 1u) ? 1.0f : 0.0f; break;
+    case VEHSND_VEH_JUMP: r = (in->flags >> 3 & 1u) ? 1.0f : 0.0f; break;
+    case VEHSND_VEH_HOVER: r = in->hover; break;
+    case VEHSND_VEH_THRUST: r = in->thrust; break;
+    case VEHSND_VEH_ENGINE_HACK: {                      /* the speed blend: the ground speed on the ground, the commanded speed in the air */
+        const float dot_speed = shz_fabsf(in->vel_forward) / maximum, forward_value = shz_fabsf(in->speed) / fwd;
+        const float blend = shz_clampf(((float)in->airborne_ticks * 0.2f + 1.0f) * 0.5f, 0.0f, 1.0f);
+        r = dot_speed * (1.0f - blend) + forward_value * blend;
+        break;
+    }
+    case VEHSND_VEH_BOOST: r = (in->vel_mag / fwd * in->thrust - 0.05f) * (1.0f / (0.9f - 0.05f)); break;
+    default: break;                                     /* the baker refuses a sound function that reads any other mode */
+    }
+    return shz_clampf(r, 0.0f, 1.0f);
+}
+
+void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
+    memset(o, 0, sizeof(*o));
+    o->max_fwd = t->max_fwd < 0.0f ? -t->max_fwd : t->max_fwd;
+    o->max_rev = t->max_rev < 0.0f ? -t->max_rev : t->max_rev;
+    o->vehicle_type = t->vehicle_type;
+    o->flags = v->flags;
+    o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* the exporter converts the tag's number as degrees; a fighter's code divides by the number itself */
+    shz_vec3_t forward = shz_vec3_init(v->forward[0], v->forward[1], v->forward[2]), vel = shz_vec3_init(v->vel[0], v->vel[1], v->vel[2]);
+    o->vel_forward = shz_vec3_dot(vel, forward);
+    o->vel_mag = shz_vec3_magnitude(vel);
+    if (vehicle_type_simulated(t)) {
+        o->seat_power[0] = v->seat_power[0];
+        o->seat_power[1] = v->seat_power[1];
+        o->speed = v->speed;
+        o->airborne_ticks = (uint8_t)v->airborne_ticks;
+        return;
+    }
+    /* a path ship: no solver speed, no seat power */
+    o->kinematic = 1;
+    o->speed = o->vel_forward;
+    o->airborne_ticks = 255;                            /* compute_airborne_ticks :895-925: it never touches the ground */
+    o->seat_power[0] = (v->driver >= 0 || v->pilot == VEH_PILOT_SEATED ||
+                        (t->vehicle_type != 5 && (v->path_state == VEH_PATH_PLAY || (v->flags & VEH_F_HOVER)))) ? 1.0f : 0.0f;
+}
+
+/* update_human_plane_physics :1517-1524 and update_alien_fighter_physics_new :1017-1033 for a ship that has no solver. Flag 1 (the hover hold) skips
+ * the whole physics block in OpenCE, so hover and thrust keep their last values. */
+static void vs_derive_flight(vstate_t *st, const vehsnd_in_t *in) {
+    if (in->flags & VEH_F_HOVER) return;
+    const float seat = in->seat_power[0];
+    if (in->vehicle_type == 3 && in->max_fwd > 0.0f) {
+        float throttle = shz_clampf(in->speed, 0.0f, in->max_fwd) / in->max_fwd;
+        throttle *= throttle;
+        float factor = !(in->flags & VEH_F_CROUCH) ? ((in->flags & VEH_F_BRAKE) ? 1.0f : 0.75f) : 0.25f;
+        factor *= 1.0f - throttle;
+        st->hover = approach(st->hover, factor * seat, HOVER_STEP);
+        st->thrust = throttle * seat;
+    } else if (in->vehicle_type == 5 && in->turn_rate_raw > 0.0f) {
+        const float spin = st->spin * shz_invf(in->turn_rate_raw);
+        float delta;
+        if (spin > st->thrust) {
+            const float k = 1.0f - st->thrust;
+            delta = shz_clampf(k * k * 0.2f, 0.01f, 0.05f);
+            if (spin - st->thrust < delta) delta = spin - st->thrust;
+        } else {
+            delta = -(st->thrust * st->thrust * 0.05f > 0.005f ? st->thrust * st->thrust * 0.05f : 0.005f);
+            if (spin - st->thrust > delta) delta = spin - st->thrust;
+        }
+        st->thrust = shz_clampf(st->thrust + delta, 0.0f, 1.0f);
+    }
+}
+
+static void vs_model_to_world(const vehsnd_source_t *s, const float local[3], float out[3]) {
+    shz_vec3_t l = shz_vec3_init(local[0], local[1], local[2]);
+    out[0] = s->origin[0] + shz_vec3_dot(shz_vec3_init(s->r[0], s->r[1], s->r[2]), l);
+    out[1] = s->origin[1] + shz_vec3_dot(shz_vec3_init(s->r[3], s->r[4], s->r[5]), l);
+    out[2] = s->origin[2] + shz_vec3_dot(shz_vec3_init(s->r[6], s->r[7], s->r[8]), l);
+}
+
+/* ---- one 30 Hz tick of one vehicle's state ---- */
+static void vs_state_tick(vstate_t *st, const vehsnd_type_t *ty, const vehsnd_in_t *src_in) {
+    vehsnd_in_t in = *src_in;
+    if (in.kinematic) {
+        vs_derive_flight(st, &in);
+        in.hover = st->hover;
+        in.thrust = st->thrust;
+    }
+    float incoming[4];
+    for (int i = 0; i < 4; i++) {                       /* object, unit, vehicle write the same slot; the vehicle's wins (nothing here sets two) */
+        float v = 0.0f;
+        if (ty->modes[i][1] == VEHSND_UNIT_DRIVER_SEAT_POWER) v = in.seat_power[0];
+        else if (ty->modes[i][1] == VEHSND_UNIT_GUNNER_SEAT_POWER) v = in.seat_power[1];
+        if (ty->modes[i][2]) v = vehsound_mode_value(ty->modes[i][2], &in);
+        incoming[i] = v;
+    }
+    vehsound_eval_functions(&vs_fns[ty->fn_first], ty->fn_count, incoming, &st->fn);
+    for (unsigned a = 0; a < ty->att_count; a++) {
+        const vehsnd_att_t *at = &vs_atts[ty->att_first + a];
+        att_state_t *as = &st->att[a];
+        float scale = 1.0f;
+        const int audible = at->function >= 0 && (unsigned)at->function >= ty->fn_count ? 0 : vehsound_function_value(&st->fn, at->function, &scale);
+        const int fade_in = (at->track_flags & VEHSND_TRACK_FADE_IN) && at->fade_in > 0.0f;
+        if (!as->init) {
+            as->act = (audible && !fade_in) ? 1.0f : 0.0f;
+            as->range = 0.0f;
+            as->pitch = (at->one_pitch - at->zero_pitch) * scale + at->zero_pitch;
+            as->init = 1;
+        }
+        const float up = fade_in ? shz_invf(at->fade_in * 30.0f) : 1.0f, down = at->fade_out > 0.0f ? shz_invf(at->fade_out * 30.0f) : 1.0f;
+        as->act = approach(as->act, audible ? 1.0f : 0.0f, audible ? up : down);
+        as->range = approach(as->range, as->in_range ? 1.0f : 0.0f, as->in_range ? 1.0f / RANGE_FADE_IN_TICKS : 1.0f / RANGE_FADE_OUT_TICKS);
+        as->scale = scale;
+        as->audible = (uint8_t)audible;
+        as->pitch = vehsound_limit_pitch((at->one_pitch - at->zero_pitch) * scale + at->zero_pitch, as->pitch, at->max_bend);
+    }
+}
+
+static vstate_t *vs_state_for(uint32_t serial) {
+    vstate_t *free_slot = NULL;
+    for (int i = 0; i < MAX_STATES; i++) {
+        if (vs_states[i].inuse && vs_states[i].serial == serial) return &vs_states[i];
+        if (!vs_states[i].inuse && !free_slot) free_slot = &vs_states[i];
+    }
+    if (!free_slot) return NULL;
+    memset(free_slot, 0, sizeof(*free_slot));
+    free_slot->inuse = 1;
+    free_slot->serial = serial;
+    return free_slot;
+}
+
+/* ---- voices ---- */
+static int vs_loop_entry(int loop) {
+    if (loop < 0 || (uint32_t)loop >= vs_loop_rows) return -1;
+    const vehsnd_loop_t *l = &vs_loops[loop];
+    if (l->block >= vs_block_rows || vs_block_first[l->block] == ~0u) return -1;
+    return (int)(vs_block_first[l->block] + l->entry);
+}
+
+static voice_t *vs_voice_of(uint32_t serial, int att) {
+    for (int i = 0; i < VEHSND_VOICES; i++)
+        if (vs_voices[i].chan >= 0 && vs_voices[i].serial == serial && vs_voices[i].att == att) return &vs_voices[i];
+    return NULL;
+}
+
+static void vs_voice_release(voice_t *v) {
+    if (v->chan >= 0) sfx_loop_stop(v->chan);   /* ramps to 0, then keys off */
+    v->chan = -1;
+    v->serial = 0;
+    v->att = -1;
+}
+
+/* ---- public ---- */
+static void vs_free_tables(void) {
+    free(vs_blob);
+    vs_blob = NULL;
+    vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL;
+    vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = 0;
+}
+
+void vehsound_shutdown(void) {
+    for (int i = 0; i < VEHSND_VOICES; i++) {
+        if (vs_voices[i].chan >= 0) sfx_loop_kill(vs_voices[i].chan);
+        vs_voices[i].chan = -1;
+        vs_voices[i].serial = 0;
+        vs_voices[i].att = -1;
+    }
+    vs_free_tables();
+    memset(vs_states, 0, sizeof(vs_states));
+    vs_ready = 0;
+    vs_acc = 0.0f;
+}
+
+static int vs_section_ok(size_t size, uint32_t off, uint32_t count, size_t row) {
+    return off >= sizeof(vehsnd_header_t) && off <= size && (off & 3u) == 0 && (size_t)count * row <= size - off;
+}
+
+int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user) {
+    vehsound_shutdown();
+    for (int i = 0; i < VEHSND_VOICES; i++) { vs_voices[i].chan = -1; vs_voices[i].att = -1; }
+    vs_duck = 1.0f; vs_mute = vs_mute_goal = 1.0f; vs_paused = 0; vs_acc = 0.0f;
+    memset(vs_marker_pos, 0, sizeof(vs_marker_pos));
+    if (!path) return -1;
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size < (long)sizeof(vehsnd_header_t) || size > 64 * 1024 || !(vs_blob = malloc((size_t)size + 4))) { fclose(f); vs_free_tables(); return -1; }
+    int ok = loading_read(f, 0, vs_blob, (size_t)size);
+    fclose(f);
+    if (!ok) goto fail;
+    vehsnd_header_t h;
+    memcpy(&h, vs_blob, sizeof(h));
+    if (memcmp(h.magic, "DCVF", 4) || h.version != 1 || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
+    if (!vs_section_ok((size_t)size, h.off_types, h.type_count, sizeof(vehsnd_type_t)) || !vs_section_ok((size_t)size, h.off_atts, h.att_count, sizeof(vehsnd_att_t)) ||
+        !vs_section_ok((size_t)size, h.off_fns, h.fn_count, sizeof(vehsnd_fn_t)) || !vs_section_ok((size_t)size, h.off_loops, h.loop_count, sizeof(vehsnd_loop_t)) ||
+        !vs_section_ok((size_t)size, h.off_blocks, h.block_count, 16))
+        goto fail;
+    vs_types = (const vehsnd_type_t *)(vs_blob + h.off_types);
+    vs_atts = (const vehsnd_att_t *)(vs_blob + h.off_atts);
+    vs_fns = (const vehsnd_fn_t *)(vs_blob + h.off_fns);
+    vs_loops = (const vehsnd_loop_t *)(vs_blob + h.off_loops);
+    vs_type_rows = h.type_count; vs_att_rows = h.att_count; vs_loop_rows = h.loop_count; vs_block_rows = h.block_count;
+    for (uint32_t i = 0; i < vs_type_rows; i++) {
+        const vehsnd_type_t *t = &vs_types[i];
+        if (t->att_count > VEHSND_MAX_ATT || t->fn_count > VEHSND_MAX_FN || (uint32_t)t->att_first + t->att_count > vs_att_rows ||
+            (uint32_t)t->fn_first + t->fn_count > h.fn_count)
+            goto fail;
+        for (unsigned a = 0; a < t->att_count; a++) {
+            const vehsnd_att_t *at = &vs_atts[t->att_first + a];
+            if (at->loop < -1 || (at->loop >= 0 && (uint32_t)at->loop >= vs_loop_rows) || at->function < -1 || at->function >= (int)t->fn_count) goto fail;
+            if (!(at->natural_pitch > 0.0f) || !(at->max_dist >= 0.0f) || !(at->min_dist >= 0.0f)) goto fail;
+        }
+        for (unsigned k = 0; k < t->fn_count; k++) {
+            const vehsnd_fn_t *fn = &vs_fns[t->fn_first + k];
+            if (fn->scale_by < 0 || fn->scale_by > 8 || fn->add < 0 || fn->add > 8 || fn->scale_result < 0 || fn->scale_result > 8 || fn->turn_off >= (int)t->fn_count) goto fail;
+        }
+    }
+    for (uint32_t i = 0; i < vs_loop_rows; i++)
+        if (vs_loops[i].block >= vs_block_rows) goto fail;
+    for (uint32_t i = 0; i < vs_block_rows; i++) vs_block_first[i] = ~0u;
+    /* this BSP's loop blocks: the sfx index names them (vehl<n>); one sequential read each, pinned until the next sfx_enter_area */
+    const char *names = (const char *)(vs_blob + h.off_blocks);
+    int resident = 0;
+    for (uint32_t i = 0; i < vs_block_rows; i++) {
+        char name[17];
+        memcpy(name, names + 16 * (size_t)i, 16);
+        name[16] = 0;
+        sfx_block_t blk;
+        int bi = sfx_block_find(name, &blk);
+        if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0) {
+            vs_block_first[i] = blk.first;
+            resident++;
+        }
+    }
+    if (!resident) goto fail;                           /* no vehicle of this BSP has a clip: nothing to play */
+    if (marker_local)
+        for (uint32_t i = 0; i < vs_type_rows; i++)
+            for (unsigned a = 0; a < vs_types[i].att_count; a++) {
+                const int m = vs_atts[vs_types[i].att_first + a].marker;
+                if (m >= 0) marker_local(user, i, m, vs_marker_pos[i][a]);
+            }
+    vs_ready = 1;
+    return 0;
+fail:
+    vs_free_tables();
+    return -1;
+}
+
+void vehsound_set_paused(int p) {
+    if (!vs_ready) return;
+    p = p != 0;
+    if (p == vs_paused) return;
+    vs_paused = p;
+    if (p) {   /* silent now, phase kept */
+        vs_mute = vs_mute_goal = 0.0f;
+        for (int i = 0; i < VEHSND_VOICES; i++)
+            if (vs_voices[i].chan >= 0) sfx_loop_set(vs_voices[i].chan, 0, 128);
+        /* vehsound_update does not run while paused: run the ramp of the loops already told to stop out now */
+        for (int i = 0; i < 2 + 255 / SFX_LOOP_RAMP_STEP + 2 && sfx_loop_update() > 0; i++) {}
+    } else {
+        vs_mute_goal = 1.0f;
+        vs_acc = 0.0f;
+    }
+}
+
+uint32_t vehsound_voice_count(void) {
+    uint32_t n = 0;
+    for (int i = 0; i < VEHSND_VOICES; i++) n += vs_voices[i].chan >= 0;
+    return n;
+}
+
+void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t *src, int count) {
+    if (!vs_ready || !view || vs_paused) return;
+    vs_acc += dt;
+    int steps = (int)(vs_acc * 30.0f + 0.001f);            /* 1/30 s added thirty times must give thirty ticks */
+    if (steps <= 0) return;
+    vs_acc = steps > MAX_STEPS ? 0.0f : vs_acc - (float)steps / 30.0f;
+    if (steps > MAX_STEPS) steps = MAX_STEPS;
+    const float duck_goal = view->dialogue ? DUCK_GAIN : 1.0f;
+    vs_duck = approach(vs_duck, duck_goal, (duck_goal < vs_duck ? DUCK_DOWN : DUCK_UP) * (float)steps);
+    vs_mute = approach(vs_mute, vs_mute_goal, MUTE_STEP * (float)steps);
+
+    for (int i = 0; i < MAX_STATES; i++) vs_states[i].used = 0;
+    cand_t cand[MAX_CAND];
+    int n = 0;
+    for (int si = 0; si < count && si < VEHICLE_MAX; si++) {
+        const vehsnd_source_t *s = &src[si];
+        if (s->type >= vs_type_rows) continue;
+        const vehsnd_type_t *ty = &vs_types[s->type];
+        if (!ty->att_count) continue;
+        vstate_t *st = vs_state_for(s->serial);
+        if (!st) continue;
+        st->used = 1;
+        if (st->have_prev) {                            /* |omega| per tick from the pose change: the three axes move by omega x axis, so sum |d axis|^2 = 2 |omega|^2 */
+            float sum = 0.0f;
+            for (int row = 0; row < 3; row++)
+                sum += shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_init(s->r[3 * row], s->r[3 * row + 1], s->r[3 * row + 2]),
+                                                           shz_vec3_init(st->prev_r[3 * row], st->prev_r[3 * row + 1], st->prev_r[3 * row + 2])));
+            st->spin = shz_sqrtf(sum * 0.5f) * shz_invf((float)steps);
+        } else st->spin = 0.0f;
+        memcpy(st->prev_r, s->r, sizeof(st->prev_r));
+        st->have_prev = 1;
+        float pos[VEHSND_MAX_ATT][3], d[VEHSND_MAX_ATT];
+        for (unsigned a = 0; a < ty->att_count; a++) {
+            const vehsnd_att_t *at = &vs_atts[ty->att_first + a];
+            vs_model_to_world(s, s->type < VEHSND_MAX_TYPES ? vs_marker_pos[s->type][a] : vs_marker_pos[0][0], pos[a]);
+            d[a] = distance3(view->cam, pos[a]);
+            st->att[a].in_range = at->loop >= 0 && d[a] <= at->max_dist;
+        }
+        for (int k = 0; k < steps; k++) vs_state_tick(st, ty, &s->in);
+        for (unsigned a = 0; a < ty->att_count && n < MAX_CAND; a++) {
+            const vehsnd_att_t *at = &vs_atts[ty->att_first + a];
+            const att_state_t *as = &st->att[a];
+            const int entry = vs_loop_entry(at->loop);
+            if (entry < 0) continue;
+            float g = at->gain * ((at->one_gain - at->zero_gain) * as->scale + at->zero_gain);
+            if (g < 0.0f) g = 0.0f;
+            g *= distance_law(d[a], at->min_dist) * as->act * as->range;
+            cand_t *c = &cand[n++];
+            c->src = si; c->att = (int)a; c->serial = s->serial; c->entry = entry; c->eff = g;
+            memcpy(c->pos, pos[a], sizeof(c->pos));
+            c->pan = pan_toward(view->cam, view->right, pos[a], at->min_dist);
+            const int q = (int)(as->pitch * shz_invf(at->natural_pitch) * (float)SFX_PITCH_ONE + 0.5f);
+            c->pitch256 = q < SFX_PITCH_MIN ? SFX_PITCH_MIN : q > SFX_PITCH_MAX ? SFX_PITCH_MAX : q;
+        }
+    }
+    for (int i = 0; i < MAX_STATES; i++)                // a vehicle that is gone (destroyed, erased, a BSP switch) takes its state with it
+        if (vs_states[i].inuse && !vs_states[i].used) memset(&vs_states[i], 0, sizeof(vs_states[i]));
+
+    /* the best VEHSND_VOICES by gain; a pair that already sounds counts 30% more so two near-equal ones do not swap */
+    int pick[VEHSND_VOICES], picked = 0;
+    float score[MAX_CAND];
+    for (int i = 0; i < n; i++) score[i] = cand[i].eff * (vs_voice_of(cand[i].serial, cand[i].att) ? HYSTERESIS : 1.0f);
+    for (int k = 0; k < VEHSND_VOICES; k++) {
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            int taken = 0;
+            for (int q = 0; q < picked; q++) taken |= pick[q] == i;
+            const float floor_gain = vs_voice_of(cand[i].serial, cand[i].att) ? KEEP_GAIN : START_GAIN;
+            if (!taken && cand[i].eff > floor_gain && (best < 0 || score[i] > score[best])) best = i;
+        }
+        if (best >= 0) pick[picked++] = best;
+    }
+    for (int i = 0; i < VEHSND_VOICES; i++) {           // voices whose pair was not picked (or whose vehicle is gone) stop
+        if (vs_voices[i].chan < 0) continue;
+        int in = 0;
+        for (int q = 0; q < picked; q++) in |= cand[pick[q]].serial == vs_voices[i].serial && cand[pick[q]].att == vs_voices[i].att;
+        if (!in) vs_voice_release(&vs_voices[i]);
+    }
+    for (int q = 0; q < picked; q++) {
+        const cand_t *c = &cand[pick[q]];
+        const int vol = to_volume(c->eff * vs_duck * vs_mute);
+        voice_t *v = vs_voice_of(c->serial, c->att);
+        if (!v) {
+            for (int i = 0; i < VEHSND_VOICES && !v; i++)
+                if (vs_voices[i].chan < 0) v = &vs_voices[i];
+            if (!v) continue;
+            const int chan = sfx_loop_start((uint32_t)c->entry, vol, c->pan);
+            if (chan < 0) continue;                     // no loop slot or channel yet (a stopping loop still holds one): next frame
+            v->chan = chan; v->serial = c->serial; v->att = c->att;
+        }
+        sfx_loop_set(v->chan, vol, c->pan);
+        sfx_loop_set_pitch(v->chan, c->pitch256);
+    }
+    sfx_loop_update();
+}

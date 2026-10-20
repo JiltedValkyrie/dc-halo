@@ -268,6 +268,10 @@ void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame
 void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]);
 /* io = from * (1 - f) + io * f, rotations normalised (OpenCE interpolate_node_orientations). */
 void anim_orient_blend(const anim_orient_t from[], anim_orient_t io[], int count, float f);
+/* A unit state's base clip as the whole pose (units.c unit_preprocess_node_orientations with a base animation; the vehicle door of unit_open / unit_close, work item F): io becomes the clip at
+ * `frame` (held at the last frame past its end), blended with the pose the state before it left, (prev_anim at prev_frame, or io as it stands when prev_anim < 0: the model's default orientations)
+ * by weight (objects.c:2623 interpolate_node_orientations, (index + 1) / count). weight >= 1 skips the blend. */
+void anim_orient_state(const anim_set_t *set, int anim, float frame, int prev_anim, float prev_frame, float weight, anim_orient_t io[]);
 /* Matrices of the graph's nodes: the tree walked from `root` (OpenCE animation_graph_node_matrices_from_orientations). */
 void anim_world(const anim_set_t *set, const anim_orient_t o[], const anim_mat_t *root, anim_mat_t world[]);
 

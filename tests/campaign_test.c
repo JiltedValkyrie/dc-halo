@@ -229,6 +229,27 @@ static void test_nav_points(void) {
     campaign_free(&c);
 }
 
+/* The object kind (hud_nav_points.c _hud_nav_point_type_object): identity is (type, reference_index), so object 0 and flag 0 are two points; the same
+ * object updates in place; deactivate_team_nav_point_object clears only the object, never the flag of the same number. */
+static void test_nav_object_points(void) {
+    campaign_t c;
+    fixture(&c);
+    c.point_count=1;
+    nav_event(&c,1,CAMP_NAV_ON,0,1,0.0f);                               /* flag 0 */
+    nav_event(&c,2,CAMP_NAV_ON,CAMP_NAV_OBJECT|0u,2,.5f);               /* object 0: a second point, not an update of the flag */
+    CHECK(c.state.nav[0].used && c.state.nav[0].flag==0 && c.state.nav[1].used && c.state.nav[1].flag==(CAMP_NAV_OBJECT|0u));
+    CHECK(c.state.nav[1].arrow==2 && c.state.nav[1].z==.5f && !c.state.nav[2].used);
+    nav_event(&c,3,CAMP_NAV_ON,CAMP_NAV_OBJECT|0u,4,1.0f);              /* the same object: in place */
+    CHECK(c.state.nav[1].arrow==4 && c.state.nav[1].z==1.0f && !c.state.nav[2].used);
+    nav_event(&c,4,CAMP_NAV_OFF,CAMP_NAV_OBJECT|7u,0,0);                /* another object: nothing */
+    CHECK(c.state.nav[0].used && c.state.nav[1].used);
+    nav_event(&c,5,CAMP_NAV_OFF,CAMP_NAV_OBJECT|0u,0,0);
+    CHECK(c.state.nav[0].used && c.state.nav[0].flag==0 && !c.state.nav[1].used);
+    nav_event(&c,6,CAMP_NAV_OFF,0,0,0);                                 /* the flag goes only by its own event */
+    CHECK(!c.state.nav[0].used);
+    campaign_free(&c);
+}
+
 /* object_create / object_destroy: a script's word beats the placement's own 'not automatic' default, and checkpoints keep it. */
 static void test_objects(void) {
     campaign_t c;
@@ -264,6 +285,31 @@ static void test_actor_flags(void) {
     campaign_set_dead(&c,1);
     nav_event(&c,35,CAMP_SPAWN,0x80010001u,0,0);    /* placed again: a fresh unit */
     CHECK(c.state.spawn_flags[1]==0);
+    campaign_free(&c);
+}
+
+/* object_destroy of (list_get (ai_actors ref) n): the nth living unit of the reference is deleted (CAMP_ACTOR_DESTROY), the same unit the
+ * can_see predicate counts as list element n, and a checkpoint keeps it gone. */
+static void test_actor_destroy(void) {
+    campaign_t c;
+    campaign_snapshot_t saved;
+    fixture(&c);
+    nav_event(&c,60,CAMP_SPAWN,1,0,0);               /* the whole encounter 1: spawns 0, 1, 2 */
+    CHECK(campaign_nth_living_spawn(&c,1,0)==0 && campaign_nth_living_spawn(&c,1,2)==2 && campaign_nth_living_spawn(&c,1,3)==-1);
+    CHECK(campaign_nth_living_spawn(&c,2,0)==-1);    /* another encounter: nobody */
+    campaign_set_dead(&c,0);                         /* a dead unit is not in the list */
+    CHECK(campaign_nth_living_spawn(&c,1,0)==1 && campaign_nth_living_spawn(&c,1,1)==2 && campaign_nth_living_spawn(&c,1,2)==-1);
+    campaign_save(&c,&saved);
+    nav_event(&c,61,CAMP_ACTOR,1,CAMP_ACTOR_DESTROY,0.0f);   /* element 0: spawn 1 */
+    CHECK(!campaign_spawn_alive(&c,1) && campaign_spawn_alive(&c,2) && !(c.state.spawn_dead[0]&2u));   /* deleted, not killed: no death */
+    CHECK(c.state.spawn_body_vitality[1]==0.0f);
+    CHECK(campaign_nth_living_spawn(&c,1,0)==2);
+    nav_event(&c,62,CAMP_ACTOR,1,CAMP_ACTOR_DESTROY,5.0f);   /* no element 5: nothing happens */
+    CHECK(campaign_spawn_alive(&c,2));
+    nav_event(&c,63,CAMP_ACTOR,1,CAMP_ACTOR_DESTROY,0.0f);
+    CHECK(!campaign_spawn_alive(&c,2) && campaign_nth_living_spawn(&c,1,0)==-1);
+    nav_event(&c,64,CAMP_ACTOR,1,CAMP_ACTOR_DESTROY,0.0f);   /* an empty reference: harmless */
+    CHECK(campaign_restore(&c,&saved)==0 && campaign_spawn_alive(&c,1) && campaign_spawn_alive(&c,2));
     campaign_free(&c);
 }
 
@@ -969,7 +1015,13 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_SAFE_SPEAK,0,0};
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
-    p[0]=(campaign_predicate_t){CAMP_P_NIGHT_VISION+1,0,0};            /* an op past the table */
+    p[0]=(campaign_predicate_t){CAMP_P_REVERTED,0,0};                  /* work item F: game_reverted */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_REVERTED+1,0,0};                /* an op past the table */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,CAMPAIGN_MAX_OBJECTS,0};   /* an object name beyond the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_REC_TIME,12,0};              /* recording_time of object 12 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
@@ -981,8 +1033,11 @@ static void test_a30_predicates_are_validated(void) {
 
 /* ---- Vehicles spec P-A4: the a30 package in the runtime. A host driver (no collision, no renderer, no AI) walks the first volumes of the mission. ----
  * The backend is simulate_frame: hostile units die once placed, doors reach their desired position at once. a30 specifics: the bridge control
- * (device_control `bridge_control`, position group 1) is NOT in the port yet (doors spec F1), so the driver plays it by writing group 1 itself when the
- * route reaches the control; vehicles are skipped, so every vehicle wait proceeds by the D1 rule. */
+ * (device_control `bridge_control`, position group 1) is a real device in the port (doors spec F1: src/devices.c device_control_*, the action key in
+ * level.c control_offer_update / control_player_touch). This driver links neither devices.c nor the player, so it stands in for the press by writing
+ * group 1 itself when the route reaches the control; tests/control_route_test.c runs the real chain (the built package's control row, controls.bin, the
+ * examine, the touch, the group, the bridge machine following it) and tests/bridge_test.c the bridge's collision. Vehicles are skipped, so every vehicle
+ * wait proceeds by the D1 rule. */
 static unsigned a30_track(const campaign_t *c,const char *name) {
     for(unsigned i=0;i<c->track_count;++i) if(!strncmp(c->tracks[i].name,name,32)) return i;
     return CAMPAIGN_NONE;
@@ -1063,7 +1118,7 @@ static void test_a30_route(campaign_t *c) {
     CHECK(start!=NULL);
     if(!start) return;
     memcpy(pos,start->pos,12);
-    CHECK(c->track_count==103 && c->spawn_count==250 && c->group_count==2);
+    CHECK(c->track_count==104 && c->spawn_count==251 && c->group_count==2);
     simulate_frame(c,pos,0,movies,&checkpoints);
     /* P-C5 (F3): mission_a30 starts with cutscene_intro, 635 ticks of fades, camera points and sleeps (the camera_time waits are 0 here); the player stands in lz_lifeboat meanwhile */
     for(unsigned f=0;f<700;++f) { ++sim_frames;simulate_frame(c,pos,1.0f/30.0f,movies,&checkpoints); }
@@ -1096,16 +1151,20 @@ static void test_a30_route(campaign_t *c) {
     a30_visit(c,"cave_floor_entrance",240,movies,&checkpoints);
     CHECK(a30_placed(c,4)>0);                                             /* mission_cave: ai_place 17:4 */
     a30_visit(c,"cave_gap",240,movies,&checkpoints);
-    {   /* mission_cave now waits for device group 1 (bridge_control_position): only the bridge control sets it, and controls are not in the port yet
-         * (doors spec F1). This is the honest block: the real device_group_get does not pass by the old table constant any more. */
+    uint32_t cave_wait_pc=0;
+    {   /* mission_cave waits for device group 1 (bridge_control_position): only the player using the bridge control sets it (OpenCE device_controls.c
+         * control_toggle). Until then the wait holds: the real device_group_get does not pass by the old table constant. This used to be a deadlock pin
+         * (the port had no controls); it is now the "nobody has pulled it yet" half of the chain whose other half is control_route_test. */
         unsigned t=a30_track(c,"mission_cave");
         const campaign_instruction_t *in=c->instructions+c->state.pc[t];
         int on_group=0;
         for(uint32_t k=0;in->op==CAMP_OP_WAIT && k<in->b;++k) on_group|=c->predicates[in->a+k].op==CAMP_P_GROUP && c->predicates[in->a+k].arg==1;
         CHECK(on_group);
+        cave_wait_pc=c->state.pc[t];
     }
-    c->group_value[1]=1.0f;                                               /* the stand-in for the player pulling the control */
+    c->group_value[1]=1.0f;                                               /* the stand-in for the player's action key on the control (level.c feeds device_group_get from devices.c each frame) */
     a30_visit(c,"cave_gap",30,movies,&checkpoints);
+    CHECK(c->state.pc[a30_track(c,"mission_cave")]!=cave_wait_pc);        /* the group is above 0: the cave's last wait ended */
     a30_visit(c,"cave_floor_exit",120,movies,&checkpoints);
     CHECK(!a30_dormant(c,"save_cave_floor_exit"));
     a30_visit(c,"bsp0,1",60,movies,&checkpoints);
@@ -1161,6 +1220,29 @@ static void test_vehicle_predicates(void) {
     }
 }
 
+/* work item F: game_reverted (campaign_t.reverted, set by the level when a cinematic skip reverts the game), CAMP_CAMERA_SKIP, CAMP_PLAYER_DAMAGE */
+static void setup_reverted(campaign_t *c) { c->reverted=1; }
+static void test_skip_window_and_damage(void) {
+    static campaign_track_t one[1]={{0,3,0,"s"}};
+    static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_CAMERA,1,CAMP_CAMERA_SKIP,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t wait[1]={{CAMP_P_CONST,0,1}};
+    campaign_t c={0};
+    const campaign_predicate_t reverted={CAMP_P_REVERTED,0,0};
+    CHECK(new_predicate_fires(reverted,CAMP_P_EQ,1.0f,setup_reverted));
+    CHECK(!new_predicate_fires(reverted,CAMP_P_EQ,1.0f,setup_none));            /* a zeroed campaign has not been reverted */
+    struct { uint32_t type,arg,aux; float value; int ok; } rows[]={
+        { CAMP_CAMERA, 1, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 0, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 2, CAMP_CAMERA_SKIP, 0.0f, 0 },   /* the window opens or closes */
+        { CAMP_CAMERA, 0, CAMP_CAMERA_SKIP+1, 0.0f, 0 },                                                                                             /* no other camera op */
+        { CAMP_PLAYER, 0x41f00000u, CAMP_PLAYER_DAMAGE, 50.0f, 1 },                                                                                 /* lower bound 30.0 as float bits, upper bound 50 */
+        { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE+1, 0.0f, 0 }, { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE, -1.0f, 0 },
+    };
+    for(unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);++i) {
+        code[1].a=rows[i].type;code[1].b=rows[i].arg;code[1].c=rows[i].aux;code[1].value=rows[i].value;
+        CHECK(load_package(&c,one,1,code,3,wait,1)==(rows[i].ok ? 0 : -1));
+        campaign_free(&c);
+    }
+}
+
 static void test_vehicle_events_are_validated(void) {
     static campaign_track_t one[1]={{0,3,0,"v"}};
     static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,1,0,-1}, {CAMP_OP_EVENT,CAMP_VEHICLE,0,CAMP_VEH_ENTER|12u<<8,0}, {CAMP_OP_END,0,0,0,0} };
@@ -1177,7 +1259,15 @@ static void test_vehicle_events_are_validated(void) {
         { 0, CAMP_VEH_FREE_RIDERS|12u<<8, 0.0f, 1 },
         { 0, CAMP_VEH_ENTER|CAMPAIGN_MAX_OBJECTS<<8, 0.0f, 0 },                                               /* an object name beyond the table */
         { 0, CAMP_VEH_ENTER|CAMP_VEH_ANY<<8, 0.0f, 0 },                                                       /* ANY is for EXIT only */
-        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 15u|12u<<8, 0.0f, 0 },                                                /* 6 and 15 are unknown */
+        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 18u|12u<<8, 0.0f, 0 },                                                /* 6 and 18 are unknown */
+        { 0, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_DOOR|12u<<8, 0.0f, 0 }, { 1, CAMP_VEH_DOOR|12u<<8, 1.0f, 0 },   /* work item F: unit_open / unit_close, arg 0 / 1 */
+        { 0, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 0 },   /* object_set_collideable, arg 0 / 1 */
+        { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 6.0f, 1 }, { 1u, CAMP_VEH_GO_TO|12u<<8, 510.0f, 1 },             /* work item E: ai_go_to_vehicle, a squad / an encounter, a seat mask */
+        { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 65536.0f + 6.0f, 1 },                                          /* the override form: bit 16 */
+        { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 0.0f, 0 }, { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 65536.0f, 0 },  /* no seat in the mask */
+        { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 131072.0f + 6.0f, 0 },                                         /* nothing above the override bit */
+        { CAMP_AI_NAMED | 13u, CAMP_VEH_GO_TO|12u<<8, 6.0f, 0 }, { CAMPAIGN_NONE, CAMP_VEH_GO_TO|12u<<8, 6.0f, 0 },   /* a go_to reference is an encounter, platoon or squad */
+        { CAMP_AI_NAMED | 13u, CAMP_VEH_ENTER|12u<<8, (float)(campaign_label_hash("w-gunner")|1u<<16), 1 },   /* a named biped (the gunner) boards by name */
         { 24, CAMP_VEH_CAMERA|12u<<8, 0.0f, 1 }, { 65536, CAMP_VEH_CAMERA|12u<<8, 0.0f, 0 }, { 24, CAMP_VEH_CAMERA|12u<<8, 30.0f, 0 },   /* P-C5 camera_set_relative: a camera point, a jump with no transition */
         { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 510.0f, 1 }, { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 0.0f, 0 },        /* P-C3: a squad into the seats of a mask (bits 1..8) */
         { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 65536.0f, 0 }, { 0, CAMP_VEH_UNLOAD|12u<<8, 510.0f, 1 },                  /* the mask has 16 bits and at least one */
@@ -1263,8 +1353,9 @@ static void test_map_driven_names(void) {
     campaign_t c;
     CHECK(!strcmp(campaign_bsp_name(0,0),"a10a") && !strcmp(campaign_bsp_name(0,6),"a10g") && !campaign_bsp_name(0,7));   /* a10_space, x10hangar: cutscene sets */
     CHECK(!strcmp(campaign_bsp_name(1,0),"a30_a") && !strcmp(campaign_bsp_name(1,1),"a30_b") && !campaign_bsp_name(1,2));
-    CHECK(!campaign_bsp_name(2,0) && !campaign_bsp_name(99,0));
-    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==0);
+    CHECK(!strcmp(campaign_bsp_name(2,0),"a50_exterior") && !strcmp(campaign_bsp_name(2,3),"a50_control") && !campaign_bsp_name(2,4));   /* work item J1: a50's four structure BSPs */
+    CHECK(!campaign_bsp_name(3,0) && !campaign_bsp_name(99,0));
+    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==1 && campaign_section_count(3)==0);
     fixture(&c);   /* flags 0: not an a10 package, so its sections beyond the beginning do not exist whatever the points are called */
     CHECK(campaign_begin_at(&c,1)==NULL);
     campaign_free(&c);
@@ -1294,6 +1385,50 @@ static void test_spawn_lod_flags(void) {
                        (c.spawns[0].flags&CAMPAIGN_SPAWN_DISABLED));
         campaign_free(&c);
     }
+    package_spawns=NULL;package_spawn_count=0;
+}
+
+/* Work item E: a named biped (a30 gunner) is a spawn row of its squad that the object_create of its CAMP_AI_NAMED reference places and the ai_place of its encounter does not; it is
+ * a member of the encounter and the squad for the counts, and nothing else matches the named reference. */
+static void test_named_spawns(void) {
+    static campaign_track_t one[1]={{0,4,0,"n"}};
+    static campaign_instruction_t code[4]={ {CAMP_OP_EVENT,CAMP_SPAWN,1,0,0},                 /* ai_place of encounter 1 */
+                                            {CAMP_OP_EVENT,CAMP_SPAWN,CAMP_AI_NAMED|13u,0,0}, /* object_create @gunner (object 13) */
+                                            {CAMP_OP_EVENT,CAMP_ERASE,1,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t predicates[1]={{CAMP_P_CONST,0,1}};
+    static campaign_spawn_t spawns[3];
+    campaign_t c={0};
+    memset(spawns,0,sizeof(spawns));
+    for(unsigned k=0;k<3;++k) { spawns[k].id=k;spawns[k].encounter=1;spawns[k].squad=k==0 ? 0 : 1;spawns[k].platoon=k==0 ? 0 : 1; }
+    spawns[2].flags=(13u+1u)<<CAMPAIGN_SPAWN_NAMED_SHIFT;
+    CHECK(campaign_spawn_matches(&spawns[2],1u) && campaign_spawn_matches(&spawns[2],0x80010001u) && campaign_spawn_matches(&spawns[2],0x40010001u));   /* a unit of the encounter, the squad and the platoon */
+    CHECK(!campaign_spawn_matches(&spawns[2],0x80000001u) && !campaign_spawn_matches(&spawns[2],0x80010002u));                                        /* not of squad 0, not of encounter 2 */
+    CHECK(campaign_spawn_matches(&spawns[2],CAMP_AI_NAMED|13u) && !campaign_spawn_matches(&spawns[2],CAMP_AI_NAMED|12u) && !campaign_spawn_matches(&spawns[2],CAMP_AI_NAMED|14u));
+    CHECK(!campaign_spawn_matches(&spawns[0],CAMP_AI_NAMED|13u) && !campaign_spawn_matches(&spawns[1],CAMP_AI_NAMED|13u));                         /* and only the named one matches the name */
+    CHECK(!campaign_spawn_matches(&spawns[2],CAMPAIGN_NONE) && !campaign_spawn_matches(&spawns[2],CAMP_AI_NAMED|0x10000u|13u) && !campaign_spawn_matches(&spawns[0],CAMP_AI_NAMED));
+    package_spawns=spawns;package_spawn_count=3;
+    CHECK(load_package(&c,one,1,code,4,predicates,1)==0);                                    /* the flags are valid */
+    CHECK(campaign_named_spawn(&c,13)==2 && campaign_named_spawn(&c,12)==-1 && campaign_named_spawn(&c,0)==-1);
+    campaign_free(&c);
+    CHECK(load_package(&c,one,1,code,4,predicates,1)==0);
+    campaign_start(&c,1);
+    {
+        campaign_event_t e={1,CAMP_SPAWN,1,0,0};
+        c.pending=e;c.pending_valid=1;c.pending_track=CAMPAIGN_NONE;
+        CHECK(campaign_ack(&c,1)==0);
+        CHECK(campaign_spawn_alive(&c,0) && campaign_spawn_alive(&c,1) && !campaign_spawn_alive(&c,2) && !campaign_spawn_placed(&c,2));
+        e.id=2;e.arg=CAMP_AI_NAMED|13u;c.pending=e;c.pending_valid=1;c.pending_track=CAMPAIGN_NONE;     /* object_create @gunner */
+        CHECK(campaign_ack(&c,2)==0);
+        CHECK(campaign_spawn_alive(&c,2) && campaign_spawn_alive(&c,0));
+        CHECK(campaign_nth_living_spawn(&c,CAMP_AI_NAMED|13u,0)==2 && campaign_nth_living_spawn(&c,CAMP_AI_NAMED|13u,1)==-1 && campaign_nth_living_spawn(&c,0x80010001u,1)==2);
+        e.id=3;e.type=CAMP_ACTOR;e.arg=CAMP_AI_NAMED|13u;e.aux=CAMP_ACTOR_DESTROY;e.value=0.0f;c.pending=e;c.pending_valid=1;c.pending_track=CAMPAIGN_NONE;   /* object_destroy @gunner */
+        CHECK(campaign_ack(&c,3)==0);
+        CHECK(!campaign_spawn_alive(&c,2) && campaign_spawn_alive(&c,0));
+        campaign_erase_spawn(&c,0);
+        CHECK(!campaign_spawn_alive(&c,0) && campaign_spawn_alive(&c,1));                           /* the riders of a deleted vehicle: one unit, no death */
+        campaign_erase_spawn(&c,99);                                                               /* past the table: nothing */
+    }
+    campaign_free(&c);
     package_spawns=NULL;package_spawn_count=0;
 }
 
@@ -1345,7 +1480,9 @@ int main(int argc,char **argv) {
     test_switch_latch_and_restart();
     test_body_strength_and_restore();
     test_nav_points();
+    test_nav_object_points();
     test_actor_flags();
+    test_actor_destroy();
     test_objects();
     test_actors_volume();
     test_can_see_and_quiet();
@@ -1362,6 +1499,8 @@ int main(int argc,char **argv) {
     test_a30_predicates_are_validated();
     test_vehicle_predicates();
     test_vehicle_events_are_validated();
+    test_skip_window_and_damage();
+    test_named_spawns();
     test_dropship_landing();
     if(argc>1) {
         campaign_t c={0};

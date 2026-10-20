@@ -29,7 +29,7 @@ HARNESS = r'''
 #include "weapon.h"
 
 %(graph_typedef)s
-typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1]; } model_t;
+typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
 static gameplay_t gameplay;
 static model_t *models;
 static uint32_t model_count;
@@ -70,7 +70,8 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     m.tag = tag; m.graph = g; m.rig = (void *)1;
     m.idle = anim_find_idle(&g->set);
     m.move = anim_find_related(&g->set, m.idle, "move-front");
-    for (int k = 0; k <= WPN_TYPES; k++) m.stance_idle[k] = m.stance_move[k] = -1;
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int d = 0; d < 3; d++) m.move_dir_clip[d] = anim_find_related(&g->set, m.idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
     assert(m.idle >= 0 && m.move >= 0);
     return m;
 }
@@ -409,6 +410,21 @@ static void animator_tests(model_t *marine, graph_t *g) {
     a->weapon = GP_NO_WEAPON;
     int idle, move;
     actor_locomotion(a, marine, &idle, &move);
+    /* WP7b: the move clip follows the throttle direction (bipeds.c:3607-3635; gameplay.c a->move_dir). The candidate that faces the movement
+     * rotated +90 degrees (GP_MOVE_FACE_LEFT) moves to its right: move-right; the one facing -90 degrees moves to its left: move-left. */
+    CHECK(marine->move_dir_clip[0] >= 0 && marine->move_dir_clip[1] >= 0 && marine->move_dir_clip[2] >= 0);   /* the a10 marine graph has all three */
+    a->moving = 1;
+    a->move_dir = GP_MOVE_FRONT; CHECK(actor_move_clip(a, marine) == move && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_FRONT);
+    a->move_dir = GP_MOVE_BACK; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[0] && actor_move_clip(a, marine) != move);
+    CHECK(move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_BACK && actor_unit_state(a) == ANIM_UNIT_MOVE_BACK);
+    a->move_dir = GP_MOVE_FACE_LEFT; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[2] && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_RIGHT);
+    a->move_dir = GP_MOVE_FACE_RIGHT; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[1] && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_LEFT);
+    {   /* a model without the directional clips keeps move-front */
+        model_t bare = *marine;
+        for (int d = 0; d < 3; d++) bare.move_dir_clip[d] = -1;
+        CHECK(actor_move_clip(a, &bare) == move);
+    }
+    a->moving = 0; a->move_dir = GP_MOVE_FRONT;
     a->state = GP_IDLE;
     actor_animate(slot, a, marine, 100);
     CHECK(a->anim.base.anim == idle && a->anim.base.looping && !a->anim.blend.count);
@@ -563,7 +579,7 @@ class ActorDeathWiring(unittest.TestCase):
         self.assertIn("gameplay_damage_actor(&gameplay,i,10000,&combat_world)", events)
         self.assertNotIn("gameplay_damage_actor(&gameplay,i,10000,NULL)", events)
         ai_frame = re.search(r"^static void ai_frame\(float dt\) \{.*?^\}", source, re.M | re.S).group()
-        self.assertIn("ai_trace,&combat_world,ai_body_trace}", ai_frame)   # AI_ATOM_DIE: the same world through ai_world_t.combat; WP7: and the body sweep for the steering
+        self.assertIn("ai_trace,&combat_world,ai_body_trace,level_board_dest}", ai_frame)   # AI_ATOM_DIE: the same world through ai_world_t.combat; WP7: and the body sweep for the steering
         ai = (ROOT / "src/ai.c").read_text(encoding="utf8")
         self.assertIn("gameplay_damage_actor(g, slot, 1.0e6f, w ? w->combat : NULL)", ai)
 

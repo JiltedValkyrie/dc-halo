@@ -2,6 +2,7 @@
 """Chief visor reflection: the OpenCE shader_model cube map reflection, baked for the PowerVR (docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection").
 
   python tools/assets/env_reflect.py report [--map a10] [--side 128]     face convention evidence + oracle error numbers (read only)
+  python tools/assets/env_reflect.py upgrade [--map a10] [--quick]       tessellation / pole / map size / minification / armor numbers (read only, minutes)
 
 What OpenCE does (the model pass of a soso shader with a reflection cube map):
   vertex program 9 (rasterizer_xbox_vertex_shaders_data.inc table offset 0x0918, 45 instructions, decoded with port/linux/src/nv2a_vsh.c):
@@ -27,6 +28,7 @@ that the fresnel term needs anyway."""
 import math
 import struct
 import sys
+from collections import namedtuple
 from pathlib import Path
 
 import numpy as np
@@ -38,9 +40,38 @@ SPHERE_SIDE = 128
 FACE_NAMES = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")   # D3DCUBEMAP_FACE_* order = the order of the faces in Xbox texture memory
 CUBEFACE_ALIGNMENT = 128                              # D3DTEXTURE_CUBEFACE_ALIGNMENT (port/include/xdk/xdk_d3d8.h:201)
 
-# Shaders that get the reflection pass (the user's request: the Chief's visor).  The armor shader has the same recipe, but its weight is the
-# multipurpose RED mask per pixel (detail mask "reflection mask" too) over a 2000 triangle torso: out of scope, see the docs.
-ENV_SHADERS = ("characters\\cyborg\\shaders\\visor",)
+# Shaders that get the reflection pass.  Visor: the user's first request.  Armor (upgrade 2026-10-19, FIDELITY and cutscenes only, ENV_LEVEL_FULL): the same
+# soso recipe, cube(R) x tint x brightness x the multipurpose RED mask, a per vertex mask over the 1134 triangle torso (rms against the texture in the docs).
+# min_level: the lowest quality level that draws it (src/env_levels.h); tess: the part also gets the tessellated alternatives; full_detail: the part is exempt
+# from the model's triangle budget (convert_models.py FULL_DETAIL_MODELS); models: only these model paths get the pass (None: any model that uses the shader).
+# The armor shader is also on the a10 cryotube's baked Chief (a cinematic-only part of 1105 vertices in each of the eight tubes of the cryo room): a second
+# pass over 8 x 1105 vertices would spend the list for a figure behind glass, so only the hero model reflects (Dreamcast vertex budget, docs).
+EnvSpec = namedtuple("EnvSpec", "min_level tess full_detail models")
+VISOR = "characters\\cyborg\\shaders\\visor"
+ARMOR = "characters\\cyborg\\shaders\\armor"
+ENV_SPECS = {VISOR: EnvSpec(1, True, True, None), ARMOR: EnvSpec(3, False, False, ("characters\\cyborg\\cyborg",))}
+ENV_SHADERS = tuple(ENV_SPECS)
+VEHICLE_ENV_SPEC = EnvSpec(3, False, False, None)   # FULL only: vehicles use their stored mesh, no hero tessellation
+# Enemies (the user's request 2026-10-19): OpenCE gives the Covenant soso shaders a cube reflection too (elite: brightness 1, falloff 10 / cutoff 12 wu;
+# grunt 0.5-1; jackal 0.2-0.4; each masked per pixel by the multipurpose map RED). Dreamcast: never the reflection pass; min level 4 (src/env_levels.h
+# ENV_LEVEL_SHEEN) marks a record the runtime only uses for the base pass sheen (level.c sheen_part: the record's tints, Fresnel and cutoff, the per vertex
+# mask, times the sphere map's mean colour), on the near mesh only (the mask is baked on the near mesh only, as for every record).
+SHEEN_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\jackal\\jackal", "characters\\hunter\\hunter")
+SHEEN_ENV_SPEC = EnvSpec(4, False, False, SHEEN_MODELS)
+
+
+def sheen_env_source(shader, model_path):
+    """An enemy model's soso cube reflection for the sheen (SHEEN_MODELS), or None (no readable cube, or no brightness)."""
+    if model_path not in SHEEN_MODELS:
+        return None
+    src = reflection_cube_source(shader, "soso")
+    if not src:
+        return None
+    n = src[0]
+    if float(n["perpendicular brightness"]) <= 0.0 and float(n["parallel brightness"]) <= 0.0:
+        return None
+    return src
+TESS_LEVELS = (1, 2)   # midpoint subdivisions of the visor part stored as alternatives: 4x and 16x triangles (measured in the docs): levels 2 and 3 of env_levels.h
 
 
 class EnvError(ValueError):
@@ -52,7 +83,9 @@ class EnvError(ValueError):
 def _mip_bytes(w, h, fmt):
     if fmt == "dxt1":
         return max(1, (max(w, 1) + 3) // 4) * max(1, (max(h, 1) + 3) // 4) * 8
-    raise EnvError(f"cube format {fmt} is not supported (DXT1 only)")
+    if fmt in ("x8r8g8b8", "a8r8g8b8"):
+        return max(w, 1) * max(h, 1) * 4
+    raise EnvError(f"cube format {fmt} is not supported")
 
 
 def face_stride(width, mipmap_count, fmt="dxt1"):
@@ -75,8 +108,16 @@ def read_cube(m, bd):
     faces = []
     for f in range(6):
         raw = data[f * stride:f * stride + _mip_bytes(w, h, fmt)]
-        img = Image.frombytes("RGBA", (w, h), raw, "bcn", (1, "DXT1"))
-        faces.append(np.asarray(img)[..., :3].astype(np.float32) / 255.0)
+        if fmt == "dxt1":
+            img = Image.frombytes("RGBA", (w, h), raw, "bcn", (1, "DXT1"))
+            rgb = np.asarray(img)[..., :3]
+        else:
+            # Xbox stores this cube's base face in swizzled BGRA. Reuse the bitmap decoder's Morton routine lazily: importing
+            # it at module load would cycle because convert_bitmaps imports this sphere baker.
+            from convert_bitmaps import morton_unswizzle
+            px = morton_unswizzle(raw, w, h, 4) if bd["flags"] & 8 else np.frombuffer(raw, np.uint8).reshape(h, w, 4)
+            rgb = px[..., [2, 1, 0]]
+        faces.append(rgb.astype(np.float32) / 255.0)
     return np.stack(faces)
 
 
@@ -135,6 +176,8 @@ def sphere_uv(d):
 
 
 POLE_START, POLE_RANGE = 0.97, 0.17   # src/env_reflect.h ENV_POLE_START / ENV_POLE_SLOPE: port departure, the reflection fades out over the -Z cap
+# the fade of each mesh (env_reflect.h ENV_POLE_START_TESS1/2, env_shade_pole): index 0 the part itself (base visor, armor), 1 / 2 the tessellated alternatives
+POLE_PARAMS = ((0.97, 0.17), (0.99, 0.05), (0.995, 0.03))
 
 
 def pole_fade(d):
@@ -342,7 +385,7 @@ def triangle_texels(uv, tris, red, size=512):
     return np.concatenate(corners).astype(np.int64), np.concatenate(weights), np.concatenate(values)
 
 
-def fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05):
+def fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05, size=512):
     """The vertex bytes that make the interpolated mask closest (least squares) to the texture's RED over the triangles, bounded to 0..255
     (accelerated projected gradient on the sparse system, so a 1700 triangle part and a 1200 triangle torso solve alike).  Better than sampling the
     texture at the vertex: the mask has sharp bands the mesh cannot follow.  A tiny ridge toward the sampled value keeps a vertex that few texels
@@ -350,7 +393,7 @@ def fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05):
     uv = np.asarray(uv, np.float64)
     n = len(uv)
     sampled = sample_wrap(red.astype(np.float64), uv[:, 0], uv[:, 1])
-    corners, weights, values = triangle_texels(uv, tris, red)
+    corners, weights, values = triangle_texels(uv, tris, red, size)
     if not len(values):
         return np.clip(np.rint(sampled), 0, 255).astype(np.uint8)
 
@@ -712,33 +755,65 @@ def error_summary(pairs, min_pixels=40):
 
 # ---- table of what the converters need ----
 
-def shader_env_source(shader):
-    """The soso node of an ENV_SHADERS shader with a reflection cube map and its tags, or None."""
-    if not shader or getattr(shader, "cls", None) != "soso" or not getattr(shader, "tag", None) or shader.path not in ENV_SHADERS:
+def reflection_cube_source(shader, cls=None):
+    """A shader's readable reflection cube. `shader` may be a tag dependency or a tag itself."""
+    if not shader or (cls is not None and getattr(shader, "cls", None) != cls):
         return None
-    n = shader.tag.node
+    tag = getattr(shader, "tag", None) or shader
+    n = getattr(tag, "node", None)
+    if n is None:
+        return None
     try:
         cube = n["reflection cube map"]
     except (KeyError, TypeError):
         return None
     if not cube or not cube.tag:
         return None
-    node = getattr(cube.tag, "node", None)   # a cube the baker can read: a square DXT1 cube map (anything else keeps its old conversion and no pass)
+    node = getattr(cube.tag, "node", None)   # a cube the baker can read: square DXT1 or Xbox x8r8g8b8
     if node is not None:
         bds = node["bitmap data"]
-        if not bds or bds[0]["type"] != "cube map" or bds[0]["format"] != "dxt1" or bds[0]["width"] != bds[0]["height"]:
+        if not bds or bds[0]["type"] != "cube map" or bds[0]["format"] not in ("dxt1", "x8r8g8b8", "a8r8g8b8") or bds[0]["width"] != bds[0]["height"]:
             return None
     return n, cube.tag
 
 
+def shader_env_source(shader):
+    """The selected model shader's reflection cube source, or None."""
+    if not shader or getattr(shader, "path", None) not in ENV_SHADERS:
+        return None
+    return reflection_cube_source(shader, "soso")
+
+
+def vehicle_env_source(shader):
+    """Any readable model cube map. convert_models admits this only for a scenario vehicle model."""
+    return reflection_cube_source(shader, "soso")
+
+
+def world_env_source(shader):
+    """An senv bumped-cube shader source. OpenCE environment reflection is only this shader family."""
+    src = reflection_cube_source(shader, "senv")
+    if not src:
+        return None
+    n, cube = src
+    if n["reflection type"] != "bumped cube map":
+        return None
+    return n, cube
+
+
 def env_cube_tags(m):
-    """cube bitmap tag index -> tag, over the models of a map whose shaders get the reflection pass (convert_bitmaps bakes these as sphere maps)."""
+    """cube bitmap tag index -> tag, over eligible model and environment reflections (convert_bitmaps bakes these as sphere maps)."""
     out = {}
     for t in m.find("mode"):
         for s in t.node["shaders"]:
-            src = shader_env_source(s["shader"])
+            # Include vehicle candidates here too. The model converter decides which get a pass; baking a reusable sphere map
+            # once is cheaper and keeps VIDEO MORE's vehicle target valid on every campaign map.
+            src = shader_env_source(s["shader"]) or vehicle_env_source(s["shader"])
             if src:
                 out[src[1].index] = src[1]
+    for t in m.find("senv"):
+        src = world_env_source(t)
+        if src:
+            out[src[1].index] = src[1]
     return out
 
 
@@ -754,12 +829,12 @@ def sphere_for_tag(m, tag, side=SPHERE_SIDE):
 def _load_visor(m):
     import convert_models as cm
     model = [t for t in m.find("mode") if t.path == "characters\\cyborg\\cyborg"][0]
-    shader = [s["shader"] for s in model.node["shaders"] if s["shader"] and s["shader"].path in ENV_SHADERS][0]
+    shader = [s["shader"] for s in model.node["shaders"] if s["shader"] and s["shader"].path == VISOR][0]
     src = shader_env_source(shader)
     geoms = model.node["geometries"]
     perm = model.node["regions"][0]["permutations"][0]
     best = [perm[k] for k in ("super high", "high", "medium", "low", "super low") if perm[k] >= 0][0]
-    sh_index = [i for i, s in enumerate(model.node["shaders"]) if s["shader"] and s["shader"].path in ENV_SHADERS][0]
+    sh_index = [i for i, s in enumerate(model.node["shaders"]) if s["shader"] and s["shader"].path == VISOR][0]
     part = [p for p in geoms[best]["parts"] if p["shader index"] == sh_index][0]
     v, tris = cm.read_part(m, part)
     tris, _ = cm.orient(v, tris, True)   # as the converter stores them: front = (b-a)x(c-a) along the normals
@@ -805,18 +880,142 @@ def report(m, side):
               f"constant mask rms {const[0]:5.1f} p99 {const[1]:5.1f} max {const[2]:5.1f}; mapping alone (exact mask) rms {exact[0]:5.1f} p99 {exact[1]:5.1f} max {exact[2]:5.1f}")
 
 
+def visor_study(m, quick=False):
+    """Upgrade 2026-10-19 numbers (printed by `upgrade`, quoted in docs/CAMPAIGN_PRESENTATION.md): the whole pass oracle over a camera sweep (3 distances x 5 elevations
+    x 6 azimuths around the visor, the elevations up to 80 degrees = the pole sweep) for the base mesh and the two tessellations, the pole treatments, the sphere map
+    size, and how many texels of the map fall on one screen pixel."""
+    model, (soso, cube_tag), v, tris = _load_visor(m)
+    faces = read_cube(m, cube_tag.node["bitmap data"][0])
+    red = reflection_mask(m, soso)
+    us, vs = model.node["base map u scale"] or 1.0, model.node["base map v scale"] or 1.0
+    centre = v["p"].astype(np.float64).mean(0)
+    cams = camera_sweep(centre, (0.4, 0.8, 1.6), (-30, 0, 30, 60, 80), range(0, 360, 60 if not quick else 120))
+    base_mesh = mesh_arrays(v, us, vs, soso)
+    refs = [reference_image(faces, soso, base_mesh, tris, red, c, t) for c, t in cams]
+    tex128, tex256 = bake_sphere(faces, 128), bake_sphere(faces, 256)
+    tex128b = bake_sphere_flipped(faces, 128)
+    meshes = [(0, v, tris)] + [(lvl, *subdivide(v, tris, lvl)) for lvl in TESS_LEVELS]
+    print(f"visor tessellation ({len(cams)} cameras, {sum(1 for r in refs if r[1].sum() >= 40)} see the visor, 320x240, max channel error 0..255, reference = OpenCE per pixel on the base mesh):")
+    fits = {}
+
+    def run(lvl, tex, **kw):
+        vl, tl, vm = fits[lvl]
+        mesh = mesh_arrays(vl, us, vs, soso)
+        return error_summary([(ref, port_image(tex, soso, mesh, tl, vm, c, t, **kw)[0], cover) for (c, t), (ref, cover) in zip(cams, refs)])
+
+    for lvl, vl, tl in meshes:
+        uv = vl["uv"].astype(np.float64) / 32767.0 * np.array([us * soso["map u scale"], vs * soso["map v scale"]])
+        vm = fit_vertex_mask(red, uv, tl)
+        rms, mad, const_rms, texels = mask_fit_error(red, uv, tl, vm)
+        fits[lvl] = (vl, tl, vm)
+        fade = POLE_PARAMS[lvl]
+        res = run(lvl, tex128, pole="fade", fade=fade)
+        exact = run(lvl, tex128, pole="fade", fade=fade, exact_red=red)
+        print(f"  tessellation {lvl}: {len(vl):4d} vertices {len(tl) // 3:5d} triangles, mask fit rms {rms:5.1f} (constant {const_rms:.1f}); whole pass rms {res['rms']:5.2f} "
+              f"p99 {res['p99']:5.1f} max {res['max']:5.1f} (fade {fade[0]}/{fade[1]}); mapping alone (exact mask) rms {exact['rms']:5.2f}; reference mean {res['ref_mean']:.1f}", flush=True)
+    if quick:
+        return
+    print("pole treatments, whole pass rms / max (128 px map):")
+    for lvl in fits:
+        row = []
+        for label, kw in (("no fade", dict(pole="none")), ("fade .97/.17", dict(pole="fade", fade=(0.97, 0.17))), ("fade .99/.05", dict(pole="fade", fade=(0.99, 0.05))),
+                          ("fade .995/.03", dict(pole="fade", fade=(0.995, 0.03))), ("two maps", dict(pole="twomap", tex_b=tex128b))):
+            r = run(lvl, tex128, **kw)
+            row.append(f"{label} {r['rms']:.2f}/{r['max']:.0f}")
+        print(f"  tessellation {lvl}: " + "; ".join(row), flush=True)
+    for lvl in (0, 2):
+        r256, r128 = run(lvl, tex256, pole="fade", fade=POLE_PARAMS[lvl]), run(lvl, tex128, pole="fade", fade=POLE_PARAMS[lvl])
+        print(f"  sphere map size, tessellation {lvl}: 128 px rms {r128['rms']:.2f}, 256 px rms {r256['rms']:.2f}")
+    # texels of the sphere map per screen pixel: the visor is convex, so a few pixels reflect a wide solid angle
+    pos, nrm, uv = mesh_arrays(fits[2][0], us, vs, soso)
+    perp, para = reflection_vectors(soso)
+    world = np.hstack([np.eye(3), np.zeros((3, 1))])
+    T = np.array(fits[2][1]).reshape(-1, 3)
+    print("texels of the 128 px sphere map per screen pixel (median / p90 over front facing triangles, 320x240 focal 260; 640x480 halves them):")
+    for dist in (0.4, 1.0, 2.0, 3.0, 5.0, 8.0):
+        lam = []
+        for el in (0, 30, 60):
+            for az in range(0, 360, 60):
+                a, e = math.radians(az), math.radians(el)
+                cam = centre + dist * np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])
+                t3, _, _ = vertex_program_9(pos, nrm, world, cam, 1.0, perp, para)
+                suv = sphere_uv(t3) * 128.0
+                fwd = centre - cam
+                fwd /= np.linalg.norm(fwd)
+                right = np.cross(fwd, [0, 0, 1.0])
+                right /= np.linalg.norm(right)
+                up = np.cross(right, fwd)
+                rel = pos - cam
+                view = np.stack([rel @ right, rel @ up, rel @ fwd], -1)
+                sx, sy = 260.0 * view[:, 0] / view[:, 2], -260.0 * view[:, 1] / view[:, 2]
+                zl = t3[:, 2] / np.linalg.norm(t3, axis=1)
+                for a_, b_, c_ in T:
+                    if np.dot(np.cross(pos[b_] - pos[a_], pos[c_] - pos[a_]), cam - pos[a_]) <= 0 or zl[[a_, b_, c_]].min() < -0.8:
+                        continue
+                    sa = 0.5 * abs((sx[b_] - sx[a_]) * (sy[c_] - sy[a_]) - (sx[c_] - sx[a_]) * (sy[b_] - sy[a_]))
+                    ta = 0.5 * abs((suv[b_, 0] - suv[a_, 0]) * (suv[c_, 1] - suv[a_, 1]) - (suv[c_, 0] - suv[a_, 0]) * (suv[b_, 1] - suv[a_, 1]))
+                    if sa > 1e-6:
+                        lam.append(math.sqrt(ta / sa))
+        print(f"  distance {dist:4.1f} world units: median {np.median(lam):5.2f}, p90 {np.percentile(lam, 90):5.2f} texels per pixel")
+
+
+def armor_study(m):
+    """The armor reflection on the budgeted Chief's armor part (1134 triangles): the per vertex mask against the texture and the whole pass oracle."""
+    import convert_models as cm
+    from unittest import mock
+    tag = [t for t in m.find("mode") if t.path == "characters\\cyborg\\cyborg"][0]
+    with mock.patch.dict(cm.BUDGETS, {tag.index: 1200, -1: 0}, clear=True):
+        _, stats, (Va, Ia, parts) = cm.convert(m, tag)
+    node = tag.node
+    sh = [i for i, s in enumerate(node["shaders"]) if s["shader"] and s["shader"].path == ARMOR][0]
+    soso = node["shaders"][sh]["shader"].tag.node
+    cube = soso["reflection cube map"].tag
+    faces = read_cube(m, cube.node["bitmap data"][0])
+    red = reflection_mask(m, soso)
+    us, vs = node["base map u scale"] or 1.0, node["base map v scale"] or 1.0
+    part = [p for p in parts if p[0] == sh][0]
+    v = Va[part[2]:part[2] + part[3]].copy()
+    tris = Ia[part[4]:part[4] + part[5]].astype(np.int64).tolist()
+    uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us * soso["map u scale"], vs * soso["map v scale"]])
+    vm = fit_vertex_mask(red, uv, tris)
+    rms, mad, const_rms, texels = mask_fit_error(red, uv, tris, vm)
+    sampled = mask_fit_error(red, uv, tris, vertex_mask_bytes(red, uv, 0))[0]
+    print(f"armor (cube {cube.path}, perpendicular/parallel brightness {soso['perpendicular brightness']}/{soso['parallel brightness']}, tints "
+          f"{tuple(round(x, 2) for x in soso['perpendicular tint color'])}/{tuple(round(x, 2) for x in soso['parallel tint color'])}): {len(v)} vertices {len(tris) // 3} triangles;")
+    print(f"  mask fit rms {rms:.1f} (sampled at the vertex {sampled:.1f}, best constant {const_rms:.1f}) over {texels} texels; RED mean {red.mean():.1f}, "
+          f"{100 * (red < 30).mean():.0f}% under 30, {100 * (red > 200).mean():.1f}% over 200")
+    e = sphere_oracle_error(faces, 128)
+    print(f"  sphere map 128 vs the cube lookup: rms {e['rms']:.2f} p99 {e['p99']:.1f} (256 px: rms {sphere_oracle_error(faces, 256)['rms']:.2f})")
+    centre = (v["p"].min(0) + v["p"].max(0)) / 2
+    cams = camera_sweep(centre, (0.8, 1.6), (-20, 10, 40, 70), range(0, 360, 60))
+    mesh = mesh_arrays(v, us, vs, soso)
+    tex = bake_sphere(faces, 128)
+    const_value = int(round(triangle_texels(uv, tris, red)[2].mean()))
+    rows = {"fitted mask": [], "exact mask (mapping alone)": [], "constant mask": []}
+    for c, t in cams:
+        ref, cover = reference_image(faces, soso, mesh, tris, red, c, t)
+        rows["fitted mask"].append((ref, port_image(tex, soso, mesh, tris, vm, c, t)[0], cover))
+        rows["exact mask (mapping alone)"].append((ref, port_image(tex, soso, mesh, tris, vm, c, t, exact_red=red)[0], cover))
+        rows["constant mask"].append((ref, port_image(tex, soso, mesh, tris, np.full(len(vm), const_value, np.uint8), c, t)[0], cover))
+    for label, pairs in rows.items():
+        r = error_summary(pairs, 200)
+        print(f"  whole pass, {label}: rms {r['rms']:.2f} p99 {r['p99']:.1f} max {r['max']:.1f} (reference mean {r['ref_mean']:.1f}, {r['cameras']} cameras, {r['pixels']} px)")
+    return stats
+
+
 def main(argv):
     import halotags as ht
-    if not argv or argv[0] != "report":
+    if not argv or argv[0] not in ("report", "upgrade"):
         print(__doc__)
         return
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     side = int(argv[argv.index("--side") + 1]) if "--side" in argv else SPHERE_SIDE
-    report(ht.load_map(name), side)
-
-
-if __name__ == "__main__":
-    main(sys.argv[1:])
+    m = ht.load_map(name)
+    if argv[0] == "upgrade":   # the 2026-10-19 upgrade numbers: tessellation, pole treatments, sphere map size, minification, armor
+        visor_study(m, quick="--quick" in argv)
+        armor_study(m)
+        return
+    report(m, side)
 
 
 # ---- the model record (convert_models.py, DCMD @80 env_off / @84 env_count) ----
@@ -824,7 +1023,9 @@ if __name__ == "__main__":
 # one per shader after the detail table (32 B aligned); only written when some shader is eligible, so a model without one is byte identical to before.
 #   0 cube bitmap tag u32 (0xFFFFFFFF none: bitmaps.pak holds its SPHERE MAP at data index 0), 4 flags u16 (bit 0 eligible), 6 mapping u16 (1: sphere map, pole -Z),
 #   8 perpendicular tint rgb f32 x3, 20 perpendicular brightness f32, 24 parallel tint rgb f32 x3, 36 parallel brightness f32,
-#   40 reflection falloff distance f32, 44 reflection cutoff distance f32 (rasterizer_xbox_models.c:1748-1761), 48 mask scale f32 (a vertex pad byte of 255 = this), 52 reserved u32
+#   40 reflection falloff distance f32, 44 reflection cutoff distance f32 (rasterizer_xbox_models.c:1748-1761), 48 mask scale f32 (a vertex pad byte of 255 = this),
+#   52 ext u32 (bits 0..7: the lowest quality level that draws this shader, src/env_levels.h env_record_min_level; 0 in every older pak = level 1, the visor)
+# Part record bytes 32..35 (the old pad): u16 index + 1 of the first tessellated alternative of the part (level 2), u16 index + 1 of the second (level 3).
 ENV_ENTRY = struct.Struct("<IHH3ff3fffffI")   # 56 B
 ENV_ELIGIBLE = 1
 ENV_MAPPING_SPHERE_NEG_Z = 1
@@ -846,12 +1047,18 @@ def reflection_mask(m, soso):
     return _MASKS[key]
 
 
-def env_entry(soso, cube_tag):
-    """The record row of an eligible shader."""
+def spec_for(shader):
+    """The EnvSpec of a shader path, or None."""
+    return ENV_SPECS.get(getattr(shader, "path", None))
+
+
+def env_entry(soso, cube_tag, spec=None):
+    """The record row of an eligible shader (spec: its EnvSpec, default the visor's)."""
+    spec = spec or ENV_SPECS[VISOR]
     perp, para = soso["perpendicular tint color"], soso["parallel tint color"]
     return (cube_tag.index, ENV_ELIGIBLE, ENV_MAPPING_SPHERE_NEG_Z, float(perp[0]), float(perp[1]), float(perp[2]), float(soso["perpendicular brightness"]),
             float(para[0]), float(para[1]), float(para[2]), float(soso["parallel brightness"]), float(soso["reflection falloff distance"]),
-            float(soso["reflection cutoff distance"]), 1.0, 0)
+            float(soso["reflection cutoff distance"]), 1.0, spec.min_level)
 
 
 def part_vertex_mask(m, soso, v, tris, uscale, vscale):
@@ -861,3 +1068,7 @@ def part_vertex_mask(m, soso, v, tris, uscale, vscale):
         return np.full(len(v), 255, np.uint8)
     uv = v["uv"].astype(np.float64) / 32767.0 * np.array([uscale * soso["map u scale"], vscale * soso["map v scale"]])
     return fit_vertex_mask(red, uv, tris)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

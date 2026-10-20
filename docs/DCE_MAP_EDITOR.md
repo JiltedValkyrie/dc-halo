@@ -32,31 +32,75 @@ python tools/assets/export_3d.py                                   # optional: f
 Baking cards additionally needs your retail map (`HALO_XISO` in `config/config.local`) and numpy/Pillow in the Python that
 runs the editor; the editor checks that **before** it launches anything and tells you what is missing.
 
+## Getting started (5 steps)
+
+The first time the editor opens it shows these steps above the 3D view (*Got it* hides them, *Help > Getting started* shows
+them again):
+
+1. **Click a thing** in the 3D view, or in the list on the right (the Outliner).
+2. **Change it on the right** (the Inspector): *Show as*, *Detail*, *In the game*. Hover any field for help.
+3. **Delete removes it from the game** (Ctrl+Z brings it back). **Right click** (without moving the mouse) opens a menu.
+4. **Press Save** (Ctrl+S). The big chip turns green: *Saved - next game build uses it*. Orange means *Unsaved changes - not
+   in the game yet*.
+5. **Press Build game** (Ctrl+B, or *Build > Build dev image*) to make the dev disc image `out/halo-dce-dev.cdi`, then try it
+   in the emulator. The editor never touches `out/halo-dce.cdi`.
+
 ## Workflow
 
 1. **Pick a scene** in the toolbar: `Level: a10a ... Level: x10hangar` (the level placements that BSP holds, exactly the
    `.pl` rows the game loads there) or `Cutscene: x10 / x20 / x30` (the actors of the scripted scenes, scrubbed on the
    timeline).
-2. **Select**: click in the viewport, click or Ctrl/Shift-click in the Outliner, click a model group to take all its actors,
-   or right-click > *Select all of this model*. Viewport and Outliner stay in sync both ways. The Outliner has no type-ahead
-   search (it silently changed the selection); use the search box above it. An actor that does not exist at the playhead is
+2. **Select**: click in the viewport, click or Ctrl/Shift-click in the Outliner, click a group to take all of it, or right-click
+   > *Select all of this model*. Viewport and Outliner stay in sync both ways. The status bar and the hover tooltip say what a
+   thing is in one line, for example `Crate #12 - Props - a10b - 3D model, low detail - a script creates it`.
+   The Outliner lists things by plain category (**People, Enemies & allies** (spawns by faction), **Vehicles, Doors & switches**
+   (a door's model and its door marker together, under its name), **Props, Weapons & pickups, Lights, Triggers, Script events,
+   Start points**) with plain names (the level's own name in brackets) and notes: *Removed*, *Script uses it*, *Not in campaign*.
+   The category chips above the list show only those categories; the filter button adds *Removed from game (only those)* and
+   more. The Outliner has no type-ahead search; use the search box. An actor that does not exist at the playhead is
    dimmed in the list. **Double-click** it (or click an Issue, or start with `--select TEXT` and no `--tick`) and the playhead
    jumps to where most of the selection exists; **F** only frames and, when nothing selected is alive, says
    *Not alive at tick N; next at tick M* in the status bar without moving the playhead.
-3. **Convert**: toolbar, Edit menu, right-click, or the Details panel: *Card*, *Model* or *Default* for the whole selection
-   in one undo step. If a selected model has no card the editor asks: **Bake now / Keep as Model / Cancel**.
+3. **Change it** in the Inspector (Details): **Show as** *3D model / Flat picture (card) / Automatic*, **Detail** *Automatic /
+   Always high / Always low*, **In the game** (untick = removed), **Visible up to** (metres; 1 world unit = 3.048 m), **Look
+   variant**. Or use the Edit menu or the right-click menu. Every change is one undo step. If a model has no card yet the editor
+   asks: **Bake now / Keep as Model / Cancel**.
 4. **Bake** (only when asked, or press *Bake card* in Details): a live log, a progress bar, cancel. When it succeeds the
    catalog reloads and the conversion is applied. Models that can never be cards (skies, first-person rigs, Cortana, effects,
    markers) say so and their bake button is disabled with the reason.
 5. **Check** the Budget and Issues dock: per scene/BSP card VRAM against the caps (green, yellow within the 768 KB reserve,
    red over) and the validator's findings; click one to select the offenders.
-6. **Save as version**, then **Build with this version** (pin). The working copy autosaves; the build uses only the pinned
-   saved version. The toolbar chip says *Pinned: name* or *Working differs from pinned*. A bake that has to rebuild
-   `cinematics.bin` (a model swap) does it from the **working** profile, and the bake dialog and the status line warn: a normal
-   build bakes it again from the pin, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the working-profile file, so save and
-   pin that version before using them.
-7. **Build the disc** as before (`make disc`, `tools/build-game.ps1`, `python tools/assets/build_a10.py`). The build freezes
-   the pinned version, writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
+6. **Save** (Ctrl+S): one click, no questions. It saves your work as a new version with an automatic name (`Saved 2026-10-19
+   14:03`) and makes it the version the next game build uses. *File > Save as named version...* does the same with a name you
+   pick; *File > Versions...* loads an older version or picks which one the build uses. Spawn changes count like every other
+   change. Closing the window with unsaved changes asks *Save / Close without saving / Cancel*. *File > Reset to source
+   defaults...* (asks first, undoable) forgets every change. A bake that has to rebuild `cinematics.bin` (a model swap) does it
+   from your **unsaved work**, and the bake dialog and the status line warn: a normal build bakes it again from the saved
+   version, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the unsaved file, so Save before using them.
+7. **Build game** (Ctrl+B, *Build > Build dev image*): saves first if needed, then runs `tools/build-game.ps1` in the
+   background (pinned-version bake, then `make disc`) with `CDI_OUT` forced to `<DC_OUT>/halo-dce-dev.cdi`. A log window shows
+   it live (you can keep editing; closing the window does not stop it) and ends with **Done** or **Build failed** and the reason.
+   A second build is refused while one runs. The editor never promotes the image: copy `halo-dce-dev.cdi` to `halo-dce.cdi`
+   yourself when the dev image looks good. `make disc` and `python tools/assets/build_a10.py` still work as before; the build
+   writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
+
+## Remove from game (Delete)
+
+**Delete** (viewport or Outliner), *Edit > Remove from game*, the right-click menu, or unticking **In the game** removes the
+selection from the Dreamcast build (profile `disabled`; a placement leaves every `.pl`, an AI spawn gets the disabled flag).
+*Edit > Put back*, ticking the box, or Ctrl+Z bring it back. Removed things stay in the editor as see-through **ghosts**
+labelled `[REMOVED]` (so you can find and put them back) and are left out of the cutscene props. What cannot be removed says so:
+
+| Selected | What happens |
+|---|---|
+| Doors, lifts and switches (machines, controls) | *Can't remove: the mission script uses this door / switch.* |
+| Triggers, script events, start points | *Can't remove: triggers, script events and start points belong to the mission script.* |
+| Cutscene actors | *Cutscene people can't be removed - make them a flat picture or change their model.* |
+| A named object a mission script creates or destroys (the package's object events), a "not automatic" row, or an object a cutscene uses | asks *A mission script uses this - remove anyway?* |
+| A level `.pl` biped or vehicle row | removed, with the note *no effect in the campaign* (the campaign never loads those rows) |
+| An AI spawn | removed; scripts see that squad member as never placed |
+
+*Show as: Automatic* (forget the show-as choice) moved to **Ctrl+Shift+D** only; Delete no longer resets it.
 
 ## Representation: what the three states mean
 
@@ -80,14 +124,16 @@ Runtime policy (`docs/IMPOSTORS.md`, `src/level.c`, `src/impostor.c`):
 
 The Details panel only shows controls that apply to the whole selection:
 
+The header says *1 thing selected* / *N things selected*; every field has hover help.
+
 | Control | Shown when |
 |---|---|
-| Representation (Default / Model / Card, *mixed* when the selection disagrees) | always |
-| Model swap, Variant | cutscene actors only, and all selected actors share one model (otherwise hidden, not greyed) |
+| **Show as** (3D model / Flat picture (card) / Automatic = Model / Card / Default, nothing checked when the selection disagrees) | always |
+| **Model**, **Look variant** | cutscene actors only, and all selected actors share one model (otherwise hidden, not greyed) |
 | Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
-| Source-specific rows (alive, in campaign, script created, *Draws out to*) | the selection does not mix cutscene actors and placements |
-| **Dreamcast tuning**: *Exists on the Dreamcast*, *Draw distance* (wu) | level placements only (cutscenes draw everything, as OpenCE's movie stars) |
-| **LOD** (Auto / High / Low, no segment checked when the selection disagrees) | some selected item is a cutscene actor or level placement with a `characters\` model, or an AI spawn; the others are skipped (the note says so) |
+| Read-only rows (*What* = the category, name, kind, model, alive, in campaign, script created, *Script uses it*, *Draws out to*) | always; source-specific rows only when the selection does not mix cutscene actors and placements |
+| **In the game**, **Visible up to** (metres) | level placements (the box is greyed with the reason for doors and switches); AI spawns get *In the game*; cutscene actors show it greyed with the reason |
+| **Detail** (Automatic / Always high / Always low) | anything drawn with a model that has two detail levels; greyed with *The game always shows heroes in full detail* for hero models and cutscene movie stars, and *This model has only one detail level* when its far version is missing or the same |
 
 ## Gameplay layers (level views)
 
@@ -108,7 +154,7 @@ track and instruction index). Pickups are the equipment / weapon placements the 
 *Pickup at runtime* applies the old model-name substring rule (`tools/mapeditor/gameplay.py pickup_kind`). The runtime
 (`src/level.c populate_pickups`) now matches the `weapons.bin` item table by model tag, so the row can disagree with the game.
 
-**Disable a spawn** (Details, *Exists on the Dreamcast*, AI spawns only): the profile's `spawns` row makes
+**Remove a spawn** (Delete, or untick *In the game*; AI spawns only): the profile's `spawns` row makes
 `convert_campaign.py` write `CAMPAIGN_SPAWN_DISABLED` into that spawn's flags (added in DCAM version 2; the package is now
 version 3). The runtime never activates
 it, so `living`/`strength` predicates count it as never placed and a script waiting for the squad to die proceeds. This is a
@@ -156,25 +202,37 @@ load unchanged) and ride in the `.pl` rows (`tools/assets/convert_placements.py`
 
 | Choice | Profile | `.pl` | What the Dreamcast does |
 |---|---|---|---|
-| **Draw distance** | `cull_distance` wu (0.1 steps, up to 6553.5) | bytes 30-31, u16 tenths of a wu, 0 = default | `src/level.c placement_reach`: the placement stops being drawn beyond that distance instead of the port's 15 wu (model) / 88 wu (card with a resident atlas). The cluster/portal and frustum tests stay (OpenCE visibility); the halo ring is never culled; cutscenes ignore it. The card/model switch still happens at 15 wu. |
-| **Exists on the Dreamcast** off | `disabled: true` | the row is left out of every `.pl` | The object does not exist in the build. Not allowed for machines and controls: the mission scripts address devices by name (validator error). Pickups: kind equipment/weapon rows disabled this way are never spawned (`src/level.c populate_pickups` reads the `.pl`). |
+| **Visible up to** (Inspector, metres; stored in wu) | `cull_distance` wu (0.1 steps, up to 6553.5) | bytes 30-31, u16 tenths of a wu, 0 = default | `src/level.c placement_reach`: the placement stops being drawn beyond that distance instead of the port's 15 wu (model) / 88 wu (card with a resident atlas). The cluster/portal and frustum tests stay (OpenCE visibility); the halo ring is never culled; cutscenes ignore it. The card/model switch still happens at 15 wu. |
+| **In the game** off (Delete, *Remove from game*) | `disabled: true` | the row is left out of every `.pl` | The object does not exist in the build. Not allowed for machines and controls: the mission scripts address devices by name (validator error). Pickups: kind equipment/weapon rows disabled this way are never spawned (`src/level.c populate_pickups` reads the `.pl`). |
 
-**LOD** (Details, under Representation): the per-instance character LOD, profile `lod` on actor, placement and spawn rows
-(absent = Auto; `high`, `low`). One undo step per click; every other edit keeps it, and a row that only sets a LOD is kept.
-It feeds `src/level.c placement_t.lod` (`draw_models`, the character LOD rule, a Dreamcast departure, docs/PERF_NOTES.md):
-Auto lets a non-hero character draw its low version past 9 wu or while the frame is over 5000 triangles, High never lowers it,
-Low always draws the low version. Hero models (`HERO_MODELS`) keep their near version whatever the choice. Baked as:
+**Detail** (Inspector, under Show as): the per-instance level of detail, profile `lod` on actor, placement and spawn rows
+(absent = Automatic; `high`, `low`), for **every model kind** that has two detail levels (people, props, vehicles, doors and
+machines, weapons and pickups). One undo step per click; every other edit keeps it, and a row that only sets a detail is kept.
+It feeds `src/level.c placement_t.lod` (`draw_models` through `src/placement_lod.h`, a Dreamcast departure, docs/PERF_NOTES.md):
+
+- **Automatic**: exactly the game's own rules (a non-hero person draws its low version past 12 wu, about 37 m, or while the
+  frame is over 5000 character triangles; every model follows the size, budget and LOD-pressure rules).
+- **Always high**: never lowered by those rules while the object list has room (when the frame's object share is spent the
+  game still draws the low version, so the budget holds).
+- **Always low**: always the low version, even up close.
+
+Hero models (`HERO_MODELS`: Cortana, the captain, the Chief, the Halo ring) and cutscene movie stars (`object_beautify`) keep
+their high version whatever the choice, so the control is greyed for them. The viewport draws the chosen geometry live (the
+far version for *Always low*, labelled `LOW DETAIL`); *View > Detail preview* shows every model *as chosen*, *always high* or
+*always low* (a preview only). Baked as:
 
 | Item | Binary |
 |---|---|
-| cutscene actor `cs:` | `cinematics.bin` op 21 `LOD` after the actor's CREATE, aux 1 high / 2 low (`build_cinematics.py`; `src/cinematic.c` validates aux 1..2, CREATE resets to Auto) |
-| level placement `pl:` | `.pl` byte 29 bits 2-3 (0 auto, 1 high, 2 low; bits 0-1 stay the representation). Campaign mode skips `.pl` biped rows, so there it only matters for character scenery |
+| cutscene actor `cs:` | `cinematics.bin` op 21 `LOD` after the actor's CREATE, aux 1 high / 2 low (`build_cinematics.py`, any actor kind; `src/cinematic.c` validates aux 1..2, CREATE resets to Auto) |
+| level placement `pl:` | `.pl` byte 29 bits 2-3 (0 auto, 1 high, 2 low; bits 0-1 stay the representation), any kind. Campaign mode skips `.pl` biped and vehicle rows, so there it matters for scenery, machines, controls, weapons, equipment and lights |
 | AI spawn `gp:spawn:` | campaign spawn `flags` bits 1-2 (`CAMPAIGN_SPAWN_LOD_SHIFT`; value 3 rejects the package). No DCAM version change: older packages hold zeros |
 
-Old files hold zeros in those bits, which read as Auto.
+Old files hold zeros in those bits, which read as Automatic. A non-character choice reaches the game with the **next game build**
+(the runtime rule changed; the files' format did not).
 
-*Draws out to* in Details shows the effective reach (default, override, or `always` for the ring). The Outliner flags column
-shows `off` and `<n>wu`. Old `.pl` files hold zeros in bytes 30-31, so an older disc image ignores both.
+*Draws out to* in Details shows the effective reach in metres and world units (default, your choice, or `always` for the ring).
+The Outliner notes column shows `Removed` and `up to <n> m`. Old `.pl` files hold zeros in bytes 30-31, so an older disc image
+ignores both.
 
 OpenCE trace: `source/render/render_objects.c render_object_list` draws every visible object as a mesh and
 `object_get_level_of_detail_pixels` only picks a detail level per **model** (`detail_cutoff_pixels`); there is no per-placement
@@ -193,7 +251,8 @@ cyborg: the scripted bake needs `--include-heroes`; the editor passes it when yo
 
 | Input | Action |
 |---|---|
-| Hold **Right Mouse** | Fly: cursor hidden, mouse looks (drag right turns right, up looks up). Release ends, **Esc** cancels |
+| **Right click** (no drag) | Menu for the thing under the cursor (it is selected first): remove from game, put back, show as, detail, select all of this model, focus |
+| Hold **Right Mouse** | Fly: cursor hidden, mouse looks (drag right turns right, up looks up). Release ends, **Esc** cancels. A press and release without moving the mouse, a key or the wheel is a right click instead |
 | W / S / A / D (flying) | Forward / back / strafe |
 | E or Space / Q or C (flying) | Up / down |
 | Shift (flying) | Boost x4 |
@@ -218,8 +277,9 @@ a pan, orbit or Alt+RMB starts with the pivot behind the camera; the wheel does 
 Viewport hotkeys (F, Home, G, L, B, 1..9, Ctrl+1..9) fire while the viewport **or the Outliner** has keyboard focus, never while
 you type in a field. **G** (Game view), **L** (labels: off / selected / all) and **B** (box select) are mirrored in the View menu and
 toolbar, which stay in sync with the keys. Window shortcuts all use
-modifiers: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+S save version, Ctrl+O versions, Ctrl+B build with this version,
-Ctrl+Shift+C / M / D convert to Card / Model / Default, Delete in the Outliner resets to Default, F5 reload assets, F1 controls.
+modifiers: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+S save (the next game build uses it), Ctrl+O versions, Ctrl+B build
+game (dev image), Ctrl+Shift+C / M / D show as flat picture / 3D model / Automatic, Delete remove from game (viewport and
+Outliner; not while you type in a field), F5 reload assets, F1 controls.
 Cutscene transport: **Alt+P** play/pause (real time, 30 ticks per second), **Alt+Left/Right** step one tick; *Pilot camera*
 looks through the cinematic camera at the playhead (read only).
 
@@ -236,16 +296,21 @@ remembered; *View > Reset layout* undoes the layout.
 | Model light | `0.45 + 0.55 n.sun`; in a cutscene on the `a10_space` BSP `(0.65 + 0.35 n.sun) * 1.3` (`src/level.c:1936`). | yes |
 | Alpha-tested (kind 3) | Blended by the texture alpha, as the console does (no punch-through list, `level.c:2846`). | yes |
 | Glass (kind 4) | The texture times the constant tint (models `0.65 0.78 0.90`, BSP `0.68 0.78 0.88`) at alpha 72 times the texture alpha (`level.c:1940`, `1033`). | yes |
-| Unused rows | Level `.pl` biped and vehicle rows, which the campaign never loads, are drawn at 40 % brightness and badged *unused*. | marks, not game |
-| Cutscene props | A cutscene also shows the BSP's static `.pl` rows (`level.c` keeps `static_placement_count` rows in cinematics and only hides a row whose model equals an actor's within 0.1 wu). They are scene dressing: no pick, no label, not in the Outliner, not counted; *View > Show > Cutscene scene props* switches them off. A placement override (Card/Model) applies to them like it does in the level view. | yes |
+| Unused rows | Level `.pl` biped and vehicle rows, which the campaign never loads, are drawn at 40 % brightness and badged *Not in campaign*. | marks, not game |
+| Removed things | See-through ghosts labelled `[REMOVED]`, still clickable (to put them back). The game does not have them at all. | marks, not game |
+| Detail | The geometry the detail choice draws: the far version for *Always low* (label `LOW DETAIL`), the near one otherwise (*Automatic* depends on distance and load in the game; the editor shows the near one). *View > Detail preview* forces every model high or low. | yes for High / Low |
+| Cutscene props | A cutscene also shows the BSP's static `.pl` rows (`level.c` keeps `static_placement_count` rows in cinematics and only hides a row whose model equals an actor's within 0.1 wu). They are scene dressing: no pick, no label, not in the Outliner, not counted; *View > Show > Cutscene scene props* switches them off. A placement override (Card/Model) applies to them like it does in the level view; a removed row is not drawn. | yes |
 | Card of an animated actor | The static idle cel, labelled `[CARD, static idle view]`. The game draws the baked motion card of the clip frame, which the editor does not play back. | **no** (cel only) |
 | Idle pose | The clip `src/anim.c anim_find_idle` picks (exact name or `<name>%N`, `%0` first; stand/alert pistol, rifle, unarmed). Baked cards of the grunt, elite and captain (three animation graphs) were made with the older exact-name pick and show a different pose until `bake_impostors.py` gets the same pick and is rerun. | yes (editor); cards pending |
 
 ## Versions, pin, dirty
 
-Same semantics as before (details, project files and the build pin: `docs/CUTSCENE_EDITOR.md`): *Save as version* writes an immutable snapshot, *Load* copies one into
-the working copy, *Reset to source defaults* resets the working copy (neither touches saved versions), *Build with this
-version* pins one. Load and Reset are undoable. Old schema-1 versions (including your `x10-alt`) load unchanged; actors saved as
+Same semantics as before (details, project files and the build pin: `docs/CUTSCENE_EDITOR.md`): every edit autosaves the
+working copy (`working.json`); **Save** writes an immutable snapshot with an automatic name *and* pins it (the version the next
+game build freezes, `build_a10.py --only profile-bake` -> `assets_build/cutscene-profile-build.json`); *Save as named version...*
+does the same with your name; *Versions... > Load* copies one into the working copy, *Use for the game build* pins one;
+*Reset to source defaults...* resets the working copy (neither touches saved versions). "Unsaved" means the working copy differs
+from the pinned version (actors, placements **and spawns**). Load and Reset are undoable. Old schema-1 versions (including your `x10-alt`) load unchanged; actors saved as
 `source` show as Default.
 
 ## OpenCE trace (AGENTS.md)
@@ -273,12 +338,13 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | Card residency per BSP, mixed card+model | VRAM caps 4096 KB cinematic / 2048 KB gameplay, 768 KB free reserve | Per-model residency, both atlas and textures kept for a mixed model | A mixed model costs both. |
 | First permutation per region (variant 0 look) | no random permutation selection on the port | `src/level.c region_permutation` rule | OpenCE picks randomly among eligible permutations. The viewport shows the port's choice. |
 | Camera interpolation | cheap Euler keys | linear Euler interpolation (`src/cinematic.c sample_camera`) | OpenCE interpolates forward/up. |
-| Field of view | `src/level.c` treats fov as horizontal without the 0.85 adjustment | Pilot camera shows the port's fov | Differs from OpenCE (`'opence'` mode exists in `camera.py`). To be decided by the runtime owner. |
+| Field of view | none in cutscenes since 2026-10-19: `src/level.c cutscene_focal` = 320 / (0.85 tan(fov/2)), OpenCE's adjusted tangent (`render_cameras.c:298`, `main.c:1163-1167`) | Pilot camera ('port') shows the horizontal angle 2 atan(0.85 tan(fov/2)) whatever the viewport aspect; 'opence' keeps OpenCE's vertical angle for the viewport aspect; equal at 4:3 | The player's own gameplay view keeps the port's 70 degree horizontal field (`BASE_HALF_FOV`), a user decision. |
 | `src/level.c rotation()` | existing runtime code | the editor shows the OpenCE rotation | The runtime rotation differs for pitch and roll (70 scenery, 6 vehicle, 2 weapon, 7 equipment, 5 machine placements and 10 of 274 cutscene events at 1e-6, see the runtime report); a tilted prop may look different in game. Not changed here. |
 | `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | a10: none (its campaign package handles them); Alpha maps: `convert_placements.py --skip-not-automatic` leaves the rows out | On a10, 256 placements are in the `.pl` files; the runtime keeps them absent until a script creates them (gameplay and, since 2026-10-19, the cutscenes), as OpenCE does; shown as *script created*. |
 | **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
 | **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
+| **Per-instance detail for every model** (`lod`) | SH4 model vertex cost and the PVR vertex list (docs/PERF_NOTES.md); the user's visual / performance control | `src/placement_lod.h` in `draw_models`: Always low = far mesh, Always high = no automatic lowering while the object share has room; Automatic unchanged | OpenCE picks the LOD by projected size only (`models.c:1046-1050`); heroes and cinematic movie stars keep OpenCE's highest LOD. |
 
 ## Troubleshooting
 
@@ -295,7 +361,10 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
   Issues, save a new version. Rebuilding cards never makes a version stale (the fingerprint covers only the scenario).
 - **Changed models do not show**: *File > Reload assets* (F5) after a rebuild; bakes reload automatically.
 - **Settings**: stored in the Windows registry under `dc-halo/map-editor`; `--reset-settings` clears them,
-  or set `MAPEDITOR_SETTINGS_FILE=some.ini` for a portable file.
+  or set `MAPEDITOR_SETTINGS_FILE=some.ini` for a portable file. `help/getting_started_seen` remembers that the Getting
+  started panel was closed (`--reset-settings` shows it again).
+- **Build game fails**: the log window's last lines say why (the same messages `tools/build-game.ps1` prints in a terminal:
+  KOS_BASE, Windows Python, profile bake prerequisites). It only ever writes `halo-dce-dev.cdi`.
 
 ## Files
 
@@ -305,4 +374,5 @@ tools/mapeditor/   state.py (EditorState), bake.py, app.py (window), viewport.py
 assets_editable/dce-map-editor/    project.json, working.json, versions/<id>.json, defaults/<hash>.json   (git-ignored;
                                    an old assets_editable/cutscene-editor/ is moved here once on first open)
 tests/test_mapeditor_*.py          core, camera, state, ui (offscreen), render; tests/test_custom_models.py (imported actors)
+tests/test_placement_lod.py        the runtime detail rule (src/placement_lod.h, compiled on the host) and its draw_models wiring
 ```

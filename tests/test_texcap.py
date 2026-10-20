@@ -35,7 +35,7 @@ class TexCapTests(unittest.TestCase):
         self.assertNotIn("tex_cap_bypass", text)
         self.assertNotIn("texture_for_sky", text)
         # landscape: the BSP material base maps, preload and the lazy draw paths
-        self.assertEqual(text.count("texture_land(material_texture["), 2)
+        self.assertEqual(text.count("texture_land(material_texture["), 3)
         self.assertIn('loading_show("Loading level texture", name);\n        texture_land(entry);'.replace("\n", "\r\n" if "\r\n" in text else "\n"), text)
         # actors: character models only
         self.assertIn("m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE", text)

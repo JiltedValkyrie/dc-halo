@@ -1,5 +1,6 @@
 #ifndef HALO_DEVICES_H
 #define HALO_DEVICES_H
+#include <stddef.h>
 #include <stdint.h>
 #include "collision.h"
 #include "campaign.h"
@@ -83,4 +84,45 @@ float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], 
  * open position at once (device_set_actual_position 1.0). Returns 1 when it opened. */
 #define DEVICE_MACHINE_OPENED_BY_MELEE (1u << 3)
 int devices_melee_open(devices_t *d, unsigned id);
+
+/* ---- controls (OpenCE devices/device_controls.c, devices.c device_touched / device_can_change_position / device_frontfacing, game/players.c
+ * player_examine_nearby_device + player_handle_action touch_device) ----
+ * A control is a device (power group, position group: devices_load_scenario builds them from a type 3 row of the machine table, so groups,
+ * checkpoints and saves treat it like any machine) plus the control tag's behaviour, which campaign/controls.bin ('DCCT', one 40 byte row per
+ * control placement, tools/assets/convert_campaign.py control_table) carries: type, triggers_when, call_value, the placement's control flags and
+ * custom name, the tag's icon text. The table is static (loaded once per map); the bind below is per BSP, like devices_bind. */
+#define DEVICE_CONTROL_MAX 32
+enum { DEVICE_CONTROL_TOGGLE, DEVICE_CONTROL_ON, DEVICE_CONTROL_OFF, DEVICE_CONTROL_CALL };   /* _control_definition.type */
+enum { DEVICE_CONTROL_TOUCHED, DEVICE_CONTROL_DESTROYED };                                    /* _control_definition.triggers_when */
+enum { DEVICE_CONTROL_BOTH_SIDES = 1 };                                                       /* control_datum flag 0, scenario control flag 0 */
+typedef struct {
+    uint32_t id;                 /* object name == device id (the type 3 row of the machine table) */
+    uint32_t model_tag;
+    uint16_t type, triggers_when;
+    float call_value;
+    uint32_t flags;              /* DEVICE_CONTROL_* from the placement */
+    int32_t custom_name;         /* custom_object_names string index, -1 none (control_place: scenario custom name - 1) */
+    int32_t icon_text;           /* the tag's hud text message index: alternate_icon_text string of the touch_device message */
+    float pos[3];                /* placement position: how level.c finds the placement of this row */
+    uint8_t bound, has_front;    /* has_front: the model has a "front" marker (object_get_marker_by_name(control, "front")) */
+    float front[3];              /* that marker's forward axis in the world, set by device_control_bind */
+} device_control_t;
+typedef struct { device_control_t c[DEVICE_CONTROL_MAX]; unsigned count; } device_controls_t;
+/* Parses a DCCT blob; 0 when valid. A missing or bad file leaves the table empty (the caller passes NULL / 0). */
+int device_controls_parse(device_controls_t *t, const void *blob, size_t size);
+/* Placed in the world: devices_bind has set the device's bounding sphere; this sets the world "front" direction (front_local: the marker's forward axis in the model, or NULL). */
+void device_control_bind(device_controls_t *t, unsigned index, const float rotation[9], const float front_local[3]);
+void device_controls_clear_area(device_controls_t *t);
+/* devices.c device_can_change_position: the position group is not spent (change-only-once and already changed), the device is usable and powered (power group == 1). */
+int device_can_change_position(const devices_t *d, unsigned id);
+/* devices.c device_frontfacing: a control without "usable from both sides" is used from its front only (the aiming vector must not point along the front marker's forward). */
+int device_control_frontfacing(const device_control_t *c, const float aim[3]);
+/* players.c player_examine_nearby_device for every bound control: the player's bounding sphere (body_centre, body_radius) overlaps the control's, the aiming
+ * segment (camera, aim, unit length) meets the control's bounding sphere, it is front facing and its position can change. Returns the nearest control index or -1. */
+int device_control_examine(const devices_t *d, const device_controls_t *t, const float body_centre[3], float body_radius, const float camera[3], const float aim[3]);
+/* device_controls.c control_toggle on the control's position group (toggle / on / off / call value), device_group_set_desired_value; returns 1 when the group changed
+ * (OpenCE then plays the on or off effect: the control tags of the maps name none that the port plays, F3), 0 when it was denied. */
+int device_control_toggle(devices_t *d, const device_control_t *c);
+/* device_touched -> control_touched: the action key on a control whose tag triggers when touched. Returns 1 when its group changed. */
+int device_control_touch(devices_t *d, const device_control_t *c);
 #endif

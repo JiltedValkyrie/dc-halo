@@ -22,7 +22,7 @@ startup_tracks(compiler, k, start_point)   optional: hand-built tracks emitted b
 import importlib
 import re
 
-AVAILABLE = ("a10", "a30")
+AVAILABLE = ("a10", "a30", "a50")
 
 
 def load(name):

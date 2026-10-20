@@ -249,6 +249,58 @@ int main(void) {
         CHECK(corpse_count(&a) > 0);
     }
 
+    /* placed-dead bodies (OpenCE units.c:4731 unit_place): rest frame MAX(0, frames - 4) from the first tick, no motion, evicted last */
+    {
+        corpse_pool_t p;
+        rec_t r = {0, -1, 1, 0};
+        corpse_init(&p);
+        corpse_spawn_t s = spawn(0x20000001u, 2000, 3, 60, 500);   /* start_tick in the future: a placed body does not wait for it */
+        s.placed = 1;
+        int slot = corpse_add(&p, &s, 0);
+        CHECK(slot == 0 && p.c[0].placed && p.c[0].done);
+        CHECK(NEAR(corpse_pose_time(&p.c[0], 0), 56.0f) && NEAR(corpse_pose_time(&p.c[0], 100000), 56.0f));
+        float before[3] = { p.c[0].pos[0], p.c[0].pos[1], p.c[0].pos[2] };
+        CHECK(corpse_step(&p, 1000, motion, &r) == 0 && r.calls == 0 && memcmp(before, p.c[0].pos, sizeof before) == 0);
+        corpse_spawn_t one = spawn(0x20000002u, 2000, 2, 1, 0);    /* a one frame pose (the pilot's death_pose): frame 0 */
+        one.placed = 1;
+        slot = corpse_add(&p, &one, 0);
+        CHECK(NEAR(corpse_pose_time(&p.c[slot], 77), 0.0f));
+        corpse_spawn_t four = spawn(0x20000003u, 2000, 2, 4, 0);   /* MAX(0, 4 - 4) */
+        four.placed = 1;
+        slot = corpse_add(&p, &four, 0);
+        CHECK(NEAR(corpse_pose_time(&p.c[slot], 77), 0.0f));
+        corpse_spawn_t five = spawn(0x20000004u, 2000, 2, 5, 0);
+        five.placed = 1;
+        slot = corpse_add(&p, &five, 0);
+        CHECK(NEAR(corpse_pose_time(&p.c[slot], 77), 1.0f));
+        corpse_spawn_t nopose = spawn(0x20000005u, 2000, -1, 0, 0);   /* no clip: the old rule, frame 0 */
+        nopose.placed = 1;
+        slot = corpse_add(&p, &nopose, 0);
+        CHECK(NEAR(corpse_pose_time(&p.c[slot], 77), 0.0f));
+        corpse_spawn_t player = spawn(0, 2001, 3, 60, 0);          /* the player's body is never a placed one */
+        player.is_player = 1; player.placed = 1;
+        slot = corpse_add(&p, &player, 0);
+        CHECK(slot == CORPSE_PLAYER_SLOT && !p.c[slot].placed && !p.c[slot].done);
+        corpse_clear(&p);
+
+        /* eviction: placed bodies and two ordinary ones fill the pool; ordinary bodies go first, even recently rendered ones, then the oldest placed */
+        for (uint32_t i = 0; i < CORPSE_ACTOR_SLOTS - 2; i++) { corpse_spawn_t q = spawn(0x20000000u | i, 2000, 3, 60, 0); q.placed = 1; CHECK(corpse_add(&p, &q, 0) == (int)i); }
+        CHECK(add_id(&p, 1, 0) == CORPSE_ACTOR_SLOTS - 2 && add_id(&p, 2, 0) == CORPSE_ACTOR_SLOTS - 1);
+        CHECK(corpse_count_actors(&p) == CORPSE_ACTOR_SLOTS);
+        CHECK(add_id(&p, 3, 1) == CORPSE_ACTOR_SLOTS - 2);          /* both ordinary bodies are in sight: the oldest of them, not a placed one */
+        CHECK(add_id(&p, 4, 2) == CORPSE_ACTOR_SLOTS - 1);
+        CHECK(p.c[0].placed && corpse_find_by_actor(&p, 0x20000000u) == 0);
+        corpse_remove(&p, CORPSE_ACTOR_SLOTS - 2); corpse_remove(&p, CORPSE_ACTOR_SLOTS - 1);
+        for (uint32_t i = 0; i < 2; i++) { corpse_spawn_t q = spawn(0x20000100u | i, 2000, 3, 60, 0); q.placed = 1; corpse_add(&p, &q, 0); }
+        CHECK(corpse_count_actors(&p) == CORPSE_ACTOR_SLOTS);
+        CHECK(add_id(&p, 5, 3) == 0);                               /* nothing but placed bodies: the oldest placed body goes, the pool never overflows */
+        CHECK(corpse_find_by_actor(&p, 0x20000000u) == -1 && corpse_find_by_actor(&p, 5) == 0);
+        /* a placed body is replaced in place by the same id (a re-sync after a checkpoint restore) */
+        corpse_spawn_t again = spawn(0x20000001u, 2000, 3, 60, 7);
+        again.placed = 1;
+        CHECK(corpse_add(&p, &again, 4) == 1 && p.c[1].start_tick == 7);
+    }
+
     if (failed) { fprintf(stderr, "%d check(s) failed\n", failed); return 1; }
     printf("corpse_test ok\n");
     return 0;

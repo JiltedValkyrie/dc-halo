@@ -104,9 +104,11 @@ def name_of(tag):
 
 
 class FakeTimeline:
-    """x10: 7 actors; crew_a/crew_b/box alive 0-300, bomber 100-200, cap 50-400, door/grunt alive the whole scene."""
+    """x10: 7 actors; crew_a/crew_b/box alive 0-300, bomber 100-200, cap 50-400, door/grunt alive the whole scene.
+    The grunt is a movie star (OP_BEAUTIFY): the game keeps it in full detail there."""
     ticks = 600
     seconds = 20.0
+    movie_star_objects = (6,)
     LIFE = {0: (0, 300), 1: (100, 200), 2: (0, None), 3: (50, 400), 4: (0, 300), 5: (0, 300), 6: (0, None)}
 
     def __init__(self, scene, inv):
@@ -161,6 +163,14 @@ class FakeCatalog:
 
     def model_name(self, tag):
         return MODELS.get(tag, "")
+
+    def lod_levels(self, tag):
+        """The box has one detail level; every other synthetic model has a near and a far version."""
+        return 1 if int(tag) == 1000 else 2
+
+    def script_objects(self):
+        """What the campaign package's object events name: a script destroys crew_b (the pl:biped:2 row)."""
+        return {"crew_b": {"destroy"}}
 
     def placements(self, bsp=None):
         out = []
@@ -393,7 +403,7 @@ class GroupConvert(StateCase):
         self.assertEqual(cp.placement_override(s.profile, "scenery", 0)["cull_distance"], 30.0)   # rep edit kept the cull
         f = s.shared_fields(keys)
         self.assertEqual(f.cull.value, 30.0)
-        self.assertEqual(dict(f.extras)["Draws out to"], "30 wu (override)")
+        self.assertEqual(dict(f.extras)["Draws out to"], "91 m (30 wu, your choice)")      # plain metres, world units kept
         self.assertEqual({e.key: e.cull_distance for e in s.entities()}, {"pl:scenery:0": 30.0, "pl:scenery:1": 30.0})
         s.undo()
         self.assertEqual(cp.placement_override(s.profile, "scenery", 0)["cull_distance"], 30.0)
@@ -410,7 +420,9 @@ class GroupConvert(StateCase):
         keys = {e.key for e in s.entities()}
         self.assertTrue({"gp:spawn:0", "gp:spawn:1", "gp:volume:0"} <= keys)
         items = {i.key: i for i in s.outliner_items()}
-        self.assertEqual(items["gp:spawn:0"].group, ("Encounters (AI spawns)", "cryo", "grunts"))
+        self.assertEqual(items["gp:spawn:0"].group, ("Enemies & allies", "Others", "cryo"))     # category > faction > encounter
+        self.assertEqual(items["gp:spawn:0"].display, "Grunt (cryo/grunts) #0")
+        self.assertEqual(items["gp:volume:0"].group, ("Triggers",))
         self.assertEqual(items["gp:volume:0"].badge, "TRIGGER")
         # layers hide entities, outliner rows and selection
         got = []
@@ -437,7 +449,7 @@ class GroupConvert(StateCase):
         # disabling a spawn writes a profile 'spawns' row; representation ops skip gameplay keys
         r = s.set_enabled(["gp:spawn:1", "gp:volume:0"], False)
         self.assertEqual(r.changed, ["gp:spawn:1"])
-        self.assertIn("only AI spawns", r.skipped[0][1])
+        self.assertEqual(r.skipped[0][1], S.MARKER_REMOVE_TEXT)
         self.assertEqual(s.profile["spawns"], [{"id": 1, "encounter": "cryo", "squad": "grunts", "disabled": True}])
         self.assertTrue(s.lookup("gp:spawn:1").disabled)
         self.assertEqual(s.shared_fields(["gp:spawn:1"]).enabled.value, False)
@@ -508,21 +520,25 @@ class GroupConvert(StateCase):
         self.assertIs(dict(f.extras)["Draws out to"], S.MIXED)
         items = {i.key: i for i in s.outliner_items()}
         self.assertTrue(items["pl:scenery:1"].disabled)
-        self.assertIn("Disabled", items["pl:scenery:1"].tooltip)
-        self.assertEqual(s.set_enabled(["pl:scenery:1"], False).skipped[0][1], "already disabled")
+        self.assertIn("Removed from the game", items["pl:scenery:1"].tooltip)
+        self.assertEqual(items["pl:scenery:1"].badges, ["Removed"])
+        self.assertEqual(s.set_enabled(["pl:scenery:1"], False).skipped[0][1], "already removed")
         s.set_enabled(["pl:scenery:1"], True)
         self.assertEqual(s.profile["placements"], [])
         self.cut("level:a10a")
         r = s.set_enabled(["pl:machine:0"], False)
         self.assertEqual(r.changed, [])
-        self.assertIn("cannot be disabled", r.skipped[0][1])
+        self.assertEqual(r.skipped[0][1], "Can't remove: the mission script uses this door.")
         f = s.shared_fields(["pl:machine:0"])
         self.assertTrue(f.enabled.visible)
         self.assertFalse(f.enabled.enabled)
-        self.assertEqual(dict(f.extras)["Draws out to"], "15 wu (model default)")
+        self.assertEqual(f.enabled.reason, "Can't remove: the mission script uses this door.")
+        self.assertEqual(dict(f.extras)["Draws out to"], "46 m (15 wu, model default)")
         self.cut()
         self.assertFalse(s.shared_fields([self.key(0)]).cull.visible)
-        self.assertFalse(s.shared_fields([self.key(0)]).enabled.visible)
+        f = s.shared_fields([self.key(0)])                       # a cutscene actor: shown, greyed, with the reason
+        self.assertTrue(f.enabled.visible and not f.enabled.enabled)
+        self.assertEqual(f.enabled.reason, S.CUTSCENE_REMOVE_TEXT)
 
     def test_noop_edits_do_not_create_history(self):
         self.cut()
@@ -653,7 +669,7 @@ class LodEdits(StateCase):
         self.assertEqual(cp.actor_override(s.profile, "x10", 0), {"scene": "x10", "object_index": 0, "object_name": "crew_a",
                                                                  "lod": "low"})
         self.assertEqual(s.lookup(self.key(0)).lod, "low")
-        self.assertEqual(s.set_lod([self.key(0)], "low").skipped[0][1], "already Low")
+        self.assertEqual(s.set_lod([self.key(0)], "low").skipped[0][1], "already Always low")
         self.assertIs(s.shared_fields([self.key(0), self.key(4)]).lod.value, S.MIXED)   # mixed: no checked segment
         s.undo()
         self.assertEqual(s.profile["actors"], [])
@@ -708,18 +724,48 @@ class LodEdits(StateCase):
         s.undo()
         self.assertEqual(cp.spawn_override(s.profile, 0)["model_tag"], 2000)
 
-    def test_only_characters_take_a_lod(self):
+    def test_every_model_kind_with_two_detail_levels_takes_a_lod(self):
+        # user decision C (2026-10-19): the detail choice is for every model, not only characters (src/level.c draw_models)
         self.cut("level:a10a")
         s = self.state
-        self.assertFalse(s.shared_fields(["pl:machine:0"]).lod.visible)      # a door
-        f = s.shared_fields(["pl:biped:0", "pl:machine:0"])
-        self.assertTrue(f.lod.visible)
-        self.assertIn("Only characters", f.lod.reason)
+        f = s.shared_fields(["pl:machine:0"])                                # a door: two detail levels, so it takes one now
+        self.assertTrue(f.lod.visible and f.lod.enabled)
         r = s.set_lod(["pl:biped:0", "pl:machine:0", "pl:vehicle:0"], "low")
-        self.assertEqual(r.changed, ["pl:biped:0"])
-        self.assertEqual(len(r.skipped), 2)
+        self.assertEqual(sorted(r.changed), ["pl:biped:0", "pl:machine:0", "pl:vehicle:0"])
+        self.assertEqual(r.label, "Detail Always low")
+        self.assertEqual(cp.placement_override(s.profile, "machine", 0)["lod"], "low")
+        self.assertEqual(s.lookup("pl:machine:0").draw_lod, 1)              # the viewport draws the far geometry
+        # heroes (src/level.c HERO_MODELS) always draw their high version: the control is shown greyed with the reason
+        f = s.shared_fields(["pl:biped:1"])                                  # the captain
+        self.assertTrue(f.lod.visible)
+        self.assertFalse(f.lod.enabled)
+        self.assertEqual(f.lod.reason, S.HERO_TEXT)
+        self.assertEqual(s.set_lod(["pl:biped:1"], "low").skipped[0][1], S.HERO_TEXT)
+        mixed = s.shared_fields(["pl:biped:0", "pl:biped:1"])
+        self.assertTrue(mixed.lod.enabled)
+        self.assertIn(S.HERO_TEXT, mixed.lod.reason)
+        self.assertEqual(s.set_lod(["pl:biped:1"], None).skipped[0][1], "already Automatic")   # Automatic is always allowed
+        # a model with one detail level (FakeCatalog.lod_levels: the box)
+        self.cut("level:a10b")
+        f = s.shared_fields(["pl:scenery:0"])
+        self.assertTrue(f.lod.visible and not f.lod.enabled)
+        self.assertEqual(f.lod.reason, S.SINGLE_LOD_TEXT)
         self.cut()
-        self.assertFalse(s.shared_fields([self.key(1)]).lod.visible)          # the bomber (a vehicle)
+        self.assertTrue(s.shared_fields([self.key(1)]).lod.enabled)          # the bomber: vehicles too
+        self.assertFalse(s.shared_fields([self.key(3)]).lod.enabled)         # the captain in a cutscene
+        self.assertTrue(s.lookup(self.key(3)).full_detail)
+        # a cutscene movie star (OP_BEAUTIFY): the game keeps it in full detail in that cutscene
+        self.assertTrue(s.lookup(self.key(6)).full_detail)
+        self.assertEqual(s.shared_fields([self.key(6)]).lod.reason, S.HERO_TEXT)
+        self.assertIn("always full detail", s.describe(self.key(6)))
+
+    def test_hero_list_matches_level_c(self):
+        import re
+        src = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
+        block = re.search(r"HERO_MODELS\[\]\s*=\s*\{(.*?)\};", src, re.S).group(1)
+        names = tuple(n.encode().decode("unicode_escape") for n in re.findall(r'"((?:[^"\\]|\\.)*)"', block))
+        self.assertEqual(names, S.HERO_MODELS)
+        self.assertEqual(float(re.search(r"#define ACTOR_LOW_DISTANCE ([0-9.]+)f", src).group(1)), S.ACTOR_LOW_DISTANCE)
 
     def test_actor_package_carries_the_lod(self):
         from tools.mapeditor import actors as AC
@@ -729,6 +775,123 @@ class LodEdits(StateCase):
         out = AC.apply_to(s, ["gp:spawn:0"], {"tag": 2000, "settings": {"lod": "high"}})
         self.assertEqual(len(out), 2)
         self.assertEqual(cp.spawn_override(s.profile, 0)["lod"], "high")
+
+
+class RemoveFromGame(StateCase):
+    """Delete = remove from the game (user decision B): can_delete / delete / restore on top of the profile 'disabled' flag."""
+
+    def test_remove_put_back_and_undo(self):
+        self.cut("level:a10b")
+        s = self.state
+        plan = s.can_delete(["pl:scenery:1"])
+        self.assertEqual((plan.keys, plan.ask, plan.refused), (["pl:scenery:1"], [], []))
+        r = s.delete(["pl:scenery:1"])
+        self.assertEqual((r.label, r.changed), ("Remove from game", ["pl:scenery:1"]))
+        self.assertTrue(s.lookup("pl:scenery:1").disabled)
+        self.assertEqual(s.undo_label, "Remove from game")
+        self.assertEqual(s.can_delete(["pl:scenery:1"]).already, ["pl:scenery:1"])
+        s.undo()
+        self.assertFalse(s.lookup("pl:scenery:1").disabled)
+        s.redo()
+        r = s.restore(["pl:scenery:1", "pl:scenery:0"])                 # only what was removed is put back
+        self.assertEqual((r.label, r.changed), ("Put back", ["pl:scenery:1"]))
+        self.assertEqual(s.profile["placements"], [])
+
+    def test_plain_refusals(self):
+        s = self.state                                                   # level:a10a
+        plan = s.can_delete(["pl:machine:0", "gp:volume:0", "gp:spawn:0"])
+        self.assertEqual(plan.keys, ["gp:spawn:0"])                     # an AI spawn can go
+        self.assertEqual(dict(plan.refused), {"pl:machine:0": "Can't remove: the mission script uses this door.",
+                                              "gp:volume:0": S.MARKER_REMOVE_TEXT})
+        self.cut()
+        plan = s.can_delete([self.key(0)])
+        self.assertEqual(plan.refused, [(self.key(0), S.CUTSCENE_REMOVE_TEXT)])
+        r = s.delete([self.key(0)])
+        self.assertEqual((r.changed, r.skipped), ([], [(self.key(0), S.CUTSCENE_REMOVE_TEXT)]))
+        self.assertIn("switch", S.DEVICE_REMOVE_TEXT["control"])
+
+    def test_script_objects_ask_first_and_campaign_note(self):
+        s = self.state
+        plan = s.can_delete(["pl:biped:2", "pl:biped:0"])               # a script destroys crew_b (FakeCatalog.script_objects)
+        self.assertEqual(plan.ask, [("pl:biped:2", "a mission script removes it")])
+        self.assertEqual(plan.keys, ["pl:biped:0"])
+        self.assertEqual({k for k, _ in plan.notes}, {"pl:biped:0", "pl:biped:2"})   # biped .pl rows: no effect in the campaign
+        self.assertIn("no effect in the campaign", plan.notes[0][1])
+        r = s.delete(["pl:biped:2", "pl:biped:0"], include_asked=False)
+        self.assertEqual(r.changed, ["pl:biped:0"])
+        self.assertIn(("pl:biped:2", "kept: a script uses it"), r.skipped)
+        s.delete(["pl:biped:2"])
+        self.assertTrue(s.lookup("pl:biped:2").disabled)
+        self.cut("level:a10b")
+        self.assertEqual(s.can_delete(["pl:scenery:0"]).ask, [("pl:scenery:0", "a script creates it")])   # 'not automatic'
+
+    def test_removed_props_leave_the_cutscene_context(self):
+        # bug: a removed placement was still drawn as a cutscene prop (catalog.context_entities filtered only in_campaign)
+        self.cut()
+        s = self.state
+        s.set_tick(130)                                                  # a10b: its scenery rows are drawn around the actors
+        self.assertIn("pl:scenery:1", {e.key for e in s.entities() if e.context})
+        s.delete(["pl:scenery:1"])
+        self.assertNotIn("pl:scenery:1", {e.key for e in s.entities() if e.context})
+
+    def test_removed_filter_and_badges(self):
+        s = self.state
+        s.delete(["gp:spawn:1", "pl:vehicle:0"])
+        items = s.outliner_items()
+        self.assertEqual(sorted(i.key for i in S.filter_items(items, S.OutlinerFilter(removed=True))),
+                         ["gp:spawn:1", "pl:vehicle:0"])
+        self.assertIn("Removed", {i.key: i for i in items}["gp:spawn:1"].badges)
+        self.assertIn("REMOVED", s.describe("gp:spawn:1"))
+
+
+class SaveAndCategories(StateCase):
+    def test_spawn_edits_count_as_unsaved(self):
+        # bug 1: profile_content compared actors and placements only, so a spawn edit looked saved
+        s = self.state
+        self.assertTrue(s.saved_for_build)
+        s.set_enabled(["gp:spawn:0"], False)
+        self.assertTrue(s.dirty_vs_pinned)
+        self.assertFalse(s.saved_for_build)
+        info = s.quick_save("Saved today")
+        self.assertEqual((info.name, info.pinned), ("Saved today", True))
+        self.assertTrue(s.saved_for_build)
+        s.set_lod(["gp:spawn:1"], "high")
+        self.assertTrue(s.dirty_vs_pinned)
+        self.assertEqual(s.quick_save("Saved today").name, "Saved today (2)")      # an automatic name never collides
+        self.assertEqual(S.profile_content(None), ((), (), ()))
+
+    def test_categories_plain_names_and_describe(self):
+        s = self.state
+        items = {i.key: i for i in s.outliner_items()}
+        self.assertEqual(items["pl:biped:0"].category, "People")
+        self.assertEqual(items["pl:vehicle:0"].category, "Vehicles")
+        self.assertEqual(items["pl:machine:0"].category, "Doors & switches")
+        self.assertEqual(items["gp:spawn:0"].category, "Enemies & allies")
+        self.assertEqual(items["gp:volume:0"].category, "Triggers")
+        self.assertEqual(items["pl:biped:0"].group, ("People", "Crewman"))
+        self.assertEqual(items["pl:biped:0"].display, "Crewman (crew_a)")
+        flt = S.OutlinerFilter(categories=frozenset({"Vehicles", "Triggers"}))
+        self.assertEqual(sorted(i.key for i in S.filter_items(list(items.values()), flt)), ["gp:volume:0", "pl:vehicle:0"])
+        self.cut("level:a10b")
+        self.assertEqual({i.key: i for i in s.outliner_items()}["pl:scenery:1"].display, "Crate #1")
+        self.assertEqual(s.describe("pl:scenery:1"), "Crate #1 - Props - a10b - 3D model, automatic detail")
+        s.set_lod(["pl:scenery:1"], "low")
+        self.assertEqual(s.describe("pl:scenery:1"), "Crate #1 - Props - a10b - 3D model, low detail")
+        self.cut()
+        self.assertEqual(s.describe(self.key(0)), "Crewman (crew_a) - People - x10 - 3D model, automatic detail - in cutscene x10")
+
+    def test_door_marker_and_its_machine_are_listed_together(self):
+        from tools.mapeditor.gameplay import Marker
+        door = Entity(key="gp:door:0", source="gameplay", label="door_1", kind="door", model_tag=None, model_name="",
+                      position=(20.0, 20.0, 20.0), rotation=(0.0, 0.0, 0.0), bsp=0, bsp_name="a10a",
+                      marker=Marker("doors", ("Doors",), [("Device", "door_1")], "DOOR", bsps=(0,)))
+        real = self.catalog.gameplay
+        self.catalog.gameplay = lambda bsp=None: real(bsp) + ([door] if bsp in (None, 0) else [])
+        self.state.set_scene("level:a10a")
+        items = {i.key: i for i in self.state.outliner_items()}
+        self.assertEqual(items["gp:door:0"].group, ("Doors & switches", "door_1"))
+        self.assertEqual(items["pl:machine:0"].group, ("Doors & switches", "door_1"))
+        self.assertEqual(self.state.can_delete(["gp:door:0"]).refused[0][1], "Can't remove: the mission script uses this door.")
 
 
 class SharedFieldRules(StateCase):
@@ -742,8 +905,10 @@ class SharedFieldRules(StateCase):
     def test_single_cutscene_actor_shows_every_control(self):
         self.cut()
         f = self.fields(0)
-        self.assertEqual(f.header, "1 actor selected")
-        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards"})   # crew_a is a character
+        self.assertEqual(f.header, "1 thing selected")
+        # crew_a: every control, and 'In the game' greyed with the reason (cutscene people cannot be removed)
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled"})
+        self.assertEqual(dict(f.info)["What"], "People")
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")
         self.assertEqual(f.shown_as, "model")
@@ -754,7 +919,7 @@ class SharedFieldRules(StateCase):
     def test_two_actors_same_model_keep_model_and_variant(self):
         self.cut()
         f = self.fields(0, 4)
-        self.assertEqual(f.header, "2 actors selected")
+        self.assertEqual(f.header, "2 things selected")
         self.assertTrue(f.model.visible and f.variant.visible)
         self.assertEqual(f.model.value, 208)
 
@@ -1067,11 +1232,13 @@ class OutlinerAndFilters(StateCase):
     def test_unused_placements_are_flagged_in_tooltip(self):
         items = {i.key: i for i in self.state.outliner_items()}
         self.assertFalse(items["pl:biped:0"].in_campaign)
-        self.assertIn("Unused in the campaign", items["pl:biped:0"].tooltip)
-        self.assertNotIn("Unused", items["pl:machine:0"].tooltip)
+        self.assertIn("Not in the campaign", items["pl:biped:0"].tooltip)
+        self.assertIn("Not in campaign", items["pl:biped:0"].badges)
+        self.assertNotIn("Not in the campaign", items["pl:machine:0"].tooltip)
         self.cut("level:a10b")
         items = {i.key: i for i in self.state.outliner_items()}
         self.assertIn("script", items["pl:scenery:0"].tooltip)
+        self.assertIn("Script uses it", items["pl:scenery:0"].badges)          # 'not automatic': a script creates it
 
     def test_filters(self):
         items = self.items()

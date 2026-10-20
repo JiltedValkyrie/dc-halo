@@ -98,6 +98,38 @@ class AiWalkTests(unittest.TestCase):
         self.assertGreaterEqual(self.m["walks_arrived"], 50)
         self.assertGreaterEqual(self.m["fight_arrived"], 50)
 
+    # WP7b: the body yaw against the direction to the player at the moment of every shot (docs/PERF_NOTES.md "AI movement (WP7b)").
+    # Baseline before the fix (shots with the body more than 45 / 90 / 135 degrees off the player; n shots):
+    #   held   (GP_AI_HOLD) fight 56/13/0 of 225, fightgrunt 41/14/0 of 200, fighthold 507/311/128 of 752, enc 1258/956/496 of 1639
+    #   moving (a->moving)  fight 280/194/92 of 421, fightgrunt 187/130/62 of 287, fighthold 263/193/89 of 401, enc 102/91/83 of 182
+    def shot_share(self, phase, category, over):
+        n = self.m["shot_%s_%s_n" % (phase, category)]
+        self.assertGreater(n, 0, (phase, category))
+        return self.m["shot_%s_%s_gt%d" % (phase, category, over)] / n
+
+    def test_held_units_face_the_target_they_shoot(self):
+        # A unit at its firing position turns to its target (action_fight.c:100-122 priority 5/7, bipeds.c:3428-3526). enc: the player jumps to
+        # another spot every 5 s, so a few shots fall inside the turn.
+        for phase in ("fight", "fightgrunt", "fighthold"):
+            self.assertGreater(self.m["shot_%s_held_n" % phase], 100, phase)
+            self.assertLess(self.shot_share(phase, "held", 45), 0.02, phase)
+            self.assertLess(self.shot_share(phase, "held", 90), 0.01, phase)
+        self.assertGreater(self.m["shot_enc_held_n"], 1000)
+        self.assertLess(self.shot_share("enc", "held", 45), 0.03)
+        self.assertLess(self.shot_share("enc", "held", 90), 0.02)
+
+    def test_moving_units_aim_with_a_candidate_facing(self):
+        # A moving engaged unit keeps one of the four candidate facings of its movement (actor_moving.c:2854-2929). What stays over 90 degrees is a
+        # unit that was already walking away from the player when it saw him: the hysteresis (:2913-2916) keeps the candidate it faces, as OpenCE.
+        for phase in ("fight", "fightgrunt", "fighthold"):
+            self.assertLess(self.shot_share(phase, "moving", 90), 0.15, phase)
+            self.assertLess(self.shot_share(phase, "moving", 135), 0.10, phase)
+        self.assertLess(self.shot_share("enc", "moving", 90), 0.10)
+        # all four directions are used (backing away and strafing really happen)
+        for k in (1, 2, 3):
+            self.assertGreater(self.m["shot_fight_moving_dir%d" % k], 0, k)
+        self.assertGreater(self.m["shot_enc_moving_dir1"], 0)
+
     def test_encounters_do_not_flip_flop(self):
         self.assertLessEqual(self.m["enc_position_switches"], 6)
         self.assertEqual(self.m["enc_reversals"], 0)

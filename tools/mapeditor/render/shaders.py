@@ -80,7 +80,8 @@ uniform vec3 uWire;
 uniform vec3 uSun;
 uniform float uExposure;
 uniform float uDim;         // 1 normally, below 1 for rows the campaign never loads
-uniform float uFloor;       // BSP: the brightest channel of a baked vertex colour is lifted to at least this (flashlight.c FLASHLIGHT_FLOOR)
+uniform float uAlpha;       // 1 normally, GHOST_ALPHA for a thing removed from the game
+uniform float uFloor;      // BSP: the brightest channel of a baked vertex colour is lifted to at least this (flashlight.c FLASHLIGHT_FLOOR)
 uniform float uAmb;         // models: ambient term of the shade, 0.45 (0.65 in a cutscene on the a10_space BSP)
 uniform float uGain;        // models: gain on the whole shade, 1.0 (1.3 in a cutscene on the a10_space BSP)
 #ifdef PICK
@@ -138,7 +139,7 @@ void main() {
     }
     if (uMode == 2) { rgb = uWire; a = 1.0; }
     else rgb *= uExposure;
-    fragColor = vec4(rgb * uDim, a);
+    fragColor = vec4(rgb * uDim, a * uAlpha);
 #endif
 }
 """
@@ -173,6 +174,7 @@ uniform vec3 uRep;
 uniform vec3 uWire;
 uniform float uExposure;
 uniform float uDim;
+uniform float uAlpha;
 #ifdef PICK
 out uint fragId;
 #else
@@ -207,7 +209,7 @@ void main() {
     vec3 rgb = g;
     if (uMode == 3) rgb = uRep * (0.30 + 0.9 * luma(g));
     if (uMode == 2) rgb = uWire; else rgb *= uExposure * uDim;
-    fragColor = vec4(rgb, t.a);
+    fragColor = vec4(rgb, t.a * uAlpha);
 #endif
 }
 """

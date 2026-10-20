@@ -5,7 +5,11 @@
  * game time the frame spans, and an event hook that applies CAMP_OBJECT / CAMP_VEHICLE / CAMP_WIN the way src/level.c does after the ack (the level glue itself is
  * tested against the same files in tests/test_pelican_glue.py; this file tests what the COMPILED SCRIPTS do with it).
  * Proves, in the host route: mission_first brings the jeep by Pelican (cargo seat, recording 51 flight, recording_time gates objective_cave, the jeep leaves at the
- * first_drop volume, recordings 52 and 53, the delete), and an extraction ends the map (the seat test waits for the player, load_magic, takeoff, game_won). */
+ * first_drop volume, recordings 52 and 53, the delete), and an extraction ends the map (the seat test waits for the player, load_magic, takeoff, game_won).
+ * Work item E (marines boarding): the host driver has no actors, so the units of the campaign spawn table WALK here: each spawn has a position (its start), the ai_go_to_vehicle events
+ * of the scripts go through the real src/vehicle.c vehicle_board_order, vehicle_board_step moves them (0.1 wu per tick toward the destination the step computes) and seats them, and
+ * the (= 0 (ai_going_to_vehicle ...)) waits are answered by vehicle_board_count. Proves the scripts wait for the real boarding, that it ends, and that the airlift and the extraction
+ * still reach game_won with it; the units that ride the deleted Pelican are erased (vehicle_delete -> vehicle_pop_lost). */
 #include <stdarg.h>
 #define main campaign_test_main
 #include "campaign_test.c"
@@ -22,6 +26,13 @@ static int last_bsp = -1;
 static unsigned long seen_ops[16];
 static int win_seen;
 static float camera_left;        /* camera_time: the ticks the scripted camera's transition has left (level.c publishes scam.timer * 30) */
+/* work item E: the walking marines */
+static float walker[CAMPAIGN_MAX_SPAWNS][3];
+static unsigned board_orders, board_seated, board_failed, board_erased;
+static int extraction_phase;
+static uint32_t extraction_ref;   /* test_extraction: the units of the reference the script sends are placed (mission_cliff placed them in the game, the test starts the extraction track itself) */
+static unsigned long first_order_tick, last_seat_tick;
+static unsigned seated_at_rec53, going_at_rec53;   /* the Pelican of mission_first leaves (recording 53): who sat, who still walks */
 
 /* the object names of a30 (campaign/objects.bin namespace = inventory "object names") */
 enum { N_JEEP = 12, N_FIRST = 15, N_RUBBLE = 21, N_CLIFF = 22, N_RIVER = 23, N_JEEP2 = 42, N_JEEP3 = 43, PELICAN_TYPE = 2 };
@@ -71,8 +82,44 @@ static int query(void *user, uint32_t kind, uint32_t name, uint32_t code, float 
     if (vi < 0) return 0;
     if (kind == CAMP_VQ_SEAT_TEST) return vehicle_test_seat_list_players(&defs, &vs.v[vi], code & 0xffffu);
     if (kind == CAMP_VQ_REC_TIME) return vehicle_recording_time(&vs, &defs, vi);
+    if (kind == CAMP_VQ_GOING) return vehicle_board_count(&vs, vi);   /* ai_scripting_going_to_vehicle */
     vehicle_bounding_centre(&defs, &vs.v[vi], point);
     return 1;
+}
+static int walk_actor(void *user, unsigned spawn, float pos[3]) {
+    const campaign_t *c = user;
+    if (spawn >= c->spawn_count || !campaign_spawn_alive(c, spawn)) return -1;
+    memcpy(pos, walker[spawn], 12);
+    return 1;
+}
+static int walk_floor(void *user, const float seat[3], float out[3]) { (void)user; out[0] = seat[0]; out[1] = seat[1]; out[2] = seat[2] - 1.0f; return 1; }   /* the floor 1 wu under every seat */
+static void walk_done(void *user, unsigned spawn, int seated) {
+    (void)user;
+    if (seated) { ++board_seated; last_seat_tick = vticks; } else ++board_failed;
+    (void)spawn;
+}
+static const vehicle_board_ops_t walk_ops = { walk_actor, walk_floor, walk_done };
+static void walk_tick(campaign_t *c) {
+    vehicle_board_step(&vs, &defs, &walk_ops, c);
+    uint16_t walking[VEHICLE_BOARD_MAX];
+    for (int k = vehicle_board_spawns(&vs, walking, VEHICLE_BOARD_MAX); k-- > 0;) {
+        float dest[3];
+        if (!vehicle_board_dest(&vs, walking[k], dest)) continue;
+        float dx = dest[0] - walker[walking[k]][0], dy = dest[1] - walker[walking[k]][1], d = sqrtf(dx * dx + dy * dy);
+        if (d > 0.1f) { walker[walking[k]][0] += dx / d * 0.1f; walker[walking[k]][1] += dy / d * 0.1f; } else { walker[walking[k]][0] = dest[0]; walker[walking[k]][1] = dest[1]; }
+    }
+    /* vehicle_riders_frame: a seated unit rides its seat (the walker follows the vehicle) */
+    for (int i = 0; i < VEHICLE_MAX; i++)
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++)
+            if (vs.v[i].created && vs.v[i].rider[s] == 2 && vs.v[i].rider_spawn[s] && vs.v[i].rider_spawn[s] - 1u < CAMPAIGN_MAX_SPAWNS) {
+                float p[3] = { 0, 0, 0 };
+                vehicle_model_to_world(&defs, &vs.v[i], p, p);
+                memcpy(walker[vs.v[i].rider_spawn[s] - 1u], p, 12);
+            }
+    vehicle_lost_t lost;
+    while (vehicle_pop_lost(&vs, &lost)) {
+        if (lost.spawn > 0 && (unsigned)lost.spawn - 1u < c->spawn_count) { campaign_erase_spawn(c, (unsigned)lost.spawn - 1u); ++board_erased; }
+    }
 }
 static void frame_hook_fn(campaign_t *c, float dt) {
     reconcile(c);
@@ -80,7 +127,7 @@ static void frame_hook_fn(campaign_t *c, float dt) {
     camera_left -= dt * 30.0f;
     if (camera_left < 0.0f) camera_left = 0.0f;
     c->camera_ticks = camera_left;
-    while (vacc >= 1.0f) { vehicles_update(&vs, &defs, NULL, NULL, NULL); ++vticks; vacc -= 1.0f; }
+    while (vacc >= 1.0f) { vehicles_update(&vs, &defs, NULL, NULL, NULL); ++vticks; vacc -= 1.0f; walk_tick(c); }
     reconcile(c);
     if (player_in >= 0 && vehicle_player_seat(&vs.v[player_in]) < 0) player_in = player_seat = -1;
 }
@@ -94,6 +141,31 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
     const unsigned op = e->aux & 255u, name = e->aux >> 8;
     if (op < 16) ++seen_ops[op];
     int vi = name == CAMP_VEH_ANY ? -1 : slot_of_name(name);
+    if (op == CAMP_VEH_GO_TO) {   /* level.c vehicle_script_event: the living units of the reference, nearest first, to the free seats of the mask */
+        vehicle_board_cand_t cands[64];
+        int n = 0, placed = 0;
+        if (vi < 0) return;
+        if (extraction_phase) extraction_ref = e->arg;
+        for (uint32_t i = 0; extraction_phase && i < c->spawn_count && placed < 6; i++)   /* at most six of the reference's units are there for the extraction */
+            if (campaign_spawn_matches(&c->spawns[i], e->arg)) {
+                c->state.spawn_active[i >> 5] |= 1u << (i & 31); c->state.spawn_dead[i >> 5] &= ~(1u << (i & 31));
+                ++placed;
+            }
+        for (uint32_t i = 0; i < c->spawn_count && n < 64; i++) {
+            if (!campaign_spawn_alive(c, i) || !campaign_spawn_matches(&c->spawns[i], e->arg)) continue;
+            float dx = vs.v[vi].com[0] - walker[i][0], dy = vs.v[vi].com[1] - walker[i][1], dz = vs.v[vi].com[2] - walker[i][2];
+            cands[n].spawn = (uint16_t)i; cands[n].dist2 = dy * dy + (dx * dx + dz * dz); n++;
+        }
+        int sent = vehicle_board_order(&vs, &defs, vi, (unsigned)e->value & 0xffffu, cands, n, ((unsigned)e->value & 0x10000u) != 0);
+        board_orders += (unsigned)sent;
+        if (!first_order_tick && sent) first_order_tick = vticks;
+        return;
+    }
+    if (op == CAMP_VEH_ENTER && (e->arg >> 16) == (CAMP_AI_NAMED >> 16)) {   /* the named gunner: seated by spawn */
+        int id = campaign_named_spawn(c, e->arg & 0xffffu);
+        if (vi >= 0 && id >= 0 && campaign_spawn_alive(c, (uint32_t)id)) vehicle_ride_reserve(&vs, &defs, vi, (unsigned)e->value & 0xffffu, (unsigned)id);
+        return;
+    }
     if (op == CAMP_VEH_ENTERABLE) vehicle_set_enterable(&vs, vi, e->arg != 0);
     else if (op == CAMP_VEH_TELEPORT) { if (vi >= 0) vehicle_teleport(&vs, vi, c->points[e->arg].pos, c->points[e->arg].yaw, c->points[e->arg].pitch); }
     else if (op == CAMP_VEH_HOVER) vehicle_set_hover(&vs, vi, e->arg != 0);
@@ -102,7 +174,7 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         CHECK(vi < 0 || ticks > 0);                                                    /* every recording the scripts play has a baked path */
         if (name == N_FIRST && e->arg == 51) { tl.rec51 = vticks; tl.rec51_ticks = ticks; }
         if (name == N_FIRST && e->arg == 52) { tl.rec52 = vticks; tl.rec52_ticks = ticks; }
-        if (name == N_FIRST && e->arg == 53) { tl.rec53 = vticks; tl.rec53_ticks = ticks; }
+        if (name == N_FIRST && e->arg == 53) { tl.rec53 = vticks; tl.rec53_ticks = ticks; going_at_rec53 = (unsigned)vehicle_board_count(&vs, vi); seated_at_rec53 = board_seated; }
         if (name == N_CLIFF && e->arg == 6) rec6_tick = vticks;
     } else if (op == CAMP_VEH_CARGO) {
         int cargo = slot_of_name(e->arg);
@@ -145,6 +217,7 @@ static void test_extraction(campaign_t *c) {
     unsigned movies[3] = { 0 }, checkpoints = 0;
     float far[3] = { 10000, 10000, 10000 };
     const unsigned t = a30_track(c, "mission_extraction_cliff");
+    extraction_phase = 1;
     CHECK(t != CAMPAIGN_NONE);
     if (t == CAMPAIGN_NONE) return;
     CHECK(c->state.bsp == 1 && c->state.status == CAMP_PLAYING);
@@ -167,6 +240,22 @@ static void test_extraction(campaign_t *c) {
     const uint32_t pc = c->state.pc[t];
     for (int f = 0; f < 120; ++f) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
     CHECK(c->state.pc[t] == pc && instruction_waits_on(c, t, CAMP_P_VEH_SEAT_TEST) && c->state.status == CAMP_PLAYING);   /* nobody boarded: it holds (the old skip constant ended it at once) */
+    for (int f = 0; f < 400 && vehicle_board_count(&vs, pel) > 0; ++f) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);   /* they walk 0.1 wu per tick from where they start; the script waits for the player or its timeout */
+    {   /* work item E: the four ai_go_to_vehicle of the extraction seat the marines (riderlb / riderrb / riderlm / riderrm seats) while the script waits for the player */
+        int marines = 0, rear = 0;
+        const dcvh_type_t *ty = &defs.types[PELICAN_TYPE];
+        for (unsigned seat = 0; seat < ty->seat_count; seat++)
+            if (vs.v[pel].rider[seat] == 2) {
+                ++marines;
+                rear += strstr(defs.seats[ty->first_seat + seat].label, "LB") || strstr(defs.seats[ty->first_seat + seat].label, "RB") ||
+                        strstr(defs.seats[ty->first_seat + seat].label, "LM") || strstr(defs.seats[ty->first_seat + seat].label, "RM");
+            }
+        unsigned alive_units = 0;
+        for (uint32_t i = 0; i < c->spawn_count; i++) alive_units += campaign_spawn_alive(c, i) && campaign_spawn_matches(&c->spawns[i], extraction_ref);
+        CHECK(alive_units >= 4 && marines == (int)alive_units && rear == marines);          /* every placed unit sat: the three seats of riderlb and the three of riderrb take up to six (riderlm and riderrm find no one left; the host driver kills the hostile ones) */
+        CHECK(vehicle_board_count(&vs, pel) == 0 && board_failed == 0);                      /* and nobody is left walking: the waits for the player are not held by them */
+        printf("extraction boarding: %d marines sit in the rear seats of the Pelican\n", marines);
+    }
     CHECK(!win_seen);
     CHECK(vehicle_enter(&vs, &defs, pel, lf, 0));                                        /* the player walks up and takes p-riderlf */
     player_in = pel; player_seat = lf;
@@ -177,6 +266,59 @@ static void test_extraction(campaign_t *c) {
     CHECK(seen_ops[CAMP_VEH_LOAD_MAGIC] >= 1);
     CHECK(player_in == pel || slot_of_name(N_CLIFF) < 0);
     printf("extraction: arrived after %lu ticks, takeoff at +%lu, map ended after %d more frames\n", arrived - start, rec6_tick - arrived, frames);
+}
+
+/* Work item H (checkpoint audit): the player dies in the extraction, seated in the Pelican with the marines aboard, and the game reverts to the last checkpoint (save_cliff_rescued
+ * in the game; the state this test starts the extraction from stands in for it). OpenCE game_state_revert puts the whole object state back: the Pelican that was flying is not there,
+ * the marines stand where they stood, the player is on foot. Proves the extraction is NOT spent by the attempt: test_extraction, run right after, plays it through to game_won. */
+static void test_extraction_revert(campaign_t *c) {
+    unsigned movies[3] = { 0 }, checkpoints = 0;
+    float far[3] = { 10000, 10000, 10000 };
+    const unsigned t = a30_track(c, "mission_extraction_cliff");
+    CHECK(t != CAMPAIGN_NONE);
+    if (t == CAMPAIGN_NONE) return;
+    static vehicles_t vs0;
+    static campaign_snapshot_t s0;
+    static float walker0[CAMPAIGN_MAX_SPAWNS][3];
+    campaign_save(c, &s0);
+    vs0 = vs;
+    memcpy(walker0, walker, sizeof(walker));
+    const int player0 = player_in, seat0 = player_seat, bsp0 = last_bsp;
+    const unsigned long vticks0 = vticks;
+    const float vacc0 = vacc, camera0 = camera_left;
+    c->state.dormant[t >> 5] &= ~(1u << (t & 31));
+    campaign_object_end(c, N_CLIFF);
+    extraction_phase = 1;
+    int frames = 0, hovering = 0;
+    for (; frames < 9000 && !hovering; ++frames) {
+        simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+        int pel = slot_of_name(N_CLIFF);
+        hovering = pel >= 0 && vs.v[pel].enterable && (vs.v[pel].flags & VEH_F_HOVER) && instruction_waits_on(c, t, CAMP_P_VEH_SEAT_TEST);
+    }
+    CHECK(hovering);
+    int pel = slot_of_name(N_CLIFF);
+    for (int f = 0; f < 400 && pel >= 0 && vehicle_board_count(&vs, pel) > 0; ++f) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+    int lf = seat_named(PELICAN_TYPE, "p-riderlf");
+    unsigned marines = 0;
+    if (pel >= 0 && lf >= 0) {
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) marines += vs.v[pel].rider[s] == 2;
+        CHECK(vehicle_enter(&vs, &defs, pel, lf, 0));
+        player_in = pel; player_seat = lf;
+        for (int f = 0; f < 120; ++f) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);   /* the load_magic ran, the takeoff has begun */
+        CHECK(vehicle_player_seat(&vs.v[pel]) == lf && marines >= 4 && !win_seen);
+    }
+    /* the death: restore_checkpoint (the script) and the BSP load that puts the saved vehicle table back */
+    CHECK(campaign_restore(c, &s0) == 0);
+    vs = vs0;
+    memcpy(walker, walker0, sizeof(walker));
+    player_in = player0; player_seat = seat0;
+    vticks = vticks0; vacc = vacc0; camera_left = camera0; last_bsp = bsp0;
+    extraction_phase = 0;
+    CHECK(!memcmp(&vs, &vs0, sizeof(vs)));                                              /* the table is the checkpoint's, bit for bit */
+    CHECK(slot_of_name(N_CLIFF) < 0);                                                    /* the Pelican that carried the player is gone: it does not exist before its script creates it */
+    CHECK(player_in == player0 && a30_dormant(c, "mission_extraction_cliff"));          /* on foot, and the extraction script asleep again */
+    for (uint32_t i = 0; i < c->spawn_count; i++) CHECK(!memcmp(walker[i], walker0[i], 12));   /* the marines stand where they stood */
+    printf("extraction death: %u marines and the player were aboard after %d frames; the revert brought back the table of the checkpoint\n", marines, frames);
 }
 
 int main(int argc, char **argv) {
@@ -198,6 +340,7 @@ int main(int argc, char **argv) {
     int result = campaign_load(&c, argv[1]);
     CHECK(result == 0);
     if (result == 0) {
+        for (uint32_t i = 0; i < c.spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) memcpy(walker[i], c.spawns[i].pos, 12);   /* the units stand where they start */
         c.vehicle_query = query;
         frame_hook = frame_hook_fn;
         event_hook = event_hook_fn;
@@ -230,8 +373,16 @@ int main(int argc, char **argv) {
         CHECK(!campaign_object_alive(&c, N_FIRST, 1));                                    /* and the scripted object is dead for good */
         CHECK(tl.jeep_after_gone == 1);                                                   /* the jeep stayed where it was dropped when the Pelican left */
         CHECK(seen_ops[CAMP_VEH_CARGO] >= 1 && seen_ops[CAMP_VEH_RECORDING] >= 3 && seen_ops[CAMP_VEH_HOVER] >= 2);
+        /* work item E: the marines of first_marine board (the ai_go_to_vehicle of the scripts) before the Pelican leaves, and leave with it */
+        CHECK(seen_ops[CAMP_VEH_GO_TO] >= 3);                                             /* gunner, passenger and rider */
+        CHECK(board_orders > 0 && board_seated > 0);
+        CHECK(seated_at_rec53 > 0 && going_at_rec53 == 0);                                /* the departure waited for the boarding: units sat and none still walked */
+        CHECK(board_erased > 0);                                                          /* recording 53 is play_and_delete: the units that sat in the Pelican went with it */
+        printf("boarding after mission_first: %u sent, %u seated (%u at the departure, %u still walking then), %u failed, %u erased with the Pelican, first order tick %lu, last seat tick %lu, departure %lu\n",
+               board_orders, board_seated, seated_at_rec53, going_at_rec53, board_failed, board_erased, first_order_tick, last_seat_tick, tl.rec53);
 
-        test_extraction(&c);
+        test_extraction_revert(&c);                                                      /* dies in an extraction ... */
+        test_extraction(&c);                                                             /* ... and plays it again from the checkpoint to game_won */
         campaign_free(&c);
     }
     printf("pelican route: %s\n", failed ? "FAILED" : "passed");

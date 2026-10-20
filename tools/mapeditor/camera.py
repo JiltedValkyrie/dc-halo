@@ -309,8 +309,9 @@ class EditorCamera:
     def apply_camera_state(self, cam, convention="port"):
         """Take the pose of a timeline.CameraState (OpenCE Euler convention: forward/up from vectors3d_from_euler_angles3d).
 
-        convention 'port' (default) uses cam.fov as the horizontal field of view, exactly what src/level.c draws;
-        'opence' uses OpenCE's adjusted field of view for the current aspect (CameraState.opence_vertical_fov)."""
+        convention 'port' (default) is what src/level.c draws: the horizontal angle 2 atan(0.85 tan(fov / 2)) whatever the viewport aspect
+        (level.c cutscene_focal = 320 / (0.85 tan(fov / 2)) on the 640 wide reference; OpenCE render_cameras.c:298 at 4:3);
+        'opence' keeps OpenCE's vertical angle for the current aspect (CameraState.opence_vertical_fov). At 4:3 they are equal."""
         from . import formats as F
         f, u = F.forward_up(cam.yaw, cam.pitch, cam.roll)
         self.position = np.array(cam.eye, np.float64)
@@ -320,7 +321,7 @@ class EditorCamera:
         _, r0, u0 = self._basis()
         # signed angle (right-hand about forward) from the roll-free up to the camera's up
         self.roll = math.atan2(float(np.dot(np.cross(u0, u), f)), float(np.dot(u0, u)))
-        self.fov = float(cam.fov) if convention == "port" else 2.0 * math.atan(
+        self.fov = cam.opence_horizontal_fov() if convention == "port" else 2.0 * math.atan(
             self.aspect * math.tan(cam.opence_vertical_fov * 0.5))
         self.pivot = self.position + self.forward() * 10.0
 

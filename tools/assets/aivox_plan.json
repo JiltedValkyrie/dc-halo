@@ -19,5 +19,8 @@
   },
   "versions_by": "shortest",
   "marine_voices_per_bsp": 2,
-  "bank_cap_kb": 416
+  "bank_cap_kb": 416,
+  "maps": {
+    "a30": {"bank_cap_kb": 500}
+  }
 }

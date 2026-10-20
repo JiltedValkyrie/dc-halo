@@ -652,7 +652,7 @@ typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_c
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
     a->ai_flags = (uint8_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
                             (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) |
-                            (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED)));
+                            (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED | GP_AI_KEEP_YAW)));
 }
 
 static void op_unit(ai_unit_t *u, uint32_t i, op_ctx_t *x) {
@@ -731,6 +731,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         }
         return;
     case AI_OP_LAND: return;   /* ai_land does it: it needs a writable campaign */
+    case AI_OP_ACTIVE: s->inactive = (uint8_t)(extra == 0); return;   /* ai_globals_ai_active */
     case AI_OP_FOLLOW:
         if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].follow = (uint8_t)(extra != 0);
         return;
@@ -812,6 +813,13 @@ int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaig
     }
     return 1;
 }
+
+void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) {
+    if (spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD;
+}
+
+int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer(w, a, slot, dest); }
 
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     if (spawn >= CAMPAIGN_MAX_SPAWNS) return;
@@ -921,6 +929,18 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w) {
     s->tick++;
     if (!d->storage) return;
+    if (s->inactive) {
+        /* ai.c:1946-1969 ai_update with ai_active FALSE: no conversations, encounters or actors update; actors_freeze (once) zeroes every actor's control data, so nothing moves,
+         * aims or fires. The port's per-actor combat lives in gameplay.c, which stops sensing, moving and firing for a braindead unit (actors.c:3444): the same freeze, mirrored here
+         * on every tick (the flag is the unit's own, so the actors come back as they were when the AI is switched on again). Squad delays and timers do not run (encounters_update). */
+        for (int k = 0; k < GP_MAX_ACTORS; k++) {
+            gameplay_actor_t *a = &g->actors[k];
+            if (!a->occupied || a->id >= c->spawn_count || a->id >= CAMPAIGN_MAX_SPAWNS || a->state == GP_DEAD) continue;
+            a->ai_flags |= GP_AI_BRAINDEAD;
+            a->goal_valid = 0;
+        }
+        return;
+    }
     for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* squad delays end (placed or not: held units have no actor) */
         ai_unit_t *u = &s->unit[i];
         if ((u->flags & AI_U_HELD) && u->release_tick >= 0 && s->tick >= u->release_tick) u->flags &= (uint8_t)~AI_U_HELD;
@@ -946,6 +966,21 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
+        if (u->flags & AI_U_BOARD) {
+            /* action_vehicle (ai/action_vehicle.c action_vehicle_perform :775): the unit walks to its seat and does nothing else, a command list, a firing position and a chase
+             * are other actions (actions.c actor_action_change replaces the action). The destination is the level's (vehicle.c vehicle_board_step); a unit with no walk any more
+             * (it sat down, failed, or the checkpoint restored a flag the vehicle table does not know) goes back to its squad. */
+            float dest[3];
+            const int walk = w && w->board_dest ? w->board_dest(w->user, a->id, dest) : 0;
+            if (walk == 1) {
+                a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered */
+                gameplay_actor_wake(a);      /* actor_moving.c:2262-2270: an order to move wakes a dormant actor */
+                steer(w, a, k, dest);
+                continue;
+            }
+            if (walk == 2) { a->goal_valid = 0; continue; }   /* the walk exists but its first step has not found the spot yet: stand */
+            u->flags &= (uint8_t)~AI_U_BOARD;
+        }
         /* actors.c:1381-1419 actor_get_timeslice: every updated actor's service timer grows; the one most starved for more than 15 ticks (and
          * longer than the most starved of the last tick) gets the tick's single timeslice. Only then does it choose a firing position
          * (action_fight.c:133 and the other actions' perform: `if (actor->meta.timeslice)`). Dormant actors keep competing, as in OpenCE. */
@@ -956,6 +991,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (u->cl.list >= 0 && (uint32_t)u->cl.list < d->list_count && !(u->cl.flags & AI_CL_FINISHED)) {
             cl_tick(d, s, g, w, u, a, k);
             a->ai_flags |= GP_AI_OBEY;
+            if (u->cl.flags & AI_CL_FACE) a->ai_flags |= GP_AI_KEEP_YAW;   /* cl_perform writes the yaw (go to and face): move_actor must not turn the unit to its target */
             if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
                 gameplay_actor_wake(a);   /* actor_moving.c:2262-2270 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
                 steer(w, a, k, u->cl.dest);

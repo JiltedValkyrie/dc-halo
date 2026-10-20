@@ -79,8 +79,8 @@ class CubeOracleTests(unittest.TestCase):
         self.assertEqual(er.face_stride(64, 6), 2816)
         self.assertEqual(6 * er.face_stride(64, 6), 16896)
         self.assertEqual(er.face_stride(8, 0), 128)
-        with self.assertRaises(er.EnvError):
-            er.face_stride(64, 6, "a8r8g8b8")
+        # a10 environment cube maps are raw Xbox x8r8g8b8: 64^2*4 + ... + 1^2*4 = 21844, padded -> 21888.
+        self.assertEqual(er.face_stride(64, 6, "a8r8g8b8"), 21888)
 
     def test_seam_error_tells_the_convention(self):
         faces = analytic_cube(32)
@@ -174,7 +174,8 @@ class CompiledMathTests(unittest.TestCase):
             perp_t, para_t = rng.uniform(0.2, 1.2, 3), rng.uniform(0.1, 1.0, 3)
             pb, qb, frac = rng.uniform(0.3, 2.0), rng.uniform(0.1, 1.5), rng.uniform(0.0, 1.0)
             la, lr, ms = rng.uniform(0.2, 1.0), rng.uniform(0.4, 1.0), rng.uniform(0.5, 1.5)
-            rows.append(list(n) + list(e) + list(axes.reshape(-1)) + [mask] + list(perp_t) + [pb] + list(para_t) + [qb, frac, la, lr, ms])
+            mesh = int(rng.integers(0, 3))   # which mesh's pole fade (the part itself or one of its tessellations)
+            rows.append(list(n) + list(e) + list(axes.reshape(-1)) + [mask] + list(perp_t) + [pb] + list(para_t) + [qb, frac, la, lr, ms, mesh])
             # oracle: the same vertex in the world (n, e rotated by the axes), vertex program 9, sphere uv, colour
             nw, ew = axes.T @ n, axes.T @ e
             perp = np.array([*(perp_t * lr), frac * pb * la])
@@ -182,7 +183,7 @@ class CompiledMathTests(unittest.TestCase):
             t3, d1, _ = er.vertex_program_9(np.zeros((1, 3)), nw[None], np.hstack([np.eye(3), np.zeros((3, 1))]), ew, 1.0, perp, para)
             uv = er.sphere_uv(t3)[0]
             pole.append(bool(t3[0, 2] < -0.9995 * np.linalg.norm(t3[0])))
-            col = d1[0, :3] * (d1[0, 3] * mask / 255.0 * ms) * er.pole_fade(t3)[0]   # + the port's -Z cap fade
+            col = d1[0, :3] * (d1[0, 3] * mask / 255.0 * ms) * er.pole_fade_with(t3, *er.POLE_PARAMS[mesh])[0]   # + the port's -Z cap fade of that mesh
             expect.append([uv[0], uv[1], *col])
         with tempfile.TemporaryDirectory() as tmp:
             exe = self.build(tmp)
@@ -210,8 +211,24 @@ def env_blob(version, rows, env_off=None, count=None, size=None):
     return data if size is None else data[:size]
 
 
-def env_row(tag=1000, flags=1, mapping=1, mask_scale=1.0):
-    return (tag, flags, mapping, 1.0, 1.0, 1.0, 1.0, 0.447, 0.439, 0.561, 1.0, 0.0, 0.0, mask_scale, 0)
+def env_row(tag=1000, flags=1, mapping=1, mask_scale=1.0, ext=0):
+    return (tag, flags, mapping, 1.0, 1.0, 1.0, 1.0, 0.447, 0.439, 0.561, 1.0, 0.0, 0.0, mask_scale, ext)
+
+
+def armor_soso(index=4, cube=43):
+    return visor_soso(path=er.ARMOR, cube=cube, index=index)
+
+
+def part_rows(blob):
+    """(shader, flags, first_vertex, vertex_count, first_index, index_count, alt1 + 1, alt2 + 1) of every part record."""
+    nparts = struct.unpack_from("<H", blob, 16)[0]
+    offs = struct.unpack_from("<9I", blob, 36)
+    out = []
+    for k in range(nparts):
+        sh, fl, fv, nv, fi, ni = struct.unpack_from("<hHIIII", blob, offs[6] + 40 * k)
+        alt1, alt2 = struct.unpack_from("<HH", blob, offs[6] + 40 * k + 32)
+        out.append((sh, fl, fv, nv, fi, ni, alt1, alt2))
+    return out
 
 
 class RecordTests(unittest.TestCase):
@@ -221,6 +238,18 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(row[:3], (222, er.ENV_ELIGIBLE, er.ENV_MAPPING_SPHERE_NEG_Z))
         self.assertAlmostEqual(row[7], 0.447059, places=5)
         self.assertEqual(row[13], 1.0)
+        self.assertEqual(row[14], 1)    # ext: the visor draws from quality level 1
+        armor = er.env_entry(armor_soso().tag.node, SimpleNamespace(index=43), er.ENV_SPECS[er.ARMOR])
+        self.assertEqual((armor[0], armor[14]), (43, 3))    # the armor only at the full level (src/env_levels.h)
+
+    def test_specs(self):
+        self.assertEqual(er.ENV_SHADERS, (er.VISOR, er.ARMOR))
+        self.assertEqual(er.ENV_SPECS[er.VISOR], er.EnvSpec(1, True, True, None))     # the visor: level 1, tessellated, exempt from the triangle budget, any model
+        # the armor: level 3, the base mesh only, in the budget like the rest of the body, the Chief's own model only (not the cryotube's baked copy)
+        self.assertEqual(er.ENV_SPECS[er.ARMOR], er.EnvSpec(3, False, False, ("characters\\cyborg\\cyborg",)))
+        self.assertEqual(er.TESS_LEVELS, (1, 2))
+        self.assertEqual(er.spec_for(visor_soso()), er.ENV_SPECS[er.VISOR])
+        self.assertIsNone(er.spec_for(None))
 
     def test_converter_writes_the_table_and_vertex_masks(self):
         shaders = [soso(bitmap(5), index=1), visor_soso(index=2)]
@@ -231,18 +260,74 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((detail_count, env_count), (2, 2))
         self.assertEqual(env_off % 32, 0)
         self.assertGreaterEqual(env_off, detail_off + cm.DETAIL_ENTRY.size * detail_count)
-        self.assertEqual(len(blob), env_off + er.ENV_ENTRY.size * env_count)
+        self.assertEqual(len(blob), env_off + er.ENV_ENTRY.size * env_count)   # the table is still the last section: the alternatives sit in vertices / indices / parts
         rows = [er.ENV_ENTRY.unpack_from(blob, env_off + er.ENV_ENTRY.size * i) for i in range(env_count)]
         self.assertEqual(rows[0], er.ENV_EMPTY)
         self.assertEqual(rows[1][:3], (222, 1, 1))
+        self.assertEqual(rows[1][14], 1)
         self.assertEqual(stats["env"], [{"shader": shaders[1].path, "cube": 222}])
         # vertices of the eligible shader's part carry the mask in the pad byte (no multipurpose map in the fixture: 255); the other part keeps 0
         offs = struct.unpack_from("<9I", blob, 36)
         nverts = struct.unpack_from("<I", blob, 20)[0]
         vertices = np.frombuffer(blob, dtype=cm.VOUT, count=nverts, offset=offs[7])
-        parts = [struct.unpack_from("<hHIIII", blob, offs[6] + 40 * k) for k in range(2)]
-        pads = {sh: set(vertices["pad"][fv:fv + nv].tolist()) for sh, _, fv, nv, _, _ in parts}
+        parts = part_rows(blob)[:2]
+        pads = {sh: set(vertices["pad"][fv:fv + nv].tolist()) for sh, _, fv, nv, _, _, _, _ in parts}
         self.assertEqual(pads, {0: {0}, 1: {255}})
+
+    def test_visor_gets_two_tessellated_alternatives_no_geometry_lists(self):
+        blob, stats, _ = convert([soso(bitmap(5), index=1), visor_soso(index=2)])
+        parts = part_rows(blob)
+        self.assertEqual(len(parts), 4)    # the two shader parts of the geometry + the visor's two alternatives, at the end of the table
+        self.assertEqual(struct.unpack_from("<HH", blob, struct.unpack_from("<9I", blob, 36)[5]), (0, 2))   # the geometry still lists 2 parts
+        self.assertEqual((parts[0][6], parts[0][7]), (0, 0))         # the plain shader has none
+        self.assertEqual((parts[1][6], parts[1][7]), (3, 4))         # index + 1 of the 4x and the 16x alternative
+        self.assertEqual([p[0] for p in parts], [0, 1, 1, 1])        # the same shader as the part they replace
+        self.assertEqual([p[5] // 3 for p in parts], [2, 2, 8, 32])  # the fixture's quad is 2 triangles; 4x, 16x
+        self.assertEqual(stats["triangles"], 4)                      # the geometry only: test_vehicle_draw's seated Chief gate reads this
+        self.assertEqual(stats["vertices"], 8)
+        self.assertEqual(stats["env_extra_triangles"], 40)
+        self.assertEqual([(t["level"], t["triangles"]) for t in stats["env_tess"]], [(1, 8), (2, 32)])
+        offs = struct.unpack_from("<9I", blob, 36)
+        nverts = struct.unpack_from("<I", blob, 20)[0]
+        nindex = struct.unpack_from("<I", blob, 24)[0]
+        self.assertEqual(nindex, sum(p[5] for p in parts))
+        vertices = np.frombuffer(blob, dtype=cm.VOUT, count=nverts, offset=offs[7])
+        indices = np.frombuffer(blob, dtype="<u2", count=nindex, offset=offs[8])
+        for p in parts[2:]:
+            alt = vertices[p[2]:p[2] + p[3]]
+            self.assertEqual(set(alt["pad"].tolist()), {255})        # the masks were fitted for the new vertices too
+            self.assertLess(int(indices[p[4]:p[4] + p[5]].max()), p[3])
+        # the alternative is the same surface: every new vertex lies on the unit quad's plane inside its bounds
+        for p in parts[2:]:
+            pos = vertices[p[2]:p[2] + p[3]]["p"]
+            self.assertTrue(np.allclose(pos[:, 2], 0.0) and pos[:, :2].min() >= 0 and pos[:, :2].max() <= 2)
+
+    def test_armor_record_has_its_own_minimum_level_and_no_alternatives(self):
+        shaders = [visor_soso(index=2), armor_soso(index=3)]
+        with mock.patch.dict(er.ENV_SPECS, {er.ARMOR: er.ENV_SPECS[er.ARMOR]._replace(models=None)}):   # the fixture is not the Chief's model
+            blob, stats, _ = convert(shaders)
+        env_off, env_count = struct.unpack_from("<II", blob, 80)
+        rows = [er.ENV_ENTRY.unpack_from(blob, env_off + er.ENV_ENTRY.size * i) for i in range(env_count)]
+        self.assertEqual([(r[0], r[14]) for r in rows], [(222, 1), (43, 3)])
+        parts = part_rows(blob)
+        self.assertEqual(len(parts), 4)                              # the visor's two alternatives only
+        self.assertEqual((parts[1][6], parts[1][7]), (0, 0))         # the armor part: base mesh
+        self.assertEqual({p[0] for p in parts[2:]}, {0})
+        self.assertEqual(sorted(e["cube"] for e in stats["env"]), [43, 222])
+
+    def test_the_armor_reflection_is_the_chiefs_own_model_only(self):
+        """The a10 cryotube carries a baked Chief (armor shader, cinematic-only part, 1105 vertices a tube, eight tubes in the cryo room): no pass for it."""
+        blob, stats, _ = convert([armor_soso(index=3)])      # the fixture's model path is not the Chief's
+        self.assertEqual(struct.unpack_from("<II", blob, 80), (0, 0))
+        self.assertEqual(stats["env"], [])
+        self.assertTrue(all(p[6] == 0 and p[7] == 0 for p in part_rows(blob)))
+
+    def test_armor_is_not_exempt_from_the_triangle_budget(self):
+        """FULL_DETAIL_MODELS keeps the VISOR part whole, not every part with a reflection (the armor must stay in the 1200 budget)."""
+        self.assertFalse(er.ENV_SPECS[er.ARMOR].full_detail)
+        self.assertTrue(er.ENV_SPECS[er.VISOR].full_detail)
+        src = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf8")
+        self.assertIn("env_src[p[\"shader index\"]][2].full_detail", src)
 
     def test_models_without_a_reflection_stay_byte_compatible(self):
         blob, stats, _ = convert([soso(bitmap(5), index=1), soso(None, index=2)])
@@ -250,14 +335,140 @@ class RecordTests(unittest.TestCase):
         detail_off, detail_count = struct.unpack_from("<II", blob, 72)
         self.assertEqual(len(blob), detail_off + cm.DETAIL_ENTRY.size * detail_count)   # no table appended
         self.assertEqual(stats["env"], [])
+        self.assertEqual(stats["env_tess"], [])
+        self.assertTrue(all(p[6] == 0 and p[7] == 0 for p in part_rows(blob)))     # the part pad stays zero
 
     def test_only_the_listed_shaders_and_opaque_ones_qualify(self):
-        other = visor_soso(path="characters\\cyborg\\shaders\\armor", index=3)
+        other = visor_soso(path="characters\\cyborg\\shaders\\other", index=3)
         self.assertIsNone(er.shader_env_source(other))
+        self.assertIsNotNone(er.shader_env_source(armor_soso()))     # the armor qualifies since the upgrade
         self.assertIsNone(er.shader_env_source(visor_soso(cube=0)))
         self.assertIsNone(er.shader_env_source(None))
         blob, stats, _ = convert([visor_soso(index=2)], kind=1)   # a blended visor is not drawn in the opaque pass: no pass
         self.assertEqual(struct.unpack_from("<II", blob, 80), (0, 0))
+
+
+class SubdivideTests(unittest.TestCase):
+    """er.subdivide and the sparse mask fit on synthetic meshes."""
+
+    @staticmethod
+    def grid(n=3):
+        """A curved n x n quad grid (2 triangles per quad), unit normals bending with x, uv 0..1 over the grid, two skin nodes."""
+        idx = lambda i, j: i * (n + 1) + j  # noqa: E731
+        v = np.zeros((n + 1) ** 2, dtype=cm.VOUT)
+        for i in range(n + 1):
+            for j in range(n + 1):
+                k = idx(i, j)
+                x, y = j / n, i / n
+                v["p"][k] = (x, y, 0.2 * np.sin(2 * x))
+                nrm = np.array([-0.4 * np.cos(2 * x), 0.0, 1.0])
+                nrm /= np.linalg.norm(nrm)
+                v["n"][k] = np.rint(nrm * 127).astype(np.int8)
+                v["uv"][k] = (int(x * 32767), int(y * 32767))
+                v["n0"][k], v["n1"][k], v["w"][k] = (1, 2, 20000 + 100 * k) if j > n // 2 else (1, 2, 10000)
+        tris = []
+        for i in range(n):
+            for j in range(n):
+                a, b, c, d = idx(i, j), idx(i, j + 1), idx(i + 1, j + 1), idx(i + 1, j)
+                tris += [a, b, c, a, c, d]
+        return v, tris
+
+    def test_counts_and_euler_characteristic(self):
+        v, tris = self.grid(3)
+        for level in (1, 2):
+            v2, t2 = er.subdivide(v, tris, level)
+            self.assertEqual(len(t2) // 3, (len(tris) // 3) * 4 ** level)
+            edges = {tuple(sorted(e)) for a, b, c in np.array(t2).reshape(-1, 3) for e in ((a, b), (b, c), (c, a))}
+            faces = len(t2) // 3
+            self.assertEqual(len(v2) - len(edges) + faces, 1)    # a disc: V - E + F = 1, so no vertex was duplicated or dropped
+            self.assertEqual(max(t2), len(v2) - 1)
+        v1, t1 = er.subdivide(v, tris, 1)
+        v12, t12 = er.subdivide(v1, t1, 1)
+        v2, t2 = er.subdivide(v, tris, 2)
+        self.assertEqual((len(v12), len(t12)), (len(v2), len(t2)))      # level 2 is level 1 twice
+        self.assertEqual(er.subdivide(v, tris, 0)[1], tris)
+
+    def test_surface_area_and_winding_are_kept(self):
+        v, tris = self.grid(2)
+        v2, t2 = er.subdivide(v, tris, 2)
+
+        def area_and_sign(vv, tt):
+            p = vv["p"].astype(np.float64)
+            t = np.array(tt).reshape(-1, 3)
+            cr = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+            return 0.5 * np.linalg.norm(cr, axis=1).sum(), np.sign(cr[:, 2])
+        a0, s0 = area_and_sign(v, tris)
+        a2, s2 = area_and_sign(v2, t2)
+        self.assertAlmostEqual(a0, a2, places=5)         # flat triangles stay the same flat triangles: the pass stays coplanar with its base pass
+        self.assertTrue((s0 > 0).all() and (s2 > 0).all())
+
+    def test_attributes_interpolate(self):
+        v, tris = self.grid(2)
+        v2, t2 = er.subdivide(v, tris, 1)
+        new = v2[len(v):]
+        self.assertEqual(len(new), len({tuple(sorted(e)) for a, b, c in np.array(tris).reshape(-1, 3) for e in ((a, b), (b, c), (c, a))}))
+        norms = np.linalg.norm(new["n"].astype(np.float64), axis=1)
+        self.assertTrue(((norms > 125.5) & (norms < 128.5)).all())    # renormalised to the int8 unit vector, not the shorter mean
+        self.assertTrue(((new["uv"] >= 0).all()))
+        self.assertTrue((new["n0"] == 1).all() and (new["n1"] == 2).all())
+        # a midpoint's uv is the mean of its ends; weights: same nodes -> the mean
+        ends = {}
+        for a, b, c in np.array(tris).reshape(-1, 3):
+            for e in ((a, b), (b, c), (c, a)):
+                ends.setdefault(tuple(sorted(e)), None)
+        for k, (ia, ib) in enumerate(sorted(ends)):
+            self.assertLessEqual(abs(int(new["uv"][k][0]) - (int(v["uv"][ia][0]) + int(v["uv"][ib][0])) // 2), 1)
+            self.assertAlmostEqual(float(new["p"][k][0]), (float(v["p"][ia][0]) + float(v["p"][ib][0])) / 2, places=5)
+            self.assertLessEqual(abs(int(new["w"][k]) - (int(v["w"][ia]) + int(v["w"][ib])) // 2), 1)
+
+    def test_different_skin_nodes_keep_a_valid_node(self):
+        v, tris = self.grid(1)
+        v["n0"][0], v["n0"][3] = 4, 7
+        v2, _ = er.subdivide(v, tris, 1)
+        self.assertTrue(set(v2["n0"].tolist()) <= {1, 4, 7})
+
+    def test_sparse_fit_matches_the_dense_least_squares(self):
+        """fit_vertex_mask is the bounded least squares of the old dense solver, now on a sparse system: same answer on a small mesh."""
+        v, tris = self.grid(3)
+        uv = v["uv"].astype(np.float64) / 32767.0
+        red = (np.linspace(0, 255, 64)[None, :] * np.ones((64, 1))).astype(np.uint8)    # a horizontal ramp
+        red[:, 40:44] = 255
+        fit = er.fit_vertex_mask(red, uv, tris, size=64)
+        corners, weights, values = er.triangle_texels(uv, tris, red, size=64)
+        a = np.zeros((len(values), len(uv)))
+        for k in range(3):
+            np.add.at(a, (np.arange(len(values)), corners[:, k]), weights[:, k])
+        # dense bounded projected gradient from the unconstrained solution, the old implementation
+        x, *_ = np.linalg.lstsq(a, values, rcond=None)
+        x = np.clip(x, 0, 255)
+        lip = float(np.linalg.norm(a, 2) ** 2)
+        for _ in range(300):
+            x = np.clip(x - (a.T @ (a @ x - values)) / lip, 0, 255)
+        got = np.sqrt(((a @ fit.astype(np.float64) - values) ** 2).mean())
+        want = np.sqrt(((a @ np.rint(x) - values) ** 2).mean())
+        self.assertLess(got, want * 1.1 + 0.5)
+        self.assertEqual(fit.dtype, np.uint8)
+
+    def test_tessellation_follows_a_banded_mask_better(self):
+        v, tris = self.grid(2)
+        x = np.linspace(0, 1, 128)
+        red = np.tile((127.5 * (1 + np.sin(2 * np.pi * 2.0 * x))).astype(np.uint8)[None, :], (128, 1))   # bands as wide as the grid's cells: only a finer mesh follows them
+        errs = []
+        for level in (0, 1, 2):
+            vl, tl = (v, tris) if level == 0 else er.subdivide(v, tris, level)
+            uv = vl["uv"].astype(np.float64) / 32767.0
+            vm = er.fit_vertex_mask(red, uv, tl, size=128)
+            errs.append(er.mask_fit_error(red, uv, tl, vm, size=128)[0])
+        self.assertGreater(errs[0], errs[1])
+        self.assertGreater(errs[1], errs[2])
+        self.assertLess(errs[2], 0.35 * errs[0])      # measured 81.8, 71.4, 17.9
+
+    def test_a_vertex_no_texel_sees_keeps_the_sampled_value(self):
+        uv = np.array([[0.1, 0.1], [0.9, 0.1], [0.5, 0.9], [0.3, 0.3]], np.float64)
+        red = np.full((64, 64), 77, np.uint8)
+        fit = er.fit_vertex_mask(red, uv, [0, 1, 2], size=64)
+        self.assertEqual(int(fit[3]), 77)   # vertex 3 is in no triangle
+        self.assertTrue((np.abs(fit.astype(int) - 77) <= 1).all())
 
 
 class LevelTests(unittest.TestCase):
@@ -279,12 +490,17 @@ class LevelTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         src = self.level()
         parts = [re.search(r"^typedef struct \{ int tex; float perp_tint\[3\].*?\} model_env_t;", src, re.M | re.S).group(),
+                 re.search(r"^static inline int env_texture\(.*?\}", src, re.M | re.S).group(),
                  re.search(r"^static model_env_t \*load_model_env\(.*?^\}", src, re.M | re.S).group()]
         good = env_row(1005)
         cases = {   # name: (blob, shader kinds, base textures)
             "old": (env_blob(2, []), [0, 0], [1, 1]),
-            "v1": (env_blob(1, [good, good]), [0, 0], [1, 1]),
-            "ok": (env_blob(2, [env_row(1005), env_row(NONE, flags=0)]), [0, 0], [3, 3]),
+            "v1": (env_blob(2 - 1, [good, good]), [0, 0], [1, 1]),
+            "ok": (env_blob(2, [env_row(1005), env_row(NONE, flags=0)]), [0, 0], [3, 3]),     # entry 5: an older bitmaps.pak's plain 128 px sphere map, still fine
+            "mipped": (env_blob(2, [env_row(1006), env_row(1012)]), [0, 0], [3, 3]),            # 128 with the chain, and a 256 (a rebuild with SPHERE_SIDE 256)
+            "armor": (env_blob(2, [env_row(1006, ext=1), env_row(1006, ext=3)]), [0, 0], [3, 3]),
+            "extbad": (env_blob(2, [env_row(1006, ext=9), env_row(1006, ext=0x103)]), [0, 0], [3, 3]),   # level 9 does not exist; the bits above 7 are not the level
+            "big": (env_blob(2, [env_row(1013), env_row(1006)]), [0, 0], [3, 3]),               # 512 px: refused
             "blended": (env_blob(2, [good, good]), [1, 0], [3, 3]),
             "nobase": (env_blob(2, [good, good]), [0, 0], [-1, 3]),
             "unflagged": (env_blob(2, [env_row(1005, flags=0), env_row(1006, flags=0)]), [0, 0], [3, 3]),
@@ -296,15 +512,16 @@ class LevelTests(unittest.TestCase):
             "unaligned": (env_blob(2, [good, good], env_off=98), [0, 0], [3, 3]),
             "scale": (env_blob(2, [env_row(1005, mask_scale=99.0), env_row(1006, mask_scale=-1.0)]), [0, 0], [3, 3]),
             "stale": (env_blob(2, [env_row(1007), env_row(1005)]), [0, 0], [3, 3]),      # entry 7 is an old pak's 64 px cube face
-            "wrongfmt": (env_blob(2, [env_row(1008), env_row(1009)]), [0, 0], [3, 3]),   # VQ, mipped
+            "wrongfmt": (env_blob(2, [env_row(1008), env_row(1009)]), [0, 0], [3, 3]),   # VQ, VQ and mipped
             "wrongfmt2": (env_blob(2, [env_row(1010), env_row(1011)]), [0, 0], [3, 3]),  # ARGB1555, a rectangle
         }
-        c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>",
+        c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", '#include "env_levels.h"',
              "#define ENV_ENTRY_BYTES 56", "#define ENV_FLAG_ELIGIBLE 1", "#define ENV_MAPPING_SPHERE_NEG_Z 1",
-             "#define ENV_SPHERE_SIDE 128", "#define ENV_SPHERE_FMT_565 1", "#define ENV_SPHERE_BAD_FLAGS 6",
+             "#define ENV_SPHERE_SIDE 128", "#define ENV_SPHERE_SIDE_MAX 256", "#define ENV_SPHERE_FMT_565 1", "#define ENV_SPHERE_BAD_FLAGS 2",
              "typedef struct { uint16_t side, height; uint8_t fmt, flags; } pak_texture;",
-             # entries 5, 6: the baked sphere map (128, RGB565, twiddled); 7 an old pak's 64 px cube face; 8 VQ; 9 mipped; 10 ARGB1555; 11 a rectangle
-             "static pak_texture entries[16] = { [5] = {128, 0, 1, 1}, [6] = {128, 0, 1, 1}, [7] = {64, 0, 1, 1}, [8] = {128, 0, 1, 3}, [9] = {128, 0, 1, 5}, [10] = {128, 0, 0, 1}, [11] = {128, 64, 1, 1} };",
+             # entries 5: the plain baked sphere map; 6: with the chain; 7 an old pak's 64 px cube face; 8 VQ; 9 VQ and mipped; 10 ARGB1555; 11 a rectangle; 12 a 256 with the chain; 13 a 512
+             "static pak_texture entries[16] = { [5] = {128, 0, 1, 1}, [6] = {128, 0, 1, 5}, [7] = {64, 0, 1, 1}, [8] = {128, 0, 1, 3}, [9] = {128, 0, 1, 7}, [10] = {128, 0, 0, 1}, "
+             "[11] = {128, 64, 1, 1}, [12] = {256, 0, 1, 5}, [13] = {512, 0, 1, 5} };",
              "static int find_entry(uint32_t tag, int data_index) { return data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts
         main = ["int main(void) {"]
@@ -315,18 +532,25 @@ class LevelTests(unittest.TestCase):
             version = struct.unpack_from("<H", data, 18)[0]
             main.append(f"  {{ model_env_t *e = load_model_env(blob_{name}, sizeof(blob_{name}), {version}, {len(kinds)}, kind_{name}, base_{name});")
             main.append(f'    printf("{name}");')
-            main.append(f'    for (unsigned i = 0; e && i < {len(kinds)}; i++) printf(" %d:%g:%g:%g", e[i].tex, e[i].perp_tint[0], e[i].para_tint[2], e[i].mask_scale);')
+            main.append(f'    for (unsigned i = 0; e && i < {len(kinds)}; i++) printf(" %d:%g:%g:%g:%u:%d", e[i].tex, e[i].perp_tint[0], e[i].para_tint[2], e[i].mask_scale, e[i].min_level, env_texture(&e[i], ENV_LEVEL_TESS));')
             main.append('    printf(e ? "\\n" : " NULL\\n"); free(e); }')
         main.append("  return 0;\n}")
         with tempfile.TemporaryDirectory() as tmp:
             path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             path.write_text("\n".join(c + main) + "\n", encoding="utf-8")
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(path), "-o", str(exe)], check=True)
             out = dict(line.split(" ", 1) for line in subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines())
+
+        def fields(name):
+            return [x.split(":") for x in out[name].split()]
         self.assertEqual(out["old"], "NULL")          # an old pak (zero header words) loads as before
         self.assertEqual(out["v1"], "NULL")
-        self.assertEqual(out["ok"].split()[0], "5:1:0.561:1")   # pak entry of tag 1005, perpendicular red tint, parallel blue tint, mask scale
-        self.assertEqual(out["ok"].split()[1].split(":")[0], "-1")
+        self.assertEqual(fields("ok")[0], ["5", "1", "0.561", "1", "1", "5"])   # pak entry of tag 1005, perpendicular red tint, parallel blue tint, mask scale, min level 1 (ext 0), drawn at level 2
+        self.assertEqual(fields("ok")[1][0], "-1")
+        self.assertEqual([f[0] for f in fields("mipped")], ["6", "12"])         # the chain, and 256 px, are sphere maps now
+        self.assertEqual([(f[4], f[5]) for f in fields("armor")], [("1", "6"), ("3", "-1")])   # the armor's texture is withheld below level 3 (env_texture)
+        self.assertEqual([f[0] for f in fields("extbad")], ["-1", "6"])
+        self.assertEqual(fields("big")[0][0], "-1")
         self.assertEqual(out["blended"].split()[0].split(":")[0], "-1")   # kind != 0: the opaque pass does not draw it
         self.assertEqual(out["blended"].split()[1].split(":")[0], "5")
         self.assertEqual(out["nobase"].split()[0].split(":")[0], "-1")    # the opaque pass skipped a part without its base map
@@ -335,24 +559,69 @@ class LevelTests(unittest.TestCase):
         # a bitmaps.pak older than the models.pak: only the stale entry is refused, the real sphere map beside it still loads
         self.assertEqual([x.split(":")[0] for x in out["stale"].split()], ["-1", "5"])
 
+    def test_alternative_part_lookup(self):
+        """level.c env_alt_part on a synthetic part table: the alternative is found by the part record's bytes 32..35 (index + 1), refused when absent, out of range
+        or a different shader (a damaged pak must not draw another shader's vertices)."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        func = re.search(r"^static const uint8_t \*env_alt_part\(.*?^\}", self.level(), re.M | re.S).group()
+        c = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { uint8_t *data; uint16_t parts; uint32_t off[9]; } model_t;
+""" + func + r"""
+int main(void) {
+    static uint8_t blob[40 * 6];
+    memset(blob, 0, sizeof(blob));
+    model_t m = { blob, 6, { 0 } };
+    /* part 1 (shader 3) lists parts 3 (shader 3) and 4 (shader 3); part 2 (shader 3) lists part 5 (shader 9: wrong) and 99 (out of range) */
+    int16_t sh[6] = { 0, 3, 3, 3, 3, 9 };
+    for (int i = 0; i < 6; i++) memcpy(blob + 40 * i, &sh[i], 2);
+    uint16_t a = 4, b = 5; memcpy(blob + 40 + 32, &a, 2); memcpy(blob + 40 + 34, &b, 2);
+    a = 6; b = 100; memcpy(blob + 80 + 32, &a, 2); memcpy(blob + 80 + 34, &b, 2);
+    const uint8_t *part1 = blob + 40, *part2 = blob + 80, *part0 = blob;
+    printf("%d %d %d %d %d %d %d\n", env_alt_part(&m, part1, 1) == blob + 120, env_alt_part(&m, part1, 2) == blob + 160, env_alt_part(&m, part2, 1) == NULL,
+           env_alt_part(&m, part2, 2) == NULL, env_alt_part(&m, part0, 1) == NULL, env_alt_part(&m, part0, 2) == NULL, m.parts == 6);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
+            path.write_text(c, encoding="utf-8")
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, ["1"] * 7)
+
     def test_draw_wiring(self):
         text = self.level()
         regions = self.body(text, "static void draw_regions(const model_t *m, int lod")
-        hook = regions.index("draw_env_part(m, part, (unsigned)shader);")
+        hook = regions.index("draw_env_part(m, part, (unsigned)shader, draw_env_level);")
         self.assertLess(hook, regions.index("(m->kind[shader] != 0) != translucent"))   # before the pass filter (an opaque shader is skipped there)
-        self.assertRegex(regions[:hook], r"translucent && m->env && !detail_mode && draw_fade <= 0\.0f")
+        self.assertRegex(regions[:hook], r"translucent && m->env && !lod && !detail_mode && draw_fade <= 0\.0f")   # the far mesh, the detail pass and a fading body have none
+        self.assertIn("env_texture(&m->env[shader], draw_env_level) >= 0", regions[:hook])   # the level decides (the armor below level 3 falls through)
         self.assertIn("m->kind[shader] == 0", regions[:hook])
         self.assertIn("(cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))", regions[:hook])   # the same part filter as the opaque pass
         env = self.body(text, "static void draw_env_part(")
         self.assertIn("!textures[m->tex[shader]].mem", env)                    # only over a part whose base pass was drawn (resident base map)
         self.assertNotIn("TEXCAP_SCOPE", env)                                  # never decides a texture's cap scope
+        self.assertIn("texture_for(env_texture(ev, level))", env)
+        self.assertIn("env_alt_part(m, part, 1)", env)
+        self.assertIn("env_alt_part(m, part, 2)", env)
+        self.assertIn("env_mesh_for_level(level, alt1 != NULL, alt2 != NULL)", env)
+        self.assertIn("env_shade_pole(&env_shade, mesh);", env)               # the mesh's own pole fade
         self.assertIn("env_header(t, &entries[ev->tex], &header);", env)
         self.assertIn("env_mode = 1;", env)
+        self.assertIn("part = mesh == 2 ? alt2 : alt1;", env)
         self.assertIn("draw_part(m, part, 0, m->cull[shader]);", env)         # use_nrm 0: the flat position loop of the base pass
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", env)
+        alt = self.body(text, "static const uint8_t *env_alt_part(")
+        self.assertIn("memcmp(a, part, 2) == 0", alt)                          # the same shader
+        self.assertIn("alt > m->parts", alt)
         header = self.body(text, "static void env_header(")
         for needle in ("PVR_LIST_TR_POLY", "PVR_DEPTHWRITE_DISABLE", "PVR_DEPTHCMP_GEQUAL", "PVR_TXRENV_MODULATE", "PVR_UVCLAMP_UV", "PVR_FOG_DISABLE",
-                       "c.blend.src = PVR_BLEND_ONE;", "c.blend.dst = PVR_BLEND_ONE;", "PVR_MIPMAP_DISABLE"):
+                       "c.blend.src = PVR_BLEND_ONE;", "c.blend.dst = PVR_BLEND_ONE;", "(e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE"):
             self.assertIn(needle, header)
         part = self.body(text, "static __attribute__((noinline)) void draw_part(")
         self.assertLess(part.index("if (env_mode)"), part.index("} else\n    for (uint32_t i = 0; i < vertex_count; i++) {"))
@@ -362,6 +631,11 @@ class LevelTests(unittest.TestCase):
         models = self.body(text, "static void draw_models(int translucent) {")
         self.assertIn("m->has_translucent || m->has_env", models)
         self.assertIn("draw_env_distance = shz_vec3_dot(", models)
+        self.assertIn("draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);", models)
+        self.assertIn("draw_env_on = draw_env_vehicle", models)   # VEHICLE / ARMOUR REFLECTIONS decide whether the pass exists
+        self.assertIn("if (draw_env_on &&", regions[:hook])
+        options = self.body(text, "static void video_apply_options(const video_t *video) {")
+        self.assertIn("env_level = armour_refl == VIDEO_REFL_OFF ? ENV_LEVEL_VISOR : (unsigned)armour_refl;", options)   # ARMOUR REFLECTIONS is the mesh level
 
     def test_env_vertices_in_world_space(self):
         """level.c's own env_vertices, placement_matrix and the view matrix lines of set_camera, compiled on the host, against the numpy oracle:
@@ -473,12 +747,31 @@ int main(void) {
 
     def test_residency(self):
         text = self.level()
-        self.assertIn("models[j].env[k].tex == (int)i", self.body(text, "static void trim_scene_textures(void) {"))
+        self.assertIn("env_texture(&models[j].env[k], env_resident_level()) == (int)i", self.body(text, "static void trim_scene_textures(void) {"))
         preload = self.body(text, "static void preload_model_textures(int heroes_only) {")
-        self.assertIn("models[i].env[shader].tex", preload)
+        self.assertIn("env_texture(&models[i].env[shader], env_resident_level())", preload)
         self.assertIn("slot<3u*models[i].shaders", preload)
+        self.assertIn("return env_level_for(env_level, cinema_mode, 1);", self.body(text, "static unsigned env_resident_level(void) {"))
         self.assertIn("free(m->env);", self.body(text, "static void free_model(model_t *m) {"))
         self.assertIn("m->env = load_model_env(d, size, h[7], m->shaders, m->kind, m->tex);", self.body(text, "static int load_model(model_t *m"))
+
+    def test_header_and_python_constants_agree(self):
+        header = (ROOT / "src/env_reflect.h").read_text(encoding="utf8")
+        levels = (ROOT / "src/env_levels.h").read_text(encoding="utf8")
+
+        def macro(text, name):
+            m = re.search(r"#define %s\s+\(?([0-9.]+)f?" % name, text)
+            self.assertIsNotNone(m, name)
+            return float(m.group(1))
+        self.assertEqual(macro(header, "ENV_ENTRY_BYTES"), er.ENV_ENTRY.size)
+        self.assertEqual([macro(header, "ENV_POLE_START"), macro(header, "ENV_POLE_START_TESS1"), macro(header, "ENV_POLE_START_TESS2")], [p[0] for p in er.POLE_PARAMS])
+        widths = [re.search(r"#define %s \(1\.0f / ([0-9.]+)f\)" % n, header).group(1) for n in ("ENV_POLE_SLOPE", "ENV_POLE_SLOPE_TESS1", "ENV_POLE_SLOPE_TESS2")]
+        self.assertEqual([float(w) for w in widths], [p[1] for p in er.POLE_PARAMS])
+        self.assertEqual(macro(header, "ENV_SPHERE_SIDE"), er.SPHERE_SIDE)
+        self.assertEqual(macro(levels, "ENV_LEVEL_VISOR"), er.ENV_SPECS[er.VISOR].min_level)
+        self.assertEqual(macro(levels, "ENV_LEVEL_FULL"), er.ENV_SPECS[er.ARMOR].min_level)
+        self.assertEqual(macro(levels, "ENV_LEVELS"), 3)
+        self.assertEqual(len(er.TESS_LEVELS) + 1, macro(levels, "ENV_LEVELS"))   # the part itself + one alternative per level above the first
 
 
 GAME = ROOT / "config" / "config.local"
@@ -519,14 +812,26 @@ class RealDataTests(unittest.TestCase):
 
     def test_env_cube_tags_and_bitmap_entry(self):
         import convert_bitmaps as cbm
-        self.assertEqual(list(er.env_cube_tags(self.m)), [222])
+        cubes = er.env_cube_tags(self.m)
+        self.assertTrue({43, 222, 143, 2310}.issubset(cubes))  # Chief plus the steel/panel and hazard-light OpenCE senv cubes
+        armor_tag = [t for t in self.m.tags if t.index == 43][0]
         with mock.patch.dict(cbm.ENV_CUBES, er.env_cube_tags(self.m), clear=True):
-            info, entries = cbm.convert_tag(self.m, self.tag)
-        idx, ow, oh, side, height, fmt, flags, mips, blob, _ = entries[0]
-        self.assertEqual((idx, side, height, fmt, flags, mips, len(blob), info["data"][0]["cat"]), (222, 128, 0, cbm.FMT_565, cbm.F_TWIDDLE, 1, 32768, "env"))
+            for tag in (self.tag, armor_tag):
+                info, entries = cbm.convert_tag(self.m, tag)
+                idx, ow, oh, side, height, fmt, flags, mips, blob, _ = entries[0]
+                # RGB565, twiddled, with the whole box filtered mip chain (128 .. 1, 8 levels): 2 * (128^2 + 64^2 + ... + 1) + the 6 byte pad = 43,696
+                self.assertEqual((idx, side, height, fmt, flags, mips, len(blob), info["data"][0]["cat"]),
+                                 (tag.index, 128, 0, cbm.FMT_565, cbm.F_TWIDDLE | cbm.F_MIPS, 8, 43696, "env"))
         with mock.patch.dict(cbm.ENV_CUBES, {}, clear=True):   # every other cube map keeps its old conversion
             _, plain = cbm.convert_tag(self.m, self.tag)
         self.assertEqual(plain[0][3], 64)
+
+    def test_the_sphere_map_mip_chain_is_the_box_filter_of_the_base(self):
+        import convert_bitmaps as cbm
+        img = er.sphere_for_tag(self.m, self.tag)
+        levels = cbm.mip_chain(img, 128)
+        self.assertEqual([l.size[0] for l in levels], [128, 64, 32, 16, 8, 4, 2, 1])
+        self.assertAlmostEqual(np.asarray(levels[-1], np.float64)[..., :3].mean(), np.asarray(levels[0], np.float64)[..., :3].mean(), delta=5.0)   # the 1x1 is the map's mean (8 bit rounding drifts the chain a little: measured +3.1)
 
     def test_model_record_of_the_chief(self):
         tag = [t for t in self.m.tags if t.index == 1386][0]
@@ -534,56 +839,77 @@ class RealDataTests(unittest.TestCase):
         env_off, env_count = struct.unpack_from("<II", blob, 80)
         self.assertEqual(env_count, 4)
         rows = [er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i) for i in range(4)]
-        self.assertEqual([r[0] for r in rows], [NONE, NONE, NONE, 222])   # the visor is shader 3 of the Chief
+        self.assertEqual([r[0] for r in rows], [NONE, NONE, 43, 222])   # the armor is shader 2 of the Chief, the visor shader 3
+        self.assertEqual([r[14] for r in rows], [0, 0, 3, 1])           # armor: full level only; visor: from level 1
         self.assertAlmostEqual(rows[3][7], 0.447059, places=5)
+        self.assertEqual([round(x, 3) for x in rows[2][3:11]], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # armor: perpendicular = parallel = white, brightness 1: flat
         self.assertEqual(len(blob), env_off + 4 * 56)
+        parts = part_rows(blob)
+        visor = [i for i, p in enumerate(parts) if p[0] == 3 and p[6]]
+        self.assertEqual(len(visor), 1)
+        base = parts[visor[0]]
+        alt1, alt2 = parts[base[6] - 1], parts[base[7] - 1]
+        self.assertEqual((alt1[0], alt2[0]), (3, 3))
+        self.assertEqual((base[5] // 3, alt1[5] // 3, alt2[5] // 3), (104, 416, 1664))
+        self.assertEqual((base[3], alt1[3], alt2[3]), (69, 241, 897))
+        self.assertTrue(all(p[6] == 0 and p[7] == 0 for i, p in enumerate(parts) if i not in visor))   # nothing else has alternatives (the armor's base mesh is the pass)
+        self.assertEqual(stats["env_tess"], [{"part": visor[0], "level": 1, "vertices": 241, "triangles": 416},
+                                            {"part": visor[0], "level": 2, "vertices": 897, "triangles": 1664}])
 
     def test_budgeted_chief_keeps_only_the_visor_whole(self):
         """Review follow-up: the seated Chief rides in the a30 Warthog (test_vehicle_draw A30BudgetTests triangle gate), so only the visor part is
-        exempt from the 1200 budget.  Undecimated he is 2176 triangles; budgeted with a whole visor 1423 (measured)."""
+        exempt from the 1200 budget (the armor, which now has a reflection too, is NOT).  Undecimated he is 2176 triangles; budgeted with a whole visor 1423.
+        The tessellated alternatives are not part of that count (stats triangles / vertices = the geometry)."""
         tag = [t for t in self.m.tags if t.index == 1386][0]
         with mock.patch.dict(cm.BUDGETS, {1386: 1200, -1: 0}, clear=True):
             blob, stats, _ = cm.convert(self.m, tag)
-        self.assertLess(stats["triangles"], 1500)
-        self.assertGreater(stats["triangles"], 1200 + 40)   # 1200 for the rest, plus the visor's 44 triangles above its share
-        n_parts = struct.unpack_from("<H", blob, 16)[0]
-        parts_off = struct.unpack_from("<9I", blob, 36)[6]
-        rows = [struct.unpack_from("<hHIIII3f", blob, parts_off + 40 * i) for i in range(n_parts)]   # convert(): "<hHIIII3f8x"
+        self.assertEqual(stats["triangles"], 1423)          # was 1423 before the upgrade: the gate 558 + 1423 + 816 = 2797 is unchanged
+        self.assertEqual(stats["vertices"], 1952)
+        self.assertEqual((stats["env_extra_vertices"], stats["env_extra_triangles"]), (241 + 897, 416 + 1664))
+        rows = part_rows(blob)
         env_off = struct.unpack_from("<I", blob, 80)[0]
-        visor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] != NONE][0]
-        visor = [r for r in rows if r[0] == visor_shader]
+        visor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] == 222][0]
+        armor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] == 43][0]
+        visor = [r for r in rows[:5] if r[0] == visor_shader]
         self.assertEqual([r[5] // 3 for r in visor], [104])   # the whole super high visor, not its share of the budget (60)
+        armor = [r[5] // 3 for r in rows[:5] if r[0] == armor_shader]
+        self.assertEqual(armor, [1134, 153])                    # near and far, inside the budget (1134 + the visor and the small parts = 1423)
         self.assertEqual(len(self.tris) // 3, 104)
+        self.assertEqual(len(rows), 7)
 
     def test_pole_fade_removes_the_sphere_map_streaks(self):
-        """Review 1, defect 1: the real 104 triangle visor from cameras all around and up to 80 degrees above.  A pixel's uv from the linear
-        interpolation of the vertex uvs against the uv of the pixel's own reflection vector, times the interpolated fade weight: the worst
-        error was 0.64 of the map without the fade; with it every camera stays under 0.1."""
-        P = self.v["p"].astype(np.float64)
-        N = self.v["n"].astype(np.float64)
-        N /= np.linalg.norm(N, axis=1)[:, None]
-        T = np.array(self.tris).reshape(-1, 3)
-        centre = P.mean(0)
+        """Review 1, defect 1, extended to the tessellations: the real visor meshes from cameras all around and up to 80 degrees above.  A pixel's uv from the
+        linear interpolation of the vertex uvs against the uv of the pixel's own reflection vector, times the interpolated fade weight.  The base mesh's worst
+        error was 0.64 of the map without the fade, 0.043 with 0.97 / 0.17; each tessellation uses its own narrower fade (POLE_PARAMS) and must stay under the
+        acceptance 0.1: measured 0.027 (first) and 0.014 (second)."""
         bary = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.5, .5, 0), (0, .5, .5), (.5, 0, .5)])
+        centre = self.v["p"].astype(np.float64).mean(0)
 
-        def worst(fade):
+        def worst(vl, tl, params):
+            P = vl["p"].astype(np.float64)
+            N = vl["n"].astype(np.float64)
+            N /= np.linalg.norm(N, axis=1)[:, None]
+            T = np.array(tl).reshape(-1, 3)
             top = 0.0
-            for dist in (0.6, 1.0, 2.0, 4.0):
-                for el in (-30, 0, 30, 60, 80):
-                    for az in range(0, 360, 45):
+            for dist in (0.6, 2.0):
+                for el in (-30, 30, 60, 80):
+                    for az in range(0, 360, 90):
                         a, e = np.radians(az), np.radians(el)
                         E = centre + dist * np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)]) - P
                         R = 2 * (N * E).sum(1)[:, None] * N - E
-                        uv, w = er.sphere_uv(R), (er.pole_fade(R) if fade else np.ones(len(P)))
-                        front = ((N * E).sum(1) / np.linalg.norm(E, axis=1))[T].mean(1) > 0.05
-                        for t in T[front]:
-                            iuv, iw = bary @ uv[t], bary @ w[t]
-                            true = er.sphere_uv(bary @ R[t])
-                            top = max(top, float((np.abs(iuv - true).max(1) * iw).max()))
+                        uv = er.sphere_uv(R)
+                        w = er.pole_fade_with(R, *params) if params else np.ones(len(P))
+                        Tf = T[((N * E).sum(1) / np.linalg.norm(E, axis=1))[T].mean(1) > 0.05]
+                        iuv = np.einsum("bj,kjc->kbc", bary, uv[Tf])
+                        iw = w[Tf] @ bary.T
+                        true = er.sphere_uv((np.einsum("bj,kjc->kbc", bary, R[Tf])).reshape(-1, 3)).reshape(len(Tf), len(bary), 2)
+                        top = max(top, float((np.abs(iuv - true).max(2) * iw).max())) if len(Tf) else top
             return top
-
-        self.assertGreater(worst(False), 0.3)   # the defect is real (measured 0.64)
-        self.assertLess(worst(True), 0.1)       # fixed (measured 0.044)
+        for level in (0, 1, 2):
+            vl, tl = (self.v, self.tris) if level == 0 else er.subdivide(self.v, self.tris, level)
+            with self.subTest(mesh=level):
+                self.assertGreater(worst(vl, tl, None), 0.3)                          # the defect is real on every mesh (measured 0.64, 0.61, 0.65)
+                self.assertLess(worst(vl, tl, er.POLE_PARAMS[level]), 0.1)           # fixed with that mesh's fade
 
     def test_vertex_mask_beats_a_constant(self):
         soso_node = self.src[0]
@@ -593,6 +919,87 @@ class RealDataTests(unittest.TestCase):
         rms, _, const_rms, texels = er.mask_fit_error(red, uv, self.tris, vm)
         self.assertGreater(texels, 1000)
         self.assertLess(rms, 0.5 * const_rms)   # measured 36.8 against 97.5 (0..255)
+        self.assertEqual(int(texels), 1830)
+
+    def test_tessellation_follows_the_visor_mask_and_the_whole_pass(self):
+        """The oracle numbers of the upgrade (env_reflect.py upgrade prints the full sweep; this is a third of it): the mask fit and the whole pass error,
+        OpenCE's per pixel result on the base mesh against this port on each mesh.  Measured on the full sweep: mask fit rms 36.8 / 20.7 / 13.5, whole pass
+        rms 10.44 / 4.90 / 3.18."""
+        soso_node, cube = self.src
+        faces = er.read_cube(self.m, cube.node["bitmap data"][0])
+        red = er.reflection_mask(self.m, soso_node)
+        us, vs = self.model.node["base map u scale"] or 1.0, self.model.node["base map v scale"] or 1.0
+        centre = self.v["p"].astype(np.float64).mean(0)
+        cams = er.camera_sweep(centre, (0.4, 1.6), (-30, 30, 80), (0, 120, 240))
+        base = er.mesh_arrays(self.v, us, vs, soso_node)
+        refs = [er.reference_image(faces, soso_node, base, self.tris, red, c, t) for c, t in cams]
+        tex = er.bake_sphere(faces, 128)
+        rms, fit = [], []
+        for level in (0, 1, 2):
+            vl, tl = (self.v, self.tris) if level == 0 else er.subdivide(self.v, self.tris, level)
+            uv = vl["uv"].astype(np.float64) / 32767.0 * np.array([us * soso_node["map u scale"], vs * soso_node["map v scale"]])
+            vm = er.fit_vertex_mask(red, uv, tl)
+            fit.append(er.mask_fit_error(red, uv, tl, vm)[0])
+            mesh = er.mesh_arrays(vl, us, vs, soso_node)
+            res = er.error_summary([(ref, er.port_image(tex, soso_node, mesh, tl, vm, c, t, pole="fade", fade=er.POLE_PARAMS[level])[0], cover)
+                                    for (c, t), (ref, cover) in zip(cams, refs)])
+            rms.append(res["rms"])
+        self.assertLess(fit[1], 0.7 * fit[0])
+        self.assertLess(fit[2], 0.8 * fit[1])
+        self.assertGreater(rms[0], 7.0)
+        self.assertLess(rms[1], 0.65 * rms[0])      # the first tessellation halves the error
+        self.assertLess(rms[2], rms[1])
+        self.assertLess(rms[2], 5.0)
+
+    def test_armor_mask_and_whole_pass(self):
+        """The armor reflection on the budgeted Chief: the soso values, the per vertex mask, and the whole pass against OpenCE's per pixel result on the same
+        mesh.  Measured on the full sweep (48 cameras): mask fit rms 29.9 (sampled at the vertex 48.8, best constant 58.6), whole pass rms 12.1 against
+        22.0 for a constant mask; the mapping alone (exact mask) 7.1."""
+        tag = [t for t in self.m.tags if t.index == 1386][0]
+        with mock.patch.dict(cm.BUDGETS, {1386: 1200, -1: 0}, clear=True):
+            _, _, (Va, Ia, parts) = cm.convert(self.m, tag)
+        shader = tag.node["shaders"][2]["shader"]
+        self.assertEqual(shader.path, er.ARMOR)
+        soso_node, cube = er.shader_env_source(shader)
+        self.assertEqual((cube.index, soso_node["perpendicular brightness"], soso_node["parallel brightness"]), (43, 1.0, 1.0))
+        self.assertEqual(tuple(soso_node["perpendicular tint color"]), tuple(soso_node["parallel tint color"]))   # no fresnel term: the colour is flat
+        part = [p for p in parts if p[0] == 2][0]
+        v = Va[part[2]:part[2] + part[3]]
+        tris = Ia[part[4]:part[4] + part[5]].astype(np.int64).tolist()
+        self.assertEqual(len(tris) // 3, 1134)
+        red = er.reflection_mask(self.m, soso_node)
+        us, vs = tag.node["base map u scale"] or 1.0, tag.node["base map v scale"] or 1.0
+        uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us * soso_node["map u scale"], vs * soso_node["map v scale"]])
+        stored = v["pad"]                       # the converter's own bytes
+        self.assertGreater(len(set(stored.tolist())), 20)    # a real mask, not a flat 255
+        rms, _, const_rms, texels = er.mask_fit_error(red, uv, tris, stored)
+        self.assertGreater(texels, 100000)
+        self.assertLess(rms, 0.6 * const_rms)   # measured 29.9 against 58.6
+        faces = er.read_cube(self.m, cube.node["bitmap data"][0])
+        tex = er.bake_sphere(faces, 128)
+        centre = (v["p"].min(0) + v["p"].max(0)) / 2
+        cams = er.camera_sweep(centre, (0.8, 1.6), (10, 40), (0, 120, 240))
+        mesh = er.mesh_arrays(v, us, vs, soso_node)
+        const_value = int(round(er.triangle_texels(uv, tris, red)[2].mean()))
+        got, const = [], []
+        for c, t in cams:
+            ref, cover = er.reference_image(faces, soso_node, mesh, tris, red, c, t)
+            got.append((ref, er.port_image(tex, soso_node, mesh, tris, stored, c, t)[0], cover))
+            const.append((ref, er.port_image(tex, soso_node, mesh, tris, np.full(len(stored), const_value, np.uint8), c, t)[0], cover))
+        a, b = er.error_summary(got, 200), er.error_summary(const, 200)
+        self.assertLess(a["rms"], 16.0)
+        self.assertLess(a["rms"], 0.75 * b["rms"])
+
+    def test_vram_of_the_sphere_maps(self):
+        """VRAM per map the runtime uploads: the 128 px sphere with its chain (docs "VRAM"): 43,696 B each; a 256 px one would be 174,768 B."""
+        import convert_bitmaps as cbm
+
+        def chain_bytes(side):
+            return 2 * sum((side >> k) ** 2 for k in range(side.bit_length())) + 6
+        self.assertEqual(chain_bytes(128), 43696)
+        self.assertEqual(chain_bytes(256), 174768)
+        self.assertEqual(chain_bytes(128), len(cbm.raw_encode([cbm.pack_pixels(np.asarray(l), cbm.FMT_565) for l in
+                                                               cbm.mip_chain(er.sphere_for_tag(self.m, self.tag), 128)])))
 
 
 if __name__ == "__main__":

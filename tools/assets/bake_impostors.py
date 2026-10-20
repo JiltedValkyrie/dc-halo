@@ -92,9 +92,9 @@ def find_idle(entries):
         if i >= 0:
             return i
     return next((i for i, (name, frames) in enumerate(entries) if "idle" in name and frames > 1), None)
-# Never cards: space-scale geometry and skies (level.c model_t.distant: no distance cut), first-person rigs, holograms and
-# effects that are additive throughout, markers.
-EXCLUDE = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "characters\\cortana\\", "effects\\",
+# Never cards: space-scale geometry and skies (level.c model_t.distant: no distance cut), first-person rigs, effects that are additive
+# throughout, markers. Cortana is not listed any more: her card is its own thing (cortana_card.py, one additive 256 px view).
+EXCLUDE = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\\", "effects\\",
            "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\")
 
 
@@ -495,6 +495,22 @@ def main(argv=None):
         # OpenCE model_definitions.h: detail_cutoff_pixels[0] is the struct's first cutoff (halotags calls it
         # "super high detail cutoff"); render_model draws nothing below it.
         cutoff0 = float(m.tags[tag].node["super high detail cutoff"] or 0.0)
+        if path == "characters\\cortana\\cortana":   # one additive 256 px front view, not a 58 view atlas (cortana_card.py)
+            import cortana_card
+            baked = cortana_card.static_card(model, cortana_card.load_textures(out, model, m, tint), cutoff0)
+            if baked is None:
+                infos.append({"tag": tag, "name": path, "skipped": "no textured surface", "model_crc": crc})
+                continue
+            blob, image = baked
+            if args.preview:
+                (out / "preview").mkdir(exist_ok=True)
+                image.save(out / "preview" / f"impostor_{tag:04d}_cortana.png")
+            rows.append((tag, blob))
+            infos.append({"tag": tag, "name": path, "side": cortana_card.STATIC_SIDE, "radius": round(model["radius"], 3),
+                          "half": round(struct.unpack_from("<f", blob, 16)[0], 3), "cutoff0": cutoff0, "bytes": len(blob),
+                          "model_crc": crc})
+            progress.emit("static", model=tag, done=n + 1, total=len(todo), status="baked", bytes=len(blob))
+            continue
         small = SMALL_RADIUS
         try:
             if tag in held:

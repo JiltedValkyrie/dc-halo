@@ -20,15 +20,20 @@ void corpse_clear(corpse_pool_t *p) { corpse_init(p); }
 /* The slot an actor body takes. objects.c:4208-4220 walks the garbage list from its end (the oldest) and skips whatever a player can
  * see; with no pressure (a free slot) nothing is collected at all. */
 static int pick_actor_slot(const corpse_pool_t *p, uint32_t frame) {
-    int unseen = -1, any = -1;
+    int unseen = -1, any = -1, placed = -1;
     for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++)
         if (!p->c[i].used) return i;
     for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) {
         const corpse_t *c = &p->c[i];
+        if (c->placed) {    /* _object_cannot_be_garbage_bit (units.c:4786): evicted only when nothing else is left */
+            if (placed < 0 || older(c, &p->c[placed])) placed = i;
+            continue;
+        }
         if (any < 0 || older(c, &p->c[any])) any = i;
         if (!recently_seen(c, frame) && (unseen < 0 || older(c, &p->c[unseen]))) unseen = i;
     }
-    return unseen >= 0 ? unseen : any;      /* every body in sight: DC departure, OpenCE would not collect */
+    if (unseen >= 0) return unseen;
+    return any >= 0 ? any : placed;         /* every body in sight: DC departure, OpenCE would not collect */
 }
 
 int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame) {
@@ -47,10 +52,11 @@ int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame) {
     c->clip = s->clip; c->clip_frames = s->clip_frames;
     c->seq = p->next_seq++;
     c->used = 1; c->is_player = s->is_player ? 1 : 0;
+    c->placed = (s->placed && !s->is_player) ? 1 : 0;
     /* A body is made in sight of the fight and is drawn on the next frame: stamp it rendered now, so a second death in the same moment
      * cannot evict the one that has not been drawn yet while older, drawn bodies are protected. */
     c->seen = 1; c->visible_stamp = frame;
-    c->done = (s->clip < 0 || s->clip_frames == 0);     /* no clip: nothing to play, nothing to move */
+    c->done = (s->clip < 0 || s->clip_frames == 0 || c->placed);     /* no clip: nothing to play, nothing to move; a placed body is already at its rest frame */
     return slot;
 }
 
@@ -74,6 +80,8 @@ const corpse_t *corpse_get(const corpse_pool_t *p, int slot) {
 }
 
 float corpse_pose_time(const corpse_t *c, uint32_t tick) {
+    if (c && c->placed && c->clip >= 0 && c->clip_frames != 0)
+        return (float)(c->clip_frames > 4 ? c->clip_frames - 4 : 0);    /* units.c:4782 death_frame_index = MAX(0, frame_count - 4) */
     if (!c || c->clip < 0 || c->clip_frames == 0 || tick < c->start_tick) return 0.0f;
     uint32_t t = tick - c->start_tick, last = (uint32_t)c->clip_frames - 1u;
     return (float)(t > last ? last : t);    /* one frame per 30 Hz tick, hold the last (units.c:10351-10391) */

@@ -83,7 +83,7 @@ static void pad_actions(controls_map_t *m, unsigned melee_button) {
 void controls_scheme_defaults(controls_map_t *m, int scheme) {
     memset(m, 0, sizeof(*m));
     switch (scheme) {
-    case SCHEME_FACE_MOVE:
+    case SCHEME_FACE_MOVE:   /* SOUTHPAW (STICK LOOKS): face diamond walks, stick looks; D-pad is the action diamond */
         set(m, ACT_FORWARD, PAD(PAD_Y), 0);
         set(m, ACT_BACK, PAD(PAD_A), 0);
         set(m, ACT_STRAFE_LEFT, PAD(PAD_X), 0);
@@ -101,17 +101,19 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
     case SCHEME_DUAL_STICK:
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
-        set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), PAD(PAD_DLEFT));
-        set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), PAD(PAD_DRIGHT));
-        set(m, ACT_LOOK_UP, PAD(PAD_RS_UP), PAD(PAD_DUP));
-        set(m, ACT_LOOK_DOWN, PAD(PAD_RS_DOWN), PAD(PAD_DDOWN));
+        set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
+        set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
+        set(m, ACT_LOOK_UP, PAD(PAD_RS_UP), 0);
+        set(m, ACT_LOOK_DOWN, PAD(PAD_RS_DOWN), 0);
         set(m, ACT_LOOK_LEFT, PAD(PAD_RS_LEFT), 0);
         set(m, ACT_LOOK_RIGHT, PAD(PAD_RS_RIGHT), 0);
         set(m, ACT_JUMP, PAD(PAD_A), 0);
         set(m, ACT_RELOAD, PAD(PAD_X), 0);
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
-        set(m, ACT_CROUCH, PAD(PAD_Y), 0);
+        set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);   /* toggle in level.c: D-pad down is not shared with swap */
         pad_actions(m, PAD(PAD_B));
+        set(m, ACT_GRENADE, PAD(PAD_DLEFT), 0);           /* overwrites the L+melee chord: two sticks, D-pad is free */
+        set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
         break;
     case SCHEME_KEY_MOUSE:   /* OpenCE port/linux/README.md "Controls" */
         set(m, ACT_FORWARD, KEY(0x1a), 0);        /* W */
@@ -132,20 +134,20 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), KEY(0x1e));   /* wheel either way, 1 */
         set(m, ACT_SWITCH_GRENADE, KEY(0x1b), 0);                 /* X */
         break;
-    default:   /* SCHEME_CLASSIC */
+    default:   /* SCHEME_CLASSIC (STICK MOVES): same D-pad actions as southpaw; stick walks, face buttons look */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
-        set(m, ACT_STRAFE_LEFT, PAD(PAD_DLEFT), 0);
-        set(m, ACT_STRAFE_RIGHT, PAD(PAD_DRIGHT), 0);
-        set(m, ACT_LOOK_UP, PAD(PAD_DUP), 0);
-        set(m, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
-        set(m, ACT_LOOK_LEFT, PAD(PAD_LS_LEFT), 0);
-        set(m, ACT_LOOK_RIGHT, PAD(PAD_LS_RIGHT), 0);
-        set(m, ACT_JUMP, PAD(PAD_A), 0);
-        set(m, ACT_RELOAD, PAD(PAD_X), 0);
-        set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
-        set(m, ACT_CROUCH, PAD(PAD_Y), 0);
-        pad_actions(m, PAD(PAD_B));
+        set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
+        set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
+        set(m, ACT_LOOK_UP, PAD(PAD_Y), 0);
+        set(m, ACT_LOOK_DOWN, PAD(PAD_A), 0);
+        set(m, ACT_LOOK_LEFT, PAD(PAD_X), 0);
+        set(m, ACT_LOOK_RIGHT, PAD(PAD_B), 0);
+        set(m, ACT_JUMP, PAD(PAD_DDOWN), 0);
+        set(m, ACT_RELOAD, PAD(PAD_DLEFT), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
+        set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
+        pad_actions(m, PAD(PAD_DRIGHT));
         break;
     }
 }
@@ -198,7 +200,7 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
     float shared_v[ACT_COUNT];
     memset(shared_v, 0, sizeof(shared_v));
     /* Inputs that swap weapon and crouch both take (in any map in use, the keyboard scheme's extra pad map included) are paired per
-     * input: a tap swaps, a hold crouches. The action's other inputs (wheel, LCTRL) keep acting at once. */
+     * input: a tap crouches, a hold swaps. The action's other inputs (wheel, LCTRL) keep acting at once. */
     idlist_t shared;
     memset(&shared, 0, sizeof(shared));
     for (int m = 0; m < nm; m++)
@@ -244,14 +246,14 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
         if (digital && v > 0.0f) out->digital |= 1u << a;
         if (has_shared) { shared_bits |= 1u << a; shared_v[a] = sv > 1.0f ? 1.0f : sv; }
         if (has_shared ? shared_down : plain_down) phys |= 1u << a;
-        if (plain_modifier || (has_shared && a == ACT_SWITCH_WEAPON)) deferred |= 1u << a;
+        if (plain_modifier || (has_shared && a == ACT_CROUCH)) deferred |= 1u << a;
     }
     uint32_t held = 0;
     for (int a = 0; a < ACT_COUNT; a++) {
         uint32_t bit = 1u << a;
         int down = (phys & bit) != 0, was = (st->phys_prev & bit) != 0;
         if (deferred & bit) {
-            /* a tap on release: the melee button that is also a modifier, the weapon swap that shares its button with crouch */
+            /* a tap on release: the melee button that is also a modifier, the crouch that shares its button with weapon swap */
             if (down && !was) { st->hold[a] = 0.0f; st->cancelled[a] = 0; }
             if (down) {
                 st->hold[a] += dt;
@@ -264,12 +266,12 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
             } else if (was && !st->cancelled[a] && st->hold[a] < CONTROLS_TAP_TIME) {
                 out->pressed |= bit;
             }
-            if (!(shared_bits & bit)) out->value[a] = 0.0f;   /* a shared swap keeps the action's other inputs (the wheel) */
+            if (!(shared_bits & bit)) out->value[a] = 0.0f;   /* a shared crouch keeps the action's other inputs */
             else if (out->value[a] > 0.0f) held |= bit;
-        } else if ((shared_bits & bit) && a == ACT_CROUCH) {
+        } else if ((shared_bits & bit) && a == ACT_SWITCH_WEAPON) {
             if (down) { if (!was) st->hold[a] = 0.0f; st->hold[a] += dt; } else st->hold[a] = 0.0f;
             if (down && st->hold[a] >= CONTROLS_TAP_TIME) { held |= bit; if (shared_v[a] > out->value[a]) out->value[a] = shared_v[a]; }
-            else if (out->value[a] > 0.0f) held |= bit;   /* crouch inputs that are not shared act at once */
+            else if (out->value[a] > 0.0f) held |= bit;   /* swap inputs that are not shared act at once */
         } else if (out->value[a] > 0.0f) {
             held |= bit;
         }
@@ -286,7 +288,9 @@ static const char *const action_names[ACT_COUNT] = {
     "MOVE FORWARD", "MOVE BACK", "STRAFE LEFT", "STRAFE RIGHT", "LOOK UP", "LOOK DOWN", "LOOK LEFT", "LOOK RIGHT",
     "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD", "ZOOM", "SWITCH WEAPON", "SWITCH GRENADE"
 };
-static const char *const scheme_names[CONTROLS_SCHEMES] = { "CLASSIC", "FACE BUTTONS MOVE", "DUAL STICK", "KEYBOARD + MOUSE" };
+static const char *const scheme_names[CONTROLS_SCHEMES] = {
+    "CLASSIC (STICK MOVES)", "SOUTHPAW (STICK LOOKS)", "DUAL STICK", "KEYBOARD + MOUSE"
+};
 
 const char *controls_action_name(int a) { return a >= 0 && a < ACT_COUNT ? action_names[a] : "?"; }
 const char *controls_scheme_name(int s) { return s >= 0 && s < CONTROLS_SCHEMES ? scheme_names[s] : "?"; }

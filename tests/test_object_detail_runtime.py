@@ -115,7 +115,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("model_detail_count = 0;", models)
         self.assertRegex(models, r"!translucent && m->detail && !posed && verts_left > 6")
         queue = self.body(text, "static void draw_model_detail(void) {")
-        self.assertIn("build_ctx(m, pl, NULL);", queue)                 # bind pose, as the queued opaque draw
+        self.assertIn("build_ctx(m, pl, NULL, NULL);", queue)           # bind pose, as the queued opaque draw (no lighting: the base pass has it)
         self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", queue)
         detail = self.body(text, "static void draw_detail(void) {")
         self.assertLess(detail.index("draw_model_detail();"), detail.index("for (uint32_t k = 0; material_detail_texture"))

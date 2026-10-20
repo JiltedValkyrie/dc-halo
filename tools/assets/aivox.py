@@ -204,8 +204,10 @@ class ExportError(ValueError):
     pass
 
 
-def load_plan(path=None):
+def load_plan(path=None, name=None):
+    """The plan; `maps.<name>` overrides its top level keys for that map (a30: a larger per-BSP bank cap, the tested budget in docs/AUDIO.md Dialogue and music on a30)."""
     plan = json.loads(Path(path or DEFAULT_PLAN).read_text(encoding="utf-8"))
+    plan.update(plan.get("maps", {}).get(name, {}))
     plan["slots"] = {int(k): int(v) for k, v in plan["slots"].items()}
     for k in plan["slots"]:
         if k not in SLOT_NAMES:
@@ -447,8 +449,8 @@ def split_dialog(audio, class19, scripted):
 
 
 # A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
-# voices is unmeasured and its dialogue/music is deferred (vehicles spec adaptation 11, follow-up F4). The units are silent.
-NO_VOCALS_YET = {"a30": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured); the units are silent"}
+# voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/AUDIO.md "Dialogue and music on a30"); a50 is not a compiled campaign.
+NO_VOCALS_YET = {"a50": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured, a50 bring-up J1); the units are silent"}
 
 
 # ---- driver ----------------------------------------------------------------------------------------------------------------
@@ -457,7 +459,7 @@ def export(name, plan_path=None, split=True, quiet=False):
     map_dir = ht.ROOT / "assets_build" / name
     audio = ht.audio_dir(name)
     sfx_dir = map_dir / "sfx"
-    plan = load_plan(plan_path)
+    plan = load_plan(plan_path, name)
     stale = [sfx_dir / "aivox.bin", sfx_dir / "play_blocks_aivox.json", map_dir / "aivox" / "clips.dat"]
     manifest_path = audio / "audio_manifest.json"
     if not manifest_path.exists():

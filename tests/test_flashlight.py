@@ -28,6 +28,13 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn('#include "flashlight.h"', text)
         self.assertNotIn("static inline float flash_term", text)
 
+    def test_crosshair_splash_uses_camera_forward_and_authored_range(self):
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("static void flashlight_aim_update(void)", text)
+        self.assertIn("cam[k] + fwd_axis[k] * FLASHLIGHT_RADIUS", text)
+        self.assertIn("flashlight_aim_update();", text)
+        self.assertIn("draw_flashlight_aim()", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "env_levels.h"
 #include "impostor.h"
 
 static int failures;
@@ -142,6 +143,10 @@ static void test_detail_levels(void) {
     CHECK(med->lod_pixels == 64 && med->card_pixels == 4 && med->card_distance == 12, "medium thresholds");
     CHECK(lo->lod_pixels == 96 && lo->card_pixels == 6 && lo->card_distance == 9, "performance thresholds");
     CHECK(lo->all_cards && lo->always_far && !med->all_cards && !med->always_far, "only performance forces actor cards and the lowest LOD");
+    /* the Chief's reflection quality rides on the preset (src/env_levels.h, docs/CAMPAIGN_PRESENTATION.md "Preset mapping") */
+    CHECK(lo->env_level == ENV_LEVEL_VISOR && med->env_level == ENV_LEVEL_TESS && hi->env_level == ENV_LEVEL_FULL, "env level per preset: visor, tessellated visor, full");
+    for (int i = 0; i < IMPOSTOR_DETAIL_LEVELS; i++)
+        CHECK(impostor_detail_levels[i].env_level >= ENV_LEVEL_VISOR && impostor_detail_levels[i].env_level <= ENV_LEVELS, "env level %d in range", i);
     const impostor_detail_t *levels[3] = { lo, med, hi };
     int far_at_60[3], card_at_3px[3], card_at_10wu[3], card_at_13wu[3];
     for (int i = 0; i < 3; i++) {

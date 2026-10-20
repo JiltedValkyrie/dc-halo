@@ -1,6 +1,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "impostor.h"
+#include "env_levels.h"
 
 /* impostors.pak blob (tools/assets/bake_impostors.py), little endian:
  *   0 'DCIM', 4 version u16, 6 cels u16, 8 side u16, 10 grid u16, 12 fmt u8, 13 flags u8, 14 mips u8, 15 pad,
@@ -67,6 +68,14 @@ static int motion_finite(const uint8_t *p) {
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
+/* Bytes of a twiddled, mipmapped VQ texture of one side (tools/assets/cbm.vq_encode): the 2048 byte codebook, one index per 2x2 block of every
+ * level down to 2x2, and the 1x1 level's index. 512 -> 89430, the size every 8 / 58 view atlas has; 1024 -> 351574. */
+static uint32_t motion_vq_bytes(unsigned side) {
+    uint32_t bytes = 2048 + 1;
+    for (unsigned s = side; s >= 2; s >>= 1) bytes += (s / 2) * (s / 2);
+    return bytes;
+}
+
 int impostor_motion_parse(impostor_motion_t *m, const void *blob, uint32_t size) {
     const uint8_t *b = blob;
     uint16_t version, views;
@@ -78,13 +87,17 @@ int impostor_motion_parse(impostor_motion_t *m, const void *blob, uint32_t size)
     memcpy(&atlas, b + 12, 4); memcpy(&roots, b + 16, 4); memcpy(&samples, b + 20, 4);
     memcpy(&m->graph_crc, b + 24, 4);
     memcpy(&m->model_crc, b + 28, 4);
-    if (version != 1 || !m->frames || !m->poses || m->poses > 32 || (views != 8 && views != 58) ||
+    /* Two layouts: the 8 / 58 view clip atlas (512 square, 16 x 16 cells of 32 px, up to 32 poses) and Cortana's one front view (1024
+     * square, 4 x 4 cells of 256 px, up to 16 poses: cortana_card.py, an additive card). */
+    int classic = views == 8 || views == 58, hires = views == 1;
+    if (version != 1 || !m->frames || !m->poses || m->poses > (hires ? 16u : 32u) || (!classic && !hires) ||
         roots != 32 || samples != roots + (uint32_t)m->frames * 28 ||
         atlas < samples + (uint32_t)m->poses * 20 || (atlas & 31) || atlas > size ||
         impostor_parse(&m->atlas, b + atlas, size - atlas) < 0 ||
         m->atlas.cels != views || (uint32_t)m->poses * views > (uint32_t)m->atlas.grid * m->atlas.grid ||
         m->atlas.tex_offset > size - atlas || m->atlas.fmt != 0 || m->atlas.flags != 7 ||
-        m->atlas.side != 512 || m->atlas.grid != 16 || m->atlas.mips != 10 || m->atlas.tex_size != 89430)
+        m->atlas.side != (hires ? 1024 : 512) || m->atlas.grid != (hires ? 4 : 16) || m->atlas.mips != (hires ? 11 : 10) ||
+        m->atlas.tex_size != motion_vq_bytes(m->atlas.side))
         return -1;
     m->texture_offset = atlas + m->atlas.tex_offset;
     m->roots = b + roots; m->samples = b + samples;
@@ -133,6 +146,19 @@ void impostor_motion_sample(const impostor_motion_t *m, float frame, impostor_sa
     out->half = motion_float(m->samples + pose * 20 + 4);
     memcpy(out->centre, m->samples + pose * 20 + 8, 12);
     out->first_cell = pose * m->atlas.cels;
+    unsigned lo = 0;   /* the last pose at or before the frame, and the next one */
+    while (lo + 1 < m->poses && frame >= motion_float(m->samples + (lo + 1) * 20)) lo++;
+    unsigned hi = lo + 1 < m->poses ? lo + 1 : lo;
+    float span = motion_float(m->samples + hi * 20) - motion_float(m->samples + lo * 20);
+    float t = hi != lo && span > 0.0f ? (frame - motion_float(m->samples + lo * 20)) / span : 0.0f;
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    unsigned pick[2] = { lo, hi };
+    out->pair_weight[0] = 1.0f - t; out->pair_weight[1] = t;
+    for (unsigned i = 0; i < 2; i++) {
+        out->pair_cell[i] = pick[i] * m->atlas.cels;
+        out->pair_half[i] = motion_float(m->samples + pick[i] * 20 + 4);
+        memcpy(out->pair_centre[i], m->samples + pick[i] * 20 + 8, 12);
+    }
 }
 
 void impostor_uv(const impostor_t *im, unsigned cel, float uv[4]) {
@@ -181,9 +207,9 @@ int impostor_card(const float c[3], const float up[3], const float right[3], flo
  * force_mesh (the object's representation is "mesh": OpenCE's only behaviour) skips every card rule but still obeys the
  * list (full: not drawn, never a card) and the mesh range, and is treated like an object without a card. */
 const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS] = {
-    { 96.0f, 6.0f, 9.0f, 1, 1 },                                   /* performance: actor cards, lowest LOD only */
-    { 64.0f, 4.0f, 12.0f, 0, 0 },                                  /* balanced: the old medium */
-    { 0.001f, IMPOSTOR_PIXELS, 1.0e9f, 0, 0 },                     /* fidelity: near mesh while the budget allows, far then cards by budget */
+    { 96.0f, 6.0f, 9.0f, 1, 1, ENV_LEVEL_VISOR },                  /* performance: actor cards, lowest LOD only; the Chief's visor on its base mesh */
+    { 64.0f, 4.0f, 12.0f, 0, 0, ENV_LEVEL_TESS },                  /* balanced: the old medium; the visor tessellated 4x */
+    { 0.001f, IMPOSTOR_PIXELS, 1.0e9f, 0, 0, ENV_LEVEL_FULL },     /* fidelity: near mesh while the budget allows, far then cards by budget; visor 16x + armor reflection */
 };
 
 int impostor_choose(const impostor_choice_t *c) {

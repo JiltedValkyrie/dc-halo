@@ -196,6 +196,24 @@ class RepresentationByteTests(unittest.TestCase):
         self.assertEqual([i.code for i in issues], ["lod_unknown"])
         self.assertEqual(next(r for r in rows if r["id"] == "scenery:0")["pl_lod"], 0)
 
+    def test_lod_is_written_for_every_kind_not_only_characters(self):
+        """User decision C (2026-10-19): the per-instance detail choice applies to every non-hero model, so a machine (door),
+        a vehicle row and plain scenery carry it in byte 29 bits 2-3 like a biped, and the validator accepts it."""
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "machine", 0, 200, (2, 2, 2), None, lod="low")
+        cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None, lod="high")
+        cp.set_placement_override(profile, "vehicle", 0, 169, (4, 4, 4), None, lod="low")
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual(issues, [])
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual((by_id["machine:0"]["pl_lod"], by_id["scenery:0"]["pl_lod"], by_id["vehicle:0"]["pl_lod"]), (2, 1, 2))
+        machine = next(p for p in files["a10a"] if p[28] == 5)
+        self.assertEqual((machine[29] & 3, machine[29] >> 2), (1, 2))                 # a machine stays a Model, LOD low
+        scenery = next(p for p in files["a10a"] if struct.unpack_from("<I", p)[0] == 100 and p[28] == 0)
+        self.assertEqual(scenery[29] >> 2, 1)
+        lod_errors = [i for i in cp.check_profile(profile) if i.code == "lod_unknown"]
+        self.assertEqual(lod_errors, [])
+
     def test_cull_distance_out_of_range_is_rejected(self):
         for bad in (-1, 0.01, 7000, "far", True):
             profile = cp.default_profile()

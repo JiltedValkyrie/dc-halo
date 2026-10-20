@@ -290,6 +290,16 @@ def _draw_icon(p: QPainter, name: str, color: QColor):
     elif name == "x":
         p.drawLine(QPointF(6, 6), QPointF(18, 18))
         p.drawLine(QPointF(18, 6), QPointF(6, 18))
+    elif name == "disc":
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawEllipse(QPointF(12, 12), 2.5, 2.5)
+        p.drawArc(QRectF(6.5, 6.5, 11, 11), 100 * 16, 70 * 16)
+    elif name == "help":
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawArc(QRectF(9, 6.5, 6, 6), -60 * 16, 240 * 16)
+        p.drawLine(QPointF(13.5, 12), QPointF(12, 14))
+        p.setBrush(fill)
+        p.drawEllipse(QPointF(12, 17.3), 0.7, 0.7)
     else:   # unknown glyph: a square so a typo is visible
         p.drawRect(QRectF(5, 5, 14, 14))
 
@@ -362,14 +372,18 @@ def make_line() -> QFrame:
 class Chip(QLabel):
     """A small rounded status pill (colour from the state)."""
 
-    def __init__(self, text="", color=C["dim"], parent=None):
+    def __init__(self, text="", color=C["dim"], parent=None, big=False):
         super().__init__(parent)
+        self.big = big
+        self.color = color
         self.set(text, color)
 
     def set(self, text, color):
         self.setText(text)
+        self.color = color
+        size = "font-size: 11pt; padding: 4px 14px; border-radius: 12px;" if self.big else "padding: 1px 8px; border-radius: 8px;"
         self.setStyleSheet(f"QLabel {{ background: {rgba(color, 0.18)}; color: {color}; border: 1px solid {rgba(color, 0.5)};"
-                           " border-radius: 8px; padding: 1px 8px; font-weight: 600; }")
+                           f" {size} font-weight: 600; }}")
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
 
 
@@ -378,9 +392,19 @@ class SegmentedControl(QWidget):
     shows no selection."""
     chosen = Signal(str)
 
-    # (id, label, icon glyph, icon colour key)
-    OPTIONS = (("default", "Default", "default", "dim"), ("model", "Model", "model", "model"), ("card", "Card", "card", "card"))
-    LOD_OPTIONS = (("auto", "Auto", "default", "dim"), ("high", "High", "model", "model"), ("low", "Low", "model", "dim"))
+    # (id, label, icon glyph, icon colour key[, tooltip])
+    OPTIONS = (("model", "3D model", "model", "model", "Always draw the real 3D model."),
+               ("card", "Flat picture (card)", "card", "card",
+                "Draw a flat picture of the model that turns to face the camera: much cheaper, looks flat up close. "
+                "Needs a baked card."),
+               ("default", "Automatic", "default", "dim", "Let the game decide (it draws the 3D model)."))
+    LOD_OPTIONS = (("auto", "Automatic", "default", "dim",
+                    "The game picks: the low version when far away or when the frame is busy (people past about "
+                    f"{S.wu_to_m(S.ACTOR_LOW_DISTANCE):.0f} m / {S.ACTOR_LOW_DISTANCE:g} world units)."),
+                   ("high", "Always high", "model", "model",
+                    "Always the detailed version, even far away or when the frame is busy (only when the frame has no room "
+                    "left does the game still use the low one)."),
+                   ("low", "Always low", "model", "dim", "Always the simple, cheaper version, even up close."))
 
     def __init__(self, parent=None, options=None):
         super().__init__(parent)
@@ -389,9 +413,12 @@ class SegmentedControl(QWidget):
         lay.setSpacing(0)
         self.buttons = {}
         options = options or self.OPTIONS
-        for i, (oid, text, glyph, color) in enumerate(options):
+        self.tips = {}
+        for i, (oid, text, glyph, color, *tip) in enumerate(options):
             b = QToolButton()
             b.setText(" " + text)
+            self.tips[oid] = tip[0] if tip else ""
+            b.setToolTip(self.tips[oid])
             b.setIcon(icon(glyph, C[color]))
             b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -413,7 +440,7 @@ class SegmentedControl(QWidget):
         for oid, _, enabled, reason in choices:
             b = self.buttons[oid]
             b.setEnabled(enabled)
-            b.setToolTip(reason or "")
+            b.setToolTip(reason or self.tips.get(oid, ""))
             b.setChecked(value == oid)
         for b in self.buttons.values():
             if value is None:
@@ -505,6 +532,8 @@ class FallbackViewport(QWidget):
     entityDoubleClicked = Signal(str)
     statusMessage = Signal(str)
     frameFailed = Signal()
+    contextMenuRequested = Signal(object, object)   # (global point, key or None): right click
+    hoverChanged = Signal(object)
     renderer_string = "Fallback 2D plan view (no OpenGL viewport)"
 
     def __init__(self, reason="", parent=None):
@@ -595,22 +624,38 @@ class FallbackViewport(QWidget):
         for e in self.entities:
             pt = self._screen(e.position[0], e.position[1])
             color = QColor(C["card"] if e.shown_as == "card" else C["model"])
+            if e.disabled:
+                color.setAlpha(70)                   # removed from the game: a ghost
             p.setPen(QPen(QColor("#ffffff"), 2) if e.key in self.selection else Qt.NoPen)
             p.setBrush(color)
             p.drawEllipse(pt, 5, 5)
             if self.show_flags.get("labels") and self._zoom > 4:
                 p.setPen(QColor(C["dim"]))
-                p.drawText(pt + QPointF(7, 4), e.label)
+                p.drawText(pt + QPointF(7, 4), e.label + ("  [REMOVED]" if e.disabled else ""))
 
-    def mousePressEvent(self, ev):
-        if ev.button() != Qt.LeftButton:
-            return
+    def key_at(self, x, y):
         best, best_d = None, 144.0
         for e in self.entities:
+            if getattr(e, "context", False):
+                continue
             pt = self._screen(e.position[0], e.position[1])
-            d = (pt.x() - ev.position().x()) ** 2 + (pt.y() - ev.position().y()) ** 2
+            d = (pt.x() - x) ** 2 + (pt.y() - y) ** 2
             if d < best_d:
                 best, best_d = e.key, d
+        return best
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.RightButton:            # the plan view has no fly: a right click is the context menu
+            key = self.key_at(ev.position().x(), ev.position().y())
+            if key is not None and key not in self.selection:
+                self.selection = {key}
+                self.update()
+                self.selectionChanged.emit({key})
+            self.contextMenuRequested.emit(ev.globalPosition().toPoint(), key)
+            return
+        if ev.button() != Qt.LeftButton:
+            return
+        best = self.key_at(ev.position().x(), ev.position().y())
         mods = ev.modifiers()
         keys = set(self.selection)
         if best is None:
@@ -644,13 +689,15 @@ class OutlinerTree(QTreeWidget):
 
 
 class OutlinerPanel(QWidget):
-    """Scene-wide actor tree: BSP (cutscenes) -> Model -> actor, with search, filters, badges and a right-click menu."""
+    """Scene-wide tree: plain category (People, Enemies & allies, Vehicles, Doors & switches, Props, ...) -> model or group ->
+    thing, with category chips, search, filters, plain badges (Removed, Script uses it, Not in campaign) and a right-click menu."""
     selectionChanged = Signal(list)          # keys, user driven only
     contextRequested = Signal(object, list)  # global pos, keys
     filterChanged = Signal()
     activated = Signal(list)                 # double click / Enter: focus these keys
 
-    COLS = ("Name", "Model", "Shown as", "", "", "Flags")
+    COLS = ("Name", "Model", "Shown as", "", "", "Notes")
+    CHIP_COLUMNS = 3
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -659,25 +706,34 @@ class OutlinerPanel(QWidget):
         self._by_key = {}
         self._syncing = False
         self._kinds = []
+        self._categories = []
+        self.chips = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 8, 8, 8)
         lay.setSpacing(6)
         row = QHBoxLayout()
         row.setSpacing(6)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search name, model, kind...")
+        self.search.setPlaceholderText("Search: name, model, category...")
+        self.search.setToolTip("Type part of a name (crewman, door, crate...). Every word must match.")
         self.search.setClearButtonEnabled(True)
         self.search.addAction(icon("search", C["dim"]), QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self._on_filter_changed)
         row.addWidget(self.search, 1)
         self.filter_button = QToolButton()
         self.filter_button.setIcon(icon("filter"))
-        self.filter_button.setToolTip("Filters: kind, shown as, has override, card missing")
+        self.filter_button.setToolTip("More filters: removed from the game, kind, shown as, has a choice, card missing")
         self.filter_button.setPopupMode(QToolButton.InstantPopup)
         self.filter_menu = QMenu(self.filter_button)
         self.filter_button.setMenu(self.filter_menu)
         row.addWidget(self.filter_button)
         lay.addLayout(row)
+        self.chip_host = QWidget()
+        self.chip_host.setToolTip("Show only these categories (click again to show everything)")
+        self.chip_grid = QtWidgets.QGridLayout(self.chip_host)
+        self.chip_grid.setContentsMargins(0, 0, 0, 0)
+        self.chip_grid.setSpacing(4)
+        lay.addWidget(self.chip_host)
         self.count = make_label("", "dim")
         lay.addWidget(self.count)
         self.tree = OutlinerTree()
@@ -694,13 +750,22 @@ class OutlinerPanel(QWidget):
         head.setMinimumSectionSize(22)
         head.setSectionResizeMode(0, QHeaderView.Stretch)            # Name takes whatever the narrow columns leave
         head.setSectionResizeMode(1, QHeaderView.Interactive)
-        for c, width in ((2, 58), (3, 24), (4, 24), (5, 54)):
+        head.setSectionResizeMode(5, QHeaderView.Interactive)
+        for c, width in ((2, 70), (3, 24), (4, 24)):
             head.setSectionResizeMode(c, QHeaderView.Fixed)
             self.tree.setColumnWidth(c, width)
         self.tree.setColumnWidth(1, 96)
+        self.tree.setColumnWidth(5, 100)
         self.tree.setTextElideMode(Qt.ElideMiddle)                  # 'h gun rack #12' loses its middle, never its number
         self.tree.setIndentation(14)
-        self.tree.setHeaderLabels(["Name", "Model", "Shown as", "Ovr", "Card", "Flags"])
+        self.tree.setHeaderLabels(["Name", "Model", "Shown as", "", "", "Notes"])
+        hi = self.tree.headerItem()
+        for c, tip in ((0, "Plain name; the level's own name is in brackets"), (1, "The model it is drawn with"),
+                       (2, "3D model or flat picture (card); for markers what they are"),
+                       (3, "A dot: you made a choice for it (not Automatic)"), (4, "Card state, when it is a flat picture"),
+                       (5, "Removed = left out of the game. Script uses it = a mission script or cutscene needs it. "
+                           "Not in campaign = the campaign never loads it.")):
+            hi.setToolTip(c, tip)
         self.tree.itemSelectionChanged.connect(self._on_selection)
         self.tree.customContextMenuRequested.connect(self._on_context)
         self.tree.itemDoubleClicked.connect(self._on_double)
@@ -708,10 +773,38 @@ class OutlinerPanel(QWidget):
         self._build_filter_menu()
 
     # -- filter UI
+    def _build_chips(self, categories):
+        """One checkable chip per category present (none checked = everything)."""
+        while self.chip_grid.count():
+            w = self.chip_grid.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        self.chips = {}
+        for i, cat in enumerate(categories):
+            b = QToolButton()
+            b.setText(cat)
+            b.setCheckable(True)
+            b.setChecked(cat in self.filter.categories)
+            b.setToolTip(f"Show only {cat.lower()} (several chips can be on; none on shows everything)")
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setStyleSheet(f"QToolButton {{ background:{C['panel2']}; border:1px solid {C['border']}; border-radius:9px; "
+                            f"padding:1px 8px; }} QToolButton:checked {{ background:{C['select_dim']}; border-color:{C['select']}; "
+                            "color:white; }")
+            b.toggled.connect(self._on_filter_changed)
+            self.chip_grid.addWidget(b, i // self.CHIP_COLUMNS, i % self.CHIP_COLUMNS)
+            self.chips[cat] = b
+        self.chip_host.setVisible(bool(categories))
+
     def _build_filter_menu(self, kinds=()):
         m = self.filter_menu
         m.clear()
         self._kind_actions = {}
+        self._removed_action = m.addAction("Removed from game (only those)")
+        self._removed_action.setCheckable(True)
+        self._removed_action.setChecked(self.filter.removed)
+        self._removed_action.setToolTip("Show only the things you removed from the game, to put them back")
+        self._removed_action.toggled.connect(self._on_filter_changed)
+        m.addSeparator()
         kinds_menu = m.addMenu("Kind")
         for kind in kinds:
             a = kinds_menu.addAction(kind.replace("_", " "))
@@ -723,14 +816,14 @@ class OutlinerPanel(QWidget):
         shown = m.addMenu("Shown as")
         group = QActionGroup(shown)
         self._shown_actions = {}
-        for key, text in (("", "Any"), ("model", "Model"), ("card", "Card")):
+        for key, text in (("", "Any"), ("model", "3D model"), ("card", "Flat picture (card)")):
             a = shown.addAction(text)
             a.setCheckable(True)
             a.setChecked(self.filter.shown_as == key)
             group.addAction(a)
             a.toggled.connect(self._on_filter_changed)
             self._shown_actions[key] = a
-        self._override_action = m.addAction("Has override")
+        self._override_action = m.addAction("You made a choice (not Automatic)")
         self._override_action.setCheckable(True)
         self._override_action.setChecked(self.filter.has_override)
         self._override_action.toggled.connect(self._on_filter_changed)
@@ -747,20 +840,30 @@ class OutlinerPanel(QWidget):
         self.search.blockSignals(False)
         self.filter = S.OutlinerFilter()
         self._build_filter_menu(self._kinds)
+        self._build_chips(self._categories)
         self._update_filter_button()
         self.filterChanged.emit()
+
+    def set_category_filter(self, categories):
+        """Turn the category chips on for exactly `categories` (tests and scripts)."""
+        for cat, b in self.chips.items():
+            b.blockSignals(True)
+            b.setChecked(cat in categories)
+            b.blockSignals(False)
+        self._on_filter_changed()
 
     def _on_filter_changed(self, *_):
         kinds = frozenset(k for k, a in self._kind_actions.items() if a.isChecked())
         shown = next((k for k, a in self._shown_actions.items() if a.isChecked() and k), "")
+        cats = frozenset(c for c, b in self.chips.items() if b.isChecked())
         self.filter = S.OutlinerFilter(self.search.text(), kinds, shown, self._override_action.isChecked(),
-                                       self._missing_action.isChecked())
+                                       self._missing_action.isChecked(), cats, self._removed_action.isChecked())
         self._update_filter_button()
         self.filterChanged.emit()
 
     def _update_filter_button(self):
         f = self.filter
-        active = bool(f.kinds or f.shown_as or f.has_override or f.card_missing)
+        active = bool(f.kinds or f.shown_as or f.has_override or f.card_missing or f.removed)
         self.filter_button.setIcon(icon("filter", C["accent"] if active else C["text"]))
         self.filter_button.setStyleSheet(f"QToolButton {{ border-color: {C['accent']}; }}" if active else "")
 
@@ -772,9 +875,15 @@ class OutlinerPanel(QWidget):
         if kinds != self._kinds:
             self._kinds = kinds
             self._build_filter_menu(kinds)
+        order = {c: i for i, c in enumerate(S.CATEGORIES)}
+        categories = sorted({i.category for i in items if i.category}, key=lambda c: order.get(c, 99))
+        if categories != self._categories:
+            self._categories = categories
+            self._build_chips(categories)
         expanded = self._expanded_paths()
         scroll = self.tree.verticalScrollBar().value()
         shown = S.filter_items(self._items, self.filter)
+        shown.sort(key=lambda i: order.get(i.category, 99))         # categories in their fixed order, stable inside
         self._syncing = True
         self.tree.setUpdatesEnabled(False)
         self.tree.clear()
@@ -782,9 +891,9 @@ class OutlinerPanel(QWidget):
         bsp_groups = {}
         multi = len({b for i in shown for b in (i.bsp_names or ("",))}) > 1
         for item in shown:
-            if item.group:                                   # gameplay layers: Layer > encounter > squad (never by model)
+            if item.group:                                   # category > model or group > thing
                 parent = self.tree.invisibleRootItem()
-                path = ("gameplay",)
+                path = ("cat",)
                 for depth, part in enumerate(item.group):
                     path = path + (part,)
                     parent = self._group(bsp_groups, parent, path, part, "layer" if depth == 0 else "model")
@@ -866,34 +975,36 @@ class OutlinerPanel(QWidget):
             g.setExpanded(path in expanded or (first and (top or count <= 120)))
 
     def _fill(self, it, item: S.OutlinerItem):
+        name = item.display or item.label
         if item.source == "gameplay":
-            it.setText(0, item.label)
+            it.setText(0, name)
             it.setIcon(0, icon("dot", C["warn"] if item.disabled else C["accent"]))
             it.setText(1, item.model_short if item.model_tag is not None else "")
             it.setText(2, item.badge.lower())
             it.setIcon(3, QIcon())
             it.setIcon(4, QIcon())
-            it.setText(5, "off" if item.disabled else "")
+            it.setText(5, ", ".join(item.badges))
             it.setForeground(5, QBrush(QColor(C["warn"])))
+            self._ghost(it, item.disabled)
             tip = item.tooltip
             for c in (0, 1, 2, 5):
                 it.setToolTip(c, tip)
             return
         card = item.shown_as == "card"
-        it.setText(0, item.label)
+        it.setText(0, name)
         it.setIcon(0, icon("card" if card else "model", C["card"] if card else C["model"]))
         it.setText(1, item.model_short)
-        it.setText(2, "Card" if card else "Model")
+        it.setText(2, "Picture" if card else "3D model")
         it.setForeground(2, QBrush(QColor(C["card"] if card else C["model"])))
         font = it.font(2)
         font.setBold(item.override is not None)
         it.setFont(2, font)
         if item.override:
             it.setIcon(3, icon("dot", C["card"] if item.override == "card" else C["model"]))
-            it.setToolTip(3, f"Override: {S.REP_LABEL[item.override]}")
+            it.setToolTip(3, f"Your choice: {S.REP_PLAIN[item.override]}")
         else:
             it.setIcon(3, QIcon())
-            it.setToolTip(3, "No override (Default)")
+            it.setToolTip(3, "Automatic (no choice made)")
         if item.card_state:
             name, color = STATE_ICON[item.card_state]
             if item.stale_card and item.card_state == cp.READY:
@@ -902,22 +1013,22 @@ class OutlinerPanel(QWidget):
             it.setToolTip(4, S.STATE_TEXT.get(item.card_state, item.card_state) + (f"\n{item.card_reason}" if item.card_reason else ""))
         else:
             it.setIcon(4, QIcon())
-        flags = []
-        if item.disabled:
-            flags.append("off")
-        if item.source == "placement" and not item.in_campaign:
-            flags.append("unused")
-        if item.script_created:
-            flags.append("script")
-        if item.vehicle:
-            flags.append("vehicle")
+        flags = list(item.badges)
         if item.cull_distance is not None and not item.disabled:
-            flags.append(f"{item.cull_distance:g}wu")
-        it.setText(5, " ".join(flags))
-        it.setForeground(5, QBrush(QColor(C["warn"] if "unused" in flags or "off" in flags else C["dim"])))
+            flags.append(f"up to {S.wu_to_m(item.cull_distance):.0f} m")
+        it.setText(5, ", ".join(flags))
+        it.setForeground(5, QBrush(QColor(C["warn"] if "Removed" in flags or "Not in campaign" in flags else C["dim"])))
+        self._ghost(it, item.disabled)
         tip = item.tooltip
         for c in (0, 1, 2, 5):
             it.setToolTip(c, tip)
+
+    @staticmethod
+    def _ghost(it, removed):
+        """A thing removed from the game: its name in italics (the viewport draws it as a ghost)."""
+        font = it.font(0)
+        font.setItalic(bool(removed))
+        it.setFont(0, font)
 
     def update_items(self, items, alive=None):
         """Refresh the visible rows in place (override/card changes) without rebuilding; rebuild when a filter is on."""
@@ -1039,6 +1150,23 @@ class CardRow(QFrame):
             lay.addWidget(btn)
 
 
+INFO_HELP = {
+    "What": "The category it is listed under on the left (People, Props, Doors & switches...).",
+    "Name": "The level's own name for it (the scenario name).",
+    "Kind": "The level's object type (biped = person, scenery = prop, machine = door or lift, control = switch).",
+    "Model": "The 3D model it is drawn with.",
+    "Scene": "The cutscene it belongs to.",
+    "BSP": "The part of the level it is in.",
+    "Layer": "Which mission data it comes from.",
+    "Alive": "When it exists in the cutscene (in ticks, 30 per second).",
+    "In campaign": "No: the campaign never loads this kind of level row, so changes here do nothing in the campaign.",
+    "Script created": "A mission script creates it (it is not there from the start).",
+    "Script uses it": "A mission script or cutscene needs it: removing it may break the mission.",
+    "Draws out to": "How far away the game still draws it.",
+    "Pickup at runtime": "What the game makes of it when you walk over it.",
+}
+
+
 class DetailsPanel(QWidget):
     """Shows only the controls shared by every selected item (state.shared_fields decides which)."""
     representationChosen = Signal(str)
@@ -1068,9 +1196,12 @@ class DetailsPanel(QWidget):
         self.lay.setContentsMargins(12, 12, 12, 12)
         self.lay.setSpacing(8)
         self.header = make_label("Nothing selected", "title")
+        self.header.setToolTip("Click a thing in the 3D view or in the list above. Ctrl+click adds more.")
         self.sub = make_label("", "dim", wrap=True)
         self.lay.addWidget(self.header)
         self.lay.addWidget(self.sub)
+        self.hint = make_label("Click a thing in the 3D view or the list to change it here.", "dim", wrap=True)
+        self.lay.addWidget(self.hint)
         self.info = QFormLayout()
         self.info.setLabelAlignment(Qt.AlignRight)
         self.info.setHorizontalSpacing(12)
@@ -1079,18 +1210,21 @@ class DetailsPanel(QWidget):
         self.info_host.setLayout(self.info)
         self.lay.addWidget(self.info_host)
         # representation
-        self.rep_title = make_label("REPRESENTATION", "section")
+        self.rep_title = make_label("SHOW AS", "section")
+        self.rep_title.setToolTip("How the game draws it: the real 3D model, or a flat picture (card) that is much cheaper.")
         self.rep = SegmentedControl()
+        self.rep.setObjectName("showAs")
         self.rep.chosen.connect(self._rep_chosen)
         self.shown = make_label("", "dim", wrap=True)
         self.rep_note = make_label("", "dim", wrap=True)
         for w in (self.rep_title, self.rep, self.shown, self.rep_note):
             self.lay.addWidget(w)
-        # character LOD (Dreamcast departure: src/level.c draw_models character LOD rule)
-        self.lod_title = make_label("LOD", "section")
+        # detail (LOD; a Dreamcast departure: src/level.c draw_models, the per-instance LOD rule)
+        self.lod_title = make_label("DETAIL", "section")
+        self.lod_title.setToolTip("Models have a detailed version and a simple one. Pick which one the game draws.")
         self.lod = SegmentedControl(options=SegmentedControl.LOD_OPTIONS)
-        self.lod.setToolTip("Auto: the low version past 9 wu or while the frame is over 5000 triangles. "
-                            "High: never lowered. Low: always the low version.")
+        self.lod.setObjectName("detail")
+        self.lod.setToolTip("Automatic: the game picks. Always high: the detailed version. Always low: the simple version.")
         self.lod.chosen.connect(self._lod_chosen)
         self.lod_note = make_label("", "dim", wrap=True)
         for w in (self.lod_title, self.lod, self.lod_note):
@@ -1098,7 +1232,9 @@ class DetailsPanel(QWidget):
             w.setVisible(False)
         # model swap
         self.model_title = make_label("MODEL", "section")
+        self.model_title.setToolTip("Draw this person with another model (only the look changes).")
         self.model = QComboBox()
+        self.model.setToolTip("Pick another model. Type to search.")
         self.model.setEditable(True)
         self.model.setInsertPolicy(QComboBox.NoInsert)
         comp = self.model.completer()
@@ -1130,11 +1266,15 @@ class DetailsPanel(QWidget):
         vb = QVBoxLayout(self.variant_box)
         vb.setContentsMargins(0, 0, 0, 0)
         vb.setSpacing(4)
-        vb.addWidget(make_label("VARIANT (PERMUTATION)", "section"))
+        variant_title = make_label("LOOK VARIANT", "section")
+        variant_title.setToolTip("Some models have variants (another face, helmet or colour). The number picks one.")
+        vb.addWidget(variant_title)
         vrow = QHBoxLayout()
-        self.variant_override = QCheckBox("Override")
+        self.variant_override = QCheckBox("Choose")
+        self.variant_override.setToolTip("Tick to pick the variant yourself; untick to use the level's own.")
         self.variant_override.toggled.connect(self._variant_toggled)
         self.variant = QSpinBox()
+        self.variant.setToolTip("The variant number (permutation) the model uses.")
         self.variant.setRange(-32768, 32767)
         self.variant.valueChanged.connect(self._variant_changed)
         vrow.addWidget(self.variant_override)
@@ -1148,22 +1288,26 @@ class DetailsPanel(QWidget):
         db = QVBoxLayout(self.dc_box)
         db.setContentsMargins(0, 0, 0, 0)
         db.setSpacing(4)
-        db.addWidget(make_label("DREAMCAST TUNING", "section"))
-        self.enabled = QCheckBox("Exists on the Dreamcast")
-        self.enabled.setToolTip("Unticked: the placement is left out of the .pl files, the object is not in the build. "
-                                "OpenCE creates it; this is a user departure. Devices cannot be disabled.")
+        game_title = make_label("IN THE GAME", "section")
+        game_title.setToolTip("Whether the game has it at all, and how far away you can still see it.")
+        db.addWidget(game_title)
+        self.enabled = QCheckBox("In the game")
+        self.enabled.setToolTip("Untick (or press Delete) to remove it from the game: the Dreamcast build leaves it out. "
+                                "Tick again (Edit > Put back) to bring it back. Doors and switches cannot be removed.")
         self.enabled.toggled.connect(self._enabled_toggled)
         db.addWidget(self.enabled)
         crow = QHBoxLayout()
-        self.cull_override = QCheckBox("Draw distance")
-        self.cull_override.setToolTip("Stop drawing the placement beyond this many world units (src/level.c placement_reach). "
-                                      "Default: 15 wu as a model, 88 wu as a card.")
+        self.cull_override = QCheckBox("Visible up to")
+        self.cull_override.setToolTip("Tick to hide it when the camera is farther than this many metres "
+                                      f"(normally about {S.wu_to_m(S.DEFAULT_REACH_MODEL):.0f} m as a 3D model, "
+                                      f"{S.wu_to_m(S.DEFAULT_REACH_CARD):.0f} m as a picture). Untick for the normal distance.")
         self.cull_override.toggled.connect(self._cull_toggled)
         self.cull = QDoubleSpinBox()
-        self.cull.setRange(0.1, 6553.5)
-        self.cull.setDecimals(1)
-        self.cull.setSingleStep(1.0)
-        self.cull.setSuffix(" wu")
+        self.cull.setToolTip("Metres (one world unit is 3.048 m). Smaller = it disappears sooner, the game draws less.")
+        self.cull.setRange(1.0, math.floor(S.wu_to_m(cp.CULL_MAX)))
+        self.cull.setDecimals(0)
+        self.cull.setSingleStep(5.0)
+        self.cull.setSuffix(" m")
         self.cull.setKeyboardTracking(False)
         self.cull.valueChanged.connect(self._cull_changed)
         crow.addWidget(self.cull_override)
@@ -1183,7 +1327,8 @@ class DetailsPanel(QWidget):
         fl = QVBoxLayout(self.footer)
         fl.setContentsMargins(12, 8, 12, 10)
         fl.setSpacing(6)
-        self.cards_title = make_label("CARD STATUS", "section")
+        self.cards_title = make_label("FLAT PICTURE (CARD) STATUS", "section")
+        self.cards_title.setToolTip("A flat picture must be baked once per model before the game can show it.")
         fl.addWidget(self.cards_title)
         self.cards_host = QWidget()
         self.cards_lay = QVBoxLayout(self.cards_host)
@@ -1232,11 +1377,11 @@ class DetailsPanel(QWidget):
         self.cull.setEnabled(on)
         if self._updating:
             return
-        self.cullChanged.emit(float(self.cull.value()) if on else None)
+        self.cullChanged.emit(S.m_to_wu(self.cull.value()) if on else None)    # the profile keeps world units
 
     def _cull_changed(self, value):
         if not self._updating and self.cull_override.isChecked():
-            self.cullChanged.emit(float(value))
+            self.cullChanged.emit(S.m_to_wu(value))
 
     def _enabled_toggled(self, on):
         if not self._updating:
@@ -1261,6 +1406,7 @@ class DetailsPanel(QWidget):
         self.header.setText(f.header)
         one = f.count == 1
         self.sub.setVisible(one)
+        self.hint.setVisible(f.count == 0)
         self._clear_form()
         for label, value in [*f.info, *f.extras]:
             lab = make_label(f"{self._value_text(value)}")
@@ -1269,6 +1415,9 @@ class DetailsPanel(QWidget):
             lab.setWordWrap(True)
             lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
             key = make_label(label, "dim")
+            help_text = INFO_HELP.get(label, "Read only: what the level or mission data says.")
+            key.setToolTip(help_text)
+            lab.setToolTip(help_text)
             self.info.addRow(key, lab)
         self.info_host.setVisible(f.count > 0)
         has_rep = f.representation.visible
@@ -1280,15 +1429,15 @@ class DetailsPanel(QWidget):
             self.rep.set_state(sel, f.representation.choices)
             shown = f.shown_as
             if shown is S.MIXED:
-                self.shown.setText("Shown on the Dreamcast as: mixed")
+                self.shown.setText("The game draws them: some as 3D models, some as flat pictures")
             else:
-                self.shown.setText(f"Shown on the Dreamcast as: {'a card (impostor)' if shown == 'card' else 'the model'}")
+                self.shown.setText(f"The game draws it as: {'a flat picture (card)' if shown == 'card' else 'a 3D model'}")
             reasons = [c[3] for c in f.representation.choices if not c[2] and c[3]]
             self.rep_note.setText(" ".join(dict.fromkeys(reasons)) if reasons else "")
             if value is S.MIXED:
                 self.rep_note.setText(("The selection disagrees: pick one to apply it to all. " + self.rep_note.text()).strip())
         self.rep_note.setVisible(bool(self.rep_note.text()) and has_rep)
-        # character LOD
+        # detail
         has_lod = f.lod.visible
         self.lod_title.setVisible(has_lod)
         self.lod.setVisible(has_lod)
@@ -1296,6 +1445,7 @@ class DetailsPanel(QWidget):
         if has_lod:
             value = f.lod.value
             self.lod.set_state(None if value is S.MIXED else {None: "auto", "high": "high", "low": "low"}[value], f.lod.choices)
+            self.lod.setEnabled(f.lod.enabled)
             note = f.lod.reason
             if value is S.MIXED:
                 note = ("The selection disagrees: pick one to apply it to all. " + note).strip()
@@ -1323,8 +1473,8 @@ class DetailsPanel(QWidget):
             self.variant.setEnabled(on)
             self.variant.setValue(int(v) if on else (int(effective) if effective is not S.MIXED else 0))
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
-                                      ("Using the scenario's variant." if not on else "Overridden for the selected actors."))
-        # Dreamcast tuning (placements only)
+                                      ("Using the level's own variant." if not on else "Your choice for the selected people."))
+        # in the game: remove / put back, visible up to
         self.dc_box.setVisible(f.cull.visible or f.enabled.visible)
         self.enabled.setVisible(f.enabled.visible)
         self.cull_override.setVisible(f.cull.visible)
@@ -1338,7 +1488,9 @@ class DetailsPanel(QWidget):
             if f.enabled.reason:
                 notes.append(f.enabled.reason)
             if v is S.MIXED:
-                notes.append("Some selected placements are disabled; tick or untick to apply to all.")
+                notes.append("Some selected things are removed from the game; tick or untick to apply to all.")
+            elif v is False:
+                notes.append("Removed from the game: the build leaves it out. Tick 'In the game' (or Edit > Put back) to bring it back.")
         if f.cull.visible:
             v = f.cull.value
             mixed = v is S.MIXED
@@ -1346,9 +1498,9 @@ class DetailsPanel(QWidget):
             self.cull_override.setChecked(on)
             self.cull_override.setEnabled(f.cull.enabled)
             self.cull.setEnabled(on and f.cull.enabled)
-            self.cull.setValue(float(v) if on else S.DEFAULT_REACH_MODEL)
+            self.cull.setValue(S.wu_to_m(float(v) if on else S.DEFAULT_REACH_MODEL))
             if mixed:
-                notes.append("Draw distances differ across the selection; set one to apply it to all.")
+                notes.append("The selected things have different distances; set one to apply it to all.")
             if f.cull.reason:
                 notes.append(f.cull.reason)
         self.dc_note.setText(" ".join(dict.fromkeys(notes)))
@@ -1648,6 +1800,9 @@ class TimelinePanel(QWidget):
 
 # --------------------------------------------------------------------------------------------------------------- dialogs
 CONTROLS_ROWS = (
+    ("Right click (no drag)", "Menu for the thing under the cursor: remove from game, put back, show as, detail..."),
+    ("Delete", "Remove the selection from the game (Ctrl+Z or Edit > Put back brings it back)"),
+    ("Ctrl + S  /  Ctrl + B", "Save (the next game build uses it)  /  Build the game (dev image)"),
     ("Hold Right Mouse", "Fly mode: the cursor hides, the mouse looks (drag right turns right, drag up looks up). Release ends it, Esc cancels."),
     ("W / S / A / D (while flying)", "Forward / back / strafe left / strafe right"),
     ("E or Space / Q or C (while flying)", "Up / down"),
@@ -1666,7 +1821,8 @@ CONTROLS_ROWS = (
     ("F  /  Home", "Focus the selection  /  frame everything"),
     ("Ctrl + 1..9  /  1..9", "Store / jump to a camera bookmark"),
     ("G", "Game view: hides the grid, labels and overlays"),
-    ("Ctrl+Z / Ctrl+Y", "Undo / redo any representation, LOD, model, variant, draw-distance or enabled edit"),
+    ("Ctrl+Z / Ctrl+Y", "Undo / redo any change (show as, detail, model, variant, distance, remove / put back)"),
+    ("Ctrl + Shift + D", "Show as: Automatic (forget the show-as choice)"),
     ("Alt+P, Alt+Left, Alt+Right", "Cutscene: play/pause, step back, step forward one tick"),
 )
 
@@ -1809,6 +1965,122 @@ class BakeDialog(QDialog):
         super().reject()
 
 
+class BuildDialog(QDialog):
+    """The game build (Build > Build dev image): a live log window that is not modal (keep editing while it runs), Cancel,
+    and a clear done / failed line. Closing the window while it runs only hides it; Build game shows it again."""
+    buildFinished = Signal(bool, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Build game (dev image)")
+        self.setModal(False)
+        self.resize(860, 540)
+        self.result = None
+        self.image = ""
+        lay = QVBoxLayout(self)
+        self.title = make_label("Building the game...", "title")
+        lay.addWidget(self.title)
+        self.where = make_label("", "dim", wrap=True)
+        lay.addWidget(self.where)
+        self.outcome = make_label("", wrap=True)
+        self.outcome.setVisible(False)
+        lay.addWidget(self.outcome)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)          # busy: the build prints no progress fractions
+        lay.addWidget(self.bar)
+        self.log = QPlainTextEdit()
+        self.log.setProperty("role", "log")
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(20000)
+        lay.addWidget(self.log, 1)
+        row = QHBoxLayout()
+        self.note = make_label("You can keep editing while it builds. Closing this window does not stop the build.", "dim", wrap=True)
+        row.addWidget(self.note, 1)
+        self.button = QPushButton("Stop build")
+        self.button.clicked.connect(self._button)
+        row.addWidget(self.button)
+        lay.addLayout(row)
+        self.runner = B.BakeRunner(self, done_message="Build finished")
+        self.runner.log.connect(self.log.appendPlainText)
+        self.runner.finished.connect(self._finished)
+
+    @property
+    def running(self) -> bool:
+        return self.runner.running
+
+    def start(self, steps, image) -> bool:
+        if self.running:
+            return False
+        self.result = None
+        self.image = str(image)
+        self.log.clear()
+        self.title.setText("Building the game...")
+        self.where.setText(f"Writes the dev image {image}. The normal image halo-dce.cdi is never touched.")
+        self.outcome.setVisible(False)
+        self.bar.setRange(0, 0)
+        self.button.setText("Stop build")
+        self.button.setEnabled(True)
+        return self.runner.start(steps)
+
+    def _button(self):
+        if self.running:
+            self.button.setEnabled(False)
+            self.runner.cancel()
+        else:
+            self.hide()
+
+    def _finished(self, ok, message):
+        self.result = (ok, message)
+        self.bar.setRange(0, 1)
+        self.bar.setValue(1 if ok else 0)
+        self.button.setEnabled(True)
+        self.button.setText("Close")
+        if ok:
+            self.title.setText("Done: the game is built")
+            text = f"Done. Your changes are in {self.image}. Boot it in the emulator to try them."
+            color = C["ok"]
+        elif message == "Cancelled":
+            self.title.setText("Build stopped")
+            text = "You stopped the build. Nothing was promoted; press Build game to start again."
+            color = C["warn"]
+        else:
+            self.title.setText("Build failed")
+            text = f"The build failed: {message}\nThe log above says why (look at the last lines)."
+            color = C["error"]
+        self.outcome.setText(text)
+        self.outcome.setStyleSheet(f"color:{color}; font-weight:600; font-size:11pt;")
+        self.outcome.setVisible(True)
+        self.buildFinished.emit(ok, message)
+
+
+class GettingStartedPanel(QFrame):
+    """A dismissable strip above the viewport on the first run (and from Help > Getting started): the five steps."""
+    dismissed = Signal()
+    STEPS = ("Click a thing in the 3D view, or in the list on the right.",
+             "Change it on the right: Show as, Detail, In the game. Hover any field for help.",
+             "Press Delete to remove it from the game (Ctrl+Z brings it back). Right click opens a menu.",
+             "Press Save (Ctrl+S): the next game build uses your changes.",
+             "Press Build game (Ctrl+B) to make the dev disc image, then try it in the emulator.")
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("gettingStarted")
+        self.setStyleSheet(f"QFrame#gettingStarted {{ background:{C['panel2']}; border-bottom:1px solid {C['border']}; }}")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 10)
+        body = QVBoxLayout()
+        title = make_label("Getting started", "title")
+        body.addWidget(title)
+        for i, text in enumerate(self.STEPS, 1):
+            body.addWidget(make_label(f"{i}.  {text}", wrap=True))
+        lay.addLayout(body, 1)
+        self.close_button = QPushButton("Got it")
+        self.close_button.setProperty("primary", True)
+        self.close_button.setToolTip("Hide this. Help > Getting started shows it again.")
+        self.close_button.clicked.connect(self.dismissed)
+        lay.addWidget(self.close_button, 0, Qt.AlignTop)
+
+
 class VersionsDialog(QDialog):
     """Saved versions: load into the working copy or pin as the build version."""
     loadRequested = Signal(str)
@@ -1820,8 +2092,8 @@ class VersionsDialog(QDialog):
         self.setWindowTitle("Saved versions")
         self.resize(520, 420)
         lay = QVBoxLayout(self)
-        lay.addWidget(make_label("Saved versions are immutable snapshots. Load copies one into the working copy; Build with this "
-                                 "version pins it for the next disc build.", "dim", wrap=True))
+        lay.addWidget(make_label("Saved versions never change. Load copies one into your work; 'Use for the game build' makes "
+                                 "the next game build use it (Save does both for your current work).", "dim", wrap=True))
         self.list = QListWidget()
         self.list.itemDoubleClicked.connect(lambda _: self._emit_load())
         lay.addWidget(self.list, 1)
@@ -1829,7 +2101,7 @@ class VersionsDialog(QDialog):
         lay.addWidget(self.detail)
         row = QHBoxLayout()
         self.b_load = QPushButton(icon("load"), " Load into working copy")
-        self.b_pin = QPushButton(icon("pin", "#ffffff"), " Build with this version")
+        self.b_pin = QPushButton(icon("pin", "#ffffff"), " Use for the game build")
         self.b_pin.setProperty("primary", True)
         close = QPushButton("Close")
         self.b_load.clicked.connect(self._emit_load)
@@ -1846,7 +2118,7 @@ class VersionsDialog(QDialog):
         cur = self.list.currentItem().data(Qt.UserRole) if self.list.currentItem() else None
         self.list.clear()
         for v in self.state.versions():
-            tags = [t for t, on in (("pinned for build", v.pinned), ("working copy", v.working), ("STALE", v.stale)) if on]
+            tags = [t for t, on in (("the game build uses it", v.pinned), ("your work", v.working), ("OUT OF DATE", v.stale)) if on]
             it = QListWidgetItem(icon("pin", C["ok"]) if v.pinned else icon("save", C["dim"]), v.name + (f"   [{', '.join(tags)}]" if tags else ""))
             it.setData(Qt.UserRole, v.id)
             if v.stale:
@@ -1945,6 +2217,22 @@ class DialogProvider:
         box.addButton(no, QMessageBox.RejectRole)
         box.exec()
         return box.clickedButton() is y
+
+    def popup(self, parent, menu, pos):
+        """Show a context menu at a global position (blocks until it closes)."""
+        if pos is not None:
+            menu.exec(pos)
+
+    def choose(self, parent, title, text, options) -> str:
+        """A question with several buttons, options = ((key, label), ...); the key of the pressed one ('cancel' on Esc)."""
+        box = QMessageBox(QMessageBox.Question, title, text, QMessageBox.NoButton, parent)
+        buttons = {}
+        for key, label in options:
+            role = QMessageBox.RejectRole if key == "cancel" else QMessageBox.DestructiveRole if key == "discard" \
+                else QMessageBox.AcceptRole
+            buttons[box.addButton(label, role)] = key
+        box.exec()
+        return buttons.get(box.clickedButton(), "cancel")
 
     def get_text(self, parent, title, label, default=""):
         text, ok = QInputDialog.getText(parent, title, label, QLineEdit.Normal, default)
@@ -2066,6 +2354,8 @@ class MainWindow(QMainWindow):
         self._pilot = False
         self._bake_busy = False
         self._status_cache = ""
+        self.build_command = None        # argv replacing tools/build-game.ps1 (tests inject a fake; never the real build there)
+        self.build_dialog = None
         self._build_central(force_fallback)
         self._build_docks()
         self._build_actions()
@@ -2147,6 +2437,10 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
+        self.getting_started = GettingStartedPanel()
+        self.getting_started.setVisible(False)
+        self.getting_started.dismissed.connect(self._dismiss_getting_started)
+        v.addWidget(self.getting_started)
         self.viewport = self._make_viewport(force_fallback)
         self.viewport.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v.addWidget(self.viewport, 1)
@@ -2163,7 +2457,8 @@ class MainWindow(QMainWindow):
         for sig, slot in (("selectionChanged", self._viewport_selection), ("entityDoubleClicked", self._viewport_double),
                           ("statusMessage", self._viewport_status), ("frameFailed", self._frame_failed),
                           ("gameViewChanged", self._game_view_changed), ("labelsModeChanged", self._labels_mode_changed),
-                          ("boxToolChanged", self._box_tool_changed)):
+                          ("boxToolChanged", self._box_tool_changed), ("contextMenuRequested", self._viewport_menu),
+                          ("hoverChanged", self._viewport_hover)):
             if hasattr(vp, sig):
                 getattr(vp, sig).connect(slot)
         tl = self.timeline
@@ -2209,7 +2504,7 @@ class MainWindow(QMainWindow):
         d.modelChosen.connect(self.slot_arg(lambda tag: self.state.set_model(self.state.selection, tag)))
         d.variantChanged.connect(self.slot_arg(lambda v: self.state.set_variant(self.state.selection, v)))
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
-        d.enabledChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_enabled(self.state.selection, on))))
+        d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
@@ -2235,10 +2530,20 @@ class MainWindow(QMainWindow):
 
     def _build_actions(self):
         A = self._act
-        self.a_save = A("Save as version...", self.save_version, "Ctrl+S", "save", "Save the working copy as a new immutable version")
-        self.a_versions = A("Versions...", self.show_versions, "Ctrl+O", "load", "Load a saved version into the working copy, or pin one for the build")
-        self.a_defaults = A("Reset to source defaults", self.reset_defaults, None, "reset", "Working copy back to the scenario defaults (undoable). Saved versions are untouched.")
-        self.a_pin = A("Build with this version", self.pin_working, "Ctrl+B", "pin", "Pin the working version so the next disc build uses it")
+        self.a_save = A("Save", self.save, "Ctrl+S", "save",
+                        "Save your changes and make them the ones the next game build uses (one click, no questions)")
+        self.a_save_named = A("Save as named version...", self.save_version, None, "save",
+                              "Save under a name you choose; the next game build uses it too")
+        self.a_versions = A("Versions...", self.show_versions, "Ctrl+O", "load", "Load a saved version, or pick which one the game build uses")
+        self.a_defaults = A("Reset to source defaults...", self.reset_defaults, None, "reset",
+                            "Forget every change and go back to the level as it comes (asks first; Ctrl+Z undoes it). Saved versions are untouched.")
+        self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
+                       "Make the next game build use the version you work on (Save does this for you)")
+        self.a_build = A("Build game", self.build_game, "Ctrl+B", "disc",
+                         "Build the dev disc image (out/halo-dce-dev.cdi) with your saved changes; saves first. A log window shows progress.")
+        self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
+                          "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
+        self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
         self.a_reload = A("Reload assets", self.reload_assets, "F5", "reset", "Re-read assets_build (after a rebuild or a bake)")
         self.a_export_actor = A("Export actor...", self.export_actor, None, None,
                                 "Save the selected actor's model, textures and settings as a .dcactor package (edit it in Blender, import it back)")
@@ -2251,10 +2556,26 @@ class MainWindow(QMainWindow):
         self.addAction(self.a_redo2)
         self.a_select_all = A("Select all", self.select_all, "Ctrl+A")
         self.a_select_none = A("Select none", self.select_none, "Ctrl+Shift+A")
-        self.a_card = A("Convert to Card", self.convert_selection_to_card, "Ctrl+Shift+C", "card", "Draw the selection as impostor cards", color=C["card"])
-        self.a_model = A("Convert to Model", self.convert_selection_to_model, "Ctrl+Shift+M", "model", "Draw the selection as models", color=C["model"])
-        self.a_default = A("Reset to Default", self.convert_selection_to_default, "Ctrl+Shift+D", "default", "Remove the override: the port's own policy decides")
-        self.a_bake = A("Bake cards for selection...", self.bake_selection, None, "bake", "Bake every selected model that has no usable card", color=C["warn"])
+        self.a_card = A("Show as flat picture (card)", self.convert_selection_to_card, "Ctrl+Shift+C", "card",
+                        "Draw the selection as flat pictures (cards): cheap, flat up close", color=C["card"])
+        self.a_model = A("Show as 3D model", self.convert_selection_to_model, "Ctrl+Shift+M", "model",
+                         "Draw the selection as real 3D models", color=C["model"])
+        self.a_default = A("Show as Automatic", self.convert_selection_to_default, "Ctrl+Shift+D", "default",
+                           "Forget the show-as choice: the game decides (it draws the 3D model)")
+        self.a_bake = A("Bake cards for selection...", self.bake_selection, None, "bake",
+                        "Make the flat pictures (cards) the selected models still need", color=C["warn"])
+        self.a_getting_started = A("Getting started", self.show_getting_started, None, "help", "The five steps of the editor")
+        self.detail_group = QActionGroup(self)
+        self.detail_actions = {}
+        for mode, text in (("chosen", "As chosen"), ("high", "Always high"), ("low", "Always low")):
+            a = QAction(text, self)
+            a.setCheckable(True)
+            a.setChecked(mode == "chosen")
+            a.setToolTip("Which detail level the 3D view draws: what you chose per thing, or every model at one level "
+                         "(only a preview: it changes nothing in the game)")
+            a.triggered.connect(lambda _=False, m=mode: self._run(self._set_detail_preview, m))
+            self.detail_group.addAction(a)
+            self.detail_actions[mode] = a
         self.a_focus = A("Focus selection", lambda: self._vp("frame_selection"), None, "focus", "Frame the selection (F in the viewport)")
         self.a_frame_all = A("Frame all", lambda: self._vp("frame_all"), None, "box", "Frame everything (Home in the viewport)")
         self.a_controls = A("Viewport controls...", lambda: self.ui.controls(self), "F1", "info")
@@ -2280,7 +2601,8 @@ class MainWindow(QMainWindow):
         self.a_box_tool = A("Box select tool", self._toggle_box_tool, None, None, checkable=True)
         self.a_box_tool.setToolTip("Plain left-drag selects a region instead of moving the camera (B in the viewport)")
         for a in (self.a_select_all, self.a_select_none, self.a_undo, self.a_redo, self.a_play, self.a_step_back, self.a_step_fwd,
-                  self.a_save, self.a_versions, self.a_pin, self.a_reload, self.a_card, self.a_model, self.a_default, self.a_controls):
+                  self.a_save, self.a_versions, self.a_pin, self.a_reload, self.a_card, self.a_model, self.a_default, self.a_controls,
+                  self.a_build, self.a_remove):
             self.addAction(a)
         self.light_group = QActionGroup(self)
         self.light_actions = {}
@@ -2307,12 +2629,12 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("&File")
-        for a in (self.a_save, self.a_versions, self.a_defaults, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
-                  None, self.a_reload, None, self.a_quit):
+        for a in (self.a_save, self.a_save_named, self.a_versions, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
+                  None, self.a_reload, None, self.a_defaults, None, self.a_quit):
             f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
-        for a in (self.a_undo, self.a_redo, None, self.a_select_all, self.a_select_none, None, self.a_card, self.a_model,
-                  self.a_default, None, self.a_bake):
+        for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, None, self.a_select_all, self.a_select_none, None,
+                  self.a_model, self.a_card, self.a_default, None, self.a_bake):
             e.addSeparator() if a is None else e.addAction(a)
         self.menu_edit = e
         v = mb.addMenu("&View")
@@ -2321,6 +2643,9 @@ class MainWindow(QMainWindow):
         vm = v.addMenu("View mode")
         for a in self.view_mode_actions.values():
             vm.addAction(a)
+        dm = v.addMenu("Detail preview")
+        for a in self.detail_actions.values():
+            dm.addAction(a)
         sh = v.addMenu("Show")
         for a in self.show_actions.values():
             sh.addAction(a)
@@ -2342,7 +2667,13 @@ class MainWindow(QMainWindow):
         for a in (self.a_play, self.a_step_back, self.a_step_fwd, None, self.a_pilot):
             c.addSeparator() if a is None else c.addAction(a)
         self.menu_cutscene = c
+        b = mb.addMenu("&Build")
+        self.a_build_dev = b.addAction(icon("disc"), "Build dev image")
+        self.a_build_dev.setToolTip(self.a_build.toolTip())
+        self.a_build_dev.triggered.connect(self.slot(self.build_game))
+        self.menu_build = b
         h = mb.addMenu("&Help")
+        h.addAction(self.a_getting_started)
         h.addAction(self.a_controls)
 
     def _build_toolbars(self):
@@ -2351,18 +2682,18 @@ class MainWindow(QMainWindow):
         tb.setMovable(False)
         tb.setIconSize(QSize(18, 18))
         tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        for a in (self.a_save, self.a_versions, self.a_defaults):
-            tb.addAction(a)
+        tb.addAction(self.a_save)
+        self.pin_chip = Chip("", C["dim"], big=True)
+        self.pin_chip.setObjectName("saveChip")
+        tb.addWidget(self.pin_chip)
         tb.addSeparator()
         tb.addAction(self.a_undo)
         tb.addAction(self.a_redo)
         tb.addSeparator()
-        for a in (self.a_card, self.a_model, self.a_default, self.a_bake):
-            tb.addAction(a)
+        tb.addAction(self.a_remove)
+        tb.addAction(self.a_restore)
         tb.addSeparator()
-        tb.addAction(self.a_pin)
-        self.pin_chip = Chip("", C["dim"])
-        tb.addWidget(self.pin_chip)
+        tb.addAction(self.a_build)
         self.addToolBar(Qt.TopToolBarArea, tb)
         self.addToolBarBreak(Qt.TopToolBarArea)
         vb = QToolBar("View", self)
@@ -2532,9 +2863,31 @@ class MainWindow(QMainWindow):
         self.restoreState(self._default_layout, LAYOUT_VERSION)
 
     def closeEvent(self, event):
+        if self._run(self._confirm_close) is False:     # None (the question itself failed) still closes
+            event.ignore()
+            return
         self._stop_play()
         self._save_settings()
         super().closeEvent(event)
+
+    def _confirm_close(self) -> bool:
+        """Ask before closing with changes the next game build would not use, or with a build still running."""
+        if self.build_dialog is not None and self.build_dialog.running:
+            if self.ui.choose(self, "A build is running", "The game is still building. Stop the build and close?",
+                              (("discard", "Stop build and close"), ("cancel", "Keep working"))) != "discard":
+                return False
+            self.build_dialog.runner.cancel()
+        s = self.state
+        if s is None or s.saved_for_build:
+            return True
+        choice = self.ui.choose(self, "Unsaved changes",
+                                "You have changes that are not saved, so the next game build will not use them.\n\nSave them now?",
+                                (("save", "Save"), ("discard", "Close without saving"), ("cancel", "Cancel")))
+        if choice == "cancel":
+            return False
+        if choice == "save":
+            return self.save() is not None
+        return True
 
     # ----------------------------------------------------------------------------------------------- open / empty
     def show_empty(self, error):
@@ -2548,9 +2901,10 @@ class MainWindow(QMainWindow):
 
     def _state_actions(self):
         """Every action that dereferences the editor state: disabled (with its shortcut) while no assets are open."""
-        return (self.a_save, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card, self.a_model, self.a_default,
-                self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all, self.a_select_all, self.a_select_none,
-                self.a_step_back, self.a_step_fwd)
+        return (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
+                self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
+                self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
+                self.a_remove, self.a_restore)
 
     def retry_open(self):
         from .catalog import Catalog
@@ -2570,8 +2924,8 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.editor_page)
         for d in (self.dock_outliner, self.dock_details, self.dock_issues):
             d.setVisible(True)
-        for a in (self.a_save, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all, self.a_select_all,
-                  self.a_select_none, self.a_step_back, self.a_step_fwd):
+        for a in (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all,
+                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev):
             a.setEnabled(True)
         self.scene_combo.setEnabled(True)
         self.scene_combo.clear()
@@ -2600,6 +2954,8 @@ class MainWindow(QMainWindow):
             self._on_scene()
         self._update_version_ui()
         self._update_actions()
+        if str(self.settings.value("help/getting_started_seen", False)).lower() not in ("1", "true"):
+            self.getting_started.setVisible(True)        # first run: the five steps above the viewport
         if self.catalog.warnings:
             self.log("\n".join(self.catalog.warnings))
             self.say(self.catalog.warnings[0], 12000)
@@ -2827,6 +3183,18 @@ class MainWindow(QMainWindow):
             self._origin = None
         self._vp("frame_selection")
 
+    def _viewport_menu(self, pos, key):
+        self._run(self._open_menu, pos, list(self.state.selection) if self.state is not None else [])
+
+    def _viewport_hover(self, key):
+        """Hovering a thing: its plain one-line description in the status bar and as the viewport's tooltip."""
+        if self.state is None:
+            return
+        text = self.state.describe(key) if key else ""
+        self.viewport.setToolTip(text)
+        if text:
+            self.statusBar().showMessage(text, 6000)
+
     def _viewport_status(self, text):
         gl = getattr(getattr(self.viewport, "renderer", None), "gl_info", "")
         if gl and text == gl:
@@ -2897,8 +3265,9 @@ class MainWindow(QMainWindow):
         if s is None:
             return
         has = bool(s.selection)
-        for a in (self.a_card, self.a_model, self.a_default, self.a_focus):
+        for a in (self.a_card, self.a_model, self.a_default, self.a_focus, self.a_remove):
             a.setEnabled(has)
+        self.a_restore.setEnabled(any((e := s.lookup(k)) is not None and e.disabled for k in s.selection))
         self.a_bake.setEnabled(has and any(r.can_bake for r in s.card_requirements(s.selection)))
         self.a_undo.setEnabled(s.can_undo)
         self.a_redo.setEnabled(s.can_redo)
@@ -2909,15 +3278,24 @@ class MainWindow(QMainWindow):
         s = self.state
         self.sb_scene.setText(s.scene.title if s.scene else "")
         n = len(s.selection)
-        self.sb_sel.setText(f"{n} selected" if n else "nothing selected")
+        if n == 1:
+            text = s.describe(s.selection[0])
+            self.sb_sel.setText(text if len(text) <= 110 else text[:107] + "...")
+            self.sb_sel.setToolTip(text)
+        else:
+            self.sb_sel.setText(f"{n} things selected" if n else "nothing selected")
+            self.sb_sel.setToolTip("")
         self.sb_tick.setText(f"tick {s.tick} / {s.ticks}  ({fmt_time(s.tick)})" if s.is_cutscene else "")
         if not self.sb_view.text():
             self.sb_view.setText(getattr(self.viewport, "renderer_string", "") or getattr(getattr(self.viewport, "renderer", None), "gl_info", "") or "")
 
     def _title(self):
         s = self.state
-        mark = "*" if s.modified_since_saved else ""
+        mark = "*" if s.modified_since_saved or s.dirty_vs_pinned else ""
         return f"{s.working_name()}{mark} - {s.scene.title} - {APP_NAME}"
+
+    SAVED_TEXT = "Saved - next game build uses it"
+    UNSAVED_TEXT = "Unsaved changes - not in the game yet"
 
     def _update_version_ui(self):
         s = self.state
@@ -2926,15 +3304,16 @@ class MainWindow(QMainWindow):
         pinned = next((v for v in s.versions() if v.pinned), None)
         name = pinned.name if pinned else "none"
         if s.pinned_problem:
-            self.pin_chip.set(f"Pin stale: {name}", C["error"])
-            self.pin_chip.setToolTip(s.pinned_problem)
+            self.pin_chip.set("Saved version is out of date - press Save", C["error"])
+            self.pin_chip.setToolTip(f"The version the game build uses ({name}) no longer matches the level data:\n"
+                                     f"{s.pinned_problem}\nPress Save (Ctrl+S) to save your current work for the build.")
         elif s.dirty_vs_pinned:
-            self.pin_chip.set(f"Working differs from pinned: {name}", C["warn"])
-            self.pin_chip.setToolTip("The next disc build uses the pinned version, not this working copy.\n"
-                                     "Save as a version, then Build with this version to use these edits.")
+            self.pin_chip.set(self.UNSAVED_TEXT, C["warn"])
+            self.pin_chip.setToolTip(f"The next game build uses '{name}', not your latest changes.\n"
+                                     "Press Save (Ctrl+S) so the game gets them.")
         else:
-            self.pin_chip.set(f"Pinned: {name}", C["ok"])
-            self.pin_chip.setToolTip("The working copy equals the version the next disc build uses.")
+            self.pin_chip.set(self.SAVED_TEXT, C["ok"])
+            self.pin_chip.setToolTip(f"Saved as '{name}'. Press Build game (Ctrl+B) to make the dev disc image.")
         self.a_pin.setEnabled(True)
         self.setWindowTitle(self._title())
 
@@ -2970,6 +3349,13 @@ class MainWindow(QMainWindow):
     def _report(self, result):
         self.say(result.summary())
         return result
+
+    def _enabled_chosen(self, on):
+        """The 'In the game' box: ticked puts the selection back, unticked removes it (same questions as Delete)."""
+        if on:
+            self.restore_selection()
+        elif self.remove_selection() is None:
+            self._refresh_details()          # nothing was removed: the box goes back to what is true
 
     def convert_selection_to_card(self):
         self.convert_to_card(list(self.state.selection))
@@ -3101,18 +3487,37 @@ class MainWindow(QMainWindow):
     # -- versions
     def suggest_version_name(self):
         from datetime import datetime
-        return datetime.now().strftime("Version %Y-%m-%d %H:%M")
+        return datetime.now().strftime("Saved %Y-%m-%d %H:%M")
+
+    def save(self):
+        """Save (Ctrl+S): a new version with an automatic name that the next game build uses. No questions."""
+        s = self.state
+        if s.saved_for_build:
+            self.say("Already saved: the next game build uses it.")
+            return s.versions_by_id().get(s.pinned_id)
+        try:
+            info = s.quick_save(self.suggest_version_name())
+        except ValueError as error:
+            self.ui.warn(self, "Cannot save", str(error))
+            return None
+        self.say(f"Saved as '{info.name}': the next game build uses it. Press Build game (Ctrl+B) to make the disc image.", 12000)
+        return info
 
     def save_version(self):
-        name = self.ui.get_text(self, "Save as version", "Name for this version:", self.suggest_version_name())
+        """Save as named version...: like Save, with a name you pick."""
+        name = self.ui.get_text(self, "Save as named version", "Name for this version:", self.suggest_version_name())
         if name is None:
             return None
+        status, reasons = self.state.profile_status()
+        if status == "stale":
+            self.ui.warn(self, "Cannot save", "Some changes no longer match the level data:\n" + "\n".join(reasons[:6]))
+            return None
         try:
-            info = self.state.save_version(name)
+            info = self.state.save_and_pin(name)
         except ValueError as error:
             self.ui.warn(self, "Cannot save version", str(error))
             return None
-        self.say(f"Saved version '{info.name}'. Use Build with this version to make the disc build use it.")
+        self.say(f"Saved as '{info.name}': the next game build uses it.")
         return info
 
     def show_versions(self):
@@ -3159,18 +3564,134 @@ class MainWindow(QMainWindow):
         self._pin_version(s.working_version_id)
 
     def reset_defaults(self):
+        if not self.ui.confirm(self, "Reset to source defaults",
+                               "Forget every change you made and go back to the level as it comes?\n\n"
+                               "Ctrl+Z undoes this. Saved versions are not touched.", "Reset everything", "Cancel"):
+            self.say("Nothing was reset.")
+            return
         self.state.reset_defaults()
-        self.say("Working copy reset to the source defaults (Ctrl+Z to undo). Saved versions are unchanged.")
+        self.say("Back to the source defaults (Ctrl+Z to undo). Saved versions are unchanged.")
 
-    # -- outliner menu
+    # -- remove from game / put back
+    def remove_selection(self, keys=None):
+        """Delete / Remove from game: plain refusals for what the mission needs, a question for what a script uses."""
+        s = self.state
+        keys = list(s.selection if keys is None else keys)
+        if not keys:
+            self.say("Nothing selected: click a thing first, then press Delete.")
+            return None
+        plan = s.can_delete(keys)
+        if not plan.removable:
+            if plan.refused:
+                text = plan.refusal_text
+                self.ui.info(self, "Can't remove", text)
+            else:
+                text = "Already removed from the game. Edit > Put back brings it back."
+            self.say(text, 10000)
+            return None
+        include = True
+        if plan.ask:
+            names = "\n".join(f"  - {S.plain_name(s.lookup(k))}: {why}" for k, why in plan.ask[:8])
+            more = f"\n  ... and {len(plan.ask) - 8} more" if len(plan.ask) > 8 else ""
+            include = self.ui.confirm(self, "Remove from game", "A mission script uses this - remove anyway?\n\n"
+                                      f"{names}{more}\n\nThe mission may not work without it. Ctrl+Z brings it back.",
+                                      "Remove anyway", "Keep it")
+            if not include and not plan.keys:
+                self.say("Kept: a mission script uses it.")
+                return None
+        result = s.delete(keys, include_asked=include)
+        n = len(result.changed)
+        msg = f"Removed {n} thing{'s' if n != 1 else ''} from the game (Ctrl+Z or Edit > Put back brings {'them' if n != 1 else 'it'} back)."
+        if plan.refused:
+            msg += " Not removed: " + plan.refusal_text
+        if plan.notes:
+            msg += " Note: " + "; ".join(dict.fromkeys(t for _, t in plan.notes)) + "."
+        self.say(msg, 12000)
+        return result
+
+    def restore_selection(self):
+        result = self.state.restore(self.state.selection)
+        n = len(result.changed)
+        self.say(f"Put back {n} thing{'s' if n != 1 else ''} into the game." if n else "Nothing selected was removed.")
+        return result
+
+    # -- the game build (Build > Build dev image)
+    def build_game(self):
+        """Build the dev disc image in the background with a live log: saves first, refuses a second build."""
+        if self.build_dialog is not None and self.build_dialog.running:
+            self.build_dialog.show()
+            self.build_dialog.raise_()
+            self.ui.warn(self, "A build is running", "The game is already building. Wait until it says Done or Failed.")
+            return False
+        if self.state is not None and not self.state.saved_for_build:
+            if self.save() is None:
+                self.say("The build did not start: your changes could not be saved.")
+                return False
+        steps = B.game_build_steps(command=self.build_command)
+        image = steps[0].env.get("CDI_OUT", B.DEV_IMAGE)
+        if self.build_dialog is None:
+            self.build_dialog = BuildDialog(self)
+            self.build_dialog.buildFinished.connect(self._build_finished)
+        if not self.build_dialog.start(steps, image):
+            self.say("The build could not start.")
+            return False
+        self.build_dialog.show()
+        self.say("Building the game... the log window shows how it goes.", 10000)
+        return True
+
+    def _build_finished(self, ok, message):
+        if ok:
+            self.say(f"Build done: {self.build_dialog.image}", 30000)
+        elif message == "Cancelled":
+            self.say("Build stopped.", 15000)
+        else:
+            self.say(f"Build failed: {message}", 30000)
+
+    # -- getting started, detail preview
+    def show_getting_started(self):
+        self.getting_started.setVisible(True)
+
+    def _dismiss_getting_started(self):
+        self.getting_started.setVisible(False)
+        self.settings.setValue("help/getting_started_seen", True)
+        self.settings.sync()
+
+    def _set_detail_preview(self, mode):
+        self.detail_actions[mode].setChecked(True)
+        self._vp("set_show_options", detail=mode)
+        self.say({"chosen": "Detail preview: as chosen per thing", "high": "Detail preview: every model in high detail",
+                  "low": "Detail preview: every model in low detail (heroes stay high, as in the game)"}[mode])
+
+    # -- right-click menu (viewport and outliner)
     def _outliner_menu(self, pos, keys):
+        self._open_menu(pos, keys)
+
+    def _open_menu(self, pos, keys):
         s = self.state
         if not keys:
-            return
+            return None
         m = QMenu(self)
-        m.addAction(self.a_card)
-        m.addAction(self.a_model)
-        m.addAction(self.a_default)
+        title = s.describe(keys[0]) if len(keys) == 1 else f"{len(keys)} things selected"
+        head = m.addAction(title if len(title) <= 90 else title[:87] + "...")
+        head.setEnabled(False)
+        m.addSeparator()
+        m.addAction(self.a_remove)
+        if any((e := s.lookup(k)) is not None and e.disabled for k in keys):
+            m.addAction(self.a_restore)
+        m.addSeparator()
+        show = m.addMenu("Show as")
+        for a in (self.a_model, self.a_card, self.a_default):
+            show.addAction(a)
+        detail = m.addMenu("Detail")
+        f = s.shared_fields(keys)
+        detail.setEnabled(f.lod.visible and f.lod.enabled)
+        if f.lod.reason and not f.lod.enabled:
+            detail.setToolTip(f.lod.reason)
+        for oid, text in (("auto", "Automatic"), ("high", "Always high"), ("low", "Always low")):
+            a = detail.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(f.lod.value is not S.MIXED and {None: "auto", "high": "high", "low": "low"}.get(f.lod.value) == oid)
+            a.triggered.connect(self.slot(lambda o=oid: self._report(s.set_lod(s.selection, S.LOD_IDS[o]))))
         m.addSeparator()
         tags = {s.lookup(k).model_tag for k in keys if s.lookup(k)}
         sel_model = m.addAction(icon("box"), "Select all of this model")
@@ -3180,15 +3701,17 @@ class MainWindow(QMainWindow):
         if any(r.can_bake for r in s.card_requirements(keys)):
             m.addSeparator()
             m.addAction(self.a_bake)
-        m.exec(pos)
+        self.last_menu = m
+        self.ui.popup(self, m, pos)
+        return m
 
     OUTLINER_DIGITS = tuple(getattr(Qt, f"Key_{i}") for i in range(1, 10))
 
     def eventFilter(self, obj, event):
         if obj is self.outliner.tree and event.type() == QEvent.KeyPress:
             key, mods = event.key(), event.modifiers()
-            if key == Qt.Key_Delete:
-                self.convert_selection_to_default()
+            if key == Qt.Key_Delete and not mods & ~Qt.KeypadModifier:
+                self.remove_selection()
                 return True
             if self.state is not None and not mods & (Qt.AltModifier | Qt.MetaModifier):
                 plain = not mods & ~Qt.KeypadModifier

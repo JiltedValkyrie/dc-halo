@@ -12,6 +12,10 @@ What is drawn (all of it matches what the Dreamcast does, see docs/DCE_MAP_EDITO
             the editor itself cannot load is the red NO CARD quad so it can be found
   - BSP     baked vertex light x texture, culled per chunk AABB; no brightness lift unless asked (bsp_floor)
   - context a cutscene's static .pl props (Entity.context): drawn like any entity but with no pick id, label or bounds
+  - detail  the geometry the detail choice picks (Entity.draw_lod: 'Always low' draws the far version, src/level.c draws lod1);
+            show['detail'] 'high' / 'low' previews every model at one level instead
+  - removed a placement or spawn removed from the game (Entity.disabled) is a translucent ghost (GHOST_ALPHA), still pickable
+            so it can be put back; the game does not draw it at all
 Depth is reverse-Z on a 32 bit float buffer when ARB_clip_control exists (near 0.02 wu, far 20 000 wu need it).
 """
 import time
@@ -38,21 +42,24 @@ SELECT_COLOR = (1.0, 0.55, 0.05)
 HOVER_COLOR = (1.0, 0.92, 0.55)
 MAX_CARDS = 4096
 UNUSED_DIM = 0.4            # rows the campaign never loads (biped / vehicle .pl rows) are drawn at this brightness
+GHOST_ALPHA = 0.3           # opacity of a thing removed from the game (not in the build; drawn so it can be found and put back)
+DETAIL_PREVIEWS = ("chosen", "high", "low")
 SPACE_SHADE = (0.65, 1.3)   # (ambient, gain) of a model in a cutscene on the a10_space BSP (level.c:1853-1855)
 MODEL_SHADE = (0.45, 1.0)
 
 
 class EntRec:
     """Renderer-side facts about one entity: what it draws as and its world sphere."""
-    __slots__ = ("index", "entity", "id", "kind", "gkey", "mat", "centre", "radius", "lmin", "lmax", "card", "note", "dim")
+    __slots__ = ("index", "entity", "id", "kind", "gkey", "mat", "centre", "radius", "lmin", "lmax", "card", "note", "dim", "ghost")
 
-    def __init__(self, index, entity, kind, gkey, mat, centre, radius, lmin, lmax, card=None, note="", dim=False):
+    def __init__(self, index, entity, kind, gkey, mat, centre, radius, lmin, lmax, card=None, note="", dim=False, ghost=False):
         # id 0 = no pick id: a context prop is drawn into the id buffer as 'nothing' (it still hides what is behind it)
         self.index, self.entity, self.id = index, entity, 0 if getattr(entity, "context", False) else index + 1
         self.kind, self.gkey, self.mat = kind, gkey, mat
         self.centre, self.radius, self.lmin, self.lmax, self.card = centre, radius, lmin, lmax, card
         self.note = note          # why it is not drawn as asked (card fallback) or what differs from the game (static idle view)
         self.dim = dim            # a row the campaign never loads
+        self.ghost = ghost        # removed from the game: translucent
 
 
 def _convex_hull(points):
@@ -76,10 +83,10 @@ def _convex_hull(points):
 
 
 class GroupDraw:
-    __slots__ = ("mesh", "offset", "count", "sel", "dim")
+    __slots__ = ("mesh", "offset", "count", "sel", "dim", "ghost")
 
-    def __init__(self, mesh, offset, count, sel, dim=False):
-        self.mesh, self.offset, self.count, self.sel, self.dim = mesh, offset, count, sel, dim
+    def __init__(self, mesh, offset, count, sel, dim=False, ghost=False):
+        self.mesh, self.offset, self.count, self.sel, self.dim, self.ghost = mesh, offset, count, sel, dim, ghost
 
 
 class Frame:
@@ -107,7 +114,7 @@ class Renderer:
         self.hover = None
         self.mode = "lit"
         self.show = {"grid": True, "bsp": True, "labels": "selected", "bounds": False, "cards_as_cards": True,
-                     "game_view": False, "context": True, "cinematic": False}
+                     "game_view": False, "context": True, "cinematic": False, "detail": "chosen"}
         self.texture_budget = 0.05  # seconds of texture decode/upload per frame; the rest streams in over the next frames
         self.pilot = False          # looking through a cinematic camera: no grid or axes, the picture is what the game draws
         self.exposure = 1.0
@@ -190,8 +197,10 @@ class Renderer:
                 raise TypeError(f"unknown show option {k!r}")
             if k == "labels":
                 v = {True: "selected", False: "off"}.get(v, v)    # True: selected + hovered; "all": every label
+            if k == "detail" and v not in DETAIL_PREVIEWS:
+                raise ValueError(f"detail preview is one of {DETAIL_PREVIEWS}, not {v!r}")
             self.show[k] = v
-        if "cards_as_cards" in kw or "context" in kw:
+        if "cards_as_cards" in kw or "context" in kw or "detail" in kw:
             self._dirty_entities = True
             self._entity_version += 1
 
@@ -339,9 +348,9 @@ class Renderer:
         if gkey == ("marker",):
             mesh = self.marker
         elif self.catalog is not None:
-            tag, variant, cinematic = gkey
+            tag, variant, cinematic, lod = gkey
             try:
-                mesh = mesh_from_model(self.catalog.model(tag, variant, cinematic=cinematic))
+                mesh = mesh_from_model(self.catalog.model(tag, variant, lod, cinematic=cinematic))
             except Exception:  # noqa: BLE001  (not in models.pak / unreadable: the entity shows a marker)
                 mesh = None
         self._meshes[gkey] = mesh
@@ -359,7 +368,7 @@ class Renderer:
             gk = ("marker",)
             lmin, lmax = self.marker.bmin, self.marker.bmax          # a model that is not in the build shows a marker cube
             if tag is not None and self.catalog is not None:
-                cand = (int(tag), int(e.variant or 0), e.source == "cutscene")
+                cand = (int(tag), int(e.variant or 0), e.source == "cutscene", self.draw_lod(e))
                 mesh = self._mesh(cand)
                 if mesh is not None:
                     gk, lmin, lmax = cand, mesh.bmin, mesh.bmax
@@ -396,10 +405,12 @@ class Renderer:
                 radius = max(radius, float(card.half) * 1.6 * scale)
             centre = mat[:3, :3] @ centre_local + mat[:3, 3]
             dim = e.source == "placement" and not e.in_campaign and not e.context
-            rec = EntRec(i, e, kind, gkey, mat, centre, max(radius, 0.05), np.asarray(lmin), np.asarray(lmax), card, note, dim)
+            ghost = bool(getattr(e, "disabled", False)) and not e.context
+            rec = EntRec(i, e, kind, gkey, mat, centre, max(radius, 0.05), np.asarray(lmin), np.asarray(lmax), card, note, dim,
+                         ghost)
             recs.append(rec)
             if kind in ("model", "marker"):
-                groups.setdefault((gkey, dim), []).append(i)
+                groups.setdefault((gkey, dim, ghost), []).append(i)
             elif kind == "card":
                 cards.setdefault(gkey, []).append(i)
         self.recs = recs
@@ -417,6 +428,16 @@ class Renderer:
         self._nocard = np.array([r.index for r in recs if r.kind == "nocard"], np.int64)
         self._flags_dirty = True
         self._id_sig = None
+
+    def draw_lod(self, e) -> int:
+        """Geometry level to draw for an entity: the game's choice for it (Entity.draw_lod: far only for 'Always low' on a model
+        the game does not keep in full detail), or every model at one level with show['detail'] 'high' / 'low'."""
+        preview = self.show.get("detail", "chosen")
+        if preview == "high":
+            return 0
+        if preview == "low":
+            return 0 if getattr(e, "full_detail", False) else 1
+        return int(getattr(e, "draw_lod", 0) or 0)
 
     def _drawn_entities(self):
         """The entities to draw: everything, minus the context props when they are switched off."""
@@ -513,13 +534,14 @@ class Renderer:
                 kind = "volume" if mk.layer == "triggers" else "marker"
             elif e.model_tag is not None and self.catalog is not None:
                 try:
-                    m = self.catalog.model(int(e.model_tag), int(e.variant or 0), cinematic=e.source == "cutscene")
+                    m = self.catalog.model(int(e.model_tag), int(e.variant or 0), self.draw_lod(e), cinematic=e.source == "cutscene")
                     lmin, lmax = m.bounds_min.astype(np.float64), m.bounds_max.astype(np.float64)
                     radius = float(np.linalg.norm(lmax - lmin) * 0.5) * float(e.scale or 1.0)
                 except Exception:  # noqa: BLE001
                     pass
             centre = mat[:3, :3] @ ((lmin + lmax) * 0.5) + mat[:3, 3]
-            recs.append(EntRec(i, e, kind, None, mat, centre, max(radius, 0.05), lmin, lmax))
+            recs.append(EntRec(i, e, kind, None, mat, centre, max(radius, 0.05), lmin, lmax,
+                               ghost=bool(getattr(e, "disabled", False)) and not e.context))
         self.recs = recs
         self.rec_by_key = {r.entity.key: r for r in recs}
 
@@ -597,7 +619,7 @@ class Renderer:
         f.visible = vis
         # -- model instances ------------------------------------------------------------------------------------
         chunks, cursor = [], 0
-        for (gkey, dim), idxs in self._groups.items():
+        for (gkey, dim, ghost), idxs in self._groups.items():
             sel = idxs[vis[idxs]]
             mesh = self._mesh(gkey) if gkey != ("marker",) else self.marker
             if mesh is None or not len(sel):
@@ -605,9 +627,9 @@ class Renderer:
             arr = np.zeros(len(sel), INSTANCE_DTYPE)
             arr["m"] = self._mat16[sel]
             arr["id"] = self._ids[sel]
-            f.groups.append(GroupDraw(mesh, cursor * INSTANCE_STRIDE, len(sel), sel, dim))
+            f.groups.append(GroupDraw(mesh, cursor * INSTANCE_STRIDE, len(sel), sel, dim, ghost))
             chunks.append(arr)
-            if mesh.has_translucent:
+            if mesh.has_translucent and not ghost:     # a ghost draws all its batches in the ghost pass
                 d = np.linalg.norm(self._centres[sel] - f.eye, axis=1)
                 for k in range(len(sel)):
                     for b in mesh.batches:
@@ -804,6 +826,7 @@ class Renderer:
         prog.v3("uSun", self.SUN)
         prog.f("uExposure", self.exposure)
         prog.f("uDim", 1.0)
+        prog.f("uAlpha", 1.0)
         prog.f("uFloor", self.bsp_floor)
         amb, gain = SPACE_SHADE if self.space_shot else MODEL_SHADE
         prog.f("uAmb", amb)
@@ -847,6 +870,8 @@ class Renderer:
         wire = self.mode == "wireframe"
         calls = 0
         for g in f.groups:
+            if g.ghost and not ids and not wire:
+                continue                     # drawn translucent after everything else (_draw_ghosts)
             mesh = g.mesh
             prog.f("uDim", UNUSED_DIM if g.dim else 1.0)
             GL.glBindVertexArray(mesh.vao)
@@ -862,6 +887,28 @@ class Renderer:
         self.stats["model_draws"] = calls
         self.stats["model_instances"] = sum(g.count for g in f.groups)
 
+    def _draw_ghosts(self, f):
+        """Things removed from the game: every batch at GHOST_ALPHA, blended, no depth writes (what is behind shows through)."""
+        ghosts = [g for g in f.groups if g.ghost]
+        if not ghosts:
+            return
+        prog = self.p_model
+        self._surface_uniforms(prog, f.vp_draw, REP_MODEL, WIRE_MODEL)
+        prog.f("uAlpha", GHOST_ALPHA)
+        for g in ghosts:
+            mesh = g.mesh
+            prog.f("uDim", UNUSED_DIM if g.dim else 1.0)
+            GL.glBindVertexArray(mesh.vao)
+            mesh.point_instances(self.inst_vbo, g.offset)
+            for b in mesh.batches:
+                if not self._bind_material(prog, b.kind, b.two_sided, b.bitmap, b.clamp, False, False):
+                    continue
+                self._blend_state("alpha")
+                GL.glDrawElementsInstanced(GL.GL_TRIANGLES, b.count, GL.GL_UNSIGNED_INT, voidp(b.offset), g.count)
+        prog.f("uAlpha", 1.0)
+        prog.f("uDim", 1.0)
+        self._blend_state(None)
+
     def _draw_model_item(self, f, group, k, batch):
         prog = self.p_model
         self._surface_uniforms(prog, f.vp_draw, REP_MODEL, WIRE_MODEL)
@@ -876,6 +923,7 @@ class Renderer:
         _, q, rec, tag, placeholder = item
         prog = prog or (self.p_card_id if ids else self.p_card)
         prog.f("uDim", UNUSED_DIM if rec.dim else 1.0)
+        prog.f("uAlpha", GHOST_ALPHA if rec.ghost and not ids else 1.0)
         if placeholder:
             prog.i("uPlaceholder", 1)
         else:
@@ -977,6 +1025,8 @@ class Renderer:
                 self._draw_card(f, payload, False, prog)
         GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_FILL)
         self._blend_state(None)
+        if not wire:
+            self._draw_ghosts(f)
         # resolve the multisampled scene
         GL.glDisable(GL.GL_SCISSOR_TEST)
         GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, t.ms_fbo)

@@ -635,6 +635,7 @@ void vehicle_destroy(vehicles_t *vs, int vi) {
         for (int i = 0; i < VEHICLE_MAX; i++)
             if (vs->v[i].created && vs->v[i].parent == vi + 1) vehicle_cargo_unload(vs, i);
     }
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (vs->board[r].spawn && vs->board[r].vehicle == vi) memset(&vs->board[r], 0, sizeof(vs->board[r]));   /* a slot is reused: no walk may lead to the next vehicle */
     memset(&vs->v[vi], 0, sizeof(vs->v[vi]));
 }
 
@@ -642,6 +643,24 @@ int vehicle_find_placement(const vehicles_t *vs, int placement) {
     for (int i = 0; i < VEHICLE_MAX; i++)
         if (vs->v[i].created && vs->v[i].placement == placement) return i;
     return -1;
+}
+
+void vehicle_door(vehicles_t *vs, int vi, int open) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
+    vehicle_t *v = &vs->v[vi];
+    const uint8_t want = open ? VEH_DOOR_OPENING : VEH_DOOR_CLOSING;
+    if (v->door_state == want) return;                   /* units.c:10551: new_state != the current state, else nothing restarts */
+    v->door_prev = v->door_state; v->door_prev_tick = v->door_tick;
+    v->door_state = want; v->door_tick = 0;
+}
+
+void vehicle_set_collideable(vehicles_t *vs, int vi, int collideable) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
+    if (collideable) vs->v[vi].flags &= ~VEH_F_NO_COLLISIONS; else vs->v[vi].flags |= VEH_F_NO_COLLISIONS;
+}
+
+int vehicle_collideable(const vehicle_t *v) {
+    return !(v->flags & VEH_F_NO_COLLISIONS);
 }
 
 void vehicle_wake(vehicles_t *vs, int vi) {
@@ -860,6 +879,7 @@ void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_p
     const dcvh_physics_t *ph = &defs->physics[v->type];
     memset(out, 0, sizeof(*out));
     out->steer_clip = out->speed_clip = -1;
+    out->door_clip = out->door_prev_clip = -1; out->door_blend = 1.0f;
     shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
     /* object_compute_node_matrices: position * rotation * translation(-center_of_mass); the model origin is com - F * com_local */
     vput(out->origin, shz_vec3_sub(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(ph->com))));
@@ -887,6 +907,15 @@ void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_p
         out->susp_value[s] = v->susp[s] == 255 ? 1.0f : (float)v->susp[s] * (1.0f / 255.0f);
     }
     out->susp_count = (uint8_t)n;
+    if (v->door_state) {   /* units.c unit_preprocess_node_orientations: the state's base clip at frame = ticks, held at its end (anim_orient_base clamps), blended in from the pose before it */
+        out->door_clip = (int16_t)((v->door_state == VEH_DOOR_OPENING ? t->door_open : t->door_close) - 1);
+        out->door_frame = (float)v->door_tick;
+        if (out->door_clip >= 0 && v->door_tick < VEHICLE_DOOR_BLEND_TICKS) {
+            out->door_blend = (float)(v->door_tick + 1u) * (1.0f / (float)VEHICLE_DOOR_BLEND_TICKS);
+            if (v->door_prev) out->door_prev_clip = (int16_t)((v->door_prev == VEH_DOOR_OPENING ? t->door_open : t->door_close) - 1);
+            out->door_prev_frame = (float)v->door_prev_tick;
+        }
+    }
 }
 
 int vehicle_lod(const dcvh_type_t *t, float pixels, int occupied, int pressure) {
@@ -1211,8 +1240,8 @@ int vehicle_enter_actor(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int 
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicle_actor_seat(&vs->v[i], actor_slot) >= 0) return 0;   /* one seat per unit */
     v->rider[seat] = 2;
     v->rider_actor[seat] = (uint8_t)(actor_slot + 1);
-    if (row->flags & DCVH_SEAT_DRIVER) v->driver = (int8_t)(actor_slot + 1);
-    if (row->flags & DCVH_SEAT_GUNNER) v->gunner = (int8_t)(actor_slot + 1);
+    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = (int8_t)(actor_slot + 1); v->driver_seat = (uint8_t)(seat + 1); }
+    if (row->flags & DCVH_SEAT_GUNNER) { v->gunner = (int8_t)(actor_slot + 1); v->gunner_seat = (uint8_t)(seat + 1); }
     v->at_rest = 0; v->air_ticks = 0;
     return 1;
 }
@@ -1236,6 +1265,8 @@ void vehicle_exit_actor(vehicles_t *vs, int vi, int seat) {
     }
     if (slot > 0 && v->driver == slot) v->driver = -1;     /* slot 0 is a reserved squad seat that no actor holds yet: driver 0 is the PLAYER */
     if (slot > 0 && v->gunner == slot) v->gunner = -1;
+    if (v->driver_seat == seat + 1) { v->driver_seat = 0; if (v->driver != 0) v->driver = -1; }   /* work item E: a reserved rider's seat (no slot, or a slot that moved) */
+    if (v->gunner_seat == seat + 1) { v->gunner_seat = 0; if (v->gunner != 0) v->gunner = -1; }
 }
 
 /* ---- squads in a dropship (P-C3) ---- */
@@ -1273,8 +1304,11 @@ void vehicle_ride_bind(vehicles_t *vs, vehicle_ride_slot_fn slot_of, void *user)
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
             if (v->rider[s] != 2 || !v->rider_spawn[s]) continue;
             int slot = slot_of ? slot_of(user, (unsigned)v->rider_spawn[s] - 1u) : -1;
-            if (slot == -2) vehicle_exit_actor(vs, i, s);
-            else v->rider_actor[s] = slot >= 0 && slot < 255 ? (uint8_t)(slot + 1) : 0;
+            if (slot == -2) { vehicle_exit_actor(vs, i, s); continue; }
+            v->rider_actor[s] = slot >= 0 && slot < 255 ? (uint8_t)(slot + 1) : 0;
+            const int held = slot >= 0 && slot < VEHICLE_RESERVED_SLOT - 1 ? slot + 1 : VEHICLE_RESERVED_SLOT;   /* the driver / gunner slot of a boarded unit follows its actor slot */
+            if (v->driver_seat == s + 1) v->driver = (int8_t)held;
+            if (v->gunner_seat == s + 1) v->gunner = (int8_t)held;
         }
     }
 }
@@ -1307,6 +1341,196 @@ int vehicle_rider_count(const vehicle_t *v) {
     if (!v->created) return 0;
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) n += v->rider[s] != 0;
     return n;
+}
+
+/* ---- marines boarding (work item E) ---- */
+static void seat_world(const vehicle_defs_t *defs, const vehicle_t *v, int seat, float out[3]) {
+    const vehicle_marker_t *m = defs->seat_markers ? &defs->seat_markers[v->type * VEHICLE_MAX_SEATS + seat] : NULL;
+    static const float origin[3] = { 0.0f, 0.0f, 0.0f };
+    vehicle_model_to_world(defs, v, m && m->ok ? m->pos : origin, out);   /* the same point level.c vehicle_riders_frame holds a rider at */
+}
+
+static int board_seat_taken(const vehicles_t *vs, int vi, int seat, int except_row) {
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++)
+        if (r != except_row && vs->board[r].spawn && vs->board[r].vehicle == vi && vs->board[r].seat == seat) return 1;
+    return 0;
+}
+
+int vehicle_board_find(const vehicles_t *vs, unsigned spawn) {
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (vs->board[r].spawn == spawn + 1u) return r;
+    return -1;
+}
+
+static int unit_rides(const vehicles_t *vs, unsigned spawn) {
+    for (int i = 0; i < VEHICLE_MAX; i++)
+        if (vs->v[i].created) for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (vs->v[i].rider[s] == 2 && vs->v[i].rider_spawn[s] == spawn + 1u) return 1;
+    return 0;
+}
+
+int vehicle_board_order(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned mask, const vehicle_board_cand_t *cands, int count, int override) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !cands || count <= 0) return 0;
+    const vehicle_t *v = &vs->v[vi];
+    const dcvh_type_t *t = &defs->types[v->type];
+    int avail[VEHICLE_MAX_SEATS], navail = 0;                      /* vehicle_scripting_find_available_seats: the matching seats nobody holds (and, here, nobody walks to), tag order */
+    for (unsigned s = 0; s < t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
+        const dcvh_seat_t *row = &defs->seats[t->first_seat + s];
+        if (!(mask >> s & 1u) || row->label[0] == 0 || !seat_is_free(v, row, (int)s) || board_seat_taken(vs, vi, (int)s, -1)) continue;
+        avail[navail++] = (int)s;
+    }
+    if (!navail || v->up[2] < 0.5f) return 0;                       /* action_vehicle_desirable: a vehicle on its side is not entered */
+    /* ai_scripting_vehicle_candidate_qsort: not yet going first, then nearest first (a stable insertion sort; qsort's order of equal distances is the platform's) */
+    uint16_t order[64];
+    int n = count < 64 ? count : 64;
+    for (int i = 0; i < n; i++) {
+        const int going_i = vehicle_board_find(vs, cands[i].spawn) >= 0;
+        int j = i;
+        for (; j > 0; j--) {
+            const int going_j = vehicle_board_find(vs, cands[order[j - 1]].spawn) >= 0;
+            if (going_j < going_i || (going_j == going_i && cands[order[j - 1]].dist2 <= cands[i].dist2)) break;
+            order[j] = order[j - 1];
+        }
+        order[j] = (uint16_t)i;
+    }
+    int sent = 0;
+    for (int k = 0; k < n && sent < navail; k++) {
+        const unsigned spawn = cands[order[k]].spawn;
+        const int old = vehicle_board_find(vs, spawn);
+        if (old >= 0 && !override) break;                           /* :4560 already_going_to_vehicle && !override_previous_vehicles */
+        if (unit_rides(vs, spawn)) continue;                        /* action_vehicle_setup_specific: actor->input.vehicle_index must be NONE */
+        int seat = -1, slot = -1;
+        for (int a = 0; a < navail; a++) if (avail[a] >= 0) { seat = avail[a]; slot = a; break; }
+        if (seat < 0) break;
+        int row = old;                                              /* actor_action_change replaces the unit's action: its old walk is gone */
+        if (row < 0) for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (!vs->board[r].spawn) { row = r; break; }
+        if (row < 0) break;                                         /* the table is full (16 rows for the 12 + 3 seats: only units that walk to several vehicles at once could fill it) */
+        memset(&vs->board[row], 0, sizeof(vs->board[row]));
+        vs->board[row].spawn = (uint16_t)(spawn + 1u); vs->board[row].vehicle = (int8_t)vi; vs->board[row].seat = (int8_t)seat;
+        avail[slot] = -1;                                           /* precomputed_seat_indices[seat_index_index] = NONE */
+        sent++;
+    }
+    return sent;
+}
+
+int vehicle_board_count(const vehicles_t *vs, int vi) {
+    int n = 0;
+    if (vi < 0) return 0;
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) n += vs->board[r].spawn && vs->board[r].vehicle == vi;
+    return n;
+}
+
+int vehicle_board_dest(const vehicles_t *vs, unsigned spawn, float out[3]) {
+    const int r = vehicle_board_find(vs, spawn);
+    if (r < 0 || !vs->board[r].has_dest) return 0;
+    memcpy(out, vs->board[r].dest, 12);
+    return 1;
+}
+
+int vehicle_board_spawns(const vehicles_t *vs, uint16_t *out, int max) {
+    int n = 0;
+    for (int r = 0; r < VEHICLE_BOARD_MAX && n < max; r++) if (vs->board[r].spawn) out[n++] = (uint16_t)(vs->board[r].spawn - 1u);
+    return n;
+}
+
+void vehicle_board_cancel(vehicles_t *vs, unsigned spawn) {
+    const int r = vehicle_board_find(vs, spawn);
+    if (r >= 0) memset(&vs->board[r], 0, sizeof(vs->board[r]));
+}
+
+static void board_seat_unit(const vehicle_defs_t *defs, vehicle_t *v, int seat, unsigned spawn) {
+    const dcvh_seat_t *row = seat_row(defs, v, seat);
+    if (seat < 0 || seat >= VEHICLE_MAX_SEATS) return;
+    v->rider[seat] = 2; v->rider_actor[seat] = 0; v->rider_spawn[seat] = (uint16_t)(spawn + 1u);   /* a reserved rider: vehicle_ride_bind ties it to its actor slot */
+    if (row && (row->flags & DCVH_SEAT_DRIVER)) { v->driver = VEHICLE_RESERVED_SLOT; v->driver_seat = (uint8_t)(seat + 1); }
+    if (row && (row->flags & DCVH_SEAT_GUNNER)) { v->gunner = VEHICLE_RESERVED_SLOT; v->gunner_seat = (uint8_t)(seat + 1); }
+    v->at_rest = 0; v->air_ticks = 0;
+}
+
+void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_board_ops_t *ops, void *user) {
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
+        vehicle_board_t *e = &vs->board[r];
+        if (!e->spawn) continue;
+        const unsigned spawn = e->spawn - 1u;
+        vehicle_t *v = (e->vehicle >= 0 && e->vehicle < VEHICLE_MAX) ? &vs->v[e->vehicle] : NULL;
+        const dcvh_seat_t *row = v && v->created ? seat_row(defs, v, e->seat) : NULL;
+        int fail = !v || !v->created || !row || v->up[2] < 0.5f || !seat_is_free(v, row, e->seat) || e->age >= VEHICLE_BOARD_MAX_TICKS;   /* action_vehicle_desirable, evaluate_seat (unit_seat_filled) */
+        float pos[3] = { 0, 0, 0 };
+        int resident = 0;
+        if (!fail) {
+            resident = ops && ops->actor ? ops->actor(user, spawn, pos) : 1;
+            if (resident < 0) fail = 1;
+        }
+        if (!fail && resident > 0) {
+            if (!e->age) { e->point[0] = pos[0]; e->point[1] = pos[1]; e->window = 0; }                          /* action_vehicle_begin: stuck_detection_point = the body position */
+            if (e->age < 0xffffu) e->age++;
+            if (++e->window >= VEHICLE_BOARD_STUCK_WINDOW) {                                                    /* action_vehicle_perform :813 */
+                const float dx = e->point[0] - pos[0], dy = e->point[1] - pos[1];
+                e->window = 0;
+                if (dx * dx + dy * dy < VEHICLE_BOARD_STUCK_DISTANCE2) e->stuck++;                              /* (OpenCE measures in 3D; the floor under the walkers is flat enough that 2D is the same) */
+                else { e->stuck = 0; e->point[0] = pos[0]; e->point[1] = pos[1]; }
+            }
+            if (e->stuck >= VEHICLE_BOARD_STUCK_LIMIT) fail = 1;
+        } else if (!fail && e->age < 0xffffu) e->age++;                                                         /* not resident: the backstop still counts */
+        if (!fail && resident > 0) {
+            float seat_w[3];
+            seat_world(defs, v, e->seat, seat_w);
+            const float dx = pos[0] - seat_w[0], dy = pos[1] - seat_w[1];
+            if (dx * dx + dy * dy < VEHICLE_BOARD_RANGE * VEHICLE_BOARD_RANGE) {                               /* within_range: unit_enter_seat (no facing test, DC departure) */
+                board_seat_unit(defs, v, e->seat, spawn);
+                memset(e, 0, sizeof(*e));
+                if (ops && ops->done) ops->done(user, spawn, 1);
+                continue;
+            }
+            float dest[3];
+            if (ops && ops->floor && ops->floor(user, seat_w, dest)) {                                         /* action_vehicle_find_destination */
+                const float ex = dest[0] - e->dest[0], ey = dest[1] - e->dest[1], ez = dest[2] - e->dest[2];
+                /* ai.c steer keys its path and its stuck strikes on the exact destination: a seat marker that drifts (a Pelican that is still landing) would replan every tick and never strike */
+                if (!e->has_dest || ex * ex + ey * ey + ez * ez >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);
+                e->has_dest = 1; e->failures = 0;
+            } else if (++e->failures > VEHICLE_BOARD_FAILURE_LIMIT) fail = 1;                                  /* pathfinding_failures */
+        }
+        if (fail) {
+            memset(e, 0, sizeof(*e));
+            if (ops && ops->done) ops->done(user, spawn, 0);
+        }
+    }
+}
+
+int vehicle_ride_reserve(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned label_hash, unsigned spawn) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return -1;
+    vehicle_t *v = &vs->v[vi];
+    const int seat = vehicle_script_seat(defs, v, label_hash, 0);
+    if (seat < 0 || board_seat_taken(vs, vi, seat, vehicle_board_find(vs, spawn))) return -1;   /* a seat somebody ELSE walks to is not given away; the unit's own walk ends below */
+    for (int i = 0; i < VEHICLE_MAX; i++)                           /* unit_exit_seat_end first: one seat per unit */
+        for (int k = 0; k < VEHICLE_MAX_SEATS; k++)
+            if (vs->v[i].created && vs->v[i].rider[k] == 2 && vs->v[i].rider_spawn[k] == spawn + 1u) vehicle_exit_actor(vs, i, k);
+    vehicle_board_cancel(vs, spawn);                                /* the unit stops walking to anywhere */
+    board_seat_unit(defs, v, seat, spawn);
+    return seat;
+}
+
+int vehicle_delete(vehicles_t *vs, int vi) {
+    int n = 0;
+    if (vi < 0 || vi >= VEHICLE_MAX) return 0;
+    vehicle_t *v = &vs->v[vi];
+    if (v->created) {
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+            if (v->rider[s] != 2 || (!v->rider_spawn[s] && !v->rider_actor[s])) continue;
+            for (int q = 0; q < VEHICLE_LOST_MAX; q++)
+                if (!vs->lost[q].spawn && !vs->lost[q].slot) { vs->lost[q].spawn = (int16_t)v->rider_spawn[s]; vs->lost[q].slot = (int16_t)v->rider_actor[s]; n++; break; }
+        }
+    }
+    vehicle_destroy(vs, vi);                                        /* also ends the rows that walk to it */
+    return n;
+}
+
+int vehicle_pop_lost(vehicles_t *vs, vehicle_lost_t *out) {
+    for (int q = 0; q < VEHICLE_LOST_MAX; q++) {
+        if (!vs->lost[q].spawn && !vs->lost[q].slot) continue;
+        if (out) *out = vs->lost[q];
+        vs->lost[q].spawn = vs->lost[q].slot = 0;
+        return 1;
+    }
+    return 0;
 }
 
 void vehicle_set_enterable(vehicles_t *vs, int vi, int enterable) {
@@ -1530,7 +1754,7 @@ static void ship_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi) {
         memset(v->vel, 0, 12);
         if (mode == VEH_REC_DELETE) {
             for (int i = 0; i < 4; i++) if (vs->gone[i] < 0) { vs->gone[i] = (int16_t)placement; break; }
-            vehicle_destroy(vs, vi);
+            vehicle_delete(vs, vi);                      /* hs_object_destroy -> object_delete: the children (the boarded marines) go with it */
         } else v->flags |= VEH_F_HOVER;
         return;
     }
@@ -1563,6 +1787,10 @@ static void cargo_pose(const vehicle_defs_t *d, const vehicles_t *vs, vehicle_t 
 }
 
 static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world) {
+    for (int i = 0; i < VEHICLE_MAX; i++) {   /* work item F: one frame of a door clip per tick (the counter only matters up to the clip's length and the 6 tick blend) */
+        vehicle_t *v = &vs->v[i];
+        if (v->created && v->door_state && v->door_tick < 65535u) v->door_tick++;
+    }
     for (int i = 0; i < VEHICLE_MAX; i++) if (vs->v[i].created && vs->v[i].pilot == VEH_PILOT_LOST && !vs->v[i].parent) fall_tick(&vs->v[i], world);   /* P-C4 */
     if (!d->path_count) {
         /* no paths: nothing plays, but a cargo link may still exist (tests, a map with seats and no paths) */
@@ -1580,7 +1808,8 @@ static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicl
 int vehicle_cargo_load(vehicles_t *vs, const vehicle_defs_t *d, int carrier, int cargo, unsigned label_hash) {
     if (carrier < 0 || carrier >= VEHICLE_MAX || cargo < 0 || cargo >= VEHICLE_MAX || carrier == cargo) return -1;
     vehicle_t *p = &vs->v[carrier], *c = &vs->v[cargo];
-    if (!p->created || !c->created || p->parent || vehicle_occupied(c)) return -1;      /* no chains, and a vehicle with a rider is not cargo */
+    if (!p->created || !c->created || p->parent) return -1;                             /* no chains */
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (c->rider[s] == 1) return -1;        /* the player's vehicle is not cargo; a unit of the AI that sits in it rides along (work item E: a30 mission_first lifts the jeep with its gunner in it, objects.c object_attach_to_marker moves the children with the parent) */
     for (int i = 0; i < VEHICLE_MAX; i++) if (vs->v[i].created && vs->v[i].parent == cargo + 1) return -1;   /* a carrier is not itself cargo */
     if (c->parent) vehicle_cargo_unload(vs, cargo);
     int seat = vehicle_script_seat(d, p, label_hash, 0);

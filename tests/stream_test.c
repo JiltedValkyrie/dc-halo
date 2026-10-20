@@ -155,10 +155,10 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: stream_test a30.dccp\n"); return 2; }
     CHECK(campaign_load(&campaign, argv[1]) == 0);
     if (failed) return 1;
-    CHECK(campaign.spawn_count == 250 && campaign.spawn_count <= CAMPAIGN_MAX_SPAWNS);
+    CHECK(campaign.spawn_count == 251 && campaign.spawn_count <= CAMPAIGN_MAX_SPAWNS);
     CHECK(GP_MAX_ACTORS == 32 && GP_MAX_PERSISTENT >= CAMPAIGN_MAX_SPAWNS);
     campaign_start(&campaign, 1);
-    walk_bsp(0, 107);
+    walk_bsp(0, 108);   /* 107 encounter units and the named gunner of work item E */
     campaign_start(&campaign, 1);
     walk_bsp(1, 143);
     campaign_start(&campaign, 1);

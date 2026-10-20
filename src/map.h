@@ -10,7 +10,8 @@
 #define MAP_MAX_BSPS 16
 #define MAP_A10 0
 #define MAP_MAX_SKIES 8
-#define MAP_DATA_SIZE 228   /* map.bin version 2 */
+#define MAP_DATA_SIZE_V2 228   /* map.bin version 2: skies without the fog density, start and indoor fog (read: no atmospheric fog) */
+#define MAP_DATA_SIZE 484      /* map.bin version 3 */
 
 typedef struct {
     const char *id, *title;
@@ -29,7 +30,8 @@ const char *map_bsp_name(unsigned bsp);     /* of the current map, NULL past its
 /* Start points the level select offers: a10's campaign sections, an Alpha map's BSPs (OpenCE's switch_bsp dev command). */
 unsigned map_start_count(unsigned map);
 /* Which of the optional campaign assets a playable map carries: the dialogue and music index (audio/dialogue_index.bin) and the in-engine cutscenes
- * (campaign/cinematics.bin). a10 has both; a30 neither yet (vehicles spec adaptations 11 and 15), so its loader skips them instead of failing. */
+ * (campaign/cinematics.bin). a10 has both; a30 has the dialogue and music index but no cinematics yet (vehicles spec adaptation 15), and an Alpha map has
+ * neither, so its loader skips them instead of failing. */
 int map_has_dialogue(unsigned map);
 int map_has_cinematics(unsigned map);
 
@@ -43,7 +45,9 @@ typedef struct {
     float health, shield, far_clip;
     uint32_t hud_messages, hud_sounds[5];
     unsigned sky_count;
-    struct { uint32_t model; float fog[3], fog_far; } skies[MAP_MAX_SKIES];   /* scenario skies: the cluster sky index */
+    /* scenario skies (the cluster sky index), sky tag fog (sky_definitions.h:25-41): outdoor colour / opaque distance / maximum density / start,
+     * indoor colour / maximum density / start / opaque distance. Version 2 files leave the last six zero (no fog: opaque 0). */
+    struct { uint32_t model; float fog[3], fog_far, fog_density, fog_start, indoor_fog[3], indoor_density, indoor_start, indoor_far; } skies[MAP_MAX_SKIES];
 } map_data_t;
 int map_data_load(void);           /* reads map_root()/map.bin; 0 ok */
 int map_data_parse(map_data_t *out, const void *blob, size_t size);

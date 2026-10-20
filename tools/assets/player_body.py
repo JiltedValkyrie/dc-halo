@@ -95,6 +95,23 @@ def dcmd_shader_bitmaps(model):
     return [struct.unpack_from("<I", model, start + 16 * i + 8)[0] for i in range(shaders)]
 
 
+def dcmd_env_bitmaps(model, max_level=2):
+    """Cube bitmap tags (their bitmaps.pak entry is the baked reflection sphere map, env_reflect.py) of the env records a GAMEPLAY Chief draws: quality level
+    at most `max_level` (the visor, 1; a seated driver is capped at 2, src/env_levels.h env_level_for; the armor needs 3, cutscenes and a corpse only).
+    Header @80 env_off u32 / @84 env_count u32, 56 byte rows (tag u32 at +0, ext u32 at +52, bits 0..7 the minimum level, 0 = 1); none in an older blob."""
+    if len(model) < 96:
+        return []
+    off, count = struct.unpack_from("<II", model, 80)
+    if not count or off < 96 or off + 56 * count > len(model):
+        return []
+    out = []
+    for i in range(count):
+        tag, ext = struct.unpack_from("<I", model, off + 56 * i)[0], struct.unpack_from("<I", model, off + 56 * i + 52)[0]
+        if tag != 0xFFFFFFFF and (ext & 255 or 1) <= max_level:
+            out.append(tag)
+    return sorted(set(out))
+
+
 def lean_bytes(graph, damage):
     """What a graph of only the clips the kill table + stand seat can play would cost: the DCN2 header + the animation records of
     those clips (every record is kept so the DCDA indices stay valid) + their data, from the data offsets.  None without the data."""
@@ -217,6 +234,8 @@ def report(name, assets=None):
                 problems.append(f"body base bitmap {t} not in bitmaps.pak")
         r["texture_tags"] = bitmap_tags
         r["texture_bytes"] = sum(sizes.get(t, 0) for t in bitmap_tags)   # VRAM, shared by all four shaders
+        r["env_tags"] = [t for t in dcmd_env_bitmaps(model) if t in sizes]
+        r["env_texture_bytes"] = sum(sizes[t] for t in r["env_tags"])     # the visor's reflection sphere map (128 px with mips: 43,696 B after the upgrade; lazily uploaded)
     if graph and damage:
         r["lean_bytes"] = lean_bytes(graph, damage)
     r["ram_bytes"] = r["model_bytes"] + r["graph_bytes"] + r["damage_bytes"] + r["stance_bytes"] + r["map_bytes"]
@@ -238,9 +257,10 @@ def check(name, assets=None):
 def line(r):
     """One budget line, like the fp rigs line of build_map.py"""
     lean = f", lean death graph {r['lean_bytes'] / 1024:.0f} KB" if r.get("lean_bytes") else ""
+    env = f" (+{r['env_texture_bytes']} B reflection sphere map)" if r.get("env_texture_bytes") else ""
     return (f"player body: model {r['model_tag']} graph {r['graph_tag']} (rig map over {r['dcar_graph_tag']}), "
             f"{r['ram_bytes'] / 1024:.0f} KB RAM (mesh {r['model_bytes']}, graph {r['graph_bytes']}, damage {r['damage_bytes']}, "
-            f"stance {r['stance_bytes']}, map {r['map_bytes']}) of {r['limit'] // 1024} KB, {r['texture_bytes']} B VRAM, +1 graph slot{lean}")
+            f"stance {r['stance_bytes']}, map {r['map_bytes']}) of {r['limit'] // 1024} KB, {r['texture_bytes']} B VRAM{env}, +1 graph slot{lean}")
 
 
 def main(argv):

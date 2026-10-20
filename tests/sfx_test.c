@@ -14,12 +14,13 @@
 
 #define memalign(a, n) malloc(n)
 #define SFX_HW_EXTERNAL 1
+#define SFX_HW_HAS_FREQ 1
 #define SFX_LOOP_PACKETS_PER_TICK 2
 
 typedef uint32_t sfxhnd_t;
 #define SFXHND_INVALID 0
 
-enum { E_LOAD = 1, E_UNLOAD, E_STOP, E_STOPALL, E_CHFREE, E_UPDATE, E_LOOPPLAY, E_PLAY, E_CHALLOC };
+enum { E_LOAD = 1, E_UNLOAD, E_STOP, E_STOPALL, E_CHFREE, E_UPDATE, E_LOOPPLAY, E_PLAY, E_CHALLOC, E_FREQ };
 typedef struct { int type, a, b, c; } ev_t;
 static ev_t ev[8192];
 static int nev;
@@ -76,6 +77,7 @@ static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, u
     return chan;
 }
 static void hw_chan_update(int chan, int vol, int pan) { note(E_UPDATE, chan, vol, pan); }
+static void hw_chan_freq(int chan, int hz) { note(E_FREQ, chan, hz, 0); }
 
 static int reads;
 static long last_read_offset;
@@ -312,6 +314,55 @@ static void test_loops(const char *dir) {
     for (uint32_t h = 1; h < next_handle; h++) assert(!hn[h].live);   /* nothing leaked */
 }
 
+/* sfx_loop_set_pitch: a ratio of the clip's baked rate in 1/256, quantised to 4/256, clamped to a quarter..4x, one extra packet only when it moved */
+static void test_pitch(const char *dir) {
+    use(dir);
+    assert(sfx_init() == 0 && sfx_enter_area("a") == 0);
+    sfx_block_t amb;
+    assert(sfx_block_find("amb", &amb) == 1 && sfx_preload_block(amb.first, amb.count) == 2);
+    uint32_t le = entry_of(200, 0), rate = entries[le].rate;
+    int c = sfx_loop_start(le, 100, 128);
+    assert(c >= 0);
+    nev = 0;
+    sfx_loop_set_pitch(c, SFX_PITCH_ONE);
+    assert(sfx_loop_update() == 0 && count_ev(E_FREQ) == 0);          /* a loop starts at the clip's own rate */
+    sfx_loop_set_pitch(c, 512);
+    assert(sfx_loop_update() == 1 && count_ev(E_FREQ) == 1 && count_ev(E_UPDATE) == 0);
+    assert(ev[find_ev(E_FREQ, c)].b == (int)(2 * rate));              /* twice the baked rate, in Hz */
+    sfx_loop_set_pitch(c, 513);                                       /* inside the same quantum (4/256) */
+    assert(sfx_loop_update() == 0);
+    sfx_loop_set_pitch(c, 100000);
+    nev = 0;
+    assert(sfx_loop_update() == 1 && ev[0].type == E_FREQ && ev[0].b == (int)(4 * rate));   /* clamped to four times */
+    sfx_loop_set_pitch(c, -5);
+    nev = 0;
+    assert(sfx_loop_update() == 1 && ev[0].type == E_FREQ && ev[0].b == (int)(rate / 4));    /* and to a quarter */
+    sfx_loop_set_pitch(c, 300);                                       /* 300 -> 300 (+2 & ~3 = 300) */
+    sfx_loop_set(c, 200, 40);
+    nev = 0;
+    assert(sfx_loop_update() == 2 && ev[0].type == E_UPDATE && ev[1].type == E_FREQ);   /* volume/pan packet, then the frequency packet */
+    assert(ev[1].b == (int)((uint64_t)rate * 300 / 256));
+    /* the packet cap counts the frequency packets: two loops that each need two packets take two ticks, nobody starves */
+    int d = sfx_loop_start(le, 100, 128);
+    assert(d >= 0 && c != d);
+    sfx_loop_set(c, 20, 128); sfx_loop_set_pitch(c, 512);
+    sfx_loop_set(d, 20, 128); sfx_loop_set_pitch(d, 512);
+    nev = 0;
+    assert(sfx_loop_update() == 2);
+    assert(sfx_loop_update() == 2);
+    assert(sfx_loop_update() == 0);
+    assert(count_ev(E_UPDATE) == 2 && count_ev(E_FREQ) == 2);
+    /* a stopping loop ignores pitch, like volume */
+    sfx_loop_stop(d);
+    sfx_loop_set_pitch(d, 900);
+    nev = 0;
+    for (int i = 0; i < 8; i++) sfx_loop_update();
+    assert(count_ev(E_FREQ) == 0 && find_ev(E_CHFREE, d) >= 0);
+    sfx_loop_set_pitch(d, 900);                                       /* a freed channel: ignored */
+    sfx_loop_kill(c);
+    sfx_shutdown();
+}
+
 static void test_versions(const char *v1, const char *wide, const char *bad, const char *bad2, const char *bad3) {
     use(v1);
     assert(sfx_init() == 0 && index_version == 1 && block_count == 0);   /* an older index still loads */
@@ -346,6 +397,7 @@ int main(int argc, char **argv) {
     test_budget();
     test_blocks_and_mask(argv[1]);
     test_loops(argv[1]);
+    test_pitch(argv[1]);
     test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);
     puts("sfx_test: ok");
     return 0;

@@ -4,8 +4,8 @@ Status (2026-10-16): coded, host tests pass, `out/halo-dce.elf` links. Not boote
 yet, so `.dcb` files on disk are still v4 and draw no detail. Fill-rate is not measured. This is campaign validation item
 VIS-08 ("coarse repeated floor texture", [CAMPAIGN_VALIDATION.md](CAMPAIGN_VALIDATION.md)).
 
-Later the same day: VIDEO > MORE > DETAIL DISTANCE drives the cutoff, the layer fades out instead of cutting off, and opaque
-model shaders (`soso`, boulders, pine trunks) get detail from a DCMD v2 table (sections below). Also coded, not booted;
+Later the same day: VIDEO > MORE > DETAIL DISTANCE drives real-detail cutoff, BUMP MAP separately drives the PoA fallback,
+both layers fade out instead of cutting off, and opaque model shaders (`soso`, boulders, pine trunks) get detail from a DCMD v2 table (sections below). Also coded, not booted;
 `models.pak` must be rebuilt as v2 (and cards rebaked, the model CRC changes) before object detail shows.
 
 Halo's environment shaders (`senv`) multiply the base map by up to three tiling detail maps. Up close they add grain that the
@@ -49,7 +49,7 @@ bitmap from a cache file. `convert_bsp.detail_layers` assumes it (a missing map 
 
 | Map | senv with micro detail | Primary detail | Notes |
 |---|---|---|---|
-| a10 | 0 | 0 | No senv detail maps at all. The pass draws nothing on a10. |
+| a10 | 0 | 0 | No senv detail maps. Its 34 OpenCE P8 bump maps use the Dreamcast bump-relief fallback below. |
 | a30 | 21 of 24 | 3-9 shaders per map, mostly `blended` ground (primary + secondary by base alpha) | |
 | b30 | 19 of 22 | as above | One `multiply` function; all others double biased multiply. |
 | c10 | 22 of 28 | as above | |
@@ -58,7 +58,48 @@ Micro detail: scale 8-30, 128 or 256 px, detail fade 0, 0.3 or 0.5, 4-5 distinct
 scale 120-300.
 
 So micro detail is the layer that matters on outdoor maps. The pass is generic: two multiply layers per material, layer 0 =
-primary or secondary, layer 1 = micro.
+primary or secondary, layer 1 = micro. When both layers are absent, an opaque `senv` P8 bump map can occupy layer 0 as the
+Pillar-specific bump-relief fallback.
+
+### Pillar of Autumn bump-relief fallback
+
+OpenCE `rasterizer_xbox_environment.c` `_rasterizer_environment_reflection_draw` (:2462 onward) selects its
+`bumped cube map` program for the PoA environment shaders, binding the P8 bump vector map and cube map. The map has **no**
+OpenCE detail layers. The Dreamcast PVR cannot sample a bump map, do the per-pixel dot/reflection, and then sample a cube map
+in one pass. This is a hardware-limited approximation, not a claim of pixel fidelity:
+
+- The floor shader `levels\\a10\\shaders\\steel` proves the difference: OpenCE binds its 128x128 base `steel`, the 128x128
+  `steel bump`, and `cube map pillar controls`; its bumped-cube reflection uses perpendicular / parallel brightness 0.35 / 0.25
+  (`halotags.py dump senv steel`; OpenCE reflection draw). `panel strip` is the same shader shape: 1024x256 base, P8 bump and
+  the same cube map. Neither shader names primary, secondary or micro detail maps. The missing view-dependent cube reflection,
+  not a missing detail texture, is therefore the largest remaining visual difference.
+
+- `convert_bitmaps.py` converts P8 bump data instead of skipping it. Its 256-entry brightness table is projected from
+  OpenCE `bitmaps.c` `global_vector_palette`; palette entries 250-255 (transparent in OpenCE) are neutral. It is a
+  neutral-centred 565 relief map, not a greyscale palette-index conversion.
+- `convert_bsp.py` substitutes that map only when an opaque environment shader has no primary, secondary, or micro detail
+  map. It keeps the OpenCE bump-map scale (and `rescale bump map` flag), uses the existing double-biased-multiply layer,
+  and leaves the second layer empty.
+- The independent BUMP MAP setting drives the relief to neutral; QUALITY selects OFF / 6 wu / 24 wu for
+  Performance / Balanced / Fidelity. Real OpenCE detail maps always take precedence. The pass
+  cannot reproduce the precise normal-map response or dynamic specular lights.
+
+### Environment reflection pass
+
+DCBS v6 restores the missing view-dependent part for opaque OpenCE `senv` `bumped cube map` shaders. Evidence: OpenCE
+`source/rasterizer/xbox/rasterizer_xbox_environment.c` `_rasterizer_environment_reflection_draw` (the bumped-cube program) and
+`_rasterizer_environment_diffuse_texture_draw` (base/detail before it); `halotags.py dump senv steel --map a10` supplies its
+P8 bump, `cube map pillar controls`, tints and 0.35 / 0.25 brightness.
+
+- `convert_bitmaps.py` bakes each eligible Xbox DXT1 or x8r8g8b8 cube to the 128 px sphere map used by `env_reflect.h`.
+- `convert_bsp.py` v6 stores an octahedral source normal in the already-baked-lightmap UV words and writes a 40-byte per-material
+  world reflection row: cube tag, perpendicular/parallel RGB tints and brightness. The vertex record stays 32 bytes.
+- `level.c draw_world_reflections` replays only the opaque chunks under additive, no-write, GEQUAL headers after detail. It uses
+  the geometric normal (not the unavailable P8 tangent-space normal), so it is a documented Dreamcast adaptation. It spends at
+  most 6000 TR vertices; a skipped or missing opaque base never receives reflection.
+- VIDEO MORE `REFLECTIONS` gates the pass: OFF none, BASIC visor only, FULL enabled environment/vehicle/armour passes. The
+  target selector and toggle independently enable ENVIRONMENT, VEHICLES and ARMOUR. BASIC/FULL does not change visor mesh:
+  Object Detail still selects base / 4x / 16x for Performance / Balanced / Fidelity.
 
 ## Pipeline
 
@@ -134,7 +175,7 @@ Each is a departure from OpenCE, with the platform constraint and what still dif
    seen on hardware; a Dreamcast bias of the grey value or blend may follow.
 8. **UV precision.** At scale 300 detail uvs get large. Each chunk subtracts `floorf` of its first vertex's scaled uv
    (integer shift, same texels).
-9. **Fog and lighting.** Detail headers have `PVR_FOG_DISABLE` (fog is already in the base pass) and white vertex colour.
+9. **Fog and lighting.** Detail headers have `PVR_FOG_DISABLE` (a multiply layer over a fogged base pass would darken the fog; layers end by 24 wu, where the fog is still thin) and white vertex colour.
    `flashlight_sample` is skipped (it would count luminance twice), as are `frame_transforms`.
 10. **Translucent bin size 16 -> 32** (`level_pvr`): each ground tile gains up to two TR primitives per chunk. Costs OPB
     memory; overflow not yet measured.
@@ -147,7 +188,8 @@ submission order.
 The material record stays 16 B (the runtime aliases file memory; `refresh_materials.py` and `tools/mapeditor/formats.py`
 depend on the stride). The 7 v4 section offsets are unchanged.
 
-- Header: `version` 5. `@108` detail_layers offset u32, `@112` detail_layers count u32 (= materials). Both 0 in v2-4 files.
+- Header: `version` 6. `@108` detail_layers offset u32, `@112` detail_layers count u32 (= materials). `@116` world reflection
+  offset u32, `@120` world reflection count u32 (= materials). Detail fields are 0 in v2-4; world fields are 0 before v6.
 - Blob after `portal_verts`, 32 B aligned. Per material 40 B = 2 layers x 20 B:
 
   | Field | Type | Meaning |
@@ -155,11 +197,13 @@ depend on the stride). The 7 v4 section offsets are unchanged.
   | `bitmap_tag` | u32 | tag index into `bitmaps.pak`, `0xFFFFFFFF` none |
   | `scale_u`, `scale_v` | f32 | tag scale x rescale k (detail uv = base uv x scale) |
   | `far_sq` | f32 | squared world distance to the grey mip, `3.4e38` unlimited |
-  | `func` | u32 | OpenCE enum value 1:1: 0 double biased multiply, 1 multiply |
+  | `func` | u32 | Low bits: OpenCE enum 1:1 (0 double biased multiply, 1 multiply). Bit 31 marks the Dreamcast P8 bump-relief fallback. |
 
   Layer 0 = primary or secondary, layer 1 = micro.
 - `src/level.c` uses the blob only when version >= 5, offset non-zero and 4-aligned, count == materials, and it fits in
   the file. Otherwise no detail. A tag of none or a func other than 0/1 gives no texture.
+- `src/level.c` reads world reflection rows only when version >= 6 with the same bounded offset/count checks. A missing cube
+  entry is simply no reflection pass.
 - `refresh_materials.py` accepts v5 and leaves the blob untouched. `formats.read_dcb` fills `Dcb.detail_layers` (read-only,
   all none before v5; the editor never writes DCBS).
 
@@ -169,6 +213,7 @@ depend on the stride). The 7 v4 section offsets are unchanged.
 |---|---|---|
 | `DETAIL_PASS` | 1 | 0 compiles the pass out (A/B profiling) |
 | `DETAIL_FAR` | 12.0 wu | start value of `detail_far`; `video_apply_options` sets it from the DETAIL DISTANCE slider |
+| `BUMP_FAR` | 6.0 wu | start value of `bump_far`; `video_apply_options` sets it from the BUMP MAP slider |
 | `DETAIL_RESERVE` | 2000 | TR list vertices the pass never takes |
 | `DETAIL_VERTEX_BUDGET` | 8000 | most TR list vertices the pass spends per frame (objects + BSP) |
 | `MODEL_DETAIL_VERTEX_BUDGET` | 3000 | object detail's share, spent first, inside `DETAIL_VERTEX_BUDGET` |
@@ -182,8 +227,9 @@ RAM: `gpu_texture` grows by two `pvr_poly_hdr_t` (64 B) per pak entry.
 OpenCE has neither: `rasterizer_xbox_environment.c` draws every detail layer at every distance and only the tool-baked grey
 mips fade it. The slider exists for fill-rate; the fade hides the cut the slider makes.
 
-- Slider: VIDEO > MORE > DETAIL DISTANCE, OFF, 3, 6, 9, 12 (default, the old `DETAIL_FAR`), 16 or 24 wu
-  (`menu.c video_detail_distance`, saved in HALOCFG v3, [CONTROLS.md](CONTROLS.md)). OFF makes `draw_detail` return at once.
+- Detail slider: VIDEO > MORE > DETAIL DISTANCE, OFF, 3, 6, 9, 12 (default, the old `DETAIL_FAR`), 16 or 24 wu
+  (`menu.c video_detail_distance`, saved in HALOCFG v3, [CONTROLS.md](CONTROLS.md)). Bump slider: the same values, default 6 wu,
+  in HALOCFG v5. Each disables only its own layer; `draw_detail` returns when both are OFF.
 - Fade (`src/detail_fade.h`, pure and host tested): `f = saturate(r/(0.3 D) - 0.7/0.3)`, so full detail up to 0.7 D, neutral
   at D. `r` is eye distance (`shz_vec3_magnitude` of the view position), not view depth: chunks are dropped by their nearest
   box point, so every vertex of a dropped chunk has `r > D` and is already neutral, while its depth can be under D
@@ -253,8 +299,10 @@ Departures (Dreamcast):
 
 - Rebuild a30 and b30 (`python tools/assets/build_map.py --map a30`). `bitmaps.json` detail rows should be 128 px, fmt 1
   (565). The convert summary prints per-material far values.
-- Boot a30 or b30 (a10 has no detail maps): ground and walls up close, VERBOSE `detail` ms, list-full hits, OPB overflow.
+- Boot a30 or b30 (a10 has no real detail maps): ground and walls up close, VERBOSE `detail` ms, list-full hits, OPB overflow.
   Tune `DETAIL_FAR` and the budget from that, then decide on per-chunk blended pick, trees and models.
+- Boot a10: check panel/steel relief at 3, 6 and 24 wu; BUMP MAP OFF must remove it while DETAIL DISTANCE still controls real
+  detail on other maps. Record the `detail` bucket and DRAW `detail` count for the quality presets before revising Balanced's 6 wu.
 - Object detail: rebuild `models.pak` (v2) and rebake cards, then check boulders and pine trunks on a30 up close.
 - Detail distance: walk away from a detailed surface at several slider values; the layer should thin out between 0.7 D
   and D with no line. OFF must remove the pass (VERBOSE `detail` near 0).

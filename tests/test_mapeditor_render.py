@@ -185,6 +185,41 @@ class CardMaths(unittest.TestCase):
             np.testing.assert_allclose(rect, (u0, v0, u0 + 0.5, v0 + 0.5))
 
 
+class RenderRules(unittest.TestCase):
+    """CPU-side rules of the renderer and overlay (no GL): the detail level drawn and the removed label."""
+
+    def entity(self, **kw):
+        from tools.mapeditor.catalog import Entity as E
+        e = E("pl:scenery:0", "placement", "crate #0", "scenery", 1, "scenery\\crate\\crate", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+        for k, v in kw.items():
+            setattr(e, k, v)
+        return e
+
+    def test_draw_lod_follows_the_choice_and_the_preview(self):
+        from tools.mapeditor.render.renderer import Renderer
+        r = Renderer()
+        self.assertEqual(r.draw_lod(self.entity()), 0)
+        self.assertEqual(r.draw_lod(self.entity(lod="low")), 1)
+        self.assertEqual(r.draw_lod(self.entity(lod="high")), 0)
+        self.assertEqual(r.draw_lod(self.entity(lod="low", full_detail=True)), 0)     # heroes / movie stars: always high
+        r.set_show(detail="low")
+        self.assertEqual(r.draw_lod(self.entity()), 1)
+        self.assertEqual(r.draw_lod(self.entity(full_detail=True)), 0)
+        r.set_show(detail="high")
+        self.assertEqual(r.draw_lod(self.entity(lod="low")), 0)
+        with self.assertRaises(ValueError):
+            r.set_show(detail="medium")
+
+    def test_removed_label(self):
+        from tools.mapeditor.render.overlay import _label_text
+        from tools.mapeditor.render.renderer import EntRec
+        e = self.entity(disabled=True)
+        rec = EntRec(0, e, "model", (1, 0, False, 0), np.eye(4), np.zeros(3), 1.0, np.zeros(3), np.ones(3), ghost=True)
+        self.assertEqual(_label_text(rec), "crate #0  [REMOVED]")
+        low = EntRec(0, self.entity(lod="low"), "model", (1, 0, False, 1), np.eye(4), np.zeros(3), 1.0, np.zeros(3), np.ones(3))
+        self.assertEqual(_label_text(low), "crate #0  [MODEL, LOW DETAIL]")
+
+
 # ------------------------------------------------------------------------------------------------------ GL
 _GL = {}
 
@@ -541,7 +576,8 @@ class ShaderMath(GLBase):
         GL.glDeleteTextures(1, [self.tex])
         GL.glDeleteVertexArrays(1, [self.vao])
 
-    def shade(self, define, kind=0, texture=None, normal=(0.0, 0.0, 1.0), vcolor=(1, 1, 1, 1), amb=0.45, gain=1.0, floor=0.0):
+    def shade(self, define, kind=0, texture=None, normal=(0.0, 0.0, 1.0), vcolor=(1, 1, 1, 1), amb=0.45, gain=1.0, floor=0.0,
+              alpha=1.0):
         """-> (r, g, b, a) floats of the pixel the shader writes."""
         GL, S = self.GL, self.S
         prog = self.programs[(define,)]
@@ -567,7 +603,8 @@ class ShaderMath(GLBase):
         GL.glUniform4f(prog.loc("uVertexColor"), *vcolor)
         for name, value in (("uMode", 0), ("uKind", kind), ("uTexState", 0 if texture is not None else 1), ("uTex", 0)):
             prog.i(name, value)
-        for name, value in (("uExposure", 1.0), ("uDim", 1.0), ("uFloor", floor), ("uAmb", amb), ("uGain", gain)):
+        for name, value in (("uExposure", 1.0), ("uDim", 1.0), ("uFloor", floor), ("uAmb", amb), ("uGain", gain),
+                            ("uAlpha", alpha)):          # uAlpha: 1, or GHOST_ALPHA for a thing removed from the game
             prog.f(name, value)
         GL.glBindVertexArray(self.vao)
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
@@ -593,6 +630,13 @@ class ShaderMath(GLBase):
     def test_bsp_glass_uses_the_bsp_tint(self):
         r, g, b, _ = self.shade("BSP", 4, None)
         np.testing.assert_allclose([r, g, b], [0.68, 0.78, 0.88], atol=0.01)         # level.c:1001 (models use .65 .78 .90)
+
+    def test_ghost_alpha_scales_the_written_alpha_only(self):
+        from tools.mapeditor.render.renderer import GHOST_ALPHA
+        full = self.shade("MODEL", 0, (200, 100, 50, 255))
+        ghost = self.shade("MODEL", 0, (200, 100, 50, 255), alpha=GHOST_ALPHA)
+        np.testing.assert_allclose(ghost[:3], full[:3], atol=0.01)                   # same colour ...
+        self.assertAlmostEqual(ghost[3], GHOST_ALPHA * full[3], delta=0.01)          # ... see-through
 
     def test_alpha_tested_kind_3_blends_by_the_texture_alpha(self):
         # the Dreamcast has no punch-through list here (level.c:2636): kind 3 is drawn blended, not cut out at 0.5
@@ -717,6 +761,51 @@ class RenderPolicy(GLBase):
         self.assertEqual(r.pick(cam, 320, 240, 640, 480), "cs:x10:0")                # sanity: the marine is on the sight line
         r.set_entities([actor, wall])
         self.assertIsNone(r.pick(cam, 320, 240, 640, 480))                           # the prop is nearer; its id 0 means 'nothing'
+        r.dispose()
+
+    def render(self, r, cam, size=(480, 360)):
+        return Snapshots.render(self, r, cam, size)
+
+    def test_removed_things_are_translucent_ghosts_that_can_still_be_picked(self):
+        cam = EditorCamera(position=(2.6, 0.0, 0.55), yaw=math.pi, pitch=0.0, fov=math.radians(60), aspect=480 / 360)
+        shots = {}
+        for name in ("empty", "kept", "removed"):
+            e = placed("pl:scenery:0", MARINE, (0, 0, 0))
+            e.disabled = name == "removed"
+            r = make_renderer([] if name == "empty" else [e])
+            shots[name] = self.render(r, cam)[:, :, :3].astype(float)
+            if name == "removed":
+                r._prepare()
+                self.assertTrue(r.rec_by_key["pl:scenery:0"].ghost)
+                self.assertEqual(r.pick(cam, 240, 180, 480, 360), "pl:scenery:0")     # still pickable: Put back needs it
+            r.dispose()
+        on_model = np.abs(shots["kept"] - shots["empty"]).max(axis=2) > 25
+        self.assertGreater(on_model.sum(), 500)
+        kept = np.abs(shots["kept"] - shots["empty"])[on_model].mean()
+        ghost = np.abs(shots["removed"] - shots["empty"])[on_model].mean()
+        self.assertLess(ghost, kept * 0.6)                                            # see-through, not hidden
+        self.assertGreater(ghost, kept * 0.1)
+
+    def test_always_low_draws_the_far_geometry_and_heroes_stay_high(self):
+        two = next(t for t in CATALOG.models if CATALOG.lod_levels(t) == 2 and not CATALOG.model_name(t).startswith("sky"))
+        e = placed("pl:scenery:0", two, (0, 0, 0))
+        r = make_renderer([e])
+        r._prepare()
+        self.assertEqual(r.rec_by_key["pl:scenery:0"].gkey[3], 0)
+        e.lod = "low"
+        r.set_entities([e])
+        r._prepare()
+        self.assertEqual(r.rec_by_key["pl:scenery:0"].gkey[3], 1)
+        self.assertNotEqual(CATALOG.model(two, 0, 1).triangle_count, CATALOG.model(two, 0, 0).triangle_count)
+        e.full_detail = True                                                          # a hero or movie star: the game keeps it high
+        r.set_entities([e])
+        r._prepare()
+        self.assertEqual(r.rec_by_key["pl:scenery:0"].gkey[3], 0)
+        e.full_detail, e.lod = False, None
+        r.set_show(detail="low")                                                      # View > Detail preview > Always low
+        r.set_entities([e])
+        r._prepare()
+        self.assertEqual(r.rec_by_key["pl:scenery:0"].gkey[3], 1)
         r.dispose()
 
 
@@ -895,6 +984,29 @@ class WidgetNavigation(unittest.TestCase):
         self.mouse("release", Qt.RightButton, Qt.NoButton, (400, 300))
         self.assertFalse(self.w._flying or self.w.camera.flying)
         self.assertNotEqual(self.w.cursor().shape(), Qt.BlankCursor)
+
+    def test_right_click_without_a_drag_asks_for_a_menu_and_a_drag_still_flies(self):
+        # user decision B: right click (no drag) opens the context menu, right drag flies as in UE5
+        from PySide6.QtCore import Qt
+        got = []
+        self.w.contextMenuRequested.connect(lambda pos, key: got.append((pos, key)))
+        self.mouse("press", Qt.RightButton, Qt.RightButton, (400, 300))
+        self.fly_look(2, 1)                                                          # a jitter under the drag threshold
+        self.mouse("release", Qt.RightButton, Qt.NoButton, (400, 300))
+        self.assertEqual(len(got), 1)
+        self.assertFalse(self.w._flying)
+        np.testing.assert_allclose(self.w.camera.position, [0, 0, 2.0])
+        self.assertAlmostEqual(self.w.camera.yaw, 0.0)                               # the jitter's look was undone
+        self.mouse("press", Qt.RightButton, Qt.RightButton, (400, 300))
+        self.fly_look(40, 0)                                                         # a real drag: fly, no menu
+        self.mouse("release", Qt.RightButton, Qt.NoButton, (400, 300))
+        self.assertEqual(len(got), 1)
+        self.assertNotAlmostEqual(self.w.camera.yaw, 0.0)
+        self.mouse("press", Qt.RightButton, Qt.RightButton, (400, 300))
+        self.key("press", Qt.Key_W)                                                  # flying with a key: no menu either
+        self.key("release", Qt.Key_W)
+        self.mouse("release", Qt.RightButton, Qt.NoButton, (400, 300))
+        self.assertEqual(len(got), 1)
 
     def test_wasd_qe_shift_fly(self):
         from PySide6.QtCore import Qt

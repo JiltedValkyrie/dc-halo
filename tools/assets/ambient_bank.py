@@ -73,7 +73,7 @@ DETAIL_CAP_BYTES = 20 * 1024     # resident bytes of one detail sound (several p
 DETAIL_MAX_PERMS = 8
 BLOCK_LOOP, BLOCK_DETAIL = "ambl", "ambd"
 OWN_BLOCK = re.compile(r"^amb[ld]\d+$")
-CAMPAIGN_MAPS = {"a10"}
+CAMPAIGN_MAPS = {"a10", "a30"}
 
 # OpenCE source/sound/sound_classes.c sound_classes[] minimum/maximum distance (wu), the fallback when a snd! has 0
 # (sound_definitions.c sound_definition_get_minimum_distance / _maximum_distance :59-81). Rows by SoundClass enum order.
