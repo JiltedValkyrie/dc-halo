@@ -40,8 +40,8 @@ typedef struct {
     int object_lighting;  /* VIDEO_LIGHTING_*: models lit from the lightmap under them (OpenCE) or by the old fixed sun */
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
-    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa), a
-                           * display choice like widescreen that QUALITY leaves alone; applied when a level starts, like the resolution */
+    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
+                           * sets it (Performance OFF, Balanced and up 2X: the user's ruling 2026-10-20); applied when a level starts, like the resolution */
 } video_t;
 #define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
 #define SETTINGS_ROWS 6 /* music, volume, menu sounds, debug info, god mode, defaults */
@@ -97,8 +97,8 @@ extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 objec
 #define VIDEO_REFLECTION_DISTANCE_DEFAULT 0   /* 6 wu: Balanced */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
 
-/* Quality presets (DISPLAY tab, first row): one choice sets the resolution and every performance option. Widescreen and the HUD
- * margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
+/* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
+ * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
 #define VIDEO_PRESETS 4
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
@@ -108,7 +108,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance; } video_preset_t;
+                 reflection_distance, anti_aliasing; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);

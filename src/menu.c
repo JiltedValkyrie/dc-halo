@@ -34,17 +34,18 @@ const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
 const int video_tab_row_count[VIDEO_TABS] = { 5, 3, 3, 4, 3 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
-/* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows). Basic reflections keep a cheap sheen on every target.
+/* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows, no anti-aliasing). Basic reflections keep a cheap sheen
+ * on every target. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
  * Balanced: 640x480, 80% draw, medium objects, 64 particles, 12 wu detail maps, no costly bump relief, basic world/vehicle reflections
  * to 12 wu and a medium Chief visor.
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu bump relief and 24 wu reflections. Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, 0, 0, 0, 0, 2, 0, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0 },
+    { VIDEO_RES_DEFAULT, 0, 0, 0, 0, 2, 0, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT },
-    { VIDEO_RES_DEFAULT, 2, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3 },
-    { 0, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 4 },
+      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X },
+    { VIDEO_RES_DEFAULT, 2, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_2X },
+    { 0, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 4, VIDEO_AA_2X },
 };
 
 int video_preset_of(const video_t *v) {
@@ -55,7 +56,7 @@ int video_preset_of(const video_t *v) {
             v->bump_distance == p->bump_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
-            v->reflection_distance == p->reflection_distance)
+            v->reflection_distance == p->reflection_distance && v->anti_aliasing == p->anti_aliasing)
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -77,12 +78,12 @@ void video_apply_preset(video_t *v, int preset) {
     v->object_lighting = p->object_lighting;
     v->object_shadows = p->object_shadows;
     v->reflection_distance = p->reflection_distance;
+    v->anti_aliasing = p->anti_aliasing;
 }
 
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
-    m->video.anti_aliasing = VIDEO_AA_OFF;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
@@ -385,7 +386,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.anti_aliasing = VIDEO_AA_OFF;
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT;
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:

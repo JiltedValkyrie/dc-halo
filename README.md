@@ -51,9 +51,9 @@ Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs
 
 Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or
 PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
-It (Performance, Balanced, Fidelity, Xtreme) sets resolution and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
-to set them all. Defaults are **Balanced**. Widescreen, HUD margin and anti-aliasing are the TV/display, never part of a preset
-(RESTORE DEFAULTS still resets those three: widescreen off, HUD margin medium, anti-aliasing off).
+It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
+to set them all. Defaults are **Balanced**. Widescreen and HUD margin are the TV/display, never part of a preset
+(RESTORE DEFAULTS still resets those two: widescreen off, HUD margin medium).
 
 All of these are Dreamcast-only (OpenCE has no quality slider), except anti-aliasing (OpenCE's own option). Pause-menu changes apply on resume; a resolution
 or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation can keep the current resolution instead. Menus and movies stay 640x480. Saved on the first VMU
@@ -83,6 +83,7 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 | Actor + landscape textures | cap 128 px | baked size | baked size | baked size |
 | Object lighting | Simple (fixed grey sun) | Lightmap | Lightmap | Lightmap |
 | Object shadows | off | 8 nearest | 16 nearest | 16 nearest |
+| Anti-aliasing | off | 2X | 2X | 2X |
 
 Scorches share the **PARTICLES** row (same 0/1/2 index as the preset). Custom mixes use that row for both sprite
 count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bullets, larger on explosions.
@@ -93,7 +94,6 @@ count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bul
 |---|---|---|
 | Widescreen 16:9 | off / on | off (squeeze 16:9 into 4:3; stretch the TV) |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
-| Anti-aliasing (EFFECTS tab) | off / 2X | off (as OpenCE, and the Xbox drew without any) |
 
 ### Every row, by tab (including values a preset does not pick)
 
@@ -111,7 +111,7 @@ count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bul
 | Object detail | Performance, Balanced, Fidelity | Performance: every actor with a card is a card, everything else lowest LOD. Balanced: far mesh then cards by size/distance. Fidelity: near mesh while the vertex budget allows. These card/threshold rules are gameplay-only. The Master Chief tier applies in cutscenes too: Performance keeps his second-lowest mesh to 12 wu, then uses his far mesh; Balanced 1643 and Fidelity 2023 triangles (full Xbox). First-person arms are 990 / 1300 / 1618 triangles. Cortana is 1135 / 1738 / 2551 triangles (Halo 2's own low, high and cutscene models, less the teeth, eyeball backs and mouth inside that would shine through her see-through face); far away she always uses the low one, and she is never a card. At Balanced and Fidelity the code rain on her body slides down her (a second see-through layer over her, about 1700 / 2500 more triangles drawn and 7.5 KB of texture memory while she is on screen); Performance and her far version keep it still. |
 | Particles | 32, 64, 128 | Live muzzle/impact/explosion sprites. Also sets scorch count and lifetime (table above). |
 | Flashlight on objects | on / off | Off: beam lights the BSP only. |
-| Anti-aliasing | off, 2X | 2X draws every frame at twice the width (1280x480, or 640x240 at 320x240) and the video chip blends each pair of pixels: smoother, steadier near-vertical edges (poles, door frames, walls' sides). Horizontal only: flat, near-horizontal edges keep their steps (the Dreamcast cannot supersample vertically). The HUD is drawn the same way. Costs about 2x the graphics chip's drawing time, no CPU and no texture memory; the game is CPU limited (the graphics chip measured 6-14% busy), so the frame rate should not drop (not yet measured with 2X on). Not set by Quality. Applies after exiting to the menu and loading again. |
+| Anti-aliasing | off, 2X | 2X draws every frame at twice the width (1280x480, or 640x240 at 320x240) and the video chip blends each pair of pixels: smoother, steadier near-vertical edges (poles, door frames, walls' sides). Horizontal only: flat, near-horizontal edges keep their steps (the Dreamcast cannot supersample vertically). The HUD is drawn the same way. Costs about 2x the graphics chip's drawing time, no CPU and no texture memory; the game is CPU limited (the graphics chip measured 6-14% busy), so the frame rate should not drop (not yet measured with 2X on). Quality: Performance off, Balanced/Fidelity/Xtreme 2X (OpenCE's own default is off: the Xbox drew without any). Applies after exiting to the menu and loading again. |
 | Detail distance | off, 3, 6, 9, 12, 16, 24 wu | How far real OpenCE detail maps draw; they fade over the last 30%. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
 | Bump map | off, 3, 6, 9, 12, 16, 24 wu | Bump-relief range; it fades over the last 30%. Quality: off through Fidelity; Xtreme 24 wu. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
 | Wall reflections | off, basic, medium, full | Shiny walls, floors and pipes (the level's metal shaders). FULL is the real reflection: the reflection map drawn over the surface a second time (costs a second pass over every reflective vertex in range). BASIC and MEDIUM are a fast sheen added in the same pass (no second pass): MEDIUM takes the colour the reflection map has in the reflected direction, BASIC the map's average colour. The sheen is soft (no sharp reflected image) and has no banding. BASIC and MEDIUM keep each wall's sheen colour between frames: it is exact while you stand still, and while you move each wall recomputes on every 3rd frame (or after 1 wu of movement). Quality: Performance/ Balanced Basic, Fidelity/Xtreme Full. |

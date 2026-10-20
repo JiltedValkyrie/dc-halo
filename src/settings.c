@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 10
+#define VERSION 11   /* v11: QUALITY sets ANTI-ALIASING (byte 15 unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump; v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
@@ -15,9 +15,9 @@ _Static_assert(VIDEO_MORE_AT + 14 <= SETTINGS_SIZE, "video options past the blob
  * presets migrate as presets; any custom mix is left exactly as the player saved it. */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, 0, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0 },
-        { 1, 1, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2 },
-        { 1, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3 },
+        { 0, 0, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF },   /* anti-aliasing: not compared (version 9 had none) */
+        { 1, 1, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF },
+        { 1, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -136,6 +136,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                     v.object_shadows = video_presets[p].object_shadows;
                 }
                 v.reflection_distance = video_presets[p].reflection_distance;
+                v.anti_aliasing = video_presets[p].anti_aliasing;   /* byte 15 below decides it (the v11 step) */
                 if (video_preset_of(&v) == p) { m->video = v; break; }
             }
         }
@@ -161,6 +162,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
         int old_preset = video_preset_of_v9(&m->video);
         if (old_preset >= 0) video_apply_preset(&m->video, current_preset_of_old[old_preset]);
+    }
+    if (version < 11 && m->video.anti_aliasing == VIDEO_AA_OFF) {   /* before v11 QUALITY left anti-aliasing OFF: a save that was a preset stays that preset */
+        video_t v = m->video;
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            v.anti_aliasing = video_presets[p].anti_aliasing;
+            if (video_preset_of(&v) == p) { m->video = v; break; }
+        }
     }
     menu_sanitize(m);
     return 0;

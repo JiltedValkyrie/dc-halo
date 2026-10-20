@@ -164,8 +164,8 @@ int main(void) {
     tap(&m, INPUT_TAB_PREV);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);   /* a tab starts at its top row */
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
-    assert(m.video_row == 0 && video_preset_of(&m.video) == 1);
-    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0);
+    assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: off */
     assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == 0 && m.video.object_detail == 0 && m.video.particles == 0 &&
            !m.video.flash_objects && m.video.detail_distance == 2 && m.video.bump_distance == 0 &&
            m.video.reflection_environment == VIDEO_REFL_BASIC && m.video.reflection_vehicles == VIDEO_REFL_BASIC &&
@@ -179,13 +179,14 @@ int main(void) {
            m.video.bump_distance == 0 && m.video.reflection_environment == VIDEO_REFL_FULL &&
            m.video.reflection_vehicles == VIDEO_REFL_FULL && m.video.reflection_armour == VIDEO_REFL_FULL &&
            video_reflection_distance[m.video.reflection_distance] == 16.0f &&
-           m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && m.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && m.video.object_shadows == VIDEO_SHADOW_COUNT - 1 &&
+           m.video.anti_aliasing == VIDEO_AA_2X);
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VIDEO && video_preset_of(&m.video) == VIDEO_PRESET_XTREME && m.video.res_index == 0 &&
            video_detail_distance[m.video.detail_distance] == 24.0f && video_bump_distance[m.video.bump_distance] == 24.0f &&
-           video_reflection_distance[m.video.reflection_distance] == 24.0f);
+           video_reflection_distance[m.video.reflection_distance] == 24.0f && m.video.anti_aliasing == VIDEO_AA_2X);
     tap(&m, INPUT_ACCEPT);   /* A wraps */
     assert(video_preset_of(&m.video) == 0);
     tap(&m, INPUT_RIGHT);
@@ -297,19 +298,19 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
-    tap(&m, INPUT_DOWN);   /* ANTI-ALIASING: OFF (OpenCE's default), 2X; QUALITY does not set it */
-    assert(m.video_row == 2 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_OFF);
-    assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
-    m.dirty = 0;
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_2X && m.dirty);
+    tap(&m, INPUT_DOWN);   /* ANTI-ALIASING: OFF, 2X; Balanced (this menu's preset) set 2X */
+    assert(m.video_row == 2 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_2X);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
+    m.dirty = 0;
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
+    assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
     assert(video_preset_of(&m.video) == 1 && m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
            m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
-    assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* a display choice: the preset leaves it */
+    assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* the preset sets it back */
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
@@ -318,7 +319,7 @@ int main(void) {
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT);
-    assert(m.video.anti_aliasing == VIDEO_AA_OFF);
+    assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT && m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT &&
