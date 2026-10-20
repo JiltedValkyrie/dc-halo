@@ -245,8 +245,8 @@ RAM: `gpu_texture` grows by two `pvr_poly_hdr_t` (64 B) per pak entry.
 OpenCE has neither: `rasterizer_xbox_environment.c` draws every detail layer at every distance and only the tool-baked grey
 mips fade it. The slider exists for fill-rate; the fade hides the cut the slider makes.
 
-- Detail slider: VIDEO > MORE > DETAIL DISTANCE, OFF, 3, 6, 9, 12 (default, the old `DETAIL_FAR`), 16 or 24 wu
-  (`menu.c video_detail_distance`, saved in HALOCFG v3, [CONTROLS.md](CONTROLS.md)). Bump slider: the same values, default 6 wu,
+- Detail slider: VIDEO > WORLD > DETAIL DISTANCE, OFF, 3, 6 (Balanced default), 9, 12, 16 or 24 wu
+  (`menu.c video_detail_distance`, saved in HALOCFG v3, [CONTROLS.md](CONTROLS.md)). Bump slider: the same values, Balanced default 6 wu,
   in HALOCFG v5. Each disables only its own layer; `draw_detail` returns when both are OFF.
 - Fade (`src/detail_fade.h`, pure and host tested): `f = saturate(r/(0.3 D) - 0.7/0.3)`, so full detail up to 0.7 D, neutral
   at D. `r` is eye distance (`shz_vec3_magnitude` of the view position), not view depth: chunks are dropped by their nearest

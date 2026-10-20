@@ -12,7 +12,9 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_LOD = 21,     /* dce-map-editor per-actor character LOD: aux 1 high, 2 low (level.c placement_t.lod); CREATE resets it to auto */
        OP_VPATH = 22,   /* a vehicle under a recorded unit control follows the baked DCVP path aux of campaign/cinematic_vpaths.bin from this tick */
        OP_NEAR = 23,    /* cinematic_set_near_clip_distance: value[0] the distance in wu, 0 = default (cinematic_stop compiles to NEAR 0); arg = aux = 0 */
-       OP_FADE = 24 };  /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
+       OP_FADE = 24,    /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
+       OP_HIDE = 25 };  /* dce-map-editor 'Hide in cutscene': aux 1 = not drawn (OpenCE draws every object, render_objects.c
+                         * render_object_list; a Dreamcast VRAM / fill departure the user picks per actor). CREATE resets it */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -201,8 +203,8 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
     return count;
 }
 
-/* How the actors of each model appear in one BSP: explicit card actors (REPRESENTATION 2, chosen in the editor) and
- * actors that keep their mesh, in ONE scan of the actor lifecycle (CREATE resets the representation, RECORDING tokens
+/* How the actors of each model appear in one BSP: explicit card actors (REPRESENTATION 2, chosen in the editor),
+ * hidden actors (HIDE: only CINEMATIC_USE_HIDDEN, so a model every actor of which is hidden loads no texture) and actors that keep their mesh, in ONE scan of the actor lifecycle (CREATE resets the representation, RECORDING tokens
  * guard DESTROY, CLEAR empties). Loading uses it for the per-shot VRAM boundary; a model with both flags is a mixed
  * model (cards and meshes of one tag in one BSP), which the renderer draws per actor.
  * Mesh use is sampled once per tick, after that tick's CREATE + REPRESENTATION pair has settled; card use is also taken
@@ -220,7 +222,7 @@ static void add_use(uint32_t tag, unsigned flags, cinematic_model_use_t *out, si
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity) {
     if (!events || !out || scene >= 3) return 0;
     size_t count = 0, active_count = 0;
-    struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced; } active[CINEMATIC_MAX_ACTORS];
+    struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced, hidden; } active[CINEMATIC_MAX_ACTORS];
     uint32_t end = scenes[scene].first + scenes[scene].count;
     unsigned current = scenes[scene].bsp;
     uint32_t i = scenes[scene].first;
@@ -240,16 +242,20 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
                     active[j].recording_token = 0;
                     active[j].card = 0;
                     active[j].mesh_forced = 0;
+                    active[j].hidden = 0;
                 }
             } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
                 for (size_t j = 0; j < active_count; ++j)
                     if (active[j].object == e->arg) {
                         active[j].card = e->aux == 2;
                         active[j].mesh_forced = e->aux == 1;
-                        if (active[j].card && current == bsp)
+                        if (active[j].card && !active[j].hidden && current == bsp)
                             add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
                         break;
                     }
+            } else if (e->op == OP_HIDE) {
+                for (size_t j = 0; j < active_count; ++j)
+                    if (active[j].object == e->arg) active[j].hidden = 1;
             } else if (e->op == OP_RECORDING) {
                 for (size_t j = 0; j < active_count; ++j)
                     if (active[j].object == e->arg) active[j].recording_token = e->aux;
@@ -263,11 +269,11 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
             } else if (e->op == OP_CLEAR) active_count = 0;
             if ((e->op == OP_BSP || e->op == OP_CAMERA) && current == bsp)
                 for (size_t j = 0; j < active_count; ++j)
-                    if (active[j].card) add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
+                    if (active[j].card && !active[j].hidden) add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
         } while (i < end && events[i].tick == tick);
         if (current == bsp)
             for (size_t j = 0; j < active_count; ++j)
-                add_use(active[j].model, active[j].card ? CINEMATIC_USE_CARD :
+                add_use(active[j].model, active[j].hidden ? CINEMATIC_USE_HIDDEN : active[j].card ? CINEMATIC_USE_CARD :
                         active[j].mesh_forced ? CINEMATIC_USE_MESH | CINEMATIC_USE_MESH_FORCED : CINEMATIC_USE_MESH,
                         out, capacity, &count);
     }
@@ -295,7 +301,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_FADE || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_HIDE || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -319,6 +325,7 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_BEAUTIFY && (e->arg >= 65536 || e->aux > 1)) return 0;
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
+    if (e->op == OP_HIDE && (e->arg >= 65536 || e->aux != 1)) return 0;
     if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||
                              e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)) return 0;
@@ -556,7 +563,7 @@ static int apply(const event_t *e) {
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
-        actor->representation = 0; actor->lod = 0;
+        actor->representation = 0; actor->lod = 0; actor->hidden = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->mouth_aperture = 0.0f;
         actor->vpath = -1; actor->vpath_start = 0;
@@ -576,6 +583,10 @@ static int apply(const event_t *e) {
     case OP_LOD:
         actor = find_actor(e->arg);
         if (actor) actor->lod = (uint8_t)e->aux;
+        break;
+    case OP_HIDE:
+        actor = find_actor(e->arg);
+        if (actor) actor->hidden = 1;
         break;
     case OP_DESTROY:
         actor = find_actor(e->arg);

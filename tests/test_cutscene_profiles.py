@@ -335,6 +335,20 @@ class ProfileDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cp.pl_flags_byte(3, 0)
 
+    def test_cutscene_hidden_rows_survive_alone_and_set_bit_4(self):
+        profile = cp.default_profile()
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, hidden=True)
+        self.assertEqual(profile["actors"], [{"scene": "x10", "object_index": 5, "object_name": "a", "cutscene_hidden": True}])
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, hidden=False)
+        self.assertEqual(profile["actors"], [])                                   # shown again with nothing else set: no row
+        cp.set_placement_override(profile, "scenery", 2, 1000, (1, 2, 3), None, hidden=True)
+        self.assertEqual(profile["placements"][0]["cutscene_hidden"], True)
+        old = {"schema": 3, "actors": [{"scene": "x10", "object_index": 1, "lod": "low", "cutscene_hidden": False}],
+               "placements": [], "spawns": []}
+        self.assertNotIn("cutscene_hidden", cp.upgrade_profile(old)["actors"][0])  # a false flag is dropped
+        self.assertEqual(cp.pl_flags_byte(2, 1, True), 0x10 | 2 | 1 << 2)
+        self.assertEqual(cp.pl_flags_byte(0, 0, False), 0)
+
     def test_object_type_normalization(self):
         self.assertEqual(cp.normalize_object_kind("device machine"), "machine")
         self.assertEqual(cp.normalize_object_kind("device control"), "control")
@@ -476,6 +490,21 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(cp.upgrade_profile(profile)["spawns"], profile["spawns"])              # model-only rows survive an upgrade
         cp.set_spawn_override(profile, 0, "e", "s", False, None)
         self.assertEqual(profile["spawns"], [])
+
+    def test_cutscene_hidden_rows_validate(self):
+        ctx = self.ctx()
+        actor = {"scene": "x10", "object_index": 0, "object_name": "crew_a", "cutscene_hidden": True}
+        issues = cp.check_profile(self.profile(actor), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("actor_hidden", self.codes(issues))
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertIn("cutscene_hidden_invalid",
+                      self.codes(cp.check_profile(self.profile({**actor, "cutscene_hidden": "yes"}), ctx), cp.ERROR))
+        prop = {"kind": "scenery", "block_index": 0, "model_tag": 1000, "pos": [0, 0, 0], "cutscene_hidden": True}
+        issues = cp.check_profile(self.profile(placements=[prop]), ctx)
+        self.assertIn("placement_hidden", self.codes(issues))
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertIn("hidden_on_disabled", self.codes(cp.check_profile(self.profile(placements=[{**prop, "disabled": True}]), ctx)))
 
     def test_lod_rows_validate(self):
         ctx = self.ctx()

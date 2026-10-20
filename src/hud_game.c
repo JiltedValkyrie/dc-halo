@@ -223,16 +223,27 @@ static void pip_send(const pip_out_t *p) {
     }
 }
 
-static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], const hud_draw_t *d) {
-    uint32_t first, n = hud_pip_range(&spr.pips[mt->first], mt->count, above, up_to, &first);   /* ascending alphas: a binary search */
+/* A traced sprite's band (export_hud_sprites.py SHAPE_TAGS: the crosshairs) in the meter blend: src ONE + dst SRCALPHA, so the colour
+ * is the tint times its alpha and the band's coverage, and the vertex alpha is what stays of the frame behind it. */
+static uint32_t shape_argb(uint32_t argb, int coverage) {
+    float a = (float)(argb >> 24) * (1.0f / 255.0f) * (float)coverage * (1.0f / 255.0f);
+    uint32_t out = (uint32_t)((1.0f - a) * 255.0f + 0.5f) << 24;
+    for (int shift = 16; shift >= 0; shift -= 8) out |= (uint32_t)((float)((argb >> shift) & 255) * a + 0.5f) << shift;
+    return out;
+}
+
+/* shape: NULL for a meter (the bands from above to up_to, the meter's colours); else the tint of a traced sprite, every band drawn. */
+static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4], const float y[4], const hud_draw_t *d, const uint32_t *shape) {
+    uint32_t first = 0, n = shape ? mt->count : hud_pip_range(&spr.pips[mt->first], mt->count, above, up_to, &first);   /* ascending alphas: a binary search */
     if (!n) return;
     uint64_t pip_t0 = timer_us_gettime64();
     prof_pips += n;
     pip_key_t key;
     memset(&key, 0, sizeof(key));   /* padding too: the key is compared with memcmp */
-    key.mt = mt; key.above = above; key.up_to = up_to; key.squeeze = squeeze; key.scale = hud_scale; key.scale_x = hud_scale_x;
+    key.mt = mt; key.above = shape ? INT32_MIN : above; key.up_to = shape ? (int)*shape : up_to;   /* a shape keys on its tint */
+    key.squeeze = squeeze; key.scale = hud_scale; key.scale_x = hud_scale_x;
     memcpy(key.x, x, sizeof(key.x)); memcpy(key.y, y, sizeof(key.y));
-    hud_meter_pip_prepare(d, &key.colors);   /* the meter's colours unpacked once, not per pip */
+    if (!shape) hud_meter_pip_prepare(d, &key.colors);   /* the meter's colours unpacked once, not per pip */
     const pvr_poly_hdr_t *hdr = meter_header();
     pvr_prim((void *)hdr, sizeof(*hdr));   /* one header for the whole range: a pip is just its four vertices */
     pip_cache_clock++;
@@ -265,7 +276,7 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
             o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale_x;   /* quad_verts' screen mapping */
             o.y[i] = py * hud_scale;
         }
-        o.argb = hud_meter_pip_argb_prepared(&key.colors, p->alpha, p->coverage);
+        o.argb = shape ? shape_argb(*shape, p->coverage) : hud_meter_pip_argb_prepared(&key.colors, p->alpha, p->coverage);
         if (out) out[k] = o;
         pip_send(&o);
     }
@@ -292,9 +303,11 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     } else {
         data_index = (unsigned)(d->frame < 0 ? 0 : d->frame);
     }
-    /* a meter is flat pips: only its bitmap's pixel size is needed, not an uploaded texture (a failed upload must not drop the meter) */
+    /* a meter is flat pips: only its bitmap's pixel size is needed, not an uploaded texture (a failed upload must not drop the meter).
+     * So is a traced sprite (the crosshairs, docs/HUD.md "Crosshairs as shapes"): its bands, never its texture. */
+    const meter_t *shape = !d->meter && sp >= 0 ? meter_for(sp) : NULL;
     const pvr_poly_hdr_t *hdr = NULL;
-    if (d->meter) {
+    if (d->meter || shape) {
         if (!level_hud_size(d->bitmap, data_index, &w, &h)) return;
     } else {
         hdr = level_hud_texture(d->bitmap, data_index, &w, &h);
@@ -302,6 +315,11 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     }
     float x[4], y[4];
     hud_quad(d, (u1 - u0) * (float)w, (v1 - v0) * (float)h, x, y);
+    if (shape) {
+        uint32_t tint = hud_color_alpha(d->argb);
+        draw_pips(shape, 0, 0, x, y, d, &tint);
+        return;
+    }
     if (!d->meter) {
         uint32_t c = hud_color_alpha(d->argb);
         quad(hdr, x, y, u0, v0, u1, v1, c, c);
@@ -316,16 +334,21 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     }
     hud_meter_band_t bands[3];
     int count = hud_meter_bands(d, bands);
-    for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d);
+    for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d, NULL);
 }
 
-/* Every bitmap a sprite draw can ask level_hud_texture for: each non-meter sprite of each sheet (a meter is flat pips, no texture).
+/* Every bitmap a sprite draw can ask level_hud_texture for: each non-meter sprite of each sheet (a meter or a traced crosshair is flat
+ * pips, no texture; the messaging icons are text).
  * level.c uploads these before the world's textures and keeps them through a trim, so a full VRAM costs the world a texture, never the HUD
  * its crosshair, ammo and grenade counts. */
 void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *user), void *user) {
     if (!ready) return;
+    uint32_t size, icons = HUD_NONE;   /* the messaging icon sheet: prompts are text on the Dreamcast (draw_runs), never drawn */
+    const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
+    if (gb && size >= sizeof(hud_globals_t)) icons = ((const hud_globals_t *)gb)->messaging.icons.index;
     for (uint32_t s = 0; s < spr.sheet_count; s++) {
         const sheet_t *sh = &spr.sheets[s];
+        if (sh->tag == icons) continue;
         for (uint32_t q = 0; q < sh->seq_count; q++) {
             const hud_spr_seq_t *seq = &spr.seqs[sh->first_seq + q];
             for (uint32_t k = 0; k < seq->count; k++) {
@@ -454,6 +477,20 @@ static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
 /* The pad is not the Xbox's: an icon the message names becomes this port's control (docs/HUD.md): a stick or D-pad, the
  * face buttons by their letters, a chord for the grenade. */
 static void put_icon(dc_run_t *r, int icon) { r->icon = icon; r->text[0] = 0; }
+/* A messaging icon number (hud_messaging.c:203: 0 A, 1 B, 2 X, 3 Y, 6 left trigger, 7 right trigger, 12 start) as the text a prompt
+ * shows for it; NULL for a number no prompt here puts as an icon. */
+static const char *button_label(int icon) {
+    switch (icon) {
+    case 0: return "[A]";
+    case 1: return "[B]";
+    case 2: return "[X]";
+    case 3: return "[Y]";
+    case 6: return "[L]";
+    case 7: return "[R]";
+    case 12: return "[START]";
+    }
+    return NULL;
+}
 static void put_text(dc_run_t *r, const char *text) { r->icon = -1; snprintf(r->text, sizeof(r->text), "%s", text); }
 
 static const controls_map_t *controls_map;   /* what the player's buttons do now: set every frame from the current scheme */
@@ -595,22 +632,16 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
                 }
             }
         } else {
-            if (runs[i].icon >= g->messaging.button_icons.count) continue;
-            const hud_icon_t *icon = hud_block_at((const uint8_t *)g, &g->messaging.button_icons, sizeof(hud_icon_t), runs[i].icon);
-            if (!icon) continue;
-            /* render_state_bitmap :522, bottom-left anchored at the line's bottom */
-            int sp = sprite_index(g->messaging.icons.index, icon->sequence, 0);
-            unsigned bw = 0, bh = 0;
-            float wpx = 0;
-            if (sp >= 0 && level_hud_size(g->messaging.icons.index, spr.sprites[sp].bitmap, &bw, &bh))
-                wpx = (spr.sprites[sp].right - spr.sprites[sp].left) * (float)bw;
-            hud_draw_t dr;
-            memset(&dr, 0, sizeof(dr));
-            dr.bitmap = g->messaging.icons.index; dr.sequence = icon->sequence; dr.frame = 0; dr.corner = HUD_ANCHOR_BOTTOM_LEFT;
-            dr.has_point = 1; dr.px = (int)(icon->x + x); dr.py = (int)(y + line - icon->y); dr.scale = 1.0f;
-            dr.argb = (icon->flags & 2) ? icon->color : argb;   /* _hud_icon_use_color_bit */
-            sink_draw(NULL, &dr);
-            x = (icon->flags & 4) ? (float)(icon->width_offset + (int)dr.px) : (wpx + (float)icon->width_offset) + (float)dr.px;
+            /* OpenCE draws the Xbox glyph from messaging_icons (render_state_bitmap :522). The Dreamcast pad has no such buttons and the
+             * glyph sheets cost 192 KB of VRAM, so the button is its letter in brackets in the message's own font and colour
+             * (_hud_icon_use_color_bit kept). docs/HUD.md "Icons in messages". */
+            const char *label = button_label(runs[i].icon);
+            if (!label) continue;
+            const hud_icon_t *icon = runs[i].icon < (int)g->messaging.button_icons.count ?
+                hud_block_at((const uint8_t *)g, &g->messaging.button_icons, sizeof(hud_icon_t), runs[i].icon) : NULL;
+            uint32_t c = icon && (icon->flags & 2) ? icon->color : argb;
+            hud_text(x, y, label, MESSAGE_SCALE, 60, c);
+            x += hud_text_width(label, MESSAGE_SCALE);
         }
     }
     return y + line;

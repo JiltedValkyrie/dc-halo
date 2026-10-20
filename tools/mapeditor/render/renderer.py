@@ -15,6 +15,7 @@ What is drawn (all of it matches what the Dreamcast does, see docs/DCE_MAP_EDITO
   - detail  the geometry the detail choice picks (Entity.draw_lod: 'Always low' draws the far version, src/level.c draws lod1);
             show['detail'] 'high' / 'low' previews every model at one level instead
   - removed a placement or spawn removed from the game (Entity.disabled) is a translucent ghost (GHOST_ALPHA), still pickable
+  - hidden  a cutscene actor or context prop hidden in cutscenes (Entity.cutscene_hidden) is a ghost too, and game view drops it
             so it can be put back; the game does not draw it at all
 Depth is reverse-Z on a 32 bit float buffer when ARB_clip_control exists (near 0.02 wu, far 20 000 wu need it).
 """
@@ -48,13 +49,23 @@ SPACE_SHADE = (0.65, 1.3)   # (ambient, gain) of a model in a cutscene on the a1
 MODEL_SHADE = (0.45, 1.0)
 
 
+def cutscene_hidden(e) -> bool:
+    """A cutscene does not draw it: a hidden actor, or a hidden .pl prop drawn as cutscene dressing (gameplay still draws it)."""
+    return bool(getattr(e, "cutscene_hidden", False)) and (e.source == "cutscene" or bool(getattr(e, "context", False)))
+
+
+def ghosted(e) -> bool:
+    """Translucent: removed from the game (not for context props, which are never removed rows), or hidden in this cutscene."""
+    return (bool(getattr(e, "disabled", False)) and not e.context) or cutscene_hidden(e)
+
+
 class EntRec:
     """Renderer-side facts about one entity: what it draws as and its world sphere."""
     __slots__ = ("index", "entity", "id", "kind", "gkey", "mat", "centre", "radius", "lmin", "lmax", "card", "note", "dim", "ghost")
 
     def __init__(self, index, entity, kind, gkey, mat, centre, radius, lmin, lmax, card=None, note="", dim=False, ghost=False):
-        # id 0 = no pick id: a context prop is drawn into the id buffer as 'nothing' (it still hides what is behind it)
-        self.index, self.entity, self.id = index, entity, 0 if getattr(entity, "context", False) else index + 1
+        # every record has a pick id: a click selects a context prop (to hide it in cutscenes); pick_rect leaves them out
+        self.index, self.entity, self.id = index, entity, index + 1
         self.kind, self.gkey, self.mat = kind, gkey, mat
         self.centre, self.radius, self.lmin, self.lmax, self.card = centre, radius, lmin, lmax, card
         self.note = note          # why it is not drawn as asked (card fallback) or what differs from the game (static idle view)
@@ -200,7 +211,7 @@ class Renderer:
             if k == "detail" and v not in DETAIL_PREVIEWS:
                 raise ValueError(f"detail preview is one of {DETAIL_PREVIEWS}, not {v!r}")
             self.show[k] = v
-        if "cards_as_cards" in kw or "context" in kw or "detail" in kw:
+        if "cards_as_cards" in kw or "context" in kw or "detail" in kw or "game_view" in kw:   # game view drops hidden actors
             self._dirty_entities = True
             self._entity_version += 1
 
@@ -405,7 +416,7 @@ class Renderer:
                 radius = max(radius, float(card.half) * 1.6 * scale)
             centre = mat[:3, :3] @ centre_local + mat[:3, 3]
             dim = e.source == "placement" and not e.in_campaign and not e.context
-            ghost = bool(getattr(e, "disabled", False)) and not e.context
+            ghost = ghosted(e)
             rec = EntRec(i, e, kind, gkey, mat, centre, max(radius, 0.05), np.asarray(lmin), np.asarray(lmax), card, note, dim,
                          ghost)
             recs.append(rec)
@@ -440,10 +451,12 @@ class Renderer:
         return int(getattr(e, "draw_lod", 0) or 0)
 
     def _drawn_entities(self):
-        """The entities to draw: everything, minus the context props when they are switched off."""
-        if self.show["context"]:
-            return self.entities
-        return [e for e in self.entities if not e.context]
+        """The entities to draw: everything, minus the context props when they are switched off, minus what the cutscene
+        hides in game view (the game does not draw it)."""
+        out = self.entities if self.show["context"] else [e for e in self.entities if not e.context]
+        if self.show["game_view"]:
+            out = [e for e in out if not cutscene_hidden(e)]
+        return out
 
     def _card_verdict(self, e):
         """What the Dreamcast does with a Card request for this entity: ('ok' | 'degrade', reason).
@@ -541,7 +554,7 @@ class Renderer:
                     pass
             centre = mat[:3, :3] @ ((lmin + lmax) * 0.5) + mat[:3, 3]
             recs.append(EntRec(i, e, kind, None, mat, centre, max(radius, 0.05), lmin, lmax,
-                               ghost=bool(getattr(e, "disabled", False)) and not e.context))
+                               ghost=ghosted(e)))
         self.recs = recs
         self.rec_by_key = {r.entity.key: r for r in recs}
 
@@ -1204,7 +1217,7 @@ class Renderer:
             return set()
         ids = self._read_ids(xa, int(height) - 1 - yb, xb - xa + 1, yb - ya + 1)
         found = np.unique(ids)
-        return {self.key_of(int(i)) for i in found if i}
+        return {self.key_of(int(i)) for i in found if i and not self.recs[int(i) - 1].entity.context}   # a drag never sweeps up the props
 
     def pick_volume(self, camera, x, y, width, height, viewport=None):
         """Trigger volumes are not in the id buffer (wireframes): the nearest one whose projected box holds the device

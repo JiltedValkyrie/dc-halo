@@ -228,6 +228,22 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "hide")) {
+        /* tests/test_cinematic.py hide_fixture: OP_HIDE hides the actor; a hidden actor's model is neither a card nor a mesh use */
+        cinematic_model_use_t uses[8];
+        size_t n = cinematic_model_uses(0, 0, uses, 8);
+        assert(n == 3);
+        assert(use_of(uses, n, 42) == (CINEMATIC_USE_HIDDEN | CINEMATIC_USE_MESH));   /* hidden at ticks 0-1, re-created shown at 2 */
+        assert(use_of(uses, n, 43) == CINEMATIC_USE_HIDDEN);                          /* a hidden card asks for no card */
+        assert(use_of(uses, n, 44) == CINEMATIC_USE_MESH);
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->hidden == 1 && actor_of(6)->hidden == 1 && actor_of(7)->hidden == 0);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(5)->hidden == 0 && actor_of(6)->hidden == 1);                 /* CREATE resets it */
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "beautify")) {
         uint32_t stars[4] = {0};
         assert(cinematic_movie_star_models(0, stars, 4) == 2);

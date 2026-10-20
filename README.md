@@ -74,8 +74,8 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 | Particles (live sprites) | 32 | 64 | 128 | 128 |
 | Scorch marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 128 / 45 s / 10 s | 128 / 45 s / 10 s |
 | Flashlight on objects | off (world only) | on | on | on |
-| Detail maps | 6 wu | 12 wu | 16 wu | 24 wu |
-| Bump maps | off | off | off | 24 wu |
+| Detail maps | 6 wu | 6 wu | 16 wu | 24 wu |
+| Bump maps | off | 6 wu | off | 24 wu |
 | Wall reflections | Basic (fast sheen) | Basic (fast sheen) | Full (real reflection) | Full (real reflection) |
 | Reflection distance | 6 wu | 6 wu | 16 wu | 24 wu |
 | Vehicle reflections | Basic | Basic | Full (all) | Full (all) |
@@ -113,7 +113,7 @@ count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bul
 | Flashlight on objects | on / off | Off: beam lights the BSP only. |
 | Anti-aliasing | off, 2X | 2X draws every frame at twice the width (1280x480, or 640x240 at 320x240) and the video chip blends each pair of pixels: smoother, steadier near-vertical edges (poles, door frames, walls' sides). Horizontal only: flat, near-horizontal edges keep their steps (the Dreamcast cannot supersample vertically). The HUD is drawn the same way. Costs about 2x the graphics chip's drawing time, no CPU and no texture memory; the game is CPU limited (the graphics chip measured 6-14% busy), so the frame rate should not drop (not yet measured with 2X on). Quality: 2X on every preset, including Performance (OpenCE's own default is off: the Xbox drew without any). A saved Performance preset from before this loads as 2X. OFF chosen by hand stays OFF. Applies after exiting to the menu and loading again. |
 | Detail distance | off, 3, 6, 9, 12, 16, 24 wu | How far real OpenCE detail maps draw; they fade over the last 30%. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
-| Bump map | off, 3, 6, 9, 12, 16, 24 wu | Real PVR bump lighting on supported walls: moving camera-side light reveals the normal-map surface. Range fades over the last 30%. Native maps up to 64x64; one extra surface pass. OFF skips bump uploads and releases their VRAM on resume. Quality: off through Fidelity; Xtreme 24 wu. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
+| Bump map | off, 3, 6, 9, 12, 16, 24 wu | Real PVR bump lighting on supported walls: moving camera-side light reveals the normal-map surface. Range fades over the last 30%. Native maps up to 64x64; one extra surface pass. OFF skips bump uploads and releases their VRAM on resume. Quality: Performance off, Balanced 6 wu, Fidelity off, Xtreme 24 wu. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
 | Wall reflections | off, basic, medium, full | Shiny walls, floors and pipes (the level's metal shaders). FULL is the real reflection: the reflection map drawn over the surface a second time (costs a second pass over every reflective vertex in range). BASIC and MEDIUM are a fast sheen added in the same pass (no second pass): MEDIUM takes the colour the reflection map has in the reflected direction, BASIC the map's average colour. The sheen is soft (no sharp reflected image) and has no banding. BASIC and MEDIUM keep each wall's sheen colour between frames: it is exact while you stand still, and while you move each wall recomputes on every 3rd frame (or after 1 wu of movement). Quality: Performance/ Balanced Basic, Fidelity/Xtreme Full. |
 | Reflection distance | 6, 9, 12, 16, 24, 32 wu | How far wall reflections (and Medium vehicle reflections) reach; they fade out over the last 30%, like the detail maps. Quality: Performance/Balanced 6, Fidelity 16, Xtreme 24 wu. |
 | Vehicle reflections | off, basic, medium, full | BASIC: only the vehicle you ride, as a soft sheen (the fast kind, no second pass over the vehicle, no sharp reflected image). MEDIUM and FULL draw the real reflection. MEDIUM: also vehicles within the reflection distance. FULL: every vehicle. Quality: Performance/Balanced Basic, Fidelity/Xtreme Full. |

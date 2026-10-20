@@ -36,7 +36,7 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows, no anti-aliasing). Basic reflections keep a cheap sheen
  * on every target. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
- * Balanced: 640x480, 80% draw, medium objects, 64 particles, 12 wu detail maps, no costly bump relief, basic world/vehicle reflections
+ * Balanced: 640x480, 80% draw, medium objects, 64 particles, 6 wu detail maps, 6 wu bump relief, basic world/vehicle reflections
  * to 12 wu and a medium Chief visor.
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu bump relief and 24 wu reflections. Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap). */

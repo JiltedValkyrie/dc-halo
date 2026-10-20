@@ -134,6 +134,25 @@ def lod_fixture():
     return header + b"".join(struct.pack("<4I", i * 6, 6, 10, 0) for i in range(3)) + events * 3
 
 
+def hide_fixture():
+    """Editor HIDE (op 25): actor 5 (model 42) hidden, actor 6 (model 43) a hidden card, actor 7 (model 44) shown; actor 5
+    re-created at tick 2 (CREATE resets it to shown)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 25, 5, 1),
+        event(0, 3, 6, 43, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 25, 6, 1),
+        event(0, 18, 6, 2),
+        event(0, 3, 7, 44, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 24, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 8, 8, 10, 0) for i in range(3)) + events * 3
+
+
 def screen_fixture():
     """NEAR (op 23) and FADE (op 24): black at once, a 10 tick fade in from white at tick 2, near 0.01 from tick 5 to 9, a 30 tick
     fade out to (0.8, 0, 1) from tick 14 that holds to the scene end (60)."""
@@ -290,7 +309,19 @@ class CinematicTests(unittest.TestCase):
         compiler.emit_redundant_representation = redundant
         compiler.representation_events = compiler.representation_suppressed = 0
         compiler.lod_events = 0
+        compiler.hide_events = 0
         return compiler
+
+    def test_hide_is_emitted_right_after_create_and_drops_the_representation(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import CREATE, HIDE, LOD
+        rows = [{"scene": "x10", "object_index": 1, "representation": "card", "lod": "low", "cutscene_hidden": True},
+                {"scene": "x10", "object_index": 2, "cutscene_hidden": False}]
+        compiler = self.create_compiler(rows)
+        compiler.create(1); compiler.create(2)
+        ops = [(e[1], e[2], e[3]) for e in compiler.events]
+        self.assertEqual(ops, [(CREATE, 1, 208), (HIDE, 1, 1), (LOD, 1, 2), (CREATE, 2, 169)])
+        self.assertEqual((HIDE, compiler.hide_events, compiler.representation_events), (25, 1, 0))
 
     def test_lod_is_emitted_after_create_only_when_set(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -443,11 +474,18 @@ class CinematicTests(unittest.TestCase):
                 struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(hide_fixture())
+            subprocess.run([str(exe), str(path), "hide"], check=True)
+            for value in (0, 2):           # OP_HIDE aux must be 1
+                damaged = bytearray(hide_fixture())
+                struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fixture())
             subprocess.run([str(exe), str(path), "screen"], check=True)
-            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 24 are refused
+            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 25 are refused
             for event, field, value in ((3, 8, 1), (3, 12, 1), (3, 16, 1.5), (3, 16, -0.1), (2, 8, 2), (2, 12, 40000),
-                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 25)):
+                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 26)):
                 damaged = bytearray(screen_fixture())
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)

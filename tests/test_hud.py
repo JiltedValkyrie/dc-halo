@@ -250,6 +250,60 @@ class SpriteTableTests(unittest.TestCase):
         a[0, 0] = 51
         self.assertEqual(sorted({p[0] for p in ex.pips_of(a)}), [51, 100, 150, 200])
 
+    @unittest.skipUnless(SPRITES.exists(), "hud_sprites.pak not exported")
+    def test_crosshairs_are_traced_shapes(self):
+        """The reticle sheets (1221 hud_reticles, 1215 hud_reticle_warnings) are flat bands, one class, never a texture to upload:
+        hud_game_each_texture skips a sprite with a pip table (docs/HUD.md "Crosshairs as shapes")."""
+        data = SPRITES.read_bytes()
+        tags, seqs, sprites = struct.unpack_from("<III", data, 4)
+        sheets = {struct.unpack_from("<III", data, 16 + i * 12)[0]: struct.unpack_from("<III", data, 16 + i * 12)[1:] for i in range(tags)}
+        seq = [struct.unpack_from("<II", data, 16 + tags * 12 + i * 8) for i in range(seqs)]
+        o = 16 + tags * 12 + seqs * 8 + sprites * 28
+        meter_count = struct.unpack_from("<I", data, o)[0]
+        meters = {struct.unpack_from("<III", data, o + 4 + i * 12)[0]: struct.unpack_from("<III", data, o + 4 + i * 12)[1:] for i in range(meter_count)}
+        pip_base = o + 4 + meter_count * 12
+        for tag in (1221, 1215):
+            first_seq, seq_count = sheets[tag]
+            for k in range(seq_count):
+                first_sprite, count = seq[first_seq + k]
+                for s in range(first_sprite, first_sprite + count):
+                    self.assertIn(s, meters, f"sheet {tag} sequence {k}")
+                    first, n = meters[s]
+                    self.assertLessEqual(n, 200)   # TA cost: a crosshair is at most a few hundred vertices
+                    self.assertEqual({struct.unpack_from("<ffffffHH", data, pip_base + (first + j) * 28)[6] for j in range(n)}, {1})
+
+    def test_hud_vq_allow_list(self):
+        """Big soft HUD sheets are VQ (hud_keep VRAM); thin art (counters, ammo outlines) stays raw; 32 px sheets stay raw (codebook > raw)."""
+        import convert_bitmaps as cb
+        infos = json.loads(BITMAPS.read_text())
+        seen = set()
+        for r in infos:
+            leaf = r["name"].lower().split("\\")[-1]
+            for d in r.get("data", []):
+                if not d or d.get("cat") != "interface":
+                    continue
+                vq = bool(d["flags"] & 2)
+                if leaf in cb.VQ_INTERFACE and d["side"] * (d["height"] or d["side"]) >= 64 * 64:
+                    self.assertTrue(vq, r["name"])
+                    seen.add(leaf)
+                else:
+                    self.assertFalse(vq, r["name"])
+        self.assertEqual(seen, set(cb.VQ_INTERFACE))
+
+    def test_prompt_labels_cover_every_button_icon(self):
+        """draw_runs prints a label for every icon number expand_icon / expand_action put (controls_input_icon), so no prompt
+        needs the hud_msg_icons sheet."""
+        import re
+        src = (ROOT / "src/hud_game.c").read_text(encoding="utf-8")
+        labels = {int(n) for n in re.findall(r"case (\d+): return \"\[", src)}
+        direct = re.search(r"case 0: case 1: case 2: case 3: case 6: case 7: case 12: put_icon", src)
+        self.assertIsNotNone(direct)
+        controls = (ROOT / "src/controls.c").read_text(encoding="utf-8")
+        body = controls[controls.index("int controls_input_icon"):]
+        body = body[:body.index("\n}\n")]
+        icons = {int(n) for n in re.findall(r"return (\d+);", body)} | {0, 1, 2, 3, 6, 7, 12}
+        self.assertLessEqual(icons, labels)
+
 
 if __name__ == "__main__":
     unittest.main()

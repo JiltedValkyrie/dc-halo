@@ -139,6 +139,7 @@ class Entity:
     cull_distance: "float | None" = None   # placements: profile draw-distance override in wu (None = the port's default reach)
     disabled: bool = False           # placements / spawns: profile 'disabled' (left out of the build)
     lod: "str | None" = None         # profile detail choice: None Auto | 'high' | 'low' (src/level.c placement_t.lod)
+    cutscene_hidden: bool = False    # actors / placements: profile cutscene_hidden (a cutscene does not draw it)
     marker: object = None           # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
     full_detail: bool = False        # a hero model or a cutscene movie star: the game always draws its high version
 

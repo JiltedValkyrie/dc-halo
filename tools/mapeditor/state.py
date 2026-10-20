@@ -19,6 +19,8 @@ Detail (set_lod): Auto (no 'lod' key), High ('high'), Low ('low') on cutscene ac
 kind that has two detail levels; hero models and cutscene movie stars always draw their high version (src/level.c draw_models).
 Remove from game (can_delete / delete / restore): the profile 'disabled' flag of placements and AI spawns, with plain refusals
 for what the mission scripts or cutscenes need.
+Hide in cutscene (set_cutscene_hidden): the profile 'cutscene_hidden' flag of cutscene actors and placements. A cutscene does
+not draw it (the object still exists); gameplay still draws a placement. A cutscene's static props are clickable for this.
 
 Runtime policy these overrides feed (tools/assets/cutscene_baking.py, src/impostor.c, src/level.c): Default is the model
 for every kind, vehicles included (OpenCE; Halo-64 draws vehicles as models too); a Card request that cannot be satisfied
@@ -57,6 +59,12 @@ MARKER_REMOVE_TEXT = "Can't remove: triggers, script events and start points bel
 DEVICE_REMOVE_TEXT = {"machine": "Can't remove: the mission script uses this door.",
                       "control": "Can't remove: the mission script uses this switch."}
 NOT_IN_CAMPAIGN_TEXT = "no effect in the campaign (the campaign never loads this kind of row)"
+HIDDEN_TEXT = {"cutscene": "Hidden in cutscene: it still moves, talks and carries what is attached to it, but is not drawn.",
+               "placement": "Hidden in cutscenes: no cutscene draws it (the game still does)."}
+_HIDE_SAVES = " If nothing else drawn there uses its model, its textures stay out of video memory."
+HIDE_NOTE = {("cutscene",): HIDDEN_TEXT["cutscene"] + _HIDE_SAVES,
+             ("placement",): HIDDEN_TEXT["placement"] + _HIDE_SAVES,
+             ("cutscene", "placement"): "Hidden things are not drawn in cutscenes; the game still draws level objects." + _HIDE_SAVES}
 # Outliner categories, in the order they are listed
 CATEGORIES = ("People", "Enemies & allies", "Vehicles", "Doors & switches", "Props", "Weapons & pickups", "Lights", "Triggers",
               "Script events", "Start points")
@@ -301,10 +309,13 @@ class SharedFields:
     cull: Field = field(default_factory=lambda: Field(False))      # placements: draw distance override (wu, None = Default, MIXED)
     enabled: Field = field(default_factory=lambda: Field(False))   # placements / spawns: in the game (True/False/MIXED)
     lod: Field = field(default_factory=lambda: Field(False))       # detail: None Auto / 'high' / 'low' / MIXED (disabled: why not)
+    hidden: Field = field(default_factory=lambda: Field(False))    # actors / placements: hidden in cutscenes (True/False/MIXED)
 
     @property
     def visible_controls(self) -> set:
         names = set()
+        if self.hidden.visible:
+            names.add("hidden")
         if self.representation.visible:
             names.add("representation")
         if self.lod.visible:
@@ -360,6 +371,7 @@ class OutlinerItem:
     category: str = ""               # CATEGORIES
     script_use: str = ""             # why a mission script or cutscene needs it ('' = nothing known)
     lod: "str | None" = None         # the detail choice (None Automatic)
+    cutscene_hidden: bool = False    # actors / placements: 'Hide in cutscene' (a cutscene does not draw it)
 
     @property
     def model_short(self) -> str:
@@ -375,6 +387,8 @@ class OutlinerItem:
         out = []
         if self.disabled:
             out.append("Removed")
+        if self.cutscene_hidden:
+            out.append("Hidden in cutscene")
         if self.script_use:
             out.append("Script uses it")
         if self.source == "placement" and not self.in_campaign:
@@ -400,6 +414,8 @@ class OutlinerItem:
             lines.append("Removed from the game: this squad member is left out (scripts see it as never placed). Edit > Put back.")
         elif self.disabled:
             lines.append("Removed from the game: it is left out of the Dreamcast build. Edit > Put back.")
+        if self.cutscene_hidden:
+            lines.append(HIDDEN_TEXT[self.source])
         elif self.cull_distance is not None:
             lines.append(f"Visible up to {wu_to_m(self.cull_distance):.0f} m ({self.cull_distance:g} world units).")
         if self.spans:
@@ -691,6 +707,7 @@ class EditorState:
         row = self._row(e.key)
         e.override = cp.normalize_representation(row.get("representation")) if row else None
         e.lod = _row_lod(row)
+        e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
         if e.source == "placement":
             try:
                 e.cull_distance = cp.normalize_cull_distance(row.get("cull_distance")) if row else None
@@ -911,7 +928,7 @@ class EditorState:
         e = self._entity(key)
         return e.model_tag if e is not None else None
 
-    def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP):
+    def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
         Placement-only fields (`cull`, `disabled`) and `lod` default to what `before` holds (KEEP), so a representation
         edit never drops a draw distance or a LOD choice and the other way round."""
@@ -919,20 +936,22 @@ class EditorState:
         scratch = {"actors": [], "placements": []}
         if lod is KEEP:
             lod = _row_lod(before)
+        if hidden is KEEP:
+            hidden = bool((before or {}).get("cutscene_hidden"))
         if e.source == "cutscene":
             name = self.ctx.objects[e.object_index].get("name", e.label) if e.object_index is not None and \
                 e.object_index < len(self.ctx.objects) else e.label
             mname = (before or {}).get("model_name") if model_tag is not None else None
             if model_tag is not None and not mname:
                 mname = self.catalog.model_name(model_tag)
-            cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod)
+            cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod, hidden=hidden)
             return scratch["actors"][0] if scratch["actors"] else None
         if cull is KEEP:
             cull = (before or {}).get("cull_distance")
         if disabled is KEEP:
             disabled = (before or {}).get("disabled", False)
         cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
-                                  cull_distance=cull, disabled=disabled, lod=lod)
+                                  cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -1253,6 +1272,45 @@ class EditorState:
         self._apply_changes(result.label, changes)
         return result
 
+    def _hide_skip(self, e) -> "str | None":
+        """Why 'Hide in cutscene' does not apply to a resolved entity (None: it does)."""
+        if e is None:
+            return "unknown item"
+        if e.source == "gameplay":
+            return "gameplay markers are never in a cutscene"
+        if e.source == "placement" and e.disabled:
+            return "removed from the game: nothing to hide"
+        if e.source == "placement" and not e.in_campaign:
+            return NOT_IN_CAMPAIGN_TEXT
+        return None
+
+    def set_cutscene_hidden(self, keys, hidden) -> OpResult:
+        """'Hide in cutscene' (profile cutscene_hidden) for cutscene actors and level placements: a cutscene does not draw it
+        and a model nothing visible uses loads no texture there (src/level.c cinema_invisible). The actor still lives, moves,
+        speaks and carries what is attached to it; gameplay still draws a placement. User departure: OpenCE draws every object."""
+        on = bool(hidden)
+        result = OpResult("Hide in cutscene" if on else "Show in cutscene")
+        changes = {}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._hide_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            if e.source == "cutscene":
+                after = self._make_row(key, rep, (before or {}).get("model_tag"), (before or {}).get("variant"), before, hidden=on)
+            else:
+                after = self._make_row(key, rep, None, None, before, hidden=on)
+            if after == before:
+                result.skipped.append((key, "already " + ("hidden" if on else "shown") + " in cutscenes"))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes)
+        return result
+
     def effective_reach(self, entity) -> str:
         """Human text for how far the Dreamcast draws a placement (DEFAULT_REACH_* unless overridden)."""
         if entity.disabled:
@@ -1553,6 +1611,15 @@ class EditorState:
         elif sources == ("cutscene",):
             enabled_f = Field(True, False, True, CUTSCENE_REMOVE_TEXT)
 
+        # -- hide in cutscene: actors and placements (a placement keeps being drawn in gameplay)
+        skips = [self._hide_skip(e) for e in ents]
+        takers = [e for e, why in zip(ents, skips) if why is None]
+        if takers:
+            note = " The other selected things are skipped." if len(takers) < n else ""
+            hidden_f = Field(True, True, common(e.cutscene_hidden for e in takers), HIDE_NOTE[tuple(sorted({e.source for e in takers}))] + note)
+        else:
+            hidden_f = Field(True, False, False, " ".join(dict.fromkeys(skips)))
+
         # -- cards
         cards = self.card_requirements(keys)
         bakeable = [r for r in cards if r.can_bake]
@@ -1562,7 +1629,7 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f)
+                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f)
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:
@@ -1602,7 +1669,7 @@ class EditorState:
                 in_campaign=bool(getattr(e, "in_campaign", True)), script_created=bool(getattr(e, "script_created", False)),
                 vehicle=cp.is_vehicle_model(e.model_name), spans=spans, cull_distance=e.cull_distance, disabled=e.disabled,
                 group=(category, nice_model(e.model_name) or "(no model)"), display=plain_name(e), category=category,
-                script_use=self.script_use(e), lod=e.lod))
+                script_use=self.script_use(e), lod=e.lod, cutscene_hidden=e.cutscene_hidden))
         # Doors & switches: a door's machine placement and its gameplay door marker share the scenario object name; list
         # them together under that name
         doors = [i for i in items if i.category == "Doors & switches"]
@@ -1654,6 +1721,8 @@ class EditorState:
             parts.append(f"in cutscene {e.scene}")
         if e.disabled:
             parts.append("REMOVED from the game")
+        if e.cutscene_hidden:
+            parts.append("HIDDEN in cutscenes")
         if e.source == "placement" and not e.in_campaign:
             parts.append("not in the campaign")
         why = self.script_use(e)

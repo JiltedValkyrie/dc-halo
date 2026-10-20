@@ -1268,6 +1268,7 @@ class DetailsPanel(QWidget):
     variantChanged = Signal(object)
     cullChanged = Signal(object)        # float wu or None (Default)
     enabledChanged = Signal(bool)
+    hiddenChanged = Signal(bool)
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
@@ -1443,6 +1444,12 @@ class DetailsPanel(QWidget):
                                 "Tick again (Edit > Put back) to bring it back. Doors and switches cannot be removed.")
         self.enabled.toggled.connect(self._enabled_toggled)
         db.addWidget(self.enabled)
+        self.cine_hidden = QCheckBox("Hide in cutscene")
+        self.cine_hidden.setToolTip("Tick (or press H) so cutscenes do not draw it: it still exists, moves and talks, and the game "
+                                    "still draws a level object. A model nothing drawn in that cutscene uses keeps its textures "
+                                    "out of video memory. Click a cutscene's level props to hide them too.")
+        self.cine_hidden.toggled.connect(self._hidden_toggled)
+        db.addWidget(self.cine_hidden)
         crow = QHBoxLayout()
         self.cull_override = QCheckBox("Visible up to")
         self.cull_override.setToolTip("Tick to hide it when the camera is farther than this many metres "
@@ -1533,6 +1540,10 @@ class DetailsPanel(QWidget):
     def _enabled_toggled(self, on):
         if not self._updating:
             self.enabledChanged.emit(bool(on))
+
+    def _hidden_toggled(self, on):
+        if not self._updating:
+            self.hiddenChanged.emit(bool(on))
 
     # -- reflections: groups by material name, updated in place
     def show_reflections(self, title, rows, can_apply=True, target=None):
@@ -1873,8 +1884,9 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible)
         self.enabled.setVisible(f.enabled.visible)
+        self.cine_hidden.setVisible(f.hidden.visible)
         self.cull_override.setVisible(f.cull.visible)
         self.cull.setVisible(f.cull.visible)
         notes = []
@@ -1889,6 +1901,15 @@ class DetailsPanel(QWidget):
                 notes.append("Some selected things are removed from the game; tick or untick to apply to all.")
             elif v is False:
                 notes.append("Removed from the game: the build leaves it out. Tick 'In the game' (or Edit > Put back) to bring it back.")
+        if f.hidden.visible:
+            v = f.hidden.value
+            self.cine_hidden.setTristate(v is S.MIXED)
+            self.cine_hidden.setCheckState(Qt.PartiallyChecked if v is S.MIXED else (Qt.Checked if v else Qt.Unchecked))
+            self.cine_hidden.setEnabled(f.hidden.enabled)
+            if v is S.MIXED:
+                notes.append("Some selected things are hidden in cutscenes; tick or untick to apply to all.")
+            elif v is True or not f.hidden.enabled:
+                notes.append(f.hidden.reason)
         if f.cull.visible:
             v = f.cull.value
             mixed = v is S.MIXED
@@ -2200,6 +2221,7 @@ class TimelinePanel(QWidget):
 CONTROLS_ROWS = (
     ("Right click (no drag)", "Menu for the thing under the cursor: remove from game, put back, show as, detail..."),
     ("Delete", "Remove the selection from the game (Ctrl+Z or Edit > Put back brings it back)"),
+    ("H", "Hide the selection in cutscenes, or show it again (it still exists; cutscene props are clickable for this)"),
     ("Ctrl + S  /  Ctrl + B", "Save (the next game build uses it)  /  Build the game (dev image)"),
     ("Hold Right Mouse", "Fly mode: the cursor hides, the mouse looks (drag right turns right, drag up looks up). Release ends it, Esc cancels."),
     ("W / S / A / D (while flying)", "Forward / back / strafe left / strafe right"),
@@ -2219,7 +2241,7 @@ CONTROLS_ROWS = (
     ("F  /  Home", "Focus the selection  /  frame everything"),
     ("Ctrl + 1..9  /  1..9", "Store / jump to a camera bookmark"),
     ("G", "Game view: hides the grid, labels and overlays"),
-    ("Ctrl+Z / Ctrl+Y", "Undo / redo any change (show as, detail, model, variant, distance, remove / put back)"),
+    ("Ctrl+Z / Ctrl+Y", "Undo / redo any change (show as, detail, model, variant, distance, remove / put back, hide)"),
     ("Ctrl + Shift + D", "Show as: Automatic (forget the show-as choice)"),
     ("Alt+P, Alt+Left, Alt+Right", "Cutscene: play/pause, step back, step forward one tick"),
 )
@@ -2960,6 +2982,7 @@ class MainWindow(QMainWindow):
         d.variantChanged.connect(self.slot_arg(lambda v: self.state.set_variant(self.state.selection, v)))
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
+        d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
@@ -3008,6 +3031,8 @@ class MainWindow(QMainWindow):
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
+        self.a_hide = A("Hide in cutscene", self.toggle_hidden_selection, "H", "eye",
+                        "Cutscenes do not draw the selection (H again shows it). It still exists; the game still draws level objects.")
         self.a_reload = A("Reload assets", self.reload_assets, "F5", "reset", "Re-read assets_build (after a rebuild or a bake)")
         self.a_export_actor = A("Export actor...", self.export_actor, None, None,
                                 "Save the selected actor's model, textures and settings as a .dcactor package (edit it in Blender, import it back)")
@@ -3106,7 +3131,7 @@ class MainWindow(QMainWindow):
             else:
                 f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
-        for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, None, self.a_select_all, self.a_select_none, None,
+        for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, self.a_hide, None, self.a_select_all, self.a_select_none, None,
                   self.a_model, self.a_card, self.a_default, None, self.a_bake):
             e.addSeparator() if a is None else e.addAction(a)
         self.menu_edit = e
@@ -3406,7 +3431,7 @@ class MainWindow(QMainWindow):
         return (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
                 self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
                 self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
-                self.a_remove, self.a_restore, self.a_export_map, self.a_export_textures)
+                self.a_remove, self.a_restore, self.a_hide, self.a_export_map, self.a_export_textures)
 
     def retry_open(self):
         from .catalog import Catalog
@@ -3970,6 +3995,9 @@ class MainWindow(QMainWindow):
         for a in (self.a_card, self.a_model, self.a_default, self.a_focus, self.a_remove):
             a.setEnabled(has)
         self.a_restore.setEnabled(any((e := s.lookup(k)) is not None and e.disabled for k in s.selection))
+        hidden = s.shared_fields(s.selection).hidden if has else None
+        self.a_hide.setEnabled(bool(hidden and hidden.visible and hidden.enabled))
+        self.a_hide.setText("Show in cutscene" if hidden is not None and hidden.value is True else "Hide in cutscene")
         self.a_bake.setEnabled(has and self._is_a10() and any(r.can_bake for r in s.card_requirements(s.selection)))
         self.a_undo.setEnabled(s.can_undo)
         self.a_redo.setEnabled(s.can_redo)
@@ -4311,6 +4339,15 @@ class MainWindow(QMainWindow):
         self.say(msg, 12000)
         return result
 
+    def toggle_hidden_selection(self):
+        """H / Edit > Hide in cutscene: hide the selection in cutscenes, or show it when all of it is hidden already."""
+        s = self.state
+        f = s.shared_fields(s.selection) if s.selection else None
+        if f is None or not (f.hidden.visible and f.hidden.enabled):
+            self.say(f.hidden.reason if f is not None and f.hidden.reason else "Select cutscene people or level objects to hide.")
+            return None
+        return self._report(s.set_cutscene_hidden(s.selection, f.hidden.value is not True))
+
     def restore_selection(self):
         result = self.state.restore(self.state.selection)
         n = len(result.changed)
@@ -4380,6 +4417,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_remove)
         if any((e := s.lookup(k)) is not None and e.disabled for k in keys):
             m.addAction(self.a_restore)
+        m.addAction(self.a_hide)
         m.addSeparator()
         show = m.addMenu("Show as")
         for a in (self.a_model, self.a_card, self.a_default):

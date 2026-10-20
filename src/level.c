@@ -255,6 +255,7 @@ typedef struct {
     pvr_poly_hdr_t op, tr, add, add_full;
     pvr_poly_hdr_t detail_mul2, detail_mul;   /* detail map layer: double biased multiply, multiply (make_headers) */
     int tried;
+    uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
 
 /* ---- detail maps (docs/DETAIL_MAPS.md) ----
@@ -491,6 +492,9 @@ static coll_stats_t coll_frame;
 /* Resource high-water marks for one campaign run. AICA counts tracked SFX and
  * stream buffers; the KOS driver and allocator overhead are outside this sum. */
 static size_t resource_peak_ram, resource_peak_vram;
+static size_t vram_pool;   /* texture pool after pvr_init (level_pvr_start): the VRAM % of the overlay and the VMU */
+static unsigned upload_fail_logged;   /* failed uploads printed since the last load_assets (UPLOAD_FAIL_LOG) */
+#define UPLOAD_FAIL_LOG 16
 static uint32_t resource_peak_audio;
 static frame_profile_t frame_profile;
 static void sample_resource_peaks(void);
@@ -636,6 +640,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entries[entry].fmt == TEX_FMT_BUMP && bump_far <= 0.0f)
         return NULL;   /* OFF never allocates, including indirect/preload callers */
     gpu_texture *t = &textures[entry];
+    /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
+     * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
+    if (t->tried && !t->mem && pvr_mem_available() > t->fail_free && pvr_mem_available() >= ((entries[entry].size + 31) & ~31u))
+        t->tried = 0;
     if (!t->tried) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
@@ -653,8 +661,15 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         prof_uploads++;
         if (t->mem)
             make_headers(t, &entries[entry]);
-        else
+        else {
             prof_upload_fails++;
+            t->fail_free = (uint32_t)pvr_mem_available();
+            if (upload_fail_logged++ < UPLOAD_FAIL_LOG) {
+                const char *name = asset_tag_name(entries[entry].tag);
+                printf("Texture upload failed: %s (tag %lu), %lu KB, %lu KB VRAM free\n", name ? name : "?",
+                       (unsigned long)entries[entry].tag, (unsigned long)(entries[entry].size / 1024), (unsigned long)(t->fail_free / 1024));
+            }
+        }
     }
     return t->mem ? t : NULL;
 }
@@ -698,6 +713,7 @@ static void hud_keep_build(void) {
 static void hud_keep_upload(void) {
     if (!hud_keep) return;
     unsigned wanted = 0, failed = 0;
+    size_t before = pvr_mem_available();
     for (uint32_t i = 0; i < entry_count; i++) {
         if (!hud_keep[i]) continue;
         wanted++;
@@ -706,7 +722,9 @@ static void hud_keep_upload(void) {
         textures[i].tried = 0;
         if (!texture_for(i)) failed++;
     }
-    printf("HUD textures: %u wanted, %u failed, %lu KB VRAM free\n", wanted, failed, (unsigned long)(pvr_mem_available() / 1024));
+    size_t after = pvr_mem_available();
+    printf("HUD textures: %u wanted, %u failed, %lu KB taken, %lu KB VRAM free\n", wanted, failed,
+           (unsigned long)((before > after ? before - after : 0) / 1024), (unsigned long)(after / 1024));
 }
 
 /* A HUD bitmap's pixel size without uploading it (the meters are flat pips, they need no texture). 0 when the bitmap is not in the pak. */
@@ -984,6 +1002,7 @@ static int load_assets(const char *name) {
     for (uint32_t c = 0; c < counts[1]; c++)
         if (clusters[c].sky >= 0) sky_available = 1;
     hud_keep_build();   /* before the trim, which keeps these, and before any world texture takes the VRAM */
+    prof_upload_fails = upload_fail_logged = 0;   /* UPFAIL counts this load */
     trim_scene_textures();
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
@@ -2325,6 +2344,7 @@ typedef struct {
     uint8_t card_degraded;      /* card request unsatisfied: its placements draw as meshes (resolve_card_requests) */
     uint8_t movie_star_model;   /* some source actor of this type calls object_beautify; reserve its mesh textures */
     uint8_t scene_actor_model;  /* source cutscene actor, ahead of incidental BSP props in the card budget */
+    uint8_t cinema_invisible;   /* this cutscene BSP hides every actor and .pl row of it (dce-map-editor 'Hide in cutscene'): no texture, no card */
     impostor_t *card;           /* baked views (impostor.c); NULL: no card, the mesh rules alone */
     pvr_ptr_t card_mem;         /* its atlas in VRAM, card_bytes long */
     uint32_t card_bytes;
@@ -2567,6 +2587,8 @@ static void trim_scene_textures(void) {
 static uint8_t placement_representation(uint8_t byte) { byte &= 3u; return byte <= 2 ? byte : 0; }
 /* DCPL byte 29 bits 2-3 (the profile's per-placement 'lod', tools/assets/convert_placements.py): placement_t.lod; 3 reads as auto. */
 static uint8_t placement_lod_byte(uint8_t byte) { byte = (uint8_t)((byte >> 2) & 3u); return byte <= PLACEMENT_LOD_LOW ? byte : PLACEMENT_LOD_AUTO; }
+/* DCPL byte 29 bit 4 (profile cutscene_hidden, tools/assets/cutscene_profiles.py PL_CUTSCENE_HIDDEN): a cutscene does not draw the row. */
+#define PL_CINEMA_HIDDEN 0x10u
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -4126,11 +4148,14 @@ static int load_models(const char *name) {
         p->representation = placement_representation(r[29]);
         p->lod = placement_lod_byte(r[29]);
         if (p->kind == 5) { p->representation = 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks */
-        if (p->representation == 2) models[p->model].placement_card = 1;
+        /* 'Hide in cutscene' (byte 29 bit 4): a cutscene never draws the row, so it asks for no mesh or card. OpenCE draws every
+         * object (render_objects.c render_object_list); this is the user's Dreamcast VRAM / fill departure. Gameplay ignores it. */
+        if (cinema_mode && (r[29] & PL_CINEMA_HIDDEN)) p->hidden = 1;
+        else if (p->representation == 2) models[p->model].placement_card = 1;
         else models[p->model].placement_mesh = 1;
         /* A machine opens: off its bind pose it is always a mesh (draw_models device_posed), so even a card-only door keeps its
          * mesh textures (model_mesh_requested: the mixed card + mesh model). */
-        if (p->kind == 5) models[p->model].placement_mesh = 1;
+        if (p->kind == 5 && !p->hidden) models[p->model].placement_mesh = 1;
         /* DCPL bytes 30-31 (profile cull_distance): draw distance in tenths of a world unit, 0 = the defaults below
          * (placement_reach). OpenCE has no per-object draw distance (render_objects.c: detail_cutoff_pixels per model only);
          * this is the user's Dreamcast vertex-budget adaptation, chosen per placement in dce-map-editor. Old files hold zeros. */
@@ -6990,7 +7015,8 @@ static void sys_usage(unsigned *ram_pct,unsigned *vram_pct) {
     size_t free_ram=mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
     size_t used_ram=total-(free_ram>total?total:free_ram);
     *ram_pct=stats_percent(used_ram,total);
-    size_t free_vram=pvr_mem_available(),vram_total=8u*1024*1024;
+    /* Of the texture pool, not the 8 MiB: both TA banks (vertex buffers, OPBs, frame buffers) sit below it, ~78% at 640x480 */
+    size_t free_vram=pvr_mem_available(),vram_total=vram_pool?vram_pool:8u*1024*1024;
     size_t used_vram=vram_total-(free_vram>vram_total?vram_total:free_vram);
     *vram_pct=stats_percent(used_vram,vram_total);
     if(used_ram>resource_peak_ram) resource_peak_ram=used_ram;
@@ -7140,7 +7166,8 @@ static void draw_stats(void) {
     unsigned ram,vram;sys_usage(&ram,&vram);
     if(stats_valid) snprintf(load,sizeof(load),"CPU~ %u%%  GPU %u%%",stats_cpu,stats_gpu);
     else snprintf(load,sizeof(load),"CPU~ --%%  GPU --%%");
-    snprintf(line,sizeof(line),"%s  RAM %u%%  VRAM %u%%  Tris %lu",load,ram,vram,(unsigned long)frame_triangles);
+    snprintf(line,sizeof(line),"%s  RAM %u%%  VRAM %u%%  UPFAIL %lu  Tris %lu",load,ram,vram,(unsigned long)prof_upload_fails,
+             (unsigned long)frame_triangles);
     /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
     float y=cinema_mode?2:94;
     hud_small_text(19,y+1,line,0xe0000000);
@@ -7376,6 +7403,7 @@ static void level_pvr_start(const video_t *video) {
     pvr_init(screen_fsaa ? &level_pvr_fsaa : &level_pvr);
     shadow_tex_forget();
     sun_tex_forget();
+    vram_pool = pvr_mem_available();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
     /* The texture pool KOS leaves after both TA banks (vertex + OPBs x (1 + overflow) + tile matrix + frame buffer, x2 for the
@@ -11765,6 +11793,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
+        p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
@@ -11921,6 +11950,7 @@ static int cinematic_card_complete(const model_t *m) {
 
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
+      if (cinema_mode && models[i].cinema_invisible) continue;   /* every actor and .pl row of it is hidden in this cutscene BSP */
       /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP */
       if (!cinema_mode && models[i].held_card && !models[i].placement_mesh && !models[i].placement_card) continue;
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
@@ -11966,7 +11996,17 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
             models[i].cinematic_card_requested=0;
             models[i].cinematic_mesh_requested=0;
             models[i].card_degraded=0;
+            models[i].cinema_invisible=0;
         }
+        /* cinema_invisible: bit 0 some hidden actor or .pl row of the model, bit 1 some drawn one; only bit 0 alone stays set */
+        for (uint32_t k=0;k<static_placement_count;k++)
+            models[placements[k].model].cinema_invisible|=placements[k].hidden?1u:2u;
+        for (size_t j=0;j<use_count;j++)
+            for (uint32_t i=0;i<model_count;i++)
+                if (models[i].tag==uses[j].tag)
+                    models[i].cinema_invisible|=(uses[j].flags&(CINEMATIC_USE_CARD|CINEMATIC_USE_MESH))?2u:
+                                                (uses[j].flags&CINEMATIC_USE_HIDDEN)?1u:0u;
+        for (uint32_t i=0;i<model_count;i++) models[i].cinema_invisible=models[i].cinema_invisible==1;
         for (uint32_t i=0;i<model_count;i++) {
             for(size_t j=0;j<actor_count;j++)
                 if(models[i].tag==actor_tags[j]) models[i].scene_actor_model=1;
