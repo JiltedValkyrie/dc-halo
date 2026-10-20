@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Make the supplied Halo 2 Cortana 3DS into a H1-Cortana-rigged .dcactor.
 
+Superseded for the preferred Cortana by h2_cortana.py (the Halo 2 disc's own model, retargeted with its own skin weights).
+
 The source 3DS has Physique data which the 3DS interchange format does not
 carry as Halo-compatible skin weights.  This importer intentionally emits an
 ordinary actor package whose donor is ``characters\\cortana\\cortana``.  The

@@ -19,6 +19,15 @@
 /* An env record with this minimum level never gets the reflection pass (env_level_draws is false at every level): it is an enemy's soso cube
  * reflection, drawn only as the base pass sheen on the near mesh (tools/assets/env_reflect.py SHEEN_ENV_SPEC, level.c sheen_part). */
 #define ENV_LEVEL_SHEEN 4
+/* Ring water sheen (tools/assets/ring_sheen.py, docs/SPACE_RENDERING.md "Ring water sheen"): records with their own pass, drawn whatever the quality
+ * levels (env_level_draws is false for both). ENV_LEVEL_RING: the x10 ring's reflection through its per pixel mask (level.c draw_ring_part);
+ * ENV_LEVEL_SKY_RING: a sky ring's invented sheen (level.c gsky_load). ext bits 8..31 name the mask bitmap, at bitmaps.pak data index
+ * ENV_MASK_DATA_INDEX of that tag. */
+#define ENV_LEVEL_RING 5
+#define ENV_LEVEL_SKY_RING 6
+#define ENV_MASK_DATA_INDEX 0xF0
+
+static inline uint32_t env_record_mask_tag(uint32_t ext) { return ext >> 8; }
 
 /* DCMD env record word @52 (ENV_ENTRY "ext", tools/assets/env_reflect.py): bits 0..7 = the lowest level that draws this shader's reflection (0 in every
  * pak built before the armor: the visor, level 1). */

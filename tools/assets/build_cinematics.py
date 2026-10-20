@@ -211,8 +211,6 @@ class Compiler:
             model = int(override.get("model_tag", model))
             variant = int(override.get("variant", variant))
             representation = normalize_representation(override.get("representation"))
-            if representation is None and self.model_names.get(model) == "characters\\cortana\\cortana":
-                representation = "card"   # the port's default for Cortana (cortana_card.py); Model in the profile still wins
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
             self.emit(CREATE, index, model, values)

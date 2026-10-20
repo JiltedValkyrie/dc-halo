@@ -14,7 +14,7 @@ Layout (little endian, every section 32-byte aligned):
               @108 detail_layers offset u32, @112 detail_layers count u32 (= materials; both 0 in v2-4 files),
               @116 world_env offset u32, @120 world_env count u32 (= materials; v6), reserved
   material 16B : shader_tag_index u32, lightmap_index s16 (index into the lightmap bitmap's data list, -1 none), flags u16,
-                 base_bitmap_tag_index u32 (0xFFFFFFFF none), kind u16 (0 opaque, 1 alpha, 2 additive, 3 punch-through, 4 glass),
+                 base_bitmap_tag_index u32 (0xFFFFFFFF none), kind u16 (0 opaque, 1 alpha, 2 additive, 3 punch-through, 4 glass, 5 multiply),
                  two_sided u16 (1: drawn without back-face culling)
   (tag indices = indices into tagindex.bin, the same ids used by bitmaps.pak / tags.pak / models.pak)
   cluster  32B : first_chunk u32, chunk_count u32, first_portal u32, portal_count u32, sky s16, fog s16, sound_env s16, bg_sound s16, reserved 8
@@ -107,7 +107,7 @@ def alpha_cuts(tag):
 
 
 def base_map(shader):
-    """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass."""
+    """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass, 5 multiply."""
     if not shader or not shader.tag:
         return None, 0
     n = shader.tag.node
@@ -144,7 +144,9 @@ def base_map(shader):
             index = 1
         bm = maps[index]["map"].tag.index if index < len(maps) and maps[index]["map"] else None
         blend = n["framebuffer blend function"]
-        kind = 3 if flags & 1 else 4 if reflection else 2 if blend in ("add", "alpha multiply add") else 1
+        # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: multiply is DESTCOLOR / ZERO, frame * texel. Drawn
+        # as alpha blend it painted the shadow / pad map itself (the x10 Halo ring's night side, Cortana's holo pedestal).
+        kind = 3 if flags & 1 else 4 if reflection else 2 if blend in ("add", "alpha multiply add") else 5 if blend == "multiply" else 1
         return bm, kind
     if cls == "sgla":
         # A reflection cube cannot be pasted on glass using its surface UVs:

@@ -209,6 +209,23 @@ int anim_fire_clip(const int16_t clips[ANIM_FIRE_CLIPS], int overlay_action);
  * data ends at weight 1).  -1 for a negative head or a malformed blob. */
 int anim_fire_pick(const void *blob, size_t size, int head, float r);
 
+/* ---- AI melee: the swing clip (campaign maps that port the AI melee; docs/CAMPAIGN_RUNTIME.md "AI melee animation") ----
+ * 'DCMC' (convert_anims.py, anims.pak key ANIM_MELEE_KEY | antr tag, written only for a map in MELEE_MAPS): per weapon type label of the biped graph's `stand`
+ * seat, the melee attack clip of the weapon CLASS that label selects, as a DCN2 index (-1 none), the head of a permutation chain.  OpenCE chain (all
+ * CONFIRMED, units/units.c): actions.c / action_charge.c -> unit_melee_attack_begin (4334) -> unit_animation_set_state(_unit_state_melee_attack)
+ * (10501), which takes weapon_class->animations[_unit_weapon_class_animation_melee_attack] (10611, the 40th entry of the list, units.h:255-309) and
+ * picks a permutation with animation_choose_random_permutation_internal (10753); the animation's key frame event is the blow (10326
+ * unit_cause_melee_damage).  Absent key or label: no swing clip plays (the swing is gameplay.c's timer only).  The blob is only read. */
+#define ANIM_MELEE_KEY 0x30000000u
+/* The clip of a weapon type label ("" = unarmed; case-insensitive; label may be unterminated within label_len).  0 found, *attack = the head clip or -1
+ * (a class without a melee animation); -1 absent, malformed or no such label. */
+int anim_melee_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *attack);
+/* The chain row of `clip` (a head anim_melee_find gave, or a clip an earlier call returned): 0 found, *next = the permutation that follows it (-1 the
+ * chain ends here); -1 when the clip is not listed (a bake that cut the chain, or a clip that is no melee animation), the blob is malformed, or clip < 0.
+ * gameplay.c draws the permutation (0 the head, 1 its next, GP_EVENT_ACTOR_MELEE target[2]); the caller steps `perm` times from the head and stops where
+ * the chain ends (a bake that lost the next clip plays the head: the swing then outlasts its clip and holds the last frame, as an unlisted clip does). */
+int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next);
+
 /* unit_handle_weapon_state_change (units.c:3590): the overlay action a weapon state starts, ANIM_OVERLAY_NONE for the states that start
  * none (idle, reloads: a reload is an action animation, not an overlay; ready, put away). */
 int anim_overlay_for_weapon_state(int weapon_state);

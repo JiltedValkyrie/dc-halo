@@ -668,6 +668,55 @@ int anim_fire_pick(const void *blob, size_t size, int head, float r) {
     return last;
 }
 
+/* ---- AI melee: 'DCMC' (layout in tools/assets/convert_anims.py) ----
+ * header 8: magic, label_count u16, chain_count u16.  labels: 20 each {label char[16], attack s16, 2 spare}.  chains (12 each: clip s16, next s16, weight
+ * f32, key frame u16, 2 spare) follow: anim_melee_next walks them (the level plays the permutation gameplay.c drew; gameplay.c times the swing from its
+ * own copy of that permutation's numbers). */
+enum { MELEE_HEADER = 8, MELEE_LABEL = 20, MELEE_NAME = 16, MELEE_CHAIN = 12 };
+
+int anim_melee_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *attack) {
+    const uint8_t *b = blob;
+    char want[MELEE_NAME];
+    size_t n = 0;
+    uint16_t count, chains;
+    while (label && n < label_len && n < sizeof(want) && label[n]) n++;
+    if (!b || !attack || n == sizeof(want) || size < MELEE_HEADER || memcmp(b, "DCMC", 4)) return -1;
+    memcpy(&count, b + 4, 2);
+    memcpy(&chains, b + 6, 2);
+    size_t rest = size - MELEE_HEADER;
+    if (rest / MELEE_LABEL < count || (rest - (size_t)count * MELEE_LABEL) / MELEE_CHAIN < chains) return -1;
+    for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8151 _stricmp */
+    for (unsigned i = 0; i < count; i++) {
+        const uint8_t *row = b + MELEE_HEADER + (size_t)i * MELEE_LABEL;
+        size_t len = 0;
+        while (len < MELEE_NAME && row[len]) len++;
+        if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
+        memcpy(attack, row + MELEE_NAME, 2);
+        return 0;
+    }
+    return -1;
+}
+
+int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next) {
+    const uint8_t *b = blob;
+    uint16_t count, chains;
+    if (!b || !next || clip < 0 || clip > INT16_MAX || size < MELEE_HEADER || memcmp(b, "DCMC", 4)) return -1;
+    memcpy(&count, b + 4, 2);
+    memcpy(&chains, b + 6, 2);
+    size_t rest = size - MELEE_HEADER;
+    if (rest / MELEE_LABEL < count || (rest - (size_t)count * MELEE_LABEL) / MELEE_CHAIN < chains) return -1;
+    const uint8_t *table = b + MELEE_HEADER + (size_t)count * MELEE_LABEL;
+    for (unsigned i = 0; i < chains; i++) {
+        const uint8_t *row = table + (size_t)i * MELEE_CHAIN;
+        int16_t c;
+        memcpy(&c, row, 2);
+        if (c != clip) continue;
+        memcpy(next, row + 2, 2);
+        return 0;
+    }
+    return -1;
+}
+
 int anim_overlay_for_weapon_state(int weapon_state) {
     switch (weapon_state) {   /* units.c:3590 unit_handle_weapon_state_change; states 5 and 6 are action animations (reloads) there */
     case ANIM_WEAPON_PRIMARY_RECOIL: return ANIM_OVERLAY_PRIMARY_RECOIL;

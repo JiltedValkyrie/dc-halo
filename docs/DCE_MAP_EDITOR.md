@@ -296,6 +296,7 @@ remembered; *View > Reset layout* undoes the layout.
 | Model light | `0.45 + 0.55 n.sun`; in a cutscene on the `a10_space` BSP `(0.65 + 0.35 n.sun) * 1.3` (`src/level.c:1936`). | yes |
 | Alpha-tested (kind 3) | Blended by the texture alpha, as the console does (no punch-through list, `level.c:2846`). | yes |
 | Glass (kind 4) | The texture times the constant tint (models `0.65 0.78 0.90`, BSP `0.68 0.78 0.88`) at alpha 72 times the texture alpha (`level.c:1940`, `1033`). | yes |
+| Multiply (kind 5) | Unlit texel times the frame (`DST_COLOR, ZERO`), as the PVR `DESTCOLOR, ZERO` header (`level.c multiply_header`). | yes |
 | Unused rows | Level `.pl` biped and vehicle rows, which the campaign never loads, are drawn at 40 % brightness and badged *Not in campaign*. | marks, not game |
 | Removed things | See-through ghosts labelled `[REMOVED]`, still clickable (to put them back). The game does not have them at all. | marks, not game |
 | Detail | The geometry the detail choice draws: the far version for *Always low* (label `LOW DETAIL`), the near one otherwise (*Automatic* depends on distance and load in the game; the editor shows the near one). *View > Detail preview* forces every model high or low. | yes for High / Low |

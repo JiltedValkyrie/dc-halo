@@ -1,7 +1,7 @@
 /* Host test for src/anim.c and src/fp_weapon.c (SH4ZAM's software back-end off the Dreamcast):
  *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_test
  * synthetic_device() (device overlays, DCDV), synthetic_mouth() (the speech mouth overlay, DCMA), synthetic_damage() (DCDA reader, permutation walk, directions), synthetic_hold() and
- * synthetic_fire() (DCFA reader, the overlay timing rules) need no assets; damage_real() and fire_real() need assets_build/a10/anims.pak,
+ * synthetic_fire() (DCFA reader, the overlay timing rules) and synthetic_melee() (DCMC reader) need no assets; damage_real() and fire_real() need assets_build/a10/anims.pak,
  * the rest also models.pak.  Run from the repo root after python
  * tools/assets/build_a10.py; tests/test_anim_damage.py compiles and runs this (skipping the asset parts without a build).
  * Expected bounds come from tools/assets/preview_anim.py (marine) and from the same skinning in float in Python (the first-person
@@ -603,6 +603,78 @@ static int shown_until_cleared(int frame_count, int loop_frame, int unit_state, 
     return -1;
 }
 
+/* ---- AI melee: the DCMC reader (layout: convert_anims.py docstring; tests/test_anim_melee.py bakes real blobs and tests/test_actor_death.py plays them) ---- */
+static void sm_label(uint8_t *b, int i, const char *label, int attack) {
+    uint8_t *row = b + 8 + 20 * i;
+    int16_t a = (int16_t)attack;
+    memset(row, 0, 20);
+    memcpy(row, label, strlen(label));
+    memcpy(row + 16, &a, 2);
+}
+
+/* chain row i of a blob with `labels` label rows: clip s16, next s16, weight f32, key frame u16, 2 spare */
+static void sm_chain(uint8_t *b, int labels, int i, int clip, int next, float weight, int key) {
+    uint8_t *row = b + 8 + 20 * labels + 12 * i;
+    int16_t c = (int16_t)clip, n = (int16_t)next;
+    memset(row, 0, 12);
+    memcpy(row, &c, 2);
+    memcpy(row + 2, &n, 2);
+    memcpy(row + 4, &weight, 4);
+    put16(row, 8, (uint16_t)key);
+}
+
+static void synthetic_melee(void) {
+    static uint8_t blob[8 + 20 * 3 + 12 * 3] __attribute__((aligned(4)));
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, "DCMC", 4);
+    put16(blob, 4, 3); put16(blob, 6, 3);
+    sm_label(blob, 0, "pr", 95); sm_label(blob, 1, "fb", 121); sm_label(blob, 2, "", -1);
+    sm_chain(blob, 3, 0, 95, -1, 1.0f, 20); sm_chain(blob, 3, 1, 121, 122, 0.5f, 15); sm_chain(blob, 3, 2, 122, -1, 1.0f, 13);   /* the sword: 121 -> 122 */
+    int16_t clip = -7;
+    CHECK(anim_melee_find(blob, sizeof(blob), "pr", 2, &clip) == 0 && clip == 95, "melee: pr");
+    CHECK(anim_melee_find(blob, sizeof(blob), "FB", 2, &clip) == 0 && clip == 121, "melee: labels are case-insensitive (units.c:8151 _stricmp)");
+    CHECK(anim_melee_find(blob, sizeof(blob), "fbXX", 2, &clip) == 0 && clip == 121, "melee: an unterminated label is cut at label_len");
+    CHECK(anim_melee_find(blob, sizeof(blob), "", 0, &clip) == 0 && clip == -1 && anim_melee_find(blob, sizeof(blob), NULL, 0, &clip) == 0, "melee: the unarmed label has a row with no clip");
+    CHECK(anim_melee_find(blob, sizeof(blob), "f", 1, &clip) == -1 && anim_melee_find(blob, sizeof(blob), "fbb", 3, &clip) == -1 &&
+          anim_melee_find(blob, sizeof(blob), "ne", 2, &clip) == -1, "melee: an unknown label (a prefix or an extension is not it)");
+    CHECK(anim_melee_find(blob, sizeof(blob), "0123456789abcdef", 16, &clip) == -1, "melee: a label of 16 characters can never match");
+    uint8_t bad[sizeof(blob)];
+    memcpy(bad, blob, sizeof(bad));
+    bad[3] = 'X';
+    CHECK(anim_melee_find(bad, sizeof(bad), "pr", 2, &clip) == -1, "melee: bad magic");
+    CHECK(anim_melee_find(NULL, 0, "pr", 2, &clip) == -1 && anim_melee_find(blob, 7, "pr", 2, &clip) == -1 && anim_melee_find(blob, sizeof(blob), "pr", 2, NULL) == -1, "melee: no blob, no output");
+    for (size_t n = 8; n < sizeof(blob); n += 7)
+        CHECK(anim_melee_find(blob, n, "pr", 2, &clip) == -1, "melee: truncated to %zu bytes is refused", n);
+    memcpy(bad, blob, sizeof(bad));
+    put16(bad, 4, 0xFFFF);
+    CHECK(anim_melee_find(bad, sizeof(bad), "pr", 2, &clip) == -1, "melee: a huge label count is refused without overflow");
+    memcpy(bad, blob, sizeof(bad));
+    put16(bad, 6, 0xFFFF);
+    CHECK(anim_melee_find(bad, sizeof(bad), "pr", 2, &clip) == -1, "melee: a huge chain count is refused without overflow");
+    CHECK(ANIM_MELEE_KEY == 0x30000000u && (ANIM_MELEE_KEY & 0xE0000000u) == ANIM_DEVICE_KEY, "melee: the key is the device prefix with bit 28 (the magic tells DCVS from DCMC)");
+    /* the permutation chain: anim_melee_next reads the row of a clip */
+    int16_t next = -7;
+    CHECK(anim_melee_next(blob, sizeof(blob), 121, &next) == 0 && next == 122, "melee next: the sword head leads to its second permutation");
+    CHECK(anim_melee_next(blob, sizeof(blob), 122, &next) == 0 && next == -1, "melee next: the second permutation ends the chain");
+    CHECK(anim_melee_next(blob, sizeof(blob), 95, &next) == 0 && next == -1, "melee next: a clip with one permutation");
+    next = -7;
+    CHECK(anim_melee_next(blob, sizeof(blob), 96, &next) == -1 && next == -7, "melee next: an unlisted clip leaves the output alone");
+    CHECK(anim_melee_next(blob, sizeof(blob), -1, &next) == -1 && anim_melee_next(blob, sizeof(blob), 32768, &next) == -1, "melee next: no clip, a clip past s16");
+    CHECK(anim_melee_next(NULL, 0, 121, &next) == -1 && anim_melee_next(blob, 7, 121, &next) == -1 && anim_melee_next(blob, sizeof(blob), 121, NULL) == -1, "melee next: no blob, no output");
+    memcpy(bad, blob, sizeof(bad));
+    bad[1] = 'X';
+    CHECK(anim_melee_next(bad, sizeof(bad), 121, &next) == -1, "melee next: bad magic");
+    for (size_t n = 0; n < sizeof(blob); n++)
+        CHECK(anim_melee_next(blob, n, 122, &next) == -1, "melee next: truncated to %zu bytes is refused", n);
+    memcpy(bad, blob, sizeof(bad));
+    put16(bad, 4, 0xFFFF);
+    CHECK(anim_melee_next(bad, sizeof(bad), 121, &next) == -1, "melee next: a huge label count is refused without overflow");
+    memcpy(bad, blob, sizeof(bad));
+    put16(bad, 6, 0xFFFF);
+    CHECK(anim_melee_next(bad, sizeof(bad), 121, &next) == -1, "melee next: a huge chain count is refused without overflow");
+    puts("synthetic melee checked");
+}
+
 static void synthetic_fire(void) {
     static uint8_t blob[8 + 28 * 3 + 8 * 4] __attribute__((aligned(4)));
     const int16_t ar[6] = { 5, 7, -1, -1, 9, -1 }, none[6] = { -1, -1, -1, -1, -1, -1 }, sg[6] = { 12, -1, -1, -1, -1, 3 };
@@ -875,6 +947,7 @@ int main(int argc, char **argv) {
     synthetic_damage();
     synthetic_hold();
     synthetic_fire();
+    synthetic_melee();
     models_pak = slurp(argc > 1 ? argv[1] : "assets_build/a10/models.pak", &mn);
     anims_pak = slurp(argc > 2 ? argv[2] : "assets_build/a10/anims.pak", &an);
     if (anims_pak) {

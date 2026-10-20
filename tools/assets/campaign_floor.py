@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Per-BSP asset floor and animation graph residency of a built compiled campaign map (a30, a50, b30).
+
+  python tools/assets/campaign_floor.py a30 [a50 ...] [--anims PATH]    one line per BSP: models, graphs, floor
+
+build_a10.campaign_dependencies does this for a10 only (its BSP names and a10.dccp are fixed). This is the same sum for any map that has
+campaign/runtime_audit.json: what src/level.c holds in RAM for ONE BSP. Gameplay loads one BSP per level_view call and unload_assets()
+(unload_bsp + unload_models) frees every model and every graph at its end, so residency is per BSP and nothing accumulates across a BSP switch
+(OpenCE scenario_switch_structure_bsp unloads the old structure before the next; level.c load_models builds the graphs of its placements,
+of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) and of the first-person weapons and the player's body).
+
+Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the object light grid (.dcl), every model of the BSP (placements + spawns +
+first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
+campaign/*.bin + <map>.dccp files.  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
+models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
+"""
+import argparse
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_a10 as ba  # noqa: E402
+import fp_rigs  # noqa: E402
+import player_body  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def graph_keys_of(models, anims, stream):
+    """{graph key: [model/rig keys that name it]} for the DCAR rows among `models` (tag indices, or 0x40000000 | tag for the hands)"""
+    graphs = {}
+    for key in set(models) & anims.keys():
+        offset, size = anims[key]
+        stream.seek(offset)
+        row = stream.read(min(12, size))
+        if len(row) == 12 and row[:4] == b"DCAR":
+            graph, = struct.unpack_from("<I", row, 4)
+            if (0x80000000 | graph) not in anims:
+                raise ValueError(f"animation graph {graph} absent for model {key}")
+            graphs.setdefault(0x80000000 | graph, []).append(key)
+    return graphs
+
+
+def floors(name, anims_path=None, root=None):
+    """{bsp name: dict(models, model_bytes, graphs, anim_bytes, body_bytes, per_graph{antr: bytes}, floor, ...)}"""
+    src = (root or ROOT) / "assets_build" / name
+    models = ba.pak_entries(src / "models.pak", b"DCMP")
+    apath = Path(anims_path) if anims_path else src / "anims.pak"
+    anims = ba.pak_entries(apath, b"DCAP")
+    weapons = json.loads((src / "weapons.json").read_text(encoding="utf-8"))["weapons"]
+    fp_models = [w["fp_model"] for w in weapons if w.get("fp_model") not in (None, 0xFFFFFFFF)]
+    index = (src / "tagindex.bin").read_bytes()
+    count, = struct.unpack_from("<I", index, 4)
+    names = {}
+    for i in range(count):
+        offset, = struct.unpack_from("<I", index, 8 + i * 12 + 4)
+        if index[8 + i * 12:12 + i * 12] == b"edom":
+            names[index[offset:index.index(0, offset)].decode("ascii")] = i
+    hands = names.get(fp_rigs.HANDS)
+    fp = set(fp_models) | ({hands} if fp_models and hands is not None else set())
+    body = player_body.check(name, src)
+    audit = json.loads((src / "campaign" / "runtime_audit.json").read_text(encoding="utf-8"))
+    actors = {}
+    for spawn in audit["spawns"]:
+        actors.setdefault(spawn["bsp"], set()).add(spawn["model"])
+    campaign_bytes = sum(p.stat().st_size for p in (src / "campaign").glob("*.bin")) + (src / "campaign" / f"{name}.dccp").stat().st_size
+    out = {}
+    with apath.open("rb") as stream:
+        for bsp_index, bsp in enumerate(json.loads((src / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))):
+            area = src / "bsp" / bsp
+            needed, _ = ba.placement_models(area.with_suffix(".pl"))
+            needed |= fp | actors.get(bsp_index, set())
+            graphs = graph_keys_of(needed | {0x40000000 | t for t in fp_models}, anims, stream)
+            body_models, body_graphs = {body["model_tag"]} - needed, {body["graph_key"]} - set(graphs)
+            body_share = sum(models[t][1] for t in body_models if t in models) + ba.graph_bytes(anims, body_graphs)
+            needed |= body_models
+            for g in body_graphs:
+                graphs.setdefault(g, [])
+            model_bytes = sum(models[t][1] for t in needed if t in models)
+            anim_bytes = ba.graph_bytes(anims, set(graphs))
+            bsp_bytes = area.with_suffix(".dcb").stat().st_size
+            collision = area.with_suffix(".dcc").stat().st_size
+            light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
+            out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
+                            per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
+                            bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, campaign_bytes=campaign_bytes,
+                            floor=bsp_bytes + collision + light + model_bytes + anim_bytes + campaign_bytes)
+    return out
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("maps", nargs="+")
+    parser.add_argument("--anims", help="read this anims.pak instead of the map's (compare a before copy)")
+    args = parser.parse_args(argv)
+    for name in args.maps:
+        for bsp, a in floors(name, args.anims).items():
+            print(f"{name} {bsp:14} models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"
+                  f"  (body {a['body_bytes'] / 1048576:.2f})  floor {a['floor'] / 1048576:5.2f} MiB")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

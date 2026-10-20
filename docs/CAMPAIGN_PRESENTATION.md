@@ -197,8 +197,17 @@ The Dreamcast PVR has no matching programmable combiner; bitmap conversion
 bakes the source 4× RGB scale into those two textures, preserving alpha and
 using the existing one-pass additive draw. Teeth have no 4× source stage and
 stay unchanged. The body shader also combines noise and particle maps, which
-remain an acknowledged one-pass approximation.
+remain an acknowledged one-pass approximation for the retail Cortana.
 
+**Halo 2 Cortana code rain (2026-10-20, coded, not booted).** The a10 `cortana_body` shader slides two `particle_stream` maps over her (map 3: uv x5,
+v slide period 3 s; map 4: uv x4, period 7 s; stage 0 multiplies them by the body map's alpha) and Halo 2's `plasma_alpha` pass does the same with
+`trace_a` / `trace_b` (read from the disc: two animated bitmap transforms, 5x / 3 s and 4x / 10 s). The PVR has no uv transform and no second texture
+per polygon, so the Halo 2 model draws a second additive pass (`src/level.c rain_replay`): `draw_part` records the vertex order of its strips, then
+slides the uv it already holds (x5, v + t / 3 s) and sends the same strips again under a 128 px `trace_a` tile header. No vertex is transformed
+twice; the PVR does the texturing and blending. Cost per frame while she is on screen: one strip walk and one extra copy of her triangles in the
+translucent list, 7.5 KB of texture memory. Departures from OpenCE, all Dreamcast limits: one stream, not two; no mask by the body alpha (the
+rain also covers her face and skin, dim: gain 0.55); the base texture keeps a faint still copy (weight 0.3, was 0.9). Only OBJECT DETAIL Balanced and
+Fidelity draw it (hero_tier), and only on the near mesh; Performance and her far LOD are unchanged.
 
 # Chief visor reflection
 
@@ -375,7 +384,7 @@ Why this mapping: PERFORMANCE keeps what the first version had (the user asked f
 cap is a Dreamcast list budget adaptation, not an OpenCE behaviour: the a30 driving gate counts 8391 of 12,000 object vertices (70%) for the seated Chief's geometry; armor reflection would add 1544 vertices
 (13% of the share) for a figure mostly hidden by the vehicle. The armor shows in gameplay only on a non fading corpse. Cutscene and cryotube: the a10 cryotube carries a baked Chief (armor shader, cinematic only part,
 1105 vertices a tube, eight tubes in the cryo room): `EnvSpec.models` excludes it (8840 extra vertices), only `characters\cyborg\cyborg` reflects.
-The menu text (`main.c`, VIDEO MORE): "Lower: simpler models, cards sooner, plainer Chief." and `docs/CONTROLS.md` describe the same.
+The menu text (`main.c`, VIDEO MORE): "Lower: simpler models, cards sooner, plainer heroes." and `docs/CONTROLS.md` describe the same.
 
 **6. VRAM headroom.** No build gate counts the Chief's textures: `build_a10.py` / `build_map.py` only call `player_body.py check` (RAM: the Chief body 825 KB of the 1 MiB `PLAYER_BODY_LIMIT`; +39,872 B of
 alternatives makes about 864 KB, still inside; the VRAM figure printed there now adds `env_texture_bytes`), `export_vehicles.py` gates vehicle textures at 1 MiB per BSP, and `src/texcap.h` caps only actors and the landscape in the

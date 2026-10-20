@@ -23,7 +23,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events",
+        for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events",
                      "campaign_begin_state", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
@@ -346,13 +346,16 @@ int main(int argc,char **argv) {
         map_select(1);set_map_calls=0;save_wins=0;win_stub=1;
         assert(level_campaign(1,3,NULL,NULL,180)==1);
         assert(set_map_calls==1 && set_map_last==2 && map_current()==2 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==3);   /* a30 -> a50, not the thanks screen */
+        map_select(2);set_map_calls=0;save_wins=0;win_stub=1;
+        assert(level_campaign(1,3,NULL,NULL,180)==1);
+        assert(set_map_calls==1 && set_map_last==3 && map_current()==3 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==3);   /* a50 -> b30 (work item K1), not the thanks screen */
         set_map_calls=0;save_wins=0;win_stub=1;
         assert(level_campaign(1,3,NULL,NULL,180)==0);
-        assert(set_map_calls==0 && save_wins==1 && thanks_calls==1 && !campaign_valid && !checkpoint_valid && !audio_live);   /* a50 is the last compiled map (b30 is Alpha): thanks + won save */
+        assert(set_map_calls==0 && save_wins==1 && thanks_calls==1 && !campaign_valid && !checkpoint_valid && !audio_live);   /* b30 is the last compiled map (b40 is Alpha): thanks + won save */
         /* CONTINUE after a win (the VMU file decides): the next compiled map, or the last one again */
         save_t *won=calloc(1,sizeof(*won));assert(won);
-        static const struct { unsigned saved, expect; } continues[] = { {0,1}, {1,2}, {2,2} };
-        for(unsigned i=0;i<3;i++) {
+        static const struct { unsigned saved, expect; } continues[] = { {0,1}, {1,2}, {2,3}, {3,3} };
+        for(unsigned i=0;i<4;i++) {
             won->map=(uint8_t)continues[i].saved;won->difficulty=1;won->won=1;won->bsp=0;
             vmu_size=save_pack(won,vmu_blob,sizeof(vmu_blob));assert(vmu_size);
             set_map_calls=0;set_map_last=99;

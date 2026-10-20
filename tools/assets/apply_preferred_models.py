@@ -37,7 +37,51 @@ def packages() -> list[Path]:
 
 def signature(package: Path, skin) -> str:
     """The package bytes and the skinning rule a model was built from: a different one rebuilds the geometry."""
-    return ("limbs:" if skin else "nearest:") + hashlib.sha1(package.read_bytes()).hexdigest()[:12]
+    rule = "explicit:" if skin == "explicit" else "limbs:" if skin else "nearest:"
+    return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12]
+
+
+def skin_rule(pkg: dict, path: str):
+    """A package's skin.json (its own bones per vertex, h2_cortana.py) wins; "skin": "nearest" keeps the donor-vertex copy; else the
+    LIMB_SKIN row of the target, if any."""
+    if "skin.json" in pkg["files"]:
+        return "explicit"
+    return None if pkg["meta"].get("skin") == "nearest" else cm.LIMB_SKIN.get(path)
+
+
+def package_tiers(pkg: dict, donor_blob: bytes):
+    """actor.json "tiers": {"performance" | "balanced": {"obj": path, "skin": path}} -> build_blob's tiers, or None. Both or neither."""
+    spec = pkg["meta"].get("tiers")
+    if not spec:
+        return None
+    if set(spec) != {"performance", "balanced"}:
+        raise cm.CustomModelError(f"package tiers must be performance and balanced, not {sorted(spec)}")
+    out = {}
+    for tier, files in spec.items():
+        for key in ("obj", "skin"):
+            if files.get(key) not in pkg["files"]:
+                raise cm.CustomModelError(f"package tier {tier}: {key} {files.get(key)!r} is not in the package")
+        out[tier] = (cm.parse_obj_materials(pkg["files"][files["obj"]].decode("utf-8", "replace")),
+                     cm.read_skin(pkg["files"][files["skin"]].decode("utf-8"), donor_blob))
+    return out
+
+
+def package_extras(pkg: dict, bitmap_of: dict) -> list:
+    """actor.json "extras": {name: {texture, kind}} -> [(bitmap tag, kind)]: part-less textures the runtime uses (Cortana's code rain tile)."""
+    return [(bitmap_of[name], (spec or {}).get("kind", "additive")) for name, spec in sorted((pkg["meta"].get("extras") or {}).items())]
+
+
+def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of: dict, skin) -> tuple:
+    extras = package_extras(pkg, bitmap_of)
+    if skin == "explicit":
+        rows = cm.read_skin(pkg["files"]["skin.json"].decode("utf-8"), donor_blob)
+        tiers = package_tiers(pkg, donor_blob)
+        for tier_groups, _rows in (tiers or {}).values():
+            missing = sorted(set(tier_groups) - set(bitmap_of))
+            if missing:
+                raise cm.CustomModelError(f"package tier materials {missing} are not materials of model.obj")
+        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras)
+    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras)
 
 
 def apply(root: Path) -> dict:
@@ -67,16 +111,17 @@ def apply(root: Path) -> dict:
             existing = {name.rsplit("\\", 1)[1]: i for i, (_cls, name, _used) in enumerate(tagindex) if name.startswith("preferred\\" + path + "\\")}
             if existing:
                 pkg = cm.read_package(package)
-                skin = None if pkg["meta"].get("skin") == "nearest" else cm.LIMB_SKIN.get(path)
+                skin = skin_rule(pkg, path)
                 if info_by_tag[tag].get("preferred_skin") == signature(package, skin):
                     updated.append(path)
                     continue
                 # the skinning rule changed since this model was built: build the geometry again over the same bitmaps
                 groups = cm.parse_obj_materials(pkg["obj"])
                 materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
-                bitmap_of = {material: existing[cm.clean(material)] for material in materials if cm.clean(material) in existing}
-                if len(bitmap_of) == len(materials):
-                    blob, stats = cm.build_blob(model_rows[tag], groups, materials, bitmap_of, skin)
+                textured = {**materials, **(pkg["meta"].get("extras") or {})}   # the extras have bitmaps too
+                bitmap_of = {material: existing[cm.clean(material)] for material in textured if cm.clean(material) in existing}
+                if len(bitmap_of) == len(textured):
+                    blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin)
                     model_rows[tag] = blob
                     for i, row in enumerate(infos):
                         if row.get("tag") == tag:
@@ -96,27 +141,41 @@ def apply(root: Path) -> dict:
         if not materials:
             raise cm.CustomModelError(f"{package}: no materials")
         bitmap_of, entries = {}, []
-        for material in sorted(materials):
-            spec = materials[material]
+        prefix = f"preferred\\{path}\\"
+        extras = pkg["meta"].get("extras") or {}
+        textured = {**materials, **{name: dict(spec or {}) for name, spec in extras.items()}}   # materials with triangles, then the extras
+        wanted = {f"{prefix}{cm.clean(material)}" for material in textured}
+        # bitmaps an earlier package made for this target under material names this one does not have: their tags go to the new
+        # materials, the rest become unused rows, so swapping the package leaves no orphan texture behind
+        stale = [i for i, (_c, n, _u) in enumerate(tagindex) if n.startswith(prefix) and n not in wanted]
+        for i in stale:
+            bitmap_rows = [r for r in bitmap_rows if r[0] != i]
+            bitmap_infos = [b for b in bitmap_infos if b.get("tag") != i]
+            tagindex[i] = (b"\0\0\0\0", "custom\\unused", 0)
+        for material in sorted(textured):
+            spec = textured[material]
             texture = spec.get("texture")
             if texture and texture not in pkg["files"]:
                 raise cm.CustomModelError(f"{package}: missing texture {texture!r}")
             from PIL import Image
             image = Image.open(io.BytesIO(pkg["files"][texture])).convert("RGBA") if texture else cm.flat_image()
-            name = f"preferred\\{path}\\{cm.clean(material)}"
+            name = f"{prefix}{cm.clean(material)}"
             old = [i for i, (_c, n, _u) in enumerate(tagindex) if n == name]
             if old:   # an earlier build of this map (the retail models were converted again, custom_models did not run): keep its tag
                 bitmap_tag = old[0]
                 bitmap_rows = [r for r in bitmap_rows if r[0] != bitmap_tag]
                 bitmap_infos = [b for b in bitmap_infos if b.get("tag") != bitmap_tag]
+            elif stale:
+                bitmap_tag = stale.pop(0)
+                tagindex[bitmap_tag] = (b"mtib", name, 1)
             else:
                 bitmap_tag = len(tagindex)
                 tagindex.append((b"mtib", name, 1))
             encoded = cm.encode_image(image)
             bitmap_of[material] = bitmap_tag
             entries.append((bitmap_tag, material, encoded))
-        skin = None if pkg["meta"].get("skin") == "nearest" else cm.LIMB_SKIN.get(path)   # "skin": "nearest" in actor.json keeps the donor-vertex copy
-        blob, stats = cm.build_blob(model_rows[tag], groups, materials, bitmap_of, skin)
+        skin = skin_rule(pkg, path)
+        blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin)
         model_rows[tag] = blob
         for bitmap_tag, material, encoded in entries:
             bitmap_rows.append((bitmap_tag, 0, encoded["ow"], encoded["oh"], encoded["side"], encoded["fmt"], encoded["flags"],

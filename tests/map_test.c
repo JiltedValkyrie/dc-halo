@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
         const map_info_t *m = map_info(i);
         assert(m && !strcmp(m->id, order[i]));
         assert(m->disc == (i < 5 ? 1 : 2));                 /* disc 1: a10-b40, disc 2: c10-d40 */
-        assert(m->alpha == (i > 2));                        /* a10, a30 (vehicles spec P-A4) and a50 (work item J1) are compiled campaigns */
+        assert(m->alpha == (i > 3));                        /* a10, a30 (vehicles spec P-A4), a50 (work item J1) and b30 (work item K1) are compiled campaigns */
         assert(m->bsp_count >= 2 && m->bsp_count <= MAP_MAX_BSPS);
         for (unsigned b = 0; b < m->bsp_count; b++) assert(m->bsps[b] && m->bsps[b][0]);
     }
@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     assert(!map_select(MAP_A10));                            /* same map: nothing to drop */
     assert(!strcmp(map_bsp_name(0), "a10a") && !strcmp(map_bsp_name(6), "a10g"));
     assert(!map_bsp_name(7));                                /* a10_space / x10hangar are cutscene sets */
-    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 1 && map_start_count(2) == 1 && map_start_count(3) == 2 && map_start_count(4) == 13);   /* a50: compiled, its beginning only; b30 an Alpha map: its two BSPs */
+    assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 1 && map_start_count(2) == 1 && map_start_count(3) == 1 && map_start_count(4) == 13);   /* a50 and b30: compiled, their beginning only; b40 an Alpha map: its 13 BSPs */
     assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && map_has_dialogue(1) && !map_has_cinematics(1));   /* a30: dialogue and music (F4), no cinematics yet */
     for (unsigned i = 2; i < MAP_COUNT; i++) assert(!map_has_dialogue(i) && !map_has_cinematics(i));   /* every Alpha map: neither */
     assert(map_select(4) && map_current() == 4 && !strcmp(map_root(), "/cd/b40"));
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
     blob[0] = 'X';
     assert(map_data_parse(&d, blob, sizeof(blob)) < 0 && !d.loaded);
 
-    if (argc > 1) {   /* the exported map.bin of a10, a30 and a50 (compiled campaigns: alpha 0) */
+    if (argc > 1) {   /* the exported map.bin of a10, a30, a50 and b30 (compiled campaigns: alpha 0) */
         char path[512];
         snprintf(path, sizeof(path), "%s/a10/map.bin", argv[1]);
         int r = parse_file(path, &d);
@@ -95,6 +95,9 @@ int main(int argc, char **argv) {
                             d.sky_count >= 2 && d.skies[1].model != 0xFFFFFFFFu && d.far_clip >= 90.0f &&
                             d.skies[0].fog_far == 160.0f && d.skies[0].fog_density == 0.5f && d.skies[0].indoor_density > 0.79f);
         snprintf(path, sizeof(path), "%s/a50/map.bin", argv[1]);   /* work item J1: a compiled campaign, alpha clear */
+        r = parse_file(path, &d);
+        if (r != -2) assert(r == 0 && !d.alpha);
+        snprintf(path, sizeof(path), "%s/b30/map.bin", argv[1]);   /* work item K1: a compiled campaign, alpha clear */
         r = parse_file(path, &d);
         if (r != -2) assert(r == 0 && !d.alpha);
     }

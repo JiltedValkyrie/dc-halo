@@ -9,7 +9,7 @@ static const map_info_t maps[MAP_COUNT] = {
       { "a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar" } },
     { "a30", "HALO", 1, 0, 2, { "a30_a", "a30_b" } },   /* vehicles spec P-A4: scripts, AI and checkpoints; no vehicles or cutscenes yet */
     { "a50", "THE TRUTH AND RECONCILIATION", 1, 0, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
-    { "b30", "THE SILENT CARTOGRAPHER", 1, 1, 2, { "b30a", "b30b" } },
+    { "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2, { "b30a", "b30b" } },
     { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 1, 13,
       { "b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2" } },
     { "c10", "343 GUILTY SPARK", 2, 1, 6,

@@ -255,6 +255,17 @@ class ShaderTests(unittest.TestCase):
             "framebuffer blend function": "add"})
         self.assertEqual(models.cb.base_map(shader), (11, 2))
 
+    def test_multiply_blend_keeps_its_own_kind(self):
+        # x10 Halo ring night side (schi) and Cortana's holo pedestal (sotr): OpenCE DESTCOLOR / ZERO, not alpha blend
+        shader = self.shader("schi", "scenery\\halo\\shaders\\halo inner ring shadow", **{
+            "maps": [{"map": self.bitmap(60)}], "shader transparent chicago flags": 2, "first map type": "2d map",
+            "framebuffer blend function": "multiply"})
+        self.assertEqual(models.cb.base_map(shader), (60, 5))
+        shader = self.shader("sotr", "cinematics\\effects\\cortana effects\\shaders\\cortana base", **{
+            "maps": [{"map": self.bitmap(61)}], "shader transparent generic flags": 0, "first map type": "2d map",
+            "framebuffer blend function": "multiply"})
+        self.assertEqual(models.cb.base_map(shader), (61, 5))
+
     def test_glass_does_not_flatten_reflection_cube(self):
         shader = self.shader("sgla", **{"diffuse map": None, "background tint map": None,
                                        "reflection map": self.bitmap(20)})

@@ -19,6 +19,7 @@
 #define DETOUR_MIN_REACH 0.5f        /* a detour heading must let the body walk at least this fraction of it */
 #define DETOUR_TICKS 40              /* a detour is given up after this long */
 #define CHASE_RANGE 4.0f             /* wu: an engaged unit with no firing position walks to its target until it is this near (gameplay.c move_actor, unchanged) */
+#define CHARGE_ACCEPT_RADIUS 1.5f    /* wu: a weaponless charger paths to within this of its target (action_charge.c:771 MAX(1.5, target_range), target_range 0 without a ranged weapon) */
 #define TELEPORT_DIST 2.0f           /* wu a unit cannot walk between two ticks of steering: a teleport or a checkpoint restore */
 #define GIVE_UP_STRIKES 3            /* stuck this many times in a row: steer() tells its caller the destination is out of reach */
 #define STUCK_TICKS 600              /* a go to that has not arrived in 20 s ends where it is told to (a unit the world blocks must not hang a script) */
@@ -84,6 +85,10 @@ void ai_free(ai_data_t *d) { free(d->storage); memset(d, 0, sizeof(*d)); }
 static float dist2d(const float a[3], const float b[3]) {
     float dx = a[0] - b[0], dy = a[1] - b[1];
     return shz_sqrtf(dx * dx + dy * dy);
+}
+static float dist3(const float a[3], const float b[3]) {   /* SH4ZAM has the 3D difference and its length */
+    shz_vec3_t d = shz_vec3_sub(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]));
+    return shz_vec3_magnitude(d);
 }
 
 static const ai_squad_t *squad_of(const ai_data_t *d, const ai_unit_t *u) {
@@ -348,6 +353,8 @@ typedef struct {
     float ref[3];           /* where the unit stood when the window began */
     float seen[3];          /* where it stood at the previous call: a jump of TELEPORT_DIST is a teleport, a checkpoint or a landing, not walking */
     float detour[3];
+    float dest[3];          /* the destination the plan was made for (a tracked body: where the target stood when it was last planned) */
+    int16_t dest_cluster;   /* its cluster, -1 outside every cluster or without a nav */
     float pts[MAX_PATH][3];
 } nav_cache_t;
 static nav_cache_t nav_cache[GP_MAX_ACTORS];
@@ -359,8 +366,18 @@ static uint32_t dest_key(uint32_t id, const float dest[3]) {
     return h | 1u;
 }
 
+/* The key of a unit that follows a body: the destination is not part of it (the body moves, its exact bytes change every few ticks), the identity is "the unit's target". */
+static uint32_t follow_key(uint32_t id) {
+    uint32_t h = (2166136261u ^ id ^ 0x46464C57u) * 16777619u;
+    return (h ^ (h >> 15)) | 1u;
+}
+
+static int cluster_of(const ai_world_t *w, const float p[3]);
+
 static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_t *a, const float dest[3]) {
     nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0;
+    memcpy(nc->dest, dest, sizeof(nc->dest));
+    nc->dest_cluster = (int16_t)cluster_of(w, dest);
     if (w && w->nav) {
         int n = ai_nav_path(w->nav, a->pos, dest, nc->pts, MAX_PATH);
         nc->count = n > 0 ? (uint8_t)n : 0;
@@ -395,18 +412,33 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
 }
 
 /* Sets the unit's goal toward `dest` (the next path point, or a detour). Returns 1 when the unit has given up on reaching it (stuck
- * GIVE_UP_STRIKES times in a row): a caller with an alternative (another firing position) takes it. */
-static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) {
+ * GIVE_UP_STRIKES times in a row): a caller with an alternative (another firing position) takes it.
+ * follow: dest is a BODY the unit tracks (its target prop; chase and charge). The plan, the strikes, the stuck window and a detour in progress belong to "walking at this
+ * body", not to the exact bytes of the point: keyed on those bytes, a player who moves made a new key every few ticks (sense() rewrites last_target as the player moves) and
+ * each key reset them, so a Flood form rubbing a wall never completed a stuck window or a detour while the player ran about. Now a tracked body that moves less than
+ * FOLLOW_REPLAN_DIST changes nothing (the last leg already aims at the live `dest`); beyond it the path is planned again only when the body's CLUSTER changed (the route
+ * is a chain of clusters, ai_nav_path), and a unit that had given up (stuck GIVE_UP_STRIKES times) tries again, because the body it could not reach has moved.
+ * Dreamcast cost control, not an OpenCE rule: OpenCE re-paths a prop destination from actor_move_to_prop / actor_path_refresh (actor_moving.c) on the actor's timeslice
+ * and keeps the actor's thwarted state (control.movement_thwarted) across it; the port's A* over the portals is the dear call, so it runs on a cluster change only. */
+#define FOLLOW_REPLAN_DIST 1.0f      /* wu a tracked body moves before the unit looks at its route again */
+static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3], int follow) {
     nav_cache_t *nc = &nav_cache[slot];
-    uint32_t key = dest_key(a->id, dest);
+    uint32_t key = follow ? follow_key(a->id) : dest_key(a->id, dest);
     if (nc->key == key && dist2d(a->pos, nc->seen) > TELEPORT_DIST) nc->key = 0;   /* moved by something other than its own walking: start the plan and the strikes afresh */
     nc->seen[0] = a->pos[0]; nc->seen[1] = a->pos[1];
     if (nc->key != key) {
         nc->key = key; nc->strikes = 0; nc->detour_ticks = 0; nc->window = 0;
         nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
         nav_plan(w, nc, a, dest);
-    } else if ((nc->retry && !--nc->retry) || (nc->count == MAX_PATH && nc->index >= nc->count)) {
-        nav_plan(w, nc, a, dest);   /* the failed plan is tried again; a path cut short at MAX_PATH points ran out: plan on from here */
+    } else {
+        if (follow && dist3(dest, nc->dest) > FOLLOW_REPLAN_DIST) {
+            if (nc->strikes >= GIVE_UP_STRIKES) { nc->strikes = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1]; }   /* given up on a body that has since moved: try again */
+            if (cluster_of(w, dest) != nc->dest_cluster) nav_plan(w, nc, a, dest);   /* another route */
+            else memcpy(nc->dest, dest, sizeof(nc->dest));                            /* the same route, measured from here on */
+        }
+        if ((nc->retry && !--nc->retry) || (nc->count == MAX_PATH && nc->index >= nc->count)) {
+            nav_plan(w, nc, a, dest);   /* the failed plan is tried again; a path cut short at MAX_PATH points ran out: plan on from here */
+        }
     }
     if (nc->detour_ticks) {   /* heading round an obstacle: nothing else until it is reached or the time is up */
         if (--nc->detour_ticks && dist2d(a->pos, nc->detour) >= PATH_ARRIVE) {
@@ -460,6 +492,10 @@ static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float
     a->goal_valid = 1;
     return nc->strikes >= GIVE_UP_STRIKES;
 }
+
+static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer_to(w, a, slot, dest, 0); }
+/* The same walk at a body that moves (the unit's target): chase and charge. */
+static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
 
 /* ---- squads: firing positions (actor_firing_position.c), platoon rules and migration (encounters.c) ---- */
 static uint32_t squad_mask(const ai_squad_t *q, int defending, int engaged, int state) {
@@ -562,7 +598,40 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
  * has moved. */
 static void chase(const ai_world_t *w, gameplay_actor_t *a, int slot, int engaged) {
     if (!engaged || dist2d(a->pos, a->last_target) <= CHASE_RANGE) { a->goal_valid = 0; return; }
-    if (steer(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+    if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+}
+
+/* The charge action (ai/action_charge.c, goal close range) of a unit that OpenCE does not fight with (gameplay_actor_charges: the Flood: infection form and carrier
+ * always_charge, the combat forms charge_in_attacking_mode while their platoon attacks, and weaponless). Confirmed (OpenCE re-read 2026-10-20):
+ *   - action_charge.c never selects a firing position; only action_fight_perform (:211), action_avoid (:86) and action_uncover (:137) call
+ *     actor_active_select_firing_position, and actor_move_to_prop (actor_moving.c:2352) clears current_position_index (:2360). The unit leaves its position.
+ *   - a weaponless charger always advances (action_charge.c:463 `!actor_has_ranged_weapon -> advancing`), toward its target prop (actor_move_to_prop with the accept radius
+ *     MAX(1.5, target_range), target_range 0 without a ranged weapon, :773 / find_target_range :155-205): here the same steering along the portals until the target is
+ *     inside that radius, then gameplay.c move_actor's straight approach to the pills' touch distance (its melee charge follows the steered goal too, for a weaponless
+ *     unit). GP_AI_HOLD is only set when the steering gives up (stuck three times), and gameplay.c ignores it for a weaponless unit anyway.
+ *   - the infection form is a swarm actor (actr flag swarm_actor, actr flags probe c10 / c40) and OpenCE does NOT walk it with actor_move_to_prop: the whole advance block
+ *     is under `!actor->meta.swarm && actor->meta.timeslice` (action_charge.c:760), the melee goal is asserted not to be a swarm's (:365 and :543, match_assert !actor->meta.swarm) and the
+ *     form moves by actor_type_infection.c infection_swarm_control: _swarm_movement_towards_prop at its combat target prop while its attack delay is 0, away from it while the
+ *     delay runs (:466-472), as a direct vector from the swarm component to the prop's body position (:643-657), no path; it attacks by leaping (infection_swarm_aim_jump) and
+ *     attaching instead of biting (see gameplay.c "AI melee"). DIFFERENCE,
+ *     a Dreamcast adaptation kept: the port has no swarm components, so the infection form takes this same portal steering and walks up and bites once per melee delay.
+ *   - an armed combat form (charge_in_attacking_mode) advances while the target is beyond its desired combat range (action_charge.c:494-501: it stops advancing inside
+ *     combat_range_lower_bound and starts again beyond upper_bound) or, whatever the range, when the target is farther than 0.7 wu and the line of sight is NEITHER clear
+ *     NOR occluded (:505-509 `line_of_sight != clear && != occluded`; ai.h:15-19 clear, occluded, from_cover, to_cover, obstructed), with the accept
+ *     radius MAX(1.5, weapon_maximum_range) (:773, find_target_range :155-205, actor_combat.c:1719): so it comes at the target until the target is inside its weapon range, and shoots from there.
+ *     The port: it steers to the target until the fire model reports the target in range and in sight (gameplay_actor_t.vis: distance < maximum_firing_range and a clear ray),
+ *     then holds and shoots (GP_AI_HOLD). Differences: (1) the port has no `occluded` verdict (a ray that is not clear is not clear), so a target seen through an occluder
+ *     (OpenCE: not an advance reason) keeps this unit walking; (2) no lower / upper range hysteresis, one range. HYPOTHESIS: OpenCE's path already ends inside the accept
+ *     radius even without a line of sight, so a form that is within its weapon range behind a wall might stand there; the port keeps walking until it sees the target. */
+static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot) {
+    u->position = -1; u->reselect = 0; u->stall = 0; u->last_distance = 1.0e9f;
+    if (gameplay_actor_melee_only(a)) {
+        if (dist2d(a->pos, a->last_target) <= CHARGE_ACCEPT_RADIUS) { a->goal_valid = 0; return; }
+        if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+        return;
+    }
+    if (a->vis) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; return; }
+    if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
 }
 
 /* slice: this actor has the tick's timeslice (ai_update): the only tick it may choose a firing position (phase 8). */
@@ -572,6 +641,7 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     if (!q) { a->goal_valid = 0; return; }
     int engaged = actor_engaged(a);
     int defending = u->platoon < 8 && ((s->encounter[u->encounter].defending >> u->platoon) & 1u);
+    if (engaged && gameplay_actor_charges(a, defending)) { charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
     uint32_t mask = squad_mask(q, defending, engaged, u->state);
     if (!mask) { u->position = -1; chase(w, a, slot, engaged); return; }
     const ai_encounter_t *e = &d->encounters[u->encounter];

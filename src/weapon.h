@@ -209,7 +209,7 @@ typedef struct { float duration, separation, rate_of_fire, error; } wpn_ai_patte
 typedef struct {
     uint32_t firing_tag;                 /* the actv tag the ranged combat fields were read from */
     uint16_t body, pad0;                 /* wpn_body_t index of the unit's collision model, WPN_NO_BODY */
-    uint8_t gp_kind, special_fire_mode, pad1[2];   /* gp_kind: gameplay.h GP_CREW..GP_HUNTER by convert_campaign.py:1028's unit path rule */
+    uint8_t gp_kind, special_fire_mode, pad1[2];   /* gp_kind: gameplay.h GP_CREW..GP_MONITOR by the unit path rule of tools/assets/actor_kinds.py (the one convert_campaign.py's spawn rows use) */
     float body_vitality, shield_vitality;
     float maximum_firing_range;          /* world units */
     float rate_of_fire;                  /* shots per second; the delay is max(2, 30 / (rate * diff rate * pattern rate)) ticks (:2371-2404) */

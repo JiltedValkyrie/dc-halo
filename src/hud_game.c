@@ -151,7 +151,7 @@ static void quad_verts(const float x[4], const float y[4], float u0, float v0, f
     for (int k = 0; k < 4; k++) {   /* top left, top right, bottom left, bottom right */
         pvr_vertex_t *d = pvr_dr_target();
         d->flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        d->x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale;
+        d->x = (320.0f + (x[k] - 320.0f) * squeeze) * hud_scale_x;
         d->y = y[k] * hud_scale;
         d->z = z;
         d->u = (k & 1) ? u1 : u0;
@@ -204,7 +204,7 @@ static const pvr_poly_hdr_t *meter_header(void) {
  * corners and colours, keyed by every input; a frame with the same key resends them, only the z (the HUD's running draw order) is fresh. */
 #define PIP_CACHE_SLOTS 8
 typedef struct {
-    const meter_t *mt; int above, up_to; float x[4], y[4], squeeze, scale; hud_pip_colors_t colors;
+    const meter_t *mt; int above, up_to; float x[4], y[4], squeeze, scale, scale_x; hud_pip_colors_t colors;
 } pip_key_t;
 typedef struct { float x[4], y[4]; uint32_t argb; } pip_out_t;
 static struct { pip_key_t key; pip_out_t *out; uint32_t count, cap, used; uint8_t valid; } pip_cache[PIP_CACHE_SLOTS];
@@ -230,7 +230,7 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
     prof_pips += n;
     pip_key_t key;
     memset(&key, 0, sizeof(key));   /* padding too: the key is compared with memcmp */
-    key.mt = mt; key.above = above; key.up_to = up_to; key.squeeze = squeeze; key.scale = hud_scale;
+    key.mt = mt; key.above = above; key.up_to = up_to; key.squeeze = squeeze; key.scale = hud_scale; key.scale_x = hud_scale_x;
     memcpy(key.x, x, sizeof(key.x)); memcpy(key.y, y, sizeof(key.y));
     hud_meter_pip_prepare(d, &key.colors);   /* the meter's colours unpacked once, not per pip */
     const pvr_poly_hdr_t *hdr = meter_header();
@@ -262,7 +262,7 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
             float tx = x[0] + (x[1] - x[0]) * c[i], bx = x[2] + (x[3] - x[2]) * c[i];
             float ty = y[0] + (y[1] - y[0]) * c[i], by = y[2] + (y[3] - y[2]) * c[i];
             float px = tx + (bx - tx) * fy[i], py = ty + (by - ty) * fy[i];
-            o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale;   /* quad_verts' screen mapping */
+            o.x[i] = (320.0f + (px - 320.0f) * squeeze) * hud_scale_x;   /* quad_verts' screen mapping */
             o.y[i] = py * hud_scale;
         }
         o.argb = hud_meter_pip_argb_prepared(&key.colors, p->alpha, p->coverage);

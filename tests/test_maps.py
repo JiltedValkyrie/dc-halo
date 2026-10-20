@@ -99,12 +99,12 @@ class StagingTests(unittest.TestCase):
             self.assertGreater(size, 1 << 20)
 
 
-@unittest.skipUnless((B / "b30/campaign/b30.dccp").exists(), "b30 not built")
+@unittest.skipUnless((B / "b40/campaign/b40.dccp").exists(), "b40 not built")
 class AlphaPackageTests(unittest.TestCase):
     def test_alpha_package(self):
-        """b30 is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
+        """b40 (the first Alpha map since b30 is compiled, work item K1) is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
         import convert_campaign as cc
-        p = cc.read_package(B / "b30/campaign/b30.dccp")
+        p = cc.read_package(B / "b40/campaign/b40.dccp")
         self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (cc.VERSION, 0, 0, 1, 128))
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertTrue(names and all(n.startswith(b"__start_") for n in names), names)    # a start point per BSP that has one

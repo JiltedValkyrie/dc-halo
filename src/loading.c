@@ -44,7 +44,7 @@ static void line(uint16_t *pixels, unsigned y, const char *text, font_id_t font)
 
 static void quad(float x,float y,float w,float h,float z,uint32_t color) {
     pvr_vertex_t v={0};
-    x*=hud_scale;y*=hud_scale;w*=hud_scale;h*=hud_scale;
+    x*=hud_scale_x;y*=hud_scale;w*=hud_scale_x;h*=hud_scale;
     v.flags=PVR_CMD_VERTEX;v.x=x;v.y=y;v.z=z;v.argb=color;
     pvr_prim(&v,sizeof(v));
     v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));

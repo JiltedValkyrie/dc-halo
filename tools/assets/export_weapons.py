@@ -89,7 +89,7 @@ Version 4 blocks (the data of the difficulty, AI fire and damage model; every nu
   difficulty 320B (1 record): the matg `difficulty` rows in DIFF_ROWS order, 20 rows x f32[4] (easy, normal, hard, impossible). The
       dead rows (friend damage, target tracking / leading, overcharge chance, special fire delay, infection forms) are left out.
   aifire 192B (wpn_ai_fire_t), one per variant, same index: firing_tag u32 (the actv the ranged combat fields came from), body u16
-      (index into the body block, 0xFFFF none), pad u16, gp_kind u8 (gameplay.h GP_*, convert_campaign.py:1028 rule), special_fire_mode u8,
+      (index into the body block, 0xFFFF none), pad u16, gp_kind u8 (gameplay.h GP_* kind, tools/assets/actor_kinds.py unit_kind: the rule convert_campaign.py's spawn rows use), special_fire_mode u8,
       pad 2, then 44 f32: resolved body / shield vitality, maximum firing distance, rate of fire, projectile error, first burst delay
       lo / hi, new target pattern time, target track / lead fraction, weapon damage modifier, damage per second, special damage
       modifier, special projectile error, burst origin radius / angle, burst return lo / hi / angle, burst duration lo / hi, burst
@@ -137,6 +137,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
 import collision_parts as cp  # noqa: E402   (bind pose matrices of a model's nodes)
+import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: one rule with convert_campaign.py)
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
@@ -216,8 +217,9 @@ assert len(MATERIAL_NAMES) == RESPONSES
 NO_DAMAGE = 0xFF
 SLICES = 64          # height slices of the body band derivation
 MIN_BAND_SLICES = 3  # a run shorter than this many slices is noise and merges into its neighbour
-# convert_campaign.py:1028 (the campaign actor kind, gameplay.h GP_*): first token found in the lower-cased unit path
-GP_KINDS = (("hunter", 5), ("elite", 4), ("jackal", 3), ("grunt", 2), ("marine", 1))
+# the campaign actor kind (gameplay.h GP_*): first token found in the lower-cased unit path, tools/assets/actor_kinds.py (the Flood, sentinel and
+# monitor tokens first: "floodcombat elite" also holds "elite"). Kept under this name for the tests that read it.
+GP_KINDS = actor_kinds.KIND_TOKENS
 
 
 def idx(dep):
@@ -879,7 +881,7 @@ def ai_fire_record(variant, firing, unit_path, body):
     melee_delay = float(actor.tag.node["melee attack delay"]) if actor else 0.0
     new_target, moving, berserk = pattern("new target"), pattern("moving"), pattern("berserk")
     path = unit_path.lower()
-    gp_kind = next((n for token, n in GP_KINDS if token in path), 0)
+    gp_kind = actor_kinds.unit_kind(path)
     floats = (bv, sv,
               float(f["maximum firing distance"]), float(f["rate of fire"]), float(f["projectile error"]),
               delay[0], delay[1], float(f["new target firing pattern time"]),

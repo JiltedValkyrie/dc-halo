@@ -1,7 +1,8 @@
 /* Host: gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/sh4zam/include
  * tests/gameplay_test.c src/gameplay.c src/weapon.c src/collision.c -lm -o build/gameplay_test.exe
- * ./gameplay_test [assets_build/a10/weapons.bin [assets_build/c40/weapons.bin]] */
+ * ./gameplay_test [assets_build/a10/weapons.bin [assets_build/c40/weapons.bin [assets_build/b30/weapons.bin]]] */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #define AI_FIRE_IMPLEMENTATION   /* the burst state machine is tested as a unit (fire_machine) */
 #include "gameplay.h"
@@ -13,7 +14,7 @@ static int failures;
 static gameplay_t game;
 static const float player[3] = {0, 0, 0}, enemy[3] = {3, 0, 0};
 static const float eye[3] = {0, 0, .35f}, direction[3] = {1, 0, 0};
-typedef struct { int blocked, traces, moves, shots, deaths, low_cover; } fixture_t;
+typedef struct { int blocked, traces, moves, shots, deaths, low_cover, melees; } fixture_t;
 
 static float world_trace(void *user, const float from[3], const float to[3], float radius) {
     fixture_t *f = user;
@@ -32,6 +33,7 @@ static void event(void *user, unsigned kind, uint32_t id, const float pos[3], co
     (void)id; (void)pos; (void)to;
     f->shots += kind == GP_EVENT_ACTOR_SHOT;
     f->deaths += kind == GP_EVENT_PLAYER_DEAD;
+    f->melees += kind == GP_EVENT_ACTOR_MELEE;
 }
 static gameplay_world_t world(fixture_t *f) {
     gameplay_world_t w = {world_trace, world_move, event, f, NULL, NULL, NULL, NULL};
@@ -1829,6 +1831,96 @@ static void combat_a10(void) {
     fight_determinism();
 }
 
+/* ---- AI melee (hunters, energy sword elites; ai/actions.c:2255, ai/action_charge.c:519, units/units.c:8840), against the b30 weapons.bin ---- */
+enum { B30_ELITE_RIFLE = 2526, B30_HUNTER = 2532, B30_SWORD = 2827 };
+static float player_loss(void) {   /* absolute tag damage the cyborg (75 shield, 75 body) has taken */
+    return (100.0f - game.player.shield) * 0.75f + (100.0f - game.player.health) * 0.75f;
+}
+static int spawn_melee(uint32_t id, unsigned kind, uint32_t tag, const float at[3], float yaw) {
+    int s = gameplay_spawn(&game, id, 1, 400, kind, GP_COVENANT, at, yaw);
+    gameplay_set_actor_variant_tag(&game, s, tag);
+    const wpn_variant_t *v = weapon_variant(tag);
+    game.actors[s].variant_tag = tag;
+    game.actors[s].weapon = GP_WEAPON_UNKNOWN;
+    game.actors[s].ai_trigger = v ? v->ai_trigger : WPN_NO_TRIGGER;   /* level.c populate: the variant's weapon and first trigger */
+    return s;
+}
+static void melee_ai(void) {
+    int idx = gameplay_variant_index(B30_HUNTER);
+    const wpn_ai_fire_t *hf = idx >= 0 ? wpn_ai_fire_at((unsigned)idx) : NULL;
+    if (!hf || hf->melee_range != 4.0f) { puts("SKIP melee tests: the weapons.bin given is not b30's"); return; }
+    bind_weapon_tables();
+    /* hunter inside its melee range (4 wu) charges and strikes: the blow costs 35..45 (jpt characters\hunter\melee); it holds its fire so the
+     * fuel rods do not mix into the damage */
+    gameplay_init(&game, 1, 21);
+    float at[3] = { 3.5f, 0, 0 };
+    int h = spawn_melee(80, GP_HUNTER, B30_HUNTER, at, 3.14159f);
+    CHECK(h >= 0 && game.actors[h].vlink == GP_VLINK_LINKED, "hunter linked");
+    game.actors[h].cooldown = 1000;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    int charged = 0, swung = 0;
+    float first_loss = 0.0f;
+    for (int t = 0; t < 400 && !first_loss; t++) {
+        ticks(1, &w);
+        charged |= game.actors[h].melee_state == GP_MELEE_CHARGE;
+        swung |= game.actors[h].melee_state == GP_MELEE_SWING;
+        if (game.actors[h].melee_state == GP_MELEE_NONE && swung) first_loss = player_loss();
+    }
+    CHECK(charged && swung && f.melees >= 1, "the hunter charges, then swings (%d %d %d)", charged, swung, f.melees);
+    CHECK(first_loss >= 30.0f && first_loss <= 50.0f, "the blow costs 35..45 and the player stood in the sphere (%f)", first_loss);
+    CHECK(game.actors[h].melee_age == 0 && game.actors[h].vel[0] == 0.0f, "the swing is over");
+    /* outside the 4 wu melee range it keeps shooting and never charges */
+    gameplay_init(&game, 1, 22);
+    float far_at[3] = { 8.0f, 0, 0 };
+    h = spawn_melee(81, GP_HUNTER, B30_HUNTER, far_at, 3.14159f);
+    fixture_t g = {0}; gameplay_world_t gw = world(&g);
+    ticks(110, &gw);
+    CHECK(g.melees == 0 && game.actors[h].melee_state == GP_MELEE_NONE, "no charge from 8 wu (%d)", g.melees);
+    CHECK(g.shots > 0, "it fires its fuel rod gun instead (%d)", g.shots);
+    /* the sword elite has no trigger: it never shoots, closes from 6 wu (melee range 12) and cuts for 30..35 */
+    gameplay_init(&game, 1, 23);
+    float sw_at[3] = { 6.0f, 0, 0 };
+    int e = spawn_melee(82, GP_ELITE, B30_SWORD, sw_at, 3.14159f);
+    CHECK(e >= 0 && game.actors[e].vlink == GP_VLINK_LINKED, "sword elite linked");
+    fixture_t k = {0}; gameplay_world_t kw = world(&k);
+    float cut = 0.0f;
+    for (int t = 0; t < 600 && !cut; t++) {
+        ticks(1, &kw);
+        if (k.melees && game.actors[e].melee_state == GP_MELEE_NONE) cut = player_loss();
+    }
+    CHECK(k.shots == 0, "the sword elite never fires a shot (%d)", k.shots);
+    CHECK(k.melees >= 1 && cut >= 25.0f && cut <= 40.0f, "and its sword costs 30..35 (%d, %f)", k.melees, cut);
+    /* a rifle elite melees only inside 1.75 wu, with the delay of its actor (normal: 4 s after the last charge tick) */
+    gameplay_init(&game, 1, 24);
+    float near_at[3] = { 1.5f, 0, 0 };
+    int r = spawn_melee(83, GP_ELITE, B30_ELITE_RIFLE, near_at, 3.14159f);
+    CHECK(r >= 0 && game.actors[r].vlink == GP_VLINK_LINKED, "rifle elite linked");
+    fixture_t m = {0}; gameplay_world_t mw = world(&m);
+    ticks(120, &mw);
+    CHECK(m.melees >= 1, "a rifle elite 1.5 wu away strikes (%d)", m.melees);
+    int first = m.melees;
+    ticks(60, &mw);
+    CHECK(m.melees == first || game.player.dead, "and waits out its melee delay (%d vs %d)", m.melees, first);
+    /* it strikes a hostile actor too, with the player gone */
+    gameplay_init(&game, 1, 25);
+    game.player.dead = 1;
+    float hp[3] = { 3.0f, 0, 0 }, mp[3] = { 1.4f, 0, 0 };
+    h = spawn_melee(84, GP_HUNTER, B30_HUNTER, hp, 3.14159f);
+    game.actors[h].cooldown = 1000;
+    int mar = gameplay_spawn(&game, 85, 2, 400, GP_MARINE, GP_HUMAN, mp, 0);
+    game.actors[mar].cooldown = 1000;
+    fixture_t n = {0}; gameplay_world_t nw = world(&n);
+    ticks(300, &nw);
+    CHECK(game.actors[mar].state == GP_DEAD || game.actors[mar].health < 70.0f, "the hunter's bash hurts a marine (%f)", game.actors[mar].health);
+    /* a command list unit (OBEY) never charges */
+    gameplay_init(&game, 1, 26);
+    h = spawn_melee(86, GP_HUNTER, B30_HUNTER, at, 3.14159f);
+    game.actors[h].ai_flags |= GP_AI_OBEY;
+    fixture_t o = {0}; gameplay_world_t ow2 = world(&o);
+    ticks(120, &ow2);
+    CHECK(o.melees == 0, "an OBEY unit does not charge (%d)", o.melees);
+}
+
 /* ai_disregard (ai_script.c:4044, actor_perception.c:3806 prop->ignore): an ignored unit is nobody's target, one already targeted is let go. */
 static void disregard(void) {
     gameplay_init(&game, 1, 3);
@@ -2034,13 +2126,714 @@ static void perf_fidelity(void) {
     CHECK(!game.actors[crew].dormant && !game.actors[crew].dormant_desire, "no PVS gate: never dormant");
 }
 
+/* ---- the Flood, sentinel and monitor kinds (OpenCE team relations game/game_allegiance.c; actors types flood / infection / carrier / sentinel) ---- */
+static void flood_relations(void) {
+    gameplay_init(&game, 1, 41);
+    /* game_allegiance_initialize_for_new_map: only a team's own diagonal is friendly (CONFIRMED), so every pair of teams is hostile until a script allies it */
+    CHECK(gameplay_factions_hostile(&game, GP_FLOOD, GP_HUMAN) && gameplay_factions_hostile(&game, GP_HUMAN, GP_FLOOD), "the Flood are hostile to the player and the marines");
+    CHECK(gameplay_factions_hostile(&game, GP_FLOOD, GP_COVENANT) && gameplay_factions_hostile(&game, GP_FLOOD, GP_SENTINEL), "and to the covenant and the sentinels");
+    CHECK(gameplay_factions_hostile(&game, GP_SENTINEL, GP_HUMAN) && gameplay_factions_hostile(&game, GP_COVENANT, GP_HUMAN), "a sentinel is an enemy of the player until a script allies them");
+    CHECK(!gameplay_factions_hostile(&game, GP_FLOOD, GP_FLOOD) && !gameplay_factions_hostile(&game, GP_SENTINEL, GP_SENTINEL), "a team is friendly to itself");
+    CHECK(!gameplay_factions_hostile(&game, GP_NEUTRAL, GP_HUMAN) && !gameplay_factions_hostile(&game, GP_FLOOD, GP_NEUTRAL), "no team (the monitor, the wounded marines): nobody's enemy");
+    CHECK(gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 1) && !gameplay_factions_hostile(&game, GP_HUMAN, GP_SENTINEL) && !gameplay_factions_hostile(&game, GP_SENTINEL, GP_HUMAN),
+          "ai_allegiance makes a pair friendly, both ways (c10, c20 ally the player and the sentinels)");
+    CHECK(gameplay_factions_hostile(&game, GP_FLOOD, GP_SENTINEL) && gameplay_factions_hostile(&game, GP_FLOOD, GP_HUMAN), "and nobody else");
+    CHECK(gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 0) && gameplay_factions_hostile(&game, GP_HUMAN, GP_SENTINEL), "ai_allegiance_remove makes them enemies again");
+    CHECK(!gameplay_set_allegiance(&game, GP_NEUTRAL, GP_HUMAN, 1) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_HUMAN, 0) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_FACTIONS, 1) &&
+          !gameplay_set_allegiance(NULL, GP_HUMAN, GP_FLOOD, 1), "bad pairs are refused");
+    CHECK(gameplay_faction_of_team(1) == GP_HUMAN && gameplay_faction_of_team(2) == GP_HUMAN && gameplay_faction_of_team(3) == GP_COVENANT &&
+          gameplay_faction_of_team(4) == GP_FLOOD && gameplay_faction_of_team(5) == GP_SENTINEL && gameplay_faction_of_team(0) == GP_NEUTRAL && gameplay_faction_of_team(6) == GP_NEUTRAL,
+          "OpenCE team indices map to the port's factions (player and human are one)");
+    gameplay_set_allegiance(&game, GP_HUMAN, GP_FLOOD, 1);
+    gameplay_t saved = game;
+    CHECK(!gameplay_factions_hostile(&saved, GP_HUMAN, GP_FLOOD), "the allegiance is part of the snapshot");
+    gameplay_init(&game, 1, 41);
+    CHECK(gameplay_factions_hostile(&game, GP_HUMAN, GP_FLOOD), "and a new map starts from the default");
+}
+
+static void flood_spawns(void) {
+    gameplay_init(&game, 1, 42);
+    static const struct { unsigned kind, faction; float health, shield, height, radius; int weapon; } t[] = {
+        { GP_FLOODCOMBAT, GP_FLOOD, 100.0f, 0.0f, 0.60f, 0.18f, 0 },
+        { GP_INFECTION, GP_FLOOD, 0.01f, 0.0f, 0.214f, 0.12f, 1 },
+        { GP_CARRIER, GP_FLOOD, 50.0f, 0.0f, 0.70f, 0.20f, 1 },
+        { GP_SENTINEL_K, GP_SENTINEL, 80.0f, 0.0f, 0.233f, 0.38f, 0 },
+        { GP_MONITOR, GP_NEUTRAL, 200.0f, 100.0f, 0.182f, 0.20f, 1 },
+    };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        int s = gameplay_spawn(&game, 10 + i, 1, 1, (uint8_t)t[i].kind, (uint8_t)t[i].faction, enemy, 0);
+        CHECK(s >= 0, "kind %u spawns", t[i].kind);
+        if (s < 0) continue;
+        const gameplay_actor_t *a = &game.actors[s];
+        CHECK(a->health == t[i].health && a->shield == t[i].shield && a->max_body == t[i].health && a->max_shield == t[i].shield, "kind %u health %f shield %f", t[i].kind, a->health, a->shield);
+        CHECK(a->height == t[i].height && a->radius == t[i].radius, "kind %u pill %f x %f", t[i].kind, a->height, a->radius);
+        CHECK((a->weapon == GP_NO_WEAPON) == (t[i].weapon != 0), "kind %u default arming %u", t[i].kind, a->weapon);
+        CHECK(gameplay_actor_body_vitality(a) == 1.0f, "kind %u full body vitality", t[i].kind);
+    }
+    CHECK(game.actors[1].aim_flags == GP_AIM_INCONSEQUENTIAL && game.actors[0].aim_flags == 0 && game.actors[3].aim_flags == 0, "only the infection form is inconsequential to the aim assist (unit flags 0xc7ca2 bit 19)");
+    CHECK(game.actors[0].autoaim_width == 0.06f && game.actors[2].autoaim_width == 0.0f && game.actors[3].autoaim_width == 0.18f, "autoaim widths come from the biped tags");
+    CHECK(gameplay_spawn(&game, 99, 1, 1, GP_KIND_LAST + 1, GP_FLOOD, enemy, 0) == GP_SPAWN_INVALID, "a kind past the monitor is refused");
+    CHECK(gameplay_spawn(&game, 99, 1, 1, GP_FLOODCOMBAT, GP_FACTIONS, enemy, 0) == GP_SPAWN_INVALID, "so is a faction past the sentinels");
+    /* one hit kills an infection form (actv body vitality 0.01) */
+    gameplay_damage_actor(&game, 1, 1.0f, NULL);
+    CHECK(game.actors[1].state == GP_DEAD, "an infection form dies of any damage");
+}
+
+/* flood combat forms without the bin: a weaponless form still acquires its target, and a hovering sentinel never leaves its place */
+static void flood_no_bin(void) {
+    gameplay_init(&game, 1, 43);
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    int form = gameplay_spawn(&game, 1, 1, 1, GP_FLOODCOMBAT, GP_FLOOD, enemy, 3.14159f);
+    int marine = gameplay_spawn(&game, 2, 2, 2, GP_MARINE, GP_HUMAN, (const float[3]){ 8, 0, 0 }, 0);
+    game.actors[form].weapon = GP_NO_WEAPON;
+    game.actors[marine].cooldown = 1000;   /* the marine holds its fire */
+    game.player.dead = 1;
+    ticks(40, &w);
+    CHECK(game.actors[form].target == marine, "a weaponless Flood form targets the marine (%d)", game.actors[form].target);
+    CHECK(game.actors[marine].target == form, "and the marine the form (the Flood are enemies of the marines)");
+    CHECK(gameplay_actor_melee_only(&game.actors[form]) && !gameplay_actor_melee_only(&game.actors[marine]), "melee_only is the weaponless Flood kinds");
+    CHECK(game.actors[form].pos[0] < 8.0f && game.actors[form].pos[0] != enemy[0], "it walks toward its target instead of holding 4 wu off (%f)", game.actors[form].pos[0]);
+    /* src/ai.c holds an engaged unit at its firing position (GP_AI_HOLD): a weaponless Flood form ignores that and keeps closing in, a gunner obeys it */
+    gameplay_init(&game, 1, 43);
+    game.player.dead = 1;
+    form = gameplay_spawn(&game, 1, 1, 1, GP_FLOODCOMBAT, GP_FLOOD, enemy, 3.14159f);
+    marine = gameplay_spawn(&game, 2, 2, 2, GP_MARINE, GP_HUMAN, (const float[3]){ 8, 0, 0 }, 0);
+    int gunner = gameplay_spawn(&game, 3, 1, 1, GP_FLOODCOMBAT, GP_FLOOD, (const float[3]){ 3, 6, 0 }, 3.14159f);
+    game.actors[form].weapon = GP_NO_WEAPON; game.actors[form].ai_flags |= GP_AI_HOLD;
+    game.actors[gunner].ai_flags |= GP_AI_HOLD; game.actors[gunner].cooldown = 1000;   /* armed (default arming), holds its place and its fire */
+    game.actors[marine].cooldown = 1000;
+    ticks(90, &w);
+    CHECK(game.actors[form].pos[0] > 4.0f && game.actors[form].pos[0] < 7.7f, "a weaponless form ignores GP_AI_HOLD and approaches the marine at 8 wu (%f)", game.actors[form].pos[0]);
+    CHECK(game.actors[gunner].pos[0] == 3.0f && game.actors[gunner].pos[1] == 6.0f, "an armed one holds its place");
+    /* an unarmed crewman still never fights (the old rule) */
+    gameplay_init(&game, 1, 43);
+    game.player.dead = 1;
+    int crew = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, (const float[3]){ 1, 0, 0 }, 0);
+    int flood = gameplay_spawn(&game, 2, 2, 2, GP_FLOODCOMBAT, GP_FLOOD, (const float[3]){ 4, 0, 0 }, 0);
+    game.actors[flood].weapon = GP_NO_WEAPON;
+    ticks(40, &w);
+    CHECK(game.actors[crew].target == -2 && game.actors[flood].target == crew, "the unarmed crewman does not acquire, the Flood form acquires him");
+    /* the monitor never fights and cannot be hurt by the player */
+    gameplay_init(&game, 1, 44);
+    int monitor = gameplay_spawn(&game, 1, 1, 1, GP_MONITOR, GP_NEUTRAL, enemy, 0);
+    fixture_t m = {0}; gameplay_world_t mw = world(&m);
+    float e0[3] = { 0, 0, 0.1f };
+    CHECK(gameplay_hitscan(&game, e0, direction, 50, 500, &mw) == monitor, "the monitor blocks a shot");
+    CHECK(game.actors[monitor].health == 200.0f && game.actors[monitor].shield == 100.0f, "and takes no damage from the player");
+    ticks(120, &mw);
+    CHECK(m.shots == 0 && game.player.shield == 100.0f && game.actors[monitor].target == -2, "it never fights");
+    /* the sentinel hovers: it fires from where it was placed, and a script's ai_allegiance silences it */
+    gameplay_init(&game, 1, 45);
+    float hover[3] = { 6, 2, 1.5f };
+    int sentinel = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, hover, 0);
+    fixture_t sf = {0}; gameplay_world_t sw = world(&sf);
+    ticks(240, &sw);
+    CHECK(sf.shots > 0 && game.player.shield < 100.0f, "a hostile sentinel fires at the player (%d shots)", sf.shots);
+    CHECK(sf.moves == 0 && game.actors[sentinel].pos[0] == hover[0] && game.actors[sentinel].pos[1] == hover[1] && game.actors[sentinel].pos[2] == hover[2],
+          "and never moves (%d moves)", sf.moves);
+    CHECK(fabsf(game.actors[sentinel].yaw - atan2f(-2.0f, -6.0f)) < 0.1f, "it turns to face the player (yaw %f)", game.actors[sentinel].yaw);
+    gameplay_init(&game, 1, 45);
+    gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 1);
+    sentinel = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, hover, 0);
+    fixture_t af = {0}; gameplay_world_t aw = world(&af);
+    ticks(240, &aw);
+    CHECK(af.shots == 0 && game.player.shield == 100.0f && game.actors[sentinel].target == -2, "an allied sentinel (ai_allegiance player sentinel) does not fire (%d shots)", af.shots);
+    /* sentinels fight the Flood */
+    gameplay_init(&game, 1, 46);
+    game.player.dead = 1;
+    sentinel = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 3, 0, 1 }, 0);
+    int target = gameplay_spawn(&game, 2, 2, 2, GP_FLOODCOMBAT, GP_FLOOD, (const float[3]){ 7, 0, 0 }, 0);
+    game.actors[target].weapon = GP_NO_WEAPON; game.actors[target].cooldown = 1000;
+    fixture_t ff = {0}; gameplay_world_t fw = world(&ff);
+    ticks(240, &fw);
+    CHECK(game.actors[sentinel].target == target && ff.shots > 0, "a sentinel targets and shoots a Flood form (%d shots)", ff.shots);
+}
+
+/* ---- the Flood melee, sentinel and carrier, against c40's weapons.bin (its palette holds every one of them) ---- */
+enum { C40_SENTINEL = 2325, C40_INFECTION = 2619, C40_CARRIER = 2641, C40_ELITE_UNARMED = 2695, C40_HUMAN_UNARMED = 2704, C40_ELITE_RIFLE = 2666, C40_HUMAN_RIFLE = 2696 };
+static int spawn_tag(uint32_t id, unsigned kind, unsigned faction, uint32_t tag, const float at[3], float yaw) {
+    int s = gameplay_spawn(&game, id, 1, 400, (uint8_t)kind, (uint8_t)faction, at, yaw);
+    if (s < 0) return s;
+    gameplay_set_actor_variant_tag(&game, s, tag);
+    const wpn_variant_t *v = weapon_variant(tag);
+    game.actors[s].variant_tag = tag;
+    game.actors[s].weapon = v && v->weapon_tag == WPN_NONE ? GP_NO_WEAPON : GP_WEAPON_UNKNOWN;
+    game.actors[s].ai_trigger = v ? v->ai_trigger : WPN_NO_TRIGGER;
+    return s;
+}
+/* a world that records the swings (with their drawn permutation), the deaths and the carrier bursts */
+typedef struct { int melees, bursts, deaths; float perm, burst_count, burst_throw, burst_pos[3]; uint32_t burst_id; } pop_fixture_t;
+static void pop_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    pop_fixture_t *f = user;
+    if (kind == GP_EVENT_ACTOR_MELEE) { f->melees++; f->perm = to[2]; }
+    if (kind == GP_EVENT_ACTOR_DEAD) f->deaths++;
+    if (kind == GP_EVENT_CARRIER_BURST) { f->bursts++; f->burst_count = to[0]; f->burst_throw = to[1]; memcpy(f->burst_pos, pos, sizeof(f->burst_pos)); f->burst_id = id; }
+}
+static int pop_move(void *user, float pos[3], const float delta[3]) { (void)user; for (int k = 0; k < 3; k++) pos[k] += delta[k]; return 0; }
+static float pop_trace(void *user, const float from[3], const float to[3], float radius) { (void)user; (void)from; (void)to; (void)radius; return 1.0f; }
+static gameplay_world_t pop_world(pop_fixture_t *f) {
+    gameplay_world_t w = { pop_trace, pop_move, pop_event, f, NULL, NULL, NULL, NULL };
+    return w;
+}
+/* the loss the cyborg (75 shield, 75 body) took, in tag units */
+static float flood_loss(void) { return (100.0f - game.player.shield) * 0.75f + (100.0f - game.player.health) * 0.75f; }
+static void flood_c40(void) {
+    int idx = gameplay_variant_index(C40_ELITE_UNARMED);
+    const wpn_ai_fire_t *ef = idx >= 0 ? wpn_ai_fire_at((unsigned)idx) : NULL;
+    if (!ef || ef->berserk_melee_range != 14.0f) { puts("SKIP Flood tests: the weapons.bin given is not c40's"); return; }
+    bind_weapon_tables();
+    /* linking replaces the kind numbers with the variant's (actv body vitality), and the elite form takes its tag pill (standing collision height 0.7) */
+    gameplay_init(&game, 1, 51);
+    int e = spawn_tag(1, GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_UNARMED, (const float[3]){ 30, 0, 0 }, 0);
+    int h = spawn_tag(2, GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, (const float[3]){ 32, 0, 0 }, 0);
+    int r = spawn_tag(3, GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_RIFLE, (const float[3]){ 34, 0, 0 }, 0);
+    CHECK(e >= 0 && h >= 0 && r >= 0 && game.actors[e].vlink == GP_VLINK_LINKED && game.actors[h].vlink == GP_VLINK_LINKED, "the Flood variants link");
+    CHECK(game.actors[e].height == 0.7f && game.actors[e].radius == 0.20f && game.actors[e].autoaim_width == 0.07f, "the elite form: 0.7 x 0.20 (%f x %f)", game.actors[e].height, game.actors[e].radius);
+    CHECK(game.actors[h].height == 0.60f && game.actors[h].radius == 0.18f, "the human form: 0.6 x 0.18 (%f x %f)", game.actors[h].height, game.actors[h].radius);
+    CHECK(fabsf(game.actors[e].max_body - 100.0f * wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY, 1, 1)) < 1e-3f && game.actors[e].weapon == GP_NO_WEAPON, "unarmed elite form: actv body vitality 100 (the collision model's 80 is replaced)");
+    CHECK(fabsf(game.actors[r].max_body - 120.0f * wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY, 1, 1)) < 1e-3f && game.actors[r].weapon == GP_WEAPON_UNKNOWN, "and the rifle one 120");
+    /* the unarmed elite form charges from its berserk melee range (14 wu), runs at the player and cuts for 12..16 (jpt floodcombat elite\melee) */
+    gameplay_init(&game, 1, 52);
+    e = spawn_tag(1, GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_UNARMED, (const float[3]){ 10, 0, 0 }, 3.14159f);
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    int charged = 0, swung = 0;
+    float loss = 0.0f;
+    for (int t = 0; t < 900 && !loss; t++) {
+        ticks(1, &w);
+        charged |= game.actors[e].melee_state == GP_MELEE_CHARGE;
+        swung |= game.actors[e].melee_state == GP_MELEE_SWING;
+        if (swung && game.actors[e].melee_state == GP_MELEE_NONE) loss = flood_loss();
+    }
+    CHECK(charged && swung && f.melees >= 1, "the unarmed elite form charges from 10 wu, then swings (%d %d %d)", charged, swung, f.melees);
+    CHECK(loss >= 10.0f && loss <= 18.0f, "its blow costs about 12..16 x the Normal enemy damage (%f)", loss);
+    CHECK(f.shots == 0, "it never shoots (no weapon)");
+    /* the human form's berserk melee range is 6 wu: from 8 wu it walks up first, and charges only inside 6 */
+    gameplay_init(&game, 1, 53);
+    h = spawn_tag(1, GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, (const float[3]){ 8, 0, 0 }, 3.14159f);
+    fixture_t g = {0}; gameplay_world_t gw = world(&g);
+    ticks(10, &gw);
+    CHECK(game.actors[h].melee_state == GP_MELEE_NONE && game.actors[h].pos[0] < 8.0f, "the human form, 8 wu off, closes in before it charges (x %f)", game.actors[h].pos[0]);
+    float x = game.actors[h].pos[0];
+    int charge_at = -1;
+    for (int t = 0; t < 400 && charge_at < 0; t++) { ticks(1, &gw); if (game.actors[h].melee_state != GP_MELEE_NONE) charge_at = t; }
+    CHECK(charge_at >= 0 && x > 6.0f - 0.2f, "and charges once inside 6 wu (it was at %f)", x);
+    float human_loss = 0.0f;
+    for (int t = 0; t < 600 && !human_loss; t++) { ticks(1, &gw); if (g.melees && game.actors[h].melee_state == GP_MELEE_NONE) human_loss = flood_loss(); }
+    CHECK(human_loss >= 18.0f && human_loss <= 34.0f, "the human form's blow costs 20..30 (%f)", human_loss);
+    /* a form with a rifle shoots, and melees only inside 1.75 wu (melee range, not the berserk range) */
+    gameplay_init(&game, 1, 54);
+    r = spawn_tag(1, GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_RIFLE, (const float[3]){ 6, 0, 0 }, 3.14159f);
+    fixture_t k = {0}; gameplay_world_t kw = world(&k);
+    ticks(150, &kw);
+    CHECK(k.shots > 0 && k.melees == 0, "a Flood form with a rifle shoots from 6 wu and does not charge (%d shots, %d melees)", k.shots, k.melees);
+    /* the infection form bites from 1.5 wu: 3 damage, once, then waits out its 3 s melee delay */
+    gameplay_init(&game, 1, 55);
+    int inf = spawn_tag(1, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 1.2f, 0, 0 }, 3.14159f);
+    CHECK(inf >= 0 && game.actors[inf].vlink == GP_VLINK_LINKED && game.actors[inf].weapon == GP_NO_WEAPON, "the infection form links, weaponless");
+    fixture_t n = {0}; gameplay_world_t nw = world(&n);
+    float bite = 0.0f;
+    for (int t = 0; t < 300 && !bite; t++) { ticks(1, &nw); if (n.melees && game.actors[inf].melee_state == GP_MELEE_NONE) bite = flood_loss(); }
+    CHECK(n.melees == 1 && bite >= 2.0f && bite <= 4.0f, "the infection form bites for 3 (%d, %f)", n.melees, bite);
+    int first = n.melees;
+    ticks(60, &nw);
+    CHECK(n.melees == first, "and waits out its melee delay (%d vs %d)", n.melees, first);
+    gameplay_init(&game, 1, 56);
+    inf = spawn_tag(1, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 12, 0, 0 }, 3.14159f);
+    fixture_t o = {0}; gameplay_world_t ow = world(&o);
+    ticks(300, &ow);
+    CHECK(game.actors[inf].pos[0] < 12.0f && game.actors[inf].pos[0] > 0.0f, "the infection form runs at the player (x %f)", game.actors[inf].pos[0]);
+    /* the carrier charges inside 4.5 wu and swings (melee_attack_is_fatal, units.c:4395 sets the unit's state to dying at the strike, so the key frame reaches no
+     * unit_cause_melee_damage, units.c:10325): it hurts no one until its swing ends, then it is destroyed (units.c:10374 unit_destroy): the body destroyed effect's
+     * area damage (jpt charactersloodcarrierdoy destroyed, 40 / 70..85 inside 1 wu) and the burst of infection forms */
+    gameplay_init(&game, 1, 57);
+    int c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, (const float[3]){ 3.0f, 0, 0 }, 3.14159f);
+    CHECK(c >= 0 && game.actors[c].vlink == GP_VLINK_LINKED && game.actors[c].weapon == GP_NO_WEAPON && game.actors[c].max_body > 0.0f, "the carrier links, weaponless");
+    pop_fixture_t q = {0}; gameplay_world_t qw = pop_world(&q);
+    int dead_event = 0, burst_event = 0, swing_ticks = 0;
+    float mid_swing_loss = -1.0f, peak = 0.0f;
+    for (int t = 0; t < 900 && game.actors[c].state != GP_DEAD; t++) {
+        ticks(1, &qw);
+        unsigned events = gameplay_take_events(&game);
+        dead_event |= !!(events & GP_EVENT_ACTOR_DEAD); burst_event |= !!(events & GP_EVENT_CARRIER_BURST);
+        if (game.actors[c].melee_state == GP_MELEE_SWING) { swing_ticks++; if (game.actors[c].melee_age == 20) mid_swing_loss = flood_loss(); }
+        if (flood_loss() > peak) peak = flood_loss();
+    }
+    CHECK(game.actors[c].state == GP_DEAD && dead_event && q.melees == 1, "the carrier dies in its swing (%d melees)", q.melees);
+    CHECK(swing_ticks == 40 && mid_swing_loss == 0.0f, "after the whole 40 frame swing, the key frame hurting no one (%d ticks, loss %f)", swing_ticks, mid_swing_loss);
+    CHECK(burst_event && q.bursts == 1 && q.burst_count >= GP_BURST_FORMS_MIN && q.burst_count <= GP_BURST_FORMS_MAX && fabsf(q.burst_throw - 0.1f) < 1e-6f, "one burst of 3 to 6 forms thrown at 3 wu/s (%d, %f, %f)", q.bursts, q.burst_count, q.burst_throw);
+    CHECK(q.burst_pos[0] == game.actors[c].pos[0] && q.burst_pos[1] == game.actors[c].pos[1] && q.burst_id == 1, "at the carrier's feet");
+    loss = peak;
+    CHECK(loss >= 68.0f && loss <= 87.0f, "and the pop hurts the player 70..85 (%f)", loss);
+    CHECK(gameplay_living_count(&game, 1) == 0, "it no longer counts as alive");
+    ticks(300, &qw);
+    CHECK(q.bursts == 1, "and bursts once (%d)", q.bursts);
+    /* a carrier outside 4.5 wu stays out of it */
+    gameplay_init(&game, 1, 58);
+    c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, (const float[3]){ 9.0f, 0, 0 }, 3.14159f);
+    fixture_t u = {0}; gameplay_world_t uw = world(&u);
+    ticks(30, &uw);
+    CHECK(game.actors[c].melee_state == GP_MELEE_NONE && u.melees == 0, "no charge from 9 wu");
+    /* a marine takes the Flood form's blow too */
+    gameplay_init(&game, 1, 59);
+    game.player.dead = 1;
+    e = spawn_tag(1, GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_UNARMED, (const float[3]){ 3, 0, 0 }, 3.14159f);
+    int mar = gameplay_spawn(&game, 2, 2, 400, GP_MARINE, GP_HUMAN, (const float[3]){ 1.0f, 0, 0 }, 0);
+    game.actors[mar].cooldown = 1000;
+    fixture_t v = {0}; gameplay_world_t vw = world(&v);
+    ticks(300, &vw);
+    CHECK(game.actors[mar].health < 100.0f || game.actors[mar].shield < game.actors[mar].max_shield || game.actors[mar].state == GP_DEAD, "a Flood form cuts a marine (%f)", game.actors[mar].health);
+    (void)e;
+    /* the sentinel fires its beam (a hitscan trigger of the c40 tags) from its place */
+    gameplay_init(&game, 1, 60);
+    float hover[3] = { 6, 1, 1.0f };
+    int snt = spawn_tag(1, GP_SENTINEL_K, GP_SENTINEL, C40_SENTINEL, hover, 0);
+    CHECK(snt >= 0 && game.actors[snt].vlink == GP_VLINK_LINKED && game.actors[snt].ai_trigger != WPN_NO_TRIGGER, "the sentinel links with its beam trigger");
+    CHECK(fabsf(game.actors[snt].max_body - 80.0f * wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY, 1, 1)) < 1e-3f && game.actors[snt].max_shield == 0.0f, "actv 80 body, no shield (the collision model's 80 shield is replaced)");
+    fixture_t s1 = {0}; gameplay_world_t sw1 = world(&s1);
+    ticks(300, &sw1);
+    CHECK(s1.shots > 0 && flood_loss() > 0.0f, "the sentinel's beam hurts the player (%d shots, loss %f)", s1.shots, flood_loss());
+    CHECK(s1.moves == 0 && game.actors[snt].pos[0] == hover[0] && game.actors[snt].pos[2] == hover[2], "from where it hovers (%d moves)", s1.moves);
+}
+
+/* ---- the melee attack permutation (model_animations.c:692 animation_choose_random_permutation_internal, units.c:10753), the charge rule and the pops ---- */
+static void charge_rule(void) {
+    gameplay_init(&game, 1, 61);
+    static const struct { unsigned kind, faction; int unarmed, attacking, defending; } t[] = {
+        { GP_FLOODCOMBAT, GP_FLOOD, 0, 1, 0 },   /* charge_in_attacking_mode: armed, it charges only while its platoon attacks */
+        { GP_FLOODCOMBAT, GP_FLOOD, 1, 1, 1 },   /* and weaponless it charges whatever the platoon does (actions.c:2418-2423) */
+        { GP_INFECTION, GP_FLOOD, 1, 1, 1 },     /* always_charge */
+        { GP_CARRIER, GP_FLOOD, 1, 1, 1 },       /* always_charge */
+        { GP_SENTINEL_K, GP_SENTINEL, 0, 0, 0 }, { GP_MONITOR, GP_NEUTRAL, 1, 0, 0 },
+        { GP_ELITE, GP_COVENANT, 0, 0, 0 }, { GP_HUNTER, GP_COVENANT, 0, 0, 0 }, { GP_MARINE, GP_HUMAN, 0, 0, 0 }, { GP_CREW, GP_HUMAN, 1, 0, 0 },
+    };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        int s = gameplay_spawn(&game, 20 + i, 1, 1, (uint8_t)t[i].kind, (uint8_t)t[i].faction, enemy, 0);
+        if (s < 0) continue;
+        if (t[i].unarmed) game.actors[s].weapon = GP_NO_WEAPON; else if (t[i].kind != GP_SENTINEL_K) game.actors[s].weapon = GP_WEAPON_UNKNOWN;
+        CHECK(gameplay_actor_charges(&game.actors[s], 0) == t[i].attacking, "kind %u charges while its platoon attacks: %d", t[i].kind, gameplay_actor_charges(&game.actors[s], 0));
+        CHECK(gameplay_actor_charges(&game.actors[s], 1) == t[i].defending, "kind %u charges while its platoon defends: %d", t[i].kind, gameplay_actor_charges(&game.actors[s], 1));
+    }
+    CHECK(!gameplay_actor_charges(NULL, 0), "no actor, no charge");
+}
+
+/* one strike of a unit against the player; the swing's length, the tick of the blow and the permutation */
+typedef struct { unsigned perm; int swing_ticks, blow_age; } strike_t;
+static uint32_t mixed(unsigned seed) { return seed * 2654435761u; }   /* xorshift32 from a tiny seed starts near zero: the early draws of seeds 1, 2, 3 are all small */
+static int one_strike(unsigned seed, unsigned kind, unsigned faction, uint32_t tag, float distance, strike_t *out) {
+    gameplay_init(&game, 1, mixed(seed));
+    int s = spawn_tag(90, kind, faction, tag, (const float[3]){ distance, 0, 0 }, 3.14159f);
+    if (s < 0) return 0;
+    game.actors[s].cooldown = 1000;
+    pop_fixture_t f = {0}; gameplay_world_t w = pop_world(&f);
+    memset(out, 0, sizeof(*out));
+    out->blow_age = -1;
+    int started = 0;
+    for (int t = 0; t < 900; t++) {
+        ticks(1, &w);
+        const gameplay_actor_t *a = &game.actors[s];
+        if (a->melee_state == GP_MELEE_SWING) {
+            if (!started) { started = 1; out->perm = a->melee_perm; CHECK((unsigned)f.perm == out->perm && gameplay_actor_melee_perm(a) == out->perm, "the event and the actor carry one permutation (%f vs %u)", f.perm, out->perm); }
+            out->swing_ticks++;
+        }
+        if (started && out->blow_age < 0 && flood_loss() > 0.0f) out->blow_age = a->melee_age;
+        if (started && a->melee_state == GP_MELEE_NONE) return 1;
+    }
+    return 0;
+}
+static void permutations(const char *name, unsigned kind, unsigned faction, uint32_t tag, float distance, const unsigned frames[2], const unsigned keys[2]) {
+    int seen[2] = { 0, 0 };
+    unsigned first_pass[64] = { 0 };
+    for (unsigned seed = 1; seed <= 60; seed++) {
+        strike_t s;
+        int ok = one_strike(seed, kind, faction, tag, distance, &s);
+        CHECK(ok && s.perm < 2, "%s seed %u strikes (perm %u)", name, seed, s.perm);
+        if (!ok || s.perm > 1) continue;
+        seen[s.perm]++;
+        first_pass[seed] = s.perm;
+        CHECK((unsigned)s.swing_ticks == frames[s.perm], "%s seed %u perm %u: the swing is the clip's %u frames (%d)", name, seed, s.perm, frames[s.perm], s.swing_ticks);
+        CHECK((unsigned)s.blow_age == keys[s.perm] + 1, "%s seed %u perm %u: the blow lands on key frame %u (age after the tick %d)", name, seed, s.perm, keys[s.perm], s.blow_age);
+    }
+    printf("  %s permutations over 60 seeds: %%0 x%d, %%1 x%d\n", name, seen[0], seen[1]);
+    CHECK(seen[0] >= 20 && seen[1] >= 20, "%s: a 50%% pick draws both (%d / %d)", name, seen[0], seen[1]);
+    for (unsigned seed = 1; seed <= 60; seed += 7) {   /* the stream is the gameplay one: the same seed draws the same permutation */
+        strike_t s;
+        if (one_strike(seed, kind, faction, tag, distance, &s)) CHECK(s.perm == first_pass[seed], "%s seed %u is deterministic", name, seed);
+    }
+}
+
+/* the energy sword's class has two clips (b30's elite graph: 'stand sword melee%0' 28 frames key 15, weight 0.5; '%1' 35 frames key 13, weight 1.0) */
+static void sword_permutation(void) {
+    int idx = gameplay_variant_index(B30_SWORD);
+    if (idx < 0) { puts("SKIP sword permutation tests: the weapons.bin given is not b30's"); return; }
+    bind_weapon_tables();
+    permutations("sword elite", GP_ELITE, GP_COVENANT, B30_SWORD, 1.0f, (const unsigned[2]){ 28, 35 }, (const unsigned[2]){ 15, 13 });
+    strike_t s;
+    CHECK(one_strike(5, GP_ELITE, GP_COVENANT, B30_ELITE_RIFLE, 1.0f, &s) && s.perm == 0 && s.swing_ticks == 40 && s.blow_age == 21, "a rifle elite has one clip, never a permutation (%u, %d, %d)", s.perm, s.swing_ticks, s.blow_age);
+    CHECK(one_strike(5, GP_HUNTER, GP_COVENANT, B30_HUNTER, 1.0f, &s) && s.perm == 0 && s.swing_ticks == 61 && s.blow_age == 19, "and a hunter (%u, %d, %d)", s.perm, s.swing_ticks, s.blow_age);
+}
+
+/* the combat elite form's melee clip chain ('stand pistol melee%0' 51 frames key 16, weight 0.5; '%1' 37 frames key 16, weight 1.0) */
+static void flood_permutation(void) {
+    int idx = gameplay_variant_index(C40_ELITE_UNARMED);
+    if (idx < 0) return;
+    bind_weapon_tables();
+    permutations("floodcombat elite", GP_FLOODCOMBAT, GP_FLOOD, C40_ELITE_UNARMED, 1.0f, (const unsigned[2]){ 51, 37 }, (const unsigned[2]){ 16, 16 });
+    strike_t s;
+    CHECK(one_strike(5, GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, 1.0f, &s) && s.perm == 0 && s.swing_ticks == 50 && s.blow_age == 16, "the human form has one clip (%u, %d, %d)", s.perm, s.swing_ticks, s.blow_age);
+}
+
+/* a dead carrier / infection form pops at the end of its death clip, once (units.c:10374 unit_destroy), and the burst forms are thrown by gameplay_burst_form */
+static int dead_actor(int slot) { return game.actors[slot].state == GP_DEAD; }
+static void flood_pops(void) {
+    int idx = gameplay_variant_index(C40_CARRIER);
+    if (idx < 0) return;
+    bind_weapon_tables();
+    /* a carrier shot dead pops when its clip has run: 0.5 s here. The area damage 40 / 70..85 reaches the player at 0.9 wu and not the one at 3 wu; its team is spared */
+    int counts[GP_BURST_FORMS_MAX + 1] = { 0 };
+    for (unsigned seed = 1; seed <= 80; seed++) {
+        gameplay_init(&game, 1, mixed(seed));
+        int c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, (const float[3]){ 0.9f, 0, 0 }, 3.14159f);
+        int mate = spawn_tag(2, GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, (const float[3]){ 0.9f, 0.3f, 0 }, 3.14159f);
+        game.actors[mate].ai_flags |= GP_AI_BRAINDEAD;
+        pop_fixture_t f = {0}; gameplay_world_t w = pop_world(&f);
+        game.actors[c].ai_flags |= GP_AI_BRAINDEAD;
+        gameplay_set_death_duration(&game, c, 0.5f);
+        gameplay_damage_actor(&game, c, 1.0e6f, &w);
+        CHECK(game.actors[c].state == GP_DEAD && f.deaths == 1 && f.bursts == 0 && flood_loss() == 0.0f, "seed %u: shot dead, no pop yet", seed);
+        float mate_health = game.actors[mate].health;
+        int popped_at = -1;
+        for (int t = 0; t < 40 && popped_at < 0; t++) { ticks(1, &w); if (f.bursts) popped_at = t; }
+        CHECK(popped_at >= 14 && popped_at <= 16, "seed %u: it pops when the 0.5 s clip has run (tick %d)", seed, popped_at);
+        float loss = flood_loss();
+        CHECK(loss >= 68.0f && loss <= 87.0f, "seed %u: 70..85 to the player (%f)", seed, loss);
+        CHECK(game.actors[mate].health == mate_health, "seed %u: its team is untouched", seed);
+        CHECK(f.bursts == 1 && game.actors[c].pop_done && f.burst_id == 1, "seed %u: one burst event", seed);
+        int n = (int)f.burst_count;
+        CHECK(n >= GP_BURST_FORMS_MIN && n <= GP_BURST_FORMS_MAX && (float)n == f.burst_count, "seed %u: 3 to 6 forms (%f)", seed, f.burst_count);
+        if (n >= 0 && n <= GP_BURST_FORMS_MAX) counts[n]++;
+        ticks(60, &w);
+        CHECK(f.bursts == 1, "seed %u: once", seed);
+    }
+    printf("  carrier bursts over 80 seeds: 3 x%d, 4 x%d, 5 x%d, 6 x%d\n", counts[3], counts[4], counts[5], counts[6]);
+    CHECK(counts[3] > 5 && counts[4] > 5 && counts[5] > 5 && counts[6] > 5, "every count from 3 to 6 occurs (%d %d %d %d)", counts[3], counts[4], counts[5], counts[6]);
+    /* a player at 3 wu is outside the cutoff */
+    gameplay_init(&game, 1, 3);
+    int far_c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, (const float[3]){ 3.0f, 0, 0 }, 3.14159f);
+    pop_fixture_t g = {0}; gameplay_world_t gw = pop_world(&g);
+    game.actors[far_c].ai_flags |= GP_AI_BRAINDEAD;
+    gameplay_set_death_duration(&game, far_c, 0.1f);
+    gameplay_damage_actor(&game, far_c, 1.0e6f, &gw);
+    ticks(30, &gw);
+    CHECK(g.bursts == 1 && flood_loss() == 0.0f, "a carrier popping 3 wu away does not reach the player (%d, %f)", g.bursts, flood_loss());
+    /* the throw: 0.3 along a random angle and 0.3 up, (forward * 0.5..1, 0.8..1.5) * 0.1 wu a tick */
+    gameplay_init(&game, 1, 5);
+    for (int i = 0; i < 100; i++) {
+        float off[3], v[3];
+        gameplay_burst_form(&game, off, v);
+        float h = sqrtf(off[0] * off[0] + off[1] * off[1]), vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
+        CHECK(fabsf(h - 0.3f) < 1e-4f && off[2] == 0.3f && vh >= 0.05f - 1e-6f && vh <= 0.1f + 1e-6f && v[2] >= 0.08f - 1e-6f && v[2] <= 0.15f + 1e-6f, "burst form %d: offset %f up %f, throw %f / %f", i, h, off[2], vh, v[2]);
+        CHECK(fabsf(off[0] * v[1] - off[1] * v[0]) < 1e-5f, "thrown along the placement angle");
+    }
+
+    /* the infection form pop: jpt! characters\flood_infection\body destroyed, radius 0.5 / 0.75, 1 damage, infection_form_pop (flags 4096): only other inconsequential
+     * units. Easy and Normal (matg infection forms -0.4 / 0.0): every form inside the cutoff dies at once and the chain goes on; Hard and Impossible (0.5 / 1.0): one form
+     * at most per pop. A marine and the player beside it are not touched. */
+    for (unsigned difficulty = 0; difficulty < 4; difficulty++) {
+        int one_hurt = 0, runs = 0;
+        for (unsigned seed = 1; seed <= 40; seed++) {
+            gameplay_init(&game, difficulty, mixed(seed));
+            int a = spawn_tag(1, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 30.0f, 0, 0 }, 0);
+            int b = spawn_tag(2, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 30.3f, 0, 0 }, 0);
+            int c2 = spawn_tag(3, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 30.4f, 0.2f, 0 }, 0);
+            int far_one = spawn_tag(4, GP_INFECTION, GP_FLOOD, C40_INFECTION, (const float[3]){ 30.0f, 3.0f, 0 }, 0);
+            int mar = gameplay_spawn(&game, 5, 2, 400, GP_MARINE, GP_HUMAN, (const float[3]){ 30.2f, -0.2f, 0 }, 0);
+            for (int k = 0; k < 5; k++) game.actors[k].ai_flags |= GP_AI_BRAINDEAD;   /* nothing for them to fight */
+            gameplay_set_death_duration(&game, a, 0.1f);
+            gameplay_set_death_duration(&game, b, 0.1f);
+            gameplay_set_death_duration(&game, c2, 0.1f);
+            pop_fixture_t f = {0}; gameplay_world_t w = pop_world(&f);
+            gameplay_damage_actor(&game, a, 1.0f, &w);
+            CHECK(dead_actor(a), "an infection form dies of any damage");
+            for (int t = 0; t < 40 && !game.actors[a].pop_done; t++) ticks(1, &w);
+            CHECK(game.actors[a].pop_done, "it pops at the end of its clip (difficulty %u)", difficulty);
+            int hurt = dead_actor(b) + dead_actor(c2);
+            if (difficulty <= 1) CHECK(hurt == 2, "difficulty %u: both neighbours inside 0.75 wu die at once (%d)", difficulty, hurt);
+            else { CHECK(hurt <= 1, "difficulty %u: at most one form is struck by a pop (%d)", difficulty, hurt); one_hurt += hurt == 1; }
+            runs++;
+            ticks(200, &w);   /* the chain: a neighbour that died pops in its turn */
+            CHECK(!dead_actor(far_one), "difficulty %u: the form 3 wu away lives (the pop reaches 0.75 wu)", difficulty);
+            CHECK(game.actors[mar].health == 100.0f && !dead_actor(mar), "difficulty %u: a marine beside the pop is not touched (%f)", difficulty, game.actors[mar].health);
+            CHECK(game.player.health == 100.0f && game.player.shield == 100.0f, "and the player");
+        }
+        if (difficulty >= 2) CHECK(one_hurt > 0, "difficulty %u: a pop does strike one neighbour most of the time (%d of %d)", difficulty, one_hurt, runs);
+    }
+}
+
+/* ---- lane A, 2026-10-20 ---------------------------------------------------------------------------------------------------------------------------------------------
+ * 1. the Flood body stops where the pills touch (gameplay.c contact_goal): it used to walk onto the player (closest 0.02 .. 0.05 wu);
+ * 2. a hard ping ends a melee swing only when the ping has a clip (units.c:6797 unit_ping_animation, :7965 unit_animation_state_interruptable), and never the carrier's;
+ * 3. the sentinel's shot volume (body_volume) and its death explosion (jpt! characters\sentinel\explosion).
+ * ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
+static float flat_dist(const float a[3], const float b[3]) { return sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); }
+
+/* the nearest, over n ticks, that actor `slot` comes to `other` (xy) */
+static float closest_to(int slot, const float *other, int n, const gameplay_world_t *w) {
+    float best = 1.0e9f;
+    for (int t = 0; t < n; t++) {
+        ticks(1, w);
+        float d = flat_dist(game.actors[slot].pos, other);
+        if (d < best) best = d;
+    }
+    return best;
+}
+
+/* without a weapons.bin: the weaponless forms close in on the player and stop at the touch of the pills (radius + 0.20), never on top of it */
+static void flood_contact(void) {
+    static const struct { unsigned kind; const char *name; float radius; } t[] = {
+        { GP_FLOODCOMBAT, "combat form", 0.18f }, { GP_INFECTION, "infection form", 0.12f }, { GP_CARRIER, "carrier", 0.20f } };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        gameplay_init(&game, 1, 70 + i);
+        fixture_t f = {0}; gameplay_world_t w = world(&f);
+        int s = gameplay_spawn(&game, 1, 1, 1, (uint8_t)t[i].kind, GP_FLOOD, (const float[3]){ 4, 0, 0 }, 3.14159f);
+        game.actors[s].weapon = GP_NO_WEAPON;
+        float touch = t[i].radius + GP_PLAYER_RADIUS, best = closest_to(s, player, 400, &w);
+        CHECK(game.actors[s].target == -1 && best >= 0.25f, "%s: stops short of the player, closest %f", t[i].name, best);
+        CHECK(best >= touch - 0.01f && best <= touch + 0.07f, "%s: at the touch of the pills %f (closest %f; the body stops within 0.05 wu of its goal)", t[i].name, touch, best);
+        float at_rest[3];
+        memcpy(at_rest, game.actors[s].pos, sizeof(at_rest));
+        ticks(60, &w);
+        CHECK(flat_dist(game.actors[s].pos, at_rest) < 0.02f && flat_dist(game.actors[s].pos, player) >= 0.25f, "%s: and stands there (%f)", t[i].name, flat_dist(game.actors[s].pos, player));
+    }
+    /* against a marine: the touch is the two radii (0.18 + 0.18) */
+    gameplay_init(&game, 1, 73);
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    game.player.dead = 1;
+    int form = gameplay_spawn(&game, 1, 1, 1, GP_FLOODCOMBAT, GP_FLOOD, (const float[3]){ 4, 0, 0 }, 3.14159f);
+    int marine = gameplay_spawn(&game, 2, 2, 2, GP_MARINE, GP_HUMAN, (const float[3]){ 9, 0, 0 }, 0);
+    game.actors[form].weapon = GP_NO_WEAPON;
+    game.actors[marine].cooldown = 1000;
+    float best = 1.0e9f;
+    for (int n = 0; n < 500; n++) { ticks(1, &w); float d = flat_dist(game.actors[form].pos, game.actors[marine].pos); if (d < best) best = d; }
+    CHECK(game.actors[form].target == marine && best >= 0.25f && best >= 0.35f && best <= 0.43f, "against a marine: the touch 0.36, closest %f", best);
+    /* an armed unit keeps its 4 wu: the keep distance of the weaponless form never reached it, the armed one's did and still does */
+    gameplay_init(&game, 1, 74);
+    fixture_t g = {0}; gameplay_world_t gw = world(&g);
+    int gunner = gameplay_spawn(&game, 1, 1, 1, GP_MARINE, GP_COVENANT, (const float[3]){ 9, 0, 0 }, 3.14159f);
+    game.actors[gunner].cooldown = 1000;
+    ticks(500, &gw);
+    CHECK(fabsf(game.actors[gunner].pos[0] - 4.0f) < 0.3f, "an armed unit walks to 4 wu and stops (x %f)", game.actors[gunner].pos[0]);
+}
+
+/* c40's weapons.bin: the same through the strike cycle. The swing's root motion cannot carry the body into the pill either */
+static void flood_contact_strikes(void) {
+    int idx = gameplay_variant_index(C40_HUMAN_UNARMED);
+    if (idx < 0) { puts("SKIP Flood contact strikes: the weapons.bin given is not c40's"); return; }
+    bind_weapon_tables();
+    static const struct { unsigned kind; uint32_t tag; const char *name; } t[] = {
+        { GP_FLOODCOMBAT, C40_HUMAN_UNARMED, "human form" }, { GP_FLOODCOMBAT, C40_ELITE_UNARMED, "elite form" }, { GP_INFECTION, C40_INFECTION, "infection form" } };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        gameplay_init(&game, 1, 75 + i);
+        game.player.invulnerable = 1;   /* keep fighting */
+        int s = spawn_tag(1, t[i].kind, GP_FLOOD, t[i].tag, (const float[3]){ 3, 0, 0 }, 3.14159f);
+        pop_fixture_t f = {0}; gameplay_world_t w = pop_world(&f);
+        float touch = game.actors[s].radius + GP_PLAYER_RADIUS, best = closest_to(s, player, 700, &w);
+        CHECK(f.melees >= 3, "%s: several swings in 23 s (%d)", t[i].name, f.melees);
+        CHECK(best >= 0.25f && best >= touch - 0.01f, "%s: never inside the pill, closest %f (touch %f)", t[i].name, best, touch);
+    }
+}
+
+/* ---- a hard ping and the melee swing ---- */
+typedef struct { int melees, pings, hit_on_melee, hit_done, slot; unsigned t1, t2; const gameplay_world_t *self; } sp_fixture_t;
+static int sp_answer, sp_queries, sp_side, sp_part;
+static int sp_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part) {
+    (void)user; (void)actor;
+    sp_queries++; sp_side = (int)side; sp_part = (int)part;
+    return kind == GP_PING_HARD ? sp_answer : 1;
+}
+static void sp_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    sp_fixture_t *f = user;
+    (void)id; (void)pos; (void)to;
+    if (kind == GP_EVENT_ACTOR_PING) f->pings++;
+    if (kind == GP_EVENT_ACTOR_MELEE) {
+        f->melees++;
+        if (f->melees == 1) f->t1 = game.tick;
+        if (f->melees == 2) f->t2 = game.tick;
+        if (f->hit_on_melee && !f->hit_done) { f->hit_done = 1; shoot(f->slot, 1.0f, GP_HITF_FORCE_HARD, f->self); }   /* a hard ping in the tick the swing begins, from inside gameplay_update */
+    }
+}
+/* the level's animator after a frame (level.c actor_advance): a hard ping clip runs 20 ticks and then gameplay_ping_finished frees it */
+static void sp_animate(int slot, uint32_t *hard_since) {
+    const gameplay_actor_t *a = &game.actors[slot];
+    if (a->ping_kind != GP_PING_HARD) { *hard_since = 0; return; }
+    if (!*hard_since) *hard_since = game.tick;
+    if (game.tick - *hard_since >= 20) { gameplay_ping_finished(&game, slot, GP_PING_HARD); *hard_since = 0; }
+}
+enum { SP_NO_QUERY, SP_CLIP, SP_NO_CLIP };
+typedef struct { int melees, pings, queries, swing_ticks, hard_frames, dead, side, part; float loss; unsigned hard_age, t1, t2; unsigned trace[256]; } sp_run_t;
+static sp_run_t sp_go(unsigned kind, unsigned faction, uint32_t tag, const float at[3], int frame_ticks, int mode, int hit, unsigned total) {
+    sp_run_t r;
+    memset(&r, 0, sizeof(r));
+    gameplay_init(&game, 1, 90);
+    int s = spawn_tag(1, kind, faction, tag, at, 3.14159f);
+    game.actors[s].cooldown = 1000;   /* no shots: the damage is the blow's */
+    gameplay_set_actor_thresholds(&game, s, 0.0f, 0.5f, 0.0f, 15, 0);
+    sp_fixture_t f = { .hit_on_melee = hit, .slot = s };
+    gameplay_world_t w = { pop_trace, pop_move, sp_event, &f, NULL, NULL, NULL, NULL };
+    f.self = &w;
+    sp_queries = 0; sp_answer = mode == SP_CLIP; sp_side = sp_part = -1;
+    gameplay_set_ping_clip_query(mode == SP_NO_QUERY ? NULL : sp_clip, NULL);
+    uint32_t hard_since = 0;
+    for (unsigned t = 0; t < total; t += (unsigned)frame_ticks) {
+        gameplay_update(&game, GP_STEP * (float)frame_ticks, player, &w);   /* up to GP_MAX_STEPS ticks, then the animator once */
+        sp_animate(s, &hard_since);
+        const gameplay_actor_t *a = &game.actors[s];
+        r.swing_ticks += a->melee_state == GP_MELEE_SWING ? frame_ticks : 0;
+        r.hard_frames += a->ping_kind == GP_PING_HARD;
+        if (game.tick < 256) r.trace[game.tick] = a->melee_state * 1000u + a->melee_age;
+        if (flood_loss() > r.loss) r.loss = flood_loss();
+    }
+    gameplay_set_ping_clip_query(NULL, NULL);
+    if (getenv("SP_DEBUG")) printf("  sp_go kind %u frame %d mode %d hit %d: melees %d (t1 %u t2 %u) pings %d swing %d loss %f dead %d\n", kind, frame_ticks, mode, hit, f.melees, f.t1, f.t2, f.pings, r.swing_ticks, r.loss, r.dead);
+    r.melees = f.melees; r.pings = f.pings; r.queries = sp_queries; r.dead = game.actors[s].state == GP_DEAD;
+    r.hard_age = game.actors[s].hard_age; r.side = sp_side; r.part = sp_part; r.t1 = f.t1; r.t2 = f.t2;
+    return r;
+}
+/* the two batchings give one story: the same swing state on every even tick */
+static void sp_same_story(const char *name, const sp_run_t *one, const sp_run_t *two, unsigned total) {
+    unsigned differ = 0;
+    for (unsigned t = 2; t < total && t < 256; t += 2) differ += one->trace[t] != two->trace[t];
+    CHECK(differ == 0 && one->loss == two->loss && one->melees == two->melees && one->pings == two->pings,
+          "%s: 1 tick and 2 tick frames agree (%u even ticks differ, loss %f vs %f, melees %d vs %d, pings %d vs %d)", name, differ, one->loss, two->loss, one->melees, two->melees, one->pings, two->pings);
+}
+
+static void ping_vs_swing(void) {
+    int idx = gameplay_variant_index(C40_HUMAN_UNARMED);
+    if (idx < 0) { puts("SKIP ping vs swing: the weapons.bin given is not c40's"); return; }
+    bind_weapon_tables();
+    const float near_by[3] = { 1.0f, 0, 0 };
+    /* the unarmed human form swings 50 frames (key 15, 20..30 damage) from 1 wu; a hard ping in the tick it begins */
+    for (int frame = 1; frame <= 2; frame++) {
+        sp_run_t base = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_NO_QUERY, 0, 58);
+        CHECK(base.melees == 1 && base.pings == 0 && base.loss >= 18.0f && base.loss <= 34.0f && abs(base.swing_ticks - 50) <= 2, "baseline, %d tick frames: one swing of 50 frames, the blow lands (%d, %f, %d)", frame, base.melees, base.loss, base.swing_ticks);
+        sp_run_t none = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_NO_CLIP, 1, 58);
+        CHECK(none.queries >= 1 && none.melees == 1, "no clip, %d tick frames: the animator is asked in the tick of the damage (%d)", frame, none.queries);
+        CHECK(none.pings == 0 && none.hard_frames == 0 && none.hard_age == 255, "a hard ping with no clip is dropped whole: no event, no ping state, no interrupt gate (%d, %d, %u)", none.pings, none.hard_frames, none.hard_age);
+        CHECK(abs(none.swing_ticks - 50) <= 2 && none.loss == base.loss, "and the swing runs its 50 frames to the blow (%d ticks, loss %f vs %f)", none.swing_ticks, none.loss, base.loss);
+        sp_run_t clip = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_CLIP, 1, 58);
+        CHECK(clip.pings == 1 && clip.swing_ticks == 0 && clip.loss == 0.0f && clip.melees == 1, "a ping with a clip ends the swing in its tick: no blow (%d pings, %d swing ticks, loss %f)", clip.pings, clip.swing_ticks, clip.loss);
+        CHECK(clip.hard_frames * frame >= 19 && clip.hard_frames * frame <= 24, "and the hard ping state runs its 20 ticks (%d frames)", clip.hard_frames);
+        sp_run_t def = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_NO_QUERY, 1, 58);
+        CHECK(def.pings == 1 && def.swing_ticks == 0 && def.loss == 0.0f && def.queries == 0, "with no animation query every actor has a clip, as before (%d, %d, %f)", def.pings, def.swing_ticks, def.loss);
+    }
+    {
+        sp_run_t a1 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 1, SP_NO_CLIP, 1, 58), a2 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 2, SP_NO_CLIP, 1, 58);
+        sp_same_story("no clip", &a1, &a2, 58);
+        sp_run_t b1 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 1, SP_CLIP, 1, 58), b2 = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, 2, SP_CLIP, 1, 58);
+        sp_same_story("clip", &b1, &b2, 58);
+    }
+    /* the carrier's swing is its dying state (units.c:4393-4398): a hard ping, clip or not, is not accepted, and it pops at the end of its 40 frames */
+    for (int frame = 1; frame <= 2; frame++) {
+        sp_run_t c = sp_go(GP_CARRIER, GP_FLOOD, C40_CARRIER, near_by, frame, SP_CLIP, 1, 80);
+        CHECK(c.pings == 0 && c.hard_frames == 0 && c.hard_age == 255, "carrier, %d tick frames: the hard ping is refused (%d, %d)", frame, c.pings, c.hard_frames);
+        CHECK(c.dead && c.melees == 1 && abs(c.swing_ticks - 40) <= 2, "its swing is not interrupted and it dies at the end of it (%d, %d ticks)", c.dead, c.swing_ticks);
+    }
+    sp_run_t c1 = sp_go(GP_CARRIER, GP_FLOOD, C40_CARRIER, near_by, 1, SP_CLIP, 1, 80), c2 = sp_go(GP_CARRIER, GP_FLOOD, C40_CARRIER, near_by, 2, SP_CLIP, 1, 80);
+    sp_same_story("carrier", &c1, &c2, 80);
+}
+
+/* b30's hunter: no clip for a front / chest hard ping, so its 61 frame swing goes on and the blow (35..45) lands; the query gets the side and part of the hit */
+static void hunter_ping_swing(void) {
+    int idx = gameplay_variant_index(B30_HUNTER);
+    if (idx < 0) { puts("SKIP hunter ping: the weapons.bin given is not b30's"); return; }
+    bind_weapon_tables();
+    const float near_by[3] = { 1.5f, 0, 0 };
+    for (int frame = 1; frame <= 2; frame++) {
+        /* 66 ticks: the first swing ends at tick 63 and the hunter's melee delay is short, a second one begins at 68 */
+        sp_run_t none = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_NO_CLIP, 1, 66);
+        CHECK(none.melees == 1 && none.pings == 0 && abs(none.swing_ticks - 61) <= 2 && none.loss >= 30.0f && none.loss <= 50.0f, "hunter, no clip, %d tick frames: the swing runs 61 frames and the blow costs 35..45 (%d, %d ticks, %f)", frame, none.melees, none.swing_ticks, none.loss);
+        CHECK(none.side == GP_SIDE_FRONT && none.part == GP_PART_CHEST, "the query is asked the hit's side and part (%d, %d)", none.side, none.part);
+        /* with a clip: the swing ends in the tick of the ping and nothing lands while the 20 tick ping runs */
+        sp_run_t clip = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_CLIP, 1, 20);
+        CHECK(clip.pings == 1 && clip.swing_ticks == 0 && clip.loss == 0.0f && clip.melees == 1, "hunter, clip, %d tick frames: the swing ends and there is no blow (%d, %d, %f)", frame, clip.pings, clip.swing_ticks, clip.loss);
+        /* its charge goes on, but unit_melee_attack_begin refuses a unit in the hard ping state (units.c:4347): the next swing is the tick after the ping was freed (tick 22) */
+        sp_run_t again = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_CLIP, 1, 30);
+        CHECK(again.melees == 2 && again.t2 == again.t1 + 21, "and the next strike waits for the ping to end: swings at %u and %u", again.t1, again.t2);
+    }
+    sp_run_t a1 = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, 1, SP_NO_CLIP, 1, 66), a2 = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, 2, SP_NO_CLIP, 1, 66);
+    sp_same_story("hunter no clip", &a1, &a2, 66);
+    sp_run_t b1 = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, 1, SP_CLIP, 1, 30), b2 = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, 2, SP_CLIP, 1, 30);
+    sp_same_story("hunter clip", &b1, &b2, 30);
+}
+
+/* ---- the sentinel: the shot volume (body_volume) and the death explosion ---- */
+static void sentinel_volume(void) {
+    gameplay_init(&game, 1, 80);
+    game.player.invulnerable = 1;
+    float hover[3] = { 5, 0, 1.0f };   /* pos is the CENTRE of the model: it spans -0.20 .. +0.23 about it, 0.52 wide */
+    int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, hover, 0);
+    game.actors[s].ai_flags |= GP_AI_BRAINDEAD;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    static const struct { float dz, dy; int hit; } rows[] = {
+        { 0.00f, 0.00f, 1 }, { 0.20f, 0.00f, 1 }, { -0.19f, 0.00f, 1 }, { 0.00f, 0.20f, 1 }, { 0.00f, -0.20f, 1 },   /* inside the model */
+        { 0.34f, 0.00f, 0 }, { -0.30f, 0.00f, 0 }, { 0.60f, 0.00f, 0 }, { -0.45f, 0.00f, 0 }, { 0.00f, 0.32f, 0 },   /* a hand above, below, beside: the old 0.38 wide, -0.53 .. +0.76 blob hit every one of these */
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        float o[3] = { 0, rows[i].dy, hover[2] + rows[i].dz };
+        int hit = gameplay_hitscan(&game, o, direction, 50, 1.0f, &w) == s;
+        CHECK(hit == rows[i].hit, "sentinel shot at dz %.2f dy %.2f: %s (expected %s)", rows[i].dz, rows[i].dy, hit ? "hit" : "miss", rows[i].hit ? "hit" : "miss");
+    }
+    CHECK(game.actors[s].height == 0.233f && game.actors[s].radius == 0.38f, "the pill numbers the other modules read are unchanged (%f x %f)", game.actors[s].height, game.actors[s].radius);
+    /* the other bodies keep their pill: a marine's feet shot is as before */
+    int m = gameplay_spawn(&game, 2, 2, 2, GP_MARINE, GP_HUMAN, (const float[3]){ 7, 0, 0 }, 0);
+    float low[3] = { 0, 0, 0.05f }, high[3] = { 0, 0, 0.55f };
+    CHECK(gameplay_hitscan(&game, low, direction, 50, 1.0f, &w) == m && gameplay_hitscan(&game, high, direction, 50, 1.0f, &w) == m, "a marine is hit at the feet and at the head as before");
+}
+
+static float raw_loss(void) { return shield_raw() + body_raw(); }   /* absolute tag damage the player took, whatever the pools */
+static void sentinel_pop_test(void) {
+    /* unit flag bit 1: destroyed after dying. jpt characters\sentinel\explosion: 0.3 / 1.0 wu, lower 30, upper 60..60: (1 - s) 30 + 60 s with s 1 inside 0.3 falling to 0 at 1.0
+     * (damage.c:1471). The Normal enemy damage row scales all of them alike, so the rows are tested as ratios of the first. */
+    static const struct { float x, ratio; } rows[] = { { 0.2f, 1.0f }, { 0.65f, 0.75f }, { 0.95f, 0.535f }, { 1.5f, 0.0f } };
+    float full = 0.0f;
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        gameplay_init(&game, 1, 81);
+        float at[3] = { rows[i].x, 0, 0.275f };   /* the player's centre is 0.275 above his feet */
+        int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, at, 0);
+        game.actors[s].ai_flags |= GP_AI_BRAINDEAD;
+        fixture_t f = {0}; gameplay_world_t w = world(&f);
+        gameplay_damage_actor(&game, s, 1.0e6f, &w);
+        CHECK(game.actors[s].state == GP_DEAD && !game.actors[s].pop_done && raw_loss() == 0.0f, "x %.2f: shot dead, no explosion yet", rows[i].x);
+        ticks(20, &w);
+        CHECK(!game.actors[s].pop_done && raw_loss() == 0.0f, "x %.2f: none while the dying clip runs", rows[i].x);
+        ticks(15, &w);
+        float loss = raw_loss();
+        if (i == 0) { full = loss; CHECK(game.actors[s].pop_done && loss >= 50.0f && loss <= 75.0f, "x %.2f: inside 0.3 wu the full 60 x the enemy row (%f)", rows[i].x, loss); }
+        else CHECK(game.actors[s].pop_done && fabsf(loss - full * rows[i].ratio) <= 0.03f * full, "x %.2f: %.3f of the full blow %f (got %f)", rows[i].x, rows[i].ratio, full, loss);
+        ticks(60, &w);
+        CHECK(raw_loss() == loss, "x %.2f: once", rows[i].x);
+    }
+    /* the sentinels around it are spared (DEPARTURE: OpenCE's jpt does not spare them) and an allied player is not hurt */
+    gameplay_init(&game, 1, 82);
+    int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.2f, 0, 0.275f }, 0);
+    int mate = gameplay_spawn(&game, 2, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.4f, 0.2f, 0.275f }, 0);
+    game.actors[s].ai_flags |= GP_AI_BRAINDEAD; game.actors[mate].ai_flags |= GP_AI_BRAINDEAD;
+    gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 1);
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    gameplay_damage_actor(&game, s, 1.0e6f, &w);
+    ticks(40, &w);
+    CHECK(game.actors[s].pop_done && raw_loss() == 0.0f && game.actors[mate].health == game.actors[mate].max_body, "an allied player and the other sentinel are not hurt");
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); seated(); melee_fan(); perf_fidelity();
+    flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
-    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); voice_scream(); headshots_c40(); }
+    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); }
+    else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;
 }

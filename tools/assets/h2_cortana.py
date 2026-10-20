@@ -1,0 +1,643 @@
+#!/usr/bin/env python3
+"""Halo 2 Cortana (from the user's own Halo 2 disc) retargeted onto the Halo 1 Cortana rig, as the import/prefer swap package.
+
+  python tools/assets/h2_cortana.py              # writes import/prefer/characters/cortana/cortana.dcactor + export/h2/cortana/
+  python tools/assets/h2_cortana.py --report     # read only: sizes, bone fit, weights
+
+Needs export/h2/maps/01b_spacestation.map (python tools/audio/xiso.py extract <Halo 2 iso> maps/01b_spacestation.map ...) and the
+built a10 (assets_build/a10: tags.pak for the Halo 1 rig and its animations).
+
+How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the same face frame rotations, 3.3x the size):
+  1. h2map.py reads the H2 render_model `objects\\characters\\cortana\\cortana` at its best level (hollywood: arms 818, body 856,
+     head 1014 triangles), skin weights through the section node maps, and the H2 bind skeleton (checked against the tag's own
+     inverse bind matrices).
+  2. Every main H2 bone (BONE_MAP rows with fit=True) is moved onto its H1 bone (deform()): its frame goes onto the H1 node, scaled
+     by one body scale (H1 / H2 height), and its segment (origin to child joint) stretches along the bone to the H1 bone's length.
+     So the joints land on the H1 joints, the arms come down from the H2 33 degree bind to the H1 one, and she is H1 tall and wide.
+     Face, hair, finger and eye bones ride their fitted ancestor (head, hand) so the face keeps the H2 shape.
+  3. Linear blend skinning with the H2 weights puts the mesh in the H1 bind pose; the weights go through BONE_MAP to H1 nodes and
+     keep the two largest (DCMD vertices carry two bones).
+  4. Detail tiers (tier_meshes): Halo 2's own lower sections, retargeted the same way: Performance (and far) its low LOD, Balanced
+     its high one, Fidelity the hollywood one. Each first loses the layers H2's depth test hid under her skin (hide_layers: teeth,
+     eyeballs cut to the cap in front of the lids, mouth pocket, lid folds), since the DC draws her additive without depth.
+  5. Texture: one additive pass (src/level.c add_full, ONE+ONE, alpha ignored), so the H2 cortana_alpha colour is baked with its
+     alpha: body colour where opaque, a faint still trace_a code in the circuit lines where clear. The moving rain (H2 plasma_alpha pass,
+     a10 cortana_body's particle_stream slide) is a second additive pass over the same strips with a 128 px trace_a tile, uv x5 slid every
+     3 s (src/level.c rain_replay; OBJECT DETAIL Balanced and Fidelity); the tile is the package's part-less "extras" texture.
+Output: the package's skin.json carries the per-vertex H1 bones, so custom_models.build_blob takes those instead of guessing them
+from the nearest donor vertex. export/h2/cortana/preview.npz feeds the Blender side-by-side check (blender_cortana_preview.py).
+
+OpenCE: Halo 1 has no Halo 2 Cortana; the swap is the user's request on the existing import/prefer path (apply_preferred_models.py).
+Her animations stay the Halo 1 graph and cinematic clips (OpenCE behaviour); only the mesh and texture change.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import h2map  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+H2_SOURCE = h2map.MAPS / "01b_spacestation.map"
+H2_MODEL = "objects\\characters\\cortana\\cortana"
+H2_TEXTURE = "objects\\characters\\cortana\\bitmaps\\cortana_alpha"
+H2_TRACE = "objects\\characters\\cortana\\bitmaps\\trace_a"
+H1_MODEL = "characters\\cortana\\cortana"
+H1_CINEMATIC_GRAPH = 1831            # a10 cutscene graph of her clips (assets_build/a10/campaign/cinematic_anims.json, model 390)
+LOD = 5                              # permutation section slot: L6 hollywood (the H2 cutscene model)
+OUTPUT = ROOT / "import" / "prefer" / "characters" / "cortana" / "cortana.dcactor"
+PREVIEW = ROOT / "export" / "h2" / "cortana"
+
+# H2 bone -> (H1 node, fit). fit: the bone's bind is moved onto the H1 node; else it follows its nearest fitted ancestor.
+BONE_MAP = {
+    "pelvis": ("bip01 pelvis", True), "physics_control": ("bip01 pelvis", False),
+    "spine": ("bip01 spine", True), "spine1": ("bip01 spine1", True), "neck": ("bip01 neck", True), "head": ("bip01 head", True),
+    "l_thigh": ("bip01 l thigh", True), "l_calf": ("bip01 l calf", True), "l_foot": ("bip01 l foot", True), "l_toe": ("bip01 l toe0", True),
+    "r_thigh": ("bip01 r thigh", True), "r_calf": ("bip01 r calf", True), "r_foot": ("bip01 r foot", True), "r_toe": ("bip01 r toe0", True),
+    "l_clavicle": ("bip01 l clavicle", True), "l_upperarm": ("bip01 l upperarm", True), "l_forearm": ("bip01 l forearm", True),
+    "l_hand": ("bip01 l hand", True),
+    "r_clavicle": ("bip01 r clavicle", True), "r_upperarm": ("bip01 r upperarm", True), "r_forearm": ("bip01 r forearm", True),
+    "r_hand": ("bip01 r hand", True),
+    # H1 has one finger bone (a mitten): index and ring curl with it, the thumb stays on the hand
+    "l_index1": ("bip01 l finger0", False), "l_index2": ("bip01 l finger0", False), "l_ring1": ("bip01 l finger0", False),
+    "l_ring2": ("bip01 l finger0", False), "l_thumb1": ("bip01 l hand", False), "l_thumb2": ("bip01 l hand", False),
+    "r_index1": ("bip01 r finger0", False), "r_index2": ("bip01 r finger0", False), "r_ring1": ("bip01 r finger0", False),
+    "r_ring2": ("bip01 r finger0", False), "r_thumb1": ("bip01 r hand", False), "r_thumb2": ("bip01 r hand", False),
+    # face: the H1 "frame" nodes the talk / emotion clips drive
+    "eye_left": ("bip01 head", False), "eye_right": ("bip01 head", False),
+    "f_l_brow_inner": ("frame eyebrow left", False), "f_l_brow_outer": ("frame eyebrow left", False),
+    "f_r_brow_inner": ("frame eybrow right", False), "f_r_brow_outer": ("frame eybrow right", False),
+    "f_l_cheek": ("bip01 head", False), "f_r_cheek": ("bip01 head", False),
+    "f_l_eyelid_upper": ("frame eyelid left upper", False), "f_l_eyelid_lower": ("frame eylid left lower", False),
+    "f_r_eyelid_upper": ("frame eyelid right upper", False), "f_r_eyelid_lower": ("frame eyelid right lower", False),
+    "f_l_lip_upper": ("frame lip up left", False), "f_r_lip_upper": ("frame lip up right", False),
+    "f_l_mouth": ("frame mouth corner left", False), "f_r_mouth": ("frame mouth corner right", False),
+    "jaw": ("frame jawbone", False), "f_l_lip_lower": ("frame lip lower left", False), "f_r_lip_lower": ("frame lip lower right", False),
+    "hair_l_back1": ("frame hair back", False), "hair_l_back2": ("frame hair back", False),
+    "hair_r_back1": ("frame hair back", False), "hair_r_back2": ("frame hair back", False),
+    "hair_l_bangs1": ("frame hair front", False), "hair_l_bangs2": ("frame hair front", False),
+    "hair_r_bangs1": ("frame hair front", False), "hair_r_bangs2": ("frame hair front", False),
+    "hair_l_mid1": ("frame hair left side1", False), "hair_l_mid2": ("frame hair left side1", False),
+    "hair_r_mid1": ("frame hair right side1", False), "hair_r_mid2": ("frame hair right side1", False),
+}
+
+
+# --------------------------------------------------------------------------------------------------------------- skeletons
+def quat_matrix(q) -> np.ndarray:
+    """Standard rotation of quaternion (x, y, z, w), scaled by 2/|q|^2 like OpenCE's."""
+    x, y, z, w = (float(c) for c in q)
+    n = x * x + y * y + z * z + w * w
+    s = 2.0 / n if n > 1e-12 else 0.0
+    return np.array([[1 - s * (y * y + z * z), s * (x * y - w * z), s * (x * z + w * y)],
+                     [s * (x * y + w * z), 1 - s * (x * x + z * z), s * (y * z - w * x)],
+                     [s * (x * z - w * y), s * (y * z + w * x), 1 - s * (x * x + y * y)]])
+
+
+def bind_worlds(nodes: list, conjugate: bool) -> np.ndarray:
+    """nodes [(parent, translation, rotation xyzw)] parent first -> (N, 4, 4) worlds. H1 stores the conjugate (src/anim.c anim_mat_from),
+    H2 the plain quaternion (checked against the H2 tag's inverse bind matrices)."""
+    out = []
+    for parent, t, q in nodes:
+        q = np.array(q, np.float64) * (np.array([-1, -1, -1, 1]) if conjugate else 1)
+        m = np.eye(4)
+        m[:3, :3] = quat_matrix(q)
+        m[:3, 3] = t
+        out.append(m if parent < 0 else out[parent] @ m)
+    return np.array(out)
+
+
+def load_h2(path: Path = H2_SOURCE, lod: int = LOD) -> dict:
+    if not path.is_file():
+        raise SystemExit(f"{path} missing: python tools/audio/xiso.py extract <Halo 2 iso> maps/{path.name} {path}")
+    mp = h2map.H2Map(path)
+    model = mp.render_model(H2_MODEL)
+    pos, uv, nrm, bones, weights, tris, mats, regs = [], [], [], [], [], [], [], []
+    base = 0
+    for ri, region in enumerate(model["regions"]):
+        sec = model["sections"][region["permutations"][0]["sections"][lod]]
+        pos.append(sec["positions"]); uv.append(sec["uvs"]); nrm.append(sec["normals"])
+        bones.append(sec["bones"]); weights.append(sec["weights"])
+        tris.append(sec["triangles"] + base); mats.append(sec["materials"]); regs.append(np.full(len(sec["triangles"]), ri))
+        base += len(sec["positions"])
+    nodes = model["nodes"]
+    worlds = bind_worlds([(n["parent"], n["translation"], n["rotation"]) for n in nodes], False)
+    for k, n in enumerate(nodes):   # the tag's inverse bind must undo the world (else the convention guess is wrong)
+        inv = n["inverse"]
+        m = np.eye(4)
+        m[:3, :3] = np.array([inv["forward"], inv["left"], inv["up"]]).T
+        m[:3, 3] = inv["position"]
+        err = min(np.abs(m @ worlds[k] - np.eye(4)).max(), np.abs(np.linalg.inv(m) @ np.linalg.inv(worlds[k]) - np.eye(4)).max(),
+                  np.abs(np.block([[m[:3, :3].T, m[:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]]) @ worlds[k] - np.eye(4)).max())
+        if err > 1e-4:
+            raise SystemExit(f"H2 bind of {n['name']} disagrees with its inverse matrix ({err:.2g})")
+    return dict(map=mp, names=[n["name"] for n in nodes], parents=[n["parent"] for n in nodes], worlds=worlds,
+                positions=np.concatenate(pos), uvs=np.concatenate(uv), normals=np.concatenate(nrm),
+                bones=np.concatenate(bones), weights=np.concatenate(weights), triangles=np.concatenate(tris),
+                materials=np.concatenate(mats), regions=np.concatenate(regs), region_names=[r["name"] for r in model["regions"]],
+                shaders=model["materials"])
+
+
+def load_h1(map_id: str = "a10") -> dict:
+    import convert_models as cm
+    import halotags as ht
+    m = ht.load_map(map_id)
+    tag = next(t for t in m.tags if t.path == H1_MODEL and t.cls in ("mode", "mod2"))
+    nodes = tag.node["nodes"]
+    worlds = bind_worlds([(n["parent node index"], n["default translation"], n["default rotation"]) for n in nodes], True)
+    V, T, base = [], [], 0
+    for p in tag.node["geometries"][0]["parts"]:
+        v, tris = cm.read_part(m, p)
+        V.append(v)
+        T.append(np.array(tris, np.int64).reshape(-1, 3) + base)
+        base += len(v)
+    v = np.concatenate(V)
+    us, vs = tag.node["base map u scale"] or 1.0, tag.node["base map v scale"] or 1.0
+    return dict(names=[n["name"] for n in nodes], parents=[n["parent node index"] for n in nodes], worlds=worlds, tag=tag.index,
+                positions=v["p"].astype(np.float64), triangles=np.concatenate(T),
+                uvs=v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs]),
+                n0=v["n0"].astype(np.int64), n1=v["n1"].astype(np.int64), w=v["w"].astype(np.float64) / 32767.0)
+
+
+# --------------------------------------------------------------------------------------------------------------- retarget
+def fit(h2: dict, h1: dict) -> dict:
+    """-> per H2 bone: the fitted bone it rides (itself when fitted), its H1 node, and the stretch of the fitted bones."""
+    i1 = {n: i for i, n in enumerate(h1["names"])}
+    i2 = {n: i for i, n in enumerate(h2["names"])}
+    missing = [n for n in h2["names"] if n not in BONE_MAP]
+    if missing:
+        raise SystemExit(f"H2 bones without a BONE_MAP row: {missing}")
+    W1, W2 = h1["worlds"], h2["worlds"]
+    # body scale: head height over the feet, H1 / H2 (both stand on z = 0 with feet down)
+    feet1 = (W1[i1["bip01 l foot"], 2, 3] + W1[i1["bip01 r foot"], 2, 3]) / 2
+    feet2 = (W2[i2["l_foot"], 2, 3] + W2[i2["r_foot"], 2, 3]) / 2
+    body = (W1[i1["bip01 head"], 2, 3] - feet1) / (W2[i2["head"], 2, 3] - feet2)
+    fitted = {n for n, (_k, f) in BONE_MAP.items() if f}
+    children = {}
+    for j, p in enumerate(h2["parents"]):
+        if p >= 0 and h2["names"][j] in fitted:
+            children.setdefault(p, []).append(j)
+    anchor = np.zeros(len(h2["names"]), np.int64)
+    target = np.zeros(len(h2["names"]), np.int64)
+    ratio = np.ones(len(h2["names"]))
+    span = np.zeros(len(h2["names"]))
+    lengths = {}
+    for j, name in enumerate(h2["names"]):
+        if name not in fitted:   # parents come first: ride the nearest fitted ancestor
+            a = h2["parents"][j]
+            while a >= 0 and h2["names"][a] not in fitted:
+                a = h2["parents"][a]
+            anchor[j] = a if a >= 0 else i2["pelvis"]
+            continue
+        anchor[j], target[j] = j, i1[BONE_MAP[name][0]]
+        kids = children.get(j, [])
+        if len(kids) == 1:   # a chain bone: its segment (origin to the child joint) stretches to the H1 bone's length
+            c = kids[0]
+            l2 = np.linalg.norm(W2[c, :3, 3] - W2[j, :3, 3])
+            l1 = np.linalg.norm(W1[i1[BONE_MAP[h2["names"][c]][0]], :3, 3] - W1[target[j], :3, 3])
+            if l2 > 1e-6:
+                ratio[j], span[j] = l1 / (l2 * body), l2
+                lengths[name] = (l1, l2 * body)
+    for j, name in enumerate(h2["names"]):
+        if name not in fitted:
+            target[j] = target[anchor[j]]
+    return dict(anchor=anchor, target=target, ratio=ratio, span=span, body=float(body), lengths=lengths)
+
+
+def deform(f: dict, h2: dict, h1: dict, bones: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """H2 bind points, each moved by one H2 bone (bones[i]) -> H1 bind space. The bone's own frame is put on its H1 node and scaled
+    by the body scale; along the bone (local x) the segment origin..child joint stretches by `ratio`, a point past the child joint
+    only shifts with it and one behind the origin does not stretch (so a vertex partly weighted to a short, much stretched bone, the
+    lower face on the neck, is not dragged)."""
+    a = f["anchor"][bones]
+    local = np.einsum("nij,nj->ni", np.linalg.inv(h2["worlds"])[a], np.c_[points, np.ones(len(points))])[:, :3]
+    r, L = f["ratio"][a], f["span"][a]
+    x = local[:, 0]
+    local[:, 0] = np.where(x <= 0, x, np.where(x <= L, x * r, x + (r - 1) * L))
+    local *= f["body"]
+    return np.einsum("nij,nj->ni", h1["worlds"][f["target"][a]], np.c_[local, np.ones(len(local))])[:, :3]
+
+
+def retarget(h2: dict, h1: dict) -> dict:
+    f = fit(h2, h1)
+    n = len(h2["positions"])
+    pos = np.zeros((n, 3))
+    nrm = np.zeros((n, 3))
+    rot = np.einsum("nij,njk->nik", h1["worlds"][:, :3, :3][f["target"]], np.transpose(h2["worlds"][:, :3, :3], (0, 2, 1))[f["anchor"]])
+    for s in range(3):
+        b, w = h2["bones"][:, s], h2["weights"][:, s]
+        pos += w[:, None] * deform(f, h2, h1, b, h2["positions"])
+        nrm += w[:, None] * np.einsum("nij,nj->ni", rot[b], h2["normals"])
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    # weights -> H1 nodes, the two largest kept (DCMD: n0, n1, w = n0's share)
+    i1 = {name: i for i, name in enumerate(h1["names"])}
+    to_h1 = np.array([i1[BONE_MAP[name][0]] for name in h2["names"]])
+    acc = np.zeros((n, len(h1["names"])))
+    for s in range(3):
+        np.add.at(acc, (np.arange(n), to_h1[h2["bones"][:, s]]), h2["weights"][:, s])
+    order = np.argsort(-acc, axis=1)
+    n0, n1 = order[:, 0], order[:, 1]
+    w0, w1 = acc[np.arange(n), n0], acc[np.arange(n), n1]
+    dropped = 1.0 - (w0 + w1) / acc.sum(1)
+    share = w0 / np.maximum(w0 + w1, 1e-9)
+    n1 = np.where(w1 > 1e-6, n1, n0)
+    return dict(positions=pos, normals=nrm, n0=n0, n1=n1, w=share, dropped=dropped, fit=f)
+
+
+# --------------------------------------------------------------------------------------------------------------- hidden layers
+# H2 draws her with depth, so the parts under her skin never show: the eyeballs (only a front cap pokes through the closed lids),
+# the teeth, the mouth pocket behind the lips, the lid folds under the eye caps. The DC draws her additive with no depth write
+# (add_full; the TR list autosorts, so no per-object depth pre-pass), so each of those layers adds through her face: whole white
+# eyeball discs and doubled lips (user boot 2026-10-20). hide_layers() takes them out of the mesh instead; no runtime cost.
+TEETH = "cortana_teeth"
+BURIED = ("cortana_eyes",)                  # cut where they go inside the head shell
+SHOWN_EPS = 2e-5                            # H2 units (head ~0.09 tall): ray start lift off the surface
+FRONT = 0.26                                # judging views: within 75 degrees of her facing ...
+FRONT_POWER = 4                             # ... weighted cos^4 off it
+HIDE_RATIO = 3.0                            # drop a triangle hidden over 3 x where it is the nearest (shown under 25 % of drawn)
+
+
+def _ray_hits(origins: np.ndarray, d: np.ndarray, P: np.ndarray, T: np.ndarray) -> np.ndarray:
+    """(rays, tris) hit distances along d (Moller-Trumbore), inf where missed."""
+    v0, e1, e2 = P[T[:, 0]], P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]
+    d = np.broadcast_to(d, origins.shape)
+    h = np.cross(d[:, None], e2[None])
+    a = (e1[None] * h).sum(2)
+    ok = np.abs(a) > 1e-15
+    f = np.where(ok, 1.0 / np.where(ok, a, 1.0), 0.0)
+    s = origins[:, None] - v0[None]
+    u = f * (s * h).sum(2)
+    q = np.cross(s, e1[None])
+    v = f * (q * d[:, None]).sum(2)
+    t = f * (q * e2[None]).sum(2)
+    return np.where(ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > SHOWN_EPS), t, np.inf)
+
+
+def _surface_distance(points: np.ndarray, P: np.ndarray, T: np.ndarray) -> np.ndarray:
+    """Distance from each point to the nearest triangle (closest point on triangle, Ericson 5.1.5)."""
+    a, b, c = (P[T[:, k]][None] for k in range(3))
+    p = points[:, None]
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(2), (ac * ap).sum(2)
+    bp, cp = p - b, p - c
+    d3, d4, d5, d6 = (ab * bp).sum(2), (ac * bp).sum(2), (ab * cp).sum(2), (ac * cp).sum(2)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    den = np.where(np.abs(va + vb + vc) > 1e-30, va + vb + vc, 1e-30)
+    v, w = vb / den, vc / den
+    best = a + ab * v[..., None] + ac * w[..., None]   # inside the face; the regions below override it
+    def put(mask, q):
+        nonlocal best
+        best = np.where(mask[..., None], q, best)
+    s = lambda n, m: n / np.where(np.abs(m) > 1e-30, m, 1e-30)
+    put((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), b + (c - b) * s(d4 - d3, (d4 - d3) + (d5 - d6))[..., None])
+    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + ac * s(d2, d2 - d6)[..., None])
+    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + ab * s(d1, d1 - d3)[..., None])
+    put((d6 >= 0) & (d5 <= d6), c)
+    put((d3 >= 0) & (d4 <= d3), b)
+    put((d1 <= 0) & (d2 <= 0), a)
+    return np.linalg.norm(best - p, axis=2).min(1)
+
+
+def _inside(points: np.ndarray, P: np.ndarray, T: np.ndarray) -> np.ndarray:
+    """Inside the (neck-open) head shell: odd crossings on most of five axis rays (a ray down the open neck alone says nothing)."""
+    votes = sum((np.isfinite(_ray_hits(points, np.array(d, float), P, T)).sum(1) % 2)
+                for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)))
+    return votes >= 3
+
+
+def _coverage(P: np.ndarray, T: np.ndarray, dirs: np.ndarray, weights: np.ndarray, size: int = 384) -> tuple:
+    """Orthographic depth-tested raster of T from each direction (front faces only, as the DC culls her): per triangle the pixels
+    where it is the nearest (shown) and all the pixels it covers (drawn), summed over the directions times their weights."""
+    shown, drawn = np.zeros(len(T)), np.zeros(len(T))
+    centre = P[np.unique(T)].mean(0)
+    half = np.linalg.norm(P[np.unique(T)] - centre, axis=1).max()
+    yy, xx = np.mgrid[0:size, 0:size] + 0.5
+    for d, wt in zip(dirs, weights):
+        up = np.array([0.0, 0.0, 1.0]) if abs(d[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        right = np.cross(up, d)
+        right /= np.linalg.norm(right)
+        up = np.cross(d, right)
+        q = P - centre
+        u, v, depth = (q @ right / half * 0.5 + 0.5) * size, (q @ up / half * 0.5 + 0.5) * size, q @ d
+        zb = np.full((size, size), -np.inf)
+        ids = np.full((size, size), -1)
+        for k, (a, b, c) in enumerate(T):
+            area = (u[b] - u[a]) * (v[c] - v[a]) - (u[c] - u[a]) * (v[b] - v[a])
+            if area <= 0:
+                continue
+            x0, x1 = int(max(0, min(u[a], u[b], u[c]))), int(min(size, max(u[a], u[b], u[c]) + 1))
+            y0, y1 = int(max(0, min(v[a], v[b], v[c]))), int(min(size, max(v[a], v[b], v[c]) + 1))
+            if x0 >= x1 or y0 >= y1:
+                continue
+            X, Y = xx[y0:y1, x0:x1], yy[y0:y1, x0:x1]
+            w0 = ((u[b] - X) * (v[c] - Y) - (u[c] - X) * (v[b] - Y)) / area
+            w1 = ((u[c] - X) * (v[a] - Y) - (u[a] - X) * (v[c] - Y)) / area
+            inside = (w0 >= 0) & (w1 >= 0) & (w0 + w1 <= 1)
+            drawn[k] += wt * inside.sum()
+            z = w0 * depth[a] + w1 * depth[b] + (1 - w0 - w1) * depth[c]
+            zz, ii = zb[y0:y1, x0:x1], ids[y0:y1, x0:x1]
+            win = inside & (z > zz)
+            zz[win], ii[win] = z[win], k
+        shown += wt * np.bincount(ids[ids >= 0], minlength=len(T))
+    return shown, drawn
+
+
+def _sphere(n: int) -> np.ndarray:
+    k = np.arange(n) + 0.5
+    z = 1 - 2 * k / n
+    r = np.sqrt(1 - z * z)
+    phi = k * np.pi * (3 - np.sqrt(5))
+    return np.c_[r * np.cos(phi), r * np.sin(phi), z]
+
+
+def hide_layers(h2: dict, views: int = 96) -> dict:
+    """h2 (load_h2) without the layers a depth-tested draw would hide: teeth dropped; eyes cut where they go into the head (vertex
+    signed distance to the head shell, triangles clipped at its zero, new vertices interpolated); then head-zone triangles mostly
+    hidden from the front views dropped."""
+    short = [s.rsplit("\\", 1)[-1] for s in h2["shaders"]]
+    mat_of = {s: i for i, s in enumerate(short)}
+    P, T, M = h2["positions"], h2["triangles"], h2["materials"]
+    head = T[M == mat_of["cortana_head"]]
+    keep = M != mat_of.get(TEETH, -1)
+    T, M, R = T[keep], M[keep], h2["regions"][keep]
+
+    # signed distance to the head shell (negative inside) on the vertices of the buried materials
+    cut = np.isin(M, [mat_of[b] for b in BURIED if b in mat_of])
+    sd = np.ones(len(P))
+    vs = np.unique(T[cut])
+    near = vs[np.linalg.norm(P[vs] - P[np.unique(head)].mean(0), axis=1) < np.ptp(P[np.unique(head)], 0).max()]
+    if len(near):
+        sd[near] = _surface_distance(P[near], P, head) * np.where(_inside(P[near], P, head), -1.0, 1.0)
+
+    cols = {k: [h2[k]] for k in ("positions", "uvs", "normals")}
+    dense = np.zeros((len(P), len(h2["names"])))
+    np.add.at(dense, (np.arange(len(P))[:, None].repeat(3, 1), h2["bones"]), h2["weights"])
+    dense_new, split, n_new = [], {}, len(P)
+
+    def cross(a, b):
+        nonlocal n_new
+        key = (min(a, b), max(a, b))
+        if key not in split:
+            t = sd[a] / (sd[a] - sd[b])
+            for k in cols:
+                cols[k].append((cols[k][0][a] * (1 - t) + cols[k][0][b] * t)[None])
+            dense_new.append(dense[a] * (1 - t) + dense[b] * t)
+            split[key] = n_new
+            n_new += 1
+        return split[key]
+
+    out_t, out_m, out_r = [], [], []
+    for tri, m, r in zip(T, M, R):
+        out = [sd[v] >= 0 for v in tri]
+        if not cut_tri(tri, out, cross, out_t):
+            continue
+        n_add = len(out_t) - len(out_m)
+        out_m += [m] * n_add
+        out_r += [r] * n_add
+    T, M, R = np.array(out_t, np.int64).reshape(-1, 3), np.array(out_m), np.array(out_r)
+    P = np.concatenate(cols["positions"])
+    nrm = np.concatenate(cols["normals"])
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+    if dense_new:
+        dense = np.concatenate([dense, np.array(dense_new)])
+    order = np.argsort(-dense, axis=1)[:, :3]
+    weights = np.take_along_axis(dense, order, 1)
+    weights /= np.maximum(weights.sum(1, keepdims=True), 1e-12)
+
+    # Around the head (hair aside: it is meant to lie over her), a triangle drawn additive adds light where a depth test would hide it
+    # and is right only where it is the nearest. Drop the ones mostly hidden (the mouth pocket ~4 % shown, the lid folds under the
+    # eye caps ~7 %), worst first and again, since a drop uncovers what was behind it. Views: she faces +x and is watched from the
+    # front, which counts most: the low model (no eyeballs) shows its eye slit walls 36 % of the time, and dropping them opened
+    # black eye holes.
+    hp = P[np.unique(head)]
+    hcen, hr = hp.mean(0), np.linalg.norm(hp - hp.mean(0), axis=1).max()
+    zone = np.where((np.linalg.norm(P[T].mean(1) - hcen, axis=1) < 1.2 * hr) & (M != mat_of["cortana_hair"]))[0]
+    dirs = _sphere(views)
+    dirs = dirs[dirs[:, 0] > FRONT]
+    keep = np.ones(len(T), bool)
+    for _ in range(30):
+        live = zone[keep[zone]]
+        shown, drawn = _coverage(P, T[live], dirs, dirs[:, 0] ** FRONT_POWER)
+        ratio = (drawn - shown) / np.maximum(shown, 0.1)
+        bad = (drawn > 0) & (ratio > HIDE_RATIO)
+        if not bad.any():
+            break
+        keep[live[bad & (ratio >= 0.7 * ratio[bad].max())]] = False
+    used = np.unique(T[keep])
+    remap = np.full(len(P), -1)
+    remap[used] = np.arange(len(used))
+    return dict(h2, positions=P[used], uvs=np.concatenate(cols["uvs"])[used], normals=nrm[used], bones=order[used],
+                weights=weights[used], triangles=remap[T[keep]], materials=M[keep], regions=R[keep])
+
+
+def cut_tri(tri, out: list, cross, dst: list) -> bool:
+    """Append the part of triangle `tri` on the kept side (out[k] True) to dst, splitting edges through cross(a, b) -> new vertex.
+    Winding is kept. False when nothing is left."""
+    if all(out):
+        dst.append(list(tri))
+        return True
+    if not any(out):
+        return False
+    poly = []
+    for k in range(3):
+        a, b = tri[k], tri[(k + 1) % 3]
+        if out[k]:
+            poly.append(a)
+        if out[k] != out[(k + 1) % 3]:
+            poly.append(cross(a, b))
+    for k in range(1, len(poly) - 1):
+        dst.append([poly[0], poly[k], poly[k + 1]])
+    return True
+
+
+# --------------------------------------------------------------------------------------------------------------- detail tiers
+# OBJECT DETAIL tiers (src/level.c hero_tier, the DCMD tier table), user ruling 2026-10-20: Halo 2's own levels of detail, each retargeted
+# like the hollywood one. Decimating the hollywood mesh here gave fins on the arms (long triangles across the elbow) and broke the hair
+# bob; Bungie's sections are made to deform. Permutation section slots: L1..L6 = 0..5; L1-L3 share the low sections, L4 is high.
+TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # 1162 / 1820 / 2688 triangles (1135 / 1738 / 2551 after hide_layers); Performance is also her far LOD
+
+
+def tier_meshes(h1: dict, path: Path = H2_SOURCE) -> dict:
+    """{"fidelity" | "balanced" | "performance": mesh dict(positions, normals, uvs, triangles, n0, n1, w)} in the H1 bind space."""
+    out = {}
+    for tier, lod in TIER_LODS.items():
+        h2 = hide_layers(load_h2(path, lod))
+        r = retarget(h2, h1)
+        out[tier] = dict(positions=r["positions"], normals=r["normals"], uvs=h2["uvs"], triangles=h2["triangles"],
+                         n0=r["n0"], n1=r["n1"], w=r["w"])
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------- texture
+STATIC_CODE = 0.3    # weight of the baked (still) code in the clear alpha: the moving rain tile (rain_texture) carries the rest
+RAIN_SIZE = 128      # side of the rain tile; the DC stores it VQ (about 7.5 KB with mips)
+RAIN_GAIN = 0.55     # its brightness: it adds over the whole body (Halo's streams are masked by the body alpha, which a second pass cannot read)
+RAIN_TINT = (0.55, 0.75, 1.0)
+
+
+def rain_texture(mp) -> "Image.Image":
+    """H2 trace_a (the vertical code columns of the plasma_alpha pass) as a small additive tile the runtime scrolls (src/level.c rain_replay)."""
+    from PIL import Image
+    trace = mp.bitmap(H2_TRACE).convert("L").resize((RAIN_SIZE, RAIN_SIZE), Image.BOX)
+    code = np.asarray(trace).astype(np.float64)[..., None] / 255.0 * np.array(RAIN_TINT) * RAIN_GAIN
+    return Image.fromarray((np.clip(code, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
+
+
+def texture(mp) -> "Image.Image":
+    """H2 cortana_alpha colour with its alpha baked for one additive pass: colour where opaque, trace_a code rain where clear (faint: STATIC_CODE)."""
+    from PIL import Image
+    base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
+    trace = np.asarray(mp.bitmap(H2_TRACE).convert("L")).astype(np.float64) / 255.0
+    reps = (base.shape[0] // trace.shape[0] or 1, base.shape[1] // trace.shape[1] or 1)
+    trace = np.tile(trace, reps)[:base.shape[0], :base.shape[1]]
+    a = base[..., 3:4]
+    code = trace[..., None] * np.array([0.55, 0.75, 1.0])
+    rgb = base[..., :3] * a + (1.0 - a) * (0.35 * base[..., :3] + STATIC_CODE * code)
+    return Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
+
+
+# --------------------------------------------------------------------------------------------------------------- package
+def obj_text(mesh: dict, tier: str) -> str:
+    lines = [f"# Halo 2 Cortana, {tier} tier, from the user's Halo 2 disc, retargeted onto the Halo 1 Cortana bind (h2_cortana.py)",
+             "mtllib cortana.mtl"]
+    lines += [f"v {x:.7g} {y:.7g} {z:.7g}" for x, y, z in mesh["positions"]]
+    lines += [f"vt {u:.7g} {1.0 - v:.7g}" for u, v in mesh["uvs"]]   # OBJ v up; the H2 texcoord is top-down like the DCMD's
+    lines += [f"vn {x:.5f} {y:.5f} {z:.5f}" for x, y, z in mesh["normals"]]
+    lines.append("usemtl cortana")
+    for a, b, c in np.asarray(mesh["triangles"]) + 1:
+        lines.append(f"f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}")
+    return "\n".join(lines) + "\n"
+
+
+def skin_json(mesh: dict, h1: dict) -> str:
+    """Per OBJ `v`, in order: [n0, n1, w] (H1 node indices, n0's share 0..32767); custom_models.build_blob uses it as is."""
+    rows = [[int(a), int(b), int(round(w * 32767))] for a, b, w in zip(mesh["n0"], mesh["n1"], mesh["w"])]
+    return json.dumps({"format": 1, "nodes": h1["names"], "vertices": rows}, separators=(",", ":")) + "\n"
+
+
+def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT) -> Path:
+    """model.obj + skin.json = Fidelity; the Performance and Balanced tiers as their own OBJ + skin (actor.json "tiers")."""
+    meta = {
+        "format": 1,
+        "name": "H2_Cortana",
+        "origin": "Halo 2 (Xbox) objects\\characters\\cortana\\cortana, hollywood LOD, from the user's own disc (tools/assets/h2_cortana.py)",
+        "donor": H1_MODEL,
+        "skin": "explicit",
+        # H2 shader pass: transparent one sided; the DC draws her additive (add_full)
+        "materials": {"cortana": {"texture": "textures/cortana.png", "kind": "additive", "two_sided": False}},
+        # part-less texture: the scrolling code rain tile (custom_models.build_blob extras, src/level.c MODEL_SHADER_RAIN)
+        "extras": {"cortana_rain": {"texture": "textures/cortana_rain.png", "kind": "additive"}},
+        "tiers": {t: {"obj": f"model_{t}.obj", "skin": f"skin_{t}.json"} for t in ("performance", "balanced")},
+    }
+    png = io.BytesIO()
+    tex.save(png, "PNG")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("actor.json", json.dumps(meta, indent=1) + "\n")
+        z.writestr("model.obj", obj_text(tiers["fidelity"], "fidelity"))
+        z.writestr("skin.json", skin_json(tiers["fidelity"], h1))
+        for t in ("performance", "balanced"):
+            z.writestr(f"model_{t}.obj", obj_text(tiers[t], t))
+            z.writestr(f"skin_{t}.json", skin_json(tiers[t], h1))
+        z.writestr("textures/cortana.png", png.getvalue())
+        rain_png = io.BytesIO()
+        rain.save(rain_png, "PNG")
+        z.writestr("textures/cortana_rain.png", rain_png.getvalue())
+    tmp.replace(out)
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------- preview
+def h1_clips(map_id: str = "a10") -> list:
+    """[(name, worlds (frames, nodes, 4, 4))]: the H1 Cortana gameplay graph clips and her a10 cinematic clips, model node order."""
+    import anim_lib as al
+    from convert_collision import read_pak
+    import halotags as ht
+    root = ROOT / "assets_build" / map_id
+    tags = read_pak(root)
+    m = ht.load_map(map_id)
+    model = next(t for t in m.tags if t.path == H1_MODEL and t.cls in ("mode", "mod2"))
+    names = [n["name"] for n in model.node["nodes"]]
+    parents = [n["parent node index"] for n in model.node["nodes"]]
+    defaults = [(n["default rotation"], n["default translation"]) for n in model.node["nodes"]]
+    graphs = [t.index for t in m.tags if t.path == H1_MODEL and t.cls == "antr"] + [H1_CINEMATIC_GRAPH]
+    out = []
+    for g in graphs:
+        if g not in tags:
+            continue
+        gnodes, anims = al.load_antr(tags[g][1], decode_compressed=True)
+        by = {n: i for i, (n, _p) in enumerate(gnodes)}
+        for a in anims:
+            if a.data is None or not a.frames or a.type == 1:   # overlays (talk, look, emotions) are offsets over a base clip
+                continue
+            frames = np.zeros((a.frames, len(names), 4, 4))
+            for f in range(a.frames):
+                for i in range(len(names)):
+                    gi = by.get(names[i])
+                    q, t = (a.rot[f, gi], a.pos[f, gi]) if gi is not None else defaults[i]
+                    local = np.eye(4)
+                    local[:3, :3] = quat_matrix(np.array(q, np.float64) * np.array([-1, -1, -1, 1]))
+                    local[:3, 3] = t
+                    frames[f, i] = local if parents[i] < 0 else frames[f, parents[i]] @ local
+            out.append((a.name, frames))
+    return out
+
+
+def write_preview(r: dict, h2: dict, h1: dict, tex, tiers: dict, out: Path = PREVIEW):
+    out.mkdir(parents=True, exist_ok=True)
+    tex.save(out / "cortana_h2.png")
+    clips = h1_clips()
+    np.savez_compressed(
+        out / "preview.npz",
+        h1_names=np.array(h1["names"]), h1_parents=np.array(h1["parents"]), h1_bind=h1["worlds"],
+        h1_pos=h1["positions"], h1_tris=h1["triangles"], h1_uv=h1["uvs"], h1_n0=h1["n0"], h1_n1=h1["n1"], h1_w=h1["w"],
+        h2_names=np.array(h2["names"]), h2_parents=np.array(h2["parents"]), h2_bind=h2["worlds"],
+        h2_src_pos=h2["positions"], h2_tris=h2["triangles"], h2_uv=h2["uvs"],
+        h2_pos=r["positions"], h2_n0=r["n0"], h2_n1=r["n1"], h2_w=r["w"],
+        **{f"{t}_{k}": tiers[t][key] for t in tiers if t != "fidelity"
+           for k, key in (("pos", "positions"), ("tris", "triangles"), ("uv", "uvs"), ("n0", "n0"), ("n1", "n1"), ("w", "w"))},
+        clip_names=np.array([c[0] for c in clips]), clip_frames=np.array([len(c[1]) for c in clips]),
+        clip_worlds=np.concatenate([c[1] for c in clips]) if clips else np.zeros((0, len(h1["names"]), 4, 4)),
+    )
+    return out / "preview.npz", [(c[0], len(c[1])) for c in clips]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--report", action="store_true", help="read only: print the fit, write nothing")
+    ap.add_argument("--no-preview", action="store_true", help="skip export/h2/cortana/preview.npz (the Blender check)")
+    ns = ap.parse_args(argv)
+    h2 = hide_layers(load_h2())
+    h1 = load_h1()
+    r = retarget(h2, h1)
+    f = r["fit"]
+    print(f"H2 Cortana: {len(h2['positions'])} vertices, {len(h2['triangles'])} triangles, {len(h2['names'])} bones; "
+          f"H1 rig {len(h1['names'])} nodes, H1 mesh {len(h1['positions'])} vertices {len(h1['triangles'])} triangles")
+    print(f"body scale {f['body']:.4f}; height H1 {np.ptp(h1['positions'][:, 2]):.4f}, H2 fitted {np.ptp(r['positions'][:, 2]):.4f}; "
+          f"width (y) H1 {np.ptp(h1['positions'][:, 1]):.4f}, H2 fitted {np.ptp(r['positions'][:, 1]):.4f}")
+    for name, (l1, l2) in sorted(f["lengths"].items()):
+        print(f"  {name:12} H1 {l1:.4f}  H2 x body {l2:.4f}  stretch {l1 / l2:.2f}")
+    print(f"weight dropped by the two-bone limit: mean {r['dropped'].mean():.3f}, max {r['dropped'].max():.3f}, "
+          f"vertices over 0.1: {(r['dropped'] > 0.1).sum()}")
+    if ns.report:
+        return
+    tex = texture(h2["map"])
+    tiers = tier_meshes(h1)
+    for t, mesh in tiers.items():
+        print(f"  {t:12} {len(mesh['triangles']):5} triangles {len(mesh['positions']):5} vertices  (Halo 2 section slot L{TIER_LODS[t] + 1})")
+    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']))}")
+    if not ns.no_preview:
+        shown = {t: m for t, m in tiers.items() if t != "fidelity"}
+        path, clips = write_preview(r, h2, h1, tex, shown)
+        print(f"wrote {path} ({len(clips)} H1 clips: " + ", ".join(f"{n} {c}" for n, c in clips) + ")")
+
+
+if __name__ == "__main__":
+    main()

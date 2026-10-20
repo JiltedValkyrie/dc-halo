@@ -35,7 +35,10 @@ After a write the CAMPAIGN page shows the result: `Game saved to VMU (N blocks).
 the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the script, devices and groups alone are too many (the older save then stays on the card).
 
 Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (5), map, difficulty, flags (bit 0 won), bsp, track
-count, package id, spawn count, body size, CRC-32 of the body. The body: the script snapshot (track program counters, waits, globals, bits of
+count, package id, spawn count, the allegiance word (16 bits at offset 18, one bit for each of the six pairs of the four fighting factions in the order
+human+covenant, human+flood, human+sentinel, covenant+flood, covenant+sentinel, flood+sentinel, set when a mission script's `ai_allegiance` made the pair friendly: `gameplay_t.friend_mask`
+via `level.c allegiance_pack`; it was a 0 pad before, so an older file reads 0 = none, and a bit above the sixth makes the file `SAVE_CORRUPT`; it sits outside the body checksum, only
+its range is checked), body size, CRC-32 of the body. The body: the script snapshot (track program counters, waits, globals, bits of
 placed / dead units and created / destroyed objects, device positions and powers by object name, unit health fractions and flags, nav
 points, help text state), the level state (eye, yaw, pitch, crouch height, HUD flags, input lock, cinematic flag, look invert override,
 vitality maximums, looping music tag and alternate), the player (health, shield, grenades by type, shield switch), the weapon inventory (kind

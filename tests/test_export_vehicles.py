@@ -150,7 +150,8 @@ class FormatTests(unittest.TestCase):
     def test_build_map_runs_the_vehicle_steps_only_for_a_map_with_vehicles(self):
         self.assertTrue(bm.has_vehicles("a30"))
         self.assertTrue(bm.has_vehicles("a50"))   # work item J1: the c_dropship, gun turret, pelican and wraith palette
-        for name in ("a10", "b30", "c40", "d40"):
+        self.assertTrue(bm.has_vehicles("b30"))   # work item K2: the Pelicans, c_dropships and the beach Warthog
+        for name in ("a10", "b40", "c40", "d40"):
             self.assertFalse(bm.has_vehicles(name), name)
         steps = bm.steps("a30")
         self.assertIn("--vehicle-lod", steps["models"])
@@ -159,7 +160,7 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(order[order.index("anims") + 1], "vehicles")
         self.assertLess(order.index("models"), order.index("vehicles"))
         self.assertLess(order.index("bsp"), order.index("vehicles"))
-        for name in ("b30", "b40", "c20"):
+        for name in ("b40", "c20"):
             other = bm.steps(name)
             self.assertNotIn("vehicles", other)
             self.assertNotIn("--vehicle-lod", other["models"])
@@ -345,7 +346,7 @@ class A30Tests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         for k, o, s in self.rows:
             if k & 0xE0000000 == 0x20000000:
-                self.assertIn(self.anims[o:o + 4], (b"DCDV", b"DCVS"), hex(k))
+                self.assertIn(self.anims[o:o + 4], (b"DCDV", b"DCVS", b"DCMC"), hex(k))   # DCMC: melee clips, key 0x30000000 | antr
         # no antr is both a machine's (DCDV) and a vehicle's / rider's (DCVS)
         by_antr = {}
         for k, o, s in self.rows:

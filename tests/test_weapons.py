@@ -32,8 +32,10 @@ def run_c(test, sources, args=(), defines=()):
 
 class HostTests(unittest.TestCase):
     def test_gameplay(self):
-        a10, c40 = ROOT / "assets_build/a10/weapons.bin", ROOT / "assets_build/c40/weapons.bin"
+        a10, c40, b30 = (ROOT / f"assets_build/{m}/weapons.bin" for m in ("a10", "c40", "b30"))
         args = [p for p in (a10, c40) if p.exists()] if a10.exists() else []
+        if len(args) == 2 and b30.exists():
+            args.append(b30)   # the AI melee tests (hunter, energy sword elite) read b30's variant rows
         out = run_c("gameplay_test.c", ["gameplay.c", "weapon.c", "collision.c"], args, ["-Dmemalign(a,n)=malloc(n)"])
         self.assertIn("; ok", out, out)
         self.assertNotIn("FAIL", out, out)
@@ -518,11 +520,14 @@ class ExporterUnitTests(unittest.TestCase):
         self.assertEqual((info["melee_range"], info["grenade_chance"], info["body_vitality"]), (1.75, 0.5, 30.0))   # melee, grenades, vitality: the variant's
         self.assertEqual(info["gp_kind"], 4)
 
-    def test_gp_kind_follows_convert_campaign(self):
+    def test_gp_kind_follows_the_spawn_row_rule(self):
+        """gp_kind is the kind of tools/assets/actor_kinds.py, the rule convert_campaign.py's spawn rows use (the Flood tokens come before "elite")."""
         tag = self.Tag(1, "v", self.actv())
         for path, kind in (("characters\\hunter\\hunter", 5), ("characters\\elite\\elite", 4), ("characters\\jackal\\jackal major", 3),
                            ("characters\\grunt\\grunt specops", 2), ("characters\\marine_armored\\marine_armored", 1), ("characters\\crewman\\crewman", 0),
-                           ("characters\\floodcombat elite\\floodcombat elite", 4), ("characters\\sentinel\\sentinel", 0)):
+                           ("characters\\floodcombat elite\\floodcombat elite", 6), ("characters\\floodcombat_human\\floodcombat_human", 6),
+                           ("characters\\flood_infection\\flood_infection nopop", 7), ("characters\\floodcarrier\\floodcarrier", 8),
+                           ("characters\\sentinel\\sentinel", 9), ("characters\\monitor\\monitor_no_light", 10)):
             self.assertEqual(ex.ai_fire_record(tag, tag, path, None)[1]["gp_kind"], kind, path)
 
     @staticmethod

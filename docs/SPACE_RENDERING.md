@@ -68,6 +68,47 @@ Validation: Dreamcast build and CDI generation; numerical perspective/depth
 check. Emulator/hardware visual confirmation still needed: opening camera
 pan, ring beyond 2,048 units, ship crossing ring, native and reduced resolution.
 
+## Ring night side (multiply shaders)
+
+Bug: in x10 the ring showed a grey-to-white band hiding the inner ring texture. `scenery\halo\halo` (tag 1689) has three
+shaders: `halo inner ring` (soso), `halo outer ring` (soso, corroded metal detail) and `halo inner ring shadow` (schi, 170
+triangles over the inner ring). The shadow's framebuffer blend is **multiply**; `convert_bsp.base_map` filed every
+non-additive transparent blend as alpha (kind 1), so the shadow bitmap itself was painted over the ring.
+
+OpenCE: `source/rasterizer/xbox/rasterizer_xbox.c` `rasterizer_set_framebuffer_blend_function`: multiply is
+`D3DBLEND_DESTCOLOR / D3DBLEND_ZERO`, frame = frame x texel. White leaves the ring as is, the dark end shades its night side.
+
+Port: shader kind 5 (multiply) for schi/scex/sotr with blend `multiply`. `level.c multiply_header` swaps the TR header's
+blend to `DESTCOLOR / ZERO`; models, BSP chunks and sky parts draw it unlit (white vertices) and unfogged (fog would tint
+the factor; no fog in space). Same fix for `cinematics\effects\cortana effects\shaders\cortana base` (sotr, one map, no
+stages), Cortana's holo pedestal disc. `levels\a10\shaders\cryo glass tint` is also multiply but has no map: not drawn,
+unchanged. a30, a50, b30 have no multiply shaders. Assets: `tools/assets/refresh_materials.py --map a10 --stage` (2
+bindings). Map editor preview draws kind 5 the same way.
+
+Validation: host test (`test_assets` multiply kind), Dreamcast build. Visual check in emulator pending.
+
+## Ring water sheen
+
+OpenCE: `halo inner ring` (soso) has reflection cube `scenery\halo\bitmaps\cubemap halo`, perpendicular brightness 1 tint
+(0.60, 0.59, 0.76), parallel brightness 1 tint (1.0, 0.98, 0.98), cutoff 0, so `rasterizer_xbox_models.c:1748-1761` gives
+`reflection_fraction` 1. The pixel shader adds `cube(R) x tint x fresnel x multipurpose RED` (`env_reflect.py` header). RED of
+`halo inner ring multi` is white on the oceans and black on land: the oceans get a moving sun glint, land stays matte.
+
+Dreamcast constraint: the visor's per-vertex mask cannot carry it. The inner ring is 145 vertex columns by 2 rows over six
+repeats of a 2048 x 128 map (about 85 mask texels per column), and the PVR has one texture per pass.
+
+Port (`tools/assets/ring_sheen.py`, `level.c draw_ring_part`, `ring_vertices`):
+- The RED channel becomes its own texture: 256 px square, mipmapped, VQ, bitmaps.pak data index `0xF0` of the multipurpose tag.
+- An env record at level 5 (`ENV_LEVEL_RING`, mask tag in ext bits 8..31) on the inner ring shader.
+- One additive GEQUAL pass of the part: texture = mask with the base uv (wrapped), vertex colour = `env_vertex` tints and
+  Fresnel times the sphere map sampled along R (`env_probe.h`), times the lighting reflection tint (default alpha 0.5).
+- Always drawn, no video setting (user ruling 2026-10-20).
+
+Remaining departures: the glint is Gouraud between vertices instead of per pixel, so it is softer and wider; the coastlines are
+exact. No -Z pole fade (the map is sampled at each vertex). The outer ring's metal reflection is not drawn.
+
+The gameplay sky rings are a different asset; their invented sheen is in [MAPS.md](MAPS.md) "Sky ring sheen".
+
 ## Sky sphere follows the camera
 
 Bug: the backdrop was a screen-space quad scrolled by `yaw / 2pi`, so the whole texture spanned one screen width. A

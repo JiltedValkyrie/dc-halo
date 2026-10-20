@@ -15,7 +15,7 @@
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
 static text_atlas_t fonts[2];
 static float aspect=1;
-float hud_scale=1.0f;
+float hud_scale=1.0f,hud_scale_x=1.0f;
 void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }
 static int make_atlas(text_atlas_t *out,font_id_t font) {
     if(!font_ready()) return -1;
@@ -73,7 +73,7 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
         pvr_vertex_t v={0};v.argb=color;v.z=2000;
         float draw_x=320+(x-CELL_PAD*k-320)*aspect;
         float w=CELL_W*k*aspect,h=CELL_H*k;
-        float sx=draw_x*hud_scale,sy=y*hud_scale;w*=hud_scale;h*=hud_scale;
+        float sx=draw_x*hud_scale_x,sy=y*hud_scale;w*=hud_scale_x;h*=hud_scale;
         v.flags=PVR_CMD_VERTEX;v.x=sx;v.y=sy;v.u=u;v.v=vv;pvr_prim(&v,sizeof(v));
         v.x=sx+w;v.u=u+du;pvr_prim(&v,sizeof(v));
         v.x=sx;v.y=sy+h;v.u=u;v.v=vv+dv;pvr_prim(&v,sizeof(v));

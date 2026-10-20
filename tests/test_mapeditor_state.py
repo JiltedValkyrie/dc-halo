@@ -768,6 +768,8 @@ class LodEdits(StateCase):
         import re
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
         block = re.search(r"HERO_MODELS\[\]\s*=\s*\{(.*?)\};", src, re.S).group(1)
+        for macro, text in re.findall(r'#define (\w+_MODEL_NAME) ("(?:[^"\\]|\\.)*")', src):   # a name written as a #define (CHIEF_MODEL_NAME) is the same string
+            block = re.sub(rf"\b{macro}\b", lambda _m, text=text: text, block)
         names = tuple(n.encode().decode("unicode_escape") for n in re.findall(r'"((?:[^"\\]|\\.)*)"', block))
         self.assertEqual(names, S.HERO_MODELS)
         self.assertEqual(float(re.search(r"#define ACTOR_LOW_DISTANCE ([0-9.]+)f", src).group(1)), S.ACTOR_LOW_DISTANCE)

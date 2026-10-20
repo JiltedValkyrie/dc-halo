@@ -71,6 +71,11 @@ What the Dreamcast checkpoint holds and drops:
   (40 -> 52 B): `gameplay_t` 47,700 -> **50,412 B** (+2,712 B in the snapshot). The checkpoint copy restores the burst state, the link and the
   player's maxima with the rest, and a live fight resumed from a copy is bit for bit the same (`tests/gameplay_test.c` `fight_determinism`). The weapon
   tables themselves (`weapon.c`) are not state.
+- **Allegiance (2026-10-20).** `gameplay_t.friend_mask` (the faction pairs a mission script's `ai_allegiance` made friendly, OpenCE `game/game_allegiance.c`) is in the
+  by-value copy: a revert to a checkpoint made before the script ran un-allies the pair, and the script, restored to the same instant, makes it again. The VMU save keeps it in
+  the header's allegiance word (`save_t.allegiance`, [SAVEGAME.md](SAVEGAME.md)): `save_apply` runs `gameplay_init` (which is `game_allegiance_initialize_for_new_map`: only each
+  faction's diagonal is friendly) and then `allegiance_apply` of the word, so a loaded game has the pairs the checkpoint had. Not kept: OpenCE's incident counter and its decay
+  (`game_allegiance_incident`), because the port does not model the betrayal rule ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Allegiance and faction tests").
 - **Not saved: the corpse pool.** `src/corpse.c` (16 slots, 772 B, pointer-free) is cosmetic state owned by `level.c`, with its
   level-side blend, visibility cache, pending ping and deferred weapon drop tables. `restore_checkpoint`, `campaign_begin_state` and
   `unload_models` empty it through `actor_death_reset` (a restore and a new game discard the deferred weapon drops, a BSP unload

@@ -24,7 +24,7 @@ Model blob (little endian):
                permutation markers first (region/permutation 0xFF: always present), then every instance of the model-level
                markers (gbxmodel `markers`, sorted by name as in the tag) with the region and the permutation index local to it:
                OpenCE models.c:832 model_get_marker_by_name keeps an instance when the region's chosen permutation is that one
-  shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass), base_bitmap_tag u32 (0xFFFFFFFF none),
+  shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass, 5 multiply), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
                picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation)
   geom    8B : first_part u16, part_count u16, pad 4
@@ -41,7 +41,11 @@ Model blob (little endian):
               byte (byte 15, 255 = 1.0).  The visor part also has two TESSELLATED ALTERNATIVES (4x and 16x triangles, env_reflect.subdivide, masks fitted again)
               stored as parts at the end of the part table that no geometry lists, their vertices and indices after the geometry's; the base part's record
               bytes 32..35 (the old pad) hold their part index + 1 (u16 each, 0 none), see src/env_levels.h env_mesh_for_level.  The stats "triangles" and
-              "vertices" count the geometry only (the seated Chief gate of test_vehicle_draw reads them); "env_tess" lists the alternatives."""
+              "vertices" count the geometry only (the seated Chief gate of test_vehicle_draw reads them); "env_tess" lists the alternatives.
+  tier    4B (optional, HERO_TIERS models only, last section, 32 B aligned, one per perm): balanced geometry s16, fidelity geometry s16 (-1: lod0). Header
+              @88 tier_off u32, @92 tier_count u32 (= perms); both 0 otherwise. The tier geometries follow the tessellated alternatives; a tier's whole
+              visor repeats the near visor's part record (same vertices, same alternatives). Not in "triangles" / "vertices"; "tiers" lists them.
+              src/model_tier.h picks one by OBJECT DETAIL."""
 import json
 import math
 import struct
@@ -56,6 +60,7 @@ import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated models from import/3d)
 import env_reflect as er  # noqa: E402  (the Chief visor reflection record)
 import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
+import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen: x10 masked pass, invented sky ring sheen)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -119,9 +124,9 @@ FP_WEAPON_BUDGET = 600
 FP_DEVIATION = 0.015
 
 
-def decimate_part(v, tris):
-    """Quadric edge-collapse (halo-64, CC0) a part to ratio x its triangles; unused vertices dropped."""
-    ratio, max_dev = DECIMATE
+def decimate_part(v, tris, spec=None):
+    """Quadric edge-collapse (halo-64, CC0) a part to ratio x its triangles; unused vertices dropped. spec (ratio, max_deviation), default DECIMATE."""
+    ratio, max_dev = spec or DECIMATE
     n = len(tris) // 3
     target = int(n * ratio)
     if n < DECIMATE_MIN_TRIS or target >= n:
@@ -180,6 +185,14 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "
 # the armor stays in the 1200 budget, because the seated Chief rides in the a30 Warthog (test_vehicle_draw A30BudgetTests triangle gate: whole
 # Chief undecimated is 2176 triangles, 1379 before, gate 3000). Review follow-up 2026-10-19.
 FULL_DETAIL_MODELS = {"characters\\cyborg\\cyborg"}
+# Hero detail tiers (user ruling 2026-10-20: "better looking Chief", the budget rule broken on purpose): extra near geometries the runtime draws
+# instead of lod0 at OBJECT DETAIL Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier: the Chief's triangle budget for the model
+# as drawn (the visor stays whole, FULL_DETAIL_MODELS), the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE); None = the
+# undecimated source. Fidelity is OpenCE: models.c:1046-1051 render_model has no triangle budget, a cinematic movie star gets REAL_MAX pixels
+# (render_objects.c:454) and the hands draw with 0 pixels (first_person_weapons.c:583-596) over all-zero cutoffs, so super high. Performance keeps
+# lod0 (the 1200 budget / the 0.5 hands), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character LOD).
+HERO_TIERS = {"characters\\cyborg\\cyborg": (1600, None), "characters\\cyborg\\fp\\fp": (0.8, None)}
+TIER_NAMES = ("balanced", "fidelity")
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
 REFLECT = None   # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
@@ -405,6 +418,10 @@ def convert(m, tag, only_low=False):
     vehicle = tag.index in VEHICLE_MODELS and not only_low
     env_src = {}
     for i, s in enumerate(shaders):
+        ring = None if only_low else rs.env_source(m, tag, s["shader"])   # (soso, cube, spec, mask tag): its own pass, not the opt-out catalog
+        if ring:
+            env_src[i] = ring
+            continue
         src = er.shader_env_source(s["shader"])
         spec = er.spec_for(s["shader"])
         if not src and vehicle:
@@ -456,20 +473,20 @@ def convert(m, tag, only_low=False):
     budget = None if (DECIMATE or only_low or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     if vehicle and budget is not None:
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
-    read = {}   # geometry index -> [(part, vertices, triangles)] as stored
+    read = {}   # (geometry index, raw) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source)
 
-    def parts_of(gi):
-        if gi not in read:
-            read[gi] = []
+    def parts_of(gi, raw=False):
+        if (gi, raw) not in read:
+            read[(gi, raw)] = []
             for pi, p in enumerate(geoms[gi]["parts"]):
                 if p["vertex count"] and p["triangle count"]:
                     v, tris = read_part(m, p)
                     if (gi, pi) in OVERRIDE:
                         v, tris = OVERRIDE[(gi, pi)](v, tris)
-                    elif DECIMATE:
+                    elif DECIMATE and not raw:
                         v, tris = decimate_part(v, tris)
-                    read[gi].append((p, v, tris))
-        return read[gi]
+                    read[(gi, raw)].append((p, v, tris))
+        return read[(gi, raw)]
 
     def gtris(gi):
         return sum(len(t) // 3 for _, _, t in parts_of(gi))
@@ -502,6 +519,38 @@ def convert(m, tag, only_low=False):
     tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
     wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
     vcount = icount = 0
+    visor_parts = {}   # (geometry index, part position) -> part index of a near visor kept whole: a hero tier reuses its record (and its tessellations)
+
+    def is_full_visor(p, role):   # the visor stays whole (comment at FULL_DETAIL_MODELS), not the armor
+        return role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src and env_src[p["shader index"]][2].full_detail
+
+    def emit_part(p, v, tris, role, tier=False):
+        """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I."""
+        nonlocal vcount, icount
+        sh = p["shader index"]
+        tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
+        if 0 <= sh < len(shaders) and not tier:   # a hero tier leaves the two sided vote to the base geometries (Performance stays byte-identical)
+            w = wind.setdefault(sh, [0, 0])
+            w[0] += weak
+            w[1] += len(tris) // 3
+        # Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last
+        # one's, so a part stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped.
+        v, tris = bone_sorted(v, tris)
+        nv = len(v)
+        if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
+            v = v.copy()
+            v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
+        flags = p["flags"] if isinstance(p["flags"], int) else 0
+        if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
+            flags |= PART_CINEMATIC_ONLY
+        if sh in env_src and role == "near" and env_src[sh][2].tess and not tier:
+            tess_jobs.append((len(parts), sh, v, tris))   # the tessellated alternatives are made once the geometry is complete
+        parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
+        V.append(v)
+        I.append(np.array(tris, np.uint16))
+        vcount += nv
+        icount += len(tris)
+
     for key in sorted(need):
         if key in alias:
             continue
@@ -510,9 +559,9 @@ def convert(m, tag, only_low=False):
         first_part = len(parts)
         total = sum(len(t) // 3 for _, _, t in parts_of(gi))
         target = target_for(gi, role)
-        for p, v, tris in parts_of(gi):
+        for k, (p, v, tris) in enumerate(parts_of(gi)):
             n = len(tris) // 3
-            full_visor = role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src and env_src[p["shader index"]][2].full_detail   # the visor stays whole (comment at FULL_DETAIL_MODELS), not the armor
+            full_visor = is_full_visor(p, role)
             if target < total and n > 8 and not full_visor:
                 share = max(8, target * n // total)
                 # Articulated models share neck/shoulder seams between shader
@@ -523,29 +572,9 @@ def convert(m, tag, only_low=False):
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
                     v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
-            sh = p["shader index"]
-            tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
-            if 0 <= sh < len(shaders):
-                w = wind.setdefault(sh, [0, 0])
-                w[0] += weak
-                w[1] += len(tris) // 3
-            # Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last
-            # one's, so a part stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped.
-            v, tris = bone_sorted(v, tris)
-            nv = len(v)
-            if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
-                v = v.copy()
-                v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
-            flags = p["flags"] if isinstance(p["flags"], int) else 0
-            if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
-                flags |= PART_CINEMATIC_ONLY
-            if sh in env_src and role == "near" and env_src[sh][2].tess:
-                tess_jobs.append((len(parts), sh, v, tris))   # the tessellated alternatives are made once the geometry is complete
-            parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
-            V.append(v)
-            I.append(np.array(tris, np.uint16))
-            vcount += nv
-            icount += len(tris)
+            elif full_visor and not DECIMATE:
+                visor_parts[(gi, k)] = len(parts)
+            emit_part(p, v, tris, role)
         out_geoms.append((first_part, len(parts) - first_part))
     for k, v in alias.items():
         geom_map[k] = geom_map[v]
@@ -568,6 +597,42 @@ def convert(m, tag, only_low=False):
             alts.append(len(parts))
             tess_report.append(dict(part=part_index, level=level, vertices=len(v2), triangles=len(t2) // 3))
         alt_of[part_index] = tuple(alts)
+    env_vcount, env_icount = vcount, icount
+    # Hero detail tiers (HERO_TIERS): after the tessellations, so every other model and the base geometries are stored as before. A tier's visor is the
+    # base near visor (kept whole): its record is repeated in the tier geometry, same vertices, same tessellated alternatives.
+    tiers = HERO_TIERS.get(tag.path) if not only_low and DECIMATE == MODEL_DECIMATE.get(tag.path) else None
+    tier_geom, tier_report = {}, []   # (tier, source geometry) -> output geometry
+    if tiers:
+        raw_total = sum(max((sum(len(t) // 3 for _, _, t in parts_of(b, True)) for _, b, _, _, _ in perms[f:f + c] if b >= 0), default=0)
+                        for _, f, c in regions)
+        for ti, spec in enumerate(tiers):
+            for gi in sorted({b for _, b, _, _, _ in perms if b >= 0}):
+                if spec is None and not DECIMATE and ratio >= 1.0:   # the base near version is already the whole source
+                    tier_geom[(ti, gi)] = geom_map[(gi, "near")]
+                    continue
+                src = parts_of(gi, True)
+                total = sum(len(t) // 3 for _, _, t in src)
+                target = total if spec is None or isinstance(spec, float) else min(total, int(total * spec / max(1, raw_total)))
+                first_part = len(parts)
+                for k, (p, v, tris) in enumerate(src):
+                    if (gi, k) in visor_parts:
+                        base = visor_parts[(gi, k)]
+                        parts.append(parts[base])
+                        if base in alt_of:
+                            alt_of[len(parts) - 1] = alt_of[base]
+                        continue
+                    if isinstance(spec, float):
+                        v, tris = decimate_part(v, tris, (spec, None))
+                    elif target < total and len(tris) // 3 > 8 and not is_full_visor(p, "near"):
+                        v, tris = decimate_to(v, tris, max(8, target * (len(tris) // 3) // total), True)
+                    emit_part(p, v, tris, "near", tier=True)
+                tier_geom[(ti, gi)] = len(out_geoms)
+                out_geoms.append((first_part, len(parts) - first_part))
+            for _, b, _, _, _ in perms[:1]:
+                if b >= 0:
+                    first, count = out_geoms[tier_geom[(ti, b)]]
+                    tier_report.append(dict(tier=TIER_NAMES[ti], triangles=sum(r[5] for r in parts[first:first + count]) // 3,
+                                            vertices=sum(r[3] for r in parts[first:first + count])))
     Va = np.concatenate(V) if V else np.zeros(0, np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
     Ia = np.concatenate(I) if I else np.zeros(0, np.uint16)
     if len(Va) and Va["n0"].max() >= max(1, len(nodes)):
@@ -606,6 +671,9 @@ def convert(m, tag, only_low=False):
     if env_src:
         sec["env"] = b"".join(er.ENV_ENTRY.pack(*(er.env_entry(*env_src[i]) if i in env_src else er.ENV_EMPTY)) for i in range(len(shaders)))
         order.append("env")
+    if tier_geom:
+        sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(len(TIER_NAMES)))) for _, best, _, _, _ in perms)
+        order.append("tier")
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
@@ -619,13 +687,17 @@ def convert(m, tag, only_low=False):
         out += sec[k]
     if env_src:
         out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
+    if tier_geom:
+        out[88:96] = struct.pack("<II", offs[order.index("tier")], len(perms))
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=geom_vcount, triangles=geom_icount // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
                  detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
                          for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF],
-                 env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index) for i in sorted(env_src)],
-                 env_tess=tess_report, env_extra_vertices=len(Va) - geom_vcount, env_extra_triangles=(len(Ia) - geom_icount) // 3)
+                 env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index if env_src[i][1] else None) for i in sorted(env_src)],
+                 env_tess=tess_report, env_extra_vertices=env_vcount - geom_vcount, env_extra_triangles=(env_icount - geom_icount) // 3)
+    if tier_report:
+        stats["tiers"] = tier_report
     if vehicle and budget is not None:
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK)
     return bytes(out), stats, (Va, Ia, geom_parts)

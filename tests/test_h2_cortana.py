@@ -1,0 +1,315 @@
+"""Halo 2 Cortana swap: the H2 map reader, the retarget onto the H1 rig, explicit package skinning and the preferred-model step
+(tools/assets/h2map.py, h2_cortana.py, custom_models.read_skin / build_blob, apply_preferred_models.py). Synthetic parts always run;
+the parts on real data skip without export/h2/maps (the user's Halo 2 disc) or assets_build/a10. Nothing here writes the real build."""
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import apply_preferred_models as apm  # noqa: E402
+import custom_models as cu  # noqa: E402
+import h2_cortana as hc  # noqa: E402
+import h2map  # noqa: E402
+
+ASSETS = ROOT / "assets_build" / "a10"
+FILES = ("models.pak", "models.json", "bitmaps.pak", "bitmaps.json", "tagindex.bin")
+HAVE_A10 = all((ASSETS / f).exists() for f in FILES)
+HAVE_H2 = hc.H2_SOURCE.is_file()
+CORTANA = 390   # characters\cortana\cortana in a10
+
+TRI = """v 0 0 0.1
+v 0.01 0 0.1
+v 0 0.01 0.1
+vt 0 0
+vt 1 0
+vt 0 1
+usemtl {mat}
+f 1/1 2/2 3/3
+"""
+
+
+def skin_text(nodes, rows):
+    return json.dumps({"format": 1, "nodes": [f"n{i}" for i in range(nodes)], "vertices": rows})
+
+
+class Unpacking(unittest.TestCase):
+    def test_normal_unpacks_11_11_10_signed(self):
+        x, y, z = 1023, (2048 - 1023) & 0x7FF, 0   # +1, -1, 0
+        n = h2map.unpack_normal(np.array([x | (y << 11) | (z << 22)], np.uint32))
+        np.testing.assert_allclose(n[0], np.array([1, -1, 0]) / np.sqrt(2), atol=1e-6)
+
+    def test_every_h2_bone_has_a_row_and_fitted_rows_name_bip01_nodes(self):
+        for name, (h1, fit) in hc.BONE_MAP.items():
+            self.assertTrue(h1.startswith(("bip01 ", "frame ")), name)
+            if fit:
+                self.assertTrue(h1.startswith("bip01 "), name)
+
+
+class Deform(unittest.TestCase):
+    """One bone along +x, origin 0, child joint at 1; the H1 node sits at z = 5, the bone 1.5x longer at body scale 0.5."""
+
+    def setUp(self):
+        self.h2 = {"worlds": np.array([np.eye(4)])}
+        w1 = np.eye(4)
+        w1[2, 3] = 5.0
+        self.h1 = {"worlds": np.array([w1])}
+        self.f = dict(anchor=np.array([0]), target=np.array([0]), ratio=np.array([1.5]), span=np.array([1.0]), body=0.5)
+
+    def test_segment_stretches_past_child_shifts_behind_origin_does_not(self):
+        pts = np.array([[0.5, 0.2, 0.0], [3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]])
+        out = hc.deform(self.f, self.h2, self.h1, np.zeros(3, np.int64), pts)
+        np.testing.assert_allclose(out[0], [0.375, 0.1, 5.0])            # 0.5 * 1.5 * 0.5, cross axis body only
+        np.testing.assert_allclose(out[1], [(3.0 + 0.5) * 0.5, 0, 5.0])  # past the joint: shifted by the stretch of the segment
+        np.testing.assert_allclose(out[2], [-0.5, 0, 5.0])               # behind the origin: body scale only
+
+
+class ExplicitSkin(unittest.TestCase):
+    def donor(self):
+        return (ASSETS / "models.pak").read_bytes() and dict(cu.read_models((ASSETS / "models.pak").read_bytes()))[CORTANA]
+
+    @unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+    def test_read_skin_checks_the_node_list_and_ranges(self):
+        donor = self.donor()
+        nodes = int(np.frombuffer(donor, "<u2", 1, 4)[0])
+        rows = cu.read_skin(skin_text(nodes, [[1, 2, 30000]] * 3), donor)
+        self.assertEqual(rows.tolist(), [[1, 2, 30000]] * 3)
+        for bad in (skin_text(nodes - 1, [[0, 0, 1]]), skin_text(nodes, [[nodes, 0, 1]]), skin_text(nodes, [[0, 0, 40000]]), "{"):
+            with self.assertRaises(cu.CustomModelError):
+                cu.read_skin(bad, donor)
+
+    @unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+    def test_build_blob_takes_the_package_bones_per_obj_vertex(self):
+        donor = self.donor()
+        nodes = int(np.frombuffer(donor, "<u2", 1, 4)[0])
+        groups = cu.parse_obj_materials(TRI.format(mat="m"))
+        skin = np.array([[3, 4, 32767], [5, 6, 16000], [7, 7, 32767]])
+        blob, stats = cu.build_blob(donor, groups, {"m": {"kind": "additive"}}, {"m": 1}, skin=skin)
+        from tools.mapeditor import formats as F
+        d = F.parse_dcmd_blob(blob)
+        got = {tuple(round(float(x), 4) for x in v["p"]): (int(v["n0"]), int(v["n1"]), int(v["w"])) for v in d.verts}
+        self.assertEqual(got[(0.0, 0.0, 0.1)], (3, 4, 32767))
+        self.assertEqual(got[(0.01, 0.0, 0.1)], (5, 6, 16000))
+        self.assertEqual(got[(0.0, 0.01, 0.1)], (7, 7, 32767))
+        self.assertEqual(len(d.nodes), nodes)
+        with self.assertRaises(cu.CustomModelError):   # fewer skin rows than OBJ vertices
+            cu.build_blob(donor, groups, {"m": {}}, {"m": 1}, skin=skin[:2])
+
+
+@unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+class PreferredSwap(unittest.TestCase):
+    """A package with other material names reuses the earlier package's bitmap tag (no orphan texture row)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.root = self.dir / "a10"
+        self.root.mkdir()
+        for f in FILES:
+            shutil.copy(ASSETS / f, self.root / f)
+        prefer = self.dir / "import" / "prefer"
+        self.pkg = prefer / "characters" / "cortana" / "cortana.dcactor"
+        self.pkg.parent.mkdir(parents=True)
+        for name, value in (("ROOT", self.dir), ("PREFER", prefer)):
+            old = getattr(apm, name)
+            setattr(apm, name, value)
+            self.addCleanup(setattr, apm, name, old)
+        donor = dict(cu.read_models((ASSETS / "models.pak").read_bytes()))[CORTANA]
+        self.nodes = int(np.frombuffer(donor, "<u2", 1, 4)[0])
+
+    def write(self, mat, skin=True, extras=False):
+        from PIL import Image
+        png = io.BytesIO()
+        Image.new("RGBA", (8, 8), (10, 20, 200, 255)).save(png, "PNG")
+        meta = {"format": 1, "donor": "characters\\cortana\\cortana", "materials": {mat: {"texture": "t.png", "kind": "additive"}}}
+        if extras:
+            meta["extras"] = {"rain": {"texture": "t.png", "kind": "additive"}}
+        with zipfile.ZipFile(self.pkg, "w") as z:
+            z.writestr("actor.json", json.dumps(meta))
+            z.writestr("model.obj", TRI.format(mat=mat))
+            z.writestr("t.png", png.getvalue())
+            if skin:
+                z.writestr("skin.json", skin_text(self.nodes, [[0, 0, 32767]] * 3))
+
+    def preferred_rows(self):
+        rows = cu.read_tagindex((self.root / "tagindex.bin").read_bytes())
+        return {i: n for i, (_c, n, _u) in enumerate(rows) if n.startswith("preferred\\characters\\cortana\\cortana\\")}
+
+    def test_material_rename_reuses_the_tag_and_explicit_skin_is_signed(self):
+        self.write("first")
+        apm.apply(self.root)
+        first = self.preferred_rows()
+        self.assertEqual(list(first.values()), ["preferred\\characters\\cortana\\cortana\\first"])
+        self.write("second")
+        apm.apply(self.root)
+        second = self.preferred_rows()
+        self.assertEqual(second, {next(iter(first)): "preferred\\characters\\cortana\\cortana\\second"})
+        bitmaps = [b for b in json.loads((self.root / "bitmaps.json").read_text()) if b["name"].startswith("preferred\\")]
+        self.assertEqual([b["name"] for b in bitmaps], ["preferred\\characters\\cortana\\cortana\\second"])
+        info = next(m for m in json.loads((self.root / "models.json").read_text()) if m["tag"] == CORTANA)
+        self.assertTrue(info["preferred_skin"].startswith("explicit:"))
+        self.assertIn(info["triangles"], (1, 2))   # orient() may give a lone one-sided triangle its back face
+
+    def shaders_of(self):
+        import struct
+        blob = dict(cu.read_models((self.root / "models.pak").read_bytes()))[CORTANA]
+        count = struct.unpack_from("<H", blob, 12)[0]
+        off = struct.unpack_from("<9I", blob, 36)[4]
+        return [struct.unpack_from("<IHHII", blob, off + 16 * i) for i in range(count)]
+
+    def test_extras_become_a_part_less_flagged_shader_with_its_own_bitmap(self):
+        prefix = "preferred\\characters\\cortana\\cortana\\"
+        self.write("first", extras=True)
+        apm.apply(self.root)
+        rows = self.preferred_rows()
+        self.assertEqual(sorted(rows.values()), [prefix + "first", prefix + "rain"])
+        by_name = {n.rsplit("\\", 1)[1]: i for i, n in rows.items()}
+        shaders = self.shaders_of()
+        self.assertEqual(len(shaders), 2)
+        self.assertEqual((shaders[0][3], shaders[0][4] & cu.SHADER_RAIN), (by_name["first"], 0))   # (bit 0, two sided, may be set for a lone triangle)
+        self.assertEqual((shaders[1][2], shaders[1][3], shaders[1][4]), (2, by_name["rain"], cu.SHADER_RAIN))   # additive, no part uses it
+        # a package built without the extras is rebuilt without them, and with them again, keeping one rain tag
+        self.write("first")
+        apm.apply(self.root)
+        self.assertEqual(len(self.shaders_of()), 1)
+        self.write("first", extras=True)
+        apm.apply(self.root)
+        self.assertEqual(len(self.shaders_of()), 2)
+        self.assertEqual(len([n for n in self.preferred_rows().values() if n.endswith("rain")]), 1)
+
+
+@unittest.skipUnless(HAVE_H2 and HAVE_A10, "needs export/h2/maps (Halo 2 disc) and assets_build/a10")
+class RealCortana(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.h2 = hc.load_h2()
+        cls.h1 = hc.load_h1()
+        cls.r = hc.retarget(cls.h2, cls.h1)
+
+    def test_h2_hollywood_lod_reads_whole(self):
+        self.assertEqual((len(self.h2["positions"]), len(self.h2["triangles"]), len(self.h2["names"])), (1999, 2688, 65))
+        np.testing.assert_allclose(self.h2["weights"].sum(1), 1.0, atol=1e-9)
+        self.assertLess(self.h2["bones"].max(), 65)
+
+    def test_fitted_cortana_is_h1_sized_and_her_face_rides_the_head_rigidly(self):
+        h1, r = self.h1["positions"], self.r["positions"]
+        self.assertAlmostEqual(np.ptp(r[:, 2]) / np.ptp(h1[:, 2]), 1.0, delta=0.05)
+        self.assertAlmostEqual(np.ptp(r[:, 1]) / np.ptp(h1[:, 1]), 1.0, delta=0.05)
+        f, names = self.r["fit"], self.h2["names"]
+        head = names.index("head")
+        only_head = np.all((f["anchor"][self.h2["bones"]] == head) | (self.h2["weights"] < 1e-9), axis=1)
+        q = hc.deform(f, self.h2, self.h1, np.full(only_head.sum(), head), self.h2["positions"][only_head])
+        np.testing.assert_allclose(r[only_head], q, atol=1e-9)
+
+    def test_skin_names_h1_nodes_two_per_vertex(self):
+        self.assertLess(max(self.r["n0"].max(), self.r["n1"].max()), len(self.h1["names"]))
+        self.assertTrue(((self.r["w"] >= 0.5) & (self.r["w"] <= 1.0)).all())
+
+
+class RainTile(unittest.TestCase):
+    @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
+    def test_tile_is_a_small_dim_tinted_trace_a(self):
+        img = hc.rain_texture(h2map.H2Map(hc.H2_SOURCE))
+        self.assertEqual(img.size, (hc.RAIN_SIZE, hc.RAIN_SIZE))
+        a = np.asarray(img).astype(float)
+        self.assertEqual(a[..., 3].min(), 255)
+        self.assertLessEqual(a[..., :3].max(), 255 * hc.RAIN_GAIN + 1)   # the brightest column is only as bright as the gain
+        self.assertGreater(a[..., 2].mean(), a[..., 0].mean())             # blue tint
+        self.assertGreater(a[..., :3].max(), 100)                          # not empty
+
+    def test_runtime_flag_matches_the_c_define(self):
+        text = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn(f"#define MODEL_SHADER_RAIN {cu.SHADER_RAIN}u", text)
+
+
+class CutTriangle(unittest.TestCase):
+    def test_keeps_the_outside_part_with_its_winding(self):
+        made = []
+        def cross(a, b):
+            made.append((a, b))
+            return 10 + len(made)
+        dst = []
+        self.assertTrue(hc.cut_tri([0, 1, 2], [True, False, True], cross, dst))
+        self.assertEqual(made, [(0, 1), (1, 2)])
+        self.assertEqual(dst, [[0, 11, 12], [0, 12, 2]])   # a quad, same turn as 0-1-2
+        dst = []
+        self.assertTrue(hc.cut_tri([0, 1, 2], [False, True, False], lambda a, b: (a, b), dst))
+        self.assertEqual(dst, [[(0, 1), 1, (1, 2)]])
+        self.assertFalse(hc.cut_tri([0, 1, 2], [False] * 3, cross, []))
+
+
+@unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
+class HiddenLayers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = hc.load_h2()
+        cls.h2 = hc.hide_layers(cls.raw)
+
+    def test_teeth_gone_and_the_eyes_cut_to_the_cap_in_front_of_the_lids(self):
+        short = [s.rsplit("\\", 1)[-1] for s in self.h2["shaders"]]
+        m, P, T = self.h2["materials"], self.h2["positions"], self.h2["triangles"]
+        self.assertEqual((m == short.index("cortana_teeth")).sum(), 0)
+        eyes = np.unique(T[m == short.index("cortana_eyes")])
+        self.assertGreater(len(eyes), 0)
+        rp = self.raw["positions"]   # the whole head shell (hide_layers drops some of its hidden folds)
+        head = self.raw["triangles"][self.raw["materials"] == short.index("cortana_head")]
+        depth = hc._surface_distance(P[eyes], rp, head)[hc._inside(P[eyes], rp, head)]
+        self.assertLess(depth.max(initial=0), 3e-4)   # only cut vertices, placed linearly: within 3 % of the 9 mm wide eye
+
+    def test_mesh_stays_valid_and_skinned(self):
+        h, n = self.h2, len(self.h2["positions"])
+        self.assertLess(len(h["triangles"]), len(self.raw["triangles"]))
+        self.assertEqual(len(np.unique(h["triangles"])), n)   # no orphan vertices
+        for k in ("uvs", "normals", "bones", "weights"):
+            self.assertEqual(len(h[k]), n)
+        np.testing.assert_allclose(h["weights"].sum(1), 1.0, atol=1e-9)
+        np.testing.assert_allclose(np.linalg.norm(h["normals"], axis=1), 1.0, atol=1e-6)
+        self.assertEqual(len(h["materials"]), len(h["triangles"]))
+
+
+@unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+class TieredBlob(unittest.TestCase):
+    def test_three_geometries_and_the_tier_table(self):
+        import struct
+        donor = dict(cu.read_models((ASSETS / "models.pak").read_bytes()))[CORTANA]
+        nodes = int(np.frombuffer(donor, "<u2", 1, 4)[0])
+        rows = cu.read_skin(skin_text(nodes, [[0, 0, 32767]] * 3), donor)
+        g = cu.parse_obj_materials(TRI.format(mat="m"))
+        blob, stats = cu.build_blob(donor, g, {"m": {"kind": "additive", "two_sided": True}}, {"m": 1}, skin=rows,
+                                    tiers={"performance": (g, rows), "balanced": (g, rows)})
+        self.assertEqual(struct.unpack_from("<H", blob, 14)[0], 3)                      # geometries
+        off, count = struct.unpack_from("<II", blob, 88)
+        self.assertEqual((count, struct.unpack_from("<hh", blob, off)), (1, (1, 2)))  # Balanced 1, Fidelity 2
+        perms = struct.unpack_from("<9I", blob, 36)[2]
+        self.assertEqual(struct.unpack_from("<hh", blob, perms + 32), (0, 0))           # Performance near and far
+        self.assertEqual([t["tier"] for t in stats["tiers"]], ["balanced", "fidelity"])
+        plain, plain_stats = cu.build_blob(donor, g, {"m": {}}, {"m": 1}, skin=rows)
+        self.assertEqual(struct.unpack_from("<II", plain, 88), (0, 0))
+        self.assertNotIn("tiers", plain_stats)
+
+
+@unittest.skipUnless(HAVE_H2 and HAVE_A10, "needs export/h2/maps (Halo 2 disc) and assets_build/a10")
+class RealTiers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tiers = hc.tier_meshes(hc.load_h1())
+
+    def test_tiers_are_halo_2s_own_sections(self):
+        self.assertEqual({t: len(m["triangles"]) for t, m in self.tiers.items()},
+                         {"performance": 1135, "balanced": 1738, "fidelity": 2551})   # Halo 2 1162 / 1820 / 2688 less hidden layers
+
+    def test_every_tier_is_fitted_and_skinned_to_the_h1_rig(self):
+        h1 = hc.load_h1()
+        for t in self.tiers.values():
+            self.assertLess(t["triangles"].max(), len(t["positions"]))
+            self.assertLess(max(t["n0"].max(), t["n1"].max()), len(h1["names"]))
+            self.assertAlmostEqual(np.ptp(t["positions"][:, 2]) / np.ptp(h1["positions"][:, 2]), 1.0, delta=0.05)

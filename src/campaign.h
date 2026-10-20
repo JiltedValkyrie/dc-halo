@@ -37,7 +37,14 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_CAMERA,                   /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */
        CAMP_WAKE,                     /* wake a dormant HSC track */
        CAMP_CHOREO,                   /* a10 cryotube's render-only unit animation state */
-       CAMP_VEHICLE };                /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
+       CAMP_VEHICLE,                  /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
+       CAMP_ALLEGIANCE };             /* ai_allegiance (value 1) / ai_allegiance_remove (value 0): arg and aux the two OpenCE game teams, see below */
+/* CAMP_ALLEGIANCE (ai/ai_script.c:3297 ai_scripting_allegiance -> game/game_allegiance.c:477 game_allegiance_create; :2758 ai_scripting_allegiance_remove -> :555
+ * game_allegiance_remove). arg and aux are game team indexes (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused 6..9; below
+ * CAMPAIGN_GAME_TEAMS), value 1 makes the pair friendly (not enemies), 0 makes them enemies again. The level maps the teams to the port's factions with
+ * gameplay_faction_of_team and edits gameplay_t.friend_mask (gameplay_set_allegiance), which the checkpoint and the save keep (save_t.allegiance): the campaign state
+ * itself holds nothing. The compiler (convert_campaign.py allegiance) emits it only for a pair of two different, real factions; player+human is one faction here. */
+#define CAMPAIGN_GAME_TEAMS 10   /* NUMBER_OF_GAME_TEAMS (game/game_allegiance.h) */
 /* CAMP_PLAYER aux. INPUT: arg 0 / 1, player_enable_input (players.c:893). HUD_SHOW / HUD_BLINK: arg the CAMP_HUD_* piece, value 0 / 1 (hud_show_*, hud_blink_*,
  * hud.c). MAX: unit_set_maximum_vitality (unit_scripting_commands.c:21), value the body maximum, arg the shield maximum (0 takes the shield away).
  * CURRENT: unit_set_current_vitality (:46), value the body, arg the shield, both absolute. INVERT_PITCH: arg 0 / 1 (player0_look_invert_pitch).

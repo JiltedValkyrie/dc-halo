@@ -1,0 +1,82 @@
+"""Animation graphs of the units the scenario ACTOR palette spawns (convert_anims.py actor_palette_bipeds).
+OpenCE: actv `unit` -> bipd (actors/actor_definitions.c; units/units.c unit_new takes the bipd's model + animation graph).
+b30 spawns jackals and hunters that exist only through the actor palette, so their graphs must be baked (DCAR model map, DCN2, DCDA)."""
+import json
+import struct
+import sys
+import unittest
+from types import SimpleNamespace as NS
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import convert_anims as ca  # noqa: E402
+
+
+class N(dict):
+    """halotags-like node and tag in one: .tag is itself, .node is itself"""
+    def __getattr__(self, k):
+        try:
+            return self[k]
+        except KeyError:
+            raise AttributeError(k)
+
+    @property
+    def tag(self):
+        return self
+
+    @property
+    def node(self):
+        return self
+
+
+def bipd(index, path, model=True, graph_nodes=3, graph=True):
+    g = N(index=index + 1000, cls="antr", node=None) if graph else None
+    if g is not None:
+        g["nodes"] = [0] * graph_nodes
+    return N(index=index, path=path, cls="bipd", **{"model": N(index=index + 500) if model else None, "animation graph": g})
+
+
+def scn(*units):
+    return {"actor palette": [{"reference": NS(tag=NS(node={"unit": u})) if u is not None else None} for u in units]}
+
+
+class ActorPalette(unittest.TestCase):
+    def test_collects_in_order_without_duplicates(self):
+        j, h = bipd(1, "characters\\jackal\\jackal"), bipd(2, "characters\\hunter\\hunter")
+        self.assertEqual([t.path for t in ca.actor_palette_bipeds(scn(j, h, j, None))], [j.path, h.path])
+
+    def test_skips_no_model_no_graph_empty_graph_and_non_bipd(self):
+        veh = bipd(5, "vehicles\\warthog")
+        veh["cls"] = "vehi"
+        units = [bipd(1, "a", model=False), bipd(2, "b", graph=False), bipd(3, "engineer", graph_nodes=0), veh]
+        self.assertEqual(ca.actor_palette_bipeds(scn(*units)), [])
+
+    def test_empty_reference_unit(self):
+        self.assertEqual(ca.actor_palette_bipeds({"actor palette": [{"reference": NS(tag=NS(node={"unit": None}))}]}), [])
+
+
+def rows(pak):
+    data = pak.read_bytes()
+    assert data[:4] == b"DCAP"
+    return {struct.unpack_from("<I", data, 8 + 12 * i)[0] for i in range(struct.unpack_from("<I", data, 4)[0])}
+
+
+@unittest.skipUnless((ROOT / "assets_build/b30/anims.json").exists(), "b30 anims not built")
+class B30Baked(unittest.TestCase):
+    def test_jackal_and_hunter_have_graph_map_and_damage(self):
+        rep = json.loads((ROOT / "assets_build/b30/anims.json").read_text())
+        keys = rows(ROOT / "assets_build/b30/anims.pak")
+        for unit in ("jackal", "hunter"):
+            path = f"characters\\{unit}\\{unit}"
+            self.assertIn(f"graph {path}", rep)
+            self.assertIn(f"damage {path}", rep)
+            self.assertEqual(rep[path]["unmapped_nodes"], 0)
+            at, mt = rep[path]["antr_tag"], rep[path]["model_tag"]
+            for key in (ca.GRAPH_KEY | at, mt, ca.DAMAGE_KEY | at, ca.STANCE_KEY | at):
+                self.assertIn(key, keys)
+        self.assertNotIn("graph characters\\engineer\\engineer", rep)   # empty graph: nothing to map
+
+
+if __name__ == "__main__":
+    unittest.main()
