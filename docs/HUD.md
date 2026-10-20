@@ -255,8 +255,12 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   `hud_sweeper_mask` (`rasterizer_xbox_motion_sensor.c` `blip_end`). halo-64's N64 port, and this one, skip that: no render target,
   no sweep pass, no mask. The blips are range-limited to the panel, so only the sweep's blue wash and the circular clip of blips
   that overlap the panel edge are lost.
-* VRAM: the HUD bitmaps load on first use (about 1 MB when every element has been shown; `sys_usage` in the stats box shows it).
-  Not measured on hardware: the emulator was not booted.
+* VRAM: the HUD's sprite bitmaps (crosshairs, ammo and grenade counts, backgrounds, icons; about 0.8 MB, meters excluded because they
+  are flat pips) upload in `load_assets` BEFORE any world texture (`hud_keep_build` / `hud_keep_upload` in `level.c`, list from
+  `hud_game_each_texture`), and `trim_scene_textures` keeps them. Before this they uploaded on first use, after the world had filled
+  VRAM, and a failed upload is final (`tried` stays set), so a full VRAM silently lost the crosshair and counters. Dreamcast resource
+  adaptation, no OpenCE behaviour change: the world's textures are what run short now. Whole-bitmap draws (scope masks) are still lazy.
+  The boot log prints `HUD textures: N wanted, M failed, K KB VRAM free`. Not measured on hardware: the emulator was not booted.
 
 ## Checking
 

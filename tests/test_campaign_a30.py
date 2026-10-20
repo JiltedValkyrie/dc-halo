@@ -22,8 +22,8 @@ needs_a30 = unittest.skipUnless((SOURCE / "inventory.json").is_file() and (SOURC
 
 class ModuleTests(unittest.TestCase):
     def test_registry(self):
-        self.assertEqual(("a10", "a30", "a50", "b30"), campaign_maps.AVAILABLE)
-        self.assertIsNone(campaign_maps.load("b40"))          # an Alpha map without a module keeps alpha_package
+        self.assertEqual(("a10", "a30", "a50", "b30", "b40"), campaign_maps.AVAILABLE)
+        self.assertIsNone(campaign_maps.load("c10"))          # an Alpha map without a module keeps alpha_package
         self.assertEqual("b30", campaign_maps.load("b30").NAME)   # work item K1
         self.assertEqual("a50", campaign_maps.load("a50").NAME)   # work item J1
         self.assertIsNone(campaign_maps.load("../a10"))

@@ -1939,9 +1939,34 @@ static void disregard(void) {
     game.actors[marine].last_seen = 0;
     ticks(60, &w);
     CHECK(game.actors[marine].target == -2, "and nobody else is chosen: %d", game.actors[marine].target);
-    game.actors[grunt].ai_flags &= (uint8_t)~GP_AI_IGNORED;
+    game.actors[grunt].ai_flags &= (uint16_t)~GP_AI_IGNORED;
     ticks(60, &w);
     CHECK(game.actors[marine].target == grunt, "ai_disregard false: it is a target again: %d", game.actors[marine].target);
+}
+
+/* ai_set_blind (ai_script.c:1707 -> encounter_set_blind; actor_perception.c:4007 / :4173): a blind actor acquires nothing by sight, and sight resumes the tick it is cleared. The flag is
+ * the one src/ai.c mirrors from the encounter. A target it already had runs down with last_seen; an actor shot while blind still reacts (the damage path is not the visual one). */
+static void blind(void) {
+    gameplay_init(&game, 1, 3);
+    int grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, enemy, 0);
+    float marine_pos[3] = {1, 0, 0};
+    int marine = gameplay_spawn(&game, 2, 2, 400, GP_MARINE, GP_HUMAN, marine_pos, 0);
+    game.actors[grunt].cooldown = 1000;   /* nobody fires */
+    game.actors[marine].cooldown = 1000;
+    game.actors[grunt].ai_flags |= GP_AI_BLIND;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    ticks(60, &w);
+    CHECK(game.actors[grunt].target == -2 && game.actors[grunt].last_seen <= 0.0f, "a blind grunt sees neither the player nor the marine: target %d", game.actors[grunt].target);
+    CHECK(game.actors[marine].target == grunt, "the marine still sees the blind grunt: %d", game.actors[marine].target);
+    game.actors[grunt].ai_flags &= (uint16_t)~GP_AI_BLIND;
+    ticks(5, &w);
+    CHECK(game.actors[grunt].target != -2 && game.actors[grunt].last_seen > 0.0f, "sight resumes when blind is cleared: target %d", game.actors[grunt].target);
+    game.actors[grunt].ai_flags |= GP_AI_DEAF;   /* the port has no hearing model: deaf changes nothing it senses (nothing reads GP_AI_DEAF yet) */
+    ticks(5, &w);
+    CHECK(game.actors[grunt].target != -2, "deaf alone does not blind: %d", game.actors[grunt].target);
+    game.actors[grunt].ai_flags |= GP_AI_BLIND;   /* what it already perceives runs down: last_seen counts down at GP_STEP and no sighting refreshes it */
+    ticks(150, &w);
+    CHECK(game.actors[grunt].target == -2 && game.actors[grunt].last_seen <= 0.0f, "the target it had is forgotten once blind: %d", game.actors[grunt].target);
 }
 
 /* vehicles spec P-B5: a unit in a vehicle seat (GP_AI_SEATED) is held where the seat is: it neither walks nor fires (docs/plans/vehicles/SPEC.md D8), but it can be hit */
@@ -2142,7 +2167,7 @@ static void flood_relations(void) {
     CHECK(!gameplay_set_allegiance(&game, GP_NEUTRAL, GP_HUMAN, 1) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_HUMAN, 0) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_FACTIONS, 1) &&
           !gameplay_set_allegiance(NULL, GP_HUMAN, GP_FLOOD, 1), "bad pairs are refused");
     CHECK(gameplay_faction_of_team(1) == GP_HUMAN && gameplay_faction_of_team(2) == GP_HUMAN && gameplay_faction_of_team(3) == GP_COVENANT &&
-          gameplay_faction_of_team(4) == GP_FLOOD && gameplay_faction_of_team(5) == GP_SENTINEL && gameplay_faction_of_team(0) == GP_NEUTRAL && gameplay_faction_of_team(6) == GP_NEUTRAL,
+          gameplay_faction_of_team(4) == GP_FLOOD && gameplay_faction_of_team(5) == GP_SENTINEL && gameplay_faction_of_team(0) == GP_NEUTRAL && gameplay_faction_of_team(6) == GP_UNUSED6 && gameplay_faction_of_team(7) == GP_NEUTRAL,
           "OpenCE team indices map to the port's factions (player and human are one)");
     gameplay_set_allegiance(&game, GP_HUMAN, GP_FLOOD, 1);
     gameplay_t saved = game;
@@ -2173,7 +2198,8 @@ static void flood_spawns(void) {
     CHECK(game.actors[1].aim_flags == GP_AIM_INCONSEQUENTIAL && game.actors[0].aim_flags == 0 && game.actors[3].aim_flags == 0, "only the infection form is inconsequential to the aim assist (unit flags 0xc7ca2 bit 19)");
     CHECK(game.actors[0].autoaim_width == 0.06f && game.actors[2].autoaim_width == 0.0f && game.actors[3].autoaim_width == 0.18f, "autoaim widths come from the biped tags");
     CHECK(gameplay_spawn(&game, 99, 1, 1, GP_KIND_LAST + 1, GP_FLOOD, enemy, 0) == GP_SPAWN_INVALID, "a kind past the monitor is refused");
-    CHECK(gameplay_spawn(&game, 99, 1, 1, GP_FLOODCOMBAT, GP_FACTIONS, enemy, 0) == GP_SPAWN_INVALID, "so is a faction past the sentinels");
+    CHECK(gameplay_spawn(&game, 99, 1, 1, GP_FLOODCOMBAT, GP_FACTIONS, enemy, 0) == GP_SPAWN_INVALID, "so is a faction past the last one (unused6)");
+    CHECK(gameplay_spawn(&game, 98, 1, 1, GP_MARINE, GP_UNUSED6, enemy, 0) >= 0, "a marine_suicidal spawns on the unused6 team");
     /* one hit kills an infection form (actv body vitality 0.01) */
     gameplay_damage_actor(&game, 1, 1.0f, NULL);
     CHECK(game.actors[1].state == GP_DEAD, "an infection form dies of any damage");
@@ -2488,7 +2514,7 @@ static void flood_pops(void) {
     int idx = gameplay_variant_index(C40_CARRIER);
     if (idx < 0) return;
     bind_weapon_tables();
-    /* a carrier shot dead pops when its clip has run: 0.5 s here. The area damage 40 / 70..85 reaches the player at 0.9 wu and not the one at 3 wu; its team is spared */
+    /* a carrier shot dead pops when its clip has run: 0.5 s here. The area damage 40 / 70..85 reaches the player at 0.9 wu and not the one at 3 wu; its team is hurt too */
     int counts[GP_BURST_FORMS_MAX + 1] = { 0 };
     for (unsigned seed = 1; seed <= 80; seed++) {
         gameplay_init(&game, 1, mixed(seed));
@@ -2506,7 +2532,7 @@ static void flood_pops(void) {
         CHECK(popped_at >= 14 && popped_at <= 16, "seed %u: it pops when the 0.5 s clip has run (tick %d)", seed, popped_at);
         float loss = flood_loss();
         CHECK(loss >= 68.0f && loss <= 87.0f, "seed %u: 70..85 to the player (%f)", seed, loss);
-        CHECK(game.actors[mate].health == mate_health, "seed %u: its team is untouched", seed);
+        CHECK(game.actors[mate].health < mate_health || dead_actor(mate), "seed %u: its team is hurt too (jpt flags 32 spare no friend, damage.c:2513)", seed);
         CHECK(f.bursts == 1 && game.actors[c].pop_done && f.burst_id == 1, "seed %u: one burst event", seed);
         int n = (int)f.burst_count;
         CHECK(n >= GP_BURST_FORMS_MIN && n <= GP_BURST_FORMS_MAX && (float)n == f.burst_count, "seed %u: 3 to 6 forms (%f)", seed, f.burst_count);
@@ -2812,7 +2838,7 @@ static void sentinel_pop_test(void) {
         ticks(60, &w);
         CHECK(raw_loss() == loss, "x %.2f: once", rows[i].x);
     }
-    /* the sentinels around it are spared (DEPARTURE: OpenCE's jpt does not spare them) and an allied player is not hurt */
+    /* nobody is spared (jpt flags 32, damage.c:2507-2517 tests only the owner / friends bits): the other sentinel and an allied player are hurt */
     gameplay_init(&game, 1, 82);
     int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.2f, 0, 0.275f }, 0);
     int mate = gameplay_spawn(&game, 2, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.4f, 0.2f, 0.275f }, 0);
@@ -2821,12 +2847,12 @@ static void sentinel_pop_test(void) {
     fixture_t f = {0}; gameplay_world_t w = world(&f);
     gameplay_damage_actor(&game, s, 1.0e6f, &w);
     ticks(40, &w);
-    CHECK(game.actors[s].pop_done && raw_loss() == 0.0f && game.actors[mate].health == game.actors[mate].max_body, "an allied player and the other sentinel are not hurt");
+    CHECK(game.actors[s].pop_done && raw_loss() > 0.0f && game.actors[mate].health < game.actors[mate].max_body, "an allied player and the other sentinel are hurt (%f)", raw_loss());
 }
 
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
-    death_and_ping_tests(); voice_events(); disregard(); seated(); melee_fan(); perf_fidelity();
+    death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");

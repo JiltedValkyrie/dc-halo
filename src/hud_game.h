@@ -55,6 +55,8 @@ void hud_game_set_margin(int level);
 /* Loads the HUD tags and sprite tables from /cd/a10 on first use. Returns 0 when ready. */
 int hud_game_ready(void);
 void hud_game_release(void);
+/* Calls fn(bitmap tag, bitmap data index) for every texture a HUD sprite draw can need (meters need none); nothing until ready. */
+void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *user), void *user);
 /* Updates the OpenCE HUD state and queues its quads. Call inside the translucent list. */
 void hud_game_frame(const hud_frame_t *frame);
 /* Diagnosis: microseconds per hud_game_frame section and in the meter pips, and the pips drawn, since the last call (then zeroed). */

@@ -10,7 +10,7 @@ static const map_info_t maps[MAP_COUNT] = {
     { "a30", "HALO", 1, 0, 2, { "a30_a", "a30_b" } },   /* vehicles spec P-A4: scripts, AI and checkpoints; no vehicles or cutscenes yet */
     { "a50", "THE TRUTH AND RECONCILIATION", 1, 0, 4, { "a50_exterior", "a50_muster", "a50_hangar", "a50_control" } },
     { "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2, { "b30a", "b30b" } },
-    { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 1, 13,
+    { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,   /* work item L1: a compiled campaign (bring-up) */
       { "b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2" } },
     { "c10", "343 GUILTY SPARK", 2, 1, 6,
       { "c10_exteriora", "c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriorb" } },
@@ -98,9 +98,25 @@ const char *map_bsp_name(unsigned bsp) {
     return m->bsps[bsp];
 }
 
+/* A compiled campaign's package has a __start_<bsp> point for each BSP the scenario gives a player starting location (a50's muster has none: a script
+ * switches to it). Bit n set: BSP n is no start point. */
+static unsigned no_start_mask(unsigned map) { return map == 2 ? 1u << 1 : 0; }
+
 unsigned map_start_count(unsigned map) {
     const map_info_t *m = map_info(map);
-    return !m ? 1 : m->alpha ? m->bsp_count : map == MAP_A10 ? A10_SECTIONS : 1;
+    if (!m) return 1;
+    if (m->alpha) return m->bsp_count;
+    if (map == MAP_A10) return A10_SECTIONS;
+    unsigned n = 0;
+    for (unsigned i = 0; i < m->bsp_count; ++i) n += !(no_start_mask(map) >> i & 1u);
+    return n ? n : 1;
+}
+
+unsigned map_start_bsp(unsigned map, unsigned index) {
+    const map_info_t *m = map_info(map);
+    if (!m || m->alpha || map == MAP_A10) return index;
+    for (unsigned i = 0; i < m->bsp_count; ++i) if (!(no_start_mask(map) >> i & 1u) && index-- == 0) return i;
+    return 0;
 }
 
 int map_has_dialogue(unsigned map) { return map == MAP_A10 || map == 1; }   /* a10 and a30 (F4): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */

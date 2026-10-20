@@ -13,7 +13,7 @@ typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* ve
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
-typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 16804 ? 1 : -1];   /* version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 17192 ? 1 : -1];   /* version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -66,6 +66,95 @@ static int bit_get(const uint32_t *bits, uint32_t id) { return !!(bits[id >> 5] 
 static void bit_set(uint32_t *bits, uint32_t id, int value) {
     if (value) bits[id >> 5] |= 1u << (id & 31);
     else bits[id >> 5] &= ~(1u << (id & 31));
+}
+
+/* ---- runtime spawn rows (campaign.h) ---- */
+uint32_t campaign_package_spawns(const campaign_t *c) { return c->spawn_count - c->dynamic_count; }
+
+static uint32_t original_of(const campaign_t *c, uint32_t i) {   /* generations placed: a runtime row keeps its parent above the low bits */
+    uint32_t v=c->state.spawn_original_count[i];
+    return i>=campaign_package_spawns(c) ? (v&((1u<<CAMPAIGN_DYN_PARENT_SHIFT)-1u)) : v;
+}
+
+const campaign_spawn_t *campaign_dynamic_template(const campaign_t *c, const campaign_spawn_t *parent) {
+    const campaign_spawn_t *any=NULL;
+    for (uint32_t i=0;i<campaign_package_spawns(c);++i) {
+        const campaign_spawn_t *s=c->spawns+i;
+        if (s->kind!=CAMPAIGN_KIND_INFECTION) continue;
+        if (s->encounter==parent->encounter) return s;
+        if (!any) any=s;
+    }
+    return any;
+}
+
+static void dynamic_blank(campaign_spawn_t *r, uint32_t id) {
+    memset(r,0,sizeof(*r));
+    r->id=id; r->encounter=r->squad=r->platoon=r->bsp=CAMPAIGN_NONE; r->kind=CAMPAIGN_KIND_INFECTION;
+}
+
+static int dynamic_fill(const campaign_t *c, campaign_spawn_t *r, uint32_t id, uint32_t parent) {
+    if (parent>=campaign_package_spawns(c)) return 0;
+    const campaign_spawn_t *p=c->spawns+parent, *t=campaign_dynamic_template(c,p);
+    if (!t || p->encounter>=CAMPAIGN_MAX_ENCOUNTERS || p->squad==CAMPAIGN_NONE) return 0;
+    memset(r,0,sizeof(*r));
+    r->id=id; r->encounter=p->encounter; r->squad=p->squad; r->platoon=p->platoon; r->bsp=p->bsp;
+    r->model_tag=t->model_tag; r->variant_tag=t->variant_tag; r->kind=t->kind; r->faction=t->faction;
+    memcpy(r->pos,p->pos,sizeof(r->pos)); r->yaw=p->yaw;
+    r->flags=t->flags&CAMPAIGN_SPAWN_LOD_MASK;
+    return 1;
+}
+
+void campaign_dynamic_rebuild(campaign_t *c, campaign_snapshot_t *state) {
+    for (uint32_t d=campaign_package_spawns(c);d<c->spawn_count;++d) {
+        uint32_t parent=(uint32_t)(state->spawn_original_count[d]>>CAMPAIGN_DYN_PARENT_SHIFT);
+        if (parent && dynamic_fill(c,c->spawns+d,d,parent-1u)) continue;
+        dynamic_blank(c->spawns+d,d);
+        state->spawn_original_count[d]=0;
+        bit_set(state->spawn_active,d,0); bit_set(state->spawn_dead,d,0);
+        state->spawn_body_vitality[d]=0.0f; state->spawn_flags[d]=0; state->spawn_health[d]=0.0f;
+    }
+}
+
+uint32_t campaign_dynamic_enable(campaign_t *c) {
+    if (!c->storage || c->dynamic_count || !c->spawn_count || c->spawn_count>=CAMPAIGN_MAX_SPAWNS) return 0;
+    int carrier=0, form=0;
+    for (uint32_t i=0;i<c->spawn_count;++i) { carrier|=c->spawns[i].kind==CAMPAIGN_KIND_CARRIER; form|=c->spawns[i].kind==CAMPAIGN_KIND_INFECTION; }
+    if (!carrier || !form) return 0;
+    uint32_t n=CAMPAIGN_DYNAMIC_SPAWNS;
+    if (n>CAMPAIGN_MAX_SPAWNS-c->spawn_count) n=CAMPAIGN_MAX_SPAWNS-c->spawn_count;
+    char *old=(char *)c->storage;
+    size_t total=(size_t)((char *)(c->groups+c->group_count)-old), head=(size_t)((char *)(c->spawns+c->spawn_count)-old), gap=n*sizeof(campaign_spawn_t);
+    char *fresh=malloc(total+gap);
+    if (!fresh) return 0;
+    memcpy(fresh,old,head); memset(fresh+head,0,gap); memcpy(fresh+head+gap,old+head,total-head);
+#define MOVE(field,type) do { if (c->field) c->field=(type *)(fresh+((char *)c->field-old)+((size_t)((char *)c->field-old)>=head ? gap : 0)); } while (0)
+    MOVE(volumes,campaign_volume_t); MOVE(switches,campaign_switch_t); MOVE(points,campaign_point_t); MOVE(spawns,campaign_spawn_t);
+    MOVE(doors,campaign_door_t); MOVE(tracks,campaign_track_t); MOVE(instructions,campaign_instruction_t); MOVE(predicates,campaign_predicate_t);
+    MOVE(initial_globals,float); MOVE(groups,campaign_group_t);
+#undef MOVE
+    free(old);
+    c->storage=fresh; c->spawn_count+=n; c->dynamic_count=n;
+    campaign_dynamic_rebuild(c,&c->state);
+    return n;
+}
+
+int campaign_dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw) {
+    uint32_t base=campaign_package_spawns(c), d, found=CAMPAIGN_NONE;
+    if (!c->dynamic_count || parent>=base || !finite_float(yaw) || !finite_float(feet[0]) || !finite_float(feet[1]) || !finite_float(feet[2])) return -1;
+    for (d=base;d<c->spawn_count;++d) if (!(c->state.spawn_original_count[d]>>CAMPAIGN_DYN_PARENT_SHIFT)) { found=d; break; }   /* unused first */
+    for (d=base;d<c->spawn_count && found==CAMPAIGN_NONE;++d) if (!campaign_spawn_alive(c,d)) found=d;                      /* then a dead or erased unit's row */
+    if (found==CAMPAIGN_NONE || !dynamic_fill(c,c->spawns+found,found,parent)) return -1;
+    memcpy(c->spawns[found].pos,feet,sizeof(c->spawns[found].pos)); c->spawns[found].yaw=yaw;
+    c->state.spawn_original_count[found]=(uint16_t)(((parent+1u)<<CAMPAIGN_DYN_PARENT_SHIFT)|1u);   /* encounter_attach_unit: original_count++ (encounters.c:2138) */
+    bit_set(c->state.spawn_active,found,1); bit_set(c->state.spawn_dead,found,0);
+    c->state.spawn_body_vitality[found]=1.0f; c->state.spawn_flags[found]=0; c->state.spawn_health[found]=0.0f; c->landing[found]=0;
+    return (int)found;
+}
+
+void campaign_dynamic_release(campaign_t *c, uint32_t id) {
+    if (id<campaign_package_spawns(c) || id>=c->spawn_count) return;
+    c->state.spawn_original_count[id]=0;
+    campaign_dynamic_rebuild(c,&c->state);
 }
 
 void campaign_set_dead(campaign_t *c, uint32_t id) {
@@ -140,7 +229,7 @@ static float living_count(const campaign_t *c, uint32_t datum) {
 static float living_fraction(const campaign_t *c, uint32_t datum) {
     uint32_t i, original=0;
     for (i=0; i<c->spawn_count; ++i)
-        if (campaign_spawn_matches(c->spawns+i, datum)) original+=c->state.spawn_original_count[i];
+        if (campaign_spawn_matches(c->spawns+i, datum)) original+=original_of(c,i);
     return original ? living_count(c,datum)/(float)original : 0.0f;
 }
 
@@ -149,7 +238,7 @@ static float body_strength(const campaign_t *c, uint32_t datum) {
     float vitality=0.0f;
     for (i=0; i<c->spawn_count; ++i) {
         if (!campaign_spawn_matches(c->spawns+i, datum)) continue;
-        original+=c->state.spawn_original_count[i];
+        original+=original_of(c,i);
         if (bit_get(c->state.spawn_active,i) && !bit_get(c->state.spawn_dead,i))
             vitality+=c->state.spawn_body_vitality[i];
     }
@@ -352,7 +441,7 @@ static int validate(campaign_t *c) {
     }
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
-        if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>10 || s->faction>4) return 0;   /* kind: gameplay.h GP_CREW..GP_MONITOR (10); faction GP_NEUTRAL..GP_SENTINEL */
+        if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>10 || s->faction>CAMPAIGN_FACTION_LAST) return 0;   /* kind: gameplay.h GP_CREW..GP_MONITOR (10); faction GP_NEUTRAL..GP_UNUSED6 */
         if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|(CAMPAIGN_SPAWN_NAMED_MAX<<CAMPAIGN_SPAWN_NAMED_SHIFT))) ||
             (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
@@ -520,6 +609,7 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
         c->state.door_power[d->object_name]=d->power_group!=CAMPAIGN_NONE ? c->groups[d->power_group].initial : (d->device_flags&2 ? 0.0f : 1.0f);
     }
     c->error[0]=0;
+    campaign_dynamic_rebuild(c,&c->state);   /* a fresh state: every runtime row unused */
 }
 
 const campaign_event_t *campaign_event(const campaign_t *c) { return c->pending_valid ? &c->pending : NULL; }
@@ -731,6 +821,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
             if (event->type==CAMP_KILL) campaign_set_dead(c,i);
             else if (event->type==CAMP_SPAWN) {
+                if (i>=campaign_package_spawns(c)) continue;   /* a runtime row is made by its parent's destruction, never by ai_place (campaign.h) */
                 if (c->spawns[i].flags&CAMPAIGN_SPAWN_DISABLED) continue;   /* editor-disabled: never placed, never counted */
                 if ((c->spawns[i].flags>>CAMPAIGN_SPAWN_NAMED_SHIFT) && (event->arg>>30)!=3) continue;   /* a named biped is made by its object_create, not by the ai_place of its encounter */
                 if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
@@ -782,6 +873,7 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     if (saved->help_message<-1 || saved->help_message>255) return -1;
     for (i=0;i<c->spawn_count;++i) if (!finite_float(saved->spawn_health[i])) return -1;
     c->state=*saved;
+    campaign_dynamic_rebuild(c,&c->state);   /* the runtime rows are what the state says (campaign.h) */
     memset(c->landing,0,sizeof(c->landing));   /* the P-A5 dropship interim is not saved: a restored squad is at its start */
     if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */
     c->pending_valid=0;
@@ -815,14 +907,16 @@ const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     static const char *a30[]={"a30_a","a30_b"};
     static const char *a50[]={"a50_exterior","a50_muster","a50_hangar","a50_control"};   /* work item J1: the scenario's four structure BSPs in index order */
     static const char *b30[]={"b30a","b30b"};   /* work item K1: the scenario's two structure BSPs in index order */
+    static const char *b40[]={"b40_a","b40_b","b40_c","b40_a1","b40_a2","b40_a3","b40_b1","b40_b2","b40_b3","b40_b4","b40_b5","b40_c1","b40_c2"};   /* work item L1: the scenario's 13 structure BSPs in index order (src/map.c) */
     if (map==0) return bsp<7 ? a10[bsp] : NULL;
     if (map==1) return bsp<2 ? a30[bsp] : NULL;
     if (map==2) return bsp<4 ? a50[bsp] : NULL;
     if (map==3) return bsp<2 ? b30[bsp] : NULL;
+    if (map==4) return bsp<13 ? b40[bsp] : NULL;
     return NULL;
 }
 
-unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=3 ? 1 : 0; }
+unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=4 ? 1 : 0; }
 
 /* flag: the point at the middle of the first trigger volume the segment's mission thread waits on (a10.py SECTION_TRIGGERS; the scenario's cheat_* flags lie
  * 4 to 23 wu past it); volume: that volume's name, which level.c settles the player's feet inside (the middle can be a wall). */

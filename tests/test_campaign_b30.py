@@ -41,7 +41,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("b30", campaign_maps.AVAILABLE)
         self.assertIn("b30", build_map.CAMPAIGN)
         self.assertIn("b30", export_map_info.CAMPAIGN)
-        self.assertNotIn("b40", build_map.CAMPAIGN)       # the first Alpha map
+        self.assertIn("b40", build_map.CAMPAIGN)          # work item L1: compiled too; c10 is the first Alpha map
         self.assertTrue(re.search(r'\{ "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
         self.assertIn("b30", aivox.NO_VOCALS_YET)
 
@@ -49,7 +49,7 @@ class ModuleTests(unittest.TestCase):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
         self.assertIn('b30[]={"b30a","b30b"}', text)
         self.assertIn("if (map==3) return bsp<2 ? b30[bsp] : NULL;", text)
-        self.assertIn("map>=1 && map<=3 ? 1 : 0", text)
+        self.assertIn("map>=1 && map<=4 ? 1 : 0", text)
 
 
 @needs_b30
@@ -91,7 +91,7 @@ class RealB30Tests(unittest.TestCase):
     # (vehicle_hover, recording_*, vehicle_test_seat_list, unit_set_enterable_by_player, ai_go_to_vehicle, vehicle_unload, camera_set_relative and the teleports of ships), so what is left
     # is no ship op: the 27 teleports are the 7 falling boxes (never created), 16 dust emitters and 4 bipeds; recording_play is the ledge cutscene's biped.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 1, "ai_set_blind": 2, "custom_animation": 1, "object_pvs_activate": 4, "object_teleport": 27, "objects_attach": 2, "recording_play": 1,
+        "ai_allegiance": 1, "custom_animation": 1, "object_pvs_activate": 4, "object_teleport": 27, "objects_attach": 2, "recording_play": 1,
         "scenery_animation_start": 1, "sound_class_set_gain": 5, "unit_custom_animation_at_frame": 1, "unit_set_seat": 2,
     }
 
@@ -100,7 +100,7 @@ class RealB30Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(47, sum(folded.values()))
+        self.assertEqual(45, sum(folded.values()))   # 47 until ai_set_blind (2, obj_shafta_goal) became AI_OP_SET_BLIND
 
     def test_conversations_and_containing_creates_are_real(self):
         skipped = {s["op"] for s in self.report["audit"]["skipped"]}

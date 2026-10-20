@@ -33,7 +33,7 @@ class FlashlightTests(unittest.TestCase):
         self.assertIn("static void flashlight_aim_update(void)", text)
         self.assertIn("cam[k] + fwd_axis[k] * FLASHLIGHT_RADIUS", text)
         self.assertIn("flashlight_aim_update();", text)
-        self.assertIn("draw_flashlight_aim()", text)
+        self.assertNotIn("FX_TIMED(1, draw_flashlight_aim())", text)   # the yellow impact card is not drawn (user ruling 2026-10-20)
 
 
 if __name__ == "__main__":

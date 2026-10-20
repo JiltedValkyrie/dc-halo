@@ -775,3 +775,71 @@ Boot checklist (2X vs OFF, same spots as Boot C): `PVR: 640x480 AA 2X ... textur
 VERBOSE `GPU screen` ms and frame ms; missing / flickering triangles in busy views (16-primitive bins overflowing: fallback 32 / 32
 with overflow 2, 460,800 B a bank); HUD and pips aligned; tracer width; space backdrop and sky full width; loading screen, pause
 menu, cutscene letterbox and fades; 320x240 + 2X. Emulator GPU timing may not model the PVR's fill rate: real-hardware numbers win.
+
+
+## Native PVR bump mapping + OFF residency fix (2026-10-20)
+
+User rejected static relief, requested native hardware bump mapping, and explicitly permitted invented graphics for Dreamcast.
+Static scalar conversion removed. Native fmt=3 S/R texels now carry OpenCE's P8 palette normals; PVR computes dynamic per-pixel
+brightness, multiplied over the existing base with DECAL + DESTCOLOR/ZERO. Source trace and adaptation in
+[DETAIL_MAPS.md](DETAIL_MAPS.md#native-pvr-bump-lighting-2026-10-20).
+
+OpenCE: `rasterizer/rasterizer.c rasterizer_environment_reflection_draw` forwards to Xbox
+`rasterizer_xbox_environment.c _rasterizer_environment_reflection_draw` (2760 onward); shader P8 bump map and cube bindings,
+normalization texture, and scale are source evidence. `bitmaps/bitmaps.c global_vector_palette` defines input normals.
+`rasterizer_xbox_hardware_bitmaps.c rasterizer_bitmap_delete` -> `texture_cache_bitmap_delete` / hardware Release establishes
+resource deletion; Dreamcast waits for both TA banks before releasing VRAM (existing render_drain discipline).
+
+Deliberate difference: camera-side light, one tangent frame per chunk, no normal-perturbed cubemap lookup; shader bump scale and
+UVs retained. First non-degenerate triangle supplies mirrored-UV-aware frame. Curved/mixed-UV chunks approximate; check seams.
+Native maps max 64x64, raw 8 KiB, nearest sampling without mipmaps to avoid polar-angle wrap blending; old 128px VQ relief was
+7510 bytes. Flat texels neutral, slopes shade with movement. One extra surface pass still costs CPU submission; NOT a free pass.
+SH4ZAM vector/root/inverse/atan2 used. Offline normal-array conversion uses NumPy (no Python SH4ZAM equivalent).
+
+OFF waste fixed: world detail/bump preload respects each setting; central texture loader refuses native bump allocation when OFF;
+BSP trim only retains enabled layer references, preserving other users; pause OFF drains GPU and frees all native bump VRAM,
+resets upload-attempt flags (including failures), releases CPU frame cache. ON may upload again. No static-relief rendering fallback:
+old RGB bump packs skipped. All existing campaign bitmap packs regenerated via --only-bumps, staged into assets_build/disc.
+
+Checks: initial SH-4 compile/link passed; converter synthetic normal orientation, transparent-normal fallback, Cartesian reduction,
+and native payload tests passed. Full host suite and final dev image validation recorded below when complete. No emulator boot
+performed. User boot pending: PoA steel/panels at OFF/3/6 wu while strafing, mirrored UVs and near-plane clipping; look for seams,
+shimmer, extra darkening, fog/reflection interference. OFF -> ON -> OFF -> ON while watching VRAM; repeat BSP transition and menu
+reload. Record FRAME/GPU/DETAIL/VTX + VRAM before/after. Defaults/preset distances remain OFF/OFF/OFF/24; README/CONTROLS/hint updated.
+
+
+Validation result: final SH-4 compile/link passed; dev CDI built at `out/halo-dce-dev.cdi` (741141353 bytes).
+Main CDI not promoted; no emulator launched. Verified 175 native fmt=3 payloads in 10 staged map archives (twiddled raw,
+one level, <=64px, exact 2 bytes/texel). Converter suite: 26 passed. Native runtime UV/light harness: 1 passed (mirrored UV,
+head-on/degenerate cases, moving light, strip/list). Resource lifecycle suites: 4 passed after correcting the stale pause-test
+navigation (EFFECTS opens on PARTICLES; old test moved down to the next option first). Detail fade wiring checks passed;
+full-suite run also exercised its host math test.
+
+Full suite: 1974 tests in 525.040s, 25 failures, 18 errors, 9 skipped (`out/native-bump-tests.log`). One error is the stale
+pause test loaded before its correction; corrected targeted rerun passed. Other failures concern ongoing campaign/faction/
+package work, including CAMPAIGN_VERSION 6 runtime versus v5 package expectations/assets, allegiance, route and B40 census
+checks. Those files were already being changed independently in this shared workspace; this change does not fix or revert them.
+Dev image contains that current workspace and is NOT campaign-validated. No claim that boot or visual/performance checks passed.
+
+## Forerunner metal BSP decimation, a30 / b30 / b40 (2026-10-20), dev image, boot pending
+
+User: outdoor towers too high poly, reduce in Blender keeping edges. Render geometry only (collision BSP untouched; no OpenCE
+behavior change). `tools/assets/blender_decimate_bsp.py` (runs in Blender via MCP) reads `export/3d/<map>/level/<bsp>/<bsp>.obj`,
+writes metal chunks only to gitignored `import/3d/`; `convert_bsp` picks them up (lightmap colour/UV from nearest original vertex).
+Terrain, cliffs, lights, glass and every vertex touching them stay exact; chunk outlines between metal chunks only collapse along
+their own straight line, so no cracks. Kept vertices never move.
+
+Why not 50%: Halo textures each strip/panel on its own UV chart and splits chunks by material and cluster, so most metal vertices
+sit on a seam or border. Texture-exact collapse gave -6% on b30a; ignoring texture -23% with ~4% of faces visibly off. User chose
+the middle mode: texture exact except removed slivers under 0.02 wu^2, shape error cap 0.25 wu.
+
+| BSP | metal tris before -> after | BSP tris before -> after |
+|---|---|---|
+| a30_a | 18466 -> 17604 | 29572 -> 28710 |
+| a30_b | 16678 -> 14450 | 31748 -> 29520 |
+| b30a | 22817 -> 20763 | 35105 -> 33051 |
+| b30b | 22720 -> 21130 | 25208 -> 23618 |
+| b40 (13 BSPs) | 187382 -> 171168 | 235145 -> 218931 |
+
+Boot check: b30 tower base/dish/trim bands, a30_b structures, b40 bridges: look for texture slips on narrow strips, lightmap
+smear on merged faces, cracks at metal/terrain joins. Undo: delete `import/3d/<map>/level/<bsp>/` and rebuild that map's bsp step.

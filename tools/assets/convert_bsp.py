@@ -162,7 +162,7 @@ def base_map(shader):
 # Detail layers (DCBS v5). func values are OpenCE's detail map function enum (rasterizer_xbox_environment.c :251-257).
 DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY = 0   # rgb_inputs 0x080C080C: C = 2*C*D
 DETAIL_FUNC_MULTIPLY = 1                 # rgb_inputs 0x080C0000: C = C*D
-DETAIL_LAYER_BUMP = 0x80000000           # P8 bump-relief fallback; low bits stay the OpenCE detail function
+DETAIL_LAYER_BUMP = 0x80000000           # native PVR bump layer; low bits stay the OpenCE detail function
 DETAIL_FUNCS = {"double biased multiply": DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, "multiply": DETAIL_FUNC_MULTIPLY}
 DETAIL_NONE = (0xFFFFFFFF, 0.0, 0.0, 0.0, 0)
 DETAIL_FAR_UNLIMITED = 3.4e38            # far_sq when the layer never turns neutral: the runtime's DETAIL_FAR governs
@@ -258,8 +258,8 @@ def detail_layers(shader, kind, ratio):
     # Pillar of Autumn has no OpenCE primary, secondary, or micro detail maps,
     # but does have P8 bump maps for its bumped-cube environment reflections.
     # The PVR cannot reproduce that per-pixel dot/cube program; convert_bitmaps
-    # makes a neutral-centred scalar from OpenCE's vector palette and this uses
-    # the existing one-texture 2ab pass as the smallest hardware adaptation.
+    # makes native PVR S/R normal texels from OpenCE's vector palette. Runtime
+    # selects a native bump header for the marked layer (low function bits retained).
     # A real detail layer always wins, so this affects only otherwise-empty
     # senv materials.
     bump = n["bump map"] if "bump map" in n else None

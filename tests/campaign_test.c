@@ -841,14 +841,14 @@ static void test_package_limits(void) {
     static campaign_instruction_t code[CAMPAIGN_MAX_TRACKS+4];
     static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
     campaign_t c={0};
-    CHECK(CAMPAIGN_VERSION==5 && CAMPAIGN_MAX_TRACKS==160 && CAMPAIGN_MAX_CONVERSATIONS==64);
+    CHECK(CAMPAIGN_VERSION==6 && CAMPAIGN_MAX_TRACKS==192 && CAMPAIGN_MAX_CONVERSATIONS==64);
     wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS,CAMPAIGN_MAX_TRACKS-1);
     tracks[CAMPAIGN_MAX_TRACKS-1].gate=CAMPAIGN_TRACK_DORMANT;
-    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==0);      /* 160 tracks load, the wake of the last is in range */
+    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==0);      /* 192 tracks load, the wake of the last is in range */
     CHECK(c.track_count==CAMPAIGN_MAX_TRACKS && c.state.dormant[(CAMPAIGN_MAX_TRACKS-1)/32]==1u<<((CAMPAIGN_MAX_TRACKS-1)%32));
     {
         unsigned i,ok=0;
-        for(i=0;i<8;++i) {   /* the wake of the 160th track runs end to end */
+        for(i=0;i<8;++i) {   /* the wake of the 192nd track runs end to end */
             campaign_update(&c,1.0f/30.0f,(float[3]){0,0,0});
             if(campaign_event(&c)) { ok=campaign_event(&c)->type==CAMP_WAKE && campaign_ack(&c,campaign_event(&c)->id)==0; break; }
         }
@@ -856,7 +856,7 @@ static void test_package_limits(void) {
     }
     campaign_free(&c);
     wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS+1,CAMPAIGN_MAX_TRACKS);
-    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS+1,code,CAMPAIGN_MAX_TRACKS+2,predicates,1)==-1);   /* 161 tracks do not */
+    CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS+1,code,CAMPAIGN_MAX_TRACKS+2,predicates,1)==-1);   /* 193 tracks do not */
     campaign_free(&c);
     wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS,CAMPAIGN_MAX_TRACKS);                                  /* a wake of a track that does not exist */
     CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==-1);
@@ -1402,8 +1402,8 @@ static void test_map_driven_names(void) {
     CHECK(!strcmp(campaign_bsp_name(1,0),"a30_a") && !strcmp(campaign_bsp_name(1,1),"a30_b") && !campaign_bsp_name(1,2));
     CHECK(!strcmp(campaign_bsp_name(2,0),"a50_exterior") && !strcmp(campaign_bsp_name(2,3),"a50_control") && !campaign_bsp_name(2,4));   /* work item J1: a50's four structure BSPs */
     CHECK(!strcmp(campaign_bsp_name(3,0),"b30a") && !strcmp(campaign_bsp_name(3,1),"b30b") && !campaign_bsp_name(3,2));   /* work item K1: b30's two structure BSPs */
-    CHECK(!campaign_bsp_name(4,0) && !campaign_bsp_name(99,0));
-    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==1 && campaign_section_count(3)==1 && campaign_section_count(4)==0);
+    CHECK(!strcmp(campaign_bsp_name(4,0),"b40_a") && !strcmp(campaign_bsp_name(4,12),"b40_c2") && !campaign_bsp_name(4,13) && !campaign_bsp_name(5,0) && !campaign_bsp_name(99,0));   /* work item L1: b40's 13 structure BSPs */
+    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==1 && campaign_section_count(3)==1 && campaign_section_count(4)==1 && campaign_section_count(5)==0);
     fixture(&c);   /* flags 0: not an a10 package, so its sections beyond the beginning do not exist whatever the points are called */
     CHECK(campaign_begin_at(&c,1)==NULL);
     campaign_free(&c);

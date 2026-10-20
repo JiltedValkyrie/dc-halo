@@ -20,6 +20,7 @@ class PauseResidencyTests(unittest.TestCase):
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include "menu.h"
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 #define MAPLE_FUNC_CONTROLLER 1
@@ -68,6 +69,15 @@ static int hud_silences;
 static void hud_game_silence(void) { assert(pause_active);hud_silences++; }
 static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
+#define TEX_FMT_BUMP 3
+static float bump_far;
+static struct { unsigned fmt; } entries[3];
+static struct { void *mem; int tried; } *textures;
+static unsigned entry_count=3, bump_frees, drains;
+static void *bump_basis;
+static void render_drain(void) { drains++; }
+static void pvr_mem_free(void *p) { assert(drains);bump_frees++;free(p); }
+
 static struct { struct { uint32_t objective; } state; } campaign;   /* the objective the pause screen names (hud_game.c hud_game_message_text) */
 static int hud_game_message_text(int index,char *out,int cap) { (void)index;(void)cap;out[0]=0;return 0; }
 static unsigned option_applies;
@@ -112,12 +122,31 @@ int main(void) {
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
     tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);            /* VIDEO */
     tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
-    tap(CONT_DPAD_DOWN);tap(CONT_DPAD_LEFT);                        /* particles 128 -> 64 */
+    tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
     tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* main menu, pause, resume */
     assert(resident_pause()==2);
     assert(menu.video.particles==VIDEO_PARTICLE_DEFAULT-1 && menu.page==PAGE_PAUSE);
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);
     assert(draws==length && !pause_active);
+    /* Real pause OFF cleanup: fence first, preserve colour textures, reset failed attempts. */
+    textures=calloc(3,sizeof(*textures));
+    entries[0].fmt=entries[2].fmt=TEX_FMT_BUMP; entries[1].fmt=1;
+    textures[0].mem=malloc(4);textures[0].tried=1;
+    textures[1].mem=malloc(4);textures[1].tried=1;
+    textures[2].tried=1; bump_basis=malloc(4);
+    begin();tap(CONT_B);assert(resident_pause()==2);
+    assert(drains==1 && bump_frees==1 && !bump_basis);
+    assert(!textures[0].mem && !textures[0].tried && !textures[2].tried);
+    assert(textures[1].mem && textures[1].tried);
+    /* ON retains the reloaded map; OFF frees it again. */
+    bump_far=6; textures[0].mem=malloc(4);textures[0].tried=1;
+    begin();tap(CONT_B);assert(resident_pause()==2);
+    assert(bump_frees==1 && textures[0].mem);
+    bump_far=0;begin();tap(CONT_B);assert(resident_pause()==2);
+    assert(bump_frees==2 && drains==2 && !textures[0].tried);
+    textures[2].tried=1;begin();tap(CONT_B);assert(resident_pause()==2);
+    assert(drains==2 && !textures[2].tried); /* all failed, no resident map: retry still restored */
+    free(textures[1].mem);free(textures);
     return 0;
 }
 """

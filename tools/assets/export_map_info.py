@@ -37,7 +37,7 @@ SKY = "<I12f"   # model, outdoor rgb, opaque, density, start, indoor rgb, densit
 FORMAT = "<4sHHIhhIhhBBHff6If"
 assert struct.calcsize(FORMAT) == 64 and struct.calcsize(SKY) == 52
 SIZE = 64 + 4 + MAX_SKIES * 52
-CAMPAIGN = {"a10", "a30", "a50", "b30"}   # compiled campaigns (campaign_maps/): scripts, AI and checkpoints; the others are Alpha maps (docs/MAPS.md)
+CAMPAIGN = {"a10", "a30", "a50", "b30", "b40"}   # compiled campaigns (campaign_maps/): scripts, AI and checkpoints; the others are Alpha maps (docs/MAPS.md)
 HUD_SOUNDS = ("sound\\sfx\\ui\\shield_charge", "sound\\sfx\\ui\\shield_hit", "sound\\sfx\\ui\\shield_low",
               "sound\\sfx\\ui\\shield_depleted", "sound\\sfx\\ui\\health_low_heart")
 

@@ -4,7 +4,7 @@
 #include <string.h>
 
 /* File layout (little endian). Header, 28 bytes: "HSAV", u8 version, u8 map, u8 difficulty, u8 flags (bit 0 won), u16 bsp, u16 track_count,
- * u32 package_id, u16 spawn_count, u16 allegiance (the pairs of factions a script allied; it was a 0 pad, so older saves read 0 = none), u32 body size, u32 crc32 of the body. Then the body, in the order of save_pack. Arrays of
+ * u32 package_id, u16 spawn_count, u16 allegiance (the pairs of factions a script allied, SAVE_ALLEGIANCE_PAIRS bits), u32 body size, u32 crc32 of the body. Then the body, in the order of save_pack. Arrays of
  * floats, shorts and bytes are sparse: a u16 count, then (u16 index, value) pairs for every entry that is not the array's default. */
 #define HEADER_BYTES 28
 
@@ -161,6 +161,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     }
     put8(w, s->board_count);
     for (i = 0; i < s->board_count; ++i) { put16(w, s->board[i].spawn); put8(w, s->board[i].vehicle); put8(w, s->board[i].seat); }
+    put_bits(w, s->blind, CAMPAIGN_MAX_ENCOUNTERS / 32); put_bits(w, s->deaf, CAMPAIGN_MAX_ENCOUNTERS / 32);   /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf */
 }
 
 size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
@@ -310,6 +311,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         b->spawn = (uint16_t)get16(&r); b->vehicle = (uint8_t)get8(&r); b->seat = (uint8_t)get8(&r);
         if (!b->spawn || b->vehicle >= SAVE_MAX_VEHICLES || b->seat >= SAVE_MAX_RIDERS) r.bad = 1;
     }
+    get_bits(&r, s->blind, CAMPAIGN_MAX_ENCOUNTERS / 32); get_bits(&r, s->deaf, CAMPAIGN_MAX_ENCOUNTERS / 32);
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;
 }

@@ -195,7 +195,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
             break;
         case VROW_BUMP:
-            *label = "BUMP MAP"; *note = "Bump-relief range, world units.";
+            *label = "BUMP MAP"; *note = "Real PVR bump lighting range, world units.";
             if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
             break;
@@ -350,8 +350,9 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         if(!level) level=map_info(MAP_A10);
         char difficulty[40],section[48],map_name[56],start[64];
         snprintf(difficulty,sizeof(difficulty),"< %s >",names[m->difficulty]);
-        if(level->alpha) {   /* an Alpha map's start points are its BSPs (upper case, as the menu font shows them) */
-            char bsp[32];snprintf(bsp,sizeof(bsp),"%s",level->bsps[m->start_section<level->bsp_count?m->start_section:0]);
+        if(level->alpha || (m->level!=MAP_A10 && level->bsp_count>1)) {   /* an Alpha or compiled map's start points are its BSPs (upper case, as the menu font shows them) */
+            unsigned start_bsp=map_start_bsp((unsigned)m->level,(unsigned)m->start_section);
+            char bsp[32];snprintf(bsp,sizeof(bsp),"%s",level->bsps[start_bsp<level->bsp_count?start_bsp:0]);
             for(char *c=bsp;*c;c++) if(*c>='a' && *c<='z') *c=(char)(*c-32);
             snprintf(section,sizeof(section),"< %s >",bsp);
         } else snprintf(section,sizeof(section),"< %s >",campaign_section_name((unsigned)m->start_section));

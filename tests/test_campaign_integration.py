@@ -78,6 +78,8 @@ static uint32_t campaign_music;
 static int campaign_music_volume;
 static float cam[3], yaw, pitch, air_time;
 static int player_death_resets;
+static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsigned part) { (void)user;(void)actor;(void)kind;(void)side;(void)part;return 1; }   /* level.c: gameplay_set_ping_clip_query's callback (tests/test_actor_death.py runs the real one) */
+static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
 static int player_grounded;
@@ -350,12 +352,15 @@ int main(int argc,char **argv) {
         assert(level_campaign(1,3,NULL,NULL,180)==1);
         assert(set_map_calls==1 && set_map_last==3 && map_current()==3 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==3);   /* a50 -> b30 (work item K1), not the thanks screen */
         set_map_calls=0;save_wins=0;win_stub=1;
+        assert(level_campaign(1,3,NULL,NULL,180)==1);
+        assert(set_map_calls==1 && set_map_last==4 && map_current()==4 && save_wins==1 && thanks_calls==0 && campaign.state.difficulty==3);   /* b30 -> b40 (work item L1), not the thanks screen */
+        set_map_calls=0;save_wins=0;win_stub=1;
         assert(level_campaign(1,3,NULL,NULL,180)==0);
-        assert(set_map_calls==0 && save_wins==1 && thanks_calls==1 && !campaign_valid && !checkpoint_valid && !audio_live);   /* b30 is the last compiled map (b40 is Alpha): thanks + won save */
+        assert(set_map_calls==0 && save_wins==1 && thanks_calls==1 && !campaign_valid && !checkpoint_valid && !audio_live);   /* b40 is the last compiled map (c10 is Alpha): thanks + won save */
         /* CONTINUE after a win (the VMU file decides): the next compiled map, or the last one again */
         save_t *won=calloc(1,sizeof(*won));assert(won);
-        static const struct { unsigned saved, expect; } continues[] = { {0,1}, {1,2}, {2,3}, {3,3} };
-        for(unsigned i=0;i<4;i++) {
+        static const struct { unsigned saved, expect; } continues[] = { {0,1}, {1,2}, {2,3}, {3,4}, {4,4} };
+        for(unsigned i=0;i<5;i++) {
             won->map=(uint8_t)continues[i].saved;won->difficulty=1;won->won=1;won->bsp=0;
             vmu_size=save_pack(won,vmu_blob,sizeof(vmu_blob));assert(vmu_size);
             set_map_calls=0;set_map_last=99;

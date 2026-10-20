@@ -32,7 +32,7 @@ typedef struct {
     int particles;        /* index into video_particle_cap[]: fx.c particle pool and scorch quality */
     int flash_objects;    /* the flashlight lights actors and scenery too (off: the world only) */
     int detail_distance;  /* index into video_detail_distance[]: detail map range, 0 = off */
-    int bump_distance;    /* index into video_bump_distance[]: P8 bump-relief range, 0 = off */
+    int bump_distance;    /* index into video_bump_distance[]: native PVR bump range, 0 = off */
     /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM a fast sheen, FULL the real reflection
      * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = the Chief (BASIC the visor,
      * MEDIUM a finer visor, FULL the finest visor and the armour). level.c video_apply_options. */
@@ -41,7 +41,7 @@ typedef struct {
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
-                           * sets it (Performance OFF, Balanced and up 2X: the user's ruling 2026-10-20); applied when a level starts, like the resolution */
+                           * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
 } video_t;
 #define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
 #define SETTINGS_ROWS 6 /* music, volume, menu sounds, debug info, god mode, defaults */

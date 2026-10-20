@@ -257,10 +257,14 @@ static FILE *pak;
 static void *bsp,*xf,*xf_out,*xf_argb,*xf_oargb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
 static uint32_t portal_adj_start[257], entry_epoch;   /* find_entry's cache stamp */
 static int *material_texture, *material_env_texture;
+static unsigned char *hud_keep;   /* level.c HUD VRAM reserve: NULL = no HUD entries kept */
 static void *world_env;
 static void *sheen_cache; static uint32_t *sheen_pool, sheen_pool_used;   /* the wall sheen cache (level.c bsp_free frees it) */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
-static void *detail_layers;
+#define DETAIL_LAYER_BUMP 0x80000000u
+static float bump_far, detail_far;
+static struct { uint32_t func; } *detail_layers;
+static void *bump_basis;
 static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;
 static int sky_available,sky_index,space_stars,space_galaxy,space_nebula;
 static int sky_mesh_ready[2];

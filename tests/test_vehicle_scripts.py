@@ -764,8 +764,9 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("#define VEHICLE_ACTOR_SEAT_DROP 0.35f ", LEVEL)
 
     def test_the_package_version_did_not_change(self):
-        """P-B5 only appends events and predicates: a v5 package stays loadable, so the a10 packages and their golden stay as they are"""
-        self.assertIn("#define CAMPAIGN_VERSION 5u", (ROOT / "src/campaign.h").read_text())
+        """P-B5 only appended events and predicates (a v5 package). CAMPAIGN_VERSION 6 (2026-10-20: 192 tracks, the sixth faction, the blind / deaf ops) changes no row either: a10.dccp, a30.dccp and a50.dccp differ from
+        their version 5 files by the version word only."""
+        self.assertIn("#define CAMPAIGN_VERSION 6u", (ROOT / "src/campaign.h").read_text())
 
 
 if __name__ == "__main__":

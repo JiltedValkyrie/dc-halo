@@ -165,7 +165,7 @@ int main(void) {
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);   /* a tab starts at its top row */
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
-    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: off */
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Performance: 2X */
     assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == 0 && m.video.object_detail == 0 && m.video.particles == 0 &&
            !m.video.flash_objects && m.video.detail_distance == 2 && m.video.bump_distance == 0 &&
            m.video.reflection_environment == VIDEO_REFL_BASIC && m.video.reflection_vehicles == VIDEO_REFL_BASIC &&
@@ -388,29 +388,40 @@ int main(void) {
     assert(m.level == 1 && m.start_section == 0);
     m.campaign_row = 3;
     tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 1);                          /* a30 (a compiled campaign): its two BSPs */
+    tap(&m, INPUT_RIGHT);
     assert(m.start_section == 0);
-    /* a50 is a compiled campaign too (work item J1): its beginning only */
+    /* a50 is a compiled campaign too (work item J1): its BSPs with a start point */
     m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
     assert(m.level == 2 && m.start_section == 0);
     m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);
-    /* b30 is a compiled campaign too (work item K1): its beginning only */
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 0);                          /* a50: three start points (its muster has none), wraps */
+    /* b30 is a compiled campaign too (work item K1): its BSPs with a start point */
     m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
     assert(m.level == 3 && m.start_section == 0);
     m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);
-    /* an Alpha map's start points are its BSPs: b40 (the first Alpha map) has thirteen */
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 0);                          /* b30: two BSPs, wraps */
+    /* b40 is a compiled campaign too (work item L1): its BSPs with a start point */
     m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
     assert(m.level == 4 && m.start_section == 0);
     m.campaign_row = 3;
+    tap(&m, INPUT_LEFT);
+    assert(m.start_section == 12);                         /* b40: thirteen BSPs, wraps */
+    tap(&m, INPUT_RIGHT);
+    assert(m.start_section == 0);
+    /* an Alpha map's start points are its BSPs: c10 (the first Alpha map) has six */
+    m.campaign_row = 1;
+    tap(&m, INPUT_RIGHT);
+    assert(m.level == 5 && m.start_section == 0);
+    m.campaign_row = 3;
     tap(&m, INPUT_RIGHT);
     assert(m.start_section == 1);
-    m.start_section = 12;
+    m.start_section = 5;
     tap(&m, INPUT_RIGHT);
     assert(m.start_section == 0);                          /* wraps by map_start_count */
     m.level = 0;

@@ -411,7 +411,7 @@ class DeviceRowTests(unittest.TestCase):
         cc.package(ROOT / "assets_build/a10")
         pkg = cc.read_package(path)
         self.assertEqual(pkg["version"], cc.VERSION)
-        self.assertEqual(cc.VERSION, 5)   # P-A3: CAMP_WAKE, dormant tracks, 160 tracks, 64 conversations
+        self.assertEqual(cc.VERSION, 6)   # P-A3: CAMP_WAKE, dormant tracks, 64 conversations; 6: 192 tracks, the sixth faction, the blind / deaf ops (a10 differs from version 5 by the version word only)
         self.assertEqual(len(pkg["groups"]), 9)
         rows = pkg["doors"]
         self.assertEqual(len(rows), 245)
@@ -536,7 +536,7 @@ class HostRuntimeTests(unittest.TestCase):
         path.write_bytes(report['files']['a30.dccp'])
         self.run_host(path, 'load')
         pkg = cc.read_package(path)
-        self.assertEqual((pkg['version'], len(pkg['tracks'])), (5, 104))
+        self.assertEqual((pkg['version'], len(pkg['tracks'])), (6, 104))
         self.assertEqual(85, sum(1 for t in pkg['tracks'] if t[2] & cc.TRACK_DORMANT))
 
     def test_a30_route_in_the_runtime(self):

@@ -10,8 +10,8 @@
 #include "campaign.h"
 #include "weapon.h"
 
-#define SAVE_VERSION 5                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits) */
-#define SAVE_ALLEGIANCE_PAIRS 6                  /* save_t.allegiance: one bit for each unordered pair of the four fighting factions (human, covenant, flood, sentinel) */
+#define SAVE_VERSION 6                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits); 6 (CAMPAIGN_VERSION 6): 192 tracks, ten allegiance pairs (a sixth faction, unused6) and the blind / deaf encounter bit arrays after the boarding table */
+#define SAVE_ALLEGIANCE_PAIRS 10                 /* save_t.allegiance: one bit for each unordered pair of the five fighting factions (human, covenant, flood, sentinel, unused6) */
 #define SAVE_BLOCK 512
 #define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
 #define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */
@@ -48,8 +48,9 @@ typedef struct {
     uint8_t map, difficulty, won;                /* map.h index; won: the map was won (Continue then has no checkpoint to resume) */
     uint16_t bsp;
     uint32_t package_id;                         /* campaign_t.package_id of the build that wrote it: a save never loads into another package */
-    uint16_t allegiance;                         /* the pairs a mission script allied (ai_allegiance, level.c allegiance_pack): bit n set = pair n is not at war; the former reserved
-                                                  * header word, so a save made before it reads 0 = the map's start state and SAVE_VERSION stays 5; below 1 << SAVE_ALLEGIANCE_PAIRS */
+    uint16_t allegiance;                         /* the pairs a mission script allied (ai_allegiance, level.c allegiance_pack): bit n set = pair n is not at war (the pair order is
+                                                  * human+covenant, human+flood, human+sentinel, human+unused6, covenant+flood, covenant+sentinel, covenant+unused6, flood+sentinel, flood+unused6,
+                                                  * sentinel+unused6; 0 = the map's start state); below 1 << SAVE_ALLEGIANCE_PAIRS */
     /* the script: the checkpoint's campaign state (sounds in flight are not kept) */
     campaign_snapshot_t script;
     uint16_t track_count, spawn_count;
@@ -73,6 +74,7 @@ typedef struct {
     uint32_t collected[SAVE_MAX_COLLECTED];     /* gameplay pickup ids with nothing left */
     save_vehicle_t vehicles[SAVE_MAX_VEHICLES]; /* the created vehicles of the checkpoint's BSP (save_world.c fills and applies them) */
     save_board_t board[SAVE_MAX_BOARD];         /* the marines walking to a seat of those vehicles */
+    uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], deaf[CAMPAIGN_MAX_ENCOUNTERS / 32];   /* ai_set_blind / ai_set_deaf: encounter n = bit n (ai.h ai_senses_get); the last 16 bytes of the body */
 } save_t;
 
 typedef struct { uint8_t map, difficulty, won; uint16_t bsp; uint32_t package_id; } save_info_t;

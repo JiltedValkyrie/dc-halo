@@ -311,7 +311,7 @@ int main(int argc, char **argv) {
     CHECK(!(game.actors[1].ai_flags & GP_AI_SEATED) && state.unit[1].position == 1);                                 /* its neighbour still gets one */
     ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 1);
     CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && (game.actors[0].ai_flags & GP_AI_BRAINDEAD));                  /* a scripted order keeps the seat */
-    game.actors[0].ai_flags &= (uint8_t)~GP_AI_SEATED;
+    game.actors[0].ai_flags &= (uint16_t)~GP_AI_SEATED;
     ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x00000000u, 0, 0);
 
     /* work item F: hs `ai false` (ai.c:556 ai_globals_ai_active, ai_update :1946): no update at all while off, every actor frozen (no sensing, moving or firing), and the squads' own
@@ -582,7 +582,7 @@ int main(int argc, char **argv) {
             b->ai_flags |= GP_AI_SEATED; b->goal_valid = 0;
             ai_update(&state, &d, &campaign, &game, &bw);
             CHECK(!b->goal_valid);
-            b->ai_flags &= (uint8_t)~GP_AI_SEATED;
+            b->ai_flags &= (uint16_t)~GP_AI_SEATED;
             board_mode = 0;
             ai_update(&state, &d, &campaign, &game, &bw);
         }
@@ -632,7 +632,7 @@ int main(int argc, char **argv) {
             a = &game.actors[0];
             a->faction = GP_COVENANT; a->weapon = variant == 2 ? GP_NO_WEAPON : GP_WEAPON_UNKNOWN; a->yaw = 0.0f;
             for (int i = 0; i < 20; i++) {
-                a->ai_flags = (uint8_t)(GP_AI_OBEY | (variant == 1 ? GP_AI_KEEP_YAW : 0)); a->goal_valid = 0;
+                a->ai_flags = (uint16_t)(GP_AI_OBEY | (variant == 1 ? GP_AI_KEEP_YAW : 0)); a->goal_valid = 0;
                 a->target = -1; a->last_seen = 2.0f; a->last_target[0] = 0.0f; a->last_target[1] = 10.0f; a->last_target[2] = 0.0f;
                 gameplay_update(&game, GP_STEP, far_feet, &stub_world);
             }
@@ -823,6 +823,46 @@ int main(int argc, char **argv) {
         ai_op(&state, &d, &campaign, &game, AI_OP_ALLOW_DORMANT, 0x00000000u, 0, 1);    /* allowed again */
         ai_apply_actor(&state, 0, &game.actors[0]); ai_apply_actor(&state, 2, &game.actors[2]);
         CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[2].ai_flags & GP_AI_FORCE_ACTIVE));
+
+        /* ai_set_blind / ai_set_deaf (ai_script.c:1707 / :1681 -> encounters.c:1097 / :1107): the ENCOUNTER of the reference (a squad reference means its encounter), mirrored to the encounter's
+         * resident actors at once and every tick, and kept per encounter in the state (ai_senses_get / _set carry it to the save) */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_BLIND, 0x80000000u, 0, 1);        /* squad a of encounter 0: the whole encounter is blind */
+        CHECK(state.encounter[0].senses == AI_SENSE_BLIND && state.encounter[1].senses == 0);
+        CHECK((game.actors[0].ai_flags & GP_AI_BLIND) && (game.actors[1].ai_flags & GP_AI_BLIND) && (game.actors[2].ai_flags & GP_AI_BLIND) && !(game.actors[0].ai_flags & GP_AI_DEAF));
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK((game.actors[0].ai_flags & GP_AI_BLIND) && (game.actors[3].ai_flags & GP_AI_BLIND));   /* ai_update rebuilds the flags and keeps them */
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_DEAF, 0x00000000u, 0, 1);
+        CHECK(state.encounter[0].senses == (AI_SENSE_BLIND | AI_SENSE_DEAF) && (game.actors[0].ai_flags & GP_AI_DEAF));
+        {
+            uint32_t blind[2], deaf[2], blind2[2] = { 0xffffffffu, 0xffffffffu }, deaf2[2] = { 0, 0 };
+            ai_senses_get(&state, blind, deaf);
+            CHECK(blind[0] == 1u && blind[1] == 0 && deaf[0] == 1u && deaf[1] == 0);
+            ai_reset(&state, &campaign, &d);
+            CHECK(state.encounter[0].senses == 0);                                      /* a fresh state sees and hears */
+            ai_senses_set(&state, blind, deaf);
+            CHECK(state.encounter[0].senses == (AI_SENSE_BLIND | AI_SENSE_DEAF) && state.encounter[1].senses == 0);
+            ai_senses_set(&state, blind2, deaf2);
+            CHECK(state.encounter[0].senses == AI_SENSE_BLIND && state.encounter[CAMPAIGN_MAX_ENCOUNTERS - 1].senses == AI_SENSE_BLIND && state.encounter[5].senses == AI_SENSE_BLIND);
+            ai_senses_get(&state, blind, deaf);
+            CHECK(blind[0] == 0xffffffffu && blind[1] == 0xffffffffu && deaf[0] == 0 && deaf[1] == 0);
+        }
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_BLIND, 0x00000001u, 0, 1);
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_BLIND, 0x00000001u, 0, 0);       /* cleared again */
+        CHECK(state.encounter[1].senses == 0 && !(game.actors[2].ai_flags & GP_AI_BLIND));
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_BLIND, CAMPAIGN_NONE, 0, 1);     /* the NONE reference does nothing (ai_script.c:1727) */
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_DEAF, 0x0000ffffu, 0, 1);        /* an encounter past the table: ignored */
+        CHECK(state.encounter[0].senses == 0 && state.encounter[1].senses == 0);
+        ai_op(&state, &d, &campaign, &game, AI_OP_SET_BLIND, 0x80000000u, 0, 1);
+        ai_apply_actor(&state, 0, &game.actors[0]);                                     /* a freshly made actor of a blind encounter is blind */
+        CHECK(game.actors[0].ai_flags & GP_AI_BLIND);
+        game.actors[3].ai_flags = GP_AI_BLIND;
+        ai_op(&state, &d, &campaign, &game, AI_OP_BRAINDEAD, 0x80000000u, 0, 1);       /* another order on the unit does not drop the blind bit before the next tick... */
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK((game.actors[3].ai_flags & GP_AI_BLIND) && (game.actors[3].ai_flags & GP_AI_BRAINDEAD));   /* ...and the tick restores it */
 
         /* a named biped (CAMP_AI_NAMED | object name, the one spawn row whose flags carry the name): ai_op reaches it, the other units of its squad are not touched */
         setup();
