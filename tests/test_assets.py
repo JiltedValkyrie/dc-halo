@@ -78,16 +78,32 @@ class TextureTests(unittest.TestCase):
         self.assertEqual(out[..., 3].tolist(), [[200, 200, 200, 200]] * 2 + [[0, 0, 0, 0]] * 2)
         self.assertTrue((out[..., :3] == 200).all())
 
-    def test_p8_bump_becomes_neutral_centred_relief(self):
-        # OpenCE's P8 bump indices address global_vector_palette, not luma.
-        idx = np.array([[0, 127], [250, 255]], np.uint8)
-        bd = {"width": 2, "height": 2, "format": "p8 bump", "flags": 0, "pixel data offset": 0, "pixel data size": 4}
-        out = np.asarray(bitmaps.bump_relief(SimpleNamespace(data=idx.tobytes()), bd))
-        self.assertTrue((out[..., 0] == bitmaps.BUMP_SHADE[idx]).all())
-        self.assertTrue((out[..., :3] == out[..., :1]).all())
-        self.assertTrue((out[..., 3] == 255).all())
-        self.assertEqual(bitmaps.choose({"usage": "default", "type": "2d textures"}, bd, "levels\\a10\\bitmaps\\steel bump"),
-                         ("bump", bitmaps.LIMIT["detail"]))
+    def test_pvr_bump_encodes_normals_not_shading(self):
+        pb = bitmaps.pvr_bump
+        n = np.array([[[0, 0, 1], [1, 0, 0]], [[0, 1, 0], [-1, 0, 0]]], np.float32)
+        out = pb.encode_vectors(n, 2)
+        self.assertEqual(int(out[0, 0]), 0xff00)
+        self.assertEqual(int(out[0, 1]), 0)
+        self.assertEqual(int(out[1, 0]), 64)
+        self.assertEqual(int(out[1, 1]), 128)
+        self.assertTrue(np.allclose(pb.normal_vectors(np.array([250, 255])), [[0,0,1],[0,0,1]]))
+
+    def test_pvr_bump_filters_cartesian_before_angle_encoding(self):
+        # Opposing slopes average to a flat normal, not a spurious 180-degree azimuth.
+        n = np.array([[[1,0,1],[-1,0,1]], [[1,0,1],[-1,0,1]]], np.float32)
+        self.assertEqual(int(bitmaps.pvr_bump.encode_vectors(n, 1)[0,0]), 0xff00)
+
+    def test_p8_conversion_emits_native_texture_payload(self):
+        bd = {"width": 8, "height": 8, "format": "p8 bump", "flags": 0,
+              "pixel data offset": 0, "pixel data size": 64, "type": "2d texture"}
+        tag = SimpleNamespace(index=900, path="synthetic bump", node={"type": "2d textures",
+                              "usage": "default", "bitmap group sequence": [], "bitmap data": [bd]})
+        info, entries = bitmaps.convert_tag(SimpleNamespace(data=bytes([127])*64), tag)
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry[5:8], (bitmaps.FMT_BUMP, bitmaps.F_TWIDDLE, 1))
+        self.assertEqual(len(entry[8]), entry[3]*entry[3]*2)
+        self.assertEqual(info["data"][0]["cat"], "bump")
 
     def test_side_for_clamps(self):
         self.assertEqual(bitmaps.side_for(512, 512, 128), 128)

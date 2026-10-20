@@ -3,12 +3,14 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 5u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
+#define CAMPAIGN_VERSION 6u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
                                * 4: machine rows (type, groups, tag velocities, bounds), device group table;
-                               * 5: CAMP_WAKE and dormant tracks (vehicles spec D2), 160 tracks, 64 conversations */
+                               * 5: CAMP_WAKE and dormant tracks (vehicles spec D2), 160 tracks, 64 conversations;
+                               * 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5) */
+#define CAMPAIGN_FACTION_LAST 5   /* campaign_spawn_t.faction: GP_NEUTRAL..GP_UNUSED6 (gameplay.h; level.c asserts it equals GP_FACTIONS - 1) */
 #define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
 #define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
-#define CAMPAIGN_MAX_TRACKS 160  /* a10 needs 96 or fewer; a30 compiles to 103 (18 automatic entry points and the dormant scripts they wake) */
+#define CAMPAIGN_MAX_TRACKS 192  /* a10 needs 96 or fewer; a30 compiles to 103 (18 automatic entry points and the dormant scripts they wake); b40 compiles to 170 without INLINE_DORMANT (160 until CAMPAIGN_VERSION 6) */
 #define CAMPAIGN_TRACK_GATE_MASK 0xffu   /* campaign_track_t.gate: the stage the track starts at (0..2) ... */
 #define CAMPAIGN_TRACK_DORMANT 0x100u    /* ... and bit 8: a dormant script, not running until a CAMP_WAKE of it (hs_runtime.c script type dormant) */
 #define CAMPAIGN_MAX_GLOBALS 128
@@ -40,7 +42,7 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_VEHICLE,                  /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
        CAMP_ALLEGIANCE };             /* ai_allegiance (value 1) / ai_allegiance_remove (value 0): arg and aux the two OpenCE game teams, see below */
 /* CAMP_ALLEGIANCE (ai/ai_script.c:3297 ai_scripting_allegiance -> game/game_allegiance.c:477 game_allegiance_create; :2758 ai_scripting_allegiance_remove -> :555
- * game_allegiance_remove). arg and aux are game team indexes (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused 6..9; below
+ * game_allegiance_remove). arg and aux are game team indexes (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused6 6 (the sixth port faction, marine_suicidal), unused7..9; below
  * CAMPAIGN_GAME_TEAMS), value 1 makes the pair friendly (not enemies), 0 makes them enemies again. The level maps the teams to the port's factions with
  * gameplay_faction_of_team and edits gameplay_t.friend_mask (gameplay_set_allegiance), which the checkpoint and the save keep (save_t.allegiance): the campaign state
  * itself holds nothing. The compiler (convert_campaign.py allegiance) emits it only for a pair of two different, real factions; player+human is one faction here. */
@@ -306,8 +308,25 @@ typedef struct {
     /* Dropship interim (vehicles spec P-A5, off unless the package uses AI order CAMP_AI_OP_LAND): per spawn, cutscene flag + 1 where the squad
      * "landed", 0 = its start position. Not part of the snapshot (a checkpoint restore forgets it: the units come back at their start). */
     uint16_t landing[CAMPAIGN_MAX_SPAWNS];
+    uint32_t dynamic_count;       /* the last dynamic_count rows of spawns are runtime rows (campaign_dynamic_enable); 0: the package's rows only. Not in the package, not in the snapshot rows */
     char error[128];
 } campaign_t;
+
+/* ---- Runtime spawn rows: the units a unit spawns when it is destroyed (the carrier's infection forms) ----
+ * OpenCE units.c:2689 unit_destroy -> :1617 unit_test_spawning -> ai/actors.c:2866 actors_spawn_from_unit makes new actors in the carrier's encounter and squad
+ * (actor_create_for_unit -> encounter_attach_actor, encounters.c:2068 / :2138: encounter, squad and platoon original_count++). The port counts every unit by a package spawn
+ * row, so a package that has a carrier and an infection form gets CAMPAIGN_DYNAMIC_SPAWNS spare rows appended AT LOAD (campaign_dynamic_enable, in memory only: the .dccp bytes,
+ * the package id and CAMPAIGN_VERSION are unchanged). A spare row is alive like any other (campaign_spawn_alive, the encounter / platoon / squad references match it, ai.c keeps its
+ * unit state, populate_actors makes its actor); it is never placed by CAMP_SPAWN.
+ * What a spare row says about itself is DERIVED, so the existing snapshot / save arrays carry it: spawn_original_count[row] = (parent spawn id + 1) << CAMPAIGN_DYN_PARENT_SHIFT |
+ * generations placed (low CAMPAIGN_DYN_PARENT_SHIFT bits, 1 once spawned); 0 = unused. The row's encounter, squad, platoon and bsp are the parent's; model, variant, kind and faction
+ * are the package's first infection-form row of the parent's encounter (else any): the carrier bipd's `spawned actor` variant is not baked, so a package with no infection form
+ * row makes no forms (campaign_dynamic_enable returns 0). campaign_restore / campaign_start rebuild every spare row from the state they are given, so a checkpoint revert or a
+ * saved game brings back exactly the rows it had and nothing else. The save header keeps campaign_package_spawns(): a save of a package without spare rows is byte identical. */
+#define CAMPAIGN_DYNAMIC_SPAWNS 24u
+#define CAMPAIGN_DYN_PARENT_SHIFT 6u
+#define CAMPAIGN_KIND_INFECTION 7u   /* gameplay.h GP_INFECTION and GP_CARRIER (level.c asserts both) */
+#define CAMPAIGN_KIND_CARRIER 8u
 
 /* Zero-initialize campaign_t before first load; load replaces any existing package. */
 int campaign_load(campaign_t *c, const char *path);
@@ -332,6 +351,20 @@ int campaign_named_spawn(const campaign_t *c, uint32_t name);
 /* Publish resident actor body vitality after combat; dormant actors retain last value. */
 void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction);
 int campaign_spawn_alive(const campaign_t *c, uint32_t spawn_id);
+/* The number of rows the package itself has (spawn_count without the runtime rows): what a save keeps in its header. */
+uint32_t campaign_package_spawns(const campaign_t *c);
+/* Appends the runtime rows (above) when the package has a carrier and an infection form and the 768 row limit leaves room; call once after campaign_load. Returns the rows added. */
+uint32_t campaign_dynamic_enable(campaign_t *c);
+/* Makes one unit in the encounter and squad of spawn row `parent` at `feet`: the row id, or -1 (no runtime rows, parent without an encounter and a squad (actors.c:2897), no
+ * template, or no unused / dead row left). A row whose unit is dead or erased is reused when none is unused (the pool is bounded: DREAMCAST ADAPTATION). The unit is alive (active,
+ * vitality 1, one placement counted); the caller makes the actor. */
+int campaign_dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw);
+/* The row a unit born from spawn row `parent` copies its model, variant, kind and faction from (NULL: none, no unit is born). */
+const campaign_spawn_t *campaign_dynamic_template(const campaign_t *c, const campaign_spawn_t *parent);
+/* The unit could not be made: the row is unused again. */
+void campaign_dynamic_release(campaign_t *c, uint32_t spawn_id);
+/* Rebuilds every runtime row from `state` (the rule above); a row whose parent is not a package row is unused and loses its active / dead bits in `state`. */
+void campaign_dynamic_rebuild(campaign_t *c, campaign_snapshot_t *state);
 /* The nth (0 based) living unit of an ai reference in spawn id order, -1 if there is none: the object list index of list_get (ai_actors ref) n
  * that objects_can_see_object (CAMP_P_CAN_SEE) and object_destroy (CAMP_ACTOR_DESTROY) share, so a script that tests a unit and then deletes
  * "list element 0" tests and deletes the same one. OpenCE order (ai_script.c object_list_from_ai_reference over encounters.c:2091, which links

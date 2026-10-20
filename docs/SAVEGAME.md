@@ -34,19 +34,34 @@ After a write the CAMPAIGN page shows the result: `Game saved to VMU (N blocks).
 `SAVE_MAX_BYTES` = 30 blocks minus the package overhead (14208 bytes); a typical a10 save is about 11 KB (24 blocks); `save_pack` drops
 the units farthest from the player until it fits, and refuses (`Game not saved: too much to keep.`) when the script, devices and groups alone are too many (the older save then stays on the card).
 
-Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (5), map, difficulty, flags (bit 0 won), bsp, track
-count, package id, spawn count, the allegiance word (16 bits at offset 18, one bit for each of the six pairs of the four fighting factions in the order
-human+covenant, human+flood, human+sentinel, covenant+flood, covenant+sentinel, flood+sentinel, set when a mission script's `ai_allegiance` made the pair friendly: `gameplay_t.friend_mask`
-via `level.c allegiance_pack`; it was a 0 pad before, so an older file reads 0 = none, and a bit above the sixth makes the file `SAVE_CORRUPT`; it sits outside the body checksum, only
+Little endian, field by field (never a struct dump). Header, 28 bytes: `HSAV`, version (6), map, difficulty, flags (bit 0 won), bsp, track
+count, package id, spawn count, the allegiance word (16 bits at offset 18, one bit for each of the ten pairs of the five fighting factions in the order
+human+covenant, human+flood, human+sentinel, human+unused6, covenant+flood, covenant+sentinel, covenant+unused6, flood+sentinel, flood+unused6, sentinel+unused6, set when a mission script's
+`ai_allegiance` made the pair friendly: `gameplay_t.friend_mask` via `level.c allegiance_pack`; a bit above the tenth makes the file `SAVE_CORRUPT`; it sits outside the body checksum, only
 its range is checked), body size, CRC-32 of the body. The body: the script snapshot (track program counters, waits, globals, bits of
 placed / dead units and created / destroyed objects, device positions and powers by object name, unit health fractions and flags, nav
 points, help text state), the level state (eye, yaw, pitch, crouch height, HUD flags, input lock, cinematic flag, look invert override,
 vitality maximums, looping music tag and alternate), the player (health, shield, grenades by type, shield switch), the weapon inventory (kind
 and every slot's rounds, heat and battery), the units (a persistent record each: id, position, yaw, health, shield, waypoint; nearest first),
 the devices and groups that differ from the scenario's start (position, power, machine flags; group value and flags), the ids of the
-placed pickups already taken, the vehicle table and the boarding walks. Arrays of floats are sparse (a count, then index and value of what is not the array's default). The per spawn arrays
+placed pickups already taken, the vehicle table, the boarding walks and, last, the blind and deaf encounters (two bit arrays of `CAMPAIGN_MAX_ENCOUNTERS` / 32 = 2 words each, encounter n = bit n,
+16 bytes in every save). Arrays of floats are sparse (a count, then index and value of what is not the array's default). The per spawn arrays
 (generation count, body vitality, object flags) are one bitmap of the spawns that carry anything plus one control byte each (count 0 / 1 / byte / short, a float when the vitality is not 1.0 for a
 placed living spawn or 0.0 otherwise, a byte of flags): version 5, because the sparse (index, value) pairs cost 10 bytes per placed spawn and a50 has 689.
+
+**Version 6 (2026-10-20, the user authorised a save format change: no save games existed; `CAMPAIGN_VERSION` 6 as well).** Three changes, every older save is refused (`SAVE_BAD_FORMAT`):
+
+* The sixth faction `GP_UNUSED6` (OpenCE team `unused6`, `characters\marine_suicidal` of c10, hostile to every other team: `game_allegiance_initialize_for_new_map`, `game_allegiance.c` :142). `GP_FACTIONS`
+  is 6, so the allegiance word has 10 pairs (it had 6) and the pair order changed (above); the spawn row's faction runs 0..5 (`CAMPAIGN_FACTION_LAST`).
+* 192 tracks (`CAMPAIGN_MAX_TRACKS`, 160 before): the program counters, waits and sleep targets are stored per package track (the save header's track count), the dormant bit array is 6 words
+  (was 5). b40 compiles to 170 tracks and no longer compiles ten of its dormant scripts at their wake site.
+* `ai_set_blind` / `ai_set_deaf` (OpenCE `encounter->blind` / `->deaf`, `ai_script.c` :1707 / :1681, `encounters.c` :1097 / :1107): per encounter state, kept by `ai_state_t.encounter[n].senses`; a checkpoint
+  copies it with the rest of `ai_state_t` and the save writes the two bit arrays above, so Continue gives back the blind and deaf encounters. It is the only part of `ai_state_t` the save keeps; the rest of the
+  AI state (force_active, follow, allow_dormant, maneuvers) is rebuilt by `ai_reset` and the units' placement as before.
+
+Measured with `tests/savegame_b40_test.c` (170 tracks, 649 spawns, 94 devices, 32 groups changed, all tracks asleep with a target, two encounters blind and one deaf, 200 units asked): 13,773 of 14,208 bytes, 154 units kept
+(13,593 with 160 tracks and no senses: +180 bytes). The a30 synthetic worst case now has 192 tracks all running with a wait and a sleep target, 64 conversation statuses and 256 spawns: 12,518 bytes with 32 units kept
+(it was 12,078 at 160 tracks); with the 8 vehicle table 13,385 and with a full table (10 vehicles, 160 riders) 14,198 of 14,208 (`tests/savegame_test.c`). The a50 late game is 14,147 of 14,208 with 56 of 200 units kept.
 
 Version 3 (work item J1, a50) raised `CAMPAIGN_MAX_SPAWNS` from 512 to 768 (the spawn bit arrays are 24 words). Version 4 added the vehicle table. Version 5 (work item H review) packs the per spawn
 arrays, adds the player's seat and the boarding walks; every older save is refused (`SAVE_BAD_FORMAT`, a new game is needed).

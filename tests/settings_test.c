@@ -63,7 +63,7 @@ int main(void) {
     a.video.reflection_environment = VIDEO_REFL_BASIC; a.video.reflection_vehicles = VIDEO_REFL_OFF; a.video.reflection_armour = VIDEO_REFL_FULL;
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5;
     settings_pack(&a, blob);
-    assert(blob[4] == 11 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 12 && blob[304] == 0 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0 && blob[314] == 0 &&
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -84,7 +84,14 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
     settings_pack(&a, blob); blob[4] = 10;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_OFF);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_2X);
+    /* Version 12: a version 11 Performance save (the preset stored OFF) becomes 2X. The same options saved at version 12 were a hand-picked OFF and stay CUSTOM. */
+    video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+    a.video.anti_aliasing = VIDEO_AA_OFF;
+    settings_pack(&a, blob); blob[4] = 11;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_2X);
+    blob[4] = 12;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.anti_aliasing == VIDEO_AA_OFF);
     /* Version 9's exact old Fidelity table is now Xtreme; a custom version-9 mix would stay untouched. */
     menu_init(&a);
     a.video.res_index = 1; a.video.draw_distance = 2; a.video.object_detail = 2; a.video.particles = 2; a.video.flash_objects = 1;
@@ -166,7 +173,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 12;
+    blob[4] = 13;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);

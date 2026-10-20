@@ -108,6 +108,7 @@ int gameplay_faction_of_team(int team) {
     case 3: return GP_COVENANT;
     case 4: return GP_FLOOD;
     case 5: return GP_SENTINEL;
+    case 6: return GP_UNUSED6;   /* marine_suicidal: hostile to every other team (game_allegiance.c:142) */
     default: return GP_NEUTRAL;
     }
 }
@@ -233,7 +234,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw) {
     if (id == GP_INVALID_ID || !valid_pos(pos) || !finite_float(yaw) ||
-        kind > GP_KIND_LAST || faction > GP_SENTINEL) return GP_SPAWN_INVALID;
+        kind > GP_KIND_LAST || faction >= GP_FACTIONS) return GP_SPAWN_INVALID;
     int slot = -1, record = -1, free_record = -1;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
@@ -970,6 +971,10 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     float best = 18.0f * 18.0f;
     int target = -2;
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
+    if (a->ai_flags & GP_AI_BLIND) {   /* ai_set_blind: actor_perception.c:4007 / :4173 give every prop visibility none for a blind encounter, so nothing is acquired by sight; what it already perceives runs down (last_seen) */
+        if (a->last_seen <= 0.0f) a->target = -2;
+        return;
+    }
     if (!g->player.dead && hostile(g, a->faction, GP_HUMAN)) {
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
@@ -2080,6 +2085,9 @@ static shz_vec3_t cone_about(gameplay_t *g, shz_vec3_t v, float angle) {
 /* Area damage around `at` (objects/damage.c area_of_effect_cause_damage :1929 and ..._to_object :2369): each body inside the cutoff
  * takes ((1 - s) * lower + random(lo, hi) * s) with s falling from 1 at the falloff radius to 0 at the cutoff, if one line of sight
  * reaches it (OpenCE casts 8 rays past a unit's core radius; the port tries the direct ray and one offset by the core). */
+/* internal flag (not a jpt bit): the jpt flags alone decide who is spared (damage.c:2507-2517 tests only does_not_hurt_owner / _friends), so the port's
+ * friendly-fire gate below is skipped. Used by the unit pops, whose jpts (flags 32) spare nobody. */
+#define GP_AD_JPT_ONLY 0x80000000u
 __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsigned faction, const wpn_projectile_def_t *def, const float at[3],
                         float lower, float lo, float hi, float falloff, float cutoff, float core, uint32_t flags, unsigned damage_slot,
                         const gameplay_world_t *world) {
@@ -2104,7 +2112,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         int friendly = !hostile(g, faction, body_faction(g, body));
         if (flags & 8u && friendly) continue;                                          /* does not hurt friends (bit 3) */
         /* Allies take explosions only with friendly fire on; the player's own blast always hurts the player (as the grenades did). */
-        if (friendly && !g->friendly_fire && !(body < 0 && owner == -1) && body != owner) continue;
+        if (friendly && !g->friendly_fire && !(body < 0 && owner == -1) && body != owner && !(flags & GP_AD_JPT_ONLY)) continue;
         float d2 = distance2(centre, at);
         if (d2 >= limit2) continue;
         float d = shz_sqrtf(d2);
@@ -2151,7 +2159,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
 static void carrier_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     a->pop_done = 1;
     float at[3] = { a->pos[0], a->pos[1], a->pos[2] + GP_POP_LIFT };
-    area_damage(g, slot, a->faction, NULL, at, 40.0f, 70.0f, 85.0f, 1.0f, 2.0f, 0.0f, 0, WPN_DAMAGE_AREA, world);   /* object_destroy first, then unit_test_spawning's draw */
+    area_damage(g, slot, a->faction, NULL, at, 40.0f, 70.0f, 85.0f, 1.0f, 2.0f, 0.0f, GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world);   /* object_destroy first, then unit_test_spawning's draw */
     unsigned count = GP_BURST_FORMS_MIN + random_next(g) % (GP_BURST_FORMS_MAX - GP_BURST_FORMS_MIN + 1);          /* random_range(lower, upper + 1), the end exclusive (the same HYPOTHESIS as gameplay_weapon_drop_delay) */
     float info[3] = { (float)count, GP_BURST_THROW, 0.0f };
     emit(g, world, GP_EVENT_CARRIER_BURST, a->id, a->pos, info);
@@ -2207,7 +2215,7 @@ static void infection_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
  * and the deletion of the body (object_delete), are the level's: nothing is emitted for them here (no event), the wreck stays as a corpse like a shot-dead one. */
 static void sentinel_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     a->pop_done = 1;
-    area_damage(g, slot, a->faction, NULL, a->pos, 30.0f, 60.0f, 60.0f, 0.3f, 1.0f, 0.0f, 0, WPN_DAMAGE_AREA, world);
+    area_damage(g, slot, a->faction, NULL, a->pos, 30.0f, 60.0f, 60.0f, 0.3f, 1.0f, 0.0f, GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world);
 }
 
 /* Called every tick for a dead actor: the pop at the end of the death clip. */

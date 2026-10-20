@@ -16,7 +16,7 @@
 typedef struct {
     const char *id, *title;
     unsigned char disc;        /* release disc (1: a10-b40, 2: c10-d40); the dev image holds every map */
-    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet; 0: a compiled campaign (a10, a30, a50, b30) */
+    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet; 0: a compiled campaign (a10, a30, a50, b30, b40) */
     unsigned char bsp_count;
     const char *bsps[MAP_MAX_BSPS];   /* scenario structure bsps, in order */
 } map_info_t;
@@ -29,6 +29,8 @@ const char *map_root(void);                 /* "/cd/<id>" of the current map */
 const char *map_bsp_name(unsigned bsp);     /* of the current map, NULL past its BSPs */
 /* Start points the level select offers: a10's campaign sections, an Alpha map's BSPs (OpenCE's switch_bsp dev command). */
 unsigned map_start_count(unsigned map);
+/* The BSP start entry `index` begins in: the index itself on a10 (a section) and an Alpha map; a compiled map skips a BSP its package has no start point for. */
+unsigned map_start_bsp(unsigned map, unsigned index);
 /* Which of the optional campaign assets a playable map carries: the dialogue and music index (audio/dialogue_index.bin) and the in-engine cutscenes
  * (campaign/cinematics.bin). a10 has both; a30 has the dialogue and music index but no cinematics yet (vehicles spec adaptation 15), and an Alpha map has
  * neither, so its loader skips them instead of failing. */

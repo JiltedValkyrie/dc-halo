@@ -38,7 +38,7 @@ static void test_script(void) {
     CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_SENTINEL, GP_HUMAN));
     CHECK(hostile(GP_COVENANT, GP_SENTINEL) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_HUMAN, GP_COVENANT) && hostile(GP_HUMAN, GP_FLOOD));   /* nothing else moved */
     CHECK(allegiance_pack(&gameplay) == (1u << 2));   /* pair 2 = human + sentinel */
-    script_allegiance(1, 2, 1); script_allegiance(2, 1, 1); script_allegiance(0, 1, 1); script_allegiance(6, 3, 1); script_allegiance(1, 0, 1);   /* player+human: one faction; default and unused teams: neutral */
+    script_allegiance(1, 2, 1); script_allegiance(2, 1, 1); script_allegiance(0, 1, 1); script_allegiance(7, 3, 1); script_allegiance(1, 0, 1);   /* player+human: one faction; default and unused7 teams: neutral */
     script_allegiance(10, 1, 1); script_allegiance(1, 10, 1); script_allegiance(0xffffffffu, 1, 1);                                                     /* past the teams */
     CHECK(allegiance_pack(&gameplay) == (1u << 2) && hostile(GP_HUMAN, GP_COVENANT));
     /* c10: player+sentinel, human+sentinel (one pair here), player+human, player+flood, then the flood pair is removed again */
@@ -50,9 +50,23 @@ static void test_script(void) {
     CHECK(hostile(GP_HUMAN, GP_FLOOD) && hostile(GP_FLOOD, GP_HUMAN) && !hostile(GP_HUMAN, GP_SENTINEL));
     CHECK(allegiance_pack(&gameplay) == (1u << 2));
     script_allegiance(3, 5, 1);                                     /* covenant + sentinel */
-    CHECK(!hostile(GP_COVENANT, GP_SENTINEL) && allegiance_pack(&gameplay) == ((1u << 2) | (1u << 4)));
+    CHECK(!hostile(GP_COVENANT, GP_SENTINEL) && allegiance_pack(&gameplay) == ((1u << 2) | (1u << 5)));   /* pair 5 = covenant + sentinel */
     script_allegiance(3, 5, 0);
     CHECK(hostile(GP_COVENANT, GP_SENTINEL));
+}
+
+/* marine_suicidal (c10): OpenCE team unused6 (game.h index 6) is friendly to itself only (game_allegiance.c:142), so it is the sixth faction, hostile to every other team. No script allies it. */
+static void test_unused6(void) {
+    fresh();
+    CHECK(gameplay_faction_of_team(6) == GP_UNUSED6 && gameplay_faction_of_team(7) == GP_NEUTRAL && GP_UNUSED6 == CAMPAIGN_FACTION_LAST);
+    for (unsigned f = GP_HUMAN; f < GP_UNUSED6; f++) CHECK(hostile(GP_UNUSED6, f) && hostile(f, GP_UNUSED6));
+    CHECK(!hostile(GP_UNUSED6, GP_UNUSED6) && !hostile(GP_UNUSED6, GP_NEUTRAL) && !hostile(GP_NEUTRAL, GP_UNUSED6));
+    script_allegiance(6, 1, 1);                                     /* a script could ally it: pair 3 = human + unused6 */
+    CHECK(!hostile(GP_UNUSED6, GP_HUMAN) && allegiance_pack(&gameplay) == (1u << 3) && hostile(GP_UNUSED6, GP_SENTINEL));
+    script_allegiance(6, 5, 1);                                     /* sentinel + unused6 = the last pair, pair 9 */
+    CHECK(allegiance_pack(&gameplay) == ((1u << 3) | (1u << 9)));
+    script_allegiance(6, 1, 0);
+    CHECK(hostile(GP_UNUSED6, GP_HUMAN) && allegiance_pack(&gameplay) == (1u << 9));
 }
 
 static void test_pack_and_apply(void) {
@@ -66,7 +80,7 @@ static void test_pack_and_apply(void) {
                 CHECK(hostile(a, b) == !((bits >> pair) & 1u) && hostile(b, a) == hostile(a, b));
     }
     fresh();
-    allegiance_apply(&gameplay, 0xffffu);   /* bits above the six are ignored: never a faction past the table */
+    allegiance_apply(&gameplay, 0xffffu);   /* bits above the ten are ignored: never a faction past the table */
     CHECK(allegiance_pack(&gameplay) == (1u << SAVE_ALLEGIANCE_PAIRS) - 1u);
     allegiance_apply(&gameplay, 0);         /* and apply clears what the state had: a load replaces the allegiance */
     CHECK(allegiance_pack(&gameplay) == 0);
@@ -92,7 +106,7 @@ static void test_save(void) {
     fresh();
     script_allegiance(5, 1, 1); script_allegiance(4, 1, 1); script_allegiance(3, 4, 1);
     a->package_id = 77; a->allegiance = allegiance_pack(&gameplay);
-    CHECK(a->allegiance == ((1u << 1) | (1u << 2) | (1u << 3)));
+    CHECK(a->allegiance == ((1u << 1) | (1u << 2) | (1u << 4)));   /* human+flood, human+sentinel, covenant+flood */
     size_t size = save_pack(a, buffer, sizeof(buffer));
     CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance == a->allegiance);
     gameplay_init(&gameplay, 1, 7);          /* what save_apply does: a clean combat state, then the saved pairs */
@@ -103,12 +117,14 @@ static void test_save(void) {
 
 /* ---- the event row ---- */
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } test_header_t;
+static const campaign_spawn_t *pkg_spawns;   /* the spawn rows of the next load_package (none by default) */
+static unsigned pkg_spawn_count;
 static int load_package(campaign_t *c, const campaign_track_t *tracks, unsigned track_count, const campaign_instruction_t *code, unsigned code_count,
                         const campaign_predicate_t *predicates, unsigned predicate_count) {
     static float globals[CAMPAIGN_MAX_GLOBALS];
     char path[512];
     const char *dir = getenv("TEMP");
-    size_t body_size = track_count * sizeof(*tracks) + code_count * sizeof(*code) + predicate_count * sizeof(*predicates) + sizeof(globals);
+    size_t body_size = pkg_spawn_count * sizeof(campaign_spawn_t) + track_count * sizeof(*tracks) + code_count * sizeof(*code) + predicate_count * sizeof(*predicates) + sizeof(globals);
     unsigned char *body = malloc(body_size), *at = body;
     test_header_t h;
     uint32_t hash = 2166136261u;
@@ -116,6 +132,7 @@ static int load_package(campaign_t *c, const campaign_track_t *tracks, unsigned 
     if (!dir) dir = "/tmp";
     snprintf(path, sizeof(path), "%s/campaign_allegiance_test.dccp", dir);
     memset(globals, 0, sizeof(globals));
+    if (pkg_spawn_count) { memcpy(at, pkg_spawns, pkg_spawn_count * sizeof(campaign_spawn_t)); at += pkg_spawn_count * sizeof(campaign_spawn_t); }
     memcpy(at, tracks, track_count * sizeof(*tracks)); at += track_count * sizeof(*tracks);
     memcpy(at, code, code_count * sizeof(*code)); at += code_count * sizeof(*code);
     memcpy(at, predicates, predicate_count * sizeof(*predicates)); at += predicate_count * sizeof(*predicates);
@@ -123,7 +140,7 @@ static int load_package(campaign_t *c, const campaign_track_t *tracks, unsigned 
     for (size_t i = 0; i < body_size; ++i) hash = (hash ^ body[i]) * 16777619u;
     memset(&h, 0, sizeof(h));
     memcpy(h.magic, "DCAM", 4); h.version = CAMPAIGN_VERSION; h.bytes = (uint32_t)(64 + body_size); h.hash = hash;
-    h.count[5] = track_count; h.count[6] = code_count; h.count[7] = predicate_count; h.count[8] = CAMPAIGN_MAX_GLOBALS;
+    h.count[3] = pkg_spawn_count; h.count[5] = track_count; h.count[6] = code_count; h.count[7] = predicate_count; h.count[8] = CAMPAIGN_MAX_GLOBALS;
     FILE *file = fopen(path, "wb");
     CHECK(file != NULL);
     if (!file) { free(body); return -2; }
@@ -162,15 +179,36 @@ static void test_event_row(void) {
     CHECK(CAMP_ALLEGIANCE == CAMP_VEHICLE + 1 && CAMPAIGN_GAME_TEAMS == 10);
 }
 
+/* CAMPAIGN_VERSION 6: a spawn row's faction runs GP_NEUTRAL..GP_UNUSED6 (5); a faction past it is refused at load. */
+static void test_spawn_faction(void) {
+    static campaign_track_t one[1] = {{0, 2, 0, "a"}};
+    static campaign_instruction_t code[2] = {{CAMP_OP_WAIT, 0, 1, 0, -1}, {CAMP_OP_END, 0, 0, 0, 0}};
+    static const campaign_predicate_t wait[1] = {{CAMP_P_CONST, 0, 1}};
+    static campaign_spawn_t row;
+    campaign_t c = {0};
+    memset(&row, 0, sizeof(row));
+    row.encounter = 0; row.kind = GP_MARINE;
+    pkg_spawns = &row; pkg_spawn_count = 1;
+    for (uint32_t faction = 0; faction <= CAMPAIGN_FACTION_LAST + 2; faction++) {
+        row.faction = faction;
+        CHECK(load_package(&c, one, 1, code, 2, wait, 1) == (faction <= CAMPAIGN_FACTION_LAST ? 0 : -1));
+        campaign_free(&c);
+    }
+    pkg_spawns = NULL; pkg_spawn_count = 0;
+    CHECK(CAMPAIGN_FACTION_LAST == 5 && CAMPAIGN_VERSION == 6 && CAMPAIGN_MAX_TRACKS == 192);
+}
+
 int main(void) {
     for (int team = 0; team < CAMPAIGN_GAME_TEAMS; team++) printf("team %d faction %d\n", team, gameplay_faction_of_team(team));
     printf("CAMP_ALLEGIANCE %d\n", CAMP_ALLEGIANCE);
     test_start_state();
     test_script();
+    test_unused6();
     test_pack_and_apply();
     test_checkpoint();
     test_save();
     test_event_row();
+    test_spawn_faction();
     if (failed) { printf("allegiance: FAILED\n"); return 1; }
     printf("allegiance: ok\n");
     return 0;

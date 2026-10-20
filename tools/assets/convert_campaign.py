@@ -55,8 +55,9 @@ SCREEN_FLASH = 5                                                                
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
 # game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): player and human are one
-# faction (GP_HUMAN, the marines share the player's team), covenant 2, flood 3, sentinel 4; default (0) and unused6..9 are GP_NEUTRAL (0), nobody's enemy and nobody's friend
-TEAM_FACTION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4}
+# faction (GP_HUMAN, the marines share the player's team), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team); default (0) and unused7..9 are
+# GP_NEUTRAL (0), nobody's enemy and nobody's friend
+TEAM_FACTION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5}
 GAME_TEAMS = 10           # NUMBER_OF_GAME_TEAMS (game/game_allegiance.h), src/campaign.h CAMPAIGN_GAME_TEAMS
 GAME_TEAM_NONE = 0xFFFF   # a team datum of NONE: ai_scripting_allegiance / _remove do nothing for it
 INLINE_STATIC = ("test_looking_tech",)   # static scripts whose body runs in the caller's thread
@@ -109,7 +110,7 @@ THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map modul
 
 ACTOR_DESTROY = 4   # src/campaign.h CAMP_ACTOR_DESTROY (object_destroy of a list_get of ai_actors; value = the list element)
 ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3}
-MAX_TRACKS = 160   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5)
+MAX_TRACKS = 192   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5, 160 until 6)
 MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
 TRACK_DORMANT = 0x100    # src/campaign.h CAMPAIGN_TRACK_DORMANT: bit 8 of a track's gate, a dormant script that runs only after a CAMP_WAKE of it
 SAVE_AUX = {"game_save": 0, "game_save_no_timeout": 1, "game_save_totally_unsafe": 2, "game_save_cancel": 3}
@@ -133,9 +134,11 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           # stimulus that makes the units say "advance" or "retreat" (speech: units have no such line yet, so only the migration is kept, docs/CAMPAIGN_RUNTIME.md a50 J2a)
           "ai_migrate_and_speak": 9,
           "ai_renew": 23,           # 23: AI_OP_RENEW (ai_script.c:3353): full vitality for the living actors of the reference
-          "ai_allow_dormant": 24}   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
+          "ai_allow_dormant": 24,
+          "ai_set_blind": 25,       # 25: AI_OP_SET_BLIND (ai_script.c:1707 -> encounter_set_blind): extra 0 / 1, the reference's encounter
+          "ai_set_deaf": 26}        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
-AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant"}
+AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
               "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
@@ -1515,6 +1518,11 @@ class Compiler:
             script = self.inv["scripts"][self.nodes[args[0]]["data"] & 0xffff]["name"]
             if script in self.thread_names:
                 self.note(datum, "Woken script is already a running track")
+            elif script in getattr(self.map, "INLINE_DORMANT", ()) and script not in self.inline_stack:
+                # Track table relief (b40, 170 tracks against 160): a dormant script that never sleeps runs to its end in the tick it is woken, so its body is compiled at the wake site
+                # instead of getting a track. Departure: OpenCE (hs_runtime.c hs_wake) runs it on the next script update, here it runs in the waker's tick.
+                self.inline_static(script, datum)
+                self.note(datum, f"Dormant script {script} never sleeps: its body is compiled at the wake site (no track)")
             else:
                 self.wake_script(script)
                 self.note(datum, f"Dormant script {script} compiled as a dormant track; the wake is a CAMP_WAKE event")
@@ -1608,8 +1616,9 @@ SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
 SPAWN_LOD_SHIFT = 1       # src/campaign.h CAMPAIGN_SPAWN_LOD_SHIFT: flags bits 1-2 the editor's LOD (0 auto, 1 high, 2 low)
 SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
 HEADER = "<4s15I"
-VERSION = 5   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
+VERSION = 6   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
               # 5: CAMP_WAKE and dormant tracks (TRACK_DORMANT in the track gate), 160 tracks, 64 conversations (same row layouts as 4)
+              # 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5)
 MAX_OBJECTS = 640    # src/campaign.h CAMPAIGN_MAX_OBJECTS
 MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
 # src/campaign.h campaign_door_t, 128 bytes. Field order:
@@ -1635,12 +1644,12 @@ SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "
 
 def read_package(path):
     """Parse a DCAM package back into dicts of tuples (the editor's gameplay view reads the Dreamcast file, not a second
-    interpretation). Versions 1-5 load (5 changes no row, only the meaning of a track's gate bit 8 and the event enum): a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
+    interpretation). Versions 1-6 load (5 and 6 change no row, only the meaning of a track's gate bit 8, the event enum, the track cap and the faction range): a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
     (v4: reserved[0] rows after the globals) is empty before v4."""
     data = Path(path).read_bytes()
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
-    if magic != b"DCAM" or version not in (1, 2, 3, 4, 5):
-        raise ValueError(f"not a DCAM v1-v5 package: {path}")
+    if magic != b"DCAM" or version not in (1, 2, 3, 4, 5, 6):
+        raise ValueError(f"not a DCAM v1-v6 package: {path}")
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]

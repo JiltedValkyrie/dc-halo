@@ -480,3 +480,16 @@ What is new (details, OpenCE traces and departures: [CAMPAIGN_RUNTIME.md](CAMPAI
 - Fixed from review: ping-with-no-clip keeps the swing (`level_ping_clip` registered), no ghost frame at a carrier pop.
 Check on boot: b30 start to end (beach LZ no longer hangs, shaft A extraction Pelican hover end 33.07,-18.11,11.26 and the seat is reachable: UNPROVEN, hull may block), hunters and sword elites swing and hurt, RAM on `b30a` / `a50_hangar` (VERBOSE PEAK; graphs +460 KB), a30 / a50 jackals animate.
 Known gaps: carrier burst spawns NO infection forms (needs runtime spawn rows, a package / save change: lead decision), Flood on a map needs a campaign module (c10 onward have none), `marine_suicidal` faction, sentinel / carrier pop spares allies (port area-damage rule, OpenCE hurts all: needs the user's word), melee has no hit sound, skipped b30 nodes remain (`ai_set_blind`, `ai_allegiance` of player+human, cutscene staging, sounds), active camouflage, Flood leap, b40 and later maps have no campaign module.
+
+## Wave 5 (2026-10-20, coded, host tested, in the next dev image, NOT booted)
+- b40 (Assault on the Control Room) is the 5th compiled campaign (`campaign_maps/b40.py`, no vehicles, 160 of 160 tracks via INLINE_DORMANT with zero headroom, 628 spawns, 0 deadlock risks, save 13593 of 14208 B, worst floor b40_a 10.15 MiB). The chain ends at b40 (THANK YOU there; c10 is the first Alpha map). 337 nodes skipped (vehicles, create/destroy_containing, ai_allegiance, ai_set_blind, ai_set_deaf).
+- Carrier burst now spawns 3-6 infection forms (24 spare in-memory spawn rows, no package or save version change); throw velocity not applied. Never ran in a level (no Flood map has a campaign module).
+- Carrier and sentinel pops hurt everyone, as OpenCE jpt flags 32 (damage.c:2507-2517). The "spares allies" departure lines in CAMPAIGN_RUNTIME.md are stale.
+- Still open: `marine_suicidal` (needs a 6th faction, a save format change), `ai_set_blind` (needs per-encounter state and a wider `ai_flags`), b40 ships, melee sound.
+
+## Format v6 (2026-10-20, user authorised the save change: no saves existed; coded, host tested, NOT booted)
+`CAMPAIGN_VERSION` 6 and `SAVE_VERSION` 6 (old saves and packages are refused). All five compiled packages rebuilt and staged (a10.dccp 9049033e; a10 anims.pak f5691c1d unchanged; patching the version byte back reproduces the old a10/a30/a50 md5s, so only b30 and b40 differ in substance).
+- 6th faction `GP_UNUSED6` (marine_suicidal, hostile to all). `ai_set_blind` is real (sight is skipped for a blind encounter; b30 and b40 compile it; checkpointed and saved). `ai_set_deaf` is stored and saved but nothing reads it: the port has no hearing model. A blind actor also stops hearing gunfire (OpenCE would still hear it); damage still alerts.
+- `CAMPAIGN_MAX_TRACKS` 192: b40 wakes scripts like OpenCE (INLINE_DORMANT gone, 170 tracks). Save sizes: b40 13773 of 14208 B, a50 late 14147 B (about 61 B of margin: any new save field overflows a50), snapshot 17192 B.
+- Carrier burst throw velocity stays unapplied: actors have no gravity or airborne state, adding one is a locomotion design change.
+- The wave 5 "still open" lines about marine_suicidal, ai_set_blind and 160 of 160 tracks are closed by this entry.

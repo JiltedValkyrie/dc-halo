@@ -319,6 +319,24 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d);
 }
 
+/* Every bitmap a sprite draw can ask level_hud_texture for: each non-meter sprite of each sheet (a meter is flat pips, no texture).
+ * level.c uploads these before the world's textures and keeps them through a trim, so a full VRAM costs the world a texture, never the HUD
+ * its crosshair, ammo and grenade counts. */
+void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *user), void *user) {
+    if (!ready) return;
+    for (uint32_t s = 0; s < spr.sheet_count; s++) {
+        const sheet_t *sh = &spr.sheets[s];
+        for (uint32_t q = 0; q < sh->seq_count; q++) {
+            const hud_spr_seq_t *seq = &spr.seqs[sh->first_seq + q];
+            for (uint32_t k = 0; k < seq->count; k++) {
+                uint32_t sp = seq->first + k;
+                if (sp >= spr.sprite_count || meter_for((int)sp)) continue;
+                fn(sh->tag, spr.sprites[sp].bitmap, user);
+            }
+        }
+    }
+}
+
 /* Pixel size of one sprite: its rectangle times the bitmap's original size. */
 static int sprite_size(void *user, uint32_t bitmap, int sequence, int frame, float *w, float *h) {
     (void)user;

@@ -60,8 +60,8 @@ class StagingTests(unittest.TestCase):
             bm.strip_sbsp(b"XXXX" + data[4:])
 
     def test_steps_are_per_map_and_alpha_only(self):
-        table = bm.steps("b40")
-        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "b40" for c in table.values()))
+        table = bm.steps("c10")
+        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "c10" for c in table.values()))
         self.assertIn("--skip-not-automatic", table["placements"])
         self.assertEqual(table["audio"][-2:], ["--categories", "sfx"])
         self.assertIn("--alpha", table["campaign-runtime"])
@@ -99,12 +99,12 @@ class StagingTests(unittest.TestCase):
             self.assertGreater(size, 1 << 20)
 
 
-@unittest.skipUnless((B / "b40/campaign/b40.dccp").exists(), "b40 not built")
+@unittest.skipUnless((B / "c10/campaign/c10.dccp").exists(), "c10 not built")
 class AlphaPackageTests(unittest.TestCase):
     def test_alpha_package(self):
-        """b40 (the first Alpha map since b30 is compiled, work item K1) is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
+        """c10 (the first Alpha map since b40 is compiled, work item L1) is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
         import convert_campaign as cc
-        p = cc.read_package(B / "b40/campaign/b40.dccp")
+        p = cc.read_package(B / "c10/campaign/c10.dccp")
         self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (cc.VERSION, 0, 0, 1, 128))
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertTrue(names and all(n.startswith(b"__start_") for n in names), names)    # a start point per BSP that has one
@@ -156,6 +156,20 @@ class MapInfoTests(unittest.TestCase):
         self.assertTrue(skies >= 2 and all(m != 0xFFFFFFFF for m in models[1:]))   # a30 skydusk0 / skydusk1
         self.assertEqual((v[4], v[5], v[7], v[8]), (60, 120, 12, 64))   # AR 60/120, pistol 12/64 (players.c:1491)
         self.assertNotIn(0xFFFFFFFF, v[14:19])                            # every hud warning sound resolved on a30
+
+
+class StagedPackageTests(unittest.TestCase):
+    def test_staged_packages_match_runtime_version(self):
+        """A staged .dccp of another CAMPAIGN_VERSION makes the map fail with "Campaign header invalid" on the console."""
+        import re
+        version = int(re.search(r"#define CAMPAIGN_VERSION (\d+)u", (ROOT / "src/campaign.h").read_text(encoding="utf-8")).group(1))
+        disc = B / "disc"
+        packages = sorted(disc.glob("*/campaign/*.dccp")) if disc.is_dir() else []
+        if not packages:
+            self.skipTest("no staged disc")
+        for path in packages:
+            with self.subTest(map=path.stem):
+                self.assertEqual(struct.unpack_from("<4sI", path.read_bytes())[1], version, f"{path} is stale: restage (build_map.py --stage)")
 
 
 if __name__ == "__main__":

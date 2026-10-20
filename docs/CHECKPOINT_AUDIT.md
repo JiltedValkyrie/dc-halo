@@ -76,6 +76,9 @@ What the Dreamcast checkpoint holds and drops:
   the header's allegiance word (`save_t.allegiance`, [SAVEGAME.md](SAVEGAME.md)): `save_apply` runs `gameplay_init` (which is `game_allegiance_initialize_for_new_map`: only each
   faction's diagonal is friendly) and then `allegiance_apply` of the word, so a loaded game has the pairs the checkpoint had. Not kept: OpenCE's incident counter and its decay
   (`game_allegiance_incident`), because the port does not model the betrayal rule ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Allegiance and faction tests").
+- **Blind and deaf encounters (2026-10-20, SAVE_VERSION 6).** `ai_encounter_state_t.senses` (`ai_set_blind` / `ai_set_deaf`, OpenCE `encounter->blind` / `->deaf`) is inside `ai_state_t`, which the in-memory checkpoint copies by value, so a revert to a checkpoint made before
+  the script ran gives the sight back and the script, restored to the same instant, takes it away again. The VMU save writes the two encounter bit arrays (`save_t.blind` / `.deaf`, [SAVEGAME.md](SAVEGAME.md)) and `save_apply` loads them into the fresh `ai_state_t` after `ai_reset` (`ai_senses_set`). It is the only
+  field of `ai_state_t` that a save keeps. The `GP_AI_BLIND` / `GP_AI_DEAF` bits of the actors are rebuilt from it every tick.
 - **Not saved: the corpse pool.** `src/corpse.c` (16 slots, 772 B, pointer-free) is cosmetic state owned by `level.c`, with its
   level-side blend, visibility cache, pending ping and deferred weapon drop tables. `restore_checkpoint`, `campaign_begin_state` and
   `unload_models` empty it through `actor_death_reset` (a restore and a new game discard the deferred weapon drops, a BSP unload

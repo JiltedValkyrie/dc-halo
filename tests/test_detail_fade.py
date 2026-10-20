@@ -44,7 +44,7 @@ class DetailFadeTests(unittest.TestCase):
         self.assertIn("detail_fade_init(detail_far)", body)
         self.assertIn("int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;", body)
         self.assertIn("float layer_far = is_bump ? bump_far : detail_far;", body)
-        self.assertRegex(body, r"detail_offset_n = func == DETAIL_FUNC_MUL \? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2")
+        self.assertRegex(body, r"detail_offset_n = is_bump \? 0.0f : func == DETAIL_FUNC_MUL \? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2")
         self.assertIn("detail_offset_n = 0.0f;", body)            # nothing else drawn after it gets an offset
 
     def test_offset_written_by_both_emitters(self):
@@ -56,8 +56,8 @@ class DetailFadeTests(unittest.TestCase):
 
     def test_specular_only_on_detail_headers(self):
         body = self.body(self.level(), "static void make_headers(")
-        spec = body.index("c.gen.specular = PVR_SPECULAR_ENABLE")
-        self.assertEqual(body.count("c.gen.specular"), 1)
+        spec = body.rindex("c.gen.specular = PVR_SPECULAR_ENABLE")
+        self.assertEqual(body.count("c.gen.specular"), 2)
         self.assertLess(body.index("pvr_poly_compile(&t->add_full"), spec)
         self.assertGreater(body.index("pvr_poly_compile(&t->detail_mul2"), spec)
         self.assertTrue(re.search(r"#include \"detail_fade.h\"", self.level()))

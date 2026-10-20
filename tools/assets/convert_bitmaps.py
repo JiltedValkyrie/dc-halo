@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convert every a10 bitmap tag to PowerVR textures (twiddled, mipmapped, VQ where it pays off).
 
-  python tools/assets/convert_bitmaps.py [--map a10] [--preview] [--no-import] [--only-tag TAG]
+  python tools/assets/convert_bitmaps.py [--map a10] [--only-bumps] [--preview] [--no-import] [--only-tag TAG]
 
 Output (assets_build/<map>/):
   bitmaps.pak    'DCBM' | count | count x 32-byte entries | 32-byte aligned texture blobs
@@ -12,7 +12,7 @@ An edited PNG in import/3d/[<map>/]textures/<name>_<tag>.png (import_3d.texture_
 bitmaps.pak / bitmaps.json (every other texture stays byte-identical), like convert_models.py --only-model.
 
 Entry (32 bytes, little endian): tag_index u32, offset u32, size u32, orig_w u16, orig_h u16, side u16,
-  fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8,
+  fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444, 3 native BUMP), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8,
   height u16 (0: square, the texture is side x side; else side x height, a rectangle without mips), reserved 8.
 Textures are square (side x side): non-square sources are resampled, the engine keeps UVs normalized.
 Layouts follow the PowerVR conventions (twiddle: x on odd bits, y on even; mip chain stored smallest first;
@@ -33,11 +33,14 @@ import halotags as ht  # noqa: E402
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
+import pvr_bump
 
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
 USE_IMPORT = True     # --no-import clears it
 
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
+FMT_BUMP = 3  # native PVR S/R angles; never interpret as RGB or VQ colour blocks
+BUMP_SIDE = 64  # 8 KiB raw: close to old 128px VQ relief (7510 bytes), no angle mip/filter seams
 F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
 
 # bitmaps that keep their original size (the first-person hands are on screen all the time)
@@ -299,26 +302,6 @@ def bump_alpha(m, tag, size):
     return np.asarray(img)
 
 
-def bump_relief(m, bd):
-    """RGB neutral-centred relief texture from an OpenCE P8 bump map.
-
-    OpenCE uses the standard vector palette in its bumped cube/specular
-    shaders. The Dreamcast PVR has one texture and no dot-product or cube
-    lookup, so the material converter uses this bounded scalar in its existing
-    detail pass. It deliberately preserves the source P8 vector field rather
-    than treating the palette index as brightness.
-    """
-    w, h = bd["width"], bd["height"]
-    data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
-    indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else \
-        np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
-    shade = BUMP_SHADE[indices]
-    rgba = np.empty((h, w, 4), np.uint8)
-    rgba[..., :3] = shade[..., None]
-    rgba[..., 3] = 255
-    return Image.fromarray(rgba, "RGBA")
-
-
 def apply_bump_alpha(m, img, bump):
     a = bump_alpha(m, bump, img.size)
     if a is None:
@@ -332,22 +315,7 @@ def apply_bump_alpha(m, img, bump):
 # shift at 1 for the 256 px micro detail maps of the outdoor levels.
 LIMIT = {"default": 128, "detail": 128, "sprite": 64, "interface": 256, "cube": 64, "env": 128, "sky": 512}
 
-# OpenCE source/bitmaps/bitmaps.c global_vector_palette, projected onto the
-# fixed tangent-space key used by the Dreamcast bump fallback. The PVR cannot
-# do the Xbox per-pixel bump/cube dot products, so this is a neutral-centred
-# (127 = no change under the 2ab detail blend) relief term. Entries 250..255
-# are transparent in the source palette and stay neutral.
-BUMP_SHADE = np.frombuffer(bytes.fromhex(
-    "7d7d7e7e7f8283848585868881848687878889898b7d818486878888898a8b8c"
-    "757c80838586868687898a8b8c6b747a7e8183848484858788898a8a5e6a7279"
-    "7d7f81828282838587888988854a5c6871777b7e80818181828385868787847c"
-    "485b6770767a7d7f808080818284858685827a485a676f75797c7e7f7f808182"
-    "83858685827a485a666f75797c7e7f7f7f808183848585827a4759656e74787b"
-    "7d7e7e7e7f8082838484807857636c7276797a7b7c7c7d7f808282817f60696e"
-    "7376777879797a7b7d7e7f7e646a6e71737474757677787a7a63686b6d6e6e6e"
-    "6f7072735f61636465656667695556575858595b43444545467f7f7f7f7f7f7f"
-), dtype=np.uint8)
-assert BUMP_SHADE.size == 256
+
 
 
 def morton_unswizzle(data, w, h, bpp):
@@ -682,7 +650,19 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
-        img = er.sphere_for_tag(m, tag) if cat == "env" else bump_relief(m, bd) if cat == "bump" else decode(m, bd)
+        if cat == "bump":
+            w, h = bd["width"], bd["height"]
+            data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+            indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w*h], np.uint8).reshape(h, w)
+            side = side_for(w, h, BUMP_SIDE)
+            normals = pvr_bump.normal_vectors(indices)
+            blob = twiddled_bytes(pvr_bump.encode_vectors(normals, side))
+            img = Image.fromarray(np.clip((normals + 1) * 127.5, 0, 255).astype(np.uint8), "RGB")
+            sub.update(side=side, height=0, fmt=FMT_BUMP, flags=F_TWIDDLE, mips=1, bytes=len(blob), cat=cat)
+            info.setdefault("data", []).append(sub)
+            entries.append((tag.index, w, h, side, 0, FMT_BUMP, F_TWIDDLE, 1, blob, img))
+            continue
+        img = er.sphere_for_tag(m, tag) if cat == "env" else decode(m, bd)
         if img is None:
             sub["skipped"] = f"unsupported format {bd['format']}"
             info.setdefault("data", []).append(sub)
@@ -818,6 +798,7 @@ def main(argv):
     MAP_ID, USE_IMPORT = name, "--no-import" not in argv
     preview = "--preview" in argv
     only = int(argv[argv.index("--only-tag") + 1]) if "--only-tag" in argv else None
+    only_bumps = "--only-bumps" in argv
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
@@ -841,6 +822,8 @@ def main(argv):
         vehicle_table(m)
         print(f"  {len(VEHICLE)} vehicle base maps at up to {VEHICLE_TEXTURE_LIMIT} px, {sum(1 for v in VEHICLE.values() if v['bake'])} baked")
     tags = m.find("bitm")
+    if only_bumps:
+        tags = [t for t in tags if any(bd["format"] == "p8 bump" for bd in t.node["bitmap data"])]
     if only is not None:
         tags = [t for t in tags if t.index == only]
         if not tags:
@@ -879,7 +862,19 @@ def main(argv):
                 info["sheen_mask"] = {"data index": rs.MASK_DATA_INDEX, "side": side, "bytes": len(blob)}
         if n % 50 == 0:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
-    if only is not None:
+    if only_bumps:
+        if any("error" in i for i in infos):
+            raise ValueError("native bump conversion failed; archive unchanged")
+        pak = (out / "bitmaps.pak").read_bytes()
+        for tag in tags:
+            new = [(bi, ow, oh, side, height, fmt, flags, mips, bytes(blobs[off:off + size]))
+                   for idx, bi, off, size, ow, oh, side, height, fmt, flags, mips in rows if idx == tag.index]
+            pak = replace_tag_entries(pak, tag.index, new)
+        previous = json.loads((out / "bitmaps.json").read_text())
+        replacement = {i["tag"]: i for i in infos}
+        infos = [replacement.pop(i["tag"], i) for i in previous] + list(replacement.values())
+        rows = [None] * struct.unpack_from("<I", pak, 4)[0]
+    elif only is not None:
         if any("error" in i for i in infos):
             raise ValueError("selected bitmap conversion failed; archive unchanged")
         new = [(bi, ow, oh, side, height, fmt, flags, mips, bytes(blobs[off:off + size]))

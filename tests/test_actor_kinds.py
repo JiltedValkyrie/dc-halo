@@ -66,9 +66,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(f("characters\\engineer\\engineer", "covenant"), (ak.GP_CREW, 1))
         self.assertEqual(f("characters\\elite\\elite", "covenant"), (ak.GP_ELITE, 2))
         self.assertEqual(f("characters\\marine\\marine", "human"), (ak.GP_MARINE, 1))
-        self.assertEqual(f("characters\\marine_suicidal\\marine_suicidal", "unused6"), (ak.GP_MARINE, 1))   # UNRESOLVED: team 6 has no port faction
+        self.assertEqual(f("characters\\marine_suicidal\\marine_suicidal", "unused6"), (ak.GP_MARINE, ak.GP_UNUSED6))   # OpenCE team unused6 (game_allegiance.c:142): hostile to every team, the sixth port faction
         self.assertEqual(f("characters\\hunter\\hunter", "covenant", "flood"), (ak.GP_HUNTER, 2))
-        self.assertEqual(ak.unit_faction(ak.GP_FLOODCOMBAT, "unused6"), ak.GP_FLOOD)   # an unmapped team on a Flood kind falls back to the kind's faction
+        self.assertEqual(ak.unit_faction(ak.GP_FLOODCOMBAT, "unused6"), ak.GP_UNUSED6)   # the team wins over the kind
+        self.assertEqual(ak.unit_faction(ak.GP_FLOODCOMBAT, "unused7"), ak.GP_FLOOD)   # an unmapped team on a Flood kind falls back to the kind's faction
+        self.assertEqual(ak.unit_faction(ak.GP_MARINE, "unused7"), 1)                  # ... and on an older kind to the kind rule
 
     def test_constants_match_gameplay_h(self):
         header = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
@@ -78,11 +80,11 @@ class RuleTests(unittest.TestCase):
                                  "GP_SENTINEL_K", "GP_MONITOR"])
         for i, n in enumerate(names):
             self.assertEqual(getattr(ak, n), i, n)
-        self.assertEqual(re.search(r"enum \{ GP_NEUTRAL, (.*?), GP_FACTIONS \}", header).group(1).split(", "), ["GP_HUMAN", "GP_COVENANT", "GP_FLOOD", "GP_SENTINEL"])
-        self.assertEqual((ak.GP_NEUTRAL, ak.GP_HUMAN, ak.GP_COVENANT, ak.GP_FLOOD, ak.GP_SENTINEL), (0, 1, 2, 3, 4))
+        self.assertEqual(re.search(r"enum \{ GP_NEUTRAL, (.*?), GP_FACTIONS \}", header).group(1).split(", "), ["GP_HUMAN", "GP_COVENANT", "GP_FLOOD", "GP_SENTINEL", "GP_UNUSED6"])
+        self.assertEqual((ak.GP_NEUTRAL, ak.GP_HUMAN, ak.GP_COVENANT, ak.GP_FLOOD, ak.GP_SENTINEL, ak.GP_UNUSED6), (0, 1, 2, 3, 4, 5))
         # src/campaign.c validates the spawn rows against the same two limits
         campaign = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
-        self.assertIn(f"s->kind>{ak.GP_KIND_LAST} || s->faction>{ak.GP_SENTINEL}", campaign)
+        self.assertIn(f"s->kind>{ak.GP_KIND_LAST} || s->faction>CAMPAIGN_FACTION_LAST", campaign)
 
     def test_export_weapons_uses_the_same_rule(self):
         self.assertIs(ex.GP_KINDS, ak.KIND_TOKENS)
@@ -98,6 +100,7 @@ class EveryMapTests(unittest.TestCase):
     def setUpClass(cls):
         import halotags as ht
         cls.units = {}
+        cls.unused6 = set()   # (map, unit tag path) of every unit on OpenCE team unused6
         for name in MAPS:
             m = ht.load_map(name)
             for entry in m.by_id[m.scenario_id].node["actor palette"]:
@@ -105,16 +108,26 @@ class EveryMapTests(unittest.TestCase):
                 unit = dep.tag.node["unit"] if dep else None
                 if unit:
                     cls.units.setdefault(unit.tag.path, (unit.tag.node["default team"], name))
+                    if ak.team_name(unit.tag.node["default team"]) == "unused6":
+                        cls.unused6.add((name, unit.tag.path))
 
     def test_every_older_unit_keeps_its_row(self):
         """No unit of the ten maps that was compiled before the Flood kinds changes its kind or faction (a10, a30, a50, b30 stay byte identical)."""
         for path, (team, name) in sorted(self.units.items()):
             kind, faction = ak.spawn_kind_faction(path, team)
             old = ak.legacy_kind_faction(path)
+            if ak.team_name(team) == "unused6":
+                continue   # marine_suicidal: the sixth faction (test_unused6_is_only_marine_suicidal_on_c10)
             if kind < ak.GP_FLOODCOMBAT:
                 self.assertEqual((kind, faction), old, (name, path))
             else:
                 self.assertTrue(any(t in path.lower() for t in ("flood", "sentinel", "monitor")), (name, path))
+
+    def test_unused6_is_only_marine_suicidal_on_c10(self):
+        """CAMPAIGN_VERSION 6: the unused6 team is its own faction; no map compiled before c10 has a unit on it, so a10, a30, a50, b30 and b40 spawn rows are unchanged."""
+        self.assertEqual(self.unused6, {("c10", "characters\\marine_suicidal\\marine_suicidal")})
+        kind, faction = ak.spawn_kind_faction("characters\\marine_suicidal\\marine_suicidal", "unused6")
+        self.assertEqual((kind, faction), (ak.GP_MARINE, ak.GP_UNUSED6))
 
     def test_the_new_kinds_are_exactly_the_flood_sentinel_and_monitor_units(self):
         flood = {p for p in self.units if any(t in p.lower() for t in ("floodcombat", "flood_infection", "floodcarrier", "sentinel", "monitor"))}
@@ -476,7 +489,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertEqual(pop["radius"], (1.0, 2.0))
         self.assertEqual((pop["lower"], pop["upper"]), (40.0, (70.0, 85.0)))
         self.assertEqual(pop["flags"] & (1 | 8), 0)   # does not hurt owner / friends are clear: the pop hurts everything inside the cutoff
-        self.assertRegex(GAMEPLAY_C, r"area_damage\(g, slot, a->faction, NULL, at, 40\.0f, 70\.0f, 85\.0f, 1\.0f, 2\.0f, 0\.0f, 0, WPN_DAMAGE_AREA, world\)")
+        self.assertRegex(GAMEPLAY_C, r"area_damage\(g, slot, a->faction, NULL, at, 40\.0f, 70\.0f, 85\.0f, 1\.0f, 2\.0f, 0\.0f, GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world\)")
 
     def test_infection_pop_is_the_infection_form_pop_jpt(self):
         f = self.facts["flood_infection"]
@@ -498,8 +511,8 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         self.assertEqual(popping, {"flood_infection", "floodcarrier", "sentinel"})
         pop = self.facts["sentinel"]["pop"]
         self.assertEqual((pop["radius"], pop["lower"], pop["upper"], pop["flags"]), ((0.30000001192092896, 1.0), 30.0, (60.0, 60.0), 32))
-        self.assertEqual(pop["flags"] & (1 | 8), 0)   # it does not spare the owner or friends (the port's explosion rule spares allies: a DEPARTURE, written in sentinel_pop)
-        self.assertRegex(GAMEPLAY_C, r"area_damage\(g, slot, a->faction, NULL, a->pos, 30\.0f, 60\.0f, 60\.0f, 0\.3f, 1\.0f, 0\.0f, 0, WPN_DAMAGE_AREA, world\)")
+        self.assertEqual(pop["flags"] & (1 | 8), 0)   # it does not spare the owner or friends (GP_AD_JPT_ONLY in area_damage: the pop hurts allies too, faithful)
+        self.assertRegex(GAMEPLAY_C, r"area_damage\(g, slot, a->faction, NULL, a->pos, 30\.0f, 60\.0f, 60\.0f, 0\.3f, 1\.0f, 0\.0f, GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world\)")
         body = re.search(r"static void destroyed_after_dying\(.*?\n\}", GAMEPLAY_C, re.S).group(0)
         self.assertIn("a->kind != GP_SENTINEL_K", body)
         self.assertIn("sentinel_pop(g, a, slot, world)", body)

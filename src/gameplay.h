@@ -45,6 +45,8 @@
 #define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it neither moves nor fires and src/ai.c leaves it alone; damage and sight still apply */
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
+#define GP_AI_BLIND 256u         /* ai_set_blind (ai_script.c:1707 encounter_set_blind, encounter->blind): the actor's encounter cannot see; sense() acquires nothing by sight (actor_perception.c:3795, :4007, :4140, :4173). Mirrored from ai.c each tick */
+#define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). The port has no hearing model yet, so nothing reads it */
 #define GP_AI_KEEP_YAW 128u      /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
@@ -57,7 +59,10 @@ enum { GP_MOVE_FRONT = 0, GP_MOVE_BACK = 1, GP_MOVE_FACE_LEFT = 2, GP_MOVE_FACE_
 #define GP_NO_WEAPON 0xFFu         /* gameplay_actor_t.weapon: unarmed (OpenCE actor variant without a weapon) */
 #define GP_WEAPON_UNKNOWN 0xFEu    /* armed, weapon not given by the caller (tests, actors without a variant row) */
 
-enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_FACTIONS };
+/* GP_UNUSED6: OpenCE team unused6 (game.h _game_team_unused6), the team of characters\marine_suicidal (c10): game_allegiance_initialize_for_new_map (game_allegiance.c:142) leaves it
+ * friendly to itself only, so it is hostile to the player, the marines, the covenant, the Flood and the sentinels until a script makes an allegiance (none does). CAMPAIGN_FACTION_LAST
+ * (campaign.h) is this value. */
+enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_FACTIONS };
 /* Actor kinds: the spawn row's kind byte (tools/assets/actor_kinds.py, the one rule convert_campaign.py and export_weapons.py share).
  * GP_FLOODCOMBAT: both combat forms (floodcombat_human and floodcombat elite, OpenCE actor type combat_form); GP_INFECTION: infection_form;
  * GP_CARRIER: carrier_form; GP_SENTINEL_K: the sentinel (actor type sentinel); GP_MONITOR: the monitor (343 Guilty Spark, actor type
@@ -168,7 +173,8 @@ typedef struct {
     uint8_t weapon;        /* WPN_* kind the actor variant carries (actors.c:2440 actor_customize_unit), GP_NO_WEAPON, GP_WEAPON_UNKNOWN */
     uint8_t grenades, grenade_type;   /* actors.c:2459: grenade count and type (GP_NO_WEAPON: none) */
     uint8_t flags;         /* GP_ACTOR_*: scripted object flags, mirrored from the campaign by level.c */
-    uint8_t ai_flags, goal_valid;   /* GP_AI_*; goal_valid: `goal` is where src/ai.c sends the unit (before chasing and its own waypoints) */
+    uint16_t ai_flags;     /* GP_AI_* (16 bits since CAMPAIGN_VERSION 6 / SAVE_VERSION 6: the bits 8 and 9 are the encounter's blind and deaf) */
+    uint8_t goal_valid;    /* goal_valid: `goal` is where src/ai.c sends the unit (before chasing and its own waypoints) */
     int16_t prefer;        /* encounter whose units this one prefers to shoot (ai_try_to_fight), GP_PREFER_PLAYER, GP_PREFER_NONE */
     float goal[3];
     uint16_t ai_trigger;   /* weapons.bin trigger the actor shoots (weapon_trigger_at), WPN_NO_TRIGGER: the flat hitscan fallback ray (8, elite 12, hunter 45 damage), aimed by the same burst model */
@@ -348,7 +354,7 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed);
  * past GP_FACTIONS or GP_NEUTRAL is refused (returns 0). The mission scripts' calls (c10: player+sentinel, human+sentinel, player+human,
  * player+flood then removed; c20: sentinel+player) are compiled by tools/assets/convert_campaign.py (CAMP_ALLEGIANCE) and applied by level.c script_allegiance (lane B, wave 2, docs/CAMPAIGN_RUNTIME.md "Allegiance and faction tests").
  * gameplay_faction_of_team maps an OpenCE game team index (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel
- * 5) to the port faction; any other team (default, unused6..9) is GP_NEUTRAL. */
+ * 5, unused6 6) to the port faction; any other team (default, unused7..9) is GP_NEUTRAL. */
 int gameplay_set_allegiance(gameplay_t *g, unsigned faction_a, unsigned faction_b, int friendly);
 int gameplay_faction_of_team(int team);
 /* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read

@@ -291,35 +291,53 @@ static void test_spawn_packing(void) {
     free(a); free(b);
 }
 
-/* ai_allegiance (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the allied pairs ride in the header word that used to be a 0 pad, so SAVE_VERSION stays 5 and an older file reads as no
- * allegiance. The word is outside the body checksum like the rest of the header: only the range is checked. */
+/* ai_allegiance (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the allied pairs ride in the header word (SAVE_VERSION 6: ten pairs of the five fighting factions, the sixth faction unused6 added four). The word is
+ * outside the body checksum like the rest of the header: only the range is checked. */
+/* SAVE_VERSION 6: ai_set_blind / ai_set_deaf ride as two bit arrays of the encounters at the end of the body (16 bytes); a version 5 file is refused. */
+static void test_senses(void) {
+    static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
+    save_t *a = sample(), *b = calloc(1, sizeof(*b));
+    size_t size = save_pack(a, buffer, sizeof(buffer)), plain = size;
+    CHECK(plain > 0 && save_unpack(b, buffer, plain) == SAVE_OK && !b->blind[0] && !b->blind[1] && !b->deaf[0] && !b->deaf[1]);
+    a->blind[0] = 0x80000001u; a->blind[1] = 0x00000003u; a->deaf[0] = 0x00000010u; a->deaf[1] = 0x80000000u;
+    size = save_pack(a, buffer, sizeof(buffer));
+    CHECK(size == plain && save_unpack(b, buffer, size) == SAVE_OK);   /* a bit array of fixed size: the same length whatever is set */
+    CHECK(!memcmp(b->blind, a->blind, sizeof(a->blind)) && !memcmp(b->deaf, a->deaf, sizeof(a->deaf)));
+    memcpy(copy, buffer, size);
+    copy[4] = 5;   /* the version before this one */
+    CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);
+    CHECK(SAVE_VERSION == 6 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 2);
+    free(a); free(b);
+}
+
 static void test_allegiance(void) {
     static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
     save_t *a = sample(), *b = calloc(1, sizeof(*b));
     size_t size;
-    for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the six pairs */
+    for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the ten pairs */
         a->allegiance = (uint16_t)bits;
         size = save_pack(a, buffer, sizeof(buffer));
         CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance == bits);
-        CHECK(buffer[18] == (bits & 255u) && buffer[19] == 0);   /* the header's reserved word: offset 18, little endian */
+        CHECK(buffer[18] == (bits & 255u) && buffer[19] == (bits >> 8));   /* the header's reserved word: offset 18, little endian */
     }
-    a->allegiance = 1u << SAVE_ALLEGIANCE_PAIRS;   /* a seventh pair does not exist: refused, never written */
+    a->allegiance = 1u << SAVE_ALLEGIANCE_PAIRS;   /* an eleventh pair does not exist: refused, never written */
     CHECK(save_pack(a, buffer, sizeof(buffer)) == 0);
     a->allegiance = 0;
     size = save_pack(a, buffer, sizeof(buffer));
     memcpy(copy, buffer, size);
-    copy[18] = 1u << SAVE_ALLEGIANCE_PAIRS;        /* a damaged word is out of range */
+    copy[19] = (uint8_t)((1u << SAVE_ALLEGIANCE_PAIRS) >> 8);   /* a damaged word is out of range */
     CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT && save_peek(NULL, copy, size) == SAVE_CORRUPT);
     memcpy(copy, buffer, size);
-    copy[19] = 1;
+    copy[19] = 0x80;
     CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT);
-    memcpy(copy, buffer, size);                     /* a file written before the word was used: a 0 pad, same version, loads with no allegiance */
+    memcpy(copy, buffer, size);                     /* no allegiance: a zero word */
     CHECK(copy[4] == SAVE_VERSION && copy[18] == 0 && copy[19] == 0 && save_unpack(b, copy, size) == SAVE_OK && b->allegiance == 0);
     free(a); free(b);
 }
 
 int main(void) {
     test_allegiance();
+    test_senses();
     test_spawn_packing();
     test_a50_worst_case();
     test_round_trip();

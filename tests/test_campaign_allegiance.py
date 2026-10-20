@@ -32,7 +32,7 @@ TEAM = lambda n: ("ref", 33, n)                       # a literal team datum (hs
 INVENTORY = {"globals": [], "trigger volumes": [], "scripts": []}
 MODULE = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=(), DROPSHIP_INTERIM=False, SEAT_LABELS={})
 # game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused 6..9; the port's GP_* factions (src/gameplay.h)
-GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL = 1, 2, 3, 4
+GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6 = 1, 2, 3, 4, 5
 
 
 def read(path):
@@ -54,7 +54,7 @@ class CompilerTests(unittest.TestCase):
     def test_the_event_type_is_the_next_one_after_vehicle(self):
         self.assertEqual(cc.EVENT["allegiance"], 32)
         self.assertEqual(list(cc.EVENT)[-2:], ["vehicle", "allegiance"])
-        self.assertEqual(cc.TEAM_FACTION, {1: GP_HUMAN, 2: GP_HUMAN, 3: GP_COVENANT, 4: GP_FLOOD, 5: GP_SENTINEL})
+        self.assertEqual(cc.TEAM_FACTION, {1: GP_HUMAN, 2: GP_HUMAN, 3: GP_COVENANT, 4: GP_FLOOD, 5: GP_SENTINEL, 6: GP_UNUSED6})
 
     def test_a_pair_of_two_real_factions_is_an_event(self):
         c = self.compiler(["ai_allegiance", TEAM(1), TEAM(5)], ["ai_allegiance", TEAM(5), TEAM(1)], ["ai_allegiance", TEAM(2), TEAM(4)], ["ai_allegiance", TEAM(3), TEAM(4)])
@@ -87,10 +87,15 @@ class CompilerTests(unittest.TestCase):
             self.compiler(["ai_allegiance", TEAM(1), TEAM(2)], strict=True)
 
     def test_default_unused_and_far_teams_are_skipped(self):
-        for a, b in ((0, 1), (1, 0), (6, 3), (9, 5), (12, 1), (1, 200)):
+        for a, b in ((0, 1), (1, 0), (7, 3), (9, 5), (12, 1), (1, 200)):
             c = self.compiler(["ai_allegiance", TEAM(a), TEAM(b)])
             self.assertEqual(self.events(c), [], (a, b))
             self.assertEqual([k["op"] for k in c.skips], ["ai_allegiance"], (a, b))
+
+    def test_unused6_is_the_sixth_faction(self):
+        c = self.compiler(["ai_allegiance", TEAM(6), TEAM(1)], ["ai_allegiance_remove", TEAM(6), TEAM(3)])
+        self.assertEqual(c.skips, [])
+        self.assertEqual(self.events(c), [(6, 1, 1.0), (6, 3, 0.0)])
 
     def test_a_none_team_does_nothing_like_the_opence_function(self):
         c = self.compiler(["ai_allegiance", TEAM(0xffff), TEAM(5)], ["ai_allegiance_remove", TEAM(3), TEAM(0xffff)])
@@ -117,7 +122,7 @@ class HeaderTests(unittest.TestCase):
         self.assertEqual([n[len("CAMP_"):].lower() for n in names], list(cc.EVENT))
         self.assertIn("#define CAMPAIGN_GAME_TEAMS 10", read("src/campaign.h"))
         self.assertEqual(cc.GAME_TEAMS, 10)
-        self.assertEqual(cc.VERSION, 5)   # an event type, not a format change: the version and the old packages stand
+        self.assertEqual(cc.VERSION, 6)   # CAMPAIGN_VERSION 6 (192 tracks, the sixth faction, the blind / deaf ops); the event type itself changed no row
 
     def test_the_package_validator_knows_the_new_type(self):
         source = read("src/campaign.c")
@@ -245,8 +250,8 @@ class WiringTests(unittest.TestCase):
 
     def test_the_save_word_is_the_old_header_pad(self):
         header, source = read("src/savegame.h"), read("src/savegame.c")
-        self.assertIn("#define SAVE_VERSION 5 ", header)                                  # no bump: an older file reads as no allegiance
-        self.assertIn("#define SAVE_ALLEGIANCE_PAIRS 6", header)
+        self.assertIn("#define SAVE_VERSION 6 ", header)                                  # bumped with the sixth faction (ten pairs): the user has no saves, an older file is refused
+        self.assertIn("#define SAVE_ALLEGIANCE_PAIRS 10", header)
         self.assertIn("put16(&head, s->spawn_count); put16(&head, s->allegiance);", source)
 
     def test_the_dcmc_blob_that_cannot_be_kept_is_logged(self):

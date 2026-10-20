@@ -102,6 +102,7 @@ typedef struct {
 
 #define AI_MAX_PAIRS 24
 typedef struct { uint32_t a, b; int32_t until; } ai_pair_t;          /* ai_magically_see_encounter a b: a's units know b's until `until` */
+enum { AI_SENSE_BLIND = 1, AI_SENSE_DEAF = 2 };
 typedef struct {
     uint8_t defending;       /* platoon bits for the first 8 platoons of an encounter (the a10 maximum is 5) */
     uint8_t maneuvering;     /* platoon bits: ai_retreat / the maneuver rule fired */
@@ -109,6 +110,7 @@ typedef struct {
     uint8_t playfight;
     uint8_t rule_done;       /* platoon bits whose defend rule already fired */
     uint8_t maneuver_off;    /* platoon bits ai_maneuver_enable switched off (platoon->maneuver_disable) */
+    uint8_t senses;          /* AI_SENSE_*: encounter->blind / encounter->deaf (ai_set_blind / ai_set_deaf); the byte that was struct padding, so the state does not grow */
     uint8_t force_active;    /* ai_force_active (ai_script.c:1588 encounter->force_active): its actors never go dormant (PERF_PLAN phase 7) */
     uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
@@ -156,9 +158,14 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_AUTO_MIGRATION,    /* ai_automatic_migration_target (ai_script.c:1462): extra 0 / 1, squad->automatic_migration_target of every squad of the reference (work item J2a) */
        AI_OP_RENEW,             /* ai_renew (ai_script.c:3353): the living actors of the reference get full body and shield vitality (work item J2a) */
        AI_OP_ALLOW_DORMANT,     /* ai_allow_dormant (ai_script.c:1363): extra 0 / 1, squad->disable_dormant = !extra for the squads of the reference (work item J2a) */
+       AI_OP_SET_BLIND,         /* ai_set_blind (ai_script.c:1707 -> encounters.c:1097 encounter_set_blind): extra 0 / 1, the reference's ENCOUNTER (ai_reference & 0xffff, a squad or platoon reference means its encounter) cannot see */
+       AI_OP_SET_DEAF,          /* ai_set_deaf (ai_script.c:1681 -> encounters.c:1107 encounter_set_deaf): extra 0 / 1, the encounter hears nothing */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
+/* A unit made by another unit's destruction (campaign.h runtime rows; OpenCE actors.c:2866 actors_spawn_from_unit -> actor_create_for_unit into the carrier's encounter and squad):
+ * the squad's start state, no command list and no squad delay (those belong to a starting location placed by ai_place). */
+void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
 /* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */
 /* AI_OP_LAND: every living member of the ai reference goes to the landing spot of the cutscene flag (campaign_spawn_start_pos): a resident actor, a
  * suspended one (its persistent record) and, through c->landing, one that is not resident yet. Writes c->landing, so it is not part of ai_op (c is const there). */
@@ -175,6 +182,10 @@ int ai_status(const ai_state_t *s, const campaign_t *c, const gameplay_t *g, uin
 int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t conversation);
 /* Does unit `index` (a campaign spawn) belong to reference `ref` now (migration included)? */
 int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref);
+
+/* encounter->blind / ->deaf of every encounter as two bit arrays (encounter n = bit n), for the save (save_t.blind / .deaf); _set loads them into a fresh state. */
+void ai_senses_get(const ai_state_t *s, uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], uint32_t deaf[CAMPAIGN_MAX_ENCOUNTERS / 32]);
+void ai_senses_set(ai_state_t *s, const uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], const uint32_t deaf[CAMPAIGN_MAX_ENCOUNTERS / 32]);
 
 /* One 30 Hz game tick. Runs the resident units; the campaign and gameplay state are read, actors are steered. */
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w);

@@ -26,6 +26,7 @@
 #include "aivox.h"
 #include "assets.h"
 #include "map.h"
+#include "sun_glow.h"
 #include "weapon.h"
 #include "fx.h"
 #include "anim.h"
@@ -247,6 +248,7 @@ typedef struct {
 } pak_texture;
 
 #define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
+#define TEX_FMT_BUMP 3
 
 typedef struct {
     pvr_ptr_t mem;
@@ -263,10 +265,10 @@ typedef struct {
 #define DETAIL_PASS 1                /* 0 drops the pass (A/B profiling) */
 #define DETAIL_FAR 12.0f             /* world units: default detail distance (menu.h video_detail_distance default) */
 /* VIDEO MORE detail distance (video_apply_options; 0 = off), a Dreamcast fill-rate option on top of the converter's grey-mip
- * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). Bump relief has its own
+ * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). Native bump has its own
  * range because its P8 fallback covers most PoA interior material. */
 static float detail_far = DETAIL_FAR;
-#define BUMP_FAR 6.0f                /* world units: default PoA P8 bump-relief distance (menu.h) */
+#define BUMP_FAR 6.0f                /* world units: default PoA native PVR bump distance (menu.h) */
 static float bump_far = BUMP_FAR;
 #define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
 #define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
@@ -274,7 +276,7 @@ static float bump_far = BUMP_FAR;
 #define DETAIL_NONE 0xFFFFFFFFu
 #define DETAIL_FUNC_MUL2 0           /* double biased multiply 2ab: blend DESTCOLOR / SRCCOLOR */
 #define DETAIL_FUNC_MUL 1            /* multiply ab: blend DESTCOLOR / ZERO */
-#define DETAIL_LAYER_BUMP 0x80000000u /* converter P8 bump-relief fallback; low bits remain the OpenCE detail function */
+#define DETAIL_LAYER_BUMP 0x80000000u /* converter native PVR bump fallback; low bits remain the OpenCE detail function */
 #define DETAIL_LAYER_FUNC_MASK 0x7fffffffu
 /* KOS names PVR blend code 2 DESTCOLOR only; as the destination factor the hardware reads it as the source colour. */
 #define DETAIL_BLEND_SRCCOLOR PVR_BLEND_DESTCOLOR
@@ -290,6 +292,8 @@ static bsp_cluster *clusters;
 static bsp_chunk *chunks;
 static bsp_vertex *vertices;
 static uint16_t *indices;
+typedef struct { shz_vec3_t tangent, bitangent, normal; int state; } bump_basis_t;
+static bump_basis_t *bump_basis;   /* lazy UV frame per chunk; no per-vertex light calculations */
 static bsp_portal *portals;
 static float cluster_lo[256][3], cluster_hi[256][3];
 
@@ -528,7 +532,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
 
 static uint32_t pvr_format(const pak_texture *e) {
     static const uint32_t colour[3] = { PVR_TXRFMT_ARGB1555, PVR_TXRFMT_RGB565, PVR_TXRFMT_ARGB4444 };
-    uint32_t f = colour[e->fmt > 2 ? 2 : e->fmt];
+    uint32_t f = e->fmt == TEX_FMT_BUMP ? PVR_TXRFMT_BUMP : colour[e->fmt > 2 ? 2 : e->fmt];
     f |= (e->flags & 1) ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
     if (e->flags & 2)
         f |= PVR_TXRFMT_VQ_ENABLE;
@@ -539,6 +543,22 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     pvr_poly_cxt_t c;
     int filter = PVR_FILTER_BILINEAR;
     uint32_t fmt = pvr_format(e);
+    if (e->fmt == TEX_FMT_BUMP) {
+        /* Native bump returns white RGB + computed brightness alpha. DECAL against
+         * the vertex fade colour yields brightness near, white at the far limit.
+         * Multiply the existing lit base; K1/K2/K3/Q live in vertex oargb. */
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, PVR_FILTER_NEAREST);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.gen.fog_type = PVR_FOG_DISABLE;
+        c.gen.specular = PVR_SPECULAR_ENABLE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+        c.txr.env = PVR_TXRENV_DECAL;
+        c.blend.src = PVR_BLEND_DESTCOLOR;
+        c.blend.dst = PVR_BLEND_ZERO;
+        pvr_poly_compile(&t->detail_mul, &c);
+        return;
+    }
     pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, fmt, e->side, TEX_H(e), t->mem, filter);
     c.gen.culling = PVR_CULLING_NONE;
     c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
@@ -613,6 +633,8 @@ static struct { uint32_t capped, kept_no_mips, saved_bytes; } tex_cap_stats;
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
+    if (entries[entry].fmt == TEX_FMT_BUMP && bump_far <= 0.0f)
+        return NULL;   /* OFF never allocates, including indirect/preload callers */
     gpu_texture *t = &textures[entry];
     if (!t->tried) {
         t->tried = 1;
@@ -650,6 +672,41 @@ const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsig
     *width = entries[entry].w;
     *height = entries[entry].h;
     return &t->add;
+}
+
+/* HUD VRAM reserve. The HUD's sprite bitmaps (crosshair, ammo and grenade counts, backgrounds, icons) used to upload on first use, after the
+ * world had filled VRAM; a failed upload is final (tried stays set), so the HUD silently lost whatever came last. Dreamcast adaptation of
+ * resource lifecycle, not an OpenCE behaviour change: OpenCE draws every HUD bitmap it names. load_assets now uploads these entries
+ * (about 0.8 MB: hud_game_each_texture skips the flat-pip meters) before any world texture, and trim_scene_textures keeps them. */
+static uint8_t *hud_keep;   /* per bitmaps.pak entry, 1 = a HUD sprite draws it; allocated per entries array */
+
+static void hud_keep_mark(uint32_t tag, unsigned data_index, void *user) {
+    (void)user;
+    int entry = find_entry(tag, (int)data_index);
+    if (entry >= 0) hud_keep[entry] = 1;
+}
+
+static void hud_keep_build(void) {
+    free(hud_keep);
+    hud_keep = NULL;
+    if (cinema_mode || !entry_count) return;   /* cutscenes draw no HUD */
+    hud_game_ready();                          /* idempotent: the tag and sprite tables the list comes from */
+    hud_keep = calloc(entry_count, 1);
+    if (hud_keep) hud_game_each_texture(hud_keep_mark, NULL);
+}
+
+static void hud_keep_upload(void) {
+    if (!hud_keep) return;
+    unsigned wanted = 0, failed = 0;
+    for (uint32_t i = 0; i < entry_count; i++) {
+        if (!hud_keep[i]) continue;
+        wanted++;
+        if (textures[i].mem) continue;
+        loading_show("Loading HUD texture", asset_tag_name(entries[i].tag) ? asset_tag_name(entries[i].tag) : "hud bitmap");
+        textures[i].tried = 0;
+        if (!texture_for(i)) failed++;
+    }
+    printf("HUD textures: %u wanted, %u failed, %lu KB VRAM free\n", wanted, failed, (unsigned long)(pvr_mem_available() / 1024));
 }
 
 /* A HUD bitmap's pixel size without uploading it (the meters are flat pips, they need no texture). 0 when the bitmap is not in the pak. */
@@ -926,6 +983,7 @@ static int load_assets(const char *name) {
     space_exterior = !strcmp(name, "a10_space");
     for (uint32_t c = 0; c < counts[1]; c++)
         if (clusters[c].sky >= 0) sky_available = 1;
+    hud_keep_build();   /* before the trim, which keeps these, and before any world texture takes the VRAM */
     trim_scene_textures();
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
@@ -939,6 +997,7 @@ static int load_assets(const char *name) {
         }
     }
     loading_textures = 1;
+    hud_keep_upload();   /* the HUD first: whatever VRAM is short comes out of the world, not the crosshair and counters */
     for (uint32_t i = 0; i < counts[0]; i++) {
         int entry = material_texture[i];
         if (entry < 0 || textures[entry].tried) continue;
@@ -953,6 +1012,8 @@ static int load_assets(const char *name) {
     }
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
         for (int l = 0; l < 2; l++) {
+            const int bump = (detail_layers[i * 2 + l].func & DETAIL_LAYER_BUMP) != 0;
+            if ((bump ? bump_far : detail_far) <= 0.0f) continue;
             int entry = material_detail_texture[i][l];
             if (entry < 0 || textures[entry].tried) continue;
             const char *name = asset_tag_name(entries[entry].tag);
@@ -1052,6 +1113,7 @@ static void unload_models(void);
 static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
+    free(bump_basis); bump_basis = NULL;
     reset_fx_headers();
     objlight_free(&light_grid);
     coll_free();
@@ -1084,8 +1146,8 @@ static void unload_assets(void) {
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
     if (pak) fclose(pak);
-    free(entries); free(textures);
-    entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
+    free(entries); free(textures); free(hud_keep);
+    hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
 }
 
@@ -1309,6 +1371,7 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
  * distance to the fade, set from detail_far each frame. */
 static float detail_offset_n;
 static detail_fade_t detail_fade_p;
+static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
 
 /* alpha is draw_alpha << 24, hoisted by the caller. */
 static inline __attribute__((always_inline)) uint32_t pack_rgb(uint32_t alpha, float r, float g, float b) {
@@ -1317,6 +1380,10 @@ static inline __attribute__((always_inline)) uint32_t pack_rgb(uint32_t alpha, f
 }
 
 static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
+    if (bump_parameters) {
+        float fade = 1.0f - v[5];
+        return pack_rgb(0xff000000u, fade, fade, fade);
+    }
     return pack_rgb((uint32_t)draw_alpha << 24, v[5], v[6], v[7]);
 }
 
@@ -1347,7 +1414,7 @@ static void emit(const float *a, const float *b, const float *c) {
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out->argb = pack_color(v[i]);
-        out->oargb = emit_off_on ? emit_off[i] : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
+        out->oargb = bump_parameters ? bump_parameters : emit_off_on ? emit_off[i] : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
         out->z = inv;
@@ -1582,7 +1649,7 @@ static const bsp_chunk *detail_xf_chunk;
 
 /* DCBS v6 world reflection. OpenCE senv's bumped-cube path reflects from the source normal; the PowerVR gets the same cube baked as
  * a sphere map and one additive GEQUAL pass. The P8 bump vector cannot be sampled together with a cube on this hardware, so BUMP MAP
- * remains the near scalar-relief fallback while this is the view-dependent part that makes steel/panels read as metal. */
+ * uses a separate native normal-lighting pass while this supplies the reflected image. */
 #define WORLD_ENV_VERTEX_BUDGET 6000
 static int world_env_mode;
 static const bsp_world_env *draw_world_env;
@@ -1867,6 +1934,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
  * record (and an oargb, detail_fade.h), and xf_argb is the base pass's. */
 static inline uint32_t chunk_argb(uint32_t i) { return detail_mode ? pack_color(&xf[i * XF_STRIDE]) : xf_argb[i]; }
 static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the detail fade, or a sheen chunk's offset colour (sheen_chunk), else 0 */
+    if (bump_parameters) return bump_parameters;
     return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : sheen_on ? xf_oargb[i] : 0;
 }
 
@@ -2472,10 +2540,13 @@ static void trim_scene_textures(void) {
     for (uint32_t i = 0; i < entry_count; i++) {
         uint32_t tag = entries[i].tag;
         int keep = (map_current() == MAP_A10 && (tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17)) ||   /* a10 space backdrop */
+                   (hud_keep && hud_keep[i]) ||   /* HUD sprite bitmaps (hud_keep_upload) */
                    gsky_uses((int)i);   /* the resident sky model's textures */
         for (uint32_t j = 0; !keep && j < counts[0]; j++)
             keep = material_texture[j] == (int)i ||
-                   (material_detail_texture && (material_detail_texture[j][0] == (int)i || material_detail_texture[j][1] == (int)i));
+                   (material_detail_texture &&
+                    ((material_detail_texture[j][0] == (int)i && ((detail_layers[j*2].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f) ||
+                     (material_detail_texture[j][1] == (int)i && ((detail_layers[j*2+1].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f)));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && k < models[j].shaders; k++)
                 keep = models[j].tex[k] == (int)i || (models[j].num_limit[k] && models[j].num_base[k] == tag) ||   /* digit and compass frames stay resident: no upload burst after a trim */
@@ -4107,13 +4178,19 @@ static int load_models(const char *name) {
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
             if(s->bsp!=(unsigned)loading_bsp) continue;
-            for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==s->model_tag) {
-                if(loaded_as[slot]<0) {
-                    model_t *m=load_slot(pakf,table,slot,s->model_tag);
-                    if(m) loaded_as[slot]=(int16_t)(m-models);
+            /* a carrier of this BSP bursts into infection forms (carrier_burst): their model is resident before the first one is made (campaign.h runtime rows) */
+            const campaign_spawn_t *born=s->kind==CAMPAIGN_KIND_CARRIER && campaign.dynamic_count ? campaign_dynamic_template(&campaign,s) : NULL;
+            for(int pass=0;pass<2;pass++) {
+                const campaign_spawn_t *w=pass ? born : s;
+                if(!w) continue;
+                for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==w->model_tag) {
+                    if(loaded_as[slot]<0) {
+                        model_t *m=load_slot(pakf,table,slot,w->model_tag);
+                        if(m) loaded_as[slot]=(int16_t)(m-models);
+                    }
+                    if(loaded_as[slot]>=0) hold_weapon(pakf,table,mcount,loaded_as,&models[loaded_as[slot]],w->variant_tag);
+                    break;
                 }
-                if(loaded_as[slot]>=0) hold_weapon(pakf,table,mcount,loaded_as,&models[loaded_as[slot]],s->variant_tag);
-                break;
             }
         }
         for(uint32_t row=0;row<placed_body_count && row<0xffffu;row++) {   /* the placed-dead bodies of this BSP: their models, then placed_bodies_sync makes the bodies */
@@ -6164,8 +6241,9 @@ static void flashlight_aim_update(void) {
 
 /* A small additive impact splash makes the crosshair hit visible even when its BSP triangle's vertices all lie outside the
  * spotlight. The existing Halo muzzle-flash sheet supplies a soft falloff; depth testing keeps it on the floor, wall or ceiling.
- * This is a Dreamcast-only rasterisation aid, not a second OpenCE light. */
-static void draw_flashlight_aim(void) {
+ * This is a Dreamcast-only rasterisation aid, not a second OpenCE light. NOT DRAWN since the user's ruling 2026-10-20 (the yellow card on the wall
+ * was ugly; only the light stays): the call in render_world is removed, the function is kept for reference. */
+static __attribute__((unused)) void draw_flashlight_aim(void) {
     if (!flash_aim.hit || flash.power <= 0.0f || verts_left <= 12 || !fx_sheet_ready(FX_SHEET_FLASH))
         return;
     float d[3];
@@ -6463,6 +6541,35 @@ static pvr_poly_hdr_t shadow_hdr;
 static uint8_t shadow_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
 /* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the disc is made again on next use. */
 static void shadow_tex_forget(void) { shadow_tex = NULL; shadow_tex_state = 0; }
+static pvr_ptr_t sun_tex;
+static pvr_poly_hdr_t sun_hdr;
+static uint8_t sun_tex_state;
+static void sun_tex_forget(void) { sun_tex = NULL; sun_tex_state = 0; }
+static int sun_tex_ready(void) {
+    if (sun_tex_state == 0) {
+        static uint16_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
+        sun_tex_state = 2;
+        sun_glow_texture(texels, SUN_GLOW_TEX);
+        sun_tex = pvr_mem_malloc(sizeof(texels));
+        if (sun_tex) {
+            pvr_txr_load(texels, sun_tex, sizeof(texels));
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                             SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex, PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.blend.src = PVR_BLEND_SRCALPHA;
+            c.blend.dst = PVR_BLEND_ONE;
+            c.txr.env = PVR_TXRENV_MODULATEALPHA;
+            c.txr.uv_clamp = PVR_UVCLAMP_UV;
+            pvr_poly_compile(&sun_hdr, &c);
+            sun_tex_state = 1;
+        }
+    }
+    return sun_tex_state == 1;
+}
 static int shadow_tex_ready(void) {
     if (shadow_tex_state == 0) {
         static uint16_t texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
@@ -6601,10 +6708,61 @@ static void draw_model_detail(void) {
 }
 
 /* Detail layers over the opaque world (kind 0 only: alpha-tested and blended surfaces get none in this phase), nearest chunks
- * first, in the TR list. Each real detail or P8 bump-relief layer stops at its own VIDEO MORE range (0 = off) with the layer faded to neutral by then
+ * first, in the TR list. Each real detail or native PVR bump layer stops at its own VIDEO MORE range (0 = off) with the layer faded to neutral by then
  * (detail_fade.h), and per layer at the converter's far distance (past it the PVR samples the grey mips: 2 x grey x dst = dst). Spends at most DETAIL_VERTEX_BUDGET and never the last DETAIL_RESERVE vertices of the list, so
  * it can never be what drops geometry (it does not count as a list-full hit). Object detail (draw_model_detail) goes first, inside
  * that budget. */
+/* Source normals remain in the SR texture. One camera-side light per UV chunk is
+ * the bounded Dreamcast adaptation (not Xbox bumped-cube reflection). Cache the
+ * first non-degenerate triangle's frame, including mirrored UV handedness. */
+static int bump_setup(const bsp_chunk *c) {
+    if (!bump_basis) bump_basis = calloc(counts[2], sizeof(*bump_basis));
+    if (!bump_basis) return 0;
+    bump_basis_t *f = &bump_basis[c - chunks];
+    if (!f->state) {
+        f->state = -1;
+        const uint16_t *ix = indices + c->first_index;
+        const bsp_vertex *v = vertices + c->first_vertex;
+        for (uint32_t p = 0; p < c->index_count && f->state < 0;) {
+            uint32_t n = bsp_strips ? ix[p++] : 3;
+            if (n > c->index_count - p) break;
+            for (uint32_t k = 0; k + 2 < n; k++) {
+                unsigned ia = ix[p+k], ib = ix[p+k+1], ic = ix[p+k+2];
+                if (k & 1) { unsigned swap = ia; ia = ib; ib = swap; }
+                if (ia >= c->vertex_count || ib >= c->vertex_count || ic >= c->vertex_count) continue;
+                const bsp_vertex *a = v+ia, *b = v+ib, *d = v+ic;
+                shz_vec3_t e1 = shz_vec3_sub(shz_vec3_init(b->x,b->y,b->z), shz_vec3_init(a->x,a->y,a->z));
+                shz_vec3_t e2 = shz_vec3_sub(shz_vec3_init(d->x,d->y,d->z), shz_vec3_init(a->x,a->y,a->z));
+                float u1=b->u-a->u, v1=b->v-a->v, u2=d->u-a->u, v2=d->v-a->v;
+                float det=u1*v2-u2*v1;
+                shz_vec3_t normal=shz_vec3_cross(e1,e2);
+                if (shz_fabsf(det)<1e-8f || shz_vec3_magnitude_sqr(normal)<1e-12f) continue;
+                float inv=shz_invf(det);
+                f->normal=shz_vec3_normalize(normal);
+                f->tangent=shz_vec3_normalize(shz_vec3_scale(shz_vec3_sub(shz_vec3_scale(e1,v2),shz_vec3_scale(e2,v1)),inv));
+                f->bitangent=shz_vec3_scale(shz_vec3_cross(f->normal,f->tangent),det<0.0f?-1.0f:1.0f);
+                f->state=1;
+                break;
+            }
+            p += n;
+        }
+    }
+    if (f->state < 0) return 0;
+    shz_vec3_t centre=shz_vec3_scale(shz_vec3_add(shz_vec3_init(c->lo[0],c->lo[1],c->lo[2]),shz_vec3_init(c->hi[0],c->hi[1],c->hi[2])),0.5f);
+    shz_vec3_t light=shz_vec3_normalize_safe(shz_vec3_sub(shz_vec3_init(cam[0],cam[1],cam[2]),centre));
+    float x=shz_vec3_dot(light,f->tangent), y=shz_vec3_dot(light,f->bitangent);
+    float z=shz_saturatef(shz_vec3_dot(light,f->normal));
+    float planar=x*x+y*y;
+    float q=planar>1e-12f ? shz_atan2f(y,x) : 0.0f;
+    if (q<0.0f) q+=6.28318530718f;
+    /* Flat texel stays at unity: K1+K2=255. Slopes facing away darken;
+     * slopes facing the light saturate at white. No baked directional shading. */
+    unsigned k2=(unsigned)(0.65f*255.0f*z);
+    unsigned k3=(unsigned)(0.65f*255.0f*shz_saturatef(shz_sqrtf(planar)));
+    bump_parameters=((255u-k2)<<24)|(k2<<16)|(k3<<8)|(unsigned)(q*(255.0f/6.28318530718f));
+    return 1;
+}
+
 static void draw_detail(void) {
     if ((!material_detail_texture && !model_detail_count) || (detail_far <= 0.0f && bump_far <= 0.0f) || verts_left <= DETAIL_RESERVE + 6)
         return;
@@ -6638,6 +6796,8 @@ static void draw_detail(void) {
             float layer_far = is_bump ? bump_far : detail_far;
             if (material_detail_texture[c->material][l] < 0 || layer_far <= 0.0f || d > layer->far_sq || d > layer_far * layer_far)
                 continue;
+            if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)
+                continue;   /* old asset pack: never display static relief as a native normal map */
             gpu_texture *t = texture_for(material_detail_texture[c->material][l]);
             if (!t)
                 continue;
@@ -6645,10 +6805,12 @@ static void draw_detail(void) {
             detail_sv = layer->sv;
             unsigned func = layer->func & DETAIL_LAYER_FUNC_MASK;
             detail_fade_p = detail_fade_init(layer_far);
-            const pvr_poly_hdr_t *header = func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
-            detail_offset_n = func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
+            const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
+            detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
+            if (is_bump && !bump_setup(c)) continue;
             pvr_prim(header, sizeof(*header));
             draw_chunk(c);
+            bump_parameters = 0;
         }
     }
     detail_offset_n = 0.0f;
@@ -6748,7 +6910,6 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
-        PROFILE_JOB(FP_FX, FX_TIMED(1, draw_flashlight_aim()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
@@ -7214,6 +7375,7 @@ static void level_pvr_start(const video_t *video) {
     vid_set_mode(screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
     pvr_init(screen_fsaa ? &level_pvr_fsaa : &level_pvr);
     shadow_tex_forget();
+    sun_tex_forget();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
     /* The texture pool KOS leaves after both TA banks (vertex + OPBs x (1 + overflow) + tile matrix + frame buffer, x2 for the
@@ -7230,6 +7392,7 @@ static void menu_pvr_start(void) {
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
     shadow_tex_forget();
+    sun_tex_forget();
     fog_sent_valid = 0;
 }
 
@@ -7805,6 +7968,24 @@ static void update_fog(void) {
     }
 }
 
+/* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
+ * world depth hides it. Four vertices. No fog: the sky glow is not a world surface. */
+static void draw_sun(void) {
+    float corner[4][5], rgb[3], alpha;
+    if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha))
+        return;
+    if (!sun_tex_ready())
+        return;
+    float v[4][XF_STRIDE] = { 0 };
+    for (int i = 0; i < 4; i++)
+        for (int k = 0; k < 5; k++)
+            v[i][k] = corner[i][k];
+    uint32_t argb = pack_rgb((uint32_t)(alpha * 255.0f + 0.5f) << 24, rgb[0], rgb[1], rgb[2]);
+    pvr_prim(&sun_hdr, sizeof(sun_hdr));
+    space_planet_triangle(v[0], v[1], v[2], argb, SUN_GLOW_DEPTH);
+    space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
+}
+
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay;
@@ -7849,6 +8030,7 @@ static void render_world(void) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     draw_space_detail();
+    draw_sun();
     draw_space_planets();
     draw_list(1);
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
@@ -8098,6 +8280,21 @@ static int resident_pause(void) {
     /* The video mode (resolution) changes the PVR set-up, so it applies when the next level or cutscene starts; the other video
      * options apply on every resume without a stall. */
     video_apply_options(&pause_menu->video);
+    if (bump_far <= 0.0f && textures) {
+        /* Both TA banks can still reference VRAM after pvr_wait_ready. Drain
+         * before freeing, reset tried so OFF -> ON can upload again. */
+        int resident = 0;
+        for (uint32_t i=0; i<entry_count; i++)
+            if (entries[i].fmt == TEX_FMT_BUMP && textures[i].mem) resident=1;
+        if (resident) {
+            render_drain();
+        }
+        for (uint32_t i=0; i<entry_count; i++) if (entries[i].fmt == TEX_FMT_BUMP) {
+            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            memset(&textures[i],0,sizeof(textures[i]));
+        }
+        free(bump_basis); bump_basis=NULL;
+    }
     if(pause_menu->dirty) {
         settings_save(pause_menu);pause_menu->dirty=0;
     }
@@ -8169,8 +8366,10 @@ static void save_checkpoint(void) {
     if(skip_window) skip_saved=1;   /* the save cinematic_skip_start asked for is written: accept may revert to it now */
 }
 
+static void carrier_burst_reset(void);
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
+    carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
     /* main.c:967 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
@@ -8236,8 +8435,9 @@ static void script_allegiance(uint32_t team_a,uint32_t team_b,int friendly) {
     gameplay_set_allegiance(&gameplay,(unsigned)gameplay_faction_of_team((int)team_a),(unsigned)gameplay_faction_of_team((int)team_b),friendly);   /* a pair of one faction or GP_NEUTRAL is refused: nothing changes */
 }
 
-/* save_t.allegiance: one bit for each pair of the fighting factions in a fixed order (human+covenant, human+flood, human+sentinel, covenant+flood, covenant+sentinel,
- * flood+sentinel), set when the pair is NOT hostile. gameplay_init's start state is 0. */
+/* save_t.allegiance: one bit for each pair of the fighting factions in a fixed order (human+covenant, human+flood, human+sentinel, human+unused6, covenant+flood, covenant+sentinel,
+ * covenant+unused6, flood+sentinel, flood+unused6, sentinel+unused6), set when the pair is NOT hostile. gameplay_init's start state is 0. */
+_Static_assert(CAMPAIGN_FACTION_LAST==GP_FACTIONS-1,"campaign.h CAMPAIGN_FACTION_LAST is the last port faction");
 _Static_assert(SAVE_ALLEGIANCE_PAIRS==(GP_FACTIONS-1)*(GP_FACTIONS-2)/2,"one save bit per pair of the fighting factions");
 static uint16_t allegiance_pack(const gameplay_t *g) {
     unsigned bits=0,pair=0;
@@ -8261,7 +8461,7 @@ static save_t *save_build(int won) {
     const campaign_snapshot_t *script=won || !checkpoint_valid ? &campaign.state : &checkpoint.script;
     s->map=(uint8_t)map_current();s->difficulty=(uint8_t)script->difficulty;s->won=(uint8_t)(won!=0);s->bsp=(uint16_t)script->bsp;
     s->package_id=campaign.package_id;s->script=*script;
-    s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign.spawn_count;
+    s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign_package_spawns(&campaign);   /* the runtime rows (campaign.h) are not in the header: a save of a map with none is unchanged */
     memset(s->script.sound_remaining,0,sizeof(s->script.sound_remaining));
     for(int i=0;i<32;i++) s->script.sound_tags[i]=CAMPAIGN_NONE;
     if(won || !checkpoint_valid) return s;
@@ -8270,6 +8470,7 @@ static save_t *save_build(int won) {
     s->input_off=(uint8_t)checkpoint.player_input_off;s->cinematic_on=(uint8_t)checkpoint.cinematic_on;s->look_invert=(int8_t)checkpoint.look_invert_script;
     s->max_body=checkpoint.player_max_body;s->max_shield=checkpoint.player_max_shield;
     s->allegiance=allegiance_pack(&checkpoint.combat);   /* the pairs ai_allegiance allied before the checkpoint */
+    ai_senses_get(&checkpoint.ai,s->blind,s->deaf);     /* the encounters ai_set_blind / ai_set_deaf switched off before the checkpoint */
     s->music=checkpoint.music;s->music_alt=(uint32_t)checkpoint.music_alt;s->music_volume=(uint8_t)checkpoint.music_volume;
     const gameplay_player_t *p=&checkpoint.combat.player;
     s->health=p->health;s->shield=p->shield;s->grenades=p->grenades;s->plasma_grenades=p->plasma_grenades;s->grenade_type=p->grenade_type;s->shield_off=p->shield_off;
@@ -8366,8 +8567,9 @@ int level_save_peek(unsigned *map,unsigned *difficulty,int *won) {
  * saved map; -1 when the save does not belong to this package. */
 static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part);   /* gameplay.c ping clip query, below */
 static int save_apply(const save_t *s) {
-    if(s->package_id!=campaign.package_id || s->track_count!=campaign.track_count || s->spawn_count!=campaign.spawn_count || s->script.generation!=campaign.package_id) return -1;
+    if(s->package_id!=campaign.package_id || s->track_count!=campaign.track_count || s->spawn_count!=campaign_package_spawns(&campaign) || s->script.generation!=campaign.package_id) return -1;
     checkpoint.script=s->script;
+    campaign_dynamic_rebuild(&campaign,&checkpoint.script);   /* the carrier's forms the save kept: their rows, before ai_reset reads them */
     gameplay_init(&checkpoint.combat,s->difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);
     allegiance_apply(&checkpoint.combat,s->allegiance);
     gameplay_player_t *p=&checkpoint.combat.player;
@@ -8416,6 +8618,7 @@ static int save_apply(const save_t *s) {
         if(save_world_player_seat(&checkpoint.vehicles,&seat_slot,&seat_index)) { checkpoint.vehicle_seat_slot=seat_slot;checkpoint.vehicle_seat=seat_index; }
     }
     ai_reset(&checkpoint.ai,&campaign,&ai_data);
+    ai_senses_set(&checkpoint.ai,s->blind,s->deaf);   /* the rest of the encounter state is not kept by a save (it is rebuilt by ai_reset and the units' placement) */
     checkpoint_valid=1;
     return 0;
 }
@@ -9275,22 +9478,38 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
  *  - ai/actors.c:2866 actors_spawn_from_unit: the encounter and squad are the carrier actor's (2882-2883; a unit with no actor reads fake_encounter / fake_squad); only
  *    when BOTH exist (2897) does it make forms: per form a random angle, object_new at the carrier's origin + 0.3 up and 0.3 along the angle, biped_fix_position,
  *    actor_customize_unit, actor_create_for_unit into that encounter and squad in actor_default_state_alert, actor_verify_activation, then biped_accelerate by
- *    (forward * random(0.5, 1), random(0.8, 1.5)) * the throw velocity (2933-2940). gameplay_burst_form draws the angle, speed and lift in that order.
- * DONE: the carrier's body goes with the pop (its corpse is removed: object_delete); a carrier whose spawn row has no encounter or squad makes no form (2897); the
- *   forms' placement draws are made from the gameplay stream in OpenCE's order, form by form, so the stream (a replay, a checkpoint) does not depend on whether the
- *   forms can exist; each burst is logged and counted (carrier_burst_log).
- * NOT DONE, the gap (docs/CAMPAIGN_RUNTIME.md "Carrier burst"): the infection forms. Every actor of this port is a campaign spawn row: campaign.c counts units
- *   (ai_living_count, strength, volume tests, migration), src/ai.c keeps its unit state, populate_actors makes the actor and the checkpoint / save keep the row's
- *   active / dead bits, all by row index below campaign_t.spawn_count (a package table with no spare rows; the save refuses a different count). A form with a new
- *   id would be invisible to the scripts and the squads, populate_actors would suspend it at once, its slot would come out of the 32 GP_MAX_ACTORS the real
- *   squads need, and the save would keep a record with no row. The data is not baked either (the carrier bipd's `spawned actor` variant and its bipd model are
- *   probed by tools/assets/probe_actor_kinds.py, written nowhere). Needs a campaign layer that grows rows at run time (package or save change), the AI unit init for
- *   them and a slot budget: the lead's decision. No c-map has a campaign module yet, so none of this has run in a level: tests/test_carrier_burst.py is a harness. */
-static unsigned carrier_burst_log[3];   /* bursts seen, forms drawn (OpenCE's placement draws), forms not spawned (all of them, see the gap) */
+ *    (forward * random(0.5, 1), random(0.8, 1.5)) * the throw velocity (2933-2940). gameplay_burst_form draws the angle, speed and lift in that order. A failed
+ *    actor_create_for_unit deletes the form ("cannot create actor to be spawned from unit", 2917-2921).
+ *  - ai/encounters.c:2068 encounter_attach_actor / :2138 encounter_attach_unit: the new actor joins the encounter's list and encounter, squad and platoon original_count++ (the
+ *    script predicates, ai_living_count and ai_strength, count it from then on); encounters.c:940-988 recounts current_count from the living actors.
+ * DONE: the carrier's body goes with the pop (object_delete: its corpse is removed); a carrier whose spawn row has no encounter or squad makes no form (2897); the forms'
+ *   placement draws are made from the gameplay stream in OpenCE's order, form by form, so the stream (a replay, a checkpoint) does not depend on whether the forms can exist.
+ *   Each form is then made in carrier_burst_flush, after the update that popped the carrier (gameplay_spawn would reuse the dead carrier's slot inside its own update): a runtime
+ *   spawn row in the carrier's encounter and squad (campaign.h "Runtime spawn rows": alive, original_count + 1, counted by every script predicate and by ai.c), the unit state of
+ *   its squad, an actor at feet + the 0.3 / 0.3 offset put on the floor, and alerted (target the player = -1, last_seen 2 ticks, last_target the player: actor_default_state_alert
+ *   as the port knows an alert actor, the same fields ai_magically_see_players sets). The row, the actor's persistent record and the checkpoint / save follow the ordinary
+ *   unit rules (the snapshot arrays carry the row, the save header keeps the package's count).
+ * DREAMCAST ADAPTATIONS / DIFFERENCES (kept apart from the confirmed rules above):
+ *   - The pool is bounded: CAMPAIGN_DYNAMIC_SPAWNS rows (24). A form with no unused row takes the row of a dead or erased one (its old placement count goes with it); when every row
+ *     holds a living form, or the persistent table (GP_MAX_PERSISTENT) has no record left, the form is not made, as OpenCE can fail to create an actor (2917).
+ *   - The 32 resident actor slots (GP_MAX_ACTORS): the form is a unit of the squad whether or not it is resident; populate_actors makes the 32 nearest resident, so a form of a
+ *     crowded fight can wait as a persistent record until a slot is free, and a slot of a dying body is never taken from it. Not a OpenCE rule (it has 256 actors).
+ *   - The throw (biped_accelerate, speed 0.5-1 and lift 0.8-1.5 of 0.1 wu per tick) is drawn and not applied: gameplay.c has no airborne state for actors (HYPOTHESIS: the
+ *     form would land within ~1 wu of the carrier), so the form stands on the floor at feet + the offset.
+ *   - The infection form's variant (`spawned actor`) is not baked: the model, variant, kind and faction are copied from the package's infection form row of the carrier's encounter
+ *     (campaign_dynamic_template). A package without one makes no forms (campaign_dynamic_enable). No c-map has a campaign module yet: this has run on the host only. */
+_Static_assert(GP_INFECTION==CAMPAIGN_KIND_INFECTION && GP_CARRIER==CAMPAIGN_KIND_CARRIER,"campaign.h names the two kinds of the runtime rows");
+static unsigned carrier_burst_log[3];   /* bursts seen, forms drawn (OpenCE's placement draws), forms not made (queue full, no row, no record) */
+
+#define BURST_QUEUE 32
+typedef struct { uint32_t parent; float at[3], yaw; } burst_form_t;
+static burst_form_t burst_queue[BURST_QUEUE];   /* the forms drawn by the bursts of the last update, made by carrier_burst_flush; not checkpointed (flushed in the frame they are drawn) */
+static unsigned burst_pending;
+
+static void carrier_burst_reset(void) { burst_pending=0; }
 
 static unsigned carrier_burst(uint32_t id,const float feet[3],const float info[3]) {
     unsigned count=info[0]>0.0f ? (unsigned)(info[0]+0.5f) : 0u;
-    (void)feet;   /* the forms' feet would be feet + the offset below */
     int cs=corpse_find_by_actor(&corpse_pool,id);
     if(cs>=0) { corpse_remove(&corpse_pool,cs);corpse_vis[cs].valid=0; }   /* object_destroy: the body is deleted with the pop */
     carrier_burst_log[0]++;
@@ -9299,14 +9518,62 @@ static unsigned carrier_burst(uint32_t id,const float feet[3],const float info[3
         printf("carrier %lu burst: no encounter and squad, no infection forms (as OpenCE)\n",(unsigned long)id);
         return 0;
     }
+    unsigned queued=0;
     for(unsigned k=0;k<count;k++) {
         float offset[3],velocity[3];
-        gameplay_burst_form(&gameplay,offset,velocity);   /* placement (feet + offset) and throw (velocity, wu per tick) of form k */
+        gameplay_burst_form(&gameplay,offset,velocity);   /* placement (feet + offset) and throw (velocity, wu per tick, not applied: see above) of form k */
         carrier_burst_log[1]++;
-        carrier_burst_log[2]++;   /* the gap: no spawn row to put the form in */
+        if(burst_pending>=BURST_QUEUE) { carrier_burst_log[2]++;continue; }
+        burst_form_t *q=&burst_queue[burst_pending++];
+        q->parent=id;q->at[0]=feet[0]+offset[0];q->at[1]=feet[1]+offset[1];q->at[2]=feet[2]+offset[2];
+        q->yaw=atan2f(offset[1],offset[0]);   /* placement_data.forward is the drawn angle's direction */
+        queued++;
     }
-    printf("carrier %lu burst: %u infection forms not spawned (no runtime spawn rows; docs/CAMPAIGN_RUNTIME.md \"Carrier burst\")\n",(unsigned long)id,count);
+    printf("carrier %lu burst: %u of %u infection forms queued\n",(unsigned long)id,queued,count);
+    return queued;
+}
+
+/* biped_fix_position (actors.c:2907) in the port's terms: the floor under the point, else the carrier's own level. */
+static void burst_floor(float pos[3],float carrier_z) {
+    float p[3]={pos[0],pos[1],pos[2]+COLL_RADIUS};
+    if(coll_ground(p,0.6f)) pos[2]=p[2]-COLL_RADIUS; else pos[2]=carrier_z;
+}
+
+static int burst_record_room(void) {
+    if(gameplay.persistent_count<GP_MAX_PERSISTENT) return 1;
+    for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==GP_INVALID_ID) return 1;
     return 0;
+}
+
+static void populate_actors(void);
+static void carrier_burst_flush(void) {
+    if(!burst_pending) return;
+    uint32_t made[BURST_QUEUE];unsigned made_count=0;
+    for(unsigned k=0;k<burst_pending;k++) {
+        burst_form_t *q=&burst_queue[k];
+        int row=campaign_dynamic_spawn(&campaign,q->parent,q->at,q->yaw);
+        if(row<0) { carrier_burst_log[2]++;continue; }   /* no template, or every row holds a living form */
+        gameplay_forget_actor(&gameplay,(uint32_t)row);   /* a reused row: the old unit's record and slot go */
+        int cs=corpse_find_by_actor(&corpse_pool,(uint32_t)row);
+        if(cs>=0) { corpse_remove(&corpse_pool,cs);corpse_vis[cs].valid=0; }
+        if(!burst_record_room()) { campaign_dynamic_release(&campaign,(uint32_t)row);carrier_burst_log[2]++;continue; }   /* actors.c:2917: not made */
+        const campaign_spawn_t *par=&campaign.spawns[q->parent];
+        float feet[3]={q->at[0],q->at[1],q->at[2]};
+        burst_floor(feet,par->pos[2]);
+        memcpy(campaign.spawns[row].pos,feet,sizeof(feet));
+        ai_place_spawned(&ai_state,&ai_data,&campaign,(uint32_t)row);
+        made[made_count++]=(uint32_t)row;
+    }
+    burst_pending=0;
+    if(!made_count) return;
+    populate_actors();   /* the 32 nearest units are resident: the forms are, unless the fight is crowded */
+    for(unsigned k=0;k<made_count;k++)
+        for(int i=0;i<GP_MAX_ACTORS;i++) {
+            gameplay_actor_t *a=&gameplay.actors[i];
+            if(!a->occupied || a->id!=made[k] || a->state==GP_DEAD || gameplay.player.dead) continue;
+            a->target=-1;a->last_seen=2.0f;memcpy(a->last_target,gameplay.player_pos,sizeof(a->last_target));   /* actor_default_state_alert */
+            break;
+        }
 }
 
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
@@ -9373,7 +9640,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         sfx_play(sound,100,128);
     }
     if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f);   /* the detonating projectile's damage cutoff radius */
-    if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are the gap above */
+    if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
@@ -10261,7 +10528,7 @@ static void vehicle_actor_leave(int slot) {
         vehicle_exit_actor(&vehicles, vi, seat);
         break;
     }
-    a->ai_flags &= (uint8_t)~GP_AI_SEATED;
+    a->ai_flags &= (uint16_t)~GP_AI_SEATED;
 }
 
 /* P-C3: the actor slot of a squad unit that holds a reserved seat, for vehicle_ride_bind: its slot while resident, -1 while it is not (populate_actors keeps it so), -2 once it is gone */
@@ -10319,7 +10586,7 @@ static void vehicle_riders_frame(void) {
         for (int i = 0; i < VEHICLE_MAX && seat < 0; i++) if ((seat = vehicle_actor_seat(&vehicles.v[i], slot)) >= 0) vi = i;
         if (seat < 0 || !a->occupied || a->state == GP_DEAD) {
             if (seat >= 0) vehicle_exit_actor(&vehicles, vi, seat);
-            a->ai_flags &= (uint8_t)~GP_AI_SEATED;
+            a->ai_flags &= (uint16_t)~GP_AI_SEATED;
             continue;
         }
         const vehicle_t *v = &vehicles.v[vi];
@@ -10415,7 +10682,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
             if (slot < 0 && out[k].spawn >= 0) slot = vehicle_ride_slot(NULL, (unsigned)out[k].spawn);   /* not bound yet: the unit is resident if populate_actors ran */
             if (slot < 0 || !gameplay.actors[slot].occupied) continue;   /* a unit that is not resident simply stands at its start */
             vehicle_actor_place_at_seat(vi, out[k].seat, &gameplay.actors[slot], 1);
-            gameplay.actors[slot].ai_flags &= (uint8_t)~GP_AI_SEATED;
+            gameplay.actors[slot].ai_flags &= (uint16_t)~GP_AI_SEATED;
         }
         return;
     }
@@ -11317,6 +11584,7 @@ after_input:
             PROFILE_JOB(FP_PHYSICS, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             PROFILE_JOB(FP_AI, ai_frame(dt));
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
                 const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
                 if(pd && pd->render_class==WPN_RENDER_MODEL && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);
@@ -11977,6 +12245,10 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
+    if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/MAPS.md); its scripts run from their beginning */
+        const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
+        if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; }
+    }
     if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
         /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
          * cryo script, CAMP_EQUIPMENT); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
@@ -12032,6 +12304,7 @@ begin_map:
             goto done;
         }
         if(campaign_load(&campaign,map_file(package))<0) goto done;
+        campaign_dynamic_enable(&campaign);   /* a package with a carrier and an infection form: spare rows for the forms a carrier bursts into */
         door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
         objcoll_load(map_file("campaign/objcoll.pak"));   /* missing: scenery is walk-through, as before */
         scripted_objects_load(map_file("campaign/objects.bin"));

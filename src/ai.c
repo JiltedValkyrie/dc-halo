@@ -721,6 +721,26 @@ static int unit_force_active(const ai_state_t *s, const ai_unit_t *u) {
     return e->force_active || (u->squad < 64u && ((e->dormant_off[u->squad >> 5] >> (u->squad & 31u)) & 1u));
 }
 
+/* The blind / deaf flags of the unit's CURRENT encounter (actor->meta.encounter_index: a migrated unit takes its new encounter's state, actor_perception.c:3795). */
+static uint16_t unit_senses(const ai_state_t *s, const ai_unit_t *u) {
+    if (u->encounter >= CAMPAIGN_MAX_ENCOUNTERS) return 0;
+    const uint8_t e = s->encounter[u->encounter].senses;
+    return (uint16_t)((e & AI_SENSE_BLIND ? GP_AI_BLIND : 0) | (e & AI_SENSE_DEAF ? GP_AI_DEAF : 0));
+}
+
+void ai_senses_get(const ai_state_t *s, uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], uint32_t deaf[CAMPAIGN_MAX_ENCOUNTERS / 32]) {
+    for (unsigned i = 0; i < CAMPAIGN_MAX_ENCOUNTERS / 32; i++) blind[i] = deaf[i] = 0;
+    for (unsigned e = 0; e < CAMPAIGN_MAX_ENCOUNTERS; e++) {
+        if (s->encounter[e].senses & AI_SENSE_BLIND) blind[e >> 5] |= 1u << (e & 31u);
+        if (s->encounter[e].senses & AI_SENSE_DEAF) deaf[e >> 5] |= 1u << (e & 31u);
+    }
+}
+
+void ai_senses_set(ai_state_t *s, const uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], const uint32_t deaf[CAMPAIGN_MAX_ENCOUNTERS / 32]) {
+    for (unsigned e = 0; e < CAMPAIGN_MAX_ENCOUNTERS; e++)
+        s->encounter[e].senses = (uint8_t)(((blind[e >> 5] >> (e & 31u)) & 1u ? AI_SENSE_BLIND : 0) | ((deaf[e >> 5] >> (e & 31u)) & 1u ? AI_SENSE_DEAF : 0));
+}
+
 /* ai_migrate :2558: a unit becomes a unit of squad `to` (the squad of its own index in another encounter when the reference is not a squad). */
 static void migrate_unit(ai_state_t *s, const ai_data_t *d, gameplay_actor_t *a, uint32_t index, uint32_t to) {
     ai_unit_t *u = &s->unit[index];
@@ -747,7 +767,7 @@ static void migrate_unit(ai_state_t *s, const ai_data_t *d, gameplay_actor_t *a,
 typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_ctx_t;
 
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
-    a->ai_flags = (uint8_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
+    a->ai_flags = (uint16_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
                             (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) |
                             (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED | GP_AI_KEEP_YAW)));
 }
@@ -861,6 +881,18 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
     case AI_OP_FOLLOW:
         if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].follow = (uint8_t)(extra != 0);
         return;
+    case AI_OP_SET_BLIND: case AI_OP_SET_DEAF: {   /* ai_script.c:1707 / :1681: ai_reference != NONE -> encounter_set_blind / _deaf(ai_reference & 0xffff) (encounters.c:1097, :1107; only once the AI is initialised for the map) */
+        const uint32_t e = a & 0xffffu;
+        if (a == CAMPAIGN_NONE || e >= CAMPAIGN_MAX_ENCOUNTERS) return;
+        const uint8_t bit = op == AI_OP_SET_BLIND ? AI_SENSE_BLIND : AI_SENSE_DEAF;
+        if (extra) s->encounter[e].senses |= bit; else s->encounter[e].senses &= (uint8_t)~bit;
+        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* the resident actors of that encounter now, not at the next ai_update */
+            gameplay_actor_t *ra;
+            if (s->unit[i].encounter != e || !campaign_spawn_alive(c, i) || !(ra = actor_of(g, i))) continue;
+            ra->ai_flags = (uint16_t)((ra->ai_flags & ~(GP_AI_BLIND | GP_AI_DEAF)) | unit_senses(s, &s->unit[i]));
+        }
+        return;
+    }
     case AI_OP_FORCE_ACTIVE:   /* ai_script.c:1588-1607: the reference's encounter, encounter->force_active (PERF_PLAN phase 7: no dormancy) */
         if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].force_active = (uint8_t)(extra != 0);
         return;
@@ -907,6 +939,19 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
         else if (q->delay > 0.0f) { fresh.flags |= AI_U_HELD; fresh.release_tick = s->tick + (int32_t)(q->delay * TICKS); }
         if (q->flags & AI_SQUAD_MAGIC_SIGHT_AFTER_TIMER) fresh.flags |= AI_U_WAKE_SIGHT;
     }
+    s->unit[spawn] = fresh;
+}
+
+void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn) {
+    if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    const campaign_spawn_t *sp = &c->spawns[spawn];
+    ai_unit_t fresh;
+    memset(&fresh, 0, sizeof(fresh));
+    fresh.encounter = (uint16_t)sp->encounter; fresh.squad = (uint8_t)sp->squad; fresh.platoon = (uint8_t)sp->platoon;
+    clear_list(&fresh.cl);
+    fresh.position = -1; clear_discards(&fresh); fresh.last_distance = 1.0e9f;
+    const ai_squad_t *q = squad_of(d, &fresh);
+    if (q) fresh.state = q->initial;
     s->unit[spawn] = fresh;
 }
 
@@ -977,6 +1022,7 @@ void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     a->ai_flags = 0;
     mirror_flags(u, a);
     if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
+    a->ai_flags |= unit_senses(s, u);
     a->encounter = u->encounter;
 }
 
@@ -1130,6 +1176,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
         if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
+        a->ai_flags |= unit_senses(s, u);   /* ai_set_blind / ai_set_deaf of the unit's encounter */
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
         if (u->flags & AI_U_WAKE_SIGHT) {   /* squad_magic_sight_after_timer: a released squad knows where the player is */
             u->flags &= (uint8_t)~AI_U_WAKE_SIGHT;

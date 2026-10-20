@@ -94,6 +94,12 @@ class A50(AlphaMapAnims, unittest.TestCase):
     units = ("jackal\\jackal", "hunter\\hunter", "elite\\elite_special\\elite_special")
 
 
+@unittest.skipUnless(built("b40"), "b40 not built")
+class B40(AlphaMapAnims, unittest.TestCase):
+    name = "b40"   # work item L1: worst BSP b40_a 10.15 MiB (floor tool), under the shared tripwire
+    units = ("jackal\jackal", "hunter\hunter", "elite\elite_special\elite_special")
+
+
 class FloorHelper(unittest.TestCase):
     def test_graph_keys_of_follows_the_rig_map(self):
         import io

@@ -179,6 +179,10 @@ static void speak(const aivox_t *a, aivox_unit_t *u, int play_type, const aivox_
     } else if (play_type == AIVOX_PLAY_QUEUE && u->cur.prio > AIVOX_NONE) u->queued = *item;
 }
 
+/* ai_communication.c:2473 actor_communication_team: the clock team is the actor TYPE's race (_race_human_bit -> 0, _race_covenant_bit -> 1, else NONE and no clock),
+ * NOT game_team / the allegiance table (a Flood-allied or script-allied actor keeps its race). The port's faction is the race for human and covenant kinds, so this
+ * is already the OpenCE mapping and must not read gameplay_faction_of_team. Flood / sentinel kinds (race flood*, sentinel: NONE in OpenCE) share the covenant
+ * clocks here: HYPOTHESIS, harmless, they have no dialogue tags. */
 static int team_of(unsigned faction) { return faction == GP_HUMAN || faction == GP_NEUTRAL ? 0 : 1; }
 
 /* actor_reset_idle_vocalization_timer :2637 */

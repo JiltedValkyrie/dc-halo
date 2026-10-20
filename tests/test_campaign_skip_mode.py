@@ -203,7 +203,7 @@ class WakeModelTests(unittest.TestCase):
 
     def test_conversations_up_to_the_runtime_table_compile(self):
         self.assertEqual(64, cc.MAX_CONVERSATIONS)
-        self.assertEqual(160, cc.MAX_TRACKS)
+        self.assertEqual(192, cc.MAX_TRACKS)
         self.assertEqual(0x100, cc.TRACK_DORMANT)
 
 

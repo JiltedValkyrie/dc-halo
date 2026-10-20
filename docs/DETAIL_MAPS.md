@@ -49,7 +49,7 @@ bitmap from a cache file. `convert_bsp.detail_layers` assumes it (a missing map 
 
 | Map | senv with micro detail | Primary detail | Notes |
 |---|---|---|---|
-| a10 | 0 | 0 | No senv detail maps. Its 34 OpenCE P8 bump maps use the Dreamcast bump-relief fallback below. |
+| a10 | 0 | 0 | No senv detail maps. Its 34 OpenCE P8 bump maps use the Dreamcast native bump layer below. |
 | a30 | 21 of 24 | 3-9 shaders per map, mostly `blended` ground (primary + secondary by base alpha) | |
 | b30 | 19 of 22 | as above | One `multiply` function; all others double biased multiply. |
 | c10 | 22 of 28 | as above | |
@@ -59,30 +59,48 @@ scale 120-300.
 
 So micro detail is the layer that matters on outdoor maps. The pass is generic: two multiply layers per material, layer 0 =
 primary or secondary, layer 1 = micro. When both layers are absent, an opaque `senv` P8 bump map can occupy layer 0 as the
-Pillar-specific bump-relief fallback.
+Pillar-specific native bump layer.
 
-### Pillar of Autumn bump-relief fallback
+### Native PVR bump lighting (2026-10-20)
 
-OpenCE `rasterizer_xbox_environment.c` `_rasterizer_environment_reflection_draw` (:2462 onward) selects its
-`bumped cube map` program for the PoA environment shaders, binding the P8 bump vector map and cube map. The map has **no**
-OpenCE detail layers. The Dreamcast PVR cannot sample a bump map, do the per-pixel dot/reflection, and then sample a cube map
-in one pass. This is a hardware-limited approximation, not a claim of pixel fidelity:
+Static scalar relief removed. OpenCE `rasterizer_xbox_environment.c`
+`_rasterizer_environment_reflection_draw` binds P8 vectors and cube map (around
+2775-2882); `bitmaps.c global_vector_palette` supplies the actual normal vectors.
+The source reflection shader is not reproducible by PVR's one-texture combiner.
+User explicitly requests native PVR bump mapping and permits invented graphics.
 
-- The floor shader `levels\\a10\\shaders\\steel` proves the difference: OpenCE binds its 128x128 base `steel`, the 128x128
-  `steel bump`, and `cube map pillar controls`; its bumped-cube reflection uses perpendicular / parallel brightness 0.35 / 0.25
-  (`halotags.py dump senv steel`; OpenCE reflection draw). `panel strip` is the same shader shape: 1024x256 base, P8 bump and
-  the same cube map. Neither shader names primary, secondary or micro detail maps. The missing view-dependent cube reflection,
-  not a missing detail texture, is therefore the largest remaining visual difference.
+`pvr_bump.py` converts the source palette vectors to PowerVR S/R polar texels.
+Cartesian normals are resized before angle encoding. Raw twiddled 64x64 maximum,
+no VQ, mipmaps or filtering: 8 KiB maximum per map, versus 7510 bytes for old 128px
+VQ relief. Avoids filtering across wrapped azimuth angles. Transparent palette
+entries become flat normals; alpha-cut masks still come from the original P8 data.
 
-- `convert_bitmaps.py` converts P8 bump data instead of skipping it. Its 256-entry brightness table is projected from
-  OpenCE `bitmaps.c` `global_vector_palette`; palette entries 250-255 (transparent in OpenCE) are neutral. It is a
-  neutral-centred 565 relief map, not a greyscale palette-index conversion.
-- `convert_bsp.py` substitutes that map only when an opaque environment shader has no primary, secondary, or micro detail
-  map. It keeps the OpenCE bump-map scale (and `rescale bump map` flag), uses the existing double-biased-multiply layer,
-  and leaves the second layer empty.
-- The independent BUMP MAP setting drives the relief to neutral; QUALITY selects OFF / 6 wu / 24 wu for
-  Performance / Balanced / Fidelity. Real OpenCE detail maps always take precedence. The pass
-  cannot reproduce the precise normal-map response or dynamic specular lights.
+Native `PVR_TXRFMT_BUMP` hardware computes per-pixel brightness from these normals
+and K1/K2/K3/Q in offset colour. DECAL produces brightness near the camera, fading
+to white over the last 30% of the selected range; DESTCOLOR/ZERO multiplies the
+already lit base. No RTT, new render list, or baked directional shading.
+One additional surface submission remains. Existing range/vertex budgets remain.
+
+Port art choice: one camera-side light and one cached tangent frame per chunk,
+from its first non-degenerate UV triangle. Mirrored UV handedness preserved;
+curved chunks or chunks containing different UV frames are approximate and need
+visual checking for seams. No per-vertex light calculations. Flat normals remain
+neutral; slopes facing away darken, highlights saturate. This is dynamic PVR
+normal lighting, not Xbox normal-perturbed cubemap reflection. Real detail layers
+still take precedence in the two-slot BSP format; alpha-tested surfaces excluded.
+
+BUMP MAP OFF skips preload; pause resume drains both PVR banks before freeing
+native bump textures and the CPU frame cache. ON can reload. BSP trims keep only
+active detail/bump layer references (other shared texture users remain protected).
+Old RGB relief packs are skipped by the draw path; rebuild with
+`python tools/assets/convert_bitmaps.py --map <map> --only-bumps` and stage updated
+`bitmaps.pak`. Settings/presets unchanged: OFF/OFF/OFF/24 wu.
+
+KOS evidence: `examples/dreamcast/pvr/bumpmap/bump.c`, `math/fmath.c pvr_pack_bump`,
+`utils/dcbumpgen/dcbumpgen.c`. Sega System Architecture section 3.4.7.3 specifies
+white texture RGB, computed brightness alpha, and polygon-constant parameters.
+SH4ZAM handles runtime vector, inverse, root and atan2 operations. Offline NumPy
+normal-image operations have no SH4ZAM Python equivalent.
 
 ### Environment reflection pass
 
@@ -197,7 +215,7 @@ depend on the stride). The 7 v4 section offsets are unchanged.
   | `bitmap_tag` | u32 | tag index into `bitmaps.pak`, `0xFFFFFFFF` none |
   | `scale_u`, `scale_v` | f32 | tag scale x rescale k (detail uv = base uv x scale) |
   | `far_sq` | f32 | squared world distance to the grey mip, `3.4e38` unlimited |
-  | `func` | u32 | Low bits: OpenCE enum 1:1 (0 double biased multiply, 1 multiply). Bit 31 marks the Dreamcast P8 bump-relief fallback. |
+  | `func` | u32 | Low bits: OpenCE enum 1:1 (0 double biased multiply, 1 multiply). Bit 31 marks the Dreamcast P8 native bump layer. |
 
   Layer 0 = primary or secondary, layer 1 = micro.
 - `src/level.c` uses the blob only when version >= 5, offset non-zero and 4-aligned, count == materials, and it fits in

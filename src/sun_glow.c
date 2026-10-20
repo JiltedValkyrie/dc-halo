@@ -1,0 +1,100 @@
+/* Sun corona. See sun_glow.h. The table is the sky tag's first lens-flare light, or the small disc light when
+ * the sky has no flare (dumped from the retail skies, scenario order, map.c map order). */
+#include "sun_glow.h"
+
+#include <sh4zam/shz_sh4zam.h>
+
+typedef struct {
+    unsigned char map, sky;
+    float yaw, pitch, r, g, b, power;
+} sun_glow_light_t;
+
+/* yaw, pitch in radians. Colour and power are the sky light's, not the lens reflection tint. */
+static const sun_glow_light_t suns[] = {
+    { 0, 0,  1.7453f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* a10 sky\space\space */
+    { 0, 1,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* a10 sky\sky_x10\space_x10 */
+    { 1, 0, -2.4086f,  0.4538f, 0.870f, 0.860f, 0.820f, 1.1f }, /* a30 skydusk0 */
+    { 1, 1, -2.4086f,  0.6109f, 0.870f, 0.860f, 0.820f, 1.1f }, /* a30 skydusk1 */
+    { 2, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f }, /* a50 skynight0, no flare */
+    { 2, 1, -2.4435f,  0.2618f, 0.500f, 0.500f, 0.500f, 0.4f }, /* a50 skynight1, no flare */
+    { 3, 0,  0.8727f,  0.6109f, 0.906f, 0.894f, 0.796f, 1.7f }, /* b30 clear afternoon */
+    { 4, 0,  0.7854f,  1.2043f, 1.000f, 1.000f, 1.000f, 1.4f }, /* b40 snowy, no flare */
+    { 7, 0,  2.0944f,  1.2043f, 0.094f, 0.400f, 0.514f, 0.85f }, /* c40 snowy, no flare */
+    { 8, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f }, /* d20 sky_start, no flare */
+    { 9, 0, -1.5708f,  1.0472f, 0.875f, 0.867f, 0.824f, 1.5f }, /* d40 skyofdoom */
+    { 9, 1,  1.3963f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 skyofdoom_d40a, no flare */
+    { 9, 2,  0.0000f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 skyofdoom_d40b, no flare */
+    { 9, 3, -1.8326f,  0.4363f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 cinematic */
+    { 9, 4,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* d40 space_x10 */
+};
+
+static const sun_glow_light_t *sun_find(unsigned map, int sky) {
+    if (sky < 0)
+        return 0;
+    for (unsigned i = 0; i < sizeof(suns) / sizeof(suns[0]); i++)
+        if (suns[i].map == map && suns[i].sky == (unsigned)sky)
+            return &suns[i];
+    return 0;
+}
+
+int sun_glow_has(unsigned map, int sky) { return sun_find(map, sky) != 0; }
+
+int sun_glow_direction(unsigned map, int sky, float out[3]) {
+    const sun_glow_light_t *L = sun_find(map, sky);
+    if (!L)
+        return 0;
+    shz_sincos_t y = shz_sincosf(L->yaw), p = shz_sincosf(L->pitch);
+    out[0] = y.cos * p.cos;
+    out[1] = y.sin * p.cos;
+    out[2] = p.sin;
+    return 1;
+}
+
+float sun_glow_strength(float facing, float power) {
+    float cut = shz_cosf(SUN_GLOW_CUTOFF);
+    if (!(facing > cut))
+        return 0.0f;
+    float fade = (facing - cut) * shz_invf(1.0f - cut);
+    return shz_saturatef(fade) * shz_saturatef(power);
+}
+
+int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3], const float fwd[3],
+                  float corner[4][5], float rgb[3], float *alpha) {
+    float dir[3];
+    if (!sun_glow_direction(map, sky, dir))
+        return 0;
+    shz_vec3_t d = shz_vec3_init(dir[0], dir[1], dir[2]);
+    float vx = shz_vec3_dot(d, shz_vec3_init(right[0], right[1], right[2]));
+    float vy = shz_vec3_dot(d, shz_vec3_init(up[0], up[1], up[2]));
+    float vz = shz_vec3_dot(d, shz_vec3_init(fwd[0], fwd[1], fwd[2]));
+    const sun_glow_light_t *L = sun_find(map, sky);
+    float a = sun_glow_strength(vz, L->power);
+    if (!(a > 0.0f) || !(vz > 0.001f))
+        return 0;
+    static const float s[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+    static const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+    for (int i = 0; i < 4; i++) {
+        corner[i][0] = vx + s[i][0] * SUN_GLOW_HALF;
+        corner[i][1] = vy + s[i][1] * SUN_GLOW_HALF;
+        corner[i][2] = vz;
+        corner[i][3] = uv[i][0];
+        corner[i][4] = uv[i][1];
+    }
+    rgb[0] = L->r;
+    rgb[1] = L->g;
+    rgb[2] = L->b;
+    *alpha = a;
+    return 1;
+}
+
+void sun_glow_texture(unsigned short *out, unsigned side) {
+    float half = 0.5f * (float)side, inv = shz_invf(half);
+    for (unsigned y = 0; y < side; y++)
+        for (unsigned x = 0; x < side; x++) {
+            float dx = ((float)x + 0.5f - half) * inv, dy = ((float)y + 0.5f - half) * inv;
+            float r = shz_sqrtf(dx * dx + dy * dy);
+            float v = 1.0f - shz_smoothstepf_safe(r, 0.05f, 1.0f);
+            unsigned a = (unsigned)(shz_saturatef(v) * 15.0f + 0.5f);
+            out[y * side + x] = (unsigned short)((a << 12) | 0x0fff);
+        }
+}
