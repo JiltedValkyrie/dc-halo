@@ -126,6 +126,37 @@ At 256 px, a VQ map with mips uses 23,894 bytes versus 7,510 at 128. Nine select
 
 The first-person hand bitmap is a pre-existing exception: `characters\\cyborg\\fp\\bitmaps\\cyborg hands` keeps its 512 px source size outside Performance; the actor cap reduces its upload to 128 px in Performance.
 
+## Per material reflections (Dreamcast performance adaptation, 2026-10-20)
+
+OpenCE: every `soso` model shader and `senv` bumped-cube shader with a cube map reflects (rasterizer_xbox_models.c, rasterizer_xbox_environment.c).
+The converters keep that rule (env_reflect.py ENV_SPECS / VEHICLE_ENV_SPEC / SHEEN_ENV_SPEC, convert_bsp.py world_env). Departure: the map editor can
+opt single materials out.
+- Constraint: each reflective vertex costs a second PowerVR pass. Smallest adaptation: a build-time opt-out per material; nothing is invented, a
+  material that never qualified never reflects, and with no file everything that reflected still does (a10 pak byte-identical).
+- Difference from OpenCE: the opted-out materials do not reflect.
+- File `<project dir>/reflection_materials.json` (`assets_editable/dce-map-editor`, `.../maps/<map>` for other maps; tools/assets/reflection_materials.py,
+  `--no-reflection-file` on both converters ignores it): `{"version":1,"models":{model tag path:{shader tag path:false}},"bsp":{bsp short:{"<material index>:<shader tag path>":false}}}`.
+  Only explicit entries; `true` equals the default. A model opt-out drops that shader's env record, its vertex mask and its tessellated
+  alternatives (and the visor's FULL_DETAIL budget exemption); a model with no record left writes no env table (header 0/0, as any model without one).
+  A BSP opt-out writes the non-reflective world_env row (cube tag 0xFFFFFFFF, flags 0). The cube bitmap is still baked (convert_bitmaps) so
+  an opt-out frees no texture memory yet.
+- Sidecar `assets_build/<map>/reflection_catalog.json` lists every material that qualified before the opt-out (`models`: path -> shader paths,
+  `bsp`: short -> `{key,label}`), merged per item on `--only-model` / `--bsp` rebuilds, so the editor lists a material after it is turned off.
+- Rebuild one item: `reflection_materials.apply_command(map, "model", tag_index)` / `(map, "bsp", short)`.
+- Editor panel (Details, Reflections): materials with the same name (case-insensitive, a trailing "(material N)" ignored) share one row with a master
+  checkbox (all on / all off, written in one save) and an arrow that shows the individual materials. The search box filters by name, kind or shader
+  path, and All on / All off / Reset to default act on the rows it shows. Hovering a name shows its base texture (Dreamcast size) with the shader path.
+  Ticking a box updates in place and never moves the scroll position.
+- Shared rule for all maps: `assets_editable/dce-map-editor/reflection_all_maps.json` = `{"version":1,"names":{name_key:bool}}`
+  (`reflection_materials.set_global` / `load_global`). `name_key` is the material's file name: the part after the last slash, lowercase, a
+  trailing "(material N)" dropped (works on a shader path, a BSP key "<idx>:<shader path>" or a row label). Models and BSP walls both use it.
+  Precedence: the per-map entry above, then the shared rule, then the built-in default (`reflection_materials.source()` says which decides).
+  A shared `true` still never adds reflection to a material the built-in rule does not qualify. `--no-reflection-file` ignores the shared file too.
+  Caveat: the rule matches the name only, so two maps' same-named but different-looking materials share it. Nothing changes in a map until it is
+  rebuilt (no files: output unchanged). `affected_items(name)` lists the items whose sidecar has the name on every map in assets_build with models.pak;
+  `apply_commands(items)` returns `(argv list, skipped reasons)`: one rebuild per (map, scope, item), models resolved to their tag index through
+  `assets_build/<map>/models.json`, unresolved ones skipped with a reason. A sidecar only lists items converted since it existed (a10's lists a10a only, not a10c..a10g), so the editor's "Rebuild all maps that use this" always scans the built models.pak and .dcb files of every map as well and takes the union with the sidecars.
+
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](CAMPAIGN_IMPLEMENTATION_PLAN.md).
 - BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions.
@@ -146,6 +177,29 @@ Folders: `weapons characters vehicles scenery devices powerups cinematics effect
 Models: best LOD only, one object per part `G<geometry>_P<part>`; the lowest LOD stays automatic; bone weights/indices are copied from the nearest original vertex.
 Level: undecimated chunks, one object per `C<cluster>_M<material>`; baked lightmap colour comes from the nearest original vertex; keep chunk outlines or cracks appear. Imported chunks skip the automatic decimation.
 Round trip tested: re-importing the unchanged export gives identical triangle and vertex counts.
+
+### Per-map folders, textures and the override manifest (map editor)
+
+The map editor (right-click a model, File menu) drives the same tools for any map. `import_3d.export_root(map)` / `import_root(map)`:
+a10 keeps the flat `export/3d` and `import/3d`, every other map uses `export/3d/<map>` and `import/3d/<map>`.
+```
+python tools/assets/export_3d.py --map a30 --only-model 123   # one model (.obj + .mtl + its textures)
+python tools/assets/export_3d.py --map a30 --bsp a30a          # one BSP -> level/a30a/a30a.obj
+python tools/assets/export_3d.py --map a30 --textures          # base map PNG of every shader -> textures/<name>_<tag>.png
+python tools/assets/convert_models.py --map a30 --only-model 123   # apply one imported model
+python tools/assets/convert_bsp.py --map a30 --bsp a30a            # apply one imported BSP
+python tools/assets/convert_bitmaps.py --map a30 --only-tag 45     # apply one imported texture
+```
+- An edited texture is `import/3d/[<map>/]textures/<name>_<tag>.png` (the PNG stem export_3d writes). `convert_bitmaps.py` swaps it in
+  for the first bitmap of that tag right after decoding (resized to the decoded size, alpha kept; tint, size cap, VQ and mips still
+  run on it). `--no-import` skips it. `--only-tag` converts just that tag and patches `bitmaps.pak` / `bitmaps.json` in place
+  (`replace_tag_entries`, every other texture stays byte-identical); it needs an existing full build.
+- `import/3d/[<map>/]overrides.json` (`{"models": {"<category>/<name>": {"enabled": true}}, "bsp": {...}, "textures": {...}}`) switches
+  an imported file on or off without deleting it. An item with no entry keeps the old rule (file exists -> it applies), so existing
+  imports (H2_Cortana) are unchanged; items imported through the editor (`import_3d.import_files`) always get an entry.
+- Originals stay untouched: `export/` and `assets_build/` are never written by an import. An override only reaches the game after
+  its item is applied (the commands above, `import_3d.apply_command`); Revert (`clear_override`, or disable the entry) followed by
+  an apply restores the original geometry or texture.
 
 ### Preferred replacement models
 

@@ -98,6 +98,10 @@ class ScriptedDialogs(A.DialogProvider):
         self.calls.append(("convert_card", [r.title for r in plan.requirements], [r.title for r in plan.excluded]))
         return self.convert_answer
 
+    def run_command(self, parent, title, argv, cwd):
+        self.calls.append(("run_command", title, list(argv), str(cwd)))
+        return getattr(self, "command_result", (True, "ok"))
+
     def run_bake(self, parent, plan):
         self.calls.append(("run_bake", plan.models, [s.stage for s in plan.steps]))
         if self.on_bake:
@@ -1391,6 +1395,814 @@ class RealWindow(WindowCase):
 
     def test_check_flag_and_main_import(self):
         self.assertEqual(A.check_install(), 0)
+
+
+class Fake3D:
+    """Stand-ins for tools/assets import_3d and export_3d that only ever touch a temp directory."""
+
+    def __init__(self, root):
+        from types import SimpleNamespace
+        self.export_dir, self.import_dir = root / "export", root / "import"
+        self.manifest, self.calls = {}, []
+        self.i3 = SimpleNamespace(
+            export_root=lambda m: self.export_dir / m, import_root=lambda m: self.import_dir / m,
+            override_enabled=lambda m, kind, key, default: self.manifest.get((m, kind, key), {"enabled": default})["enabled"],
+            set_override=self.set_override, import_files=self.import_files, clear_override=self.clear_override,
+            apply_command=lambda m, kind, key, tag_index=None: [sys.executable, f"apply_{kind}", m, key, str(tag_index)])
+        self.e3 = SimpleNamespace(export_one_model=self.export_one_model, export_one_bsp=self.export_one_bsp,
+                                  export_textures=self.export_textures)
+
+    def set_override(self, m, kind, key, enabled):
+        self.manifest[(m, kind, key)] = {"enabled": bool(enabled)}
+
+    def clear_override(self, m, kind, key, delete_file=False):
+        self.set_override(m, kind, key, False)
+
+    def import_files(self, m, kind, key, src, enable=True):
+        root = self.i3.import_root(m)
+        if Path(src).suffix == ".bad":
+            raise ValueError("not a mesh the importer understands")
+        if kind == "model":
+            dest = root / key / (key.split("/")[-1] + ".obj")
+        elif kind == "texture":
+            dest = root / "textures" / (key + ".png")
+        else:
+            dest = root / "level" / key / (key + ".obj")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        self.set_override(m, kind, key, enable)
+        return dest
+
+    def _write(self, m, rel):
+        path = self.i3.export_root(m) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+        return path
+
+    def export_one_model(self, m, tag, out_root=None):
+        self.calls.append(("model", m, tag))
+        return self._write(m, "scenery/crate/crate.obj")
+
+    def export_one_bsp(self, m, short, out_root=None):
+        self.calls.append(("bsp", m, short))
+        return self._write(m, f"level/{short}/{short}.obj")
+
+    def export_textures(self, m, tag_indexes=None, out_root=None):
+        self.calls.append(("textures", m, tag_indexes))
+        return [self._write(m, f"textures/t_{i}.png") for i in (tag_indexes or [1, 2])]
+
+
+def map_fake(assets, project, map_id):
+    """FakeCatalog with the per-map attributes the backend's Catalog has."""
+    from types import SimpleNamespace
+    cat = T.FakeCatalog(assets, project)
+    cat.paths = SimpleNamespace(assets=assets, profiles=project, root=ROOT, map_id=map_id, is_a10=map_id == "a10")
+    cat.map_id = map_id
+    cat.closed = cat.released = cat.refreshed = 0
+    cat.close = lambda: setattr(cat, "closed", cat.closed + 1)
+    cat.release_files = lambda: setattr(cat, "released", cat.released + 1)
+    cat.refresh_overrides = lambda: setattr(cat, "refreshed", cat.refreshed + 1)
+    cat.model_export_info = lambda tag: ("scenery", "crate") if tag == 1001 else None
+    cat.model = lambda tag, **kw: SimpleNamespace(materials=[SimpleNamespace(bitmap=7), SimpleNamespace(bitmap=None),
+                                                            SimpleNamespace(bitmap=9)])
+    return cat
+
+
+class MapPickerAnd3D(WindowCase):
+    def setUp(self):
+        super().setUp()
+        self.f3 = Fake3D(self.root)
+        for name, fake in (("_import_3d", self.f3.i3), ("_export_3d", self.f3.e3)):
+            p = mock.patch.object(A, name, return_value=fake)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch("tools.mapeditor.paths.available_maps", create=True, return_value=["a10", "a30"])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def map_window(self, map_id="a10", **kw):
+        self.assets = T.make_assets(self.root / map_id)
+        self.catalog = map_fake(self.assets, self.root / "project", map_id)
+        return self.window(self.catalog, project_dir=self.root / "project", **kw)
+
+    def top(self, w, key="pl:scenery:1"):
+        from PySide6.QtCore import QPoint
+        w.state.set_selection([key])
+        pump(10)
+        w._open_menu(QPoint(1, 1), [key])
+        return {a.text(): a for a in w.last_menu.actions()}
+
+    def sub(self, w, name):
+        return {a.text(): a for a in self.top(w)[name].menu().actions()}
+
+    def import_one(self, kind, key, name, text="o"):
+        src = self.root / name
+        src.write_text(text)
+        return self.f3.import_files("a10", kind, key, src)
+
+    # -- map picker
+    def test_map_combo_sits_left_of_scene_combo_and_lists_maps(self):
+        w = self.map_window()
+        bar = w.findChild(A.QToolBar, "tb_view")
+        widgets = [bar.widgetForAction(a) for a in bar.actions()]
+        self.assertLess(widgets.index(w.map_combo), widgets.index(w.scene_combo))
+        self.assertEqual([w.map_combo.itemText(i) for i in range(w.map_combo.count())], ["a10", "a30"])
+        self.assertEqual(w.map_combo.currentText(), "a10")
+        self.assertTrue(w.map_combo.isEnabled())
+        self.assertIn("Map", [l.text().strip() for l in bar.findChildren(A.QLabel)])
+
+    def test_map_combo_is_off_without_assets(self):
+        w = self.window(None, error=RuntimeError("x"))
+        self.assertFalse(w.map_combo.isEnabled())
+
+    def test_switching_map_repopulates_scenes_and_closes_the_old_catalog(self):
+        w = self.map_window()
+        old = w.catalog
+        second = map_fake(T.make_assets(self.root / "a30"), self.root / "project30", "a30")
+        second.scenes, second.bsp_names = [], ["a30"]
+        second.timeline = lambda scene: None
+        second.placements = lambda bsp=None: []
+        with mock.patch("tools.mapeditor.catalog.Catalog.open", return_value=second) as op:
+            self.assertTrue(w._switch_map("a30"))
+        op.assert_called_once_with(None, map_id="a30")
+        self.assertIs(w.catalog, second)
+        self.assertEqual(old.closed, 1)
+        self.assertEqual(w.map_combo.currentText(), "a30")
+        self.assertEqual([w.scene_combo.itemText(i) for i in range(w.scene_combo.count()) if w.scene_combo.itemText(i)], ["Level: a30"])
+        self.assertEqual(self.settings.value("last_map"), "a30")
+        self.assertEqual(self.settings.value("last_scene/a10"), "level:a10a")
+
+    def test_switch_asks_before_discarding_and_cancel_keeps_the_map(self):
+        w = self.map_window()
+        w.state.set_selection(["pl:scenery:1"])
+        w.remove_selection()
+        self.assertFalse(w.state.saved_for_build)
+        self.dialogs.choose_answer = "cancel"
+        with mock.patch("tools.mapeditor.catalog.Catalog.open") as op:
+            self.assertFalse(w._switch_map("a30"))
+        op.assert_not_called()
+        self.assertEqual(w.map_combo.currentText(), "a10")
+        self.assertIn("choose", self.dialogs.kinds())
+
+    def test_missing_assets_on_switch_shows_a_dialog_and_restores_the_combo(self):
+        w = self.map_window()
+        w.map_combo.setCurrentIndex(1)
+        err = AssetsMissing([("models.pak", "x")], ["python tools/assets/build_map.py --map a30"])
+        with mock.patch("tools.mapeditor.catalog.Catalog.open", side_effect=err):
+            self.assertFalse(w._switch_map("a30"))
+        self.assertIn("error", self.dialogs.kinds())
+        self.assertEqual(w.map_combo.currentText(), "a10")
+        self.assertEqual(w.catalog.map_id, "a10")
+
+    def test_switch_is_blocked_while_a_bake_runs(self):
+        w = self.map_window()
+        w._bake_busy = True
+        with mock.patch("tools.mapeditor.catalog.Catalog.open") as op:
+            self.assertFalse(w._switch_map("a30"))
+        op.assert_not_called()
+        self.assertIn("warn", self.dialogs.kinds())
+
+    def test_bake_build_and_actor_import_are_off_for_other_maps(self):
+        w = self.map_window("a30")
+        for a in (w.a_build, w.a_build_dev, w.a_export_actor, w.a_import_actor):
+            self.assertFalse(a.isEnabled())
+            self.assertIn("Only the a10 map", a.toolTip())
+        self.assertFalse(w.a_bake.isEnabled())
+        w2 = self.map_window("a10")
+        self.assertTrue(w2.a_build.isEnabled() and w2.a_import_actor.isEnabled())
+        self.assertNotIn("Only the a10 map", w2.a_build.toolTip())
+
+    def test_other_map_uses_its_own_settings_keys(self):
+        w = self.map_window("a30", scene="a10b")
+        w.close()
+        pump(10)
+        self.assertEqual(self.settings.value("last_map"), "a30")
+        self.assertEqual(self.settings.value("last_scene/a30"), "level:a10b")
+        self.assertIsNone(self.settings.value("last_scene"))
+        self.assertTrue(any(k.startswith("camera/a30/") for k in self.settings.allKeys()))
+
+    def test_map_arg_is_parsed(self):
+        self.assertEqual(A.parse_args(["--map", "a30"]).map, "a30")
+        self.assertIsNone(A.parse_args([]).map)
+
+    # -- right-click menu
+    def test_menu_lists_the_3d_actions_for_one_model(self):
+        w = self.map_window()
+        top = self.top(w)
+        self.assertIn("Export 3D", top)
+        self.assertIn("Import 3D override", top)
+        self.assertEqual(list(self.sub(w, "Export 3D")), ["Model as OBJ", "Textures (PNG) for this model", "Map (BSP) as OBJ"])
+        im = self.sub(w, "Import 3D override")
+        self.assertIn("Import edited mesh (OBJ)...", im)
+        self.assertIn("Import edited texture (PNG)...", im)
+        self.assertNotIn("Use imported mesh", im)              # nothing imported yet
+        self.assertFalse(im["Revert to original"].isEnabled())
+        self.assertFalse(im["Apply now (rebuild this item)"].isEnabled())
+        self.assertIn("untouched until", top["Import 3D override"].menu().toolTip())
+
+    def test_menu_has_no_3d_actions_for_two_models(self):
+        from PySide6.QtCore import QPoint
+        w = self.map_window()
+        w.state.set_selection(["pl:scenery:0", "pl:scenery:1"])
+        w._open_menu(QPoint(1, 1), ["pl:scenery:0", "pl:scenery:1"])
+        self.assertNotIn("Export 3D", self.dialogs.menus[-1])
+
+    def test_export_model_writes_under_the_export_root_and_offers_the_folder(self):
+        w = self.map_window("a30")
+        self.dialogs.choose_answer = "open"
+        with mock.patch.object(A.MainWindow, "_open_folder") as of:
+            self.sub(w, "Export 3D")["Model as OBJ"].trigger()
+        path = self.f3.export_dir / "a30" / "scenery/crate/crate.obj"
+        self.assertTrue(path.exists())
+        self.assertEqual(self.f3.calls, [("model", "a30", 1001)])
+        of.assert_called_once_with(path.parent)
+        self.assertIn(str(path.parent), self.dialogs.calls[-1][2])
+
+    def test_export_textures_uses_the_model_shader_bitmaps(self):
+        w = self.map_window()
+        self.sub(w, "Export 3D")["Textures (PNG) for this model"].trigger()
+        self.assertEqual(self.f3.calls, [("textures", "a10", [7, 9])])
+        self.assertTrue((self.f3.export_dir / "a10" / "textures" / "t_7.png").exists())
+
+    def test_export_map_from_menu_and_file_menu(self):
+        w = self.map_window(scene="a10b")
+        self.sub(w, "Export 3D")["Map (BSP) as OBJ"].trigger()
+        w.a_export_map.trigger()
+        self.assertEqual(self.f3.calls, [("bsp", "a10", "a10b"), ("bsp", "a10", "a10b")])
+        w.a_export_textures.trigger()
+        self.assertEqual(self.f3.calls[-1], ("textures", "a10", None))
+
+    def test_import_mesh_copies_enables_and_shows_toggle(self):
+        w = self.map_window()
+        src = self.root / "edited.obj"
+        src.write_text("o x")
+        self.dialogs.pick_open = lambda *a: str(src)
+        self.sub(w, "Import 3D override")["Import edited mesh (OBJ)..."].trigger()
+        self.assertTrue((self.f3.import_dir / "a10" / "scenery/crate/crate.obj").exists())
+        self.assertTrue(self.f3.manifest[("a10", "model", "scenery/crate")]["enabled"])
+        self.assertEqual(w.catalog.refreshed, 1)
+        im = self.sub(w, "Import 3D override")
+        self.assertTrue(im["Use imported mesh"].isChecked())
+        im["Use imported mesh"].trigger()
+        self.assertFalse(self.f3.manifest[("a10", "model", "scenery/crate")]["enabled"])
+        self.assertTrue(src.exists())                              # the user's own file is never touched
+
+    def test_bad_import_reports_the_message(self):
+        w = self.map_window()
+        src = self.root / "edited.bad"
+        src.write_text("zzz")
+        self.dialogs.pick_open = lambda *a: str(src)
+        self.sub(w, "Import 3D override")["Import edited mesh (OBJ)..."].trigger()
+        self.assertEqual(self.dialogs.calls[-1][:3], ("error", "Import failed", "not a mesh the importer understands"))
+
+    def test_import_texture_must_belong_to_the_model(self):
+        w = self.map_window()
+        good, bad = self.root / "rifle_7.png", self.root / "rifle_8.png"
+        for f in (good, bad):
+            f.write_text("png")
+        self.dialogs.pick_open = lambda *a: str(bad)
+        self.sub(w, "Import 3D override")["Import edited texture (PNG)..."].trigger()
+        self.assertEqual(self.dialogs.calls[-1][0], "error")
+        self.assertEqual(self.f3.manifest, {})
+        self.dialogs.pick_open = lambda *a: str(good)
+        self.sub(w, "Import 3D override")["Import edited texture (PNG)..."].trigger()
+        self.assertTrue((self.f3.import_dir / "a10" / "textures" / "rifle_7.png").exists())
+        self.assertTrue(self.sub(w, "Import 3D override")["Use imported texture"].isChecked())
+
+    def test_apply_now_releases_files_runs_the_commands_and_reloads(self):
+        w = self.map_window()
+        self.import_one("model", "scenery/crate", "m.obj")
+        self.import_one("texture", "crate_9", "t.png")
+        reloads = w.catalog.reloads
+        self.sub(w, "Import 3D override")["Apply now (rebuild this item)"].trigger()
+        runs = [c for c in self.dialogs.calls if c[0] == "run_command"]
+        self.assertEqual([r[2][1:] for r in runs], [["apply_model", "a10", "scenery/crate", "1001"],
+                                                    ["apply_texture", "a10", "crate_9", "9"]])
+        self.assertEqual(runs[0][3], str(ROOT))
+        self.assertEqual(w.catalog.released, 1)
+        self.assertGreater(w.catalog.reloads, reloads)
+        confirms = [c for c in self.dialogs.calls if c[0] == "confirm"]
+        self.assertEqual(len(confirms), 1)
+        self.assertIn("untouched", confirms[0][2])             # the originals-stay-untouched wording comes first
+
+    def test_apply_failure_shows_the_output(self):
+        w = self.map_window()
+        self.import_one("model", "scenery/crate", "m.obj")
+        self.dialogs.command_result = (False, "Traceback: boom")
+        self.sub(w, "Import 3D override")["Apply now (rebuild this item)"].trigger()
+        err = [c for c in self.dialogs.calls if c[0] == "error"][-1]
+        self.assertIn("boom", err[3])
+
+    def test_revert_disables_the_imports_and_keeps_the_files(self):
+        w = self.map_window()
+        dest = self.import_one("model", "scenery/crate", "m.obj")
+        self.sub(w, "Import 3D override")["Revert to original"].trigger()
+        self.assertFalse(self.f3.manifest[("a10", "model", "scenery/crate")]["enabled"])
+        self.assertTrue(dest.exists())
+
+
+class Reflections(MapPickerAnd3D):
+    ROWS = {("model", 1001): [("visor\a", "Visor", "visor"), ("armor\b", "Armor", "armor")], ("bsp", "a10a"): [("m0", "Wall glass", "wall")]}
+    tex = None
+
+    def setUp(self):
+        super().setUp()
+        self.over, self.sets, self.batches = {}, [], []
+        self.bitmaps = {}
+        self.shared, self.shared_sets = {}, []
+        self.rebuild_plan = ([[sys.executable, "x", "--map", "a10", "--only-model", "7"],
+                              [sys.executable, "x", "--map", "a30", "--bsp", "a30_a"]], ["note one"])
+
+    def rf_window(self, map_id="a10", **kw):
+        w = self.map_window(map_id, **kw)
+        c = w.catalog
+
+        def rows(scope, key):
+            out = []
+            for k, label, kind in self.ROWS.get((scope, key), []):
+                o = self.over.get((scope, key, k))
+                a = self.shared.get(A.reflection_name_key(k))
+                out.append(dict(key=k, label=label, kind=kind, built=True, override=o, all_maps=a,
+                                source="map" if o is not None else "all_maps" if a is not None else "default",
+                                effective=o if o is not None else True if a is None else a))
+            return out
+
+        def put(scope, key, k, v):
+            if v is None:
+                self.over.pop((scope, key, k), None)
+            else:
+                self.over[(scope, key, k)] = v
+
+        def setr(scope, key, k, v):
+            self.sets.append((scope, key, k, v))
+            put(scope, key, k, v)
+
+        def setrs(scope, key, changes):
+            self.batches.append((scope, key, list(changes)))
+            for k, v in changes:
+                put(scope, key, k, v)
+        c.reflective_materials, c.set_reflection, c.set_reflections = rows, setr, setrs
+
+        def set_all(name, value):
+            self.shared_sets.append((name, value))
+            if value is None:
+                self.shared.pop(name, None)
+            else:
+                self.shared[name] = value
+        c.set_all_maps = set_all
+        c.reflection_rebuild_all_commands = lambda name: self.rebuild_plan
+        c.reflective_material_bitmap = lambda scope, key, row_key: self.bitmaps.get(row_key)
+        c.texture = lambda tag, index=0, source="auto": self.tex if tag == 7 else None
+        c.reflection_apply_command = lambda scope, key: [sys.executable, "apply_refl", scope, str(key)]
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        return w
+
+    def boxes(self, w):
+        """The panel's checkboxes in layout order: a group master (or a single row) first, then its children."""
+        from PySide6.QtWidgets import QCheckBox
+        return w.details.refl_box.findChildren(QCheckBox)
+
+    def by_text(self, w, part):
+        return next(b for b in self.boxes(w) if part in b.text())
+
+    def many(self, w, rows):
+        """Replace the catalog rows with `rows` [(key, label, kind)] and refresh the panel."""
+        self.ROWS = {("model", 1001): rows}
+        w._refresh_reflections()
+        pump(10)
+
+    def groups(self, w):
+        return w.details._refl_groups
+
+    def test_group_lists_materials_and_writes_through(self):
+        w = self.rf_window()
+        self.assertFalse(w.details.refl_box.isHidden())
+        bs = self.boxes(w)
+        self.assertEqual(len(bs), 2)
+        self.assertTrue(all(b.isChecked() for b in bs))
+        self.assertIn("Armor", bs[0].text())      # groups are sorted by name
+        visor = self.by_text(w, "Visor")
+        visor.setChecked(False)
+        self.assertEqual(self.sets, [("model", 1001, "visor\a", False)])
+        self.assertFalse(visor.isChecked())
+        self.assertTrue(self.by_text(w, "Armor").isChecked())
+
+    def test_rebuild_needed_marker_when_built_differs(self):
+        w = self.rf_window()
+        w.catalog.reflective_materials = lambda s, k: [dict(key="k", label="L", kind="visor", built=True, override=False, effective=False)]
+        w._refresh_reflections()
+        self.assertIn("rebuild needed", self.boxes(w)[0].text())
+
+    def test_bulk_buttons(self):
+        w = self.rf_window()
+        w.details.refl_buttons["off"].click()
+        self.assertEqual(self.over, {("model", 1001, "visor\a"): False, ("model", 1001, "armor\b"): False})
+        w.details.refl_buttons["on"].click()
+        self.assertTrue(all(v is True for v in self.over.values()))
+        w.details.refl_buttons["reset"].click()
+        self.assertEqual(self.over, {})
+        self.assertEqual(len(self.batches), 3)     # one save per button
+        self.assertEqual(self.sets, [])
+
+    def test_group_hidden_without_reflective_materials_or_for_two_models(self):
+        w = self.rf_window()
+        w.state.set_selection(["pl:scenery:0"])
+        pump(10)
+        self.assertTrue(w.details.refl_box.isHidden())
+        w.state.set_selection(["pl:scenery:0", "pl:scenery:1"])
+        pump(10)
+        self.assertTrue(w.details.refl_box.isHidden())
+
+    def test_group_hidden_when_catalog_has_no_api(self):
+        w = self.map_window()
+        w.state.set_selection(["pl:scenery:1"])
+        pump(10)
+        self.assertTrue(w.details.refl_box.isHidden())
+
+    def test_menu_has_reflections_submenu_with_checkable_entries(self):
+        w = self.rf_window()
+        sub = self.sub(w, "Reflections")
+        self.assertTrue(sub["Visor (visor)"].isCheckable() and sub["Visor (visor)"].isChecked())
+        sub["Visor (visor)"].trigger()
+        self.assertEqual(self.sets[-1], ("model", 1001, "visor\a", False))
+        self.assertTrue(sub["Apply now (rebuild this item)"].isEnabled())
+
+    def test_apply_runs_the_command_with_files_released(self):
+        w = self.rf_window()
+        w.details.refl_apply.click()
+        runs = [c for c in self.dialogs.calls if c[0] == "run_command"]
+        self.assertEqual([r[2][1:] for r in runs], [["apply_refl", "model", "1001"]])
+        self.assertEqual(w.catalog.released, 1)
+        confirm = [c for c in self.dialogs.calls if c[0] == "confirm"][0]
+        self.assertIn("unchanged", confirm[2])
+
+    def test_bsp_group_when_nothing_selected(self):
+        w = self.rf_window(scene="a10a")
+        w.state.set_selection([])
+        pump(10)
+        self.assertFalse(w.details.refl_box.isHidden())
+        self.assertEqual(len(self.boxes(w)), 1)
+        self.boxes(w)[0].setChecked(False)
+        self.assertEqual(self.sets[-1], ("bsp", "a10a", "m0", False))
+
+    def test_dirty_state_is_untouched(self):
+        w = self.rf_window()
+        before = w.state.saved_for_build
+        self.boxes(w)[0].setChecked(False)
+        self.assertEqual(w.state.saved_for_build, before)
+
+    def test_works_on_other_maps(self):
+        w = self.rf_window("a30")
+        self.assertFalse(w.details.refl_box.isHidden())
+        self.assertTrue(w.details.refl_apply.isEnabled())
+
+    # -- groups, master, in-place updates, search, hover preview
+    GROUPED = [("5:s\\panel scuff", "panel scuff (material 5)", "wall"), ("2:s\\Panel Scuff", "Panel Scuff (material 2)", "wall"),
+               ("9:s\\panel scuff", "panel scuff (material 9)", "wall"), ("3:s\\glass", "glass (material 3)", "wall"),
+               ("pipe", "Pipe", "other")]
+
+    def test_groups_by_name_ignoring_case_and_material_suffix(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        gs = self.groups(w)
+        self.assertEqual([g["name"] for g in gs], ["glass", "Panel Scuff", "Pipe"])    # sorted by name, lowest index spelling
+        scuff = gs[1]
+        self.assertEqual([r["key"] for r in scuff["rows"]], ["2:s\\Panel Scuff", "5:s\\panel scuff", "9:s\\panel scuff"])
+        self.assertIn("(3)", scuff["master"].text())
+        self.assertIsNotNone(scuff["arrow"])
+        for g in (gs[0], gs[2]):                     # single-row groups: one plain checkbox, no arrow, not tri-state
+            self.assertIsNone(g["arrow"])
+            self.assertIsNone(g["box"])
+            self.assertFalse(g["master"].isTristate())
+        self.assertTrue(scuff["box"].isHidden())    # children hidden until expanded
+        scuff["arrow"].click()
+        self.assertFalse(scuff["box"].isHidden())
+        self.assertIn("material 2", list(scuff["children"].values())[0].text())
+        scuff["arrow"].click()
+        self.assertTrue(scuff["box"].isHidden())
+
+    def test_master_tristate_and_one_batch_write(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        m = scuff["master"]
+        self.assertEqual(m.checkState(), Qt.Checked)
+        m.click()                                     # all on -> all off
+        self.assertEqual(len(self.batches), 1)
+        self.assertEqual(self.sets, [])
+        self.assertEqual(sorted(k for k, v in self.batches[0][2]), sorted(r["key"] for r in scuff["rows"]))
+        self.assertTrue(all(v is False for _, v in self.batches[0][2]))
+        self.assertEqual(m.checkState(), Qt.Unchecked)
+        list(scuff["children"].values())[0].setChecked(True)     # one child back on: partial
+        self.assertEqual(self.sets[-1][2:], ("2:s\\Panel Scuff", True))
+        self.assertEqual(m.checkState(), Qt.PartiallyChecked)
+        m.click()                                     # partial -> all on, never partial by itself
+        self.assertEqual(m.checkState(), Qt.Checked)
+        self.assertTrue(all(v is True for _, v in self.batches[-1][2]))
+        self.assertEqual(len(self.batches), 2)
+        m.click()
+        self.assertEqual(m.checkState(), Qt.Unchecked)
+        m.click()
+        self.assertEqual(m.checkState(), Qt.Checked)
+
+    def test_toggle_updates_in_place_and_keeps_scroll(self):
+        w = self.rf_window()
+        self.many(w, [(f"{i}:s\\m{i:02d}", f"mat{i:02d} (material {i})", "wall") for i in range(60)])
+        d = w.details
+        d.resize(360, 320)
+        w.show()
+        pump(50)
+        bar = d.scroll.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 100)
+        bar.setValue(bar.maximum() // 2)
+        value, before = bar.value(), self.boxes(w)
+        before_hosts = [g["host"] for g in self.groups(w)]
+        before[30].setChecked(False)
+        pump(50)
+        self.assertEqual(bar.value(), value)
+        self.assertEqual(self.boxes(w), before)                       # the very same widget objects
+        self.assertEqual([g["host"] for g in self.groups(w)], before_hosts)
+        self.assertFalse(before[30].isChecked())
+        self.assertIn("rebuild needed", before[30].text())            # built (True) != effective (False)
+        self.assertEqual(self.sets, [("model", 1001, "30:s\\m30", False)])
+
+    def test_rebuild_for_new_rows_keeps_scroll_and_search(self):
+        w = self.rf_window()
+        rows = [(f"{i}:s\\m{i:02d}", f"mat{i:02d} (material {i})", "wall") for i in range(60)]
+        self.many(w, rows)
+        d = w.details
+        d.resize(360, 320)
+        w.show()
+        pump(50)
+        d.refl_search.setText("mat")
+        bar = d.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum() // 2)
+        value, old = bar.value(), self.boxes(w)[0]
+        self.many(w, rows + [("99:s\\extra", "extra (material 99)", "wall")])
+        pump(50)
+        self.assertIsNot(self.boxes(w)[0], old)
+        self.assertEqual(d.refl_search.text(), "mat")
+        self.assertEqual(bar.value(), value)
+
+    def test_search_filters_expands_and_restores(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        scuff = self.groups(w)[1]
+        d.refl_search.setText("MATERIAL 9")           # case-insensitive, matches the label
+        vis = {g["name"]: not g["host"].isHidden() for g in self.groups(w)}
+        self.assertEqual(vis, {"glass": False, "Panel Scuff": True, "Pipe": False})
+        self.assertFalse(scuff["box"].isHidden())      # auto-expanded while filtering
+        shown = {k: not cb.isHidden() for k, cb in scuff["children"].items()}
+        self.assertEqual(shown, {"2:s\\Panel Scuff": False, "5:s\\panel scuff": False, "9:s\\panel scuff": True})
+        d.refl_search.setText("")
+        self.assertTrue(scuff["box"].isHidden())       # restored to its manual state (closed)
+        self.assertTrue(all(not g["host"].isHidden() for g in self.groups(w)))
+        scuff["arrow"].click()
+        d.refl_search.setText("scuff")
+        d.refl_search.setText("")
+        self.assertFalse(scuff["box"].isHidden())      # manual open state survives a filter
+        d.refl_search.setText("other")                 # matches the kind
+        self.assertEqual([g["name"] for g in self.groups(w) if not g["host"].isHidden()], ["Pipe"])
+        d.refl_search.setText("s\\glass")              # matches the shader path
+        self.assertEqual([g["name"] for g in self.groups(w) if not g["host"].isHidden()], ["glass"])
+        self.assertTrue(d.refl_empty.isHidden())
+        d.refl_search.setText("zzz")
+        self.assertFalse(d.refl_empty.isHidden())
+        self.assertIn("No material matches", d.refl_empty.text())
+        d.refl_search.setText("")
+        self.assertTrue(d.refl_empty.isHidden())
+
+    def test_search_survives_a_toggle(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        d.refl_search.setText("pipe")
+        self.by_text(w, "Pipe").setChecked(False)
+        self.assertEqual(d.refl_search.text(), "pipe")
+        self.assertEqual(d.reflection_keys_shown(), ["pipe"])
+
+    def test_bulk_buttons_act_on_the_filtered_rows(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        d.refl_search.setText("scuff")
+        d.refl_buttons["off"].click()
+        self.assertEqual(len(self.batches), 1)
+        self.assertEqual(sorted(k for k, _ in self.batches[0][2]), ["2:s\\Panel Scuff", "5:s\\panel scuff", "9:s\\panel scuff"])
+        self.assertNotIn(("model", 1001, "pipe"), self.over)
+        d.refl_search.setText("")
+        d.refl_buttons["reset"].click()
+        self.assertEqual(len(self.batches[-1][2]), 5)
+        self.assertEqual(self.over, {})
+        self.assertIn("search", d.refl_buttons["on"].toolTip())
+
+    def test_apply_ignores_the_search(self):
+        w = self.rf_window()
+        w.details.refl_search.setText("zzz")
+        w.details.refl_apply.click()
+        self.assertEqual(len([c for c in self.dialogs.calls if c[0] == "run_command"]), 1)
+
+    def test_tooltip_has_an_inline_picture_when_a_bitmap_is_known(self):
+        import numpy as np
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        self.tex = np.zeros((16, 16, 4), np.uint8)
+        self.tex[..., 0], self.tex[:8, :, 3] = 255, 255      # half transparent: the checker shows through
+        self.bitmaps = {"pipe": 7}
+        row = next(r for g in self.groups(w) for r in g["rows"] if r["key"] == "pipe")
+        tip = d.reflection_tooltip([row], "Pipe")
+        self.assertIn('<img src="data:image/png;base64,', tip)
+        self.assertIn("Pipe", tip)
+        self.assertIn("other", tip)
+        self.assertEqual(list(d._refl_png), [7])                # cached by bitmap tag
+        calls = []
+        w.catalog.texture = lambda *a, **k: calls.append(a) or self.tex
+        d.reflection_tooltip([row], "Pipe")
+        self.assertEqual(calls, [])
+        scuff = self.groups(w)[1]
+        self.assertNotIn("<img", d.reflection_tooltip(scuff["rows"], scuff["name"]))   # none of the group's rows has a bitmap
+        self.bitmaps = {"5:s\\panel scuff": 7}
+        d._refl_tags = {}
+        group_tip = d.reflection_tooltip(scuff["rows"], scuff["name"])
+        self.assertIn("<img", group_tip)
+        self.assertIn("3 materials", group_tip)
+
+    def test_tooltip_is_plain_text_without_a_bitmap(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        row = self.groups(w)[2]["rows"][0]
+        tip = w.details.reflection_tooltip([row], "Pipe")
+        self.assertNotIn("<", tip)
+        self.assertIn("Pipe", tip)
+        w.details.texture_for = lambda tag: 1 / 0               # a failing texture never breaks hovering
+        w.details.bitmap_for = lambda key: 7
+        w.details._refl_tags = {}
+        self.assertNotIn("<img", w.details.reflection_tooltip([row], "Pipe"))
+
+    def test_hover_widgets_use_the_builder(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        self.assertIn("3 materials", scuff["master"].tip())
+        self.assertNotIn("3 materials", list(scuff["children"].values())[0].tip())
+
+    # -- one rule for every map (shared by material file name)
+    def test_name_key_matches_the_catalog(self):
+        from tools.mapeditor import catalog as K
+        for text in ("2:levels\\a10\\shaders\\Panel Scuff", "Panel Scuff (material 12)", "x/y/Z", "pipe"):
+            self.assertEqual(A.reflection_name_key(text), K.name_key(text), text)
+
+    def rule_action(self, g, value):
+        return g["rule_actions"][value]
+
+    def test_menu_actions_set_the_shared_rule_by_name(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        self.assertEqual(scuff["key"], "panel scuff")
+        self.assertEqual([a.text() for a in scuff["menu"].actions() if a.text()],
+                         ["Set for all maps: reflect", "Set for all maps: do not reflect",
+                          "Set for all maps: clear (follow each map's default)", "Rebuild all maps that use this"])
+        self.assertTrue(self.rule_action(scuff, None).isChecked())
+        self.rule_action(scuff, False).trigger()
+        self.assertEqual(self.shared_sets, [("panel scuff", False)])
+        self.assertEqual(self.over, {})                          # nothing is written to this map
+        self.assertTrue(self.rule_action(scuff, False).isChecked())
+        self.assertEqual(scuff["button"].text(), "All maps: off")
+        self.assertEqual(scuff["master"].checkState(), Qt.Unchecked)
+        self.assertIn("(all maps)", scuff["master"].text())
+        self.assertTrue(all("(all maps)" in cb.text() for cb in scuff["children"].values()))
+        msg = w.statusBar().currentMessage()
+        self.assertIn("every map", msg)
+        self.assertIn("rebuild each map", msg)
+        pipe = self.groups(w)[2]                                   # a single row has the same control
+        self.rule_action(pipe, True).trigger()
+        self.assertEqual(self.shared_sets[-1], ("pipe", True))
+        self.assertEqual(pipe["button"].text(), "All maps: on")
+        self.rule_action(pipe, None).trigger()
+        self.assertEqual(self.shared_sets[-1], ("pipe", None))
+        self.assertEqual(self.shared, {"panel scuff": False})
+        self.assertEqual(pipe["button"].text(), "All maps")
+        self.assertNotIn("(all maps)", pipe["master"].text())
+        self.assertIn("cleared", w.statusBar().currentMessage())
+
+    def test_shared_change_updates_in_place_and_keeps_scroll_and_search(self):
+        w = self.rf_window()
+        self.many(w, [(f"{i}:s\\m{i:02d}", f"mat{i:02d} (material {i})", "wall") for i in range(60)])
+        d = w.details
+        d.resize(360, 320)
+        w.show()
+        pump(50)
+        d.refl_search.setText("mat")
+        bar = d.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum() // 2)
+        value, before = bar.value(), self.boxes(w)
+        hosts, buttons = [g["host"] for g in self.groups(w)], [g["button"] for g in self.groups(w)]
+        self.rule_action(self.groups(w)[30], False).trigger()
+        pump(50)
+        self.assertEqual(bar.value(), value)
+        self.assertEqual(d.refl_search.text(), "mat")
+        self.assertEqual(self.boxes(w), before)
+        self.assertEqual([g["host"] for g in self.groups(w)], hosts)
+        self.assertEqual([g["button"] for g in self.groups(w)], buttons)
+        self.assertFalse(before[30].isChecked())
+        self.assertIn("(all maps)", before[30].text())
+
+    def test_this_map_only_tag_when_a_map_choice_overrides_the_rule(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        self.rule_action(scuff, False).trigger()
+        child = list(scuff["children"].values())
+        child[0].setChecked(True)                                  # this map keeps one on
+        self.assertEqual(self.sets[-1][2:], ("2:s\\Panel Scuff", True))
+        self.assertIn("(this map only)", child[0].text())
+        self.assertNotIn("(this map only)", child[1].text())
+        self.assertIn("(all maps)", child[1].text())
+        self.assertIn("(all maps; 1 this map only)", scuff["master"].text())
+        for cb in child[1:]:
+            cb.setChecked(True)
+        self.assertIn("(this map only)", scuff["master"].text())
+        self.assertNotIn("(all maps)", scuff["master"].text())
+        self.assertEqual(self.shared, {"panel scuff": False})      # the shared rule itself is untouched
+
+    def test_tooltip_says_which_rule_decides(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        pipe = self.groups(w)[2]
+        self.assertIn("decided by: the default", d.reflection_tooltip(pipe["rows"], "Pipe"))
+        self.rule_action(pipe, False).trigger()
+        self.assertIn("decided by: the rule for all maps", d.reflection_tooltip(pipe["rows"], "Pipe"))
+        pipe["master"].setChecked(True)
+        self.assertIn("decided by: this map's choice", d.reflection_tooltip(pipe["rows"], "Pipe"))
+        self.assertIn("Rules for all maps are not touched", d.refl_buttons["reset"].toolTip())
+
+    def test_reset_leaves_the_shared_rules_alone(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        self.rule_action(self.groups(w)[2], False).trigger()
+        w.details.refl_buttons["reset"].click()
+        self.assertEqual(self.shared, {"pipe": False})
+        self.assertEqual(self.shared_sets, [("pipe", False)])
+
+    def test_right_click_opens_the_same_menu_on_a_group_and_a_row(self):
+        from PySide6.QtCore import QPoint
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        d = w.details
+        scuff, pipe = self.groups(w)[1], self.groups(w)[2]
+        self.assertEqual(scuff["host"].contextMenuPolicy(), Qt.CustomContextMenu)
+        scuff["host"].customContextMenuRequested.emit(QPoint(3, 3))
+        self.assertIs(d.last_refl_menu, scuff["menu"])
+        scuff["menu"].close()
+        pipe["host"].customContextMenuRequested.emit(QPoint(3, 3))
+        self.assertIs(d.last_refl_menu, pipe["menu"])
+        pipe["menu"].close()
+
+    def test_rebuild_all_runs_every_command_through_run_commands(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        scuff["rebuild_action"].trigger()
+        runs = [c for c in self.dialogs.calls if c[0] == "run_command"]
+        self.assertEqual([r[2][1:] for r in runs], [["x", "--map", "a10", "--only-model", "7"], ["x", "--map", "a30", "--bsp", "a30_a"]])
+        self.assertEqual(w.catalog.released, 1)
+        confirm = [c for c in self.dialogs.calls if c[0] == "confirm"][0]
+        for part in ("2 items on 2 maps", "panel scuff", "HALO_XISO", "unchanged", "note one", "restores"):
+            self.assertIn(part, confirm[2])
+
+    def test_rebuild_all_disabled_and_silent_without_commands(self):
+        w = self.rf_window()
+        self.many(w, self.GROUPED)
+        scuff = self.groups(w)[1]
+        scuff["menu"].aboutToShow.emit()
+        self.assertTrue(scuff["rebuild_action"].isEnabled())
+        self.rebuild_plan = ([], ["a30: skipped"])
+        scuff["menu"].aboutToShow.emit()
+        self.assertFalse(scuff["rebuild_action"].isEnabled())
+        self.assertFalse(w.rebuild_all_reflections("panel scuff"))
+        self.assertEqual([c for c in self.dialogs.calls if c[0] in ("run_command", "confirm")], [])
+        self.assertIn("No map has", w.statusBar().currentMessage())
+        w.catalog.reflection_rebuild_all_commands = lambda name: 1 / 0     # a failing scan never raises into the UI
+        self.assertFalse(w.rebuild_all_reflections("panel scuff"))
+        scuff["menu"].aboutToShow.emit()
+        self.assertFalse(scuff["rebuild_action"].isEnabled())
+
+    def test_catalog_without_the_shared_api_says_so(self):
+        w = self.rf_window()
+        del w.catalog.set_all_maps
+        self.many(w, self.GROUPED)
+        self.rule_action(self.groups(w)[2], False).trigger()
+        self.assertIn("not available", w.statusBar().currentMessage())
+
+    def test_bitmap_hook_reaches_the_catalog_for_the_target(self):
+        w = self.rf_window()
+        self.bitmaps = {"visor\a": 4}
+        self.assertEqual(w.details.bitmap_for("visor\a"), 4)
 
 
 if __name__ == "__main__":

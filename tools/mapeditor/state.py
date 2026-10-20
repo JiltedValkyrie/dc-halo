@@ -1475,7 +1475,7 @@ class EditorState:
             elif spawns:
                 enabled_f = Field(True, False, MIXED, "Only AI spawns can be removed; the selection has other markers too.")
             if sources == ("gameplay",):
-                notes.append("Gameplay markers are what the Dreamcast package holds (campaign/a10.dccp); they are read only here. "
+                notes.append("Gameplay markers are what the Dreamcast package holds (campaign/<map>.dccp); they are read only here. "
                              "Removing a spawn is your choice, not OpenCE's (scripts see the squad member as never placed).")
             return SharedFields(n, header, sources, mixed_sources, info, [], Field(False), shown, model_f, Field(False),
                                 [], Field(False), notes, Field(False), enabled_f, lod_f)

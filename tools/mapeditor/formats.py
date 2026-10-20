@@ -24,7 +24,7 @@ import bake_impostors as bi  # noqa: E402  (VDT, mat_from, read_anims, pose, ski
 import convert_bitmaps as cbm  # noqa: E402  (twiddle_order, FMT_*, F_* flags)
 
 PART_CINEMATIC_ONLY = 0x8000
-SHADER_KINDS = ("opaque", "alpha", "additive", "alpha_tested", "glass")
+SHADER_KINDS = ("opaque", "alpha", "additive", "alpha_tested", "glass", "multiply")
 NO_BITMAP = 0xFFFFFFFF
 GRAPH_KEY = bi.GRAPH_KEY
 
@@ -240,6 +240,29 @@ def parse_dcmd_blob(b):
         details = [DCMD_DETAIL.unpack_from(b, detail_off + DCMD_DETAIL.size * i) for i in range(detail_count)]
     return Dcmd(node_rows, links, region_rows, perm_rows, marker_rows, shader_rows, geom_rows, part_rows, verts, indices,
                 uscale, vscale, version, details)
+
+
+ENV_RECORD = struct.Struct("<IHH3ff3fffffI")   # env_reflect.ENV_ENTRY, 56 B per shader
+
+
+def parse_dcmd_env(b):
+    """The env (reflection) table of a DCMD blob (header @80 env_off, @84 env_count = shaders; convert_models.py): one
+    row per shader, None for a shader without a record (cube tag 0xFFFFFFFF or not eligible), else
+    {cube, flags, mapping, min_level}. [] when the blob has no table (no shader of the model reflects)."""
+    if b[:4] != b"DCMD" or len(b) < 88:
+        raise ValueError("not a DCMD blob")
+    shaders = struct.unpack_from("<8H", b, 4)[4]
+    off, count = struct.unpack_from("<II", b, 80)
+    if not off or not count:
+        return []
+    if count != shaders or off < 96 or off + ENV_RECORD.size * count > len(b):
+        raise ValueError("DCMD env table out of bounds")
+    rows = []
+    for i in range(count):
+        v = ENV_RECORD.unpack_from(b, off + ENV_RECORD.size * i)
+        eligible = v[0] != NO_BITMAP and (v[1] & 1)
+        rows.append({"cube": v[0], "flags": v[1], "mapping": v[2], "min_level": (v[14] & 255) or 1} if eligible else None)   # ext bits 8..31: a ring sheen's mask tag (ring_sheen.py)
+    return rows
 
 
 def region_permutation(d, region, variant):
@@ -632,6 +655,7 @@ class Dcb:
     indices: np.ndarray      # u16 strip stream, chunk relative
     portal_count: int
     detail_layers: np.ndarray = None   # (materials, 2) BSP_DETAIL_LAYER; all none for v2-4 files
+    world_env: np.ndarray = None       # (materials,) BSP_WORLD_ENV; all none for v2-5 files
 
 
 def read_dcb_detail(data, version, materials):
@@ -642,6 +666,41 @@ def read_dcb_detail(data, version, materials):
         return np.frombuffer(data, BSP_DETAIL_LAYER, count * 2, off).reshape(count, 2)
     out = np.zeros((materials, 2), BSP_DETAIL_LAYER)
     out["bitmap"] = 0xFFFFFFFF
+    return out
+
+
+# DCBS v6 side blob (convert_bsp.py WORLD_ENV, 40 B per material): cube bitmap tag u32 (0xFFFFFFFF none), perpendicular rgb,
+# parallel rgb, perpendicular / parallel brightness f32, flags u32 (1 = reflects).
+BSP_WORLD_ENV = np.dtype([("cube", "<u4"), ("perp", "<f4", 3), ("para", "<f4", 3), ("bright", "<f4", 2), ("flags", "<u4")])
+
+
+def read_dcb_world_env(data, version, materials):
+    """(materials,) BSP_WORLD_ENV from a DCBS file's bytes (header @116 offset, @120 count = materials, version 6+); every
+    record none for older files or a table that does not fit."""
+    off, count = struct.unpack_from("<II", data, 116) if version >= 6 and len(data) >= 124 else (0, 0)
+    if off and not off & 3 and count == materials and off + count * BSP_WORLD_ENV.itemsize <= len(data):
+        return np.frombuffer(data, BSP_WORLD_ENV, count, off)
+    out = np.zeros(materials, BSP_WORLD_ENV)
+    out["cube"] = NO_BITMAP
+    return out
+
+
+def read_dcb_world_env_file(path):
+    """The world_env records of a .dcb on disk (header + that one table only, not the geometry)."""
+    with open(path, "rb") as f:
+        head = f.read(128)
+        if head[:4] != b"DCBS":
+            raise ValueError("not a DCBS file")
+        version = struct.unpack_from("<I", head, 4)[0]
+        materials = struct.unpack_from("<I", head, 8)[0]
+        off, count = struct.unpack_from("<II", head, 116) if version >= 6 else (0, 0)
+        if off and not off & 3 and count == materials:
+            f.seek(off)
+            raw = f.read(count * BSP_WORLD_ENV.itemsize)
+            if len(raw) == count * BSP_WORLD_ENV.itemsize:
+                return np.frombuffer(raw, BSP_WORLD_ENV, count)
+    out = np.zeros(materials, BSP_WORLD_ENV)
+    out["cube"] = NO_BITMAP
     return out
 
 
@@ -684,7 +743,8 @@ def read_dcb(path):
                np.frombuffer(data, "<u4", nc * 8, offs[1]).reshape(nc, 8) if nc else np.zeros((0, 8), "<u4"),
                np.frombuffer(data, BSP_CHUNK, nk, offs[2]),
                np.frombuffer(data, BSP_VERTEX, nv, offs[3]),
-               np.frombuffer(data, "<u2", ni, offs[4]), npo, read_dcb_detail(data, version, nm))
+               np.frombuffer(data, "<u2", ni, offs[4]), npo, read_dcb_detail(data, version, nm),
+               read_dcb_world_env(data, version, nm))
 
 
 def dcb_triangles(dcb):

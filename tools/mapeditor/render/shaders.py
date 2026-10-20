@@ -72,7 +72,7 @@ in vec4 vCol;
 in vec3 vWorld;
 flat in uint vId;
 uniform sampler2D uTex;
-uniform int uKind;          // 0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass
+uniform int uKind;          // 0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass, 5 multiply
 uniform int uTexState;      // 0 textured, 1 none (glass tint), 2 missing (checker)
 uniform int uMode;          // 0 lit, 1 unlit, 2 wireframe, 3 representation
 uniform vec3 uRep;          // representation tint (models blue-grey)
@@ -138,6 +138,7 @@ void main() {
 #endif
     }
     if (uMode == 2) { rgb = uWire; a = 1.0; }
+    else if (uKind == 5) rgb = uTexState == 0 ? g : vec3(1.0);   // multiply: the texel alone scales the frame (unlit, level.c)
     else rgb *= uExposure;
     fragColor = vec4(rgb * uDim, a * uAlpha);
 #endif

@@ -120,6 +120,12 @@ always-low at 60%, from 16 wu at 80%, from 24 wu at 100%). Cutscenes and per-pla
 Object-detail pixel/distance thresholds: Performance 96 px / 6 px / 9 wu, Balanced 64 / 4 / 12, Fidelity near-always /
 3 px / unlimited (`impostor_detail_levels`). Culling: [docs/CULLING.md](docs/CULLING.md).
 
+Which materials may reflect at all is chosen per object and per level in the map editor (Details panel, Reflections): an object's
+shiny materials can be switched off to save the second pass. That choice is built into the game files and is not a QUALITY or VIDEO
+setting; the presets above only decide how the materials that are left reflect. By default every shiny material reflects.
+"Use on all maps" in that panel applies one choice to every map for materials with the same file name (a choice made on one map or object still wins); each map must be rebuilt to use it.
+The list groups materials of the same name under one master checkbox, has a search box, and shows the material's texture when you hover its name.
+
 Distance fog is always on and costs nothing (the Dreamcast fog table): each map uses its sky's fog. On the Pillar of
 Autumn the interior fades to black from 1 wu to fully black at 120 wu; on a30 the outdoors fades toward blue-grey up to
 half density at 160 wu, the interiors toward purple up to 80% at 120 wu.

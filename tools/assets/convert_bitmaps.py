@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Convert every a10 bitmap tag to PowerVR textures (twiddled, mipmapped, VQ where it pays off).
 
-  python tools/assets/convert_bitmaps.py [--map a10] [--preview]
+  python tools/assets/convert_bitmaps.py [--map a10] [--preview] [--no-import] [--only-tag TAG]
 
 Output (assets_build/<map>/):
   bitmaps.pak    'DCBM' | count | count x 32-byte entries | 32-byte aligned texture blobs
   bitmaps.json   per-tag info: name, class, orig size, dc size, format, sprite sequences, skipped reason
   preview/*.png  (with --preview) decoded base level as PNG for eyeballing
+An edited PNG in import/3d/[<map>/]textures/<name>_<tag>.png (import_3d.texture_override_path) replaces the first bitmap of that tag
+(resized to the decoded size, alpha kept) unless --no-import. --only-tag converts one bitmap tag and patches it into the existing
+bitmaps.pak / bitmaps.json (every other texture stays byte-identical), like convert_models.py --only-model.
 
 Entry (32 bytes, little endian): tag_index u32, offset u32, size u32, orig_w u16, orig_h u16, side u16,
   fmt u8 (0 ARGB1555, 1 RGB565, 2 ARGB4444), flags u8 (1 twiddled, 2 VQ, 4 mipmapped), mips u8, bitmap-data index u8,
@@ -28,6 +31,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
+import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
+MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
+USE_IMPORT = True     # --no-import clears it
 
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
 F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
@@ -637,6 +643,19 @@ def target_size(path, w, h, cat, limit):
     return side_for(w, h, limit), 0
 
 
+def apply_texture_override(tag, img):
+    """The imported PNG (import_3d.texture_override_path) in place of the decoded base image, resized to its size, alpha kept."""
+    f = i3.texture_override_path(MAP_ID, f"{i3.clean(tag.path.split(chr(92))[-1])}_{tag.index}")
+    if f is None:
+        return img
+    with Image.open(f) as src:
+        new = src.convert("RGBA")
+    if new.size != img.size:
+        new = new.resize(img.size, Image.LANCZOS)
+    print(f"  import/3d: texture {f.name} replaces tag {tag.index}")
+    return new
+
+
 def convert_tag(m, tag):
     node = tag.node
     info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
@@ -666,6 +685,8 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
+        if bi == 0 and USE_IMPORT and cat not in ("env", "bump"):
+            img = apply_texture_override(tag, img)
         if bi == 0 and tag.index in TINT:
             img = apply_tint(m, img, TINT[tag.index])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
@@ -730,9 +751,58 @@ def vehicle_report(infos):
         raise SystemExit(f"vehicle base textures over their budget: {over}")
 
 
+def pack_pak(rows, blobs):
+    """rows: (tag, bitmap-data index, offset in blobs, size, orig w, orig h, side, height, fmt, flags, mips) -> bitmaps.pak bytes."""
+    hdr = 8 + 32 * len(rows)
+    hdr = (hdr + 31) & ~31
+    pak = bytearray(b"DCBM" + struct.pack("<I", len(rows)))
+    for idx, bi, off, size, ow, oh, side, height, fmt, flags, mips in rows:
+        pak += struct.pack("<IIIHHHBBBBH8x", idx, hdr + off, size, ow, oh, side, fmt, flags, mips, bi, height)
+    pak += b"\0" * (hdr - len(pak))
+    pak += blobs
+    return pak
+
+
+def replace_tag_entries(archive, tag_index, new):
+    """Repack bitmaps.pak with the entries of one bitmap tag replaced; every other blob stays byte-identical.
+    new: (bi, ow, oh, side, height, fmt, flags, mips, blob) per converted bitmap of the tag (in order)."""
+    if len(archive) < 8 or archive[:4] != b"DCBM":
+        raise ValueError("not a DCBM bitmap archive")
+    count, = struct.unpack_from("<I", archive, 4)
+    if 8 + count * 32 > len(archive):
+        raise ValueError("truncated bitmap table")
+    rows, blobs, done = [], bytearray(), False
+
+    def add(row, blob):
+        while len(blobs) % 32:
+            blobs.append(0)
+        rows.append((*row[:2], len(blobs), len(blob), *row[2:]))
+        blobs.extend(blob)
+
+    def add_new():
+        for bi, ow, oh, side, height, fmt, flags, mips, blob in new:
+            add((tag_index, bi, ow, oh, side, height, fmt, flags, mips), blob)
+    for i in range(count):
+        idx, off, size, ow, oh, side, fmt, flags, mips, bi, height = struct.unpack_from("<IIIHHHBBBBH8x", archive, 8 + i * 32)
+        if off + size > len(archive):
+            raise ValueError("invalid bitmap table entry")
+        if idx == tag_index:
+            if not done:
+                add_new()
+                done = True
+            continue
+        add((idx, bi, ow, oh, side, height, fmt, flags, mips), archive[off:off + size])
+    if not done:
+        add_new()
+    return pack_pak(rows, blobs)
+
+
 def main(argv):
+    global MAP_ID, USE_IMPORT
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    MAP_ID, USE_IMPORT = name, "--no-import" not in argv
     preview = "--preview" in argv
+    only = int(argv[argv.index("--only-tag") + 1]) if "--only-tag" in argv else None
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
@@ -753,6 +823,10 @@ def main(argv):
         vehicle_table(m)
         print(f"  {len(VEHICLE)} vehicle base maps at up to {VEHICLE_TEXTURE_LIMIT} px, {sum(1 for v in VEHICLE.values() if v['bake'])} baked")
     tags = m.find("bitm")
+    if only is not None:
+        tags = [t for t in tags if t.index == only]
+        if not tags:
+            raise ValueError(f"bitmap tag {only} absent from map")
     if "--limit" in argv:
         tags = tags[:int(argv[argv.index("--limit") + 1])]
     infos, rows, blobs = [], [], bytearray()
@@ -778,13 +852,17 @@ def main(argv):
                 img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
         if n % 50 == 0:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
-    hdr = 8 + 32 * len(rows)
-    hdr = (hdr + 31) & ~31
-    pak = bytearray(b"DCBM" + struct.pack("<I", len(rows)))
-    for idx, bi, off, size, ow, oh, side, height, fmt, flags, mips in rows:
-        pak += struct.pack("<IIIHHHBBBBH8x", idx, hdr + off, size, ow, oh, side, fmt, flags, mips, bi, height)
-    pak += b"\0" * (hdr - len(pak))
-    pak += blobs
+    if only is not None:
+        if any("error" in i for i in infos):
+            raise ValueError("selected bitmap conversion failed; archive unchanged")
+        new = [(bi, ow, oh, side, height, fmt, flags, mips, bytes(blobs[off:off + size]))
+               for _, bi, off, size, ow, oh, side, height, fmt, flags, mips in rows]
+        pak = replace_tag_entries((out / "bitmaps.pak").read_bytes(), only, new)
+        previous = json.loads((out / "bitmaps.json").read_text())
+        infos = [infos[0] if row["tag"] == only else row for row in previous] if any(r["tag"] == only for r in previous) else previous + infos
+        rows = [None] * struct.unpack_from("<I", pak, 4)[0]
+    else:
+        pak = pack_pak(rows, blobs)
     (out / "bitmaps.pak").write_bytes(pak)
     # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
     # the json records which data indices were skipped.

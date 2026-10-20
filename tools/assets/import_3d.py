@@ -12,7 +12,10 @@ Models: skinning (bone indices + weights) is copied from the nearest original ve
 OBJ (or the nearest original vertex when the file has none). BSP: baked lightmap colour and lightmap UVs come from the
 nearest original vertex of the same chunk, so keep each chunk's outline (borders shared with neighbour chunks) intact.
 """
+import json
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -25,6 +28,7 @@ IMPORT = ht.ROOT / "import" / "3d"
 EXPORT = ht.ROOT / "export" / "3d"
 MODEL_RE = re.compile(r"G(\d+)_P(\d+)")
 CHUNK_RE = re.compile(r"C(\d+)_M(\d+)")
+KINDS = {"model": "models", "bsp": "bsp", "texture": "textures"}   # override kind -> overrides.json section
 
 
 def clean(s):
@@ -96,8 +100,8 @@ def parse_obj(path, key_re):
     return {k: dict(v=v, vt=vt, vn=vn, faces=f) for k, f in objs.items() if f}
 
 
-def weld(obj, use_vt=True, use_vn=True):
-    """Unique (position, uv, normal) corners -> (positions, uvs|None, normals|None, triangle index array)."""
+def weld(obj, use_vt=True, use_vn=True, with_vi=False):
+    """Unique (position, uv, normal) corners -> (positions, uvs|None, normals|None, triangle index array)[, OBJ v index per corner]."""
     table, corners, tris = {}, [], []
     for tri in obj["faces"]:
         row = []
@@ -113,7 +117,8 @@ def weld(obj, use_vt=True, use_vn=True):
     pos = obj["v"][c[:, 0]]
     uv = obj["vt"][c[:, 1]] if obj["vt"] is not None and (c[:, 1] >= 0).all() else None
     nrm = obj["vn"][c[:, 2]] if obj["vn"] is not None and (c[:, 2] >= 0).all() else None
-    return pos, uv, nrm, np.array(tris, np.int64).reshape(-1, 3)
+    tris = np.array(tris, np.int64).reshape(-1, 3)
+    return (pos, uv, nrm, tris, c[:, 0]) if with_vi else (pos, uv, nrm, tris)
 
 
 def nearest(src, dst):
@@ -127,11 +132,160 @@ def nearest(src, dst):
     return out
 
 
-def model_overrides(m, tag, names):
+def export_root(map_id="a10"):
+    """Where export_3d.py writes a map: a10 keeps the flat legacy folder, every other map has its own."""
+    return EXPORT if map_id == "a10" else EXPORT / map_id
+
+
+def import_root(map_id="a10"):
+    return IMPORT if map_id == "a10" else IMPORT / map_id
+
+
+def manifest_path(map_id="a10"):
+    return import_root(map_id) / "overrides.json"
+
+
+def load_manifest(map_id="a10"):
+    """-> {"models": {key: {"enabled": bool}}, "bsp": {...}, "textures": {...}} (missing or broken file: empty sections)."""
+    out = {sec: {} for sec in KINDS.values()}
+    try:
+        data = json.loads(manifest_path(map_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if isinstance(data, dict):
+        for sec in out:
+            if isinstance(data.get(sec), dict):
+                out[sec] = {k: v for k, v in data[sec].items() if isinstance(v, dict)}
+    return out
+
+
+def _section(kind):
+    if kind not in KINDS:
+        raise ValueError(f"unknown override kind {kind!r} (use model, bsp or texture)")
+    return KINDS[kind]
+
+
+def _write_manifest(map_id, data):
+    path = manifest_path(map_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def set_override(map_id, kind, key, enabled):
+    """Write the manifest entry (atomic replace)."""
+    sec = _section(kind)
+    data = load_manifest(map_id)
+    data[sec][key] = {"enabled": bool(enabled)}
+    _write_manifest(map_id, data)
+
+
+def override_enabled(map_id, kind, key, default=False):
+    """A manifest entry decides; an item without one keeps `default` (legacy: the file exists -> it applies)."""
+    entry = load_manifest(map_id)[_section(kind)].get(key)
+    return bool(entry.get("enabled", default)) if entry is not None else bool(default)
+
+
+def model_file(map_id, key):
+    return import_root(map_id) / key / f"{key.split('/')[-1]}.obj"
+
+
+def bsp_file(map_id, short):
+    return import_root(map_id) / "level" / short / f"{short}.obj"
+
+
+def texture_file(map_id, name):
+    return import_root(map_id) / "textures" / f"{name}.png"
+
+
+def override_file(map_id, kind, key):
+    _section(kind)
+    return {"model": model_file, "bsp": bsp_file, "texture": texture_file}[kind](map_id, key)
+
+
+def texture_override_path(map_id, name):
+    f = texture_file(map_id, name)
+    return f if f.exists() and override_enabled(map_id, "texture", name, True) else None
+
+
+def import_files(map_id, kind, key, src, enable=True):
+    """Copy the artist's file into import_root(map_id) (never touches export/ or assets_build/) and record the manifest entry."""
+    _section(kind)
+    src = Path(src)
+    if not src.is_file():
+        raise ValueError(f"file not found: {src}")
+    dest = override_file(map_id, kind, key)
+    convert = None
+    if kind == "texture":
+        from PIL import Image
+        try:
+            with Image.open(src) as im:
+                im.load()
+                if im.format != "PNG":
+                    convert = im.convert("RGBA")
+        except Exception as e:  # noqa: BLE001
+            raise ValueError(f"{src.name} is not a readable image: {e}") from None
+    else:
+        try:
+            objs = parse_obj(src, MODEL_RE if kind == "model" else CHUNK_RE)
+        except Exception as e:  # noqa: BLE001
+            raise ValueError(f"{src.name} is not a readable OBJ: {e}") from None
+        if not objs:
+            want = "G<n>_P<n>" if kind == "model" else "C<n>_M<n>"
+            raise ValueError(f"{src.name} has no {want} objects with faces (keep the exported object names)")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if convert is not None:
+        convert.save(dest, "PNG")
+    elif src.resolve() != dest.resolve():
+        shutil.copyfile(src, dest)
+    if kind != "texture":
+        mtl = src.with_suffix(".mtl")   # keeps the material links when the user reopens the imported copy
+        if mtl.is_file() and mtl.resolve() != dest.with_suffix(".mtl").resolve():
+            shutil.copyfile(mtl, dest.with_suffix(".mtl"))
+    set_override(map_id, kind, key, enable)
+    return dest
+
+
+def clear_override(map_id, kind, key, delete_file=False):
+    """Disable the override (the imported file stays) or delete the imported file and its manifest entry."""
+    sec = _section(kind)
+    if not delete_file:
+        set_override(map_id, kind, key, False)
+        return
+    f = override_file(map_id, kind, key)
+    for g in (f, f.with_suffix(".mtl")):
+        if g.exists():
+            g.unlink()
+    data = load_manifest(map_id)
+    if data[sec].pop(key, None) is not None:
+        _write_manifest(map_id, data)
+
+
+def apply_command(map_id, kind, key, tag_index=None):
+    """argv (python = sys.executable, run from ht.ROOT) that rebuilds one item into assets_build/<map_id>."""
+    _section(kind)
+    tools = str(ht.ROOT / "tools" / "assets")
+    if kind == "bsp":
+        return [sys.executable, f"{tools}/convert_bsp.py", "--map", map_id, "--bsp", key]
+    if tag_index is None:
+        raise ValueError(f"{kind} apply needs the tag index")
+    flags = []
+    try:   # a map with scripted vehicles converts models and bitmaps with --vehicle-lod (build_map.py)
+        import build_map
+        if build_map.has_vehicles(map_id):
+            flags = ["--vehicle-lod"]
+    except Exception:  # noqa: BLE001
+        pass
+    script, opt = ("convert_models.py", "--only-model") if kind == "model" else ("convert_bitmaps.py", "--only-tag")
+    return [sys.executable, f"{tools}/{script}", "--map", map_id, opt, str(int(tag_index)), *flags]
+
+
+def model_overrides(m, tag, names, map_id="a10"):
     """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj."""
     d = names[tag.index]
-    f = IMPORT / d / f"{d.split('/')[-1]}.obj"
-    if not f.exists():
+    f = model_file(map_id, d)
+    if not f.exists() or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
@@ -165,10 +319,10 @@ def model_overrides(m, tag, names):
     return res
 
 
-def bsp_overrides(short):
+def bsp_overrides(short, map_id="a10"):
     """Overrides {(cluster, material): callable(v, idx) -> (v, idx)} for one sbsp from import/3d/level/<short>/<short>.obj."""
-    f = IMPORT / "level" / short / f"{short}.obj"
-    if not f.exists():
+    f = bsp_file(map_id, short)
+    if not f.exists() or not override_enabled(map_id, "bsp", short, True):
         return {}
     res = {}
     for (ci, mi), obj in parse_obj(f, CHUNK_RE).items():
@@ -197,14 +351,15 @@ def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     m = ht.load_map(name)
     names = model_names(m.find("mode"))
-    files = sorted(IMPORT.rglob("*.obj")) if IMPORT.exists() else []
-    print(f"{len(files)} obj file(s) in {IMPORT}")
+    root = import_root(name)
+    files = sorted(root.rglob("*.obj")) if root.exists() else []
+    print(f"{len(files)} obj file(s) in {root}")
     known = {f"{d}/{d.split('/')[-1]}.obj" for d in names.values()}
     scn = m.find("scnr")[0].node
     known |= {f"level/{e['structure bsp'].path.split(chr(92))[-1]}/{e['structure bsp'].path.split(chr(92))[-1]}.obj"
               for e in scn["structure bsps"]}
     for f in files:
-        rel = f.relative_to(IMPORT).as_posix()
+        rel = f.relative_to(root).as_posix()
         print(("  ok      " if rel in known else "  UNKNOWN ") + rel)
 
 

@@ -37,6 +37,11 @@ def _files(map_id):
     )
 
 
+def build_command(map_id, steps):
+    """The command that builds `steps` of a map's assets."""
+    return (BUILD if map_id == DEFAULT_MAP else BUILD_MAP.replace("{map_id}", map_id)).format(steps=steps)
+
+
 def available_maps(root):
     """Ids of every assets_build/<id> the editor can open (models.pak + bsp/bsp_index.json): a10 first, then natural order."""
     base = Path(root) / "assets_build"
@@ -100,6 +105,16 @@ class Paths:
         """export/3d (a10, legacy flat) or export/3d/<map>: where export_3d.py writes (import_3d.export_root)."""
         base = Path(self.root) / "export" / "3d"
         return base if self.is_a10 else base / self.map_id
+
+    @property
+    def reflection_file(self):
+        """The per-material reflection choices (tools/assets/reflection_materials.file_path): next to the map's profile."""
+        return self.profiles / "reflection_materials.json"
+
+    @property
+    def reflection_catalog(self):
+        """Every material that qualified for reflection at the last convert (the converters write it beside the paks)."""
+        return self.assets / "reflection_catalog.json"
 
     @property
     def dccp(self):
@@ -168,3 +183,12 @@ def optional_hints(optional):
         topic = next((v for k, v in why.items() if k in label), label)
         out.append(f"{label} missing: {topic} unavailable -> {cmd}")
     return out
+
+
+def rebuild_unavailable(paths):
+    """'' when the editor may bake cards, run the disc build and import actors for this map; else the reason (non-a10 maps:
+    those tools rewrite a10's pinned profile and cutscene files only)."""
+    if getattr(paths, "is_a10", True):
+        return ""
+    return (f"Baking, the disc build and actor import only work on a10; {paths.map_id} is viewed here "
+            f"(rebuild it with {paths.build_hint}).")

@@ -120,6 +120,10 @@ def peek(path: Path) -> dict:
 
 def import_package(catalog, path: Path, name: str | None = None, donor_tag: int | None = None) -> dict:
     """Library + built files, then the caller reloads the catalog. Raises custom.CustomModelError with a fixable message."""
+    from .paths import rebuild_unavailable
+    reason = rebuild_unavailable(catalog.paths)
+    if reason:
+        raise custom.CustomModelError(reason)
     root = Path(catalog.paths.assets)
     library = custom.Library()
     record = custom.import_package(Path(path), library, root, name=name, donor=donor_tag)
