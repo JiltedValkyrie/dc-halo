@@ -843,3 +843,36 @@ the middle mode: texture exact except removed slivers under 0.02 wu^2, shape err
 
 Boot check: b30 tower base/dish/trim bands, a30_b structures, b40 bridges: look for texture slips on narrow strips, lightmap
 smear on merged faces, cracks at metal/terrain joins. Undo: delete `import/3d/<map>/level/<bsp>/` and rebuild that map's bsp step.
+
+## HUD VRAM reserve starved the world: prompts as text, traced crosshairs, HUD VQ, upload retry (2026-10-20), dev image, boot pending
+
+User boot (screenshot a10a, every map and preset, AA on or off): floors, doors, characters and the first person pistol undrawn,
+overlay VRAM 100%, CPU~ 100%, Tris 2779. T&R at 240p XTREME mostly fine. Started with the HUD-first reserve (20f073f).
+
+Audit (code + bitmaps.json):
+- Texture pool at 640x480 is ~1.8 MB: KOS `pvr_buffers.c` puts both TA banks (2 MiB vertex buffer, OPBs x7, tile matrix, 600 KB
+  frame buffer each) below it. 320x240: ~3.5 MB, hence 240p ran clean.
+- `hud_keep_upload` uploaded ~1.1 MB of raw ARGB4444 HUD sheets before any world texture (every sheet of every weapon HUD).
+- A failed upload was final (`tried` set before upload), and BSP chunks / model parts without a texture are skipped (`level.c`
+  draw_list `if (!t && kind != 4) continue;`, model part draw): the vanishing. `prof_upload_fails` was counted, never shown.
+- Overlay VRAM % divided by 8 MiB: ~78% before any texture.
+- Ruled out: AA 2X (~14 KB), cutscene exit (unload_assets frees all), map editor reflection opt-out, rebuilt bitmaps.pak format mix.
+
+Changes (docs/HUD.md adaptations 8 and 13, "VRAM"):
+- Prompts print `[A]`, `[L]+[X]`, ... (`button_label`, `draw_runs`); `hud_msg_icons` / `_sm` (192 KB) never uploaded.
+- Crosshairs: `export_hud_sprites.py SHAPE_TAGS` traces `hud_reticles` / `hud_reticle_warnings` into flat bands (1501 on a10, max 181
+  per sprite); `sink_draw` draws them with the meter blend; 152 KB never uploaded. OpenCE state logic untouched.
+- `convert_bitmaps.py VQ_INTERFACE`: scope masks, damage arrows, unit / weapon backgrounds, waypoints VQ at 64 px and up: a10
+  bitmaps.pak -480 KB, lossless on backgrounds / arrows, max a few 4-bit steps on scope masks and waypoints.
+- `texture_for_scope` retries a failed upload once `pvr_mem_available()` has grown past the failure and fits the texture; first 16
+  failures per load print `Texture upload failed: <tag> ...`; SIMPLE overlay `UPFAIL n`; VRAM % of the pool after `pvr_init`;
+  `HUD textures: ... KB taken`.
+
+Expected: HUD reserve ~1.1 MB -> ~0.3 MB; world room at 640x480 ~0.7 -> ~1.5 MB. Whole-tag estimates: the serial lines decide.
+
+Not in this change: CPU~ 100% (fixed per-frame costs: FP rig ~4.4 ms, HUD pips ~3 ms, VERBOSE overlay ~3.9 ms, vis 1.4-4.3 ms, sim).
+Next boot: one VERBOSE screenshot per spot for that.
+
+Boot checklist, 640x480, Performance and Xtreme, a10 / a30 / b30 / b40: serial `PVR ... texture RAM free`, `HUD textures ... KB taken`,
+no `Texture upload failed` lines; overlay `UPFAIL 0`; floors, doors, actors and FP weapon draw; prompts read `[X]`; every weapon's
+crosshair incl. red-on-target and flashing warnings ("Reload", "No Ammo"); pistol zoom mask edge, damage arrows, unit backgrounds.

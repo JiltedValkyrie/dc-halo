@@ -729,7 +729,7 @@ class RenderPolicy(GLBase):
         self.assertFalse(r.space_shot)
         r.dispose()
 
-    def test_context_props_are_drawn_but_never_picked_listed_or_framed(self):
+    def test_context_props_are_clicked_but_never_swept_listed_or_framed(self):
         cam = EditorCamera(position=(6.0, 0.0, 1.2), yaw=math.pi, pitch=-0.05, fov=math.radians(60), aspect=640 / 480)
         actor = placed("cs:x10:0", MARINE, (0, 1.0, 0), source="cutscene")
         prop = placed("pl:scenery:5", MARINE, (0, -1.0, 0))
@@ -737,10 +737,10 @@ class RenderPolicy(GLBase):
         r = make_renderer([actor, prop])
         vp = cam.view_projection(640 / 480).astype(np.float64)
         px = G.project_points(vp, [(0, -1.0, 0.35), (0, 1.0, 0.35)], 640, 480)
-        self.assertIsNone(r.pick(cam, int(px[0][0]), int(px[0][1]), 640, 480))     # the prop is there, but has no pick id
+        self.assertEqual(r.pick(cam, int(px[0][0]), int(px[0][1]), 640, 480), "pl:scenery:5")   # a click selects it (to hide it)
         self.assertEqual(r.pick(cam, int(px[1][0]), int(px[1][1]), 640, 480), "cs:x10:0")
-        self.assertEqual(r.pick_rect(cam, 0, 0, 640, 480, 640, 480), {"cs:x10:0"})
-        self.assertEqual(r.recs[1].id, 0)
+        self.assertEqual(r.pick_rect(cam, 0, 0, 640, 480, 640, 480), {"cs:x10:0"})                 # a marquee leaves it out
+        self.assertEqual(r.recs[1].id, 2)
         self.assertIn("pl:scenery:5", r.rec_by_key)                                  # but it is a drawn record
         bounds = r.entity_bounds()
         self.assertAlmostEqual(float(bounds[0][1]), 1.0, delta=0.5)                  # framing everything ignores the props
@@ -760,7 +760,7 @@ class RenderPolicy(GLBase):
         r = make_renderer([actor])
         self.assertEqual(r.pick(cam, 320, 240, 640, 480), "cs:x10:0")                # sanity: the marine is on the sight line
         r.set_entities([actor, wall])
-        self.assertIsNone(r.pick(cam, 320, 240, 640, 480))                           # the prop is nearer; its id 0 means 'nothing'
+        self.assertEqual(r.pick(cam, 320, 240, 640, 480), "pl:scenery:5")            # the prop is nearer: it is what a click hits
         r.dispose()
 
     def render(self, r, cam, size=(480, 360)):

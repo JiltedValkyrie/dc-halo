@@ -73,10 +73,10 @@ extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.6 0.8 1.0 */
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 (fx.h FX_MAX) */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
-#define VIDEO_DETAIL_DISTANCE_DEFAULT 4   /* 12 wu: Balanced */
+#define VIDEO_DETAIL_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
-#define VIDEO_BUMP_DISTANCE_DEFAULT 0   /* off: bump relief is Xtreme-only by default */
+#define VIDEO_BUMP_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_REFL_OFF 0
 #define VIDEO_REFL_BASIC 1

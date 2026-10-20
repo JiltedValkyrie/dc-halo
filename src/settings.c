@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 12   /* v12: Performance preset also sets ANTI-ALIASING 2X (byte 15 unchanged) */
+#define VERSION 13   /* v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump; v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
@@ -174,6 +174,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         video_t v = m->video;
         v.anti_aliasing = video_presets[VIDEO_PRESET_PERFORMANCE].anti_aliasing;
         if (video_preset_of(&v) == VIDEO_PRESET_PERFORMANCE) m->video = v;
+    }
+    if (version < 13 && m->video.detail_distance == 4 && m->video.bump_distance == 0) {   /* old Balanced: 12 wu detail, bump off. A hand-picked pair saved at v13 stays. */
+        video_t v = m->video;
+        v.detail_distance = video_presets[VIDEO_PRESET_DEFAULT].detail_distance;
+        v.bump_distance = video_presets[VIDEO_PRESET_DEFAULT].bump_distance;
+        if (video_preset_of(&v) == VIDEO_PRESET_DEFAULT) m->video = v;
     }
     menu_sanitize(m);
     return 0;

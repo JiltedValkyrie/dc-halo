@@ -116,6 +116,11 @@ def apply_cortana_scale(img):
 VEHICLE_TEXTURE_LIMIT = 512           # largest side of a vehicle shader_model base map (Xbox: 512; the per-model budget below halves it where needed)
 VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
 VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runtime CPU work (was 10)
+# HUD sheets kept resident in VRAM (level.c hud_keep_upload) whose art is big and soft enough for VQ: ~550 KB of ARGB4444 -> ~90 KB.
+# Thin lines, digits and outlines (counters, ammo alphas / outlines / icons) stay raw; the meters and crosshairs are flat pips.
+# Dreamcast VRAM adaptation (docs/HUD.md "VRAM"): 2x2 blocks soften the edges of these sheets slightly.
+VQ_INTERFACE = ("pistol_scope_mask", "pistol_scope_mask split", "hud_damage_arrows", "hud_unit_backgrounds",
+                "hud_weapon_backgrounds", "hud_waypoints")
 VEHICLE_KMEANS_ITERS = 24             # keep the vehicle bake's existing refinement count
 VEHICLE_LUMA_FLOOR = 0.30
 VEHICLE_GAIN_MAX = 2.0
@@ -703,7 +708,8 @@ def convert_tag(m, tag):
             # raw for VRAM (~8 KB vs ~43 KB a 128 px detail map, 4-5 per outdoor map).
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         px = [pack_pixels(np.asarray(l), fmt) for l in levels]
-        use_vq = side * (height or side) >= 32 * 32 and cat not in ("interface", "env")
+        vq_ui = cat == "interface" and tag.path.lower().split(chr(92))[-1] in VQ_INTERFACE and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
+        use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui)
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
             blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)

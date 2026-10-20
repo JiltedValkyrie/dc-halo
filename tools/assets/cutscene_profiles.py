@@ -3,8 +3,9 @@
 
 Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
-    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?}],
-    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?}],
+    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?}],
+    placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?,
+                  cutscene_hidden?}],
     spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
   lod: 'high' | 'low' (absent = Auto): the per-instance character LOD (src/level.c placement_t.lod; a Dreamcast departure,
   docs/PERF_NOTES.md). Baked as cinematics.bin OP_LOD (actors), .pl byte 29 bits 2-3 (placements) and campaign spawn
@@ -19,6 +20,11 @@ Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has ne
   cull_distance  world units (0.1 wu steps, at most CULL_MAX); the runtime stops drawing the placement beyond it instead of
                  its MODEL_FAR / CARD_FAR default (src/level.c placement_reach). Written to .pl bytes 30-31 as u16 x10.
   disabled       true: the row is left out of every .pl (the object does not exist on the Dreamcast).
+cutscene_hidden (actors and placements): true = 'Hide in cutscene'. The object still exists (it moves, speaks, carries what is
+  attached to it, collides in gameplay) but a cutscene never draws it, and a model nothing visible uses loads no texture or card
+  there (src/level.c cinema_invisible). Gameplay draws a placement as before. OpenCE draws every object (render_objects.c
+  render_object_list): a Dreamcast VRAM / fill departure the user picks. Baked as cinematics.bin OP_HIDE (actors) and .pl byte
+  29 bit 4 (placements).
 
 Keys: cutscene actor 'cs:<scene>:<object_index>', level placement 'pl:<kind>:<block_index>'.
 
@@ -298,6 +304,9 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
                 row.pop("cull_distance", None)
             if not row.get("disabled"):
                 row.pop("disabled", None)
+    for row in (*out["actors"], *out["placements"]):
+        if isinstance(row, dict) and row.get("cutscene_hidden") in (None, False):
+            row.pop("cutscene_hidden", None)
     if fingerprint:
         out["source_fingerprint"] = fingerprint
     return out
@@ -317,17 +326,20 @@ def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
 
 def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
                        model_tag: int | None, variant: int | None, representation: str | None,
-                       model_name: str | None = None, *, lod: str | None = None) -> None:
+                       model_name: str | None = None, *, lod: str | None = None, hidden: bool = False) -> None:
     clear_actor_override(profile, scene, object_index)
     rep = normalize_representation(representation)
     level = normalize_lod(lod)
+    hidden = bool(hidden)
     # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or rep is not None or level is not None:
+    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden:
         row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
         if rep is not None:
             row["representation"] = rep
         if level is not None:
             row["lod"] = level
+        if hidden:
+            row["cutscene_hidden"] = True
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
             if model_name:
@@ -373,9 +385,9 @@ def cull_distance_u16(value) -> int:
 
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
-                           cull_distance=None, disabled=None, lod=None) -> None:
+                           cull_distance=None, disabled=None, lod=None, hidden=None) -> None:
     """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
-    .pl) and character LOD (high / low). A row with nothing set (Default everywhere) is removed.
+    .pl), character LOD (high / low) and hidden (not drawn in cutscenes). A row with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
     scenario placement at (kind, block_index) no longer has this model tag and position."""
@@ -389,8 +401,9 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     cull = normalize_cull_distance(cull_distance)
     off = bool(disabled)
     level = normalize_lod(lod)
+    hide = bool(hidden)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off or level is not None:
+    if rep is not None or cull is not None or off or level is not None or hide:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
@@ -401,6 +414,8 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
             row["cull_distance"] = cull
         if off:
             row["disabled"] = True
+        if hide:
+            row["cutscene_hidden"] = True
         if name:
             row["name"] = name
         profile.setdefault("placements", []).append(row)
@@ -439,13 +454,14 @@ def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str,
 
 REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 bits 0-1 (src/cinematic.h placement representation)
 PL_LOD_SHIFT = 2   # .pl byte 29 bits 2-3: the LOD code (LOD_CODE; src/level.c placement_t.lod)
+PL_CUTSCENE_HIDDEN = 0x10   # .pl byte 29 bit 4: 'Hide in cutscene' (src/level.c PL_CINEMA_HIDDEN)
 
 
-def pl_flags_byte(representation_byte: int, lod: int) -> int:
-    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3 (bits 4-7 zero)."""
+def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False) -> int:
+    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4 (bits 5-7 zero)."""
     if not 0 <= int(representation_byte) <= 2 or not 0 <= int(lod) <= 2:
         raise ValueError(f".pl representation {representation_byte} / lod {lod} out of range")
-    return int(representation_byte) | int(lod) << PL_LOD_SHIFT
+    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0)
 
 
 def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:
@@ -770,12 +786,13 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
                 current = aux
             if op == OP_CREATE:
                 model, rep, _variant = effective_actor(profile, ctx, scene, arg, aux)
+                hidden = actor_override(profile, scene, arg).get("cutscene_hidden") is True
                 entry = next((a for a in active if a[0] == arg), None)
                 if entry is None:
-                    entry = [arg, model, 0, False, False]
+                    entry = [arg, model, 0, False, False, False]
                     active.append(entry)
-                entry[1:] = [model, 0, False, rep == "mesh"]
-                if rep == "card":
+                entry[1:] = [model, 0, False, rep == "mesh", hidden]
+                if rep == "card" and not hidden:
                     entry[3] = True
                     bucket(current)["card"].setdefault(model, set()).add(arg)
             elif op == OP_RECORDING:
@@ -796,7 +813,7 @@ def scan_scene(profile: dict, ctx: ProfileContext, scene_index: int) -> dict:
             if i >= len(events) or events[i][0] != tick:
                 break
         for a in active:
-            if not a[3]:
+            if not a[3] and not a[5]:   # a hidden actor (OP_HIDE) draws nothing: no mesh, no card
                 bucket(current)["mesh"].setdefault(a[1], set()).add(a[0])
     return out
 
@@ -883,6 +900,15 @@ def _card_issue(ctx, status: CardStatus, model_tag, keys, scene_note="") -> Issu
     return _issue(WARNING, codes[status.state], f"{name}{scene_note}: {status.reason} ({tail})", *keys)
 
 
+def _check_hidden(row, key, issues: list):
+    """The row's cutscene_hidden as a bool, or None after an ERROR (not true / false)."""
+    hidden = row.get("cutscene_hidden", False)
+    if not isinstance(hidden, bool):
+        issues.append(_issue(ERROR, "cutscene_hidden_invalid", f"{key}: cutscene_hidden must be true or false, not {hidden!r}", key))
+        return None
+    return hidden
+
+
 def _check_lod(row, key, issues: list):
     """The row's LOD (None / 'high' / 'low'), or False (an ERROR issue added) when it is not one of them."""
     try:
@@ -916,6 +942,11 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
     level = _check_lod(row, key, issues)
     if level is False:
         return
+    hidden = _check_hidden(row, key, issues)
+    if hidden is None:
+        return
+    if hidden:
+        issues.append(_issue(INFO, "actor_hidden", f"{key} is not drawn in {scene} (user departure: OpenCE draws it)", key))
     variant = row.get("variant")
     if variant is not None and (not isinstance(variant, int) or isinstance(variant, bool) or not -32768 <= variant <= 32767):
         issues.append(_issue(ERROR, "variant_range", f"variant must fit a signed 16-bit value for {key}", key))
@@ -950,7 +981,7 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
         if found:
             issues.append(found)
-    if rep is None and model_tag is None and variant is None and level is None:
+    if rep is None and model_tag is None and variant is None and level is None and not hidden:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
 
 
@@ -981,8 +1012,15 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     level = _check_lod(row, key, issues)
     if level is False:
         return
-    if rep is None and cull is None and not disabled and level is None:
+    hidden = _check_hidden(row, key, issues)
+    if hidden is None:
+        return
+    if rep is None and cull is None and not disabled and level is None and not hidden:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
+    if hidden and disabled:
+        issues.append(_issue(WARNING, "hidden_on_disabled", f"{key}: hide in cutscene has no effect on a removed placement", key))
+    elif hidden:
+        issues.append(_issue(INFO, "placement_hidden", f"{key} is not drawn in cutscenes (user departure: OpenCE draws it)", key))
     if disabled and kind in NEVER_DISABLE_KINDS:
         issues.append(_issue(ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address "
                              "devices by name", key))

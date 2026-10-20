@@ -16,6 +16,10 @@ the older "emit for every non-source choice" stream (used to reproduce a pack bu
 format is unchanged.
 Editor LOD (op 21) follows CREATE when the actor's profile row has a `lod`: arg object, aux 1 high (never lowered) or
 2 low (always the low version) for the src/level.c character LOD rule; Auto emits nothing (CREATE resets it).
+Editor HIDE (op 25) follows CREATE when the actor's profile row has `cutscene_hidden: true`: arg object, aux 1. The actor still
+lives, moves, speaks and carries what is attached to it, but is never drawn, and a model whose every actor is hidden loads no
+texture or card (src/level.c cinema_invisible). OpenCE draws every object (render_objects.c render_object_list): a Dreamcast
+VRAM / fill departure the user picks per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
 by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
 campaign/cinematic_vpaths.bin (DCCV, a list of DCVP v1 paths whose positions are model origins), baked by cinematic_vehicles.py from the recorded controls
@@ -59,6 +63,7 @@ PATH = 19  # a biped under a recorded unit control: the root motion of its clips
 VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
+HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -143,6 +148,7 @@ class Compiler:
         self.emit_redundant_representation = emit_redundant_representation
         self.representation_events = self.representation_suppressed = 0
         self.lod_events = 0
+        self.hide_events = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
@@ -211,9 +217,14 @@ class Compiler:
             model = int(override.get("model_tag", model))
             variant = int(override.get("variant", variant))
             representation = normalize_representation(override.get("representation"))
+            hidden = override.get("cutscene_hidden") is True
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
             self.emit(CREATE, index, model, values)
+            if hidden:   # first, so src/cinematic.c cinematic_model_uses never counts the actor's model as drawn
+                self.emit(HIDE, index, 1)
+                self.hide_events += 1
+                representation = None
             # OpenCE objects.c: placement variant_number = scenario desired permutation, used by
             # object_choose_random_region_permutations (johnson: variant 100, the sgt_johnson permutations).
             if variant:
@@ -825,6 +836,7 @@ def main(argv=None):
                        "representation_events": compiler.representation_events,
                        "representation_events_suppressed_as_default": compiler.representation_suppressed,
                        "lod_events": compiler.lod_events,
+                       "hide_events": compiler.hide_events,
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",

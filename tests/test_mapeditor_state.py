@@ -662,6 +662,29 @@ class GroupConvert(StateCase):
 class LodEdits(StateCase):
     """Per-instance character LOD (profile 'lod': None Auto / 'high' / 'low'): cutscene actors, AI spawns, character placements."""
 
+    def test_hide_in_cutscene_actor_and_placement_undo_and_keep(self):
+        self.cut()
+        s = self.state
+        r = s.set_cutscene_hidden([self.key(0)], True)
+        self.assertEqual(r.changed, [self.key(0)])
+        self.assertTrue(s.lookup(self.key(0)).cutscene_hidden)
+        self.assertIs(s.shared_fields([self.key(0)]).hidden.value, True)
+        self.assertIn("Hidden in cutscene", [i for i in s.outliner_items() if i.key == self.key(0)][0].badges)
+        s.set_lod([self.key(0)], "high")                                           # another setter keeps the flag
+        self.assertTrue(cp.actor_override(s.profile, "x10", 0).get("cutscene_hidden"))
+        self.assertEqual(s.set_cutscene_hidden([self.key(0)], True).skipped[0][1], "already hidden in cutscenes")
+        s.undo(); s.undo()
+        self.assertFalse(s.lookup(self.key(0)).cutscene_hidden)
+        s.set_cutscene_hidden([self.key(0)], True)
+        s.set_cutscene_hidden([self.key(0)], False)                                # shown again with nothing else set: no row
+        self.assertEqual(s.profile["actors"], [])
+        self.cut("level:a10a")
+        prop = next(k for k in s.all_keys() if k.startswith("pl:") and s.lookup(k).in_campaign)
+        self.assertEqual(s.set_cutscene_hidden([prop], True).changed, [prop])
+        self.assertTrue(cp.placement_override(s.profile, *cp.parse_key(prop)[1:])["cutscene_hidden"])
+        self.assertEqual(s.set_cutscene_hidden(["pl:biped:0"], True).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
+        self.assertEqual(s.set_cutscene_hidden(["gp:spawn:0"], True).changed, [])
+
     def test_cutscene_actor_lod_undo_redo_and_mixed(self):
         self.cut()
         s = self.state
@@ -914,7 +937,7 @@ class SharedFieldRules(StateCase):
         f = self.fields(0)
         self.assertEqual(f.header, "1 thing selected")
         # crew_a: every control, and 'In the game' greyed with the reason (cutscene people cannot be removed)
-        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled"})
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden"})
         self.assertEqual(dict(f.info)["What"], "People")
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")

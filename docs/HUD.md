@@ -165,8 +165,11 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    (`expand_icon` in `hud_game.c`): the message and the icon together name an action pair (the left stick is "turn left and right" in
    `tutorial_looking_1l` and "move forward and backward" in `tutorial_moving_1l`), and what the current scheme binds to those
    actions is printed: "STICK" for a stick, "2ND STICK", "MOUSE", "D-PAD UP/DOWN" for a pair on the D-pad, "W A S D", "Y / A". An action
-   bound to a pad button with an icon (A B X Y L R) draws that icon, a chord draws two icons. The legacy layout messages (`*_1l`) are
-   used because the pad has no right stick by default.
+   bound to a pad button (A B X Y L R, Start) prints its letter in brackets, `[A]`, a chord two of them, `[L]+[X]`, in the message's
+   font and colour (`button_label` in `draw_runs`; the icon's own colour when `_hud_icon_use_color_bit` is set). OpenCE draws the Xbox
+   glyph from `messaging_icons` (`hud_messaging.c` `render_state_bitmap` :522); the Dreamcast pad has no such buttons, and the glyph
+   sheets (`hud_msg_icons` 128 KB + `hud_msg_icons_sm` 64 KB of ARGB4444) are VRAM the world needs, so they are never uploaded
+   (2026-10-20). The legacy layout messages (`*_1l`) are used because the pad has no right stick by default.
 9. **Widescreen.** The video option squeezes x about the centre, as `rect()` does for everything else.
 10. **Margin.** OpenCE's HUD sits at the tag offsets from the screen edge and I found no safe-area handling in the source I traced.
     A television overscans that, so VIDEO > HUD MARGIN (default MEDIUM) moves every corner-anchored element in by 0, 12, 24 or 36
@@ -184,6 +187,14 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
     8 / 4 / 2.67 / 2 s. Before, the pools were 100 / 100 with a flat 25 per second recharge after 4 s. Source and numbers: WEAPON_AUDIT.md
     "Difficulty, enemy fire and headshots (2026-10-17)". HYPOTHESIS: the meter and the 'shield low' sound thresholds look right with the new
     pools; not booted.
+13. **Crosshairs as shapes (2026-10-20).** OpenCE draws each crosshair as a sprite of `hud_reticles` / `hud_reticle_warnings`
+    (`hud_draw.c hud_draw_bitmap_internal`, from `crosshairs_draw`). Here `export_hud_sprites.py` traces every sprite of those two sheets
+    into flat bands, as the meters (adaptation 2): texels with alpha >= 64, one class, alpha as coverage, edges fitted to 0.25 px
+    (`SHAPE_TOLERANCE`; 1501 bands over both sheets on a10, at most 181 for one sprite). `sink_draw` draws a traced sprite in the
+    crosshair's colour with the meter blend and never asks for its texture. Every state, flash, frame, zoom rule and placement of
+    `hud_crosshairs_draw` is OpenCE's, unchanged. Why: the sheets are 152 KB of ARGB4444 in the HUD's resident VRAM (see "VRAM" below).
+    What differs: hard edges where the art was antialiased, and texels under alpha 64 are dropped (the faint dark fill inside the
+    assault rifle's ring). The sniper scope reticle (`hud_reticles_scope`, 8 KB) is a whole-bitmap draw and stays a texture.
 
 ## Port additions OpenCE does not have
 
@@ -255,7 +266,15 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   `hud_sweeper_mask` (`rasterizer_xbox_motion_sensor.c` `blip_end`). halo-64's N64 port, and this one, skip that: no render target,
   no sweep pass, no mask. The blips are range-limited to the panel, so only the sweep's blue wash and the circular clip of blips
   that overlap the panel edge are lost.
-* VRAM: the HUD's sprite bitmaps (crosshairs, ammo and grenade counts, backgrounds, icons; about 0.8 MB, meters excluded because they
+* VRAM, 2026-10-20: the resident HUD measured ~1.1 MB of raw ARGB4444 of a ~1.8 MB texture pool at 640x480 (both 2 MiB vertex
+  buffers and the frame buffers sit below the pool), so world textures failed to upload and floors, doors, characters and the first
+  person weapon went undrawn on every map. Three cuts: prompts are text (adaptation 8, -192 KB), crosshairs are traced shapes
+  (adaptation 13, -152 KB), and `convert_bitmaps.py` VQ-compresses the big soft sheets (`VQ_INTERFACE`: pistol scope masks, damage
+  arrows, unit and weapon backgrounds, waypoints; 64 px and up), about -480 KB. Their VQ is lossless on every background, arrow and
+  panel sheet (under 256 distinct 2x2 blocks), at most a few 4-bit steps on the scope masks and waypoints. Counters and the ammo
+  alphas, outlines and icons stay raw (thin lines). `texture_for_scope` now retries a failed upload once VRAM has grown enough
+  to hold it, and a failure prints its tag; the SIMPLE overlay shows `UPFAIL` and VRAM % of the real pool.
+* VRAM (before 2026-10-20): the HUD's sprite bitmaps (crosshairs, ammo and grenade counts, backgrounds, icons; about 0.8 MB, meters excluded because they
   are flat pips) upload in `load_assets` BEFORE any world texture (`hud_keep_build` / `hud_keep_upload` in `level.c`, list from
   `hud_game_each_texture`), and `trim_scene_textures` keeps them. Before this they uploaded on first use, after the world had filled
   VRAM, and a failed upload is final (`tried` stays set), so a full VRAM silently lost the crosshair and counters. Dreamcast resource

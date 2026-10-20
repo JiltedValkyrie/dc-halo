@@ -29,6 +29,10 @@ straight-edged bands. A pip is a quad (xl0, xr0) at y0 and (xl1, xr1) at y1, all
 alpha = intensity + 1 (so "alpha <= lit" is OpenCE's strict "intensity < lit", and intensity 0 stays a pip) and the mean
 coverage of its texels. Texels under COVERAGE_MIN are antialiasing fringe and left out of the shape.
 
+Crosshairs as shapes (SHAPE_TAGS, docs/HUD.md): the reticle sheets are traced the same way, one class (alpha 1) with the texel
+alpha as coverage, so the runtime draws them as flat bands in the crosshair's tint and never uploads their 152 KB of ARGB4444
+(Dreamcast VRAM adaptation: OpenCE draws the bitmaps, hud_draw.c hud_draw_bitmap_internal). Hard edges, same silhouette.
+
 Cost: a pip is four vertices on the TA every frame. An over-MAX_QUADS sprite is refitted with a looser edge tolerance (x1.5 per try,
 at most HARD_TOLERANCE px), never by merging thresholds. On a10 this does not lower the counts (the pieces of one alpha are
 disconnected stripe profiles, not noisy edges); tests/test_hud.py bounds the tables. docs/HUD.md, Dreamcast adaptation 2.
@@ -50,6 +54,8 @@ EDGE_TOLERANCE = 1.2    # pixels a row edge may stray from the band's straight e
 MAX_QUADS = 500         # per sprite; over it the edge tolerance is loosened, step by step up to HARD_TOLERANCE
 HARD_TOLERANCE = 4.0    # pixels: never coarser, whatever the count (docs/HUD.md, TA bandwidth adaptation)
 COVERAGE_MIN = 64       # texel alpha (coverage) below this is antialiasing fringe, not part of a pip's flat shape
+SHAPE_TAGS = ("hud_reticles", "hud_reticle_warnings")   # bitmap names traced into shapes (crosshairs), never uploaded
+SHAPE_TOLERANCE = 0.25  # pixels: crosshair rings are 1-2 px wide, a looser edge turns them into polygons (1501 bands on a10, max 181)
 
 
 def wanted(name):
@@ -182,6 +188,26 @@ def meter_pips(m, sprite, bd):
     return pips_of(np.where(coverage >= COVERAGE_MIN, intensity + 1, 0), coverage=coverage)
 
 
+def shape_pips(m, sprite, bd):
+    """A crosshair sprite as flat bands: every texel with alpha >= COVERAGE_MIN, one class, coverage = its alpha. [] when undecodable."""
+    img = cb.decode(m, bd)
+    if img is None:
+        return []
+    px = np.asarray(img.convert("RGBA"))
+    h, w = px.shape[:2]
+    x0, x1 = int(round(sprite[1] * w)), int(round(sprite[3] * w))
+    y0, y1 = int(round(sprite[2] * h)), int(round(sprite[4] * h))
+    if x1 <= x0 or y1 <= y0:
+        return []
+    coverage = px[y0:y1, x0:x1, 3].astype(int)
+    return pips_of(np.where(coverage >= COVERAGE_MIN, 1, 0), SHAPE_TOLERANCE, coverage=coverage)
+
+
+def is_shape(name):
+    leaf = name.lower().split("\\")[-1]
+    return leaf in SHAPE_TAGS
+
+
 def build(infos, m=None):
     tags, seqs, sprites = [], [], []
     meters = []   # (sprite_index, [pip])
@@ -196,10 +222,11 @@ def build(infos, m=None):
             first = len(sprites)
             for sp in seq["sprites"]:
                 sprites.append((sp["bitmap"], sp["left"], sp["top"], sp["right"], sp["bottom"], sp["reg"][0], sp["reg"][1]))
-                if "meter" in info["name"].lower() and info["tag"] in nodes:
+                shape = is_shape(info["name"])
+                if ("meter" in info["name"].lower() or shape) and info["tag"] in nodes:
                     bds = nodes[info["tag"]]["bitmap data"]
                     if sp["bitmap"] < len(bds):
-                        pips = meter_pips(m, sprites[-1], bds[sp["bitmap"]])
+                        pips = (shape_pips if shape else meter_pips)(m, sprites[-1], bds[sp["bitmap"]])
                         if pips:
                             meters.append((len(sprites) - 1, pips))
             if not seq["sprites"]:   # a plain bitmap sequence (bitmap_group_get_bitmap_from_sequence): whole bitmaps first .. first+count
