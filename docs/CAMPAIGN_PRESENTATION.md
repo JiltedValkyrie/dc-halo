@@ -726,7 +726,8 @@ slight colour from the floor texture only where the floor is dark.
   the modifier volume itself cannot be feathered (each pixel is inside or out; one cheap-shadow scale for the frame), so the blob gives the floor a soft rim.
 - EXPERIMENTAL soft head self-shadow (not OpenCE, objects never receive object shadows there): `level.c head_ss_part_vertices` darkens every hero vertex
   below the head along world down by a feathered column (core 0.7 x the head sphere radius, gone at 1.8 x, fading out over 1.4 wu, at most 45%), per
-  vertex after the lighting, the head's own vertices excluded. On any VOLUME value, for the volume heroes only. Tune or drop on the user's boot.
+  vertex after the lighting, the head's own vertices excluded. A cutscene rule of its own (user 2026-10-21, later): the Chief, Keyes and Johnson in any cutscene on
+  every OBJECT SHADOWS value but OFF, hard shadows or not (no VRAM: `level.c shadow_soft_hero`). Tune or drop on the user's boot.
 
 **User boot 2026-10-21 (first boot of Phase H): the hero self-shadows were approved ("amazing"); changes the same day, HALOCFG v24.** Other characters' caster prisms
 read as squares and vehicles lost their shadow (a prism that drew nothing still suppressed the disc). Now: every caster's round shadow is a disc on world axes, vehicles

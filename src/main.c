@@ -92,6 +92,31 @@ static void text(int x, int y, const char *s, uint16_t color) { draw_text(FONT_L
 static void small(int x, int y, const char *s, uint16_t color) { draw_text(FONT_SMALL, x, y + 3, s, color); }
 static void heading(int x, int y, const char *s, uint16_t color) { draw_text(FONT_INTERSTATE, x, y, s, color); }
 static int text_width(font_id_t font, const char *s) { return font_ready() ? font_width(font, s) : (int)strlen(s) * 12; }
+/* Small text wrapped at spaces to max_w pixels, at most max_lines lines line_h apart (a word wider than the line is cut). Returns the lines drawn. */
+static int small_wrapped(int x, int y, const char *s, uint16_t color, int max_w, int line_h, int max_lines) {
+    char line[160];
+    int lines = 0;
+    while (*s && lines < max_lines) {
+        while (*s == ' ') s++;
+        size_t n = 0, fit = 0;
+        while (s[n] && n < sizeof(line) - 1) {
+            size_t end = n;
+            while (s[end] && s[end] != ' ' && end < sizeof(line) - 1) end++;
+            memcpy(line, s, end); line[end] = 0;
+            if (fit && text_width(FONT_SMALL, line) > max_w) break;   /* the next word does not fit: wrap before it */
+            fit = end;
+            n = end;
+            while (s[n] == ' ') n++;
+            if (text_width(FONT_SMALL, line) > max_w) break;           /* one word wider than the line */
+        }
+        if (!fit) fit = n ? n : strlen(s);
+        memcpy(line, s, fit); line[fit] = 0;
+        small(x, y + lines * line_h, line, color);
+        lines++;
+        s += fit;
+    }
+    return lines;
+}
 
 #define GLYPH_W 96   /* "HALO" in the Halo title font, stretched 4x wide, 2-3x tall */
 static void title(int compact) {
@@ -398,8 +423,8 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
             else item(168, label, r == m->video_row, now);
             if (r == m->video_row) note = row_note;
         }
-        small(64, 366, note, dim);
-        small(64, 384, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
+        small_wrapped(64, 366, note, dim, 420, 18, 2);   /* inside the 440 px panel (x 52..492), two lines at most */
+        small(64, 402, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);   /* under the two hint lines */
         hint = "L / R: TAB   LEFT/RIGHT: ADJUST   B: BACK";
     } else if (m->page == PAGE_CAMPAIGN) {
         heading(64, 140, level_paused ? "PAUSED" : "CAMPAIGN", dim);
