@@ -33,6 +33,7 @@ import halotags as ht  # noqa: E402
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
+import sky_clouds as sc  # noqa: E402  (the sky cloud composites)
 import pvr_bump
 
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
@@ -83,6 +84,8 @@ TINT = {}
 # as before (its first face).  RGB565, 128 x 128, twiddled, no VQ, WITH the box filtered mip chain (43 KB): the convex visor minifies the map heavily (measured
 # 1.6 texels per pixel at 0.4 world units, 11 at 3: docs/CAMPAIGN_PRESENTATION.md), so without mips it shimmered; a 256 px map measured no better (docs).
 ENV_CUBES = {}
+RIPPLES = set()   # bitmap tag indices of the `ripple maps` of the map's swat water shaders: a derived grey shading entry at data index RIPPLE_DATA_INDEX
+SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sky_clouds.scan, an extra entry per data index (docs/MAPS.md departure 5)
 SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
 
 # The original Cortana transparent-generic hair/body shaders use additive
@@ -734,6 +737,51 @@ def sheen_mask_entry(tag):
     return img.width, img.height, side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
 
 
+def sky_composite_entry(m, picture, mask, scale):
+    """The baked product of a sky cloud shader's two maps (sky_clouds.py): ARGB4444, square, mipmapped, VQ. -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+    img = sc.make(m, picture, mask, scale)
+    if img is None:
+        return None
+    levels = mip_chain(img, sc.SIDE)
+    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_4444) for lv in levels], FMT_4444, None, VQ_KMEANS_ITERS)
+    return img.width, img.height, sc.SIDE, 0, FMT_4444, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
+
+
+RIPPLE_DATA_INDEX = 0x90   # convert_bsp.RIPPLE_DATA_INDEX
+RIPPLE_LIGHT = np.array([0.6, 0.6, 0.53])
+RIPPLE_BLUR = 2.0       # px of the 256 px source
+RIPPLE_CONTRAST = 22.0  # std of the grey, of 255: a visible chop under the double biased multiply, not a pattern
+
+
+def ripple_entry(m, tag):
+    """The derived water ripple of a `waves bump` tag: the bump map's slopes lit from one side as a grey shading (neutral 127 under the double
+    biased multiply of a detail layer), faded to grey with its mips like every detail map, RGB565, VQ. -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+    bd = tag.node["bitmap data"][0]
+    w, h = bd["width"], bd["height"]
+    if bd["format"] == "p8 bump":
+        data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
+        indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w * h], np.uint8).reshape(h, w)
+        normals = pvr_bump.normal_vectors(indices)
+    else:   # a 32 bit bump (c10 `swamp waves bump`): the normal is in the colour, x r, y g, z b, each (c - 127.5) / 127.5
+        img = decode(m, bd)
+        if img is None:
+            return None
+        normals = (np.asarray(img)[..., :3].astype(np.float32) - 127.5) / 127.5
+    slope = normals @ RIPPLE_LIGHT
+    slope = slope - slope.mean()
+    facets = np.clip(DETAIL_GREY + slope / max(float(np.abs(slope).max()), 1e-6) * 90.0, 0, 255).astype(np.uint8)
+    # the palette's normals are flat facets (hard triangles): blurred, wrapped, to a soft chop, then scaled to a fixed contrast around the neutral grey
+    from PIL import ImageFilter
+    soft = np.asarray(Image.fromarray(np.tile(facets, (3, 3))).filter(ImageFilter.GaussianBlur(RIPPLE_BLUR)))[h:2 * h, w:2 * w].astype(np.float32)
+    grey = np.clip(DETAIL_GREY + (soft - soft.mean()) / max(float(soft.std()), 1e-6) * RIPPLE_CONTRAST, 0, 255).astype(np.uint8)
+    img = Image.fromarray(np.dstack([grey, grey, grey, np.full_like(grey, 255)]), "RGBA")
+    side = side_for(w, h, LIMIT["detail"])
+    levels = detail_fade(mip_chain(img, side), bd["mipmap count"], tag.node["detail fade factor"], int(round(math.log2(w / side))) if w > 0 else 0)
+    grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
+    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, grey_px, VQ_KMEANS_ITERS)
+    return w, h, side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
+
+
 def vehicle_report(infos):
     """Print the base texture bytes of every vehicle model and fail above its budget (VEHICLE_TEXTURE_BUDGET)."""
     by_tag = {i["tag"]: i for i in infos}
@@ -818,6 +866,12 @@ def main(argv):
     SHEEN_MASKS.clear()
     SHEEN_MASKS.update(rs.mask_sources(m))
     print(f"  {len(SHEEN_MASKS)} ring sheen masks")
+    RIPPLES.clear()
+    RIPPLES.update(t.node['ripple maps'].tag.index for t in m.find('swat') if t.node['ripple maps'] and t.node['ripple maps'].tag)
+    print(f"  {len(RIPPLES)} water ripple maps")
+    SKY_COMPOSITES.clear()
+    SKY_COMPOSITES.update(sc.scan(m))
+    print(f"  {sum(len(v) for v in SKY_COMPOSITES.values())} sky cloud composites")
     print(f"  {len(TINT)} bitmaps tinted (change color baked)")
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
@@ -866,6 +920,24 @@ def main(argv):
                 rows.append((t.index, rs.MASK_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["sheen_mask"] = {"data index": rs.MASK_DATA_INDEX, "side": side, "bytes": len(blob)}
+        if t.index in RIPPLES:
+            e = ripple_entry(m, t)
+            if e is not None:
+                ow, oh, side, height, fmt, flags, mips, blob = e
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, RIPPLE_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info["water_ripple"] = {"data index": RIPPLE_DATA_INDEX, "side": side, "bytes": len(blob)}
+        for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
+            e = sky_composite_entry(m, t, mask, scale)
+            if e is not None:
+                ow, oh, side, height, fmt, flags, mips, blob = e
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, data_index, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
         if n % 50 == 0:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
     if only_bumps:

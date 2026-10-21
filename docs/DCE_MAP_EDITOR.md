@@ -62,7 +62,7 @@ them again):
    jumps to where most of the selection exists; **F** only frames and, when nothing selected is alive, says
    *Not alive at tick N; next at tick M* in the status bar without moving the playhead.
 3. **Change it** in the Inspector (Details): **Show as** *3D model / Flat picture (card) / Automatic*, **Detail** *Automatic /
-   Always high / Always low*, **In the game** (untick = removed), **Visible up to** (metres; 1 world unit = 3.048 m), **Look
+   Always high / Always low*, **In the game** (untick = removed), **Visible up to** (metres; 1 world unit = 3.048 m), **Move** (X / Y / Z in world units and a turn in degrees), **Look
    variant**. Or use the Edit menu or the right-click menu. Every change is one undo step. If a model has no card yet the editor
    asks: **Bake now / Keep as Model / Cancel**.
 4. **Bake** (only when asked, or press *Bake card* in Details): a live log, a progress bar, cancel. When it succeeds the
@@ -119,6 +119,26 @@ cutscene actors and on level objects, and a cutscene's level props (the static `
 In the viewport a hidden thing is a see-through ghost in the cutscene; **G** (game view) leaves it out, as the console does.
 Rebuild after hiding: actors need the cinematics step, level objects the placements step (*Build game* does both).
 
+## Move (offset X / Y / Z and turn)
+
+An actor that sits in a bad spot on the Dreamcast (inside a wall, floating, facing the wrong way) can be nudged: the **MOVE**
+box in the Inspector holds **X**, **Y**, **Z (up)** in world units (0.1 steps, at most 100 each) and **Turn** in degrees
+(1 degree steps, at most 180), plus **Reset**. Each box changes only its own axis, so a selection whose things disagree shows
+*mixed* in that box and a nudge of another axis leaves it alone. Every change is one undo step (spin-box drags coalesce). The
+viewport draws the moved pose, so you see where it ends up; the selection gizmo and picking use it too.
+
+| Selected | What the Dreamcast does |
+|---|---|
+| A cutscene actor | Profile actor row `offset: [dx, dy, dz]` and `yaw_offset` (degrees) -> `cinematics.bin` OP_OFFSET (op 26, aux 1, value[0..2] wu, value[3] radians) right after its CREATE (CREATE resets it). `src/level.c cinematic_models` adds it to the drawn pose **after** the floor snap of a path actor and after the match that hides a static prop standing where the actor is, both of which see the unmoved position; `cinematic_mount` then carries everything attached to the actor. The actor's own position, its PATH origin and its recorded motion are not touched. It moves in cutscenes only. |
+| A level object | Profile placement row `offset` / `yaw_offset` -> added to the written position and yaw of the `.pl` row by `convert_placements.py`. **It moves in the game and in cutscenes** (the row is the object). `placements.json` and the row's `pos` keep the scenario position: BSP membership and the staleness check use that. |
+| Doors, lifts, switches (machines, controls); objects the mission script names | refused with the reason: doors bind to their collision by position (`src/level.c` device binding) and `assign_script_names` finds a script name by the scenario position. |
+| Gameplay markers, removed rows, `.pl` biped / vehicle rows | refused with the reason (AI spawns are not moved here / nothing to move / never loaded by the campaign). |
+
+A cutscene actor attached to a parent follows the parent (its own offset is ignored while it is attached). The turn is about
+the world up axis added to the yaw, which is exact for an upright object; a tilted one (pitch or roll) turns about the world
+axis in the game and about its own yaw in the editor, as `rotation()` differs from the editor (see the departures table).
+Rebuild after moving: actors need the cinematics step, level objects the placements step (*Build game* does both).
+
 ## Representation: what the three states mean
 
 | State | Profile row | What the Dreamcast does |
@@ -150,6 +170,7 @@ The header says *1 thing selected* / *N things selected*; every field has hover 
 | Card status per model, **Bake card** / **Bake all missing** | always (per distinct model; Bake disabled with the reason when excluded) |
 | Read-only rows (*What* = the category, name, kind, model, alive, in campaign, script created, *Script uses it*, *Draws out to*) | always; source-specific rows only when the selection does not mix cutscene actors and placements |
 | **In the game**, **Visible up to** (metres) | level placements (the box is greyed with the reason for doors and switches); AI spawns get *In the game*; cutscene actors show it greyed with the reason |
+| **MOVE** X / Y / Z (wu), **Turn** (degrees), **Reset** | cutscene actors and level placements (greyed with the reason for doors, switches, script-named objects, `.pl` biped / vehicle rows); not gameplay markers |
 | **Detail** (Automatic / Always high / Always low) | anything drawn with a model that has two detail levels; greyed with *The game always shows heroes in full detail* for hero models and cutscene movie stars, and *This model has only one detail level* when its far version is missing or the same |
 
 ## Gameplay layers (level views)
@@ -362,6 +383,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
 | **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
 | **Hide in cutscene** (`cutscene_hidden`) | 8 MB PVR VRAM and fill rate in cutscenes, the user's call | OP_HIDE / `.pl` byte 29 bit 4: not drawn, and a model with no drawn instance in that BSP loads no texture or card | OpenCE draws every object (`render_objects.c render_object_list`; Halo CE has no object hide script). The object still exists and is simulated. |
+| **Offset** (`offset`, `yaw_offset`) | an actor sits in a bad spot on the Dreamcast (collision / floor / scale of the port), the user's call | OP_OFFSET (cutscene actors, drawn pose only) / added to the `.pl` row position and yaw (level objects) | OpenCE places an object where the scenario says: `objects.c object_new_from_scenario` (3946-3950) copies `scenario_object->position` and `rotation` with no offset field; cutscene actor poses come from that placement plus the cinematic script / recordings (not traced function by function here). A moved level object also moves its collision in the game; doors, switches and script-named objects are refused. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
 | **Per-instance detail for every model** (`lod`) | SH4 model vertex cost and the PVR vertex list (docs/PERF_NOTES.md); the user's visual / performance control | `src/placement_lod.h` in `draw_models`: Always low = far mesh, Always high = no automatic lowering while the object share has room; Automatic unchanged | OpenCE picks the LOD by projected size only (`models.c:1046-1050`); heroes and cinematic movie stars keep OpenCE's highest LOD. |
 

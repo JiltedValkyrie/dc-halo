@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools/assets"))
 import campaign_floor as cf  # noqa: E402
 import convert_anims as ca  # noqa: E402
 
-FLOOR_CEILING = int(10.5 * 1048576)   # tripwire (raised from 10 MiB 2026-10-20: hero-tier cyborg model +0.19 MiB per BSP; a50_hangar 10.01 MiB), see the module docstring
+FLOOR_CEILING = int(11.0 * 1048576)   # tripwire (10 -> 10.5 MiB 2026-10-20: hero-tier cyborg +0.19 MiB per BSP; 10.5 -> 11 MiB 2026-10-21: the Chief and every vehicle as Halo's own LODs, all tiers resident: b40_a 10.82, a50_hangar 10.55 MiB), see the module docstring
 MAX_GRAPHS = int(re.search(r"#define MAX_GRAPHS (\d+)", (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")).group(1))
 
 

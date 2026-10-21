@@ -48,7 +48,8 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         src = self.level()
         parts = [extract(src, r"^#define MODEL_DETAIL_ENTRY .*?$"), extract(src, r"^#define MODEL_DETAIL_ELIGIBLE .*?$"),
-                 extract(src, r"^typedef struct \{ int tex; float su, sv, far_sq; uint8_t func; \} model_detail_t;"),
+                 extract(src, r"^#define MODEL_DETAIL_MASK_RED .*?$"),
+                 extract(src, r"^typedef struct \{ int tex; float su, sv, far_sq; uint8_t func, mask; \} model_detail_t;"),
                  extract(src, r"^static model_detail_t \*load_model_detail\(.*?^\}")]
         good = (1005, 30.0, 45.0, 64.0, 0, 0, 1)
         cases = {   # name: (blob, kinds)
@@ -57,11 +58,12 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
                                 (1006, 8.0, 8.0, 25.0, 1, 0, 1),     # ab: eligible
                                 (1007, 8.0, 8.0, 25.0, 0, 0, 1),     # kind 3 below: no
                                 (1008, 8.0, 8.0, 25.0, 2, 0, 1),     # a+2b-1: no
-                                (1009, 8.0, 8.0, 25.0, 0, 2, 1),     # masked: no
+                                (1009, 8.0, 8.0, 25.0, 0, 2, 1),     # masked by the vertex RED (the Chief's armor): eligible
                                 (1010, 8.0, 8.0, 25.0, 0, 0, 0),     # not flagged eligible: no
                                 (NONE, 0.0, 0.0, 0.0, 0, 0, 0),      # no detail map
-                                (5, 8.0, 8.0, 25.0, 0, 0, 1)]),      # bitmap not in the pak: no
-                      [0, 0, 3, 0, 0, 0, 0, 0]),
+                                (5, 8.0, 8.0, 25.0, 0, 0, 1),        # bitmap not in the pak: no
+                                (1011, 8.0, 8.0, 25.0, 0, 3, 1)]),   # self illumination mask: no (no per vertex copy)
+                      [0, 0, 3, 0, 0, 0, 0, 0, 0]),
             "count": (blob(2, [good, good], count=1), [0, 0]),
             "bounds": (blob(2, [good, good], size=96 + 30), [0, 0]),
             "offset": (blob(2, [good], detail_off=40), [0]),
@@ -78,7 +80,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
             version = struct.unpack_from("<H", data, 18)[0]
             main.append(f"  {{ model_detail_t *d = load_model_detail(blob_{name}, sizeof(blob_{name}), {version}, {len(kinds)}, kind_{name});")
             main.append(f'    printf("{name}");')
-            main.append(f'    for (unsigned i = 0; d && i < {len(kinds)}; i++) printf(" %d:%g:%g:%g:%u", d[i].tex, d[i].su, d[i].sv, d[i].far_sq, d[i].func);')
+            main.append(f'    for (unsigned i = 0; d && i < {len(kinds)}; i++) printf(" %d:%g:%g:%g:%u:%u", d[i].tex, d[i].su, d[i].sv, d[i].far_sq, d[i].func, d[i].mask);')
             main.append('    printf(d ? "\\n" : " NULL\\n"); free(d); }')
         main.append("  return 0;\n}")
         with tempfile.TemporaryDirectory() as tmp:
@@ -89,9 +91,10 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
                        subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines())
         self.assertEqual(out["v1"], "NULL")            # v1 blobs keep drawing with no detail layer
         rows = out["mixed"].split()
-        self.assertEqual(rows[0], "5:30:45:64:0")      # eligible 2ab: pak entry, su, sv, far_sq, func
+        self.assertEqual(rows[0], "5:30:45:64:0:0")    # eligible 2ab: pak entry, su, sv, far_sq, func, mask
         self.assertEqual(rows[1].split(":")[0], "6")    # eligible ab
-        self.assertEqual([r.split(":")[0] for r in rows[2:]], ["-1"] * 6)
+        self.assertEqual(rows[4], "9:8:8:25:0:2")       # the Chief's armor: RED masked 2ab
+        self.assertEqual([r.split(":")[0] for r in rows[2:4] + rows[5:]], ["-1"] * 6)
         for name in ("count", "bounds", "offset", "none"):
             self.assertEqual(out[name], "NULL", name)
 
@@ -104,6 +107,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("o[3] = uv[0] * du - fu;", body)
         self.assertIn("du = us * detail_su; dv = vs_ * detail_sv;", body)          # runtime base uv x su / sv
         self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)))", body)
+        self.assertIn("detail_mask_colour(dc, vb[15], detail_mask == MODEL_DETAIL_MASK_RED_INVERSE)", body)   # the vertex pad byte: RED
         self.assertEqual(text.count("draw_part("), text.count("draw_part(m, part,") + 1)   # one definition, no second copy
 
     def test_detail_regions_and_queue(self):
@@ -113,14 +117,25 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;", regions)
         models = self.body(text, "static void draw_models(int translucent) {")
         self.assertIn("model_detail_count = 0;", models)
-        self.assertRegex(models, r"!translucent && m->detail && !posed && verts_left > 6")
-        queue = self.body(text, "static void draw_model_detail(void) {")
-        self.assertIn("build_ctx(m, pl, NULL, NULL);", queue)           # bind pose, as the queued opaque draw (no lighting: the base pass has it)
+        self.assertRegex(models, r"!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1\.0f")
+        # posed: only the Chief (ARMOUR DETAIL on), with a copy of the opaque pass's skin
+        self.assertIn("(!m->chief || armour_detail) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
+        self.assertIn("memcpy(model_detail_skin[model_detail_skin_used], skin,", models)
+        queue = self.body(text, "static void draw_model_detail(int heroes) {")
+        self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", queue)   # the opaque draw's pose (no lighting: the base pass has it)
         self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", queue)
+        hero = self.body(text, "static void draw_hero_detail(void) {")
+        self.assertIn("build_ctx(armsmodel, &pl, fp_skin_arms, NULL);", hero)   # the hands: this frame's first person pose
+        self.assertLess(hero.index("near_z = VM_NEAR;"), hero.index("draw_regions(armsmodel, 0, 0, 0);"))
+        self.assertIn("draw_model_detail(1);", hero)
+        viewmodel = self.body(text, "static void draw_viewmodel(int translucent) {")
+        self.assertIn("viewmodel_place(&pl);", viewmodel)
+        self.assertIn("fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6;", viewmodel)
         detail = self.body(text, "static void draw_detail(void) {")
-        self.assertLess(detail.index("draw_model_detail();"), detail.index("for (uint32_t k = 0; material_detail_texture"))
-        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_model_detail();"))
-        self.assertIn("(!material_detail_texture && !model_detail_count)", detail)   # a10: object detail without BSP detail
+        self.assertLess(detail.index("draw_hero_detail();"), detail.index("draw_model_detail(0);"))
+        self.assertLess(detail.index("draw_model_detail(0);"), detail.index("for (uint32_t k = 0; material_detail_texture"))
+        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_hero_detail();"))
+        self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail)", detail)   # a10: object detail without BSP detail
 
     def test_residency(self):
         text = self.level()

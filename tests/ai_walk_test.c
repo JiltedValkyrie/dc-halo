@@ -1,9 +1,14 @@
 /* AI movement harness (WP7): the REAL src/gameplay.c + src/ai.c + src/ai_nav.c + src/collision.c over the real a10a collision BSP, nav portals
- * and ai.bin. world->move is level.c actor_move (pos[2] += COLL_RADIUS; coll_slide_height(.., COLL_HEAD); coll_ground(.4); pos[2] -= COLL_RADIUS).
- * Not modelled: door panels (devices_trace) and placed scenery (objcoll), the render side (level.c).
+ * and ai.bin. world->move is level.c actor_move (pos[2] += COLL_RADIUS; coll_slide_height(.., COLL_HEAD); coll_ground(.4); pos[2] -= COLL_RADIUS), the OLD mover.
+ * AI_MOVER=bip (the default when the BSP's .dcm exists) runs the actors on OpenCE's biped mover as level.c does (src/actor_mover.c: world->move_actor = amove_step, the
+ * steering probes = amove_probe of the actor's row, the gravity settle pass); AI_MOVER=old runs the old path for the A/B numbers of docs/PERF_NOTES.md.
+ * Not modelled: door panels (devices_trace), the render side (level.c). Placed scenery (objcoll) only when AI_PROPS is set (K2-C3):
+ *   AI_PROPS="<objcoll.pak>|<objfeat.pak>|<scenery.txt: model_tag x y z yaw pitch roll per line>"
+ * loads the BSP's props the way level.c does (objcoll_load + objcoll_load_features + objcoll_add + objcoll_build, coll_set_extra(objcoll_trace)) before the mover loads, so the
+ * actors walk their legs and encounters with the props as features of collision_move_pill (AI_MOVER=bip) or as the old sphere sweep (AI_MOVER=old).
  *
  *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/ai_walk_test.c src/ai.c src/ai_nav.c src/campaign.c
- *       src/gameplay.c src/weapon.c src/collision.c -lm
+ *       src/gameplay.c src/weapon.c src/collision.c src/actor_mover.c src/bipmove.c src/objcoll.c -lm
  *   ai_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <ai.bin>
  *
  * Prints "KEY value" lines (tests/test_ai_walk.py parses them; docs/PERF_NOTES.md "AI movement (WP7)" keeps the baseline table). */
@@ -11,8 +16,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 #include "ai.h"
+#include "actor_mover.h"
 #include "collision.h"
+#include "objcoll.h"
 
 static int failed;
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); ++failed; } } while (0)
@@ -50,6 +62,35 @@ static int cluster_of(void *user, const float p[3]) {
     return leaf >= 0 && (uint32_t)leaf < leaf_cluster_count ? leaf_clusters[leaf] : -1;
 }
 
+/* K2-C3: AI_PROPS (see the header). Returns the number of instances placed, -1 on a load failure. */
+static void prop_rotation(float yaw, float pitch, float roll, float *r) {
+    float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), cr = cosf(roll), sr = sinf(roll);
+    r[0] = cy * cp; r[1] = cy * sp * sr - sy * cr; r[2] = cy * sp * cr + sy * sr;
+    r[3] = sy * cp; r[4] = sy * sp * sr + cy * cr; r[5] = sy * sp * cr - cy * sr;
+    r[6] = -sp;     r[7] = cp * sr;                r[8] = cp * cr;
+}
+static int load_props(const char *spec) {
+    char pak[1024], feat[1024], scenery[1024];
+    if (sscanf(spec, "%1023[^|]|%1023[^|]|%1023s", pak, feat, scenery) != 3) return -1;
+    if (objcoll_load(pak) || objcoll_load_features(feat)) return -1;
+    FILE *f = fopen(scenery, "r");
+    if (!f) return -1;
+    int tag, placed = 0;
+    float p[6];
+    while (fscanf(f, "%d %f %f %f %f %f %f", &tag, p, p + 1, p + 2, p + 3, p + 4, p + 5) == 7) {
+        int e = objcoll_find_model((uint32_t)tag);
+        if (e < 0) continue;
+        float r[9];
+        prop_rotation(p[3], p[4], p[5], r);
+        objcoll_add(e, p, r, 1.0f, 0);
+        placed++;
+    }
+    fclose(f);
+    objcoll_build();
+    coll_set_extra(objcoll_trace);
+    return placed;
+}
+
 static int load_level(const char *dcc, const char *dcb_path, const char *dcv_path) {
     if (coll_load(dcc) != 0) return -1;
     long n;
@@ -83,6 +124,21 @@ static int load_level(const char *dcc, const char *dcb_path, const char *dcv_pat
 }
 
 /* ---- the combat world, as level.c builds it ---- */
+/* host cost of the body moves (x86-64, the host clock: NOT Dreamcast time): the step of an actor, and the stateless steering probes */
+static double now_us(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c);
+    return 1.0e6 * (double)c.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return 1.0e6 * (double)t.tv_sec + 1.0e-3 * (double)t.tv_nsec;
+#endif
+}
+static double step_us_total, probe_us_total;
+static unsigned long step_timed, probe_timed, probe_steps_max, probe_over_100;
+static double probe_us_max;
 static unsigned long blocked_calls, move_calls, thwarted_calls;   /* thwarted: blocked AND under half the step made (wall rubbing, not a clean slide) */
 static unsigned long shots;
 static int verbose;
@@ -92,13 +148,16 @@ static float w_trace(void *user, const float a[3], const float b[3], float radiu
     coll_trace(a, b, radius, &t);
     return t.fraction;
 }
+static int in_probe;   /* set while a steering probe runs (it is timed on its own) */
 static int w_move(void *user, float pos[3], const float delta[3]) {
     (void)user;
     float before[2] = { pos[0], pos[1] };
+    double t0 = now_us();
     pos[2] += BODY_R;
     int blocked = coll_slide_height(pos, delta, COLL_HEAD);
     coll_ground(pos, 0.4f);
     pos[2] -= BODY_R;
+    if (!in_probe) { step_us_total += now_us() - t0; step_timed++; }
     move_calls++;
     blocked_calls += (unsigned long)blocked;
     float made = sqrtf((pos[0] - before[0]) * (pos[0] - before[0]) + (pos[1] - before[1]) * (pos[1] - before[1]));
@@ -135,7 +194,38 @@ static void w_event(void *user, unsigned kind, uint32_t id, const float pos[3], 
         break;
     }
 }
+/* level.c actor_move_slot: the actor in `slot` on the OpenCE mover (the door and scenery post clips are not modelled here), else the old move */
+static int w_move_slot(void *user, int slot, float pos[3], const float delta[3]) {
+    if (!amove_on() || slot < 0 || slot >= GP_MAX_ACTORS) return w_move(user, pos, delta);
+    const gameplay_actor_t *a = &shot_game->actors[slot];
+    amove_body_t who = { a->id, a->variant_tag, a->kind, 0, a->yaw };
+    float before[2] = { pos[0], pos[1] };
+    double t0 = now_us();
+    int blocked = amove_step((unsigned)slot, &who, shot_game->tick, pos, delta);
+    step_us_total += now_us() - t0; step_timed++;
+    move_calls++;
+    blocked_calls += (unsigned long)blocked;
+    float made = sqrtf((pos[0] - before[0]) * (pos[0] - before[0]) + (pos[1] - before[1]) * (pos[1] - before[1]));
+    float want = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
+    thwarted_calls += made < 0.5f * want;
+    return blocked;
+}
 static const gameplay_world_t combat = { .trace = w_trace, .move = w_move, .event = w_event };
+static int settle_slot_of(void *user, unsigned body, amove_slot_t *out) {
+    (void)user;
+    if (body >= GP_MAX_ACTORS) return 0;
+    gameplay_actor_t *a = &((gameplay_t *)shot_game)->actors[body];
+    if (!a->occupied || a->state == GP_DEAD || a->dormant) return 0;
+    out->pos = a->pos; out->who = (amove_body_t){ a->id, a->variant_tag, a->kind, 0, a->yaw };
+    return 1;
+}
+
+/* level.c actor_fall_kills: a body past the tag's maximum falling velocity is killed (bipeds.c:837-850), after the update. */
+static unsigned long fell_kills;
+static void fall_kills(gameplay_t *g) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++)
+        if (amove_fell((unsigned)i) && g->actors[i].occupied && g->actors[i].state != GP_DEAD) { fell_kills++; gameplay_damage_actor(g, i, 10000, &combat); }
+}
 
 /* The ai_world_t trace: a point ray (level.c ai_trace). */
 static float ai_trace_cb(void *user, const float a[3], const float b[3]) { return w_trace(user, a, b, 0.0f); }
@@ -146,10 +236,34 @@ static float ai_body_cb(void *user, const float a[3], const float b[3]) {
     float length = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
     if (length < 1.0e-4f) return 1.0f;
     unsigned long keep_b = blocked_calls, keep_m = move_calls, keep_t = thwarted_calls;
+    double t0 = now_us();
+    in_probe = 1;
     w_move(user, pos, delta);
+    in_probe = 0;
+    probe_us_total += now_us() - t0; probe_timed++;
     blocked_calls = keep_b; move_calls = keep_m; thwarted_calls = keep_t;   /* a probe is not a step of the unit */
     float made = sqrtf((pos[0] - a[0]) * (pos[0] - a[0]) + (pos[1] - a[1]) * (pos[1] - a[1]));
     return made >= 0.999f * length ? 1.0f : made / length;
+}
+/* level.c ai_body_trace_actor: with the OpenCE mover the stateless probe of THIS actor's biped row */
+static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const float a[3], const float b[3]) {
+    if (!amove_on()) return ai_body_cb(user, a, b);
+    float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
+    float length = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
+    if (length < 1.0e-4f) return 1.0f;
+    amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
+    amove_frame_t fr;
+    amove_frame_read_reset(&fr);
+    double t0 = now_us();
+    float reach = 1.0f;
+    amove_probe_reach(&who, pos, delta, &reach);   /* the share of the walk along the slope; a drop counts as blocked */
+    double us = now_us() - t0;
+    probe_us_total += us; probe_timed++;
+    amove_frame_read_reset(&fr);
+    if (fr.probe_steps > probe_steps_max) probe_steps_max = fr.probe_steps;
+    if (fr.probe_steps > 100) probe_over_100++;
+    if (us > probe_us_max) probe_us_max = us;
+    return reach >= 0.999f ? 1.0f : reach;
 }
 static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb, NULL };
 #else
@@ -265,6 +379,7 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
     static const uint8_t zero[1] = { 0 };
     ai_data_t d = synthetic(B);
     new_campaign(1, enc0, zero, zero);
+    amove_reset_all();
     gameplay_init(&game, 1, 12345);
     game.player.god_mode = 1;
     float feet[3] = { far_player[0], far_player[1], far_player[2] };
@@ -293,6 +408,8 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
         }
         ai_update(&state, &d, &campaign, &game, &ai_world_default);
         gameplay_update(&game, GP_STEP, feet, &combat);
+        amove_settle(game.tick, settle_slot_of, NULL);   /* level.c actor_settle */
+        fall_kills(&game);
         float moved = dist2d(a->pos, prev);
         int travelling = a->goal_valid || a->moving;
         if (moved > 1e-5f) {
@@ -346,8 +463,8 @@ static void run_leg(const float A[3], const float B[3], const float *player, uns
     m->ai_ticks += t;
     m->shots += (long)(shots - s0);
     if (verbose)
-        printf("LEG %s A(%.2f %.2f %.2f) B(%.2f %.2f %.2f) kind %u %s ticks %ld blocked %lu left %.2f\n", player ? "fight" : "walk", A[0], A[1], A[2], B[0], B[1],
-               B[2], kind, arrived ? "ok" : "NOARRIVE", t, blocked_calls - b0, dist2d(a->pos, B));
+        printf("LEG %s A(%.2f %.2f %.2f) B(%.2f %.2f %.2f) kind %u %s ticks %ld blocked %lu left %.2f E(%.2f %.2f %.2f)\n", player ? "fight" : "walk", A[0], A[1], A[2], B[0], B[1],
+               B[2], kind, arrived ? "ok" : "NOARRIVE", t, blocked_calls - b0, dist2d(a->pos, B), a->pos[0], a->pos[1], a->pos[2]);
 }
 
 /* Sums two metric sets (the longest / the largest take the maximum). */
@@ -438,6 +555,7 @@ static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_
         pl[k] = p >= 0 ? (uint8_t)p : 0;
     }
     new_campaign(count, encs, sq, pl);
+    amove_reset_all();
     gameplay_init(&game, 1, 777);
     game.player.god_mode = 1;
     memcpy(game.player_pos, player, 12);
@@ -462,6 +580,8 @@ static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_
             }
         ai_update(&state, d, &campaign, &game, &ai_world_default);
         gameplay_update(&game, GP_STEP, player, &combat);
+        amove_settle(game.tick, settle_slot_of, NULL);
+        fall_kills(&game);
         for (unsigned k = 0; k < count; k++) {
             gameplay_actor_t *a = &game.actors[k];
             if (a->state == GP_DEAD) continue;
@@ -492,6 +612,25 @@ static void run_encounter(const ai_data_t *d, uint32_t e, unsigned variant, enc_
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: ai_walk_test a10a.dcc a10a.dcb a10a.dcv ai.bin\n"); return 2; }
     if (load_level(argv[1], argv[2], argv[3]) != 0) { fprintf(stderr, "level load failed\n"); return 2; }
+    {
+        const char *props = getenv("AI_PROPS");
+        int placed = props ? load_props(props) : 0;
+        printf("props_placed %d\n", placed);
+        CHECK(placed >= 0);
+    }
+    {   /* the mover: AI_MOVER=old keeps the old path, else the .dcm next to the .dcc (a BSP without one runs the old path, as level.c does) */
+        const char *want = getenv("AI_MOVER");
+        char dcm[1024];
+        snprintf(dcm, sizeof dcm, "%s", argv[1]);
+        size_t n = strlen(dcm);
+        if (n > 4) memcpy(dcm + n - 4, ".dcm", 4);
+        amove_set_enabled(!(want && !strcmp(want, "old")));
+        int rc = amove_load(dcm);
+        gameplay_set_move_actor(w_move_slot);          /* level.c load_assets: registered, w_move_slot falls back to w_move when the mover is off */
+        ai_set_body_trace_actor(ai_body_actor_cb);
+        printf("mover_bip %d\n", amove_on());
+        if (want && !strcmp(want, "bip")) CHECK(rc == 0);
+    }
     shot_game = &game;
     verbose = argc > 5 ? (!strcmp(argv[5], "-vvv") ? 3 : !strcmp(argv[5], "-vv") ? 2 : 1) : 0;
     ai_data_t real;
@@ -550,6 +689,10 @@ int main(int argc, char **argv) {
         }
     }
     CHECK(runs >= 3);
+    printf("fell_kills %lu\n", fell_kills);
+    printf("probe_steps_max %lu\nprobe_over_100_steps %lu\nprobe_us_max %.1f\n", probe_steps_max, probe_over_100, probe_us_max);
+    printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
+           probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;
 }

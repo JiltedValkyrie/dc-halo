@@ -67,26 +67,30 @@ class A30Tests(unittest.TestCase):
         cls.models = {r["name"]: r for r in json.loads((A30 / "models.json").read_text())}
         cls.vehicles = json.loads((A30 / "vehicles.json").read_text())
 
-    def test_every_placed_vehicle_is_within_the_budget(self):
+    def test_every_placed_vehicle_is_halo_lods(self):
+        """User ruling 2026-10-21 (convert_models HALO_LODS): every vehicle is Halo's own levels of detail, never decimated, so no budget gate;
+        near = the low slot (vehicle.c VEHICLE_NEAR_SLOT), far = super low."""
         model = self.vehicles["model"]
         placed = {t["path"] for k, t in enumerate(model["types"]) if any(p["type"] == k for p in model["placements"])}
         self.assertEqual(len(placed), 5)                           # warthog, banshee, pelican, c_dropship, lifepod_entry (lifepod: no placement)
         for path in placed:
             lod = self.models[path].get("vehicle_lod")
             self.assertIsNotNone(lod, path)
-            self.assertLessEqual(lod["near_tris"], cm.VEHICLE_MAX_TRIANGLES, path)
+            self.assertTrue(lod["halo_lods"], path)
+            self.assertIsNone(lod["budget"], path)
+            self.assertFalse(lod["far_decimated"], path)
             self.assertGreater(lod["near_tris"], 100, path)
             self.assertLessEqual(lod["far_tris"], lod["near_tris"] + 1, path)
-            self.assertEqual(lod["near_slot_name"], "low", path)   # the Halo-64 preference picks the low slot on every a30 vehicle
-            self.assertEqual(lod["budget"], 600)
+            self.assertEqual(lod["near_slot_name"], "low", path)
+            self.assertEqual([t["tier"] for t in self.models[path]["tiers"]], ["balanced", "fidelity", "xtreme"], path)
+        self.assertEqual(self.models["vehicles\\c_dropship\\c_dropship"]["vehicle_lod"]["near_tris"], 2956)   # Halo has one dropship geometry
 
     def test_the_warthog_numbers(self):
         w = self.models["vehicles\\warthog\\warthog"]["vehicle_lod"]
-        self.assertEqual((w["near_slot"], w["far_slot"], w["far_decimated"]), (1, 0, True))
-        self.assertLessEqual(w["near_tris"], 600)
-        self.assertGreaterEqual(w["near_tris"], 500)
-        self.assertLess(w["far_tris"], w["near_tris"])
-        self.assertGreater(self.models["vehicles\\warthog\\warthog"]["triangles"], 0)
+        self.assertEqual((w["near_slot"], w["far_slot"], w["far_decimated"]), (1, 0, False))
+        self.assertEqual((w["near_tris"], w["far_tris"]), (588, 588))   # Halo's low; its super low is the same geometry
+        self.assertEqual([(t["tier"], t["triangles"]) for t in self.models["vehicles\\warthog\\warthog"]["tiers"]],
+                         [("balanced", 924), ("fidelity", 1772), ("xtreme", 2798)])   # medium, high, super high
 
     def test_the_unplaced_palette_entry_keeps_the_old_rule(self):
         """vehicles\\lifepod\\lifepod has no a30 placement; a hard-surface model the decimator cannot bring under 700, so it is not converted with

@@ -1,0 +1,79 @@
+"""The ASSETS debug tier (DEBUG INFO: OFF / SIMPLE / VERBOSE / ASSETS; src/asset_stats.h, level.c, docs/PROFILING.md "ASSETS").
+
+tests/asset_stats_test.c compiles the real header (codenames, the per model table, sorting, overflow, the fixed width cells). The wiring tests read level.c,
+menu.c and main.c: the tier cycles through four values, the table is only filled while the tier is on, draw_part adds a part, draw_models counts the
+placements, the frame reset clears the table, and VERBOSE keeps its own rows. Diagnostics only: no gameplay or drawing code reads asset_stats."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = shutil.which(os.environ.get("CC", "gcc"))
+LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+
+
+class HeaderTests(unittest.TestCase):
+    @unittest.skipUnless(CC, "host compiler unavailable")
+    def test_table_codenames_and_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/asset_stats_test.c"), "-o", str(exe)], check=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("asset_stats_test: ok", run.stdout)
+
+
+class WiringTests(unittest.TestCase):
+    def test_four_tiers_in_the_menus_and_the_level(self):
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(menu.count("INPUT_LEFT)?3:1))%4"), 1)
+        self.assertEqual(menu.count("INPUT_LEFT) ? 3 : 1)) % 4"), 1)
+        self.assertIn("clamp(m->debug_info, 0, 3)", menu)
+        self.assertEqual(main.count('"ASSETS"'), 2)                                      # pause menu and settings page
+        self.assertIn("level>3?3:level", LEVEL)
+        self.assertIn("show_stats = (show_stats + 1) % 4", LEVEL)
+
+    def test_the_table_is_filled_only_while_the_tier_is_on(self):
+        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);", LEVEL)
+        self.assertIn("if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);", LEVEL)
+        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);", LEVEL)
+        reset = re.search(r"static void frame_counters_reset\(void\) \{\n(.*?)\n    frame_triangles = 0;", LEVEL, re.S).group(1)
+        self.assertIn("asset_stats_clear", reset)
+
+    def test_nothing_but_the_overlay_reads_the_table(self):
+        uses = [m.start() for m in re.finditer(r"\basset_stats\b(?![_.])", LEVEL)]   # the table itself, not asset_stats_part() or the header's name
+        reads = [LEVEL[:u].count("\n") + 1 for u in uses]
+        build = LEVEL.index("static void assets_build(")
+        build_end = LEVEL.index("static void draw_assets(")
+        outside = [line for u, line in zip(uses, reads) if not (build <= u < build_end)]
+        for line in outside:
+            text = LEVEL.splitlines()[line - 1]
+            self.assertTrue("asset_stats_part(" in text or "asset_stats_instance(" in text or "asset_stats_clear(" in text or "static asset_stats_t asset_stats" in text,
+                            f"level.c:{line}: {text.strip()}")
+
+    def test_verbose_and_assets_share_the_rows_without_mixing(self):
+        self.assertIn("if(show_stats==2) draw_verbose(", LEVEL)
+        self.assertIn("else if(show_stats==STATS_ASSETS) draw_assets(", LEVEL)
+        self.assertIn("vb_owner!=2", LEVEL)
+        self.assertIn("vb_owner!=STATS_ASSETS", LEVEL)
+
+    def test_the_list_fits_the_row_table(self):
+        rows = int(re.search(r"#define ASSET_LIST_ROWS (\d+)", LEVEL).group(1))
+        vb_rows = int(re.search(r"#define VB_ROWS (\d+)", LEVEL).group(1))
+        self.assertLessEqual(rows + 2, vb_rows)                                          # header and the tail
+
+
+class DocsTests(unittest.TestCase):
+    def test_profiling_doc_describes_the_tier(self):
+        text = (ROOT / "docs/PROFILING.md").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("ASSETS", text)
+        self.assertIn("asset_stats.h", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -51,6 +51,16 @@ float atmofog_density_at(const atmofog_params_t *p, float depth);
 /* The PVR fog table for p: table[0..128] (0 farthest) and the far depth for pvr_fog_far_depth. 0 (table untouched) when there is no fog. */
 int atmofog_table(const atmofog_params_t *p, float table[ATMOFOG_TABLE], float *far_depth);
 
+/* Dreamcast departure, not OpenCE: VIDEO draw distance under 100% cuts the BSP at a nearer far clip, and OpenCE's fog does not reach full
+ * density there (a30 and b30 outdoors stop at 0.5), so the cut showed as a hard edge. With clip > 0 a second layer of the same fog colour
+ * rises from 0 at (ATMOFOG_CLIP_OPAQUE - ATMOFOG_CLIP_FADE) x clip to 1 at ATMOFOG_CLIP_OPAQUE x clip: density = f + (1 - f) x ramp, f the
+ * OpenCE term. Opaque short of the clip, so geometry drawing in at the clip is already solid fog (user boot 2026-10-21: at 100% of the clip
+ * the draw-in still showed). The far depth is then at least the clip. clip 0 (100%, cutscenes) is atmofog_table exactly. */
+#define ATMOFOG_CLIP_OPAQUE 0.9f
+#define ATMOFOG_CLIP_FADE 0.3f
+int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth);
+float atmofog_density_clipped(const atmofog_params_t *p, float clip, float depth);
+
 /* The view depth table entry i stands for, for a far depth D: D / s_i. */
 float atmofog_entry_depth(unsigned i, float far_depth);
 

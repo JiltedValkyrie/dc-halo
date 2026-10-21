@@ -28,7 +28,7 @@ Disc layout (assets_build/disc/):
   a10/audio/{music,dialog,cutscene}.bin + dialogue_index.bin    AICA ADPCM (streamed)
   a10/audio/dialogue_index.bin     bounded voice/music index
   a10/campaign/a10.dccp            campaign predicates, tracks, actors, doors
-  a10/campaign/doorcoll.pak, objcoll.pak   door / scenery collision models (convert_door_collision.py, convert_object_collision.py)
+  a10/campaign/doorcoll.pak, objcoll.pak, objfeat.pak   door / scenery collision models and the scenery's collision features (convert_door_collision.py, convert_object_collision.py)
   a10/campaign/cinematics.bin      in-engine cinematic cameras/actors/audio cues
   a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_index.bin          AICA ADPCM effects split by residency group
   a10/sfx/sfx_play.bin + aivox.bin  the play group (blocks the feature exporters add) and the unit vocal table (tools/assets/aivox.py)
@@ -52,6 +52,7 @@ A10 = DISC / "a10"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_map  # noqa: E402  (Alpha map staging)
 import player_body  # noqa: E402  (the Chief's third-person body: the player corpse, M4)
+import mover_files  # noqa: E402  (every BSP needs its .dcm: the OpenCE mover is not optional on a disc, K2-C3)
 
 STEPS = {
     "loading": ["tools/assets/convert_loading.py"],
@@ -300,6 +301,37 @@ def vocals_report(source):
 GRAPH_SIBLINGS = (0xA0000000, 0xC0000000, 0x20000000)   # DCDA damage, DCWC stance, DCDV device rows (convert_anims.py), keyed by the antr tag
 
 
+# The OpenCE biped mover (src/actor_mover.c over src/bipmove.c) holds, for the ONE BSP that is loaded: its bsp/<name>.dcm (read in place), the bipmove_bsp_t with the decode caches
+# (sizeof(bipmove_bsp_t) 288 + its decode cache 37,152 = 37,440 on x86-64, never more on the SH4: its pointers are half the size) and, shared by every loaded BSP, the feature list scratch
+# (sizeof scratch_t = 77,332). A map with scenery collision (campaign/objfeat.pak, K2-C2) also holds the scenery's collision features: the pak + one 288 B part table per part + ONE shared decode cache
+# (18,592 B): object_mover_bytes. A BSP
+# without a .dcm runs the old mover and holds none of it. tests/test_actor_mover.py compiles bipmove.c and checks both constants.
+# The player walks on this mover in EVERY BSP (src/level.c load_bsp loads the .dcm of each one; K2), so every BSP with a .dcm counts it, whether a walking unit is placed in it or not
+# (until K2 only the BSPs with a walking spawn row held it).
+MOVER_STRUCT_BYTES = 37440
+MOVER_SCRATCH_BYTES = 77332
+MOVER_PART_BYTES = 288
+MOVER_OBJECT_CACHE_BYTES = 18592
+
+
+def mover_bytes(area):
+    """Main RAM the OpenCE mover holds while BSP `area` (path without suffix) is loaded; 0 without a .dcm (the old mover runs and holds none of it)."""
+    dcm = area.with_suffix(".dcm")
+    return dcm.stat().st_size + MOVER_STRUCT_BYTES + MOVER_SCRATCH_BYTES if dcm.exists() else 0
+
+
+def object_mover_bytes(campaign):
+    """Main RAM the placed objects' collision features hold for a map (src/objcoll.c objcoll_load_features): campaign/objfeat.pak read in place, a part table per part, ONE shared
+    decode cache. 0 without an objfeat.pak (no scenery collision: the old mover would run on that map, src/level.c)."""
+    pak = Path(campaign) / "objfeat.pak"
+    if not pak.exists():
+        return 0
+    import struct
+    with pak.open("rb") as stream:
+        parts = struct.unpack("<4sIII", stream.read(16))[2]
+    return pak.stat().st_size + parts * MOVER_PART_BYTES + MOVER_OBJECT_CACHE_BYTES
+
+
 def graph_bytes(anims, graphs):
     """Bytes of the graph rows `graphs` (0x80000000 | antr) and of the damage / stance / device rows that sit beside each one."""
     return sum(anims[key][1] for key in graphs) + sum(anims[sibling | (key & 0x7FFFFFFF)][1]
@@ -396,11 +428,12 @@ def campaign_dependencies(source, staged):
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision_bytes = area.with_suffix(".dcc").stat().st_size
             light_bytes = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0   # object light grid (optional)
+            mover = mover_bytes(area)
             areas[bsp_name] = dict(placements=count, models=len(needed), model_bytes=model_bytes,
                                    animation_graphs=len(graphs), animation_bytes=animation_bytes,
                                    player_body_bytes=body_share,
-                                   bsp_bytes=bsp_bytes, collision_bytes=collision_bytes, object_light_bytes=light_bytes,
-                                   main_ram_asset_floor=bsp_bytes + collision_bytes + light_bytes + model_bytes + animation_bytes + campaign_bytes)
+                                   bsp_bytes=bsp_bytes, collision_bytes=collision_bytes, object_light_bytes=light_bytes, mover_bytes=mover,
+                                   main_ram_asset_floor=bsp_bytes + collision_bytes + light_bytes + mover + model_bytes + animation_bytes + campaign_bytes)
     if missing:
         raise ValueError(f"campaign model tags absent from models.pak: {sorted(missing)}")
     return {"available": True, "missing_models": [], "areas": areas,
@@ -410,6 +443,7 @@ def campaign_dependencies(source, staged):
             "cinematic_sfx_tags": sorted(cinema_sfx),
             "audio": audio_report,
             "notes": ["Asset floor excludes executable, stacks, render/skin scratch, per-model rigs, indexes, state and allocator overhead.",
+                      "Includes the OpenCE biped mover of the loaded BSP (mover_bytes: its .dcm + decode caches + the shared feature scratch) when the BSP has a .dcm.",
                       "Every area's floor includes the Chief's third-person body for the player corpse (player_body_bytes: cyborg model + graph + damage rows).",
                       "Includes all authored encounter model types per area, not just currently visible actors.",
                       "Graphs over renderer MAX_GRAPHS may use bind-pose fallback; profile in-engine."]}
@@ -444,6 +478,7 @@ def main(argv):
     if profile_path and "scripted-impostors" in only:
         card_report(profile_path)
 
+    mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")   # a missing / stale .dcm or objfeat.pak is a build failure: the fallback mover cannot leave the a30 start pod
     if DISC.exists():
         # Refuse a junction/symlink that redirects recursive removal elsewhere.
         if DISC.resolve() != ROOT.resolve() / "assets_build" / "disc":
@@ -461,12 +496,12 @@ def main(argv):
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn", ".dcl"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl"):
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak"):
+    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak", "objfeat.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

@@ -69,7 +69,8 @@ typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct 
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
 static int far_scenery(const placement_t *pl) { (void)pl; return 0; }
-static float scenery_far_reach(void) { return far_gameplay; }
+/* level.c object_reach_rule (OBJECT DISTANCE) is tested on its own below; placement_reach only asks it: a gameplay vehicle is the far clip, the rest has no rule */
+static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) { (void)m; *fades = 0; return pl->vehicle ? far_gameplay : 0.0f; }
 typedef struct { float m[12]; } anim_mat_t;
 static int cinema_mode, samples;
 static float cam[3];
@@ -87,8 +88,9 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     placement_t placement = {scripted,movie_star,0,g_rep,{0,0},0,-1}, *pl=&placement;
     void *motion=animated_atlas&&placement_may_card(m,pl)?(void*)1:0;   /* level.c placement_motion: a Card placement's clip */
     int translucent=0,posed=scripted,lod_pressure=0,posed_device=0;   /* posed_device: level.c draw_models, a machine off its bind pose */
-    int performance_chief_far=0;   /* level.c draw_models: the Performance cutscene Chief past ACTOR_LOW_DISTANCE; this fixture has no Chief (the copied initializer reads it) */
+    int halo_lod_far=0;   /* level.c draw_models: a Halo LOD model (the Chief) below its OpenCE far cutoff; this fixture has no Chief (the copied initializer reads it) */
     (void)loading_bsp;
+    int reach_fades; float object_reach_wu = object_reach_rule(m, pl, &reach_fades); (void)reach_fades;   /* level.c draw_models: the choice reads it for beyond_mesh */
     unsigned verts_left=2000,floor=0,start=2000;
     float dist2=distance*distance,size=100000;
 ''' + choice + r'''

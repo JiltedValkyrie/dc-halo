@@ -322,12 +322,12 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(stats["env"], [])
         self.assertTrue(all(p[6] == 0 and p[7] == 0 for p in part_rows(blob)))
 
-    def test_armor_is_not_exempt_from_the_triangle_budget(self):
-        """FULL_DETAIL_MODELS keeps the VISOR part whole, not every part with a reflection (the armor must stay in the 1200 budget)."""
-        self.assertFalse(er.ENV_SPECS[er.ARMOR].full_detail)
-        self.assertTrue(er.ENV_SPECS[er.VISOR].full_detail)
+    def test_the_chief_is_never_decimated(self):
+        """User ruling 2026-10-21 (convert_models HALO_LODS): the Chief is Halo's own levels of detail, so armor and visor are whole in every
+        geometry; the old visor-only exemption from the 1200 budget (FULL_DETAIL_MODELS) is gone."""
+        self.assertEqual(cm.halo_lods_of("characters\cyborg\cyborg"), ("low", "super low", ("medium", "high", "super high")))
         src = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf8")
-        self.assertIn("env_src[p[\"shader index\"]][2].full_detail", src)
+        self.assertNotIn("FULL_DETAIL_MODELS", src)
 
     def test_models_without_a_reflection_stay_byte_compatible(self):
         blob, stats, _ = convert([soso(bitmap(5), index=1), soso(None, index=2)])
@@ -846,41 +846,41 @@ class RealDataTests(unittest.TestCase):
         self.assertEqual([r[14] for r in rows], [0, 0, 3, 1])           # armor: full level only; visor: from level 1
         self.assertAlmostEqual(rows[3][7], 0.447059, places=5)
         self.assertEqual([round(x, 3) for x in rows[2][3:11]], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # armor: perpendicular = parallel = white, brightness 1: flat
-        tier_off, tier_count = struct.unpack_from("<II", blob, 88)   # the hero tiers (test_model_tier) follow the env table and end the blob
+        tier_off, tier_count = struct.unpack_from("<II", blob, 88)   # the Halo LOD tiers (test_model_tier) follow the env table and end the blob
         self.assertLessEqual(env_off + 4 * 56, tier_off)
-        self.assertEqual(len(blob), tier_off + 4 * tier_count)
+        self.assertEqual(len(blob), tier_off + 8 + 2 * (tier_count >> 16) * (tier_count & 0xFFFF))
         parts = part_rows(blob)
         visor = [i for i, p in enumerate(parts) if p[0] == 3 and p[6]]
-        self.assertEqual(len({parts[i][2:] for i in visor}), 1)   # one visor; a hero tier repeats its record (same vertices and alternatives)
-        base = parts[visor[0]]
+        self.assertEqual(len({parts[i][2:] for i in visor}), 4)   # every near geometry (low, medium, high, super high) has its own visor
+        base = [parts[i] for i in visor if parts[i][5] // 3 == 104][0]   # the super high visor (Xtreme)
         alt1, alt2 = parts[base[6] - 1], parts[base[7] - 1]
         self.assertEqual((alt1[0], alt2[0]), (3, 3))
         self.assertEqual((base[5] // 3, alt1[5] // 3, alt2[5] // 3), (104, 416, 1664))
         self.assertEqual((base[3], alt1[3], alt2[3]), (69, 241, 897))
         self.assertTrue(all(p[6] == 0 and p[7] == 0 for i, p in enumerate(parts) if i not in visor))   # nothing else has alternatives (the armor's base mesh is the pass)
-        self.assertEqual(stats["env_tess"], [{"part": visor[0], "level": 1, "vertices": 241, "triangles": 416},
-                                            {"part": visor[0], "level": 2, "vertices": 897, "triangles": 1664}])
+        self.assertEqual([(t["part"], t["level"]) for t in stats["env_tess"]], [(i, level) for i in visor for level in (1, 2)])
+        self.assertEqual([t["triangles"] for t in stats["env_tess"]], [32, 128, 128, 512, 160, 640, 416, 1664])   # 4x / 16x of the 8, 32, 40, 104 visors
 
-    def test_budgeted_chief_keeps_only_the_visor_whole(self):
-        """Review follow-up: the seated Chief rides in the a30 Warthog (test_vehicle_draw A30BudgetTests triangle gate), so only the visor part is
-        exempt from the 1200 budget (the armor, which now has a reflection too, is NOT).  Undecimated he is 2176 triangles; budgeted with a whole visor 1423.
-        The tessellated alternatives are not part of that count (stats triangles / vertices = the geometry)."""
+    def test_chief_is_halo_lods_whatever_the_budget(self):
+        """User ruling 2026-10-21 (convert_models HALO_LODS): no budget decimates the Chief. lod0 is Halo's low geometry (644 triangles, 653 with the
+        weakly wound ones doubled), lod1 its super low (310 / 313); the stats triangles / vertices are those two, the seated Chief gate of
+        test_vehicle_draw (was 1423 decimated). The tessellated alternatives and the tier geometries are not part of that count."""
         tag = [t for t in self.m.tags if t.index == 1386][0]
         with mock.patch.dict(cm.BUDGETS, {1386: 1200, -1: 0}, clear=True):
             blob, stats, _ = cm.convert(self.m, tag)
-        self.assertEqual(stats["triangles"], 1423)          # was 1423 before the upgrade: the gate 558 + 1423 + 816 = 2797 is unchanged
-        self.assertEqual(stats["vertices"], 1952)
-        self.assertEqual((stats["env_extra_vertices"], stats["env_extra_triangles"]), (241 + 897, 416 + 1664))
+        self.assertEqual((stats["triangles"], stats["vertices"]), (653 + 313, 636 + 507))
+        self.assertEqual((stats["env_extra_vertices"], stats["env_extra_triangles"]), (30 + 90 + 79 + 285 + 103 + 365 + 241 + 897,
+                                                                                       32 + 128 + 128 + 512 + 160 + 640 + 416 + 1664))
         rows = part_rows(blob)
         env_off = struct.unpack_from("<I", blob, 80)[0]
         visor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] == 222][0]
         armor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] == 43][0]
         visor = [r for r in rows[:5] if r[0] == visor_shader]
-        self.assertEqual([r[5] // 3 for r in visor], [104])   # the whole super high visor, not its share of the budget (60)
+        self.assertEqual([r[5] // 3 for r in visor], [8])        # the low geometry's own visor
         armor = [r[5] // 3 for r in rows[:5] if r[0] == armor_shader]
-        self.assertEqual(armor, [1134, 153])                    # near and far, inside the budget (1134 + the visor and the small parts = 1423)
+        self.assertEqual(armor, [613, 313])                      # near (low) and far (super low), whole
         self.assertEqual(len(self.tris) // 3, 104)
-        self.assertEqual(len(rows), 7 + 2 * 4)   # + the Balanced and Fidelity tiers (test_model_tier), four parts each
+        self.assertEqual(len(rows), 5 + 2 + 3 * (4 + 2))   # low + super low, its visor's 2 alternatives, then medium / high / super high: 4 parts + 2 each
 
     def test_pole_fade_removes_the_sphere_map_streaks(self):
         """Review 1, defect 1, extended to the tessellations: the real visor meshes from cameras all around and up to 80 degrees above.  A pixel's uv from the
@@ -957,7 +957,7 @@ class RealDataTests(unittest.TestCase):
         self.assertLess(rms[2], 5.0)
 
     def test_armor_mask_and_whole_pass(self):
-        """The armor reflection on the budgeted Chief: the soso values, the per vertex mask, and the whole pass against OpenCE's per pixel result on the same
+        """The armor reflection on the Chief's lod0 (Halo's low geometry since 2026-10-21; the numbers below were measured on the 1200 budget version): the soso values, the per vertex mask, and the whole pass against OpenCE's per pixel result on the same
         mesh.  Measured on the full sweep (48 cameras): mask fit rms 29.9 (sampled at the vertex 48.8, best constant 58.6), whole pass rms 12.1 against
         22.0 for a constant mask; the mapping alone (exact mask) 7.1."""
         tag = [t for t in self.m.tags if t.index == 1386][0]
@@ -971,7 +971,7 @@ class RealDataTests(unittest.TestCase):
         part = [p for p in parts if p[0] == 2][0]
         v = Va[part[2]:part[2] + part[3]]
         tris = Ia[part[4]:part[4] + part[5]].astype(np.int64).tolist()
-        self.assertEqual(len(tris) // 3, 1134)
+        self.assertEqual(len(tris) // 3, 613)   # Halo's low armor part, whole
         red = er.reflection_mask(self.m, soso_node)
         us, vs = tag.node["base map u scale"] or 1.0, tag.node["base map v scale"] or 1.0
         uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us * soso_node["map u scale"], vs * soso_node["map v scale"]])
@@ -979,7 +979,7 @@ class RealDataTests(unittest.TestCase):
         self.assertGreater(len(set(stored.tolist())), 20)    # a real mask, not a flat 255
         rms, _, const_rms, texels = er.mask_fit_error(red, uv, tris, stored)
         self.assertGreater(texels, 100000)
-        self.assertLess(rms, 0.6 * const_rms)   # measured 29.9 against 58.6
+        self.assertLess(rms, 0.65 * const_rms)   # Halo's low armor (636 vertices): 37.3 against 59.3; the 1200 budget mesh was 29.9 against 58.6
         faces = er.read_cube(self.m, cube.node["bitmap data"][0])
         tex = er.bake_sphere(faces, 128)
         centre = (v["p"].min(0) + v["p"].max(0)) / 2

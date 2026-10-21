@@ -510,6 +510,12 @@ Port:
 - Machines keep `doorcoll.pak` through `devices_trace`. `door_blast_collision` (a10, b30) is scenery, so it collides through
   objcoll; it is a different object from the doors, nothing counts twice.
 
+K2-C2 (2026-10-21), the OpenCE mover: the player and the actors do NOT sweep these hulls any more. The same coll tag parts are also exported as OpenCE collision FEATURES
+(`campaign/objfeat.pak`, [ASSETS.md](ASSETS.md) "Object collision features"), `objcoll_gather` hands the parts near a sphere to `bipmove.c` (`bipmove_set_objects`), and
+`collision_get_features_in_sphere`'s object pass puts them in the SAME list as the structure's features (physics/collisions.c :930-960, collision_models.c :295), resolved by one
+`collision_move_pill`. `level.c` loads `objfeat.pak` after `objcoll.pak` (`objcoll_load_features`); a map with parts but no usable `objfeat.pak` runs the old mover (the mover is declined at
+the BSP load). `objcoll_trace` (the hulls) still serves rays, projectiles, sight, the fallback mover and the clearance traces. docs/PERF_NOTES.md "K2-C2".
+
 Departures (Dreamcast):
 
 - Permutation 0 per region, to match the renderer. OpenCE picks a random permutation per region at `object_new`
@@ -525,7 +531,7 @@ Departures (Dreamcast):
   unless the new model is some palette object's model with a coll tag.
 - Uniform placement scale only (`placement_t.scale`); the sweep is exact in scaled space.
 
-Tests: `tests/test_object_collision.py` (`object_collision_test.c`), `tests/test_object_collision_convert.py`,
+Tests: `tests/test_object_features.py` (`objfeat_test.c`: the features against a polygon oracle), `tests/test_object_collision.py` (`object_collision_test.c`), `tests/test_object_collision_convert.py`,
 `tests/test_object_collision_level.py`, `tests/test_collision.py` (hook), `tests/test_door_collision.py`.
 
 ## Verification
@@ -589,20 +595,28 @@ direction and only when the hit normal is within ~37 degrees of square to it:
    body sideways by that move's length once per slide, like an edge cylinder pushing OpenCE's sphere off.
 
 Remaining differences: no real edge normals, scenery (`objcoll.c`) gets rule 1 but not rule 2 (the push is model space), and
-rule 2 needs a few frames to clear a recess. `COLL_STEP` step-up is untouched. Tests: `tests/collision_test.c`
+rule 2 needs a few frames to clear a recess. (K2 2026-10-21: the `COLL_STEP` step-up this paragraph left untouched is DELETED, and with it rules 1 and 2 for every body on the OpenCE mover: see the next section and docs/PERF_NOTES.md "The player on OpenCE's mover". The rules still serve the fallback mover and the clearance traces.) Tests: `tests/collision_test.c`
 `wall_bump_regression` (rib, recess, deep rib still blocks).
 
-## Player collision: low blast-door jamb lips (src/level.c `device_step`)
+## Player collision: low blast-door jamb lips (K2 2026-10-21: `device_step` DELETED)
 
-OpenCE evidence: `units/bipeds.c` `biped_update_physics` calls `physics/collisions.c` `collision_move_pill`, which gathers a
-machine coll tag's vertex, convex-edge and surface features through `collision_get_features_in_sphere`; it does not make the
-door jamb an infinite plane. The port's point-ring approximation already has `COLL_STEP` for low BSP lips, but the machine
-post-clip ran after that step pass, so a low blast-door jamb lip stopped the body at either edge.
+The port used to carry `device_step` in src/level.c: after a machine hit it retried the horizontal move `COLL_STEP` higher and dropped back onto a walkable landing, so a low
+blast-door jamb lip did not stop the body. That was a second step-up invention (OpenCE has no step code). It is gone, together with the BSP one in `coll_slide_height`.
 
-Dreamcast adaptation: only after a machine hit, `device_step` retries the horizontal move at `COLL_STEP` higher, verifies both
-the upward and raised paths against the same machine coll tags, then requires a walkable landing. It never applies a sideways
-push. A closed door, a jamb taller than `COLL_STEP`, or a blocked overhead path still blocks; a walkable low lip is crossed
-straight over, matching the relevant OpenCE pill-feature result within the port's collision representation.
+OpenCE evidence: `units/bipeds.c` `biped_update_physics` calls `physics/collisions.c` `collision_move_pill`, which gathers a machine coll tag's vertex, convex-edge and surface
+features through `collision_get_features_in_sphere` and climbs a low lip with the edge cylinder. The player now walks on that mover (src/bipmove.c over the level's features);
+the machine coll tags are NOT features of it yet (plan stage 6), so the panels clip the finished step with both spheres of the pill (`level.c player_clip`). What decides
+whether a lip would now be a wall: what an open door really leaves at floor level. `tests/door_open_walk_test.c` poses EVERY node of every baked door model with the real device
+overlay (`pose_device`'s path: models.pak + anims.pak, the `device position` clip at frame position x (frames - 1); closed, open and three part-open values, no lift, no hiding), walks
+the body 0.3 wu in eight headings from a 0.1 wu lattice and walks each door's own axis on 0.05 wu lines across the width its panels cover. MEASURED (K2-C3, docs/PERF_NOTES.md): closed,
+no axis line gets through (the control); open, a10 (9 posed models; 2 have no position clip and are NOT posed) lets 248 of 470 lines through, d40 (8 posed, 2 unposed) 236 of 418,
+the one model b30 / b40 / c10 / c40 share 26 of 48; of the lines that do not get through, 12 (a10), 14 (d40) and 0 (b30) would pass with the body raised 0.12 wu, i.e. end at a
+threshold edge the deleted `device_step` used to climb (2.5% of the a10 lines of the open pose): those are the lips of the post clip, and no longer rescued. The a30 torpedo bridge
+(a floor machine, 636,008 of the 788,832 sweeps of the first version of this test) is reported separately: its deck blocks 0 sweeps. The first version of this claim ("0 blocked") lifted every panel 3 wu
+instead of posing it and was true by construction. If a later boot finds a door that stops the player at its open threshold, the fix is stage 6b (the machine coll tags as features
+of `collision_move_pill`), not a step in `player_clip`. Placed SCENERY was different (its rims stopped the ring-sampled sphere: the a30 start pod's open end, so `amove_player_clip` kept one prop-only lip step) and is now done: since K2-C2 the scenery
+collision models ARE features of `collision_move_pill` (`campaign/objfeat.pak`, `objcoll.c objcoll_gather`, `bipmove.c append_part`; docs/PERF_NOTES.md "K2-C2", docs/ASSETS.md "Object collision features"),
+the lip step and the actors' prop post clip are deleted, and the pod exit passes on the edge cylinders alone. Only the door panels / machines are still a post clip.
 
 
 ## a10 script gaps filled (events and predicates added after `CAMP_RUMBLE_STOP`)

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "objcoll.h"
+#include "bipmove.h"
 
 #define GRID_MAX_CELLS 65536u   /* cell edge doubles past this (a map's object spread is ~1000 wu, a10 less) */
 
@@ -15,6 +16,11 @@ static const objcoll_part_t *parts;
 static const objcoll_script_t *scripted;
 static coll_model_t *part_models;
 static uint32_t model_count, part_count, script_count;
+/* the part features (objfeat.pak): one bipmove part per objcoll part, sharing ONE decode cache */
+static uint8_t *feat_pak;
+static bipmove_bsp_t *feat_parts;
+static bipmove_cache_t *feat_cache;
+static size_t feat_bytes;
 
 static objcoll_instance_t *inst;
 static uint32_t inst_count, inst_cap;
@@ -22,6 +28,7 @@ static uint32_t inst_count, inst_cap;
 /* XY grid: instance indices per cell (CSR), one visit stamp per instance so a box over several cells is swept once. */
 static uint32_t *cell_start, *cell_items, *stamps, stamp;
 static uint32_t grid_w, grid_h;
+static uint32_t gather_dropped;   /* objects whose parts a gather could not take (BIPMOVE_MAX_OBJECT_PARTS reached) since the last objcoll_clear */
 /* float copies of the grid size, set with it: an unsigned to float conversion switches the FPU to double mode under -m4-single, and these
  * run in every trace */
 static float grid_wm1, grid_hm1, grid_end_x, grid_end_y;
@@ -40,9 +47,58 @@ void objcoll_clear(void) {
     drop_grid();
     free(inst);
     inst = NULL; inst_count = inst_cap = 0;
+    gather_dropped = 0;
+}
+
+static void features_free(void) {
+    bipmove_set_objects(NULL, NULL);
+    if (feat_parts)
+        for (uint32_t i = 0; i < part_count; i++) bipmove_free(&feat_parts[i]);
+    free(feat_parts); bipmove_cache_free(feat_cache); free(feat_pak);
+    feat_parts = NULL; feat_cache = NULL; feat_pak = NULL; feat_bytes = 0;
+}
+
+int objcoll_features_loaded(void) { return feat_parts != NULL; }
+size_t objcoll_features_bytes(void) { return feat_bytes; }
+int objcoll_part_count(void) { return (int)part_count; }
+
+int objcoll_load_features(const char *path) {
+    features_free();
+    if (!pak || !part_count) return -1;
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = n >= 16 ? memalign(32, (size_t)n) : NULL;
+    int ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    uint32_t h[4] = { 0, 0, 0, 0 };
+    if (ok) memcpy(h, buf, sizeof(h));
+    ok = ok && !memcmp(buf, "DCOF", 4) && h[1] == 1 && h[2] == part_count && (size_t)n >= 16 + (size_t)part_count * 8;
+    bipmove_bsp_t *bsps = ok ? calloc(part_count, sizeof(*bsps)) : NULL;
+    bipmove_cache_t *cache = ok ? bipmove_cache_new(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS) : NULL;
+    if (ok && (!bsps || !cache)) ok = 0;
+    uint32_t done = 0;
+    for (; ok && done < part_count; done++) {
+        uint32_t row[2];
+        memcpy(row, buf + 16 + 8 * done, 8);
+        ok = row[0] % 4 == 0 && row[0] <= (uint32_t)n && row[1] <= (uint32_t)n - row[0] &&
+             bipmove_part_init(&bsps[done], pak + parts[done].offset, parts[done].size, buf + row[0], row[1], cache, done * 5u) == 0;
+    }
+    if (!ok) {
+        for (uint32_t i = 0; i < done; i++) bipmove_free(&bsps[i]);
+        free(bsps); bipmove_cache_free(cache); free(buf);
+        return -1;
+    }
+    feat_pak = buf; feat_parts = bsps; feat_cache = cache;
+    feat_bytes = (size_t)n + (size_t)part_count * sizeof(*bsps) + bipmove_cache_bytes(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS);
+    bipmove_set_objects(objcoll_gather, NULL);
+    return 0;
 }
 
 void objcoll_free(void) {
+    features_free();
     objcoll_clear();
     free(part_models); free(pak);
     pak = NULL; models = NULL; parts = NULL; scripted = NULL; part_models = NULL;
@@ -114,6 +170,7 @@ int objcoll_add(int entry, const float pos[3], const float r[9], float scale, in
     for (int k = 0; k < 3; k++)
         for (int j = 0; j < 3; j++) o->rt[k * 3 + j] = r[j * 3 + k];
     o->inv_scale = shz_invf(scale);
+    o->scale = scale;
     /* world box of the model box: centre r*c*s + pos, half extent |r|*e*s */
     shz_vec3_t c = shz_vec3_init((m->lo[0] + m->hi[0]) * .5f, (m->lo[1] + m->hi[1]) * .5f, (m->lo[2] + m->hi[2]) * .5f);
     shz_vec3_t e = shz_vec3_init((m->hi[0] - m->lo[0]) * .5f, (m->hi[1] - m->lo[1]) * .5f, (m->hi[2] - m->lo[2]) * .5f);
@@ -193,6 +250,62 @@ void objcoll_set_hidden_by_placement(int placement, int hidden) {
 
 void objcoll_set_hidden(int instance, int hidden) {
     if (instance >= 0 && (uint32_t)instance < inst_count) inst[instance].hidden = hidden != 0;
+}
+
+uint32_t objcoll_gather_dropped(void) { return gather_dropped; }
+
+/* The parts of the instances a sphere reaches, for bipmove.c (collision_get_features_in_sphere's object pass). Per part, with A = to_node's 3x3 (a rotation: the inverse of the node's bind
+ * rotation), b its translation, rt the placement's world -> model rotation, C = A rt:   node = (inv_scale C) (w - pos) + b      w = pos + scale C^T (node - b)
+ * i.e. the node matrix OpenCE keeps for the object (its placement matrix times the node's bind matrix) and its inverse, both with the placement's scale. */
+
+int objcoll_gather(void *user, const float center[3], float radius, int ignore, struct bipmove_object *out, int cap) {
+    (void)user;
+    int count = 0;
+    if (!built || !inst_count || !feat_parts || cap <= 0) return 0;
+    float lo[3], hi[3];
+    for (int k = 0; k < 3; k++) { lo[k] = center[k] - radius; hi[k] = center[k] + radius; }
+    if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_end_x || lo[1] > grid_end_y) return 0;
+    if (++stamp == 0) { memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
+    uint32_t x0 = cell_x(lo[0]), x1 = cell_x(hi[0]), y0 = cell_y(lo[1]), y1 = cell_y(hi[1]);
+    for (uint32_t y = y0; y <= y1; y++)
+        for (uint32_t x = x0; x <= x1; x++) {
+            uint32_t c = y * grid_w + x;
+            for (uint32_t k = cell_start[c]; k < cell_start[c + 1]; k++) {
+                uint32_t i = cell_items[k];
+                if (stamps[i] == stamp) continue;
+                stamps[i] = stamp;
+                const objcoll_instance_t *o = &inst[i];
+                if (o->hidden || (int)i == ignore) continue;
+                if (lo[0] > o->hi[0] || hi[0] < o->lo[0] || lo[1] > o->hi[1] || hi[1] < o->lo[1] || lo[2] > o->hi[2] || hi[2] < o->lo[2]) continue;
+                const objcoll_model_t *m = &models[o->entry];
+                uint32_t j = 0;
+                for (; j < m->part_count && count < cap; j++) {
+                    uint32_t pi = m->first_part + j;
+                    const float *tn = parts[pi].to_node;
+                    bipmove_object_t *r = &out[count++];
+                    float cm[9];   /* C = A rt */
+                    for (int a = 0; a < 3; a++) {
+                        shz_vec3_t arow = shz_vec3_init(tn[a * 4], tn[a * 4 + 1], tn[a * 4 + 2]);
+                        for (int b = 0; b < 3; b++)
+                            cm[a * 3 + b] = shz_vec3_dot(arow, shz_vec3_init(o->rt[b], o->rt[3 + b], o->rt[6 + b]));
+                    }
+                    shz_vec3_t pos = shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]), bt = shz_vec3_init(tn[3], tn[7], tn[11]);
+                    for (int a = 0; a < 3; a++) {
+                        shz_vec3_t row = shz_vec3_init(cm[a * 3], cm[a * 3 + 1], cm[a * 3 + 2]);   /* world -> node */
+                        r->to_node[a * 4] = row.x * o->inv_scale; r->to_node[a * 4 + 1] = row.y * o->inv_scale; r->to_node[a * 4 + 2] = row.z * o->inv_scale;
+                        r->to_node[a * 4 + 3] = tn[a * 4 + 3] - shz_vec3_dot(shz_vec3_init(r->to_node[a * 4], r->to_node[a * 4 + 1], r->to_node[a * 4 + 2]), pos);
+                        shz_vec3_t col = shz_vec3_init(cm[a], cm[3 + a], cm[6 + a]);               /* node -> world: row a of s C^T is column a of C */
+                        r->to_world[a * 4] = col.x * o->scale; r->to_world[a * 4 + 1] = col.y * o->scale; r->to_world[a * 4 + 2] = col.z * o->scale;
+                        r->to_world[a * 4 + 3] = o->pos[a] - shz_vec3_dot(shz_vec3_init(r->to_world[a * 4], r->to_world[a * 4 + 1], r->to_world[a * 4 + 2]), bt);
+                    }
+                    r->part = &feat_parts[pi];
+                    r->scale = o->scale;
+                }
+                if (j < m->part_count && gather_dropped++ == 0)   /* the cap silently dropped parts (OpenCE has none): say so once on the serial log; measured max 11 parts (a50) of 16 */
+                    printf("objcoll: a query met more than %d parts, the rest are not collision features (BIPMOVE_MAX_OBJECT_PARTS)\n", cap);
+            }
+        }
+    return count;
 }
 
 /* One instance: world -> model (rt, 1/scale) -> each part's node (to_node), the node's own tree, then the normal back

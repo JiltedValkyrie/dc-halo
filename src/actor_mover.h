@@ -1,0 +1,171 @@
+/* The gameplay actors AND the player on OpenCE's own biped mover (src/bipmove.c): the glue between level.c / gameplay.c and collision_move_pill. The player is amove_player_step
+ * below (K2: bipeds.c biped_get_physics_pill :664 gives the player a pill, :3775-3864 is the player branch of biped_update_moving; the port's own velocity model is kept).
+ *
+ *   OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+ *     units/bipeds.c   biped_new :4174 (ground_plane = depths_of_hell, biped_find_nearby_support_surface :4183 for climbs_anything only), biped_get_physics_pill :664
+ *                      (an AI biped is ONE sphere: height 0, width = collision radius; only a player has the pill height), biped_update_moving :3534-3800
+ *                      (an AI biped that is neither slipping nor airborne takes its animation's dx, dy as the velocity: acceleration_maximum = REAL_MAX :3772;
+ *                      otherwise the default 0.0053333333 and airborne_acceleration_maximum 0), biped_update_physics :2371 (ground branch, gravity, support rule)
+ *     ai/actors.c      actors_update :4200-4243 (every actor, every tick)
+ *
+ * What it does: one `bipmove_bsp_t` per loaded BSP (the .dcm next to the .dcc, the .dcc's nodes and planes shared with collision.c), one `bipmove_actor_t`
+ * (ground plane, velocity, support surface, airborne / slipping) per gameplay actor slot and per corpse slot, and the biped row of the actor's unit tag.
+ * The caller's per tick step (a world xy delta) becomes biped_update_moving's movement_desired in the facing frame; the mover aligns it with the ground
+ * plane, presses into the floor, falls under gravity where there is none, climbs lips with the edge cylinders (no step code) and reports the new origin.
+ *
+ * The decision is made ONCE per BSP: amove_load() succeeds (the mover is on) or it fails and says why in one printf line (the old coll_slide_height path keeps
+ * working, level.c actor_move and move_body; since K2 that path has no step-up). `AMOVE_DEFAULT_ON` is the compile time default of the runtime switch amove_set_enabled().
+ *
+ * State per body: valid only while the body is where the mover left it. A body that appears (id changed), or that someone else moved (teleport, checkpoint
+ * restore, vehicle exit: the position is not the one the mover wrote), starts with biped_new's state: that is the "reset" the VERBOSE MOVE row counts.
+ */
+#ifndef ACTOR_MOVER_H
+#define ACTOR_MOVER_H
+#include <stddef.h>
+#include <stdint.h>
+#include "gameplay.h"
+#include "bipmove.h"
+
+#ifndef AMOVE_DEFAULT_ON
+#define AMOVE_DEFAULT_ON 1      /* compile time default of the runtime switch; 0 builds with the old mover as the default (amove_set_enabled(1) turns the new one on) */
+#endif
+#define AMOVE_CORPSES 16        /* level.c CORPSE_MAX: the corpse slots follow the actor slots */
+#define AMOVE_BODIES (GP_MAX_ACTORS + AMOVE_CORPSES)
+#define AMOVE_PLAYER_BODY AMOVE_BODIES   /* the state slot after the corpses: the player (amove_player_step) */
+#define AMOVE_SLOTS (AMOVE_BODIES + 1)
+#define AMOVE_WALL_REDOS 2          /* redos of one airborne player step against the steep faces it hit (a face, then a second one in a crease) */
+#define AMOVE_PLAYER_GRAVITY 3.2f   /* wu/s^2: the port's own player gravity (level.c always used 3.2), NOT OpenCE's global_gravity 3.2087 (BIPMOVE_GRAVITY): the player's model is kept as it was */
+#define AMOVE_WALKER_RADIUS 0.1f   /* wu: a GP-kind fallback row (an actor with no variant row) is the first row of the kind at least this wide; a point-sized pilot or hologram is no body to walk */
+#define AMOVE_PROBE_STEP 0.2f   /* wu: the stateless probe walks a long delta in steps of this size (one pill radius) */
+#define AMOVE_PROBE_MAX_STEPS 24   /* a probe is at most this many mover steps: a longer delta widens the chunk (CPU: the steering probes have no length limit) */
+#define AMOVE_PROBE_SLACK 0.97f   /* an unblocked probe that covered this share of its walk covered all of it (the slope model is exact to a few percent on a curved floor) */
+#define AMOVE_PROBE_DROP 0.4f   /* wu: a probe that loses more height than this while airborne is blocked (the old mover's coll_ground snap; OpenCE's AI nav keeps units off ledges) */
+#define AMOVE_PROBE_FALL_TICKS 24   /* gravity ticks one probe may spend sliding off a steep first hit of the landing query */
+#define AMOVE_PROBE_MAX_WORK (2 * AMOVE_PROBE_MAX_STEPS + AMOVE_PROBE_FALL_TICKS)   /* mover calls of one probe at most: a step and one downward landing query per chunk, plus the gravity ticks */
+/* Heap that must stay free after the .dcm, the BSP struct and the scratch (the scratch only when the mover is its first holder: on a10 a30 a50 b30 objcoll_load_features already holds it, and then
+ * amove_load does not count it): what level.c allocates AFTER load_assets (amove_load runs last in it). The scratch is NOT part of this reserve either way; it was a double count in `need` before. Computed from the sources and the built
+ * data (docs/PERF_NOTES.md "K2-C3"; the VERBOSE PEAK RAM of the first boot confirms it), worst map of the ten, x86-64 sizes (the SH4's are not larger):
+ *   persistent: sfx_init (index blob + slot_t + tagstate_t, sfx.c), dialogue_index.bin, ambient.bin + its row tables (4 KB allowed), footsteps, aivox, vehsfx, the aim / HUD tag reads
+ *               (not sized: 64 KB allowed). Worst of the ten maps a10: 85,188 + 40,494 + 4,096 + 65,536 = 195,314 B  ->  256 KB (tests/test_actor_mover.py HeapReserveTests recomputes it)
+ *   transient:  the largest of (a) a sound block's read span, 211,592 B (c20 ambl0) or one clip 59,584 B (sfx.c sfx_preload_block / ensure_loaded), freed after the AICA upload, and
+ *               (b) save_build (level.c): save_t 52,588 + the gameplay_t copy 66,516 + the sort keys 6,144 + save_reference_devices' devices_t 191,256 = 316,504 B  ->  320 KB
+ * The effects pool, the vehicles and the cinematic state are static (no heap). The 1 MiB first used was an estimate with no derivation; it declined the mover on maps whose game
+ * already peaked at 14.7-14.9 of 16 MB. Not modelled: fragmentation (the .dcm needs one contiguous block, a NULL from the allocator declines it too). */
+#define AMOVE_RAM_PERSISTENT (256u << 10)
+#define AMOVE_RAM_TRANSIENT (320u << 10)
+#define AMOVE_RAM_RESERVE (AMOVE_RAM_PERSISTENT + AMOVE_RAM_TRANSIENT)
+#define AMOVE_MAX_FALL_VELOCITY 0.343003f   /* wu/tick: matg falling damage "maximum falling velocity" (runtime_maximum_falling_velocity, bipeds.c:840), the same in all 10 maps' tags.pak */
+
+/* Who is moving: the identity decides when the state resets, the variant (actv tag) and the GP kind pick the biped row. */
+typedef struct {
+    uint32_t id;                /* gameplay actor id / corpse actor id: a different one on the same slot resets the state */
+    uint32_t variant_tag;       /* actv tag index (GP_INVALID_ID: unknown); its `unit` is the bipd whose row is used */
+    uint8_t kind;               /* GP_* kind, the fallback row when the variant has none */
+    uint8_t dead;               /* a corpse: BIPMOVE_IN_DEAD (no walkable surfaces) */
+    float yaw;                  /* the facing: the delta is rotated into it (movement_desired is forward / sideways) */
+} amove_body_t;
+
+typedef struct {
+    uint32_t moves, probes, probe_steps, resets, settles, fallback_rows;   /* since the last amove_frame_read_reset; moves counts the player's steps too */
+    uint32_t player_steps;                                                  /* the player's share of moves */
+    uint32_t wall_redos;                                                    /* airborne player steps redone with the part of the desired step that pushed into a steep face removed (amove_player_step) */
+    uint32_t us;                                                           /* microseconds in the mover (amove_add_us, level.c measures them) */
+} amove_frame_t;
+
+void amove_set_enabled(int on);       /* the runtime switch (default AMOVE_DEFAULT_ON); takes effect at the next amove_load */
+int amove_enabled(void);
+/* Load the .dcm of the BSP whose .dcc coll_load has just loaded (the nodes and planes are shared with collision.c). Returns 0 and turns the mover on, else
+ * leaves it off, frees what it allocated and prints one line saying why (disabled by the switch is silent). */
+int amove_load(const char *dcm_path);
+void amove_unload(void);              /* before coll_free (the nodes it borrows) */
+int amove_on(void);                   /* the per BSP decision: 1 = OpenCE mover */
+const char *amove_mode(void);         /* "bip" or "old" for the VERBOSE row */
+size_t amove_memory(void);            /* bytes held right now: the .dcm, the BSP struct (decode caches) and the shared scratch when the mover is its only holder */
+
+/* One walking step of a body that keeps state. pos = the feet (actor origin). delta = the world xy step of this tick (z ignored). `now` is a tick stamp (the
+ * settle pass skips the bodies that moved this tick). Returns 1 when the step was blocked by a wall (a hit whose normal is below the kind's walkable limit). */
+int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3], const float delta[3]);
+/* Stateless: where would a body of this kind get walking `delta` from `pos`: steps of AMOVE_PROBE_STEP (at most AMOVE_PROBE_MAX_STEPS) on a copy of biped_new's state
+ * (a climbs_anything row finds its floor first, bipeds.c:4183; a start inside solid is lifted like a spawn), stops at the first step that makes under half of what the
+ * mover would make on that ground (the slope and the row's uphill / downhill speed scale are taken into account), and at the first airborne step that does not land within
+ * AMOVE_PROBE_DROP of the last ground. pos is updated (it stays at the last ground when a drop stopped it); nothing else is touched. Returns blocked.
+ * *reach (optional) = the fraction of delta covered along the walk, 0..1, in the units of the walk (progress on a slope counts the slope's own speed). A NaN / infinite delta is blocked, reach 0, pos unchanged. */
+int amove_probe(const amove_body_t *who, float pos[3], const float delta[3]);
+int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach);
+/* The body fell faster than the tag's maximum falling velocity since the last call (bipeds.c:837-850 biped_falling_damage's maximum_distance_damage branch): returns 1 once
+ * and clears it. The caller kills the actor (level.c actor_settle). Flying rows, rows immune to falling damage and corpses never set it. */
+int amove_fell(unsigned body);
+/* Free heap bytes right now (level.c knows how to ask the KOS heap); amove_load declines when less than the .dcm + structures + the scratch (if not resident yet) + AMOVE_RAM_RESERVE are free. NULL: no check (host tests). */
+void amove_set_heap_probe(size_t (*free_bytes)(void));
+/* Gravity for the bodies that are airborne and did not move for some ticks (an actor that walked off a ledge and then stopped): one tick of the mover with no
+ * walking for each tick since its last step. Returns how many ticks it stepped. slot_of fills pos (the live position, written back) and who, 0 for a slot not in use. */
+typedef struct { float *pos; amove_body_t who; } amove_slot_t;
+int amove_settle(uint32_t now, int (*slot_of)(void *user, unsigned body, amove_slot_t *out), void *user);
+
+/* The biped row used for a variant / GP kind: 0 found by the variant's unit tag, 1 the first row of the GP kind (no variant, or its unit has no row), 2 none (a plain 0.2 wu
+ * sphere), -1 the mover is off. */
+int amove_row(uint32_t variant_tag, unsigned gp_kind, bipmove_kind_t *out);
+/* The collision radius of the body's biped row (the sphere level.c clips against the door panels and the scenery). */
+float amove_radius(const amove_body_t *who);
+/* How far above the origin the centre of the biped's sphere is: the radius, or 0 for a pill centred row (the engineer, bipeds.c:664). The door clip sweeps its sphere from there. */
+float amove_origin_lift(const amove_body_t *who);
+/* The caller moved the body after amove_step (a door panel stopped it): record the position so the next step is not taken for a teleport. */
+void amove_moved(unsigned body, const float pos[3]);
+#define AMOVE_SETTLE_MAX 4      /* gravity ticks one settle call may run for one body */
+void amove_reset(unsigned body);
+void amove_reset_all(void);
+int amove_airborne(unsigned body);    /* the body's state says it is in the air (tests, overlay) */
+
+/* ---- the player on the same mover (bipeds.c biped_update_moving :3775-3864 is the player branch OpenCE runs through the same biped_update_physics) ----
+ * The port's own player VELOCITY MODEL is kept: the caller decides the desired velocity (speed * dt along the facing and the strafe: 1.6 wu/s, crouch x0.55, instant, no
+ * acceleration), the jump (an upward 1.4 wu/s), the crouch blend and the gravity (AMOVE_PLAYER_GRAVITY). The mover turns that into a position: the pill (the row's radius,
+ * the height from the crouch blend), the features of the level, the support rule and the airborne flag. `dt` is the frame's duration: one mover call stands for it (displacement
+ * = velocity * dt, gravity g * dt^2), so the frame rate does not change the feel. */
+typedef struct {
+    float delta[2];      /* the world xy step of this frame (the desired velocity times dt) */
+    float heading[2];    /* the unit facing (the camera yaw's xy) */
+    float dt;            /* seconds this call stands for */
+    float crouch;        /* 0 standing .. 1 crouched: the pill height (the row's standing / crouching heights) */
+    float fall_speed;    /* wu/s DOWNWARD, the port's vertical speed (a jump is negative); only read while airborne */
+    int airborne;        /* the body starts this step in the air: the last step said so, a jump (fall_speed carries it) or a level that just started */
+} amove_player_in_t;
+typedef struct {
+    float fall_speed;    /* wu/s downward after the step (0 on the ground) */
+    float impact;        /* wu/s downward at a landing (bipeds.c landing_velocity: -velocity . ground normal), 0 when this step did not land */
+    int grounded;        /* the support rule found a floor (not airborne) */
+    int landed;          /* airborne before, supported now */
+    int blocked;         /* a wall (a hit below the row's walkable normal) stopped part of the step */
+    float start[3];      /* where the step started: the feet as passed in, or the spot a restarted body was lifted / repaired to (a placement inside a feature: collision_fix_pill); the caller's door clip sweeps from here */
+} amove_player_out_t;
+/* `feet` = the centre of the lower sphere (level.c: origin + the row's radius), moved in place. Returns 0, or -1 when the mover is off (the caller runs its old path).
+ * While airborne the part of delta that pushes into a face steeper than the walkable limit (n.z > 0) is dropped (the step is redone, AMOVE_WALL_REDOS at most): with the instant air control the
+ * face's clip would otherwise carry the body UP it (docs/PERF_NOTES.md "K2-C1"). */
+int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out);
+/* The finished step meets things the mover does not know: the door panels (machines; bipmove.h "Objects"). Placed scenery is NOT among them since stage 6: its collision models are
+ * features of the mover's own collision_move_pill (src/objcoll.c objcoll_gather). The caller sweeps both spheres of the pill (feet at `a`, head `height` above) through them: returns
+ * the fraction before the first hit and the contact normal facing the mover. */
+typedef float (*amove_sweep_fn)(void *user, const float a[3], const float b[3], float height, float normal[3]);
+typedef struct {
+    int on_floor;        /* the body ended on a panel top (normal.z >= 0.7): grounded, no vertical speed; floor_normal is that normal */
+    int ceiling;         /* a panel overhead stopped it */
+    float floor_normal[3];
+} amove_clip_t;
+/* start = where the step started (amove_player_out_t.start), feet = where the mover left the body (moved in place to where the clips leave it). Stops at the contact and slides the rest
+ * along it as coll_slide does (up to four planes, the crease of the first two), each leg through the level (and its scenery) too (amove_player_slide). No step of any kind: a lip
+ * or a rim is climbed by the edge cylinder of collision_move_pill, as in OpenCE. */
+void amove_player_clip(const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res);
+/* 1 when the player pill standing at `feet` (the centre of the lower sphere) cannot stand up to the row's full standing height: OpenCE's cannot-stand test (bipeds.c:3044), the exact pill
+ * against the features. level.c holds the crouch with it (OpenCE sets animation->crouching, :4038) instead of its own ring sampled head sphere trace. 0 while the mover is off. */
+int amove_player_cannot_stand(const float feet[3]);
+void amove_player_moved(const float feet[3]);          /* the caller moved the body after the step (a door panel stopped it): the next step is not taken for a teleport */
+void amove_player_slide(float feet[3], const float rest[3], float crouch);   /* the rest of a clipped step along the level alone (no gravity, no support rule) */
+void amove_player_on_floor(const float normal[3]);     /* the body stands on something the mover does not know (a door panel, the extended bridge): grounded, no vertical speed */
+float amove_player_radius(void);                       /* the row's collision radius (the sphere level.c clips against the door panels and the scenery) */
+float amove_player_height(float crouch);               /* the pill height (distance between the two sphere centres) for a crouch blend 0..1 */
+
+void amove_add_us(uint32_t us);
+void amove_frame_read_reset(amove_frame_t *out);
+extern uint32_t amove_total_moves, amove_total_resets;   /* since boot / the last amove_load (tests) */
+extern uint32_t amove_total_repair_failed;           /* player placements pill_repair could not make legal (nothing free within 0.8 wu; OpenCE biped_fix_position returns FALSE there), since the last amove_load */
+
+#endif

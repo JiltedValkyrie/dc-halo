@@ -135,7 +135,7 @@ typedef struct {
     const gameplay_world_t *combat;                                          /* the level's combat world, so a scripted death (AI_ATOM_DIE) emits GP_EVENT_ACTOR_DEAD
                                                                               * (body, death clip, weapon drop); NULL: the kill is recorded without the level's events */
     /* WP7: the fraction (1: all of it) of the straight walk `from` -> `to` (same height, AI_PATH_LIFT over the feet) that the BODY gets through; level.c answers it with
-     * the real actor move (both spheres, the step up, the slide). The corner skip, the stuck detour and the unreachable-position penalty of the steering ask this
+     * the real actor move (OpenCE's collision_move_pill: the climb over lips and the slide). The corner skip, the stuck detour and the unreachable-position penalty of the steering ask this
      * instead of a point ray (OpenCE smooths a path with a 0.3 wu pill, path_smoothing.c:587). Last member so the older positional initialisers stay valid;
      * NULL: no corner is ever skipped, no detour is probed, a unit walks every portal centre in turn. */
     float (*body_trace)(void *user, const float from[3], const float to[3]);
@@ -143,6 +143,11 @@ typedef struct {
      * 0 it has no walk. NULL: nobody boards. */
     int (*board_dest)(void *user, uint32_t spawn, float dest[3]);
 } ai_world_t;
+/* OpenCE biped mover (src/actor_mover.c): the same walk question as ai_world_t.body_trace asked for ONE actor, so level.c can answer it with a stateless probe of that actor's own
+ * biped row (pill radius, slope limit: biped_get_physics_pill, bipeds.c:664). Registered here and not as a member (every positional ai_world_t initialiser would break); used
+ * instead of body_trace (same user) when set, and body_trace stays the gate "a body trace is supplied". NULL (the default): body_trace. */
+typedef float (*ai_body_trace_actor_fn)(void *user, const gameplay_actor_t *a, const float from[3], const float to[3]);
+void ai_set_body_trace_actor(ai_body_trace_actor_fn fn);
 #define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 
 void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);       /* a new campaign: every unit as its spawn row */

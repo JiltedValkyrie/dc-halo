@@ -180,8 +180,8 @@ class HostCTests(unittest.TestCase):
                          "a30 not built")
     def test_the_bridge_closes_the_gap_when_extended(self):
         with tempfile.TemporaryDirectory() as directory:
-            exe = self.compile("bridge_test", ["tests/bridge_test.c", "src/devices.c", "src/collision.c", "src/anim.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], directory)
-            run = subprocess.run([str(exe), str(A30 / "models.pak"), str(A30 / "anims.pak"), str(A30 / "campaign/doorcoll.pak"), str(A30 / "bsp/a30_a.dcc")],
+            exe = self.compile("bridge_test", ["tests/bridge_test.c", "src/devices.c", "src/collision.c", "src/anim.c", "src/actor_mover.c", "src/bipmove.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], directory)
+            run = subprocess.run([str(exe), str(A30 / "models.pak"), str(A30 / "anims.pak"), str(A30 / "campaign/doorcoll.pak"), str(A30 / "bsp/a30_a.dcc"), str(A30 / "bsp/a30_a.dcm")],   # K2: + the player on the mover
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.strip(), "ok", run.stdout)
@@ -239,16 +239,28 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("devices_trace(&devices, a, b, radius, n)", self.function("vehicle_trace"))
         self.assertLess(self.LEVEL.index("coll_trace_body_height(feet, end,head, &t)"), self.LEVEL.index("body_devices_clip(feet, end, head, &t);"))
 
-    def test_low_machine_jamb_steps_without_a_side_push(self):
-        start = self.LEVEL.index("static int device_step(")
-        step = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
-        self.assertIn("COLL_STEP", step)
-        self.assertIn("body_devices_clip(origin,raised,head,&t)", step)
-        self.assertIn("t.normal[2]<0.7f", step)
-        self.assertNotIn("push", step)
+    def test_machines_clip_the_players_step_and_a_low_lip_is_not_stepped(self):
+        # K2: the second step-up invention (device_step: raise COLL_STEP, redo the move, drop back) is deleted with the BSP one. The player walks on OpenCE's mover and the machines clip the
+        # finished step with both spheres of the pill (player_clip), a panel top the body lands on is its floor; what the open doors really leave at floor level is
+        # measured with the real pose in tests/door_open_walk_test.c (docs/PERF_NOTES.md K2-C3: a few percent of the door-axis lines end at a threshold edge, no step is added for it).
+        # The fallback move_body has the same clip without the raise.
+        self.assertNotIn("static int device_step(", self.LEVEL)
+        self.assertNotIn("device_step(origin", self.LEVEL)
+        start = self.LEVEL.index("static float player_clip(")
+        clip = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
+        self.assertIn("devices_trace(&devices,pa,pb,r,n)", clip)
+        self.assertNotIn("objcoll_trace", clip)                        # K2-C2: the scenery is a feature of the mover (objcoll_gather), no post clip and no lip step
+        self.assertIn("a[2]+(s ? height : 0.0f)", clip)                # the head sphere is the pill's upper sphere
+        start = self.LEVEL.index("static int player_walk_bip(")
+        walk = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
+        self.assertIn("amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);", walk)   # the rest of the step slides along the level (actor_mover.c clip_walk), no sideways nudge
+        self.assertIn("if(clip.on_floor) {", walk)                      # a floor the mover does not know
+        self.assertIn("amove_player_on_floor(clip.floor_normal);", walk)
+        self.assertNotIn("COLL_STEP", walk)
         start = self.LEVEL.index("static int move_body(")
         move = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
-        self.assertIn("if(device_step(origin,delta,head,pos)) return 0;", move)
+        self.assertNotIn("COLL_STEP", move)
+        self.assertNotIn("device_step", move)
 
     def test_prompts_use_the_opence_messages(self):
         self.assertIn('veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device"', self.HUD)

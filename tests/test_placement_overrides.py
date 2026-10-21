@@ -247,6 +247,34 @@ class RepresentationByteTests(unittest.TestCase):
         profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1], "disabled": "yes"}]
         self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["disabled_invalid"])
 
+    def test_offset_moves_only_the_packed_row(self):
+        """The editor offset is added to the written position / yaw; the database keeps the scenario pose (BSP membership, staleness)."""
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 1, 101, (5, 5, 5), None, offset=[0.5, -1.0, 2.0], yaw_offset=90)
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual((issues, applied), ([], {}))                  # an offset-only row sets no representation
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual((by_id["scenery:1"]["pl_offset"], by_id["scenery:1"]["pl_yaw_offset"]), ([0.5, -1.0, 2.0], 90))
+        self.assertEqual(by_id["scenery:1"]["pos"], [5, 5, 5])         # placements.json keeps the scenario position
+        self.assertEqual(by_id["scenery:0"]["pl_offset"], [0.0, 0.0, 0.0])
+        packed = next(p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101)
+        _, x, y, z, yaw, pitch, roll = struct.unpack_from("<I6f", packed)
+        self.assertEqual((x, y, z), (5.5, 4.0, 7.0))
+        self.assertAlmostEqual(yaw, np.pi / 2, places=5)
+        self.assertEqual((pitch, roll, len(packed)), (0.0, 0.0, 32))
+        plain = next(p for p in files["a10a"] if p[28] == 5)
+        self.assertEqual(struct.unpack_from("<3f", plain, 4), (2.0, 2.0, 2.0))            # untouched rows are as before
+
+    def test_offset_refuses_devices_named_rows_and_bad_values(self):
+        for kind, block, tag, pos in (("machine", 0, 200, (2, 2, 2)), ("scenery", 0, 100, (1, 1, 1))):
+            profile = cp.default_profile()
+            cp.set_placement_override(profile, kind, block, tag, pos, None, offset=[1, 0, 0])
+            self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["offset_device" if kind == "machine" else "offset_named"])
+        for bad in ({"offset": [1, 2]}, {"offset": [500, 0, 0]}, {"yaw_offset": 999}):
+            profile = cp.default_profile()
+            profile["placements"] = [{"kind": "scenery", "block_index": 1, "model_tag": 101, "pos": [5, 5, 5], **bad}]
+            self.assertEqual([i.code for i in self.rows_for(profile)[1]], ["offset_invalid"], bad)
+
     def test_representation_edit_keeps_cull_and_cull_edit_keeps_representation(self):
         profile = cp.default_profile()
         cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), "card", cull_distance=20)

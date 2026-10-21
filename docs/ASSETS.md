@@ -39,6 +39,7 @@ Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader'
 | `hud_sprites.pak` | the `ui\hud` / scope `bitm` sprite sequences of `bitmaps.json` | `DCHS`: per bitmap the sequences, the sprite rectangles (plain bitmap sequences become whole-bitmap sprites) and, for the meter bitmaps, pip band tables (one threshold alpha per pip, straight-edged quads). `tools/assets/export_hud_sprites.py`, read by `src/hud_game.c`. docs/HUD.md. |
 | `tags.pak` | scnr, matg, shaders, objects, actors, dialogue, animations, collision, effects, UI, ... (1191 tags) | `DCTG`; original Xbox struct layout with rebased pointers (see header of `export_tags.py`). Scripts (hsc) are the scenario's syntax-node and string data, untouched. Staging strips the `sbsp` blobs (`build_map.strip_sbsp`): the console reads BSPs from `bsp/*.dcb/.dcc/.dcv`, so the staged a10 `tags.pak` is 7.4 MB instead of 38 MB. |
 | `bsp/<name>.dcc` | collision BSP of each sbsp (nodes + planes + two-sided sheets + a material byte per plane, 110-900 KB) | `DCCB` v4 (v3 coll models keep v3, v2 hull-only still loads): solid-leaf tree, planes 16-byte aligned for FIPR, v4 appends `plane_material` u8[plane_count] (padded to 4; the OpenCE `runtime_physics_material_type` of the surface that covers most of the plane's floor-facing area, 255 NONE) and stores each sheet's material in its last word; `bsp/<name>.materials.json` (PC only) is the walkable-area census per material. See `tools/assets/convert_collision.py`, docs/AUDIO.md Footsteps. Runtime: `src/collision.c` (exact point sweeps, sphere approximated by 14 sample points; walls, ceilings, slopes, stairs). |
+| `bsp/<name>.dcm` | collision features for OpenCE `collision_move_pill`: leaf surface lists, surface rings with plane designator / flags / material, feature edge ownership, vertices, biped physics rows (3-490 KB each, 17.95 MB for all 68 BSPs) | `DCMF` v2, bit packed (Exp-Golomb), next to the `.dcc` of the same BSP; read in place by `src/bipmove.c` (not yet called by the game). Full specification, OpenCE trace, sizes and what is still missing: [Collision features](#collision-features-bspnamedcm-dcmf-v2-2026-10-21). `tools/assets/collision_features.py`, written by `convert_collision.py`. |
 | `audio/{music,dialog,cutscene}.bin` | 1468 `snd!` | AICA ADPCM paks (streamed from CD; sfx and dialogue 11025 Hz, music and cutscene 22050 Hz), see `docs/AUDIO.md`. The manifest stays on the PC. |
 | `sfx/sfx_{common,script,<bsp>,play}.bin` + `sfx_index.bin` (DCSX v2) | sfx-category `snd!` | The sound effects split by residency group (`tools/assets/sfx_areas.py`: tag dependency walk from globals, scenario and per-BSP placements) with per-area preload lists (`sfx_areas.json`, PC only); each tag is stored in one group, `play` holds the feature blocks (docs/AUDIO.md Sound core). |
 | `sfx/footsteps.bin` | biped foot tag -> sound per event and material | `DCFS` v1 (`tools/assets/export_footsteps.py`, `src/footstep.c`): 112 B header (counts, player foot, landing velocities and times, the player's 16 move clips as frames/loop/left/right), feet `u16 snd[6 events][32 materials]`, biped model tag -> foot, sound tag + gain. The sounds it names are the `footsteps` block of the `play` group (3 permutations per sound). docs/AUDIO.md Footsteps. |
@@ -47,6 +48,7 @@ Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader'
 | `bsp/*.pl` | scenario placements | `DCPL` per BSP: model tag, position, yaw/pitch/roll for scenery, bipeds, vehicles, equipment, weapons, machines, controls, light fixtures (1126 placements, rest pose). Byte 29 of each row is the representation chosen in the map editor (0 default = model for every kind, vehicles included; 1 model; 2 card), bytes 30-31 the draw distance; `placements.json` (PC only) lists every placement with its stable id. |
 | `video/intro.{vqv,pcm}` | `bink/intro.bik` | Optional generic movie playback. Campaign story scenes use in-engine timelines instead. |
 | `campaign/doorcoll.pak` | collision models of door machines | `DCD2`: model_count, models `{tag, first part, part count}`, parts 88 B `<12f2IiI6f>` = to_node 3x4 row major, offset, size, node s32 (the model node whose pose moves this part), pad, lo[3], hi[3] (bind-space bounds of that node's collision vertices), DCCB blobs 16 B aligned (`convert_door_collision.py`). One BSP per node: region valid (not NONE, under 8), `bsps[0]`, empty bsp3d skipped (OpenCE `collision_model_test_vector`). Runtime: `src/level.c` door boxes, `devices_trace`. |
+| `campaign/objfeat.pak` | the OpenCE collision FEATURES of the same parts, so placed scenery is a feature source of `collision_move_pill` (16-45 KB a map) | `DCOF` v1 (`convert_object_collision.py build_feature_pak`): header 16 B `'DCOF'`, version, part_count (= the parts of `objcoll.pak`, same order), 0; part_count x `<II>` offset, size; then one `DCMF` v2 blob per part (4 B aligned), the surfaces of that part over the bsp3d nodes and planes of its DCCB v3 blob (no biped rows, no climb or neighbour rows). Runtime: `src/objcoll.c objcoll_load_features`. [Object collision features](#object-collision-features-campaignobjfeatpak-dcof-v1-2026-10-21). |
 | `campaign/objcoll.pak` | collision models of scenery (kind 0), controls (6) and light fixtures (7) | `DCOC` v2 (`convert_object_collision.py`, shared code in `collision_parts.py`): header 16 B `'DCOC'`, version, model_count, script_count; models 36 B `<3I6f>` = model tag (models.pak key), first part, part count, model-space AABB, sorted by tag; script rows 16 B = model tag, pos (the `not automatic` placements, left non-solid); parts 56 B `<12f2I>` = to_node 3x4 row major, blob offset, size; then DCCB v3 blobs, each 16 B aligned. Runtime: `src/objcoll.c` ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) Object collision). |
 | `campaign/a10.dccp` | inspected scenario scripts, triggers, encounters and devices | `DCAM` version 5 (5: the `CAMP_WAKE` event, dormant tracks = bit 8 of a track's gate word, up to 160 tracks and 64 conversations; the row layouts are those of v4, vehicles spec P-A3). Compact checked event tracks, predicates and persistent identifiers; `convert_campaign.py`. v4 machine rows are 128 B (`<4I8f6I7fI5fI`): the 12 v1-3 fields, then type (0 door, 1 platform, 2 gear), machine flags, device flags, tag flags, power group, position group, `v_pow a_pow v_pos a_pos v_dep a_dep` (per-tick), delay ticks, door open ticks, bound offset[3], bound radius, activation radius, graph tag. One row per machine placement. Initial position and power come from the group's initial value when grouped, else the placement flags. After the globals comes the device group table: 40 B `<32sfI>` rows (name, initial value, flags bit0 can change only once), count in header `reserved[0]`, at most 32. `CAMP_DOOR` events carry aux 0-5 (CAMPAIGN_RUNTIME.md Devices). Version 1-3 packages are rejected by the runtime. |
 | `campaign/bodies.bin` | scenario bipeds placed dead (a30) | `DCBD` count + 60 byte rows `<iIIffffII24s>`: object name (-1 none), model tag, BSP, x y z, yaw, flags (bit 0 script-made, bit 1 attached), custom_animation graph (antr tag index, 0xFFFFFFFF none), clip name. `placed_bodies.py`; runtime `level.c placed_bodies_*` makes corpse-pool bodies ([CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)). Only a map whose campaign module sets `PLACED_DEAD_OBJECTS` has the file; the `.pl` biped rows are skipped by the loader. |
@@ -98,6 +100,11 @@ Current controls: [CONTROLS.md](CONTROLS.md). Gameplay has collision, crouch, sk
   and `level.c` `region_permutation` picks the permutation. Departures: the port takes the first match, not a random one.
   Objects without a variant keep each region's first permutation (OpenCE picks a random variant below 100). Gameplay
   placements (`.pl`) do not carry variants yet.
+
+## Texture width limit and fit by shrinking (Dreamcast departure, 2026-10-20)
+
+* No upload is wider than 256 px at any preset (`TEXCAP_MAX_SIDE`, `texcap_limit`): the 12 square 512 px maps of the ten maps drop their top mip (sky: `sky\planets\threshold *`, `sky\ring\ring *`, the a50 / d20 / d40 / b30 sky maps; `characters\cyborg\fp\bitmaps\cyborg hands`; `vehicles\warthog\bitmaps\warthog`). Exceptions, because they have no mip chain and are not square: `levels\a10\bitmaps\panel strip` 1024x128, `sky\planets\threshold dusk` and `sky\sky_a30\skydusk0\bitmaps\horizon land` 512x256, `sky\sky_x10\bitmaps\galaxy` 512x128, `clouds dusk` 512x64 (97 KB in all).
+* Fit by shrinking (`fit_shrink_one`, `fit_room`, level.c): during a load, a texture that does not fit makes the largest landscape or model base map upload again one mip level smaller until it does; never a HUD sheet, bump, sky or rectangle map, never below 64 px, never after the load. A gameplay load ends with 192 KB free for weapons picked up later.
 
 ## Performance texture cap (Dreamcast departure, 2026-10-19)
 User order: the PERFORMANCE video preset never uploads a 256 px texture for an actor or for the landscape. OpenCE has no such cap (its bitmaps are up to 512 and 1024); this is a VRAM and fill-rate departure and only runs in
@@ -159,7 +166,7 @@ opt single materials out.
 
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](CAMPAIGN_IMPLEMENTATION_PLAN.md).
-- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions. Exception, the hero tiers (user ruling 2026-10-20, `convert_models.py HERO_TIERS`, `src/model_tier.h`): the Chief and his first-person hands also store a Balanced (Chief 1600 budget, hands 0.8) and a Fidelity (whole Xbox source) near geometry; OBJECT DETAIL picks one.
+- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions, except props (user ruling 2026-10-21, `convert_models.py PROP_MODELS`): scenery, doors and devices are Halo's own meshes, near and far, whole; only the models listed in [PROP_REDUCTIONS.md](PROP_REDUCTIONS.md) are cut, by hand in Blender (`blender_decimate_prop.py`), and a prop over 3000 triangles without a cut stops the build. Other exceptions: the Chief (user ruling 2026-10-21, `convert_models.py HALO_LODS`, `src/model_tier.h`) is Halo's own levels of detail, never decimated: lod0 low, lod1 super low, and Balanced medium / Fidelity high / Xtreme super high near geometries (tier table: @92 high bits 3, far_pixels and radius for OpenCE's far switch, 6 B rows), each with its own visor and its 4x / 16x tessellations; his first-person hands (user ruling 2026-10-20, `HERO_TIERS`) also store a Balanced (0.8) and a Fidelity (whole Xbox source) near geometry. OBJECT DETAIL picks one.
 - Stereo SFX, skipped bitmaps (3D, bump), `antr` keyframe quantization (animations are raw tag data, 4.5 MB).
 - `credits.bik` and attract videos (intentionally skipped).
 - Xbox-only `Soul` tag class has no struct mapping (1 tag, unreachable).
@@ -258,3 +265,131 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
    `bake_impostors.EXCLUDE` / `cutscene_profiles.EXCLUDE_PREFIXES` and no longer defaults to Card in cutscenes; a profile row that
    still asks for a card gets the "will draw the model" warning.
 Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour); only mesh, skin and texture change.
+
+## Collision features (`bsp/<name>.dcm`, DCMF v2, 2026-10-21)
+
+Stage 2 of replacing the port's body mover (`src/collision.c coll_slide_height` step-up redo, ring spheres) by OpenCE's `collision_move_pill`
+(`units/bipeds.c:2633` from `biped_update_physics`; `physics/collisions.c collision_move_pill` / `collision_move_point`;
+`physics/collision_features.c`). The file holds exactly what that move reads from the sbsp collision BSP, next to the `.dcc` it pairs with
+(same leaf and plane index space; the `.dcc` still holds the bsp3d nodes and planes, the `.dcm` repeats only their counts to cross check).
+Writer `tools/assets/collision_features.py` (called by `convert_collision.py`; `--no-features` skips it, `--features-only` writes only the `.dcm`
+and leaves `.dcc` / `.dcv` untouched), executable specification `collision_features.Dcm` (reference reader) and
+`query_baked`, tests `tests/test_collision_features.py`. Read in place by `src/bipmove.c` (`bipmove_init_tables`, tests `tests/test_bipmove.py`); the game's actors AND the player move on it through `src/actor_mover.c` (loaded next to the `.dcc` by `level.c load_assets`, in every gameplay BSP; a cutscene does not load it; a missing, stale or short file, or a heap that is short of the file + structures + the derived reserve, leaves the old fallback mover running and prints one line, but that mover has no step-up and cannot leave the a30 start pod: since K2-C3 a missing or stale `.dcm` is a disc BUILD failure, `tools/assets/mover_files.py` called by `build_map.stage_map` and `build_a10.py`, docs/PERF_NOTES.md "K2-C3"). **v2** (2026-10-21) adds the `neigh` table below and the version check of the reader refuses v1.
+Staging: `build_map.stage_map` / `build_a10.py` copy it with the other `bsp/*` files (suffix `.dcm` added to their list; `bsp/<name>.features.json`
+is PC only); the loader finds it by the same path rule as the `.dcc` (the `"%s/bsp/%s.dcc"` format string in `level.c` with the `.dcm` suffix instead), no C file changes needed to stage it.
+
+**OpenCE trace (what is confirmed, what the file drops).** `collision_bsp_test_sphere` (`physics/collision_bsp.c:1184`) descends the bsp3d,
+keeping a plane stack (`bsp3d_test_sphere_recursive` :1990), and for each leaf reference whose `plane_designator` is on the stack projects the
+centre onto that plane and walks the reference's bsp2d (`bsp2d_test_sphere_recursive` :1783) to surfaces that
+`collision_surface_test_sphere` (:1378) tests exactly (ring vertex inside radius, ring edge hits the sphere, else centre inside the projected
+polygon). Results (vertex, edge, surface indices, 256 entries each, `add_feature` :1354 first occurrence only) become features through
+`collision_features_from_vertex/edge/surface` (`collision_features.c:263/321/426`) with radius + 0.0625 (`collisions.c:875`).
+Verified by exporter assertions on all 68 BSPs of the ten maps: every surface a reference reaches has the reference's full 32 bit plane
+designator (index and flip bit), so the reference is dropped and the bsp2d is flattened into one ordered surface list per leaf; every ring closes
+in 3..8 edges with continuous vertices; no edge has a NONE surface; the owner key below is unique.
+The bsp2d distance cuts only skip surfaces whose exact test rejects them: **sets are identical** to OpenCE's pruned walk; the discovery
+order of a surface that lies in several bsp2d cells of one reference can differ (OpenCE finds it at the first cell its cuts reach, the flat list at
+its first cell). That only reorders equal-t ties between prisms of the same plane (identical hit plane). Not reproduced: the 256 entry cap
+counts invalid edges in OpenCE (no identity here), the runtime caps valid edges, surfaces and vertices independently.
+
+**File layout** (little endian, sections 4 byte aligned, offsets from the file start; header 128 B = `DCMF` + 31 u32 words in this order):
+`version`=2, `dcc_nodes`, `dcc_planes` (the `.dcc` header's counts, loader must refuse a mismatch), `leaves`, `surfaces`, `vertices`, `file_size`,
+`vmode`, `nx ny nz`, `bits` (bx | by<<8 | bz<<16), `off_axis`, `off_vert`, `off_vsurf`, `off_sdir`, `off_sbits`, `sbit_count`, `off_ldir`,
+`off_lbits`, `lbit_count`, `off_breakable`, `breakable_count`, `off_climb`, `climb_count`, `off_phys`, `phys_bytes`, `off_neigh`, `neigh_count`, 2 reserved zeros.
+
+| Section | Content |
+| --- | --- |
+| axis (`vmode` 0 only) | `f32 X[nx], Y[ny], Z[nz]`: the distinct vertex coordinates per axis, bit exact (ascending as bit patterns). |
+| vertices | `vmode` 0: `vertices` records of `bx+by+bz` bits (<= 48), back to back from bit 0 of `off_vert` (LSB first): x index in `bx` bits, then y, then z. `vmode` 1: `f32 x y z` x vertices (chosen when smaller; terrain). Vertex ids are first use order along the surfaces. |
+| vsurf | `u16[vertices]`: the surface `collision_features_from_vertex` takes flags / material / surface id from (`edges[vertex.first_edge].surface_indices[0]`). |
+| surface directory | per block of 8 surfaces (`SURFACE_BLOCK`), blocks grouped by 32 (`SUPER_BLOCKS`): first `nsuper` x `{u32 bit offset, u32 vertex top}` then `nblocks` x `{u16, u16}` relative to the superblock's pair. The bit offset indexes `off_sbits`; the vertex top is how many vertices surfaces before the block introduced. |
+| surface bits | per surface of a block, in order (state reset at the block start: previous plane / flags+material = none): **plane** 1 bit "same 16 bit value as the previous surface", else 16 bits `index (15) | flip << 15` = OpenCE `plane_designator` (index into the `.dcc` planes, flip = bit 31 of the designator); **fm** 1 bit "same as previous", else 10 bits `flags (4: two_sided 1, invisible 2, climbable 4, breakable 8) | material << 4` (material 63 = none, OpenCE `material_index` -1); **n-3** 3 bits (ring length 3..8); **ring** n times: 1 bit (0 = a new vertex, id = vertex top, top++; 1 = back reference, id = top-1-EG3); **valid** 1 bit "any ring edge is a feature edge"; if 1: n mask bits (bit k = the ring edge starting at ring vertex k, to vertex k+1 cyclic) and for each set bit in ascending k: 1 bit "this surface owns the edge" (1) else 0, 1 sign bit (1 = owner id above this id), EG2(\|owner - this\| - 1). |
+| leaf directory | same structure per block of 8 leaves; the state is the surface top (how many surfaces earlier leaves introduced). |
+| leaf bits | per leaf (leaf index = the `.dcc` node leaf index): EG0(count), then per item 1 bit (0 = the next new surface, id = surface top, top++; 1 = EG3(top-1-id)). Item order is query order. |
+| breakable | `{u16 surface, u8 breakable_surface_index, u8 pad}` sorted by surface (OpenCE keeps the index only for flag 8 surfaces; `breakable_surface_flags` runtime state decides which are broken). |
+| climb | `{u16 surface, u16 first}` x climb_count then a sentinel `{0xFFFF, total}`, then `{u16 neighbor surface, u8 ring edge k, u8 reverse}` entries (reverse = the surface is the edge's surface_indices[1]): for every surface the ring edges whose neighbor has the climbable flag, i.e. what `bipeds.c:2731` reads for a non `climbs_anything` biped. |
+| neigh | same layout as `climb` (`{u16 surface, u16 first}` x neigh_count, sentinel, `{u16 neighbour or 0xFFFF none, u8 ring edge k, u8 reverse}`), listing the ring edges where the run time neighbour rule below is not exact: what `bipeds.c:2731` reads for a `climbs_anything` biped (flood forms), which walks **every** ring edge, not only climbable neighbours. Measured on the 68 BSPs: 107,699 entries in 55,654 rows over 3,993,404 ring edges (2.7%), mean 9.6 KB, largest `c10_interiord` 30.4 KB. |
+| phys | biped physics rows, below. |
+
+Bit order: bit i of a stream is bit (i & 7) of byte (i >> 3); a field's first bit is its least significant bit. EGk (Exp-Golomb order k): q one bits, a zero
+bit, then the q+k low bits of (v + 2^k) (its leading one is implied); cost 2q+k+1 bits. Orders are `EG_VERTEX 3, EG_OWNER 2, EG_COUNT 0, EG_SURFACE 3`.
+
+**Edges.** A ring edge k of surface S is OpenCE edge e = (v0, v1, s0, s1): S is s0 (the owner, ring runs v0 -> v1) or s1 (ring runs v1 -> v0). Only edges for
+which `collision_features_from_edge` (:321) makes a cylinder are marked: different plane designators and (same plane index) or (same flip: triple product
+`(n0 x n1) . (v1 - v0) > -0.0001`) or (different flip: `< 0.0001`), computed in float32 at export (0 of 744,663 valid edges decide differently in float64; 10 lie within 2e-6 of
+a threshold). The feature takes flags, material, surface id from the owner (surface0). Dedupe key of an edge = (owner surface, canonical start vertex v0); any
+ring edge hit that is unmarked only sets `hit_feature` (the surface is added without the centre test) and needs no identity.
+**Runtime query** (stage 3): OpenCE's plane stack descent over the `.dcc` nodes; per overlapped leaf decode its surface list (decode a block of 8, cache decoded surfaces);
+for each surface whose designator is on the stack: `plane = planes[index]` negated if flip, projection axis / sign / `center2d` as in `collision_bsp.c:2090` (the
+`projection_sign != flip` rule), run `collision_surface_test_sphere` over the ring points; vertex hits add vertex ids, hits on marked edges add (owner, v0), then
+the surface; build features exactly as `collision_features.c` (vertex: `collision_features_from_point` with the vsurf surface; edge: line from the canonical v0 along v1-v0
+with the owner's attributes; surface: polygon prism from the ring in ring order with the surface's own designator plane).
+
+**Flattening verified (MEASURED, `python tests/test_collision_features.py --verify <map>:<bsp> --queries N`, sample centres near random surface vertices, radii 0.26-1.7):** a10a 2000 queries, a30_a 2000, a30_b 2000, b30a 600, b30b 300, c20_3 600, d20_hangar 600, d40b 600: 0 differences in sets (surfaces, vertices, valid edges, leaves) against OpenCE's pruned bsp2d walk, 0 differences in order against the unpruned walk, structure check (every ring vertex position, valid bit, owner, material, flags, designator, leaf list, vsurf against the sbsp tables) 0 problems; queries that fill the 256 entry arrays are compared on surfaces and vertices only. The Python walk equals the scratchpad C port of OpenCE on 1500 a10a queries (0 differences).
+
+**Sizes (MEASURED, 68 BSPs of the ten maps, `tests/test_collision_features.py test_size_gate`, v2).** Largest `c20_3` 501,564 B (489.8 KB; v1 was 489,504 B: the `neigh` table adds 12 KB there, 9.6 KB on average, 30.4 KB at most;
+v1 section sizes of c20_3: vertices 142 KB incl. axis tables, vsurf 47, surfaces 191 + dir 15, leaves 84 + dir 9); a30_b 458,668 B; mean 270.3 KB; total 18,821,292 B (17.95 MB, v1 18,167,616 B) on disc for all maps (b40 and c40 share most
+BSPs, staged once per map). Per map (files, bytes, mean KB, largest): a10 9 / 2,888,880 / 313.5 / a10f 443,096; a30 2 / 833,032 / 406.8 / a30_b 458,668; a50 4 / 1,370,640 /
+334.6 / a50_hangar 371,716; b30 2 / 621,496 / 303.5 / b30a 416,868; b40 13 / 2,415,940 / 181.5 / b40_b 368,296; c10 6 / 1,788,700 / 291.1 / c10_exteriora 336,868;
+c20 4 / 1,765,064 / 430.9 / c20_3 501,564; c40 13 / 2,451,092 / 184.1 / c40_b 397,236; d20 5 / 1,717,764 / 335.5 / d20_hangar 450,924; d40 10 / 2,968,684 / 289.9 / d40b 433,180. All under the 600 KB limit; with the
+bipmove caches (36,112 B) the largest is 525.1 KB, and 600.1 KB with the 76,820 B scratch block the loaded BSPs share.
+RAM at runtime = the file (the sections above are read in place) + a decoded surface cache. The raw sbsp tables are about 2-4 MB per BSP (counted from the element sizes: 12 B surfaces, 24 B edges, 16 B vertices, 20 B bsp2d nodes, 8 B references and leaves); the first
+estimate (1.4-1.9 MB) assumed raw u32 tables. How the size came down: flat leaf lists instead of refs + bsp2d nodes, edge records dropped (ring + owner delta), renumbering by first
+use, per axis coordinate tables with bit packed indices (a10a vertices 240 KB -> 90 KB), Exp-Golomb back references (rings 160 KB -> 90 KB in a10g), plane / flags /
+material "same as previous" bits. Tried and not kept: plane delta codes (no gain, planes are not local), a u8-delta byte layout (703 KB for c20_3).
+
+**Biped physics rows (`phys` section, same bytes in every `.dcm` of a map).** `u32 biped_count, row_size (=128), player_unit_tag, variant_count`; the matg
+`player information` as 17 f32 (`walking_speed, double_speed_multiplier, run_forward/backward/sideways_speed, run_acceleration, sneak_forward/backward/sideways_speed, sneak_acceleration,
+airborne_acceleration, multiplayer_only_speed_multiplier, stun_movement/turning/jumping_penalty, minimum/maximum_stun_time`) + `global_gravity` f32 (0.0035651792 wu/tick^2, `physics/physics.c:287`);
+then one 128 B row per `bipd` tag in the map's tags.pak (8-19 per map), sorted by tag index, 32 words: `tag_index` (tagindex.bin), `gp_kind` (`actor_kinds.unit_kind`), `biped_flags`, `unit_flags`, `collision_radius`,
+`collision_height_standing`, `collision_height_crouching`, `maximum_slope_angle`, `minimum_normal_k`, `downhill_k0`, `downhill_k1`, `downhill_velocity_scale`, `uphill_k0`, `uphill_k1`,
+`uphill_velocity_scale`, `jump_velocity`, `crouch_transition_velocity`, `crouch_transition_time`, `maximum_soft/hard_landing_time`, `minimum_soft/hard_landing_velocity`,
+`maximum_hard_landing_velocity`, `death_hard_landing_velocity`, `flying_velocity`, `flying_sidestep_velocity`, `flying_acceleration`, `flying_deceleration`,
+`flying_crouch_velocity_modifier`, `stunned_movement_threshold`, `standing_camera_height`, `crouching_camera_height`. These are `biped_definition.h` fields read by `biped_get_physics_pill` (:664),
+`biped_update_moving` (:3540-3860) and `biped_update_physics`. **Resolved unknown:** the cache tags carry the runtime fields the OpenCE source never computes
+(`runtime_minimum_normal_k` = `cosine maximum slope angle`, `runtime_downhill_k0/k1` = `negative sine downhill falloff / cutoff angle`, `runtime_uphill_k0/k1` = `sine uphill falloff / cutoff angle`,
+`runtime_crouch_transition_velocity` = `crouch camera velocity`); checked on every bipd of the ten maps: minimum_normal_k = cos(maximum_slope_angle) (grunt / elite 0.5, marines and the Chief 0.7071), the
+four sines equal +-sin of the angle fields, crouch velocity = 1/(crouch_transition_time x 30), all to 1e-5. Tags of one GP kind differ (marine 3-4 distinct rows per map), so rows are per tag; the runtime
+needs the actor's unit tag: the **variant table** after the rows, `variant_count` pairs `u32 actv_tag_index, u32 bipd_tag_index` sorted by actv (every `actv` in the map's tags.pak whose `unit` has a row; 14-36 pairs a map, 8 bytes each), is the actv -> unit link of OpenCE (`actor_customize_unit` / `unit_new` take the variant's unit). An actor's spawn row already carries its `variant_tag` (the actv tag index), so the spawn rows did not need a new field and `CAMPAIGN_VERSION` stays; `src/actor_mover.c` looks the row up by the variant and falls back to the first row of the actor's GP kind (a counter on the VERBOSE MOVE row, `fb`) only for an actor without a variant. The reader is strict: it accepts the section only when its size is exactly head + player information + rows + the variant table. Flood infection forms (`flood_infection`, `nopop`) have `climbs_anything`.
+
+**Neighbour across a ring edge, any edge (`neigh` table + run time rule, v2).** `bipeds.c:2713` takes `edge->surface_indices[!reverse]` of every ring edge of the support surface; a
+`climbs_anything` biped (44 of the 1,018 biped rows, flags 0x5f9 / 0xdf9) accepts any of them, others only climbable ones (the `climb` table, 5,556 entries). A full adjacency would cost about 1 B per ring entry
+(~60 KB a BSP, not built). `bipmove_surface_neighbour` finds it without that: (1) the `neigh` table above when the edge is listed; (2) otherwise the one other surface whose ring runs end -> start over the same two
+vertex ids (the `.dcm` numbers each bsp vertex once), looked for with a sphere query of radius 0.004 at the edge middle (surfaces, and owners of the feature edges it reports), then in the surface lists of
+the leaves a sphere of radius `NEIGH_LEAF_RADIUS` 0.25 visits. The writer lists a ring edge unless exactly one other surface runs the edge backwards, it is the edge's other surface, and a leaf within that
+radius lists it (vectorised bsp3d descent at export, 10% radius margin, leaf cap of the query state 256 counted with a 10% larger radius); the other 97.3% need nothing. Why the simple rule is not enough: 2.4% of
+the ring edges have a vertex pair shared by four surfaces (two edge records between the same two vertices, e.g. thin walls on a floor: any of two backwards rings fits), and the neighbour polygon of a few
+(1-8 per BSP: sky box polygons with edges 300 wu long at coordinates of 260 wu, thin geometry whose cell the sphere does not touch) is not in the leaves around the edge middle. **Verified on every ring edge of all 68 BSPs
+(3,993,404 edges): 0 differ from the raw edge records** (`tests/test_bipmove.py NeighbourTests`, C mode `neighbours`, 5 BSPs by default). Cost, host x86-64: 0.40-0.72 us per lookup (mean 0.55 us, a table hit is a binary search,
+a miss is one tiny sphere query); a chained climber walk costs +4 to +6% per tick over the baked-climbable-only code (a10a 11.8 -> 12.3 us, c20_3 4.56 -> 4.82, d40h 5.25 -> 5.55 us) while sticking on 150-240x more ticks. The `reverse` byte is
+only known for listed edges and climbable neighbours; the other edges use the ring direction for the order of the end points of the distance test (float rounding of the closest point, tie breaks identical in 3,296 stuck ticks against the compiled OpenCE).
+
+**Still missing for the OpenCE mover (not exported here).** (1) Adjacency: done in v2 (see above). (2) Collision-model surfaces of door machines (`doorcoll.pak` stays a DCCB v3 hull; scenery, controls and light
+fixtures have them since K2-C2, see the next section), other bipeds, vehicles. (3) The matg `physics`/water blocks, `collision_cluster_index_from_leaf`
+(object cluster lookup by collision leaf, `collisions.c:~990`) - the `.dcv` DCLF table maps structure leaves, not collision leaves. (4) Frame-info root motion that decides AI velocity (`bipeds.c:3663`). (5) The loader
+and C query exist (`src/bipmove.c`, stage 3, host tests only); the game calls it for the gameplay actors (`src/actor_mover.c`, 2026-10-21) and, since K2, for the player's body too (the step-up redo and `device_step` are deleted). (6) Breakable surface runtime flags (the reader takes a bit vector). The exporter's queries
+were first checked against a hand port of OpenCE (`oce.c`, 0 differences in 1,500 a10a queries); the stage 3 tests compare the C reader with OpenCE's own functions compiled on the host (`tests/oracle/`, `tests/test_bipmove.py CompiledOpenCETests`).
+
+## Object collision features (`campaign/objfeat.pak`, DCOF v1, 2026-10-21)
+
+OpenCE `physics/collisions.c collision_get_features_in_sphere` :870-960 puts the structure's features AND those of every nearby object (`object_get_features_in_sphere` -> `collision_models.c
+collision_model_get_features_in_sphere` :295 -> `collision_features.c collision_bsp_get_features_in_sphere` with the node matrix) into ONE list, and `collision_move_pill` resolves it in
+one pass. The player and the actors do the same since K2-C2 for static scenery, controls and light fixtures: the coll tag parts of `objcoll.pak` (one bsp per valid coll node, permutation 0)
+now also have a `DCMF` each (the format above, `collision_features.py build_model(bsp, objects=True)`: no climb / neighbour tables, no biped rows, the part's bsp3d nodes and planes stay in its
+DCCB v3 blob and the `.dcm` repeats only their counts). `objfeat.pak` holds them in `objcoll.pak`'s part order (`DCOF` v1: 16 B header, `<II>` offset / size per part, 4 B aligned blobs).
+`objcoll.pak` itself is byte for byte what it was (the DCCB trees serve rays, projectiles, sight and the fallback mover).
+
+Sizes (all ten maps, from the tags; 8 bytes a part more in the pak): a10 18.9 KB (14 parts, 940 surfaces), a30 18.3 KB (14, 873), a50 42.5 KB (26, 2,216), b30 19.5 KB (23, 885), b40 24.6 KB,
+c10 25.1 KB, c20 16.9 KB (5 parts, the largest part 15.1 KB), c40 20.2 KB, d20 44.7 KB, d40 16.6 KB. RAM at run time = the pak + 1 `bipmove_bsp_t` per part (about 250 B) + ONE decode cache shared
+by all the parts of the map (`bipmove_cache_t`, 37 KB: a cache per part would be 0.5-0.9 MB); the per-slot `owner` pointer lets the parts share it.
+
+Placement (`objcoll.c objcoll_gather`, the provider `bipmove_set_objects` takes): per instance the placement's translation, rotation and uniform scale are composed with the part's `to_node`
+(a rotation + translation: the inverse of the node's bind matrix) into the 3x4 node -> world matrix OpenCE keeps for the object and its inverse; the query sphere goes through the inverse
+(radius divided by the scale, `collision_models.c:380`), the part's own bsp3d descent finds its surfaces / feature edges / vertices, and the features are built from the points ALREADY
+transformed (`collision_features_from_*` with a matrix: the polygon's points and plane, so the prism's projection axis, the lowering of a ceiling facing plane by the pill height and the
+edge cylinders are world space). An object's feature has no surface index (`surface = -1`), as in OpenCE (`object_index != NONE`).
+
+Verified by `tests/objfeat_test.c` (python: `tests/test_object_features.py`): random placements (yaw / pitch / roll, scale 1 and 1.3) of every model of a10, a30, a50 and b30 (1.66 million random pill
+points, widths 0.12-0.3, heights 0 and 0.2-0.5) against an independent double precision polygon oracle (slab over each polygon, cylinder per marked edge, the two vertical prisms of an edge,
+sphere and vertical cylinder per vertex, all moved by the pill height as OpenCE does): 0 disagree beyond 2 mm (float noise); the 150 queries that fill a 256 entry feature list are skipped (the
+engine drops what the oracle sees there, as OpenCE does).

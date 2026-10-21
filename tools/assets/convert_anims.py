@@ -241,7 +241,11 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
                 rot_tag_flags = getattr(a, "rot_flags", None)
                 if np.abs(np.abs(a.rot[:, n, 3]) - 1.0).max() > 1e-4 and (rot_tag_flags is None or rot_tag_flags[n]):
                     flags[n] |= 1
-                if np.abs(a.pos[:, n]).max() > 1e-5:
+                # The same for a translation: overlay_animation_apply_scaled adds it only when the tag flags the node's translation. a10's `shield charge`
+                # gizmo flags none and carries its rest offset (0.464, 0, 0.95) as unused default data: applied, the tester's arm was lifted away from
+                # the machine (the tutorial's shield tester rose above the Chief and was not seen where it belongs).
+                pos_tag_flags = getattr(a, "pos_flags", None)
+                if np.abs(a.pos[:, n]).max() > 1e-5 and (pos_tag_flags is None or pos_tag_flags[n]):
                     flags[n] |= 2
             defaults += q16(a.rot[0, n]).tobytes() + np.asarray(a.pos[0, n], "<f4").tobytes()
         data += flags + defaults

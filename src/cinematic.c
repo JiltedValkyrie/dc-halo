@@ -13,8 +13,11 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_VPATH = 22,   /* a vehicle under a recorded unit control follows the baked DCVP path aux of campaign/cinematic_vpaths.bin from this tick */
        OP_NEAR = 23,    /* cinematic_set_near_clip_distance: value[0] the distance in wu, 0 = default (cinematic_stop compiles to NEAR 0); arg = aux = 0 */
        OP_FADE = 24,    /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
-       OP_HIDE = 25 };  /* dce-map-editor 'Hide in cutscene': aux 1 = not drawn (OpenCE draws every object, render_objects.c
+       OP_HIDE = 25,    /* dce-map-editor 'Hide in cutscene': aux 1 = not drawn (OpenCE draws every object, render_objects.c
                          * render_object_list; a Dreamcast VRAM / fill departure the user picks per actor). CREATE resets it */
+       OP_OFFSET = 26 };/* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
+                         * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
+                         * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -301,7 +304,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_HIDE || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_OFFSET || e->tick > 108000) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -326,6 +329,9 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_REPRESENTATION && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_HIDE && (e->arg >= 65536 || e->aux != 1)) return 0;
+    if (e->op == OP_OFFSET && (e->arg >= 65536 || e->aux != 1 || e->value[0] < -100 || e->value[0] > 100 ||
+                               e->value[1] < -100 || e->value[1] > 100 || e->value[2] < -100 || e->value[2] > 100 ||
+                               e->value[3] < -3.2f || e->value[3] > 3.2f)) return 0;
     if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||
                              e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)) return 0;
@@ -564,6 +570,7 @@ static int apply(const event_t *e) {
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0; actor->hidden = 0;
+        actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->mouth_aperture = 0.0f;
         actor->vpath = -1; actor->vpath_start = 0;
@@ -588,10 +595,17 @@ static int apply(const event_t *e) {
         actor = find_actor(e->arg);
         if (actor) actor->hidden = 1;
         break;
+    case OP_OFFSET:
+        actor = find_actor(e->arg);
+        if (actor) memcpy(actor->offset, e->value, 16);
+        break;
     case OP_DESTROY:
         actor = find_actor(e->arg);
-        if (actor && (!e->aux || actor->recording_token == e->aux))
+        if (actor && (!e->aux || actor->recording_token == e->aux)) {
             *actor = actors[--frame.actor_count];
+            actor = e->arg < CINEMATIC_HELD_BASE ? find_actor(CINEMATIC_HELD_BASE + e->arg) : NULL;   /* the weapon he held goes with him */
+            if (actor) *actor = actors[--frame.actor_count];
+        }
         break;
     case OP_MOVE:
         actor = find_actor(e->arg);

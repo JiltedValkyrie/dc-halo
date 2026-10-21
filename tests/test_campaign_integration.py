@@ -79,6 +79,7 @@ static int campaign_music_volume;
 static float cam[3], yaw, pitch, air_time;
 static int player_death_resets;
 static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsigned part) { (void)user;(void)actor;(void)kind;(void)side;(void)part;return 1; }   /* level.c: gameplay_set_ping_clip_query's callback (tests/test_actor_death.py runs the real one) */
+static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
@@ -191,6 +192,7 @@ static void campaign_thanks(const char *title) { (void)title; ++thanks_calls; }
 static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
 static int door_collision_load(const char *path) { (void)path;return 0; }
 static int objcoll_load(const char *path) { (void)path;return 0; }
+static int objcoll_load_features(const char *path) { (void)path;return 0; }
 #define cinematic_load load_scenes
 '''
         main = r'''

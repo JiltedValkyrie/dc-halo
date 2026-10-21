@@ -2083,6 +2083,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         starts = [p for p in inv["player starting locations"] if p["bsp index"] == bsp]
         if starts:
             p = starts[0]; pos, yaw = p["position"], p["facing"]
+            if hasattr(module, "start_override"): pos, yaw = module.start_override(inv, bsp, list(pos), yaw)
         else:
             switch = next((s for s in inv["bsp switch trigger volumes"] if s["destination"]==bsp), None)
             if switch is None:

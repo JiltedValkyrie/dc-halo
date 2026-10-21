@@ -385,9 +385,12 @@ static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_
     }
 }
 
+static ai_body_trace_actor_fn body_trace_actor_fn;
+void ai_set_body_trace_actor(ai_body_trace_actor_fn fn) { body_trace_actor_fn = fn; }
 static float body_reach(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* 0..1: how far the body gets */
     float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
     PERF_ADD(trace_steer);
+    if (body_trace_actor_fn) return body_trace_actor_fn(w->user, a, f, t);
     return w->body_trace(w->user, f, t);
 }
 static int body_walk(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) { return body_reach(w, a, from, to) >= 0.999f; }
@@ -581,9 +584,8 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
                 if (w->trace(w->user, from, to) < 0.999f) cost += 1000.0f;
             }
             if (home >= 0 && cost < 1000.0f && cluster_of(w, p->pos) == home) {   /* same cluster: a blocked straight line is a wall inside it */
-                float from[3] = { a->pos[0], a->pos[1], a->pos[2] + AI_PATH_LIFT }, at[3] = { p->pos[0], p->pos[1], a->pos[2] + AI_PATH_LIFT };
                 PERF_ADD(trace_pick); traces++;
-                if (w->body_trace(w->user, from, at) < 0.999f) cost += UNREACHABLE_PENALTY;
+                if (body_reach(w, a, a->pos, p->pos) < 0.999f) cost += UNREACHABLE_PENALTY;   /* the same two points at AI_PATH_LIFT over the feet (body_reach lifts them) */
             }
             cost -= hold;
             if (cost < best_cost || (cost == best_cost && (int)i < best)) { best_cost = cost; best = (int)i; }

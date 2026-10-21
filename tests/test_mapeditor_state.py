@@ -6,6 +6,7 @@ class checks the same logic against the real assets_build/a10 and skips cleanly 
 touched: the state always gets a temp project directory."""
 import copy
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -685,6 +686,48 @@ class LodEdits(StateCase):
         self.assertEqual(s.set_cutscene_hidden(["pl:biped:0"], True).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
         self.assertEqual(s.set_cutscene_hidden(["gp:spawn:0"], True).changed, [])
 
+    def test_offset_moves_the_drawn_actor_keeps_the_scenario_pose_and_undoes(self):
+        self.cut()
+        s = self.state
+        key = self.key(0)
+        base = s.lookup(key).position
+        yaw = s.lookup(key).rotation[0]
+        r = s.set_offset([key], 1.5, S.KEEP, -2.0, 90)
+        self.assertEqual(r.changed, [key])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["offset"], [1.5, 0.0, -2.0])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["yaw_offset"], 90)
+        moved = s.lookup(key)
+        self.assertEqual(tuple(round(a - b, 3) for a, b in zip(moved.position, base)), (1.5, 0.0, -2.0))
+        self.assertAlmostEqual(moved.rotation[0] - yaw, math.pi / 2, places=5)
+        self.assertEqual(s._entity(key).position, base)                         # the unresolved entity keeps the scenario pose
+        self.assertEqual(s.shared_fields([key]).offset.value, [1.5, 0.0, -2.0, 90])
+        s.set_lod([key], "high")                                                # another setter keeps the offset
+        s.convert_to_card([key])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["offset"], [1.5, 0.0, -2.0])
+        self.assertEqual(s.shared_fields([key, self.key(4)]).offset.value[0], S.MIXED)
+        s.undo(); s.undo()
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["yaw_offset"], 90)
+        s.set_offset([key], 0, 0, 0, 0)                                         # back to zero with nothing else set: no row
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0).get("offset"), None)
+        self.assertEqual(s.lookup(key).position, base)
+        bad = s.set_offset([key], 101)                                          # out of range is a skip, not a crash
+        self.assertEqual((bad.changed, len(bad.skipped)), ([], 1))
+
+    def test_offset_on_placements_and_what_cannot_move(self):
+        self.cut("level:a10b")
+        s = self.state
+        base = s.lookup("pl:scenery:1").position
+        self.assertEqual(s.set_offset(["pl:scenery:1"], 0.5, 0.5, 0.5, 10).changed, ["pl:scenery:1"])
+        row = cp.placement_override(s.profile, "scenery", 1)
+        self.assertEqual((row["offset"], row["yaw_offset"], row["pos"]), ([0.5, 0.5, 0.5], 10, [31.0, 31.0, 31.0]))   # pos stays scenario
+        self.assertEqual(tuple(round(a - b, 3) for a, b in zip(s.lookup("pl:scenery:1").position, base)), (0.5, 0.5, 0.5))
+        self.assertEqual(s.set_offset(["pl:scenery:0"], 1).skipped[0][1], S.OFFSET_NAMED_TEXT)      # named: the script finds it by place
+        self.cut("level:a10a")
+        self.assertEqual(s.set_offset(["pl:machine:0"], 1).skipped[0][1], S.OFFSET_DEVICE_TEXT)
+        self.assertEqual(s.set_offset(["pl:biped:0"], 1).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
+        self.assertEqual(s.set_offset(["gp:spawn:0"], 1).changed, [])
+        self.assertFalse(s.shared_fields(["pl:machine:0"]).offset.enabled)
+
     def test_cutscene_actor_lod_undo_redo_and_mixed(self):
         self.cut()
         s = self.state
@@ -937,7 +980,7 @@ class SharedFieldRules(StateCase):
         f = self.fields(0)
         self.assertEqual(f.header, "1 thing selected")
         # crew_a: every control, and 'In the game' greyed with the reason (cutscene people cannot be removed)
-        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden"})
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden", "offset"})
         self.assertEqual(dict(f.info)["What"], "People")
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")

@@ -61,12 +61,31 @@ float atmofog_entry_depth(unsigned i, float far_depth) {
     return shz_divf(far_depth, s);
 }
 
-int atmofog_table(const atmofog_params_t *p, float table[ATMOFOG_TABLE], float *far_depth) {
+static float clip_ramp(float clip, float depth) {
+    if (clip <= 0.0f)
+        return 0.0f;
+    return shz_saturatef(shz_divf(depth - clip * (ATMOFOG_CLIP_OPAQUE - ATMOFOG_CLIP_FADE), clip * ATMOFOG_CLIP_FADE));
+}
+
+float atmofog_density_clipped(const atmofog_params_t *p, float clip, float depth) {
+    float f = atmofog_density_at(p, depth);
+    return f + (1.0f - f) * clip_ramp(clip, depth);
+}
+
+int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth) {
     float density, start, maximum;
     if (!atmofog_resolve(p, &density, &start, &maximum))
         return 0;
-    *far_depth = maximum;
-    for (unsigned i = 0; i < ATMOFOG_TABLE; i++)
-        table[i] = shz_saturatef(shz_divf(atmofog_entry_depth(i, maximum) - start, maximum - start)) * density;
+    float far = clip > maximum ? clip : maximum;
+    *far_depth = far;
+    for (unsigned i = 0; i < ATMOFOG_TABLE; i++) {
+        float z = atmofog_entry_depth(i, far);
+        float f = shz_saturatef(shz_divf(z - start, maximum - start)) * density;
+        table[i] = f + (1.0f - f) * clip_ramp(clip, z);
+    }
     return 1;
+}
+
+int atmofog_table(const atmofog_params_t *p, float table[ATMOFOG_TABLE], float *far_depth) {
+    return atmofog_table_clipped(p, 0.0f, table, far_depth);
 }

@@ -39,6 +39,16 @@ static gameplay_t gameplay;
 static model_t *models;
 static uint32_t model_count;
 static int actor_move(void *user, float pos[3], const float delta[3]) { (void)user; for (int k = 0; k < 2; k++) pos[k] += delta[k]; return 0; }
+/* level.c corpse_move (OpenCE mover, src/actor_mover.c) is copied with the block: the harness has the old mover only (amove_on() == 0 sends it to actor_move above) */
+typedef struct { uint32_t id, variant_tag; uint8_t kind, dead; float yaw; } amove_body_t;
+static int amove_on(void) { return 0; }
+static void amove_add_us(uint32_t us) { (void)us; }
+static uint64_t timer_us_gettime64(void) { return 0; }
+static int frame_profile;
+enum { FP_PHYSICS = 1 };
+static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (void)profile; (void)t; return job; }
+#define PERF_ADD(counter) ((void)0)
+static int bip_step(unsigned body, const amove_body_t *who, float pos[3], const float delta[3]) { (void)body; (void)who; (void)pos; (void)delta; return 0; }
 
 %(corpse_state)s
 %(blend_block)s

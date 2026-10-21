@@ -54,8 +54,8 @@ ENV_SHADERS = tuple(ENV_SPECS)
 VEHICLE_ENV_SPEC = EnvSpec(3, False, False, None)   # FULL only: vehicles use their stored mesh, no hero tessellation
 # Enemies (the user's request 2026-10-19): OpenCE gives the Covenant soso shaders a cube reflection too (elite: brightness 1, falloff 10 / cutoff 12 wu;
 # grunt 0.5-1; jackal 0.2-0.4; each masked per pixel by the multipurpose map RED). Dreamcast: never the reflection pass; min level 4 (src/env_levels.h
-# ENV_LEVEL_SHEEN) marks a record the runtime only uses for the base pass sheen (level.c sheen_part: the record's tints, Fresnel and cutoff, the per vertex
-# mask, times the sphere map's mean colour), on the near mesh only (the mask is baked on the near mesh only, as for every record).
+# ENV_LEVEL_SHEEN) marks a record the runtime only uses for the chrome matcap pass (level.c draw_matcap_part, src/matcap.h: the record's tints, Fresnel
+# and cutoff, the per vertex mask, times the sphere map's mean colour), on the near mesh only (the mask is baked on the near mesh only, as for every record).
 SHEEN_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\jackal\\jackal", "characters\\hunter\\hunter")
 SHEEN_ENV_SPEC = EnvSpec(4, False, False, SHEEN_MODELS)
 

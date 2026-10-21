@@ -55,13 +55,13 @@ static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)
 static unsigned env_resident_level(void) { return 3; }
 typedef struct { uint16_t model; uint8_t representation, hidden; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
-typedef struct { void *mem; int tried; } gpu_texture;
+typedef struct { void *mem; int tried; unsigned char shrink_ok; } gpu_texture;
 static model_t *models; static uint32_t model_count;
 static placement_t *placements; static uint32_t static_placement_count;
 static pak_texture *entries; static gpu_texture *textures;
 static int cinema_mode, loading_textures;
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
-static void *xf, *xf_out, *xf_argb, *xf_oargb, *xf_scr;
+static void *xf, *xf_out, *xf_argb, *xf_scr;
 #define memalign(a, n) malloc(n)
 #define XF_STRIDE 8
 static unsigned frees;
@@ -254,17 +254,20 @@ static uint32_t model_count=1,counts[7],entry_count=7;
 static pak_texture *entries;
 static gpu_texture *textures;
 static FILE *pak;
-static void *bsp,*xf,*xf_out,*xf_argb,*xf_oargb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
+static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
+static void *portal_door; static uint32_t portal_door_count, portal_door_covered, portal_door_skips;   /* the closed-door gate (portal_door.h), freed with the BSP */
+static void *chunk_gate, *group_gate, *placement_gate, *door_drawn; static uint32_t placement_gate_count; static uint64_t door_gate_seen;   /* the leak rule tables (portal_door.h), freed with the BSP */
 static uint32_t portal_adj_start[257], entry_epoch;   /* find_entry's cache stamp */
 static int *material_texture, *material_env_texture;
 static unsigned char *hud_keep;   /* level.c HUD VRAM reserve: NULL = no HUD entries kept */
 static void *world_env;
-static void *sheen_cache; static uint32_t *sheen_pool, sheen_pool_used;   /* the wall sheen cache (level.c bsp_free frees it) */
+static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u
 static float bump_far, detail_far;
 static struct { uint32_t func; } *detail_layers;
 static void *bump_basis;
+static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;
 static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;
 static int sky_available,sky_index,space_stars,space_galaxy,space_nebula;
 static int sky_mesh_ready[2];
@@ -276,6 +279,7 @@ typedef struct { int unused; } objlight_grid_t;
 static objlight_grid_t light_grid;   /* level.c: the object light grid (objlight.h); not under test */
 static void objlight_free(objlight_grid_t *grid) { (void)grid; }
 static void coll_free(void) {}
+static void amove_unload(void) {}
 static int extra_set=1,objcoll_clears;
 static void coll_set_extra(void *fn) { extra_set=fn!=NULL; }   /* collision.h hook; the objcoll trace in the game */
 static void objcoll_clear(void) { objcoll_clears++; }

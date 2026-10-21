@@ -26,14 +26,14 @@ def reach(mode, tmp):
     cc = shutil.which(os.environ.get("CC", "gcc"))
     exe = Path(tmp) / "pod_start.exe"
     build = subprocess.run([cc, "-O1", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/pod_start_test.c"), str(ROOT / "src/objcoll.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)],
+                            str(ROOT / "tests/pod_start_test.c"), str(ROOT / "src/objcoll.c"), str(ROOT / "src/collision.c"), str(ROOT / "src/actor_mover.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", str(exe)],
                            capture_output=True, text=True)
     assert build.returncode == 0, build.stderr
     rows = json.loads((A30 / "placements.json").read_text())
     pl = Path(tmp) / "scenery.txt"
     pl.write_text("".join("%d %f %f %f %f %f %f\n" % (e["model_tag"], *e["pos"], *e["rot"])
                           for e in rows if e["kind_id"] in (0, 6, 7) and e["model_tag"] is not None))
-    run = subprocess.run([str(exe), str(A30 / "bsp/a30_a.dcc"), str(A30 / "campaign/objcoll.pak"), str(pl), str(mode), *map(str, START)],
+    run = subprocess.run([str(exe), str(A30 / "bsp/a30_a.dcc"), str(A30 / "campaign/objcoll.pak"), str(pl), str(mode), *map(str, START), str(A30 / "bsp/a30_a.dcm"), str(A30 / "campaign/objfeat.pak")],   # K2: the body is the player on OpenCE's mover, as the game runs it; stage 6: the scenery is a feature source of the same pass, no lip step
                          capture_output=True, text=True)
     assert run.returncode == 0, run.stdout + run.stderr
     return {float(l.split()[1]): float(l.split()[2]) for l in run.stdout.splitlines() if l.startswith("reach")}
@@ -42,7 +42,7 @@ def reach(mode, tmp):
 class PodStart(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        need = [A30 / "bsp/a30_a.dcc", A30 / "campaign/objcoll.pak", A30 / "placements.json"]
+        need = [A30 / "bsp/a30_a.dcc", A30 / "bsp/a30_a.dcm", A30 / "campaign/objcoll.pak", A30 / "campaign/objfeat.pak", A30 / "placements.json"]
         if not all(p.exists() for p in need) or not shutil.which(os.environ.get("CC", "gcc")):
             raise unittest.SkipTest("a30 assets or host gcc missing")
         with tempfile.TemporaryDirectory() as tmp:

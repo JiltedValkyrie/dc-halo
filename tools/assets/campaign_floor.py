@@ -9,7 +9,7 @@ campaign/runtime_audit.json: what src/level.c holds in RAM for ONE BSP. Gameplay
 (OpenCE scenario_switch_structure_bsp unloads the old structure before the next; level.c load_models builds the graphs of its placements,
 of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) and of the first-person weapons and the player's body).
 
-Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the object light grid (.dcl), every model of the BSP (placements + spawns +
+Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
 first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
 campaign/*.bin + <map>.dccp files.  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
 models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
@@ -83,10 +83,12 @@ def floors(name, anims_path=None, root=None):
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision = area.with_suffix(".dcc").stat().st_size
             light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
+            objects = ba.object_mover_bytes(src / "campaign")   # the scenery's collision features (objfeat.pak, K2-C2): per map, loaded with it
+            mover = ba.mover_bytes(area)   # the OpenCE biped mover of this BSP (the player and the actors walk on it): .dcm + decode caches + the shared scratch (build_a10.MOVER_*)
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
-                            bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, campaign_bytes=campaign_bytes,
-                            floor=bsp_bytes + collision + light + model_bytes + anim_bytes + campaign_bytes)
+                            bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,
+                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes)
     return out
 
 

@@ -20,6 +20,10 @@ Editor HIDE (op 25) follows CREATE when the actor's profile row has `cutscene_hi
 lives, moves, speaks and carries what is attached to it, but is never drawn, and a model whose every actor is hidden loads no
 texture or card (src/level.c cinema_invisible). OpenCE draws every object (render_objects.c render_object_list): a Dreamcast
 VRAM / fill departure the user picks per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
+Editor OFFSET (op 26) follows CREATE when the actor's profile row has `offset` and/or `yaw_offset`: arg object, aux 1, value[0..2] wu,
+value[3] yaw in radians. src/level.c cinematic_models adds it to the drawn pose after the floor snap (children mounted on the
+actor follow); the actor's own position, its PATH origin and the static-prop match are untouched. OpenCE places the object where the
+scenario and the recording say: a Dreamcast departure the user picks per actor. The DCCI format is unchanged (the op range grows).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
 by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
 campaign/cinematic_vpaths.bin (DCCV, a list of DCVP v1 paths whose positions are model origins), baked by cinematic_vehicles.py from the recorded controls
@@ -46,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
 from convert_campaign import scripted_sound_durations
-from cutscene_profiles import normalize_representation, lod_code
+from cutscene_profiles import normalize_representation, lod_code, row_offset
 
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
@@ -64,6 +68,7 @@ VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the 
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
+OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -84,6 +89,48 @@ KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "bipe
 
 
 _motion_cache = {}
+HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the weapon a biped holds = this + the biped's (cinematic.c destroys it with the holder)
+_held_cache = {}
+
+
+def a10_tags():
+    if not hasattr(biped_motion, "tags"):
+        biped_motion.tags = {t.index: t for t in ht.load_map("a10").tags}
+    return biped_motion.tags
+
+
+def held_weapon(tag):
+    """-> (weapon model tag object, weapon class name, hand marker) of the first initial weapon of a bipd tag that its stand seat can
+    hold, else None (unarmed). OpenCE units.c:2633 unit_new -> unit_add_initial_weapons (:2457) puts the bipd's `initial weapons` in the
+    inventory; unit_add_weapon_to_inventory (:8414) refuses one the stand seat has no weapon class for (unit_set_or_test_seat_and_weapon_label
+    :8151, the last matching class wins); units.c:7639 attaches the ready weapon to the class's hand marker. The class name is also the
+    clip family ("stand rifle idle"): the weapon label of unit_get_current_weapon_label (:10163), "unarmed" without one."""
+    if tag in _held_cache:
+        return _held_cache[tag]
+    result = None
+    try:
+        node = a10_tags()[tag].node
+        graph = node["animation graph"]
+        for entry in node["weapons"]:
+            weapon = entry["weapon"]
+            if not weapon:
+                continue
+            label = (weapon.tag.node["label"] or "").lower()
+            found = None
+            for seat in graph.tag.node["units"]:
+                if seat["label"].lower() != "stand":
+                    continue
+                for cls in seat["weapons"]:
+                    if any((wt["label"] or "unarmed").lower() == label for wt in cls["weapon types"]):
+                        found = cls
+            model = weapon.tag.node["model"]
+            if found is not None and (found["hand marker"] or "") and model:
+                result = (model.tag, found["name"].lower(), found["hand marker"])
+                break
+    except (KeyError, ValueError, AttributeError):
+        result = None
+    _held_cache[tag] = result
+    return result
 
 
 def camera_transition_ticks(value):
@@ -105,7 +152,9 @@ def biped_motion(tag, catalog):
         _, animations = catalog.graph(graph.id & 0xFFFF)
         clips = rp.clips_of(animations)
         # permutation aware (src/anim.c find_name_or_permutation): the captain's graph has 'stand unarmed idle%1' only
-        label = next((l for l in ("pistol", "rifle", "unarmed")
+        held = held_weapon(tag)
+        real = held[1] if held else "unarmed"   # the unit's real weapon label (unit_get_current_weapon_label); the others stay as fallbacks
+        label = next((l for l in (real, "pistol", "rifle", "unarmed")
                       if rp.find_clip(clips, f"stand {l} idle") or rp.find_clip(clips, f"alert {l} idle")), None)
         if label and rp.find_clip(clips, f"stand {label} idle"):
             result = clips, label, float(node["moving turning speed"]), float(node["cosine stationary turning threshold"])
@@ -149,6 +198,7 @@ class Compiler:
         self.representation_events = self.representation_suppressed = 0
         self.lod_events = 0
         self.hide_events = 0
+        self.offset_events = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
         self.scripts = {e["name"]: e for e in scripts["expressions"] if e["category"] == "script"}
         # OpenCE game_sound.c scripted_sound_new uses snd!'s longest permutation
@@ -239,6 +289,10 @@ class Compiler:
             if lod:
                 self.emit(LOD, index, lod)
                 self.lod_events += 1
+            move, turn = row_offset(override)
+            if any(move) or turn:   # a drawn-pose nudge only: the actor's own position (and its PATH origin) is untouched
+                self.emit(OFFSET, index, 1, (*move, math.radians(turn)))
+                self.offset_events += 1
             self.active[index] = list(values)
             self.active_models[index] = model
             self.peak = max(self.peak, len(self.active))
@@ -673,6 +727,38 @@ class Compiler:
             self.approximations[name] += 1
         return 0
 
+    def attach_held_weapons(self, events):
+        """OpenCE unit_new gives every biped its tag's initial weapons (units.c:2633 unit_add_initial_weapons) and units.c:7639 holds the
+        ready one at the stand weapon class's hand marker, so a cutscene marine carries his rifle. The weapon is an actor of its own, made
+        right after its holder (object index HELD_BASE + holder), mounted on the holder's hand node like objects_attach and destroyed by
+        src/cinematic.c with him. Only a biped made from its own placement and model; a profile model override is the author's choice."""
+        out, holders = [], set()
+        for event in events:
+            out.append(event)
+            tick, op, arg, aux = event[:4]
+            if op == HIDE and arg in holders:
+                out.append((tick, HIDE, HELD_BASE + arg, 1, *([0.0] * 8)))
+                continue
+            template = self.templates.get(arg) if op == CREATE else None
+            if template is None or aux != template[0] or int(event[11]) & 15 != 1:
+                continue
+            held = held_weapon(self.object_tags.get(arg))
+            if held is None or int(held[0].index) not in self.model_tags:
+                continue
+            if self.markers is None:
+                from cinematic_markers import Markers
+                self.markers = Markers(self.inventory)
+            try:
+                attachment = self.markers.attachment_models(a10_tags()[self.object_tags[arg]].node["model"].tag, held[2], held[0], "")
+            except (KeyError, ValueError, AttributeError):
+                self.approximations["held_weapon_marker_missing"] += 1
+                continue
+            holders.add(arg)
+            out.append((tick, CREATE, HELD_BASE + arg, int(held[0].index), *event[4:10], 1.0, float(4 | 16)))
+            out.append((tick, ATTACH, HELD_BASE + arg, arg, *(float(v) for v in attachment)))
+            self.approximations["held_weapon"] += 1
+        return out
+
     def compile_scene(self, name):
         self.scene_index = ("x10", "x20", "x30").index(name)
         self.events, self.tick, self.camera_end, self.bsp = [], 0, 0, 7 if name == "x10" else 1 if name == "x20" else 6
@@ -709,6 +795,9 @@ class Compiler:
                       if e[1] == DESTROY and e[2] == halo and e[0] == halo_destroys[0] else e
                       for e in events]
             events.sort(key=lambda e: e[0])
+        events = self.attach_held_weapons(events)
+        if len(events) > 8192:
+            raise ValueError("cinematic event bound exceeded by the held weapons")
         # Source sound_impulse_start names its emitting object. Encode one bit
         # on CREATE's kind for actors never attached to any dialogue in this
         # scene. Runtime still preserves fixed heroes and source movie stars
@@ -837,6 +926,7 @@ def main(argv=None):
                        "representation_events_suppressed_as_default": compiler.representation_suppressed,
                        "lod_events": compiler.lod_events,
                        "hide_events": compiler.hide_events,
+                       "offset_events": compiler.offset_events,
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}
                       if profile else {"id": None, "name": "Source"})
     (campaign / "cinematics_report.json").write_text(json.dumps(dict(mode="reduced_in_engine",

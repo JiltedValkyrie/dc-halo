@@ -3,9 +3,10 @@
 
 Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
-    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?}],
+    actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?,
+                  offset?, yaw_offset?}],
     placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?,
-                  cutscene_hidden?}],
+                  cutscene_hidden?, offset?, yaw_offset?}],
     spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
   lod: 'high' | 'low' (absent = Auto): the per-instance character LOD (src/level.c placement_t.lod; a Dreamcast departure,
   docs/PERF_NOTES.md). Baked as cinematics.bin OP_LOD (actors), .pl byte 29 bits 2-3 (placements) and campaign spawn
@@ -25,6 +26,13 @@ cutscene_hidden (actors and placements): true = 'Hide in cutscene'. The object s
   there (src/level.c cinema_invisible). Gameplay draws a placement as before. OpenCE draws every object (render_objects.c
   render_object_list): a Dreamcast VRAM / fill departure the user picks. Baked as cinematics.bin OP_HIDE (actors) and .pl byte
   29 bit 4 (placements).
+
+offset / yaw_offset (actors and placements): nudge an object that sits in a bad spot on the Dreamcast. `offset` is [dx, dy, dz]
+  world units added to the position (0.1 wu steps, at most OFFSET_MAX each), `yaw_offset` degrees added to the yaw (1 degree
+  steps, at most YAW_OFFSET_MAX). Absent = none. A user departure, OpenCE has no per-instance offset. Baked as cinematics.bin
+  OP_OFFSET (actors; applied after the floor snap, children mounted on the actor follow) and into the .pl row position / yaw
+  (placements, so it holds in gameplay too). The row's `pos` stays the SCENARIO position (the staleness check). Machines and
+  controls refuse it (doors bind to their position, mission scripts address them by name).
 
 Keys: cutscene actor 'cs:<scene>:<object_index>', level placement 'pl:<kind>:<block_index>'.
 
@@ -59,6 +67,9 @@ SCHEMA = 3
 SUPPORTED_SCHEMAS = (1, 2, 3)
 CULL_UNIT = 0.1          # .pl bytes 30-31: u16 in tenths of a world unit (0 = default)
 CULL_MAX = 65535 * CULL_UNIT
+OFFSET_UNIT = 0.1        # profile offset: world units, 0.1 wu steps
+OFFSET_MAX = 100.0       # per axis, wu
+YAW_OFFSET_MAX = 180.0   # degrees, 1 degree steps
 # Kinds the scripts address by object name (devices): removing one would strand a door/control event. Validator error.
 NEVER_DISABLE_KINDS = ("machine", "control")
 # Only characters, vehicles and props are ever cards. Doors, gates, lifts and the other device machines and controls are always
@@ -105,6 +116,7 @@ READY, NEEDS_STATIC_BAKE, NEEDS_SCRIPTED_BAKE = "READY", "NEEDS_STATIC_BAKE", "N
 EXCLUDED, HERO_UNBAKED = "EXCLUDED", "HERO_UNBAKED"
 ERROR, WARNING, INFO = "error", "warning", "info"
 
+HELD_BASE = 0x8000   # build_cinematics.py HELD_BASE, src/cinematic.h CINEMATIC_HELD_BASE
 OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_RECORDING, OP_CLEAR, OP_REPRESENTATION = 1, 2, 3, 4, 16, 10, 18
 
 
@@ -307,6 +319,11 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
     for row in (*out["actors"], *out["placements"]):
         if isinstance(row, dict) and row.get("cutscene_hidden") in (None, False):
             row.pop("cutscene_hidden", None)
+        if isinstance(row, dict):
+            if row.get("offset") in (None, [0, 0, 0], [0.0, 0.0, 0.0]):
+                row.pop("offset", None)
+            if row.get("yaw_offset") in (None, 0, 0.0):
+                row.pop("yaw_offset", None)
     if fingerprint:
         out["source_fingerprint"] = fingerprint
     return out
@@ -326,13 +343,15 @@ def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
 
 def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
                        model_tag: int | None, variant: int | None, representation: str | None,
-                       model_name: str | None = None, *, lod: str | None = None, hidden: bool = False) -> None:
+                       model_name: str | None = None, *, lod: str | None = None, hidden: bool = False,
+                       offset=None, yaw_offset=None) -> None:
     clear_actor_override(profile, scene, object_index)
     rep = normalize_representation(representation)
     level = normalize_lod(lod)
     hidden = bool(hidden)
+    move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
     # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden:
+    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden or move or turn:
         row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
         if rep is not None:
             row["representation"] = rep
@@ -340,6 +359,10 @@ def set_actor_override(profile: dict, scene: str, object_index: int, object_name
             row["lod"] = level
         if hidden:
             row["cutscene_hidden"] = True
+        if move:
+            row["offset"] = move
+        if turn:
+            row["yaw_offset"] = turn
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
             if model_name:
@@ -383,11 +406,56 @@ def cull_distance_u16(value) -> int:
     return 0 if v is None else int(round(v / CULL_UNIT))
 
 
+def normalize_offset(value) -> list | None:
+    """[dx, dy, dz] world units rounded to OFFSET_UNIT; None / all zero = no offset. Raises ValueError for a bad shape or
+    an axis beyond OFFSET_MAX."""
+    if value is None:
+        return None
+    try:
+        parts = list(value)
+    except TypeError:
+        raise ValueError(f"offset {value!r} must be three numbers") from None
+    if len(parts) != 3 or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in parts):
+        raise ValueError(f"offset {value!r} must be three numbers")
+    out = []
+    for v in parts:
+        v = float(v)
+        if v != v or abs(v) > OFFSET_MAX:
+            raise ValueError(f"offset {value!r}: each axis must be within {OFFSET_MAX:g} world units")
+        out.append(round(round(v / OFFSET_UNIT) * OFFSET_UNIT, 1) + 0.0)
+    return None if not any(out) else out
+
+
+def normalize_yaw_offset(value) -> int | None:
+    """Degrees rounded to 1; None / 0 = none. Raises ValueError beyond YAW_OFFSET_MAX."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"yaw_offset {value!r} must be a number of degrees")
+    v = float(value)
+    if v != v or abs(v) > YAW_OFFSET_MAX:
+        raise ValueError(f"yaw_offset {value!r} must be within {YAW_OFFSET_MAX:g} degrees")
+    v = int(round(v))
+    return v or None
+
+
+def row_offset(row) -> tuple:
+    """((dx, dy, dz), yaw degrees) of a profile row, zeros when none or invalid (the validator reports an invalid one)."""
+    try:
+        off = normalize_offset((row or {}).get("offset")) or [0.0, 0.0, 0.0]
+        yaw = normalize_yaw_offset((row or {}).get("yaw_offset")) or 0
+    except ValueError:
+        return (0.0, 0.0, 0.0), 0
+    return tuple(off), yaw
+
+
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
-                           cull_distance=None, disabled=None, lod=None, hidden=None) -> None:
+                           cull_distance=None, disabled=None, lod=None, hidden=None,
+                           offset=None, yaw_offset=None) -> None:
     """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
-    .pl), character LOD (high / low) and hidden (not drawn in cutscenes). A row with nothing set (Default everywhere) is removed.
+    .pl), character LOD (high / low), hidden (not drawn in cutscenes) and offset / yaw offset (world units / degrees). A row
+    with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
     scenario placement at (kind, block_index) no longer has this model tag and position."""
@@ -402,8 +470,9 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     off = bool(disabled)
     level = normalize_lod(lod)
     hide = bool(hidden)
+    move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off or level is not None or hide:
+    if rep is not None or cull is not None or off or level is not None or hide or move or turn:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
@@ -416,6 +485,10 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
             row["disabled"] = True
         if hide:
             row["cutscene_hidden"] = True
+        if move:
+            row["offset"] = move
+        if turn:
+            row["yaw_offset"] = turn
         if name:
             row["name"] = name
         profile.setdefault("placements", []).append(row)
@@ -746,6 +819,8 @@ def read_cinematics(path: Path):
 # ---------------------------------------------------------------- residency scan (port of src/cinematic.c collectors)
 def effective_actor(profile: dict, ctx: ProfileContext, scene: str, object_index: int, bin_model: int):
     """(model tag, representation 'mesh'|'card'|None, variant) after overrides for an actor created in `scene`."""
+    if object_index >= HELD_BASE:   # the weapon a biped holds (build_cinematics.py attach_held_weapons): no scenario object, no override
+        return int(bin_model), None, None
     row = actor_override(profile, scene, object_index)
     model = row.get("model_tag")
     if model is None:
@@ -909,6 +984,22 @@ def _check_hidden(row, key, issues: list):
     return hidden
 
 
+def _check_offset(row, key, issues: list):
+    """(offset or None, yaw_offset or None) of the row, or False after an ERROR (out of range / wrong shape)."""
+    try:
+        return normalize_offset(row.get("offset")), normalize_yaw_offset(row.get("yaw_offset"))
+    except (TypeError, ValueError) as error:
+        issues.append(_issue(ERROR, "offset_invalid", f"{key}: {error}", key))
+        return False
+
+
+def _offset_info(key, move, turn, issues: list):
+    parts = ([f"{move[0]:g}, {move[1]:g}, {move[2]:g} wu"] if move else []) + ([f"{turn} degrees of yaw"] if turn else [])
+    if parts:
+        issues.append(_issue(INFO, "offset_set", f"{key} is moved by {' and '.join(parts)} (user departure: OpenCE places "
+                             "it where the scenario says)", key))
+
+
 def _check_lod(row, key, issues: list):
     """The row's LOD (None / 'high' / 'low'), or False (an ERROR issue added) when it is not one of them."""
     try:
@@ -947,6 +1038,11 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         return
     if hidden:
         issues.append(_issue(INFO, "actor_hidden", f"{key} is not drawn in {scene} (user departure: OpenCE draws it)", key))
+    moved = _check_offset(row, key, issues)
+    if moved is False:
+        return
+    move, turn = moved
+    _offset_info(key, move, turn, issues)
     variant = row.get("variant")
     if variant is not None and (not isinstance(variant, int) or isinstance(variant, bool) or not -32768 <= variant <= 32767):
         issues.append(_issue(ERROR, "variant_range", f"variant must fit a signed 16-bit value for {key}", key))
@@ -981,7 +1077,7 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
         if found:
             issues.append(found)
-    if rep is None and model_tag is None and variant is None and level is None and not hidden:
+    if rep is None and model_tag is None and variant is None and level is None and not hidden and not move and not turn:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
 
 
@@ -1015,8 +1111,19 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     hidden = _check_hidden(row, key, issues)
     if hidden is None:
         return
-    if rep is None and cull is None and not disabled and level is None and not hidden:
+    moved = _check_offset(row, key, issues)
+    if moved is False:
+        return
+    move, turn = moved
+    if rep is None and cull is None and not disabled and level is None and not hidden and not move and not turn:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
+    if (move or turn) and kind in NEVER_DISABLE_KINDS:
+        issues.append(_issue(ERROR, "offset_device", f"{key}: a {kind} cannot be moved, doors bind to their position and "
+                             "the mission scripts address devices by name", key))
+    elif (move or turn) and disabled:
+        issues.append(_issue(WARNING, "offset_on_disabled", f"{key}: an offset has no effect on a removed placement", key))
+    elif move or turn:
+        _offset_info(key, move, turn, issues)
     if hidden and disabled:
         issues.append(_issue(WARNING, "hidden_on_disabled", f"{key}: hide in cutscene has no effect on a removed placement", key))
     elif hidden:
@@ -1045,6 +1152,10 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
             return
         if row.get("name") and scenario.get("name", -1) >= 0 and ctx.objects[scenario["name"]].get("name") != row["name"]:
             issues.append(_issue(ERROR, "placement_stale", f"{key}: name changed to {ctx.objects[scenario['name']].get('name')!r}", key))
+            return
+        if (move or turn) and scenario.get("name", -1) >= 0:
+            issues.append(_issue(ERROR, "offset_named", f"{key}: a named placement cannot be moved, the runtime finds its "
+                                 "script name by the scenario position", key))
             return
         if scenario.get("not placed"):
             issues.append(_issue(INFO, "placement_script_created", f"{key} is created by a script (not automatic), "

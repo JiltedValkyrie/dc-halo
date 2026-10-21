@@ -2,7 +2,7 @@
 """Convert every a10 `mode` (model) tag into a compact skinned model 'DCMD' and pack them in models.pak.
 
   python tools/assets/convert_models.py [--map a10] [--obj] [--lod-only-low] [--no-import] [--vehicle-lod]
-                                          [--decimate RATIO [--max-deviation D]] [--only-model TAG] [--no-reflection-file]
+                                          [--decimate RATIO [--max-deviation D]] [--only-model TAG[,TAG...]] [--no-reflection-file]
   --vehicle-lod: the scenario's vehicle palette models get the gameplay policy (600 triangles near from the low slot, far >= 250, never a card;
   vehicles spec D9).  Only maps whose campaign module declares VEHICLES pass it (build_map.py); a10 and every other map convert as before.
   --decimate: quadric edge-collapse every part (>= 48 tris, not hand-imported) down to RATIO of its triangles.
@@ -34,7 +34,8 @@ Model blob (little endian):
   index  u16 triangle list relative to part.first_vertex
   detail 20B (v2, after the indices, 32 B aligned, one per shader in shader order): detail bitmap tag u32 (0xFFFFFFFF none),
               su f32, sv f32, far_sq f32, func u8 (0 2ab, 1 ab, 2 a+2b-1), mask u8 (ShaderModelDetailMask, 0 none),
-              flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry()
+              flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry(). An eligible mask 1 / 2 (MASKED_DETAIL_MODELS, the
+              Chief's armor) reads the multipurpose RED from the vertex pad byte of that shader's parts, near and far meshes
   env    56B (optional, after the detail table, 32 B aligned, one per shader): the Chief visor and armor reflection, see env_reflect.py ENV_ENTRY.
               Header @80 env_off u32, @84 env_count u32 (= shaders); both 0 (the old header padding) when no shader of the model is eligible, and then
               the blob ends at the detail table as before.  The version stays 2.  Eligible vertices carry their reflection mask in the vertex pad
@@ -42,10 +43,13 @@ Model blob (little endian):
               stored as parts at the end of the part table that no geometry lists, their vertices and indices after the geometry's; the base part's record
               bytes 32..35 (the old pad) hold their part index + 1 (u16 each, 0 none), see src/env_levels.h env_mesh_for_level.  The stats "triangles" and
               "vertices" count the geometry only (the seated Chief gate of test_vehicle_draw reads them); "env_tess" lists the alternatives.
-  tier    4B (optional, HERO_TIERS models only, last section, 32 B aligned, one per perm): balanced geometry s16, fidelity geometry s16 (-1: lod0). Header
-              @88 tier_off u32, @92 tier_count u32 (= perms); both 0 otherwise. The tier geometries follow the tessellated alternatives; a tier's whole
-              visor repeats the near visor's part record (same vertices, same alternatives). Not in "triangles" / "vertices"; "tiers" lists them.
-              src/model_tier.h picks one by OBJECT DETAIL."""
+  tier    (optional, HERO_TIERS and HALO_LODS models only, last section, 32 B aligned). Header @88 tier_off u32, @92 tier_count u32: low 16 bits the
+              row count (= perms), high 16 bits the geometries per row; both 0 when the model has no tiers.
+              HERO_TIERS (the hands): high bits 0 = two per row; 4 B per perm: balanced geometry s16, fidelity geometry s16 (-1: lod0).
+              HALO_LODS (the Chief, the vehicles): high bits 3; far_pixels f32 (OpenCE detail_cutoff_pixels of the near slot: lod1 below that projected diameter),
+              radius f32 (the biped's bounding radius), then 6 B per perm: balanced, fidelity, xtreme geometry s16.
+              The tier geometries follow the tessellated alternatives (a hero tier adds none; a Halo LOD tier's visor has its own). Not in "triangles" /
+              "vertices"; "tiers" lists them. src/model_tier.h picks one by OBJECT DETAIL."""
 import json
 import math
 import struct
@@ -179,20 +183,49 @@ BIPED_BUDGET = 600
 # surface further than this share of the part's size is refused (halo-64 FIRST_PERSON_DEVIATION, 0.015), so 600 is a most, not a cap.
 BIPED_DEVIATION = 0.015
 HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
-# The Chief's VISOR part keeps its whole best geometry (user: "I want to see the visor"): the reflection pass needs the 104 triangle super high
-# visor (the 1200 budget cut it to 60). OpenCE has no triangle budget (render/render_objects.c:454-469 object_get_level_of_detail_pixels gives a
-# movie star REAL_MAX in a cinematic, models/models.c:1045-1049 then picks the highest geometry). Only the visor part is exempt from the share:
-# the armor stays in the 1200 budget, because the seated Chief rides in the a30 Warthog (test_vehicle_draw A30BudgetTests triangle gate: whole
-# Chief undecimated is 2176 triangles, 1379 before, gate 3000). Review follow-up 2026-10-19.
-FULL_DETAIL_MODELS = {"characters\\cyborg\\cyborg"}
-# Hero detail tiers (user ruling 2026-10-20: "better looking Chief", the budget rule broken on purpose): extra near geometries the runtime draws
-# instead of lod0 at OBJECT DETAIL Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier: the Chief's triangle budget for the model
-# as drawn (the visor stays whole, FULL_DETAIL_MODELS), the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE); None = the
-# undecimated source. Fidelity is OpenCE: models.c:1046-1051 render_model has no triangle budget, a cinematic movie star gets REAL_MAX pixels
-# (render_objects.c:454) and the hands draw with 0 pixels (first_person_weapons.c:583-596) over all-zero cutoffs, so super high. Performance keeps
-# lod0 (the 1200 budget / the 0.5 hands), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character LOD).
-HERO_TIERS = {"characters\\cyborg\\cyborg": (1600, None), "characters\\cyborg\\fp\\fp": (0.8, None)}
-TIER_NAMES = ("balanced", "fidelity")
+# The Chief is Halo's own levels of detail, never decimated (user ruling 2026-10-21: the decimated 1200 / 1600 / 153 versions were "nightmare
+# fuel"; the far one lost its shins and floated its arms). Slot names as region permutations store them: near (lod0, OBJECT DETAIL Performance),
+# far (lod1), then the OBJECT DETAIL Balanced / Fidelity / Xtreme near geometries (the tier table, src/model_tier.h). Every geometry keeps its own
+# visor (OpenCE models.c render_model draws the parts of the chosen geometry) with its own 4x / 16x tessellations. The far switch is OpenCE's:
+# models.c:1046-1051 drops below the near slot's detail_cutoff_pixels (the Chief's low: 50 px of projected diameter, render_cameras.c:340-354,
+# radius = the biped's bounding radius); level.c draws_models applies it. Dreamcast departure: OpenCE walks every slot by pixels (and a cinematic
+# movie star gets REAL_MAX, super high); here OBJECT DETAIL fixes the near slot, for the SH4's vertex cost. Super high is OpenCE Xtreme.
+# Vehicles too (user ruling 2026-10-21: "replace all vehicle decimation LODs with Halo CE's LOD versions"; the decimated a30 dropship had holes
+# through its hull, the far Warthog flat wheel shards). The same slots; OpenCE's near / far switch for a gameplay vehicle is vehicle.c vehicle_lod
+# (VEHICLE_NEAR_SLOT 1 = low). Several vehicles have ONE geometry in every slot (dropship, its gun, turret, wraith, longsword): Halo never drew
+# them lower, so near = far = tiers. Dreamcast exception, HALO_LODS_EXCLUDED: the lifepod's only geometry is 7486 triangles / 10613 vertices
+# (about 30 ms of SH4 vertex work per frame); it keeps FAR_ONLY.
+HALO_LODS = {"characters\\cyborg\\cyborg": ("low", "super low", ("medium", "high", "super high"))}
+HALO_VEHICLE_LODS = ("low", "super low", ("medium", "high", "super high"))
+HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
+
+
+def halo_lods_of(path):
+    """The HALO_LODS slots of a model tag path, None when it is converted by the budget rules."""
+    if path in HALO_LODS_EXCLUDED:
+        return None
+    return HALO_LODS.get(path) or (HALO_VEHICLE_LODS if path.startswith("vehicles\\") else None)
+# Hero detail tiers (user ruling 2026-10-20, the first person hands): extra near geometries the runtime draws instead of lod0 at OBJECT DETAIL
+# Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE);
+# None = the undecimated source. Fidelity is OpenCE: the hands draw with 0 pixels (first_person_weapons.c:583-596) over all-zero cutoffs and one
+# geometry, so the whole source. Performance keeps lod0 (the 0.5 hands), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character
+# LOD). Xtreme falls back to the last tier (model_tier.h).
+HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
+TIER_NAMES = ("balanced", "fidelity", "xtreme")
+# Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; user ruling 2026-10-21): Halo's own meshes, never
+# machine decimated. halo-64's rule (near at DEFAULT_BUDGET 800, far at FAR_SHARE of it) cut the single geometry that 137 of 162 props in the
+# five built maps have to 25% of its triangles (the a10 oxy tank, 335 -> 90 triangles, came out as floating shards); OpenCE draws such a model whole at
+# every size until its detail_cutoff_pixels cull (models/models.c:991, :1046-1051). Near = the best geometry, far = Halo's lowest slot, both whole
+# (the same geometry is stored once). Dreamcast exception, PROP_MAX_TRIANGLES: a prop whose near mesh passes it must carry a hand cut from
+# import/3d (tools/assets/blender_decimate_prop.py, each signed off against the real mesh in Blender) or the build stops. The cut ones (the user's
+# list 2026-10-21, measured fps destroyers): scenery lifepod_crashed (a30, 6954 -> 2089), holo control room display (b30, 2720 -> 852, a 5628 vertex
+# hologram shell), scenery pelican_crashed (b30, c10, 4277 -> 2744); and the a10 / a30 / b30 vehicles\lifepod (FAR_ONLY, 7486 -> 2622), whose hand cut
+# replaces its far-only machine pass (hand_cut in convert). Props between 1500 and 3000 triangles (c_dropship_crashed, halo_destroyed, the fighterbomber
+# scenery, index platform, holo halo ring) stay whole until a boot shows a cost.
+PROP_MODELS = set()    # model tag indices used by prop tags and no other object class (main fills it)
+PROP_CLASSES = {"scen", "mach", "ctrl", "lifi", "plac", "ssce"}
+NON_PROP_CLASSES = {"bipd", "vehi", "weap", "eqip", "garb", "proj"}
+PROP_MAX_TRIANGLES = 3000
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
 REFLECT = None   # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
@@ -315,6 +348,14 @@ DETAIL_FUNCS = ("double biased multiply", "multiply", "double biased add")   # S
 DETAIL_MASKS = ("none", "reflection mask inverse", "reflection mask", "self illumination mask inverse", "self illumination mask",
                 "change color mask inverse", "change color mask", "auxiliary mask inverse", "auxiliary mask")   # ShaderModelDetailMask
 DETAIL_EMPTY = (0xFFFFFFFF, 0.0, 0.0, 0.0, 0, 0, 0)
+# Masked detail (the Chief's armor: 2ab, mask "reflection mask", detail map scale 10). OpenCE set_environment_shader_pixel_shader
+# (rasterizer_xbox_models.c:729-780): stage 0 puts the multipurpose map's RED in R1 (dot with c0 0x00FF0000), stage 3 then mixes
+# T1 = (1 - mask) * k + mask * detail, k the function's neutral (1/2 for 2ab, 1 for ab); mask 1 is R1 inverted, mask 2 R1. Dreamcast
+# departure: the PVR has no second texture, so the mask is the per vertex fit of RED in the vertex pad byte (env_reflect.part_vertex_mask,
+# as the reflection pass) and the runtime scales the layer's fade colour by it. Only these models: the a10 cryotubes carry the armor
+# shader on a baked Chief (8 x 1105 vertices behind glass, the same Dreamcast vertex budget reason as env_reflect.ENV_SPECS).
+MASKED_DETAIL_MODELS = ("characters\\cyborg\\cyborg",)
+VERTEX_MASKS = (1, 2)   # reflection mask inverse, reflection mask: multipurpose RED
 
 
 def enum_index(value, names):
@@ -322,10 +363,18 @@ def enum_index(value, names):
     return names.index(value) if value in names else int(value) if isinstance(value, int) else 255
 
 
-def detail_entry(shader, kind, ratio):
+def detail_mask_of(shader):
+    """The soso shader's ShaderModelDetailMask index, or 0."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "soso":
+        return 0
+    return enum_index(shader.tag.node["detail mask"], DETAIL_MASKS)
+
+
+def detail_entry(shader, kind, ratio, vertex_mask=False):
     """-> (DETAIL_ENTRY tuple, reason). reason None when eligible; else why the runtime draws no detail layer.
-    Eligible only for a soso shader with a detail bitmap, drawn opaque (kind 0), func 2ab or ab, mask none. Dreamcast departures
-    (see docs/DETAIL_MAPS.md): masks need the multipurpose map, which the port does not load (cyborg, vehicles, grunts); kinds 1-4
+    Eligible only for a soso shader with a detail bitmap, drawn opaque (kind 0), func 2ab or ab, mask none, or a VERTEX_MASKS mask when
+    vertex_mask (the model's vertices carry it, MASKED_DETAIL_MODELS). Dreamcast departures (see docs/DETAIL_MAPS.md): other masks need
+    the multipurpose map per pixel, which the port does not load (vehicles, grunts); kinds 1-4
     draw in the TR list without z write, where a detail layer would multiply the background; a+2b-1 has no PVR blend.
     far_sq: convert_bsp.detail_far (the Xbox tool's grey mip fade) at ratio = world units per runtime base uv unit."""
     if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "soso":
@@ -344,7 +393,7 @@ def detail_entry(shader, kind, ratio):
         return tuple(row), f"kind {kind}"
     if func not in (cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, cb.DETAIL_FUNC_MULTIPLY):
         return tuple(row), "func a+2b-1"
-    if mask != 0:
+    if mask != 0 and not (vertex_mask and mask in VERTEX_MASKS):
         return tuple(row), "mask"
     far = cb.detail_far(dep.tag, max(abs(su), abs(sv)), ratio, func)   # the denser axis reaches the grey mip first
     if far <= 0:
@@ -383,7 +432,8 @@ def detail_census(infos):
 
 
 def vehicle_census(infos):
-    """--vehicle-lod: the triangle count of every gameplay vehicle model; fails above VEHICLE_MAX_TRIANGLES near (vehicles spec D9)."""
+    """--vehicle-lod: the triangle count of every gameplay vehicle model; fails above VEHICLE_MAX_TRIANGLES near (vehicles spec D9) unless the
+    model is Halo's own levels of detail (HALO_LODS: never decimated, user ruling 2026-10-21)."""
     rows = [i for i in infos if "vehicle_lod" in i]
     if not rows:
         return
@@ -391,10 +441,26 @@ def vehicle_census(infos):
     for i in rows:
         v = i["vehicle_lod"]
         print(f"  {i['name']:42} near {v['near_tris']:4} far {v['far_tris']:4}  slot {v['near_slot_name']} -> {v['far_slot']}"
-              + ("  far decimated" if v["far_decimated"] else "") + ("  SEAMS UNLOCKED" if v["seams_unlocked"] else ""))
-    over = [i["name"] for i in rows if i["vehicle_lod"]["near_tris"] > VEHICLE_MAX_TRIANGLES]
+              + ("  far decimated" if v["far_decimated"] else "") + ("  SEAMS UNLOCKED" if v["seams_unlocked"] else "")
+              + ("  Halo's own LODs" if v.get("halo_lods") else ""))
+    over = [i["name"] for i in rows if i["vehicle_lod"]["near_tris"] > VEHICLE_MAX_TRIANGLES and not i["vehicle_lod"].get("halo_lods")]
     if over:
         raise SystemExit(f"vehicle models over {VEHICLE_MAX_TRIANGLES} near triangles: {over}")
+
+
+def prop_census(infos):
+    """Props are Halo's own meshes (PROP_MODELS): lists the ones passing PROP_MAX_TRIANGLES and fails when one has no hand cut."""
+    rows = [i for i in infos if "prop_lod" in i]
+    if not rows:
+        return
+    big = [i for i in rows if i["prop_lod"]["near_tris"] > PROP_MAX_TRIANGLES or i["prop_lod"]["hand_cut"]]
+    print(f"prop models: {len(rows)} whole from Halo (far = near unless Halo has a lower slot), {len(big)} over {PROP_MAX_TRIANGLES} or hand cut:")
+    for i in sorted(big, key=lambda i: -i["prop_lod"]["near_tris"]):
+        p = i["prop_lod"]
+        print(f"  {i['name']:60} near {p['near_tris']:5} far {p['far_tris']:5}" + ("  hand cut" if p["hand_cut"] else "  NO HAND CUT"))
+    over = [i["name"] for i in big if i["prop_lod"]["near_tris"] > PROP_MAX_TRIANGLES and not i["prop_lod"]["hand_cut"]]
+    if over:
+        raise SystemExit(f"prop models over {PROP_MAX_TRIANGLES} triangles without a hand cut in import/3d (blender_decimate_prop.py): {over}")
 
 
 def shader_uv_ratio(Va, Ia, parts, shader, uscale, vscale):
@@ -412,6 +478,11 @@ def convert(m, tag, only_low=False):
     nodes = n["nodes"]
     geoms = n["geometries"]
     shaders = n["shaders"]
+    # A multi-map sky shader draws its last stage (convert_bsp.sky_stage), at that map's own scale: folded into the stored uv, the header scales
+    # carry the largest so a part with a smaller scale stores uv / (largest / its own). 1 everywhere for every other model.
+    sky_scale = {i: st for i, s in enumerate(shaders) for st in [cb.sky_uv_scale(s["shader"])] if st}
+    sky_u = max([su for su, _ in sky_scale.values()] + [1.0])
+    sky_v = max([sv for _, sv in sky_scale.values()] + [1.0])
 
     # Reflection pass (env_reflect.py): hero shaders, plus an opaque cube shader on a scenario vehicle. Vehicle reflection stays FULL
     # and is independently gated by VIDEO MORE; this avoids spending a second pass on every arbitrary scenery model.
@@ -433,12 +504,18 @@ def convert(m, tag, only_low=False):
                 REFLECT.note_model(tag.path, s["shader"].path)
             if REFLECT is None or only_low or REFLECT.model_on(tag.path, s["shader"].path):   # opt-out: no record, no mask, no tessellated alternatives
                 env_src[i] = (*src, spec)
+    # Masked detail (MASKED_DETAIL_MODELS): the shaders whose vertices carry the multipurpose RED in the pad byte for the detail layer, near and far
+    # meshes alike (the detail distance reaches past the far switch), whatever the reflection opt-out says. RED is the reflection pass's mask too.
+    mask_src = {i for i, s in enumerate(shaders)
+                if not only_low and tag.path in MASKED_DETAIL_MODELS and detail_mask_of(s["shader"]) in VERTEX_MASKS}
 
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
     need = set()
     biped = tag.index in BIPED_MODELS and not only_low and not vehicle
+    halo_lods = halo_lods_of(tag.path) if not only_low and not DECIMATE else None
     slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
+    lod_rows = []   # HALO_LODS: per permutation its tier geometries (balanced, fidelity, xtreme), -1 none
     for r in n["regions"]:
         first = len(perms)
         for p in r["permutations"]:
@@ -448,7 +525,14 @@ def convert(m, tag, only_low=False):
             low = order[-1] if order else -1
             if only_low:
                 best = low
-            if vehicle:
+            if halo_lods:
+                near_slot, far_slot, tier_slots = halo_lods
+                best = p[near_slot] if 0 <= p[near_slot] < len(geoms) else best
+                low = p[far_slot] if 0 <= p[far_slot] < len(geoms) else low
+                lod_rows.append([p[s] if 0 <= p[s] < len(geoms) else -1 for s in tier_slots])
+                if vehicle:
+                    slots[len(perms)] = (SLOT_NAMES.index(near_slot), SLOT_NAMES.index(far_slot))
+            elif vehicle:
                 near_slot, best, far_slot, low = vehicle_slots(p, geoms)
                 slots[len(perms)] = (near_slot, far_slot)
             elif biped:
@@ -470,7 +554,9 @@ def convert(m, tag, only_low=False):
             markers.append({"name": mk["name"], "node index": node, "region": region, "permutation": perm,
                             "rotation": inst["rotation"], "translation": inst["translation"]})
 
-    budget = None if (DECIMATE or only_low or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    prop = tag.index in PROP_MODELS and not vehicle and not only_low
+    hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it
+    budget = None if (halo_lods or DECIMATE or only_low or prop or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     if vehicle and budget is not None:
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
     read = {}   # (geometry index, raw) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source)
@@ -519,13 +605,10 @@ def convert(m, tag, only_low=False):
     tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
     wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
     vcount = icount = 0
-    visor_parts = {}   # (geometry index, part position) -> part index of a near visor kept whole: a hero tier reuses its record (and its tessellations)
-
-    def is_full_visor(p, role):   # the visor stays whole (comment at FULL_DETAIL_MODELS), not the armor
-        return role == "near" and tag.path in FULL_DETAIL_MODELS and p["shader index"] in env_src and env_src[p["shader index"]][2].full_detail
 
     def emit_part(p, v, tris, role, tier=False):
-        """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I."""
+        """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I. tier: a hero tier (HERO_TIERS),
+        no two sided vote and no tessellated alternatives."""
         nonlocal vcount, icount
         sh = p["shader index"]
         tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
@@ -540,6 +623,9 @@ def convert(m, tag, only_low=False):
         if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
             v = v.copy()
             v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
+        elif sh in mask_src:   # the masked detail layer's RED (MASKED_DETAIL_MODELS), the far mesh too
+            v = v.copy()
+            v["pad"] = er.part_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale)
         flags = p["flags"] if isinstance(p["flags"], int) else 0
         if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
             flags |= PART_CINEMATIC_ONLY
@@ -561,8 +647,7 @@ def convert(m, tag, only_low=False):
         target = target_for(gi, role)
         for k, (p, v, tris) in enumerate(parts_of(gi)):
             n = len(tris) // 3
-            full_visor = is_full_visor(p, role)
-            if target < total and n > 8 and not full_visor:
+            if target < total and n > 8:
                 share = max(8, target * n // total)
                 # Articulated models share neck/shoulder seams between shader
                 # parts. Unlocking those edges in far LOD opened visible holes
@@ -572,8 +657,6 @@ def convert(m, tag, only_low=False):
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
                     v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
-            elif full_visor and not DECIMATE:
-                visor_parts[(gi, k)] = len(parts)
             emit_part(p, v, tris, role)
         out_geoms.append((first_part, len(parts) - first_part))
     for k, v in alias.items():
@@ -581,27 +664,48 @@ def convert(m, tag, only_low=False):
     geom_parts, geom_vcount, geom_icount = list(parts), vcount, icount
     alt_of = {}   # part index -> (part index + 1 of the 4x alternative, of the 16x alternative): bytes 32..35 of the part record
     tess_report = []
-    for part_index, sh, v, tris in tess_jobs:
-        base = parts[part_index]
-        alts = []
-        for level in er.TESS_LEVELS:
-            v2, t2 = er.subdivide(v, tris, level)
-            v2, t2 = bone_sorted(v2, t2)
-            v2 = v2.copy()
-            v2["pad"] = er.part_vertex_mask(m, env_src[sh][0], v2, t2, uscale, vscale)
-            parts.append((sh, base[1], vcount, len(v2), icount, len(t2), base[6]))
-            V.append(v2)
-            I.append(np.array(t2, np.uint16))
-            vcount += len(v2)
-            icount += len(t2)
-            alts.append(len(parts))
-            tess_report.append(dict(part=part_index, level=level, vertices=len(v2), triangles=len(t2) // 3))
-        alt_of[part_index] = tuple(alts)
-    env_vcount, env_icount = vcount, icount
-    # Hero detail tiers (HERO_TIERS): after the tessellations, so every other model and the base geometries are stored as before. A tier's visor is the
-    # base near visor (kept whole): its record is repeated in the tier geometry, same vertices, same tessellated alternatives.
-    tiers = HERO_TIERS.get(tag.path) if not only_low and DECIMATE == MODEL_DECIMATE.get(tag.path) else None
+
+    def tessellate():
+        nonlocal vcount, icount
+        for part_index, sh, v, tris in tess_jobs:
+            base = parts[part_index]
+            alts = []
+            for level in er.TESS_LEVELS:
+                v2, t2 = er.subdivide(v, tris, level)
+                v2, t2 = bone_sorted(v2, t2)
+                v2 = v2.copy()
+                v2["pad"] = er.part_vertex_mask(m, env_src[sh][0], v2, t2, uscale, vscale)
+                parts.append((sh, base[1], vcount, len(v2), icount, len(t2), base[6]))
+                V.append(v2)
+                I.append(np.array(t2, np.uint16))
+                vcount += len(v2)
+                icount += len(t2)
+                alts.append(len(parts))
+                tess_report.append(dict(part=part_index, level=level, vertices=len(v2), triangles=len(t2) // 3))
+            alt_of[part_index] = tuple(alts)
+        tess_jobs.clear()
+    tessellate()
     tier_geom, tier_report = {}, []   # (tier, source geometry) -> output geometry
+    # Halo LOD tiers (HALO_LODS): Halo's own geometries, whole, each with its own visor and its tessellated alternatives; after the base ones so
+    # "triangles" / "vertices" stay lod0 + lod1.
+    for ti in range(len(TIER_NAMES) if halo_lods else 0):
+        for gi in sorted({row[ti] for row in lod_rows if row[ti] >= 0}):
+            if (gi, "near") in geom_map:
+                tier_geom[(ti, gi)] = geom_map[(gi, "near")]
+                continue
+            first_part = len(parts)
+            for p, v, tris in parts_of(gi):
+                emit_part(p, v, tris, "near")
+            geom_map[(gi, "near")] = tier_geom[(ti, gi)] = len(out_geoms)
+            out_geoms.append((first_part, len(parts) - first_part))
+            tessellate()
+        drawn = [rows[0] for rows in ([i for i in range(f, f + c) if not perms[i][0]["name"].startswith("~")] or [f] for _, f, c in regions if c)]
+        geoms_drawn = [tier_geom[(ti, lod_rows[i][ti])] for i in drawn if lod_rows[i][ti] >= 0]   # the model as drawn: each region's first non-blur permutation
+        if geoms_drawn:
+            recs = [r for g in geoms_drawn for r in parts[out_geoms[g][0]:out_geoms[g][0] + out_geoms[g][1]]]
+            tier_report.append(dict(tier=TIER_NAMES[ti], triangles=sum(r[5] for r in recs) // 3, vertices=sum(r[3] for r in recs)))
+    # Hero detail tiers (HERO_TIERS): after the tessellations, so every other model and the base geometries are stored as before.
+    tiers = HERO_TIERS.get(tag.path) if not only_low and DECIMATE == MODEL_DECIMATE.get(tag.path) else None
     if tiers:
         raw_total = sum(max((sum(len(t) // 3 for _, _, t in parts_of(b, True)) for _, b, _, _, _ in perms[f:f + c] if b >= 0), default=0)
                         for _, f, c in regions)
@@ -614,16 +718,10 @@ def convert(m, tag, only_low=False):
                 total = sum(len(t) // 3 for _, _, t in src)
                 target = total if spec is None or isinstance(spec, float) else min(total, int(total * spec / max(1, raw_total)))
                 first_part = len(parts)
-                for k, (p, v, tris) in enumerate(src):
-                    if (gi, k) in visor_parts:
-                        base = visor_parts[(gi, k)]
-                        parts.append(parts[base])
-                        if base in alt_of:
-                            alt_of[len(parts) - 1] = alt_of[base]
-                        continue
+                for p, v, tris in src:
                     if isinstance(spec, float):
                         v, tris = decimate_part(v, tris, (spec, None))
-                    elif target < total and len(tris) // 3 > 8 and not is_full_visor(p, "near"):
+                    elif target < total and len(tris) // 3 > 8:
                         v, tris = decimate_to(v, tris, max(8, target * (len(tris) // 3) // total), True)
                     emit_part(p, v, tris, "near", tier=True)
                 tier_geom[(ti, gi)] = len(out_geoms)
@@ -637,6 +735,10 @@ def convert(m, tag, only_low=False):
     Ia = np.concatenate(I) if I else np.zeros(0, np.uint16)
     if len(Va) and Va["n0"].max() >= max(1, len(nodes)):
         raise ValueError(f"node index {Va['n0'].max()} >= node count {len(nodes)}")
+    if sky_scale:
+        for sh, _, fv, nv_, _, _, _ in parts:
+            su, sv = sky_scale.get(sh, (1.0, 1.0))
+            Va["uv"][fv:fv + nv_] = np.clip(np.rint(Va["uv"][fv:fv + nv_].astype(np.float64) * (su / sky_u, sv / sky_v)), -32768, 32767).astype(np.int16)
 
     sec = {}
     b = bytearray()
@@ -664,15 +766,25 @@ def convert(m, tag, only_low=False):
     sec["indices"] = Ia.astype("<u2").tobytes()
     details = []
     for i, s in enumerate(shaders):
-        entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, geom_parts, i, uscale, vscale))
+        entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, geom_parts, i, uscale, vscale), i in mask_src)
         details.append((entry, reason))
     sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
     if env_src:
         sec["env"] = b"".join(er.ENV_ENTRY.pack(*(er.env_entry(*env_src[i]) if i in env_src else er.ENV_EMPTY)) for i in range(len(shaders)))
         order.append("env")
-    if tier_geom:
-        sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(len(TIER_NAMES)))) for _, best, _, _, _ in perms)
+    tier_words = 0   # @92 high bits: geometries per tier row (0: the two of a HERO_TIERS row)
+    if halo_lods and tier_geom:
+        k = SLOT_NAMES.index(halo_lods[0])   # OpenCE detail_cutoff_pixels[k] of the near slot; halotags names the cutoffs in the opposite order
+        far_pixels = float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - k]} detail cutoff"] or 0.0)
+        radius = next((float(t.node["bounding radius"]) for t in m.tags   # the object (biped, vehicle) drawn with this model
+                       if t.cls in ("bipd", "vehi") and t.node["model"] and t.node["model"].tag.index == tag.index), 0.0)
+        tier_words = len(TIER_NAMES)
+        sec["tier"] = struct.pack("<2f", far_pixels, radius) + b"".join(
+            struct.pack(f"<{tier_words}h", *(tier_geom.get((ti, row[ti]), -1) for ti in range(tier_words))) for row in lod_rows)
+        order.append("tier")
+    elif tier_geom:
+        sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(2))) for _, best, _, _, _ in perms)
         order.append("tier")
     pos, offs = 96, []
     for k in order:
@@ -680,7 +792,7 @@ def convert(m, tag, only_low=False):
         offs.append(pos)
         pos += len(sec[k])
     hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", len(nodes), len(markers), len(regions), len(perms), len(shaders), len(out_geoms), len(parts), 2,
-                                len(Va), len(Ia), uscale, vscale, *offs[:9], offs[9], len(shaders))
+                                len(Va), len(Ia), uscale * sky_u, vscale * sky_v, *offs[:9], offs[9], len(shaders))
     out = bytearray(hdr)
     for k, o in zip(order, offs):
         out += b"\0" * (o - len(out))
@@ -688,25 +800,30 @@ def convert(m, tag, only_low=False):
     if env_src:
         out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
     if tier_geom:
-        out[88:96] = struct.pack("<II", offs[order.index("tier")], len(perms))
+        out[88:96] = struct.pack("<II", offs[order.index("tier")], len(perms) | tier_words << 16)
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=geom_vcount, triangles=geom_icount // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
                  detail=[dict(shader=s["shader"].path, bitmap=e[0], far=detail_far_text(e) if e[6] else None, reason=r)
                          for s, (e, r) in zip(shaders, details) if s["shader"] and e[0] != 0xFFFFFFFF],
                  env=[dict(shader=shaders[i]["shader"].path, cube=env_src[i][1].index if env_src[i][1] else None) for i in sorted(env_src)],
-                 env_tess=tess_report, env_extra_vertices=env_vcount - geom_vcount, env_extra_triangles=(env_icount - geom_icount) // 3)
+                 env_tess=tess_report, env_extra_vertices=sum(r["vertices"] for r in tess_report),
+                 env_extra_triangles=sum(r["triangles"] for r in tess_report))
     if tier_report:
         stats["tiers"] = tier_report
-    if vehicle and budget is not None:
-        stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK)
+    if prop:
+        far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
+        stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
+    if vehicle and (budget is not None or halo_lods):
+        stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK, bool(halo_lods))
     return bytes(out), stats, (Va, Ia, geom_parts)
 
 
-def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked):
+def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked, halo=False):
     """What a vehicle model draws: per region the largest non-blur permutation (a '~' name is the speed blur), summed.  near_slot / far_slot
     are the OpenCE slots (SLOT_NAMES) of the region with the most near triangles; far_slot is the slot BELOW the near one even when the far
-    mesh is the near geometry decimated again (far_decimated)."""
+    mesh is the near geometry decimated again (far_decimated). halo: Halo's own geometries (HALO_LODS), never decimated; far_decimated is then
+    False even when the far slot holds the near geometry (the Warthog's low and super low are one)."""
     def tris(key):
         first, count = out_geoms[geom_map[key]]
         return sum(p[5] for p in parts[first:first + count]) // 3
@@ -722,10 +839,10 @@ def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked):
         n, f = tris((b, "near")), tris((l, "far"))
         near, far = near + n, far + f
         if n > best_region:
-            best_region, (near_slot, far_slot), decimated = n, slots[i], (b == l)
+            best_region, (near_slot, far_slot), decimated = n, slots[i], (b == l and not halo)
     return {"near_tris": near, "far_tris": far, "near_slot": near_slot, "far_slot": far_slot,
             "near_slot_name": SLOT_NAMES[near_slot] if near_slot >= 0 else None, "far_decimated": decimated,
-            "seams_unlocked": unlocked, "budget": VEHICLE_BUDGET}
+            "seams_unlocked": unlocked, "budget": None if halo else VEHICLE_BUDGET, "halo_lods": halo}
 
 
 def write_obj(path, data):
@@ -780,15 +897,20 @@ def main(argv):
     m = ht.load_map(name)
     tags = m.find("mode")
     names = i3.model_names(tags)
-    only = int(argv[argv.index("--only-model") + 1]) if "--only-model" in argv else None
+    only = {int(x) for x in argv[argv.index("--only-model") + 1].split(",")} if "--only-model" in argv else None   # one tag or a comma list
     if only is not None:
-        tags = [t for t in tags if t.index == only]
-        if not tags:
-            raise ValueError(f"model tag {only} absent from map")
+        tags = [t for t in tags if t.index in only]
+        if len(tags) != len(only):
+            raise ValueError(f"model tags {sorted(only - {t.index for t in tags})} absent from map")
     if "--no-budget" not in argv:   # per-model budgets by the object groups that use each model (the largest wins)
         for t in m.tags:
             if t.cls in GROUP_BUDGETS and t.node["model"]:
                 BUDGETS[t.node["model"].tag.index] = max(BUDGETS.get(t.node["model"].tag.index, 0), GROUP_BUDGETS[t.cls])
+        used = {}   # model tag index -> object classes that use it
+        for t in m.tags:
+            if t.cls in PROP_CLASSES | NON_PROP_CLASSES and t.node["model"]:
+                used.setdefault(t.node["model"].tag.index, set()).add(t.cls)
+        PROP_MODELS.update(i for i, cls in used.items() if cls & PROP_CLASSES and not cls & NON_PROP_CLASSES)
         for t in m.tags:   # characters: the halo-64 policy above, heroes excepted
             if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.path not in HERO_MODELS:
                 BIPED_MODELS.add(t.node["model"].tag.index)
@@ -815,7 +937,7 @@ def main(argv):
                 DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
         try:
             blob, stats, data = convert(m, t, "--lod-only-low" in argv)
-            if t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES:
+            if t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES and                     not stats["vehicle_lod"].get("halo_lods"):
                 VEHICLE_UNLOCK.add(t.index)   # the decimator overshoots a model whose seam edges are locked: once more with them free
                 blob, stats, data = convert(m, t, "--lod-only-low" in argv)
         except Exception as e:  # noqa: BLE001
@@ -836,12 +958,13 @@ def main(argv):
         pak += struct.pack("<III", idx, hdr + off, size)
     pak += b"\0" * (hdr - len(pak)) + blobs
     if only is not None:
-        if len(rows) != 1:
+        if len(rows) != len(only):
             raise ValueError("selected model conversion failed; archive unchanged")
         replacements = {tag: bytes(blobs[off:off + size]) for tag, off, size in rows}
         pak = replace_model_blobs((out / "models.pak").read_bytes(), replacements)
         previous = json.loads((out / "models.json").read_text())
-        infos = [infos[0] if row["tag"] == only else row for row in previous]
+        fresh = {i["tag"]: i for i in infos}
+        infos = [fresh.get(row["tag"], row) for row in previous]
     REFLECT.write_catalog([t.path for t in tags if t.index in {r[0] for r in rows}])
     (out / "models.pak").write_bytes(pak)
     (out / "models.json").write_text(json.dumps(infos, indent=1))
@@ -852,6 +975,7 @@ def main(argv):
         print(f"  {i['name']:50} tris {i['triangles']:6} nodes {i['nodes']}")
     detail_census(ok)
     vehicle_census(ok)
+    prop_census(ok)
 
 
 if __name__ == "__main__":

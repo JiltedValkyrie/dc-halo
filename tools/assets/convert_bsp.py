@@ -86,6 +86,7 @@ FREE_BOUNDARY = set()
 PRESERVE_BOUNDARY = True
 QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thin triangles
 CELL_MIN_TRIS = 48  # subcluster cells with fewer triangles merge into their nearest neighbour (cell_partition)
+CELL_MAX_EXTENT = 32.0  # wu: a cell whose box is longer cuts in two at the median centroid on its longest axis (split_large_cells)
 LM_GAIN = 1.6     # lightmap -> vertex colour gain (--lm-gain)
 CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecimated chunk (tools/assets/export_3d.py)
 REFLECT_SHORT = ""   # the BSP short being converted (main)
@@ -104,6 +105,56 @@ def alpha_cuts(tag):
         img = cbm.decode(tag.m, bds[0]) if bds else None
         _ALPHA_CUTS[key] = img is not None and bool((np.asarray(img)[..., 3] <= 0x7F).any())
     return _ALPHA_CUTS[key]
+
+
+SKY_A10 = ("sky\\space\\", "sky\\sky_x10\\")   # a10's space backdrop is drawn by level.c from its own bitmaps and layer scales (a10_space), not from the shader stages
+
+
+def sky_stage(shader):
+    """(stage index, map u scale, map v scale) of the stage that carries the picture of a multi-map sky shader, else None.
+    OpenCE shader_transparent_chicago_preprocessor.c :162-198: map N's colour and alpha function feed stage N + 1, and the last map is the stage the
+    result is read from. A sky's first maps are masks and noise that only modulate it: b30's `clouds puffy light` is `cloud mask` (multiply) then the
+    cloud picture, `sky clear blue` is `detail star twinkle` (multiply), `stars` (add), then the blue sky. A single pass draws the last map, with
+    its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/MAPS.md departure 5)."""
+    path = getattr(shader, "path", None) or ""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "scex") or \
+            not path.startswith("sky\\") or path.startswith(SKY_A10):   # not a sotr: its second map is a detail (a50 `desert_night` + `detail ground`), not a stage
+        return None
+    n = shader.tag.node
+    maps = (n["maps 4 stage"] or n["maps 2 stage"]) if shader.cls == "scex" else n["maps"]
+    if len(maps) < 2 or not maps[-1]["map"] or n["first map type"] != "2d map":   # a reflection (the water) keeps its own rule in base_map
+        return None
+    last = maps[-1]
+    return len(maps) - 1, float(last["map u scale"] or 1.0), float(last["map v scale"] or 1.0)
+
+
+SKY_COMPOSITE_BASE = 0x80   # bitmaps.pak data index of a sky cloud composite = this + the picture's map scale; the DCMD shader's base tag carries it in bits 16..23
+
+
+def sky_composite(shader):
+    """(picture tag, mask tag, scale, data index) of a sky cloud shader, else None: two maps, the first a `multiply` / `multiply` mask at scale 1 (b30
+    `clouds puffy light` = `cloud mask` x `clouds puffy light`, d40's `clouds doom tiled`), the second the picture tiled `scale` times. The mask is the
+    cloud COVER (a white map whose alpha is the swirl), the picture a tile of cloud: the product is a vortex of cloud with clear sky between, and the
+    one-texture PVR cannot multiply two maps, so tools/assets/sky_clouds.py bakes the product once (mask alpha x the tiled picture) and the sky draws that."""
+    stage = sky_stage(shader)
+    if not stage or shader.cls != "schi":
+        return None
+    maps = shader.tag.node["maps"]
+    first, last = maps[0], maps[-1]
+    scale = stage[1]
+    if len(maps) != 2 or not first["map"] or first["color function"] != "multiply" or first["alpha function"] != "multiply":
+        return None
+    if float(first["map u scale"] or 1.0) != 1.0 or float(first["map v scale"] or 1.0) != 1.0 or scale != stage[2] or scale != int(scale) or not 1 <= scale <= 64:
+        return None
+    return last["map"].tag, first["map"].tag, int(scale), SKY_COMPOSITE_BASE + int(scale)
+
+
+def sky_uv_scale(shader):
+    """The (u, v) scale to fold into a sky shader's uv: its stage's map scale, 1 when sky_composite pre-tiled it. None: not a sky stage."""
+    stage = sky_stage(shader)
+    if not stage:
+        return None
+    return (1.0, 1.0) if sky_composite(shader) else stage[1:]
 
 
 def base_map(shader):
@@ -142,7 +193,13 @@ def base_map(shader):
         reflection = n["first map type"] != "2d map"
         if reflection:
             index = 1
+        stage = sky_stage(shader)
+        if stage and not reflection:
+            index = stage[0]
         bm = maps[index]["map"].tag.index if index < len(maps) and maps[index]["map"] else None
+        composite = sky_composite(shader)
+        if composite and not reflection:
+            bm = composite[0].index | composite[3] << 16
         blend = n["framebuffer blend function"]
         # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: multiply is DESTCOLOR / ZERO, frame * texel. Drawn
         # as alpha blend it painted the shadow / pad map itself (the x10 Halo ring's night side, Cortana's holo pedestal).
@@ -211,6 +268,45 @@ def detail_far(tag, scale, ratio, func):
     return (2.0 ** grey) * ratio * FOCAL / (side * scale)
 
 
+RIPPLE_DATA_INDEX = 0x90   # bitmaps.pak data index of the derived water ripple of a `waves bump` tag (convert_bitmaps.py ripple_entry); bits 16..23 of a detail layer's tag
+WATER_FLAG = 2             # world_env row flags: bit 0 is a reflection cube pass (never set for water), bit 1 a swat water row, bits 8..31 the reflected sky's average rgb888
+
+
+def water_ripple_layers(shader):
+    """[ripple, none] for a swat water material. OpenCE shader_transparent_water.c: the ripple maps (a bump map) scroll at `ripple animation velocity`
+    along `ripple animation angle`, tiled `ripple scale` times over the surface uv. The PVR cannot take a bump map into the water's colour in one
+    pass, so the ripple is a detail layer (draw_detail, within DETAIL DISTANCE): the bump map's slopes as a grey 128 shading, double biased multiply
+    (2ab) over the water; level.c scrolls it. Dreamcast departure: one ripple map of the block, no per-pixel reflection distortion."""
+    n = shader.tag.node
+    ripple, scale = n["ripple maps"], float(n["ripple scale"])
+    if not ripple or not ripple.tag or not scale > 0:
+        return [DETAIL_NONE, DETAIL_NONE]
+    return [(ripple.tag.index | RIPPLE_DATA_INDEX << 16, scale, scale, DETAIL_FAR_UNLIMITED, DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), DETAIL_NONE]
+
+
+def water_sky_average(cube):
+    """The mean colour of a reflection cube map (its baked sphere map), 0..255 per channel, or white when it cannot be read."""
+    try:
+        sphere = np.asarray(er.sphere_for_tag(cube.m, cube)).astype(np.float64)[..., :3]
+        return tuple(int(round(v)) for v in sphere.reshape(-1, 3).mean(0))
+    except Exception:  # noqa: BLE001  (a cube the sphere baker cannot read)
+        return (255, 255, 255)
+
+
+def water_env(shader):
+    """The world_env row of a swat water material: the view tints and brightnesses of OpenCE shader_transparent_water (perpendicular = looking
+    straight down at it, parallel = grazing) and the reflected sky's mean colour, which level.c blends by a per vertex Fresnel (XF_WATER)."""
+    n = shader.tag.node
+    cube = n["reflection map"]
+    sky = water_sky_average(cube.tag) if cube and cube.tag else (255, 255, 255)
+    perp, para = n["view perpendicular tint color"], n["view parallel tint color"]
+    # the cube field is unused by a water row (no reflection pass): the ripple scroll, angle in the high 16 bits (65535 = 2 pi), speed in 1/10000 per second in the low 16
+    scroll = (int(round(float(n["ripple animation angle"]) % (2.0 * math.pi) / (2.0 * math.pi) * 65535)) & 0xFFFF) << 16 | \
+        min(0xFFFF, int(round(abs(float(n["ripple animation velocity"])) * 10000)))
+    return (scroll, float(perp[0]), float(perp[1]), float(perp[2]), float(para[0]), float(para[1]), float(para[2]),
+            float(n["view perpendicular brightness"]), float(n["view parallel brightness"]), WATER_FLAG | sky[0] << 8 | sky[1] << 16 | sky[2] << 24)
+
+
 def detail_layers(shader, kind, ratio):
     """[layer 0, layer 1] (DETAIL_LAYER tuples) for one BSP material. OpenCE _rasterizer_environment_diffuse_texture_draw
     (rasterizer_xbox_environment.c:1469-1754): D = mix(secondary, primary) by the secondary map's alpha (type normal,
@@ -220,6 +316,8 @@ def detail_layers(shader, kind, ratio):
     Double biased add (a + 2b - 1) has no PVR blend: that layer is none. Only senv in the opaque list (kind 0); alpha-tested
     kind 3 (drawn blended, no punch-through list) gets none. ratio = world units per base UV unit (uv_ratio)."""
     none = [DETAIL_NONE, DETAIL_NONE]
+    if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
+        return water_ripple_layers(shader)
     if not shader or not shader.tag or shader.cls != "senv" or kind != 0:
         return none
     n = shader.tag.node
@@ -288,6 +386,8 @@ WORLD_ENV = struct.Struct("<I8fI")
 def world_env(shader, kind, index=0):
     """OpenCE senv bumped-cube inputs for one opaque material (index: its material number in the BSP), or an empty v6 row."""
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+    if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
+        return water_env(shader)   # its own row: no cube pass (flags bit 0 clear), level.c reads the tints for the water colour
     if kind != 0:
         return empty
     src = er.world_env_source(shader)
@@ -381,6 +481,36 @@ def cell_partition(bounds, pos, idx):
         c_other = np.array([cen[cell == o].mean(0) for o in others])
         cell[mine] = others[((c_other - c_mine) ** 2).sum(1).argmin()]
     return [np.nonzero(cell == c)[0] for c in np.unique(cell)]
+
+
+def split_large_cells(pos, idx, cells):
+    """Cells whose triangle box is longer than CELL_MAX_EXTENT on some axis are cut in two at the median triangle centroid along
+    that axis, again until each piece fits or holds under 2 x CELL_MIN_TRIS triangles. Outdoor subclusters run 100+ wu, so one
+    chunk crossing the VIDEO draw distance far clip or a side of the view sent every vertex of the cell (PERF_NOTES 2026-10-20).
+    Dreamcast culling granularity only: every triangle stays, in its own chunk."""
+    out = []
+
+    def cut(sel):
+        if len(sel) < 2 * CELL_MIN_TRIS:
+            out.append(sel)
+            return
+        tri = pos[idx[sel]]                                             # (T,3,3)
+        ext = tri.reshape(-1, 3).max(0) - tri.reshape(-1, 3).min(0)
+        ax = int(ext.argmax())
+        if ext[ax] <= CELL_MAX_EXTENT:
+            out.append(sel)
+            return
+        cen = tri[:, :, ax].mean(1)
+        left = cen < np.median(cen)
+        if left.all() or not left.any():
+            out.append(sel)
+            return
+        cut(sel[left])
+        cut(sel[~left])
+
+    for sel in cells:
+        cut(np.asarray(sel))
+    return out
 
 
 def nearest_index(src, dst):
@@ -949,12 +1079,10 @@ def convert(m, entry, tag_by_id, with_obj=False):
             for s_ in ss:
                 owners |= listed_by.get(int(s_), 1 << ci)
             # one chunk per subcluster cell (OpenCE structure_visibility_traverse_subclusters tests each subcluster's
-            # world_bounds against the cluster's frustum); a hand-imported chunk stays whole
-            cells = [np.arange(len(idx))] if (ci, mi) in OVERRIDE else cell_partition(sub_bounds[ci], v[:, :3], idx)
-            if (ci, mi) not in OVERRIDE:   # each cell split by facing (normal_buckets); its pieces share the cell's group
-                split = [(g, cell[b]) for g, cell in enumerate(cells) for b in normal_buckets(v[:, :3], idx[cell])]
-            else:
-                split = [(g, cell) for g, cell in enumerate(cells)]
+            # world_bounds against the cluster's frustum), long cells cut further (split_large_cells); imported chunks too
+            cells = split_large_cells(v[:, :3], idx, cell_partition(sub_bounds[ci], v[:, :3], idx))
+            # each cell split by facing (normal_buckets); its pieces share the cell's group
+            split = [(g, cell[b]) for g, cell in enumerate(cells) for b in normal_buckets(v[:, :3], idx[cell])]
             cells = [s for _, s in split]
             cell_group = [group_next + g for g, _ in split]
             group_next += max((g for g, _ in split), default=-1) + 1

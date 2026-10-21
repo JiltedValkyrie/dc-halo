@@ -153,6 +153,22 @@ def hide_fixture():
     return header + b"".join(struct.pack("<4I", i * 8, 8, 10, 0) for i in range(3)) + events * 3
 
 
+def offset_fixture():
+    """Editor OFFSET (op 26): actor 5 moved (1.5, -2, 0.5) and turned 0.7 rad, actor 6 not; actor 5 re-created at tick 2 (CREATE
+    resets it to no offset)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(0, 26, 5, 1, (1.5, -2, 0.5, 0.7)),
+        event(1, 3, 6, 43, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 15, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 5, 5, 10, 0) for i in range(3)) + events * 3
+
+
 def screen_fixture():
     """NEAR (op 23) and FADE (op 24): black at once, a 10 tick fade in from white at tick 2, near 0.01 from tick 5 to 9, a 30 tick
     fade out to (0.8, 0, 1) from tick 14 that holds to the scene end (60)."""
@@ -247,7 +263,7 @@ class CinematicTests(unittest.TestCase):
         creates = {}
         for i in range(first, first + count):
             tick, op, arg, aux, *values = struct.unpack_from("<4I8f", data, 72 + i * 48)
-            if op == 3:
+            if op == 3 and arg < 0x8000:   # 0x8000 +: a weapon a biped holds
                 creates.setdefault(names[arg], []).append((tick, aux, int(values[7]) & 15))
         self.assertEqual(creates["space_display"][0], (690, 1704, 5))
         for name in ("x10_light_1", "x10_light_2", "x10_light_3", "x10_light_4", "x10_hangar_light_1", "x10_hangar_light_2"):
@@ -310,6 +326,7 @@ class CinematicTests(unittest.TestCase):
         compiler.representation_events = compiler.representation_suppressed = 0
         compiler.lod_events = 0
         compiler.hide_events = 0
+        compiler.offset_events = 0
         return compiler
 
     def test_hide_is_emitted_right_after_create_and_drops_the_representation(self):
@@ -322,6 +339,23 @@ class CinematicTests(unittest.TestCase):
         ops = [(e[1], e[2], e[3]) for e in compiler.events]
         self.assertEqual(ops, [(CREATE, 1, 208), (HIDE, 1, 1), (LOD, 1, 2), (CREATE, 2, 169)])
         self.assertEqual((HIDE, compiler.hide_events, compiler.representation_events), (25, 1, 0))
+
+    def test_offset_is_emitted_after_create_only_when_set_in_radians(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import CREATE, LOD, OFFSET
+        rows = [{"scene": "x10", "object_index": 1, "lod": "low", "offset": [1.5, -2.0, 0.5], "yaw_offset": 90},
+                {"scene": "x10", "object_index": 2, "yaw_offset": -45}]
+        compiler = self.create_compiler(rows)
+        compiler.create(1); compiler.create(2)
+        ops = [(e[1], e[2], e[3]) for e in compiler.events]
+        self.assertEqual(ops, [(CREATE, 1, 208), (LOD, 1, 2), (OFFSET, 1, 1), (CREATE, 2, 169), (OFFSET, 2, 1)])
+        self.assertEqual((OFFSET, compiler.offset_events), (26, 2))
+        first, second = [e for e in compiler.events if e[1] == OFFSET]
+        self.assertEqual(first[4:8], (1.5, -2.0, 0.5, __import__("math").radians(90)))
+        self.assertEqual(second[4:8], (0.0, 0.0, 0.0, __import__("math").radians(-45)))
+        compiler = self.create_compiler([{"scene": "x10", "object_index": 1, "offset": [0, 0, 0], "yaw_offset": 0}])   # zero emits nothing
+        compiler.create(1)
+        self.assertEqual([e[1] for e in compiler.events], [CREATE])
 
     def test_lod_is_emitted_after_create_only_when_set(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -481,11 +515,18 @@ class CinematicTests(unittest.TestCase):
                 struct.pack_into("<I", damaged, 72 + 2 * 48 + 12, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(offset_fixture())
+            subprocess.run([str(exe), str(path), "offset"], check=True)
+            for field, value in ((12, 0), (12, 2), (16, 101.0), (20, -101.0), (24, 101.0), (28, 3.5), (28, -3.5), (8, 65536)):
+                damaged = bytearray(offset_fixture())        # OP_OFFSET aux must be 1, each axis within 100 wu, yaw within pi
+                struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + 2 * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fixture())
             subprocess.run([str(exe), str(path), "screen"], check=True)
-            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 25 are refused
+            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 26 are refused
             for event, field, value in ((3, 8, 1), (3, 12, 1), (3, 16, 1.5), (3, 16, -0.1), (2, 8, 2), (2, 12, 40000),
-                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 26)):
+                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 27)):
                 damaged = bytearray(screen_fixture())
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)

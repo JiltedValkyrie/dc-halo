@@ -319,6 +319,12 @@ typedef struct {
     float (*trace_sight)(void *user, const float from[3], const float to[3]);
     int (*coarse_vis)(void *user, int a, int b);
 } gameplay_world_t;
+/* The walking actor in slot `slot` moves by `delta` (xy, per tick) through OpenCE's biped mover (src/actor_mover.c, level.c actor_move_slot): the mover keeps a ground plane, a
+ * velocity and an airborne flag per actor, so it must know WHICH actor, which gameplay_world_t.move does not say. Same contract as move (pos is the feet, returns 1 when the move
+ * was blocked). Registered like the projectile tables (below): a callback does not belong in the snapshot and a new gameplay_world_t member would break every positional
+ * initialiser. Used instead of world->move (with the same world->user) whenever the world has a move at all; NULL (the default): world->move. */
+typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
+void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 
 typedef struct {
     gameplay_player_t player;

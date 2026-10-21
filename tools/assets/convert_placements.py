@@ -18,6 +18,10 @@ cull (bytes 30-31, little endian): 0 default (MODEL_FAR / CARD_FAR as before), e
 (profile `cull_distance`, src/level.c placement_reach). Older runtimes treat it as padding.
 A profile row with `disabled: true` is left out of every .pl (the object does not exist on the Dreamcast); placements.json
 still lists it with pl_disabled true. `cutscene_hidden: true` sets byte 29 bit 4: a cutscene does not draw the row (gameplay does).
+A profile row's `offset` [dx, dy, dz] (wu) and `yaw_offset` (degrees) are added to the row's position and yaw as it is packed (a
+user departure: the object moves in gameplay and in cutscenes). BSP membership, placements.json `pos` / `rot` and the profile's
+staleness check keep the scenario position; machines, controls and named placements refuse an offset (doors bind to their
+position, src/level.c assign_script_names matches the script name by it).
 Placements are at rest pose (no animation): nodes are not posed, vertices are used as stored.
 
 Also writes <assets>/placements.json: one row per scenario placement (including ones no .pl lists), the editor's database:
@@ -26,7 +30,8 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   not_automatic, variant, on_bsp_flags (scenery only), bsps (BSPs whose .pl holds the row), in_campaign (the campaign
   runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 bits 0-1 written), pl_lod (byte 29 bits
   2-3 written), pl_cull (bytes 30-31 written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty),
-  pl_hidden (byte 29 bit 4 written: not drawn in cutscenes).
+  pl_hidden (byte 29 bit 4 written: not drawn in cutscenes), pl_offset ([dx, dy, dz] wu added to the written position),
+  pl_yaw_offset (degrees added to the written yaw).
 
 placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
 later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10 and a30,
@@ -36,6 +41,7 @@ until the script's object_create) they are still written. Bipeds and vehicles ar
 `not_automatic` is exported so the editor can show them as script-created."""
 import argparse
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -94,7 +100,7 @@ def placement_records(scn, palettes):
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
                 "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False,
-                "pl_hidden": False})
+                "pl_hidden": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0})
     return records
 
 
@@ -156,8 +162,22 @@ def apply_profile(records, profile, model_names=None):
         if not isinstance(hidden, bool):
             issues.append(cp.Issue(cp.ERROR, "cutscene_hidden_invalid", f"{key}: cutscene_hidden must be true or false", [key]))
             continue
+        try:
+            move = cp.normalize_offset(row.get("offset"))
+            turn = cp.normalize_yaw_offset(row.get("yaw_offset"))
+        except (TypeError, ValueError) as error:
+            issues.append(cp.Issue(cp.ERROR, "offset_invalid", f"{key}: {error}", [key]))
+            continue
         if disabled and kind in cp.NEVER_DISABLE_KINDS:
             issues.append(cp.Issue(cp.ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address devices by name", [key]))
+            continue
+        if (move or turn) and kind in cp.NEVER_DISABLE_KINDS:
+            issues.append(cp.Issue(cp.ERROR, "offset_device", f"{key}: a {kind} cannot be moved, doors bind to their position "
+                                   "and the mission scripts address devices by name", [key]))
+            continue
+        if (move or turn) and record["name_index"] >= 0:
+            issues.append(cp.Issue(cp.ERROR, "offset_named", f"{key}: a named placement cannot be moved, the runtime finds its "
+                                   "script name by the scenario position (src/level.c assign_script_names)", [key]))
             continue
         if kind in cp.NEVER_CARD_KINDS and rep == "card":
             rep = "mesh"
@@ -169,6 +189,8 @@ def apply_profile(records, profile, model_names=None):
         record["pl_cull"] = cull
         record["pl_disabled"] = disabled
         record["pl_hidden"] = hidden
+        record["pl_offset"] = move or [0.0, 0.0, 0.0]
+        record["pl_yaw_offset"] = turn or 0
     return issues, applied
 
 
@@ -241,6 +263,10 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
             if members is not None and not members and short in CUTSCENE_BSPS:
                 continue   # held by no BSP's leaves and only by a cutscene set's box: an object of some other room
             yaw, pitch, roll = r["rot"]
+            # The editor offset moves the baked row only; `r["pos"]` stays the scenario position (BSP membership above, the
+            # profile staleness check, the script-name match in src/level.c)
+            pos = pos + np.array(r.get("pl_offset", (0, 0, 0)), np.float32)
+            yaw += math.radians(r.get("pl_yaw_offset", 0))
             rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
                                 cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False)),
                                 r.get("pl_cull", 0)))
@@ -289,7 +315,8 @@ def main(argv=None):
                 r["pl_disabled"] = True   # never created without a script: no .pl row, listed as such
     trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file()}
     pl = build_pl(records, boxes, trees)
-    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"]]
+    overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"]
+                  or any(r["pl_offset"]) or r["pl_yaw_offset"]]
     for record in overridden:
         key = record["id"]
         if record["pl_disabled"]:

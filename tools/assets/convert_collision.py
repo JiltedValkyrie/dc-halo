@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Flatten the collision BSP of every sbsp in tags.pak into a compact runtime file.
 
-  python tools/assets/convert_collision.py
+  python tools/assets/convert_collision.py [--map a30] [--no-features | --features-only]
 
-Reads assets_build/a10/tags.pak + tagindex.bin (already relocated blobs) and writes assets_build/a10/bsp/<name>.dcc.
+Reads assets_build/a10/tags.pak + tagindex.bin (already relocated blobs) and writes assets_build/a10/bsp/<name>.dcc, the
+.dcv potentially visible sets and (unless --no-features) <name>.dcm, the OpenCE collision_move_pill feature file (DCMF,
+tools/assets/collision_features.py, docs/ASSETS.md "Collision features").
 
 The solid-leaf tree handles solid volumes. Empty leaves can also contain thin,
 two-sided surfaces: preserve those as bounded triangles alongside the hull.
@@ -216,10 +218,30 @@ def convert_pvs(blob):
             + b"DCLF" + struct.pack("<I", leaves) + struct.pack(f"<{leaves}h", *clusters))
 
 
+def convert_features(blob, phys=b""):
+    """The DCMF file (bsp/<name>.dcm, tools/assets/collision_features.py) of an sbsp: the OpenCE collision_move_pill data. Returns
+    (bytes, info) or None without a collision bsp."""
+    import collision_features as cf
+    cnt, off, _ = struct.unpack_from("<III", blob, SBSP_COLL_BSP)
+    if cnt < 1:
+        return None
+    bsp = cf.Bsp(blob, off)
+    return cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     d = ROOT / "assets_build" / (argv[argv.index("--map") + 1] if "--map" in argv else "a10")
     index, pak = read_index(d), read_pak(d)
+    phys, phys_names = b"", []
+    if "--no-features" not in argv:
+        import collision_features as cf
+        try:
+            phys, phys_names = cf.build_phys(d)
+        except Exception as exc:   # fatal: a .dcm without the biped rows looks valid and breaks the actors later; only --no-features skips them
+            raise SystemExit(f"biped physics rows of {d.name} failed ({type(exc).__name__}: {exc}); fix the tags.pak / halotags import or pass --no-features")
+        if not phys or struct.unpack_from("<I", phys)[0] == 0:
+            raise SystemExit(f"biped physics rows of {d.name}: no bipd tag in tags.pak; pass --no-features to skip the collision features")
     for idx, (cls, blob) in sorted(pak.items()):
         if cls != "sbsp":
             continue
@@ -229,14 +251,22 @@ def main(argv=None):
         if not r:
             print(f"  {name}: no collision bsp")
             continue
-        pvs = convert_pvs(blob)
-        if pvs:
-            (d / "bsp" / f"{name}.dcv").write_bytes(pvs)
-        data, nn, pn = r
-        (d / "bsp" / f"{name}.dcc").write_bytes(data)
-        (d / "bsp" / f"{name}.materials.json").write_text(json.dumps(stats, indent=1), encoding="utf-8")   # PC only: staging skips .json
-        print(f"  {name}.dcc {len(data) / 1024:.0f} KB  nodes={nn} planes={pn}  walkable planes={stats['walkable_planes']} "
-              f"mixed={stats['mixed_walkable_planes']}")
+        if "--features-only" not in argv:   # --features-only leaves the .dcc / .dcv / materials files untouched
+            pvs = convert_pvs(blob)
+            if pvs:
+                (d / "bsp" / f"{name}.dcv").write_bytes(pvs)
+            data, nn, pn = r
+            (d / "bsp" / f"{name}.dcc").write_bytes(data)
+            (d / "bsp" / f"{name}.materials.json").write_text(json.dumps(stats, indent=1), encoding="utf-8")   # PC only: staging skips .json
+            print(f"  {name}.dcc {len(data) / 1024:.0f} KB  nodes={nn} planes={pn}  walkable planes={stats['walkable_planes']} "
+                  f"mixed={stats['mixed_walkable_planes']}")
+        if "--no-features" not in argv:
+            features, info = convert_features(blob, phys)
+            (d / "bsp" / f"{name}.dcm").write_bytes(features)
+            report = dict(bytes=len(features), sizes=info["sizes"], vmode=info["vmode"], stream_bits=info["bits"], biped_rows=phys_names)
+            (d / "bsp" / f"{name}.features.json").write_text(json.dumps(report, indent=1), encoding="utf-8")   # PC only: staging skips .json
+            print(f"  {name}.dcm {len(features) / 1024:.0f} KB  (vertices {info['sizes']['axis'] + info['sizes']['vertices'] + info['sizes']['vertex_surface']}, "
+                  f"surfaces {info['sizes']['surfaces'] + info['sizes']['surface_dir']}, leaves {info['sizes']['leaf_lists'] + info['sizes']['leaf_dir']} bytes)")
 
 
 if __name__ == "__main__":

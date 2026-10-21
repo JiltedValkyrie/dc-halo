@@ -7,7 +7,11 @@
  *   model_count x 36 B { u32 tag, first_part, part_count; f32 lo[3], hi[3] }   (model space bounds of all parts)
  *   script_count x 16 B { u32 tag; f32 pos[3] }   ('not automatic' placements: OpenCE objects.c object_new_from_scenario
  *                                                  leaves them to a script's object_create, which the port lacks)
- *   parts      x 56 B { f32 to_node[12] (model -> node, 3x4 row major); u32 offset, size }   (DCCB v3 blob each) */
+ *   parts      x 56 B { f32 to_node[12] (model -> node, 3x4 row major); u32 offset, size }   (DCCB v3 blob each)
+ * Companion <map>/campaign/objfeat.pak (tools/assets/convert_object_collision.py build_feature_pak), loaded by objcoll_load_features: the OpenCE collision FEATURES of the same parts
+ *   'DCOF', u32 version 1, u32 part_count (= the parts above, same order), u32 0;  part_count x { u32 offset, size } (DCMF v2 blob each, 4 byte aligned)
+ * With it the parts are feature sources of bipmove.c's collision_move_pill (objcoll_gather is its provider): physics/collisions.c collision_get_features_in_sphere puts the structure's
+ * features and every nearby object's into one list, collision_move_pill resolves them in one pass. Without it only objcoll_trace (rays, projectiles, the fallback mover) knows the props. */
 #ifndef HALO_OBJCOLL_H
 #define HALO_OBJCOLL_H
 #include <stdint.h>
@@ -21,6 +25,7 @@ typedef struct { uint32_t tag; float pos[3]; } objcoll_script_t;
 typedef struct {
     float pos[3], rt[9];       /* rt: world -> model rotation (transpose of the placement's model -> world r), row major */
     float inv_scale;           /* model space = rt * (world - pos) * inv_scale */
+    float scale;               /* the placement's uniform scale: world = pos + scale * r * model */
     float lo[3], hi[3];        /* world bounds */
     uint32_t entry;            /* objcoll_model_t index */
     int32_t placement;         /* caller's placement index */
@@ -28,6 +33,12 @@ typedef struct {
 } objcoll_instance_t;
 
 int objcoll_load(const char *path);   /* 0 ok; replaces any loaded pak and clears the instances */
+/* The part features of the pak just loaded (objfeat.pak). 0 ok and registers objcoll_gather with bipmove_set_objects; -1 missing / not this pak's parts / bad (nothing registered, the pak
+ * keeps serving objcoll_trace). Call after objcoll_load. */
+int objcoll_load_features(const char *path);
+int objcoll_features_loaded(void);
+size_t objcoll_features_bytes(void);  /* RAM the part features hold: the DCMF blobs, the part tables, the shared decode cache */
+int objcoll_part_count(void);
 void objcoll_free(void);              /* pak and instances */
 int objcoll_loaded(void);
 int objcoll_find_model(uint32_t tag); /* model entry index for a render model tag, -1 when it has no collision */
@@ -44,6 +55,11 @@ const objcoll_instance_t *objcoll_instance(unsigned index);
 int objcoll_find_instance(int placement);   /* first instance of a placement, -1 if none */
 void objcoll_set_hidden(int instance, int hidden);
 void objcoll_set_hidden_by_placement(int placement, int hidden);   /* every instance of that placement; the grid needs no rebuild */
+
+/* bipmove_objects_fn: the parts of the visible instances a sphere (center, radius) reaches, with their node <-> world matrices (the placement's position, rotation and scale; static scenery). */
+struct bipmove_object;
+uint32_t objcoll_gather_dropped(void);   /* objects dropped by the part cap of objcoll_gather since the last objcoll_clear (0 on every shipped map: the worst query meets 11 of 16 parts) */
+int objcoll_gather(void *user, const float center[3], float radius, int ignore, struct bipmove_object *out, int cap);
 
 /* coll_extra_fn: sweep a sphere from a to b against the visible instances; world normal, nearest hit. */
 int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);

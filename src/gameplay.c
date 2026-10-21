@@ -1097,6 +1097,14 @@ static const float *contact_goal(const gameplay_t *g, const gameplay_actor_t *a,
     return out;
 }
 
+/* One walking step of actor `a`: the biped mover when the level supplies it (it keeps per actor state, so it needs the slot), else the plain move. */
+static gameplay_move_actor_fn move_actor_fn;
+void gameplay_set_move_actor(gameplay_move_actor_fn fn) { move_actor_fn = fn; }
+static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world, const float delta[3]) {
+    if (move_actor_fn && world->move) return move_actor_fn(world->user, (int)(a - g->actors), a->pos, delta);
+    return world->move ? world->move(world->user, a->pos, delta) : 0;
+}
+
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
     float contact[3];
@@ -1183,7 +1191,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
          * made under half its step counts toward a->blocked (control.movement_thwarted, actor_moving.c:2169): the facing gate gets
          * stricter and src/ai.c's stuck detector reads it. */
         float before[2] = { a->pos[0], a->pos[1] };
-        world->move(world->user, a->pos, delta);
+        world_move(g, a, world, delta);
         float made = shz_sqrtf((a->pos[0] - before[0]) * (a->pos[0] - before[0]) + (a->pos[1] - before[1]) * (a->pos[1] - before[1]));
         /* by the progress alone: coll_slide_height answers "not blocked" when it hit a slope (normal.z > 0.7) it could not climb, and the body then crawls */
         if (made < 0.5f * step) { if (a->blocked < 255) a->blocked++; } else a->blocked = 0;
@@ -1789,7 +1797,7 @@ static void melee_swing(gameplay_t *g, gameplay_actor_t *a, int slot, const mele
         float nx = a->pos[0] + delta[0] - t.pos[0], ny = a->pos[1] + delta[1] - t.pos[1], min = a->radius + t.radius;
         if (nx * nx + ny * ny < min * min) delta[0] = delta[1] = 0.0f;
     }
-    if (world && world->move) world->move(world->user, a->pos, delta);
+    if (world && world->move) world_move(g, a, world, delta);
     else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
     memcpy(a->vel, delta, sizeof(a->vel));
     a->state = GP_ATTACK; a->moving = 0;

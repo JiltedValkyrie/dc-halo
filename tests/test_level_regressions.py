@@ -47,6 +47,11 @@ static int portal_cull=1,portal_rects_on,portal_incomplete,bsp_strips;
 static uint32_t prof_portal_overruns,prof_rect_rejected,prof_rect_bypassed,prof_clip_emit;
 static shz_mat3x4_t view_mat;
 static bsp_portal portals[256];
+static uint32_t vis_pvs_f,vis_portal_f; static int vis_home_f=-1;   /* VERBOSE VIS counters compute_visibility fills */
+static int gate_portal=-1;   /* door_gates_portal: this portal is covered by a shut door (portal_door.h) */
+static int door_gates_portal(uint32_t portal) { return (int)portal==gate_portal; }
+static void door_gate_frame(void) {}
+static uint32_t vis_pvs_bits[8];   /* the home PVS as bits (the leak rule stays inside it) */
 static void rebuild_adj(void) { portal_adj_build(portals,sizeof(bsp_portal),counts[5],counts[1],portal_adj_start,portal_adj_buf); }
 static const float portal_verts[]={-1,-1,1, 1,-1,1, 0,1,1};
 static bsp_chunk chunks[1];
@@ -89,6 +94,12 @@ int main(void) {
     assert(vis_bits[0]==(1u<<18)-1);
     setup_portals(3); counts[5]=1; rebuild_adj(); compute_visibility();
     assert(!portal_incomplete && portal_rects_on && visible[0] && visible[1] && !visible[2]);
+    /* chain 0-1-2 (portals 0: 0-1, 1: 1-2): a shut door on portal 1 keeps cluster 1 and drops 2, on portal 0 drops both, none floods all */
+    setup_portals(3); counts[5]=2; rebuild_adj(); gate_portal=-1; compute_visibility();
+    assert(visible[0] && visible[1] && visible[2]);
+    gate_portal=1; compute_visibility(); assert(visible[0] && visible[1] && !visible[2] && portal_rects_on);
+    gate_portal=0; compute_visibility(); assert(visible[0] && !visible[1] && !visible[2]);
+    gate_portal=-1;
     memset(has_rect,0,sizeof(has_rect)); portal_walks=PORTAL_WALK_MAX; portal_incomplete=0;
     const float screen[]={-1,-1,1,1}; const uint8_t allowed[256]={1,1,1};
     portal_walk(0,screen,0,allowed); assert(portal_incomplete);

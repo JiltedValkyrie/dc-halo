@@ -4,6 +4,9 @@
 #include <stddef.h>
 
 #define CINEMATIC_MAX_ACTORS 128
+/* The weapon a biped holds is an actor of object index CINEMATIC_HELD_BASE + the holder's (build_cinematics.py attach_held_weapons):
+ * made and attached to the hand marker right after him, destroyed with him (units.c:2457 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
+#define CINEMATIC_HELD_BASE 0x8000u
 typedef struct {
     uint32_t object_index, model_tag;
     float position[3], yaw, pitch, roll, scale;
@@ -19,6 +22,7 @@ typedef struct {
     uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
     uint8_t lod;            /* dce-map-editor character LOD (OP_LOD): 0 auto, 1 high, 2 low; level.c placement_t.lod */
     uint8_t hidden;         /* dce-map-editor 'Hide in cutscene' (OP_HIDE): lives, moves and carries children but is never drawn */
+    float offset[4];        /* dce-map-editor 'Offset' (OP_OFFSET): x y z wu and yaw radians added to the drawn pose (level.c cinematic_models); position is left alone, PATH copies it */
     /* A biped under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
     int16_t path;            /* index of the baked path, -1 none */

@@ -1,23 +1,36 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 13   /* v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
+#define VERSION 19   /* v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
+                      * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump; v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
-_Static_assert(VIDEO_MORE_AT + 14 <= SETTINGS_SIZE, "video options past the blob");
+_Static_assert(VIDEO_MORE_AT + 16 <= SETTINGS_SIZE, "video options past the blob");
 #define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
 #define OLD_RES_FULL 5      /* versions 1-3: index 5 was 100%; 0-4 were the render-to-texture scales, now the 320x240 video mode */
+
+/* Byte 304, DRAW DISTANCE: the percent, 50 to 100 in steps of 5. Saves before the 5% steps held the index of 60 / 80 / 100% (0, 1, 2),
+ * which no percent can be, so either reads without a version step. Anything else reads past the last step (menu_sanitize clamps it). */
+static uint8_t draw_byte(int index) {
+    return (uint8_t)(50 + 5 * index);
+}
+
+static int draw_index(uint8_t b) {
+    if (b <= 2) return VIDEO_DRAW_60 + 4 * b;   /* 60 / 80 / 100% */
+    if (b >= 50 && b <= 100) return (b - 50) / 5;
+    return VIDEO_DRAW_COUNT;
+}
 
 /* Version 9 was the three-tier table before Fidelity became the middle tier and Xtreme inherited the old maximum tier. Exact old
  * presets migrate as presets; any custom mix is left exactly as the player saved it. */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, 0, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF },   /* anti-aliasing: not compared (version 9 had none) */
-        { 1, 1, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF },
-        { 1, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF },
+        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0 },   /* anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_DEFAULT, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0 },
+        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -30,6 +43,47 @@ static int video_preset_of_v9(const video_t *v) {
             return p;
     }
     return -1;
+}
+
+/* The preset a pre-v19 save matches, whatever its ARMOUR DETAIL (the byte did not exist). */
+static int preset_of_v18(const video_t *v) {
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        video_t w = *v;
+        w.armour_detail = video_presets[p].armour_detail;
+        if (video_preset_of(&w) == p) return p;
+    }
+    return VIDEO_PRESET_CUSTOM;
+}
+
+/* The preset a pre-v15 save matches: OBJECT DETAIL had three levels and the Xtreme preset stored FIDELITY (2); XTREME (3) is new. */
+static int preset_of_v14(const video_t *v) {
+    video_t w = *v;
+    if (w.object_detail == 2) {
+        w.object_detail = video_presets[VIDEO_PRESET_XTREME].object_detail;
+        if (preset_of_v18(&w) == VIDEO_PRESET_XTREME) return VIDEO_PRESET_XTREME;
+    }
+    return preset_of_v18(v);
+}
+
+/* The preset a pre-v17 save matches: Performance stored WALL and VEHICLE REFLECTIONS BASIC (OFF since the chrome matcap). */
+static int preset_of_v16(const video_t *v) {
+    if (v->reflection_environment == VIDEO_REFL_BASIC && v->reflection_vehicles == VIDEO_REFL_BASIC) {
+        video_t w = *v;
+        w.reflection_environment = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_environment;
+        w.reflection_vehicles = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_vehicles;
+        if (preset_of_v14(&w) == VIDEO_PRESET_PERFORMANCE) return VIDEO_PRESET_PERFORMANCE;
+    }
+    return preset_of_v14(v);
+}
+
+/* The preset a pre-v14 save matches, whatever its object distance (the byte did not exist; the migrations below compare everything else). */
+static int preset_of_v13(const video_t *v) {
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        video_t w = *v;
+        w.object_distance = video_presets[p].object_distance;
+        if (preset_of_v16(&w) == p) return p;
+    }
+    return VIDEO_PRESET_CUSTOM;
 }
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
@@ -60,7 +114,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
             uint16_t v = m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier;
             *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
         }
-    out[VIDEO_MORE_AT + 0] = (uint8_t)m->video.draw_distance;
+    out[VIDEO_MORE_AT + 0] = draw_byte(m->video.draw_distance);
     out[VIDEO_MORE_AT + 1] = (uint8_t)m->video.object_detail;
     out[VIDEO_MORE_AT + 2] = (uint8_t)m->video.particles;
     out[VIDEO_MORE_AT + 3] = (uint8_t)m->video.flash_objects;
@@ -69,9 +123,13 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 6] = (uint8_t)m->video.reflection_environment;
     out[VIDEO_MORE_AT + 7] = (uint8_t)m->video.reflection_vehicles;
     out[VIDEO_MORE_AT + 8] = (uint8_t)m->video.reflection_armour;
+    out[VIDEO_MORE_AT + 9] = (uint8_t)(m->vmu_screen[0] | m->vmu_screen[1] << 4);    /* v18: the VMU screens, a nibble each */
+    out[VIDEO_MORE_AT + 10] = (uint8_t)(m->vmu_screen[2] | m->vmu_screen[3] << 4);
     out[VIDEO_MORE_AT + 11] = (uint8_t)m->video.object_lighting;
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
+    out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
+    out[VIDEO_MORE_AT + 15] = (uint8_t)m->video.armour_detail;
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -93,7 +151,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.res_index = version < 4 ? (res >= OLD_RES_FULL ? 1 : 0) : res;
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
-        m->video.draw_distance = data[VIDEO_MORE_AT + 0];
+        m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
         m->video.particles = data[VIDEO_MORE_AT + 2];
         m->video.flash_objects = data[VIDEO_MORE_AT + 3];
@@ -121,6 +179,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         }
         if (version >= 8)
             m->video.reflection_distance = data[VIDEO_MORE_AT + 13];
+        if (version >= 14)
+            m->video.object_distance = data[VIDEO_MORE_AT + 14];
+        if (version >= 19)
+            m->video.armour_detail = data[VIDEO_MORE_AT + 15];
+        if (version >= 18)   /* older saves keep the defaults (menu_init) */
+            for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9 + i / 2] >> (4 * (i & 1))) & 15;
         if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
             static const int old_quality_of[3] = { 1, 2, 2 };
             static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
@@ -137,7 +201,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 }
                 v.reflection_distance = video_presets[p].reflection_distance;
                 v.anti_aliasing = video_presets[p].anti_aliasing;   /* byte 15 below decides it (the v11 step) */
-                if (video_preset_of(&v) == p) { m->video = v; break; }
+                if (preset_of_v13(&v) == p) { m->video = v; break; }
             }
         }
     }
@@ -167,19 +231,43 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         video_t v = m->video;
         for (int p = 0; p < VIDEO_PRESETS; p++) {
             v.anti_aliasing = video_presets[p].anti_aliasing;
-            if (video_preset_of(&v) == p) { m->video = v; break; }
+            if (preset_of_v13(&v) == p) { m->video = v; break; }
         }
     }
     if (version < 12 && m->video.anti_aliasing == VIDEO_AA_OFF) {   /* v11 Performance stored OFF; that exact preset becomes 2X. A hand-picked OFF stays OFF. */
         video_t v = m->video;
         v.anti_aliasing = video_presets[VIDEO_PRESET_PERFORMANCE].anti_aliasing;
-        if (video_preset_of(&v) == VIDEO_PRESET_PERFORMANCE) m->video = v;
+        if (preset_of_v13(&v) == VIDEO_PRESET_PERFORMANCE) m->video = v;
     }
     if (version < 13 && m->video.detail_distance == 4 && m->video.bump_distance == 0) {   /* old Balanced: 12 wu detail, bump off. A hand-picked pair saved at v13 stays. */
         video_t v = m->video;
         v.detail_distance = video_presets[VIDEO_PRESET_DEFAULT].detail_distance;
         v.bump_distance = video_presets[VIDEO_PRESET_DEFAULT].bump_distance;
-        if (video_preset_of(&v) == VIDEO_PRESET_DEFAULT) m->video = v;
+        if (preset_of_v13(&v) == VIDEO_PRESET_DEFAULT) m->video = v;
+    }
+    if (version < 14) {   /* before OBJECT DISTANCE every prop and vehicle drew to the far clip: a save that was a preset takes that preset's distance, a hand-picked mix keeps FAR */
+        int p = 0;
+        for (; p < VIDEO_PRESETS; p++) {
+            video_t v = m->video;
+            v.object_distance = video_presets[p].object_distance;
+            if (preset_of_v16(&v) == p) { m->video = v; break; }
+        }
+        if (p == VIDEO_PRESETS) m->video.object_distance = VIDEO_OBJECT_DISTANCE_FAR;
+    }
+    if (version < 15 && preset_of_v14(&m->video) == VIDEO_PRESET_XTREME)   /* an Xtreme save takes OBJECT DETAIL XTREME; a hand-picked FIDELITY stays */
+        m->video.object_detail = video_presets[VIDEO_PRESET_XTREME].object_detail;
+    if (version == 16 && m->video.reflection_environment == VIDEO_REFL_MEDIUM) {   /* a v16 Balanced save stored MEDIUM walls: Balanced again, BASIC */
+        video_t v = m->video;
+        v.reflection_environment = video_presets[VIDEO_PRESET_DEFAULT].reflection_environment;
+        if (preset_of_v18(&v) == VIDEO_PRESET_DEFAULT) m->video = v;
+    }
+    if (version < 17 && preset_of_v16(&m->video) == VIDEO_PRESET_PERFORMANCE) {   /* a Performance save turns wall and vehicle reflections OFF; a hand-picked mix stays */
+        m->video.reflection_environment = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_environment;
+        m->video.reflection_vehicles = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_vehicles;
+    }
+    if (version < 19) {   /* ARMOUR DETAIL is new: a save that was a preset takes that preset's (Performance off), a hand-picked mix the default, ON */
+        int p = preset_of_v18(&m->video);
+        m->video.armour_detail = p != VIDEO_PRESET_CUSTOM ? video_presets[p].armour_detail : 1;
     }
     menu_sanitize(m);
     return 0;

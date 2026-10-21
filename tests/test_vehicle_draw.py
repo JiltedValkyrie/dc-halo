@@ -24,6 +24,8 @@ import unittest.mock
 ROOT = Path(__file__).resolve().parents[1]
 A30 = ROOT / "assets_build" / "a30"
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
+sys.path.insert(0, str(ROOT / "tests"))
+import mover_fixture  # noqa: E402  (K2-C3: staging a fake map needs a valid .dcc / .dcm pair)
 import build_map as bm  # noqa: E402
 import export_vehicles as ev  # noqa: E402
 
@@ -35,7 +37,7 @@ FIXTURE = ROOT / "tests/fixtures/vehicles_warthog_model.json"
 OBJECT_VERTEX_BUDGET = 30000 * 2 // 5
 # The P-B3 gate (SPEC D9, re-derived): the player's Warthog near + the seated Chief + two other Warthogs far.  It may spend this much of the object share.
 GATE_DRIVING_TRIANGLES = 3000
-GATE_PARKED_TRIANGLES = 1600           # three Warthogs, nobody seated: 558 + 2 x 508 = 1574 (far Warthog keeps wheels and rack, was 408)
+GATE_PARKED_TRIANGLES = 1800           # three Warthogs, nobody seated: Halo's own low, whose super low is the same geometry (user ruling 2026-10-21): 588 + 2 x 588 = 1764 (decimated: 558 + 2 x 508)
 
 
 def function(name):
@@ -94,6 +96,7 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
 #define VEHICLE_TYPES_MAX 8
 static vehicle_defs_t vehicle_defs;
 static int vehicle_ready = 1, vehicle_preview, vehicle_preview_placed, vehicle_bsp;
+static unsigned char actor_vehicle[32];   /* level.c: the vehicle each seated AI rider is in (OBJECT DISTANCE); vehicles_frame clears it */
 static vehicles_t vehicles;
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];
@@ -549,8 +552,11 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("pl->corpse || pl->seated ||", draw)                                  # the seated Chief is posed at any range, never the bind pose
         self.assertIn("} else mode = impostor_choose(&choice);", draw)                      # every other placement keeps the card / mesh policy
         reach = function("placement_reach")
-        self.assertLess(reach.index("pl->vehicle"), reach.index("pl->cull"))
-        self.assertIn("return far_gameplay;", reach)
+        self.assertLess(reach.index("object_reach_rule(m, pl, &fades)"), reach.index("pl->cull"))   # OBJECT DISTANCE first, then the .pl cull, then MODEL_FAR / CARD_FAR
+        rule = function("object_reach_rule")
+        self.assertLess(rule.index("pl->vehicle"), rule.index("pl->actor >= 0"))                    # a vehicle first (its placement has no actor)
+        self.assertLess(rule.index("pl->vehicle"), rule.index("far_scenery(pl)"))
+        self.assertIn("return far_gameplay;", rule)                                                 # the exempt vehicle, the seated Chief and an exempt crew: the far clip, no fade
 
     def test_checkpoint_carries_the_vehicles(self):
         """P-B6 (SPEC D11): save_checkpoint keeps the table and the seat, a revert puts them back after the BSP load; a saved game (work item H, save_world.c) rebuilds the table in save_apply."""
@@ -665,6 +671,7 @@ class StagingMarkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             built, disc = Path(folder) / "assets_build", Path(folder) / "disc"
             (built / "a30").mkdir(parents=True)
+            mover_fixture.write_pair(built / "a30" / "bsp", "a30_a")   # K2-C3: staging refuses a map without its OpenCE mover files
             (built / "a30" / "vehicles.bin").write_bytes(b"DCVH")
             (built / "a30" / "map.bin").write_bytes(b"map")
             old = bm.B
@@ -683,6 +690,7 @@ class StagingMarkerTests(unittest.TestCase):
                     self.assertFalse((disc / "a30" / bm.PREVIEW_MARKER).exists())
                 # a map without vehicles never gets it, whatever the environment says (b40 is the first Alpha map; b30 has vehicles since K2)
                 (built / "b40").mkdir()
+                mover_fixture.write_pair(built / "b40" / "bsp", "b40_a")
                 (built / "b40" / "map.bin").write_bytes(b"map")
                 with unittest.mock.patch.dict(os.environ, {"DC_VEHICLE_PREVIEW": "1"}):
                     bm.stage_map("b40", disc)
@@ -703,8 +711,9 @@ class A30BudgetTests(unittest.TestCase):
 
     def test_triangle_gate_with_the_seated_chief(self):
         warthog = self.models["vehicles\\warthog\\warthog"]["vehicle_lod"]
-        # Performance: models.json "triangles" is near + far together (1270 + 153), an over-count of the drawn near. OBJECT DETAIL Balanced /
-        # Fidelity draw the seated Chief's hero tier instead (stats "tiers", test_model_tier): over this gate by the user's ruling 2026-10-20.
+        # Performance: models.json "triangles" is near + far together (Halo's low 653 + super low 313), an over-count of the drawn near. OBJECT
+        # DETAIL Balanced / Fidelity / Xtreme draw the seated Chief's Halo medium / high / super high instead (stats "tiers", test_model_tier):
+        # over this gate by the user's rulings 2026-10-20 / 2026-10-21.
         chief = self.models["characters\\cyborg\\cyborg"]["triangles"]
         near, far = warthog["near_tris"], warthog["far_tris"]
         driving = near + chief + 2 * far
