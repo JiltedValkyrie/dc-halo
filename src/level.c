@@ -3206,6 +3206,12 @@ static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_her
 /* Volume shadows in cutscenes only, on every value (user ruling 2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
  * cinematic_on). Gameplay keeps the round shadows. */
 static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on; }
+/* The soft head self-shadow (head_ss_part_vertices) of the Chief, Keyes and Johnson in cutscenes, on any OBJECT SHADOWS value but OFF: per vertex CPU on
+ * the heroes only, no modifier list, so it does not wait for the hard shadows (user 2026-10-21: "soft rule for cutscenes"). Never Cortana or a corpse. */
+static int shadow_soft_hero(const model_t *m, const placement_t *pl) {
+    if (!shadow_cap || !shadow_in_cutscene() || m->cortana || !m->character || pl->corpse) return 0;
+    return m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100);
+}
 static int shadow_hero_of(const model_t *m, const placement_t *pl) {
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
@@ -7266,7 +7272,8 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
         const int sv_hero = !translucent && shadow_hero_of(m, pl) && shadow_hero_capture(m, pl, placement_order[k].i);
-        if (sv_hero) head_ss_prepare(m, pl); else head_ss.on = 0;
+        /* the soft head self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
+        if (!translucent && shadow_soft_hero(m, pl)) head_ss_prepare(m, pl); else head_ss.on = 0;
         if ((m->has_env || draw_matcap) && !pose_skip) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
             draw_env_distance = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));

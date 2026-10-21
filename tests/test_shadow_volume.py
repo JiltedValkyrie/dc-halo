@@ -45,9 +45,9 @@ class SettingsTextTests(unittest.TestCase):
     def test_docs_name_the_value(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("16 VOLUME", readme)
-        self.assertIn("16 VOLUME", controls)
-        self.assertIn("VOLUME", (ROOT / "src/main.c").read_text(encoding="utf-8"))
+        self.assertIn("16 + 16 HARD", readme)   # HALOCFG v25 value names (user 2026-10-21: say what it does)
+        self.assertIn("16 + 16 HARD", controls)
+        self.assertIn("HARD", (ROOT / "src/main.c").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
