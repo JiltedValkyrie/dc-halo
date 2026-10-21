@@ -76,7 +76,10 @@ WIDE_BITMAP_SIZES = {
 # shader, so bake it: base tag index -> (multipurpose tag, rgb).  Only the Chief's shaders (default olive green).
 TINT_SHADERS = "characters\\cyborg\\"
 TINT_BIPED = "characters\\cyborg\\cyborg"
-TINT_GAIN = 1.2   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain)
+TINT_GAIN = 1.1   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain). 1.2 until 2026-10-21 (a bit bright: neon)
+TINT_SAT = 0.9    # the tint colour pulled this far toward its own grey (--tint-sat). The Xbox armour is a duller forest green than the same tag colour
+                  # drawn here: measured on the user's side by side of the Chief (2026-10-21), hue the same (green / red 1.16 both), saturation 0.39 here
+                  # against 0.31 there, since the Xbox adds specular and the reflection map over the olive (ARMOUR REFLECTIONS shows that only at FULL).
 TINT = {}
 
 # The cube map of a model shader that gets the reflection pass (env_reflect.ENV_SHADERS, the Chief's visor) is baked into ONE sphere map of the
@@ -254,7 +257,9 @@ def apply_tint(m, img, tint):
     mask_tag, col = tint
     mask = cbm_decode_mask(m, mask_tag, img.size)
     a = np.asarray(img).astype(np.float32)
-    k = np.clip(np.asarray(col, np.float32) * TINT_GAIN, 0, 1.5)
+    k = np.asarray(col, np.float32) * TINT_GAIN
+    grey = float(k @ np.array([0.299, 0.587, 0.114], np.float32))
+    k = np.clip(grey + (k - grey) * TINT_SAT, 0, 1.5)
     a[..., :3] = a[..., :3] * (1 - mask[..., None]) + np.clip(a[..., :3] * k, 0, 255) * mask[..., None]
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
@@ -912,9 +917,11 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
-    global TINT_GAIN
+    global TINT_GAIN, TINT_SAT
     if "--tint-gain" in argv:
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
+    if "--tint-sat" in argv:
+        TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
     TINT.update(tint_table(m))
     ENV_CUBES.clear()
     ENV_CUBES.update(er.env_cube_tags(m))
