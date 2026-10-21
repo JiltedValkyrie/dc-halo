@@ -3099,6 +3099,7 @@ typedef struct {
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
+    uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
     uint8_t cortana;            /* additive hologram keeps its source colour */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
@@ -3892,6 +3893,8 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
+    for (unsigned h = 0; name && h < sizeof(ENEMY_SHIP_MODELS) / sizeof(ENEMY_SHIP_MODELS[0]); h++)
+        if (!strcmp(name, ENEMY_SHIP_MODELS[h])) m->enemy_ship = 1;
     model_count++;
     return m;
 }
@@ -12940,6 +12943,20 @@ static ai_nav_portal_t ai_nav_portals[AI_NAV_MAX_PORTALS];
 static ai_nav_t ai_navigation;
 static const void *ai_nav_source;
 static int ai_cluster(void *user,const float p[3]) { (void)user;return cluster_at(p); }
+/* ai_nav_t.portal_blocked: the portal is covered by a door machine (portal_doors_build) that is shut and will not open for a unit walking up to it: not
+ * automatic (machine flag bit 0, devices.c auto-open) or unpowered. The route avoids it when there is another (a10: the cryo tech went for closed door_4).
+ * Dreamcast: OpenCE's pathfinding surfaces and its door obstacles do this; the port's portal graph does not know doors otherwise. */
+static int ai_portal_blocked(void *user,int portal) {
+    (void)user;
+    if(!portal_door || portal<0 || (uint32_t)portal>=portal_door_count) return 0;
+    const portal_door_t *pd=&portal_door[portal];
+    if(pd->placement<0 || (uint32_t)pd->placement>=static_placement_count) return 0;
+    const placement_t *pl=&placements[pd->placement];
+    if(pl->kind!=5 || pl->device!=pd->device || pl->device<0 || pl->device>=DEVICE_NAMES || pl->hidden || pl->absent) return 0;
+    const device_t *dev=&devices.dev[pl->device];
+    if(!dev->valid || dev->absent || dev->type!=0) return 0;
+    return dev->position==0.0f && dev->position_velocity==0.0f && ((dev->mflags&1) || dev->power<=0.0f);
+}
 static float ai_trace(void *user,const float a[3],const float b[3]) { return world_trace_sight(user,a,b); }   /* the firing position LOS: ai_test_line_of_sight (actor_firing_position.c:1523), two-sided ignored (phase 6) */
 /* WP7: can the body walk a -> b? The steering's corner skip, detour probes and reachability penalty ask the REAL body move (actor_move: both spheres,
  * the OpenCE mover's climb and slide), not a sphere sweep: a sweep at the body's height passed over sills between 0.12 and 0.15 wu that the body cannot climb
@@ -13025,7 +13042,7 @@ static void ai_nav_build(void) {
         memcpy(ai_nav_portals[i].centroid,portals[i].centroid,12);
     }
     ai_navigation.portals=ai_nav_portals;ai_navigation.portal_count=(int)counts[5];ai_navigation.cluster_count=(int)counts[1];
-    ai_navigation.cluster_at=ai_cluster;ai_navigation.user=NULL;
+    ai_navigation.cluster_at=ai_cluster;ai_navigation.user=NULL;ai_navigation.portal_blocked=ai_portal_blocked;
 }
 
 /* One or more 30 Hz AI ticks before the combat update. */

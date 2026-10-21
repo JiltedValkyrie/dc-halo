@@ -249,7 +249,11 @@ class AiWalkOnProps(unittest.TestCase):
         self.assertGreaterEqual(self.bip["walk_arrived"], 60)       # measured 65
         self.assertGreaterEqual(self.bip["walks_arrived"], 54)      # measured 58
         self.assertGreaterEqual(self.bip["fight_arrived"], 46)      # measured 51
-        self.assertGreater(self.bip["walk_moved_ratio"], 0.9)       # every actor still moves every tick (0.958)
+        # every actor still moves every tick (0.958). 2026-10-21 0.898: the cluster of a unit is now looked up at body height (ai.c cluster_of; at the feet it was -1 on
+        # the floor plane: no route, straight at the target), so the legs follow the portal route and turn in place at its corners (the facing gate); the longest still
+        # run went 18 -> 14 ticks, no stall
+        self.assertGreater(self.bip["walk_moved_ratio"], 0.88)
+        self.assertLessEqual(self.bip["walk_longest_still"], 20)
 
     def test_the_mover_with_props_is_never_called_for_a_reset_storm(self):
         self.assertLess(self.bip["mover_resets"], 0.05 * self.bip["step_calls"])

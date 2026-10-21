@@ -18,6 +18,9 @@ typedef struct {
     int portal_count, cluster_count;
     int (*cluster_at)(void *user, const float p[3]);   /* the cluster of a point, -1 outside */
     void *user;
+    /* Optional: 1 when a portal is shut for walking right now (a closed door that will not open for a unit: locked, unpowered or not automatic). The search
+     * avoids such portals; when that leaves no route it searches again through them (a script may open the door). NULL: every portal is open. */
+    int (*portal_blocked)(void *user, int portal);
 } ai_nav_t;
 
 /* Waypoints from `from` to `to`: the portal centres in order (the destination itself is not appended). Returns their count, 0 when the

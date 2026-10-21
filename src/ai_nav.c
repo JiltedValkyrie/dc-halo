@@ -13,8 +13,15 @@ static float dist3(const float a[3], const float b[3]) {
  * goal is reached from every portal of its cluster. */
 unsigned ai_nav_path_calls;   /* searches made since the program started: the port's dearest AI call; host tests count them (declare it extern), not game state */
 
+static int nav_search(const ai_nav_t *nav, const float from[3], const float to[3], float out[][3], int max, int avoid_shut);
+
 int ai_nav_path(const ai_nav_t *nav, const float from[3], const float to[3], float out[][3], int max) {
     ai_nav_path_calls++;
+    int n = nav->portal_blocked ? nav_search(nav, from, to, out, max, 1) : -1;
+    return n >= 0 ? n : nav_search(nav, from, to, out, max, 0);   /* nothing round a shut door: the route through it (a script may open it) */
+}
+
+static int nav_search(const ai_nav_t *nav, const float from[3], const float to[3], float out[][3], int max, int avoid_shut) {
     int start = nav->cluster_at(nav->user, from), goal = nav->cluster_at(nav->user, to);
     if (start < 0 || goal < 0) return -1;
     if (start == goal) return 0;
@@ -31,7 +38,7 @@ int ai_nav_path(const ai_nav_t *nav, const float from[3], const float to[3], flo
         if (pt->front == start) other = pt->back;
         else if (pt->back == start) other = pt->front;
         else continue;
-        if (other < 0) continue;
+        if (other < 0 || (avoid_shut && nav->portal_blocked(nav->user, p))) continue;
         g_cost[p] = dist3(from, pt->centroid);
         f_cost[p] = g_cost[p] + dist3(pt->centroid, to);
         via_cluster[p] = (int16_t)other;
@@ -53,7 +60,7 @@ int ai_nav_path(const ai_nav_t *nav, const float from[3], const float to[3], flo
             if (pq->front == cluster) other = pq->back;
             else if (pq->back == cluster) other = pq->front;
             else continue;
-            if (other < 0) continue;
+            if (other < 0 || (avoid_shut && nav->portal_blocked(nav->user, q))) continue;
             float cost = g_cost[best] + dist3(nav->portals[best].centroid, pq->centroid);
             if (cost >= g_cost[q]) continue;
             g_cost[q] = cost;

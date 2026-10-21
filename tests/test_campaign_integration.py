@@ -196,6 +196,12 @@ static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_pea
 static int door_collision_load(const char *path) { (void)path;return 0; }
 static int objcoll_load(const char *path) { (void)path;return 0; }
 static int objcoll_load_features(const char *path) { (void)path;return 0; }
+static int door_features_load(const char *path) { (void)path;return 0; }
+static uint32_t door_feat_count;
+static int objcoll_features_loaded(void) { return 0; }
+typedef int (*objects_stub_fn)(void);
+static int level_objects_gather(void) { return 0; }
+static void bipmove_set_objects(objects_stub_fn fn, void *user) { (void)fn;(void)user; }
 #define cinematic_load load_scenes
 '''
         main = r'''
