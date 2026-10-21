@@ -528,7 +528,7 @@ static int fog_on;
 /* An enemy ship (ENEMY_SHIP_MODELS) takes OpenCE's model fog, one value per object at its centre (rasterizer_xbox_models.c ~1381-1460), as PVR VERTEX
  * fog (the offset colour's alpha) instead of the table: the table turns opaque at the shortened far clip (atmofog_table_clipped), the ship is drawn past
  * it. ship_vfog: prim_world compiles VERTEX fog + the offset colour; ship_fog_oargb: the alpha every vertex of the ship carries (enemy_ship_fog). */
-static int ship_vfog;
+static int ship_vfog, ship_vfog_card;   /* ship_vfog_card: draw_cards is emitting an enemy ship's far card (no FAR_Z cut) */
 static uint32_t ship_fog_oargb;
 static atmofog_params_t fog_sent;
 static float fog_sent_clip;
@@ -3031,6 +3031,7 @@ static const char *const HERO_MODELS[] = {
 /* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
  * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:473-487: the far clip is the sky fog's opaque
  * distance), with OpenCE's per object fog (enemy_ship_fog). */
+#define ENEMY_CARD_PIXELS 32.0f   /* projected diameter under which an enemy ship is its far card (bake_impostors.py 64 px cells: never magnified) */
 static const char *const ENEMY_SHIP_MODELS[] = {
     "vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles\\wraith\\wraith", "vehicles\\c_dropship\\c_dropship",
 };
@@ -4755,7 +4756,8 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
         }
         if (loaded_as[slot] < 0) { printf("Vehicle model %lu did not load: type %u not drawn\n", (unsigned long)ty->model_tag, t); continue; }
         model_t *m = &models[loaded_as[slot]];
-        m->card_tried = m->motion_tried = 1;
+        m->card_tried = !m->enemy_ship;   /* a gameplay vehicle never loads an impostor atlas; an enemy ship its far card (load_cards) */
+        m->motion_tried = 1;
         vehicle_model[t] = loaded_as[slot];
         vehicle_markers_setup(t);
     }
@@ -7038,10 +7040,8 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     *fades = 0;
     if (cinema_mode || m->distant) return 0.0f;
     if (pl->vehicle) {
-        if (m->enemy_ship) {   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; faded over its last REACH_FADE (fog short of opaque there: a30's 0.5) */
-            *fades = 1;
+        if (m->enemy_ship)   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; no fade (OpenCE fades nothing in; by then it is a fogged card) */
             return map_far > far_gameplay ? map_far : far_gameplay;
-        }
         if (vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;
         *fades = 1;
         return object_reach();
@@ -7449,12 +7449,18 @@ static void draw_models(int translucent) {
         int mode;
         if (pl->vehicle) {   /* P-B3: OpenCE render_model's cutoffs on the projected diameter (vehicle_lod), never a card */
             const vehicle_t *vv = &vehicles.v[pl->vehicle - 1];
-            int occupied = vehicle_occupied(vv);
+            /* An enemy ship (ENEMY_SHIP_MODELS) the player is not aboard: OpenCE render_model's pixel cutoffs alone (models.c:1046-1051), not the
+             * port's "occupied stays near" rule, so a crewed Banshee far off takes its far mesh; under ENEMY_CARD_PIXELS its far card (user ruling
+             * 2026-10-21: "at least as a card"; a departure, OpenCE draws the mesh at any size), and a full list keeps the card instead of nothing. */
+            const int ship = m->enemy_ship && !cinema_mode && (int)pl->vehicle - 1 != player_vehicle;
+            int occupied = !ship && vehicle_occupied(vv);
             float pixels = dist2 > 1e-6f ? 2.0f * size * shz_inv_sqrtf(dist2) : 1e9f;
             int lod = vehicle_lod(&vehicle_defs.types[vv->type], pixels, occupied, lod_pressure);
             if (lod == VEHICLE_LOD_NEAR && !occupied && verts_left <= floor + 60) lod = VEHICLE_LOD_FAR;   /* the object share is spent: the low mesh (a ship never vanishes while the list has room, P-C6) */
             else if (lod != VEHICLE_LOD_NONE && verts_left <= 60) lod = VEHICLE_LOD_NONE;   /* only a truly full list drops it */
             mode = lod == VEHICLE_LOD_NEAR ? IMPOSTOR_DRAW_NEAR : lod == VEHICLE_LOD_FAR ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
+            if (ship && !translucent && m->card_mem && m->card && (pixels < ENEMY_CARD_PIXELS || mode == IMPOSTOR_DRAW_NONE))
+                mode = IMPOSTOR_DRAW_CARD;
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = halo_lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
@@ -7662,7 +7668,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
     view[0] = in_view.x; view[1] = in_view.y; view[2] = in_view.z;
     vr[0] = in_right.x; vr[1] = in_right.y; vr[2] = in_right.z;
     vu[0] = in_up.x; vu[1] = in_up.y; vu[2] = in_up.z;
-    if (view[2] - half > FAR_Z || !impostor_card(view, vu, vr, half, bias, near_z, q))
+    if ((view[2] - half > FAR_Z && !ship_vfog_card) || !impostor_card(view, vu, vr, half, bias, near_z, q))   /* an enemy ship's card: out to map_far */
         return 0;
     impostor_uv(im, cel + first_cell, uv);
     prim_fogged(hdr);   /* a card stands in for the model: the same fog (Cortana's additive card stays unfogged) */
@@ -7670,7 +7676,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
         float inv = shz_invf_fsrra(q[i][2]);
         pvr_vertex_t v;
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.oargb = 0;
+        v.oargb = ship_fog_oargb;   /* 0, or an enemy ship's fog factor (enemy_ship_fog) */
         v.argb = argb;
         v.x = 320.0f * rscale_x + q[i][0] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
@@ -7807,9 +7813,13 @@ static void draw_cards(void) {
             }
             continue;
         }
+        ship_vfog_card = !motion && m->enemy_ship && pl->vehicle && !cinema_mode;   /* an enemy ship's far card: its fog and reach (emit_card) */
+        enemy_ship_fog(ship_vfog_card, pl);
         if (emit_card(im, motion ? sample.first_cell : 0, motion ? &motion->hdr : &m->card_hdr, centre, rot, half,
                       half * CARD_BIAS, card_argb))
             frame_cards++;
+        ship_vfog_card = ship_vfog = 0;
+        ship_fog_oargb = 0;
     }
     draw_held_cards(argb);
 }
@@ -7900,7 +7910,8 @@ static void load_cards(void) {
             int requested = model_card_requested(&models[i]);
             int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
-            if ((requested || held || far) && !models[i].card_tried &&
+            int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
+            if ((requested || held || far || ship) && !models[i].card_tried &&
                 (pick < 0 || (held && !(models[pick].held_card && !cinema_mode)) ||
                  (held == (models[pick].held_card && !cinema_mode) && uses[i] > uses[pick]))) pick = (int)i;   /* held weapons and grenades before the scenery: they have no placement uses to rank by */
         }
@@ -7919,8 +7930,8 @@ static void load_cards(void) {
         /* Far scenery is never drawn as a card (placement_may_card: the low LOD mesh to the far clip, the user's ruling 2026-10-19), so its atlas
          * would only take VRAM (up to CARD_VRAM_MAX) and could push a requested card out. Keep the parsed header: cutoff0 feeds draw_models'
          * pixel cull through m->card. No atlas, card_mem stays NULL (every card draw gates on it), card_only is not set. */
-        const int far_only = m->far_card && !model_card_requested(m) && !(m->held_card && !cinema_mode);
-        if (!far_only) m->card_only = 1;
+        const int far_only = m->far_card && !model_card_requested(m) && !(m->held_card && !cinema_mode) && !m->enemy_ship;
+        if (!far_only && !m->enemy_ship) m->card_only = 1;   /* an enemy ship keeps its mesh up close: the atlas is only its far card */
         uint32_t offset = table[row * 3 + 1], size = table[row * 3 + 2];
         uint32_t want = size < IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES ? size
                       : IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES;
@@ -10127,8 +10138,12 @@ static void draw_weapon_effects(void) {
     f.mag = weapon.mag;
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
+    f.heat = weapon.heat;
+    f.age = weapon.age;
+    f.overheated = weapon.overheated;
     f.reloading = weapon.reload_t > 0;
-    f.can_fire = !f.reloading && weapon.cooldown <= 0 && weapon.mag > 0;
+    f.can_fire = !f.reloading && !weapon.overheated && weapon.cooldown <= 0 &&
+                 (f.mag_capacity > 0 ? weapon.mag > 0 : weapon.age < 1.0f);
     f.trigger_held = hud_trigger;
     f.throw_held = hud_throw;
     f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;
@@ -15446,6 +15461,41 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
     return 0;
 }
 
+/* hs camera_set_relative's focus (OpenCE camera_scripting.c scripted_camera_update: object->bounding_sphere_center; objects.c:2941 node 0's matrix
+ * applied to the tag's bounding offset): the posed cinematic actor's placement (cinematic_models), node 0 animated like cinematic_mount does a parent's.
+ * Returns 0 when the object is not in the scene. */
+static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
+    unsigned i=0;
+    while(i<frame->actor_count && frame->actors[i].object_index!=frame->focus_object) i++;
+    if(i>=frame->actor_count || static_placement_count+i>=placement_count) return 0;
+    const placement_t *p=&placements[static_placement_count+i];
+    const model_t *m=&models[p->model];
+    anim_mat_t place,node_world;
+    shz_mat3x3_t *axes=(shz_mat3x3_t *)place.elem;
+    shz_mat3x3_transpose((const shz_mat3x3_t *)p->r,axes);
+    shz_mat3x3_scale(axes,axes,p->scale>0.0f?p->scale:1.0f);
+    memcpy(place.elem+9,p->pos,12);
+    anim_mat_identity(&node_world);
+    if(m->nodes>0) {
+        const uint8_t *n=m->data+m->off[0];
+        float q[4],t[3];memcpy(t,n+8,12);memcpy(q,n+20,16);
+        anim_mat_t bind0;anim_mat_from(q,t,&bind0);
+        node_world=bind0;
+        if(p->anim.anim>=0 && (p->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
+            anim_mat_t skin[ANIM_MAX_NODES];
+            PROFILE_JOB(FP_ANIMATION, pose_placement(m,&p->anim,p->cinema_anim,p->mouth_aperture,skin));
+            anim_mat_mul(&skin[0],&bind0,&node_world);
+        }
+    }
+    anim_mat_t local,world;
+    float ident[4]={0,0,0,1};
+    anim_mat_from(ident,frame->focus_offset,&local);
+    anim_mat_mul(&node_world,&local,&world);
+    anim_mat_t result;anim_mat_mul(&place,&world,&result);
+    memcpy(out,result.elem+9,12);
+    return 1;
+}
+
 /* The idle of a biped's own stand weapon class (units.c:8151 unit_set_or_test_seat_and_weapon_label with unit_get_current_weapon_label :10163):
  * the class of the weapon it holds (the actor CINEMATIC_HELD_BASE + its index, build_cinematics.py attach_held_weapons), "unarmed" without one.
  * A model whose graph has no such row (anims.pak DCWC) keeps its default idle, which prefers the pistol class. */
@@ -15834,7 +15884,15 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         /* cinematic_set_near_clip_distance of this frame (0: the default), clamped to NEAR_Z_CINEMATIC_MIN; draw_viewmodel restores to it */
         world_near_z=frame->near_clip>0 ? (frame->near_clip<NEAR_Z_CINEMATIC_MIN ? NEAR_Z_CINEMATIC_MIN : frame->near_clip) : NEAR_Z_WORLD;
         near_z=world_near_z;
-        memcpy(cam,frame->eye,12);yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
+        if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
+        else {   /* hs camera_set_relative: the point follows the object's bounding sphere centre (cinematic.h focus_object); gone, the eye holds */
+            float centre[3];
+            if(cinematic_focus(frame,centre)) {
+                for(int k=0;k<3;k++) cam[k]=frame->focus_from[k]+(centre[k]+frame->focus_point[k]-frame->focus_from[k])*frame->focus_t;
+            }
+        }
+        cinematic_note_eye(cam);
+        yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
         float fov=frame->fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
         if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
