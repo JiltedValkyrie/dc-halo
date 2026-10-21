@@ -1,0 +1,166 @@
+"""Material effects (docs/CAMPAIGN_PRESENTATION.md, "Material effects"): the matfx.bin exporter (tools/assets/export_matfx.py) and the C
+runtime (tests/matfx_test.c over src/matfx.c + src/fx.c). Synthetic fixtures; the real-map checks skip when the maps are not built.
+Run: python -m unittest tests.test_matfx"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import export_matfx as em  # noqa: E402
+
+
+def emitter(count, distribution=0, scale_a=0, velocity=(0.5, 0.5), tint_lower=(0.25, 0.0, 0.5, 0.5), tint_upper=(0.75, 0.0, 1.0, 1.0)):
+    return dict(part=0, flags=0, distribution=distribution, environment=0, disposition=0, camera=0, count=count, scale_a=scale_a, scale_b=0,
+                direction=(1.0, 0.0, 0.0), offset=(0.0, 0.0, 0.0), distribution_radius=(0.0, 0.0), velocity=velocity, cone=0.0,
+                angular_velocity=(0.0, 0.0), radius=(0.1, 0.1), tint_lower=tint_lower, tint_upper=tint_upper)
+
+
+def event(first, count, skip=0.0, duration=(0.0, 0.0)):
+    return dict(skip=skip, delay=(0.0, 0.0), duration=duration, first_emitter=first, emitter_count=count)
+
+
+def fixture(bad_index=False):
+    """matfx_test.c's fixture: foot 0 run/water -> recipe 0 (10 particles at once); foot 1 (vehicle foot of vehi 1234) slip/dirt -> recipe 1
+    (event 0: 8 particles scaled by scale_a, skip 0.99; event 1: 10 over 1 s), metallic/metal -> recipe 2 (3, then an always skipped event)."""
+    feet = [[[None] * em.MATERIALS for _ in range(em.EVENTS)] for _ in range(2)]
+    feet[0][1][28] = 5 if bad_index else 0
+    feet[1][9][0] = 1
+    feet[1][10][7] = 2
+    emitters = [emitter((10, 10)), emitter((8, 8), scale_a=(1 << 5) | (1 << 6)), emitter((10, 10), distribution=2), emitter((3, 3)), emitter((5, 5))]
+    events = [event(0, 1), event(1, 1, skip=0.99), event(2, 1, duration=(1.0, 1.0)), event(3, 1), event(4, 1, skip=1.0)]
+    recipes = [(0, 1), (1, 2), (3, 2)]
+    parts = [dict(bitmap=777, first_sprite=0, sprite_count=2, blend=0, orientation=0, flags=0, life=(1.5, 2.0), fade_in=0.0, fade_out=0.5,
+                  radius_animation=(0.75, 2.75), grav=3.0, drag_k=0.25)]
+    sprites = [(0, (0.0, 0.0, 0.5, 0.5)), (1, (0.5, 0.5, 1.0, 1.0))]
+    return em.pack_matfx(feet, 1, [(1234, 1)], recipes, events, emitters, parts, sprites)
+
+
+class Node(dict):
+    """A halotags-like node: node["field"]."""
+
+
+class Dep:
+    def __init__(self, node, index=1, path="p"):
+        self.tag = type("Tag", (), {"node": node, "index": index})()
+        self.path = path
+
+    def __bool__(self):
+        return True
+
+
+class ExporterTests(unittest.TestCase):
+    def test_round_trip(self):
+        data = fixture()
+        back = em.read_matfx(data)
+        self.assertEqual(back["vehicle_foot"], 1)
+        self.assertEqual(back["vehis"], [(1234, 1)])
+        self.assertEqual(back["feet"][0][1][28], 0)
+        self.assertEqual(back["feet"][1][10][7], 2)
+        self.assertIsNone(back["feet"][0][0][28])
+        self.assertEqual(back["recipes"], [(0, 1), (1, 2), (3, 2)])
+        self.assertEqual(back["emitters"][1]["scale_a"], 0x60)
+        self.assertEqual(back["emitters"][2]["distribution"], 2)
+        self.assertAlmostEqual(back["events"][1]["skip"], 0.99, places=6)
+        self.assertEqual(back["parts"][0]["bitmap"], 777)
+        self.assertEqual(back["sprites"][1][0], 1)
+        with self.assertRaises(ValueError):
+            em.read_matfx(data[:-1])
+
+    def test_row_sizes(self):
+        self.assertEqual(len(fixture()), em.matfx_size(2, 1, 3, 5, 5, 1, 2))
+        self.assertEqual((em.EMITTER_SIZE, em.PART_SIZE, em.EVENT_SIZE, em.SPRITE_SIZE), (112, 44, 24, 20))
+
+    def test_part_sprites(self):
+        entry = {"sequences": [{"first": 0, "count": 0, "sprites": [{"bitmap": 0, "left": 0, "right": 0.5, "top": 0, "bottom": 0.5}]},
+                               {"first": 0, "count": 0, "sprites": [{"bitmap": 1, "left": 0.5, "right": 1, "top": 0, "bottom": 1}]},
+                               {"first": 3, "count": 2, "sprites": []}]}
+        loop_only = Node({"first sequence index": 0, "initial sequence count": 0, "looping sequence count": 2})
+        self.assertEqual(em.part_sprites(entry, loop_only), [(0, (0, 0, 0.5, 0.5)), (1, (0.5, 0, 1, 1))])
+        initial = Node({"first sequence index": 1, "initial sequence count": 1, "looping sequence count": 1})
+        self.assertEqual(em.part_sprites(entry, initial), [(1, (0.5, 0, 1, 1))])
+        plain = Node({"first sequence index": 2, "initial sequence count": 0, "looping sequence count": 1})
+        self.assertEqual(em.part_sprites(entry, plain), [(3, (0, 0, 1, 1)), (4, (0, 0, 1, 1))])
+        past = Node({"first sequence index": 9, "initial sequence count": 0, "looping sequence count": 1})
+        self.assertEqual(em.part_sprites(entry, past), [(3, (0, 0, 1, 1)), (4, (0, 0, 1, 1))])   # sequence_index PIN(0, count - 1)
+
+    def test_part_physics(self):
+        pphy = Node({"flags": 0, "mass scale": 343978.71875, "air gravity scale": -0.9992416501045227, "air friction": 2000.0})
+        grav, drag_k = em.part_physics(Node({"physics": Dep(pphy)}))
+        self.assertAlmostEqual(grav, 0.0035651792 * 900 * 0.9992416501045227, places=5)
+        self.assertAlmostEqual(drag_k, 2000.0 / (343978.71875 + 0.0011 * 118613.34), places=7)
+        pphy["flags"] = em.PPHY_NO_GRAVITY
+        self.assertEqual(em.part_physics(Node({"physics": Dep(pphy)}))[0], 0.0)
+        self.assertEqual(em.part_physics(Node({"physics": None})), (0.0, 0.0))
+
+    def test_vehicle_materials_with_any_share(self):
+        """b30: sand covers 0.66% of b30a's floors, under export_footsteps' 1%; the vehicle foot keeps it, the feet do not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bsp = Path(tmp) / "bsp"
+            bsp.mkdir()
+            (bsp / "x.materials.json").write_text(json.dumps({"walkable_area": {"28": 990.0, "1": 6.6, "7": 3.4, "255": 50.0}}))
+            row = lambda effect: {"effect": effect}   # noqa: E731
+            vehicle = {"effects": [{"materials": [row(None)] * 32} for _ in range(9)] +
+                       [{"materials": [row(True) if m in (0, 1, 7) else row(None) for m in range(32)]}]}
+            kept, extra, share = em.material_sets(Path(tmp), vehicle)
+            self.assertEqual(kept, {28})
+            self.assertEqual(extra, {1, 7})   # dirt (0) has no floor at all: not kept
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_c_runtime(self):
+        compiler = shutil.which(os.environ.get("CC", "gcc"))
+        if not compiler:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            good = fixture()
+            (tmp / "good.bin").write_bytes(good)
+            (tmp / "truncated.bin").write_bytes(good[:-3])
+            (tmp / "bad_index.bin").write_bytes(fixture(bad_index=True))
+            exe = tmp / "matfx_test.exe"
+            subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"),
+                            "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/matfx_test.c"), str(ROOT / "src/matfx.c"),
+                            str(ROOT / "src/fx.c"), "-lm", "-o", str(exe)], check=True)
+            run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad_index.bin"], capture_output=True, text=True, cwd=tmp)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("matfx_test: ok", run.stdout)
+
+
+class RealMapTests(unittest.TestCase):
+    def check_map(self, name, water, vehicle):
+        path = ROOT / "assets_build" / name / "sfx" / "matfx.bin"
+        report = ROOT / "assets_build" / name / "footsteps.json"
+        if not path.exists() or not report.exists():
+            self.skipTest(f"{name} matfx not built")
+        data = em.read_matfx(path.read_bytes())
+        feet = json.loads(report.read_text(encoding="utf-8"))["feet"]
+        self.assertEqual(len(data["feet"]), len(feet) + (1 if data["vehicle_foot"] is not None else 0), "foot order of footsteps.bin")
+        if water:
+            self.assertIsNotNone(data["feet"][0][1][28], "the player's run in water has the splash")
+        for f in range(len(feet)):   # no foot dust: a biped foot has an effect only on water (Halo CE tags)
+            for e in range(em.EVENTS):
+                for m in range(em.MATERIALS):
+                    if m != 28:
+                        self.assertIsNone(data["feet"][f][e][m], f"{name} foot {f} event {e} material {m}")
+        if vehicle:
+            self.assertIsNotNone(data["vehicle_foot"])
+            self.assertTrue(data["vehis"])
+
+    def test_b30(self):
+        self.check_map("b30", water=True, vehicle=True)
+
+    def test_a30(self):
+        self.check_map("a30", water=True, vehicle=True)
+
+    def test_c10(self):
+        self.check_map("c10", water=True, vehicle=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

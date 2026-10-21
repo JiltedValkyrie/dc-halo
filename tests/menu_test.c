@@ -201,12 +201,12 @@ int main(void) {
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1 &&
-           m.video.object_detail == 2 && m.video.particles == VIDEO_PARTICLE_COUNT - 1 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry */
+           m.video.object_detail == 2 && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
            m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 16.0f &&
            m.video.bump_distance == 0 && m.video.reflection_environment == VIDEO_REFL_FULL &&
            m.video.reflection_vehicles == VIDEO_REFL_FULL && m.video.reflection_armour == VIDEO_REFL_FULL &&
            video_reflection_distance[m.video.reflection_distance] == 16.0f &&
-           m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && m.video.object_shadows == VIDEO_SHADOW_COUNT - 1 &&
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_CAST &&   /* LIGHTMAP + LIGHTS (HALOCFG v22) */
            m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 55.0f && m.video.armour_detail);
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
@@ -215,7 +215,9 @@ int main(void) {
            m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&   /* OBJECT DETAIL XTREME: the Chief's super high geometry */
            video_detail_distance[m.video.detail_distance] == 24.0f && video_bump_distance[m.video.bump_distance] == 24.0f &&
            video_reflection_distance[m.video.reflection_distance] == 24.0f && m.video.anti_aliasing == VIDEO_AA_2X &&
-           video_object_distance[m.video.object_distance] == 0.0f);   /* FAR */
+           video_object_distance[m.video.object_distance] == 0.0f && m.video.object_shadows == VIDEO_SHADOW_VOLUME &&
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS &&   /* FAR; 16 VOLUME */
+           m.video.particles == VIDEO_PARTICLE_XTREME && video_particle_cap[VIDEO_PARTICLE_XTREME] == 256);   /* PARTICLES XTREME (HALOCFG v21) */
     tap(&m, INPUT_ACCEPT);   /* A wraps */
     assert(video_preset_of(&m.video) == 0);
     tap(&m, INPUT_RIGHT);
@@ -256,9 +258,12 @@ int main(void) {
     assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 6.0f);
     assert(video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 6.0f);
     assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 8 && video_shadow_cap[VIDEO_SHADOW_COUNT - 1] == 16);
-    /* the round shadow is straight down on every value but the last, "16 CAST" (OpenCE's shadow vector; Fidelity and Xtreme) */
+    /* the round shadow is straight down on 4 / 8 / 16; "16 CAST" (Fidelity) and "16 VOLUME" (Xtreme) take OpenCE's shadow vector. Volumes: the heroes on
+     * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[VIDEO_SHADOW_DEFAULT]);
-    assert(video_presets[2].object_shadows == VIDEO_SHADOW_COUNT - 1 && video_presets[3].object_shadows == VIDEO_SHADOW_COUNT - 1);
+    assert(video_presets[2].object_shadows == VIDEO_SHADOW_CAST && video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 1);
+    assert(video_shadow_cast[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_CAST] == 1 && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
+           video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.8f);
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.85f);   /* 5% steps */
     for (int i = 0; i < 3; ++i) tap(&m, INPUT_RIGHT);

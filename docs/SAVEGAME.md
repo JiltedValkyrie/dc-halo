@@ -63,6 +63,8 @@ Measured with `tests/savegame_b40_test.c` (170 tracks, 649 spawns, 94 devices, 3
 (13,593 with 160 tracks and no senses: +180 bytes). The a30 synthetic worst case now has 192 tracks all running with a wait and a sleep target, 64 conversation statuses and 256 spawns: 12,518 bytes with 32 units kept
 (it was 12,078 at 160 tracks); with the 8 vehicle table 13,385 and with a full table (10 vehicles, 160 riders) 14,198 of 14,208 (`tests/savegame_test.c`). The a50 late game is 14,147 of 14,208 with 56 of 200 units kept.
 
+**CE fidelity F (2026-10-21), no version step.** A vehicle row carries `body` (4 B) only when its flags hold VEH_F_DAMAGED (bit 6) and a Banshee pilot's live command list (list s16, atom u8, radius f32: 7 B) only with VEH_F_FLY_LIST (bit 7); a version 6 file never sets those bits, so it reads unchanged. a50's late game stays 14,147 of 14,208 B (worst +4 B per damaged vehicle). `tests/savegame_test.c` round-trips both. [VEHICLES.md](VEHICLES.md) "Banshee combat and damage".
+
 Version 3 (work item J1, a50) raised `CAMPAIGN_MAX_SPAWNS` from 512 to 768 (the spawn bit arrays are 24 words). Version 4 added the vehicle table. Version 5 (work item H review) packs the per spawn
 arrays, adds the player's seat and the boarding walks; every older save is refused (`SAVE_BAD_FORMAT`, a new game is needed).
 

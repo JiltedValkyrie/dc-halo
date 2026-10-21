@@ -1308,7 +1308,7 @@ static void test_vehicle_events_are_validated(void) {
         { 0, CAMP_VEH_FREE_RIDERS|12u<<8, 0.0f, 1 },
         { 0, CAMP_VEH_ENTER|CAMPAIGN_MAX_OBJECTS<<8, 0.0f, 0 },                                               /* an object name beyond the table */
         { 0, CAMP_VEH_ENTER|CAMP_VEH_ANY<<8, 0.0f, 0 },                                                       /* ANY is for EXIT only */
-        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 18u|12u<<8, 0.0f, 0 },                                                /* 6 and 18 are unknown */
+        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 20u|12u<<8, 0.0f, 0 },                                                /* 6 and 20 are unknown (18 / 19: A2 FIRST_PERSON / AIM) */
         { 0, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_DOOR|12u<<8, 0.0f, 0 }, { 1, CAMP_VEH_DOOR|12u<<8, 1.0f, 0 },   /* work item F: unit_open / unit_close, arg 0 / 1 */
         { 0, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 0 },   /* object_set_collideable, arg 0 / 1 */
         { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 6.0f, 1 }, { 1u, CAMP_VEH_GO_TO|12u<<8, 510.0f, 1 },             /* work item E: ai_go_to_vehicle, a squad / an encounter, a seat mask */

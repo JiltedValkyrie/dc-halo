@@ -3,7 +3,8 @@
 
   python tools/assets/convert_bsp.py [--map a10] [--obj] [--ratio 1] [--lm-gain 1.0] [--split-depth 2] [--no-import]
 
-Output: assets_build/<map>/bsp/<bsp name>.dcb  (+ .obj preview with --obj) and bsp/bsp_index.json
+Output: assets_build/<map>/bsp/<bsp name>.dcb  (+ .obj preview with --obj) and bsp/bsp_index.json; LIGHTMAP_LAYER BSPs also
+bsp/<bsp name>.dlu (pack_lmuv: the per-vertex lightmap uv of the per-pixel lightmap layer, src/lmlayer.h)
 
 Layout (little endian, every section 32-byte aligned):
   header 128B: 'DCBS', version u32=6 (3: triangles wound front = (b-a)x(c-a) along the surface normal, see orient();
@@ -13,6 +14,9 @@ Layout (little endian, every section 32-byte aligned):
               start position xyz f32 + yaw f32 (player start inside this BSP, else centre of cluster 0),
               @108 detail_layers offset u32, @112 detail_layers count u32 (= materials; both 0 in v2-4 files),
               @116 world_env offset u32, @120 world_env count u32 (= materials; v6), reserved
+  v7 (only when a material's texture animates, texanim.bsp_table; every other BSP stays v6 byte for byte): the header is 160 B, @0..@127 as v6,
+              @128 texanim offset u32, @132 texanim count u32 (records), @136..159 zero; the table is the last section, 32 B aligned:
+              80 B records (texanim.RECORD = src/texanim.h texanim_rec_t), the material index in each record's first u16.
   material 16B : shader_tag_index u32, lightmap_index s16 (index into the lightmap bitmap's data list, -1 none), flags u16,
                  base_bitmap_tag_index u32 (0xFFFFFFFF none), kind u16 (0 opaque, 1 alpha, 2 additive, 3 punch-through, 4 glass, 5 multiply),
                  two_sided u16 (1: drawn without back-face culling)
@@ -50,6 +54,9 @@ Layout (little endian, every section 32-byte aligned):
                  A row with flags bit 2 (SURF_ROW) is a scrolling surf material (surf_scroll): the cube field is none, perpendicular
                  rgb = layer A u/v speed and layer B u speed, parallel r = layer B v speed (texture repeats per second, OpenCE `slide`
                  = scale / period); its vertices carry the mask in the argb alpha byte and the mask luma in rgb.
+                 A row with flags bit 3 (GLASS_ROW) is a glass material (glass_env_row, any kind): cube = the reflection cube (bit 0 set when it
+                 can be baked), perpendicular / parallel tints and brightness = OpenCE's view tints and their alphas, bit 4 (GLASS_TINT_ROW) = the
+                 tint pass, its colour rgb888 in bits 8..31.
 World units are Halo world units (1 wu = 10 feet); the engine scales."""
 import json
 import math
@@ -66,6 +73,7 @@ import reflection_materials as rm  # noqa: E402  (per material reflection opt-ou
 import halotags as ht  # noqa: E402
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
+import texanim as ta  # noqa: E402  (shader texture animation records, DCBS v7: CE fidelity Phase C)
 
 RATIO = 1.0       # fraction of triangles kept per chunk (1: Halo's own triangles, as halo-64; < 1 decimates)
 # Keep source room topology. Independent free-boundary collapses open the room
@@ -478,7 +486,18 @@ def detail_layers(shader, kind, ratio):
 
 WORLD_ENV_NONE = 0xFFFFFFFF
 SURF_ROW = 4   # world_env flags bit 2: a scrolling surf material (surf_scroll); bit 0 is the cube pass, bit 1 water
+GLASS_ROW = 8         # world_env flags bit 3: a glass material (env_reflect.glass_env_source; level.c glass_row), any kind
+GLASS_TINT_ROW = 16   # bit 4: its OpenCE tint pass is on, the background tint colour rgb888 in bits 8..31
 WORLD_ENV = struct.Struct("<I8fI")
+
+
+def glass_env_row(g):
+    """The world_env row of a glass material: the reflection cube (flags bit 0 when the baker can read it: level.c material_env_texture), the
+    perpendicular / parallel tints and their alphas (OpenCE's "brightness"), GLASS_ROW, and the tint pass (GLASS_TINT_ROW + rgb888)."""
+    rgb = [max(0, min(255, int(round(c * 255.0)))) for c in (g.tint or (0.0, 0.0, 0.0))]
+    flags = GLASS_ROW | (1 if g.cube is not None else 0) | (GLASS_TINT_ROW | rgb[0] << 8 | rgb[1] << 16 | rgb[2] << 24 if g.tint else 0)
+    return (WORLD_ENV_NONE if g.cube is None else g.cube.index, g.perp[0], g.perp[1], g.perp[2], g.para[0], g.para[1], g.para[2],
+            g.perp[3], g.para[3], flags)
 
 
 def world_env(shader, kind, index=0):
@@ -489,6 +508,9 @@ def world_env(shader, kind, index=0):
     surf = surf_scroll(shader)
     if surf:   # the speeds of the two layers; no cube pass (flags bit 0 clear)
         return (WORLD_ENV_NONE, surf[2][0], surf[2][1], surf[3][0], surf[3][1], 0.0, 0.0, 0.0, 0.0, SURF_ROW)
+    glass = er.glass_env_source(shader) if shader and getattr(shader, "tag", None) else None
+    if glass:
+        return glass_env_row(glass)
     if kind != 0:
         return empty
     src = er.world_env_source(shader)
@@ -721,9 +743,20 @@ SPLIT_DEPTH = DEFAULT_SPLIT_DEPTH
 # Per BSP split depth (PERF_PLAN phase 4): a map from BSP name to its depth, the default otherwise. Measured on a10a (2026-10-18): depth 2
 # 50671 triangles (95885 strip vertices), depth 1 48834 (-3.6%, 92944), depth 0 44710 (-11.8%, 85292). The plan expected -25-40%; the split
 # adds only 15% over Halo's own 40934 triangles, so the table is empty: a few percent of vertices is not worth a visible lightmap change.
-BSP_SPLIT_DEPTH = {"a10_space": 0,   # the PoA exterior, see BSP_RATIO
+# a10_space (the PoA exterior): depth 2 again (CE fidelity plan Phase E, user ruling 4 of 2026-10-21 reverses the 2026-10-18 "no split").
+# A halo-64 BSP (HALO64_DECIMATE) is split AFTER its collapse (convert): split first, the lighting-blind collapse ate the split again
+# (measured 7394 -> 7670 triangles, near-black vertices 44.3% -> 43.7%). Order now: Halo's triangles -> collapse -> split.
+BSP_SPLIT_DEPTH = {"a10_space": 2,   # the PoA exterior, see BSP_RATIO and LIGHTMAP_LAYER
                    # a10 interiors at depth 1 (the user's go-ahead 2026-10-19, item 5 of the perf list): a10a measured -3.6% triangles
                    "a10a": 1, "a10b": 1, "a10c": 1, "a10d": 1, "a10e": 1, "a10f": 1, "a10g": 1}
+# Per-pixel lightmap layer (CE fidelity plan Phase E, user ruling 4): for these BSPs every opaque material with a lightmap and a free detail
+# slot 1 gets a DETAIL_LAYER_LIGHTMAP layer (its lightmap page, bitmaps.pak (lightmap tag, page)), and bsp/<name>.dlu carries each vertex's
+# lightmap uv (the DCBS v6 vertex reuses those two words for the octahedral normal). OpenCE draws the lightmap per pixel
+# (rasterizer_xbox_environment.c _rasterizer_environment_lightmap_draw: the lightmap texture is a stage of the environment pass); the port's
+# baked vertex colour cannot show the hull's lit panels and shadow edges. level.c draws the layer at OBJECT DETAIL Fidelity / Xtreme only.
+LIGHTMAP_LAYER = {"a10_space"}
+DETAIL_LAYER_LIGHTMAP = 0x40000000       # detail layer func flag: tag = lightmap bitmap tag | page << 16, uv = the .dlu lightmap uv
+LM_LAYER = False                         # main sets it per BSP
 # An entry such as {"a10a": 1} applies it to that BSP (rebuild with --bsp a10a and restage).
 SPLIT_TEXELS = 4.0
 SPLIT_DIFFERENCE = 0.1
@@ -915,6 +948,38 @@ def pack_cones(cones):
     return b"DCNC" + struct.pack("<I", len(cones)) + b"".join(struct.pack("<10f", *c) for c in cones)
 
 
+def lightmap_layers(n, mats, chunks, lm_imgs):
+    """LIGHTMAP_LAYER: put the per-pixel lightmap layer in detail slot 1 of every opaque (kind 0) material that has lightmap vertices and a
+    decodable page, no hand-imported chunk (its vertices carry no lightmap uv) and a free slot 1 (a real micro detail map wins: one extra
+    pass per material at most). Layer = (lightmap tag | page << 16, 1, 1, unlimited, DETAIL_LAYER_LIGHTMAP | double biased multiply): the
+    runtime draws 2 x frame x (page texel x LM_GAIN / 2) over a white base, i.e. base x page x LM_GAIN, the same gain the baked vertex colour
+    uses. -> the number of materials given the layer."""
+    lmdep = n["lightmaps bitmap"]
+    if not lmdep or not lmdep.tag:
+        return 0
+    imported = {mi for (_, mi) in OVERRIDE}
+    pages = [lm["bitmap"] for lm in n["lightmaps"]]
+    done = 0
+    for mi, mt in enumerate(mats):
+        lm_i = mt["lightmap"]
+        if mt["kind"] != 0 or lm_i < 0 or mi in imported or mt["detail"][1][0] != DETAIL_NONE[0]:
+            continue
+        page = pages[lm_i] if lm_i < len(pages) else -1
+        if not 0 <= page < len(lm_imgs) or lm_imgs[page] is None or page > 0xFF:
+            continue
+        mt["detail"] = [mt["detail"][0], ((lmdep.tag.index & 0xFFFF) | page << 16, 1.0, 1.0, DETAIL_FAR_UNLIMITED,
+                                          DETAIL_LAYER_LIGHTMAP | DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY)]
+        done += 1
+    return done
+
+
+def pack_lmuv(uv, gain):
+    """bsp/<name>.dlu: 'DCLU' | version u32 (1) | vertex count u32 | gain f32 (LM_GAIN / 2: the layer's vertex colour) | count x (u16 u, u16 v),
+    the lightmap uv of every DCBS vertex in vertex order, 0..1 as 0..65535."""
+    q = np.clip(np.rint(np.clip(uv, 0.0, 1.0) * 65535.0), 0, 65535).astype("<u2")
+    return b"DCLU" + struct.pack("<IIf", 1, len(uv), gain) + q.tobytes()
+
+
 def decimate_cluster_halo64(vs, idxs, ratio):
     """decimate_halo64 over one cluster's materials at once: every material's vertices in one list, a vertex's texture island key carries
     its material, so a collapse never moves a corner into another material, and the vertices where two materials meet weld by position
@@ -1031,22 +1096,27 @@ def player_start(m, lo, hi, chunks):
 DCBS_ORDER = ["materials", "clusters", "chunks", "vertices", "indices", "portals", "portal_verts", "detail_layers", "world_env"]
 
 
-def pack_dcbs(blobs, counts, lo, hi, lightmap_tag, start):
+def pack_dcbs(blobs, counts, lo, hi, lightmap_tag, start, texanim=b""):
     """Header + 32-byte aligned sections (layout in the module docstring). The 7 section offsets name the v4 sections;
-    v5 detail and v6 world reflection side blobs use the remaining header words."""
-    hdr_size = 128
+    v5 detail and v6 world reflection side blobs use the remaining header words. texanim (texanim.bsp_table, CE fidelity Phase C): records
+    of the animated materials; with any, the file is version 7 with a 160 B header (@128 offset, @132 count), else version 6 byte for byte."""
+    hdr_size = 160 if texanim else 128
     offs, pos = [], hdr_size
     for k in DCBS_ORDER:
         pos = (pos + 31) & ~31
         offs.append(pos)
         pos += len(blobs[k])
-    header = b"DCBS" + struct.pack("<I7I6fI7I4fIIII", 6, *counts, *lo, *hi, lightmap_tag, *offs[:7], *start,
+    header = b"DCBS" + struct.pack("<I7I6fI7I4fIIII", 7 if texanim else 6, *counts, *lo, *hi, lightmap_tag, *offs[:7], *start,
                                     offs[7], counts[0], offs[8], counts[0])
     out = bytearray(header)
     out += bytes(hdr_size - len(out))
     for k, off in zip(DCBS_ORDER, offs):
         out += bytes(off - len(out))
         out += blobs[k]
+    if texanim:   # v7: the texanim table last, 32 B aligned
+        align(out)
+        struct.pack_into("<II", out, 128, len(out), len(texanim) // ta.RECORD.size)
+        out += texanim
     return out
 
 def convert(m, entry, tag_by_id, with_obj=False):
@@ -1124,6 +1194,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
     cl_count = len(n["clusters"])
     sub_bounds = [subcluster_bounds(cl) for cl in n["clusters"]]
     out_verts, out_idx, chunks = [], [], []
+    lm_uv = []   # per chunk (N,2) lightmap uv, in vertex order
     group_next = 0
     vbase = ibase = 0
     tri_count = strip_count = 0
@@ -1152,7 +1223,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             if (ci, mi) in OVERRIDE:
                 v, idx = OVERRIDE[(ci, mi)](v, idx)
             else:
-                if splitters[mi]:
+                if splitters[mi] and not USE_HALO64:   # a halo-64 BSP splits after its collapse (below)
                     v, idx, vn = splitters[mi].split(v, idx, vn)
                     v_in, vn_in = v, vn
                 if not USE_HALO64:
@@ -1163,6 +1234,11 @@ def convert(m, entry, tag_by_id, with_obj=False):
             for mi, idx in decimate_cluster_halo64([prepared[mi][1] for mi in joint], [prepared[mi][2] for mi in joint], RATIO).items():
                 ss, v, _, v_in, vn_in = prepared[joint[mi]]
                 prepared[joint[mi]] = (ss, v, idx, v_in, vn_in)
+            for mi in joint:   # then the lightmap split on the collapsed triangles (v is still the material's own vertex list, vn_in its normals)
+                if splitters[mi] and len(prepared[mi][2]):
+                    ss, v, idx, _, vn_in = prepared[mi]
+                    v, idx, vn = splitters[mi].split(v, idx, vn_in)
+                    prepared[mi] = (ss, v, idx, v, vn)
         for mi, (ss, v, idx, v_in, vn_in) in sorted(prepared.items()):
             if not len(idx):
                 continue   # a joint collapse can take a small material's last triangles
@@ -1203,6 +1279,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
                     xy = octn[below].copy()
                     sign = np.where(xy >= 0.0, 1.0, -1.0)
                     octn[below] = (1.0 - np.abs(xy[:, ::-1])) * sign
+                lm_uv.append(cv[:, 5:7].copy())   # the lightmap uv the octahedral normal replaces: bsp/<name>.dlu (LIGHTMAP_LAYER)
                 cv[:, 5:7] = octn
                 cidx, n_strips = strip_indices(cidx)
                 strip_count += n_strips
@@ -1217,6 +1294,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
                 ibase += cidx.size
     split_in = sum(sp.stats[0] for sp in splitters if sp)
     split_out = sum(sp.stats[1] for sp in splitters if sp)
+    lm_layers = lightmap_layers(n, mats, chunks, lm_imgs) if LM_LAYER else 0
+    LMUV = np.concatenate(lm_uv) if lm_uv else np.zeros((0, 2), np.float32)
     V = np.concatenate(out_verts) if out_verts else np.zeros((0, 10), np.float32)
     I = np.concatenate(out_idx) if out_idx else np.zeros(0, np.uint16)
 
@@ -1270,11 +1349,13 @@ def convert(m, entry, tag_by_id, with_obj=False):
 
     counts = [len(mats), cl_count, len(chunks), len(V), len(I), len(portals), len(pverts)]
     start = player_start(m, lo, hi, chunks)
-    out = pack_dcbs(blobs, counts, lo, hi, lmdep.tag.index if lmdep and lmdep.tag else 0xFFFFFFFF, start)
+    texanim_notes = []
+    out = pack_dcbs(blobs, counts, lo, hi, lmdep.tag.index if lmdep and lmdep.tag else 0xFFFFFFFF, start, ta.bsp_table(m, mats, texanim_notes))
     chunk_owners = [c["owners"] & OWNER_MASK for c in chunks]   # clusters 0..255 (DCO2)
     chunk_cones = [c["cone"] for c in chunks]
     wind = np.sum([mt["wind"] for mt in mats], 0) if mats else np.zeros(3, int)
-    stats = dict(chunk_owners=chunk_owners, chunk_cones=chunk_cones, split_from=split_in, split_to=split_out, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
+    stats = dict(chunk_owners=chunk_owners, chunk_cones=chunk_cones, lightmap_uv=LMUV if lm_layers else None, lightmap_layer_materials=lm_layers,
+                 split_from=split_in, split_to=split_out, wound_as_stored=int(wind[0]), wound_flipped=int(wind[1]), wound_weak=int(wind[2]),
                  two_sided_materials=sum(1 for mt in mats if mt["two_sided"]), materials=len(mats), clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count,
                  strip_vertices=len(I) - strip_count,
                  portals=len(portals), orphan_surfaces=orphan, bytes=len(out), lo=[float(x) for x in lo], hi=[float(x) for x in hi],
@@ -1285,6 +1366,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
                                       if ly[0] != 0xFFFFFFFF else None for ly in mt["detail"]])
                          for i, mt in enumerate(mats) if any(ly[0] != 0xFFFFFFFF for ly in mt["detail"])],
                  start=[float(x) for x in start], shaders=sorted({mt["shader_path"] for mt in mats if mt["shader_path"]}))
+    if texanim_notes:
+        stats["texanim"] = texanim_notes
     obj = None
     if with_obj:
         # indices are chunk-local, emit with per-chunk offsets
@@ -1316,7 +1399,7 @@ def pack_owners(owners):
 
 
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
@@ -1341,6 +1424,7 @@ def main(argv):
             RATIO = BSP_RATIO.get(short, 1.0)
         SPLIT_DEPTH = cli_depth if cli_depth is not None else BSP_SPLIT_DEPTH.get(short, DEFAULT_SPLIT_DEPTH)
         USE_HALO64 = short in HALO64_DECIMATE
+        LM_LAYER = short in LIGHTMAP_LAYER
         LOCK_OPEN = short not in HALO64_UNLOCK
         PRESERVE_BOUNDARY = short not in FREE_BOUNDARY
         REFLECT_SHORT = short
@@ -1359,13 +1443,18 @@ def main(argv):
         owners = stats.pop("chunk_owners")
         (out / f"{short}.dco").write_bytes(pack_owners(owners))
         (out / f"{short}.dcn").write_bytes(pack_cones(stats.pop("chunk_cones")))
+        lmuv = stats.pop("lightmap_uv")
+        if lmuv is not None:
+            (out / f"{short}.dlu").write_bytes(pack_lmuv(lmuv, LM_GAIN / 2.0))
+        else:
+            (out / f"{short}.dlu").unlink(missing_ok=True)   # no stale uv table for a BSP that no longer has the layer
         if obj:
             (out / f"{short}.obj").write_text(obj)
         index[short] = dict(tag=dep.id, path=dep.path, **stats)
         total += len(blob)
         print(f"{short:10} tris {stats['triangles']:6} strip verts {stats['strip_vertices']:6} verts {stats['vertices']:6} chunks {stats['chunks']:4} "
               f"clusters {stats['clusters']:3} orphans {stats['orphan_surfaces']:4} {len(blob) / 1048576:.2f} MB  "
-              f"split {stats['split_from']}->{stats['split_to']} wind kept {stats['wound_as_stored']} flipped {stats['wound_flipped']} weak {stats['wound_weak']} two-sided mats {stats['two_sided_materials']}")
+              f"split {stats['split_from']}->{stats['split_to']} lightmap layer mats {stats['lightmap_layer_materials']} wind kept {stats['wound_as_stored']} flipped {stats['wound_flipped']} weak {stats['wound_weak']} two-sided mats {stats['two_sided_materials']}")
         for d in stats["detail"]:   # per material detail layers: bitmap tag, scale, func, far (world units; '-' = unlimited)
             desc = ["none" if ly is None else f"bm {ly['bitmap']} x{ly['scale'][0]:g}/{ly['scale'][1]:g} f{ly['func']} far "
                     f"{'-' if ly['far'] is None else ly['far']}" for ly in d["layers"]]

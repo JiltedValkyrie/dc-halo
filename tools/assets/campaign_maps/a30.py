@@ -19,7 +19,21 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"),   # work item
               "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),
               "banshee": ("B-driver",),   # P-C4: its one seat is driver and gunner in the tag (flags 28)
               "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
-                              "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}
+                              "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith"),
+              "lifepod_entry": ("driver lifepod", "stand")}   # A2: the Chief's unit_enter_vehicle of cutscene_intro
+# A2 (a30 opening): the scenario bipeds the port has only as a camera. cutscene_intro seats `chief` in the "stand" seat of intro_pod_2, puts the first person camera on him
+# (camera_set_first_person) and plays chief_intro_cam (recording 60) on him. The seat has _unit_seat_invisible_bit in the tag (vehicles.json flags 0x80000001), so OpenCE
+# never draws him there: only his camera (first_person_camera.c) and his aim (the recording) are visible. The compiler takes the seat only when it is one of CAMERA_SEATS.
+CAMERA_UNITS = ("chief",)
+CAMERA_SEATS = (("lifepod_entry", "stand"),)
+# A2: the cutscene_intro staging that stays skipped, with the reason the audit shows (OpenCE traced, not ported; docs/VEHICLES.md "Lifepods and the a30 opening").
+# objects_attach / objects_detach: pilot_intro on the pod's "driver" marker (objects.c object_attach_to_marker); custom_animation: the pilot's "idle" / "heads_up" of the x30 cinematic
+# graph (antr 1305) and the pod's "vehicle airbrakes-off" (antr 1699, units.c unit_start_user_animation).
+UNPORTED_STAGING = {
+    "objects_attach": "the flying pilot_intro is not drawn (no attached biped in the runtime; his clips are compressed x30 cinematic animations that a30's anims.pak does not bake, only death_pose and stand talk)",
+    "objects_detach": "the flying pilot_intro is not drawn (no attached biped in the runtime)",
+    "custom_animation": "the pilot's x30 cinematic clips (idle, heads_up) are not in a30's anims.pak and the runtime has no custom animation state for a vehicle (the pod's vehicle airbrakes-off)",
+}
 # P-A5, Decision 3 (HYPOTHESIS, needs the user's yes): True makes the first vehicle_unload of a squad that vehicle_load_magic put into a c_dropship place the squad on a ring
 # around the dropship's landing flag (AI order CAMP_AI_OP_LAND). False (default): vehicle_unload is skipped and logged, the squad stays where ai_place put it; the audit's
 # `dropship_squads` lists them either way. Not OpenCE: OpenCE delivers the squad by the dropship itself (phase P-C3). Since P-C3 the c_dropship is simulated, so the squads ride it and
@@ -58,7 +72,7 @@ LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "The Warthog is real (create, destroy, enterable, teleport, seat tests, volume tests, enter, exit, rider freeing: vehicles spec P-B5); the Pelican is real since P-C2 (baked recording paths, recording_time, hover, cargo seat, player load_magic); dropship, Banshee and lifepod ops, recorded unit control and unload are skipped and logged until phase C",
     "The marines board (work item E): ai_go_to_vehicle / ai_going_to_vehicle are real for the resident units of the reference (they walk to the floor under the seat and sit down, no enter clip, no facing test); the Warthog gunner seat holds a marine (the named biped gunner) that fires nothing",
-    "cutscene_bridge is skipped and logged; cutscene_intro (P-C5, F3) plays its camera, fades, sounds and the two pods, and skips the pilot attach, the custom animations, the Chief and his first person camera",
+    "cutscene_bridge is skipped and logged; cutscene_intro (P-C5, F3, A2) plays its camera (relative camera with OpenCE's penetration check), fades, sounds, the two pods and the Chief's first person last shot (his seat is invisible, his recording drives the aim), and skips the pilot attach / detach and the three custom animations (the pilot's x30 cinematic clips are not in anims.pak, the runtime has no vehicle custom animation state)",
 ]
 
 

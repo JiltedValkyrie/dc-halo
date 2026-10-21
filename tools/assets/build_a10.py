@@ -63,6 +63,8 @@ STEPS = {
     "object-lights": ["tools/assets/export_object_lights.py"],   # bsp/<name>.dcl: the OpenCE object lightmap sample as a grid (reflection tint of the Chief visor); optional, needs only the map
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
+    "dynamic-lights": ["tools/assets/export_dynamic_lights.py"],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
+    "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
     "weapons": ["tools/assets/export_weapons.py"],   # weapons.bin: weapon / grenade / actor variant / pickup tables, needs only the map
     "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/MAPS.md)
@@ -86,6 +88,7 @@ STEPS = {
     # them a clean build found neither file and exported no vocals. A legacy split rebuilds dialogue_index.bin itself.
     "aivox": ["tools/assets/aivox.py"],
     "footsteps": ["tools/assets/export_footsteps.py"],   # sfx/footsteps.bin + the "footsteps" play block; needs collision (bsp/*.materials.json), audio; before "sfx"
+    "matfx": ["tools/assets/export_matfx.py"],   # sfx/matfx.bin: material effects (water splashes, tyre slip); needs bitmaps + footsteps
     "ambient": ["tools/assets/ambient_bank.py"],   # background sounds + sound scenery loops: play blocks and sfx/ambient.bin; before sfx
     "sfx": ["tools/assets/sfx_areas.py"],
 }
@@ -428,6 +431,7 @@ def campaign_dependencies(source, staged):
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision_bytes = area.with_suffix(".dcc").stat().st_size
             light_bytes = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0   # object light grid (optional)
+            light_bytes += area.with_suffix(".dlu").stat().st_size if area.with_suffix(".dlu").exists() else 0   # per-pixel lightmap uv (a10_space)
             mover = mover_bytes(area)
             areas[bsp_name] = dict(placements=count, models=len(needed), model_bytes=model_bytes,
                                    animation_graphs=len(graphs), animation_bytes=animation_bytes,
@@ -496,7 +500,7 @@ def main(argv):
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h)
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two

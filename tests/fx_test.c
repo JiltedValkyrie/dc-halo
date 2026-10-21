@@ -1,13 +1,276 @@
 /* gcc -std=gnu17 -Wall -Wextra -Isrc tests/fx_test.c src/fx.c -lm */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "fx.h"
 
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-int main(void) {
+
+/* ---- attachment emitters (CE fidelity B1): a DCAT blob built by hand ---- */
+typedef struct {
+    fx_att_header_t h;
+    fx_sprite_t sprites[2];
+    fx_seq_t seqs[2];
+    fx_key_t keys[2];
+    fx_tstate_t tstates[2];
+    fx_gen_t gens[2];
+    fx_event_t events[2];
+    fx_effect_t effects[2];
+    fx_inst_def_t insts[2];
+    fx_loc_t locs[2];
+    fx_point_t points[1];
+} test_att_t;
+
+static void put(test_att_t *t, int s, const void *at, uint32_t n) {
+    t->h.section[s].offset = (uint32_t)((const uint8_t *)at - (const uint8_t *)t);
+    t->h.section[s].count = n;
+}
+
+/* effect 0: an effe (event 0: delay `delay`, duration 1 s, one part generator: count 4 constant, life 2 s, add, fade out 1 s; event 1: no
+ * particles); effect 1: a pctl (one type, one state 2 s looping, 30 particles/s by jet, a two key track: hold 0..1 s, blend to alpha 0 by 2 s) */
+static void build_att(test_att_t *t, float delay, float skip) {
+    memset(t, 0, sizeof(*t));
+    t->h.magic = FX_ATT_MAGIC;
+    t->h.version = FX_ATT_VERSION;
+    t->sprites[0] = (fx_sprite_t){ .tag = 77, .bitmap = 0, .uv = { 0, 0, 0.5f, 0.5f } };
+    t->sprites[1] = (fx_sprite_t){ .tag = 77, .bitmap = 1, .uv = { 0.5f, 0.5f, 1, 1 } };
+    t->seqs[0] = (fx_seq_t){ 0, 2 };
+    t->seqs[1] = (fx_seq_t){ 0, 1 };
+    fx_gen_t *g = &t->gens[0];
+    g->kind = FX_GEN_PART; g->blend = 1; g->location = 0; g->dist = 2; g->n_initial = 1; g->seq_first = 0;
+    g->count_lo = g->count_hi = 4; g->vel_lo = g->vel_hi = 1.0f; g->rad_lo = g->rad_hi = 0.5f;
+    g->tint_lo[0] = g->tint_hi[0] = 1; g->tint_lo[1] = g->tint_hi[1] = 1; g->tint_lo[2] = g->tint_hi[2] = 0.5f; g->tint_lo[3] = g->tint_hi[3] = 0.25f;
+    g->dir[0] = 0; g->dir[1] = 0; g->dir[2] = 1;
+    g->life_lo = g->life_hi = 2.0f; g->fade_out = 1.0f; g->ranim_lo = 1.0f; g->ranim_hi = 2.0f; g->fps_lo = g->fps_hi = 4.0f;
+    g->lod_cutoff = 4.0f; g->size_k = 1.0f; g->flags = FXG_SELF_ILLUM;
+    fx_gen_t *c = &t->gens[1];
+    c->kind = FX_GEN_PCTL; c->key_first = 0; c->key_count = 2; c->tstate_first = 0; c->tstate_count = 1; c->flags = FXG_TYPE_LOOP;
+    c->k[0] = 30.0f; c->k[1] = 0.0f;   /* jet: 30 a tick = 1 wu/s along the marker forward, no spread */
+    t->keys[0] = (fx_key_t){ .t0_lo = 0, .t0_hi = 0, .t1_lo = 1, .t1_hi = 1, .size_lo = 0.1f, .size_hi = 0.1f,
+                             .argb_lo = { 0.5f, 1, 1, 1 }, .argb_hi = { 0.5f, 1, 1, 1 }, .seq = 1, .blend = 0 };
+    t->keys[1] = (fx_key_t){ .t0_lo = 2, .t0_hi = 2, .t1_lo = 2, .t1_hi = 2, .size_lo = 0.3f, .size_hi = 0.3f,
+                             .argb_lo = { 0, 1, 1, 1 }, .argb_hi = { 0, 1, 1, 1 }, .seq = 1, .blend = 0 };
+    t->tstates[0] = (fx_tstate_t){ .dur_lo = 2, .dur_hi = 2, .rate = 30, .min_count = 0, .scale = 1, .argb = { 1, 1, 1, 1 }, .anim = 1, .rot = 1, .create = 2 };
+    t->events[0] = (fx_event_t){ .skip = skip, .delay_lo = delay, .delay_hi = delay, .dur_lo = 1, .dur_hi = 1, .gen_first = 0, .gen_count = 1 };
+    t->events[1] = (fx_event_t){ .skip = 0, .delay_lo = 0, .delay_hi = 0, .dur_lo = 0.5f, .dur_hi = 0.5f, .gen_first = 0, .gen_count = 0 };
+    t->effects[0] = (fx_effect_t){ .tag = 1, .kind = FX_GEN_PART, .loop_start = -1, .loop_stop = -1, .event_first = 0, .event_count = 2,
+                                   .gen_first = 0, .gen_count = 1, .loc_count = 1 };
+    t->effects[1] = (fx_effect_t){ .tag = 2, .kind = FX_GEN_PCTL, .loop_start = -1, .loop_stop = -1, .gen_first = 1, .gen_count = 1, .loc_count = 1 };
+    t->insts[0] = (fx_inst_def_t){ .effect = 0, .loc_first = 0, .function = -1, .function_b = -1 };
+    t->insts[1] = (fx_inst_def_t){ .effect = 1, .loc_first = 1, .function = -1, .function_b = -1 };
+    t->locs[0] = (fx_loc_t){ 0, 1 };
+    t->locs[1] = (fx_loc_t){ 0, 1 };
+    t->points[0] = (fx_point_t){ .pos = { 0, 0, 1 }, .fwd = { 1, 0, 0 }, .left = { 0, 1, 0 }, .up = { 0, 0, 1 } };
+    put(t, FX_ATT_SPRITES, t->sprites, 2); put(t, FX_ATT_SEQS, t->seqs, 2); put(t, FX_ATT_KEYS, t->keys, 2); put(t, FX_ATT_TSTATES, t->tstates, 1);
+    put(t, FX_ATT_GENS, t->gens, 2); put(t, FX_ATT_EVENTS, t->events, 2); put(t, FX_ATT_EFFECTS, t->effects, 2); put(t, FX_ATT_INSTS, t->insts, 2);
+    put(t, FX_ATT_LOCS, t->locs, 2); put(t, FX_ATT_POINTS, t->points, 1); put(t, FX_ATT_FUNCS, t->points, 0);
+}
+
+static unsigned live_of_gen(const fx_t *fx, unsigned gen1) {
+    unsigned n = 0;
+    for (int i = 0; i < FX_MAX; i++)
+        n += fx->p[i].live && fx->p[i].emitter_type == gen1;
+    return n;
+}
+
+static const fx_particle_t *oldest_of_gen(const fx_t *fx, unsigned gen1) {
+    const fx_particle_t *p = NULL;
+    for (int i = 0; i < FX_MAX; i++)
+        if (fx->p[i].live && fx->p[i].emitter_type == gen1 && (!p || fx->p[i].age > p->age))
+            p = &fx->p[i];
+    return p;
+}
+
+static void run_real_file(const char *path) {
+    static fx_t fx;
+    FILE *f = fopen(path, "rb");
+    CHECK(f != NULL, "open %s", path);
+    if (!f)
+        return;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *blob = malloc((size_t)n);
+    int ok = blob && fread(blob, 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    CHECK(ok, "read %s", path);
+    fx_emitters_t real;
+    memset(&real, 0, sizeof(real));
+    int err = ok ? fx_emitters_parse(&real, blob, (uint32_t)n) : -1;
+    CHECK(err == 0, "%s parses (%d)", path, err);
+    if (!err && real.count[FX_ATT_INSTS]) {   /* run every instance ten seconds: particles made, all finite and data-driven */
+        fx_emitter_t *rem = calloc(real.count[FX_ATT_INSTS], sizeof(*rem));
+        real.emitter = rem;
+        real.emitter_count = real.count[FX_ATT_INSTS];
+        fx_init(&fx);
+        fx_emitters_bind(&fx, &real);
+        for (uint32_t i = 0; i < real.count[FX_ATT_INSTS]; i++) {
+            rem[i].r[0] = rem[i].r[4] = rem[i].r[8] = 1.0f;
+            rem[i].light[0] = rem[i].light[1] = rem[i].light[2] = 1.0f;
+            rem[i].rate_scale = 1.0f;
+            fx_emitter_start(&fx, &rem[i], i);
+        }
+        for (int fr = 0; fr < 300; fr++) {
+            for (uint32_t i = 0; i < real.count[FX_ATT_INSTS]; i++)
+                fx_emitter_update(&fx, &rem[i], i, 1.0f / 30.0f, 1);
+            fx_update(&fx, 1.0f / 30.0f);
+        }
+        CHECK(fx_live(&fx) > 0, "%s: its emitters made particles", path);
+        for (int i = 0; i < FX_MAX; i++)
+            if (fx.p[i].live)
+                CHECK(isfinite(fx.p[i].pos[0]) && isfinite(fx.p[i].pos[2]) && fx.p[i].tag && fx.p[i].emitter_type, "finite emitter particle");
+        fx_emitters_bind(&fx, NULL);
+        free(rem);
+    }
+    free(blob);
+}
+
+static void emitter_cases(int argc, char **argv) {
+    static test_att_t t;
+    static fx_t fx;
+    static fx_emitters_t e;
+    static fx_emitter_t em[2];
+    build_att(&t, 0.5f, 0.0f);
+    memset(&e, 0, sizeof(e));
+    CHECK(fx_emitters_parse(&e, (const uint8_t *)&t, sizeof(t)) == 0, "hand DCAT parses");
+    CHECK(e.count[FX_ATT_INSTS] == 2 && e.count[FX_ATT_GENS] == 2, "counts");
+    {   /* damage is refused */
+        static test_att_t bad;
+        fx_emitters_t e2;
+        memset(&e2, 0, sizeof(e2));
+        bad = t; bad.h.magic = 0;
+        CHECK(fx_emitters_parse(&e2, (const uint8_t *)&bad, sizeof(bad)) < 0, "bad magic refused");
+        bad = t; bad.seqs[0].count = 9;
+        CHECK(fx_emitters_parse(&e2, (const uint8_t *)&bad, sizeof(bad)) < 0, "sequence past the sprites refused");
+        bad = t; bad.insts[0].effect = 5;
+        CHECK(fx_emitters_parse(&e2, (const uint8_t *)&bad, sizeof(bad)) < 0, "instance effect out of range refused");
+        CHECK(fx_emitters_parse(&e2, (const uint8_t *)&t, 40) < 0, "short file refused");
+    }
+    fx_init(&fx);
+    e.emitter = em;
+    e.emitter_count = 2;
+    fx_emitters_bind(&fx, &e);
+    for (int k = 0; k < 2; k++) {
+        memset(&em[k], 0, sizeof(em[k]));
+        em[k].pos[0] = 10.0f;
+        em[k].r[0] = em[k].r[4] = em[k].r[8] = 1.0f;
+        em[k].light[0] = em[k].light[1] = em[k].light[2] = 1.0f;
+        em[k].rate_scale = 1.0f;
+        fx_emitter_start(&fx, &em[k], (unsigned)k);
+    }
+    /* effe: effects.c effect_set_event(0): the delay (0.5 s) passes first, then the 1 s duration spreads 4 particles (constant) */
+    for (int f = 0; f < 12; f++)
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, 1);
+    CHECK(live_of_gen(&fx, 1) == 0, "nothing during the delay (0.4 s), got %u", live_of_gen(&fx, 1));
+    for (int f = 0; f < 12; f++)
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, 1);
+    unsigned mid = live_of_gen(&fx, 1);
+    CHECK(mid >= 1 && mid <= 3, "constant distribution: part of the 4 by mid duration, got %u", mid);
+    unsigned event_made = mid;
+    for (int f = 0; f < 8; f++) {   /* 0.8 .. 1.07 s: the oldest is 0.27 s old and on its second sprite */
+        unsigned before = live_of_gen(&fx, 1);
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, 1);
+        event_made += live_of_gen(&fx, 1) - before;
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    const fx_particle_t *p = oldest_of_gen(&fx, 1);
+    CHECK(p && p->tag == 77 && (p->flags & FX_ADDITIVE) && (p->flags & FX_FADE_TIMES), "data-driven additive sprite");
+    CHECK(p && fabsf(p->pos[0] - 10.0f) < 1e-3f && p->pos[2] > 1.1f, "made at the marker (owner + point), moving up the marker's z");
+    CHECK(p && fabsf(p->rgb[1] - 0.5f) < 1e-4f && fabsf(p->rgb[2] - 0.25f) < 1e-4f, "tint from the tag, self illuminated");
+    CHECK(p && fx_particle_lod_cutoff(&fx, p) == 4.0f, "lod cutoff of a part generator");
+    CHECK(p && p->bitmap == 1, "4 sprites/s: past 0.25 s on the second sprite (sub-bitmap 1)");
+    {   /* render_particles.c fade: 1 until the last fade_out seconds, then remaining / fade_out; particle_get_radius lerp lo..hi */
+        fx_particle_t q = *p;
+        q.age = 0.5f; q.life = 2.0f;
+        CHECK(fabsf(fx_fade(&q) - 1.0f) < 1e-5f, "full before fade out");
+        q.age = 1.5f;
+        CHECK(fabsf(fx_fade(&q) - 0.5f) < 1e-5f, "half in the last half of the fade out, got %f", fx_fade(&q));
+        q.size0 = 0.5f; q.size1 = 1.0f; q.age = 1.0f;
+        CHECK(fabsf(fx_size(&q) - 0.75f) < 1e-5f, "radius lerp");
+    }
+    for (int f = 0; f < 30; f++) {
+        unsigned before = live_of_gen(&fx, 1);
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, f < 16);   /* the event ends at 1.5 s, then inactive: effect_stop */
+        event_made += live_of_gen(&fx, 1) - before;
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    CHECK(event_made == 4, "one whole event: 4 made, got %u", event_made);
+    CHECK(live_of_gen(&fx, 1) == 0, "particles.c: past the last sprite of its only sequence the particle dies (2 sprites at 4/s)");
+    /* inactive: effect_stop (no loop stop event): stopped, nothing more is made */
+    for (int f = 0; f < 120; f++) {
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, 0);
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    CHECK(live_of_gen(&fx, 1) == 0, "inactive effect: nothing alive, got %u", live_of_gen(&fx, 1));
+    CHECK(em[0].flags & FXE_STOPPED, "effect stopped");
+    /* skip rule (effects.c :2380-2389): event 1 with skip fraction 1 never runs; the effect stops after event 0 and restarts at event 0, which
+     * is never rolled */
+    build_att(&t, 0.0f, 1.0f);
+    t.events[1].skip = 1.0f;
+    CHECK(fx_emitters_parse(&e, (const uint8_t *)&t, sizeof(t)) == 0, "reparse");
+    e.emitter = em;
+    e.emitter_count = 2;
+    fx_emitter_start(&fx, &em[0], 0);
+    int saw_event1 = 0;
+    unsigned made_total = 0;
+    for (int f = 0; f < 90; f++) {
+        unsigned before = live_of_gen(&fx, 1);
+        fx_emitter_update(&fx, &em[0], 0, 1.0f / 30.0f, 1);
+        made_total += live_of_gen(&fx, 1) - before;
+        saw_event1 |= em[0].event == 1;
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    CHECK(!saw_event1, "an event with skip fraction 1 never runs");
+    CHECK(made_total >= 8, "event 0 runs again and again (skip 1 on it is not rolled), made %u", made_total);
+    /* pctl: 30 /s jet along the marker forward; the key track: alpha 0.5 held 1 s, then blended to 0 at 2 s, then dead */
+    fx_init(&fx);
+    fx_emitters_bind(&fx, &e);
+    fx_emitter_start(&fx, &em[1], 1);
+    for (int f = 0; f < 30; f++) {
+        fx_emitter_update(&fx, &em[1], 1, 1.0f / 30.0f, 1);
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    unsigned made = live_of_gen(&fx, 2);
+    CHECK(made >= 28 && made <= 31, "30 a second, got %u", made);
+    CHECK(em[1].type[0].live == made, "live count follows the pool (%u vs %u)", em[1].type[0].live, made);
+    p = oldest_of_gen(&fx, 2);
+    CHECK(p && p->vel[0] > 0.9f && fabsf(p->alpha - 0.5f) < 1e-3f && fabsf(fx_size(p) - 0.1f) < 1e-4f, "jet forward, first key held");
+    CHECK(p && p->owner == 2 && p->tag == 77 && !(p->flags & FX_ADDITIVE), "owner, sprite, alpha blend");
+    for (int f = 0; f < 15; f++)
+        fx_update(&fx, 1.0f / 30.0f);
+    p = oldest_of_gen(&fx, 2);
+    CHECK(p && p->age > 1.2f && p->alpha < 0.45f && fx_size(p) > 0.12f, "transition toward the last key (alpha falls, size grows)");
+    for (int f = 0; f < 60; f++)
+        fx_update(&fx, 1.0f / 30.0f);
+    CHECK(live_of_gen(&fx, 2) == 0 && em[1].type[0].live == 0, "dead past the last key, live count 0 (%u)", em[1].type[0].live);
+    /* the PARTICLES tier's rate scale: half */
+    em[1].rate_scale = 0.5f;
+    for (int f = 0; f < 30; f++) {
+        fx_emitter_update(&fx, &em[1], 1, 1.0f / 30.0f, 1);
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    made = live_of_gen(&fx, 2);
+    CHECK(made >= 13 && made <= 16, "half rate: 15 a second, got %u", made);
+    /* recycling keeps the live count honest: a small pool wraps over the emitter's particles */
+    fx_set_cap(&fx, 8);
+    CHECK(em[1].type[0].live == live_of_gen(&fx, 2), "cap kill keeps the count (%u vs %u)", em[1].type[0].live, live_of_gen(&fx, 2));
+    for (int f = 0; f < 30; f++) {
+        fx_emitter_update(&fx, &em[1], 1, 1.0f / 30.0f, 1);
+        fx_update(&fx, 1.0f / 30.0f);
+    }
+    CHECK(em[1].type[0].live == live_of_gen(&fx, 2) && live_of_gen(&fx, 2) <= 8, "ring recycling keeps the count (%u vs %u)", em[1].type[0].live,
+          live_of_gen(&fx, 2));
+    fx_emitters_bind(&fx, NULL);
+    CHECK(live_of_gen(&fx, 2) == 0, "unbinding kills emitter particles");
+    for (int i = 1; i < argc; i++)   /* tests/test_fx.py passes the built bsp .att files */
+        run_real_file(argv[i]);
+}
+
+int main(int argc, char **argv) {
     fx_t fx;
     const float origin[3] = { 1, 2, 3 }, up[3] = { 0, 0, 1 };
 
@@ -102,6 +365,8 @@ int main(void) {
             CHECK(uv[0] >= 0 && uv[1] >= 0 && uv[2] <= 1 && uv[3] <= 1 && uv[0] < uv[2] && uv[1] < uv[3], "uv %u/%u", s, v);
         }
     }
+
+    emitter_cases(argc, argv);
 
     puts(failures ? "FAILED" : "ok");
     return failures != 0;

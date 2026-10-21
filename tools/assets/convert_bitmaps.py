@@ -87,6 +87,8 @@ ENV_CUBES = {}
 RIPPLES = set()   # bitmap tag indices of the `ripple maps` of the map's swat water shaders: a derived grey shading entry at data index RIPPLE_DATA_INDEX
 SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sky_clouds.scan, an extra entry per data index (docs/MAPS.md departure 5)
 SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
+SELF_ILLUM = set()   # bitmap tag indices of the senv self-illumination maps: a derived grey entry (the RED = primary mask) at SELF_ILLUM_DATA_INDEX
+SELF_ILLUM_DATA_INDEX = 0xA0   # export_dynamic_lights.py SELF_ILLUM_DATA_INDEX, src/level.c draw_self_illum
 
 # The original Cortana transparent-generic hair/body shaders use additive
 # framebuffer blending and their last combiner stage says "color scale by 4".
@@ -444,6 +446,41 @@ def mip_chain(img, side, height=None):
     return levels  # largest first
 
 
+LIGHTMAP_FILL = ((255, 255, 0), (255, 0, 0))   # convert_bsp.LIGHTMAP_FILL: what Halo fills a lightmap page's unused texels with
+
+
+def dilate_lightmap(img, rounds=24):
+    """A lightmap page with its padding (LIGHTMAP_FILL yellow / red) replaced by the nearest chart colours: each round a padding texel next to
+    known texels takes their mean, so the shrink to 256 px, the bilinear filter at chart edges and the mip chain never pull the padding into
+    the hull (convert_bsp LIGHTMAP_LAYER: the page is drawn per pixel). Padding still unknown after `rounds` takes the page's mean colour.
+    Dreamcast adaptation of the texture only; chart texels are unchanged."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    rgb = a[..., :3].copy()
+    px = np.rint(rgb).astype(np.int32)
+    known = np.ones(rgb.shape[:2], bool)
+    for f in LIGHTMAP_FILL:
+        known &= ~(px == np.array(f)).all(-1)
+    if known.all() or not known.any():
+        return img
+    for _ in range(rounds):
+        if known.all():
+            break
+        h, w = known.shape
+        kp = np.pad(known.astype(np.float32), 1)                       # no wrap: outside the page counts as unknown
+        cp = np.pad(rgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros(rgb.shape[:2], np.float32)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            acc += cp[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+            cnt += kp[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+        grow = ~known & (cnt > 0)
+        rgb[grow] = acc[grow] / cnt[grow][:, None]
+        known = known | grow
+    rgb[~known] = rgb[known].mean(0)
+    out = np.dstack([np.clip(np.rint(rgb), 0, 255), np.full(rgb.shape[:2], 255.0)]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
 DETAIL_GREY = 0x7F   # OpenCE bitmap_extract.c: bitmap_fade(mipmap_bitmap, 0xFF7F7F7F, ...)
 
 
@@ -676,6 +713,8 @@ def convert_tag(m, tag):
             info.setdefault("data", []).append(sub)
             entries.append(None)
             continue
+        if cat == "lightmap":
+            img = dilate_lightmap(img)   # every page: the per-pixel lightmap layer must not sample the padding (convert_bsp LIGHTMAP_LAYER)
         if bi == 0 and USE_IMPORT and cat not in ("env", "bump"):
             img = apply_texture_override(tag, img)
         if bi == 0 and tag.index in TINT:
@@ -782,6 +821,23 @@ def ripple_entry(m, tag):
     return w, h, side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
 
 
+def self_illum_entry(m, tag):
+    """The derived self-illumination mask of a senv `map` (CE fidelity plan B3): OpenCE adds RED x primary colour + GREEN x secondary colour +
+    the plasma (BLUE / alpha) to the lightmap light (rasterizer_xbox_environment.c :725-900). The PVR draws one texture times the vertex colour,
+    so the RED channel becomes a grey RGB565 mask the runtime tints by the primary colour (src/level.c draw_self_illum; the secondary and plasma
+    channels are a documented departure). Square at the default size, mipmapped, VQ. -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+    bd = tag.node["bitmap data"][0]
+    img = decode(m, bd)
+    if img is None:
+        return None
+    red = np.asarray(img)[..., 0]
+    grey = Image.fromarray(np.dstack([red, red, red, np.full_like(red, 255)]), "RGBA")
+    side = side_for(bd["width"], bd["height"], LIMIT["default"])
+    levels = mip_chain(grey, side)
+    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
+    return bd["width"], bd["height"], side, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
+
+
 def vehicle_report(infos):
     """Print the base texture bytes of every vehicle model and fail above its budget (VEHICLE_TEXTURE_BUDGET)."""
     by_tag = {i["tag"]: i for i in infos}
@@ -869,6 +925,9 @@ def main(argv):
     RIPPLES.clear()
     RIPPLES.update(t.node['ripple maps'].tag.index for t in m.find('swat') if t.node['ripple maps'] and t.node['ripple maps'].tag)
     print(f"  {len(RIPPLES)} water ripple maps")
+    SELF_ILLUM.clear()
+    SELF_ILLUM.update(t.node["map"].tag.index for t in m.find("senv") if t.node["map"] and t.node["map"].tag)
+    print(f"  {len(SELF_ILLUM)} self-illumination masks")
     SKY_COMPOSITES.clear()
     SKY_COMPOSITES.update(sc.scan(m))
     print(f"  {sum(len(v) for v in SKY_COMPOSITES.values())} sky cloud composites")
@@ -929,6 +988,15 @@ def main(argv):
                 rows.append((t.index, RIPPLE_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["water_ripple"] = {"data index": RIPPLE_DATA_INDEX, "side": side, "bytes": len(blob)}
+        if t.index in SELF_ILLUM:
+            e = self_illum_entry(m, t)
+            if e is not None:
+                ow, oh, side, height, fmt, flags, mips, blob = e
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, SELF_ILLUM_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
         for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
             e = sky_composite_entry(m, t, mask, scale)
             if e is not None:

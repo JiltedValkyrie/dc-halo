@@ -58,7 +58,7 @@ MIN_SHARE = 0.01        # a material is kept when it is at least this share of s
 MIN_AREA = 4.0          # ... and covers at least this many square world units
 MAX_PERMS = 3           # permutations kept per footstep sound: AICA RAM (1856 KB pool, c40 would need 690 KB with all of them)
 BLOCK = "footsteps"
-AI_MAPS = {"a10"}       # maps with AI actors (tools/assets/sfx_areas.py CAMPAIGN_MAPS, build_map.CAMPAIGN): only they need the AI feet
+AI_MAPS = {"a10", "a30", "b30"}   # maps with AI actors whose feet are wired (a30 / b30: CE fidelity plan D2, their water splashes): only they need the AI feet
 GAIN_ONE = 255
 
 

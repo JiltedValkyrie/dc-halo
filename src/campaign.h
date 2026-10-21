@@ -91,7 +91,11 @@ enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
  * 6 stays reserved. */
 enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_ENTERABLE = 5, CAMP_VEH_FREE_RIDERS = 10,
        CAMP_VEH_LOAD_MAGIC = 7, CAMP_VEH_HOVER = 8, CAMP_VEH_RECORDING = 9, CAMP_VEH_CARGO = 11, CAMP_VEH_LOAD_SQUAD = 12, CAMP_VEH_UNLOAD = 13, CAMP_VEH_CAMERA = 14,
-       CAMP_VEH_GO_TO = 15, CAMP_VEH_DOOR = 16, CAMP_VEH_COLLIDEABLE = 17 };
+       CAMP_VEH_GO_TO = 15, CAMP_VEH_DOOR = 16, CAMP_VEH_COLLIDEABLE = 17,
+       /* A2 (a30 opening): FIRST_PERSON = camera_set_first_person of a unit the port has only as a camera (the map module's CAMERA_UNITS), seated by its earlier unit_enter_vehicle
+        * in an INVISIBLE seat: aux names the vehicle, arg the seat index, value 0. AIM = recording_play of that unit: aux the vehicle, arg the recording, value 0; the aim is the
+        * vehpaths.bin row (vehicle object, recording) (recorded_paths.py bake_aim_tracks). */
+       CAMP_VEH_FIRST_PERSON = 18, CAMP_VEH_AIM = 19 };
 /* An ai reference of a NAMED biped (work item E, a30 gunner): a scenario biped that the script ai_attach turns into a unit of a squad is a campaign spawn row of that squad, created by its
  * object_create, never by an ai_place. Kind 3 (the top two bits; 0..2 are encounter / platoon / squad) | the scenario object name: matches the one spawn whose flags name that object.
  * Its membership in the encounter and squad (ai_living_count, ai_go_to_vehicle, migration) is the plain encounter / squad match. */

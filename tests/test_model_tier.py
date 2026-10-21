@@ -39,19 +39,28 @@ class RuleTests(unittest.TestCase):
         self.assertIn("hero_tier = (unsigned)(object_detail - impostor_detail_levels);", LEVEL)   # OBJECT DETAIL 0 / 1 / 2 / 3
         start = LEVEL.index("static void draw_regions(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, hero_tier, g, m->geoms);", body)   # near only, far untouched
+        self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
         self.assertIn("const int halo_lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,", body)   # a gameplay vehicle keeps vehicle_lod
         self.assertIn("cinema_mode && pl->movie_star);", body)   # OpenCE render_objects.c:454-469: a cinematic movie star never switches
         self.assertIn("mode = halo_lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
+        # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
+        self.assertIn("const unsigned tier = cinema_mode && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
+        self.assertIn("fwd_axis[2])), pl->movie_star)\n            : hero_tier;", body)
+        self.assertLess(body.index("draw_tier = tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
+        self.assertIn("q->tier = (uint8_t)tier;", body)   # the detail layer lies on the same geometry
+        start = LEVEL.index("static void draw_model_detail(")
+        self.assertIn("draw_tier = q->tier;", LEVEL[start:LEVEL.index("\n}\n", start)])
+        self.assertIn("draw_tier = hero_tier;", LEVEL[LEVEL.index("static void video_apply_options("):])
         self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
 
 
 def tier_rows(blob):
     off, count = struct.unpack_from("<II", blob, 88)
-    words = count >> 16
-    head = 8 if words else 0
+    flags = count >> 16
+    words = flags & 0xFF
+    head = (20 if flags & cm.TIER_LADDER else 8) if words else 0
     words = words or 2
     return [struct.unpack_from(f"<{words}h", blob, off + head + 2 * words * i) for i in range(count & 0xFFFF)]
 
@@ -105,11 +114,12 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual([geom_tris(blob, g) for g in rows[0]], [1134, 1605, 2023])
         self.assertEqual([t["tier"] for t in stats["tiers"]], ["balanced", "fidelity", "xtreme"])
         off, count = struct.unpack_from("<II", blob, 88)
-        self.assertEqual(count >> 16, 3)
-        far_pixels, radius = struct.unpack_from("<2f", blob, off)
+        self.assertEqual(count >> 16, 3 | cm.TIER_LADDER)
+        far_pixels, radius, *ladder = struct.unpack_from("<5f", blob, off)
         self.assertEqual(far_pixels, 50.0)                  # OpenCE detail_cutoff_pixels[1] (low) of the cyborg tag
         self.assertAlmostEqual(radius, 0.45, places=5)      # the cyborg biped's bounding radius
-        self.assertEqual(len(blob), off + 8 + 6 * stats["perms"])   # the tier section ends the blob
+        self.assertEqual(ladder, [120.0, 250.0, 400.0])     # detail_cutoff_pixels[2..4]: medium, high, super high (model_tier_cinematic)
+        self.assertEqual(len(blob), off + 20 + 6 * stats["perms"])   # the tier section ends the blob
 
     def test_chief_every_lod_has_its_own_visor(self):
         blob, _, _ = self.convert(CHIEF, 1200)

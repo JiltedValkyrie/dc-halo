@@ -275,9 +275,17 @@ static int space_threshold,space_basis,space_engine_ready;
 static uint32_t space_engine_shader;
 static unsigned gpu_frees,model_unloads;
 static void reset_fx_headers(void) {}
+static void lm_layer_free(void) {}   /* level.c per-pixel lightmap layer (src/lmlayer.h): freed with the BSP, nothing loaded here */
+static void bsp_texanim_free(void) {}   /* level.c DCBS v7 texture animation table (src/texanim.h): freed with the BSP, nothing loaded here */
 typedef struct { int unused; } objlight_grid_t;
 static objlight_grid_t light_grid;   /* level.c: the object light grid (objlight.h); not under test */
 static void objlight_free(objlight_grid_t *grid) { (void)grid; }
+typedef struct { int unused; } dynlight_set_t;   /* level.c: the dynamic lights (dynlight.h); not under test */
+static dynlight_set_t dyn_set;
+static struct { int count; } dyn_frame, dyn_obj;
+static int16_t *material_si; static int *material_si_tex;
+static void dynlight_free(dynlight_set_t *s) { (void)s; }
+static void att_free(void) {}   /* level.c attachment emitters (CE fidelity B1, fx.h): freed with the BSP, nothing loaded here */
 static void coll_free(void) {}
 static void amove_unload(void) {}
 static int extra_set=1,objcoll_clears;

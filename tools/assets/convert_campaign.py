@@ -44,7 +44,8 @@ VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
            "load_squad": 12, "unload": 13, "camera": 14,                                                              # P-C3, P-C5 (camera_set_relative)
            "go_to": 15,                                                                                               # work item E: ai_go_to_vehicle (CAMP_VEH_GO_TO)
-           "door": 16, "collideable": 17}                                                                             # work item F: unit_open / unit_close (CAMP_VEH_DOOR), object_set_collideable (CAMP_VEH_COLLIDEABLE)
+           "door": 16, "collideable": 17,                                                                             # work item F: unit_open / unit_close (CAMP_VEH_DOOR), object_set_collideable (CAMP_VEH_COLLIDEABLE)
+           "first_person": 18, "aim": 19}                                                                             # A2: camera_set_first_person / recording_play of a CAMERA_UNITS biped (CAMP_VEH_FIRST_PERSON, CAMP_VEH_AIM)
 CAMP_AI_NAMED = 0xC0000000   # src/campaign.h: an ai reference of a named biped (kind 3 | the scenario object name)
 SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the object name + 1 of a named biped in the spawn row flags
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
@@ -370,6 +371,8 @@ class Compiler:
         self.body_attach = {}        # child object name -> (parent object name, parent marker)
         self.body_custom = {}        # unit object name -> (antr tag index, clip name)
         self.pilot_driven = {}       # P-C4: ai reference (a30: one squad = one pilot) -> every Banshee whose driver seat its pilots took
+        self.camera_seats = {}       # A2: CAMERA_UNITS biped object name -> (vehicle object name, seat index) of its unit_enter_vehicle (an invisible seat)
+        self.aim_tracks = []         # A2: one row per recording_play of a seated CAMERA_UNITS biped {unit, vehicle, name_index, recording}; runtime_audit.json "aim_tracks", baked by recorded_paths.py
         self.named_bipeds = named_bipeds(inventory, self.map)   # work item E: the scenario bipeds that are spawn rows of a squad (a30: gunner)
         self.cryo_tubes = {row["name"]: i for i, row in enumerate(inventory.get("object names", []))
                            if row.get("object type") == "vehicle" and row.get("name") in ("cryotube_1", "cryotube_2")}
@@ -610,6 +613,15 @@ class Compiler:
         index = node["data"] & 0xffff
         rows = self.inv.get("object names", [])
         return index if index in self.named_bipeds and index < len(rows) and rows[index].get("object type") == "biped" else None
+
+    def camera_unit(self, datum):
+        """A2: the object name index of a scenario biped leaf the map module lists in CAMERA_UNITS (it exists in the port only as a camera), else None."""
+        node = self.nodes[datum]
+        if not node["flags"] & 1 or node["flags"] & 4: return None
+        index = node["data"] & 0xffff
+        rows = self.inv.get("object names", [])
+        if index >= len(rows) or rows[index].get("object type") != "biped": return None
+        return index if rows[index]["name"] in getattr(self.map, "CAMERA_UNITS", ()) else None
 
     def veh_unit(self, datum):
         """The unit of unit_enter_vehicle / unit_exit_vehicle as (CAMP_VEH_UNIT arg, n + 1): the player, a living unit of an ai reference, or the vehicle itself."""
@@ -1216,6 +1228,38 @@ class Compiler:
                 self.veh_event("exit", vname, unit, 0.0)
             else:
                 self.note(datum, STAGING_NOTES[name])
+        elif name == "unit_enter_vehicle" and self.camera_unit(args[0]) is not None:
+            # A2: units.c unit_scripting_enter_vehicle of a CAMERA_UNITS biped (a30: `(unit_enter_vehicle chief intro_pod_2 "stand")`). The seat's tag flags have
+            # _unit_seat_invisible_bit (unit_definitions.h :53; the module's CAMERA_SEATS, pinned against vehicles.json by tests/test_campaign_a30.py), so the seated unit
+            # is never drawn; what is left of it is its camera (camera_set_first_person) and its aim (recording_play). Nothing is emitted here.
+            unit = self.camera_unit(args[0])
+            vname = self.sim_vehicle(args[1])
+            found = self.vehicle_arg(args[1])
+            label = (self.nodes[args[2]].get("text") or "").lower()
+            labels = [l.lower() for l in getattr(self.map, "SEAT_LABELS", {}).get(found[1] if found else None, ())]
+            if vname is None or label not in labels or (found[1], label) not in getattr(self.map, "CAMERA_SEATS", ()):
+                raise ValueError(f"{self.owner}: unit_enter_vehicle of the camera unit {self.inv['object names'][unit]['name']} into a seat that is not one of the module's invisible CAMERA_SEATS at {datum}")
+            self.camera_seats[unit] = (vname, labels.index(label))
+            self.note(datum, f"{self.inv['object names'][unit]['name']} sits in the invisible {label!r} seat (unit_seat_invisible_bit): not drawn; its first person camera and aim follow the vehicle")
+        elif name == "camera_set_first_person":
+            # A2: camera_scripting.c scripted_camera_set_first_person :225 (mode first person, relative object = the unit) -> first_person_camera_fake every update
+            unit = self.camera_unit(args[0])
+            if unit is None or unit not in self.camera_seats:
+                raise ValueError(f"{self.owner}: camera_set_first_person of a unit that is not a seated CAMERA_UNITS biped at {datum}")
+            vname, seat = self.camera_seats[unit]
+            self.veh_event("first_person", vname, seat)
+        elif name == "recording_play" and self.camera_unit(args[0]) is not None:
+            # A2: cutscene/recorded_animations.c recorded_animation_play on the seated camera unit: unit_control every tick sets its desired aiming vector, which is its
+            # aiming vector at once (the cyborg's aiming velocity / acceleration maxima are 0, units.c :5839). The aim is baked into vehpaths.bin under (vehicle, recording).
+            unit = self.camera_unit(args[0])
+            if unit not in self.camera_seats:
+                raise MapSkip(f"{self.owner}: recording_play of the biped {self.inv['object names'][unit]['name']} outside a vehicle: recorded unit control of a unit the port does not have at {datum}")
+            vname, _ = self.camera_seats[unit]
+            recording = self.nodes[args[1]]["data"] & 0xffff
+            self.veh_event("aim", vname, recording)
+            row = {"unit": self.inv["object names"][unit]["name"], "vehicle": self.inv["object names"][vname]["name"], "name_index": vname, "recording": recording}
+            if row not in self.aim_tracks: self.aim_tracks.append(row)
+            self.note(datum, f"recording_play of {row['unit']}: only its aim is played (the first person camera's forward, vehpaths.bin row {row['vehicle']} / {recording})")
         elif name == "unit_enter_vehicle" and getattr(self.map, "SIMULATED_VEHICLES", ()):
             # units.c unit_scripting_enter_vehicle (P-B5): the first seat whose label equals the text (without case) and is empty. A carrier the port does not
             # simulate (the Pelican of the cargo seat: phase C) is a skipped, logged op: the cargo vehicle then simply stands at its placement.
@@ -1235,6 +1279,8 @@ class Compiler:
         elif name in ("recording_play_and_hover", "recording_play_and_delete", "recording_play"):
             # cutscene/recorded_animations.c recorded_animation_play_internal (P-C2): the baked path of (object, recording) starts this tick
             vname = self.sim_vehicle(args[0])
+            if vname is None and self.vehicle_arg(args[0]) is None:   # A2: a biped (or any non-vehicle unit) was mislabelled as a vehicle before
+                raise MapSkip(f"{self.owner}: {name} of a unit that is not a vehicle: recorded unit control of a unit the port does not have at {datum}")
             if vname is None: raise MapSkip(f"{self.owner}: {name} of a vehicle the runtime does not simulate at {datum}")
             # J1 (a50): a map module with RECORDING_PLAY_ENDS_IN_HOVER allows the plain recording_play of a ship. OpenCE recorded_animations.c recorded_animation_play (:633) sets no
             # end flag, so the ship is left to its physics when the recording ends (:361-366); all six a50 calls are followed by `(sleep (- (recording_time x) 60)) (sleep 60)
@@ -1539,6 +1585,8 @@ class Compiler:
             self.begin_random(datum, args)
         elif name in ("objects_attach", "custom_animation") and self.placed_body_call(name, args, datum):
             pass
+        elif name in getattr(self.map, "UNPORTED_STAGING", {}):
+            raise MapSkip(f"{self.owner}: {name}: {self.map.UNPORTED_STAGING[name]} at {datum}")   # A2: a staging op the module explains (not a generic 'unsupported')
         elif name in INLINE_STATIC:
             self.inline_static(name, datum)   # a static script is a procedure: its body runs in the caller's thread (test_looking_tech)
         elif name == "game_won": self.event("win")
@@ -2142,6 +2190,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         if compiler.pruned_globals: audit["pruned_globals"] = compiler.pruned_globals   # J1: the scenario globals no script reads or writes (PRUNE_UNUSED_GLOBALS), left out of the table
         audit["dropship_squads"] = dropship_audit(inv, compiler, spawn_keys, bool(getattr(module, "DROPSHIP_INTERIM", False)))
         audit["banshee_flights"] = compiler.flights   # P-C4: recorded_paths.py bakes these into vehpaths.bin (the recording index is BANSHEE_RECORDING_BASE + the list)
+        if compiler.aim_tracks: audit["aim_tracks"] = compiler.aim_tracks   # A2: recorded_paths.py bakes these into vehpaths.bin (the aim of a camera unit, keyed by its vehicle)
         if getattr(module, "PLACED_DEAD_OBJECTS", False):
             audit["placed_bodies"] = body_notes   # campaign/bodies.bin: one line per scenario biped placed dead (placed_bodies.py)
         if hasattr(module, "initial_encounters"):

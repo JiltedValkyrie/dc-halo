@@ -72,4 +72,21 @@ static inline matcap_vertex_t matcap_vertex(shz_vec3_t n, shz_vec3_t p, const sh
     return out;
 }
 
+/* Glass below FULL (docs/CAMPAIGN_PRESENTATION.md "Glass"): matcap_vertex's chrome uv and rim fade (pole_start / pole_slope) alone; the colour is
+ * glass_colour's (env_reflect.h). n, p in VIEW space as matcap_vertex. -> the rim fade; *len = |p|. */
+static inline float matcap_glass_uv(shz_vec3_t n, shz_vec3_t p, float pole_start, float pole_slope, float *u, float *v, float *len) {
+    float e2 = shz_vec3_dot(p, p);
+    float inv = shz_inv_sqrtf(e2);
+    float l = e2 * inv;
+    shz_vec3_t r = shz_vec3_reflect(p, n);
+    float d = 2.0f * l * (l - r.z);
+    if (d < 1e-12f)
+        d = 1e-12f;
+    float k = 0.5f * shz_inv_sqrtf(d);
+    *u = shz_saturatef(0.5f + r.x * k);
+    *v = shz_saturatef(0.5f - r.y * k);
+    *len = l;
+    return shz_saturatef((pole_start - r.z * inv) * pole_slope);
+}
+
 #endif

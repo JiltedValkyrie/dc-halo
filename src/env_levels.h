@@ -26,8 +26,24 @@
 #define ENV_LEVEL_RING 5
 #define ENV_LEVEL_SKY_RING 6
 #define ENV_MASK_DATA_INDEX 0xF0
+/* Glass (tools/assets/env_reflect.py glass_env_source, docs/CAMPAIGN_PRESENTATION.md "Glass"): a shader_transparent_glass, or a transparent generic
+ * whose first map is a reflection cube, on a model (any shader kind). Its own passes, whatever the levels (env_level_draws is false): the tint
+ * multiply (flags ENV_FLAG_GLASS_TINT, rgb888 in ext bits 8..31) and the reflection (glass_refl_mode). The vertex pad byte is not a mask here. */
+#define ENV_LEVEL_GLASS 7
+#define ENV_FLAG_GLASS_TINT 2
 
 static inline uint32_t env_record_mask_tag(uint32_t ext) { return ext >> 8; }
+static inline uint32_t env_record_glass_tint(uint32_t ext) { return ext >> 8; }   /* 0xBBGGRR */
+
+/* The glass reflection a REFLECTIONS value draws (CE fidelity plan Phase D1, the user's ruling 2026-10-21: glass is never bare). value / full: the
+ * option's value and its FULL value (WALL REFLECTIONS for the level's glass and object glass, VEHICLE REFLECTIONS for a vehicle's); sphere: the baked
+ * sphere map is in the pak. GLASS_REFL_SPHERE: OpenCE's cube reflection as a sphere map (Fidelity, Xtreme); GLASS_REFL_MATCAP: the shared chrome
+ * picture tinted by the map's mean (OFF, BASIC, MEDIUM: Performance, Balanced). */
+#define GLASS_REFL_MATCAP 1
+#define GLASS_REFL_SPHERE 2
+static inline int glass_refl_mode(int value, int full, int sphere) {
+    return value >= full && sphere ? GLASS_REFL_SPHERE : GLASS_REFL_MATCAP;
+}
 
 /* DCMD env record word @52 (ENV_ENTRY "ext", tools/assets/env_reflect.py): bits 0..7 = the lowest level that draws this shader's reflection (0 in every
  * pak built before the armor: the visor, level 1). */

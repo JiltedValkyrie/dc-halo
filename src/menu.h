@@ -80,9 +80,10 @@ extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows 
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.50 to 1.00 in 0.05 steps */
 #define VIDEO_DETAIL_LEVELS 4
 #define VIDEO_DETAIL_DEFAULT 1   /* balanced */
-#define VIDEO_PARTICLE_COUNT 3
+#define VIDEO_PARTICLE_COUNT 4     /* 32 64 128 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
-extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 (fx.h FX_MAX) */
+#define VIDEO_PARTICLE_XTREME 3
+extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 256 (fx.h FX_MAX) */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
 #define VIDEO_DETAIL_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
@@ -100,14 +101,21 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_REFL_LEVELS 4
 #define VIDEO_LIGHTING_SIMPLE 0     /* one fixed grey sun (the port before the object light grid drove models) */
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
-#define VIDEO_LIGHTING_COUNT 2
+#define VIDEO_LIGHTING_LIGHTS 2     /* LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
+#define VIDEO_LIGHTING_COUNT 3
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 5
+#define VIDEO_SHADOW_COUNT 6
 #define VIDEO_SHADOW_DEFAULT 2      /* 8 */
-extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 objects with a shadow per frame, nearest first */
+#define VIDEO_SHADOW_CAST 4         /* "16 CAST": the Fidelity preset's */
+#define VIDEO_SHADOW_VOLUME 5       /* "16 VOLUME": the Xtreme preset's (HALOCFG v23) */
+extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 16 objects with a shadow per frame, nearest first */
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
+/* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (16 CAST) the hero limb volumes (the
+ * Chief, Keyes, Johnson in cutscenes and seated); 2 (16 VOLUME) also every caster's shadow as a volume and every speaking cutscene character as a hero.
+ * Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c level_pvr_start). */
+extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2

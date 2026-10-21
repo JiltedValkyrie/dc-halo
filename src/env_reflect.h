@@ -128,4 +128,43 @@ static inline void env_vertex_colour(shz_vec3_t n, shz_vec3_t e, const env_shade
         rgb[k] = shz_saturatef(s->para[k] + cosine * s->delta[k]) * weight;
 }
 
+/* ---- Glass (docs/CAMPAIGN_PRESENTATION.md "Glass") ----
+ * OpenCE rasterizer_xbox_transparent_geometry.c:2958-3156, the reflection pass of a shader_transparent_glass (flat cube map; the decode below uses
+ * port/linux/src/nv2a_psh.c's combiner reading):
+ *   stage 0: R0 = dot(expand(T2), expand(C0)), C0 = 0.5 - camera forward / 2 (:3108-3118), so R0 = N . -forward;  R1 = cube x cube
+ *   stage 1: R0 = max(R0, 0)^2 (input mapping unsigned identity);  stage 2: R1 = R1^2 (so cube^8)
+ *   stage 3: R0 = lerp(parallel, perpendicular, R0) rgb and alpha (constant_0[3] perpendicular, constant_1[3] parallel argb, :3142-3145)
+ *   stage 4: R0.rgb = (1 - R0) cube^8 + R0 cube;  final: R0.rgb x R0.a x V0.a, blended SRCALPHA / ONE with alpha 1 (:3061-3063): an add.
+ * Dreamcast: the cube baked to the sphere map (as the visor) looked up per vertex along R = 2 (N.E) N - E, its colour the stage 3 lerp x alpha; the
+ * cube^8 term (a per texel power) is dropped (DEPARTURE: the reflection is (tint x cube) where OpenCE adds (1 - tint) cube^8, the cube's highlights).
+ * HYPOTHESIS: T2 carries the vertex normal (the glass reflection vertex program was not decoded). */
+typedef struct { float perp[4], para[4]; } glass_shade_t;   /* rgb, alpha (the tag's "brightness") */
+
+/* Stages 1 and 3: f = max(N . -forward, 0)^2, rgb = lerp(para, perp, f) x lerp(para.a, perp.a, f). cos_back: N . -camera forward. */
+static inline void glass_colour(const glass_shade_t *g, float cos_back, float rgb[3]) {
+    float c = cos_back > 0.0f ? cos_back : 0.0f;
+    float f = c * c;
+    float a = shz_saturatef(shz_lerpf(g->para[3], g->perp[3], f));
+    for (int k = 0; k < 3; k++)
+        rgb[k] = shz_saturatef(shz_lerpf(g->para[k], g->perp[k], f)) * a;
+}
+
+/* The sphere map uv of R (env_vertex's mapping: pole -Z, R rotated to WORLD space by axes) and the -Z cap fade (s->pole_start / pole_slope as the
+ * visor's base mesh: ENV_POLE_START / ENV_POLE_SLOPE). n unit, e from the vertex to the eye. */
+static inline float glass_sphere_uv(shz_vec3_t n, shz_vec3_t e, const shz_vec3_t axes[3], float *u, float *v) {
+    float ne = shz_vec3_dot(n, e);
+    float e2 = shz_vec3_dot(e, e);
+    float inv_len = shz_inv_sqrtf(e2);
+    float len = e2 * inv_len;
+    shz_vec3_t r = shz_vec3_sub(shz_vec3_scale(n, 2.0f * ne), e);
+    shz_vec3_t w = shz_vec3_add(shz_vec3_add(shz_vec3_scale(axes[0], r.x), shz_vec3_scale(axes[1], r.y)), shz_vec3_scale(axes[2], r.z));
+    float d = 2.0f * len * (len + w.z);
+    if (d < 1e-12f)
+        d = 1e-12f;
+    float k = 0.5f * shz_inv_sqrtf(d);
+    *u = shz_saturatef(0.5f + w.x * k);
+    *v = shz_saturatef(0.5f + w.y * k);
+    return shz_saturatef((w.z * inv_len + ENV_POLE_START) * ENV_POLE_SLOPE);
+}
+
 #endif

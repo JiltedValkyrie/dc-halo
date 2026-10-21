@@ -16,8 +16,8 @@ are Invader's (halotags).
 Output: assets_build/<map>/vehicles.bin (staged to the disc) and vehicles.json (PC only: every table decoded, the budget report).
 
 vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offsets from the file start):
-  header 52   'DCVH', version u16 (1), material_count u16, type_count u16, placement_count u16, then 10 u32 offsets: types, physics, points,
-              powered, suspension, seats, placements, strings, camera_tracks, materials
+  header 56   'DCVH', version u16 (2), material_count u16, type_count u16, placement_count u16, then 11 u32 offsets: types, physics, points,
+              powered, suspension, seats, placements, strings, camera_tracks, materials, spheres (v2, CE fidelity F)
   type 184    one per distinct vehicle palette entry in palette order (a placement's `type` is the palette index): vehi_tag, model_tag, antr_tag,
               phys_tag, coll_tag u32; vehicle_type u8 (Invader order 0 tank, 1 jeep, 2 boat, 3 plane, 4 alien scout, 5 alien fighter, 6 turret),
               type_flags u8 (bit 0 VEH_PHYS_OLD: physics radius > 0, the plane / lifepod path of phase C; the v1 runtime refuses to simulate it), 2 pad;
@@ -29,7 +29,16 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               steering_clip, ground_speed_clip s16 (DCN2 indices in the baked vehicle graph, -1 none); steer_yaw_bound f32; steer_frames,
               speed_frames u16; marker_engine, marker_headlight, marker_taillight s16 (DCMD marker table index, -1 none), icon_text s16 (the object's
               `hud text message index`: a string of the globals' alternate icon text, the vehicle's name in the enter prompt; P-B4, was a pad);
-              lod_cutoff[5] f32 (the model's detail_cutoff_pixels by INDEX, k = 0 super low .. 4 super high; halotags names them reversed)
+              lod_cutoff[5] f32 (the model's detail_cutoff_pixels by INDEX, k = 0 super low .. 4 super high; halotags names them reversed);
+              v2 (CE fidelity F, type row 244, docs/VEHICLES.md "Banshee combat and damage"): body_vitality f32 (coll `maximum body vitality`, 0 = never
+              hurt: damage.c:1193-1211 inverse maximum 0), body_destroyed_threshold f32 (coll; < 0: object_destroy below it, damage.c:1338),
+              child_damage_fraction f32 (the unit's `rider damage fraction`, damage.c:1597 pass-through), coll_flags u32 (the coll resistance flags,
+              damage.c:234), hull_body_mult f32 (`body damage multiplier` of the hull material: the indirect damage material, else material 0, else 1),
+              hull_material u16 (its OpenCE material type 0..32, 0xFFFF none), first_sphere, sphere_count u16, pad u16; the AI pilot's numbers:
+              ai_destination_radius, ai_avoidance_distance, ai_strafing_stop_range (Invader `ai strafing abort range`), ai_charge_repeat_time (s)
+              f32 (vehi tag, actors.c:1485, actor_moving.c:1061, actions.c:2378 / :2479), then ai_fire_range, ai_combat_lo, ai_combat_hi,
+              ai_melee_range f32 (the first weapon's `actor firing parameters` actv: maximum firing distance, desired combat range, melee range;
+              actor_combat.c:441; 0 when the vehicle has no weapon or the weapon no actv)
   physics 152 one per type: mass, moment_scale, com[3], density, gravity_scale, ground_friction, ground_depth, ground_damp, ground_k1,
               ground_k0, water_friction, water_depth, water_density, air_friction, xx, yy, zz, radius (20 f32), inertia[9],
               inertia_inverse[9] (the engine uses the inverse, index 1 of `inertial matrix and inverse`)
@@ -55,6 +64,10 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               camera_track_splut uses the position only)
   material 20  ground friction, normal k1, normal k0, depth, damp fraction scale f32, one row per matg material index = OpenCE material type
               (coll_trace_t.material); a scale <= 0 means "no scale" exactly as physics/physics.c physics_compute_new
+  sphere 16   (v2) pos[3] f32 in the vehicle MODEL frame at the bind pose, radius f32: the coll tag's `pathfinding spheres` (node-relative centre
+              composed with the model node's bind matrix; coll node index = model node index, as export_weapons.bind_triangles). The runtime's hull
+              hit volume (src/vehicle.c vehicle_hull_ray): a DREAMCAST ADAPTATION of collision_test_vector against the coll BSP (CPU), the spheres
+              are the tag's own coarse hull
 
 The writer asserts every struct size; the same constants are asserted in tests/test_export_vehicles.py.
 """
@@ -71,10 +84,11 @@ import convert_anims as ca  # noqa: E402
 import halotags as ht  # noqa: E402
 
 NONE = 0xFFFFFFFF
-VERSION = 1
+VERSION = 2
 MAGIC = b"DCVH"
-HEADER = struct.Struct("<4sHHHH10I")
-TYPE = struct.Struct("<5IBBBB2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f")
+HEADER = struct.Struct("<4sHHHH11I")
+TYPE = struct.Struct("<5IBBBB2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f" "3fIf4H8f")   # v2 tail: body, destroyed, child, coll flags, hull mult, 4 u16, 8 AI floats
+SPHERE = struct.Struct("<4f")
 PHYSICS = struct.Struct("<38f")
 POINT = struct.Struct("<bbHf9ffB3x2f")
 POWERED = struct.Struct("<I6f")
@@ -83,9 +97,9 @@ SEAT = struct.Struct("<32s32s32shhI2f5fhhI3f")
 PLACEMENT = struct.Struct("<HHhHhh3f3ffHH")
 CAMERA_TRACK = struct.Struct("<27f")
 MATERIAL = struct.Struct("<5f")
-SIZES = {"HEADER": (HEADER, 52), "TYPE": (TYPE, 184), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
+SIZES = {"HEADER": (HEADER, 56), "TYPE": (TYPE, 244), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
          "SUSPENSION": (SUSPENSION, 12), "SEAT": (SEAT, 152), "PLACEMENT": (PLACEMENT, 44), "CAMERA_TRACK": (CAMERA_TRACK, 108),
-         "MATERIAL": (MATERIAL, 20)}
+         "MATERIAL": (MATERIAL, 20), "SPHERE": (SPHERE, 16)}
 for _name, (_struct, _size) in SIZES.items():
     assert _struct.size == _size, f"{_name}: {_struct.size} != {_size}"
 
@@ -154,6 +168,7 @@ def pack(model):
         out.append(0)
     table(([c for point in track for c in point] for track in model["camera_tracks"]), CAMERA_TRACK)
     table(((*m,) for m in model["materials"]), MATERIAL)
+    table(((*fpad(s["pos"], 3), s["radius"]) for s in model.get("spheres", [])), SPHERE)
     out[:HEADER.size] = HEADER.pack(MAGIC, VERSION, len(model["materials"]), len(types), len(model["placements"]), *offsets)
     return bytes(out)
 
@@ -165,7 +180,14 @@ def _type_row(t):
             t["flip_min"], t["flip_max"], t["bounding_radius"], *fpad(t["bounding_offset"], 3), *fpad(t["seat_accel_scale"], 3),
             t["powered_seat_up"], t["powered_seat_down"], t["first_point"], t["point_count"], t["first_powered"], t["powered_count"],
             t["first_susp"], t["susp_count"], t["first_seat"], t["seat_count"], t["steering_clip"], t["ground_speed_clip"], t["steer_yaw_bound"],
-            t["steer_frames"], t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t.get("icon_text", 0), *fpad(t["lod_cutoff"], 5))
+            t["steer_frames"], t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t.get("icon_text", 0), *fpad(t["lod_cutoff"], 5),
+            *(t.get(k, 0.0) for k in V2_BODY_KEYS), t.get("coll_flags", 0), t.get("hull_body_mult", 1.0), t.get("hull_material", 0xFFFF),
+            t.get("first_sphere", 0), t.get("sphere_count", 0), 0, *(t.get(k, 0.0) for k in V2_AI_KEYS))
+
+
+V2_BODY_KEYS = ("body_vitality", "body_destroyed_threshold", "child_damage_fraction")
+V2_AI_KEYS = ("ai_destination_radius", "ai_avoidance_distance", "ai_strafing_stop_range", "ai_charge_repeat_time", "ai_fire_range", "ai_combat_lo",
+              "ai_combat_hi", "ai_melee_range")
 
 
 def _physics_row(p):
@@ -206,7 +228,7 @@ def unpack(blob):
     magic, version, material_count, type_count, placement_count, *offsets = HEADER.unpack_from(blob, 0)
     if magic != MAGIC or version != VERSION:
         raise ValueError(f"vehicles.bin: bad magic or version {magic!r} {version}")
-    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials")
+    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials", "spheres")
     off = dict(zip(names, offsets))
     if any(o < HEADER.size or o > len(blob) or o % 4 for o in offsets) or offsets != sorted(offsets):
         raise ValueError("vehicles.bin: table offsets out of order or outside the file")
@@ -233,7 +255,9 @@ def unpack(blob):
             "suspension": [_susp_from(r) for r in rows("suspension", SUSPENSION, nsusp)], "seats": seats,
             "placements": [_placement_from(r) for r in rows("placements", PLACEMENT, placement_count)],
             "camera_tracks": [[tuple(r[i:i + 3]) for i in range(0, 27, 3)] for r in rows("camera_tracks", CAMERA_TRACK, ntracks)],
-            "materials": rows("materials", MATERIAL, material_count)}
+            "materials": rows("materials", MATERIAL, material_count),
+            "spheres": [{"pos": tuple(r[:3]), "radius": r[3]}
+                        for r in rows("spheres", SPHERE, max([t["first_sphere"] + t["sphere_count"] for t in types] + [0]))]}
 
 
 _TYPE_KEYS = ("vehi_tag", "model_tag", "antr_tag", "phys_tag", "coll_tag", "vehicle_type", "type_flags", "door_open", "door_close", "vehicle_flags", "unit_flags", "max_fwd", "max_rev",
@@ -248,6 +272,9 @@ def _type_from(r):
      t["susp_count"], t["first_seat"], t["seat_count"], t["steering_clip"], t["ground_speed_clip"], t["steer_yaw_bound"], t["steer_frames"],
      t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t["icon_text"]) = r[33:52]
     t["lod_cutoff"] = tuple(r[52:57])
+    t.update(zip(V2_BODY_KEYS, r[57:60]))
+    t["coll_flags"], t["hull_body_mult"], t["hull_material"], t["first_sphere"], t["sphere_count"] = r[60:65]
+    t.update(zip(V2_AI_KEYS, r[66:74]))
     return t
 
 
@@ -374,6 +401,55 @@ def physics_of(node):
     return p, points, powered
 
 
+def damage_and_ai(v, coll, model, spheres):
+    """DCVH v2 (CE fidelity F): the vehicle's body damage numbers (coll resistance, the unit's rider damage fraction), its hull spheres (the coll
+    `pathfinding spheres` in the model frame, appended to `spheres`) and the AI pilot's numbers (vehi ai fields, the first weapon's actor firing
+    parameters).  OpenCE: objects/damage.c object_damage_body :1158-1222 (maximum body vitality, body damage multiplier of the struck material,
+    material modifier), :1338 body destroyed threshold, :1597-1630 child_damage_fraction pass-through, :234 resistance flags; ai/actors.c :1485
+    ai_destination_radius, ai/actor_moving.c :1061 ai_avoidance_distance, ai/actions.c :2378 ai_charge_repeat_time, :2479 ai_strafing_stop_range,
+    ai/actor_combat.c :441 the firing variant (the weapon's actor firing parameters)."""
+    import collision_parts as cp
+    out = {k: 0.0 for k in V2_BODY_KEYS + V2_AI_KEYS}
+    out.update(coll_flags=0, hull_body_mult=1.0, hull_material=0xFFFF, first_sphere=len(spheres), sphere_count=0)
+    out["child_damage_fraction"] = float(v["rider damage fraction"])
+    out["ai_destination_radius"] = float(v["ai destination radius"])
+    out["ai_avoidance_distance"] = float(v["ai avoidance distance"])
+    out["ai_strafing_stop_range"] = float(v["ai strafing abort range"])
+    out["ai_charge_repeat_time"] = float(v["ai charge repeat timeout"])
+    weapon = v["weapons"][0]["weapon"] if len(v["weapons"]) else None
+    actv = weapon.tag.node["actor firing parameters"] if weapon else None
+    if actv:
+        a = actv.tag.node
+        out["ai_fire_range"] = float(a["maximum firing distance"])
+        out["ai_combat_lo"], out["ai_combat_hi"] = (float(x) for x in a["desired combat range"])
+        out["ai_melee_range"] = float(a["melee range"])
+    if coll is None:
+        return out
+    c = coll.node
+    names = ht.schema().defs["MaterialType"]["options"]
+    out["body_vitality"] = float(c["maximum body vitality"])
+    out["body_destroyed_threshold"] = float(c["body destroyed threshold"])
+    out["coll_flags"] = int(c["flags"])
+    mats = c["materials"]
+    hull = int(c["indirect damage material"])
+    hull = hull if 0 <= hull < len(mats) else (0 if len(mats) else -1)
+    if hull >= 0:
+        mt = mats[hull]["material type"]
+        out["hull_body_mult"] = float(mats[hull]["body damage multiplier"])
+        out["hull_material"] = names.index(mt) if isinstance(mt, str) else int(mt)
+    world = []
+    for n in model.node["nodes"]:
+        local = cp.local_matrix(n["default rotation"], n["default translation"])
+        parent = n["parent node index"]
+        world.append(local if parent < 0 else cp.matmul(world[parent], local))
+    for s in c["pathfinding spheres"]:
+        node = int(s["node"])
+        centre = cp.apply(world[node], s["center"]) if 0 <= node < len(world) else list(s["center"])
+        spheres.append({"pos": tuple(float(x) for x in centre), "radius": float(s["radius"])})
+    out["sphere_count"] = len(spheres) - out["first_sphere"]
+    return out
+
+
 def ship_extra_masks(scn, map_name):
     """{scenario object name index: extra BSP mask bits} from the map module's SHIP_EXTRA_BSPS {object name: (BSP indices)}.  Work item J2b (a50): OpenCE keeps an object wherever a script
     puts it (hs object_teleport, a recording): the Pelican that is placed in the exterior is teleported to the hangar flags (pelican_hangar_a / _b, which lie under the exterior and outside every
@@ -412,6 +488,7 @@ def collect(m, root):
     chief_seats = {(s["label"] or "").lower(): s for s in chief_antr.node["units"]}
 
     types, physics, points, powered, susp, seats = [], [], [], [], [], []
+    spheres = []   # DCVH v2: the hull spheres of every type (damage_and_ai)
     tracks, track_of = [], {}
     report = {"types": [], "chief_antr": chief_antr.path}
     missing = []
@@ -499,7 +576,8 @@ def collect(m, root):
             "steering_clip": vinfo["steering"], "ground_speed_clip": vinfo["ground_speed"], "steer_yaw_bound": vinfo["yaw_bound"],
             "door_open": vinfo["door_open"], "door_close": vinfo["door_close"],   # unit_open / unit_close clips (DCN2 index + 1, 0 none), work item F
             "steer_frames": vinfo["steering_frames"], "speed_frames": vinfo["ground_speed_frames"], "marker_engine": engine,
-            "marker_headlight": headlight, "marker_taillight": taillight, "icon_text": int(v["hud text message index"]), "lod_cutoff": tuple(cutoffs)})
+            "marker_headlight": headlight, "marker_taillight": taillight, "icon_text": int(v["hud text message index"]), "lod_cutoff": tuple(cutoffs),
+            **damage_and_ai(v, coll, model, spheres)})
         physics.append(p)
         points.extend(pts)
         powered.extend(pw)
@@ -554,7 +632,7 @@ def collect(m, root):
     report["materials"] = {names[k] if k < len(names) else str(k): list(row) for k, row in enumerate(materials)}
 
     model = {"types": types, "physics": physics, "points": points, "powered": powered, "suspension": susp, "seats": seats, "placements": placements,
-             "camera_tracks": tracks, "materials": materials}
+             "camera_tracks": tracks, "materials": materials, "spheres": spheres}
     report["anims_pak_bytes"] = len(anims_pak)
     return model, report
 
@@ -651,6 +729,10 @@ def print_report(model, report, blob):
               f"{t['point_count']:2} pts {t['powered_count']} pw {t['susp_count']} susp {t['seat_count']:2} seats "
               f"({len(info['enterable'])} enterable) cutoffs {tuple(round(c) for c in t['lod_cutoff'])}")
         print(f"       {slot}; model {b['model_bytes'] / 1024:.0f} KB, textures {b['bitmap_bytes'] / 1024:.0f} KB ({len(b['bitmaps'])} bitmaps)")
+        print(f"       body {t.get('body_vitality', 0):g} (coll flags {t.get('coll_flags', 0):#x}, hull material {t.get('hull_material', 0xFFFF)} x{t.get('hull_body_mult', 1):g}, "
+              f"rider fraction {t.get('child_damage_fraction', 0):g}), {t.get('sphere_count', 0)} hull spheres; ai destination {t.get('ai_destination_radius', 0):g} "
+              f"avoid {t.get('ai_avoidance_distance', 0):g} strafe stop {t.get('ai_strafing_stop_range', 0):g} charge {t.get('ai_charge_repeat_time', 0):g} s "
+              f"fire {t.get('ai_fire_range', 0):g} combat {t.get('ai_combat_lo', 0):g}-{t.get('ai_combat_hi', 0):g} melee {t.get('ai_melee_range', 0):g}")
     bud = report["budget"]
     print(f"vehicle textures per BSP: " + ", ".join(f"bsp {k} {v / 1024:.0f} KB" for k, v in bud["vram_per_bsp"].items())
           + f" (limit {LIMIT_VRAM_PER_BSP // 1024} KB); models + bitmaps {bud['models_and_bitmaps_bytes'] / 1024:.0f} KB (limit {LIMIT_MODEL_BITMAP // 1024});"

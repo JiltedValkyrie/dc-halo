@@ -33,6 +33,7 @@ int main(void) {
     CHECK(model_tier_geom(&t, 1, MODEL_TIER_BALANCED, 1, 4) == 1);      /* -1: lod0 */
     CHECK(model_tier_geom(&t, 1, MODEL_TIER_FIDELITY, 1, 4) == 1);      /* past the geometries: lod0 */
     CHECK(!model_tier_far(&t, 457.0f, 1.0f, 100.0f, 0));                /* no far rule in a hands table */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 1.0f, 1) == MODEL_TIER_BALANCED);   /* the cinematic rule is Halo LODs only */
 
     /* a table that does not fit, a count that is not the permutations, a misaligned offset: none */
     CHECK(model_tier_table(blob, sizeof(blob), 3).rows == NULL);
@@ -68,6 +69,39 @@ int main(void) {
     putf(blob, 128, 0.0f);
     t = model_tier_table(blob, sizeof(blob), 1);
     CHECK(t.rows != NULL && !model_tier_far(&t, 457.0f, 1.0f, 100.0f, 0));   /* no cutoff: never far */
+    /* a table without the ladder (an older pak): a cinematic movie star still super high, any other Chief keeps OBJECT DETAIL */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 1.0f, 1) == MODEL_TIER_XTREME);
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 1.0f, 0) == MODEL_TIER_BALANCED);
+
+    /* Chief table with the ladder (MODEL_TIER_LADDER, a 20 B head): far 50, radius 0.45, cutoffs 120 / 250 / 400 (the cyborg's medium, high,
+     * super high slots), one permutation: balanced 2, fidelity 3, xtreme 4 */
+    memset(blob, 0, sizeof(blob));
+    put32(blob, 88, 128); put32(blob, 92, 1u | (3u | MODEL_TIER_LADDER) << 16);
+    putf(blob, 128, 50.0f); putf(blob, 132, 0.45f); putf(blob, 136, 120.0f); putf(blob, 140, 250.0f); putf(blob, 144, 400.0f);
+    put16(blob, 148, 2); put16(blob, 150, 3); put16(blob, 152, 4);
+    t = model_tier_table(blob, sizeof(blob), 1);
+    CHECK(t.rows == blob + 148 && t.words == 3 && t.far_pixels == 50.0f && t.radius == 0.45f);
+    CHECK(t.ladder[0] == 120.0f && t.ladder[1] == 250.0f && t.ladder[2] == 400.0f);
+    CHECK(model_tier_geom(&t, 0, MODEL_TIER_XTREME, 0, 5) == 4);
+    /* OpenCE's ladder on the diameter 457 * 2 * 0.45 / depth: 411 px at 1 wu, 274 at 1.5, 137 at 3, 82 at 5 */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 1.0f, 0) == MODEL_TIER_XTREME);
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 1.5f, 0) == MODEL_TIER_FIDELITY);
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_XTREME, 457.0f, 1.0f, 3.0f, 0) == MODEL_TIER_BALANCED);         /* the ladder, not the setting */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_FIDELITY, 457.0f, 1.0f, 5.0f, 0) == MODEL_TIER_PERFORMANCE);    /* below medium: Halo's low */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, -1.0f, 0) == MODEL_TIER_XTREME);        /* |depth| */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 2.0f, 2.0f, 0) == MODEL_TIER_XTREME);         /* twice the scale */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_BALANCED, 457.0f, 1.0f, 50.0f, 1) == MODEL_TIER_XTREME);        /* a movie star: REAL_MAX at any size */
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_PERFORMANCE, 457.0f, 1.0f, 1.0f, 1) == MODEL_TIER_PERFORMANCE); /* Performance keeps lod0 */
+    CHECK(model_tier_table(blob, 153, 1).rows == NULL);                /* the row cut short behind the longer head */
+    put32(blob, 92, 1u | (3u | 0x200u) << 16);
+    CHECK(model_tier_table(blob, sizeof(blob), 1).rows == NULL);       /* an unknown flag */
+    put32(blob, 92, 1u | MODEL_TIER_LADDER << 16);
+    CHECK(model_tier_table(blob, sizeof(blob), 1).rows == NULL);       /* a ladder without Halo LOD rows */
+    put32(blob, 92, 1u | (3u | MODEL_TIER_LADDER) << 16);
+    putf(blob, 140, 90.0f);                                            /* high below medium: not a ladder */
+    t = model_tier_table(blob, sizeof(blob), 1);
+    CHECK(t.rows != NULL && t.ladder[0] == 0.0f);
+    CHECK(model_tier_cinematic(&t, MODEL_TIER_FIDELITY, 457.0f, 1.0f, 1.0f, 0) == MODEL_TIER_FIDELITY);
 
     if (failures) return 1;
     printf("model tier ok\n");

@@ -152,7 +152,7 @@ static void v3_tables(void) {
     CHECK(pistol->zoom_levels == 1 && pistol->zoom_mag_lo == 2.0f && pistol->zoom_mag_hi == 2.0f, "the pistol zooms once, at 2x");
     CHECK(weapon_def(WPN_RIFLE)->fp_ticks[WFP_PUT_AWAY] == 11 && pistol->fp_ticks[WFP_PUT_AWAY] == 0, "put-away clip: the rifle's 11 ticks");
     CHECK(weapon_def(WPN_PLASMA_PISTOL)->fp_ticks[WFP_OVERHEATED_EXIT] == 24, "plasma pistol overheated exit");
-    CHECK(weapon_projectile_count() == 7, "a10 uses 7 projectiles (%u)", weapon_projectile_count());
+    CHECK(weapon_projectile_count() == 10, "a10 uses 10 projectiles (%u): 7 + the cinematic hog's and scorpion's three (v6)", weapon_projectile_count());
     const wpn_trigger_def_t *t = weapon_trigger(WPN_PISTOL, 0);
     const wpn_projectile_def_t *p = weapon_projectile(t->projectile_def);
     CHECK(p && p->tag == 2159 && fabsf(p->v0 - 10.0f) < 1e-4f && fabsf(p->vf - 10.0f) < 1e-4f && p->max_range == 40.0f, "pistol bullet projectile");
@@ -192,34 +192,36 @@ static void v3_tables(void) {
     v = weapon_variant(2406);
     CHECK(v && v->ai_trigger == 0 && !strcmp(v->weapon_label, "hp"), "crewman pistol trigger");
     v = weapon_variant(1745);
-    CHECK(v && v->ai_trigger == WPN_NO_TRIGGER && weapon_trigger_at(WPN_NO_TRIGGER) == NULL && weapon_trigger_at(5) == NULL,
-          "an unarmed actor has no trigger; a10 has 5");
-    CHECK(weapon_projectile(WPN_NO_PROJECTILE) == NULL && weapon_projectile(7) == NULL, "projectile index out of range");
+    CHECK(v && v->ai_trigger == WPN_NO_TRIGGER && weapon_trigger_at(WPN_NO_TRIGGER) == NULL && weapon_trigger_at(8) == NULL,
+          "an unarmed actor has no trigger; a10 has 8 (5 + the vehicle weapons' 3)");
+    CHECK(weapon_projectile(WPN_NO_PROJECTILE) == NULL && weapon_projectile(10) == NULL, "projectile index out of range");
 }
 
 /* A blob the loader must refuse and leave the table alone: wrong version, a stray material response index, a trigger naming a
- * projectile that is not there. Offsets: header 80 B (projectile_off at 40, trigger_off at 20), projectile record 200 B with
+ * projectile that is not there. Offsets: header 112 B (projectile_off at 40, trigger_off at 20), projectile record 200 B with
  * response_index at +164, trigger record 192 B with projectile_def at +80. */
 static void refuses_bad_v3(const char *path) {
     static uint8_t blob[65536];
     FILE *f = fopen(path, "rb");
     size_t n = f ? fread(blob, 1, sizeof(blob), f) : 0;
     if (f) fclose(f);
-    CHECK(n > 80 && n < sizeof(blob), "read %s for the corruption tests", path);
-    if (n <= 80 || n >= sizeof(blob)) return;
+    CHECK(n > 112 && n < sizeof(blob), "read %s for the corruption tests", path);
+    if (n <= 112 || n >= sizeof(blob)) return;
     uint32_t projectile_off, trigger_off;
     memcpy(&projectile_off, blob + 40, 4);
     memcpy(&trigger_off, blob + 20, 4);
-    CHECK(blob[4] == 5 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 5 and loads again");
+    CHECK(blob[4] == 6 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 6 and loads again");
+    blob[4] = 5;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 5 is refused (no vehicle weapons, an 80 byte header)");
     blob[4] = 4;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 4 is refused (it has no melee block: the offset field is reserved there)");
     blob[4] = 3;
-    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v5: the old reader would misread them)");
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 6;
+    blob[4] = 7;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
-    blob[4] = 5;
+    blob[4] = 6;
     blob[projectile_off + 164] = 255;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a material response index past the table is refused");
     blob[projectile_off + 160] = 0;
@@ -473,26 +475,46 @@ static void v4_c40(const char *path) {
 #define SYN_VARIANTS 2
 #define SYN_PROJECTILES 2
 #define SYN_DAMAGES 3
-static uint8_t syn[8192];
-static uint32_t syn_off[13];
+#define SYN_TRIGGERS 1   /* v6: the one vehicle weapon's trigger */
+static uint8_t syn[9216];
+static uint32_t syn_off[16];
 
 static void put16(uint32_t at, uint16_t v) { memcpy(syn + at, &v, 2); }
 static void put32(uint32_t at, uint32_t v) { memcpy(syn + at, &v, 4); }
 
 static uint32_t build_synthetic(void) {
     memset(syn, 0, sizeof(syn));
-    const uint32_t sizes[13] = { 8 * sizeof(wpn_def_t), 0, 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0, SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
+    const uint32_t sizes[16] = { 9 * sizeof(wpn_def_t), SYN_TRIGGERS * sizeof(wpn_trigger_def_t), 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0,
+                                 SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
                                  sizeof(wpn_response_t), sizeof(wpn_difficulty_t), SYN_VARIANTS * sizeof(wpn_ai_fire_t), SYN_DAMAGES * sizeof(wpn_damage_def_t),
                                  SYN_PROJECTILES * sizeof(wpn_projectile_damage_t), SYN_BODIES * sizeof(wpn_body_t),
-                                 8 * sizeof(wpn_melee_t) + WPN_MAT_COUNT * 4 };
-    uint32_t at = 80;
-    for (int i = 0; i < 13; i++) { syn_off[i] = at; at += sizes[i]; }
+                                 8 * sizeof(wpn_melee_t) + WPN_MAT_COUNT * 4,
+                                 sizeof(wpn_ai_fire_t), sizeof(wpn_mount_t), 4u * (SYN_TRIGGERS + SYN_PROJECTILES) };   /* v6: vfire, mounts, sounds */
+    uint32_t at = 112;
+    for (int i = 0; i < 16; i++) { syn_off[i] = at; at += sizes[i]; }
     memcpy(syn, "DCWP", 4);
-    put16(4, 5); put16(6, 8); put16(8, 0); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
+    put16(4, 6); put16(6, 9); put16(8, SYN_TRIGGERS); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
     put32(16, syn_off[0]); put32(20, syn_off[1]); put32(24, syn_off[2]); put32(28, syn_off[3]); put32(32, syn_off[4]);
     put16(36, SYN_PROJECTILES); put16(38, 1); put32(40, syn_off[5]); put32(44, syn_off[6]);
     put32(48, syn_off[7]); put32(52, syn_off[8]); put32(56, syn_off[9]); put32(60, syn_off[10]); put32(64, syn_off[11]);
     put16(68, SYN_DAMAGES); put16(70, SYN_BODIES); put16(72, 1); put16(74, 0); put32(76, syn_off[12]);
+    put16(80, 1); put16(82, 1); put32(84, syn_off[13]); put32(88, syn_off[14]); put32(92, syn_off[15]);   /* v6: one vehicle weapon, one mount */
+    put16(96, 2); put16(98, 0); put32(100, 0x447A0000u); put32(104, 0x447A0000u); put32(108, 0x447A0000u);   /* v6: the run-over damage: damage effect 2, 1000 */
+    {   /* the vehicle weapon (record 8): one trigger (index 0) on projectile 1, chamber 9 ticks, a charge sound; its gunner fire row; a turret mount */
+        wpn_def_t w; memset(&w, 0, sizeof(w)); w.tag = 900; w.trigger_count = 1; w.first_trigger = 0; w.chamber_ticks = 9; w.charge_sound = 4321;
+        w.rounds_loaded_maximum = 10; w.rounds_reloaded = 10; w.rounds_total_initial = 50;
+        memcpy(syn + syn_off[0] + 8 * sizeof(w), &w, sizeof(w));
+        wpn_trigger_def_t t; memset(&t, 0, sizeof(t)); t.projectile_def = 1; t.rof_initial = t.rof_final = 4.0f; t.rounds_per_shot = 1; t.projectiles_per_shot = 1;
+        memcpy(syn + syn_off[1], &t, sizeof(t));
+        wpn_ai_fire_t a; memset(&a, 0, sizeof(a)); a.firing_tag = 901; a.body = WPN_NO_BODY; a.maximum_firing_range = 40.0f; a.rate_of_fire = 2.0f;
+        memcpy(syn + syn_off[13], &a, sizeof(a));
+        wpn_mount_t mt; memset(&mt, 0, sizeof(mt)); mt.vehi_tag = 800; mt.weapon = 8; mt.marker_count[0] = 3; mt.flags = WPN_MOUNT_AIM_SCREEN;
+        mt.yaw_lo = -3.0f; mt.yaw_hi = 3.0f; mt.pitch_lo = -0.4f; mt.pitch_hi = 0.8f; mt.aim_velocity = 0.1f; mt.aim_accel = 0.01f;
+        for (int k = 0; k < 3; k++) { mt.marker[0][k][0] = 0.85f; mt.marker[0][k][1] = 0.1f * (float)(k - 1); mt.marker[0][k][2] = 0.8f; mt.marker[0][k][3] = 1.0f; }
+        memcpy(syn + syn_off[14], &mt, sizeof(mt));
+        put32(syn_off[15], 1234u);                                                  /* trigger 0's charging sound */
+        for (int k = 0; k < SYN_PROJECTILES; k++) put32(syn_off[15] + 4u * (SYN_TRIGGERS + (uint32_t)k), k == 1 ? 2780u : WPN_NONE);   /* projectile 1's super detonation */
+    }
     for (int k = 0; k < 8; k++) {   /* melee: weapon 3 has a swing, the rest none */
         wpn_melee_t m; memset(&m, 0, sizeof(m)); m.damage_sound = m.anim_sound = WPN_NONE; m.damage = m.response = WPN_NO_DAMAGE;
         if (k == 3) { m.damage_sound = 77; m.anim_sound = 78; m.damage_min = 40.0f; m.damage_lo = 50.0f; m.damage_hi = 60.0f; m.response_hi = 2.0f;
@@ -534,6 +556,7 @@ static uint32_t build_synthetic(void) {
         wpn_damage_def_t d; memset(&d, 0, sizeof(d));
         d.flags = k == 0 ? WPN_DAMAGE_CAN_CAUSE_HEADSHOTS : 0; d.side_effect = (uint8_t)(k == 1 ? WPN_SIDE_EFFECT_EMP : 0);
         for (int t = 0; t < WPN_MAT_COUNT; t++) d.material_modifier[t] = k == 0 ? 1.0f + 0.01f * (float)t : k == 1 ? 0.5f : 2.0f;
+        d.vehicle_passthrough_penalty = k == 0 ? 0.25f : 0.0f;
         memcpy(syn + syn_off[9] + k * sizeof(d), &d, sizeof(d));
     }
     for (int k = 0; k < SYN_BODIES; k++) {
@@ -553,7 +576,25 @@ static uint32_t build_synthetic(void) {
 
 static void synthetic(void) {
     uint32_t n = build_synthetic();
-    CHECK(weapon_defs_load(syn, n) == 0 && weapon_defs_loaded(), "the synthetic v4 blob loads");
+    CHECK(weapon_defs_load(syn, n) == 0 && weapon_defs_loaded(), "the synthetic v6 blob loads");
+    {   /* v6 readers */
+        const wpn_def_t *v = weapon_def_any(WPN_TYPES);
+        const wpn_mount_t *mt = wpn_mount_for_vehi(800);
+        CHECK(wpn_vehicle_weapon_count() == 1 && v && v->tag == 900 && v->chamber_ticks == 9 && weapon_def_any(WPN_TYPES + 1) == NULL &&
+              weapon_def_any(WPN_PISTOL) == weapon_def(WPN_PISTOL) && weapon_def(WPN_TYPES)->tag == WPN_NONE, "vehicle weapon record 8, the kinds unchanged");
+        CHECK(weapon_trigger_any(WPN_TYPES, 0) && weapon_trigger_any(WPN_TYPES, 0)->projectile_def == 1 && weapon_trigger_any(WPN_TYPES, 1) == NULL, "its trigger");
+        CHECK(wpn_vehicle_ai_fire(WPN_TYPES) && wpn_vehicle_ai_fire(WPN_TYPES)->firing_tag == 901 && NEAR(wpn_vehicle_ai_fire(WPN_TYPES)->maximum_firing_range, 40.0f) &&
+              wpn_vehicle_ai_fire(WPN_PISTOL) == NULL, "the gunner's fire row");
+        CHECK(mt && mt->weapon == WPN_TYPES && mt->marker_count[0] == 3 && NEAR(mt->pitch_hi, 0.8f) && wpn_mount_for_vehi(801) == NULL && wpn_mount_count() == 1 &&
+              wpn_mount_at(0) == mt, "the mount by vehi tag");
+        CHECK(wpn_trigger_charging_sound(0) == 1234 && wpn_trigger_charging_sound(1) == WPN_NONE && weapon_charge_sound(WPN_TYPES) == 1234,
+              "charging sound: the trigger's first");
+        CHECK(wpn_projectile_super_sound(weapon_projectile(1)) == 2780 && wpn_projectile_super_sound(weapon_projectile(0)) == WPN_NONE &&
+              wpn_projectile_super_sound(NULL) == WPN_NONE, "super detonation sound by projectile");
+        CHECK(NEAR(wpn_damage_at(0)->vehicle_passthrough_penalty, 0.25f), "the damage passthrough penalty");
+        float vc[3] = { 0, 0, 0 };
+        CHECK(wpn_vehicle_collision(vc) == wpn_damage_at(2) && NEAR(vc[1], 1000.0f), "the run-over damage effect and amounts");
+    }
     CHECK(wpn_variant_count() == 2 && wpn_body_count() == 2 && wpn_player_body() == wpn_body_at(1), "synthetic counts, player body 1");
     {
         const wpn_melee_t *m = weapon_melee(3);
@@ -585,11 +626,22 @@ static void synthetic(void) {
 
     /* every break below must be refused, the good table kept */
     struct { const char *what; uint32_t at; uint32_t value; int bytes; } breaks[] = {
-        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 6", 4, 6, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 5", 4, 5, 2 }, { "version 7", 4, 7, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "weapon count not 8 + the vehicle weapons", 6, 8, 2 }, { "vehicle weapon count past the table", 80, 9, 2 },
+        { "mount count past the table", 82, 13, 2 }, { "vfire block moved", 84, 96, 4 },
+        { "mount names a player kind", syn_off[14] + offsetof(wpn_mount_t, weapon), 3, 2 },
+        { "mount names a weapon past the table", syn_off[14] + offsetof(wpn_mount_t, weapon), 9, 2 },
+        { "mount with 5 markers", syn_off[14] + offsetof(wpn_mount_t, marker_count), 5, 1 },
+        { "mount NaN marker", syn_off[14] + offsetof(wpn_mount_t, marker) + 4 * 47, 0x7FC00000u, 4 },
+        { "mount yaw bounds inverted", syn_off[14] + offsetof(wpn_mount_t, yaw_lo), 0x40800000u, 4 },
+        { "vehicle weapon trigger past the table", syn_off[0] + 8 * sizeof(wpn_def_t) + offsetof(wpn_def_t, first_trigger), 1, 1 },
+        { "gunner fire row with a body", syn_off[13] + offsetof(wpn_ai_fire_t, body), 0, 2 },
+        { "gunner fire row NaN", syn_off[13] + offsetof(wpn_ai_fire_t, rate_of_fire), 0x7FC00000u, 4 },
+        { "run-over damage effect past the table", 96, 3, 2 }, { "run-over damage NaN", 104, 0x7FC00000u, 4 },
         { "melee damage names a missing damage effect", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, damage), 3, 1 },
         { "melee response names a missing damage effect", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, response), 9, 1 },
         { "melee NaN damage", syn_off[12] + 3 * sizeof(wpn_melee_t) + offsetof(wpn_melee_t, damage_lo), 0x7FC00000u, 4 },
-        { "melee block moved", 76, 80, 4 },
+        { "melee block moved", 76, 96, 4 },
         { "AI fire body index past the bodies", syn_off[8] + offsetof(wpn_ai_fire_t, body), 2, 2 },
         { "AI fire NaN", syn_off[8] + offsetof(wpn_ai_fire_t, rate_of_fire), 0x7FC00000u, 4 },
         { "AI fire infinity in the last float", syn_off[8] + offsetof(wpn_ai_fire_t, encounter_grenade_timeout), 0x7F800000u, 4 },
@@ -625,7 +677,7 @@ static void synthetic(void) {
         CHECK(weapon_defs_load(syn, n) < 0, "bands out of order are refused");
         memcpy(syn + syn_off[11], &keep, sizeof(keep));
     }
-    CHECK(weapon_defs_load(syn, n - 1) < 0 && weapon_defs_load(syn, n + 4) < 0 && weapon_defs_load(syn, 79) < 0, "short / long blobs are refused");
+    CHECK(weapon_defs_load(syn, n - 1) < 0 && weapon_defs_load(syn, n + 4) < 0 && weapon_defs_load(syn, 111) < 0, "short / long blobs are refused");
     CHECK(weapon_defs_load(syn, n) == 0, "the intact blob still loads");
     CHECK(wpn_variant_ai_fire(10) && NEAR(wpn_variant_ai_fire(10)->body_vitality, 12.5f), "and the table is the intact one");
 }
@@ -714,9 +766,11 @@ static void plasma(void) {
     CHECK(fires(step(&w, 0)), "fires again once recovered");
     /* held 18 ticks: charged; release fires trigger 2, which overheats it at once */
     weapon_init(&w); weapon_give(&w, WPN_PLASMA_PISTOL, 0); weapon_select(&w, WPN_PLASMA_PISTOL); w.cooldown = 0;
-    int charged = 0;
-    for (int t = 0; t < 30; t++) charged |= step(&w, 1) & WPN_EV_CHARGED;
+    int charged = 0, began = 0;
+    for (int t = 0; t < 30; t++) { int e = step(&w, 1); charged |= e & WPN_EV_CHARGED; began += (e & WPN_EV_CHARGING) != 0; }
     CHECK(charged && w.trigger_state == WPN_TRIGGER_CHARGED, "18-tick charge");
+    CHECK(began == 1, "one charge-begin event (v6 WPN_EV_CHARGING) for one press (%d)", began);
+    CHECK(!weapon_defs_loaded() || weapon_charge_sound(WPN_PLASMA_PISTOL) == weapon_def(WPN_PLASMA_PISTOL)->charge_sound, "the charge sound is the weapon's charge attachment (no trigger charging effect)");
     ev = step(&w, 0);
     CHECK((ev & WPN_EV_FIRE2) && (ev & WPN_EV_OVERHEAT) && w.overheated, "overcharged bolt from trigger 2 overheats (ev %d)", ev);
     /* a flat battery cannot fire (weapon flag 11) */

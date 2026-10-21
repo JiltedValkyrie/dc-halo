@@ -22,7 +22,7 @@ Rules kept: OpenCE authoritative, SH4ZAM math, read `PERF_PLAN.md` before render
 
 | # | Item | Why broken today |
 |---|---|---|
-| 1 | Red alert light | No dynamic lights. Alert light = mach 1730 (19 a10/x10 rows), spins via `devices.c:237-243`, ligh 1739 never exported. OpenCE: light placed once at creation pose; the wall sweep = gel cube map rotated per pixel (PVR can't). |
+| 1 | Red alert light | No dynamic lights. Alert light = mach 1730 (19 a10/x10 rows), spins via `devices.c:237-243`, ligh 1739 never exported. CORRECTED by phase B2 (tags read): OpenCE's wall light does NOT sweep: ligh 1739's gel yaw / pitch / roll function is `one` (no turn) and scenery / devices never reconnect lights (objects.c:3866), so the walls get two still gel spots. The spin seen on Xbox is the LENS FLARE (ligh 1737, not dynamic, read at the moving `lens flare` markers each frame): the port has no lens flare renderer yet (left). A light whose marker is missing falls back to node 0 (objects.c:1952-1990), not a build error. |
 | 2 | Steam / fire | pctl/effe attachments dropped, emitter scenery is an invisible marker mesh, `fx.c` one-shot only. a10: 22 burning_flame + blam_steam_1/2, cryo_explosion_steam_1, blam_steam_flame_1. Cryo opening is a10a gameplay, not cinema mode. |
 | 3 | Screen glow | Display (model 1704: 10 additive sotr, 1 alpha sotr, 1 sgla) has a 1 wu blue ligh 1722; nothing reads it. OpenCE screens are unlit (`shaders.c:250-345`), port room-shades them (`level.c:4848`). `convert_bsp.py` drops senv self-illum. |
 | 4 | Animated textures | Converters drop `map_animation`; uv = uv*scale only. OpenCE = per-frame UV transform from periodic functions incl. r_center rotate (`shader_texture_animation_evaluate`). Banshee shaders static by data. |

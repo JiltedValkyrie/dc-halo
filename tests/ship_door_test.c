@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
     const int again = vehicle_create(&vs, &defs, &world, placement, NULL, NULL, 0);
     CHECK(again >= 0 && vs.v[again].door_state == 0 && vehicle_collideable(&vs.v[again]), "a new ship in a reused slot starts with default orientations and collisions");
 
-    CHECK(sizeof(vehicles_t) <= 4096, "vehicles_t %zu B", sizeof(vehicles_t));
+    CHECK(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES, "vehicles_t %zu B", sizeof(vehicles_t));
     printf("  ship_door_test: %d checks, %d failures\n", checks, failures);
     printf("%d failures\n", failures);
     return failures ? 1 : 0;

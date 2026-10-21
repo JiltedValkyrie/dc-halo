@@ -115,7 +115,8 @@ class A30Tests(unittest.TestCase):
         blob = data[row[1]:row[1] + row[2]]
         self.assertEqual(blob[:4], b"DCMD")
         nodes, markers, regions, perms, shaders, geoms, parts, version = struct.unpack_from("<8H", blob, 4)
-        self.assertEqual((nodes, regions, version), (18, 3, 2))
+        self.assertEqual((nodes, regions), (18, 3))
+        self.assertIn(version, (2, 3))   # 3: the shader texture animation table (phase C; the Warthog decal and needle slide)
         self.assertGreaterEqual(geoms, 2)
         shader_at = struct.unpack_from("<9I", blob, 36)[4]
         bitmaps = [struct.unpack_from("<IHHII", blob, shader_at + 16 * k)[3] for k in range(shaders)]

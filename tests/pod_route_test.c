@@ -22,6 +22,8 @@ static unsigned long vticks;
 static float vacc;
 static int last_bsp = -1;
 static float camera_left;
+static int fp_calls, fp_name = -1, fp_seat = -1, fp_alive, aim_calls, aim_name = -1, aim_rec = -1, aim_row = -1;   /* CE fidelity A2 */
+static unsigned long fp_at, aim_at;
 
 typedef struct {
     int used;
@@ -133,6 +135,10 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         if (vi >= 0 && cargo >= 0) vehicle_cargo_load(&vs, &defs, vi, cargo, (unsigned)e->value & 0xffffu);
     } else if (op == CAMP_VEH_EXIT && e->arg == CAMP_VEH_UNIT_SELF) {
         if (vi >= 0) vehicle_cargo_unload(&vs, vi);
+    } else if (op == CAMP_VEH_FIRST_PERSON) {   /* CE fidelity A2: camera_set_first_person @chief, seated in intro_pod_2's "stand" seat */
+        fp_calls++; fp_name = (int)name; fp_seat = (int)e->arg; fp_at = vticks; fp_alive = vi >= 0;
+    } else if (op == CAMP_VEH_AIM) {            /* recording_play @chief chief_intro_cam: the aim row of (intro_pod_2, 60) */
+        aim_calls++; aim_name = (int)name; aim_rec = (int)e->arg; aim_at = vticks; aim_row = vehicle_path_find(&defs, (int)name, (int)e->arg);
     } else if (op == CAMP_VEH_CAMERA) {
         if (vi >= 0 && vs.v[vi].type == POD_TYPE && name < CAMPAIGN_MAX_OBJECTS) {
             pod_t *p = &pod[name];
@@ -179,7 +185,7 @@ int main(int argc, char **argv) {
         ++placements;
         for (unsigned r = 0; r < defs.path_count; r++) with_path += defs.path_rows[r].name_index == defs.placements[pi].name_index;
     }
-    CHECK(placements == 5 && with_path == 5);                                               /* one recording each */
+    CHECK(placements == 5 && with_path == 6);                                               /* one recording each, plus intro_pod_2's aim row of the Chief (recording 60, CE fidelity A2) */
     vehicles_init(&vs);
     campaign_t c = { 0 };
     int result = campaign_load(&c, argv[1]);
@@ -237,6 +243,11 @@ int main(int argc, char **argv) {
             CHECK(a->destroyed_at > a->camera_at && a->destroyed_at <= b->created);          /* intro_pod is destroyed before intro_pod_2 is made */
             CHECK(b->rec_at >= a->destroyed_at);
             printf("cutscene_intro: pod 1 recording %lu, camera on it %lu (%d ticks into its flight), destroyed %lu, pod 2 recording %lu\n", a->rec_at, a->camera_at, (int)(a->camera_at - a->rec_at), a->destroyed_at, b->rec_at);
+            /* CE fidelity A2: the Chief's first person camera on intro_pod_2 seat 1 ("stand"), then his aim recording 60, both in the tick pod 2 starts its recording */
+            CHECK(fp_calls == 1 && fp_name == second_intro && fp_seat == 1 && fp_alive && fp_at == b->rec_at);
+            CHECK(aim_calls == 1 && aim_name == second_intro && aim_rec == 60 && aim_at == b->rec_at);
+            CHECK(aim_row >= 0 && vehicle_path_ticks(&defs, aim_row) == 176);                /* chief_intro_cam: 176 ticks */
+            printf("cutscene_intro: first person on pod %d seat %d at %lu, aim recording %d (path row %d)\n", fp_name, fp_seat, fp_at, aim_rec, aim_row);
         }
         campaign_free(&c);
     }

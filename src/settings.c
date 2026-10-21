@@ -1,7 +1,10 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 20   /* v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
+#define VERSION 23   /* v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
+                      * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
+                      * v21: PARTICLES value 3 = XTREME (the Xtreme preset's: attachment emitters at OpenCE counts; a v20 Xtreme save stored 2 = 128, bytes unchanged).
+                      * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
@@ -45,19 +48,32 @@ static int video_preset_of_v9(const video_t *v) {
     return -1;
 }
 
-/* Before v20 the Fidelity and Xtreme presets stored OBJECT SHADOWS 3 (16); they store 16 CAST now. */
-static void v19_shadows(video_t *w, int p) {
-    if (w->object_shadows == 3 && video_presets[p].object_shadows == VIDEO_SHADOW_COUNT - 1) w->object_shadows = VIDEO_SHADOW_COUNT - 1;
+/* For preset p, undo every later change of a value the preset stores that a save of `version` predates, so an old preset save still reads as that
+ * preset. Each HALOCFG step that moves a preset's stored value adds ONE line here (order free: each maps its old value to the preset's current one). */
+static void old_preset_values(video_t *w, int p, int version) {
+    /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
+    if (version < 20 && w->object_shadows == 3 && video_presets[p].object_shadows >= VIDEO_SHADOW_CAST) w->object_shadows = video_presets[p].object_shadows;
+    /* v23: Xtreme stored 16 CAST, now 16 VOLUME */
+    if (version < 23 && w->object_shadows == VIDEO_SHADOW_CAST && video_presets[p].object_shadows == VIDEO_SHADOW_VOLUME) w->object_shadows = VIDEO_SHADOW_VOLUME;
+    /* v21: Xtreme stored PARTICLES 2 (128), now 3 (XTREME) */
+    if (version < 21 && w->particles == 2 && video_presets[p].particles == VIDEO_PARTICLE_XTREME) w->particles = VIDEO_PARTICLE_XTREME;
+    /* v22: Fidelity and Xtreme stored OBJECT LIGHTING LIGHTMAP, now LIGHTMAP + LIGHTS */
+    if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS) w->object_lighting = VIDEO_LIGHTING_LIGHTS;
+}
+
+/* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
+static int preset_of_saved(const video_t *v, int version) {
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        video_t w = *v;
+        old_preset_values(&w, p, version);
+        if (video_preset_of(&w) == p) return p;
+    }
+    return VIDEO_PRESET_CUSTOM;
 }
 
 /* The preset a pre-v20 save matches (its old OBJECT SHADOWS read as the preset's). */
 static int preset_of_v19(const video_t *v) {
-    for (int p = 0; p < VIDEO_PRESETS; p++) {
-        video_t w = *v;
-        v19_shadows(&w, p);
-        if (video_preset_of(&w) == p) return p;
-    }
-    return VIDEO_PRESET_CUSTOM;
+    return preset_of_saved(v, 19);
 }
 
 /* The preset a pre-v19 save matches, whatever its ARMOUR DETAIL (the byte did not exist). */
@@ -65,7 +81,7 @@ static int preset_of_v18(const video_t *v) {
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         video_t w = *v;
         w.armour_detail = video_presets[p].armour_detail;
-        v19_shadows(&w, p);
+        old_preset_values(&w, p, 18);
         if (video_preset_of(&w) == p) return p;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -287,6 +303,18 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version < 20) {   /* a Fidelity or Xtreme save takes 16 CAST; a hand-picked 16 stays straight down */
         int p = preset_of_v19(&m->video);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
+    }
+    if (version < 21) {   /* an Xtreme save takes PARTICLES XTREME; a hand-picked 128 stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.particles = video_presets[p].particles;
+    }
+    if (version < 22) {   /* a Fidelity or Xtreme save takes LIGHTMAP + LIGHTS; a hand-picked LIGHTMAP stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_lighting = video_presets[p].object_lighting;
+    }
+    if (version < 23) {   /* an Xtreme save takes 16 VOLUME; a hand-picked 16 CAST stays */
+        int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
     menu_sanitize(m);

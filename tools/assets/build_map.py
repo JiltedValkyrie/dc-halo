@@ -15,7 +15,7 @@ A map in DIALOGUE_MAPS (a30, F4) converts every audio category, stitches the mus
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models (--vehicle-lod on a map with VEHICLES), placements
 (--skip-not-automatic on an Alpha map; a30 keeps its script-created rows, absent until object_create), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
 with VEHICLES: export_vehicles.py, vehicles.bin), impostors, audio (sound effects only), ambient, aivox (nothing
-without unit dialog audio), footsteps (sfx/footsteps.bin + play block), sfx, campaign (inspect_campaign),
+without unit dialog audio), footsteps (sfx/footsteps.bin + play block), matfx (sfx/matfx.bin), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
 
 Staging copies only what the runtime reads, and leaves the sbsp blobs out of tags.pak: the console reads the BSPs from
@@ -77,6 +77,10 @@ def steps(name):
         # an Alpha map runs no script, so a `not placed` row is never created: it is left out. A compiled campaign (a30) keeps it in the .pl as
         # always-present, like a10: objects.bin flags it 'not automatic' and src/level.c apply_scripted_objects hides it until object_create
         "placements": [T + "convert_placements.py", *m] + ([] if name in CAMPAIGN else ["--skip-not-automatic"]),
+        "dynamic-lights": [T + "export_dynamic_lights.py", *m],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
+        # bsp/<name>.att + attachments.json: the pctl / effe emitters of the placed objects (CE fidelity B1); after placements and bitmaps
+        # (and vehicles, which moves it below)
+        "attachments": [T + "export_attachments.py", *m],
         "weapons": [T + "export_weapons.py", *m],
         "map-info": [T + "export_map_info.py", *m],
         "collision": [T + "convert_collision.py", *m],
@@ -88,6 +92,7 @@ def steps(name):
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
+        "matfx": [T + "export_matfx.py", *m],   # sfx/matfx.bin: the material effects (water splashes, tyre slip); needs bitmaps + footsteps
         "ambient": [T + "ambient_bank.py", *m],   # background sounds, sound scenery loops: play blocks + sfx/ambient.bin; before sfx
         "sfx": [T + "sfx_areas.py", *m],
         "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
@@ -98,6 +103,8 @@ def steps(name):
         order = list(table)
         order.insert(order.index("anims") + 1, "vehicles")
         table["vehicles"] = [T + "export_vehicles.py", *m]
+        order.remove("attachments")   # the emitter templates of the vehicles.bin types read vehicles.json
+        order.insert(order.index("vehicles") + 1, "attachments")
         # F7: the lsnd attachments of those vehicles (engines, dropship, Pelican, Banshee, lifepod): sfx/vehsfx.bin + the play blocks vehl<n> / vehs0.
         # After audio (the manifest) and ambient, before sfx (which merges the blocks into the index)
         order.insert(order.index("sfx"), "vehicle-audio")
@@ -201,7 +208,7 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h)
             copy(f, dst / "bsp" / f.name)
     for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():

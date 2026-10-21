@@ -17,7 +17,7 @@
 #define VEHSND_VOICES 2          /* loop voices left by SFX_MAX_LOOPS 8 - ambient 6 */
 #define VEHSND_MAX_ATT 4         /* sound attachments simulated per vehicle (the Pelican has three) */
 #define VEHSND_MAX_FN 4          /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS */
-#define VEHSND_MAX_TYPES 8       /* level.c VEHICLE_TYPES_MAX */
+#define VEHSND_MAX_TYPES 12      /* level.c VEHICLE_TYPES_MAX (CE fidelity G0: d40 has 11 palette types) */
 
 /* ---- vehsfx.bin rows (little endian; sizes asserted in vehsound.c and tests/test_vehicle_audio.py) ---- */
 typedef struct { char magic[4]; uint16_t version, type_count, att_count, fn_count, loop_count, block_count; uint32_t off_types, off_atts, off_fns, off_loops, off_blocks; } vehsnd_header_t;   /* 36 */
@@ -101,5 +101,8 @@ int vehsound_function_value(const vehsnd_fnstate_t *state, int function, float *
 float vehsound_limit_pitch(float desired, float old, float maximum_bend);
 /* The loop voices in use (tests, debug). */
 uint32_t vehsound_voice_count(void);
+
+/* A live vehicle's outgoing function values A..D (CE fidelity Phase C, texanim.h); 0 when it has no sound state. */
+int vehsound_function_outputs(uint32_t serial, float out[4]);
 
 #endif

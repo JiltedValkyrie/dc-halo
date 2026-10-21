@@ -368,10 +368,14 @@ static float p_trace_n(void *user, const float a[3], const float b[3], float rad
 }
 static int p_explosions;
 static float p_cutoff;
+static uint32_t p_sounds[64];
+static int p_sound_count;
 static void p_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
-    (void)user; (void)id; (void)pos;
+    (void)user; (void)pos;
     if (kind == GP_EVENT_EXPLOSION) { p_explosions++; p_cutoff = to[0]; }
+    if (kind == GP_EVENT_SOUND && p_sound_count < 64) p_sounds[p_sound_count++] = id;
 }
+static int p_heard(uint32_t sound) { for (int i = 0; i < p_sound_count; i++) if (p_sounds[i] == sound) return 1; return 0; }
 static gameplay_world_t pworld(pfixture_t *f) {
     gameplay_world_t w = { p_trace, NULL, p_event, f, p_trace_n, NULL, NULL, NULL };
     return w;
@@ -581,9 +585,14 @@ static void projectiles_c40(void) {
     int attached = 0;
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) attached += game.projectiles[i].active && (game.projectiles[i].flags & GP_PF_ATTACHED) && game.projectiles[i].attached == h;
     CHECK(attached == 7, "seven needles are stuck in the hunter (%d)", attached);
-    p_explosions = 0;
+    p_explosions = 0; p_sound_count = 0;
     pticks(60, &ow);
     CHECK(p_explosions >= 1 && fabsf(p_cutoff - 1.0f) < 1e-4f, "the super combine explosion has the needle's 1.0 wu radius (%d, %f)", p_explosions, p_cutoff);
+    {   /* weapons.bin v6: the super detonation effect's sound replaces the detonation's (projectiles.c:1410 effect_definition_index) */
+        const wpn_projectile_def_t *nd = weapon_projectile(needle);
+        uint32_t super = wpn_projectile_super_sound(nd);
+        CHECK(super != WPN_NONE && p_heard(super), "the needles' super detonation sound plays (%u)", (unsigned)super);
+    }
     CHECK(1000.0f - game.actors[h].health >= 60.0f + 10.0f, "60 for the explosion and 10 per needle (%f)", 1000.0f - game.actors[h].health);
     CHECK(live_projectiles() == 0, "every needle is gone");
     /* the charged bolt homes: it bends toward its target (guided 0.506 rad/s) */
@@ -1993,6 +2002,57 @@ static void seated(void) {
     CHECK(game.actors[grunt].health < health || game.actors[grunt].shield < shield, "damage still applies to a rider");
 }
 
+/* CE fidelity G / V1: a seated unit that guns its vehicle (gameplay_set_gunner_ops) runs the combat fire model with the vehicle weapon's firing variant
+ * (actor_combat.c:441) and hands the trigger and the burst aim to the level; a passenger (weapon_of 0) still never fires. Over c40's weapons.bin. */
+static int g_pulls, g_calls, g_slot = -1;
+static unsigned g_kind;
+static float g_aim[3];
+static int g_weapon_of(void *user, int slot, unsigned *kind, float muzzle[3]) {
+    (void)user;
+    if (slot != g_slot) return 0;
+    *kind = g_kind;
+    memcpy(muzzle, game.actors[slot].pos, 12); muzzle[2] += 0.8f;
+    return 1;
+}
+static void g_fire(void *user, int slot, int pull, const float aim[3], float error) {
+    (void)user; (void)error;
+    if (slot != g_slot) return;
+    g_calls++; g_pulls += pull;
+    if (aim) memcpy(g_aim, aim, 12);
+}
+static void seated_gunner(void) {
+    const gameplay_gunner_ops_t ops = { g_weapon_of, g_fire };
+    unsigned turret = 0;
+    for (unsigned i = 0; i < wpn_mount_count(); i++) {
+        const wpn_def_t *d = weapon_def_any(wpn_mount_at(i)->weapon);
+        if (d && wpn_mount_at(i)->marker_count[0] == 3) turret = wpn_mount_at(i)->weapon;   /* the c gun turret: three primary markers */
+    }
+    CHECK(turret >= WPN_TYPES && wpn_vehicle_ai_fire(turret), "c40 has the turret gun and its gunner's firing variant");
+    if (turret < WPN_TYPES) return;
+    bind_weapon_tables();
+    fixture_t f = {0};
+    gameplay_world_t w = world(&f);
+    gameplay_init(&game, 1, 3);
+    float start[3] = {6, 0, 0};
+    g_slot = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    game.actors[g_slot].ai_flags |= GP_AI_SEATED;
+    g_kind = turret; g_pulls = g_calls = 0;
+    gameplay_set_gunner_ops(&ops);
+    ticks(300, &w);
+    CHECK(g_calls > 0 && g_pulls > 0, "the seated gunner pulls its vehicle's trigger (%d pulls in %d ticks)", g_pulls, g_calls);
+    CHECK(f.shots == 0 && game.actors[g_slot].pos[0] == start[0], "and fires nothing of its own, nor walks (%d own shots)", f.shots);
+    CHECK(fabsf(g_aim[0] - player[0]) < 2.0f && fabsf(g_aim[1] - player[1]) < 2.0f, "it aims at the player (%.2f %.2f)", g_aim[0], g_aim[1]);
+    g_slot = -1; g_pulls = 0;
+    gameplay_init(&game, 1, 3);
+    int rider = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    game.actors[rider].ai_flags |= GP_AI_SEATED;
+    fixture_t f2 = {0};
+    w = world(&f2);
+    ticks(300, &w);
+    CHECK(g_pulls == 0 && f2.shots == 0, "a passenger (no gun) never fires");
+    gameplay_set_gunner_ops(NULL);
+}
+
 /* ---- the player's melee fan (units.c:8996): gameplay_melee ---- */
 typedef struct { float fraction; unsigned material; int device; } mworld_t;
 static float m_trace_m(void *user, const float from[3], const float to[3], float radius, unsigned *material, int *device) {
@@ -2856,7 +2916,7 @@ int main(int argc, char **argv) {
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
-    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
+    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
     if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");

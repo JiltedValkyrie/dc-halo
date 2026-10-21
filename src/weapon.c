@@ -16,7 +16,8 @@ _Static_assert(sizeof(wpn_projectile_def_t) == 200, "weapons.bin projectile reco
 _Static_assert(sizeof(wpn_response_t) == 60, "weapons.bin material response record");
 _Static_assert(sizeof(wpn_difficulty_t) == 320, "weapons.bin difficulty record");
 _Static_assert(sizeof(wpn_ai_fire_t) == 192, "weapons.bin AI fire record");
-_Static_assert(sizeof(wpn_damage_def_t) == 140, "weapons.bin damage record");
+_Static_assert(sizeof(wpn_damage_def_t) == 144, "weapons.bin damage record");
+_Static_assert(sizeof(wpn_mount_t) == 228, "weapons.bin v6 mount record");
 _Static_assert(sizeof(wpn_melee_t) == 40, "weapons.bin melee record");
 _Static_assert(sizeof(wpn_projectile_damage_t) == 4, "weapons.bin projectile damage record");
 _Static_assert(sizeof(wpn_body_material_t) == 24, "weapons.bin body material");
@@ -25,16 +26,17 @@ _Static_assert(sizeof(wpn_body_t) == 512, "weapons.bin body record");
 _Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, reserved) == 188, "AI fire floats run from body_vitality to the last grenade field");
 
 #define TICK (1.0f / 30.0f)
-#define MAX_TRIGGERS 32      /* the 9 player triggers plus the triggers of every other weapon an actor carries */
+#define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
 #define MAX_GRENADES 4
 #define MAX_VARIANTS 64
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
-#define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 13) */
+#define MAX_PROJECTILES 32   /* distinct projectile tags per map (the largest, c40: 13 before the vehicle weapons) */
 #define MAX_RESPONSES 96     /* distinct material responses per map */
-#define MAX_DAMAGES 40       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
+#define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
-#define WEAPONS_BIN_VERSION 5   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee. An older file is refused. */
+#define WEAPONS_BIN_VERSION 6   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+                                * charge / super detonation sounds, the damage passthrough penalty. An older file is refused. */
 #define AI_FLOATS 44         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
 
 typedef struct {
@@ -47,12 +49,17 @@ typedef struct {
     uint32_t difficulty_off, aifire_off, damage_off, projdmg_off, body_off;
     uint16_t damage_count, body_count, player_body, pad;
     uint32_t melee_off;   /* version 5: WPN_TYPES wpn_melee_t, then u32[WPN_MAT_COUNT] melee hit sounds */
+    /* version 6 */
+    uint16_t vehicle_weapon_count, mount_count;   /* weapon_count == WPN_TYPES + vehicle_weapon_count */
+    uint32_t vfire_off, mount_off, sound_off;      /* vfire: wpn_ai_fire_t per vehicle weapon; sounds: u32 per trigger, then u32 per projectile */
+    uint16_t vehicle_collision, pad2;              /* matg falling damage `vehicle collision damage`: damage block index (WPN_NO_BODY none) */
+    float vehicle_collision_damage[3];             /* its jpt! damage lower bound, lo, hi */
 } header_t;
-_Static_assert(sizeof(header_t) == 80, "weapons.bin header");
+_Static_assert(sizeof(header_t) == 112, "weapons.bin header");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
-    wpn_def_t weapons[WPN_TYPES];
+    wpn_def_t weapons[WPN_TYPES + WPN_MAX_VEHICLE_WEAPONS];   /* v6: the vehicle weapons after the eight kinds */
     wpn_trigger_def_t triggers[MAX_TRIGGERS];
     wpn_grenade_def_t grenades[MAX_GRENADES];
     wpn_variant_t variants[MAX_VARIANTS];
@@ -66,6 +73,12 @@ static struct {
     wpn_body_t bodies[MAX_BODIES];
     wpn_melee_t melee[WPN_TYPES];
     uint32_t melee_sounds[WPN_MAT_COUNT];
+    wpn_ai_fire_t vfire[WPN_MAX_VEHICLE_WEAPONS];    /* v6, parallel to weapons[WPN_TYPES..] */
+    wpn_mount_t mounts[WPN_MAX_MOUNTS];              /* v6, sorted by vehi tag */
+    uint32_t trigger_sounds[MAX_TRIGGERS], super_sounds[MAX_PROJECTILES];   /* v6 sounds block */
+    unsigned vehicle_weapon_count, mount_count;
+    unsigned vehicle_collision;                      /* v6: damage index of the run-over jpt!, WPN_NO_BODY none */
+    float vehicle_collision_damage[3];
     unsigned trigger_count, grenade_count, variant_count, item_count, projectile_count, response_count, damage_count, body_count;
     unsigned player_body;
     int loaded;
@@ -157,11 +170,13 @@ int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
     if (!data || size < sizeof(h)) return -1;
     memcpy(&h, data, sizeof(h));
-    if (memcmp(h.magic, "DCWP", 4) || h.version != WEAPONS_BIN_VERSION || h.weapon_count != WPN_TYPES || h.trigger_count > MAX_TRIGGERS ||
+    if (memcmp(h.magic, "DCWP", 4) || h.version != WEAPONS_BIN_VERSION || h.vehicle_weapon_count > WPN_MAX_VEHICLE_WEAPONS ||
+        h.weapon_count != WPN_TYPES + h.vehicle_weapon_count || h.mount_count > WPN_MAX_MOUNTS || h.trigger_count > MAX_TRIGGERS ||
         h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
         h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
-        h.body_count > MAX_BODIES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count)) return -1;
-    const struct { uint32_t off, count, size; } blocks[13] = {
+        h.body_count > MAX_BODIES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count) ||
+        (h.vehicle_collision != WPN_NO_BODY && h.vehicle_collision >= h.damage_count) || !finite_bits(h.vehicle_collision_damage, 3)) return -1;
+    const struct { uint32_t off, count, size; } blocks[16] = {
         { h.weapon_off, h.weapon_count, sizeof(wpn_def_t) }, { h.trigger_off, h.trigger_count, sizeof(wpn_trigger_def_t) },
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
         { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
@@ -169,16 +184,18 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, sizeof(wpn_ai_fire_t) },
         { h.damage_off, h.damage_count, sizeof(wpn_damage_def_t) }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
         { h.body_off, h.body_count, sizeof(wpn_body_t) },
-        { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) } };
+        { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) },
+        { h.vfire_off, h.vehicle_weapon_count, sizeof(wpn_ai_fire_t) }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
+        { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 } };
     uint32_t expected = sizeof(h);
-    for (int b = 0; b < 13; b++) {   /* the blocks follow each other exactly */
+    for (int b = 0; b < 16; b++) {   /* the blocks follow each other exactly */
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
     if (expected != size) return -1;
     const uint8_t *p = data;
     const wpn_def_t *weapons = (const void *)(p + h.weapon_off);
-    for (unsigned k = 0; k < WPN_TYPES; k++) {   /* every trigger index stays inside the trigger table */
+    for (unsigned k = 0; k < h.weapon_count; k++) {   /* every trigger index stays inside the trigger table (the vehicle weapons too) */
         wpn_def_t d;
         memcpy(&d, &weapons[k], sizeof(d));
         if ((unsigned)d.first_trigger + d.trigger_count > h.trigger_count) return -1;
@@ -253,7 +270,23 @@ int weapon_defs_load(const void *data, uint32_t size) {
         if ((m.damage != WPN_NO_DAMAGE && m.damage >= h.damage_count) || (m.response != WPN_NO_DAMAGE && m.response >= h.damage_count) ||
             !finite_bits(&m.damage_min, 6)) return -1;
     }
-    memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * WPN_TYPES);
+    for (unsigned i = 0; i < h.vehicle_weapon_count; i++) {   /* v6: the gunners' fire rows, finite numbers */
+        wpn_ai_fire_t a;
+        memcpy(&a, p + h.vfire_off + i * sizeof(a), sizeof(a));
+        if (a.body != WPN_NO_BODY || !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
+    }
+    for (unsigned i = 0; i < h.mount_count; i++) {   /* v6: a mount names a vehicle weapon, its markers fit, numbers are finite, sorted by vehi tag */
+        wpn_mount_t mt;
+        memcpy(&mt, p + h.mount_off + i * sizeof(mt), sizeof(mt));
+        if (mt.weapon < WPN_TYPES || mt.weapon >= h.weapon_count || mt.marker_count[0] > WPN_MOUNT_MARKERS || mt.marker_count[1] > WPN_MOUNT_MARKERS ||
+            !finite_bits(&mt.yaw_lo, 6 + 2 * WPN_MOUNT_MARKERS * 6) || mt.yaw_lo > mt.yaw_hi || mt.pitch_lo > mt.pitch_hi) return -1;
+        if (i) {
+            uint32_t prev;
+            memcpy(&prev, p + h.mount_off + (i - 1) * sizeof(mt), 4);
+            if (prev >= mt.vehi_tag) return -1;
+        }
+    }
+    memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
     memcpy(table.grenades, p + h.grenade_off, sizeof(wpn_grenade_def_t) * h.grenade_count);
     memcpy(table.variants, p + h.variant_off, sizeof(wpn_variant_t) * h.variant_count);
@@ -267,6 +300,13 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.bodies, p + h.body_off, sizeof(wpn_body_t) * h.body_count);
     memcpy(table.melee, p + h.melee_off, sizeof(table.melee));
     memcpy(table.melee_sounds, p + h.melee_off + sizeof(table.melee), sizeof(table.melee_sounds));
+    memcpy(table.vfire, p + h.vfire_off, sizeof(wpn_ai_fire_t) * h.vehicle_weapon_count);
+    memcpy(table.mounts, p + h.mount_off, sizeof(wpn_mount_t) * h.mount_count);
+    memcpy(table.trigger_sounds, p + h.sound_off, 4u * h.trigger_count);
+    memcpy(table.super_sounds, p + h.sound_off + 4u * h.trigger_count, 4u * h.projectile_count);
+    table.vehicle_weapon_count = h.vehicle_weapon_count; table.mount_count = h.mount_count;
+    table.vehicle_collision = h.vehicle_collision;
+    memcpy(table.vehicle_collision_damage, h.vehicle_collision_damage, sizeof(table.vehicle_collision_damage));
     table.trigger_count = h.trigger_count; table.grenade_count = h.grenade_count;
     table.variant_count = h.variant_count; table.item_count = h.item_count;
     table.projectile_count = h.projectile_count; table.response_count = h.response_count;
@@ -281,7 +321,8 @@ int weapon_defs_load_file(const char *path) {
     static uint8_t buffer[sizeof(header_t) + sizeof(table.weapons) + sizeof(table.triggers) + sizeof(table.grenades) +
                           sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
                           sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
-                          sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds)];
+                          sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
+                          sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds)];
     size_t n = fread(buffer, 1, sizeof(buffer), f);
     int more = fgetc(f) != EOF;
     fclose(f);
@@ -307,6 +348,60 @@ const wpn_melee_t *weapon_melee(unsigned kind) {
 
 uint32_t weapon_melee_hit_sound(unsigned material_type) {
     return table.loaded && material_type < WPN_MAT_COUNT ? table.melee_sounds[material_type] : WPN_NONE;
+}
+
+/* ---- weapons.bin v6: the vehicle weapons ---- */
+unsigned wpn_vehicle_weapon_count(void) { return table.loaded ? table.vehicle_weapon_count : 0; }
+
+const wpn_def_t *weapon_def_any(unsigned kind) {
+    if (kind < WPN_TYPES) return weapon_def(kind);
+    return table.loaded && kind < WPN_TYPES + table.vehicle_weapon_count ? &table.weapons[kind] : NULL;
+}
+
+const wpn_trigger_def_t *weapon_trigger_any(unsigned kind, unsigned trigger) {
+    if (kind < WPN_TYPES) return weapon_trigger(kind, trigger);
+    const wpn_def_t *d = weapon_def_any(kind);
+    if (!d || trigger >= d->trigger_count || (unsigned)d->first_trigger + trigger >= table.trigger_count) return NULL;
+    return &table.triggers[d->first_trigger + trigger];
+}
+
+const wpn_ai_fire_t *wpn_vehicle_ai_fire(unsigned kind) {
+    if (!table.loaded || kind < WPN_TYPES || kind >= WPN_TYPES + table.vehicle_weapon_count) return NULL;
+    const wpn_ai_fire_t *a = &table.vfire[kind - WPN_TYPES];
+    return a->firing_tag != WPN_NONE ? a : NULL;
+}
+
+unsigned wpn_mount_count(void) { return table.loaded ? table.mount_count : 0; }
+const wpn_mount_t *wpn_mount_at(unsigned i) { return table.loaded && i < table.mount_count ? &table.mounts[i] : NULL; }
+
+const wpn_mount_t *wpn_mount_for_vehi(uint32_t tag) {
+    for (unsigned i = 0; table.loaded && i < table.mount_count; i++) if (table.mounts[i].vehi_tag == tag) return &table.mounts[i];
+    return NULL;
+}
+
+uint32_t wpn_trigger_charging_sound(unsigned trigger_index) {
+    return table.loaded && trigger_index < table.trigger_count ? table.trigger_sounds[trigger_index] : WPN_NONE;
+}
+
+uint32_t wpn_projectile_super_sound(const wpn_projectile_def_t *p) {
+    if (!table.loaded || !p || p < table.projectiles || p >= table.projectiles + table.projectile_count) return WPN_NONE;
+    return table.super_sounds[p - table.projectiles];
+}
+
+const wpn_damage_def_t *wpn_vehicle_collision(float damage[3]) {
+    if (!table.loaded || table.vehicle_collision >= table.damage_count) return NULL;
+    if (damage) memcpy(damage, table.vehicle_collision_damage, sizeof(table.vehicle_collision_damage));
+    return &table.damages[table.vehicle_collision];
+}
+
+uint32_t weapon_charge_sound(unsigned kind) {
+    const wpn_def_t *d = weapon_def_any(kind);
+    if (!d || !table.loaded) return WPN_NONE;
+    for (unsigned t = 0; t < d->trigger_count; t++) {   /* weapons.c:2915 the trigger's charging effect first */
+        uint32_t s = wpn_trigger_charging_sound((unsigned)d->first_trigger + t);
+        if (s != WPN_NONE) return s;
+    }
+    return d->charge_sound;
 }
 
 const wpn_damage_def_t *wpn_damage_at(unsigned index) {
@@ -830,7 +925,7 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         !((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f)) {
         w->trigger_state = WPN_TRIGGER_CHARGING;
         w->charge_t = (float)t0->charging_ticks * TICK;
-        return ev;
+        return ev | WPN_EV_CHARGING;
     }
     ev |= fire(w, 0, eye, dir);
     if ((t0->flags & WPN_TRIGGER_LATCHED) && (ev & WPN_EV_FIRE)) w->trigger_state = WPN_TRIGGER_LOCKED;

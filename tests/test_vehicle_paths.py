@@ -83,7 +83,7 @@ class RuntimeReaderTests(unittest.TestCase):
     def test_the_runtime_checks_pass(self):
         out = self.run_exe()
         self.assertIn("0 failures", out)
-        self.assertIn("47 paths", out)
+        self.assertIn("48 paths", out)   # 47 + the Chief's aim row (CE fidelity A2)
 
     def test_the_file_holds_the_four_foehammer_chains_and_the_thirteen_dropship_chains(self):
         import json
@@ -99,7 +99,7 @@ class RuntimeReaderTests(unittest.TestCase):
                           "rubble_rock_cship": [33, 34, 35], "rubble_middle_cship": [36, 37, 38], "rubble_boat_cship": [39, 40, 41], "river_boat_cship": [42, 43, 44],
                           "midcliff_cship_1": [57], "midcliff_cship_2": [56], "midriver_cship_1": [58], "midrubble_cship_1": [59],
                           "pass_banshee_1": [900, 902], "pass_banshee_2": [901, 902],   # P-C4: the Banshee flights (recording = 900 + the command list)
-                          "lifeboat_1": [9], "lifeboat_2": [10], "lifeboat_3": [8], "intro_pod": [54], "intro_pod_2": [61]})   # P-C5: the five lifepod_entry
+                          "lifeboat_1": [9], "lifeboat_2": [10], "lifeboat_3": [8], "intro_pod": [54], "intro_pod_2": [60, 61]})   # P-C5: the five lifepod_entry; A2: 60 = the aim of the Chief seated in intro_pod_2
 
     def test_the_runtime_pose_equals_the_reference_reader_on_every_path(self):
         """The runtime's key cursor, lerp and nlerp against decode_path (float64): the contract of the DCVP section of the spec."""

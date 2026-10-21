@@ -14,7 +14,9 @@
 #include <stdint.h>
 #include "chasecam.h"
 
-#define VEHICLE_MAX 10                 /* P-A1: measured peak of concurrently created a30 vehicles (8) plus 2; table-full eviction covers the rest */
+#define VEHICLE_MAX 36                 /* CE fidelity G0 (docs/VEHICLES.md "Caps"): the most vehicle placements one structure BSP holds, b40_a 35 (14 turrets, 10 ghosts, 3 wraiths, 2 hogs, 2 banshees,
+                                        * 2 dropships, scorpion, pelican), plus 1; OpenCE keeps every created object alive, so no shipped BSP evicts. Was 10 (P-A1: a30 peak 8 + 2) */
+#define VEHICLES_T_MAX_BYTES 12288     /* vehicles_t is copied whole into every checkpoint (SPEC D11): RAM, two copies (live + checkpoint); was 4 KB at VEHICLE_MAX 10 */
 #define VEHICLE_MAX_POINTS 32          /* OpenCE MAXIMUM_MASS_POINTS_PER_PHYSICS */
 #define VEHICLE_MAX_SEATS 16           /* P-B1: Pelican 12 seats, c_dropship 14 */
 #define VEHICLE_MAX_SUSPENSION 8       /* units/vehicles.c update_suspension keeps the first 8 */
@@ -36,7 +38,9 @@ typedef struct {
     char magic[4];
     uint16_t version, material_count, type_count, placement_count;
     uint32_t off_types, off_physics, off_points, off_powered, off_suspension, off_seats, off_placements, off_strings, off_camera_tracks, off_materials;
-} dcvh_header_t;                                        /* 52 */
+    uint32_t off_spheres;                               /* v2 (CE fidelity F): the hull spheres, the last table */
+} dcvh_header_t;                                        /* 56 */
+#define DCVH_VERSION 2
 typedef struct {
     uint32_t vehi_tag, model_tag, antr_tag, phys_tag, coll_tag;
     uint8_t vehicle_type, type_flags;                   /* type_flags bit 0: physics radius > 0 (the plane path of phase C) */
@@ -55,7 +59,22 @@ typedef struct {
     uint16_t steer_frames, speed_frames;
     int16_t marker_engine, marker_headlight, marker_taillight, icon_text;   /* icon_text: the object's `hud text message index`, a string of the globals' alternate icon text (the vehicle's name in the enter prompt), -1 none */
     float lod_cutoff[5];
-} dcvh_type_t;                                          /* 184 */
+    /* v2 (CE fidelity F, docs/VEHICLES.md "Banshee combat and damage"; tools/assets/export_vehicles.py damage_and_ai): the body (coll resistance, unit) and the AI pilot's numbers */
+    float body_vitality;                                /* coll `maximum body vitality`; 0: no body damage at all (damage.c:1193-1211 inverse maximum 0: the campaign Warthog) */
+    float body_destroyed_threshold;                     /* coll; < 0: object_destroy once the body falls below it (damage.c:1338) */
+    float child_damage_fraction;                        /* the unit's `rider damage fraction`: damage.c:1597 pass-through (1 - jpt vehicle_passthrough_penalty) x this */
+    uint32_t coll_flags;                                /* coll resistance flags, DCVH_RESIST_* */
+    float hull_body_mult;                               /* `body damage multiplier` of the hull material (the indirect damage material, else material 0) */
+    uint16_t hull_material, first_sphere, sphere_count, pad_v2;   /* hull_material: OpenCE material type 0..32, 0xFFFF none */
+    float ai_destination_radius, ai_avoidance_distance, ai_strafing_stop_range, ai_charge_repeat_time;   /* vehi ai fields: wu, wu, wu, seconds */
+    float ai_fire_range, ai_combat_lo, ai_combat_hi, ai_melee_range;  /* the first weapon's actor firing parameters (actor_combat.c:441): wu; 0 none */
+} dcvh_type_t;                                          /* 244 */
+typedef struct { float pos[3], radius; } dcvh_sphere_t; /* 16: a hull sphere in the model frame (the coll `pathfinding spheres` at the bind pose) */
+/* damage.c:234 _damage_resistance_* bits of coll_flags */
+#define DCVH_RESIST_TAKES_BODY_DAMAGE_FOR_CHILDREN (1u << 1)
+#define DCVH_RESIST_CHILDREN_TAKE_AREA_DAMAGE (1u << 3)
+#define DCVH_RESIST_ONLY_HURT_BY_EXPLOSIVES (1u << 5)
+#define DCVH_RESIST_ONLY_HURT_WHILE_OCCUPIED (1u << 6)
 typedef struct {
     float mass, moment_scale, com[3], density, gravity_scale, ground_friction, ground_depth, ground_damp, ground_k1, ground_k0;
     float water_friction, water_depth, water_density, air_friction, xx, yy, zz, radius;
@@ -123,6 +142,8 @@ typedef struct {
     const dcvh_placement_t *placements;
     const float (*camera_tracks)[27];                    /* 9 control points x (i, j, k) */
     const dcvh_material_t *materials;
+    const dcvh_sphere_t *spheres;                       /* v2: the hull spheres (dcvh_type_t.first_sphere / sphere_count) */
+    uint32_t sphere_total;
     uint16_t type_count, placement_count, material_count, camera_track_count;
     uint32_t point_total, powered_total, susp_total, seat_total;
     /* P-C2 (vehicle_paths_load): the baked paths of the scripted ships; none = every non simulated type stays where the scenario puts it */
@@ -132,6 +153,8 @@ typedef struct {
     uint16_t path_count;
     uint32_t kinematic_mask;                            /* bit t: palette type t has a placement some path belongs to (the Pelican): created, moved by its path, drawn */
     const vehicle_marker_t *seat_markers;               /* the caller's seat markers, VEHICLE_MAX_SEATS per palette type (a cargo seat's pose); NULL: the carrier's model origin */
+    uint32_t armed_mask;                                /* CE fidelity G / V1: bit t = palette type t has a weapon (weapons.bin v6 mount; the level sets it). A fixed type (the gun
+                                                         * turret) with its bit is enterable by the player (units.c :1486: nothing in OpenCE keeps the player off a turret) */
 } vehicle_defs_t;
 
 /* vehicles_load results */
@@ -148,8 +171,8 @@ int vehicle_type_simulated(const dcvh_type_t *t);
  * gunner seat a squad unit takes (ai_go_to_vehicle) and the player does not (no turret weapon or projectile in weapons.bin, docs/VEHICLES.md "Gun turrets"). */
 #define DCVH_VEHICLE_TURRET 6
 int vehicle_type_fixed(const dcvh_type_t *t);
-/* Dreamcast adaptation (not OpenCE, which keeps every object alive): a50 places 14 turrets in its one exterior BSP beside the ships, and the table has VEHICLE_MAX 10 slots (vehicles_t must stay
- * in 4 KB; the checkpoint copies it). A fixed vehicle exists only while the focus (the player) is within VEHICLE_FIXED_NEAR wu of its placement and goes (vehicle_destroy: the object lives on, as in
+/* Dreamcast adaptation (not OpenCE, which keeps every object alive): a50 places 14 turrets in its one exterior BSP beside the ships, and the table had VEHICLE_MAX 10 slots when this rule was made
+ * (CE fidelity G0 raised it to 36; the rule stays: a far turret costs a slot, a sound source and a draw for nothing). A fixed vehicle exists only while the focus (the player) is within VEHICLE_FIXED_NEAR wu of its placement and goes (vehicle_destroy: the object lives on, as in
  * another BSP) beyond VEHICLE_FIXED_FAR, so the table never thrashes through its eviction rule (pick_eviction + the level's reconcile would evict and re-create every frame). The gap between the
  * two is a hysteresis. A gunner that sat in a far turret stands beside it when the turret comes back (its seat reservation went with the slot); the units that far are not resident anyway.
  * Returns 1 for every other type, and 1 when there is no focus yet. `live`: the placement has a vehicle now. */
@@ -192,7 +215,20 @@ typedef struct {
     uint16_t door_tick, door_prev_tick;                 /* ticks the current state has run (its frame), and how long the previous one had run when it was left */
     uint8_t driver_seat, gunner_seat;                   /* work item E: seat index + 1 of the driver / gunner seat a NON-player unit holds (0 none); `driver` / `gunner` is then its actor slot + 1, or
                                                          * VEHICLE_RESERVED_SLOT while a boarded squad unit is not resident (vehicle_ride_bind keeps it true) */
+    /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the body, and the AI pilot of a fighter (vehicle_fighter_*) */
+    float body;                                         /* object.body_vitality: 1 full, depleted below 0 (damage.c:1253 / :1346); VEH_F_DAMAGED while it is not 1 */
+    float fly_goal[3];                                  /* where the AI pilot flies now: a go to point, a firing position, the target (strafing), or 3 wu ahead (actor_moving.c:2226) */
+    float fly_radius;                                   /* the live command list's `set radius` (action_obey.c), 0 none */
+    int16_t fly_list, fly_pos;                          /* the live command list (scenario command list index, -1 none); the firing position held (candidate id, -1 none) */
+    int16_t fly_discard[2];                             /* the positions it left last (actor_discard_firing_position, actor_firing_position.c:1078; id + 1, 0 none) */
+    uint16_t fly_timer, fly_charge;                     /* ticks to the next firing position choice; ticks since the last strafing charge (actions.c:2370 last_vehicle_charge_time) */
+    uint8_t fly_atom, fly_mode, fly_stuck, fly_pad;     /* the list's next atom; VEH_FLY_*; ticks the sweep was blocked in a row */
 } vehicle_t;
+/* CE fidelity F: vehicle_t.flags bits (above the datum bits; the save writes the conditional fields only when they are set, so a SAVE_VERSION 6 file reads unchanged) */
+#define VEH_F_DAMAGED (1u << 6)                         /* body != 1: the save writes `body` */
+#define VEH_F_FLY_LIST (1u << 7)                        /* a live command list flies the fighter: the save writes fly_list, fly_atom, fly_radius */
+#define VEH_F_DEAD (1u << 8)                            /* the body was depleted (damage.c:563 object_deplete_body: _object_dead_bit); no more damage */
+enum { VEH_FLY_NONE = 0, VEH_FLY_LIST = 1, VEH_FLY_FIGHT = 2, VEH_FLY_STRAFE = 3 };
 enum { VEH_DOOR_IDLE = 0, VEH_DOOR_OPENING = 1, VEH_DOOR_CLOSING = 2 };
 #define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
 #define VEHICLE_RESERVED_SLOT 99                        /* v->driver / v->gunner of a seat held by a reserved (spawn id) rider that has no actor slot right now: any value >= 0 but 0 (the player) */
@@ -227,7 +263,7 @@ typedef struct {
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
 } vehicles_t;
-typedef char vehicles_t_must_fit_4k[(sizeof(vehicles_t) <= 4096) ? 1 : -1];
+typedef char vehicles_t_must_fit_checkpoint[(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES) ? 1 : -1];
 
 /* The driver's control, copied by unit_update only while the vehicle has a driver (no driver = zero throttle). */
 typedef struct {
@@ -361,6 +397,33 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
  * reach becomes an ENTER_VEHICLE offer (through vehicle_action_offer). The un-flip action is not modelled (F13). Returns 1 when the offer was taken. */
 int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                            float player_speed2, vehicle_action_t *action);
+/* CE fidelity G / V2 un-flip (game/players.c :4161-4168 the FLIP_VEHICLE offer, :1962-1991 the action, units/vehicles.c :2500-2561 the upending torque):
+ * a vehicle that is not upright (up.z <= VEHICLE_FLIP_MIN_UP_Z), not upending, not dead and has no driver is offered to the player whose bounding sphere
+ * touches its own (objects_in_sphere of the player's bounding sphere: the cyborg's radius 0.45, matg player unit of every map). vehicle_flip sets the
+ * upending bit and the approach type (players.c `approach_type` is vehicle_datum `upending_type`: both byte 5 of the vehicle part, vehicle_datum.h :28
+ * / players.c :380), records the last vehicle exit (unit.last_vehicle_index, game_time_at_last_vehicle_exit) and wakes it; vehicle_tick then spins it
+ * for up to 30 ticks while up.z <= 0.9 at the type's flip_min .. flip_max (`minimum` / `maximum flipping angular velocity`). Dreamcast: only the
+ * simulated types (the Warthog) take the offer: a kinematic ship has no physics to roll. Returns 1 when the flip began. */
+#define VEHICLE_PLAYER_BOUNDING_RADIUS 0.45f
+int vehicle_flip(vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float player_origin[3]);
+
+/* CE fidelity G / V2 run-over: physics/physics.c :1298 physics_compute_unit_collisions (every vehicle whose physics runs looks for bipeds in its bounding
+ * sphere) and :1059 physics_compute_biped_collision (the biped's physics pill against the vehicle's collision model; on contact the biped is accelerated
+ * by 0.5 (normalize(normalize(biped - vehicle centre) + 0.8 up) * max(|v|, 0.1) + v) and moved 2x that, then damaged by matg `vehicle collision damage`
+ * unless it left this vehicle less than 90 ticks ago or the vehicle is slow: |v| <= 1/15 wu/tick and |v - biped v|^2 <= 1/900). Portable part: the
+ * contact and the numbers; the level moves and damages the units. DREAMCAST ADAPTATION: the collision model is the coll's pathfinding spheres (the hull
+ * spheres of DCVH v2, phase F): contact = the pill (base .. base + height up, grown by width) touches a sphere; collision_fix_pill is the level's mover. */
+#define VEHICLE_RUNOVER_SLOW 0.06666667f      /* physics.c :1145 vehicle_speed > 1/15 wu/tick */
+#define VEHICLE_RUNOVER_RELATIVE2 0.0011111111f   /* physics.c :1149 the relative speed squared */
+#define VEHICLE_RUNOVER_GRACE 90               /* physics.c :1143 ticks after leaving that vehicle */
+typedef struct {
+    float accel[3];                            /* the biped's new velocity part (biped_accelerate), wu/tick */
+    float move[3];                             /* base += accel * 2 (the pill is moved there, collision_fix_pill) */
+    uint8_t damage;                            /* 1: cause the vehicle collision damage (the speed rule; the caller adds the 90 tick grace) */
+} vehicle_runover_t;
+/* 1 when vehicle vi (created, simulated, moving: not at rest, no parent) is in contact with the pill; base = the pill's bottom centre (feet + width). */
+int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float base[3], float height, float width, const float biped_vel[3],
+                    vehicle_runover_t *out);
 
 /* the seat state machine of the player (units.c unit_enter_seat, unit_try_and_exit_seat, unit_exit_seat_end) */
 enum { VEHICLE_PHASE_SEATED = 0, VEHICLE_PHASE_ENTERING = 1, VEHICLE_PHASE_EXITING = 2, VEHICLE_PHASE_EXIT_DONE = 3 };
@@ -429,6 +492,14 @@ enum { VEHICLE_SOUND_SUSPENSION = 0, VEHICLE_SOUND_CRASH = 1 };
 typedef struct { int16_t vehicle; uint8_t kind, pad; float scale; } vehicle_sound_event_t;
 int vehicle_pop_sound_event(vehicle_sound_event_t *out);
 void vehicle_sound_events_clear(void);
+
+/* Slip events (vehicles.c create_slipping_effects): a mass point on the ground slipping faster than 0.03 wu/tick. event 9 / 10 (the point's
+ * `metallic` flag), material the ground material, pos the contact point, forward the effect's forward (not unit), scale 0..1. Cosmetic: the
+ * level drains them each frame into src/matfx.c; 4 ticks x the awake vehicles x 9 points fit, the rest of a tick is dropped. */
+#define VEHICLE_SLIP_RING (VEHICLE_MAX_STEPS * VEHICLE_MAX_AWAKE * 9)
+typedef struct { int16_t vehicle; uint8_t event, material; float pos[3], forward[3], scale; } vehicle_slip_event_t;
+int vehicle_pop_slip_event(vehicle_slip_event_t *out);
+void vehicle_slip_events_clear(void);
 /* Validate a vehpaths.bin blob (4 byte aligned, owned by the caller) against the already loaded defs and fill the path fields.  0 or a VEHICLE_LOAD_* code. */
 int vehicle_paths_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* Row index of the path of (scenario object name, recording), -1 none. */
@@ -557,5 +628,65 @@ void vehicle_bounding_centre(const vehicle_defs_t *defs, const vehicle_t *v, flo
 #define VEHICLE_NEAR_SAVE_DISTANCE2 100.0f
 #define VEHICLE_MOVING_SPEED2 (1.0f / 900.0f)
 int vehicle_moving_near(const vehicles_t *vs, const vehicle_defs_t *defs, const float centre[3]);
+
+/* ---- CE fidelity F (item 12): Banshee combat and damage (docs/VEHICLES.md "Banshee combat and damage") ----
+ * OpenCE: objects/damage.c object_cause_damage :1430 (the damaged list of the object and its parents :1517-1543, children never in it), object_damage_body
+ * :1158-1253 (only_hurt_while_occupied :1179, the inverse maximum :1193-1211, the material modifier :1222), :1338-1368 (destroyed threshold, object_deplete_body),
+ * object_deplete_body :550-600 (dead bit, unit_kill of every seated biped), :1588-1630 (pass-through to the driver and player riders, not for area damage);
+ * objects/objects.c :1843-1850 (an attached child has no cluster: objects_in_sphere never finds a rider), damage.c :2600-2615 (children_take_area_damage). */
+/* A created, living vehicle whose type has a body (body_vitality > 0) and hull spheres. Scope of phase F: the Banshee (a30's only coll with a body); a vehicle
+ * with body 0 (the campaign Warthog, the Pelican, the dropships) neither takes damage nor blocks shots in the port yet (phase G widens it). */
+int vehicle_hittable(const vehicle_defs_t *defs, const vehicle_t *v);
+/* The hull hit volume: the nearest hull sphere of a hittable vehicle on the segment from + dir * [0, max_dist] (dir a unit vector), each sphere grown by
+ * `radius` (a projectile's collision radius). skip: a slot not tested (the shooter's own vehicle), -1 none. Returns the slot and *dist / normal (unit, away
+ * from the struck sphere's centre), -1 for none. DREAMCAST ADAPTATION: OpenCE's collision_test_vector walks the coll BSP of every node (CPU); the port tests
+ * the coll tag's own pathfinding spheres (11 on the Banshee), so a shot through a gap between them misses and the struck material is always the hull's. */
+int vehicle_hull_ray(const vehicles_t *vs, const vehicle_defs_t *defs, const float from[3], const float dir[3], float max_dist, float radius, int skip,
+                     float *dist, float normal[3]);
+/* Distance from `point` to the nearest hull sphere surface of vehicle vi (0 inside one); -1 when it is not hittable. Area damage measures to it. */
+float vehicle_hull_distance(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]);
+/* 1 when a driver sits in it: the player at the wheel, an AI driver, or the seated pilot of a fighter (units.c unit.driver_object_index, damage.c:1179). */
+int vehicle_driven(const vehicle_t *v);
+/* The actor slot of the AI driver (the bound pilot of a fighter, or an actor in the driver seat), -1 none: the pass-through target of damage.c:1612. */
+int vehicle_driver_actor(const vehicle_t *v);
+/* object_damage_body of a vehicle: the body loses `fraction` (the caller already divided by the difficulty scaled maximum and applied the material modifier,
+ * damage.c:1211-1222). Below 0 it dies (object_deplete_body): VEH_F_DEAD, the pilot of a fighter is lost (the ship falls: fall_tick) and queued in pilot_kill
+ * (the level kills him: unit_kill); a vehicle with body_destroyed_threshold < 0 below it is destroyed (vehicle_delete). Returns 1 when this call depleted the
+ * body, 0 else (no effect on a dead or unhittable vehicle, or a fraction that is not > 0). */
+int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fraction);
+
+/* The AI pilot of a fighter (12b). OpenCE: ai/action_obey.c (a command list; at its end the action is none :539-541 and the actor searches / fights), ai/actor_moving.c
+ * :2226-2243 (a flying driver with no path moves 3 wu ahead along its facing: it never stops), :3251 (moves in 3D, all turns allowed), ai/actor_firing_position.c
+ * :1744 actor_select_firing_position (a driver's range 80 wu), pre_evaluator_global :1310-1340 (heading within 30 wu), pre_evaluator_attack :2664 (attack and combat
+ * range), post_evaluator_global :589 (the flying 3D line, path_3d_available), post_evaluator_attack :827 (line of sight to the target), ai/actions.c :2362-2402 /
+ * :2449-2492 (the vehicle strafing charge: every ai_charge_repeat_time, a flying driver farther than its melee range with a clear line flies at the target until
+ * within ai_strafing_stop_range, or twice it while it no longer faces it), units/vehicles.c :2395-2412 (the Banshee's physics radius is -1: the NEW fighter law,
+ * update_alien_fighter_physics_new :936; the port flies it with the same kinematic law as the P-C4 bake, recorded_paths.py _flight_tick). */
+#define VEHICLE_FIGHTER_LIST_BASE 900                   /* convert_campaign.py BANSHEE_RECORDING_BASE: a fighter's "recording" is this + its scenario command list */
+#define VEHICLE_FIGHTER_DRIVER_RANGE 80.0f              /* actor_firing_position.c :1797 maximum_allowable_range of a vehicle driver */
+#define VEHICLE_FIGHTER_AHEAD 3.0f                      /* actor_moving.c :2236 the point a driver with no path flies at */
+#define VEHICLE_FIGHTER_ARRIVE 0.12f                    /* recorded_paths.py BANSHEE_ARRIVE: the smallest go to tolerance */
+#define VEHICLE_FIGHTER_MAX_CANDIDATES 64
+enum { VEH_ATOM_END = 0, VEH_ATOM_GO_TO = 1, VEH_ATOM_SET_RADIUS = 2, VEH_ATOM_DIE = 3, VEH_ATOM_OTHER = 4 };
+typedef struct { uint8_t kind, keep_moving, pad[2]; float point[3], radius; } vehicle_fly_atom_t;
+typedef struct { float pos[3]; int16_t id, pad; } vehicle_fly_cand_t;   /* a firing position: where, and its index in the pilot's encounter */
+/* What the AI flight needs from the level (ai.bin, the actors, the BSP). user: the ops' own. All may be NULL except atom for vehicle_fighter_command. */
+typedef struct {
+    int (*atom)(void *user, int list, int index, vehicle_fly_atom_t *out);                 /* the index-th atom of scenario command list `list`; 0 past its end */
+    int (*target)(void *user, int pilot_slot, float pos[3]);                               /* 1: the pilot knows a combat target (its body centre); 0 none; -1 the pilot does not
+                                                                                             * think now (dormant, braindead, the AI off): the ship holds its flight and slows (no input) */
+    int (*positions)(void *user, int pilot_slot, int engaged, vehicle_fly_cand_t *out, int max);   /* the firing positions of the pilot's squad mask (attacking when engaged, else search) */
+    float (*sight)(void *user, const float from[3], const float to[3]);                    /* line of sight clear fraction (1 clear) */
+    void *user;
+} vehicle_fighter_ops_t;
+/* NULL (the default): no AI flight; a piloted fighter keeps the P-C4 behaviour (baked paths, hover at the end). */
+void vehicle_set_fighter_ops(const vehicle_fighter_ops_t *ops);
+/* ai_command_list of a fighter's pilot, flown live (the P-C4 bake flew the same law offline; a live list starts from wherever the ship is, so a list that follows a free
+ * flight is not a translated path). Returns 1 when it started (ops set, a fighter with a seated pilot, the list has an atom), 0 else (the caller plays the baked path). */
+int vehicle_fighter_command(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int list);
+/* G's firing glue (phase G, weapons.bin v6 vehicle weapons): 1 while the AI pilot of fighter vi has a combat target within the firing variant's maximum firing distance
+ * (dcvh_type_t.ai_fire_range, the banshee pilot actv: 35 wu); target = the target's centre, *aim_dot = forward . unit(target - com) (the guns are fixed: the caller decides the
+ * cone). 0 when not AI flown, no target, out of range, dead. A strafing run (VEH_FLY_STRAFE) is actions.c's _actor_special_fire_situation_strafing (action_charge.c:111). */
+int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, float target[3], float *aim_dot);
 
 #endif

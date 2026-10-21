@@ -46,10 +46,17 @@ Model blob (little endian):
   tier    (optional, HERO_TIERS and HALO_LODS models only, last section, 32 B aligned). Header @88 tier_off u32, @92 tier_count u32: low 16 bits the
               row count (= perms), high 16 bits the geometries per row; both 0 when the model has no tiers.
               HERO_TIERS (the hands): high bits 0 = two per row; 4 B per perm: balanced geometry s16, fidelity geometry s16 (-1: lod0).
-              HALO_LODS (the Chief, the vehicles): high bits 3; far_pixels f32 (OpenCE detail_cutoff_pixels of the near slot: lod1 below that projected diameter),
-              radius f32 (the biped's bounding radius), then 6 B per perm: balanced, fidelity, xtreme geometry s16.
+              HALO_LODS (the Chief, the vehicles): high bits 3 | TIER_LADDER; far_pixels f32 (OpenCE detail_cutoff_pixels of the near slot: lod1 below that
+              projected diameter), radius f32 (the biped's bounding radius), ladder 3 x f32 (detail_cutoff_pixels of the balanced, fidelity, xtreme
+              geometries' slots: model_tier.h model_tier_cinematic), then 6 B per perm: balanced, fidelity, xtreme geometry s16.
               The tier geometries follow the tessellated alternatives (a hero tier adds none; a Halo LOD tier's visor has its own). Not in "triangles" /
-              "vertices"; "tiers" lists them. src/model_tier.h picks one by OBJECT DETAIL."""
+              "vertices"; "tiers" lists them. src/model_tier.h picks one by OBJECT DETAIL.
+  texanim (VERSION 3 only: a model with an animated or fading shader, texanim.py extend_dcmd; every other blob stays version 2 byte for byte):
+              the header grows to 128 B (data from 128, every v2 offset + 32), @96 texanim_off u32, @100 texanim_count u32 (records), @104..127 zero.
+              The section (last, 32 B aligned): 32 B head (texanim.MODEL_HEADER: object function count, vehicle flag, record count, incoming kinds
+              and rest values a..d), the object's function records (64 B each, object_functions.py / src/objfunc.h), then 80 B records
+              (texanim.RECORD = src/texanim.h texanim_rec_t), one per animated shader, its shader index in the first u16.
+              This is NOT PERF_PLAN Phase 10's strip format (that one becomes version 4)."""
 import json
 import math
 import struct
@@ -66,6 +73,7 @@ import env_reflect as er  # noqa: E402  (the Chief visor reflection record)
 import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen: x10 masked pass, invented sky ring sheen)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
+import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
                 ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
@@ -212,6 +220,7 @@ def halo_lods_of(path):
 # LOD). Xtreme falls back to the last tier (model_tier.h).
 HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
 TIER_NAMES = ("balanced", "fidelity", "xtreme")
+TIER_LADDER = 0x100   # @92 high half (model_tier.h MODEL_TIER_LADDER): a Halo LOD head with the three tier slots' detail_cutoff_pixels
 # Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; user ruling 2026-10-21): Halo's own meshes, never
 # machine decimated. halo-64's rule (near at DEFAULT_BUDGET 800, far at FAR_SHARE of it) cut the single geometry that 137 of 162 props in the
 # five built maps have to 25% of its triangles (the a10 oxy tank, 335 -> 90 triangles, came out as floating shards); OpenCE draws such a model whole at
@@ -341,7 +350,8 @@ def name32(s):
 # base map's MAP-SCALED (and animated) texcoord, not the raw one: detail uv = raw uv * model base map scale * shader map scale *
 # detail scale. The runtime's base uv is raw * the model's base map scale (header uscale / vscale) and leaves out the shader's
 # map u / v scale, so su / sv fold that in: su = detail scale * map u scale, sv = detail scale * detail v scale * map v scale.
-# Dreamcast departure: the base map's texture animation (scrolling, rotation) is not carried into the detail uv.
+# The base map's texture animation (texanim.py, DCMD v3) is carried into the detail uv by the runtime (level.c draw_part): uv x texanim
+# transform x (su, sv), as OpenCE's oT1 = t x c[-84] (no eligible detail shader of a10 / a30 / a50 / b30 animates).
 DETAIL_ENTRY = struct.Struct("<I3fBBH")   # 20 B
 DETAIL_ELIGIBLE = 1
 DETAIL_FUNCS = ("double biased multiply", "multiply", "double biased add")   # ShaderDetailFunction, OpenCE :214-252
@@ -770,6 +780,12 @@ def convert(m, tag, only_low=False):
         details.append((entry, reason))
     sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
+    # Glass (CE fidelity Phase D1, env_reflect.glass_env_source, ENV_LEVEL_GLASS): a record of its own, added once the geometry is stored, so no
+    # vertex mask (the runtime takes the pad byte as 255 for glass), tessellation or opt-out catalog applies.
+    for i, s in enumerate(shaders):
+        g = None if only_low or i in env_src else er.glass_env_source(s["shader"])
+        if g:
+            env_src[i] = (g, g.cube, er.GLASS_ENV_SPEC)
     if env_src:
         sec["env"] = b"".join(er.ENV_ENTRY.pack(*(er.env_entry(*env_src[i]) if i in env_src else er.ENV_EMPTY)) for i in range(len(shaders)))
         order.append("env")
@@ -779,9 +795,12 @@ def convert(m, tag, only_low=False):
         far_pixels = float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - k]} detail cutoff"] or 0.0)
         radius = next((float(t.node["bounding radius"]) for t in m.tags   # the object (biped, vehicle) drawn with this model
                        if t.cls in ("bipd", "vehi") and t.node["model"] and t.node["model"].tag.index == tag.index), 0.0)
+        # OpenCE models.c:1046-1050 walks every slot by its own cutoff; the runtime takes that ladder for the cinematic Chief (model_tier_cinematic)
+        ladder = [float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - SLOT_NAMES.index(slot)]} detail cutoff"] or 0.0) for slot in halo_lods[2]]
         tier_words = len(TIER_NAMES)
-        sec["tier"] = struct.pack("<2f", far_pixels, radius) + b"".join(
+        sec["tier"] = struct.pack("<5f", far_pixels, radius, *ladder) + b"".join(
             struct.pack(f"<{tier_words}h", *(tier_geom.get((ti, row[ti]), -1) for ti in range(tier_words))) for row in lod_rows)
+        tier_words |= TIER_LADDER
         order.append("tier")
     elif tier_geom:
         sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(2))) for _, best, _, _, _ in perms)
@@ -801,6 +820,10 @@ def convert(m, tag, only_low=False):
         out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
     if tier_geom:
         out[88:96] = struct.pack("<II", offs[order.index("tier")], len(perms) | tier_words << 16)
+    texanim_notes = []   # CE fidelity Phase C: an animated shader makes the blob DCMD v3 (texanim.py extend_dcmd), else it stays v2 byte for byte
+    texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
+    if texanim_sec:
+        out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=geom_vcount, triangles=geom_icount // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
@@ -811,6 +834,8 @@ def convert(m, tag, only_low=False):
                  env_extra_triangles=sum(r["triangles"] for r in tess_report))
     if tier_report:
         stats["tiers"] = tier_report
+    if texanim_notes:
+        stats["texanim"] = texanim_notes
     if prop:
         far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}

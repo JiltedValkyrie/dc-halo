@@ -2,7 +2,8 @@
  * map's weapon tags flattened). Pointer-free state may be copied for pause/checkpoints. Actor damage belongs to gameplay.c.
  * weapons.bin version 4 also carries the data the difficulty, AI fire and damage model reads (wpn_difficulty, wpn_ai_fire_t,
  * wpn_damage_def_t material modifiers, wpn_body_t collision bodies): the readers are at the end of this file; all of it is the
- * tags' numbers, resolved at export time. Version 3 files are refused (weapon_defs_load).
+ * tags' numbers, resolved at export time. Version 6 (the current one) adds the vehicle weapons, their mounts and the charge / super
+ * detonation sounds; any other version is refused (weapon_defs_load).
  * OpenCE: items/weapons.c weapon_update :3016, weapon_trigger_begin_firing :2864, weapon_trigger_fire :2591,
  * weapon_trigger_can_fire_again :1935, weapon_magazine_start_reload :1713. */
 #ifndef WEAPON_H
@@ -19,7 +20,8 @@
 
 enum { WPN_MELEE_HIT = 1, WPN_MELEE_SOUND = 2 };   /* weapon_melee_update events: the blow lands now, the swing's sound plays now */
 enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
-       WPN_EV_MISFIRE = 16, WPN_EV_OVERHEAT = 32, WPN_EV_CHARGED = 64, WPN_EV_FIRE2 = 128 };
+       WPN_EV_MISFIRE = 16, WPN_EV_OVERHEAT = 32, WPN_EV_CHARGED = 64, WPN_EV_FIRE2 = 128,
+       WPN_EV_CHARGING = 256 };   /* v6: a charge began (weapons.c:2915 the charging effect; the plasma pistol's sound is its charge attachment: weapon_charge_sound) */
 /* Record order of weapons.bin: every map writes all eight; a weapon the map lacks has tag NONE and no triggers. */
 enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };
 /* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 11, 12, 21, 22, 23, 24, 25, 26). */
@@ -110,9 +112,10 @@ typedef struct {
     uint16_t fp_ticks[WFP_COUNT];
     uint32_t fp_sound[WFP_COUNT];
     uint32_t melee_damage, model_tag;
-    uint8_t zoom_levels, pad[3];                 /* weapons.c:1218: levels step from zoom_mag_lo to zoom_mag_hi, geometrically */
+    uint8_t zoom_levels;                         /* weapons.c:1218: levels step from zoom_mag_lo to zoom_mag_hi, geometrically */
+    uint8_t chamber_ticks, pad[2];               /* v6: magazine 0 `chamber time` x 30 (weapons.c:1591 weapon_magazine_start_chamber); read by the vehicle weapons (vehweapon.c) */
     float zoom_mag_lo, zoom_mag_hi;
-    uint32_t reserved;
+    uint32_t charge_sound;                       /* v6 (reserved before): the start snd! of the weapon's charge lsnd attachment (export_weapons.py charge_sound), WPN_NONE */
 } wpn_def_t;
 
 typedef struct {
@@ -236,6 +239,7 @@ typedef struct {
     uint8_t side_effect, category, pad[2];   /* WPN_SIDE_EFFECT_* (EMP forces the shield down, damage.c:931), damage category */
     uint32_t flags;                          /* damage flags (WPN_DAMAGE_CAN_CAUSE_HEADSHOTS ...) */
     float material_modifier[WPN_MAT_COUNT];
+    float vehicle_passthrough_penalty;       /* v6: jpt! `damage vehicle passthrough penalty` (damage.c:1597: a rider takes (1 - penalty) x the vehicle's rider damage fraction) */
 } wpn_damage_def_t;
 
 /* The player's melee of one weapon (weapons.bin v5, tools/assets/export_weapons.py): the `player melee damage` / `player melee response`
@@ -284,6 +288,26 @@ typedef struct {
     wpn_body_material_t materials[WPN_BODY_MATERIALS];
     wpn_body_band_t bands[WPN_VIEWS][WPN_BODY_BANDS];
 } wpn_body_t;
+
+/* ---- weapons.bin v6: the vehicle weapons (CE fidelity G / V1, docs/WEAPON_AUDIT.md "Vehicle weapons") ---- */
+#define WPN_MAX_VEHICLE_WEAPONS 8   /* weap tags the vehicle palette names (b40: hog gun, banshee gun, scorpion cannon, turret gun, ghost gun, wraith mortar) */
+#define WPN_MAX_MOUNTS 12           /* == level.c VEHICLE_TYPES_MAX: one mount per vehicle palette type with a weapon */
+#define WPN_MOUNT_MARKERS 4         /* `primary trigger` / `secondary trigger` marker instances kept per trigger (the c gun turret has 3) */
+#define WPN_MOUNT_AIM_SCREEN 1u     /* wpn_mount_t.flags: the weapon class has an aiming screen (units.c:11497 aiming_with_euler_screen: yaw / pitch bounds apply) */
+#define WPN_MOUNT_CANNOT_ROTATE 2u  /* vehi `ai weapon cannot rotate` (actor_combat.c:424: an AI gunner's weapon vector is the vehicle forward) */
+#define WPN_MOUNT_NO_AIMING 4u      /* unit `has no aiming` */
+#define WPN_MOUNT_FROM_CAMERA 8u    /* unit `fires from camera` (unit_adjust_projectile_ray adjust_origin) */
+/* Where a vehicle's weapon fires from and how its aim moves: the vehicle model's trigger markers in the model frame at the bind pose, the aiming
+ * screen bounds of the vehicle antr (radians: yaw right negative, pitch down negative) and the unit's aiming speed limits. */
+typedef struct {
+    uint32_t vehi_tag;
+    uint16_t weapon;                         /* weapon record index (WPN_TYPES..): weapon_def_any */
+    uint8_t marker_count[2];                 /* primary / secondary trigger markers */
+    uint32_t flags;                          /* WPN_MOUNT_* */
+    float yaw_lo, yaw_hi, pitch_lo, pitch_hi;
+    float aim_velocity, aim_accel;           /* rad per tick, rad per tick^2 (0 and 0: the aim snaps, units.c:5840) */
+    float marker[2][WPN_MOUNT_MARKERS][6];   /* pos[3], forward[3] */
+} wpn_mount_t;
 
 typedef struct { float pos[3], normal[3], age; } wpn_impact;
 typedef struct { int mag, reserve, owned, overheated; float heat, age; } weapon_slot_t;
@@ -354,6 +378,26 @@ const wpn_body_material_t *wpn_body_material(const wpn_body_t *b, unsigned index
 /* The collision material a hit at height z (a fraction of standing_height; feet 0, shot from `view`) lands on, per the baked bands:
  * its index in b->materials, or -1 when the body has no bands for that view. */
 int wpn_body_band_material(const wpn_body_t *b, unsigned view, float z_fraction);
+
+/* ---- weapons.bin v6 readers (NULL / 0 / WPN_NONE until a v6 file loads) ---- */
+unsigned wpn_vehicle_weapon_count(void);
+/* Any weapon record: kind < WPN_TYPES as weapon_def, kind WPN_TYPES.. a vehicle weapon; NULL past the table. */
+const wpn_def_t *weapon_def_any(unsigned kind);
+const wpn_trigger_def_t *weapon_trigger_any(unsigned kind, unsigned trigger);   /* NULL when absent */
+/* The gunner's firing variant of a vehicle weapon (wpn_ai_fire_t of its `actor firing parameters`), NULL when it has none. */
+const wpn_ai_fire_t *wpn_vehicle_ai_fire(unsigned kind);
+/* The mount of a vehicle palette type (its vehi tag), NULL when the vehicle has no weapon. */
+const wpn_mount_t *wpn_mount_for_vehi(uint32_t vehi_tag);
+unsigned wpn_mount_count(void);
+const wpn_mount_t *wpn_mount_at(unsigned index);
+/* A trigger's `charging effect` sound by its index in the trigger table (weapon_def(k)->first_trigger + t), WPN_NONE. */
+uint32_t wpn_trigger_charging_sound(unsigned trigger_index);
+/* A projectile's `super detonation` sound (projectiles.c:1410), WPN_NONE. */
+uint32_t wpn_projectile_super_sound(const wpn_projectile_def_t *p);
+/* matg falling damage `vehicle collision damage` (physics.c:1150 the run-over): its damage effect and (damage lower bound, lo, hi); NULL none. */
+const wpn_damage_def_t *wpn_vehicle_collision(float damage[3]);
+/* The sound the player hears when a charge begins: the trigger's charging effect, else the weapon's charge attachment (charge_sound). */
+uint32_t weapon_charge_sound(unsigned kind);
 
 void weapon_init(weapon_t *w);
 /* Advance one frame. eye/dir: where the player looks (dir unit length). Returns WPN_EV_* bits. */
