@@ -113,13 +113,14 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 8
+#define VIDEO_SHADOW_COUNT 9
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT 2      /* Balanced: 8 blobs (v25; 4 VOLUME in v24: the modifier list cost Balanced up to 262 KB of VRAM) */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
-extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 objects with a round shadow per frame, nearest first */
+#define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": a test value (user 2026-10-21), no preset; appended, so no saved index moved and no version bump */
+extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
 /* 1: heroes also get volumes while seated in a vehicle; 0: in cutscenes only. All 0 since the user's ruling 2026-10-21: volume shadows in cutscenes only,
@@ -133,6 +134,9 @@ extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
  * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
+/* 1: the heroes' soft self-shadow in cutscenes falls from the head, neck, torso and both arms (level.c soft_ss_part_vertices: per vertex CPU, no modifier
+ * list, no VRAM); 0: from the head only. The "16 + SOFT LIMBS" test value: soft limbs against "16 + 8 HARD"'s hard limb volumes. */
+extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2

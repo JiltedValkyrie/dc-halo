@@ -85,6 +85,28 @@ class PlanarFogTest(unittest.TestCase):
         out = self.run_lines(blob, ["S -32768 -40 -35 0.5 1 120 1", "D -40 -35 0.5 100"])
         self.assertAlmostEqual(float(out[2]), 0.5, places=4)            # deep in, far away: the maximum density, never more
 
+    def test_view_space_matches_world_space(self):
+        """The models' fog (view space through planarfog_view) equals the world pass's at the same point, for a turned, pitched camera."""
+        blob = epf.pack([PLANE], [0], [SMOKE])
+        eye = (-40.0, -21.0, 0.6)
+        yaw, pitch = -1.4, -0.2   # facing -y, into the smoke
+        fwd = (math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), math.sin(pitch))
+        right = (math.sin(yaw), -math.cos(yaw), 0.0)
+        up = (right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0])
+        dot = lambda a, b: sum(x * y for x, y in zip(a, b))   # noqa: E731
+        m = [right[0], up[0], fwd[0], right[1], up[1], fwd[1], right[2], up[2], fwd[2], -dot(eye, right), -dot(eye, up), -dot(eye, fwd)]
+        pts = [(-40.0, -26.0, 0.5), (-38.0, -30.0, 1.2), (-43.0, -25.0, 0.1), (-41.0, -24.5, 1.4)]
+        lines = [f"S -32768 {eye[0]} {eye[1]} {eye[2]} 1 120 1", "V " + " ".join(str(x) for x in m)]
+        for p in pts:
+            rel = tuple(a - b for a, b in zip(p, eye))
+            pv = (dot(rel, right), dot(rel, up), dot(rel, fwd))
+            lines += [f"D {p[0]} {p[1]} {p[2]} {pv[2]}", f"W {pv[0]} {pv[1]} {pv[2]}"]
+        out = self.run_lines(blob, lines)[3:]
+        for k in range(len(pts)):
+            with self.subTest(p=pts[k]):
+                self.assertAlmostEqual(float(out[2 * k]), float(out[2 * k + 1]), places=4)
+                self.assertGreater(float(out[2 * k]) + float(out[2 * k + 1]), 0.0)
+
     def test_colour_with_the_atmospheric_fog(self):
         blob = epf.pack([PLANE], [0], [SMOKE])
         out = self.run_lines(blob, ["S -32768 -40 60 0.5 1 120 1", "C 0", "C 60.5"])   # camera 83.3 wu on the clear side: Ae = 83.3 / 120
@@ -113,6 +135,12 @@ class LevelWiringTest(unittest.TestCase):
         self.assertIn("cx.blend.src = PVR_BLEND_SRCALPHA;", body)
         self.assertIn("cx.gen.fog_type = PVR_FOG_DISABLE;", body)
         self.assertIn("k < op_world_end", body)   # only what the opaque pass drew
+        # the models in the fog: queued by the opaque model pass with their pose, LOD and tier, drawn again in view space
+        self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", body)
+        self.assertIn("build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);", body)
+        self.assertIn("memcpy(pfog_skin[pfog_skin_used], skin,", text)
+        self.assertIn("planarfog_view(&pfog_frame, view_mat.elem);", text)
+        self.assertIn("o[3] = planarfog_density_view(&pfog_frame, p.x, p.y, p.z);", text)
 
     def test_only_the_approved_maps_export(self):
         self.assertEqual(epf.ENABLED_MAPS, ("a10",))

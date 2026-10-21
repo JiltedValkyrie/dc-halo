@@ -54,6 +54,7 @@ typedef struct {
     float colour[3];
     float pmax, inv_distance, inv_depth, pe;
     float ae, a_start, a_inv_range, a_max;   /* the atmospheric fog's fraction a at a view depth, and Ae */
+    float nv[3], dv;             /* the plane in this frame's view space (planarfog_view): s = nv . Pv - dv */
 } planarfog_frame_t;
 
 /* Map a DCPF file in memory (4-byte aligned; the set points into it). 0 on success; damage returns a negative code and leaves *s empty. */
@@ -132,6 +133,25 @@ static inline float planarfog_density(const planarfog_frame_t *f, float x, float
     const float gu = planarfog_g(view_depth * f->inv_distance);
     if (f->mode != PLANARFOG_PLANE) return f->pmax * gu;
     const float s = shz_vec3_dot(shz_vec3_init(x, y, z), shz_vec3_init(f->n[0], f->n[1], f->n[2])) - f->d;
+    const float gv = planarfog_g(-s * f->inv_depth);
+    return f->pmax * ((1.0f - f->pe) * gu * gv + f->pe * gu);
+}
+
+/* The plane in the view space of a column major 3x4 world -> view matrix m (its 3x3 the rows right, up, forward; m[9..11] the translation):
+ * Pv = R (P - eye), so n . P - d = (R n) . Pv - (d + (R n) . m[9..11]). The model pass works in view space (its node matrices). */
+static inline void planarfog_view(planarfog_frame_t *f, const float m[12]) {
+    const shz_vec3_t n = shz_vec3_init(f->n[0], f->n[1], f->n[2]);
+    f->nv[0] = shz_vec3_dot(n, shz_vec3_init(m[0], m[3], m[6]));
+    f->nv[1] = shz_vec3_dot(n, shz_vec3_init(m[1], m[4], m[7]));
+    f->nv[2] = shz_vec3_dot(n, shz_vec3_init(m[2], m[5], m[8]));
+    f->dv = f->d + shz_vec3_dot(shz_vec3_init(f->nv[0], f->nv[1], f->nv[2]), shz_vec3_init(m[9], m[10], m[11]));
+}
+
+/* p at a view space point (its z is the view depth): the models' fog (OpenCE's model shader evaluates it per vertex too). */
+static inline float planarfog_density_view(const planarfog_frame_t *f, float x, float y, float z) {
+    const float gu = planarfog_g(z * f->inv_distance);
+    if (f->mode != PLANARFOG_PLANE) return f->pmax * gu;
+    const float s = shz_vec3_dot(shz_vec3_init(x, y, z), shz_vec3_init(f->nv[0], f->nv[1], f->nv[2])) - f->dv;
     const float gv = planarfog_g(-s * f->inv_depth);
     return f->pmax * ((1.0f - f->pe) * gu * gv + f->pe * gu);
 }
