@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 25 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 26 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -290,7 +290,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 26;
+    blob[4] = 27;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -436,6 +436,23 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_WALL_GLASS);
+    /* Version 26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (the Xtreme preset's; the user's ruling 2026-10-21). A v25 Xtreme save stored
+     * ROOM + LAMPS: it takes ALL LAMPS; a v25 Fidelity save keeps ROOM + LAMPS; the same Xtreme bytes saved at v26 are a hand-picked choice. */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
+    assert(a.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_presets[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS);
+    a.video.object_lighting = VIDEO_LIGHTING_LIGHTS;
+    settings_pack(&a, blob); blob[4] = 25;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
+    blob[4] = 26;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+    settings_pack(&a, blob); blob[4] = 25;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

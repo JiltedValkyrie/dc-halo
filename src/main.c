@@ -186,10 +186,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                                                 "Visor shine on its base mesh. Little CPU.",
                                                 "4x finer visor + chrome on near enemies' armour. More CPU.",
                                                 "16x finer visor + all his armour + enemies. Most CPU." };
-    static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >" };
+    static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
     static const char *const lighting_notes[] = { "One grey sun in every room. Least CPU.",
                                                   "Models take the light under them, as Halo. Little CPU.",
-                                                  "Also alarm lights, fires and screens light models and walls. Most CPU." };
+                                                  "Also alarm lights, fires and screens light models and nearest walls. More CPU.",
+                                                  "Lamps light every wall they reach, as Halo. Most CPU." };
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
     value[0] = 0;

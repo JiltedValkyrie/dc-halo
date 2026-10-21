@@ -1211,7 +1211,7 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
 - Models (`dyn_object_prepare` after `build_ctx`, `dyn_part_vertices` after `part_vertices` on lit parts): the 2 brightest reaching lights, view space,
   per vertex colour x saturate(N.L) x saturate(1 - d^2 / r^2) x cone, x OBJ_LIGHT_GAIN (the lightmap's gain: OpenCE's light to world ratio).
 - BSP (`dyn_chunk` after the lit `xform_chunk`): the lights whose sphere meets the chunk box, per vertex with the oct normal and the gel, added to the
-  baked colour, DYN_WORLD_BUDGET 3000 vertices a frame.
+  baked colour, DYN_WORLD_BUDGET 1500 vertices a frame at ROOM + LAMPS (3000 until 2026-10-21), no cap at ROOM + ALL LAMPS (HALOCFG v26).
 - Screens (B3, every tier): a sotr / schi / scex part without the lit bit is drawn flat at SCREEN_GLOW 0.58 x brightness (the engine exhaust's tuned level
   of 2026-10-19) instead of room shading; Cortana and the holo stand keep their own levels. BSP self-illumination: `draw_self_illum` after the world
   reflections, one additive pass of the RED mask (bitmaps.pak entry 0xA0 of the senv map) at base uv x map scale, tinted by the animated primary colour,

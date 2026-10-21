@@ -94,9 +94,11 @@ static objlight_grid_t light_grid;   /* bsp/<name>.dcl, the object light grid (t
 static dynlight_set_t dyn_set;
 static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
-static int dyn_lights_on;                /* OBJECT LIGHTING value 2 and the BSP has lights this frame */
+static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame */
 static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
-#define DYN_WORLD_BUDGET 3000u           /* Dreamcast adaptation: BSP vertices lit per frame (chunks past it keep the lightmap alone) */
+/* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
+ * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
+#define DYN_WORLD_BUDGET 1500u
 static int16_t *material_si;             /* per material: the dyn_set.si self-illumination row, -1 none (draw_self_illum) */
 static int *material_si_tex;             /* per material: its RED mask's bitmaps.pak entry, -1 none */
 static void dyn_bind(void);
@@ -6183,7 +6185,7 @@ static void dyn_frame_update(void) {
     dyn_lights_on = 0;
     dyn_frame.count = 0;
     dyn_obj.count = 0;
-    if (object_lighting_mode != VIDEO_LIGHTING_LIGHTS || !dyn_set.light_count) return;
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS || !dyn_set.light_count) return;
     const int live = campaign_mode && !cinema_mode;
     const uint32_t ticks = live ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
     for (uint32_t i = 0; i < dyn_set.object_count; i++) {
@@ -6213,7 +6215,7 @@ static void dyn_frame_update(void) {
     dynlight_update_functions(&dyn_set, ticks);
     dynlight_frame(&dyn_set, &dyn_frame, cam, (float)ticks * (1.0f / 30.0f), dyn_cluster_visible, NULL);
     dyn_lights_on = dyn_frame.count > 0;
-    dyn_world_left = DYN_WORLD_BUDGET;
+    dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
 }
 
 /* find_point_lights_for_object (object_lights.c :1994-2056): the object's two brightest reaching lights, into view space for part_vertices'
