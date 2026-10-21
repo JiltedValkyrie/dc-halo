@@ -383,6 +383,9 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
         float side = (p[0] - start[0]) * heading[1] - (p[1] - start[1]) * heading[0];
         if (side < 0.0f) side = -side;
         if (side > AMOVE_PROBE_SIDE && r >= AMOVE_PROBE_SLACK) r = AMOVE_PROBE_SLACK * 0.99f;
+        /* ...and one that ends within AMOVE_PROBE_SIDE of where it was sent got there (a graze along a wall that cost a few percent of the walk) */
+        float mx = start[0] + delta[0] - p[0], my = start[1] + delta[1] - p[1];
+        if (!blocked && mx * mx + my * my <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
         *reach = r >= (blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
     }
     return blocked;

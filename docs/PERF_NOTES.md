@@ -1929,3 +1929,26 @@ triangles would have failed `oa&ob&oc&OUT_PLANES` in `draw_chunk` (exact, no pix
 **Boot checklist** (Performance and Balanced, 640x480): VERBOSE BSP ms and DRAW transformed / submitted at (1) the cryo bay start, (2) the a10 hall POS -0.59 -2.25 0.62
 (old: BSP 21.7 ms, 12,863 transformed / 8,346 submitted, 107 chunks, CULL `byp 19 clip 33 face 11`; now the CULL row also shows `box N`), (3) a30 outdoors. Screenshots
 must look identical to the previous image. If anything differs, undo order: C (`chunk_in_view` own-box block), then B (`xform_positions` cls = 2, `lazy = 0`), then A.
+
+## Probe reach along the heading, door panels as mover features (2026-10-21)
+
+**AI: probe reach along the heading** (`actor_mover.c amove_probe_reach`, `AMOVE_PROBE_SIDE`). User report: the a10 cryo tech (cryo_explosion_1, go to p2 in the hallway) turned
+right at once, slid along the open door_3 jamb and hugged the bay wall toward closed door_4. Cause: the probe counted each chunk's xy LENGTH as progress, so a body
+sliding along a wall at a glancing angle "reached" its target; `ai.c steer_to`'s corner skip (`body_walk`) then dropped the door portal and steered straight at p2 through
+the wall. Repro (scratch harness: real doors posed, props, the tech's real start): from where he stops near p0 (0.29 wu off) the goal is p2 at t30 and he slides down
+the bay wall; from p0 itself he went through. Now: a chunk's progress is its displacement ALONG the heading; a walk that ends more than 0.2 wu off its line is short of
+its target; an unblocked walk that ends within 0.2 wu of the target reached it (a graze, b30a seed walk / a10a open place). OpenCE smooths paths on the pathfinding
+surface (path_smoothing.c), the probe is the port's substitute: this makes it answer the question it stands for. `ai.c pick_detour`: a partial heading costs
+`DETOUR_PARTIAL_COST` (2) x its missing share (was 1): with the honest reach a stopped heading's end lies near the destination and the 1x cost sent a grunt into the
+cryo pod base it was stuck on (swept 1 / 1.5 / 2 / 3, 2 best on both runs).
+a10a harness, bare: all legs arrive (walk 77/77, fightgrunt 61/61, was 61/61 and 61/61 with the base), thwarted moves per 100: walk 3.5 -> 2.0, walks 6.6 -> ~4.5,
+fight 5.4 -> ~3.7; shot_fightgrunt_held_n 20 -> 0 (the last short grunt leg arrives; guard moved like K1b). With props: encounter stuck ticks 3090 -> 1605, walk
+moved ratio 0.960 -> 0.915, legs 66/59/51 -> 65/58/50 (one leg, A(-41.92 -28.35) -> B(-43.19 -29.71), now circles a prop: the detour heads back and returns).
+
+**Door panels as mover features** (`convert_door_collision.py` -> `campaign/doorfeat.pak`, `level.c door_features_load` / `level_objects_gather`, `devices.c
+devices_trace_unfeatured`). User report: the Chief stops at the inside corners of the open a10 blast doors (the floor half's lip) and only crosses at the middle dip.
+OpenCE: machines are objects, collision_get_features_in_sphere's object pass puts their coll BSP features into collision_move_pill, the edge cylinders climb the lip.
+The port clipped the finished step against the panels (no climb), so any lip over ~0.06 wu was a wall. Now every doorcoll part has its DCMF features (same layout as
+objfeat.pak, 16 B - 12.6 KB a map) and the posed panels near the pill are features; the post clip skips featured boxes whose device is at rest (a moving panel keeps it).
+Host (open a10 blast door 2239, 31 lanes across 3 wu, 90 frames): standing 7 -> 28 of 31 cross, crouched 7 -> 27 (the rest hit the frame), closed door 0 of 31 both ways.
+Boot checks: a10 blast doors standing and crouched at the corners; a door closing on the Chief; the a30 torpedo bridge (a featured machine) standing and walking the seam.

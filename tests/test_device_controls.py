@@ -248,7 +248,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertNotIn("device_step(origin", self.LEVEL)
         start = self.LEVEL.index("static float player_clip(")
         clip = self.LEVEL[start:self.LEVEL.index("\n}\n", start)]
-        self.assertIn("devices_trace(&devices,pa,pb,r,n)", clip)
+        self.assertIn("devices_trace_unfeatured(&devices,pa,pb,r,n)", clip)    # 2026-10-21: panels at rest are mover features (level_objects_gather): the edge cylinders climb their lip
         self.assertNotIn("objcoll_trace", clip)                        # K2-C2: the scenery is a feature of the mover (objcoll_gather), no post clip and no lip step
         self.assertIn("a[2]+(s ? height : 0.0f)", clip)                # the head sphere is the pill's upper sphere
         start = self.LEVEL.index("static int player_walk_bip(")

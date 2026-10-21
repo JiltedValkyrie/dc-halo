@@ -175,9 +175,10 @@ class AiWalkBipMover(AiWalkGuards, unittest.TestCase):
     stayed under the WP7 limits (walks 10.4 of 12, fight 7.2 of 14, grunt 6.6 of 8) and the shooting marine leg holds fewer shots at a wall (shot_fight_held_n 233 -> 76:
     the 8 legs that used to end stuck at a wall, holding and shooting, now arrive and end the leg). K1b (the probe follows a slope and stops at a drop, the body is
     not seeded with a wall plane): the shooting legs no longer end short of their firing position either, shot_fight_held_n 76 -> 0 and shot_fightgrunt_held_n 20: the facing guard of
-    a held unit is carried by fighthold (it holds 100 ticks after arriving, 613 shots) and the encounters."""
+    a held unit is carried by fighthold (it holds 100 ticks after arriving, 613 shots) and the encounters. Probe reach along the heading (2026-10-21, docs/PERF_NOTES.md
+    "Probe reach along the heading"): the last grunt leg that ended short (cryo bay, stuck on a pod base) now arrives, so shot_fightgrunt_held_n 20 -> 0 for the same reason."""
     MOVER = "bip"
-    HELD_MIN = {"fight": 0, "fightgrunt": 15, "fighthold": 100}   # K1b: 233 -> 0 and 209 -> 20, see the class docstring
+    HELD_MIN = {"fight": 0, "fightgrunt": 0, "fighthold": 100}   # K1b: 233 -> 0 and 209 -> 20; probe reach along the heading: 20 -> 0, see the class docstring
     WALKS_ARRIVED_MIN = 55
     FIGHT_ARRIVED_MIN = 58
     WALK_ARRIVED_MIN = 72
