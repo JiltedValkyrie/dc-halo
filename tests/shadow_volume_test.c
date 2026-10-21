@@ -122,7 +122,7 @@ int main(void) {
     float fade = sv_caster(&m, &c, hit, floor_n, 0.9f / 2.0f);
     float zmin = 1e9f, zmax = -1e9f;
     for (unsigned i = 0; i < m.nv; i++) { if (m.v[i][2] < zmin) zmin = m.v[i][2]; if (m.v[i][2] > zmax) zmax = m.v[i][2]; }
-    CHECK(NEAR(fade, (2.0f - 0.9f) / 1.25f, 1e-5f) && m.nt == 12, "caster box (fade %g, %d)", fade, m.nt);
+    CHECK(NEAR(fade, (2.0f - 0.9f) / 1.25f, 1e-5f) && m.nt == 4 * SV_CASTER_SIDES - 4, "caster octagon (fade %g, %d)", fade, m.nt);   /* round since 2026-10-21 */
     CHECK(NEAR(zmin, -SV_MARGIN, 1e-5f) && NEAR(zmax, 0.9f, 1e-5f), "from the centre to past the floor: %g .. %g", zmin, zmax);
     const float wall_n[3] = { 1.0f, 0.0f, 0.0f };
     CHECK(sv_caster(&m, &c, hit, wall_n, 0.45f) == 0.0f && m.nt == 0, "grazed surface: none");

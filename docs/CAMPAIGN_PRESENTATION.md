@@ -716,6 +716,14 @@ slight colour from the floor texture only where the floor is dark.
 
 ## Shadow volumes (CE fidelity plan Phase H, 2026-10-21, host tested, boot pending)
 
+**User boot 2026-10-21 (first boot of Phase H): the hero self-shadows were approved ("amazing"); changes the same day, HALOCFG v24.** Other characters' caster prisms
+read as squares and vehicles lost their shadow (a prism that drew nothing still suppressed the disc). Now: every caster's round shadow is a disc on world axes, vehicles
+included; the caster prism (16 VOLUME only, the user kept it there) is an octagon (`SV_CASTER_SIDES` 8, 28 triangles) so it reads round; a prism or a hero that
+draws nothing falls back to the disc. OBJECT SHADOWS gains 4 VOLUME and 8 VOLUME: hero volumes for at most 4 / 8 heroes, cutscenes only (the user: Balanced and
+Fidelity "cutscenes ONLY"), the other casters the disc (straight down at 4 VOLUME, leaning at 8); 16 VOLUME keeps up to 16 heroes, speaking characters, seated
+heroes and the round prisms. Presets: Balanced 4 VOLUME, Fidelity 8 VOLUME, Xtreme 16 VOLUME. VRAM: Balanced now opens the modifier list too (262 KB at
+640x480 AA 2X): check the VERBOSE TEX row on the Balanced default.
+
 User ruling 2 (`docs/plans/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
 
 **OpenCE (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`).**

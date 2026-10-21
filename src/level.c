@@ -3122,8 +3122,9 @@ static int shadow_caster(const model_t *m, const placement_t *pl) {
  * object shadows) their own opaque parts take the cheap-shadow bit. Only where the hero is a placement: cutscenes and the seated Chief (the first
  * person Chief never is one). 16 CAST: the Chief, Keyes, Johnson; 16 VOLUME: also every speaking cutscene character (cinematic.h non_speaking).
  * Cortana never (a hologram). */
+static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_heroes / video_shadow_seated of OBJECT SHADOWS (4 / 8 / 16 VOLUME) */
 static int shadow_hero_of(const model_t *m, const placement_t *pl) {
-    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(cinema_mode || pl->seated) || pl->corpse)
+    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(cinema_mode || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
     if (m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100))
         return 1;
@@ -3131,7 +3132,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl) {
 }
 /* The heroes the opaque model pass drew this frame: per hero its picked node spheres (sv_pick_nodes) in VIEW space (draw_ctx.row: view x place x
  * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
-#define SV_HEROES 4
+#define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
 typedef struct { uint16_t placement; uint8_t count; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;
 static shadow_hero_t shadow_heroes[SV_HEROES];
 static uint32_t shadow_hero_count;
@@ -5112,7 +5113,7 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
 /* Shadow volume heroes (shadow_hero_of): after build_ctx, this hero's largest node spheres (model_bounds.h, sv_pick_nodes) carried to view space by
  * this frame's node matrices. 1: captured (draw_models gives its opaque parts the modifier bit, item 7b). */
 static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
-    if (shadow_hero_count >= SV_HEROES || !draw_ctx.skinned || !m->cull_nodes || !m->node_r || !m->node_c) return 0;
+    if (shadow_hero_count >= SV_HEROES || shadow_hero_count >= shadow_hero_cap || !draw_ctx.skinned || !m->cull_nodes || !m->node_r || !m->node_c) return 0;
     uint8_t pick[SV_HERO_NODES];
     const unsigned count = sv_pick_nodes(m->node_r, m->nodes, SV_HERO_NODES, pick);
     if (!count) return 0;
@@ -8425,11 +8426,11 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const float hx = 0.5f * (m->hi[0] - m->lo[0]) * s, hy = 0.5f * (m->hi[1] - m->lo[1]) * s;
         shz_vec3_t diag = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
         sc.radius = 0.5f * shz_sqrtf(shz_vec3_dot(diag, diag)) * s;
-        /* A character (anything but a vehicle) casts a ROUND shadow on world axes, radius the geometric mean of its box's half extents (the bind
-         * pose box is wide across the arms, so the larger extent alone gave the oval); a vehicle keeps its box footprint on its own axes (a Warthog's
-         * shadow is oblong). Direction: straight down (the user's ruling 2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
-         * degrees from the room's light, object_lights.c:2354-2368), or that vector with OBJECT SHADOWS "16 CAST". */
-        const int round = !pl->vehicle;
+        /* Every caster, vehicles included (user ruling 2026-10-21, after the boot: "they should all be flat circular bloby things"), casts a ROUND
+         * shadow on world axes, radius the geometric mean of its box's half extents (the bind pose box is wide across the arms, so the larger extent
+         * alone gave the oval). Direction: straight down (the user's ruling 2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
+         * degrees from the room's light, object_lights.c:2354-2368), or that vector with OBJECT SHADOWS 16 CAST / 8 VOLUME / 16 VOLUME. */
+        const int round = 1;
         const float rho = round ? shz_sqrtf(hx * hy) : 0.0f;
         for (int a = 0; a < 3; a++) {
             sc.centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
@@ -8546,7 +8547,7 @@ static void draw_shadow_volumes(void) {
         const shadow_hero_t *h = NULL;
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
-        if (!h && shadow_volume_mode < 2) continue;   /* 16 CAST: the others keep the disc */
+        if (!h && shadow_volume_mode < 2) continue;   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -8566,7 +8567,7 @@ static void draw_shadow_volumes(void) {
                     drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = 1;
+            q->volume = drew != 0;   /* a hero past the frame's triangle budget keeps the round shadow */
         } else {   /* item 6: the caster prism along the shadow vector */
             fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
             if (fade > 0.0f) {
@@ -8576,7 +8577,8 @@ static void draw_shadow_volumes(void) {
                 }
                 drew = sv_send(&mesh, &list_open, &tris_left);
             }
-            q->volume = 1;   /* 16 VOLUME: no disc, drawn or not (a grazed wall or a far floor has no OpenCE shadow either) */
+            q->volume = drew != 0;   /* 16 VOLUME: a prism that did not draw (budget, a vehicle's footprint) falls back to the round shadow; a grazed wall
+                                      * or a far floor gives the disc no quad either (shadow_quad) */
         }
         if (drew && !have_target) {   /* the nearest caster drawn sets the one global factor */
             target = sv_shadow_scale(L->shadow_color, intensity * fade);
@@ -9559,6 +9561,8 @@ static void video_apply_options(const video_t *video) {
         shadow_cap = (unsigned)video_shadow_cap[s];
         shadow_cast = video_shadow_cast[s];
         shadow_volume_mode = video_shadow_volume[s];
+        shadow_hero_cap = video_shadow_heroes[s];
+        shadow_hero_seated = video_shadow_seated[s];
         shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
     }
     reflection_far = video_reflection_distance[video_option(video ? video->reflection_distance : -1, VIDEO_REFLECTION_DISTANCE_COUNT,
