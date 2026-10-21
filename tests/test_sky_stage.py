@@ -139,3 +139,11 @@ class RuntimeWiringTests(unittest.TestCase):
         for text in ("#define SKY_COMPOSITE_BASE 0x80", "gp->slide = 1.0f / ((float)(base >> 24)", "find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u))",
                      "gsky.xv[i][3] += du;"):
             self.assertIn(text, self.src, text)
+
+
+class BlendTests(unittest.TestCase):
+    def test_component_max_is_additive(self):   # a10 command display `poa peremeter grid`: black must not draw
+        s = shader("levels/a10/devices/command display/shaders/poa peremeter grid", "sotr", [stage(5), stage(6)])
+        for blend, kind in (("component max", 2), ("add", 2), ("alpha blend", 1), ("multiply", 5)):
+            s.tag.node["framebuffer blend function"] = blend
+            self.assertEqual(cb.base_map(s)[1], kind, blend)
