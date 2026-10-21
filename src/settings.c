@@ -1,7 +1,8 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 25   /* v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
+#define VERSION 26   /* v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
+                      * old_preset_values). v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
                       * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
                       * v21: PARTICLES value 3 = XTREME (the Xtreme preset's: attachment emitters at OpenCE counts; a v20 Xtreme save stored 2 = 128, bytes unchanged).
                       * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
@@ -76,7 +77,9 @@ static void old_preset_values(video_t *w, int p, int version) {
     /* v21: Xtreme stored PARTICLES 2 (128), now 3 (XTREME) */
     if (version < 21 && w->particles == 2 && video_presets[p].particles == VIDEO_PARTICLE_XTREME) w->particles = VIDEO_PARTICLE_XTREME;
     /* v22: Fidelity and Xtreme stored OBJECT LIGHTING LIGHTMAP, now LIGHTMAP + LIGHTS */
-    if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS) w->object_lighting = VIDEO_LIGHTING_LIGHTS;
+    if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting >= VIDEO_LIGHTING_LIGHTS) w->object_lighting = video_presets[p].object_lighting;
+    /* v26: Xtreme stored OBJECT LIGHTING LIGHTS (ROOM + LAMPS), now LIGHTS_FULL (ROOM + ALL LAMPS) */
+    if (version < 26 && w->object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL) w->object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;
 }
 
 /* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
@@ -348,6 +351,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             w.res_index = m->video.res_index;   /* the resolution stays the player's (Xtreme's 320x240 is a recommendation) */
             m->video = w;
         }
+    }
+    if (version < 26) {   /* an Xtreme save takes ROOM + ALL LAMPS; a hand-picked ROOM + LAMPS stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_lighting = video_presets[p].object_lighting;
     }
     menu_sanitize(m);
     return 0;

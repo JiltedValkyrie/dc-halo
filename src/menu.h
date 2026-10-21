@@ -110,7 +110,8 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_SIMPLE 0     /* one fixed grey sun (the port before the object light grid drove models) */
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
 #define VIDEO_LIGHTING_LIGHTS 2     /* LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
-#define VIDEO_LIGHTING_COUNT 3
+#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
+#define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
 #define VIDEO_SHADOW_COUNT 8
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
