@@ -195,6 +195,20 @@ class RenderRules(unittest.TestCase):
             setattr(e, k, v)
         return e
 
+    def test_hidden_in_cutscene_is_a_ghost_there_and_gone_in_game_view(self):
+        from tools.mapeditor.render.renderer import Renderer, cutscene_hidden, ghosted
+        level = self.entity(cutscene_hidden=True)                     # a level placement: gameplay still draws it
+        prop = self.entity(cutscene_hidden=True, context=True)        # the same row as cutscene dressing
+        actor = self.entity(cutscene_hidden=True, source="cutscene")
+        self.assertEqual([cutscene_hidden(e) for e in (level, prop, actor)], [False, True, True])
+        self.assertEqual([ghosted(e) for e in (level, prop, actor)], [False, True, True])
+        self.assertTrue(ghosted(self.entity(disabled=True)) and not ghosted(self.entity(disabled=True, context=True)))
+        r = Renderer()
+        r.entities = [level, prop, actor]
+        self.assertEqual(len(r._drawn_entities()), 3)
+        r.set_show(game_view=True)
+        self.assertEqual(r._drawn_entities(), [level])
+
     def test_draw_lod_follows_the_choice_and_the_preview(self):
         from tools.mapeditor.render.renderer import Renderer
         r = Renderer()

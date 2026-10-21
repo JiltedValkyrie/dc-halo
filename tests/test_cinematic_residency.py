@@ -43,7 +43,7 @@ typedef struct {
     uint32_t tag;
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
-            motion_tried, held_card, machine;
+            motion_tried, held_card, machine, cinema_invisible;
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
@@ -53,7 +53,7 @@ typedef struct {
 } model_t;
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
 static unsigned env_resident_level(void) { return 3; }
-typedef struct { uint16_t model; uint8_t representation; } placement_t;
+typedef struct { uint16_t model; uint8_t representation, hidden; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; } gpu_texture;
 static model_t *models; static uint32_t model_count;
@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
     models[0].placement_card = models[0].placement_mesh = 1;
     models[1].placement_card = 1;
     models[3].placement_card = 1;
-    placement_t pl[] = { {0, 2}, {0, 0}, {0, 1}, {1, 2}, {1, 2}, {2, 0}, {3, 2} };
+    placement_t pl[] = { {0, 2, 0}, {0, 0, 0}, {0, 1, 0}, {1, 2, 0}, {1, 2, 0}, {2, 0, 0}, {3, 2, 0} };
     placements = pl; static_placement_count = 7;
     load_cards(); resolve_card_requests();
     assert(!models[0].card_degraded && models[1].card_degraded && !models[2].card_degraded && models[3].card_degraded);
