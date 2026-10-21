@@ -212,9 +212,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                                                : "Lightmap: characters take the room's light. Simple: faster.";
             snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
         case VROW_OBJECT_SHADOWS:
-            *label = "OBJECT SHADOWS"; *note = v->object_shadows >= VIDEO_SHADOW_CAST ? "Heroes cast limb shadows. Applies on next load." : "Soft shadows under the nearest characters.";
+            *label = "OBJECT SHADOWS"; *note = video_shadow_volume[v->object_shadows] ? "Heroes cast hard shadows in cutscenes. Applies on next load."
+                                                      : "Soft round shadows under the nearest characters.";
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
-            else if (video_shadow_volume[v->object_shadows] >= 2) { snprintf(value, cap, "< %d VOLUME >", video_shadow_cap[v->object_shadows]); }   /* level.c draw_shadow_volumes */
+            else if (video_shadow_volume[v->object_shadows]) { snprintf(value, cap, "< %d VOLUME >", video_shadow_heroes[v->object_shadows]); }   /* level.c draw_shadow_volumes */
             else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d CAST >", video_shadow_cap[v->object_shadows]); }
             else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
             break;

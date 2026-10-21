@@ -104,17 +104,24 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_LIGHTING_LIGHTS 2     /* LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
 #define VIDEO_LIGHTING_COUNT 3
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 6
-#define VIDEO_SHADOW_DEFAULT 2      /* 8 */
-#define VIDEO_SHADOW_CAST 4         /* "16 CAST": the Fidelity preset's */
-#define VIDEO_SHADOW_VOLUME 5       /* "16 VOLUME": the Xtreme preset's (HALOCFG v23) */
-extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 16 objects with a shadow per frame, nearest first */
+#define VIDEO_SHADOW_COUNT 8
+#define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
+#define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
+#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_VOLUME_4   /* Balanced: 8 round shadows + 4 hero volumes in cutscenes (was 8, index 2, before HALOCFG v24) */
+#define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
+#define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
+extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 objects with a round shadow per frame, nearest first */
+/* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
+extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
+/* 1: heroes also get volumes while seated in a vehicle (16 VOLUME); 0: in cutscenes only (4 / 8 VOLUME, the user's "cutscenes ONLY") */
+extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
-/* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (16 CAST) the hero limb volumes (the
- * Chief, Keyes, Johnson in cutscenes and seated); 2 (16 VOLUME) also every caster's shadow as a volume and every speaking cutscene character as a hero.
- * Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c level_pvr_start). */
+/* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
+ * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (user ruling 2026-10-21: the caster prism
+ * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
+ * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1

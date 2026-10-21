@@ -206,7 +206,7 @@ int main(void) {
            m.video.bump_distance == 0 && m.video.reflection_environment == VIDEO_REFL_FULL &&
            m.video.reflection_vehicles == VIDEO_REFL_FULL && m.video.reflection_armour == VIDEO_REFL_FULL &&
            video_reflection_distance[m.video.reflection_distance] == 16.0f &&
-           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_CAST &&   /* LIGHTMAP + LIGHTS (HALOCFG v22) */
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_VOLUME_8 &&   /* LIGHTMAP + LIGHTS (HALOCFG v22); 8 VOLUME (v24) */
            m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 55.0f && m.video.armour_detail);
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
@@ -261,9 +261,14 @@ int main(void) {
     /* the round shadow is straight down on 4 / 8 / 16; "16 CAST" (Fidelity) and "16 VOLUME" (Xtreme) take OpenCE's shadow vector. Volumes: the heroes on
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[VIDEO_SHADOW_DEFAULT]);
-    assert(video_presets[2].object_shadows == VIDEO_SHADOW_CAST && video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 1);
-    assert(video_shadow_cast[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_CAST] == 1 && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
+    assert(video_presets[1].object_shadows == VIDEO_SHADOW_VOLUME_4 && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
+           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 1);
+    assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
+    /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */
+    assert(video_shadow_heroes[VIDEO_SHADOW_VOLUME_4] == 4 && video_shadow_heroes[VIDEO_SHADOW_VOLUME_8] == 8 && video_shadow_heroes[VIDEO_SHADOW_VOLUME] == 16 &&
+           !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && video_shadow_seated[VIDEO_SHADOW_VOLUME] &&
+           !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
     assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.8f);
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.85f);   /* 5% steps */
     for (int i = 0; i < 3; ++i) tap(&m, INPUT_RIGHT);
