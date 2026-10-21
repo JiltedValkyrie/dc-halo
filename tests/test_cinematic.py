@@ -524,9 +524,9 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fixture())
             subprocess.run([str(exe), str(path), "screen"], check=True)
-            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 26 are refused
+            # NEAR: arg / aux 0, distance 0..1; FADE: arg 0..1, ticks <= 32767, colour 0..1; ops past 27 (FOCUS) are refused
             for event, field, value in ((3, 8, 1), (3, 12, 1), (3, 16, 1.5), (3, 16, -0.1), (2, 8, 2), (2, 12, 40000),
-                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 27)):
+                                        (2, 16, 1.5), (5, 24, -0.5), (2, 4, 28)):
                 damaged = bytearray(screen_fixture())
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)

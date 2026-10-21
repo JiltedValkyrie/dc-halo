@@ -54,7 +54,14 @@ typedef struct {
     /* OP_FADE: player_effects.c screen_fade (fade_in / fade_out, :432-460, drawn :755-771) at this frame: 0 none, else ARGB with
      * alpha = the cosine transition of the fade. A fade_out holds its colour until the next fade; a fade_in ends at its tick count. */
     uint32_t fade_argb;
+    /* hs camera_set_relative (OP_FOCUS): UINT32_MAX = an absolute camera, eye as above. Else the camera point (focus_point, the shot's offset) is relative to
+     * that object's bounding sphere centre, its node 0 matrix applied to focus_offset (the tag's bounding offset; OpenCE objects.c:2941), every tick
+     * (camera_scripting.c scripted_camera_update): level.c resolves it on the posed actor, eye = focus_from + (centre + focus_point - focus_from) * focus_t,
+     * and reports the eye back with cinematic_note_eye (the next shot's transition starts there). The object gone: the eye holds (OpenCE breaks out). */
+    uint32_t focus_object;
+    float focus_offset[3], focus_point[3], focus_from[3], focus_t;
 } cinematic_frame_t;
+void cinematic_note_eye(const float eye[3]);
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5 } cinematic_event_type_t;
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; } cinematic_event_t;

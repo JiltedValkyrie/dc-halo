@@ -69,6 +69,10 @@ NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = th
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
+# hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
+# camera_scripting.c:380-433 scripted_camera_update: every tick the camera point is placed relative to the object's bounding sphere centre
+# (objects.c:2941: node 0's matrix applied to the bounding offset), world axes, the point's own orientation (the director undoes its offset rotation).
+FOCUS = 27
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -164,6 +168,22 @@ def biped_motion(tag, catalog):
     return result
 
 
+def object_bounding_offsets(root):
+    """{object tag index: (x, y, z)} the obje "bounding offset" of every object tag in tags.pak (OpenCE objects.c:2941 bounding_sphere_center)."""
+    blob = (root / "tags.pak").read_bytes()
+    if blob[:4] != b"DCTG":
+        raise ValueError("missing DCTG object pack")
+    offset = ht.schema().fields("Object")["bounding offset"][0] + 12
+    result = {}
+    for i in range(struct.unpack_from("<I", blob, 4)[0]):
+        tag, cls, start, size = struct.unpack_from("<I4sII", blob, 8 + i * 16)
+        if cls[::-1] not in (b"scen", b"bipd", b"vehi", b"eqip", b"weap", b"mach", b"ctrl"):
+            continue
+        if size >= offset + 12 and start + size <= len(blob):
+            result[tag & 0xFFFF] = struct.unpack_from("<3f", blob, start + offset)
+    return result
+
+
 def object_models(root):
     """Generic object model dependency, using its schema offset in packed tags."""
     blob = (root / "tags.pak").read_bytes()
@@ -186,8 +206,9 @@ def object_models(root):
 
 class Compiler:
     def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None,
-                 model_names=None, emit_redundant_representation=False, baker=None):
+                 model_names=None, emit_redundant_representation=False, baker=None, bounding_offsets=None):
         self.inventory = inventory
+        self.bounding_offsets = bounding_offsets or {}   # object_bounding_offsets: camera_set_relative's focus
         self.baker = baker   # cinematic_vehicles.Baker, or None: vehicle recordings are not replayed
         self.vpaths, self.vpath_keys, self.vpath_report, self.bake_errors, self.unreplayed = [], {}, [], [], []
         self.teleported, self.live_vehicle = {}, {}
@@ -522,16 +543,12 @@ class Compiler:
             camera = self.inventory["cutscene camera points"][index]
             position, orientation = list(camera["position"]), list(camera["orientation"])
             if name == "camera_set_relative":
+                # The runtime follows the object every tick (src/cinematic.c OP_FOCUS, level.c cinematic_focus): the position stays the
+                # point's own offset, the orientation the point's (no yaw rotation: the old static bake rotated both by the actor yaw at
+                # the call and never moved, so x30's shots of the flying lifepod and the Autumn showed the planet)
                 target = val(2)
-                actor = self.active.get(target)
-                if actor is None and target in self.templates:
-                    actor = self.templates[target][1]
-                if actor:
-                    c, s = math.cos(actor[3]), math.sin(actor[3])
-                    x, y, z = position
-                    position = [actor[0] + c * x - s * y, actor[1] + s * x + c * y, actor[2] + z]
-                    orientation[0] += actor[3]
-                self.approximations["relative_camera_static_actor_transform"] += 1
+                bounding = self.bounding_offsets.get(self.object_tags.get(target, -1), (0.0, 0.0, 0.0))
+                self.emit(FOCUS, target, 0, tuple(float(v) for v in bounding))
             self.emit(CAMERA, index, self.bsp, (*position, *orientation, camera["field of view"], float(ticks)))
             self.camera_end = self.tick + ticks
         elif name in ("object_create", "object_create_anew"):
@@ -873,7 +890,8 @@ def main(argv=None):
                         json.loads((campaign / "scripts.json").read_text()),
                         json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings,
                         profile, model_names={int(row["tag"]): row["name"] for row in model_rows},
-                        emit_redundant_representation=args.emit_redundant_representation, baker=baker)
+                        emit_redundant_representation=args.emit_redundant_representation, baker=baker,
+                        bounding_offsets=object_bounding_offsets(args.assets))
     compiler.model_tags = {int(row["tag"]) for row in model_rows}
     events, scenes, reports = [], [], []
     for name in ("x10", "x20", "x30"):

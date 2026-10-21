@@ -15,9 +15,12 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_FADE = 24,    /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
        OP_HIDE = 25,    /* dce-map-editor 'Hide in cutscene': aux 1 = not drawn (OpenCE draws every object, render_objects.c
                          * render_object_list; a Dreamcast VRAM / fill departure the user picks per actor). CREATE resets it */
-       OP_OFFSET = 26 };/* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
+       OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
+                         * object tag's bounding offset. The camera point is then an offset from the object's bounding sphere centre every tick
+                         * (OpenCE camera_scripting.c scripted_camera_update; level.c cinematic_focus resolves the centre on the posed actor) */
 typedef struct { uint32_t first, count, ticks, bsp; } scene_t;
 typedef struct { uint32_t tick, op, arg, aux; float value[8]; } event_t;
 _Static_assert(sizeof(scene_t) == 16 && sizeof(event_t) == 48, "DCCI layout");
@@ -48,6 +51,9 @@ static cinematic_frame_t frame;
 static cinematic_event_t pending[64];
 static unsigned pending_read, pending_write;
 static float elapsed_ticks, motion_start_ticks, camera_start, camera_end, camera_inverse, camera_from[7], camera_to[7];
+static int focus_pending, eye_noted;           /* an OP_FOCUS waits for its CAMERA; level.c has reported the eye it drew (cinematic_note_eye) */
+static uint32_t focus_pending_object;
+static float focus_pending_offset[3], eye_drawn[3];
 static int playing, failed;
 /* player_effects.c:205 screen_fade_definition: colour, start (here the scene tick), ticks (-1 = NONE: no fade), fading out */
 static struct { float rgb[3], start; int ticks, out; } fade;
@@ -68,6 +74,8 @@ void cinematic_stop(void) {
     frame.actors = actors;
     frame.fov = 1.22173048f;
     elapsed_ticks = motion_start_ticks = camera_start = camera_end = camera_inverse = 0;
+    frame.focus_object = UINT32_MAX;
+    focus_pending = eye_noted = 0;
     memset(&fade, 0, sizeof(fade));
     fade.ticks = -1;   /* player_effect_initialize_for_new_map: screen_fade.ticks = NONE */
 }
@@ -304,7 +312,8 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_OFFSET || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_FOCUS || e->tick > 108000) return 0;
+    if (e->op == OP_FOCUS && e->arg >= 65536 && e->arg != UINT32_MAX) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -509,7 +518,11 @@ static void sample_camera(float tick) {
     }
     memcpy(frame.eye, result, 12);
     frame.yaw = result[3]; frame.pitch = result[4]; frame.roll = result[5]; frame.fov = result[6];
+    frame.focus_t = t;   /* a relative camera: level.c places the eye at from + (centre + point - from) * t */
+    memcpy(frame.focus_from, camera_from, 12); memcpy(frame.focus_point, camera_to, 12);
 }
+
+void cinematic_note_eye(const float eye[3]) { memcpy(eye_drawn, eye, 12); eye_noted = 1; }
 
 static cinematic_actor_t *find_actor(uint32_t object_index) {
     for (uint32_t i = 0; i < frame.actor_count; ++i)
@@ -546,9 +559,15 @@ static int apply(const event_t *e) {
     cinematic_actor_t *actor;
     switch (e->op) {
     case OP_BSP: frame.bsp = e->arg; break;
+    case OP_FOCUS:
+        focus_pending = 1; focus_pending_object = e->arg; memcpy(focus_pending_offset, e->value, 12);
+        break;
     case OP_CAMERA:
         sample_camera((float)e->tick);
-        memcpy(camera_from, frame.eye, 12);
+        memcpy(camera_from, frame.focus_object != UINT32_MAX && eye_noted ? eye_drawn : frame.eye, 12);   /* a relative shot's eye is level.c's */
+        frame.focus_object = focus_pending ? focus_pending_object : UINT32_MAX;
+        memcpy(frame.focus_offset, focus_pending_offset, 12);
+        focus_pending = 0;
         camera_from[3] = frame.yaw; camera_from[4] = frame.pitch; camera_from[5] = frame.roll; camera_from[6] = frame.fov;
         memcpy(camera_to, e->value, sizeof(camera_to));
         camera_start = (float)e->tick; camera_end = camera_start + e->value[7];
