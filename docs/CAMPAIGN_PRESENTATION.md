@@ -716,6 +716,16 @@ slight colour from the floor texture only where the floor is dark.
 
 ## Shadow volumes (CE fidelity plan Phase H, 2026-10-21, host tested, boot pending)
 
+**Hero limbs, rim blob and the experimental head self-shadow (user requests 2026-10-21, after the second boot; dev image 16:48 had the limbs).**
+- 4 / 8 VOLUME: each hero casts exactly four limb volumes, the head, the torso and both arms (bip01 head 12, spine1 6, l / r upperarm 13 / 14: the same
+  node indices in the cyborg, captain and marine_armored tags), all straight DOWN (world -z), not along the light, so the head and arms always shade the
+  hero's own body. 16 VOLUME keeps the 14 largest node spheres along OpenCE's shadow vector.
+- A hero whose limbs drew also keeps a soft round blob under them, 1.3 x the radius at 0.55 of the darkness (`HERO_BLOB_SCALE`, `HERO_BLOB_INTENSITY`):
+  the modifier volume itself cannot be feathered (each pixel is inside or out; one cheap-shadow scale for the frame), so the blob gives the floor a soft rim.
+- EXPERIMENTAL soft head self-shadow (not OpenCE, objects never receive object shadows there): `level.c head_ss_part_vertices` darkens every hero vertex
+  below the head along world down by a feathered column (core 0.7 x the head sphere radius, gone at 1.8 x, fading out over 1.4 wu, at most 45%), per
+  vertex after the lighting, the head's own vertices excluded. On any VOLUME value, for the volume heroes only. Tune or drop on the user's boot.
+
 **User boot 2026-10-21 (first boot of Phase H): the hero self-shadows were approved ("amazing"); changes the same day, HALOCFG v24.** Other characters' caster prisms
 read as squares and vehicles lost their shadow (a prism that drew nothing still suppressed the disc). Now: every caster's round shadow is a disc on world axes, vehicles
 included; the caster prism (16 VOLUME only, the user kept it there) is an octagon (`SV_CASTER_SIDES` 8, 28 triangles) so it reads round; a prism or a hero that

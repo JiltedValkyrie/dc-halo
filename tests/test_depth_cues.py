@@ -177,7 +177,7 @@ class LevelWiringTests(unittest.TestCase):
         lst = function("draw_list")
         self.assertLess(lst.index("draw_shadows()"), lst.index("draw_decals()"))
         shadows = function("draw_shadows") + function("shadow_prepare")   # the caster and its ray: shared with draw_shadow_volumes
-        self.assertIn("if (q->volume) continue;", function("draw_shadows"))
+        self.assertIn("if (q->volume == 1) continue;", function("draw_shadows"))
         for call in ("shadow_intensity(", "coll_trace_vision(", "shadow_quad(", "shadow_argb("):
             self.assertIn(call, shadows)
         self.assertIn("PVR_BLEND_INVDESTCOLOR", function("shadow_tex_ready"))
