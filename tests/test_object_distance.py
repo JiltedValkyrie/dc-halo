@@ -29,14 +29,14 @@ FIXTURE = r'''
 #define VEHICLE_MAX_SEATS 4
 #define MODEL_FAR 12.0f
 #define CARD_FAR 70.0f
-typedef struct { int distant; void *card_mem; } model_t;
+typedef struct { int distant; void *card_mem; int enemy_ship; } model_t;
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
 typedef struct { int8_t driver, gunner; uint8_t rider[VEHICLE_MAX_SEATS], rider_actor[VEHICLE_MAX_SEATS]; } vehicle_t;
 static struct { vehicle_t v[4]; } vehicles;
 static int cinema_mode, player_vehicle = -1, shooter[GP_MAX_ACTORS];
-static float far_gameplay = 72.0f, object_far;
+static float far_gameplay = 72.0f, object_far, map_far = 90.0f;
 static uint8_t actor_vehicle[GP_MAX_ACTORS];
 static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
 static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
@@ -47,7 +47,7 @@ static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m
 MAIN = r'''
 static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 int main(void) {
-    model_t m = {0, 0}, sky = {1, 0};
+    model_t m = {0, 0, 0}, sky = {1, 0, 0}, ship = {0, 0, 1};
     int fades;
     placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
     seat.seated = 1;
@@ -141,6 +141,15 @@ int main(void) {
         placement_t dcull = dev; dcull.cull = 55; assert(object_reach_rule(&m, &dcull, &fades) == 0.0f && !fades);
         placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
     }
+    /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), faded, crewed or not; not as scenery, not in a cutscene */
+    vehicles.v[0].driver = vehicles.v[0].gunner = -1;
+    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && fades);
+    shooter[5] = 1; vehicles.v[0].driver = 6;
+    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && fades);
+    shooter[5] = 0; vehicles.v[0].driver = -1;
+    map_far = 60.0f; assert(near(object_reach_rule(&ship, &veh, &fades), 72.0f)); map_far = 90.0f;   /* never short of the far clip */
+    assert(near(object_reach_rule(&ship, &prop, &fades), 36.0f));   /* a crashed ship as scenery: the slider */
+    cinema_mode = 1; assert(object_reach_rule(&ship, &veh, &fades) == 0.0f); cinema_mode = 0;
     placement_t rifle = prop; rifle.kind = 4;
     assert(object_reach_rule(&m, &rifle, &fades) == 0.0f && !fades);
     return 0;

@@ -525,6 +525,11 @@ static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
 /* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_fogged). */
 static atmofog_state_t fog_state;
 static int fog_on;
+/* An enemy ship (ENEMY_SHIP_MODELS) takes OpenCE's model fog, one value per object at its centre (rasterizer_xbox_models.c ~1381-1460), as PVR VERTEX
+ * fog (the offset colour's alpha) instead of the table: the table turns opaque at the shortened far clip (atmofog_table_clipped), the ship is drawn past
+ * it. ship_vfog: prim_world compiles VERTEX fog + the offset colour; ship_fog_oargb: the alpha every vertex of the ship carries (enemy_ship_fog). */
+static int ship_vfog;
+static uint32_t ship_fog_oargb;
 static atmofog_params_t fog_sent;
 static float fog_sent_clip;
 static int fog_sent_valid;
@@ -559,6 +564,10 @@ static inline void prim_world(const pvr_poly_hdr_t *h) {
     if (fog || prim_mod_cmd) {
         pvr_poly_hdr_t f = *h;
         if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
+        if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
+            f.mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
+            f.cmd |= 1u << 2;   /* PVR_TA_CMD_SPECULAR_SHIFT */
+        }
         f.cmd |= prim_mod_cmd;   /* shadow volumes: the cheap-shadow modifier bit (draw_shadow_volumes), an opaque header only */
         pvr_prim(&f, sizeof(f));
     } else
@@ -1786,7 +1795,7 @@ static void emit(const float *a, const float *b, const float *c) {
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out->argb = pack_color(v[i]);
-        out->oargb = bump_parameters ? bump_parameters : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
+        out->oargb = bump_parameters ? bump_parameters : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
         out->z = inv;
@@ -1826,7 +1835,7 @@ static inline void mstrip_send(uint32_t i, uint32_t flags) {
     pvr_vertex_t *out = pvr_dr_target();
     out->flags = flags;
     out->argb = xf_argb[i];
-    out->oargb = 0;
+    out->oargb = ship_fog_oargb;   /* 0, or an enemy ship's fog factor (enemy_ship_fog) */
     out->x = s[0]; out->y = s[1]; out->z = s[2];
     out->u = o[3]; out->v = o[4];
     pvr_dr_commit(out);
@@ -3018,6 +3027,12 @@ static uint32_t last_frame_tris;
 static const char *const HERO_MODELS[] = {
     "characters\\cortana\\cortana", "characters\\captain\\captain", CHIEF_MODEL_NAME,
     "scenery\\halo\\halo",
+};
+/* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
+ * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:473-487: the far clip is the sky fog's opaque
+ * distance), with OpenCE's per object fog (enemy_ship_fog). */
+static const char *const ENEMY_SHIP_MODELS[] = {
+    "vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles\\wraith\\wraith", "vehicles\\c_dropship\\c_dropship",
 };
 /* Shadow volume heroes (draw_shadow_volumes, CE fidelity plan item 7a): Keyes is characters\captain\captain; Johnson is characters\marine_armored\
  * marine_armored with placement variant 100 (tools/assets/build_cinematics.py: OpenCE objects.c variant_number, the sgt_johnson permutations). */
@@ -7012,6 +7027,10 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     *fades = 0;
     if (cinema_mode || m->distant) return 0.0f;
     if (pl->vehicle) {
+        if (m->enemy_ship) {   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; faded over its last REACH_FADE (fog short of opaque there: a30's 0.5) */
+            *fades = 1;
+            return map_far > far_gameplay ? map_far : far_gameplay;
+        }
         if (vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;
         *fades = 1;
         return object_reach();
@@ -7243,6 +7262,18 @@ static int placement_in_rects(const placement_t *pl, float rad) {
 
 /* The two costliest opaque-pass placements of the frame (VERBOSE HOT rows): what is drawn, how big, how far. */
 static struct { uint32_t tag, tris; float dist; int cluster; } hot_model[2];
+
+/* ship_vfog / ship_fog_oargb for the placement draw_models is about to draw: an enemy ship with fog on takes OpenCE's model fog at its centre's view
+ * depth (atmofog_density_at: the unclipped OpenCE term, not the shortened far clip's opaque ramp); anything else the table (both 0). */
+static void enemy_ship_fog(int enemy_ship, const placement_t *pl) {
+    ship_vfog = enemy_ship && fog_on;
+    ship_fog_oargb = 0;
+    if (!ship_vfog) return;
+    const float depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
+                                     shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+    const float f = shz_saturatef(atmofog_density_at(&fog_state.cur, depth));
+    ship_fog_oargb = (uint32_t)(f * 255.0f + 0.5f) << 24;
+}
 
 static void draw_models(int translucent) {
     uint32_t n = 0;
@@ -7488,7 +7519,9 @@ static void draw_models(int translucent) {
         uint32_t tris_before = frame_triangles;
         const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
         draw_fade = fade < 1.0f ? fade : 0.0f;
-        draw_no_far = placement_shooter(pl);
+        const int enemy_ship = !cinema_mode && pl->vehicle && m->enemy_ship;
+        draw_no_far = placement_shooter(pl) || enemy_ship;   /* an enemy ship draws past the shortened far clip, out to map_far */
+        enemy_ship_fog(enemy_ship, pl);
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
         draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
         /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
@@ -7526,6 +7559,8 @@ static void draw_models(int translucent) {
         draw_tier = tier;
         prim_mod_cmd = sv_hero ? shadow_mod_cmd : 0;
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        ship_fog_oargb = 0;
+        ship_vfog = 0;
         dyn_obj.count = 0;
         head_ss.on = 0;
         prim_mod_cmd = 0;
@@ -10902,6 +10937,7 @@ static void update_fog(void) {
         float far_depth;
         atmofog_table_clipped(&fog_state.cur, clip, table, &far_depth);
         pvr_fog_table_color(1.0f, fog_state.cur.color[0], fog_state.cur.color[1], fog_state.cur.color[2]);
+        pvr_fog_vertex_color(fog_state.cur.color[0], fog_state.cur.color[1], fog_state.cur.color[2]);   /* enemy ships' VERTEX fog (ship_vfog) */
         pvr_fog_far_depth(far_depth);
         pvr_fog_table_custom(table);
         fog_sent = fog_state.cur;
