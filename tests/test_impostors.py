@@ -1,5 +1,6 @@
 """Impostor cards: the offline baker on a synthetic model, the pose convention against anim.c, and src/impostor.c on the
 host (synthetic blobs, plus every blob of assets_build/a10/impostors.pak when it is there)."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -95,6 +96,43 @@ class BakeTests(unittest.TestCase):
         conj[:3] = -conj[:3]
         self.assertTrue(np.allclose(m[:3, :3], al.quat_matrix(conj)))
         self.assertTrue(np.allclose(m[:3, 3], (1, 2, 3)))
+
+
+ENEMY_SHIPS = ("vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles\\wraith\\wraith", "vehicles\\c_dropship\\c_dropship")
+
+
+class EnemyShipCards(unittest.TestCase):
+    """Far cards of the enemy ships (user ruling 2026-10-21, docs/IMPOSTORS.md "Enemy ship far cards"): the bake keeps them, with
+    the full 58 view sphere (a Banshee or dropship that pitches and banks is seen from above and below), on every built map."""
+
+    def test_ships_are_not_excluded(self):
+        for path in ENEMY_SHIPS:
+            self.assertFalse(any(e in path for e in bi.EXCLUDE), path)
+
+    def test_built_maps_carry_ship_cards(self):
+        checked = 0
+        for out in sorted((ROOT / "assets_build").iterdir()):
+            info_path, pak_path = out / "impostors.json", out / "impostors.pak"
+            if not info_path.exists() or not pak_path.exists():
+                continue
+            rows ={r["name"]: r for r in json.loads(info_path.read_text())}
+            blobs = dict(bi.read_pak(pak_path.read_bytes()))
+            for path in ENEMY_SHIPS:
+                if path not in rows:   # the map's models.pak has no such model
+                    continue
+                with self.subTest(map=out.name, model=path):
+                    row = rows[path]
+                    self.assertNotIn("skipped", row)
+                    self.assertIn(row["tag"], blobs)
+                    head = bi.HEADER.unpack_from(blobs[row["tag"]])
+                    self.assertEqual(head[0], b"DCIM")
+                    self.assertEqual((head[2], head[3]), (58, 512))   # 58 views, 512 atlas (64 px cells): about 87 KB of VRAM
+                    dirs = [bi.CEL.unpack_from(blobs[row["tag"]], bi.HEADER.size + 36 * i)[:3] for i in range(head[2])]
+                    self.assertAlmostEqual(max(d[2] for d in dirs), 1.0, places=5)    # straight above
+                    self.assertAlmostEqual(min(d[2] for d in dirs), -1.0, places=5)   # straight below
+                    checked += 1
+        if not checked:
+            self.skipTest("no built map with an enemy ship")
 
 
 class RuntimeTests(unittest.TestCase):

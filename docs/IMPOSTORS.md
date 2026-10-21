@@ -204,6 +204,54 @@ limits listed under "Remaining differences from OpenCE"; mixed models hold both 
 whole BSP (residency is per model per BSP, not per time); a scripted model needs every clip of its scene graph resident,
 not only the ones its BSP plays, or it degrades as a whole.
 
+## Enemy ship far cards (2026-10-21, user ruling; bake side)
+
+User ruling 2026-10-21: the enemy ships (Banshee, Ghost, Wraith, c_dropship) stay visible out to the map's fog distance, and
+far away they "need cards/LODs". This is a scoped exception to "vehicles are never cards" ([VEHICLES.md](VEHICLES.md)
+departure 1a): a ship is a card only when it is small on screen or far; near it keeps Halo's own LODs.
+
+- **OpenCE.** `models/models.c render_model` draws a vehicle as its mesh down to `detail_cutoff_pixels[0]` and steps its
+  geometry by the other cutoffs (`render_objects.c object_get_level_of_detail_pixels`). It has no card and no object draw
+  distance. The c_dropship (2,956 triangles) and the Wraith (1,086) have one geometry in every LOD slot, so Halo never draws them
+  cheaper.
+- **Constraint.** SH4 transforms every object vertex (no vertex shader), and the object share of the vertex list is
+  `OBJECT_VERTEX_BUDGET`. Several ships seen across a valley out to the fog line cost their full mesh each.
+- **Smallest adaptation.** Past a small projected size, use the four-vertex card the bake already makes. The static
+  card bake (`bake_impostors.py`) never left vehicles out: `EXCLUDE` names skies, first-person rigs, effects, markers and
+  Cortana, not `vehicles\`. So every map's `impostors.pak` already has a row for each ship model in its `models.pak`. No bake
+  code changed. Editing `bake_impostors.py` above its `# --- command line` marker would stale every a10 scripted clip
+  (`bake_scripted_impostors.py cache_fingerprint` hashes that source). The change was to rebake the stale rows
+  (`build_map.py --map M --only impostors` on a30, a50, b30, b40, c40, d20 and d40), because every ship row came from an
+  older `models.pak`.
+- **View set.** These are the normal 58 views: a side ring of 16, rings of 12 at ±35°, rings of 8 at ±65°, and straight
+  above and straight below. The views cover a ship that pitches and banks, and one seen from above or below. `draw_cards`
+  → `emit_card` takes the camera into model space through the placement's full `pl->r`, and `sync_vehicle_placements`
+  copies the vehicle's pose there every frame. It picks the nearest of the 58 directions, then turns the cell's right and
+  up vectors back through `pl->r`, so a banked Banshee's card rolls with it. No elevation row needed adding.
+- **Cost.** Every ship atlas is 512 × 512 (64 px cells), VQ and mipmapped. The blob is 91,574 B and the texture is 89,430 B
+  (87.3 KB of VRAM after level.c's 32 B round-up). Per map, counting only the ship models placed in the scenario:
+  a30 175 KB (Banshee, c_dropship), a50 87 KB (c_dropship; the Wraith is in the palette only), b30 262 KB (Banshee,
+  c_dropship, Ghost), b40 349 KB (all four), c40 262 KB (Banshee, Ghost, Wraith), d20 87 KB (c_dropship), d40 175 KB
+  (Banshee, c_dropship). These come out of the gameplay atlas cap `CARD_VRAM_MAX` (2 MB, with 768 KB of VRAM kept free).
+  Halving that cost is possible: a 256 atlas (32 px cells, about 23 KB) would need a per-model size rule below the CLI
+  marker, or a `SMALL_RADIUS` exception, and that would stale the a10 scripted cache. It was not done, because the runtime
+  pixel threshold decides whether 32 px cells are enough.
+- **The dropship gun.** `vehicles\c_dropship\cd_gun\cd_gun` is a biped. It is the `built in gunner` (actor variant
+  `cd gun turret gunner`) of the c_dropship's seats, not a scenario placement: no biped or actor palette row names it on
+  a30, a50, b30, b40, c40, d20 or d40. The port spawns no built-in gunners, so it is never drawn as its own placement
+  today, and it needs no ship card rule. Its atlas is baked anyway (it is in `models.pak`).
+- **Runtime (`src/level.c`, wired 2026-10-21).** `ENEMY_SHIP_MODELS` sets `model_t.enemy_ship` by tag name. `vehicle_models_load` leaves
+  `card_tried` 0 for those (every other vehicle keeps 1: never an atlas); `load_cards` picks them (`ship`), uploads the atlas, and does not
+  set `card_only` (the mesh stays up close). `draw_models`' `pl->vehicle` branch: an enemy ship the player is not aboard drops the port's
+  "occupied stays near" rule (OpenCE's pixel cutoffs alone), and under `ENEMY_CARD_PIXELS` (32 px projected diameter) or when the list
+  is too full for its mesh it is `IMPOSTOR_DRAW_CARD` (opaque pass only; the translucent pass skips a carded placement). `draw_cards`
+  sets `ship_vfog_card` + `enemy_ship_fog`: the card skips the shortened `FAR_Z` cut (out to `map_far`) and takes OpenCE's per object fog as
+  PVR vertex fog, as the mesh does. `placement_may_card` is unchanged (`representation == 2`).
+- **Stale cards.** A `models.pak` rebuild of a ship model (for example the dropship or Wraith hand cuts) stales its row
+  (`model_crc` in `impostors.json`). Rerun `bake_impostors.py --map M --only-model TAG` or the `impostors` step. The
+  scripted cache (`build_a10.py --only profile-bake`) does not apply here: only a10 has scripted cards, and they hold no
+  ship.
+
 ## Tests
 
 - `tests/test_cinematic.py` / `tests/cinematic_test.c` (`mixed` mode): a crewman-like model that is card and mesh in one

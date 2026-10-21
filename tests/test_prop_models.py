@@ -70,6 +70,76 @@ class PropPolicyTests(unittest.TestCase):
         cm.prop_census([{"name": "not a prop"}])            # nothing to say
 
 
+import blender_cut_vehicle as bcv  # noqa: E402  (its Blender half needs bpy; imported here it is the tables only)
+import export_vehicles as ev  # noqa: E402
+
+DROPSHIP, WRAITH = "vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"
+# (KEY, LOD) -> (CE triangles, CE vertices, game triangles, game vertices) as docs/PROP_REDUCTIONS.md "Vehicle hand cuts" lists them
+VEHICLE_ROWS = {("vehicles/c_dropship", "near"): (2956, 3056, 1504, 1737), ("vehicles/c_dropship", "far"): (2956, 3056, 537, 786),
+                ("vehicles/wraith", "far"): (1086, 1200, 415, 581)}
+
+
+class VehicleCutTests(unittest.TestCase):
+    """The c_dropship and the Wraith (one Halo geometry in every LOD slot): hand cuts from blender_cut_vehicle.py, the user's 2026-10-21 request."""
+
+    def test_the_cut_table_and_the_list_agree(self):
+        self.assertEqual(set(bcv.VEHICLE_CUTS), set(VEHICLE_ROWS))
+        text = (ROOT / "docs/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
+        for (key, lod), (ce_t, ce_v, t, v) in VEHICLE_ROWS.items():
+            row = next((line for line in text.splitlines() if f"(key `{key}`, {lod})" in line), None)
+            self.assertIsNotNone(row, (key, lod))
+            self.assertIn(f"| {ce_t} / {ce_v} |", row)
+            self.assertIn(f"| {t} / {v} |", row)
+        for key, _ in VEHICLE_ROWS:
+            self.assertTrue(set(bcv.VEHICLE_MAPS[key]))
+
+    def test_the_converter_reads_a_far_cut_for_exactly_these_models(self):
+        self.assertEqual(cm.VEHICLE_FAR_CUTS, {DROPSHIP, WRAITH})
+        self.assertEqual({k.replace("/", "\\") for k, lod in bcv.VEHICLE_CUTS if lod == "far"}, {"vehicles\\c_dropship", "vehicles\\wraith"})
+        self.assertIsNotNone(cm.halo_lods_of(DROPSHIP))   # still Halo's slots: the cuts replace the geometry, not the LOD rule
+        text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
+        self.assertIn("FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))", text)
+        self.assertIn("not has_far_cut(gi) and", text)    # a far cut is never aliased to the near geometry
+
+    def test_the_invented_far_switch(self):
+        """Dreamcast departure: both tags have all-zero detail_cutoff_pixels (OpenCE never leaves the near slot); lod_cutoff[1] is invented."""
+        self.assertEqual(ev.INVENTED_FAR_PIXELS, {DROPSHIP: 100.0, WRAITH: 60.0})
+        self.assertEqual(ev.invented_far_cutoff(DROPSHIP, (0.0,) * 5), (0.0, 100.0, 0.0, 0.0, 0.0))
+        self.assertEqual(ev.invented_far_cutoff(WRAITH, (0.0,) * 5), (0.0, 60.0, 0.0, 0.0, 0.0))
+        self.assertEqual(ev.invented_far_cutoff(DROPSHIP, (0.0, 40.0, 0.0, 0.0, 0.0)), (0.0, 40.0, 0.0, 0.0, 0.0))   # a tag cutoff wins
+        self.assertEqual(ev.invented_far_cutoff("vehicles\\warthog\\warthog", (0.0,) * 5), (0.0,) * 5)
+
+    def test_the_built_maps_carry_the_cuts(self):
+        """models.json "triangles" / "vertices" are lod0 + lod1; the tier table repeats the near geometry. Skips a map whose import/3d lacks the cut."""
+        want = {DROPSHIP: ("vehicles/c_dropship", (1504, 1737), (537, 786)), WRAITH: ("vehicles/wraith", (1086, 1200), (415, 581))}
+        seen = 0
+        for name, models in built_models():
+            for m in models:
+                if m["name"] not in want or "error" in m:
+                    continue
+                key, near, far = want[m["name"]]
+                if not bcv.cut_file(name, key, "far").exists():
+                    continue
+                seen += 1
+                tier = m["tiers"][0]
+                self.assertEqual((tier["triangles"], tier["vertices"]), near, f"{name} {m['name']}")
+                self.assertEqual((m["triangles"] - near[0], m["vertices"] - near[1]), far, f"{name} {m['name']}")
+                if "vehicle_lod" in m:
+                    self.assertEqual((m["vehicle_lod"]["near_tris"], m["vehicle_lod"]["far_tris"]), (near[0], far[0]))
+        if not seen:
+            self.skipTest("no built map with a cut in import/3d")
+
+    def test_vehicles_bin_carries_the_far_switch(self):
+        seen = 0
+        for path in sorted(BUILD.glob("*/vehicles.json")):
+            for t in json.loads(path.read_text())["model"]["types"]:
+                if t["path"] in ev.INVENTED_FAR_PIXELS:
+                    seen += 1
+                    self.assertAlmostEqual(t["lod_cutoff"][1], ev.INVENTED_FAR_PIXELS[t["path"]], places=3, msg=str(path))
+        if not seen:
+            self.skipTest("no vehicles.json with a dropship or Wraith type")
+
+
 @unittest.skipUnless((BUILD / "a10" / "models.json").exists(), "a10 models.json not built")
 class OxyTankTests(unittest.TestCase):
     def test_the_oxy_tank_is_halos_one_geometry_whole(self):

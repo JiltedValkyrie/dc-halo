@@ -83,7 +83,9 @@ class A30Tests(unittest.TestCase):
             self.assertLessEqual(lod["far_tris"], lod["near_tris"] + 1, path)
             self.assertEqual(lod["near_slot_name"], "low", path)
             self.assertEqual([t["tier"] for t in self.models[path]["tiers"]], ["balanced", "fidelity", "xtreme"], path)
-        self.assertEqual(self.models["vehicles\\c_dropship\\c_dropship"]["vehicle_lod"]["near_tris"], 2956)   # Halo has one dropship geometry
+        # Halo has one 2956 triangle dropship geometry; the port draws its hand cuts (docs/PROP_REDUCTIONS.md "Vehicle hand cuts")
+        ship = self.models["vehicles\\c_dropship\\c_dropship"]["vehicle_lod"]
+        self.assertEqual((ship["near_tris"], ship["far_tris"]), (1504, 537))
 
     def test_the_warthog_numbers(self):
         w = self.models["vehicles\\warthog\\warthog"]["vehicle_lod"]
