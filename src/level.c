@@ -102,6 +102,10 @@ static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may 
 static int16_t *material_si;             /* per material: the dyn_set.si self-illumination row, -1 none (draw_self_illum) */
 static int *material_si_tex;             /* per material: its RED mask's bitmaps.pak entry, -1 none */
 static void dyn_bind(void);
+static void lamp_bake_apply(void);
+static void lamp_bake_revert(void);
+static void lamp_bake_drop(void);
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L);
 /* Attachment emitters (CE fidelity plan B1, src/fx.h, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters"): bsp/<name>.att, the pctl / effe
  * attachments of the placed objects and the gameplay vehicles, run through fx.c into the particle pool (att_update, draw_fx). */
 static void att_load(const char *name);
@@ -1274,6 +1278,7 @@ static int load_assets(const char *name) {
     if (load_models(name) < 0)
         return -1;
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) lamp_bake_apply();   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
     att_bind();   /* the attachment emitters' owner placements (the static placements exist now) */
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
     sky_available = 0;
@@ -1426,6 +1431,7 @@ static void unload_bsp(void) {
     free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL; detail_pool_used = 0;
     reset_fx_headers();
     objlight_free(&light_grid);
+    lamp_bake_drop();
     dynlight_free(&dyn_set);
     att_free();
     dyn_frame.count = 0;
@@ -2048,6 +2054,11 @@ static void glass_shade_set(const float perp[3], float perp_a, const float para[
  * base passes. The a10 bridge and cryo bay hold the most glass in view. */
 #define GLASS_VERTEX_BUDGET 3000
 static uint32_t glass_left = GLASS_VERTEX_BUDGET;
+/* Glass shine follows REFLECTION DISTANCE (user 2026-10-21: "it should respect distance of reflection"; the shine at every range tanked the frame
+ * rate). Glass past reflection_reach is skipped before any vertex work (draw_glass_chunk, draw_glass_part), the last 30% fades as the walls do
+ * (detail_fade.h). Departure: OpenCE's glass shader has no distance cutoff. draw_glass_near: the drawn placement's nearest distance (draw_models). */
+static detail_fade_t glass_fade;
+static float draw_glass_near;
 static int draw_glass_vehicle;   /* the placement being drawn is a vehicle: its glass follows VEHICLE REFLECTIONS, all other glass WALL REFLECTIONS */
 static inline __attribute__((always_inline)) void xform_glass_chunk(const bsp_chunk *c, const bsp_vertex *src, const int sphere) {
     static const shz_vec3_t axes[3] = { { .x = 1.0f, .y = 0.0f, .z = 0.0f }, { .x = 0.0f, .y = 1.0f, .z = 0.0f },
@@ -2078,6 +2089,7 @@ static inline __attribute__((always_inline)) void xform_glass_chunk(const bsp_ch
         }
         if (fog && keep > 0.0f)
             keep *= 1.0f - shz_saturatef(atmofog_density_clipped(&fog_sent, fog_sent_clip, p.z));   /* the PVR fog table's view depth */
+        if (keep > 0.0f) keep *= 1.0f - detail_fade_at(glass_fade, shz_sqrtf(shz_vec3_dot(p, p)));   /* REFLECTION DISTANCE fade */
         const float r = rgb[0] * mr * keep, g = rgb[1] * mg * keep, b = rgb[2] * mb * keep;
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) | (r + g + b > 0.004f ? 0 : OUT_DARK);
@@ -3223,10 +3235,12 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl) {
  * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
 typedef struct { uint16_t placement; uint8_t count, down; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* down: the limbs fall straight down */
-/* 4 / 8 VOLUME (user ruling 2026-10-21): exactly four limbs, the head, the torso and both arms, cast straight DOWN (not along the light) so the head and
- * arms always shade the hero's own body. Node indices of Halo's biped skeleton, the same in the three heroes' tags (cyborg 1386, captain 402,
- * marine_armored 420, read with halotags): bip01 head 12, bip01 spine1 6, bip01 l upperarm 13, bip01 r upperarm 14. */
-static const uint8_t sv_four_limbs[4] = { 12, 6, 13, 14 };
+/* 4 / 8 VOLUME (user ruling 2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
+ * the torso and both arms, cast straight DOWN (not along the light) so the head and arms always shade the hero's own body. Node indices of Halo's biped
+ * skeleton, the same in the three heroes' tags (cyborg 1386, captain 402, marine_armored 420, read with halotags): bip01 head 12, bip01 neck 9,
+ * bip01 spine1 6, bip01 l upperarm 13, bip01 r upperarm 14. */
+#define SV_HERO_LIMBS 5
+static const uint8_t sv_four_limbs[SV_HERO_LIMBS] = { 12, 9, 6, 13, 14 };
 static shadow_hero_t shadow_heroes[SV_HEROES];
 static uint32_t shadow_hero_count;
 
@@ -5293,10 +5307,10 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
 static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
     if (shadow_hero_count >= SV_HEROES || shadow_hero_count >= shadow_hero_cap || !draw_ctx.skinned || !m->cull_nodes || !m->node_r || !m->node_c) return 0;
     uint8_t pick[SV_HERO_NODES];
-    const int four = shadow_volume_mode == 1 && m->nodes > 14;   /* 4 / 8 VOLUME: head, torso, arms (sv_four_limbs) */
+    const int four = shadow_volume_mode == 1 && m->nodes > 14;   /* 4 / 8 VOLUME: head, neck, torso, arms (sv_four_limbs) */
     unsigned count = 0;
     if (four) {
-        for (unsigned i = 0; i < 4; i++)
+        for (unsigned i = 0; i < SV_HERO_LIMBS; i++)
             if (m->node_r[sv_four_limbs[i]] > 0.0f) pick[count++] = sv_four_limbs[i];
     } else
         count = sv_pick_nodes(m->node_r, m->nodes, SV_HERO_NODES, pick);
@@ -5552,6 +5566,7 @@ static __attribute__((noinline)) void glass_vertices(const model_t *m, const uin
         glass_colour(&glass_shade, -normal.z, rgb);
         if (fog && keep > 0.0f)
             keep *= 1.0f - shz_saturatef(atmofog_density_clipped(&fog_sent, fog_sent_clip, p.z));
+        if (keep > 0.0f) keep *= 1.0f - detail_fade_at(glass_fade, shz_sqrtf(shz_vec3_dot(p, p)));   /* REFLECTION DISTANCE fade */
         o[3] = u; o[4] = v;
         o[5] = rgb[0] * glass_mean[0] * keep; o[6] = rgb[1] * glass_mean[1] * keep; o[7] = rgb[2] * glass_mean[2] * keep;
         if (!(o[5] + o[6] + o[7] > 0.004f))
@@ -5593,7 +5608,9 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_OUTER 1.8f
 #define HEAD_SS_LENGTH 1.4f
 #define HEAD_SS_DARK 0.45f
-static struct { int on; float c[3], down[3], inner, outer; } head_ss;
+#define HEAD_SS_START 0.35f   /* x the head sphere radius below its centre: the head's own vertices (helmet bottom, neck seal) start taking the shadow */
+#define HEAD_SS_RAMP 0.35f    /* ... reaching full over this much more (no hard line across the helmet) */
+static struct { int on; float c[3], down[3], inner, outer, start, ramp; } head_ss;
 static void dir_to_camera(const float d[3], float out[3]);
 static void head_ss_prepare(const model_t *m, const placement_t *pl) {
     head_ss.on = 0;
@@ -5605,6 +5622,8 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl) {
     const float r = m->node_r[HEAD_SS_NODE] * shz_fabsf(pl->scale);
     head_ss.inner = HEAD_SS_INNER * r;
     head_ss.outer = HEAD_SS_OUTER * r;
+    head_ss.start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
+    head_ss.ramp = 1.0f / (HEAD_SS_RAMP * r);
     head_ss.on = 1;
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
@@ -5613,16 +5632,19 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
     const shz_vec3_t hc = shz_vec3_init(head_ss.c[0], head_ss.c[1], head_ss.c[2]), dn = shz_vec3_init(head_ss.down[0], head_ss.down[1], head_ss.down[2]);
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
-        if (c->skinned && vb[20] == HEAD_SS_NODE) continue;   /* the head does not shade itself */
         float *o = &xf[i * XF_STRIDE];
         const shz_vec3_t p = shz_vec3_sub(shz_vec3_init(o[0], o[1], o[2]), hc);
         const float t = shz_vec3_dot(p, dn);   /* distance below the head along world down */
         if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
+        /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed a
+         * neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
+        const float head_ramp = c->skinned && vb[20] == HEAD_SS_NODE ? shz_saturatef((t - head_ss.start) * head_ss.ramp) : 1.0f;
+        if (head_ramp <= 0.0f) continue;
         const float perp2 = shz_vec3_dot(p, p) - t * t;
         if (perp2 >= head_ss.outer * head_ss.outer) continue;
         const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
         const float core = 1.0f - shz_smoothstepf_safe(d, head_ss.inner, head_ss.outer);   /* the feathered edge */
-        const float k = 1.0f - HEAD_SS_DARK * core * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+        const float k = 1.0f - HEAD_SS_DARK * core * head_ramp * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
         o[5] *= k; o[6] *= k; o[7] *= k;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
@@ -6102,12 +6124,14 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     float moved2 = shz_vec3_dot(moved, moved);
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, 0, &L->desired);
+        lamp_glow_object(c, r, &L->desired);   /* ROOM LIGHT: the baked lamps (lamp_bake) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY) {
             objlight_object(&light_grid, c, r, 0, &L->desired);
+            lamp_glow_object(c, r, &L->desired);
             memcpy(L->centre, c, sizeof(c));
         }
         uint32_t ticks = gameplay.tick - L->tick;
@@ -6222,6 +6246,116 @@ static void dyn_frame_update(void) {
     dynlight_frame(&dyn_set, &dyn_frame, cam, (float)ticks * (1.0f / 30.0f), dyn_cluster_visible, NULL);
     dyn_lights_on = dyn_frame.count > 0;
     dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
+}
+
+/* ---- the lamp glow bake (the user's rulings 2026-10-21; a Dreamcast departure: OpenCE lights walls and objects with these lamps only live) ----
+ * OBJECT LIGHTING FIXED SUN and ROOM LIGHT draw no live lamps, so every present lamp of the BSP (dyn_set: scenery, machines, controls, light
+ * fixtures, which never move) is added once, switched fully on (dynlight_full: its upper colour and radius, the gel at rest), into the baked wall
+ * colours: dyn_chunk's live term (colour x N.L x (1 - d^2 / r^2) x cone x gel x OBJ_LIGHT_GAIN) as bytes. ROOM LIGHT also folds the two brightest
+ * lamps reaching an object into its lighting's ambient (lamp_glow_object). Remaining differences: a baked lamp is always on (no alarm power, flicker
+ * or gel turn), and an object takes it without direction. The changed vertices keep their old bytes, so ROOM + LAMPS takes the bake out again. */
+static struct {
+    dynlight_frame_light_t *lights;   /* the BSP's present lamps, fully on (lamp_glow_object reads them) */
+    uint32_t light_count;
+    uint32_t *index, *orig;           /* the baked vertices and their bytes before the bake */
+    uint32_t count, cap;
+    int on;
+} lamp_bake;
+
+static int lamp_present(uint16_t object) {
+    const int j = object < dyn_set.object_count ? dyn_set.placement[object] : -1;
+    return j >= 0 && (uint32_t)j < placement_count && !placements[j].absent;
+}
+
+static void lamp_bake_apply(void) {
+    if (lamp_bake.on || !dyn_set.light_count || !vertices || !chunks || !counts[2]) return;
+    lamp_bake.on = 1;
+    if (!(lamp_bake.lights = malloc(dyn_set.light_count * sizeof(*lamp_bake.lights)))) return;
+    for (uint32_t i = 0; i < dyn_set.light_count; i++)
+        if (lamp_present(dyn_set.lights[i].object) && dynlight_full(&dyn_set, i, &lamp_bake.lights[lamp_bake.light_count]))
+            lamp_bake.light_count++;
+    static dynlight_draw_t d;
+    for (uint32_t c = 0; c < counts[2]; c++) {
+        const bsp_chunk *ch = &chunks[c];
+        d.count = 0;
+        for (uint32_t k = 0; k < lamp_bake.light_count && d.count < DYNLIGHT_FRAME_MAX; k++) {   /* the lamps whose sphere meets the chunk box */
+            const dynlight_frame_light_t *fl = &lamp_bake.lights[k];
+            float dd = 0.0f;
+            for (int a = 0; a < 3; a++) {
+                const float v = fl->pos[a] < ch->lo[a] ? ch->lo[a] - fl->pos[a] : fl->pos[a] > ch->hi[a] ? fl->pos[a] - ch->hi[a] : 0.0f;
+                dd += v * v;
+            }
+            if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN, &d.l[d.count++]);
+        }
+        if (!d.count) continue;
+        for (uint32_t v = 0; v < ch->vertex_count; v++) {
+            bsp_vertex *s = &vertices[ch->first_vertex + v];
+            const shz_vec3_t n = world_oct_normal(s->lu, s->lv);
+            float rgb[3] = { 0.0f, 0.0f, 0.0f };
+            dynlight_shade(&d, s->x, s->y, s->z, n.x, n.y, n.z, rgb);
+            if (rgb[0] + rgb[1] + rgb[2] <= 0.0f) continue;
+            if (lamp_bake.count == lamp_bake.cap) {
+                const uint32_t cap = lamp_bake.cap ? lamp_bake.cap * 2 : 1024;
+                uint32_t *ix = realloc(lamp_bake.index, cap * sizeof(uint32_t));
+                if (!ix) return;
+                lamp_bake.index = ix;
+                uint32_t *orig = realloc(lamp_bake.orig, cap * sizeof(uint32_t));
+                if (!orig) return;
+                lamp_bake.orig = orig;
+                lamp_bake.cap = cap;
+            }
+            lamp_bake.index[lamp_bake.count] = ch->first_vertex + v;
+            lamp_bake.orig[lamp_bake.count++] = s->argb;
+            uint32_t out = s->argb & 0xff000000u;
+            for (int k = 0; k < 3; k++) {
+                const int shift = 16 - 8 * k;
+                const float b = (float)((s->argb >> shift) & 255u) + rgb[k] * 255.0f;
+                out |= (uint32_t)(b > 255.0f ? 255.0f : b) << shift;
+            }
+            s->argb = out;
+        }
+    }
+}
+
+static void lamp_bake_revert(void) {
+    for (uint32_t k = 0; vertices && k < lamp_bake.count; k++)
+        vertices[lamp_bake.index[k]].argb = lamp_bake.orig[k];
+    lamp_bake.count = 0;
+    free(lamp_bake.lights);
+    lamp_bake.lights = NULL;
+    lamp_bake.light_count = 0;
+    lamp_bake.on = 0;
+}
+
+/* unload_bsp: the baked vertices go with the BSP */
+static void lamp_bake_drop(void) {
+    free(lamp_bake.index); free(lamp_bake.orig); free(lamp_bake.lights);
+    memset(&lamp_bake, 0, sizeof(lamp_bake));
+}
+
+/* ROOM LIGHT: find_point_light_for_object's two brightest baked lamps (object_lights.c :1994-2056: reach when distance < r_object + r_light,
+ * attenuation 1 - d^2 / r^2, brightness x attenuation ranks) into the ambient, at half (the mean of N.L over the lit side: no direction here). */
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) {
+    if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;
+    float rank[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f }, att[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f };
+    int pick[DYNLIGHT_PER_OBJECT] = { -1, -1 };
+    for (uint32_t k = 0; k < lamp_bake.light_count; k++) {
+        const dynlight_frame_light_t *fl = &lamp_bake.lights[k];
+        const shz_vec3_t d = shz_vec3_init(fl->pos[0] - c[0], fl->pos[1] - c[1], fl->pos[2] - c[2]);
+        const float dd = shz_vec3_dot(d, d), reach = r + fl->radius;
+        if (dd >= reach * reach) continue;
+        const float a = 1.0f - dd * fl->inv_r2, b = fl->brightness * a;
+        if (a <= 0.0f) continue;
+        const int slot = b > rank[0] ? 0 : b > rank[1] ? 1 : -1;
+        if (slot < 0) continue;
+        if (slot == 0) { rank[1] = rank[0]; att[1] = att[0]; pick[1] = pick[0]; }
+        rank[slot] = b; att[slot] = a; pick[slot] = (int)k;
+    }
+    for (int s = 0; s < DYNLIGHT_PER_OBJECT; s++) {
+        if (pick[s] < 0) continue;
+        const dynlight_frame_light_t *fl = &lamp_bake.lights[pick[s]];
+        for (int k = 0; k < 3; k++) L->ambient[k] += 0.5f * fl->colour[k] * att[s];
+    }
 }
 
 /* find_point_lights_for_object (object_lights.c :1994-2056): the object's two brightest reaching lights, into view space for part_vertices'
@@ -6385,7 +6519,7 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
         verts_left <= FX_VERTEX_RESERVE + vertex_count)
         return;
     const int gmode = glass_refl_mode(glass_refl, 2, 1);   /* vehicle glass too: WALL + GLASS SHINE (glass_refl) */
-    if (gmode == GLASS_REFL_NONE) return;   /* OFF / BASIC: the tint pass only */
+    if (gmode == GLASS_REFL_NONE || draw_glass_near > reflection_reach) return;   /* OFF / BASIC: the tint pass only; past REFLECTION DISTANCE: none */
     glass_shade_set(ev->perp_tint, ev->perp_brightness, ev->para_tint, ev->para_brightness);
     gpu_texture *t = gmode == GLASS_REFL_SPHERE ? texture_for(ev->tex) : NULL;
     int mode = 4;
@@ -7266,6 +7400,7 @@ static void draw_models(int translucent) {
         draw_fade = fade < 1.0f ? fade : 0.0f;
         draw_no_far = placement_shooter(pl);
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
+        draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
         /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
         const int pose_skip = pose_cull_setup(m, pl);
         prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
@@ -7909,7 +8044,10 @@ static void draw_viewmodel(int translucent) {
             fp_light_frame = light_frame;
             fp_light_tick = gameplay.tick;
         }
-        light = &fp_light.lighting;
+        static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
+        fp_lit = fp_light.lighting;
+        lamp_glow_object(cam, 0.25f, &fp_lit);
+        light = &fp_lit;
     }
     if (fp_ready) {
         const int arms = armsmodel && armsmodel->rig;
@@ -9190,6 +9328,14 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     const int entry = material_env_texture ? material_env_texture[c->material] : -1;
     if (entry < 0 || !(row->perp_brightness > 0.0f || row->para_brightness > 0.0f) || c->vertex_count > glass_left || verts_left <= 6)
         return;
+    {   /* past REFLECTION DISTANCE: the chunk's box is wholly beyond the reach, nothing is transformed */
+        float d2 = 0.0f;
+        for (int a = 0; a < 3; a++) {
+            const float e = cam[a] < c->lo[a] ? c->lo[a] - cam[a] : cam[a] > c->hi[a] ? cam[a] - c->hi[a] : 0.0f;
+            d2 += e * e;
+        }
+        if (d2 > reflection_reach * reflection_reach) return;
+    }
     const int gmode = glass_refl_mode(glass_refl, 2, 1);
     if (gmode == GLASS_REFL_NONE) return;   /* OFF / BASIC: the tint pass only */
     glass_shade_set(row->perp, row->perp_brightness, row->para, row->para_brightness);
@@ -9219,6 +9365,8 @@ static void draw_list(int translucent) {
     update_glow_time();
     ta_model = NULL;   /* texanim.h: the object values of the last list's placements are not this list's */
     glass_left = GLASS_VERTEX_BUDGET;   /* the glass reflections of this list (draw_glass_chunk, draw_glass_part) */
+    glass_fade = detail_fade_init(reflection_reach);   /* glass shine fades out over the last 30% of REFLECTION DISTANCE */
+    draw_glass_near = 0.0f;   /* the first-person view model (drawn next) is at the eye */
     draw_glass_vehicle = 0;
     PROFILE_JOB(FP_MODELS, MOD_TIMED(0, draw_viewmodel(translucent)));   /* first: the vertex budget must not starve it */
     if (translucent)
@@ -9859,6 +10007,12 @@ static void video_apply_options(const video_t *video) {
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
     object_lighting_mode = video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT);
+    if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at ROOM + LAMPS, in below it */
+        if (lamp_bake.on) lamp_bake_revert();
+    } else if (!lamp_bake.on)
+        lamp_bake_apply();   /* nothing before the BSP and its lamps are bound (the BSP load bakes then) */
+    for (uint32_t i = 0; placement_light && i < placement_capacity; i++)
+        placement_light[i].st.primed = 0;   /* each object takes its lighting again, with or without the baked lamps */
     {
         int s = video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT);
         shadow_cap = (unsigned)video_shadow_cap[s];
@@ -10026,6 +10180,12 @@ static void build_chunk_order(void) {
             float dist = shz_vec3_magnitude(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7])));
             if (shz_vec3_dot(e, ax) - k[4] < -(dist + k[8]) * k[3] - 1e-3f) { prof_cone_skipped++; continue; }
         }
+        /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
+         * the first thing dropped when the budget ran out. Hoisted: the own-box cull below needs it too. */
+        float d[3];
+        for (int k = 0; k < 3; k++)
+            d[k] = cam[k] < c->lo[k] ? c->lo[k] - cam[k] : cam[k] > c->hi[k] ? cam[k] - c->hi[k] : 0.0f;
+        const float box_d2 = shz_vec3_magnitude_sqr(shz_vec3_init(d[0],d[1],d[2]));
         if (chunk_group_first) {   /* one box test per cell group, the box the cell had before the facing split */
             uint32_t g = chunk_group_first[i];
             if (g != group_tested) {
@@ -10042,19 +10202,19 @@ static void build_chunk_order(void) {
              * every triangle of the chunk lies inside its box, so a box wholly outside one view plane (near, far, a side) has no triangle that
              * draw_chunk's outcode test would keep: the frustum half only (leak = 1 returns before the portal rectangle). The rectangle test
              * stays the group's: with the chunk's own owners it is not pixel exact (host replay, a10a: 22 pixels at 128x96), it is only an
-             * approximation of what the portals show. */
-            if (memcmp(c->lo, group_box[g], 12) || memcmp(c->hi, group_box[g] + 3, 12)) {
+             * approximation of what the portals show. Not for a chunk within the flashlight's sample reach (flash_sample_sq: 3 wu plus
+             * the camera shake): flashlight_sample counts the baked luminance of every vertex it transforms there, in front of the eye even
+             * when the chunk is outside a side plane, and that feeds the automatic flashlight switch; both independent reviewers measured the
+             * difference (10-13% fewer samples), so those chunks keep the old path and only the vertices of the TA stream stay identical. */
+            if (box_d2 > flash_sample_sq &&
+                (c->lo[0] != group_box[g][0] || c->lo[1] != group_box[g][1] || c->lo[2] != group_box[g][2] ||
+                 c->hi[0] != group_box[g][3] || c->hi[1] != group_box[g][4] || c->hi[2] != group_box[g][5])) {
                 if (!chunk_in_view(c, i, 1)) { prof_box_skipped++; continue; }
             }
         } else if (!chunk_in_view(c, i, gate != 0))
             continue;
         door_leak_chunks += leak;
-        /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
-         * the first thing dropped when the budget ran out */
-        float d[3];
-        for (int k = 0; k < 3; k++)
-            d[k] = cam[k] < c->lo[k] ? c->lo[k] - cam[k] : cam[k] > c->hi[k] ? cam[k] - c->hi[k] : 0.0f;
-        chunk_order[chunk_order_count].d = shz_vec3_magnitude_sqr(shz_vec3_init(d[0],d[1],d[2]));
+        chunk_order[chunk_order_count].d = box_d2;
         chunk_order[chunk_order_count++].i = (uint16_t)i;
     }
     qsort(chunk_order, chunk_order_count, sizeof(chunk_key_t), chunk_key_cmp);

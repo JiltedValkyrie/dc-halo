@@ -223,6 +223,46 @@ class DynlightTest(unittest.TestCase):
         self.assertAlmostEqual(vals[4], 2.0, places=5)
         self.assertEqual(vals[5:7], [0.0, 1.0])   # omni: no cone
 
+    def test_full_is_the_lamp_switched_on(self):
+        """level.c lamp_bake (FIXED SUN / ROOM LIGHT): dynlight_full is the light at intensity 1 whatever its function: the unpowered alert light is
+        black live but its upper colour and radius baked. A light without its pose gives nothing."""
+        L = light()
+        path = self.write("f.dyl", [obj()], [fn(scale_function_by=1)], [], [L])
+        out = run(self.exe, ["B 0 3 1", "A 0", "P 0 1 2 3 0 0 1 1 0 0", "I 0 0 0 0 0", "U 10", "F 0 0 0 0", "A 0"], path)
+        self.assertEqual(out[2], "0")   # not placed yet
+        self.assertEqual(out[6], "0")   # live, unpowered: black, nothing submitted
+        vals = [float(v) for v in out[7].split()]
+        self.assertEqual(vals[0], 1.0)
+        np.testing.assert_allclose(vals[1:4], colour(L, 1.0), atol=1e-5)
+
+    def test_level_bakes_the_lamps_below_room_lamps(self):
+        """The bake's wiring: at BSP load after dyn_bind below ROOM + LAMPS, out again at ROOM + LAMPS, dropped with the BSP; the walls take
+        dyn_chunk's own term at OBJ_LIGHT_GAIN (the bytes are scaled by brightness when drawn); ROOM LIGHT objects and hands take the glow."""
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+
+        def body(signature):
+            start = text.index(signature)
+            depth, i = 0, text.index("{", start)
+            while True:
+                depth += {"{": 1, "}": -1}.get(text[i], 0)
+                i += 1
+                if depth == 0:
+                    return text[start:i]
+        self.assertIn("dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */\n"
+                      "    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) lamp_bake_apply();", text)
+        self.assertIn("lamp_bake_drop();", body("static void unload_bsp(void) {"))
+        apply = body("static void lamp_bake_apply(void) {")
+        self.assertIn("dynlight_full(&dyn_set, i, &lamp_bake.lights[lamp_bake.light_count])", apply)
+        self.assertIn("dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN, &d.l[d.count++]);", apply)
+        self.assertIn("world_oct_normal(s->lu, s->lv)", apply)
+        options = body("static void video_apply_options(const video_t *video) {")
+        self.assertIn("if (lamp_bake.on) lamp_bake_revert();", options)
+        self.assertIn("lamp_bake_apply();", options)
+        self.assertEqual(body("static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired);"), 2)
+        self.assertIn("lamp_glow_object(cam, 0.25f, &fp_lit);", body("static void draw_viewmodel(int translucent) {"))
+        self.assertIn("if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;",
+                      body("static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) {"))
+
     def test_radius_modifiers_alpha_blend_and_cone(self):
         L0 = light(function=-1, rmod=(0.5, 1.5), col_lo=(1.0, 1.0, 0.0, 0.0), col_hi=(0.0, 0.2, 0.2, 1.0))   # NONE: intensity 1
         L1 = light(function=-1, cos_falloff=math.cos(0.35), cos_cutoff=math.cos(0.79), col_hi=(1.0, 0.5, 0.5, 0.5))

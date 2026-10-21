@@ -118,7 +118,8 @@ class LevelWiring(unittest.TestCase):
         own = o.index("chunk_in_view(c, i, 1)")
         self.assertLess(group, own)
         self.assertLess(own, o.index("door_leak_chunks += leak"))
-        self.assertIn("memcmp(c->lo, group_box[g], 12)", o)
+        self.assertIn("c->lo[0] != group_box[g][0]", o)   # the own-box test only runs when the chunk box differs from the group box (no libc memcmp)
+        self.assertIn("box_d2 > flash_sample_sq", o, "a chunk within the flashlight sample reach keeps the old path: flashlight_sample would lose its vertices")
         self.assertIn("group_leak = group_gate && door_gate_seen", o)
         self.assertIn("frustum half only", o, "leak = 1: the portal rectangle is the group's, the replay shows the chunk's own owners are not pixel exact")
 
