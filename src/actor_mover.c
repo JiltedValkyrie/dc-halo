@@ -311,6 +311,7 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
     body_t tmp;
     memset(&tmp, 0, sizeof tmp);
     float p[3] = { pos[0], pos[1], pos[2] };
+    const float start[2] = { pos[0], pos[1] };
     start_state(&tmp, k, p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4183); a normal biped finds it in its first steps */
     frame.probes++;
     float want = length / AMOVE_PROBE_STEP;
@@ -326,11 +327,13 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
         bipmove_physics_t step;
         bipmove_actor_step(M.bsp, &tmp.st, k, &in, p, &step);
         frame.probe_steps++;
-        float made = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(p[0] - before[0], p[1] - before[1])));   /* 0 when blocked: shz_sqrtf keeps the zero */
-        float done = expected > 1.0e-6f ? made / expected : 0.0f;   /* the share of this chunk the body got */
+        /* Progress ALONG the walk, not the xy length: a wall met at a glancing angle slides the body sideways at most of its speed, and a length
+         * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
+         * portal of the open door was skipped and he hugged the bay wall toward the closed door instead) */
+        float made = (p[0] - before[0]) * heading[0] + (p[1] - before[1]) * heading[1];
+        float done = expected > 1.0e-6f && made > 0.0f ? made / expected : 0.0f;   /* the share of this chunk the body got */
         if (done > 1.0f) done = 1.0f;
-        float progress = done * chunk_length;
-        if (done < 0.5f) { covered += progress; blocked = 1; break; }   /* gameplay.c move_actor: under half its step is a thwarted move */
+        float progress = done * chunk_length;        if (done < 0.5f) { covered += progress; blocked = 1; break; }   /* gameplay.c move_actor: under half its step is a thwarted move */
         if (tmp.st.airborne) {   /* off an edge (or a slope the 0.2 wu chunk left): it may only fall AMOVE_PROBE_DROP below the last ground. A chunk is several ticks of walking squeezed into
                                   * one step, so one downward collision_move_pill finds the floor it would land on (the mover itself would take 3-15 gravity ticks to get there): no hit inside the
                                   * room = a drop at once; a walkable floor = landed on it; a steep first hit (a lip, a bevel) is left to the mover's own gravity ticks, which slide the body off it */
@@ -376,6 +379,10 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
     memcpy(pos, p, sizeof p);
     if (reach) {   /* the share of the walk the chunks covered; the slope model is exact to a few percent on a curved floor (the plane changes inside a chunk), so a walk no chunk stopped that got 97% of it got all of it */
         float r = covered / length;
+        /* a walk that ended off its line was pushed aside by something (a jamb, a prop): it did not get where it was sent */
+        float side = (p[0] - start[0]) * heading[1] - (p[1] - start[1]) * heading[0];
+        if (side < 0.0f) side = -side;
+        if (side > AMOVE_PROBE_SIDE && r >= AMOVE_PROBE_SLACK) r = AMOVE_PROBE_SLACK * 0.99f;
         *reach = r >= (blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
     }
     return blocked;

@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 24   /* v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
+#define VERSION 25   /* v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
                       * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
                       * v21: PARTICLES value 3 = XTREME (the Xtreme preset's: attachment emitters at OpenCE counts; a v20 Xtreme save stored 2 = 128, bytes unchanged).
                       * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
@@ -53,6 +53,20 @@ static int video_preset_of_v9(const video_t *v) {
 static void old_preset_values(video_t *w, int p, int version) {
     /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
     if (version < 20 && w->object_shadows == 3 && video_presets[p].object_shadows >= VIDEO_SHADOW_CAST) w->object_shadows = video_presets[p].object_shadows;
+    /* v25 (user 2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
+    if (version < 25 && p == VIDEO_PRESET_PERFORMANCE) {
+        if (w->anti_aliasing == VIDEO_AA_2X) w->anti_aliasing = video_presets[p].anti_aliasing;
+        if (w->detail_distance == 2) w->detail_distance = video_presets[p].detail_distance;
+    }
+    if (version < 25 && p == VIDEO_PRESET_DEFAULT) {
+        if (w->reflection_environment == VIDEO_REFL_BASIC) w->reflection_environment = video_presets[p].reflection_environment;
+        if (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2) w->object_shadows = video_presets[p].object_shadows;
+        if (w->reflection_distance == 0) w->reflection_distance = video_presets[p].reflection_distance;
+    }
+    if (version < 25 && p == VIDEO_PRESET_FIDELITY) {
+        if (w->bump_distance == 0) w->bump_distance = video_presets[p].bump_distance;
+        if (w->reflection_vehicles == VIDEO_REFL_FULL) w->reflection_vehicles = video_presets[p].reflection_vehicles;
+    }
     /* v24: Balanced stored 8 (2), now 4 VOLUME; Fidelity stored 16 CAST, now 8 VOLUME (Xtreme's 16 VOLUME moved from 5 to 7 in the raw remap of
      * settings_unpack, so it needs no line here) */
     if (version < 24 && w->object_shadows == 2 && video_presets[p].object_shadows == VIDEO_SHADOW_VOLUME_4) w->object_shadows = VIDEO_SHADOW_VOLUME_4;
@@ -325,6 +339,15 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (version < 24) {   /* a Balanced save takes 4 VOLUME, a Fidelity save 8 VOLUME; a hand-picked 8 or 16 CAST stays */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
+    }
+    if (version < 25) {   /* a preset save takes the v25 preset (cheapest -> most expensive); a hand-picked mix keeps its values */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) {
+            video_t w = m->video;
+            video_apply_preset(&w, p);
+            w.res_index = m->video.res_index;   /* the resolution stays the player's (Xtreme's 320x240 is a recommendation) */
+            m->video = w;
+        }
     }
     menu_sanitize(m);
     return 0;

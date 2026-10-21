@@ -16,6 +16,11 @@ taking model space (the door model's default pose) into the node's space, plus t
 bounds (lo / hi) of that node's collision vertices. The runtime poses the node with the device animation (the same pose
 that draws the panel) and multiplies to_node by the inverse of the posed node matrix, so the collision follows the panels
 (OpenCE tests each node's BSP in that node's current matrix space). Door animation itself lives in anims.pak (DCDV).
+
+Companion <dir>/campaign/doorfeat.pak ('DCOF', the objfeat.pak layout of convert_object_collision.py): the OpenCE collision FEATURES of the
+same parts in doorcoll.pak's part order, so a posed door panel is a feature source of the biped mover's collision_move_pill
+(physics/collisions.c collision_get_features_in_sphere object pass): the edge cylinders climb a panel's low lip (the blast door's
+floor half) exactly as they climb the structure's.
 """
 import struct
 import sys
@@ -24,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collision_parts as cparts  # noqa: E402
 import convert_campaign as cc  # noqa: E402
+import convert_object_collision as coc  # noqa: E402
 
 BOUNDS_SLACK = 0.05
 EXTRA_SLACK = 0.5
@@ -36,7 +42,7 @@ def bake(directory):
     pack = cc.Pack(directory)
     scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
     blobs = cparts.model_blobs(directory)
-    models, parts = {}, []
+    models, parts, feats = {}, [], []
     for entry in scenario["machine palette"]:
         mach = pack.dep(entry, "name")
         if mach == cc.NONE or not cc.machine_collides(module, pack.tags[mach].path):
@@ -57,24 +63,31 @@ def bake(directory):
         offset, size = pack.entries[tag]
         pack.stream.seek(offset)
         raw = pack.stream.read(size)
-        found = cparts.node_parts(raw, coll_nodes, world)
+        found = cparts.node_parts(raw, coll_nodes, world, features=coc.object_features)
         # A door's collision hugs its mesh. A map-listed machine (the torpedo bridge) has a slab that sticks out of the mesh by 0.24 wu below (z -2.09
         # against -1.85): the check is only there to catch a mismapped node, so it allows half a world unit for those.
         slack = BOUNDS_SLACK if cc.machine_collides(None, pack.tags[mach].path) else EXTRA_SLACK
-        for n, _, _, points in found:
+        for n, _, _, points, _ in found:
             for p in points:
                 if any(p[k] < lo[k] - slack or p[k] > hi[k] + slack for k in range(3)):
                     raise ValueError(f"{label}: node {n} collision vertex {p} outside the model bounds {lo} {hi}")
         if not found:
             raise ValueError(f"{label}: no collision bsp")
         models[model] = (len(parts), len(found))
-        parts += [(matrix, blob, n, 0, *points_bounds(points)[0], *points_bounds(points)[1]) for n, matrix, blob, points in found]
+        parts += [(matrix, blob, n, 0, *points_bounds(points)[0], *points_bounds(points)[1]) for n, matrix, blob, points, _ in found]
+        feats += [dcm for *_, dcm in found]
     pack.stream.close()
     head = b"".join(struct.pack("<3I", tag, f, c) for tag, (f, c) in sorted(models.items()))
     table, pad, body = cparts.pack_parts(parts, 8 + len(head) + len(parts) * cparts.PART_DOOR.size, cparts.PART_DOOR)
     target = directory / "campaign" / "doorcoll.pak"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(b"DCD2" + struct.pack("<I", len(models)) + head + table + pad + body)
+    at = coc.FEAT_HEADER.size + 8 * len(feats)
+    ftable, fbody = b"", b""
+    for blob in feats:
+        ftable += struct.pack("<II", at + len(fbody), len(blob))
+        fbody += blob + b"\0" * (-len(blob) % 4)
+    (target.parent / "doorfeat.pak").write_bytes(coc.FEAT_HEADER.pack(coc.FEAT_MAGIC, coc.FEAT_VERSION, len(feats), 0) + ftable + fbody)
     return target, len(models), len(parts)
 
 

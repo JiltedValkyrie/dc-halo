@@ -39,6 +39,7 @@
 #define AMOVE_PROBE_STEP 0.2f   /* wu: the stateless probe walks a long delta in steps of this size (one pill radius) */
 #define AMOVE_PROBE_MAX_STEPS 24   /* a probe is at most this many mover steps: a longer delta widens the chunk (CPU: the steering probes have no length limit) */
 #define AMOVE_PROBE_SLACK 0.97f   /* an unblocked probe that covered this share of its walk covered all of it (the slope model is exact to a few percent on a curved floor) */
+#define AMOVE_PROBE_SIDE 0.2f   /* wu: a probe that ends further than this off its line was deflected (a jamb, a prop): it did not reach (a lip climb nudges a body ~0.1 wu sideways: b30a seed walk) */
 #define AMOVE_PROBE_DROP 0.4f   /* wu: a probe that loses more height than this while airborne is blocked (the old mover's coll_ground snap; OpenCE's AI nav keeps units off ledges) */
 #define AMOVE_PROBE_FALL_TICKS 24   /* gravity ticks one probe may spend sliding off a steep first hit of the landing query */
 #define AMOVE_PROBE_MAX_WORK (2 * AMOVE_PROBE_MAX_STEPS + AMOVE_PROBE_FALL_TICKS)   /* mover calls of one probe at most: a step and one downward landing query per chunk, plus the gravity ticks */

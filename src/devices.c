@@ -285,17 +285,34 @@ void devices_set_absent(devices_t *d, unsigned id, int absent) {
     if (id < DEVICE_NAMES) d->dev[id].absent = absent != 0;
 }
 
+static float trace_boxes(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id, int skip_featured);
+
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) {
-    return devices_trace_hit(d, a, b, radius, normal, NULL);
+    return trace_boxes(d, a, b, radius, normal, NULL, 0);
 }
 
 float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id) {
+    return trace_boxes(d, a, b, radius, normal, hit_id, 0);
+}
+
+float devices_trace_unfeatured(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]) {
+    return trace_boxes(d, a, b, radius, normal, NULL, 1);
+}
+
+int devices_box_at_rest(const devices_t *d, unsigned box) {
+    if (box >= d->count) return 0;
+    unsigned id = d->boxes[box].id;
+    return id >= DEVICE_NAMES || (d->dev[id].position_velocity == 0.0f && !d->dev[id].absent);
+}
+
+static float trace_boxes(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id, int skip_featured) {
     float best = 1;
     if (hit_id) *hit_id = -1;
     for (unsigned i = 0; i < d->count; i++) {
         const device_box_t *box = &d->boxes[i];
         int outside = 0;
         if (box->id < DEVICE_NAMES && d->dev[box->id].absent) continue;
+        if (skip_featured && box->featured && devices_box_at_rest(d, i)) continue;   /* a mover feature (the level's door features): collision_move_pill met it already */
         for (int k = 0; k < 3; k++) if ((a[k] < box->world_lo[k] - radius && b[k] < box->world_lo[k] - radius) ||
                                        (a[k] > box->world_hi[k] + radius && b[k] > box->world_hi[k] + radius)) { outside = 1; break; }
         if (outside) continue;

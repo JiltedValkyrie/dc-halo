@@ -38,7 +38,10 @@ const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16 };
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1 };
 const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2 };
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16 };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 1 };
+const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
+const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
+const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS },
@@ -61,11 +64,11 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * OBJECT SHADOWS: Fidelity 16 CAST (+ hero limb volumes), Xtreme 16 VOLUME (every shadow a PVR modifier volume; HALOCFG v23).
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_60, 0, 0, 0, 2, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_2X, 2, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_60, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 2, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_VOLUME_4, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_VOLUME_8, 3, VIDEO_AA_2X, 4, 1 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_VOLUME_8, 3, VIDEO_AA_2X, 4, 1 },
     { 0, VIDEO_DRAW_COUNT - 1, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_VOLUME, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
 };
 
@@ -150,7 +153,7 @@ void menu_sanitize(menu_t *m) {
     m->video.detail_distance = clamp(m->video.detail_distance, 0, VIDEO_DETAIL_DISTANCE_COUNT - 1);
     m->video.bump_distance = clamp(m->video.bump_distance, 0, VIDEO_BUMP_DISTANCE_COUNT - 1);
     m->video.object_distance = clamp(m->video.object_distance, 0, VIDEO_OBJECT_DISTANCE_COUNT - 1);
-    m->video.reflection_environment = clamp(m->video.reflection_environment, 0, VIDEO_REFL_LEVELS - 1);
+    m->video.reflection_environment = clamp(m->video.reflection_environment, 0, VIDEO_WALL_COUNT - 1);
     m->video.reflection_vehicles = clamp(m->video.reflection_vehicles, 0, VIDEO_REFL_LEVELS - 1);
     m->video.reflection_armour = clamp(m->video.reflection_armour, 0, VIDEO_REFL_LEVELS - 1);
     m->video.object_lighting = clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1);
@@ -470,7 +473,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_WALL_REFLECTIONS:
-                if (!step_option(&m->video.reflection_environment, VIDEO_REFL_LEVELS, movement, accept)) return MENU_SILENT;
+                {   /* the five values in cost order (video_wall_order): step the position, store the value */
+                    int pos = 0;
+                    while (pos < VIDEO_WALL_COUNT - 1 && video_wall_order[pos] != m->video.reflection_environment) pos++;
+                    if (!step_option(&pos, VIDEO_WALL_COUNT, movement, accept)) return MENU_SILENT;
+                    m->video.reflection_environment = video_wall_order[pos];
+                }
                 break;
             case VROW_REFLECTION_DISTANCE:
                 if (!step_option(&m->video.reflection_distance, VIDEO_REFLECTION_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;

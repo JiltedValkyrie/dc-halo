@@ -210,7 +210,7 @@ def stage_map(name, disc):
     for f in (src / "bsp").glob("*"):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h)
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
+    for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in (src / "sfx").glob("*.bin"):

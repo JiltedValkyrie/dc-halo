@@ -8,6 +8,7 @@
 #include <arch/stack.h>
 #include <string.h>
 #include "level.h"
+#include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
 #include "texcap.h"
 #include "aim_tags.h"
@@ -108,7 +109,6 @@ static void att_update(float dt);
 static float far_gameplay = 90.0f;   /* map_far x draw_scale */
 static float frame_far_z = 90.0f;   /* far clip of this frame: render_world sets it from cinema_mode / far_gameplay (was a per-use macro) */
 #define FAR_Z frame_far_z
-#define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
 
 /* The default PVR setup has no punch-through list and only a 512 KB vertex buffer (about 5k triangles). */
@@ -261,7 +261,6 @@ static struct {
     int vehicle_seat, vehicle_seat_slot;   /* the player's seat when saved: the vehicles.v[] slot and the seat index, -1 on foot */
 } checkpoint;
 
-typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
 typedef struct { uint32_t shader; int16_t lightmap; uint16_t flags; uint32_t base; uint16_t kind, two_sided; } bsp_material;
 /* DCBS v6 world_env side row (convert_bsp.py): OpenCE senv bumped-cube inputs. */
 typedef struct { uint32_t cube; float perp[3], para[3], perp_brightness, para_brightness; uint32_t flags; } bsp_world_env;
@@ -427,6 +426,7 @@ static float (*chunk_cone)[10];   /* [9]: the chunk's cell group (consecutive ch
 static uint16_t *chunk_group_first;   /* per chunk: the first chunk of its cell group; its group box is group_box[that index] */
 static float (*group_box)[6];
 static uint32_t prof_cone_skipped, cone_skipped_f;
+static uint32_t prof_box_skipped, box_skipped_f;   /* build_chunk_order: chunks the group box passed and the chunk's own box did not */
 static uint32_t (*chunk_owner)[8];   /* 256 cluster bits per chunk (bit c of word c >> 5): DCO2, or a DCOW mask in word 0 and 1 */
 /* Portal rectangles (Xbox Halo's structure_visibility_traverse_cluster): from the eye's cluster through each portal into the next,
  * the part of the screen a cluster can be seen through is the portal's screen rectangle cut by the one it was reached through.
@@ -506,6 +506,9 @@ static uint32_t shadow_mod_kb;   /* the texture RAM the modifier bins took (leve
  *   vehicle_refl  scenario vehicles: BASIC the one the player rides, MEDIUM those within REFLECTION DISTANCE, FULL all
  *   armour_refl   characters (the Chief): BASIC the visor on its base mesh, MEDIUM its 4x mesh, FULL its 16x mesh and the armour (env_levels.h) */
 static int env_refl = VIDEO_REFL_MEDIUM, vehicle_refl = VIDEO_REFL_MEDIUM, armour_refl = VIDEO_REFL_MEDIUM;
+/* Every glass (level, objects, vehicles) follows WALL + GLASS SHINE (menu.h video_wall_glass, user 2026-10-21: glass matters more than wall shine):
+ * 0 the tint only, 1 the chrome picture, 2 the real map. GLASS ONLY: walls OFF, glass chrome. */
+static int glass_refl = 1;
 static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
 static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
@@ -1699,11 +1702,7 @@ static float detail_offset_n;
 static detail_fade_t detail_fade_p;
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
 
-/* alpha is draw_alpha << 24, hoisted by the caller. */
-static inline __attribute__((always_inline)) uint32_t pack_rgb(uint32_t alpha, float r, float g, float b) {
-    r = r > 1 ? 1 : r; g = g > 1 ? 1 : g; b = b > 1 ? 1 : b;
-    return alpha | ((uint32_t)(r * 255.0f) << 16) | ((uint32_t)(g * 255.0f) << 8) | (uint32_t)(b * 255.0f);
-}
+/* pack_rgb (alpha is draw_alpha << 24, hoisted by the caller) is in bsp_xform.h. */
 
 static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
     if (bump_parameters) {
@@ -1828,7 +1827,6 @@ static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int a
 /* Near plane clip, then a guard band: a vertex far outside the screen has coordinates the PVR cannot take (a wall beside the
  * camera at the near plane lands thousands of pixels away and the triangle draws wrong), so anything beyond GUARD times the view
  * is cut at those planes too. */
-#define GUARD 2.0f
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     prof_clip_emit++;
     const float *in[3] = { p0, p1, p2 };
@@ -1874,48 +1872,15 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
  * whose three vertices share a bit is entirely outside the view and is not submitted: the chunk test is coarse, and every triangle
  * sent to the PVR that nobody sees spends the list's vertex budget (30000 vertices, ~10000 triangles), after which whatever is drawn
  * last, objects and far floor, is simply missing. */
-#define OUT_PLANES 63   /* the six view planes; a triangle with one of them shared by all three corners is not drawn */
-#define OUT_NEAR 1
-#define OUT_GUARD 64    /* past the guard band: the triangle needs clip_emit */
-static inline __attribute__((always_inline)) uint8_t outcode_k(float x, float y, float z, float kx, float ky, float gkx, float gky, float nz, float fz) {
-    return (uint8_t)((z < nz) | ((z > fz) << 1) | ((x < -kx * z) << 2) | ((x > kx * z) << 3) | ((y < -ky * z) << 4) | ((y > ky * z) << 5) |
-                     ((fabsf(x) > gkx * z || fabsf(y) > gky * z) << 6));
-}
+/* OUT_PLANES, OUT_NEAR, OUT_GUARD and outcode_k live in bsp_xform.h (the host test runs the same code). */
 static inline __attribute__((always_inline)) uint8_t outcode(float x, float y, float z) {
     return outcode_k(x, y, z, frustum_x, frustum_y, GUARD * frustum_x, GUARD * frustum_y, near_z, FAR_Z);
 }
 
-/* PVR strips: a vertex is held back until the next one is known, so the last of a strip can be sent with the end of strip flag.
- * A strip of n triangles costs n + 2 vertices of the list's budget instead of 3n (halo-64 draws the level as strips too). */
-static pvr_vertex_t strip_pending __attribute__((aligned(32)));
-static int strip_open;
-
-static void strip_end(void) {
-    if (strip_open) {
-        strip_pending.flags = PVR_CMD_VERTEX_EOL;
-        ta_vertex(&strip_pending);
-        strip_open = 0;
-    }
-}
-
-/* argb and oargb are the vertex's packed colours: the base pass reads xf_argb (filled where the colour is computed), the detail pass
- * packs its fade colour from the float record. */
-static inline void strip_put(const float *v, uint32_t argb, uint32_t oargb) {
-    if (strip_open)
-        ta_vertex(&strip_pending);
-    float inv = shz_invf_fsrra(v[2]);
-    strip_pending.flags = PVR_CMD_VERTEX;
-    strip_pending.argb = argb;
-    strip_pending.oargb = oargb;
-    strip_pending.x = scr_cx + v[0] * inv * scr_sx;
-    strip_pending.y = scr_cy - v[1] * inv * scr_sy;
-    strip_pending.z = inv;
-    strip_pending.u = v[3];
-    strip_pending.v = v[4];
-    strip_open = 1;
-    verts_left = verts_left > 1 ? verts_left - 1 : 0;
-    frame_vertices++;
-}
+/* PVR strips: a vertex is held back until the next one is known, so the last of a strip can be sent with the end of strip flag
+ * (chunk_strips, below). A strip of n triangles costs n + 2 vertices of the list's budget instead of 3n (halo-64 draws the level as
+ * strips too). argb and oargb are the vertex's packed colours: the base pass reads xf_argb (filled where the colour is computed), the
+ * detail pass packs its fade colour from the float record. */
 
 /* Back-face test in view space (eye at the origin; x right, y up, z forward is left-handed, the world is right-handed): a triangle
  * wound front = (b-a)x(c-a) along its normal (convert_bsp.py / convert_models.py orient()) faces the eye when a.(b x c) > 0.
@@ -2250,23 +2215,48 @@ static inline void surf_slide(const bsp_world_env *row, int layer) {
  * the squared box distance the world loop got from build_chunk_order; 0 (the default) keeps everything on. */
 static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
 
-static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {
+/* The positions of a chunk (bsp_xform.h): xf x y z u v and xf_out for every vertex, out of line so its loop keeps all FP registers to itself (the
+ * colour constants shared them with the outcode constants before and spilled). The chunk box picks the outcode: none, the four side planes, or all
+ * seven (xf_classify: only a box wholly inside near, far and the guard band, or the view planes, skips a compare). Returns the OR of the outcodes. */
+static xf_planes_t xf_planes;
+static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, const bsp_vertex *src) {
     const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    xf_planes_get(&xf_planes, view_mat.elem, kx, ky, gkx, gky, nz, fz);
+    const int cls = xf_classify(&xf_planes, c->lo, c->hi);
+    shz_xmtrx_load_3x4(&view_mat);
+    float *o = xf;
+    uint8_t *oc = xf_out;
+    if (cls == 0) return xfp_loop(o, oc, src, c->vertex_count, 0, kx, ky, gkx, gky, nz, fz);
+    if (cls == 1) return xfp_loop(o, oc, src, c->vertex_count, 1, kx, ky, gkx, gky, nz, fz);
+    return xfp_loop(o, oc, src, c->vertex_count, 2, kx, ky, gkx, gky, nz, fz);
+}
+
+static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {
     const float bk = brightness / 255.0f;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     /* Colour fast path (PERF_NOTES 2026-10-19): at brightness 1 a baked colour that the ambient floor leaves alone and no beam lights is
      * submitted as the baked bytes themselves, skipping the float clamp and pack (which could also round a channel down by one). */
     const int unit = brightness == 1.0f;
-    shz_xmtrx_load_3x4(&view_mat);
-    for (uint32_t i = 0; i < c->vertex_count; i++) {
+    const uint32_t n = c->vertex_count;
+    const uint32_t any = xform_positions(c, src);
+    /* The floats r g b of xf are read only by clip_emit (a triangle with a near or guard vertex; the strip loop sends every other triangle from
+     * xf_argb) and dyn_chunk. A chunk with no such vertex (and no dynamic light) never reads them: they are not written, and an exact baked colour
+     * (and the white of XF_FLAT) is stored without its float conversions. A BSP not in strips (bsp_strips 0) calls clip_emit for every triangle. */
+    const int lazy = bsp_strips && !(any & (OUT_NEAR | OUT_GUARD));
+    if (lazy) {
+        if (mode == XF_FLAT) {
+            for (uint32_t i = 0; i < n; i++) xf_argb[i] = alpha | 0x00ffffffu;
+            return;
+        }
+        if (((mode == XF_LIT && !sample && !dyn_lights_on) || mode == XF_ADD) && unit) {
+            xf_argb_exact(src, xf_argb, n, alpha, mode == XF_LIT && floor_on, bk);
+            return;
+        }
+    }
+    for (uint32_t i = 0; i < n; i++) {
         SHZ_PREFETCH(&src[i + 2]);
         float *o = &xf[i * XF_STRIDE];
-        shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
-        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-        o[0] = p.x; o[1] = p.y; o[2] = p.z;
-        xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
-        o[3] = src[i].u;
-        o[4] = src[i].v;
+        const shz_vec3_t p = shz_vec3_init(o[0], o[1], o[2]);
         float r, g, b;
         int exact = 0;
         uint32_t va = alpha;   /* the vertex alpha: the chunk's, except water's Fresnel */
@@ -2488,6 +2478,120 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
     }
 }
 
+/* Triangle strips of a chunk after its transform (PERF_NOTES "BSP emission"). SH4 does all vertex work (no vertex shader on the
+ * PVR), so this loop is pure CPU: it was inlined into draw_chunk, where the register pressure spilled the loop constants (scr_*, the
+ * xf pointers, the store queue address, the counters) to the stack and re-read them through pointers, and every vertex was built in
+ * strip_pending (memory) and copied field by field into the store queue. Here the constants and counters are locals, the held-back
+ * vertex of the strip is an xf index, and the vertex is built straight in the store queue block when it is sent. The arithmetic,
+ * the tests and their order, the strips and the stream sent to the TA are those of the loop it replaces (strip_put / strip_end).
+ * SM_BASE: argb = xf_argb, oargb the chunk's constant (bump_parameters or 0). SM_GENERIC: chunk_argb / chunk_oargb (detail passes). */
+enum { SM_BASE, SM_GENERIC };
+
+typedef struct {
+    const float *xfp;
+    const uint32_t *xa;
+    uint32_t oconst;
+    float cx, cy, sx, sy;
+} strip_ctx;
+
+static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint32_t i, uint32_t flags, const int mode) {
+    const float *v = &s->xfp[i * XF_STRIDE];
+    const float vx = v[0], vy = v[1], vz = v[2], vu = v[3], vv = v[4];
+    uint32_t argb, oargb;
+    if (mode == SM_BASE) { argb = s->xa[i]; oargb = s->oconst; }
+    else { argb = chunk_argb(i); oargb = chunk_oargb(i, v); }
+    const float inv = shz_invf_fsrra(vz);   /* fsrra: 1/sqrt(z^2) */
+#ifdef __sh__
+    /* v * scale first, then times inv: the association the old strip_put compiled to (the fmul runs while fsrra does). -ffast-math would
+     * otherwise regroup it as v * (scale * inv) in some inlinings, 1 ulp away: the barrier keeps the emitted floats bit identical. */
+    float px = vx * s->sx, py = vy * s->sy;
+    __asm__("" : "+f"(px), "+f"(py));
+    const float sx_ = s->cx + px * inv, sy_ = s->cy - py * inv;
+#else   /* host test builds (tests/test_bsp_stream.py, strict IEEE): the order the old strip_put was written in */
+    const float sx_ = s->cx + vx * inv * s->sx, sy_ = s->cy - vy * inv * s->sy;
+#endif
+    pvr_vertex_t *out = pvr_dr_target();
+    out->flags = flags;
+    out->argb = argb;
+    out->oargb = oargb;
+    out->x = sx_;
+    out->y = sy_;
+    out->z = inv;
+    out->u = vu;
+    out->v = vv;
+    pvr_dr_commit(out);
+}
+
+/* The loop state lives in one struct of locals (the inlined code keeps it in registers): s the send context, vl the list's vertex budget
+ * (verts_left, written back around clip_emit and at the end), pending the xf index of the held-back vertex or -1 outside a run, acc the
+ * counts (acc & 0xfffff triangles drawn, acc >> 20 strips begun: frame_triangles += triangles, frame_vertices += triangles + 2 * strips). */
+typedef struct {
+    strip_ctx s;
+    uint32_t vl, acc;
+    int32_t pending;
+} strip_state;
+
+/* One triangle (ia ib ic) of a strip, odd ones turned round: the tests of the loop it replaces, in the same order. */
+static inline __attribute__((always_inline)) void strip_tri(strip_state *t, const uint8_t *xo, const uint32_t ia, const uint32_t ib, const uint32_t ic,
+                                                           const int odd, const int cull, const uint8_t reject, const int mode) {
+    const float *xfp = t->s.xfp;
+    const uint8_t oa = xo[ia], ob = xo[ib], oc = xo[ic];
+    const float *a = &xfp[ia * XF_STRIDE], *b = &xfp[ib * XF_STRIDE], *cc = &xfp[ic * XF_STRIDE];
+    if ((oa & ob & oc & reject) || (cull && (odd ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
+        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode); t->pending = -1; }
+        return;
+    }
+    if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
+        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode); t->pending = -1; }
+        verts_left = t->vl;   /* clip_emit -> emit sends through the global state */
+        if (odd) clip_emit(b, a, cc); else clip_emit(a, b, cc);
+        t->vl = verts_left;
+        return;
+    }
+    if (t->pending < 0) {   /* a new strip: a, b, then c (a is sent when b is held, b when c is) */
+        strip_send(&t->s, ia, PVR_CMD_VERTEX, mode);
+        t->pending = (int32_t)ib;
+        t->vl -= 2;
+        t->acc += 1u << 20;
+    }
+    strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX, mode);
+    t->pending = (int32_t)ic;
+    t->vl -= 1;
+    t->acc += 1;
+}
+
+static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode) {
+    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy }, verts_left, 0, -1 };
+    const uint8_t *xo = xf_out;
+    const uint16_t *p = idx, *const end = idx + c->index_count;
+    while (p < end && t.vl > 6) {
+        uint32_t tris = *p++;   /* the strip's index count */
+        const uint16_t *st = p;
+        p += tris;
+        if (p > end)
+            break;
+        tris = tris >= 3 ? tris - 2 : 0;   /* triangles k = 0 .. n - 3 of (s[k], s[k+1], s[k+2]) */
+        while (tris && t.vl > 6) {
+            strip_tri(&t, xo, st[0], st[1], st[2], 0, cull, reject, mode);
+            if (!--tris || t.vl <= 6)
+                break;
+            strip_tri(&t, xo, st[1], st[2], st[3], 1, cull, reject, mode);
+            st += 2;
+            tris--;
+        }
+        if (t.pending >= 0) {
+            strip_send(&t.s, (uint32_t)t.pending, PVR_CMD_VERTEX_EOL, mode);
+            t.pending = -1;
+        }
+    }
+    verts_left = t.vl;
+    frame_triangles += t.acc & 0xfffffu;
+    frame_vertices += (t.acc & 0xfffffu) + 2 * (t.acc >> 20);
+}
+
+static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE); }
+static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC); }
+
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
     const bsp_vertex *src = &vertices[c->first_vertex];
@@ -2588,36 +2692,8 @@ static void draw_chunk(const bsp_chunk *c) {
     if (bsp_strips) {
         /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
          * continue one PVR strip (one vertex each); a culled one ends it, one needing clip_emit is sent on its own. */
-        for (uint32_t i = 0; i < c->index_count && verts_left > 6;) {
-            uint32_t n = idx[i++];
-            const uint16_t *st = &idx[i];
-            i += n;
-            if (i > c->index_count)
-                break;
-            int run = 0;
-            for (uint32_t k = 0; k + 2 < n && verts_left > 6; k++) {
-                const float *a = &xf[st[k] * XF_STRIDE], *b = &xf[st[k + 1] * XF_STRIDE], *cc = &xf[st[k + 2] * XF_STRIDE];
-                uint8_t oa = xf_out[st[k]], ob = xf_out[st[k + 1]], oc = xf_out[st[k + 2]];
-                if ((oa & ob & oc & reject) || (cull && ((k & 1) ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
-                    if (run) { strip_end(); run = 0; }
-                    continue;
-                }
-                if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
-                    if (run) { strip_end(); run = 0; }
-                    if (k & 1) clip_emit(b, a, cc); else clip_emit(a, b, cc);
-                    continue;
-                }
-                if (!run) {
-                    strip_put(a, chunk_argb(st[k]), chunk_oargb(st[k], a));
-                    strip_put(b, chunk_argb(st[k + 1]), chunk_oargb(st[k + 1], b));
-                    run = 1;
-                }
-                strip_put(cc, chunk_argb(st[k + 2]), chunk_oargb(st[k + 2], cc));
-                frame_triangles++;
-            }
-            if (run)
-                strip_end();
-        }
+        if (detail_mode || detail_offset_n > 0.0f) chunk_strips_generic(c, idx, cull, reject);
+        else chunk_strips_base(c, idx, cull, reject);
         return;
     }
     for (uint32_t i = 0; i + 2 < c->index_count && verts_left > 6; i += 3) {
@@ -3125,8 +3201,11 @@ static int shadow_caster(const model_t *m, const placement_t *pl) {
  * person Chief never is one). 16 CAST: the Chief, Keyes, Johnson; 16 VOLUME: also every speaking cutscene character (cinematic.h non_speaking).
  * Cortana never (a hologram). */
 static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_heroes / video_shadow_seated of OBJECT SHADOWS (4 / 8 / 16 VOLUME) */
+/* Volume shadows in cutscenes only, on every value (user ruling 2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
+ * cinematic_on). Gameplay keeps the round shadows. */
+static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on; }
 static int shadow_hero_of(const model_t *m, const placement_t *pl) {
-    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(cinema_mode || (pl->seated && shadow_hero_seated)) || pl->corpse)
+    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
     if (m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100))
         return 1;
@@ -3895,7 +3974,59 @@ static const door_coll_part_t *door_coll_parts;
 static coll_model_t *door_coll_models;
 static uint32_t door_coll_count;
 
+/* Door features (doorfeat.pak, tools/assets/convert_door_collision.py): the OpenCE collision features of every doorcoll.pak part, so a posed door panel is
+ * a feature source of the biped mover's collision_move_pill like the structure and the placed scenery (physics/collisions.c collision_get_features_in_sphere,
+ * the object pass: machines are objects). The edge cylinders then climb a panel's low lip (the a10 blast door's floor half) as OpenCE's do; before, the
+ * panels were only a post clip of the finished step (devices_trace), which has no climb and stopped the Chief on every lip over ~0.06 wu. A panel whose
+ * device moves keeps the post clip too (devices_trace_unfeatured skips only the boxes at rest). Missing / stale file: the post clip alone, as before. */
+static uint8_t *door_feat;
+static bipmove_bsp_t *door_feat_parts;
+static bipmove_cache_t *door_feat_cache;
+static uint32_t door_feat_count;
+static void door_features_free(void) {
+    for(uint32_t i=0;i<door_feat_count;i++) bipmove_free(&door_feat_parts[i]);
+    free(door_feat_parts);bipmove_cache_free(door_feat_cache);free(door_feat);
+    door_feat=NULL;door_feat_parts=NULL;door_feat_cache=NULL;door_feat_count=0;
+}
+static uint32_t door_coll_part_total(void) {
+    uint32_t parts=0;
+    for(uint32_t i=0;i<door_coll_count;i++) if(door_coll_entries[i].first+door_coll_entries[i].count>parts) parts=door_coll_entries[i].first+door_coll_entries[i].count;
+    return parts;
+}
+static int door_features_load(const char *path) {
+    door_features_free();
+    uint32_t parts=door_coll?door_coll_part_total():0;
+    if(!parts) return -1;
+    FILE *f=fopen(path,"rb");
+    if(!f) return -1;
+    fseek(f,0,SEEK_END);long n=ftell(f);fseek(f,0,SEEK_SET);
+    uint8_t *buf=n>=16?memalign(32,(size_t)n):NULL;
+    int ok=buf && fread(buf,1,(size_t)n,f)==(size_t)n;
+    fclose(f);
+    uint32_t h[4]={0,0,0,0};
+    if(ok) memcpy(h,buf,sizeof(h));
+    ok=ok && !memcmp(buf,"DCOF",4) && h[1]==1 && h[2]==parts && (size_t)n>=16+(size_t)parts*8;
+    bipmove_bsp_t *bsps=ok?calloc(parts,sizeof(*bsps)):NULL;
+    bipmove_cache_t *cache=ok?bipmove_cache_new(BIPMOVE_OBJECT_SURF_SLOTS,BIPMOVE_OBJECT_LEAF_SLOTS):NULL;
+    if(ok && (!bsps || !cache)) ok=0;
+    uint32_t done=0;
+    for(;ok && done<parts;done++) {
+        uint32_t row[2];memcpy(row,buf+16+8*done,8);
+        ok=row[0]%4==0 && row[0]<=(uint32_t)n && row[1]<=(uint32_t)n-row[0] &&
+           bipmove_part_init(&bsps[done],door_coll+door_coll_parts[done].offset,door_coll_parts[done].size,buf+row[0],row[1],cache,done*7u+3u)==0;
+    }
+    if(!ok) {
+        for(uint32_t i=0;i<done;i++) bipmove_free(&bsps[i]);
+        free(bsps);bipmove_cache_free(cache);free(buf);
+        printf("door features: %s missing or stale - door panels stay a post clip (no lip climb)\n",path);
+        return -1;
+    }
+    door_feat=buf;door_feat_parts=bsps;door_feat_cache=cache;door_feat_count=parts;
+    return 0;
+}
+
 static void door_collision_free(void) {
+    door_features_free();
     free(door_coll);free(door_coll_models);
     door_coll=NULL;door_coll_models=NULL;door_coll_entries=NULL;door_coll_parts=NULL;door_coll_count=0;
 }
@@ -3933,11 +4064,44 @@ static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const
             const door_coll_part_t *part=&door_coll_parts[e->first+j];
             float lo[3],hi[3];   /* the node's vertex bounds (early-out only; the sweep is the coll tag's), padded like before */
             for(int k=0;k<3;k++) { lo[k]=part->lo[k]-.1f;hi[k]=part->hi[k]+.1f; }
-            devices_add_model(&devices,id,pos,rot,&door_coll_models[e->first+j],part->to_node,part->node,lo,hi);
+            if(devices_add_model(&devices,id,pos,rot,&door_coll_models[e->first+j],part->to_node,part->node,lo,hi)>=0 && door_feat_count)
+                devices.boxes[devices.count-1].featured=1;
         }
         return;
     }
     devices_add(&devices,id,pos,rot,m->lo,m->hi);   /* no baked collision for this model: whole bounds, as before */
+}
+
+/* bipmove_objects_fn of the level: the placed scenery (objcoll_gather) and the posed door panels near the sphere. A panel's node space -> world is the
+ * device box's (placement rotation R, position, model -> node to_node): world -> node = to_node3 R^T (w - pos) + to_node.t, a rigid matrix (scale 1). */
+static int level_objects_gather(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+    int count=objcoll_features_loaded()?objcoll_gather(user,center,radius,ignore,out,cap):0;
+    if(!door_feat_count || !campaign_mode) return count;
+    for(unsigned i=0;i<devices.count && count<cap;i++) {
+        const device_box_t *b=&devices.boxes[i];
+        if(!b->featured || !b->model || (b->id<DEVICE_NAMES && devices.dev[b->id].absent)) continue;
+        int k;
+        for(k=0;k<3;k++) if(center[k]+radius<b->world_lo[k] || center[k]-radius>b->world_hi[k]) break;
+        if(k<3) continue;
+        uint32_t part=(uint32_t)(b->model-door_coll_models);
+        if(part>=door_feat_count) continue;
+        bipmove_object_t *o=&out[count++];
+        float a[3][3];
+        for(int r=0;r<3;r++) {
+            shz_vec3_t row=shz_vec3_init(b->to_node[r*4],b->to_node[r*4+1],b->to_node[r*4+2]);
+            for(int c=0;c<3;c++) a[r][c]=shz_vec3_dot(row,shz_vec3_init(b->rotation[c*3],b->rotation[c*3+1],b->rotation[c*3+2]));
+        }
+        for(int r=0;r<3;r++) {
+            o->to_node[r*4]=a[r][0];o->to_node[r*4+1]=a[r][1];o->to_node[r*4+2]=a[r][2];
+            o->to_node[r*4+3]=b->to_node[r*4+3]-shz_vec3_dot(shz_vec3_init(a[r][0],a[r][1],a[r][2]),shz_vec3_init(b->pos[0],b->pos[1],b->pos[2]));
+        }
+        for(int r=0;r<3;r++) {
+            o->to_world[r*4]=a[0][r];o->to_world[r*4+1]=a[1][r];o->to_world[r*4+2]=a[2][r];
+            o->to_world[r*4+3]=-shz_vec3_dot(shz_vec3_init(a[0][r],a[1][r],a[2][r]),shz_vec3_init(o->to_node[3],o->to_node[7],o->to_node[11]));
+        }
+        o->part=&door_feat_parts[part];o->scale=1.0f;
+    }
+    return count;
 }
 
 /* A machine model that can be posed: a device graph over exactly its nodes (convert_anims.py synthesises the graph's nodes from
@@ -6212,8 +6376,10 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
     if (ev->tex < 0 || !(ev->perp_brightness > 0.0f || ev->para_brightness > 0.0f) || vertex_count > glass_left ||
         verts_left <= FX_VERTEX_RESERVE + vertex_count)
         return;
+    const int gmode = glass_refl_mode(glass_refl, 2, 1);   /* vehicle glass too: WALL + GLASS SHINE (glass_refl) */
+    if (gmode == GLASS_REFL_NONE) return;   /* OFF / BASIC: the tint pass only */
     glass_shade_set(ev->perp_tint, ev->perp_brightness, ev->para_tint, ev->para_brightness);
-    gpu_texture *t = glass_refl_mode(draw_glass_vehicle ? vehicle_refl : env_refl, VIDEO_REFL_FULL, 1) == GLASS_REFL_SPHERE ? texture_for(ev->tex) : NULL;
+    gpu_texture *t = gmode == GLASS_REFL_SPHERE ? texture_for(ev->tex) : NULL;
     int mode = 4;
     if (t) {
         pvr_poly_hdr_t header;
@@ -7115,10 +7281,13 @@ static void draw_models(int translucent) {
         draw_part_missing = 0;
         /* The cinematic Chief's near tier (model_tier_cinematic, OBJECT DETAIL Balanced and up): OpenCE's movie star super high, any other
          * cinematic Chief its detail_cutoff_pixels ladder. Everything else, and the Chief in gameplay (a Warthog seat), OBJECT DETAIL's hero_tier. */
-        const unsigned tier = cinema_mode && m->chief
+        /* User report 2026-10-21: "in Balanced he still shows Balanced in cutscenes": the in-level scripted cutscenes (cinematic_start: cinematic_on, e.g.
+         * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
+         * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
+        const unsigned tier = (cinema_mode || cinematic_on) && m->chief
             ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
-                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star)
+                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
             : hero_tier;
         draw_tier = tier;
         prim_mod_cmd = sv_hero ? shadow_mod_cmd : 0;
@@ -8665,7 +8834,7 @@ static void draw_shadow_volumes(void) {
         const shadow_hero_t *h = NULL;
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
-        if (!h && shadow_volume_mode < 2) continue;   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
+        if (!h && (shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -9012,8 +9181,10 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     const int entry = material_env_texture ? material_env_texture[c->material] : -1;
     if (entry < 0 || !(row->perp_brightness > 0.0f || row->para_brightness > 0.0f) || c->vertex_count > glass_left || verts_left <= 6)
         return;
+    const int gmode = glass_refl_mode(glass_refl, 2, 1);
+    if (gmode == GLASS_REFL_NONE) return;   /* OFF / BASIC: the tint pass only */
     glass_shade_set(row->perp, row->perp_brightness, row->para, row->para_brightness);
-    gpu_texture *t = glass_refl_mode(env_refl, VIDEO_REFL_FULL, 1) == GLASS_REFL_SPHERE ? texture_for(entry) : NULL;
+    gpu_texture *t = gmode == GLASS_REFL_SPHERE ? texture_for(entry) : NULL;
     if (t) {
         pvr_poly_hdr_t header;
         env_header(t, &entries[entry], &header);
@@ -9282,8 +9453,8 @@ static void verbose_build(float y) {
     snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
              (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
     vb_row(y+112,line);
-    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
-             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)occluded_f);
+    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu box %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
+             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)box_skipped_f,(unsigned long)occluded_f);
     vb_row(y+126,line);
     unsigned dormant_actors=0;   /* PERF_PLAN phase 7: living resident actors asleep outside the player's PVS */
     for(int i=0;i<GP_MAX_ACTORS;i++) dormant_actors+=gameplay.actors[i].occupied && gameplay.actors[i].state!=GP_DEAD && gameplay.actors[i].dormant;
@@ -9648,7 +9819,11 @@ static void video_apply_options(const video_t *video) {
                                                          IMPOSTOR_DETAIL_LEVELS - 1)];
     hero_tier = (unsigned)(object_detail - impostor_detail_levels);   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */
     draw_tier = hero_tier;
-    env_refl = video_option(video ? video->reflection_environment : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
+    {   /* WALL + GLASS SHINE (HALOCFG v25): the walls' level and the glass level of the stored value (GLASS ONLY = 4: walls OFF, glass chrome) */
+        const int w = video_option(video ? video->reflection_environment : -1, VIDEO_WALL_COUNT, VIDEO_REFL_MEDIUM);
+        env_refl = video_wall_shine[w];
+        glass_refl = video_wall_glass[w];
+    }
     vehicle_refl = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     /* ARMOUR REFLECTIONS is the Chief's reflection mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
@@ -9793,7 +9968,7 @@ static void frame_counters_reset(void) {
     coll_stats_read_reset(&coll_frame);
     amove_frame_read_reset(&amove_f);
     cull_walks_f = portal_walks;cull_ovf_f = prof_portal_overruns;cull_rej_f = prof_rect_rejected;
-    cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
+    cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;box_skipped_f = prof_box_skipped;prof_box_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
     prof_portal_overruns = prof_rect_rejected = prof_rect_bypassed = prof_clip_emit = 0;
     sim_ai_f = prof_ai_ticks;prof_ai_ticks = 0;
     sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
@@ -9818,7 +9993,7 @@ static void build_chunk_order(void) {
     chunk_order_count = 0;
     door_leak_chunks = 0;
     uint32_t group_tested = 0xFFFFFFFFu;
-    int group_visible = 0;
+    int group_visible = 0, group_leak = 0;
     for (uint32_t i = 0; i < counts[2]; i++) {
         const bsp_chunk *c = &chunks[i];
         int wanted, leak = 0;
@@ -9848,10 +10023,20 @@ static void build_chunk_order(void) {
                 bsp_chunk box = chunks[g];
                 memcpy(box.lo, group_box[g], 12); memcpy(box.hi, group_box[g] + 3, 12);
                 group_tested = g;
-                group_visible = chunk_in_view(&box, g, group_gate && door_gate_seen && (group_gate[g] & door_gate_seen) != 0);
+                group_leak = group_gate && door_gate_seen && (group_gate[g] & door_gate_seen) != 0;
+                group_visible = chunk_in_view(&box, g, group_leak);
             }
             if (!group_visible)
                 continue;
+            /* The chunk's own box too (PERF_NOTES 2026-10-21, cull before transform): the cell group's box is the box before the facing split, and
+             * the chunk is the part of it that faces one way, so its own box is often smaller and misses a frustum the group box reaches. Exact:
+             * every triangle of the chunk lies inside its box, so a box wholly outside one view plane (near, far, a side) has no triangle that
+             * draw_chunk's outcode test would keep: the frustum half only (leak = 1 returns before the portal rectangle). The rectangle test
+             * stays the group's: with the chunk's own owners it is not pixel exact (host replay, a10a: 22 pixels at 128x96), it is only an
+             * approximation of what the portals show. */
+            if (memcmp(c->lo, group_box[g], 12) || memcmp(c->hi, group_box[g] + 3, 12)) {
+                if (!chunk_in_view(c, i, 1)) { prof_box_skipped++; continue; }
+            }
         } else if (!chunk_in_view(c, i, gate != 0))
             continue;
         door_leak_chunks += leak;
@@ -11365,7 +11550,7 @@ static float bip_world_clip(const float origin[3],const float pos[3],float radiu
     float f=1.0f;
     if(campaign_mode && devices.count) {
         float a[3]={origin[0],origin[1],origin[2]+lift},b[3]={pos[0],pos[1],pos[2]+lift},n[3];
-        f=devices_trace(&devices,a,b,radius,n);
+        f=devices_trace_unfeatured(&devices,a,b,radius,n);   /* the door panels at rest are features of the mover (level_objects_gather) */
         if(f<1.0f) memcpy(normal,n,12);
     }
     return f;
@@ -11415,7 +11600,7 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
     if(!(campaign_mode && devices.count)) return f;
     for(int s=0;s<2;s++) {
         float pa[3]={a[0],a[1],a[2]+(s ? height : 0.0f)},pb[3]={b[0],b[1],b[2]+(s ? height : 0.0f)};
-        float n[3],df=devices_trace(&devices,pa,pb,r,n);
+        float n[3],df=devices_trace_unfeatured(&devices,pa,pb,r,n);   /* the door panels at rest are features of the mover (level_objects_gather) */
         if(df<f) { f=df;memcpy(normal,n,12); }
     }
     return f;
@@ -15415,8 +15600,10 @@ begin_map:
         }
         if(campaign_load(&campaign,map_file(package))<0) goto done;
         campaign_dynamic_enable(&campaign);   /* a package with a carrier and an infection form: spare rows for the forms a carrier bursts into */
-        door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
-        if(objcoll_load(map_file("campaign/objcoll.pak"))==0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
+        if(door_collision_load(map_file("campaign/doorcoll.pak"))==0) door_features_load(map_file("campaign/doorfeat.pak"));   /* doorcoll missing: doors fall back to their whole bounds */
+        if(objcoll_load(map_file("campaign/objcoll.pak"))==0) objcoll_load_features(map_file("campaign/objfeat.pak"));
+        /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
+        bipmove_set_objects(objcoll_features_loaded() || door_feat_count ? level_objects_gather : NULL,NULL);   /* after objcoll_load_features (it registers objcoll_gather alone) */
         scripted_objects_load(map_file("campaign/objects.bin"));
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */

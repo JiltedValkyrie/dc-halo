@@ -53,7 +53,7 @@ class DetailFadeTests(unittest.TestCase):
         text = self.level()
         self.assertIn("detail_fade_offset(v[i][5], detail_offset_n)", self.body(text, "static void emit("))
         self.assertIn("detail_fade_offset(v[5], detail_offset_n)", self.body(text, "static inline uint32_t chunk_oargb("))   # strip_put takes it as an argument
-        self.assertIn("chunk_oargb(st[k], a)", self.body(text, "static void draw_chunk("))
+        self.assertIn("chunk_oargb(i, v)", self.body(text, "static inline __attribute__((always_inline)) void strip_send("))   # chunk_strips sends the strips (generic mode = the detail passes)
         self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p,", self.body(text, "static void draw_chunk("))
 
     def test_specular_only_on_detail_headers(self):

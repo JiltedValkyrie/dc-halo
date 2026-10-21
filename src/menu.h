@@ -99,6 +99,14 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_REFL_MEDIUM 2
 #define VIDEO_REFL_FULL 3
 #define VIDEO_REFL_LEVELS 4
+/* WALL REFLECTIONS stores one more value, appended so no saved index moves (HALOCFG v25): 4 = GLASS ONLY (the level's, objects' and vehicles' glass in
+ * chrome, no wall shine). The menu steps the five in cost order (video_wall_order): OFF, GLASS ONLY, CHROME (1), TINTED CHROME (2), REAL MAP (3). Every
+ * glass follows this row (the user, 2026-10-21: glass matters more than wall shine): video_wall_glass 0 tint only, 1 chrome, 2 the real map. */
+#define VIDEO_WALL_GLASS 4
+#define VIDEO_WALL_COUNT 5
+extern const uint8_t video_wall_order[VIDEO_WALL_COUNT];
+extern const uint8_t video_wall_glass[VIDEO_WALL_COUNT];
+extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own level (VIDEO_REFL_*): GLASS ONLY = OFF */
 #define VIDEO_LIGHTING_SIMPLE 0     /* one fixed grey sun (the port before the object light grid drove models) */
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
 #define VIDEO_LIGHTING_LIGHTS 2     /* LIGHTMAP + the placed objects' dynamic lights on models and on the walls in their radius (dynlight.h; HALOCFG v22) */
@@ -107,13 +115,14 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_SHADOW_COUNT 8
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_VOLUME_4   /* Balanced: 8 round shadows + 4 hero volumes in cutscenes (was 8, index 2, before HALOCFG v24) */
+#define VIDEO_SHADOW_DEFAULT 2      /* Balanced: 8 blobs (v25; 4 VOLUME in v24: the modifier list cost Balanced up to 262 KB of VRAM) */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
-/* 1: heroes also get volumes while seated in a vehicle (16 VOLUME); 0: in cutscenes only (4 / 8 VOLUME, the user's "cutscenes ONLY") */
+/* 1: heroes also get volumes while seated in a vehicle; 0: in cutscenes only. All 0 since the user's ruling 2026-10-21: volume shadows in cutscenes only,
+ * on every value; gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
@@ -127,7 +136,7 @@ extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
-#define VIDEO_REFLECTION_DISTANCE_DEFAULT 0   /* 6 wu: Balanced */
+#define VIDEO_REFLECTION_DISTANCE_DEFAULT 1   /* 9 wu: Balanced (v25) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
 
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and

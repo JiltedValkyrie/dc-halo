@@ -1779,3 +1779,153 @@ waves and a baked static composite for the clouds.
 Boot: b30 beach at Performance and Balanced: surf rolls in toward the shore, no popping at the strip ends, Balanced foam denser than
 Performance; clouds drift slowly; no seam in the sky when the composite wraps; VERBOSE tris/CPU on the beach vs the previous image.
 Undo: set the row flag in `world_env` to 0 (or SURF_ROW off in `surf_scroll`) and rebuild b30 bsp; clouds: period 0 in `sky_composite_period`.
+
+## BSP vertex transform: positions out of line, box classes, lazy colour floats (2026-10-21), dev image, boot pending
+
+Measured on the user's boot (a10 cryo bay hall, Balanced, 640x480): BSP 21.7 ms for 12,863 transformed / 8,346 submitted vertices, ~1.7 us per transformed
+vertex. Pixel-identical work reduction (same xf / xf_out / xf_argb, same emitted vertices); nothing here is an OpenCE behaviour. Platform reason: the SH4
+does every vertex's work (no vertex shader), so the cycles per transformed vertex are the budget. New code is `src/bsp_xform.h` (host tested), wired in
+`level.c xform_positions` / `xform_chunk`.
+
+SH4 asm of the old `xform_chunk` (sh-elf-gcc 15.2 -O2 KOS flags, XF_LIT with floor_on, ~110-150 instructions per vertex): the xf / xf_out / xf_argb globals reloaded
+after every store (the byte store of xf_out aliases everything), colour constants spilled to the stack (kx..fz, bk and the flashlight values share 12 FP
+registers with fv8), `fmov.s @(r0,r15)` stack reloads of the six outcode constants each vertex, 7 compares with movt/shll2/or chains, three int->float
+conversions plus floor/clamp/ftrc for a colour that mostly leaves as the baked bytes, eight stores per 32 B record, and per-pointer induction variables
+because SH4 float loads have no displacement form. What was done:
+- Positions (x y z u v, xf_out) are one loop of their own, out of line (`xform_positions`), pointers hoisted into locals and `__restrict` (no global reloads),
+  floats read with post increments and stored through `@(R0,Rn)`, u v copied through integer registers (`mov.l @(12,Rn)`): 25 instructions per vertex with no
+  outcode (31 with a pointer per field, the first version), about 40 with the four side compares, about 57 with all seven (static counts of the loops in the sh-elf asm).
+- Box classes (`xf_classify`, exact): the chunk box (lo/hi) against the 10 view/guard planes made once per view (min over the box of a linear plane value =
+  centre value - sum |a_k| half_k, 0.05 wu margin so float noise cannot flip a bit). Class 0 (box wholly inside near, far, the four side planes): no outcode compare
+  at all (xf_out = 0, true for every vertex). Class 1 (inside near, far and the guard band): only the four side compares. Else all seven as before. A wrong answer can
+  only lose the saving: a box that is not clearly inside takes the full loop. tests/bsp_xform_test.c checks every chunk of a10a, a10b, a30_a, b30a, a50_hangar from 90 random
+  poses and 4 frustum shapes: positions, uv and outcodes bit for bit, every vertex inside its chunk box, class 0 means outcode 0, class 1 means no near/far/guard bit. On random poses,
+  among chunks not wholly outside a plane: 71% of vertices class 0, 18% class 1, 11% full (not the in-game view; read the VERBOSE numbers on the boot).
+- Lazy colour floats: o[5..7] (r g b) are read only by `clip_emit` (a triangle with a near or guard vertex; the strip loop sends every other triangle from xf_argb) and
+  `dyn_chunk`. When no vertex of the chunk has the near or guard bit (the OR of the outcodes, free in the position loop; 93% of chunks in the test), BSP strips, no dynamic
+  light, XF_LIT (no flashlight sample, no beam) or XF_ADD at brightness 1: `xf_argb_exact` stores `alpha | baked bytes` and nothing else (~5 instructions per vertex, ~20 with
+  the ambient floor test, which is one add per lane: `xf_dark`, all 2^24 colours checked against the old `max < 26`); a dark vertex takes the old float floor + pack_rgb. XF_FLAT stores
+  the constant white. Every other mode, a beam/sample chunk, brightness != 1 and chunks with a clipped vertex run the old colour code unchanged (it now reads p back from xf).
+- Not done (asm evidence says small): unrolling by two with fv12 as the second ftrv chain (~2 cycles per vertex, needs hand asm), colour split into hot/cold arrays
+  (the 32 B record is one cache line, dcache_alloc already avoids the fetch; the lazy skip removes the r g b stores instead), frame_transforms is already per chunk.
+Expected: BSP position part -35% to -60% per vertex for class 0 / 1 chunks and the colour part -80% on lazy chunks; the triangle loop and TA writes are untouched.
+Boot: VERBOSE BSP ms and the CULL row vs the previous image (same scene must show the same byp / clip / face counts and identical screenshots).
+Undo: `xform_positions` returning the old full loop (cls = 2) and `lazy = 0` in `xform_chunk`.
+
+### 2026-10-21: BSP emission (chunk_strips): same TA stream, fewer SH4 instructions per tested triangle and per sent vertex
+
+Pure SH4 work reduction, no behaviour change (OpenCE has no say here: the vertices, colours, culling decisions and strip splits are exactly the
+ones the old loop made; back-face and outside tests unchanged, in the same order). Platform reason: the PVR has no vertex shader, so the
+SH4 projects, culls and writes every submitted BSP vertex itself (`level.c` draw_chunk after xform_chunk).
+
+**Asm evidence (sh-elf-gcc 15.2, the Makefile's KOS flags, old vs new `draw_chunk`)**
+- The triangle loop was inlined into the huge `draw_chunk`; with 16 SH4 registers it spilled its own constants. Per vertex the old asm
+  reloaded `scr_cx/cy/sx/sy`, `xf`, `xf_out`, `xf_argb`, `detail_mode`, `sheen/bump` flags and the `strip_open` / `verts_left` /
+  `frame_vertices` / `frame_triangles` counters from memory through pointers kept on the stack (`mov.l @(n,r15)` then `fmov.s @r`), and
+  incremented each counter with a load/add/store.
+- `strip_put` built the vertex in the static `strip_pending` (8 stores) and the next `strip_put` / `strip_end` copied it field by field
+  into the store queue block (`ta_vertex(&strip_pending)`: 8 loads + 8 stores + the `pvr_dr_addr` toggle), so every sent vertex was written
+  twice and read back once. The colours were chosen per vertex (`chunk_argb` tests `detail_mode`, `chunk_oargb` tests `bump_parameters`
+  and `detail_offset_n`) with the detail path's float clamp/ftrc sequence inlined in the same code.
+- New: `chunk_strips` (3 call sites collapsed to 2 noinline specialisations: SM_BASE = `xf_argb` + the chunk's constant oargb, SM_GENERIC =
+  the old `chunk_argb` / `chunk_oargb` for the detail passes) keeps everything in locals, holds the pending vertex as an xf index and
+  `strip_send` writes it once, straight into the store queue block. Counters are summed in one register (`acc`) and added to the globals
+  once per chunk. The strip's parity (odd triangles turned round) is unrolled instead of `k & 1`. `clip_emit` is unchanged; `verts_left` is
+  written back around it.
+- Instructions per sent vertex (base pass): about 80 old (pending build ~35, copy to SQ ~35, counters, `strip_open`) to about 45 new
+  (one 8-field SQ write, `fsrra`, 4 `fmul`/`fmac`). Per tested triangle the loop constants no longer round-trip through the stack except
+  `verts_left` bookkeeping (the loop still spills about 8 values; the back-face cross + FIPR is unchanged, same arithmetic).
+- Float association: `-ffast-math` regrouped `scr_cx + v*inv*scr_sx` differently per inlining. The old asm computed `cx + (v*sx)*inv`
+  (the `fmul` runs while `fsrra` does); `chunk_strips` pins that with an empty `asm` barrier on SH4 (`__sh__`), so the emitted x / y are
+  bit-identical to the old SH4 build, and host builds (tests/test_bsp_stream.py, strict IEEE) use the source order `cx + v*inv*sx`.
+
+**Proof**: `tests/test_bsp_stream.py --old <HEAD level.c> --new <this level.c>` IDENTICAL on a10a, a30_a, b30a, seeds 1 and 3, 300 frames
+each (about 57 MB / 15 MB / 19 MB of TA words per run, 1.7 M / 0.44 M / 0.57 M submitted vertices; same transformed counts, same
+`clip`, `left`, `vtx`, `tri` counters) plus a 20 000 case random byte-compare of the old and new loops (run on the c19fa84 version of the same code) (random strips with truncated
+streams, budgets down to 7 vertices, near-plane and guard-band triangles, both colour modes, cull on and off): zero differences.
+The harness needed one change: `strip_end` / `strip_open` no longer exist (`NO_STRIP_END` in `bsp_stream_test.c`).
+
+**Not done / rejected (with the asm reason)**
+- Projecting once per chunk vertex into an `xf_scr` cache (like `mstrip_send`): the BSP path submits fewer vertices than it transforms
+  (a10 hall: 8,346 submitted vs 12,863 transformed), so a per-transformed-vertex projection would cost more `fsrra` than the per-sent one.
+  Models reuse each vertex about 3 times; the world's strips do not.
+- Screen-area facing instead of the view-space triple: not equal for triangles that reach the near plane or the guard band, and the
+  cross + FIPR is already 6 fmul/fmac + 1 fipr; rounding must stay bit equal for the harness.
+- `shz_vec3_triple` (SH4 backend has the opposite sign from the SW backend, noted in `back_facing`): not used.
+
+**Expected gain (asm-derived estimate, NOT a boot measurement)**: roughly 30 fewer instructions on each of the ~8.3 k sent vertices and
+fewer stack accesses on each of the ~15 k tested triangles of the a10 hall frame: 1.5 to 3 ms of the 21.7 ms BSP row, (0.2 to 0.35 us per
+sent vertex at 200 MHz from the LS-group stores removed alone). Check on the next boot: BSP row at the same view (`byp 19 clip 33 face 11`);
+the transform pass (12,863 vertices, most of the 21.7 ms) is untouched.
+
+## 2026-10-21 Cull before transform (task C): chunk own-box frustum test, and the measured room for a lazy vertex transform
+
+Platform reason: the SH4 does every vertex's work (ftrv, outcode, colour, pack) with no vertex shader, ~1.7 us per transformed BSP vertex measured
+(a10b hall, Performance/Balanced, 640x480: 21.7 ms for 12,863 transformed / 8,346 submitted vertices in 107 chunks). No behaviour changes: only work whose result draw_chunk's own outcode and facing tests discard is skipped, so no OpenCE trace is needed (the picture is
+the same pixel for pixel). Measured offline with tests/bsp_replay.py (host replay of the flood and
+build_chunk_order on the converted data; xsq 0.75, far 90, near 0.0625), a10b hall pose POS -0.59 -2.25 0.62 yaw -5.39 pit -0.08 (107 chunks,
+matches the user's CULL row), a10a start pose (244 chunks), 40 random poses on a10b / b30a / a30_a.
+
+Where the base pass vertices go (hall; the 12,863 are about 1.9 passes of the 6,696 chunk vertices):
+
+| set (base pass, per pose)                          | a10b hall | a10a start | a10b rand | b30a rand | a30_a rand |
+|----------------------------------------------------|-----------|------------|-----------|-----------|------------|
+| vertices of the chunks build_chunk_order keeps     | 6,696     | 15,154     | 5,358     | 2,598     | 4,921      |
+| referenced by a not-back-facing triangle           | 64%       | 69%        | 73%       | 65%       | 68%        |
+| referenced by a triangle draw_chunk keeps (ideal)  | 39%       | 43%        | 47%       | 31%       | 40%        |
+| chunks with no surviving triangle (hall)           | 26 of 107 (1,677 verts): 4 all back facing, 4 all outside the frustum, 18 mixed |
+
+- Landed (exact, level.c build_chunk_order): after the cell group's box test the chunk's OWN box goes through chunk_in_view's frustum half
+  (near, far, four sides; leak = 1 so the portal rectangle is skipped), only when the chunk's box differs from the group's. A chunk is dropped
+  only when all eight corners are past one view plane; every triangle lies in the box, so each of its vertices is past that plane and draw_chunk's
+  `oa & ob & oc & OUT_PLANES` would have rejected every triangle. Saves 4.4% (hall, 295 verts, 6 chunks) / 4.4% (a10a start) / 7.1% (a10b
+  rand) / 6.8% (b30a) / 4.3% (a30_a) of the base pass vertices, about 0.4 to 1.1 ms; costs one 8 corner transform per chunk whose box
+  differs (47 of 107 in the hall have the group's box and skip it). CULL row gained `box N` (chunks this skipped).
+  Differential test tests/test_cull_before_transform.py: every dropped chunk has 0 surviving triangles by the outcode + facing rule, and the
+  ray traced image of the chunk sets at 128x96 has 0 differing pixels (a10a, a10b, b30a, a30_a, 200 random poses each plus the named poses).
+- Tried and rejected: the portal rectangle test with the chunk's OWN owners (not only the group's). It dropped 22 more pixels' worth of chunks
+  on a10a (pose -52.01 -0.45 1.47 yaw -1.78 pit -0.23, chunks 585 and 606, owner cluster 7): the rectangle is an approximation of what the
+  portals show, not a bound, so only the group-level decision the game already makes is kept. The rect half would have saved only 0 to 3 chunks.
+- Sub-chunks (split a chunk's strips into runs of G triangles, or a kd split on triangle centroids, each with its own box and cone, transform
+  only the vertices of passing sub-chunks): hall base 6,696 -> 4,426 (G 8), 5,156 (16), 5,849 (32), 6,163 (64); kd 4,338 / 4,775 / 5,328 / 5,951.
+  Vertices are shared across runs, so even G = 8 reaches 66% of the transforms for 550 tests a frame: rejected as not worth the tests, and a
+  split of the asset (CELL_MAX_EXTENT) would move the translucent draw order. Finer cones alone: of the 26 zero-survivor hall chunks only 4
+  are wholly back facing; the rest are partly back facing and partly outside the frustum, no cone catches them.
+- NOT landed, needs the transform and the triangle loop (agents A and B): lazy vertex transform driven by a world space facing test.
+  A triangle (A, B, C) in draw order (the odd strip ones turned round) is back facing in the engine (`back_facing`, view space a . (b x c) <= 0)
+  exactly when the world space s = (A - eye) . ((B - A) x (C - A)) >= 0 (the view basis right, up, forward is a mirror of the world, hence the
+  sign). A pre-pass over the strip triangles of a chunk that skips a triangle only when s > 1e-3 (clearly back facing; anything closer to 0 is
+  left to the exact view space test, so the output cannot change) and marks the vertices of the others needs no new asset data (positions come
+  from the vertex array) and costs about 25 flops a triangle (hall: 4,081 triangles ~ 0.8 ms); it saves 36% of the hall's base pass transforms
+  (2,425 vertices, ~3 ms at 1.7 us) and 31% on a10a start. Interface for the merge: xform_chunk iterates only the marked vertices and writes
+  xf_out = OUT_SKIP (a new bit 7, free outside the matcap pass: OUT_DARK is 128 there, so use the matcap passes eagerly) for the others; the
+  strip loop `continue`s (ending its run) when `(oa | ob | oc) & OUT_SKIP`. Chunks that must stay eager: XF with `sample` (flashlight_sample
+  counts the vertices it sees), detail_store chunks (it copies every vertex's xf), lm_layer_fill / si_fill / texanim / surf loops read the
+  whole record array (harmless on skipped vertices, but detail_pool needs positions). Facing plus the frustum (the 39% line) would need a
+  per triangle frustum test before the transform, which has no cheap exact form; it is left out.
+- Fog: no chunk is dropped for lying beyond an opaque fog distance. A chunk wholly beyond 90% of the fog far clip still draws the fog colour
+  (atmofog), so the far plane test stays the frame's far clip (frame_far_z) only.
+
+### 2026-10-21: BSP merge (transform + emission + own-box cull) and boot checklist
+
+Landed together in `src/level.c` and `src/bsp_xform.h`, in this order: B (box-class transform, lazy colour floats), A (`chunk_strips`, one SQ write per vertex),
+C (chunk own-box frustum test in `build_chunk_order`). Entries above give the asm / host evidence for each; all three are pure SH4 work reduction (the PVR has
+no vertex shader, the SH4 projects and culls every BSP vertex) except C, which only drops chunks whose 8 box corners lie past one view plane, so every one of their
+triangles would have failed `oa&ob&oc&OUT_PLANES` in `draw_chunk` (exact, no pixel changes; `tests/test_cull_before_transform.py`).
+
+**Merge evidence**
+- `tests/test_bsp_stream.py --old <pre-merge level.c> --new <B+A level.c> --strict-counters` IDENTICAL (TA bytes, vertices, triangles, verts_left, order, flashlight
+  luminance, and frame_transforms / clip counts) on a10a, a30_a, b30a, 300 and 400 frames, seeds 1 and 7. The harness learned `src/bsp_xform.h` (NEW part includes it)
+  and the removal of `strip_end` / `strip_open` (`NO_STRIP_END`).
+- With C on, the streams differ only by the dropped chunks (the driver still writes their poly headers); C is proven by its own pixel test (4 tests OK) instead.
+- Host suite (level_regressions, visibility, portal_door, model_bounds, object_distance, scripted_impostors, vehicle_draw, cinematic_residency, pause_residency,
+  env_reflect, pods, depth_cues, detail_fade, pvr_bump, flashlight, lmlayer, object_detail_runtime): all pass. `test_actor_mover` has 2 failures (free_dirs 4 of 8,
+  step_down 4 of 8, plus "RAM short" mover messages) in actor-mover code that this work does not touch (another session has uncommitted actor_mover edits).
+- ELF compiles and links (`build-game.ps1 -SkipProfileBake -MakeArgs all`). Not booted, no hardware timing.
+
+**Expected (static estimates, not measured)**: BSP row 21.7 ms in the a10 hall: transform part 35% to 60% fewer instructions per vertex on box-class 0/1 chunks and about
+80% fewer on lazy-colour chunks (B); about 1.5 to 3 ms from A; 0.4 to 1.1 ms from C. Realistic total: a few ms of the 21.7.
+
+**Boot checklist** (Performance and Balanced, 640x480): VERBOSE BSP ms and DRAW transformed / submitted at (1) the cryo bay start, (2) the a10 hall POS -0.59 -2.25 0.62
+(old: BSP 21.7 ms, 12,863 transformed / 8,346 submitted, 107 chunks, CULL `byp 19 clip 33 face 11`; now the CULL row also shows `box N`), (3) a30 outdoors. Screenshots
+must look identical to the previous image. If anything differs, undo order: C (`chunk_in_view` own-box block), then B (`xform_positions` cls = 2, `lazy = 0`), then A.

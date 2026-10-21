@@ -38,11 +38,13 @@ static inline uint32_t env_record_glass_tint(uint32_t ext) { return ext >> 8; } 
 /* The glass reflection a REFLECTIONS value draws (CE fidelity plan Phase D1, the user's ruling 2026-10-21: glass is never bare). value / full: the
  * option's value and its FULL value (WALL REFLECTIONS for the level's glass and object glass, VEHICLE REFLECTIONS for a vehicle's); sphere: the baked
  * sphere map is in the pak. GLASS_REFL_SPHERE: OpenCE's cube reflection as a sphere map (Fidelity, Xtreme); GLASS_REFL_MATCAP: the shared chrome
- * picture tinted by the map's mean (OFF, BASIC, MEDIUM: Performance, Balanced). */
+ * picture tinted by the map's mean (MEDIUM); GLASS_REFL_NONE: the tint pass only (OFF, BASIC: Performance, Balanced; user ruling 2026-10-21). */
+#define GLASS_REFL_NONE 0     /* OFF, BASIC: no reflection pass, the tint only (user ruling 2026-10-21: the chrome glass cost Performance frames even at OFF) */
 #define GLASS_REFL_MATCAP 1
 #define GLASS_REFL_SPHERE 2
 static inline int glass_refl_mode(int value, int full, int sphere) {
-    return value >= full && sphere ? GLASS_REFL_SPHERE : GLASS_REFL_MATCAP;
+    if (value >= full && sphere) return GLASS_REFL_SPHERE;
+    return value >= full - 1 ? GLASS_REFL_MATCAP : GLASS_REFL_NONE;   /* MEDIUM (and FULL without a sphere map): the chrome glass */
 }
 
 /* DCMD env record word @52 (ENV_ENTRY "ext", tools/assets/env_reflect.py): bits 0..7 = the lowest level that draws this shader's reflection (0 in every

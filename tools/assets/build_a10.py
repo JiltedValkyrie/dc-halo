@@ -325,14 +325,18 @@ def mover_bytes(area):
 
 def object_mover_bytes(campaign):
     """Main RAM the placed objects' collision features hold for a map (src/objcoll.c objcoll_load_features): campaign/objfeat.pak read in place, a part table per part, ONE shared
-    decode cache. 0 without an objfeat.pak (no scenery collision: the old mover would run on that map, src/level.c)."""
-    pak = Path(campaign) / "objfeat.pak"
-    if not pak.exists():
-        return 0
+    decode cache. 0 without an objfeat.pak (no scenery collision: the old mover would run on that map, src/level.c). The door panels' doorfeat.pak (src/level.c door_features_load)
+    is the same layout with a cache of its own."""
     import struct
-    with pak.open("rb") as stream:
-        parts = struct.unpack("<4sIII", stream.read(16))[2]
-    return pak.stat().st_size + parts * MOVER_PART_BYTES + MOVER_OBJECT_CACHE_BYTES
+    total = 0
+    for name in ("objfeat.pak", "doorfeat.pak"):
+        pak = Path(campaign) / name
+        if not pak.exists():
+            continue
+        with pak.open("rb") as stream:
+            parts = struct.unpack("<4sIII", stream.read(16))[2]
+        total += pak.stat().st_size + parts * MOVER_PART_BYTES + MOVER_OBJECT_CACHE_BYTES
+    return total
 
 
 def graph_bytes(anims, graphs):
@@ -505,7 +509,7 @@ def main(argv):
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "objcoll.pak", "objfeat.pak"):
+    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

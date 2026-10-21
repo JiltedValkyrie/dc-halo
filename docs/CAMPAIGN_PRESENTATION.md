@@ -720,6 +720,8 @@ slight colour from the floor texture only where the floor is dark.
 - 4 / 8 VOLUME: each hero casts exactly four limb volumes, the head, the torso and both arms (bip01 head 12, spine1 6, l / r upperarm 13 / 14: the same
   node indices in the cyborg, captain and marine_armored tags), all straight DOWN (world -z), not along the light, so the head and arms always shade the
   hero's own body. 16 VOLUME keeps the 14 largest node spheres along OpenCE's shadow vector.
+- Cutscenes only (user ruling 2026-10-21, later the same day): every VOLUME value draws hero limbs and caster prisms only in a baked cutscene (cinema_mode)
+  or an in-level scripted one (cinematic_on); gameplay, seated heroes included, keeps the round shadows (`level.c shadow_in_cutscene`).
 - A hero whose limbs drew also keeps a soft round blob under them, 1.3 x the radius at 0.55 of the darkness (`HERO_BLOB_SCALE`, `HERO_BLOB_INTENSITY`):
   the modifier volume itself cannot be feathered (each pixel is inside or out; one cheap-shadow scale for the frame), so the blob gives the floor a soft rim.
 - EXPERIMENTAL soft head self-shadow (not OpenCE, objects never receive object shadows there): `level.c head_ss_part_vertices` darkens every hero vertex
