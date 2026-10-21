@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 26 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 27 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -274,8 +274,9 @@ int main(void) {
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_draw_scale[b.video.draw_distance] == old_draw[old]);
     }
-    assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance == VIDEO_DRAW_60);
-    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.8f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&
+    assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.5f &&
+           video_draw_scale[video_presets[VIDEO_PRESET_FIDELITY].draw_distance] == 0.75f && video_draw_scale[video_presets[VIDEO_PRESET_XTREME].draw_distance] == 0.9f);
+    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.6f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&
            video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 6.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 6.0f &&
            video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
@@ -290,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 27;
+    blob[4] = 28;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -453,6 +454,29 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 25;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
+    /* Version 27 (user 2026-10-21): DRAW DISTANCE presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100%), 30% the lowest. A v26 preset save takes its
+     * preset's new percent; a hand-picked percent stays. */
+    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 50, 60, 75, 90 };
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        menu_init(&a);
+        video_apply_preset(&a.video, p);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(v26_pct[p]);
+        settings_pack(&a, blob);
+        blob[4] = 26;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_INDEX(v27_pct[p]) && video_preset_of(&b.video) == p);
+    }
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+    a.video.draw_distance = VIDEO_DRAW_INDEX(85);   /* a hand-picked mix */
+    settings_pack(&a, blob);
+    blob[4] = 26;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_INDEX(85));
+    a.video.draw_distance = 0;   /* 30% round trips */
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(blob[304] == 30 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == 0);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

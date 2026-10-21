@@ -40,6 +40,11 @@ uint32_t shadow_argb(const float shadow_color[3], float intensity);
 /* The disc texture: RGB565, side x side, row major (non twiddled), white in the middle falling smoothly to black at the edge. */
 void shadow_disc_texture(uint16_t *out, unsigned side);
 
+/* The vehicle shadow texture (user ruling 2026-10-21: "a feathered box shadow that roughly is their size on the ground"): a rounded box, full
+ * inside SHADOW_BOX_CORE of the half side, feathered to black at the edge (superellipse, exponent 4). RGB565, side x side, row major. */
+#define SHADOW_BOX_CORE 0.55f
+void shadow_box_texture(uint16_t *out, unsigned side);
+
 typedef struct {
     float centre[3];      /* the object's bounding sphere centre */
     float radius;         /* its bounding radius */

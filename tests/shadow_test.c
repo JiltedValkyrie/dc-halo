@@ -33,6 +33,14 @@ int main(void) {
           "disc centre %04x corner %04x edge %04x", tex[16 * SHADOW_TEXTURE + 16], tex[0], tex[16 * SHADOW_TEXTURE]);
     CHECK(tex[5 * SHADOW_TEXTURE + 9] == tex[9 * SHADOW_TEXTURE + 5] && tex[5 * SHADOW_TEXTURE + 9] == tex[26 * SHADOW_TEXTURE + 22], "symmetric");
 
+    /* the vehicle box: full across most of the box (where the disc has already faded), black at the edge, symmetric */
+    uint16_t box[SHADOW_TEXTURE * SHADOW_TEXTURE];
+    shadow_box_texture(box, SHADOW_TEXTURE);
+    CHECK(box[16 * SHADOW_TEXTURE + 16] == 0xffffu && (box[16 * SHADOW_TEXTURE] >> 5 & 0x3f) <= 1 && box[0] == 0, "box centre %04x edge %04x", box[16 * SHADOW_TEXTURE + 16], box[16 * SHADOW_TEXTURE]);
+    CHECK(box[16 * SHADOW_TEXTURE + 24] == 0xffffu && (box[24 * SHADOW_TEXTURE + 24] & 0x1f) > (tex[24 * SHADOW_TEXTURE + 24] & 0x1f),
+          "box: full at half way along an axis, darker than the disc toward the corner (%04x vs %04x)", box[24 * SHADOW_TEXTURE + 24], tex[24 * SHADOW_TEXTURE + 24]);
+    CHECK(box[5 * SHADOW_TEXTURE + 9] == box[9 * SHADOW_TEXTURE + 5] && box[5 * SHADOW_TEXTURE + 9] == box[26 * SHADOW_TEXTURE + 22], "box symmetric");
+
     /* a biped 0.5 above a floor at z 0, light straight down: the quad is its footprint on the floor, lifted */
     shadow_caster_t c = { { 1.0f, 2.0f, 0.5f }, 0.5f, { 0.3f, 0.0f, 0.0f }, { 0.0f, 0.2f, 0.0f }, { 0.0f, 0.0f, -1.0f } };
     float end[3], quad[4][3];

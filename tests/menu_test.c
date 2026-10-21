@@ -192,7 +192,7 @@ int main(void) {
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
-    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.6f && m.video.object_detail == 0 && m.video.particles == 0 &&
+    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.5f && m.video.object_detail == 0 && m.video.particles == 0 &&
            !m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 &&   /* 3 wu detail (v25) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
@@ -200,7 +200,7 @@ int main(void) {
            video_object_distance[m.video.object_distance] == 24.0f && !m.video.armour_detail);   /* no Chief detail map */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1 &&
+    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.75f &&
            m.video.object_detail == 2 && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
            m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 16.0f &&
            video_bump_distance[m.video.bump_distance] == 12.0f && m.video.reflection_environment == VIDEO_REFL_FULL &&   /* v25: bump 12 wu */
@@ -273,13 +273,13 @@ int main(void) {
     assert(video_shadow_heroes[VIDEO_SHADOW_VOLUME_4] == 4 && video_shadow_heroes[VIDEO_SHADOW_VOLUME_8] == 8 && video_shadow_heroes[VIDEO_SHADOW_VOLUME] == 16 &&
            !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && !video_shadow_seated[VIDEO_SHADOW_VOLUME] &&   /* cutscenes only */
            !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
-    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.8f);
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.85f);   /* 5% steps */
-    for (int i = 0; i < 3; ++i) tap(&m, INPUT_RIGHT);
+    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.6f);   /* Balanced 60% (user 2026-10-21) */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.65f);   /* 5% steps */
+    for (int i = 0; i < 7; ++i) tap(&m, INPUT_RIGHT);
     assert(m.video.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[VIDEO_DRAW_COUNT - 1] == 1.0f);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
-    assert(m.video.draw_distance == 0 && video_draw_scale[0] == 0.5f);
+    assert(m.video.draw_distance == 0 && video_draw_scale[0] == 0.3f);   /* as low as 30% */
     tap(&m, INPUT_DOWN);   /* DETAIL DISTANCE */
     assert(m.video_row == 1);
     for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);

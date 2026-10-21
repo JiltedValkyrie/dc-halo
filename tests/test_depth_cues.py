@@ -183,7 +183,8 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("if (q->volume == 1) continue;", function("draw_shadows"))
         for call in ("shadow_intensity(", "coll_trace_vision(", "shadow_quad(", "shadow_argb("):
             self.assertIn(call, shadows)
-        self.assertIn("PVR_BLEND_INVDESTCOLOR", function("shadow_tex_ready"))
+        self.assertIn("PVR_BLEND_INVDESTCOLOR", function("shadow_upload"))   # the disc and the vehicle box share the blend
+        self.assertIn("shadow_upload(shadow_box_texture, &shadow_box_hdr)", function("shadow_tex_ready"))
 
 
 class DocsTests(unittest.TestCase):
