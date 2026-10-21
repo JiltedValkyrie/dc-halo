@@ -132,6 +132,43 @@ def nearest(src, dst):
     return out
 
 
+def skin_ties(src, src_tris, pos, tris, near):
+    """nearest() for the skin, with ties settled: where several source vertices of different nodes share a position (the Wraith's hatch and gun
+    touch the hull at 8 points), the vertex takes the one whose node its triangles agree on: two votes from each other vertex that is no tie, one
+    from the source triangle whose centre is nearest the triangle's (a triangle of ties only), so a hand cut triangle never spans two bones (a
+    Halo vehicle triangle is always one node; tools/assets/blender_cut_vehicle.py checks the source)."""
+    at = {}
+    for i, p in enumerate(np.round(src["p"], 4).tolist()):
+        at.setdefault(tuple(p), []).append(i)
+    ties = {}
+    for j, p in enumerate(np.round(pos, 4).tolist()):
+        c = at.get(tuple(p))
+        if c and len({int(src["n0"][i]) for i in c}) > 1:
+            ties[j] = c
+    if not ties:
+        return near
+    near = near.copy()
+    t = np.asarray(tris).reshape(-1, 3)
+    st = np.asarray(src_tris).reshape(-1, 3)
+    centres = src["p"][st].mean(1)
+    for j, cands in ties.items():
+        votes = {}
+        for tri in t[(t == j).any(1)]:
+            for w in tri:
+                if w != j and w not in ties:
+                    n0 = int(src["n0"][near[w]])
+                    votes[n0] = votes.get(n0, 0) + 2
+            k = int(((centres - pos[tri].mean(0)) ** 2).sum(1).argmin())
+            n0 = int(src["n0"][st[k][0]])
+            votes[n0] = votes.get(n0, 0) + 1
+        if votes:
+            node = max(votes, key=votes.get)
+            pick = next((i for i in cands if int(src["n0"][i]) == node), None)
+            if pick is not None:
+                near[j] = pick
+    return near
+
+
 def export_root(map_id="a10"):
     """Where export_3d.py writes a map: a10 keeps the flat legacy folder, every other map has its own."""
     return EXPORT if map_id == "a10" else EXPORT / map_id
@@ -281,10 +318,16 @@ def apply_command(map_id, kind, key, tag_index=None):
     return [sys.executable, f"{tools}/{script}", "--map", map_id, opt, str(int(tag_index)), *flags]
 
 
-def model_overrides(m, tag, names, map_id="a10"):
-    """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj."""
+def model_far_file(map_id, key):
+    """The far-only hand cut of a model (tools/assets/blender_cut_vehicle.py): convert_models draws it for the far geometry alone."""
+    return import_root(map_id) / key / f"{key.split('/')[-1]}_far.obj"
+
+
+def model_overrides(m, tag, names, map_id="a10", far=False):
+    """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj (far: <name>_far.obj,
+    the far version only; the same manifest entry switches both)."""
     d = names[tag.index]
-    f = model_file(map_id, d)
+    f = model_far_file(map_id, d) if far else model_file(map_id, d)
     if not f.exists() or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node
@@ -300,7 +343,7 @@ def model_overrides(m, tag, names, map_id="a10"):
         def build(v, old_tris, pos=pos, uv=uv, nrm=nrm, tris=tris):
             out = np.zeros(len(pos), v.dtype)
             out["p"] = pos
-            near = nearest(v["p"], pos)
+            near = skin_ties(v, old_tris, pos, tris, nearest(v["p"], pos))
             for k in ("n0", "n1", "w"):
                 out[k] = v[k][near]
             if nrm is not None:
@@ -315,7 +358,7 @@ def model_overrides(m, tag, names, map_id="a10"):
             return out, [int(i) for i in tris.reshape(-1)]
         res[(gi, pi)] = build
     if res:
-        print(f"  import/3d: {d}: {len(res)} part(s) replaced")
+        print(f"  import/3d: {d}: {len(res)} part(s) replaced{' (far version)' if far else ''}")
     return res
 
 

@@ -141,11 +141,12 @@ int main(void) {
         placement_t dcull = dev; dcull.cull = 55; assert(object_reach_rule(&m, &dcull, &fades) == 0.0f && !fades);
         placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
     }
-    /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), faded, crewed or not; not as scenery, not in a cutscene */
+    /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), no fade (a fogged far card by then), crewed or not;
+     * not as scenery, not in a cutscene */
     vehicles.v[0].driver = vehicles.v[0].gunner = -1;
-    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && fades);
+    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && !fades);
     shooter[5] = 1; vehicles.v[0].driver = 6;
-    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && fades);
+    assert(near(object_reach_rule(&ship, &veh, &fades), 90.0f) && !fades);
     shooter[5] = 0; vehicles.v[0].driver = -1;
     map_far = 60.0f; assert(near(object_reach_rule(&ship, &veh, &fades), 72.0f)); map_far = 90.0f;   /* never short of the far clip */
     assert(near(object_reach_rule(&ship, &prop, &fades), 36.0f));   /* a crashed ship as scenery: the slider */

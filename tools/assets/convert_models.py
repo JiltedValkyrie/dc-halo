@@ -103,6 +103,9 @@ def strip_to_list(idx):
 
 VOUT = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
 OVERRIDE = {}  # (geometry index, part index) -> callable(v, tris) -> (v, tris): hand-decimated replacement (see import_3d.py)
+# The same for the far version only (import/3d/<KEY>/<name>_far.obj, import_3d.model_overrides far=True): a model Halo ships with ONE geometry in
+# every LOD slot gets a hand cut far mesh of its own (VEHICLE_FAR_CUTS); the near slot and the tiers keep OVERRIDE / the source.
+FAR_OVERRIDE = {}
 
 
 def read_part(m, p):
@@ -206,6 +209,11 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "
 HALO_LODS = {"characters\\cyborg\\cyborg": ("low", "super low", ("medium", "high", "super high"))}
 HALO_VEHICLE_LODS = ("low", "super low", ("medium", "high", "super high"))
 HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
+# Dreamcast exception to "Halo's own LODs, never decimated" (the user, 2026-10-21: the dropship "tank framerate when in screen"): hand cuts made
+# and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
+# a30 dropship. The dropship's near cut (import/3d c_dropship.obj, 2956 -> 1498 triangles) is the most the port ever draws (every slot and tier);
+# both get a far cut (<name>_far.obj: dropship 510, Wraith 412 of 1086) that export_vehicles.INVENTED_FAR_PIXELS switches to.
+VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"}
 
 
 def halo_lods_of(path):
@@ -546,9 +554,7 @@ def convert(m, tag, only_low=False):
                 near_slot, best, far_slot, low = vehicle_slots(p, geoms)
                 slots[len(perms)] = (near_slot, far_slot)
             elif biped:
-                _, preferred, _, _ = vehicle_slots(p, geoms)   # the halo-64 slot preference: low, super low, medium, high, super high
-                if preferred >= 0:
-                    low = preferred
+                low = order[-1] if order else -1   # OpenCE's lowest authored geometry; preserve complete limbs.
             first_marker = len(markers)
             for mk in p["markers"]:
                 markers.append(mk)
@@ -569,23 +575,29 @@ def convert(m, tag, only_low=False):
     budget = None if (halo_lods or DECIMATE or only_low or prop or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     if vehicle and budget is not None:
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
-    read = {}   # (geometry index, raw) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source)
+    read = {}   # (geometry index, raw, far) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source); far: FAR_OVERRIDE
 
-    def parts_of(gi, raw=False):
-        if (gi, raw) not in read:
-            read[(gi, raw)] = []
+    def has_far_cut(gi):
+        return not only_low and any(g == gi for g, _ in FAR_OVERRIDE)
+
+    def parts_of(gi, raw=False, far=False):
+        far = far and has_far_cut(gi)   # the far version's own hand cut (FAR_OVERRIDE), part by part; parts it leaves out stay as the near ones
+        if (gi, raw, far) not in read:
+            read[(gi, raw, far)] = []
             for pi, p in enumerate(geoms[gi]["parts"]):
                 if p["vertex count"] and p["triangle count"]:
                     v, tris = read_part(m, p)
-                    if (gi, pi) in OVERRIDE:
+                    if far and (gi, pi) in FAR_OVERRIDE:
+                        v, tris = FAR_OVERRIDE[(gi, pi)](v, tris)
+                    elif (gi, pi) in OVERRIDE:
                         v, tris = OVERRIDE[(gi, pi)](v, tris)
                     elif DECIMATE and not raw:
                         v, tris = decimate_part(v, tris)
-                    read[(gi, raw)].append((p, v, tris))
-        return read[(gi, raw)]
+                    read[(gi, raw, far)].append((p, v, tris))
+        return read[(gi, raw, far)]
 
-    def gtris(gi):
-        return sum(len(t) // 3 for _, _, t in parts_of(gi))
+    def gtris(gi, far=False):
+        return sum(len(t) // 3 for _, _, t in parts_of(gi, far=far))
 
     # A geometry is one region's permutation, so the budget is for the model as drawn: its regions' largest best geometries together.
     model_total = sum(max((gtris(b) for _, b, _, _, _ in perms[f:f + c] if b >= 0), default=0) for _, f, c in regions)
@@ -595,9 +607,8 @@ def convert(m, tag, only_low=False):
         far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         far_target = max(VEHICLE_FAR_MIN, VEHICLE_FAR_SHARE * min(model_total, budget))
         far_ratio = min(1.0, far_target / max(1, far_total))
-    if biped and budget is not None:   # far = the halo-64 biped: its geometry at BIPED_BUDGET for the model as drawn
-        far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
-        far_ratio = min(1.0, BIPED_BUDGET / max(1, far_total))
+    if biped:
+        far_ratio = 1.0   # Source super-low (fallback lowest available), never decimated.
     far_only = tag.path in FAR_ONLY and budget is not None and not vehicle
     if far_only:
         ratio = far_ratio
@@ -609,7 +620,7 @@ def convert(m, tag, only_low=False):
 
     alias = {}   # a far version no smaller than its near one is the near one
     for gi, role in sorted(need):
-        if role == "far" and (gi, "near") in need and (target_for(gi, "far") >= 0.9 * target_for(gi, "near") or (vehicle and (tag.index in VEHICLE_UNLOCK or tag.path in VEHICLE_FAR_IS_NEAR))):
+        if role == "far" and not biped and (gi, "near") in need and not has_far_cut(gi) and (target_for(gi, "far") >= 0.9 * target_for(gi, "near") or (vehicle and (tag.index in VEHICLE_UNLOCK or tag.path in VEHICLE_FAR_IS_NEAR))):
             alias[(gi, role)] = (gi, "near")
     geom_map, out_geoms, parts, V, I = {}, [], [], [], []
     tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
@@ -653,9 +664,9 @@ def convert(m, tag, only_low=False):
         gi, role = key
         geom_map[key] = len(out_geoms)
         first_part = len(parts)
-        total = sum(len(t) // 3 for _, _, t in parts_of(gi))
+        total = sum(len(t) // 3 for _, _, t in parts_of(gi, far=role == "far"))
         target = target_for(gi, role)
-        for k, (p, v, tris) in enumerate(parts_of(gi)):
+        for k, (p, v, tris) in enumerate(parts_of(gi, far=role == "far")):
             n = len(tris) // 3
             if target < total and n > 8:
                 share = max(8, target * n // total)
@@ -837,7 +848,7 @@ def convert(m, tag, only_low=False):
     if texanim_notes:
         stats["texanim"] = texanim_notes
     if prop:
-        far_total = sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
+        far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
     if vehicle and (budget is not None or halo_lods):
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK, bool(halo_lods))
@@ -953,9 +964,12 @@ def main(argv):
     infos, blobs, rows = [], bytearray(), []
     for t in tags:
         OVERRIDE.clear()
+        FAR_OVERRIDE.clear()
         DECIMATE = everything or MODEL_DECIMATE.get(t.path)
         if "--no-import" not in argv:
             OVERRIDE.update(i3.model_overrides(m, t, names, name))
+            if t.path in VEHICLE_FAR_CUTS:
+                FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))
         if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path:
             _, plain, _ = convert(m, t)
             if plain["triangles"] > FP_WEAPON_BUDGET:

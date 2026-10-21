@@ -113,6 +113,14 @@ PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # Seats the baker must find an enter clip for: a Warthog the Chief cannot enter is an OpenCE impossibility, so the build fails with the labels
 # (spec D5) instead of guessing an offset.  The other palette vehicles are flagged not enterable where the Chief has no clip.
 REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
+# Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1046-1051 render_model never leaves the
+# near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
+# (tools/assets/blender_cut_vehicle.py, <name>_far.obj in import/3d) below this projected diameter, written as lod_cutoff[VEHICLE_NEAR_SLOT]
+# (vehicle.c vehicle_lod, pixels of a 640 wide frame, focal 457). Picked per model radius so the far cut's worst surface error stays near 3 px
+# at the switch: dropship radius 5.4 wu, 100 px at about 49 wu (far cut max error 0.36 wu = 3.3 px, p99 2.6 px); Wraith radius 1.7 wu, 60 px at
+# about 26 wu (max 0.13 wu = 2.3 px). Only applied while the tag's own cutoff for the slot is 0 (a model with Halo cutoffs keeps them).
+INVENTED_FAR_PIXELS = {"vehicles\\c_dropship\\c_dropship": 100.0, "vehicles\\wraith\\wraith": 60.0}
+VEHICLE_NEAR_SLOT = 1   # src/vehicle.h VEHICLE_NEAR_SLOT: lod_cutoff index the near mesh starts at
 # Build-time thresholds of the spec's "Disc, RAM and VRAM budget" table
 LIMIT_FILE = 64 * 1024
 LIMIT_MODEL_BITMAP = 6 * 1024 * 1024
@@ -120,6 +128,14 @@ LIMIT_ANIMS = 256 * 1024
 LIMIT_VRAM_PER_BSP = 1024 * 1024
 DEG = math.pi / 180.0
 TICKS = 30.0
+
+
+def invented_far_cutoff(model_path, cutoffs):
+    """The tag's detail_cutoff_pixels by index, with INVENTED_FAR_PIXELS as the near slot's cutoff where the tag has 0 there."""
+    cutoffs = list(cutoffs)
+    if model_path in INVENTED_FAR_PIXELS and not cutoffs[VEHICLE_NEAR_SLOT]:
+        cutoffs[VEHICLE_NEAR_SLOT] = INVENTED_FAR_PIXELS[model_path]
+    return tuple(cutoffs)
 
 
 def cstr(raw, what):
@@ -524,6 +540,7 @@ def collect(m, root):
         sounds = sound_attachments(v, names)
         cutoffs = (model.node["super high detail cutoff"], model.node["high detail cutoff"], model.node["medium detail cutoff"],
                    model.node["low detail cutoff"], model.node["super low detail cutoff"])   # halotags names are reversed vs index (spec D9)
+        cutoffs = invented_far_cutoff(model.path, cutoffs)
         first_seat = len(seats)
         weapon = v["weapons"][0]["weapon"].tag.index if len(v["weapons"]) and v["weapons"][0]["weapon"] else NONE
         enterable = []
