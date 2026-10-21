@@ -1,7 +1,8 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 26   /* v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
+#define VERSION 27   /* v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
+                      * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
                       * old_preset_values). v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
                       * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
                       * v21: PARTICLES value 3 = XTREME (the Xtreme preset's: attachment emitters at OpenCE counts; a v20 Xtreme save stored 2 = 128, bytes unchanged).
@@ -16,15 +17,15 @@ _Static_assert(VIDEO_MORE_AT + 16 <= SETTINGS_SIZE, "video options past the blob
 #define OLD_RES_DEFAULT 3   /* versions 1-2: 66% was the default resolution (before pipelined RTT) */
 #define OLD_RES_FULL 5      /* versions 1-3: index 5 was 100%; 0-4 were the render-to-texture scales, now the 320x240 video mode */
 
-/* Byte 304, DRAW DISTANCE: the percent, 50 to 100 in steps of 5. Saves before the 5% steps held the index of 60 / 80 / 100% (0, 1, 2),
+/* Byte 304, DRAW DISTANCE: the percent, 30 (v27; 50 before) to 100 in steps of 5. Saves before the 5% steps held the index of 60 / 80 / 100% (0, 1, 2),
  * which no percent can be, so either reads without a version step. Anything else reads past the last step (menu_sanitize clamps it). */
 static uint8_t draw_byte(int index) {
-    return (uint8_t)(50 + 5 * index);
+    return (uint8_t)(VIDEO_DRAW_PERCENT_MIN + 5 * index);
 }
 
 static int draw_index(uint8_t b) {
     if (b <= 2) return VIDEO_DRAW_60 + 4 * b;   /* 60 / 80 / 100% */
-    if (b >= 50 && b <= 100) return (b - 50) / 5;
+    if (b >= VIDEO_DRAW_PERCENT_MIN && b <= 100) return VIDEO_DRAW_INDEX(b);
     return VIDEO_DRAW_COUNT;
 }
 
@@ -80,6 +81,9 @@ static void old_preset_values(video_t *w, int p, int version) {
     if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting >= VIDEO_LIGHTING_LIGHTS) w->object_lighting = video_presets[p].object_lighting;
     /* v26: Xtreme stored OBJECT LIGHTING LIGHTS (ROOM + LAMPS), now LIGHTS_FULL (ROOM + ALL LAMPS) */
     if (version < 26 && w->object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL) w->object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;
+    /* v27 (user 2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 -> 75%, Xtreme 100 -> 90% */
+    static const uint8_t old_draw_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 };
+    if (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(old_draw_pct[p])) w->draw_distance = video_presets[p].draw_distance;
 }
 
 /* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
@@ -355,6 +359,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (version < 26) {   /* an Xtreme save takes ROOM + ALL LAMPS; a hand-picked ROOM + LAMPS stays */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_lighting = video_presets[p].object_lighting;
+    }
+    if (version < 27) {   /* a preset save takes the preset's new DRAW DISTANCE; a hand-picked percent stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.draw_distance = video_presets[p].draw_distance;
     }
     menu_sanitize(m);
     return 0;

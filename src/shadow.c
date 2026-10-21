@@ -34,6 +34,19 @@ void shadow_disc_texture(uint16_t *out, unsigned side) {
         }
 }
 
+void shadow_box_texture(uint16_t *out, unsigned side) {
+    float half = 0.5f * (float)side, inv_half = shz_invf(half);
+    for (unsigned y = 0; y < side; y++)
+        for (unsigned x = 0; x < side; x++) {
+            float dx = ((float)x + 0.5f - half) * inv_half, dy = ((float)y + 0.5f - half) * inv_half;
+            float d2 = dx * dx, e2 = dy * dy;
+            float r = shz_sqrtf(shz_sqrtf(d2 * d2 + e2 * e2));   /* the superellipse norm (|dx|^4 + |dy|^4)^(1/4): a box with round corners */
+            float v = 1.0f - shz_smoothstepf_safe(r, SHADOW_BOX_CORE, 1.0f);
+            unsigned g6 = (unsigned)(v * 63.0f + 0.5f), rb = (unsigned)(v * 31.0f + 0.5f);
+            out[y * side + x] = (uint16_t)(rb << 11 | g6 << 5 | rb);
+        }
+}
+
 void shadow_ray(const shadow_caster_t *c, float end[3]) {
     for (int k = 0; k < 3; k++)
         end[k] = c->centre[k] + c->dir[k] * SHADOW_REACH * c->radius;

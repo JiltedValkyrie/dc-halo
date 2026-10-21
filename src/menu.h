@@ -74,10 +74,15 @@ extern const int video_tab_row_count[VIDEO_TABS];
 #define VIDEO_RES_COUNT 2
 #define VIDEO_RES_DEFAULT 1   /* 640x480 (the Balanced preset); 0 is the 320x240 video mode (level.c level_pvr_start), applied when a level starts */
 extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows WxH, 3:4 height */
-#define VIDEO_DRAW_COUNT 11
-#define VIDEO_DRAW_DEFAULT 6   /* 80%: the Balanced preset */
-#define VIDEO_DRAW_60 2        /* the Performance preset */
-extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.50 to 1.00 in 0.05 steps */
+#define VIDEO_DRAW_COUNT 15
+#define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
+#define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
+#define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(50)   /* the presets (user 2026-10-21): 50 / 60 / 75 / 90% */
+#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(60)       /* the Balanced preset */
+#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)
+#define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)
+extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps */
 #define VIDEO_DETAIL_LEVELS 4
 #define VIDEO_DETAIL_DEFAULT 1   /* balanced */
 #define VIDEO_PARTICLE_COUNT 4     /* 32 64 128 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */

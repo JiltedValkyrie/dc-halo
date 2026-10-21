@@ -3256,8 +3256,14 @@ static float model_detail_near_sq;   /* the placement being drawn: squared dista
  * per-frame trace and fill budget. diameter: OpenCE's level of detail pixels (the projected bounding sphere diameter). */
 #define SHADOW_QUEUE 16
 typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume; } shadow_queue_t;   /* volume: 1 a caster prism drew (no disc), 2 a hero's limbs drew (a wider, fainter disc) */
-#define HERO_BLOB_SCALE 1.3f       /* the hero's soft rim blob: 1.3 x the round shadow's radius ... */
-#define HERO_BLOB_INTENSITY 0.55f  /* ... at 0.55 of its darkness, so the hard limbs stay the darkest part */
+#define HERO_BLOB_SCALE 1.7f       /* the hero's soft rim blob: 1.7 x the round shadow's radius (1.3 before the user's "a bit bigger", 2026-10-21) ... */
+#define HERO_BLOB_INTENSITY 0.55f  /* ... at 0.55 of its darkness, so the hard limbs stay the darkest part; straight down, centred under him */
+/* Vehicles (user ruling 2026-10-21, after the boot: "a feathered box shadow that roughly is their size on the ground ... dark underneath vehicles so it
+ * looks like Xbox"): the box texture (shadow_box_texture) on the vehicle's own x / y axes at VEHICLE_SHADOW_SCALE x its box's half extents, straight
+ * down, its shadow colour times VEHICLE_SHADOW_DARKEN (OpenCE projects the vehicle's silhouette, rasterizer_xbox_shadows.c, dark under the body; the
+ * box stands in). Never a volume. */
+#define VEHICLE_SHADOW_SCALE 1.1f
+#define VEHICLE_SHADOW_DARKEN 0.45f
 static shadow_queue_t shadow_queue[SHADOW_QUEUE];
 static uint32_t shadow_count;
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
@@ -5677,10 +5683,13 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_INNER 0.7f
 #define HEAD_SS_OUTER 1.8f
 #define HEAD_SS_LENGTH 1.4f
-#define HEAD_SS_DARK 0.45f
-#define HEAD_SS_START 0.35f   /* x the head sphere radius below its centre: the head's own vertices (helmet bottom, neck seal) start taking the shadow */
-#define HEAD_SS_RAMP 0.35f    /* ... reaching full over this much more (no hard line across the helmet) */
-typedef struct { shz_vec3_t c; float inner, outer, outer2, start, ramp; uint8_t node; } head_ss_limb_t;
+#define HEAD_SS_DARK 0.6f     /* 0.45 before the user's boot 2026-10-21 ("a weee bit hard to see") */
+#define HEAD_SS_START 0.7f    /* x the head sphere radius below its centre: the head's own vertices (jaw, helmet bottom, neck seal) start taking the shadow;
+                              * 0.35 shaded Keyes from his lower eye down (user boot 2026-10-21: the parts should shade the body, not the face) */
+#define HEAD_SS_RAMP 0.3f     /* ... reaching full over this much more (no hard line across the helmet) */
+#define HEAD_SS_TOP 0.5f      /* x the limb sphere radius: the column fades in below the limb's centre instead of starting hard at its height (a vertex
+                              * bobbing across that plane with the animation flickered, user boot 2026-10-21) */
+typedef struct { shz_vec3_t c; float inner, outer, outer2, start, ramp, top; uint8_t node; } head_ss_limb_t;
 static struct { int on, count; float down[3]; head_ss_limb_t l[SV_HERO_LIMBS]; } head_ss;
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft head / soft limbs) */
@@ -5703,6 +5712,7 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl) {
         l->outer2 = l->outer * l->outer;
         l->start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
         l->ramp = n == HEAD_SS_NODE ? 1.0f / (HEAD_SS_RAMP * r) : 0.0f;   /* 0: the other limbs' own vertices never take their column */
+        l->top = 1.0f / (HEAD_SS_TOP * r);
     }
     static const float down[3] = { 0.0f, 0.0f, -1.0f };
     dir_to_camera(down, head_ss.down);
@@ -5733,7 +5743,7 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
             if (perp2 >= l->outer2) continue;
             const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
             const float core = 1.0f - shz_smoothstepf_safe(d, l->inner, l->outer);   /* the feathered edge */
-            const float s = core * own_ramp * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+            const float s = core * own_ramp * shz_saturatef(t * l->top) * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
@@ -6980,9 +6990,10 @@ static int placement_shooter(const placement_t *pl) { return actor_shooter(pl->a
  * last REACH_FADE share of the reach the object fades in on the translucent list instead of popping. */
 static float object_far;   /* video_apply_options: wu, 0 = far_gameplay */
 static int scenery_option = VIDEO_DRAW_DEFAULT;
-/* Where far scenery switches to its low version per draw distance (the user's ruling 2026-10-19): 60% (Performance) always low, 80% at
- * 16 wu, 100% at 24 wu; the 5% steps between (2026-10-21) go linearly, 50% and 55% always low like 60%. */
-static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 0.0f, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 18.0f, 20.0f, 22.0f, 24.0f };
+/* Where far scenery switches to its low version per draw distance (the user's ruling 2026-10-19): 60% always low, 80% at
+ * 16 wu, 100% at 24 wu; the 5% steps between (2026-10-21) go linearly, 30% to 55% always low like 60%. */
+static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 18.0f, 20.0f, 22.0f, 24.0f };
+_Static_assert(VIDEO_DRAW_COUNT == 15, "scenery_low_by_option has one entry per DRAW DISTANCE step");
 static float object_reach(void) {
     return object_far > 0.0f && object_far < far_gameplay ? object_far : far_gameplay;
 }
@@ -7460,7 +7471,8 @@ static void draw_models(int translucent) {
         }
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/VEHICLES.md) */
-        if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl))   /* drawn as a mesh or a card: it casts (render_object) */
+        if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl) &&   /* drawn as a mesh or a card: it casts (render_object) */
+            !pl->seated && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21) */
             shadow_enqueue(placement_order[k].i, dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);
         if (mode == IMPOSTOR_DRAW_CARD) {
             card_queue[card_count++] = placement_order[k].i;
@@ -8866,11 +8878,11 @@ static void draw_decals(void) {
 /* ---- object shadows (shadow.h: OpenCE trace and the Dreamcast quad) ----
  * One 32 x 32 RGB565 soft disc (2 KB of VRAM), made here; one header: translucent list, src ZERO / dst "inverse other colour" so the PVR
  * computes dst x (1 - texel x vertex colour), OpenCE's SRCBLEND ZERO / DESTBLEND INVSRCCOLOR (rasterizer_xbox_shadows.c). */
-static pvr_ptr_t shadow_tex;
-static pvr_poly_hdr_t shadow_hdr;
+static pvr_ptr_t shadow_tex, shadow_box_tex;
+static pvr_poly_hdr_t shadow_hdr, shadow_box_hdr;   /* the disc (characters), the feathered box (vehicles): the same blend */
 static uint8_t shadow_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
 /* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the disc is made again on next use. */
-static void shadow_tex_forget(void) { shadow_tex = NULL; shadow_tex_state = 0; }
+static void shadow_tex_forget(void) { shadow_tex = shadow_box_tex = NULL; shadow_tex_state = 0; }
 static pvr_ptr_t sun_tex;
 static pvr_poly_hdr_t sun_hdr;
 static uint8_t sun_tex_state;
@@ -8900,24 +8912,30 @@ static int sun_tex_ready(void) {
     }
     return sun_tex_state == 1;
 }
+static pvr_ptr_t shadow_upload(void (*make)(uint16_t *, unsigned), pvr_poly_hdr_t *hdr) {
+    static uint16_t texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
+    make(texels, SHADOW_TEXTURE);
+    pvr_ptr_t tex = pvr_mem_malloc(sizeof(texels));
+    if (!tex) return NULL;
+    pvr_txr_load(texels, tex, sizeof(texels));
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, SHADOW_TEXTURE, SHADOW_TEXTURE, tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_ZERO;
+    c.blend.dst = PVR_BLEND_INVDESTCOLOR;   /* in the destination slot: 1 - the source colour */
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    pvr_poly_compile(hdr, &c);
+    return tex;
+}
 static int shadow_tex_ready(void) {
     if (shadow_tex_state == 0) {
-        static uint16_t texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
         shadow_tex_state = 2;
-        shadow_disc_texture(texels, SHADOW_TEXTURE);
-        shadow_tex = pvr_mem_malloc(sizeof(texels));
+        shadow_tex = shadow_upload(shadow_disc_texture, &shadow_hdr);
         if (shadow_tex) {
-            pvr_txr_load(texels, shadow_tex, sizeof(texels));
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, SHADOW_TEXTURE, SHADOW_TEXTURE, shadow_tex,
-                             PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.blend.src = PVR_BLEND_ZERO;
-            c.blend.dst = PVR_BLEND_INVDESTCOLOR;   /* in the destination slot: 1 - the source colour */
-            c.txr.env = PVR_TXRENV_MODULATE;
-            c.txr.uv_clamp = PVR_UVCLAMP_UV;
-            pvr_poly_compile(&shadow_hdr, &c);
+            shadow_box_tex = shadow_upload(shadow_box_texture, &shadow_box_hdr);
+            if (!shadow_box_tex) shadow_box_hdr = shadow_hdr;   /* no VRAM for the box: vehicles take the disc */
             shadow_tex_state = 1;
         }
     }
@@ -8925,6 +8943,11 @@ static int shadow_tex_ready(void) {
 }
 
 static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_caster_t *out, const objlight_lighting_t **Lout, float *intensity_out);
+/* The shadow colour a caster darkens toward: OpenCE's (the lighting's shadow colour), a vehicle's VEHICLE_SHADOW_DARKEN times it (dark underneath). */
+static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3]) {
+    const float k = vehicle ? VEHICLE_SHADOW_DARKEN : 1.0f;
+    for (int a = 0; a < 3; a++) out[a] = L->shadow_color[a] * k;
+}
 /* The queued casters' shadows (shadow_enqueue), on the translucent list with the decals. Each: its lighting, intensity and BSP ray (shadow_prepare),
  * the footprint projected on the plane hit (shadow_quad). In gameplay and cutscenes (OpenCE renders shadows in both). No light grid (a map without
  * bsp/<name>.dcl): no shadows, the grid is where the light comes from. A caster draw_shadow_volumes drew as a volume gets no disc. */
@@ -8933,10 +8956,11 @@ static void draw_shadows(void) {
     shadow_count = 0;
     if (!count || !shadow_cap || !light_grid.layer_count || !placement_light || !shadow_tex_ready())
         return;
-    int hdr_sent = 0;
+    int hdr_sent = 0;   /* 1 the disc's header, 2 the box's */
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
+        const int box = q->placement < placement_count && placements[q->placement].vehicle;
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -8949,7 +8973,9 @@ static void draw_shadows(void) {
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
         if (fade <= 0.0f) continue;
-        uint32_t argb = shadow_argb(L->shadow_color, intensity * fade);
+        float colour[3];
+        shadow_colour(L, box, colour);
+        uint32_t argb = shadow_argb(colour, intensity * fade);
         float vx[4], vy[4], vz[4];
         int visible = 0;
         for (int k = 0; k < 4; k++) {
@@ -8959,9 +8985,9 @@ static void draw_shadows(void) {
             if (vz[k] > near_z && vz[k] < FAR_Z) visible = 1;
         }
         if (!visible) continue;
-        if (!hdr_sent) {
-            pvr_prim(&shadow_hdr, sizeof(shadow_hdr));
-            hdr_sent = 1;
+        if (hdr_sent != 1 + box) {
+            pvr_prim(box ? &shadow_box_hdr : &shadow_hdr, sizeof(shadow_hdr));
+            hdr_sent = 1 + box;
         }
         for (int k = 0; k < 4; k++) {   /* TL, TR, BL, BR, as the decals */
             if (vz[k] < near_z) vz[k] = near_z;
@@ -8994,7 +9020,10 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const model_t *m = &models[pl->model];
         const objlight_lighting_t *L = placement_lighting(q->placement, m, pl);
         if (!L) return NULL;
-        float intensity = shadow_intensity(q->diameter, L->shadow_color, 0.0f);   /* the port has no active camouflage */
+        const int vehicle = pl->vehicle != 0;
+        float colour[3];
+        shadow_colour(L, vehicle, colour);
+        float intensity = shadow_intensity(q->diameter, colour, 0.0f);   /* the port has no active camouflage */
         if (pl->corpse) intensity *= corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]);   /* a fading body takes its shadow with it */
         if (intensity <= 0.004f) return NULL;
         shadow_caster_t sc;
@@ -9007,13 +9036,16 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
          * shadow on world axes, radius the geometric mean of its box's half extents (the bind pose box is wide across the arms, so the larger extent
          * alone gave the oval). Direction: straight down (the user's ruling 2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
          * degrees from the room's light, object_lights.c:2354-2368), or that vector with OBJECT SHADOWS 16 CAST / 8 VOLUME / 16 VOLUME. */
-        const int round = 1;
+        /* Vehicles since the user's next ruling the same day: the feathered box on the vehicle's own axes (shadow_box_texture), straight down.
+         * A volume hero's blob (q->volume 2) also falls straight down, centred under the hard limbs ("centre it"). */
+        const int round = !vehicle;
         const float rho = round ? shz_sqrtf(hx * hy) : 0.0f;
+        const int down = vehicle || q->volume == 2 || !shadow_cast;
         for (int a = 0; a < 3; a++) {
             sc.centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
-            sc.axis_x[a] = round ? (a == 0 ? rho : 0.0f) : r[3 * a] * hx;
-            sc.axis_y[a] = round ? (a == 1 ? rho : 0.0f) : r[3 * a + 1] * hy;
-            sc.dir[a] = shadow_cast ? L->shadow_dir[a] : (a == 2 ? -1.0f : 0.0f);
+            sc.axis_x[a] = round ? (a == 0 ? rho : 0.0f) : r[3 * a] * hx * VEHICLE_SHADOW_SCALE;
+            sc.axis_y[a] = round ? (a == 1 ? rho : 0.0f) : r[3 * a + 1] * hy * VEHICLE_SHADOW_SCALE;
+            sc.dir[a] = down ? (a == 2 ? -1.0f : 0.0f) : L->shadow_dir[a];
         }
         if (!(sc.radius > 0.01f)) return NULL;
         placement_light_t *P = &placement_light[q->placement];
@@ -9124,10 +9156,12 @@ static void draw_shadow_volumes(void) {
         const shadow_hero_t *h = NULL;
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
-        if (!h && (shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
+        if (!h && (shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21) */
+        if (!h && q->placement < placement_count && placements[q->placement].vehicle) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
+        if (h && h->down) q->volume = 2;   /* straight down limbs: shadow_prepare's straight down ray, the one the hero's blob takes (one trace) */
         const placement_light_t *P = shadow_prepare(q, &sc, &L, &intensity);
         if (!P) { q->volume = h != NULL; continue; }   /* faded out / nothing below: a hero gets no disc either */
         sv_mesh_t mesh;
