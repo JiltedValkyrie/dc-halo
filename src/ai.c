@@ -17,6 +17,9 @@
 #define STUCK_BLOCKED_TICKS 8        /* gameplay.c a->blocked: this many thwarted moves in a row is stuck at once */
 #define DETOUR_LENGTH 0.9f           /* wu of the first sidestep probe; each further strike probes a step further */
 #define DETOUR_MIN_REACH 0.5f        /* a detour heading must let the body walk at least this fraction of it */
+#ifndef DETOUR_PARTIAL_COST
+#define DETOUR_PARTIAL_COST 2.0f
+#endif
 #define DETOUR_TICKS 40              /* a detour is given up after this long */
 #define CHASE_RANGE 4.0f             /* wu: an engaged unit with no firing position walks to its target until it is this near (gameplay.c move_actor, unchanged) */
 #define CHARGE_ACCEPT_RADIUS 1.5f    /* wu: a weaponless charger paths to within this of its target (action_charge.c:771 MAX(1.5, target_range), target_range 0 without a ranged weapon) */
@@ -408,7 +411,9 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
         float reach = body_reach(w, a, a->pos, end);
         if (reach < DETOUR_MIN_REACH) continue;   /* a heading the body only half walks (a slide along a wall) still gets it out; the goal is where it gets to */
         end[0] = a->pos[0] + (end[0] - a->pos[0]) * reach; end[1] = a->pos[1] + (end[1] - a->pos[1]) * reach;
-        float d = dist2d(end, dest) + (1.0f - reach) * length;   /* a full walk is preferred to a partial one */
+        /* a full walk is preferred to a partial one: any heading the body walks all of beats every heading it is stopped on (the probe's reach is progress along
+         * the heading, so a stopped heading's end is where it stopped; ranking it by that end alone sent a grunt into the cryo pod base it was stuck on) */
+        float d = dist2d(end, dest) + (1.0f - reach) * length * DETOUR_PARTIAL_COST;
         if (d < best) { best = d; memcpy(out, end, sizeof(end)); found = 1; }
     }
     return found;
