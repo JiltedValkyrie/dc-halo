@@ -655,8 +655,24 @@ per-object set-up, never a new per-vertex pass on the SH4 (the CPU is the limit,
   layers stay unfogged. Models get the per-pixel value instead of one value per object (finer than OpenCE, free).
 * map.bin version 3 carries the fog (`export_map_info.py`). The values: a10 (both skies) outdoor opaque 0 (space: none), indoor black, density 1,
   1 to 120 wu; a30 (skydusk) outdoor (0.37, 0.40, 0.55) density 0.5, 0 to 160 wu, indoor (0.20, 0.17, 0.33) density 0.8, 1 to 120 wu.
-* Not done: planar fog (BSP fog planes, `structures.c structure_get_planar_fog`), the indoor fog screen, the far clip clamp to the opaque
-  distance when density is 1 (`render.c` :473-487; the draw distance option keeps the clip).
+* Not done: the indoor fog screen, the far clip clamp to the opaque distance when density is 1 (`render.c` :473-487; the draw distance option
+  keeps the clip). Planar fog: see below.
+
+### Planar fog (2026-10-21, a10 only)
+
+OpenCE (CONFIRMED, citations in `src/planarfog.h`): one planar fog per window, the CAMERA cluster's (`render.c:457-464`, `structures.c:937-1104`:
+designator NONE / bit 15 a fog plane / a region alone = fully fogged); world surfaces get a separate pass (`rasterizer_xbox_environment_fog.c:573-738`,
+ZFUNC EQUAL, no Z write, ONE / INVSRCALPHA) with p = Pmax ((1 - Pe) g(u) g(v) + Pe g(u)), u = view depth / opaque distance, v = depth past the plane /
+opaque depth, Pe the camera's own depth, g(t) = sin^2(pi t / 2) (the globals' 'planar fog density' bitmap, decoded); the colour Cp (1 - Ae a) with the
+atmospheric fog a. Models fog in their own shader per vertex (`rasterizer_xbox_models.c:689-705`, program 17).
+
+Port: `tools/assets/export_planar_fog.py` writes bsp/<name>.dcf (planes, regions, fog tags; the clusters' designators were already in the .dcb);
+`level.c draw_planar_fog` re-draws the opaque chunks the base pass drew through `draw_chunk`'s detail path (the base pass's positions: equal z, GEQUAL)
+with `pfog_fill`'s per vertex density as the vertex alpha (`pack_color`) and SRCALPHA / INVSRCALPHA, fog off (the base pass carried the table fog).
+a10a: the 'smoke' fog (colour 0.35 0.36 0.25, at most 50%, opaque 6 wu away and 5 wu past the plane y = -23.35) in 15 of its 33 clusters.
+Dreamcast departures: per vertex, not per pixel (the walls' fog follows their triangles); models are not fogged yet (OpenCE fogs them in the
+model shader: a character inside the smoke looks clear against fogged walls); only a10 is exported (`ENABLED_MAPS`: the other maps' fogs need their
+own go and a boot of the pass's cost). Host tests: `tests/test_planarfog.py` (+ `planarfog_test.c`).
 
 ### Object shadows (VIDEO MORE OBJECT SHADOWS, default 8)
 

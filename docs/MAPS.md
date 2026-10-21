@@ -162,7 +162,9 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers`, `level.c XF_WATER`
    its aspect without mips, so the 1024x128 cloud strips are not crushed square.
 5b. **Scrolling surf** (2026-10-21, b30 `levels\b30\shaders\waves`, `convert_bsp.py surf_scroll`). OpenCE sums two copies of the wave picture sliding at 14 s and 19 s per repeat (`shader_texture_animation_evaluate`, shaders.c:563: frac((phase + t) / period) x scale) under a soft mask, plus a fine ripple detail. Here the mask is sampled into the strip's seven vertex columns (vertex alpha and luma), the picture is the material's texture, and `level.c draw_list` draws it once per layer with that layer's slide added to the uv (layer B reuses layer A's transform; Performance draws layer A only). Not drawn: the ripple detail. Two alpha-blended layers stand in for OpenCE's sum. The world_env row carries the speeds (flag bit 2). Other sliding level shaders (a30's rivers and waterfalls multiply a scrolling picture into a 2D mask) are not covered.
 6. **Atmospheric fog on the PVR fog table** (2026-10-19, `src/atmofog.h`, map.bin version 3 carries each sky's outdoor and indoor
-   fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes) is not drawn.
+   fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes): a10 only so far (the a10a smoke, user ruling 2026-10-21; `src/planarfog.h`, `docs/CAMPAIGN_PRESENTATION.md`
+   "Planar fog"); the other maps' fogs (a30 valley, b30 / d20 / d40 water, b40 / c40 snow, b40 machine and pit, c10 swamp, c20 shaft) are not
+   exported yet (`export_planar_fog.py ENABLED_MAPS`).
 7. **Dialogue at 11025 Hz** (`convert_audio.py --dialog-rate`). This is for disc capacity; sound effects were already 11025 Hz.
 8. **No sbsp on the disc** (see Build).
 9. **Weapons the port cannot use yet are skipped** in the starting profile and pickups, e.g. a50's sniper rifle and c40's

@@ -286,6 +286,9 @@ static struct { int count; } dyn_frame, dyn_obj;
 static int16_t *material_si; static int *material_si_tex;
 static void dynlight_free(dynlight_set_t *s) { (void)s; }
 static void lamp_bake_drop(void) {}   /* level.c lamp glow bake: freed with the BSP, nothing baked here */
+static struct { int fog_count; } pfog_set;   /* level.c planar fog (planarfog.h): freed with the BSP, nothing loaded here */
+static unsigned *pfog_data;
+static int pfog_on;
 static void att_free(void) {}   /* level.c attachment emitters (CE fidelity B1, fx.h): freed with the BSP, nothing loaded here */
 static void coll_free(void) {}
 static void amove_unload(void) {}
