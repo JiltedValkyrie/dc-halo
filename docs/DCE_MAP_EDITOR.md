@@ -102,6 +102,23 @@ labelled `[REMOVED]` (so you can find and put them back) and are left out of the
 
 *Show as: Automatic* (forget the show-as choice) moved to **Ctrl+Shift+D** only; Delete no longer resets it.
 
+## Hide in cutscene (H)
+
+**H**, *Edit > Hide in cutscene*, the right-click menu, or ticking **Hide in cutscene** in the Inspector stops cutscenes from
+drawing the selection. Nothing is removed: H again (*Show in cutscene*), unticking, or Ctrl+Z bring it back. It works on
+cutscene actors and on level objects, and a cutscene's level props (the static `.pl` rows drawn around the actors) can be
+**clicked** in the cutscene view for this (a marquee still never sweeps them up, and they stay out of the Outliner).
+
+| Selected | What the Dreamcast does |
+|---|---|
+| A cutscene actor | Profile actor row `cutscene_hidden: true` -> `cinematics.bin` OP_HIDE (op 25) right after its CREATE. The actor still lives, moves, speaks and carries what is attached to it (a hidden Pelican still carries its riders); `src/level.c draw_models` skips it. |
+| A level object | Profile placement row `cutscene_hidden: true` -> `.pl` byte 29 bit 4. Cutscenes do not draw it; **gameplay draws it as before**. |
+| A model nothing drawn uses in that cutscene BSP | `src/level.c preload_scene_models` marks it `cinema_invisible` and loads **no texture and no card** for it: that is the VRAM saving. One visible actor or prop of the model keeps its textures. |
+| Gameplay markers, removed rows, `.pl` biped / vehicle rows | refused with the reason (not in cutscenes / nothing to hide / never loaded by the campaign). |
+
+In the viewport a hidden thing is a see-through ghost in the cutscene; **G** (game view) leaves it out, as the console does.
+Rebuild after hiding: actors need the cinematics step, level objects the placements step (*Build game* does both).
+
 ## Representation: what the three states mean
 
 | State | Profile row | What the Dreamcast does |
@@ -344,6 +361,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | `.pl` placements flag 'not automatic' | `.pl` has no spare field used by the runtime | a10: none (its campaign package handles them); Alpha maps: `convert_placements.py --skip-not-automatic` leaves the rows out | On a10, 256 placements are in the `.pl` files; the runtime keeps them absent until a script creates them (gameplay and, since 2026-10-19, the cutscenes), as OpenCE does; shown as *script created*. |
 | **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
 | **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
+| **Hide in cutscene** (`cutscene_hidden`) | 8 MB PVR VRAM and fill rate in cutscenes, the user's call | OP_HIDE / `.pl` byte 29 bit 4: not drawn, and a model with no drawn instance in that BSP loads no texture or card | OpenCE draws every object (`render_objects.c render_object_list`; Halo CE has no object hide script). The object still exists and is simulated. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
 | **Per-instance detail for every model** (`lod`) | SH4 model vertex cost and the PVR vertex list (docs/PERF_NOTES.md); the user's visual / performance control | `src/placement_lod.h` in `draw_models`: Always low = far mesh, Always high = no automatic lowering while the object share has room; Automatic unchanged | OpenCE picks the LOD by projected size only (`models.c:1046-1050`); heroes and cinematic movie stars keep OpenCE's highest LOD. |
 
