@@ -77,6 +77,7 @@ def steps(name):
         # an Alpha map runs no script, so a `not placed` row is never created: it is left out. A compiled campaign (a30) keeps it in the .pl as
         # always-present, like a10: objects.bin flags it 'not automatic' and src/level.c apply_scripted_objects hides it until object_create
         "placements": [T + "convert_placements.py", *m] + ([] if name in CAMPAIGN else ["--skip-not-automatic"]),
+        "planar-fog": [T + "export_planar_fog.py", *m],   # bsp/<name>.dcf: the BSP fog planes and their fog tags; needs only the map
         "dynamic-lights": [T + "export_dynamic_lights.py", *m],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
         # bsp/<name>.att + attachments.json: the pctl / effe emitters of the placed objects (CE fidelity B1); after placements and bitmaps
         # (and vehicles, which moves it below)
@@ -208,7 +209,7 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h)
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             copy(f, dst / "bsp" / f.name)
     for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():

@@ -54,6 +54,7 @@
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
+#include "planarfog.h"
 #include "atmofog.h"
 #include "shadow.h"
 #include "shadow_volume.h"
@@ -106,6 +107,29 @@ static void lamp_bake_apply(void);
 static void lamp_bake_revert(void);
 static void lamp_bake_drop(void);
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L);
+/* Planar fog (src/planarfog.h: OpenCE's BSP fog planes, the a10a smoke): bsp/<name>.dcf, the camera cluster's fog each frame (pfog_frame, render_world),
+ * drawn by draw_planar_fog over the opaque world through draw_chunk's detail path (pfog_fill: the density rides in the unused u, pack_color). */
+static planarfog_set_t pfog_set;
+static uint32_t *pfog_data;          /* the .dcf (pfog_set points into it) */
+static planarfog_frame_t pfog_frame;
+static int pfog_on, pfog_mode;
+static void pfog_load(const char *path) {
+    free(pfog_data);
+    pfog_data = NULL;
+    memset(&pfog_set, 0, sizeof(pfog_set));
+    FILE *f = fopen(path, "rb");
+    if (!f) return;   /* optional: a BSP without fog planes has no file */
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size > 0 && size < 65536 && fseek(f, 0, SEEK_SET) == 0 && (pfog_data = malloc(((size_t)size + 3u) & ~3u)) &&
+        fread(pfog_data, 1, (size_t)size, f) == (size_t)size && planarfog_parse(&pfog_set, (const uint8_t *)pfog_data, (size_t)size) == 0) {
+        fclose(f);
+        return;
+    }
+    fclose(f);
+    free(pfog_data);
+    pfog_data = NULL;
+    memset(&pfog_set, 0, sizeof(pfog_set));
+}
 /* Attachment emitters (CE fidelity plan B1, src/fx.h, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters"): bsp/<name>.att, the pctl / effe
  * attachments of the placed objects and the gameplay vehicles, run through fx.c into the particle pool (att_update, draw_fx). */
 static void att_load(const char *name);
@@ -1255,6 +1279,8 @@ static int load_assets(const char *name) {
     objlight_load(&light_grid, path);   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
     snprintf(path, sizeof(path), "%s/bsp/%s.dyl", map_root(), name);
     dynlight_load(&dyn_set, path);   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcf", map_root(), name);
+    pfog_load(path);   /* optional: the BSP's planar fog (planarfog.h) */
     att_load(name);   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
     resolve_fx_sheets();
@@ -1432,6 +1458,7 @@ static void unload_bsp(void) {
     reset_fx_headers();
     objlight_free(&light_grid);
     lamp_bake_drop();
+    free(pfog_data); pfog_data = NULL; memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
     dynlight_free(&dyn_set);
     att_free();
     dyn_frame.count = 0;
@@ -1713,6 +1740,10 @@ static uint32_t bump_parameters;   /* zero outside native bump draws; constant e
 /* pack_rgb (alpha is draw_alpha << 24, hoisted by the caller) is in bsp_xform.h. */
 
 static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
+    if (pfog_mode) {   /* draw_planar_fog: the fog colour at the vertex's density (pfog_fill put it in u) */
+        const float a = v[3] < 0.0f ? 0.0f : v[3] > 1.0f ? 1.0f : v[3];
+        return pack_rgb((uint32_t)(a * 255.0f + 0.5f) << 24, v[5], v[6], v[7]);
+    }
     if (bump_parameters) {
         float fade = 1.0f - v[5];
         return pack_rgb(0xff000000u, fade, fade, fade);
@@ -2458,6 +2489,15 @@ static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump p
 static int si_mode;
 static float si_rgb[3];
 #define SI_VERTEX_BUDGET 1500u   /* Dreamcast adaptation: the glow pass's vertices a frame, nearest chunks first */
+/* draw_planar_fog: per vertex the planar fog's density (into u, which the untextured header ignores) and its colour (planarfog.h); o[2] is the
+ * view depth (OpenCE's F . (P - C)). */
+static void pfog_fill(const bsp_chunk *c, const bsp_vertex *src) {
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        float *o = &xf[i * XF_STRIDE];
+        o[3] = planarfog_density(&pfog_frame, src[i].x, src[i].y, src[i].z, o[2]);
+        planarfog_colour(&pfog_frame, o[2], &o[5]);
+    }
+}
 static void si_fill(const bsp_chunk *c) {
     for (uint32_t i = 0; i < c->vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
@@ -2643,6 +2683,7 @@ static void draw_chunk(const bsp_chunk *c) {
         }
         if (lm_uv_mode) lm_layer_fill(c);   /* draw_lm_layer: the lightmap uv and gain replace the detail uv and fade */
         if (si_mode) si_fill(c);            /* draw_self_illum: the primary colour replaces the detail fade */
+        if (pfog_mode) pfog_fill(c, src);   /* draw_planar_fog: the fog's density and colour */
     } else if (world_env_mode >= 3) {   /* the glass reflection (draw_glass_chunk): 3 the sphere map, 4 the chrome matcap */
         frame_transforms += c->vertex_count;
         if (world_env_mode == 3) xform_glass_chunk(c, src, 1);
@@ -9358,6 +9399,56 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     world_env_mode = 0;
 }
 
+/* OpenCE's world fog pass (rasterizer_xbox_environment_fog.c:573-738, planarfog.h): every opaque surface the base pass drew, again at equal z
+ * (draw_chunk's detail path: the base pass's positions), the fog colour blended over it at the per vertex density (SRCALPHA / INVSRCALPHA; OpenCE
+ * ONE / INVSRCALPHA with the colour premultiplied: the same frame). A chunk wholly on the plane's clear side with the camera there too has p = 0
+ * everywhere (OpenCE's alpha test drops it): skipped. Never the last DETAIL_RESERVE vertices of the list. */
+static void draw_planar_fog(void) {
+    static pvr_poly_hdr_t hdr;
+    static int hdr_ready;
+    if (!pfog_on || !chunk_order_count || verts_left <= DETAIL_RESERVE + 6) return;
+    if (!hdr_ready) {
+        pvr_poly_cxt_t cx;
+        pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
+        cx.gen.culling = PVR_CULLING_NONE;
+        cx.gen.fog_type = PVR_FOG_DISABLE;   /* the base pass carries the atmospheric fog; the colour has it folded in (planarfog_colour) */
+        cx.gen.shading = PVR_SHADE_GOURAUD;
+        cx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        cx.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+        cx.blend.src = PVR_BLEND_SRCALPHA;
+        cx.blend.dst = PVR_BLEND_INVSRCALPHA;
+        pvr_poly_compile(&hdr, &cx);
+        hdr_ready = 1;
+    }
+    const uint32_t avail = verts_left - DETAIL_RESERVE, held = verts_left - avail;
+    verts_left = avail;
+    detail_mode = 1;
+    pfog_mode = 1;
+    draw_alpha = 255;
+    draw_kind = 0;
+    detail_offset_n = 0.0f;
+    bump_parameters = 0;
+    detail_xf_chunk = NULL;
+    const shz_vec3_t n = shz_vec3_init(pfog_frame.n[0], pfog_frame.n[1], pfog_frame.n[2]);
+    pvr_prim(&hdr, sizeof(hdr));
+    for (uint32_t k = 0; k < chunk_order_count && k < op_world_end && verts_left > 6; k++) {
+        const bsp_chunk *c = &chunks[chunk_order[k].i];
+        if (materials[c->material].kind != 0 || !texture_land(material_texture[c->material]))
+            continue;   /* the opaque surfaces the base pass drew */
+        if (pfog_frame.mode == PLANARFOG_PLANE && pfog_frame.pe <= 0.0f) {   /* the box's lowest s: centre's s minus the half extents along |n| */
+            const shz_vec3_t mid = shz_vec3_init((c->lo[0] + c->hi[0]) * 0.5f, (c->lo[1] + c->hi[1]) * 0.5f, (c->lo[2] + c->hi[2]) * 0.5f);
+            const shz_vec3_t half = shz_vec3_init((c->hi[0] - c->lo[0]) * 0.5f, (c->hi[1] - c->lo[1]) * 0.5f, (c->hi[2] - c->lo[2]) * 0.5f);
+            const shz_vec3_t an = shz_vec3_init(shz_fabsf(n.x), shz_fabsf(n.y), shz_fabsf(n.z));
+            if (shz_vec3_dot(mid, n) - pfog_frame.d - shz_vec3_dot(half, an) >= 0.0f) continue;
+        }
+        draw_chunk(c);
+    }
+    pfog_mode = 0;
+    detail_mode = 0;
+    detail_xf_chunk = NULL;
+    verts_left += held;
+}
+
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
@@ -9452,6 +9543,7 @@ static void draw_list(int translucent) {
           PROFILE_JOB(FP_DETAIL, draw_world_reflections());
           if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0); }
         PROFILE_JOB(FP_DETAIL, draw_self_illum());   /* B3: the BSP's senv self-illumination (screens, lights) */
+        PROFILE_JOB(FP_DETAIL, draw_planar_fog());   /* OpenCE's world fog pass (the a10a smoke), after the surfaces' passes */
 #endif
     }
     if (verts_left <= 6)
@@ -10778,6 +10870,13 @@ static void render_world(void) {
             pvr_set_bg_color(0.0f, 0.0f, 0.0f);
     }
     update_fog();
+    {   /* planar fog (planarfog.h): the camera cluster's (render.c:457-464); indoors its opaque distance stays within the atmospheric one (:466-471) */
+        const int has = sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count;
+        pfog_on = has && planarfog_select(&pfog_set, clusters[sky_cluster].fog, cam, fog_on ? fog_state.cur.start : 0.0f,
+                                          fog_on ? fog_state.cur.opaque : 0.0f, fog_on ? fog_state.cur.max_density : 0.0f, &pfog_frame);
+        if (pfog_on && sky_index < 0 && fog_on && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
+            pfog_frame.inv_distance = 1.0f / fog_state.cur.opaque;
+    }
     light_frame++;      /* placement_lighting: one update per placement this frame */
     dyn_frame_update();   /* this frame's dynamic lights (OBJECT LIGHTING value 2), after compute_visibility (the cluster gate) */
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */

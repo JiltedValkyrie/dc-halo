@@ -63,6 +63,7 @@ STEPS = {
     "object-lights": ["tools/assets/export_object_lights.py"],   # bsp/<name>.dcl: the OpenCE object lightmap sample as a grid (reflection tint of the Chief visor); optional, needs only the map
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
+    "planar-fog": ["tools/assets/export_planar_fog.py"],   # bsp/<name>.dcf: the BSP fog planes and their fog tags (the a10a smoke); needs only the map
     "dynamic-lights": ["tools/assets/export_dynamic_lights.py"],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
     "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
@@ -504,7 +505,7 @@ def main(argv):
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h)
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
