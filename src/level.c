@@ -3133,7 +3133,11 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl) {
 /* The heroes the opaque model pass drew this frame: per hero its picked node spheres (sv_pick_nodes) in VIEW space (draw_ctx.row: view x place x
  * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
-typedef struct { uint16_t placement; uint8_t count; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;
+typedef struct { uint16_t placement; uint8_t count, down; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* down: the limbs fall straight down */
+/* 4 / 8 VOLUME (user ruling 2026-10-21): exactly four limbs, the head, the torso and both arms, cast straight DOWN (not along the light) so the head and
+ * arms always shade the hero's own body. Node indices of Halo's biped skeleton, the same in the three heroes' tags (cyborg 1386, captain 402,
+ * marine_armored 420, read with halotags): bip01 head 12, bip01 spine1 6, bip01 l upperarm 13, bip01 r upperarm 14. */
+static const uint8_t sv_four_limbs[4] = { 12, 6, 13, 14 };
 static shadow_hero_t shadow_heroes[SV_HEROES];
 static uint32_t shadow_hero_count;
 
@@ -5115,11 +5119,18 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
 static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
     if (shadow_hero_count >= SV_HEROES || shadow_hero_count >= shadow_hero_cap || !draw_ctx.skinned || !m->cull_nodes || !m->node_r || !m->node_c) return 0;
     uint8_t pick[SV_HERO_NODES];
-    const unsigned count = sv_pick_nodes(m->node_r, m->nodes, SV_HERO_NODES, pick);
+    const int four = shadow_volume_mode == 1 && m->nodes > 14;   /* 4 / 8 VOLUME: head, torso, arms (sv_four_limbs) */
+    unsigned count = 0;
+    if (four) {
+        for (unsigned i = 0; i < 4; i++)
+            if (m->node_r[sv_four_limbs[i]] > 0.0f) pick[count++] = sv_four_limbs[i];
+    } else
+        count = sv_pick_nodes(m->node_r, m->nodes, SV_HERO_NODES, pick);
     if (!count) return 0;
     shadow_hero_t *h = &shadow_heroes[shadow_hero_count++];
     h->placement = (uint16_t)placement;
     h->count = (uint8_t)count;
+    h->down = (uint8_t)four;
     const float s = shz_fabsf(pl->scale);
     for (unsigned i = 0; i < count; i++) {
         const unsigned n = pick[i];
@@ -8559,7 +8570,8 @@ static void draw_shadow_volumes(void) {
         if (h) {   /* item 7a: a prism per limb, in view space (the spheres are), down to the plane the caster's ray hit */
             const float reach = SHADOW_REACH * sc.radius;
             float dir[3], point[3], normal[3];
-            dir_to_camera(sc.dir, dir);
+            static const float straight_down[3] = { 0.0f, 0.0f, -1.0f };
+            dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
             for (unsigned n = 0; n < h->count; n++)
