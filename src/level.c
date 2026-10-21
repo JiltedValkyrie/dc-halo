@@ -5677,7 +5677,7 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl) {
         if (!(m->node_r[n] > 0.0f)) continue;
         head_ss_limb_t *l = &head_ss.l[head_ss.count++];
         const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
-        for (int a = 0; a < 3; a++) l->c[a] = shz_vec4_dot(draw_ctx.row[n][a], c);
+        l->c = shz_vec3_init(shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c));
         const float r = m->node_r[n] * s;
         l->node = (uint8_t)n;
         l->inner = HEAD_SS_INNER * r;
@@ -5703,14 +5703,15 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
         float dark = 0.0f;
         for (int j = 0; j < head_ss.count; j++) {
             const head_ss_limb_t *l = &head_ss.l[j];
-            const shz_vec3_t p = shz_vec3_sub(v, shz_vec3_init(l->c[0], l->c[1], l->c[2]));
-            const float t = shz_vec3_dot(p, dn);   /* distance below the limb along world down */
+            const shz_vec3_t p = shz_vec3_sub(v, l->c);
+            const shz_vec2_t tp = shz_vec3_dot2(p, dn, p);   /* x: distance below the limb along world down, y: |p|^2 (one SH4ZAM call) */
+            const float t = tp.x;
             if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
             /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed
              * a neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
             const float own_ramp = own == l->node ? shz_saturatef((t - l->start) * l->ramp) : 1.0f;
             if (own_ramp <= 0.0f) continue;
-            const float perp2 = shz_vec3_dot(p, p) - t * t;
+            const float perp2 = tp.y - t * t;
             if (perp2 >= l->outer2) continue;
             const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
             const float core = 1.0f - shz_smoothstepf_safe(d, l->inner, l->outer);   /* the feathered edge */

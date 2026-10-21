@@ -748,6 +748,11 @@ slight colour from the floor texture only where the floor is dark.
   below the head along world down by a feathered column (core 0.7 x the head sphere radius, gone at 1.8 x, fading out over 1.4 wu, at most 45%), per
   vertex after the lighting, the head's own vertices excluded. A cutscene rule of its own (user 2026-10-21, later): the Chief, Keyes and Johnson in any cutscene on
   every OBJECT SHADOWS value but OFF, hard shadows or not (no VRAM: `level.c shadow_soft_hero`). Tune or drop on the user's boot.
+- SOFT LIMBS (user 2026-10-21: "add it as an additional option for testing"; the question was whether planar fog could act as a soft volume: the fog pass is
+  per vertex density plus a second blended pass, so the same per vertex softness with no resubmit is the column in the vertex colour). OBJECT SHADOWS
+  value 8, "16 + SOFT LIMBS": the head column above from each of `sv_four_limbs` (head, neck, torso, both arms), the darkest one per vertex, a limb's own
+  vertices excluded (the head's ramp in). Per vertex per limb: one `shz_vec3_dot2` (t and |p|^2), `shz_sqrtf` (fsrra), `shz_smoothstepf_safe`. VERBOSE
+  "soft" ms on the ms AI row times `head_ss_part_vertices` (the head-only shadow too). Not OpenCE (a labelled departure, as the head shadow).
 
 **User boot 2026-10-21 (first boot of Phase H): the hero self-shadows were approved ("amazing"); changes the same day, HALOCFG v24.** Other characters' caster prisms
 read as squares and vehicles lost their shadow (a prism that drew nothing still suppressed the disc). Now: every caster's round shadow is a disc on world axes, vehicles
