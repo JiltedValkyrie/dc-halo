@@ -3100,7 +3100,9 @@ static float model_detail_near_sq;   /* the placement being drawn: squared dista
  * (VIDEO MORE OBJECT SHADOWS). OpenCE has no cap (render_object_shadows over every rendered object); the cap is the Dreamcast's
  * per-frame trace and fill budget. diameter: OpenCE's level of detail pixels (the projected bounding sphere diameter). */
 #define SHADOW_QUEUE 16
-typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume; } shadow_queue_t;   /* volume: draw_shadow_volumes drew it (no disc) */
+typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume; } shadow_queue_t;   /* volume: 1 a caster prism drew (no disc), 2 a hero's limbs drew (a wider, fainter disc) */
+#define HERO_BLOB_SCALE 1.3f       /* the hero's soft rim blob: 1.3 x the round shadow's radius ... */
+#define HERO_BLOB_INTENSITY 0.55f  /* ... at 0.55 of its darkness, so the hard limbs stay the darkest part */
 static shadow_queue_t shadow_queue[SHADOW_QUEUE];
 static uint32_t shadow_count;
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
@@ -5410,6 +5412,52 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 /* Dynamic lights on a model part (OBJECT LIGHTING value 2, src/dynlight.h): after part_vertices' base pass, the object's two lights (dyn_obj, view
  * space, dyn_object_prepare) added per vertex: the normal through the vertex's first node, as the lighting does. OpenCE's model point lights carry
  * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
+/* EXPERIMENTAL soft head self-shadow (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows). For a shadow volume hero
+ * (shadow_hero_capture), every vertex below the head (bip01 head, node 12 of Halo's biped skeleton) along world down is darkened by a feathered
+ * column: full core within HEAD_SS_INNER x the head sphere's radius of the column's axis, fading to nothing at HEAD_SS_OUTER, and fading out over
+ * HEAD_SS_LENGTH wu below the head. The head's own vertices are left alone. Per vertex: one dot, one square root, a smoothstep (SH4ZAM). */
+#define HEAD_SS_NODE 12
+#define HEAD_SS_INNER 0.7f
+#define HEAD_SS_OUTER 1.8f
+#define HEAD_SS_LENGTH 1.4f
+#define HEAD_SS_DARK 0.45f
+static struct { int on; float c[3], down[3], inner, outer; } head_ss;
+static void dir_to_camera(const float d[3], float out[3]);
+static void head_ss_prepare(const model_t *m, const placement_t *pl) {
+    head_ss.on = 0;
+    if (!draw_ctx.skinned || m->nodes <= HEAD_SS_NODE || !m->node_r || !m->node_c || !(m->node_r[HEAD_SS_NODE] > 0.0f)) return;
+    const shz_vec4_t c = shz_vec4_init(m->node_c[HEAD_SS_NODE * 3], m->node_c[HEAD_SS_NODE * 3 + 1], m->node_c[HEAD_SS_NODE * 3 + 2], 1.0f);
+    for (int a = 0; a < 3; a++) head_ss.c[a] = shz_vec4_dot(draw_ctx.row[HEAD_SS_NODE][a], c);
+    static const float down[3] = { 0.0f, 0.0f, -1.0f };
+    dir_to_camera(down, head_ss.down);
+    const float r = m->node_r[HEAD_SS_NODE] * shz_fabsf(pl->scale);
+    head_ss.inner = HEAD_SS_INNER * r;
+    head_ss.outer = HEAD_SS_OUTER * r;
+    head_ss.on = 1;
+}
+static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const draw_ctx_t *c = &draw_ctx;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const shz_vec3_t hc = shz_vec3_init(head_ss.c[0], head_ss.c[1], head_ss.c[2]), dn = shz_vec3_init(head_ss.down[0], head_ss.down[1], head_ss.down[2]);
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        if (c->skinned && vb[20] == HEAD_SS_NODE) continue;   /* the head does not shade itself */
+        float *o = &xf[i * XF_STRIDE];
+        const shz_vec3_t p = shz_vec3_sub(shz_vec3_init(o[0], o[1], o[2]), hc);
+        const float t = shz_vec3_dot(p, dn);   /* distance below the head along world down */
+        if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
+        const float perp2 = shz_vec3_dot(p, p) - t * t;
+        if (perp2 >= head_ss.outer * head_ss.outer) continue;
+        const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
+        const float core = 1.0f - shz_smoothstepf_safe(d, head_ss.inner, head_ss.outer);   /* the feathered edge */
+        const float k = 1.0f - HEAD_SS_DARK * core * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+        o[5] *= k; o[6] *= k; o[7] *= k;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+    (void)m;
+}
+
 static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
@@ -5533,6 +5581,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             else part_vertices(m, src, vertex_count, 0, PV_LIT_FLASH, 0, 0, 0, 0, 0);
         }
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
+        if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
         if (ta_rec) texanim_part_apply(&ta_xf, vertex_count, (ta_rec->flags & TEXANIM_UV) != 0);
@@ -7043,6 +7092,7 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
         const int sv_hero = !translucent && shadow_hero_of(m, pl) && shadow_hero_capture(m, pl, placement_order[k].i);
+        if (sv_hero) head_ss_prepare(m, pl); else head_ss.on = 0;
         if ((m->has_env || draw_matcap) && !pose_skip) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
             draw_env_distance = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
@@ -7068,6 +7118,7 @@ static void draw_models(int translucent) {
         prim_mod_cmd = sv_hero ? shadow_mod_cmd : 0;
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         dyn_obj.count = 0;
+        head_ss.on = 0;
         prim_mod_cmd = 0;
         draw_tier = hero_tier;
         if (!translucent && door_drawn && pl->kind == 5 && placement_order[k].i < placement_gate_count && !draw_part_missing && verts_left > 6)
@@ -8374,12 +8425,16 @@ static void draw_shadows(void) {
     int hdr_sent = 0;
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
-        if (q->volume) continue;   /* draw_shadow_volumes drew it */
+        if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
         const placement_light_t *P = shadow_prepare(q, &sc, &L, &intensity);
         if (!P) continue;
+        if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (user 2026-10-21) */
+            for (int a = 0; a < 3; a++) { sc.axis_x[a] *= HERO_BLOB_SCALE; sc.axis_y[a] *= HERO_BLOB_SCALE; }
+            intensity *= HERO_BLOB_INTENSITY;
+        }
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
         if (fade <= 0.0f) continue;
@@ -8579,7 +8634,7 @@ static void draw_shadow_volumes(void) {
                     drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = drew != 0;   /* a hero past the frame's triangle budget keeps the round shadow */
+            q->volume = drew ? 2 : 0;   /* 2: draw_shadows adds the soft blob under the limbs; 0 (past the frame's triangle budget): the plain round shadow */
         } else {   /* item 6: the caster prism along the shadow vector */
             fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
             if (fade > 0.0f) {
