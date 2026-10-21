@@ -49,6 +49,32 @@ static inline void pvr_prim(const void *p, size_t n) { bsp_stream_push(p, n); }
 
 #define __attribute_unused__ __attribute__((unused))
 
+/* A STABLE qsort for the compared builds (merge sort). The engine's newlib qsort is not stable: build_chunk_order sorts by box distance and the eye
+ * inside several boxes gives d = 0 ties, so when the own-box cull drops chunks from the list the survivors of a tie could come out in another order.
+ * The order of equal keys does not change what the PVR draws (see PERF_NOTES) but it changes the emitted stream, so the harness fixes it. */
+static void *bsp_sort_tmp;
+static size_t bsp_sort_cap;
+static void bsp_stable_qsort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *)) {
+    if (n < 2) return;
+    if (n * sz > bsp_sort_cap) { bsp_sort_cap = n * sz; bsp_sort_tmp = realloc(bsp_sort_tmp, bsp_sort_cap); }
+    unsigned char *a = base, *b = bsp_sort_tmp;
+    for (size_t w = 1; w < n; w *= 2) {   /* bottom up: merge runs of w from a into b, then swap */
+        for (size_t lo = 0; lo < n; lo += 2 * w) {
+            size_t mid = lo + w < n ? lo + w : n, hi = lo + 2 * w < n ? lo + 2 * w : n, i = lo, j = mid, o = lo;
+            while (i < mid && j < hi) {
+                if (cmp(a + j * sz, a + i * sz) < 0) { memcpy(b + o * sz, a + j * sz, sz); j++; }
+                else { memcpy(b + o * sz, a + i * sz, sz); i++; }
+                o++;
+            }
+            while (i < mid) { memcpy(b + o * sz, a + i * sz, sz); i++; o++; }
+            while (j < hi) { memcpy(b + o * sz, a + j * sz, sz); j++; o++; }
+        }
+        unsigned char *t = a; a = b; b = t;
+    }
+    if (a != (unsigned char *)base) memcpy(base, a, n * sz);
+}
+#define qsort bsp_stable_qsort
+
 /* ---- stubs (names defined here are never extracted from level.c) ---- */
 struct bsp_chunk_fwd;
 static uint32_t h_floor_on;                       /* what flash_active() answers (the driver sets it per frame) */

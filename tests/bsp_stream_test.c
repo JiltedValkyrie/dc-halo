@@ -8,7 +8,7 @@
  * 128 bit hash of the stream; --dump-frame writes the raw stream so the python side can show the first differing vertex.
  *
  * usage: bsp_stream_test <bsp path without extension> [--seed N] [--frames N] [--first N] [--dump-frame N file] [--bench REPS] [--only PHASE]
- * output (text): "F <i> <cfg...>", "P <phase> <bytes> <hashA><hashB>", "S xf=.. vtx=.. tri=.. left=.. clip=.. order=..", "E" (end of frame). */
+ * output (text): "F <i> <cfg...>", "P <phase> <bytes> <hash of all words> <vertex word bytes> <hash of the vertex words only>", "S xf=.. vtx=.. tri=.. left=.. clip=.. order=..", "E" (end of frame). */
 #include "bsp_stream_funcs/shim.h"
 #include LEVEL_PART
 #ifdef HOOK_FILE
@@ -31,7 +31,8 @@ size_t bsp_stream_len, bsp_stream_cap;
 uint32_t bsp_stream_hash_a, bsp_stream_hash_b;
 uint64_t bsp_stream_hash64;
 static uint64_t hash_a = 0xcbf29ce484222325ull, hash_b = 0x9e3779b97f4a7c15ull;
-static size_t phase_bytes;
+static uint64_t vhash_a = 0xcbf29ce484222325ull, vhash_b = 0x9e3779b97f4a7c15ull;   /* the same over the vertex words only (flags >> 29 == 7) */
+static size_t phase_bytes, phase_vbytes;
 static int keep_stream, bench_mode;
 static uint8_t bench_ring[32 * 256];
 static unsigned bench_pos;
@@ -42,7 +43,11 @@ void bsp_stream_push(const void *p, size_t n) {
         return;
     }
     const uint8_t *b = p;
+    uint32_t flags;
+    memcpy(&flags, b, 4);
+    const int is_vertex = n == 32 && (flags >> 29) == 7u;   /* PVR_CMD_VERTEX 0xe0000000 / _EOL 0xf0000000; the polygon headers are 0x8.. 0x9.. */
     phase_bytes += n;
+    if (is_vertex) phase_vbytes += n;
     for (size_t i = 0; i < n; i += 8) {
         uint64_t w;
         memcpy(&w, b + i, 8);
@@ -50,6 +55,12 @@ void bsp_stream_push(const void *p, size_t n) {
         hash_a ^= hash_a >> 29;
         hash_b = (hash_b + w) * 0xff51afd7ed558ccdull;
         hash_b ^= hash_b >> 32;
+        if (is_vertex) {
+            vhash_a = (vhash_a ^ w) * 0x100000001b3ull;
+            vhash_a ^= vhash_a >> 29;
+            vhash_b = (vhash_b + w) * 0xff51afd7ed558ccdull;
+            vhash_b ^= vhash_b >> 32;
+        }
     }
     if (keep_stream) {
         if (bsp_stream_len + n > bsp_stream_cap) {
@@ -84,6 +95,15 @@ static uint8_t *file_data(const char *base, const char *ext, size_t *size) {
     fclose(f);
     if (size) *size = (size_t)n;
     return d;
+}
+
+/* Values that must not depend on how many chunks came before (the own-box cull drops chunks, so a running rndf() or the position k in
+ * chunk_order would move): a hash of the chunk INDEX and the frame. */
+static uint64_t frame_salt;
+static float chunk_rndf(uint32_t chunk_index, uint32_t which) {
+    uint64_t x = frame_salt ^ ((uint64_t)chunk_index * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)which * 0xD6E8FEB86659FD93ull);
+    x ^= x >> 31; x *= 0x7fb5d329728ea185ull; x ^= x >> 27; x *= 0x81dadef4bc2dd44dull; x ^= x >> 33;
+    return (float)(x >> 40) * (1.0f / 16777216.0f);
 }
 
 static void *align32(size_t n) { uint8_t *p = malloc(n + 64); return (void *)(((uintptr_t)p + 31) & ~(uintptr_t)31); }   /* never freed: a short lived test */
@@ -252,11 +272,15 @@ static void make_env_rows(int on) {
 typedef struct { uint32_t xf, vtx, tri, left, clip, order, lum_n; float lum; } stats_t;
 static stats_t stat_phase[3];
 static size_t phase_len[3];
-static uint64_t phase_ha[3], phase_hb[3];
+static uint64_t phase_ha[3], phase_hb[3], phase_vha[3], phase_vhb[3];
+static size_t phase_vlen[3];
 
-static void phase_begin(void) { hash_a = 0xcbf29ce484222325ull; hash_b = 0x9e3779b97f4a7c15ull; phase_bytes = 0; }
+static void phase_begin(void) {
+    hash_a = vhash_a = 0xcbf29ce484222325ull; hash_b = vhash_b = 0x9e3779b97f4a7c15ull; phase_bytes = phase_vbytes = 0;
+}
 static void phase_end(int p) {
     phase_len[p] = phase_bytes; phase_ha[p] = hash_a; phase_hb[p] = hash_b;
+    phase_vlen[p] = phase_vbytes; phase_vha[p] = vhash_a; phase_vhb[p] = vhash_b;
     stat_phase[p].xf = frame_transforms; stat_phase[p].vtx = frame_vertices; stat_phase[p].tri = frame_triangles;
     stat_phase[p].left = verts_left; stat_phase[p].clip = prof_clip_emit; stat_phase[p].order = chunk_order_count;
     stat_phase[p].lum = flash.lum_sum; stat_phase[p].lum_n = flash.lum_count;
@@ -301,10 +325,10 @@ static void draw_list_like(int translucent, const cfg_t *c) {
         prim_world(h);
         chunk_flash_d = chunk_order[k].d;
         const bsp_world_env *srow = translucent ? surf_row(ch->material) : NULL;
-        if (srow) { surf_u = rndf() * .3f; surf_v = rndf() * .2f; surf_xf_chunk = NULL; }
+        if (srow) { surf_u = chunk_rndf(chunk_order[k].i, 0) * .3f; surf_v = chunk_rndf(chunk_order[k].i, 1) * .2f; surf_xf_chunk = NULL; }
         draw_chunk(ch);
         if (srow && verts_left > 6) {   /* layer B over A, no second transform */
-            surf_u = rndf() * .3f; surf_v = rndf() * .2f;
+            surf_u = chunk_rndf(chunk_order[k].i, 2) * .3f; surf_v = chunk_rndf(chunk_order[k].i, 3) * .2f;
             surf_xf_chunk = ch;
             prim_world(h);
             draw_chunk(ch);
@@ -336,7 +360,7 @@ static void detail_pass_like(const cfg_t *c) {
             detail_su = l ? 21.0f : 9.5f; detail_sv = l ? 17.0f : 9.5f;
             detail_fade_p = detail_fade_init(dfar);
             detail_offset_n = is_bump ? 0.0f : l ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
-            bump_parameters = is_bump ? 0x80402010u + (uint32_t)k : 0;
+            bump_parameters = is_bump ? 0x80402010u + (uint32_t)chunk_order[k].i : 0;   /* the chunk index, not the position k: dropped chunks shift k */
             pvr_prim(&hdr_det, sizeof(hdr_det));
             draw_chunk(ch);
             bump_parameters = 0;
@@ -352,6 +376,7 @@ static void detail_pass_like(const cfg_t *c) {
 static uint64_t run_frame(int index, int seed, const cfg_t *forced, double *t_order, double *t_draw, int phases_mask) {
     rng_state = 0x9E3779B97F4A7C15ull ^ ((uint64_t)(unsigned)seed * 0xD6E8FEB86659FD93ull) ^ ((uint64_t)(unsigned)index * 0xC2B2AE3D27D4EB4Full);
     for (int i = 0; i < 4; i++) rnd();
+    frame_salt = rng_state;
     cfg_t cfg;
     make_cfg(&cfg);
     if (forced) cfg = *forced;
@@ -380,7 +405,8 @@ static uint64_t run_frame(int index, int seed, const cfg_t *forced, double *t_or
                index, cfg.chunk, cfg.cluster, cfg.pos[0], cfg.pos[1], cfg.pos[2], cfg.yaw, cfg.pitch, cfg.fov_focal, cfg.xsq, cfg.znear, cfg.zfar, cfg.bright,
                cfg.lighting, cfg.floor_on, cfg.flash_power, cfg.rscale, cfg.rscale_x, cfg.fog, cfg.budget, cfg.env_rows, cfg.detail, cfg.detail_far_i, cfg.bump, cfg.alpha_mode);
         for (int p = 0; p < 3; p++)
-            printf("P %d %zu %016llx%016llx\n", p, phase_len[p], (unsigned long long)phase_ha[p], (unsigned long long)phase_hb[p]);
+            printf("P %d %zu %016llx%016llx %zu %016llx%016llx\n", p, phase_len[p], (unsigned long long)phase_ha[p], (unsigned long long)phase_hb[p],
+                   phase_vlen[p], (unsigned long long)phase_vha[p], (unsigned long long)phase_vhb[p]);
         for (int p = 0; p < 3; p++)
             printf("S %d xf=%u vtx=%u tri=%u left=%u clip=%u order=%u lumn=%u lum=%08x\n", p, stat_phase[p].xf, stat_phase[p].vtx, stat_phase[p].tri, stat_phase[p].left,
                    stat_phase[p].clip, stat_phase[p].order, stat_phase[p].lum_n, *(unsigned *)&stat_phase[p].lum);
