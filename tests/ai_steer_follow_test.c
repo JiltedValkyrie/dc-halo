@@ -56,7 +56,7 @@ static float ai_body_cb(void *user, const float a[3], const float b[3]) {   /* t
 /* ---- a nav of two clusters split at x = 5 with one portal in the middle of the split (used by the counting scenario) ---- */
 static ai_nav_portal_t portals[1] = { { 0, 1, { 5.0f, 0.0f, 0.0f } } };
 static int cluster_at(void *user, const float p[3]) { (void)user; return p[0] < 5.0f ? 0 : 1; }
-static ai_nav_t nav = { portals, 1, 2, cluster_at, NULL };
+static ai_nav_t nav = { portals, 1, 2, cluster_at, NULL, NULL };
 
 /* ---- the scenario ---- */
 #define MAX_FORMS 8

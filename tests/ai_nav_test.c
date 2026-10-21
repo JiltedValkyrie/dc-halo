@@ -20,7 +20,7 @@ static int cluster_at(void *user, const float p[3]) {
 }
 
 int main(void) {
-    ai_nav_t nav = { portals, 6, 7, cluster_at, NULL };
+    ai_nav_t nav = { portals, 6, 7, cluster_at, NULL, NULL };
     float out[8][3];
     const float a[3] = { 2, 0, 0 }, b[3] = { 38, 0, 0 }, c[3] = { 6, 1, 0 }, far[3] = { 120, 0, 0 }, outside[3] = { -30, 0, 0 };
     CHECK(ai_nav_path(&nav, a, c, out, 8) == 0);                       /* same cluster: straight */

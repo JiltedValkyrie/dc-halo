@@ -382,10 +382,13 @@ static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_
     memcpy(nc->dest, dest, sizeof(nc->dest));
     nc->dest_cluster = (int16_t)cluster_of(w, dest);
     if (w && w->nav) {
-        int n = ai_nav_path(w->nav, a->pos, dest, nc->pts, MAX_PATH);
+        /* the route from the body, not from the feet: the mover leaves the feet exactly on the floor plane, where the cluster lookup (coll_point_leaf) answers
+         * "solid", -1, so ai_nav_path found no route and the unit walked straight at its destination through the wall (a10 cryo tech: past door_3's jamb
+         * along the bay wall). Both points are looked up AI_PATH_LIFT over the floor, as cluster_of does. */
+        float from[3] = { a->pos[0], a->pos[1], a->pos[2] + AI_PATH_LIFT }, to[3] = { dest[0], dest[1], dest[2] + AI_PATH_LIFT };
+        int n = ai_nav_path(w->nav, from, to, nc->pts, MAX_PATH);
         nc->count = n > 0 ? (uint8_t)n : 0;
-        if (n < 0) nc->retry = PLAN_RETRY_TICKS;   /* no route (a unit slid outside every cluster for a moment): look again soon */
-    }
+        if (n < 0) nc->retry = PLAN_RETRY_TICKS;   /* no route (a unit slid outside every cluster for a moment): look again soon */    }
 }
 
 static ai_body_trace_actor_fn body_trace_actor_fn;
@@ -542,7 +545,13 @@ static void discard_position(ai_unit_t *u, int i) {
 #define POSITION_HYSTERESIS 3.0f     /* wu: a unit keeps the position it holds unless another is this much better (nearer, or in sight when it is not) */
 #define UNREACHABLE_PENALTY 60.0f    /* wu: a position in the unit's own cluster that the body cannot walk to in a straight line (a wall inside the cluster) */
 
-static int cluster_of(const ai_world_t *w, const float p[3]) { return w && w->nav && w->nav->cluster_at ? w->nav->cluster_at(w->nav->user, p) : -1; }
+/* The cluster of a point on the floor (feet, command list point, firing position), looked up AI_PATH_LIFT over it: at the feet themselves the lookup can land
+ * on the floor plane and answer -1 (solid). */
+static int cluster_of(const ai_world_t *w, const float p[3]) {
+    if (!(w && w->nav && w->nav->cluster_at)) return -1;
+    float q[3] = { p[0], p[1], p[2] + AI_PATH_LIFT };
+    return w->nav->cluster_at(w->nav->user, q);
+}
 
 /* PERF_PLAN phase 8, OpenCE re-verified 2026-10-19: actor_firing_position.c:2362-2424 rates every candidate without a ray first
  * (firing_position_pre_evaluate, :2362), sorts them best first (qsort_4byte, :2369), then walks the sorted list and casts the line of sight only

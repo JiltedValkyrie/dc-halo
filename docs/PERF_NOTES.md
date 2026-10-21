@@ -1952,3 +1952,13 @@ The port clipped the finished step against the panels (no climb), so any lip ove
 objfeat.pak, 16 B - 12.6 KB a map) and the posed panels near the pill are features; the post clip skips featured boxes whose device is at rest (a moving panel keeps it).
 Host (open a10 blast door 2239, 31 lanes across 3 wu, 90 frames): standing 7 -> 28 of 31 cross, crouched 7 -> 27 (the rest hit the frame), closed door 0 of 31 both ways.
 Boot checks: a10 blast doors standing and crouched at the corners; a door closing on the Chief; the a30 torpedo bridge (a featured machine) standing and walking the seam.
+
+**Follow-up (boot 2026-10-21: the cryo tech still missed).** The real cause: `ai.c` looked the unit's cluster up at its FEET, which the mover leaves exactly on the
+floor plane, where `coll_point_leaf` answers solid: cluster -1, `ai_nav_path` "no route", and the unit walked straight at its destination along the wall (the
+harness had passed only from p0 itself, whose z is 0.05 over the floor). Now `cluster_of` and `nav_plan` look both points up `AI_PATH_LIFT` (0.4 wu) over the
+floor. Second gap: the A* did not know doors, so a walk from the bay to p1 went for the closed, unpowered door_4. `ai_nav_t.portal_blocked` (level.c
+`ai_portal_blocked`: the portal's covering door machine from `portal_doors_build` is shut and will not open for a unit, not automatic or power 0) is avoided when
+another route exists, else the old route is taken (a script may open it). Dreamcast substitute for OpenCE's pathfinding surfaces and door obstacles.
+Harness (doors posed, props, the tech's real stop point 0.29 wu short of p0, every stop 0 .. 1 wu back along his approach): all reach p2 through door_3; the direct
+p0 -> p1 walk goes round through door_3 instead of rubbing door_4. a10a with props: walk_moved_ratio 0.915 -> 0.898 (the legs now follow the portal route and turn
+in place at its corners), longest still run 18 -> 14 ticks; the guard is 0.88 plus longest still <= 20.
