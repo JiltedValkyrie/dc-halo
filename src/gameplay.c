@@ -394,6 +394,12 @@ unsigned gameplay_take_events(gameplay_t *g) {
 #define GP_DMGF_ONLY_HURTS_SHIELDS (1u << 6)       /* damage.c _damage_only_hurts_shields_bit */
 #define GP_DMGF_SKIPS_SHIELDS (1u << 9)            /* _damage_skips_shields_bit */
 #define GP_RES_ALWAYS_SHIELDS_FRIENDLY (1u << 2)   /* _damage_resistance_always_shields_friendly_damage_bit */
+#define GP_RES_TAKES_BODY_FOR_CHILDREN (1u << 1)   /* CE fidelity F: _damage_resistance_takes_body_damage_for_children_bit (== vehicle.h DCVH_RESIST_*) */
+#define GP_RES_CHILDREN_TAKE_AREA (1u << 3)        /* _damage_resistance_children_take_area_damage_bit (damage.c:2607) */
+#define GP_RES_ONLY_HURT_BY_EXPLOSIVES (1u << 5)   /* :1826 */
+#define GP_RES_ONLY_HURT_WHILE_OCCUPIED (1u << 6)  /* :1179 */
+#define GP_RES_PARENT_NEVER_TAKES_BODY (1u << 4)   /* CE fidelity F: _damage_resistance_parent_never_takes_body_damage_for_us_bit (damage.c:1569) */
+#define GP_DMGF_DETONATES_EXPLOSIVES (1u << 5)     /* CE fidelity F: _damage_detonates_explosives_bit (damage.c:1826, the vehicles `only damaged by explosives`) */
 #define GP_LEGACY_STUN 4.0f                        /* seconds: the old fixed recharge delay, used only without the cyborg table */
 #define GP_LEGACY_RECHARGE (1.0f / 120.0f)         /* per tick: the old flat 25 percent a second (= the cyborg's, 4 s) */
 #ifndef GP_HEADSHOT_EXTENT
@@ -415,7 +421,12 @@ typedef struct {
     float point_z;
     const float *dir;             /* travel direction of the damage: the side of the body it arrives from */
     float scale;                  /* area blasts: the falloff scale (rumble); 0: 1 */
+    uint8_t area;                 /* CE fidelity F: _damage_area_of_effect_bit (area_damage): no parents walk, no vehicle pass-through (damage.c:1519, :1588) */
+    uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1612) */
+    uint8_t no_route;             /* CE fidelity F: already the vehicle's share (a pass-through): not walked to the parent again */
 } dmg_t;
+static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
+static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
 
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world);
@@ -636,6 +647,21 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (!a->occupied || a->state == GP_DEAD || (a->flags & GP_ACTOR_INVULNERABLE)) return;
     }
     if (!finite_float(d->amount) || d->amount <= 0.0f) return;
+    /* CE fidelity F: a direct hit on a seated rider walks to its vehicle (damage.c:1517-1543, outermost first :1678): a vehicle that takes body damage for its children takes the
+     * whole body damage and the walk ends there (:1815-1848), so the rider is not hurt (unless its own coll says the parent never takes body damage for it, :1569). Not for area
+     * damage (:1519 the area bit: the object alone), not for the scripts' raw damage. */
+    if (a && vehicle_ops && vehicle_ops->seat_of && vehicle_ops->info && world && !d->raw && !d->area && !d->no_route && (a->ai_flags & GP_AI_SEATED)) {
+        const int vid = vehicle_ops->seat_of(world->user, body);
+        gameplay_vehicle_info_t vi;
+        const wpn_body_t *rb = actor_body(a);
+        if (vid >= 0 && vehicle_ops->info(world->user, vid, &vi) && (vi.resist_flags & GP_RES_TAKES_BODY_FOR_CHILDREN) &&
+            !(rb && (rb->flags & GP_RES_PARENT_NEVER_TAKES_BODY))) {
+            dmg_t vd = *d;
+            vd.no_route = 1;                             /* the rider was struck, not the hull: no pass-through back to him (that block runs for the struck object only) */
+            vehicle_cause_damage(g, vid, &vd, hit, world);
+            return;
+        }
+    }
 
     float total = d->amount;
     if (d->attacker >= 0 && d->attacker < GP_MAX_ACTORS) {
@@ -692,7 +718,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     /* ---- the shield step (damage.c:816) ---- */
     float shield_new = shield_abs, shield_damage = 0.0f;
     int shield_hit = 0, shield_depleted = 0, stun = 0;
-    if (max_shield > 0.0f && !(def && (def->flags & GP_DMGF_SKIPS_SHIELDS))) {
+    if (max_shield > 0.0f && !(def && (def->flags & GP_DMGF_SKIPS_SHIELDS)) && !d->bypass) {
         if (shield_abs > 0.0f) {
             shield_damage = total;
             if (!(friendly && bt && (bt->flags & GP_RES_ALWAYS_SHIELDS_FRIENDLY))) {
@@ -795,6 +821,58 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (hit) classify_ping(g, a, hit, shield_depleted, world);
     }
     remember(g, a);
+}
+
+/* CE fidelity F: object_cause_damage on a vehicle (gameplay.h gameplay_vehicle_ops_t). The same opening as cause_damage (the roll, the attacker's weapon modifier and playfight
+ * ai.c:636 / :643, the enemy-damage row :1513), then object_damage_body (:1158): x the hull material's body multiplier (:1173), nothing while nobody drives a vehicle that is
+ * only hurt while occupied (:1179) or for a damage that does not detonate explosives on one only hurt by explosives (:1826), friendly resistance and the enemy-damage divide
+ * for a friendly attacker (:1199-1209; a30's vehicle colls have no friendly resistance), / the maximum x the vitality row of the vehicle's team (:1193, :457), x the jpt's
+ * modifier for the hull material (:1222). No shield step: no campaign vehicle coll has a shield (a30: every maximum shield vitality is 0). Then the pass-through (:1588-1630):
+ * a non-area hit gives (1 - vehicle_passthrough_penalty) x child_damage_fraction of the roll to the AI driver, shields bypassed (the Banshee's fraction is 0). Returns 1 when the
+ * body was depleted. DIFFERENCES: no vehicle shield, no player rider pass-through (the player cannot ride a hittable vehicle yet), no damage effects (body damaged / depleted). */
+static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world) {
+    gameplay_vehicle_info_t vi;
+    if (!vehicle_ops || !vehicle_ops->info || !vehicle_ops->damage || !world || !vehicle_ops->info(world->user, vehicle, &vi)) return 0;
+    if (!finite_float(d->amount) || d->amount <= 0.0f) return 0;
+    float total = d->amount;
+    if (d->attacker >= 0 && d->attacker < GP_MAX_ACTORS) {
+        const gameplay_actor_t *k = &g->actors[d->attacker];
+        if (d->weapon && k->fire.damage_mod > 0.0f) total *= k->fire.damage_mod;
+        if (k->ai_flags & GP_AI_PLAYFIGHT) total *= 0.3f;
+    }
+    const int enemy_attack = d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);
+    float enemy_damage = 1.0f;
+    if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }
+    if (!(total > 0.0f)) return 0;
+    const int friendly = d->attacker_faction != GP_NEUTRAL && vi.faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, vi.faction);
+    const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
+    float amount = vi.body_mult * total;
+    if ((vi.resist_flags & GP_RES_ONLY_HURT_WHILE_OCCUPIED) && !vi.driven) amount = 0.0f;
+    if ((vi.resist_flags & GP_RES_ONLY_HURT_BY_EXPLOSIVES) && !(def && (def->flags & GP_DMGF_DETONATES_EXPLOSIVES))) amount = 0.0f;
+    if (def && (def->flags & GP_DMGF_ONLY_HURTS_SHIELDS)) amount = 0.0f;
+    float actual = amount;
+    if (friendly && enemy_attack && enemy_damage > 0.0f) actual /= enemy_damage;
+    const int victim_enemy = vi.faction != GP_NEUTRAL && enemy_of_player(g, vi.faction);
+    const float max_body = vi.max_body * team_row(g, WPN_DIFF_ENEMY_VITALITY, victim_enemy);
+    float fraction = max_body > 0.0f ? actual / max_body : 0.0f;
+    fraction *= wpn_damage_material_modifier(def, vi.material);
+    int depleted = 0;
+    if (fraction > 0.0f) {
+        gameplay_actor_t *driver = vi.driver >= 0 && vi.driver < GP_MAX_ACTORS ? &g->actors[vi.driver] : NULL;
+        if (driver && driver->occupied) gameplay_actor_wake(driver);   /* the damage wakes the crew this tick (cause_damage's phase 7 stand-in) */
+        depleted = vehicle_ops->damage(world->user, vehicle, fraction);
+    }
+    if (!d->area && !d->no_route && vi.driver >= 0 && vi.driver < GP_MAX_ACTORS && vi.child_fraction > 0.0f) {
+        const float mult = (1.0f - (def ? def->vehicle_passthrough_penalty : 0.0f)) * vi.child_fraction;
+        if (mult > 0.0f) {
+            dmg_t pd = *d;
+            pd.amount = d->amount * mult;               /* damage->multiplier scales the roll */
+            pd.bypass = 1;                               /* an AI driver: _damage_bypasses_shields_bit (:1612) */
+            pd.no_route = 1;
+            cause_damage(g, vi.driver, &pd, hit, NULL, GP_INVALID_ID, world);
+        }
+    }
+    return depleted;
 }
 
 /* A damage with no attacker and no collision material (scripts, the API, the tests): shield first, the rest to the body, the fractions of
@@ -1100,6 +1178,7 @@ static const float *contact_goal(const gameplay_t *g, const gameplay_actor_t *a,
 /* One walking step of actor `a`: the biped mover when the level supplies it (it keeps per actor state, so it needs the slot), else the plain move. */
 static gameplay_move_actor_fn move_actor_fn;
 void gameplay_set_move_actor(gameplay_move_actor_fn fn) { move_actor_fn = fn; }
+void gameplay_set_vehicle_ops(const gameplay_vehicle_ops_t *ops) { vehicle_ops = ops; }
 static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world, const float delta[3]) {
     if (move_actor_fn && world->move) return move_actor_fn(world->user, (int)(a - g->actors), a->pos, delta);
     return world->move ? world->move(world->user, a->pos, delta) : 0;
@@ -1392,8 +1471,75 @@ static int melee_only_weapon(const gameplay_actor_t *a) {
     return v && v->weapon_tag != WPN_NONE;
 }
 
+/* CE fidelity G / V1 (gameplay.h gameplay_set_gunner_ops): a seated unit that guns its vehicle. OpenCE ai/actors.c :1595-1630 sets input.vehicle_gunner
+ * when the vehicle's gunner_object_index is the actor's unit; actor_get_weapon (:984) is then the VEHICLE's current weapon and
+ * actor_combat_get_firing_variant_definition (actor_combat.c:441) that weapon's `actor firing parameters`; the rest is the normal combat fire model
+ * (target, burst, line of fire), and the trigger control goes to the vehicle (units.c:5570-5600), whose weapon fires at its own cadence. Port:
+ * the burst model below decides when the trigger is pulled and where the burst aims; the level turns the vehicle's aim toward it and runs the
+ * weapon (vehweapon.c). Dreamcast difference: the pull is one tick per AI shot interval (as every port actor), not a held trigger. */
+static const gameplay_gunner_ops_t *gunner_ops;
+void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops) { gunner_ops = ops; }
+
+static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    unsigned kind = 0;
+    float muzzle[3];
+    if (!gunner_ops || !gunner_ops->weapon_of || !gunner_ops->fire || !gunner_ops->weapon_of(world->user, slot, &kind, muzzle)) return 0;
+    if (a->ai_flags & GP_AI_BRAINDEAD) { ai_fire_reset(&a->fire); a->vis = 0; gunner_ops->fire(world->user, slot, 0, NULL, -1.0f); return 1; }
+    float to[3];
+    if (a->last_seen <= 0.0f || !target_position(g, a, to)) {
+        if (a->last_seen > 0.0f) a->target = -2;
+        ai_fire_reset(&a->fire); a->vis = 0; a->target_ticks = 0; a->fire_target = -2;
+        gunner_ops->fire(world->user, slot, 0, NULL, -1.0f);
+        return 1;
+    }
+    if (a->fire_target != a->target) { a->fire_target = a->target; a->target_ticks = 0; }
+    else if (a->target_ticks < 0xFFFFu) a->target_ticks++;
+    const wpn_ai_fire_t *p = wpn_vehicle_ai_fire(kind);
+    if (!p) p = fire_profile(a);   /* the weapon has no firing parameters: the actor's own variant (:441) */
+    int fire = 1;
+    if (a->fire.state != AIF_BURSTING) {
+        if (((g->tick + (unsigned)slot) & 3u) == 0) {
+            float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
+            a->vis = distance2(muzzle, to) < maximum * maximum && sight_clear(world, slot, a->target, muzzle, to);
+        }
+        fire = a->vis;
+    }
+    const wpn_trigger_def_t *t = weapon_trigger_any(kind, 0);
+    const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? pdef(t->projectile_def) : NULL;
+    int enemy = enemy_of_player(g, a->faction);
+    ai_fire_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.p = p; in.fire = fire;
+    in.rows.rate_of_fire = team_row(g, WPN_DIFF_RATE_OF_FIRE, enemy);
+    in.rows.projectile_error = team_row(g, WPN_DIFF_PROJECTILE_ERROR, enemy);
+    in.rows.burst_error = team_row(g, WPN_DIFF_BURST_ERROR, enemy);
+    in.rows.new_target_delay = team_row(g, WPN_DIFF_NEW_TARGET_DELAY, enemy);
+    in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
+    in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
+    in.target_ticks = a->target_ticks;
+    memcpy(in.head, muzzle, sizeof(in.head));
+    memcpy(in.target, to, sizeof(in.target));
+    if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
+    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
+    if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(muzzle, to)) / pd->v0;
+    if (t) {
+        float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
+        in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+    }
+    fire_line_t line = { g, slot, { muzzle[0], muzzle[1], muzzle[2] } };
+    float aim[3];
+    int pull = ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim);
+    if (pull) { a->flash = 0.12f; a->state = GP_ATTACK; }
+    if (!pull) memcpy(aim, to, sizeof(aim));   /* between pulls the gun tracks the target (actor_looking.c :1366 a gunner can always look) */
+    gunner_ops->fire(world->user, slot, pull, aim, a->fire.error > 0.0f ? a->fire.error : -1.0f);
+    return 1;
+}
+
 static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
-    if (a->ai_flags & GP_AI_SEATED) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* a seated unit does not fire in v1 (docs/plans/vehicles/SPEC.md D8, D14: no gun aiming) */
+    if (a->ai_flags & GP_AI_SEATED) {   /* a seated unit fires only as its vehicle's gunner (CE fidelity G / V1, gunner_attack); a passenger does not */
+        if (!gunner_attack(g, a, slot, world)) { ai_fire_reset(&a->fire); a->vis = 0; }
+        return;
+    }
     if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
     if (melee_only_weapon(a)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* the energy sword has no trigger: nothing to pull (it strikes, "AI melee") */
     if (a->cooldown > 0.0f) return;   /* held back by the caller (a scripted hold-off, the host tests): the model does not run */
@@ -1879,7 +2025,7 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
 
 /* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
 typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; } hit_t;
-enum { HIT_NONE, HIT_WORLD, HIT_BODY };
+enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE };   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
 
 /* The nearest thing on the segment from -> to: the world (one swept trace) and the bodies (the player is -1), skipping the owner and
  * the body to ignore. */
@@ -1920,6 +2066,17 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
         if (d < hit->dist) {
             hit->dist = d; hit->kind = HIT_BODY; hit->body = -1;
             hit->material = g->player.shield > 0.0f ? MAT_CYBORG_SHIELD : MAT_CYBORG_ARMOR;
+        }
+    }
+    if (vehicle_ops && vehicle_ops->ray && world) {   /* CE fidelity F: the hulls (vehicle.c vehicle_hull_ray); the shooter's own vehicle is not tested */
+        const int skip = owner >= 0 && owner < GP_MAX_ACTORS && vehicle_ops->seat_of ? vehicle_ops->seat_of(world->user, owner) : -1;
+        float d = hit->dist, n[3];
+        const int vid = vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip, &d, n);
+        if (vid >= 0 && d < hit->dist) {
+            gameplay_vehicle_info_t vi;
+            hit->dist = d; hit->kind = HIT_VEHICLE; hit->body = vid;
+            hit->material = vehicle_ops->info && vehicle_ops->info(world->user, vid, &vi) && vi.material < WPN_MATERIALS ? vi.material : GP_MAT_STONE;
+            memcpy(hit->normal, n, sizeof(hit->normal));
         }
     }
     for (int k = 0; k < 3; k++) hit->point[k] = from[k] + dir[k] * hit->dist;
@@ -1971,6 +2128,22 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (hit.kind == HIT_WORLD) {
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;
+            break;
+        }
+        if (hit.kind == HIT_VEHICLE) {   /* CE fidelity F: a hull stops the shot (metal: no overpenetration), its impact damage goes to the vehicle */
+            gameplay_vehicle_info_t vi;
+            const int friendly = vehicle_ops->info(world->user, hit.body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction) && !g->friendly_fire;
+            if (!friendly && d->impact_hi > 0.0f) {
+                float scale = 1.0f;
+                if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+                gameplay_hit_t ctx;
+                fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, GP_PART_UNKNOWN, owner);
+                dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
+                             .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit.point[2], .dir = dir };
+                vehicle_cause_damage(g, hit.body, &dm, &ctx, world);
+            }
+            memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+            shot->hit_world = 1;   /* the impact effect at the hull */
             break;
         }
         /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1110) */
@@ -2112,6 +2285,13 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         } else {
             const gameplay_actor_t *a = &g->actors[body];
             if (!a->occupied || a->state == GP_DEAD) continue;
+            if ((a->ai_flags & GP_AI_SEATED) && vehicle_ops && vehicle_ops->seat_of && vehicle_ops->info && world) {
+                /* CE fidelity F: a rider is attached to its vehicle and has no cluster, so objects_in_sphere never finds it (objects.c:1843-1850); it takes the blast only
+                 * through a vehicle that passes area damage to its children (damage.c:2600-2615) */
+                const int vid = vehicle_ops->seat_of(world->user, body);
+                gameplay_vehicle_info_t vi;
+                if (vid >= 0 && vehicle_ops->info(world->user, vid, &vi) && !(vi.resist_flags & GP_RES_CHILDREN_TAKE_AREA)) continue;
+            }
             memcpy(centre, a->pos, sizeof(centre));
             height = a->height;
         }
@@ -2147,8 +2327,30 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         /* the blast is not "from weapon" (ai.c:636 is for impacts and attached detonations): only the enemy-damage row reaches it; no struck
          * node, so the body's indirect damage material (damage.c:1747) */
         dmg_t dm = { .amount = damage_amount(g, lower, lo, hi, scale), .attacker = owner, .attacker_faction = faction, .slot = (uint8_t)damage_slot,
-                     .proj = def, .scale = scale };
+                     .proj = def, .scale = scale, .area = 1 };
         cause_damage(g, body, &dm, &ctx, owner_origin(g, owner, at), source, world);
+    }
+    /* CE fidelity F: the hittable vehicles in the sphere (objects_in_sphere finds the vehicle itself), measured to the nearest hull sphere. DIFFERENCE: no line of sight test for a
+     * hull (damage.c:640 collision_blocked); the port's hulls are flying Banshees */
+    if (vehicle_ops && vehicle_ops->distance && world) {
+        for (int vid = 0; vid < vehicle_ops->count; vid++) {
+            const float dist = vehicle_ops->distance(world->user, vid, at);
+            if (dist < 0.0f || dist >= cutoff) continue;
+            gameplay_vehicle_info_t vi;
+            if (!vehicle_ops->info || !vehicle_ops->info(world->user, vid, &vi)) continue;
+            const int friendly = vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction);
+            if (flags & 8u && friendly) continue;
+            if (friendly && !g->friendly_fire && !(flags & GP_AD_JPT_ONLY)) continue;
+            float scale = delta > 0.0f ? 1.0f - (dist - falloff) / delta : 1.0f;
+            scale = fminf(fmaxf(scale, 0.0f), 1.0f);
+            if (scale <= 0.0f) continue;
+            gameplay_hit_t ctx;
+            float none[3] = { 0.0f, 0.0f, 0.0f };
+            fill_hit(&ctx, GP_HIT_EXPLOSION, none, at, GP_PART_UNKNOWN, owner);
+            dmg_t dm = { .amount = damage_amount(g, lower, lo, hi, scale), .attacker = owner, .attacker_faction = faction, .slot = (uint8_t)damage_slot,
+                         .proj = def, .scale = scale, .area = 1 };
+            vehicle_cause_damage(g, vid, &dm, &ctx, world);
+        }
     }
 }
 
@@ -2265,7 +2467,10 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
         float info[3] = { cutoff, 0.0f, 0.0f };
         emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
     }
-    if (d->detonation_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, d->detonation_sound, at, at);   /* projectiles.c:1435 the effect's sound */
+    {   /* projectiles.c:1410 / :1435: the effect is the super detonation's when the needles combined (weapons.bin v6 sound), else the detonation effect's */
+        uint32_t boom = super_done ? wpn_projectile_super_sound(d) : d->detonation_sound;
+        if (boom != WPN_NONE) emit(g, world, GP_EVENT_SOUND, boom, at, at);
+    }
     if (p->hit_material) {   /* :1465 the struck material's detonation effect */
         uint32_t material = response_for(d, (unsigned)p->hit_material - 1u)->detonation_sound;
         if (material != WPN_NONE) emit(g, world, GP_EVENT_SOUND, material, at, at);
@@ -2293,6 +2498,18 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     float speed = shz_vec3_magnitude(*velocity), damage_scale = 1.0f;
     if (d->vf != d->v0) damage_scale = fminf(fmaxf((speed - d->vf) / (d->v0 - d->vf), 0.0f), 1.0f);
     int hit_unit = hit->kind == HIT_BODY;
+    if (hit->kind == HIT_VEHICLE && d->impact_hi > 0.0f && vehicle_ops && vehicle_ops->info) {   /* CE fidelity F: projectile_collision :1545 impact damage on a hull */
+        gameplay_vehicle_info_t vi;
+        const int friendly = vehicle_ops->info(world->user, hit->body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, p->faction, vi.faction) && !g->friendly_fire;
+        if (!friendly) {
+            gameplay_hit_t ctx;
+            float travel[3] = { velocity->x, velocity->y, velocity->z };
+            fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, GP_PART_UNKNOWN, p->owner);
+            dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
+                         .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit->point[2], .dir = ctx.dir };
+            vehicle_cause_damage(g, hit->body, &dm, &ctx, world);
+        }
+    }
     if (hit_unit && d->impact_hi > 0.0f) {
         int friendly = !hostile(g, p->faction, body_faction(g, hit->body)) && !g->friendly_fire;
         if (!friendly) {
@@ -2320,7 +2537,7 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     if (r->potential_action &&
         (r->angle_hi == 0.0f || (impact_angle >= r->angle_lo && impact_angle <= r->angle_hi)) &&
         (r->velocity_hi == 0.0f || (impact_velocity >= r->velocity_lo && impact_velocity <= r->velocity_hi)) &&
-        (!(r->potential_flags & 1u) || hit_unit) && frand(g) >= r->skip)
+        (!(r->potential_flags & 1u) || hit_unit || hit->kind == HIT_VEHICLE) && frand(g) >= r->skip)   /* a vehicle is a unit too (CE fidelity F) */
         { response = r->potential_action; potential = 1; }
     else response = r->default_action;
     p->hit_material = hit->material < WPN_MATERIALS ? (uint8_t)(hit->material + 1u) : 0;

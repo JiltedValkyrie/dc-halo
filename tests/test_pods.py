@@ -2,7 +2,7 @@
 
 * The compiler: recording_play / _and_delete of a lifepod_entry compile to CAMP_VEH_RECORDING (mode 0 hold / 1 delete), camera_set_relative to CAMP_VEH_CAMERA (arg the
   camera point, the vehicle named in the aux), a transition other than 0 and a non-simulated object are skipped and logged; recording_play of a ship stays refused.
-* The real a30: cutscene_intro is compiled (no longer a skipped static), the pods' ops are real, what stays skipped is the pilot attach, the custom animations, the Chief.
+* The real a30: cutscene_intro is compiled (no longer a skipped static), the pods' ops are real, the Chief is a first person camera (CE fidelity A2), what stays skipped is the pilot attach and the custom animations.
 * The bake (tools/assets/recorded_paths.py pod_model / simulate_pod / bake_a30_pods): the seat power ramp of units.c unit_update, the unpowered tail, the five a30 paths.
 * The host cinematic test tests/pod_route_test.c: the compiled package through the opening and mission_first with the real vehicle table: all five pods fly.
 * The level wiring (src/level.c cannot be built on the host): source rules.
@@ -109,9 +109,8 @@ class RealA30Tests(unittest.TestCase):
     def test_what_cutscene_intro_still_skips(self):
         names = {i: o["name"] for i, o in enumerate(self.inv["object names"])}
         mine = [k for k in self.comp.skips if k["script"] == "mission_a30"]
-        self.assertEqual({"ai_allegiance", "objects_attach", "custom_animation", "objects_detach", "unit_enter_vehicle",
-                          "camera_set_first_person", "recording_play"}, {k["op"] for k in mine})
-        self.assertEqual(10, len(mine))                                   # ai_allegiance + 2 attaches + 3 animations + detach + the Chief's seat, first person, recording (near clip is real: CE fidelity A5)
+        self.assertEqual({"ai_allegiance", "objects_attach", "custom_animation", "objects_detach"}, {k["op"] for k in mine})
+        self.assertEqual(7, len(mine))                                    # ai_allegiance + 2 attaches + 3 animations + detach (near clip is real: CE fidelity A5; the Chief's seat, first person and recording: A2)
         for k in self.comp.skips:                                          # nothing about a pod is skipped
             for n in ("lifeboat", "intro_pod"):
                 self.assertNotIn(n, json.dumps(k))
@@ -282,15 +281,133 @@ class LevelWiringRules(unittest.TestCase):
         self.assertIn("scam.rel_name=name+1u;", body)
         follow = self.body("script_camera_follow")
         self.assertIn("vehicle_slot_of_name(scam.rel_name-1u)", follow)                               # by object name: a recycled slot does not capture the camera
-        self.assertIn("focus[0]+scam.rel_off[0]", follow)   # the bounding sphere centre plus the point's offset (P-C6)
+        self.assertIn("origin[i]=focus[i]+scam.rel_off[i]-dot*fwd[i];", follow)   # A2: the bounding sphere centre plus the point's part across the view, in world axes (observer_postcheck)
+        self.assertIn("scam.cur[i]=scam.to[i]=origin[i]-fwd[i]*distance;", follow)          # eye = focus - forward * depth: centre + point when nothing is hit
+        self.assertIn("observer_check_penetration(origin,fwd,up,&distance,0.02f);", follow)   # A2: OpenCE observer_check_penetration, safe distance 0.02
+        self.assertIn("if(dot>0.0f) dot=0.0f;", follow)
         self.assertIn("if(vi<0) return;", follow)                                                    # the object is gone: the camera stays
         self.assertTrue(self.body("render").lstrip().splitlines()[1].strip().startswith("script_camera_follow();"))
 
     def test_an_absolute_camera_set_ends_a_relative_one(self):
-        self.assertIn("scam.rel_name=0;", self.body("script_camera_set"))
+        self.assertIn("scam.rel_name=0;scam.fp_name=0;", self.body("script_camera_set"))   # and a first person one (A2)
+
+    def test_the_first_person_ops_reach_the_camera(self):
+        event = self.body("vehicle_script_event")
+        self.assertIn("if (op == CAMP_VEH_FIRST_PERSON) { script_camera_set_first_person(name, e->arg); return; }", event)
+        self.assertIn("if (op == CAMP_VEH_AIM) { script_camera_aim_recording(name, e->arg); return; }", event)
+        self.assertIn("scam.fp_row=vehicle_path_find(&vehicle_defs,(int)name,(int)recording);", self.body("script_camera_aim_recording"))
+        fp = self.body("script_camera_first_person")
+        self.assertIn("vehicle_cam_marker[v->type][scam.fp_seat]", fp)                          # unit_get_camera_position: the seat's camera marker
+        self.assertIn("1.2217305f", fp)                                                          # first_person_camera.c: 70 degrees
+        self.assertIn("if(scam.fp_name) { script_camera_first_person();return; }", self.body("script_camera_follow"))
 
     def test_the_pods_are_loaded_through_the_kinematic_mask(self):
         self.assertIn("vehicle_type_kinematic(&vehicle_defs, t)", self.body("vehicle_models_load"))
+
+
+def _level_function(name):
+    text = (ROOT / "src/level.c").read_text()
+    return re.search(rf"^static [^\n(]*\b{name}\([^\n]*\)\s*\{{[ \t]*\r?\n.*?^\}}", text, re.S | re.M).group()
+
+
+INTRO_HARNESS = r"""
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "collision.h"
+#include "vehicle.h"
+static vehicle_defs_t vehicle_defs;
+/* the stub world: one floor plane z = 0 and, when wall_x > -1e9, a wall x = wall_x (solid below it) */
+static float wall_x = -1.0e10f;
+int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    (void)radius;
+    float best = 1.0f, n[3] = { 0, 0, 0 };
+    if (a[2] > 0.0f && b[2] < 0.0f) { float f = a[2] / (a[2] - b[2]); if (f < best) { best = f; n[0] = 0; n[1] = 0; n[2] = 1; } }
+    if (a[0] > wall_x && b[0] < wall_x) { float f = (a[0] - wall_x) / (a[0] - b[0]); if (f < best) { best = f; n[0] = 1; n[1] = 0; n[2] = 0; } }
+    t->fraction = best; memcpy(t->normal, n, 12);
+    return best < 1.0f;
+}
+%FUNCTIONS%
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "pen")) {
+        float focus[3] = { 0, 0, 1 }, fwd[3] = { 0.8f, 0, 0.6f }, up[3] = { -0.6f, 0, 0.8f }, d = 4.0f;
+        observer_check_penetration(focus, fwd, up, &d, 0.02f);            /* the back ray dives into the floor */
+        printf("FLOOR %.6f\n", d);
+        float level[3] = { 1, 0, 0 }, lup[3] = { 0, 0, 1 }, d2 = 4.0f;
+        focus[2] = 3.0f;
+        observer_check_penetration(focus, level, lup, &d2, 0.02f);        /* a level ray 3 wu over the floor, probes 0.7 wu off: nothing hit */
+        printf("FREE %.6f\n", d2);
+        float d3 = 4.0f;
+        wall_x = -2.0f;                                                   /* a wall square to the view 2 wu behind the focus: every probe meets it */
+        observer_check_penetration(focus, level, lup, &d3, 0.02f);
+        printf("WALL %.6f\n", d3);
+        return 0;
+    }
+    /* aim: argv[1] vehpaths.bin, argv[2] row; prints the forward per tick */
+    FILE *f = fopen(argv[1], "rb");
+    if (!f) return 2;
+    fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *blob = malloc((size_t)size); if (fread(blob, 1, (size_t)size, f) != (size_t)size) return 2; fclose(f);
+    const dcvq_header_t *h = (const dcvq_header_t *)blob;
+    vehicle_defs.path_rows = (const dcvq_row_t *)(blob + sizeof(*h)); vehicle_defs.path_blob = blob; vehicle_defs.path_count = h->count;
+    int row = atoi(argv[2]);
+    const dcvp_header_t *p = (const dcvp_header_t *)(blob + vehicle_defs.path_rows[row].offset);
+    for (int t = 0; t < (int)p->ticks + 5; t++) { float fw[3]; script_camera_aim(row, t, fw); printf("AIM %d %.6f %.6f %.6f\n", t, fw[0], fw[1], fw[2]); }
+    return 0;
+}
+"""
+
+
+@unittest.skipUnless(CC, "host compiler unavailable")
+class IntroCameraHarness(unittest.TestCase):
+    """CE fidelity A2: the real level.c observer_check_penetration (OpenCE observer.c :1038) and script_camera_aim, copied into a host harness."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        src = Path(cls.directory.name) / "intro_camera.c"
+        functions = "\n".join(_level_function(n) for n in ("observer_ray", "observer_ray_differential", "observer_check_penetration", "script_camera_aim"))
+        functions = "#define OBSERVER_SINE_REGION_ANGLE 0.174f\n" + functions
+        src.write_text(INTRO_HARNESS.replace("%FUNCTIONS%", functions))
+        cls.exe = Path(cls.directory.name) / "intro_camera.exe"
+        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wno-unused-function", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-lm",
+                        "-o", str(cls.exe)], check=True, capture_output=True, text=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def values(self, *args):
+        out = subprocess.run([str(self.exe), *args], capture_output=True, text=True, check=True).stdout
+        return {l.split()[0]: float(l.split()[1]) for l in out.splitlines() if l.split()[0] in ("FLOOR", "FREE", "WALL")}
+
+    def test_the_penetration_check_pulls_the_eye_in(self):
+        v = self.values("pen")
+        # focus z 1, backward (-0.8, 0, -0.6) * 4.02 meets z = 0 at t = 1 / (0.6 * 4.02); the probes perturb the end, the eye stays above the floor
+        self.assertGreater(v["FLOOR"], 0.0)
+        self.assertLess(v["FLOOR"] * 0.6, 1.0 + 1e-4)                    # the eye (focus - forward * d) is not under the floor
+        self.assertAlmostEqual(v["FREE"], 4.0, places=5)                  # nothing hit: the depth is the point's
+        self.assertAlmostEqual(v["WALL"], 4.0 * 2.0 / 4.02, places=4)     # a wall square to the ray, wider than the probes: first_t (OpenCE's plain scale)
+
+    @unittest.skipUnless((A30 / "vehpaths.bin").exists() and (A30 / "campaign/inventory.json").exists(), "a30 not built")
+    def test_the_chief_aim_matches_the_reference_reader(self):
+        inventory = json.loads((A30 / "campaign/inventory.json").read_text())
+        pod = next(i for i, o in enumerate(inventory["object names"]) if o["name"] == "intro_pod_2")
+        paths = rp.unpack_paths((A30 / "vehpaths.bin").read_bytes())
+        self.assertIn((pod, 60), paths)                                   # the aim row of chief_intro_cam, keyed by the Chief's vehicle
+        row = sorted(paths).index((pod, 60))
+        ref = rp.decode_path(paths[(pod, 60)])
+        out = subprocess.run([str(self.exe), str(A30 / "vehpaths.bin"), str(row)], capture_output=True, text=True, check=True).stdout
+        worst = 0.0
+        for line in out.splitlines():
+            _, t, x, y, z = line.split()
+            want = rp.quat_frame(ref[min(int(t), len(ref) - 1)][1])[0]   # past the end: the last aim (unit_control is no longer called)
+            worst = max(worst, float(np.linalg.norm(np.array([float(x), float(y), float(z)]) - want)))
+        self.assertLess(worst, 1e-3)
+        self.assertEqual(176, len(ref))                                    # chief_intro_cam is 176 ticks
 
 
 if __name__ == "__main__":

@@ -52,7 +52,8 @@ class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_spec_constants(self):
         """SPEC D5: HEADER 52, TYPE 184, PHYSICS 152, POINT 60, POWERED 28, SUSPENSION 12, SEAT 152, PLACEMENT 44, CAMERA_TRACK 108, MATERIAL 20"""
         self.assertEqual({k: s.size for k, (s, _) in ev.SIZES.items()},
-                         dict(HEADER=52, TYPE=184, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20))
+                         dict(HEADER=56, TYPE=244, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20,
+                              SPHERE=16))   # v2 (CE fidelity F): header + off_spheres, type row + body / AI tail, the hull spheres
         self.assertEqual((ca.VEHICLE_HEAD.size, ca.VEHICLE_SUSPENSION.size, ca.RIDER_HEAD.size, ca.RIDER_ROW.size), (24, 4, 12, 48))
 
     def test_round_trip_keeps_every_field(self):
@@ -72,17 +73,17 @@ class FormatTests(unittest.TestCase):
 
     def test_tables_are_four_byte_aligned_and_in_order(self):
         blob = ev.pack(sample_model())
-        offsets = struct.unpack_from("<10I", blob, 12)
+        offsets = struct.unpack_from("<11I", blob, 12)
         self.assertTrue(all(o % 4 == 0 for o in offsets), offsets)
         self.assertEqual(list(offsets), sorted(offsets))
-        self.assertEqual(offsets[0], 52)
+        self.assertEqual(offsets[0], 56)
 
     def test_the_reader_refuses_what_it_cannot_read(self):
         blob = ev.pack(sample_model())
         with self.assertRaises(ValueError):
             ev.unpack(b"XXXX" + blob[4:])
         with self.assertRaises(ValueError):
-            ev.unpack(blob[:4] + struct.pack("<H", 2) + blob[6:])           # another version
+            ev.unpack(blob[:4] + struct.pack("<H", 1) + blob[6:])           # another version (v1: before CE fidelity F)
         with self.assertRaises(ValueError):
             ev.unpack(blob[:40])                                              # truncated header
         with self.assertRaises(ValueError):
@@ -198,7 +199,7 @@ class A30Tests(unittest.TestCase):
 
     def test_header_and_counts(self):
         magic, version, nmat, ntype, nplace, *offsets = struct.unpack_from("<4sHHHH10I", self.blob, 0)
-        self.assertEqual((magic, version, ntype, nplace), (b"DCVH", 1, 6, 31))
+        self.assertEqual((magic, version, ntype, nplace), (b"DCVH", 2, 6, 31))
         self.assertEqual(nmat, 32)                                   # one row per matg material = OpenCE material type
         self.assertLess(len(self.blob), 64 * 1024)
         self.assertEqual(ev.pack(self.v), self.blob)

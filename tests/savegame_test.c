@@ -53,6 +53,8 @@ static save_t *sample(void) {
     s->vehicles[1].riders[0] = (save_rider_t){ 0, 2, 77 };
     s->vehicles[2] = (save_vehicle_t){ .slot = 5, .placement = 3, .type = 2, .enterable = 1, .parent = 0, .parent_seat = 0xff, .serial = 7, .rider_count = 1, .com = { 1, 1, 1 }, .forward = { 0, 1, 0 }, .up = { 0, 0, 1 } };
     s->vehicles[2].riders[0] = (save_rider_t){ 0, 3, 5 };   /* the cargo seat: the vehicle in slot 4 */
+    s->vehicles[2].flags = SAVE_VEH_DAMAGED | SAVE_VEH_FLY_LIST;   /* CE fidelity F: a hurt Banshee flying a live command list (the conditional fields) */
+    s->vehicles[2].body = 0.35f; s->vehicles[2].fly_list = 2; s->vehicles[2].fly_atom = 3; s->vehicles[2].fly_radius = 2.0f;
     s->vehicles[1].rider_count = 2; s->vehicles[1].riders[1] = (save_rider_t){ 1, 1, 1 };   /* the player in the second seat of the truck */
     s->board_count = 2;
     s->board[0] = (save_board_t){ 301, 2, 1 }; s->board[1] = (save_board_t){ 77, 0, 15 };   /* marines walking to a seat */
@@ -102,6 +104,8 @@ static void test_round_trip(void) {
         for (unsigned r = 0; r < x->rider_count && r < SAVE_MAX_RIDERS; ++r) CHECK(x->riders[r].seat == y->riders[r].seat && x->riders[r].kind == y->riders[r].kind && x->riders[r].ref == y->riders[r].ref);
     }
     CHECK(b->vehicles[1].rider_count == 2 && b->vehicles[1].riders[1].kind == 1 && b->vehicles[1].riders[1].seat == 1);
+    CHECK(b->vehicles[2].body == 0.35f && b->vehicles[2].fly_list == 2 && b->vehicles[2].fly_atom == 3 && b->vehicles[2].fly_radius == 2.0f);   /* CE fidelity F */
+    CHECK(b->vehicles[1].body == 1.0f && b->vehicles[1].fly_list == -1);   /* no flag bits: the fields are not in the file, the reader's defaults (a version 6 row) */
     CHECK(b->board_count == 2 && !memcmp(b->board, a->board, sizeof(save_board_t) * 2));
     save_info_t info;
     CHECK(save_peek(&info, buffer, size) == SAVE_OK && info.map == 0 && info.difficulty == 2 && info.bsp == 3 && info.package_id == a->package_id);
@@ -200,6 +204,24 @@ static void test_a30_worst_case(void) {
         CHECK(size > 0 && size <= SAVE_MAX_BYTES);
         CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->actor_count > 0 && b->vehicle_count == 10);
         printf("a30 worst case with a full table (10 vehicles, 160 riders): %zu of %d bytes, %u units kept\n", size, SAVE_MAX_BYTES, b->actor_count);
+        /* CE fidelity G0: VEHICLE_MAX 36 (b40_a holds 35 placements). On top of a30's worst script state a full table does not fit the 30 blocks:
+         * save_pack drops the empty vehicle rows first, then the farthest units, then the other rows the player does not ride (last first); the
+         * player's vehicle always stays and the file still packs (before, it would not save at all). */
+        a->vehicle_count = SAVE_MAX_VEHICLES;
+        for (i = 0; i < SAVE_MAX_VEHICLES; ++i) {
+            a->vehicles[i] = a->vehicles[i % 8];
+            a->vehicles[i].slot = (uint8_t)i; a->vehicles[i].path_state = 0; a->vehicles[i].rider_count = i % 3 ? 1 : 0;
+            a->vehicles[i].riders[0] = (save_rider_t){ 0, (uint8_t)(i == 7 ? 1 : 2), (uint16_t)(1 + i) };   /* row 7: the player */
+        }
+        size = save_pack(a, buffer, sizeof(buffer));
+        CHECK(size > 0 && size <= SAVE_MAX_BYTES);
+        CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->vehicle_count > 0 && b->vehicle_count < SAVE_MAX_VEHICLES);
+        {
+            int player_row = 0, empty_rows = 0;
+            for (unsigned k = 0; k < b->vehicle_count; ++k) { player_row |= b->vehicles[k].slot == 7 && b->vehicles[k].riders[0].kind == 1; empty_rows += b->vehicles[k].rider_count == 0; }
+            CHECK(player_row && empty_rows == 0);   /* the player's vehicle stays, the empty rows went first */
+        }
+        printf("a full G0 table on a30's worst script state: %u of %d vehicle rows kept, %u units, %zu of %d bytes\n", b->vehicle_count, SAVE_MAX_VEHICLES, b->actor_count, size, SAVE_MAX_BYTES);
         a->vehicle_count = 0;
         size = save_pack(a, buffer, sizeof(buffer));
     }

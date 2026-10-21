@@ -118,7 +118,8 @@ def weapon_sound_tags(path):
     if not path.exists():
         return set()
     keys = {"fire", "misfire", "empty", "pickup_sound", "throw_sound", "explosion_sound", "detonation_sound", "started_sound",
-            "default_sound", "potential_sound", "anim_sound", "damage_sound"}
+            "default_sound", "potential_sound", "anim_sound", "damage_sound",
+            "charge_sound", "super_sound", "charging_sound"}   # weapons.bin v6 (CE fidelity G): the charge attachment start, the super detonation, a trigger's charging effect
     out = set()
 
     def walk(v, key=None):

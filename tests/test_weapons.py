@@ -51,16 +51,20 @@ class HostTests(unittest.TestCase):
 
 
 class Bin:
-    """weapons.bin v5 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin v6 split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
         h = struct.unpack_from(ex.HEADER, self.data, 0)
         self.header = h
-        magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo = h
+        (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
+         nvw, nmt, vfo, mto, so, vc, _pad, *vc_damage) = h
+        self.vehicle_collision, self.vehicle_collision_damage = vc, tuple(vc_damage)
         self.player_body = player
         d = self.data
-        self.weapons = [struct.unpack_from(ex.WEAPON, d, wo + 200 * i) for i in range(nw)]
+        every = [struct.unpack_from(ex.WEAPON, d, wo + 200 * i) for i in range(nw)]
+        self.weapons, self.vehicle_weapons = every[:8], every[8:]   # v6: the vehicle weapons follow the eight kinds
+        assert nvw == nw - 8
         self.triggers = [d[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
         self.grenades = [struct.unpack_from(ex.GRENADE, d, go + 76 * i) for i in range(ng)]
         self.variants = {v[0]: v for v in (struct.unpack_from(ex.VARIANT, d, vo + 144 * i) for i in range(nv))}
@@ -69,14 +73,19 @@ class Bin:
         self.responses = [struct.unpack_from(ex.RESPONSE, d, ro + 60 * i) for i in range(nr)]
         self.difficulty = struct.unpack_from(ex.DIFFICULTY, d, dfo)
         self.aifire = [struct.unpack_from(ex.AIFIRE, d, afo + 192 * i) for i in range(nv)]
-        self.damages = [struct.unpack_from(ex.DAMAGE, d, dmo + 140 * i) for i in range(ndm)]
+        self.damages = [struct.unpack_from(ex.DAMAGE, d, dmo + 144 * i) for i in range(ndm)]
         self.projdmg = [struct.unpack_from(ex.PROJDMG, d, pdo + 4 * i) for i in range(npj)]
         self.bodies = [struct.unpack_from(ex.BODY, d, bdo + 512 * i) for i in range(nbd)]
-        self.melee = [struct.unpack_from(ex.MELEE, d, mo + 40 * i) for i in range(nw)]
-        self.melee_sounds = struct.unpack_from(ex.MELEE_MATERIALS, d, mo + 40 * nw)
+        self.melee = [struct.unpack_from(ex.MELEE, d, mo + 40 * i) for i in range(8)]   # the eight kinds only
+        self.melee_sounds = struct.unpack_from(ex.MELEE_MATERIALS, d, mo + 40 * 8)
         self.melee_off = mo
-        self.end = mo + 40 * nw + 132
         assert mo == bdo + 512 * nbd   # the melee block follows the bodies
+        assert vfo == mo + 40 * 8 + 132 and mto == vfo + 192 * nvw and so == mto + 228 * nmt   # v6 blocks
+        self.vfire = [struct.unpack_from(ex.AIFIRE, d, vfo + 192 * i) for i in range(nvw)]
+        self.mounts = [struct.unpack_from(ex.MOUNT, d, mto + 228 * i) for i in range(nmt)]
+        self.trigger_sounds = struct.unpack_from("<%dI" % nt, d, so)
+        self.super_sounds = struct.unpack_from("<%dI" % npj, d, so + 4 * nt)
+        self.end = so + 4 * (nt + npj)
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -154,9 +163,9 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 5, 8, 2))
-        self.assertEqual(len(self.data), self.bin.end)                           # the thirteen blocks follow each other exactly
-        self.assertEqual(wo, 80)
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 6, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles
+        self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
+        self.assertEqual(wo, 112)
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
@@ -187,7 +196,7 @@ class WeaponsBinTests(unittest.TestCase):
         self.assertEqual(head[34], 25.0)                                   # damage_min
         self.assertEqual(fp_ticks(rifle)[ex.FP_SLOTS.index(11)], 11)       # the rifle's put-away clip
         self.assertEqual(fp_ticks(pistol)[ex.FP_SLOTS.index(11)], 0)
-        self.assertEqual((pistol[60], pistol[61], pistol[62]), (1, 2.0, 2.0))   # the pistol zooms once, at 2x
+        self.assertEqual((pistol[60], pistol[62], pistol[63]), (1, 2.0, 2.0))   # the pistol zooms once, at 2x
         head, effects = self.trigger(1)
         self.assertAlmostEqual(head[1], 15.0)
         self.assertEqual((effects[0][3], effects[0][5]), (1366, 1382))   # the rifle has its own dry fire sound
@@ -246,7 +255,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_projectiles(self):
         b = self.bin
-        self.assertEqual((len(b.projectiles), len(b.responses)), (7, 47))
+        self.assertEqual((len(b.projectiles), len(b.responses)), (10, 54))   # v6: + the hog bullet, the tank shell and the tank bullet (cinematic vehicles)
         pistol, rifle, pp = b.projectile(0), b.projectile(1), b.projectile(2)
         self.assertEqual((pistol[0], pistol[5]), (2159, 40.0))
         self.assertAlmostEqual(pistol[2], 10.0, places=4)
@@ -286,7 +295,7 @@ class WeaponsBinTests(unittest.TestCase):
         self.assertEqual(b.variants[2648][22], 2)                          # grunt plasma pistol
         self.assertEqual(b.variants[2406][22], 0)                          # crewman pistol
         self.assertEqual(b.variants[1745][22], 0xFFFF)                     # captain: unarmed
-        self.assertEqual(len(b.triggers), 5)                               # a10 has no actor weapon of its own
+        self.assertEqual(len(b.triggers), 8)                               # a10 has no actor weapon of its own; v6: + hog gun 1, scorpion cannon 2
 
 
 def near(a, b, tol=1e-5):
@@ -322,11 +331,11 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual(struct.calcsize(ex.HEADER), 80)
-        self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 140, 4, 512])
-        self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 7, 7))
-        self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (16, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s
-        self.assertEqual(ex.VERSION, 5)
+        self.assertEqual(struct.calcsize(ex.HEADER), 112)
+        self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
+        self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
+        self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
+        self.assertEqual(ex.VERSION, 6)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -581,15 +590,15 @@ class C40WeaponsBinTests(unittest.TestCase):
         self.assertEqual([w[0] for w in b.weapons], [1966, 2042, 1198, 895, 2085, 1884, 1818, 2344])
         self.assertEqual([w[5] for w in b.weapons], [1, 1, 2, 1, 1, 1, 1, 1])
         self.assertEqual([w[6] for w in b.weapons], [0, 1, 2, 4, 5, 6, 7, 8])
-        self.assertEqual(len(b.triggers), 12)                              # 9 player triggers + sentinel beam + 2 fuel rods
-        self.assertEqual((len(b.projectiles), len(b.responses)), (13, 73))
+        self.assertEqual(len(b.triggers), 18)                              # 9 player triggers + sentinel beam + 2 fuel rods; v6: + 6 vehicle triggers
+        self.assertEqual((len(b.projectiles), len(b.responses)), (19, 78))   # v6: + banshee bolt, fuel rod, turret bolt, ghost bolt, mortar, hog bullet
         self.assertLessEqual(len(b.projectiles), 24)                       # MAX_PROJECTILES, MAX_RESPONSES in src/weapon.c
         self.assertLessEqual(len(b.responses), 96)
 
     def test_sniper(self):
         b = self.bin
         sniper = b.weapons[4]
-        self.assertEqual((sniper[60], round(sniper[61], 3), round(sniper[62], 3)), (2, 2.0, 8.0))   # two zoom levels, 2x then 8x
+        self.assertEqual((sniper[60], round(sniper[62], 3), round(sniper[63], 3)), (2, 2.0, 8.0))   # two zoom levels, 2x then 8x
         head, _ = b.trigger(4)
         self.assertEqual(head[-1], 1)                                      # hitscan
         proj = b.projectile(4)
@@ -658,7 +667,8 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1:3], (5, 8), name)
+            self.assertEqual(b.header[1], 6, name)
+            self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)
             for w in b.weapons:   # a kind the map lacks is a zeroed record without triggers
@@ -714,6 +724,7 @@ class AllMapsTests(unittest.TestCase):
                 self.assertTrue(d[0] <= 3 and all(math.isfinite(x) for x in d[3:]), name)
             used = {s for slots in b.projdmg for s in slots if s != 255}
             used |= {s for m in b.melee for s in m[8:10] if s != 255}      # the melee jpt!s and their responses
+            used |= {b.vehicle_collision} - {0xFFFF}                         # v6: the run-over jpt! (matg falling damage)
             self.assertEqual(used, set(range(len(b.damages))), name)       # no damage effect nothing refers to
             for w, m in zip(b.weapons, b.melee):                           # the melee block (OpenCE units.c:9153 / bipeds.c:4389)
                 if w[0] == NONE:
@@ -758,6 +769,84 @@ class AllMapsTests(unittest.TestCase):
         expected = {"a30": 2, "a50": 2, "b30": 2, "b40": 2, "c10": 2, "c40": 2, "d20": 2}
         built = {p.parent.name for p in (ROOT / "assets_build").glob("*/weapons.bin")}
         self.assertEqual(have, {k: v for k, v in expected.items() if k in built})
+
+
+B40 = ROOT / "assets_build/b40/weapons.bin"
+
+
+@unittest.skipUnless(B40.exists(), "b40 weapons.bin not built")
+class VehicleWeaponTests(unittest.TestCase):
+    """weapons.bin v6: the vehicle weapons, their mounts, the gunners' fire rows and the charge / super detonation sounds (CE fidelity G / V1,
+    docs/WEAPON_AUDIT.md "Vehicle weapons"), and the runtime (tests/vehweapon_test.c over b40)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bin = Bin(B40)
+        cls.info = __import__("json").loads((B40.parent / "weapons.json").read_text(encoding="utf-8"))
+
+    def test_records_follow_the_kinds(self):
+        b, info = self.bin, self.info
+        paths = [w["path"] for w in info["vehicle_weapons"]]
+        self.assertEqual(paths, ["vehicles\\warthog\\warthog gun", "vehicles\\banshee\\banshee gun", "vehicles\\scorpion\\scorpion cannon",
+                                 "vehicles\\c gun turret\\c gun turret gun", "vehicles\\ghost\\ghost gun", "vehicles\\wraith\\wraith mortar"])
+        self.assertEqual(len(b.vehicle_weapons), 6)
+        self.assertEqual([w[0] for w in b.vehicle_weapons], [w["tag"] for w in info["vehicle_weapons"]])
+        for w in b.vehicle_weapons:   # the triggers sit after every player and actor trigger
+            self.assertTrue(w[6] >= 9 and w[6] + w[5] <= len(b.triggers))
+        # chamber ticks (weapons.c:1591): fuel rod / tank cannon 4 s, ghost / mortar 0.3 s, the hog gun and the turret none
+        self.assertEqual([w[61] for w in b.vehicle_weapons], [0, 120, 120, 0, 9, 9])
+        self.assertEqual([w["magazine"] for w in info["vehicle_weapons"]], [[0, 0, 0], [1, 9999, 9999], [1, 9999, 9999], [0, 0, 0], [50, 300, 300], [10, 50, 50]])
+
+    def test_gunner_fire_rows(self):
+        """actor_combat.c:441: the gunner fires with the weapon's `actor firing parameters`."""
+        b, info = self.bin, self.info
+        self.assertEqual([w["firing"]["firing_path"] for w in info["vehicle_weapons"]],
+                         ["vehicles\\warthog\\warthog gunner", "vehicles\\banshee\\banshee pilot", "vehicles\\scorpion\\scorpion pilot",
+                          "vehicles\\c gun turret\\c gun turret gunner", "vehicles\\ghost\\ghost pilot", "vehicles\\wraith\\wraith pilot"])
+        for row, w in zip(b.vfire, info["vehicle_weapons"]):
+            self.assertEqual(row[0], w["firing"]["firing_tag"])
+            self.assertEqual(row[1], 0xFFFF)   # no body: the vehicle's own collision is phase F / V2
+            self.assertGreater(row[9], 0.0)    # maximum firing distance
+
+    def test_mounts(self):
+        info = self.info
+        by_path = {m["path"]: m for m in info["mounts"]}
+        self.assertEqual(sorted(m[0] for m in self.bin.mounts), [m[0] for m in self.bin.mounts])   # sorted by vehi tag
+        hog, banshee, ghost, turret = (by_path[f"vehicles\\{p}"] for p in ("warthog\\warthog", "banshee\\banshee", "ghost\\ghost", "c gun turret\\c gun turret"))
+        self.assertEqual((hog["flags"], len(hog["primary"]), len(hog["secondary"])), (1, 1, 0))
+        self.assertAlmostEqual(hog["yaw"][1] - hog["yaw"][0], 2 * math.pi, places=4)     # 2 frames x 90 degrees each way
+        self.assertEqual([round(math.degrees(x)) for x in hog["pitch"]], [-15, 35])
+        self.assertEqual((banshee["flags"], len(banshee["primary"]), len(banshee["secondary"])), (2, 2, 1))   # no aiming screen, AI cannot rotate
+        self.assertEqual((ghost["flags"], ghost["yaw"], len(ghost["primary"])), (3, [0.0, 0.0], 2))
+        self.assertEqual(len(turret["primary"]), 3)
+        self.assertAlmostEqual(hog["aim_velocity"], math.pi, places=4)
+
+    def test_charge_and_super_sounds(self):
+        """The plasma pistol's charge (an lsnd attachment's start sound, no trigger charging effect anywhere) and the needle's super detonation."""
+        for path in sorted((ROOT / "assets_build").glob("*/weapons.bin")):
+            b = Bin(path)
+            info = __import__("json").loads((path.parent / "weapons.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(b.trigger_sounds), {NONE}, path.parent.name)   # weapons.c:2915 reads a null tag in every shipped trigger
+            pp = info["weapons"][2]
+            if not pp.get("missing"):
+                self.assertNotEqual(pp["charge_sound"], NONE, path.parent.name)
+                self.assertEqual(b.weapons[2][64], pp["charge_sound"])
+            for k, p in enumerate(info["projectiles"]):
+                self.assertEqual(b.super_sounds[k], p["super_sound"])
+                self.assertEqual(p["super_sound"] != NONE, p["path"] == "weapons\\needler\\needle", (path.parent.name, p["path"]))
+            self.assertEqual(len(b.data), b.end)
+
+    def test_vehicle_collision_damage(self):
+        """matg falling damage `vehicle collision damage` (physics.c:1150, the run-over): 1000 on every map, its jpt! in the damage block."""
+        for path in sorted((ROOT / "assets_build").glob("*/weapons.bin")):
+            b = Bin(path)
+            self.assertLess(b.vehicle_collision, len(b.damages), path.parent.name)
+            self.assertEqual(b.vehicle_collision_damage, (1000.0, 1000.0, 1000.0), path.parent.name)
+
+    def test_runtime(self):
+        out = run_c("vehweapon_test.c", ["vehweapon.c", "weapon.c", "collision.c"], [B40], ["-Dmemalign(a,n)=malloc(n)"])
+        self.assertNotIn("FAIL", out, out)
+        self.assertTrue(out.rstrip().endswith("ok"), out)
 
 
 if __name__ == "__main__":

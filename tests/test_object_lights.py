@@ -467,8 +467,8 @@ class WiringTests(unittest.TestCase):
         bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         self.assertIn('"object-lights": ["tools/assets/export_object_lights.py"]', a10)
         self.assertIn('"object-lights": [T + "export_object_lights.py", *m]', bm)
-        self.assertIn('".dco", ".dcn", ".dcl")', a10)
-        self.assertIn('".dco", ".dcn", ".dcl")', bm)
+        self.assertIn('".dco", ".dcn", ".dcl"', a10)   # staged (later sidecars such as .dlu and .dyl follow it)
+        self.assertIn('".dco", ".dcn", ".dcl"', bm)
         import build_a10
         import build_map
         steps = list(build_a10.STEPS)

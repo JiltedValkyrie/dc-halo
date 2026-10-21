@@ -62,7 +62,7 @@ static int create_at_start(int row, float dx) {
 }
 
 static void test_load(void) {
-    CHECK(defs.path_count == 47, "the a30 file holds 47 paths (4 foehammer chains, 13 dropship chains, 4 Banshee flights and 5 lifepod entries), has %u", defs.path_count);
+    CHECK(defs.path_count == 48, "the a30 file holds 48 paths (4 foehammer chains, 13 dropship chains, 4 Banshee flights, 5 lifepod entries and the Chief's aim row, CE fidelity A2), has %u", defs.path_count);
     CHECK(defs.kinematic_mask != 0 && vehicle_type_kinematic(&defs, 1) && vehicle_type_kinematic(&defs, 2) && vehicle_type_kinematic(&defs, 3) && vehicle_type_kinematic(&defs, 4) && !vehicle_type_kinematic(&defs, 0),
           "the Banshee (palette type 1, P-C4), the Pelican (2), the c_dropship (3) and the lifepod_entry (4, P-C5) are kinematic: mask %x", defs.kinematic_mask);
     unsigned pelican_rows = 0, dropship_rows = 0, banshee_rows = 0, pod_rows = 0;
@@ -73,7 +73,7 @@ static void test_load(void) {
         CHECK(vehicle_path_ticks(&defs, (int)i) >= 2, "row %u has ticks", i);
         CHECK(vehicle_path_find(&defs, defs.path_rows[i].name_index, defs.path_rows[i].recording) == (int)i, "find returns the row %u", i);
     }
-    CHECK(pelican_rows == 9 && dropship_rows == 29 && banshee_rows == 4 && pod_rows == 5, "9 Pelican paths, 29 dropship paths, 4 Banshee flights and 5 pod paths, have %u, %u, %u and %u", pelican_rows, dropship_rows, banshee_rows, pod_rows);
+    CHECK(pelican_rows == 9 && dropship_rows == 29 && banshee_rows == 4 && pod_rows == 6, "9 Pelican paths, 29 dropship paths, 4 Banshee flights and 6 pod rows (5 pod paths, 1 aim row), have %u, %u, %u and %u", pelican_rows, dropship_rows, banshee_rows, pod_rows);
     CHECK(vehicle_path_find(&defs, defs.path_rows[0].name_index, 9999) == -1, "an unknown recording has no path");
     CHECK(vehicle_path_find(&defs, 639, defs.path_rows[0].recording) == -1, "an unknown object has no path");
 

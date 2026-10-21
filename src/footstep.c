@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "footstep.h"
+#include "matfx.h"
 #include "collision.h"
 #include "sfx.h"
 
@@ -199,8 +200,9 @@ static void start_clip(uint32_t tag, int volume, int pan) {
     stats.played++;
 }
 
-/* material_effect_visible, then biped_make_footstep -> material_effect_new_from_point -> material_effect_new for one foot. */
-static void emit(int foot, int event, const float pos[3]) {
+/* material_effect_visible, then biped_make_footstep -> material_effect_new_from_point -> material_effect_new for one foot: the effect
+ * (:114, src/matfx.c, which also decides by the VIDEO PARTICLES tier) and the sound (:131). player: the player's own feet. */
+static void emit(int foot, int event, const float pos[3], int player) {
     stats.events++;
     if (foot < 0 || (unsigned)foot >= T.foot_count) return;
     if (distance_sqr_to_eye(pos) >= FOOT_CULL_DISTANCE * FOOT_CULL_DISTANCE) { stats.culled++; return; }
@@ -208,12 +210,13 @@ static void emit(int foot, int event, const float pos[3]) {
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; return; }
     if (t.material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
+    float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
+                    a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
+    matfx_foot(foot, event, t.material, at, t.normal, player);
     uint16_t snd = foot_snd((unsigned)foot, (unsigned)event, t.material);
     if (snd == FOOT_NO_SND) { stats.silent++; return; }
     uint32_t tag;
     memcpy(&tag, T.snds + snd * SND_BYTES, 4);
-    float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
-                    a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* the sound sits at the hit point + 0.01 * normal */
     float fade;
     int pan;
     spatial(at, &fade, &pan);
@@ -222,9 +225,9 @@ static void emit(int foot, int event, const float pos[3]) {
     start_clip(tag, volume, pan);
 }
 
-static void emit_both(int foot, int event, const float pos[3]) {
-    emit(foot, event, pos);   /* contact point 0 and 1: jump, land and shuffle sound on both feet */
-    emit(foot, event, pos);
+static void emit_both(int foot, int event, const float pos[3]) {   /* the player's feet */
+    emit(foot, event, pos, 1);   /* contact point 0 and 1: jump, land and shuffle sound on both feet */
+    emit(foot, event, pos, 1);
 }
 
 /* ---- the player ---- */
@@ -252,7 +255,7 @@ static void player_tick(void) {
         if (m2 > MOVING_MAGNITUDE2 && frames && (left || right)) {
             if ((unsigned)player.frame == left || (unsigned)player.frame == right)   /* one foot per frame; both feet share a point here */
                 /* the stand seat plays the run event, every other seat the walk event (bipeds.c:2081) */
-                emit(T.player_foot, in->crouched ? FOOT_WALK : FOOT_RUN, in->feet);
+                emit(T.player_foot, in->crouched ? FOOT_WALK : FOOT_RUN, in->feet, 1);
         }
         if (frames && ++player.frame >= (int)frames) player.frame = c[1];   /* loop_frame_index, 0 when the clip has none */
         player.stop_ticks = 1;
@@ -320,7 +323,7 @@ void footstep_actor_step(int slot, uint32_t id, int foot, const float feet[3], u
     if (n > FOOT_MAX_TICKS) n = FOOT_MAX_TICKS;
     for (uint32_t k = n; k > 0; k--) {
         unsigned frame = (tick - k + 1) % frames;   /* the frame sync_actor_models poses for that tick */
-        if (frame == left || frame == right) emit(foot, FOOT_RUN, feet);
+        if (frame == left || frame == right) emit(foot, FOOT_RUN, feet, 0);
     }
     a->last_tick = tick;
 }

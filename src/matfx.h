@@ -1,0 +1,77 @@
+/* Material effects: the effect half of OpenCE effects/material_effects.c material_effect_new (:114-129). A foot event in water
+ * (units/bipeds.c biped_make_footstep -> material_effect_new_from_point) and a slipping vehicle mass point (units/vehicles.c
+ * create_slipping_effects :1820) start the effect tag their foot table names for (event, material); this module runs that effect
+ * the way effects/effects.c does (events with delay, duration and skip fraction: effect_update :2182; particle rows spread over the
+ * event by their distribution function: effect_generate_particles :1900) and spawns its particles into the fx pool (fx.h
+ * fx_spawn_sprite) with the part tag's sprite, life, fade, radius animation and point physics.
+ * Data: sfx/matfx.bin (tools/assets/export_matfx.py). docs/CAMPAIGN_PRESENTATION.md "Material effects": the trace, every departure.
+ * Cosmetic: no state of this module is ever checkpointed. Pointer-free state; the loaded tables are one buffer, read by offset.
+ *
+ * Who makes them (VIDEO PARTICLES, DREAMCAST ADAPTATION: the Dreamcast pool is 32..128 sprites, OpenCE draws hundreds):
+ *   index 0 (32):     the player's feet only (in Halo CE only water has a foot effect)
+ *   index 1 (64):     + the tyres of the vehicle the player rides
+ *   index 2 (128):    + every actor's feet and every vehicle within MATFX_CULL_DISTANCE of the camera
+ *   index 3 (Xtreme): every vehicle, and every particle count as the effect tag has it
+ * Below Xtreme each particle row's count is scaled by matfx_count_scale (rounded at random, so the average holds). */
+#ifndef HALO_MATFX_H
+#define HALO_MATFX_H
+
+#include <stdint.h>
+#include "fx.h"
+
+#define MATFX_EVENTS 11              /* foot events 0..5 (bipeds), 9 / 10 (vehicles.c create_slipping_effects) */
+#define MATFX_MATERIALS 32
+#define MATFX_EMITTERS 8             /* particle rows per event: OpenCE effect->particle_counts (effects.c :2430 port cap) */
+#define MATFX_LIVE 24                /* live effects (DREAMCAST ADAPTATION: OpenCE's effect pool is shared with every other effect) */
+#define MATFX_MAX_EVENTS_PER_UPDATE 8   /* effects.c:194 MAXIMUM_EFFECT_EVENTS_PER_UPDATE */
+#define MATFX_CULL_DISTANCE 10.0f    /* material_effects.c material_effect_visible: 10 wu; the tier 2 vehicle reach too */
+#define MATFX_TIERS 4
+#define MATFX_EVENT_SLIP 9           /* vehicles.c :1866 a mass point without the `metallic` flag (HYPOTHESIS: names of 9 / 10) */
+#define MATFX_EVENT_SLIP_METALLIC 10 /* ... with it */
+
+typedef struct {
+    uint32_t requests;    /* matfx_foot / matfx_vehicle calls */
+    uint32_t tier_skip;   /* left out by the PARTICLES tier */
+    uint32_t no_recipe;   /* the foot table has no effect for (event, material): OpenCE makes nothing either */
+    uint32_t started;     /* effects started */
+    uint32_t recycled;    /* the live table was full: the oldest effect made room (effects.c effect_allocate :1515 deletes one too) */
+    uint32_t invisible;   /* deleted outside the camera's PVS (effect_update :2297-2324) */
+    uint32_t particles;   /* sprites spawned into the fx pool */
+} matfx_stats_t;
+
+int matfx_load(const char *path);     /* sfx/matfx.bin; 0 ok, -1 missing or bad (no material effects) */
+void matfx_free(void);
+int matfx_loaded(void);
+void matfx_reset(void);               /* live effects and counters; keeps the tables */
+void matfx_set_tier(int tier);        /* VIDEO PARTICLES index 0..3, clamped */
+int matfx_tier(void);
+float matfx_count_scale(int tier);    /* the particle count factor of a tier (1 at Xtreme) */
+/* The camera's potentially visible set: fn(p) != 0 when a point's cluster is in it (scenario_location_potentially_visible_local).
+ * NULL: every point is visible. */
+void matfx_set_visible_fn(int (*fn)(const float p[3]));
+/* Once per frame: the camera position (tier distance test) and whether the view is first person (a row made `only in third person`
+ * is not drawn in first person and the other way round: effects.c :2153-2156). */
+void matfx_frame(const float eye[3], int first_person);
+
+/* The foot table of a vehi tag (its `material effects`), -1 none. */
+int matfx_vehicle_foot(uint32_t vehi_tag);
+
+/* A foot event of footsteps.bin foot `foot` (the same order) on `material` at `point` (the hit point + 0.01 normal, as
+ * material_effect_new places it) with the surface normal; player 1 for the player's feet. Scale 0 (biped_make_footstep :2006). */
+void matfx_foot(int foot, int event, unsigned material, const float point[3], const float normal[3], int player);
+/* A vehicle mass point slipping (create_slipping_effects): foot from matfx_vehicle_foot, event 9 / 10, the contact point and the
+ * effect forward, scale = PIN((speed - 0.03) * 4.545). ridden: the player sits in it. */
+void matfx_vehicle(int foot, int event, unsigned material, const float point[3], const float forward[3], float scale, int ridden);
+
+/* Advance the live effects by dt and spawn their particles into fx. An effect started since the last call first runs the zero step
+ * effect_new_unattached_from_markers runs at creation (effect_update(index, 0)). */
+void matfx_update(fx_t *fx, float dt);
+
+unsigned matfx_live(void);
+const matfx_stats_t *matfx_stats(void);
+
+/* OpenCE helpers, exposed for the host test */
+float matfx_distribution_integral(int function, float fraction);                       /* effect_evaluate_function_integral */
+void matfx_tint(int mode, const float lower[3], const float upper[3], float t, float out[3]);   /* rgb_colors_interpolate */
+
+#endif

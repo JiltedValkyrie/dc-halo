@@ -1,0 +1,444 @@
+"""Dynamic lights (CE fidelity plan B2/B3): src/objfunc.c (OpenCE periodic / transition / object functions), src/dynlight.c (the .dyl file, the
+frame list, the per object pick, the per vertex term, the gel) and tools/assets/export_dynamic_lights.py. The oracles below are the OpenCE formulas
+(math/periodic_functions.c, objects/objects.c object_compute_function_values, objects/object_lights.c, bitmaps/bitmap_utilities.c)."""
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import export_dynamic_lights as edl  # noqa: E402
+import object_functions as of  # noqa: E402
+
+
+def build(exe_name, sources):
+    cc = shutil.which(os.environ.get("CC", "gcc"))
+    if not cc:
+        raise unittest.SkipTest("host gcc unavailable")
+    tmp = tempfile.mkdtemp()
+    exe = Path(tmp) / exe_name
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                    *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
+    return tmp, exe
+
+
+def run(exe, lines, *args):
+    out = subprocess.run([str(exe), *map(str, args)], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True).stdout
+    return out.strip().splitlines()
+
+
+# ---- the OpenCE oracles ----
+def periodic_table(kind):
+    """periodic_function_build_table for the deterministic types (one, zero, cosine, diagonal wave, slide, jitter / wander)."""
+    i = np.arange(1024, dtype=np.float32)
+    x = i * np.float32(0.027343748)
+    if kind == 2:
+        v = np.cos(x * np.float32(6.2831855))
+    elif kind == 6:
+        v = np.fmod(x, 1.0)
+    elif kind == 4:
+        v = np.fmod(x, 1.0)
+        v = np.where(v < 0.5, v * 2.0, 1.0 - (v - 0.5) * 2.0)
+    elif kind == 1:
+        v = np.zeros(1024)
+    else:
+        raise ValueError(kind)
+    if kind != 6:
+        lo, hi = v.min(), v.max()
+        v = (v - lo) / (hi - lo) if hi != lo else v
+    return np.clip((v * 255.0).astype(np.int64), 0, 255)
+
+
+def periodic(kind, t):
+    if kind == 0:
+        return 1.0
+    table = periodic_table(kind)
+    t *= 25.6
+    frac = math.fmod(t, 1.0)
+    i = int(t - frac) & 1023
+    a, b = table[i] / 255.0, table[(i + 1) & 1023] / 255.0
+    if kind == 6:
+        if a > 0.75 and b < 0.25:
+            b += 1.0
+        r = (1 - frac) * a + b * frac
+        return r - 1.0 if r > 1.0 else r
+    return (1 - frac) * a + b * frac
+
+
+def fn(**k):
+    d = {"flags": 0, "inverse_period": 1.0, "scale_period_by": 0, "wave": 0, "scale_function_by": 0, "wobble_wave": 0, "wobble_period": 0.0,
+         "wobble_magnitude": 0.0, "square_threshold": 0.0, "step_count": 0, "map_to": 0, "inverse_step": 0.0, "inverse_sawtooth": 0.0, "add": 0,
+         "scale_result": 0, "bounds_mode": 0, "turn_off": -1, "lower": 0.0, "upper": 1.0, "inverse_bounds": 1.0, "scale_by": 0.0}
+    d.update(k)
+    return d
+
+
+class ObjfuncTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp, cls.exe = build("objfunc_test.exe", ["tests/objfunc_test.c", "src/objfunc.c"])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def records(self, fns):
+        path = Path(self.tmp) / "fns.bin"
+        path.write_bytes(b"".join(of.pack(f) for f in fns))
+        return path
+
+    def test_record_is_64_bytes_and_packs_the_tag_fields(self):
+        node = {"flags": 4, "period": 0.5, "scale period by": "none", "function": "cosine", "scale function by": "a in", "wobble function": "one",
+                "wobble period": 0.0, "wobble magnitude": 0.0, "square wave threshold": 0.0, "step count": 0, "map to": "early", "sawtooth count": 0,
+                "add": "b out", "scale result by": "none", "bounds mode": "clip and normalize", "bounds": (0.5, 1.0), "turn off with": 2,
+                "scale by": 0.0, "inverse bounds": 2.0, "inverse sawtooth": 0.0, "inverse step": 0.0, "inverse period": 2.0, "usage": ""}
+        d = of.function_dict(node)
+        self.assertEqual((d["wave"], d["scale_function_by"], d["add"], d["map_to"], d["bounds_mode"], d["turn_off"]), (2, 1, 6, 1, 1, 2))
+        self.assertEqual(len(of.pack(d)), 64)
+
+    def test_periodic_matches_the_opence_tables(self):
+        ts = [0.0, 0.013, 0.2, 0.5, 0.71, 1.37, 3.9, 17.25, 39.99]
+        lines = [f"P {k} {t}" for k in (0, 1, 2, 4, 6) for t in ts]
+        got = [float(v) for v in run(self.exe, lines)]
+        want = [periodic(k, t) for k in (0, 1, 2, 4, 6) for t in ts]
+        for g, w in zip(got, want):
+            self.assertAlmostEqual(g, w, delta=1.5 / 255)
+
+    def test_one_and_unknown_types_read_one(self):
+        self.assertEqual(run(self.exe, ["P 0 3.3", "P 99 1", "P -1 0.5"]), ["1", "1", "1"])
+
+    def test_slide_stays_in_unit_range_and_spark_noise_are_bounded(self):
+        vals = [float(v) for v in run(self.exe, [f"P {k} {t / 7.0}" for k in (6, 7, 8, 11, 3, 5, 9, 10) for t in range(200)])]
+        self.assertTrue(all(0.0 <= v <= 1.0 + 1e-6 for v in vals))
+
+    def test_transition_tables(self):
+        got = [float(v) for v in run(self.exe, ["T 0 0.3", "T 1 0.25", "T 3 0.5", "T 5 0.5", "T 1 2.0", "T 4 -1", "T 9 0.4"])]
+        want = [0.3, 0.5, 0.25, 0.5, 1.0, 0.0, 0.4]
+        for g, w in zip(got, want):
+            self.assertAlmostEqual(g, w, delta=1.5 / 255)
+
+    def test_scaled_by_device_power_clip(self):
+        """The alert light's function: one, scaled by a in (the device power), clip 0..1; inactive at 0 (lower + epsilon)."""
+        path = self.records([fn(wave=0, scale_function_by=1)])
+        out = run(self.exe, ["C 0 0 0 0 0 0", "C 0 1 1 0 0 0", "C 0 2 0.4 0 0 0"], path)
+        self.assertEqual([o.split()[0] for o in out], ["0", "1", "0.400000006"])
+        self.assertEqual([o.split()[-1] for o in out], ["0", "1", "1"])
+
+    def test_clip_and_normalize_bounds(self):
+        """a30 torpedo bridge: bounds 0.5..1 clip and normalize (inverse bounds 2)."""
+        path = self.records([fn(scale_function_by=1, bounds_mode=1, lower=0.5, upper=1.0, inverse_bounds=2.0)])
+        out = run(self.exe, ["C 0 0 0.75 0 0 0", "C 0 0 0.3 0 0 0", "C 0 0 1 0 0 0"], path)
+        self.assertAlmostEqual(float(out[0].split()[0]), 0.5, places=5)
+        self.assertEqual(out[1].split()[0], "0")
+        self.assertEqual(out[1].split()[-1], "0")
+        self.assertAlmostEqual(float(out[2].split()[0]), 1.0, places=5)
+
+    def test_turn_off_invert_add_and_phase(self):
+        path = self.records([fn(scale_function_by=1), fn(wave=1, flags=1, turn_off=0), fn(wave=2, inverse_period=1.0, add=5)])
+        out = run(self.exe, ["C 0 0 0 0 0 0", "C 3 15 1 0 0 0"], path)
+        a = out[0].split()
+        self.assertEqual(a[1], "1")                # zero inverted -> 1, but function 0 is inactive: function 1 is turned off with it
+        self.assertEqual(int(a[-1]) & 2, 0)
+        b = out[1].split()
+        huh = (57 * 3 + 15) * 0.033333335
+        self.assertAlmostEqual(float(b[2]), min(1.0, periodic(2, huh) + 1.0), delta=2 / 255)   # cosine + a out (1), clipped to 1
+
+    def test_scale_to_fit(self):
+        path = self.records([fn(wave=0, bounds_mode=2, lower=0.25, upper=0.75)])
+        self.assertAlmostEqual(float(run(self.exe, ["C 0 0 0 0 0 0"], path)[0].split()[0]), 0.75, places=5)
+
+
+def light(**k):
+    d = {"object": 0, "function": 0, "change_color": -1, "flags": 1, "interp": 0, "radius": 2.0, "rmod": (1.0, 1.0), "cos_falloff": -1.0,
+         "cos_cutoff": -1.0, "col_lo": (0.0, 0.0, 0.0, 0.0), "col_hi": (0.0, 1.0, 0.17, 0.19), "gel": -1, "gel_fn": (0, 0, 0),
+         "gel_period": (1.0, 1.0, 1.0), "marker": "light"}
+    d.update(k)
+    return d
+
+
+def obj(**k):
+    d = {"model_tag": 7, "pos": (0.0, 0.0, 0.0), "kind": 5, "fn_first": 0, "fn_count": 1, "in_mode": (1, 0, 0, 0), "in_const": (0.0, 0.0, 0.0, 0.0),
+         "cc_first": 0, "cc_count": 0}
+    d.update(k)
+    return d
+
+
+def colour(L, i, cc=(1.0, 1.0, 1.0)):
+    """rgb_colors_interpolate_and_scale (bitmap_utilities.c:2745)."""
+    lo, hi = np.array(L["col_lo"]), np.array(L["col_hi"])
+    c = (1 - i) * lo[1:] + i * hi[1:]
+    if lo[0] > 0.0001 or hi[0] > 0.0001:
+        a = (1 - i) * lo[0] + i * hi[0]
+        c = a * c + (1 - a) * np.array(cc)
+    else:
+        c = c * np.array(cc)
+    return np.clip(c, 0, 1)
+
+
+class DynlightTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp, cls.exe = build("dynlight_test.exe", ["tests/dynlight_test.c", "src/dynlight.c", "src/objfunc.c"])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def write(self, name, objects, fns, ccs, lights, gels=(), lit=()):
+        path = Path(self.tmp) / name
+        path.write_bytes(edl.pack_dyl(objects, [of.pack(f) for f in fns], ccs, lights, list(gels), list(lit)))
+        return path
+
+    def test_load_counts_and_damage(self):
+        path = self.write("a.dyl", [obj()], [fn(scale_function_by=1)], [], [light()], lit=[42])
+        self.assertEqual(run(self.exe, [], path)[0], "load 0 1 1 1 0 1 0")
+        bad = Path(self.tmp) / "bad.dyl"
+        bad.write_bytes(path.read_bytes()[:-3])
+        self.assertTrue(run(self.exe, [], bad)[0].startswith("load -"))
+        wrong = Path(self.tmp) / "wrong.dyl"
+        blob = bytearray(path.read_bytes())
+        blob[32 + 48 + 64] = 9   # the light's object index past the objects
+        wrong.write_bytes(bytes(blob))
+        self.assertTrue(run(self.exe, [], wrong)[0].startswith("load -"))
+        self.assertEqual(run(self.exe, ["L 42", "L 41"], path)[1:], ["1", "0"])
+
+    def test_alert_light_follows_the_device_power(self):
+        """ligh 1739: colour 0 -> (1, .17, .19) by power; power 0 submits nothing (black)."""
+        L = light()
+        path = self.write("b.dyl", [obj()], [fn(scale_function_by=1)], [], [L])
+        out = run(self.exe, ["B 0 3 1", "P 0 1 2 3 0 0 1 1 0 0", "I 0 0 0 0 0", "U 10", "F 0 0 0 0", "I 0 0.5 0 0 0", "U 11", "F 0 0 0 0"], path)
+        self.assertEqual(out[5], "0")
+        parts = out[8].split(" | ")
+        self.assertEqual(parts[0], "1")
+        vals = [float(v) for v in parts[1].split()]
+        np.testing.assert_allclose(vals[1:4], colour(L, 0.5), atol=1e-5)
+        self.assertAlmostEqual(vals[4], 2.0, places=5)
+        self.assertEqual(vals[5:7], [0.0, 1.0])   # omni: no cone
+
+    def test_radius_modifiers_alpha_blend_and_cone(self):
+        L0 = light(function=-1, rmod=(0.5, 1.5), col_lo=(1.0, 1.0, 0.0, 0.0), col_hi=(0.0, 0.2, 0.2, 1.0))   # NONE: intensity 1
+        L1 = light(function=-1, cos_falloff=math.cos(0.35), cos_cutoff=math.cos(0.79), col_hi=(1.0, 0.5, 0.5, 0.5))
+        path = self.write("c.dyl", [obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [L0, L1])
+        out = run(self.exe, ["B 0 0 1", "P 0 0 0 0 1 0 0 0 0 1", "P 1 5 0 0 1 0 0 0 0 1", "U 0", "F 0 0 0 0"], path)
+        parts = out[-1].split(" | ")
+        a = [float(v) for v in parts[1].split()]
+        np.testing.assert_allclose(a[1:4], colour(L0, 1.0), atol=1e-5)
+        self.assertAlmostEqual(a[4], 3.0, places=5)
+        b = [float(v) for v in parts[2].split()]
+        scale = 1 / (math.cos(0.35) - math.cos(0.79))
+        self.assertAlmostEqual(b[5], scale, places=3)
+        self.assertAlmostEqual(b[6], -scale * math.cos(0.79), places=3)
+
+    def test_pick_two_brightest_reaching_and_not_its_own(self):
+        lights = [light(function=-1, radius=4.0, col_hi=(0, 1.0, 1.0, 1.0)), light(function=-1, object=1, radius=4.0, col_hi=(0, 0.2, 0.2, 0.2)),
+                  light(function=-1, object=2, radius=4.0, col_hi=(0, 0.6, 0.6, 0.6)), light(function=-1, object=3, radius=1.0, col_hi=(0, 1, 1, 1),
+                                                                                             flags=1 | 4)]
+        objects = [obj(fn_count=0, in_mode=(0, 0, 0, 0)) for _ in range(4)]
+        path = self.write("d.dyl", objects, [], [], lights)
+        cmds = [f"B {k} {10 + k} 1" for k in range(4)]
+        cmds += ["P 0 1 0 0 1 0 0 0 0 1", "P 1 0 1 0 1 0 0 0 0 1", "P 2 0 0 1 1 0 0 0 0 1", "P 3 0 0 0.2 1 0 0 0 0 1", "U 0", "F 0 0 0 0",
+                 "K 0 0 0 0.5 13", "K 0 0 0 0.5 -1", "K 9 0 0 0.5 -1"]
+        out = run(self.exe, cmds, path)
+        n, i0, i1 = map(int, out[-3].split())
+        self.assertEqual(n, 2)
+        self.assertEqual({i0, i1}, {0, 2})    # the 0.2 light loses to the brighter two; light 3 does not light its own object 13
+        n, i0, i1 = map(int, out[-2].split())
+        self.assertEqual({i0, i1}, {0, 3})    # another object: light 3 (brightness 1, nearest) and light 0
+        self.assertEqual(out[-1].split()[0], "0")   # nothing reaches 9 wu away
+
+    def test_vertex_term(self):
+        L = light(function=-1, radius=2.0, col_hi=(0, 1.0, 0.5, 0.25))
+        path = self.write("e.dyl", [obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [L])
+        out = run(self.exe, ["B 0 0 1", "P 0 0 0 1 1 0 0 0 0 1", "U 0", "F 0 0 0 0", "S 0 0 0 0 0 5", "S 0 0 0 0 0 -1", "S 0.5 0 0 0 0 1",
+                             "S 0 0 -2 0 0 1"], path)
+        a = [float(v) for v in out[-4].split()]
+        np.testing.assert_allclose(a, np.array([1.0, 0.5, 0.25]) * (1 - 1 / 4), atol=1e-4)   # d = 1, facing: (1 - d^2 / r^2)
+        self.assertEqual([float(v) for v in out[-3].split()], [0, 0, 0])                     # facing away
+        d2 = 0.25 + 1.0
+        want = (1 - d2 / 4) * (1.0 / math.sqrt(d2))
+        np.testing.assert_allclose([float(v) for v in out[-2].split()], np.array([1.0, 0.5, 0.25]) * want, atol=1e-3)
+        self.assertEqual([float(v) for v in out[-1].split()], [0, 0, 0])                     # 3 wu: past the radius
+
+    def test_gel_faces_and_rotation_function(self):
+        gel = np.zeros((6, 16, 16, 3), np.uint8)
+        gel[4] = 255                                   # +z face white
+        gel[0, :, :, 0] = 128                          # +x face half red
+        L = light(function=-1, gel=0, gel_fn=(6, 0, 0), gel_period=(4.0, 1.0, 1.0))
+        path = self.write("f.dyl", [obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [L], gels=[gel])
+        out = run(self.exe, ["G 0 0 0 1", "G 0 1 0 0.1", "G 0 0 1 0.1"], path)
+        self.assertEqual([float(v) for v in out[1].split()], [1, 1, 1])
+        np.testing.assert_allclose([float(v) for v in out[2].split()], [128 / 255, 0, 0], atol=1e-5)
+        self.assertEqual([float(v) for v in out[3].split()], [0, 0, 0])
+
+    def test_self_illum_rows(self):
+        """rasterizer_xbox_environment.c :838-866: primary = off x (1 - v) + on x v."""
+        rows = [{"shader": 3274, "bitmap": 9, "scale": 2.0, "flags": 0, "on": (1, 1, 1), "off": (0, 0, 0), "function": 0, "period": 1.0, "phase": 0.0},
+                {"shader": 3278, "bitmap": 9, "scale": 1.0, "flags": 0, "on": (0.75, 0.75, 0.75), "off": (0.23, 0.23, 0.23), "function": 2,
+                 "period": 1.0, "phase": 0.5}]
+        path = Path(self.tmp) / "si.dyl"
+        path.write_bytes(edl.pack_dyl([], [], [], [], [], [5], rows))
+        out = run(self.exe, ["X 3274 7", "X 3278 1.25", "X 1 0"], path)
+        self.assertEqual(out[0], "load 0 0 0 0 0 1 0")
+        self.assertEqual([float(v) for v in out[1].split()], [1, 1, 1, 2])
+        v = periodic(2, (1.25 + 0.5) / 1.0)
+        np.testing.assert_allclose([float(x) for x in out[2].split()[:3]], [0.23 * (1 - v) + 0.75 * v] * 3, atol=2 / 255)
+        self.assertEqual(out[3].split()[-1], "-1")
+
+    def test_absent_object_has_no_light(self):
+        path = self.write("g.dyl", [obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [light(function=-1)])
+        out = run(self.exe, ["B 0 0 0", "P 0 0 0 0 1 0 0 0 0 1", "U 0", "F 0 0 0 0"], path)
+        self.assertEqual(out[-1], "0")
+
+    def test_change_colour_scaled_by(self):
+        """shield charge: change colour b scaled by b out; light colour bounds alpha 0 -> multiplied by the change colour."""
+        ccs = [{"lower": (0, 0, 0), "upper": (1, 1, 1), "scaled_by": 5, "darken_by": 0, "flags": 0},
+               {"lower": (1, 1, 1), "upper": (1, 0.443, 0.443), "scaled_by": 6, "darken_by": 0, "flags": 0}]
+        L = light(function=0, change_color=1, col_lo=(0, 0, 0, 0), col_hi=(0, 1, 1, 0.99))
+        path = self.write("h.dyl", [obj(fn_count=2, cc_count=2, in_mode=(1, 0, 0, 0))], [fn(scale_function_by=1), fn(scale_function_by=1)], ccs, [L])
+        out = run(self.exe, ["B 0 0 1", "P 0 0 0 0 1 0 0 0 0 1", "I 0 1 0 0 0", "U 0", "F 0 0 0 0"], path)
+        vals = [float(v) for v in out[-1].split(" | ")[1].split()]
+        np.testing.assert_allclose(vals[1:4], colour(L, 1.0, (1, 0.443, 0.443)), atol=1e-4)
+
+
+class FakeTag:
+    def __init__(self, cls, path, index, node):
+        self.cls, self.path, self.index, self.node = cls, path, index, node
+
+
+class FakeDep:
+    def __init__(self, tag):
+        self.tag, self.path, self.cls = tag, tag.path if tag else None, tag.cls if tag else None
+
+    def __bool__(self):
+        return self.tag is not None
+
+
+class FakeNode(dict):
+    def get(self, k, default=None):
+        return super().get(k, default)
+
+
+class ExporterTest(unittest.TestCase):
+    def fake_map(self, marker="light", flags=1):
+        ligh = FakeTag("ligh", "levels\\a10\\devices\\alert_light\\alert_light", 1739, FakeNode({
+            "flags": flags, "radius": 2.0, "radius modifer": (1.0, 1.0), "cos falloff angle": -1.0, "cos cutoff angle": -1.0,
+            "interpolation flags": 0, "color lower bound": (0, 0, 0, 0), "color upper bound": (0, 1.0, 0.17, 0.19), "primary cube map": FakeDep(None),
+            "yaw function": "one", "pitch function": "one", "roll function": "one", "yaw period": 1.0, "pitch period": 1.0, "roll period": 1.0}))
+        mode = FakeTag("mode", "levels\\a10\\devices\\alert_light\\alert_light", 1731, FakeNode({"markers": [{"name": "light"}, {"name": "lens flare"}],
+                                                                                                 "regions": []}))
+        func = {"flags": 0, "period": 1.0, "scale period by": "none", "function": "one", "scale function by": "a in", "wobble function": "one",
+                "wobble period": 0.0, "wobble magnitude": 0.0, "square wave threshold": 0.0, "step count": 0, "map to": "linear", "sawtooth count": 0,
+                "add": "none", "scale result by": "none", "bounds mode": "clip", "bounds": (0.0, 1.0), "turn off with": -1, "scale by": 0.0,
+                "inverse bounds": 1.0, "inverse sawtooth": 0.0, "inverse step": 0.0, "inverse period": 1.0, "usage": "dynamic light"}
+        mach = FakeTag("mach", "levels\\a10\\devices\\alert_light\\alert_light", 1730, FakeNode({
+            "model": FakeDep(mode), "attachments": [{"type": FakeDep(ligh), "marker": marker, "primary scale": "a out", "change color": "none"}],
+            "functions": [FakeNode(func)], "change colors": [], "a in": "none", "b in": "none", "c in": "none", "d in": "none",
+            "device a in": "power", "device b in": "power", "device c in": "power", "device d in": "none"}))
+        shader_lit = FakeTag("sotr", "lit", 900, FakeNode({"shader flags": 4}))
+        shader_unlit = FakeTag("schi", "unlit", 901, FakeNode({"shader flags": 0}))
+        palettes = {p: [] for _, (_, _, p) in edl.cp.PLACEMENT_KINDS.items()}
+        palettes["machine palette"] = [{"name": FakeDep(mach)}]
+
+        class M:
+            tags = [shader_lit, shader_unlit, mach]
+
+            def find(self, cls):
+                return [FakeTag("scnr", "s", 0, FakeNode(palettes))]
+        return M()
+
+    def records(self):
+        return [{"id": "machine:0", "kind": "machine", "kind_id": 5, "palette_index": 0, "model_tag": 1731, "pos": [1.0, 2.0, 3.0],
+                 "bsps": ["a10a"], "pl_offset": [0.5, 0, 0]}]
+
+    def test_export_alert_light_row(self):
+        res = edl.export(self.fake_map(), self.records(), ["a10a", "a10b"])
+        blob, report = res["a10a"]
+        self.assertEqual(report["objects"], 1)
+        self.assertEqual(len(report["lights"]), 1)
+        self.assertEqual(report["lit_shaders"], 1)
+        hdr = edl.HEADER.unpack_from(blob)
+        self.assertEqual(hdr[:9], (b"DCDL", 1, 1, 1, 1, 0, 1, 0, 0))
+        o = edl.OBJECT.unpack_from(blob, 32)
+        self.assertEqual(o[0], 1731)
+        self.assertEqual(o[1:4], (1.5, 2.0, 3.0))   # the .pl position: the editor offset added
+        self.assertEqual(o[7:11], (1, 1, 1, 0))     # device a/b/c in = power
+        L = edl.LIGHT.unpack_from(blob, 32 + 48 + 64)
+        self.assertEqual(L[:4], (0, 0, -1, 1))
+        self.assertEqual(L[-1].rstrip(b"\0"), b"light")
+        self.assertEqual(res["a10b"][1]["objects"], 0)
+        self.assertEqual(struct.unpack_from("<I", blob, len(blob) - 4)[0], 900)
+
+    def test_missing_marker_lights_at_node_0(self):
+        """objects.c object_get_marker_by_name :1952-1990: no such marker -> node 0's matrix (light_reconnect_to_map uses it)."""
+        blob, report = edl.export(self.fake_map(marker="no such marker"), self.records(), ["a10a"])["a10a"]
+        self.assertEqual(len(report["marker_missing"]), 1)
+        self.assertEqual(edl.LIGHT.unpack_from(blob, 32 + 48 + 64)[-1].rstrip(b"\0"), b"")
+
+    def test_non_dynamic_light_is_skipped(self):
+        blob, report = edl.export(self.fake_map(flags=0), self.records(), ["a10a"])["a10a"]
+        self.assertEqual(report["objects"], 0)
+        self.assertEqual(len(report["skipped"]), 1)
+
+    def test_object_in_constants(self):
+        self.assertEqual(edl.object_in_constant("body vitality", "x"), 1.0)
+        self.assertEqual(edl.object_in_constant("region 3", "x"), 1.0)
+        r = edl.object_in_constant("random constant", "scenery:4")
+        self.assertTrue(0.0 <= r < 1.0)
+        self.assertEqual(r, edl.object_in_constant("random constant", "scenery:4"))
+
+
+def xiso_available():
+    try:
+        import halotags as ht
+        image = ht.config().get("HALO_XISO")
+        return bool(image) and Path(image).exists()
+    except Exception:
+        return False
+
+
+@unittest.skipUnless(xiso_available(), "the user's xiso (config/config.local HALO_XISO) is not available")
+class RealTagTest(unittest.TestCase):
+    """The tag values the phase depends on (read from the user's own xiso, cached)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import halotags as ht
+        cls.m = ht.load_map("a10")
+
+    def test_alert_light_ligh(self):
+        L = self.m.tags[1739].node
+        self.assertEqual(self.m.tags[1739].path, "levels\\a10\\devices\\alert_light\\alert_light")
+        self.assertEqual(int(L["flags"]) & 1, 1)
+        self.assertEqual(L["radius"], 2.0)
+        self.assertEqual(L["yaw function"], "one")   # the gel does not turn: OpenCE's wall light is static (periodic_function_evaluate one = 1)
+        self.assertTrue(L["primary cube map"])
+
+    def test_alert_flare_is_not_dynamic(self):
+        self.assertEqual(int(self.m.tags[1737].node["flags"]) & 1, 0)
+
+    def test_self_illum_rows_and_mask(self):
+        import convert_bitmaps as cbm
+        rows = {r["path"]: r for r in edl.self_illum_rows(self.m)}
+        mon = rows["levels\\a10\\shaders\\monitors"]
+        self.assertEqual((mon["on"], mon["function"]), ((1.0, 1.0, 1.0), 0))
+        tag = self.m.tags[mon["bitmap"]]
+        self.assertTrue(tag.path.endswith("monitors glow"))
+        e = cbm.self_illum_entry(self.m, tag)
+        self.assertEqual(e[2], 128)                 # square at the default size
+        self.assertEqual(e[4], cbm.FMT_565)
+
+    def test_command_display_light(self):
+        L = self.m.tags[1722].node
+        self.assertEqual((int(L["flags"]) & 1, L["radius"]), (1, 1.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

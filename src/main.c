@@ -166,7 +166,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
     static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >" };
     static const char *const reflection_levels[] = { "< OFF >", "< BASIC >", "< MEDIUM >", "< FULL >" };
-    static const char *const lighting[] = { "< SIMPLE >", "< LIGHTMAP >" };
+    static const char *const lighting[] = { "< SIMPLE >", "< LIGHTMAP >", "< LIGHTMAP + LIGHTS >" };
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
     value[0] = 0;
@@ -208,11 +208,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer heroes.";
             snprintf(value, cap, "%s", levels[v->object_detail]); break;
         case VROW_OBJECT_LIGHTING:
-            *label = "OBJECT LIGHTING"; *note = "Lightmap: characters take the room's light. Simple: faster.";
+            *label = "OBJECT LIGHTING"; *note = v->object_lighting == VIDEO_LIGHTING_LIGHTS ? "Plus alarm lights and fires light walls and characters."
+                                               : "Lightmap: characters take the room's light. Simple: faster.";
             snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
         case VROW_OBJECT_SHADOWS:
-            *label = "OBJECT SHADOWS"; *note = "Soft shadows under the nearest characters.";
+            *label = "OBJECT SHADOWS"; *note = v->object_shadows >= VIDEO_SHADOW_CAST ? "Heroes cast limb shadows. Applies on next load." : "Soft shadows under the nearest characters.";
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
+            else if (video_shadow_volume[v->object_shadows] >= 2) { snprintf(value, cap, "< %d VOLUME >", video_shadow_cap[v->object_shadows]); }   /* level.c draw_shadow_volumes */
             else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d CAST >", video_shadow_cap[v->object_shadows]); }
             else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
             break;
@@ -220,20 +222,22 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "ARMOUR DETAIL"; *note = "Fine metal grain on the Chief's armour and hands.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_WALL_REFLECTIONS:
-            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: chrome shine. Full: real reflection.";
+            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: chrome. Full: real. Glass always on.";   /* glass: chrome below FULL (level.c draw_glass_chunk) */
             snprintf(value, cap, "%s", reflection_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
             *label = "REFLECTION DISTANCE"; *note = "Reflection range, world units. Grows when zoomed.";
             snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
         case VROW_VEHICLE_REFLECTIONS:
-            *label = "VEHICLE REFLECTIONS"; *note = "Basic: your vehicle. Medium: near ones. Full: all.";
+            *label = "VEHICLE REFLECTIONS"; *note = "Basic: yours. Medium: near. Full: all. Glass: on.";   /* glass: chrome below FULL (level.c draw_glass_part) */
             snprintf(value, cap, "%s", reflection_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
             *label = "ARMOUR REFLECTIONS"; *note = "Chief visor detail. Medium and Full: enemy chrome.";
             snprintf(value, cap, "%s", reflection_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
-            *label = "PARTICLES"; *note = "Most effect sprites at once.";
-            snprintf(value, cap, "< %d >", video_particle_cap[v->particles]); break;
+            *label = "PARTICLES"; *note = "Sprites, steam/fire emitters. Xtreme: all, full rate.";
+            if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< XTREME >");
+            else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
+            break;
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = "Off: the flashlight lights the world only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;

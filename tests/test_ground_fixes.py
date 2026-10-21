@@ -46,7 +46,8 @@ class LevelRules(unittest.TestCase):
     def test_the_scripted_camera_uses_the_bounding_centre_and_stays_above_the_floor(self):
         b = body("script_camera_follow")
         self.assertIn("vehicle_bounding_centre(", b)
-        self.assertIn("coll_trace(focus,eye", b)
+        self.assertIn("coll_trace(focus,origin", b)   # A2: the guard covers the focus -> origin leg; observer_check_penetration does the rest
+        self.assertIn("observer_check_penetration(", b)
         self.assertNotIn("v->com[i]+scam.rel_off", b)
 
     def test_cinematic_path_actors_follow_the_floor(self):

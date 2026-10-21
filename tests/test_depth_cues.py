@@ -74,7 +74,7 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("atmofog_density_clipped(&fog_sent, fog_sent_clip, p.z)", xf)
         chunk = function("draw_chunk")
         self.assertIn("if (env_refl == VIDEO_REFL_MEDIUM) xform_world_matcap_chunk(c, src, 1);", chunk)
-        self.assertIn("world_env_mode == 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES", chunk)
+        self.assertIn("world_env_mode >= 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES", chunk)   # 2 the wall matcap, 3 / 4 glass (test_glass_env)
         self.assertNotRegex(LEVEL, r"\b(sheen_(setup|compute|chunk|part|on|cache|pool|epoch)|xf_oargb|emit_off|draw_veh_sheen|draw_sheen)\b")   # the offset colour sheen is gone
         header = function("matcap_tex_ready")
         for needle in ("matcap_texture(texels, MATCAP_SIDE);", "PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED", "PVR_DEPTHCMP_GEQUAL", "PVR_FOG_DISABLE",
@@ -162,7 +162,8 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("-L->light1_dir[0]", ctx)
         self.assertIn("OBJ_LIGHT_GAIN", ctx)
         models = function("draw_models")
-        self.assertIn("object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior)", models)
+        self.assertIn("object_lighting_mode >= VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior)", models)   # value 2 (LIGHTS) keeps the lightmap
+        self.assertIn("dyn_object_prepare(m, pl, placement_order[k].i);", models)   # and adds the dynamic lights (dynlight.h)
         self.assertIn("env_light_update(m, pl, light);", models)
         self.assertIn("shadow_enqueue(", models)
         self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", function("draw_model_detail"))   # no lighting: the base pass has it
@@ -175,7 +176,8 @@ class LevelWiringTests(unittest.TestCase):
     def test_shadows_drawn_with_the_decals(self):
         lst = function("draw_list")
         self.assertLess(lst.index("draw_shadows()"), lst.index("draw_decals()"))
-        shadows = function("draw_shadows")
+        shadows = function("draw_shadows") + function("shadow_prepare")   # the caster and its ray: shared with draw_shadow_volumes
+        self.assertIn("if (q->volume) continue;", function("draw_shadows"))
         for call in ("shadow_intensity(", "coll_trace_vision(", "shadow_quad(", "shadow_argb("):
             self.assertIn(call, shadows)
         self.assertIn("PVR_BLEND_INVDESTCOLOR", function("shadow_tex_ready"))

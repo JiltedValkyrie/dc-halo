@@ -1,0 +1,303 @@
+"""Shader texture animation (CE fidelity plan Phase C): src/texanim.h against the OpenCE formula (shaders.c:563-697) through tests/texanim_test.c,
+and the converter side (tools/assets/texanim.py): records, DCMD v3 extend, DCBS v7 pack, the readers that must keep reading them."""
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+sys.path.insert(0, str(ROOT / "tools"))
+import texanim as ta  # noqa: E402
+import convert_bsp as cb  # noqa: E402
+import refresh_materials as rmat  # noqa: E402
+
+
+def build(tmp):
+    cc = shutil.which(os.environ.get("CC", "gcc"))
+    if not cc:
+        return None
+    exe = Path(tmp) / "texanim_test.exe"
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                    str(ROOT / "tests/texanim_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
+    return exe
+
+
+def record(**kw):
+    r = dict(index=0, flags=ta.UV, fade_src=0, func=[0, 0, 0], src=[0, 0, 0], period=[1.0, 1.0, 1.0], phase=[0.0, 0.0, 0.0],
+             scale=[0.0, 0.0, 0.0], center=(0.0, 0.0), map_scale=(1.0, 1.0), map_offset=(0.0, 0.0), map_rotation=0.0)
+    r.update(kw)
+    return r
+
+
+def oracle(r, values, t, periodic):
+    """OpenCE shader_texture_animation_evaluate (shaders.c:563-697), periodic = objfunc_periodic from the driver."""
+    x = []
+    for a in range(3):
+        period = r["period"][a] or 1.0
+        inp = 1.0 if values is None or r["src"][a] == 0 else values[r["src"][a] - 1]
+        x.append(periodic(r["func"][a], (r["phase"][a] + t) / period) * r["scale"][a] * inp)
+    ui = (r["map_offset"][0] - r["center"][0]) + x[0]
+    vi = (r["map_offset"][1] - r["center"][1]) + x[1]
+    ang = x[2] + r["map_rotation"]
+    c, s = (math.cos(math.radians(ang)), math.sin(math.radians(ang))) if ang else (1.0, 0.0)
+    su, sv = r["map_scale"]
+    gain = values[r["fade_src"] - 1] if values is not None and r["fade_src"] else 1.0
+    return [c * su, -(s * sv), c * ui - s * vi + r["center"][0], s * su, c * sv, c * vi + s * ui + r["center"][1], gain]
+
+
+class DriverTests(unittest.TestCase):
+    def test_eval_matches_opence(self):
+        recs = [
+            record(func=[6, 0, 0], period=[-5.0, 1, 1], scale=[1.0, 0, 0], map_rotation=270.0),                       # poa engine exhaust map 0
+            record(func=[0, 6, 0], period=[1, 0.5, 1], scale=[0, -1.0, 0], fade_src=1, flags=ta.UV | ta.GAIN),     # pelican hover thrusters
+            record(func=[0, 0, 6], period=[1, 1, 1.8], scale=[0, 0, 360.0], center=(0.5, 0.5)),                   # lifepod heat flame rotation
+            record(func=[9, 0, 0], src=[0, 1, 0], period=[3.0, 1, 1], scale=[0.006, -0.06, 0]),                   # marine eyes (jitter, a out)
+            record(func=[6, 6, 4], phase=[1.0, 2.0, 0.5], period=[8.0, 20.0, 3.0], scale=[1, 1, 30.0], center=(0.5, 0.5),
+                   map_scale=(0.2, 0.3), map_offset=(0.3, 0.1), map_rotation=90.0, src=[1, 2, 0]),                 # a50 holo, everything at once
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = build(tmp)
+            if not exe:
+                self.skipTest("host gcc unavailable")
+            path = Path(tmp) / "recs.bin"
+            path.write_bytes(b"".join(ta.pack_record(r) for r in recs))
+            times = [0.0, 0.5, 1.0 / 30.0, 7.25, 123.4]
+            vals = [0.25, 0.8, 0.0, 1.0]
+            lines, keys = [], []
+            for i in range(len(recs)):
+                for t in times:
+                    lines.append(f"E {i} {t} none"); keys.append((i, t, None))
+                    lines.append(f"E {i} {t} {' '.join(map(str, vals))}"); keys.append((i, t, vals))
+            probes = sorted({(w, (r["phase"][a] + t) / (r["period"][a] or 1.0)) for r in recs for t in times for a, w in enumerate(r["func"])})
+            lines += [f"P {w} {x!r}" for w, x in probes]
+            run = subprocess.run([str(exe), str(path)], input="\n".join(lines) + "\n", capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        out = run.stdout.strip().splitlines()
+        self.assertEqual(out[-1], "ok")
+        periodic_vals = {p: float(v) for p, v in zip(probes, out[len(keys):len(keys) + len(probes)])}
+        for (i, t, v), got in zip(keys, out):
+            want = oracle(recs[i], v, t, lambda w, x: periodic_vals[(w, x)])
+            got = [float(g) for g in got.split()]
+            for g, w in zip(got, want):
+                self.assertAlmostEqual(g, w, delta=2e-3, msg=f"record {i} t {t} values {v}: {got} vs {want}")
+
+    def test_object_values(self):
+        import object_functions as of
+        fn = dict(flags=0, inverse_period=0.5, scale_period_by=0, wave=of.WAVES.index("slide"), scale_function_by=0, wobble_wave=0,
+                  wobble_period=0.0, wobble_magnitude=0.0, square_threshold=0.0, step_count=0, map_to=0, inverse_step=0.0, inverse_sawtooth=0.0,
+                  add=0, scale_result=0, bounds_mode=0, turn_off=-1, lower=0.0, upper=1.0, inverse_bounds=1.0, scale_by=0.0)
+        one = dict(fn, wave=0, scale_function_by=2)   # one x b in
+        section = ta.MODEL_HEADER.pack(2, 0, 0, 0, ta.IN_MOUTH, 0, 0, 0.0, 0.0, 0.0, 0.0) + of.pack(fn) + of.pack(one)
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = build(tmp)
+            if not exe:
+                self.skipTest("host gcc unavailable")
+            recs = Path(tmp) / "r.bin"
+            recs.write_bytes(ta.pack_record(record()))
+            model = Path(tmp) / "m.bin"
+            model.write_bytes(section)
+            run = subprocess.run([str(exe), str(recs), str(model)], input="O 0 30 0.6\nO 0 30 0.6 0.1 0.2 0.3 0.4\n", capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        rest, veh = [list(map(float, ln.split())) for ln in run.stdout.strip().splitlines()[:2]]
+        self.assertAlmostEqual(rest[0], 0.35, delta=0.01)   # slide of 1 s x 0.5 / s x 0.7 cycles
+        self.assertAlmostEqual(rest[1], 0.6, delta=1e-5)    # one x b in = the mouth
+        for g, w in zip(veh, [0.1, 0.2, 0.3, 0.4]):
+            self.assertAlmostEqual(g, w, places=6)
+
+
+def fake_shader(cls, path, node):
+    tag = SimpleNamespace(node=node, index=7)
+    return SimpleNamespace(cls=cls, path=path, tag=tag)
+
+
+def fmap(bitmap, **kw):
+    d = {"map": SimpleNamespace(tag=SimpleNamespace(index=bitmap)), "map u scale": 1.0, "map v scale": 1.0, "map u offset": 0.0,
+         "map v offset": 0.0, "map rotation": 0.0, "rotation animation center": (0.0, 0.0)}
+    for a in ("u animation", "v animation", "rotation animation"):
+        d.update({f"{a} source": "none", f"{a} function": "one", f"{a} period": 1.0, f"{a} phase": 0.0, f"{a} scale": 1.0})
+    d.update(kw)
+    return d
+
+
+def chicago(maps, fade="none", flags=0, path="vehicles\\x\\shaders\\y"):
+    return fake_shader("schi", path, {"maps": maps, "first map type": "2d map", "shader transparent chicago flags": flags,
+                                       "framebuffer fade source": fade, "framebuffer blend function": "add"})
+
+
+class ConverterTests(unittest.TestCase):
+    def test_pelican_takes_the_sliding_copy_of_its_drawn_bitmap(self):
+        sh = chicago([fmap(64), fmap(64, **{"v animation function": "slide", "v animation period": 0.5, "v animation scale": -1.0,
+                                             "map u offset": 0.5})], fade="a out")
+        r, note = ta.shader_record(sh, 3, model=True)
+        self.assertIn("map 1", note)
+        self.assertEqual((r["index"], r["flags"], r["fade_src"]), (3, ta.UV | ta.GAIN, 1))
+        self.assertEqual(r["func"][1], ta.WAVES.index("slide"))
+        self.assertEqual(r["map_offset"], (0.5, 0.0))
+        self.assertEqual(len(ta.pack_record(r)), 80)
+
+    def test_other_bitmap_slide_is_not_drawn(self):
+        sh = chicago([fmap(10), fmap(11, **{"u animation function": "slide"})])
+        self.assertIsNone(ta.shader_record(sh, 0, model=True)[0])
+
+    def test_screen_space_first_map_skipped(self):
+        sh = chicago([fmap(10, **{"u animation function": "slide"})], flags=8)
+        self.assertIsNone(ta.shader_record(sh, 0)[0])
+
+    def test_fade_only_is_a_gain_record_on_models_only(self):
+        sh = chicago([fmap(10)], fade="d out")
+        r, _ = ta.shader_record(sh, 0, model=True)
+        self.assertEqual((r["flags"], r["fade_src"]), (ta.GAIN, 4))
+        self.assertIsNone(ta.shader_record(sh, 0, model=False)[0])   # a BSP has no render animation
+
+    def test_soso_and_senv(self):
+        soso = fake_shader("soso", "scenery\\halo\\shaders\\ring", fmap(1, **{"u animation function": "slide", "u animation period": 240.0,
+                                                                             "map u scale": 2.0}))
+        r, _ = ta.shader_record(soso, 1)
+        self.assertEqual((r["func"][0], r["period"][0], r["map_scale"]), (ta.WAVES.index("slide"), 240.0, (2.0, 1.0)))
+        senv = fake_shader("senv", "levels\\x\\shaders\\y", {"u animation function": "cosine", "u animation period": 4.0, "u animation scale": 0.5,
+                                                             "v animation function": "one", "v animation period": 1.0, "v animation scale": 1.0})
+        r, _ = ta.shader_record(senv, 2)
+        self.assertEqual((r["func"][0], r["phase"], r["src"]), (ta.WAVES.index("cosine"), [0.0, 0.0, 0.0], [0, 0, 0]))
+        static = fake_shader("senv", "levels\\x\\shaders\\z", {"u animation function": "one", "u animation period": 1.0, "u animation scale": 1.0,
+                                                               "v animation function": "one", "v animation period": 1.0, "v animation scale": 1.0})
+        self.assertIsNone(ta.shader_record(static, 0)[0])
+
+    def test_rest_incoming(self):
+        node = {"a in": "body vitality", "b in": "none", "c in": "random constant", "d in": "none",
+                "unit a in": "none", "unit b in": "mouth aperture", "unit c in": "none", "unit d in": "can blink",
+                "vehicle a in": "hover", "vehicle b in": "none", "vehicle c in": "none", "vehicle d in": "none"}
+        kinds, values = ta.rest_incoming(SimpleNamespace(node=node))
+        self.assertEqual(kinds, [ta.IN_VEHICLE, ta.IN_MOUTH, ta.IN_REST, ta.IN_REST])
+        self.assertEqual(values, [0.0, 0.0, 0.5, 1.0])
+        dev = {"a in": "none", "b in": "none", "c in": "none", "d in": "none", "device a in": "power", "device b in": "position",
+               "device c in": "none", "device d in": "none"}
+        self.assertEqual(ta.rest_incoming(SimpleNamespace(node=dev))[1], [1.0, 0.0, 0.0, 0.0])
+
+
+def dcmd_v2(with_env=True, with_tier=True):
+    """A synthetic version 2 blob: 9 one-row sections, detail, env and tier tables, every offset 32 B aligned after the 96 B header."""
+    secs = [bytes([i + 1]) * (8 + 4 * i) for i in range(13)]
+    pos, offs = 96, []
+    for s in secs:
+        pos = (pos + 31) & ~31
+        offs.append(pos)
+        pos += len(s)
+    hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", 1, 0, 0, 0, 1, 0, 0, 2, 3, 6, 1.0, 1.0, *offs[:9], offs[9], 1)
+    out = bytearray(hdr)
+    for s, o in zip(secs, offs):
+        out += bytes(o - len(out)) + s
+    if with_env:
+        out[80:88] = struct.pack("<II", offs[10], 1)
+    if with_tier:
+        out[88:96] = struct.pack("<II", offs[12], 1 | 3 << 16)
+    return bytes(out), offs, secs
+
+
+class FormatTests(unittest.TestCase):
+    def test_extend_dcmd(self):
+        blob, offs, secs = dcmd_v2()
+        self.assertEqual(ta.extend_dcmd(blob, b""), blob)   # nothing animates: byte identical
+        section = ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record(index=0))
+        v3 = ta.extend_dcmd(blob, section)
+        self.assertEqual(struct.unpack_from("<H", v3, 18)[0], 3)
+        new = list(struct.unpack_from("<9I", v3, 36)) + [struct.unpack_from("<I", v3, 72)[0]]
+        self.assertEqual(new, [o + 32 for o in offs[:10]])
+        self.assertEqual(struct.unpack_from("<I", v3, 80)[0], offs[10] + 32)
+        self.assertEqual(struct.unpack_from("<I", v3, 88)[0], offs[12] + 32)
+        self.assertEqual(struct.unpack_from("<I", v3, 92)[0], 1 | 3 << 16)   # the tier count word is not an offset
+        for s, o in zip(secs, offs):
+            self.assertEqual(v3[o + 32:o + 32 + len(s)], s)
+        off, count = struct.unpack_from("<II", v3, 96)
+        self.assertEqual((off % 32, count, v3[off:]), (0, 1, section))
+        self.assertEqual(v3[104:128], bytes(24))
+        bare, _, _ = dcmd_v2(False, False)
+        v3b = ta.extend_dcmd(bare, section)
+        self.assertEqual(struct.unpack_from("<4I", v3b, 80), (0, 0, 0, 0))   # absent tables stay 0
+        with self.assertRaises(ValueError):
+            ta.extend_dcmd(v3, section)
+
+    def test_dcmd_v3_readers(self):
+        import refresh_materials as rm
+        blob, _, _ = dcmd_v2()
+        v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
+        pak = b"DCMP" + struct.pack("<I", 1) + struct.pack("<III", 5, 32, len(v3))
+        pak += bytes(32 - len(pak)) + v3
+        try:
+            rm.refresh_models(pak, {})
+        except (KeyError, ValueError) as e:   # a synthetic shader table: only the version gate matters here
+            self.assertNotIn("version", str(e))
+
+    def test_pack_dcbs_v6_unchanged_v7_grown(self):
+        blobs = {k: bytes([i + 1]) * (16 + i) for i, k in enumerate(cb.DCBS_ORDER)}
+        blobs["materials"] = struct.pack("<IhHIHH", 0xFFFFFFFF, -1, 0, 0xFFFFFFFF, 0, 0)   # no shader: the refresh leaves it
+        counts = [1, 1, 1, 1, 1, 1, 1]
+        args = (blobs, counts, (0, 0, 0), (1, 1, 1), 0xFFFFFFFF, (0, 0, 0, 0))
+        v6 = cb.pack_dcbs(*args)
+        self.assertEqual(bytes(cb.pack_dcbs(*args, b"")), bytes(v6))
+        self.assertEqual(struct.unpack_from("<I", v6, 4)[0], 6)
+        table = ta.pack_record(record(index=0))
+        v7 = cb.pack_dcbs(*args, table)
+        self.assertEqual(struct.unpack_from("<I", v7, 4)[0], 7)
+        self.assertEqual(bytes(v7[8:64]), bytes(v6[8:64]))           # counts, bounds, lightmap: @0..@123 keep their meaning
+        self.assertEqual(bytes(v7[92:108]), bytes(v6[92:108]))
+        o6, o7 = struct.unpack_from("<7I", v6, 64), struct.unpack_from("<7I", v7, 64)
+        self.assertEqual([b - a for a, b in zip(o6, o7)], [32] * 7)
+        off, count = struct.unpack_from("<II", v7, 128)
+        self.assertEqual((off % 32, count, bytes(v7[off:])), (0, 1, table))
+        for k, o in zip(cb.DCBS_ORDER[:7], o7):
+            self.assertEqual(bytes(v7[o:o + len(blobs[k])]), blobs[k])
+        self.assertEqual(struct.unpack_from("<II", v7, 108)[1], 1)
+        out, changed = rmat.refresh_bsp(bytes(v7), {})   # the material refresh reads v7 (no shader in the lookup: nothing to change)
+        self.assertEqual((out, changed), (bytes(v7), 0))
+
+    def test_mapeditor_reads_v7(self):
+        try:
+            from mapeditor import formats
+        except Exception as e:  # noqa: BLE001  (the editor needs PySide6 / numpy)
+            self.skipTest(f"map editor formats unavailable: {e!r}")
+        blobs = {k: b"" for k in cb.DCBS_ORDER}
+        blobs["materials"] = struct.pack("<IhHIHH", 0xFFFFFFFF, -1, 0, 0xFFFFFFFF, 0, 0)
+        blobs["detail_layers"] = cb.DETAIL_LAYER.pack(*cb.DETAIL_NONE) * 2
+        blobs["world_env"] = cb.WORLD_ENV.pack(*cb.world_env(None, 0))
+        v7 = bytes(cb.pack_dcbs(blobs, [1, 0, 0, 0, 0, 0, 0], (0, 0, 0), (1, 1, 1), 0xFFFFFFFF, (0, 0, 0, 0), ta.pack_record(record())))
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "x.dcb"
+            p.write_bytes(v7)
+            with open(p, "rb") as f:
+                version, counts, *_ = formats.read_dcb_header(f)
+        self.assertEqual((version, counts[0]), (7, 1))
+        self.assertEqual(len(formats.read_dcb_world_env(v7, 7, 1)), 1)
+
+
+class RealMapTests(unittest.TestCase):
+    """drawn_map must name the map convert_bsp.base_map draws (the record animates the texture the Dreamcast shows)."""
+    def test_drawn_map_matches_base_map(self):
+        try:
+            import halotags as ht
+            m = ht.load_map("a10")
+        except Exception as e:  # noqa: BLE001  (needs the user's xiso)
+            self.skipTest(f"a10 map unavailable: {e!r}")
+        from halotags import Dep
+        checked = 0
+        for cls in ("schi", "scex", "sotr"):
+            for t in m.find(cls):
+                sh = Dep(t.cls, t.path, t.id, t)
+                drawn = ta.drawn_map(sh)
+                bm, _ = cb.base_map(sh)
+                if not drawn or cb.sky_composite(sh) or cb.surf_scroll(sh):
+                    continue
+                maps = ta._maps(sh)
+                self.assertEqual(maps[drawn[0]]["map"].tag.index, bm, t.path)
+                checked += 1
+        self.assertGreater(checked, 50)
+
+
+if __name__ == "__main__":
+    unittest.main()

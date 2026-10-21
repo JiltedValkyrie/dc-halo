@@ -277,7 +277,11 @@ Expected: FP_MODELS −25-45%; FP_ANIMATION roughly halves in actor-heavy views.
 Boot E: a firefight with corpses + translucent shaders (shields, plasma) + the viewmodel correct in both lists; a cutscene if
 the optional item landed.
 
-## Phase 10 — model strips + node-pair-sorted vertices, DCMD v3 [N] (L, **gated**)
+## Phase 10 — model strips + node-pair-sorted vertices, DCMD v4 [N] (L, **gated**)
+
+Amended 2026-10-21 (CE fidelity plan Phase C): DCMD **version 3** is taken by the texture animation records (`tools/assets/texanim.py`
+extend_dcmd: a 128 B header, `@96` texanim offset / `@100` count, only for models with an animated shader; every other blob stays v2). This
+phase's strip format becomes **version 4**, read on top of the v3 header (128 B, texanim section kept); "v3" below means that v4.
 
 Run only if FP_MODELS is still a top-3 bucket after Boot E. Models submit triangle lists today (3 verts/tri,
 level.c:2677-2686) with source-order matrix churn; the BSP already proves the strip path.

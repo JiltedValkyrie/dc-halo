@@ -779,22 +779,10 @@ class Compiler:
         events = [(0, BSP, first_camera[3], 0, *([0.0] * 8)),
                   (0, CAMERA, first_camera[2], first_camera[3], *first_camera[4:11], 0.0), *self.events]
         events = sorted((event for event in events if event[0] <= self.tick), key=lambda event: event[0])
-        if name == "x10":
-            # Dreamcast presents the source's static camera pre-roll. Count
-            # Halo's on-screen lifetime from the first moving camera instead
-            # of consuming those ticks before the opening shot moves.
-            motion_tick = next((e[0] for e in events if e[1] == CAMERA and e[11] > 0), None)
-            halo = next((i for i, row in enumerate(self.inventory["object names"])
-                         if row["name"] == "glory_halo"), None)
-            if motion_tick is None or halo is None or halo not in self.templates:
-                raise ValueError("x10 Halo motion anchor missing")
-            halo_destroys = [e[0] for e in events if e[1] == DESTROY and e[2] == halo]
-            if len(halo_destroys) < 2 or halo_destroys[0] + motion_tick >= halo_destroys[1]:
-                raise ValueError("x10 Halo cleanup overlaps motion-relative lifetime")
-            events = [(e[0] + motion_tick, *e[1:])
-                      if e[1] == DESTROY and e[2] == halo and e[0] == halo_destroys[0] else e
-                      for e in events]
-            events.sort(key=lambda e: e[0])
+        # x10's glory_halo keeps its source lifetime (CE fidelity plan Phase E, 2026-10-21): autumn_glory_1 creates it at tick 60 and
+        # destroys it at 440 (hs_runtime.c hs_evaluate_sleep: sleeps 180 + 100 + 100 after the create), as the camera starts its 375 tick
+        # move to autumn_glory_1f. The 2026-10-14 Dreamcast shift that kept it to 680 (the pre-roll counted from the first moving camera)
+        # is removed; tests/test_cinematic_x10_shots.py pins the source timeline.
         events = self.attach_held_weapons(events)
         if len(events) > 8192:
             raise ValueError("cinematic event bound exceeded by the held weapons")
@@ -809,9 +797,6 @@ class Compiler:
                       peak_static_actors=self.peak, scripts=sorted(self.visited),
                       approximations=dict(sorted(self.approximations.items())),
                       attached_dialogue_actors=len(self.speakers))
-        if name == "x10":
-            report["motion_start_tick"] = motion_tick
-            report["halo_first_destroy_tick"] = halo_destroys[0] + motion_tick
         active, recording_tokens, by_bsp, bsp = {}, {}, {}, first_camera[3]
         for event in events:
             _, op, arg, aux, *_ = event

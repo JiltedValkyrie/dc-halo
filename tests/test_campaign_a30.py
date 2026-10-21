@@ -105,9 +105,9 @@ class RealA30Tests(unittest.TestCase):
         # phase C: the Chief's teleports in the three extractions, the named biped `gunner` and the Chief (unit_enter_vehicle), ai_go_to_vehicle / ai_going_to_vehicle.
         # Work item E (marines boarding): the 45 ai_go_to_vehicle and the 4 ai_going_to_vehicle are real (CAMP_VEH_GO_TO, CAMP_P_VEH_GOING), the named biped gunner is a spawn row
         # (object_create, unit_enter_vehicle and ai_attach compile): 84 -> 33 skipped nodes. unit_enter_vehicle keeps the Chief entering intro_pod_2.
-        ("unit_enter_vehicle", "action"): 1,
-        ("recording_play", "action"): 1,   # the Chief's chief_intro_cam (a biped recording)
-        ("objects_detach", "action"): 1, ("camera_set_first_person", "action"): 1,
+        # CE fidelity A2: the Chief's unit_enter_vehicle (invisible "stand" seat of intro_pod_2), camera_set_first_person and recording_play of chief_intro_cam (his aim, baked into
+        # vehpaths.bin) are real (CAMERA_UNITS, CAMP_VEH_FIRST_PERSON / CAMP_VEH_AIM): 11 -> 8 skipped nodes. The pilot's attach / detach and the custom animations stay (UNPORTED_STAGING).
+        ("objects_detach", "action"): 1,
         # cinematic_set_near_clip_distance is real since the CE fidelity plan A5 (CAMP_CAMERA_NEAR_CLIP): 12 -> 11 skipped nodes
         # object_destroy of (list_get (ai_actors ..) 0), the 4 cont_*_kill scripts, is real since work item B (CAMP_ACTOR_DESTROY); the 4 + 4
         # activate / deactivate_team_nav_point_object (the jeep, the three foehammers) are real since work item C (CAMP_NAV_OBJECT)
@@ -129,7 +129,7 @@ class RealA30Tests(unittest.TestCase):
         for k in comp.skips:
             totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
         self.assertEqual(self.EXPECTED_SKIPS, totals)
-        self.assertEqual(11, len(comp.skips))
+        self.assertEqual(8, len(comp.skips))
         # compiled for real since P-A4 (D3 "implement now"): none of these is skipped any more
         for op in ("device_group_get", "game_safe_to_save", "game_safe_to_speak", "ai_living_fraction", "game_time", "ai_maneuver_enable",
                    "ai_free_units", "ai_erase_all", "volume_teleport_players_not_inside", "begin_random", "music_a30_01", "player_count",
@@ -424,13 +424,43 @@ class RealA30Tests(unittest.TestCase):
         rows = report["audit"]["dropship_squads"]
         self.assertEqual([], self.ai_land_events(comp))                               # P-C3: the squad rides the ship, no landing order even with the flag on
         self.assertTrue(all("rides the c_dropship" in r["behaviour"] for r in rows))
-        self.assertEqual(11, len(comp.skips))
+        self.assertEqual(8, len(comp.skips))
         self.assertEqual(self.report["counts"][3], report["counts"][3])               # the spawn table is untouched
         self.assertEqual(self.report["files"]["a30.dccp"], report["files"]["a30.dccp"])   # and so is every byte of the package
         # off again: the default compile is byte-identical to the one this class started from
         again = {}
         cc.package(A30, None, self.module, dry_run=True, report=again)
         self.assertEqual(self.report["files"]["a30.dccp"], again["files"]["a30.dccp"])
+
+    def test_the_chief_of_cutscene_intro_is_a_first_person_camera(self):
+        """CE fidelity A2: unit_enter_vehicle @chief @intro_pod_2 "stand" (an invisible seat), camera_set_first_person @chief, recording_play @chief 60."""
+        comp = self.report["compiler"]
+        events = [r for r in comp.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["vehicle"]]
+        names = {row["name"]: i for i, row in enumerate(self.inv["object names"])}
+        pod = names["intro_pod_2"]
+        fp = [r for r in events if r[3] & 255 == cc.VEH_OPS["first_person"]]
+        aim = [r for r in events if r[3] & 255 == cc.VEH_OPS["aim"]]
+        self.assertEqual([(1, pod)], [(r[2], r[3] >> 8) for r in fp])     # seat 1 of lifepod_entry = "stand"
+        self.assertEqual([(60, pod)], [(r[2], r[3] >> 8) for r in aim])   # chief_intro_cam
+        self.assertEqual([{"unit": "chief", "vehicle": "intro_pod_2", "name_index": pod, "recording": 60}], self.report["audit"]["aim_tracks"])
+        self.assertLess(comp.code.index(fp[0]), comp.code.index(aim[0]))   # the script order: camera first, then the recording in the same tick
+        for k in comp.skips:
+            self.assertNotIn("of a vehicle the runtime does not simulate", k["reason"])   # the old, wrong label of the Chief's biped recording
+        reasons = {k["op"]: k["reason"] for k in comp.skips if k["script"] == "mission_a30"}
+        self.assertIn("x30 cinematic", reasons["custom_animation"])
+        self.assertIn("pilot_intro", reasons["objects_attach"])
+
+    def test_the_camera_seat_is_invisible_in_the_tag(self):
+        """CAMERA_SEATS must name seats with _unit_seat_invisible_bit (unit_definitions.h :53): OpenCE never draws a unit there."""
+        vj = json.loads((A30 / "vehicles.json").read_text())["model"]
+        for vtype, label in self.module.CAMERA_SEATS:
+            t = next(t for t in vj["types"] if t["path"].replace("\\", "/").split("/")[-1] == vtype)
+            seats = vj["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]
+            self.assertEqual([s["label"] for s in seats], list(self.module.SEAT_LABELS[vtype]))
+            seat = next(s for s in seats if s["label"].lower() == label)
+            self.assertTrue(seat["flags"] & 1, (vtype, label))
+            self.assertFalse(seat["flags"] & (1 << 7), (vtype, label))       # no first person camera flag: the camera marker and the aim, not "primary trigger"
+            self.assertTrue(seat["camera_marker"])
 
 
 if __name__ == "__main__":

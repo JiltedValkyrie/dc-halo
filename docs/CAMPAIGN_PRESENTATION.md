@@ -423,7 +423,7 @@ total is a runtime number (VERBOSE PEAK on a30 and x10), not derivable from the 
 | Fog | not applied to the pass | additive layer; the base pass has fog |
 | Programs 10 and 17 | HYPOTHESIS | same maths as program 9 (they write `oT3` / `oD1`), not compared instruction by instruction |
 | Vertex normal | approximation | the first node's matrix, as the port's lighting; a blended vertex's second node is ignored |
-| Texture animation of the visor | not carried | none on this shader |
+| Texture animation of the visor | none by data | the visor shader has no animation; an animated model shader gets one ("Texture animation" below) |
 
 ## DCMD record (version stays 2)
 
@@ -714,6 +714,30 @@ slight colour from the floor texture only where the floor is dark.
    wrong room being lit (z / layer logic), anything dark that should be lit (lightmap-less floors fall back to the default 0.5).
 
 
+## Shadow volumes (CE fidelity plan Phase H, 2026-10-21, host tested, boot pending)
+
+User ruling 2 (`docs/plans/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
+
+**OpenCE (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`).**
+- `render/render_objects.c:819-892 render_object_shadow_end`: the shadow is applied inside a box along the shadow vector (`shadow_matrix.up`), from 0.5 r above the centre to 4 r below, r wide on the two other axes, handed to `structure_render_shadow` (`structures/structure_render.c:1085`): only the BSP receives. Objects never receive object shadows.
+- `render/render_objects.c:642-655`: the shadow pass draws the model at 0.3 x its level-of-detail pixels (a lower LOD). The port has no silhouette pass; the limb prisms come from the node spheres (`model_bounds.h`), which need no LOD.
+- `devices/devices.c:268`: devices are shadowless (`shadow_caster` already skips machines).
+- Fade and colour as the disc (`shadow.h`: `render_objects.c:1117-1157`, `:759-803`).
+
+**What the port does (DREAMCAST ADAPTATION).**
+- OBJECT SHADOWS keeps one byte: value 4 `16 CAST` (Fidelity) now also opens the opaque modifier list for the heroes; new value 5 `16 VOLUME` (Xtreme, HALOCFG v23, `old_preset_values` migration). `menu.c video_shadow_volume` = 0 / 1 heroes / 2 everything.
+- PVR: `level_pvr_start` sets `opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8` only for those two values. VRAM = 32 B x tiles x (1 + 6 overflow) x 2 (texture pool view): 320x240 AA 2X 70 KB, 640x480 131 KB, 640x480 AA 2X 262 KB (of a ~1.8 MB pool, `docs/PERF_NOTES.md`). Printed as `PVR: OP_MOD list on ... KB` and on the VERBOSE GPU row (`VOL <KB> <volumes> vol <tris> tri <heroes> hero sc <factor>`). A value changed in the pause menu applies at the next level load (the row says `VOL reload`).
+- Cheap shadow mode: the 32 B vertex stays; `prim_world` ORs `PVR_TA_CMD_MODIFIER` (bit 6 clear = cheap shadow) into the opaque BSP headers (`draw_list` chunk walk) and, 7b, into a captured hero's opaque part headers. One `pvr_set_shadow_scale(true, f)` per frame: f = 1 - darkness(shadow colour) x intensity x fade of the nearest caster drawn (`sv_shadow_scale`, luminance form of the disc's per channel lerp), floored at 0.4 (`SV_SCALE_MIN`), stepped 15% per frame (`sv_scale_step`). One factor for all volumes is the hardware's limit (and SA2's method).
+- Frame order: opaque list, `draw_shadow_volumes` (opaque modifier list), translucent list. Each volume: "other polygon" header, its triangles but the last, "inclusion, last polygon" header, the last triangle (KOS `examples/dreamcast/pvr/cheap_shadow`). A frame sends at most 1536 modifier triangles; each takes 64 B (2 vertex units) plus 2 headers per volume, charged off the translucent list's vertex budget (`mod_vertex_charge`: the lists share the 2 MiB TA buffer).
+- 6 VOLUME: `sv_caster` = OpenCE's box with the disc's footprint (characters a 2 rho square on world axes, vehicles their box on their own axes) as cross-section, 12 triangles, from the caster centre along the shadow vector to the hit + 0.15 wu + footprint x tan(floor tilt). Hard edged, no fade along the projection: drawn while the disc's fade would be at least 0.5. No disc for any 16 VOLUME caster.
+- 7a heroes (Sonic Adventure 2 method from sa2b-render-fix: small closed prims per limb, one global intensity): 16 CAST the Chief (`m->chief`), Keyes (`characters\captain\captain`) and Johnson (`characters\marine_armored\marine_armored` with placement variant 100, `build_cinematics.py` VARIANT); 16 VOLUME also every speaking cutscene character (`placement_t.non_speaking` 0). Cortana never; corpses never. Only where the hero is a placement: cutscenes and the seated Chief (the first person Chief never is one). `shadow_hero_capture` takes the 14 largest node spheres (`sv_pick_nodes`; Keyes' captain has 34 nodes) to view space through this frame's node matrices; `sv_limb` builds a 6-sided prism (20 triangles, half width 0.6 x the sphere radius, HYPOTHESIS to tune) from under the sphere along the shadow vector to past the plane the placement's shadow ray hit. A hero gets no disc. At most 4 heroes a frame.
+- 7b self-shadow (labelled DEPARTURE from OpenCE, the user's ruling): the hero's opaque parts carry the modifier bit, so a limb under another limb's prism (the legs under the torso) darkens. A prism starts under its own sphere, so a limb never darkens itself.
+- Near clip: `sv_clip_near` cuts each convex prism at the near plane and closes it with a cover fan on the plane (a camera inside a volume would otherwise invert it); off-screen volumes are skipped by an outcode test.
+
+**HYPOTHESIS / not verified.** Demul's support for the cheap-shadow modifier list (VERBOSE VOL counts volumes but the floor does not darken = the emulator ignores it). The limb width (0.6 r), margin (0.15 wu) and floor of the factor (0.4) are guesses to tune at boot. Washout with armour reflections: the Chief's env / matcap passes are translucent passes over the darkened opaque base and are not darkened themselves (only opaque polygons take the bit), so an additive chrome highlight stays bright inside his self-shadow; whether that reads as washout needs a boot look (Fidelity cutscene, Chief close).
+
+**Boot checks (dev image, the user boots).** (1) Xtreme preset, a10 cryo cutscene with VERBOSE: GPU row shows `VOL 70KB n vol m tri h hero`; hard shadows under the Chief / Keyes / crew, legs darker under the torso. (2) Xtreme gameplay: marines' and Covenant shadows hard and leaning, no soft disc. (3) Fidelity (640x480 AA 2X): VERBOSE TEX `free` / `shrunk` against a Balanced boot of the same spot (the 262 KB cost); if textures shrink visibly, report it (the plan's gate: 16 VOLUME at 640x480 only with room). (4) Camera inside a shadow (walk the first person view through a marine's prism): no inverted dark screen. (5) `UPFAIL` stays where it was.
+
 ## Cutscene camera angles (2026-10-19)
 
 User boot of the dev image: the x10 cryo room camera was far too low (the Chief out of frame), the Chief's tube exit and the technicians' booth looked at the floor or ceiling, and close-ups ended inside faces. The hangar looked right.
@@ -852,3 +876,434 @@ Not OpenCE (the retail shaders animate through their own functions and maps); ve
 - The Autumn's engine exhaust (`poa engine exhaust`, BSP, `XF_ENGINE`): was a constant full-bright blue, now 0.58 x a slow pulse plus a shimmer that runs along the plume (phase from the vertex position).
 - Cortana's chip stand and hologram effects (`scenery\cortana_chip\cortana_chip`, `cinematics\effects\cortana effects`, additive parts): about 0.42 of full white with a breath, a shimmer and an occasional quick dip.
 - Not verified on screen. If the 'white glow on the stand' is a different object, `m->holo` (name test in `level.c`) is the one place to add it.
+
+# Material effects: splashes and tyre slip (CE fidelity plan D2, 2026-10-21, dev image not built, boot pending)
+
+Halo CE's `material_effect_new` has two halves: a sound (ported in 2026-10, `src/footstep.c`, [AUDIO.md](AUDIO.md) "Footsteps") and an
+effect, which the port dropped. This adds the effect half: water spray under feet, and the dust / gravel / spray / grass / sparks of a
+slipping vehicle's tyres. Code: `tools/assets/export_matfx.py` (data), `src/matfx.h/.c` (runtime), hooks in `src/footstep.c emit()` and
+`src/vehicle.c slip_events()`, the level glue `level.c matfx_pvs` / `matfx_frame_update`.
+
+## What the tags say (read with `halotags.py`, every map)
+
+- CONFIRMED: the biped foot tags (`globals\cyborg`, `elite`, `grunt`, `hunter`) carry an effect only on material 28 (water):
+  `effects\footsteps water` on events 0-5 (walk, run, sliding, shuffle, jump, land). Two particle rows: `water burst small` 10-15 and
+  `water burst` 8-10, 0.4-1 wu/s up a 30 / 10 degree cone, self-lit, alpha blend, life 1.5-2 s, fade out 0.5 s. **No foot dust on dry
+  ground: Halo CE has none, none is invented.**
+- CONFIRMED: `vehicles\vehicle` (the `material effects` of the Warthog, Ghost, Banshee ...) has effects on events 9 and 10 for dirt
+  (`slip dirt`: smoke puffs + gravel), sand, stone, snow, wood, metal (`slip tire metal` smoke; `slip metal` sparks, 20-40 `sparks trail`),
+  rubber, glass, grass, water (`slip vehicle water`: one big spray each tick, event 0 skip 0.99), ice, and flesh / armour rows (weapon impacts).
+- HYPOTHESIS: the names of events 9 / 10 ("tyre slip" / "metallic slip"); the code picks 10 when the mass point has the `metallic` flag
+  (`vehicles.c:1866`, Invader `PhysicsMassPointFlags` bit 0).
+
+## OpenCE trace (CONFIRMED, source/)
+
+- `effects/material_effects.c material_effect_new :87-148`: the effect sits at the hit point + 0.01 x normal, forward = the normal
+  (`effect_new_unattached_from_markers`, 1 marker, no names: every effect location binds to it, `effects.c :1436-1474`), scale_a = the
+  caller's scale, scale_b 0. Feet: `bipeds.c biped_make_footstep :1984` scale 0, culled at 10 wu from the camera (`material_effect_visible`).
+- `units/vehicles.c create_slipping_effects :1820-1871`: each mass point with the contact flag whose `velocity_relative_to_ground`
+  (`physics.c :1829-1835` the tangential velocity, + the powered wheel speed `:1869-1871`) is over 0.03 wu/tick: event 9 / 10 on its
+  ground material, at the point + (ground_depth - radius + 0.003) x normal (the contact point; radius = mass point def +0x68, Invader
+  `radius`), forward = slip x 0.866 / speed + normal x 0.5, scale PIN((speed - 0.03) x 4.5454545). Called every tick the vehicle has a
+  physics tag and is not at rest (`vehicles.c:2638-2669`). No distance cull for vehicles in OpenCE.
+- `effects/effects.c`: `effect_allocate :1491` -> `effect_set_event(0)` (event 0 never rolls its skip fraction, `:2816-2845`);
+  `effect_update :2182`: delay then duration per event, particle counts rolled when the event enters its duration (`:2432-2458`,
+  `effect_real_random_range :2487` = lower x scale(bit) + random x (upper - lower) x scale(bit + 1)), the next event skipped while
+  random < its skip fraction, 8 events per update at most; not looping and outside the camera's PVS = deleted (`:2297-2324`).
+  `effect_generate_particles :1900`: the count delta of the distribution integral over the event (`:1913-1956`, `:2666` start / end /
+  constant / buildup / falloff / quadratic), position = marker + random direction x distribution radius + offset, direction = the row's
+  relative direction turned by random(0, cone) about a random axis (`:2012-2028`, `:2512`), speed random(velocity), radius / angular
+  velocity random, random orientation flag, tint t = the scale when the tint bit is in a scale flag else random, rgb lerp or HSV
+  (`flags >> 3 & 3`, `:2139`, `bitmap_utilities.c rgb_colors_interpolate :2683`), alpha lerp (`:2121-2145`); environment / disposition
+  / camera mode filters (`:2595`, `:2633`, `:2153`).
+- `effects/particles.c particle_new :810` (life random, radius animation x the particle radius, one sequence), the point physics of the
+  part's pphy (`physics/point_physics.c :64-176`: gravity 0.0035651792 x 900 x air gravity scale, drag t = dt x air friction /
+  ((mass scale + 0.0011 x 118613.34) x r)), fade in / out times (fx.c, phase B1).
+
+## The file `sfx/matfx.bin` ('DCMX' v1, the `export_matfx.py` docstring has the layout)
+
+Foot tables in `footsteps.bin` order (the exporter reads `footsteps.json feet`), then the vehicle foot table; vehi tag -> foot; recipes
+(one per effect tag), events, emitter rows (OpenCE units), parts (bitmap tag, sprite list, life, fade, radius animation, gravity, drag),
+sprite rectangles from `bitmaps.json`. Materials: those `export_footsteps.material_set` keeps (1 % of a BSP's floors), plus any material
+the vehicle foot has an effect for that a floor uses at all (b30 sand is 0.66 % of b30a). 4-6 KB per map; built for all ten maps
+(c20 has no water and no vehicle foot: an empty table). `export_footsteps.AI_MAPS` now also has a30 and b30 so their actors have foot
+tables (sounds and splashes): footsteps + sfx rebuilt there (play blocks a30 1048 / 1032 KB of 1728 KB, b30 532 / 248 KB of 1792 KB).
+Staged with the other `sfx/*.bin` (both staging paths copy `sfx/*.bin`).
+
+## Who makes them: VIDEO PARTICLES (DREAMCAST ADAPTATION)
+
+OpenCE spawns every effect in the PVS at full count; the Dreamcast pool is 32-128 sprites shared with gunfire. The PARTICLES index:
+
+| Index | Feet | Tyres | Count |
+|---|---|---|---|
+| 0 (32) | the player | none | x 0.25 |
+| 1 (64) | the player | the ridden vehicle | x 0.34 |
+| 2 (128) | + actors (footsteps already cull at 10 wu) | + vehicles within 10 wu of the camera | x 0.5 |
+| 3 (Xtreme, phase B1's index) | all | every awake vehicle | OpenCE |
+
+The count is rounded at random (floor(c x k + random)) so the average holds. 24 live effects at most (the oldest is recycled, as
+`effect_allocate :1515` deletes one).
+
+## Departures (DREAMCAST ADAPTATION unless marked)
+
+- No underwater query on the Dreamcast level: material 28 comes only from water-typed surfaces (b30's sea floor is
+  `levels\b30\shaders\underwater`, material water, 99 % of b30a's floors; a30, c10, d40 shallow water the same). OpenCE also turns any
+  hit under a water fog plane into 28 (`material_effects.c :182 scenario_location_underwater`). Rows `water only` never spawn, `air
+  only` always; `vacuum` never (as OpenCE). The vehicle solver has no water either (vehicle.c adaptation 5).
+- Sliding (event 2) is not raised: the port's player mover does not hand slipping to the feet (`bipeds.c :368`, `:2215-2216`). Landing in
+  a cutscene is skipped as OpenCE (`bipeds.c :2189`; the port runs no feet in cinema mode at all).
+- Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1997`).
+- PVS: one test per effect at its point (the camera cluster's PVS row, `level.c matfx_pvs`); OpenCE also tests each new particle
+  (`particles.c :861-865`).
+- Particles: one random sprite of the part's sequence (no sprite animation); drawn screen facing (`sparks trail`, `glass breakable` are
+  `parallel to direction` in the tag); blends other than add / alpha-multiply-add draw as alpha blend; not relit (OpenCE `light_particle`
+  for parts without `self illuminated`); no world collision (pphy `collides with structures`: gravel and sparks fall through the floor
+  for the rest of their life); no wind; no screen-size fade; no death effect (`particles.c particle_die :453-460`: `water burst small`
+  would spawn `blood collision elite large`, a second burst) and no collision effect.
+- Effect parts (sound, light, decal blocks of an effect event) are not exported (the exporter reports any it meets).
+- The vehicle foot's sounds (`dirt_skid`, `water_tires`, `vehicle_impact`: `material_effect_new :131` for vehicles) are not played yet
+  (needs an sfx play block; left for plan G V3).
+- Random numbers: a module xorshift and a uniform sphere direction instead of OpenCE's seeds and geosphere table.
+
+## Tests and boot checks
+
+`python -m unittest tests.test_matfx` (exporter round trip, sprite and physics picks, the b30 sand rule, `tests/matfx_test.c` over
+`src/matfx.c` + `src/fx.c`: integrals, HSV, tier gating, event skip / duration spread / scale, PVS delete, recycle; real-map checks:
+no non-water foot effect). `tests.test_footsteps` (the hand-over in `emit()`).
+
+Boot (dev image, user): b30 beach, walk into the sea (spray at each step; Balanced about 5 sprites a step); drive the Warthog on the
+sand and into the water (64 and up: dust and spray from the tyres), scrape a metal floor (sparks); a30 river wade; c10 swamp water;
+PARTICLES 32 shows only your own splashes, 128 enemies' too. Watch the frame rate on b30 at 128 with a Warthog in the water.
+
+# Glass (CE fidelity plan Phase D1, 2026-10-21, dev image pending)
+
+Before: every glass surface was a flat 28% wash of one invented blue (`XF_GLASS`, `draw_part` kind 4), no view angle term, and every reflection path
+skipped glass. Now glass gets OpenCE's tint and reflection passes. The user's ruling: glass reads everywhere and stays cheap; Performance / Balanced
+get the frosted chrome (matcap), Fidelity / Xtreme the real reflection.
+
+## What OpenCE does (CONFIRMED, `rasterizer/xbox/rasterizer_xbox_transparent_geometry.c`)
+
+- `shader_transparent_glass` (struct :515-540) draws up to three passes per group (:2840-3290):
+  - **tint** (:2868-2944): gated on a tint map or a non-black `tint_color`; `SRCBLEND ZERO / DESTBLEND SRCCOLOR`, pixel shader = `tint_color x tint_map`:
+    the frame multiplied by the background tint.
+  - **reflection** (:2958-3156): gated on `perpendicular.alpha > 0 || parallel.alpha > 0` and a reflection map (:2958-2962); `SRCALPHA / ONE` with alpha 1
+    out of the final combiner, so an add. Combiners (decoded with `port/linux/src/nv2a_psh.c`): stage 0 `R0 = dot(expand T2, expand C0)` with
+    `C0 = 0.5 - camera.forward / 2` (:3108-3118), `R1 = cube x cube`; stage 1 `R0 = max(R0, 0)^2`, stage 2 `R1 = R1^2`; stage 3 `R0 = lerp(parallel,
+    perpendicular, R0)` rgb and alpha (`constant_0[3]` perpendicular, `constant_1[3]` parallel, :3142-3145); stage 4 `R0 = (1 - R0) cube^8 + R0 cube`;
+    final `R0.rgb x R0.a x V0.a`.
+  - **diffuse** (:3158-3290): diffuse x detail x lightmap, alpha blended.
+- A `dynamic mirror` reflection type draws nothing (all three passes) unless the frame has a mirror (:2848-2853).
+- The second glass family is `shader_transparent_generic` with a reflection cube first map (a10 `cryo glass`: cryotube lids, doors, airlocks, bridge
+  windows): its stage 0 multiplies the cube (map 0) by a constant.
+
+## Tag values read (halotags.py, read only)
+
+| Shader | tint rgb | perpendicular rgb / alpha | parallel rgb / alpha | cube | notes |
+|---|---|---|---|---|---|
+| sgla 1452 `warthog windshield` | 1, 1, 1 (no pass) | 1, 1, 1 / 0.5 | 1, 1, 1 / 1.0 | 69 `cubemap dark gray` | two sided, diffuse `warthog reflection mask` |
+| sgla `pelican_glass` | 0.227, 0.220, 0.314 | 0.24, 0.21, 0.35 / 0.5 | 1, 1, 1 / 1.0 | 69 | |
+| sgla `lifepod_glass` (and burn, crashed) | 0.447, 0.471, 0.714 | 0.45, 0.43, 0.56 / 0.2 | 0.84, 0.83, 0.87 / 1.0 | 69 | |
+| sgla `fb_glass` (Longsword) | 0.318, 0.427, 0.443 | 0.439, 0.455, 0.588 / 1.0 | 0.443, 0.455, 0.584 / 0.2 | 69 | bumped type, no bump map: flat |
+| sgla 1720 `monitor huge` (a10 display) | 0.745, 0.820, 0.878 | 0.62, 0.73, 0.82 / 0.35 | 0.42, 0.59, 0.73 / 0.25 | 143 `cube map pillar controls` | diffuse `monitor huge` |
+| sgla `glass floor` (a30, b30 BSP) | 0.451, 0.624, 0.675 | 0.37, 0.51, 0.62 / 0.75 | 0.61, 0.71, 0.79 / 0.65 | `cube map forerunner interiors` (r5g6b5) | bump map not drawn |
+| sgla `glass floor mirror` (b30) | | | | | dynamic mirror: no record (drawn as before) |
+| sotr 1679 `cryo glass` | none | 0.302, 0.302, 0.216 / 1 | same | 1681 `cube map glass` | stage 0 `constant color 1` |
+| sotr `monitor glass`, `fb_monitor` | none | 0.5 grey / 1 | same | 143 | stage 0 `constant alpha 1` |
+
+Also sgla with diffuse maps: `needler luminous`, `needler ammo crystal`, `sr ammo clear`, the active camo / over shield `powerup glass`.
+
+## What the port does
+
+- Converters: `env_reflect.py glass_env_source` (sgla minus dynamic mirror; sotr whose stage 0 multiplies map 0 by `constant color 1` /
+  `constant alpha 1`, sky shaders excluded) and `glass_env_entry`; `env_cube_tags` bakes their cubes as sphere maps (r5g6b5 cubes readable, glass only).
+  BSP: `convert_bsp.py glass_env_row` = a world_env row with `GLASS_ROW` (8), bit 0 when the cube bakes, `GLASS_TINT_ROW` (16) and the tint rgb888 in
+  bits 8..31. Models: `convert_models.py` adds an ENV_ENTRY with min level `ENV_LEVEL_GLASS` (7), flags bit 1 `ENV_FLAG_GLASS_TINT`, tint rgb888 in
+  ext bits 8..31. Converter kinds are unchanged (sgla with a diffuse map kind 1, without kind 4; sotr cube glass kind 4).
+- Runtime (`level.c`), per glass chunk / part in this order: the **tint pass** (`glass_tint_header`, DESTCOLOR / ZERO, flat vertex colour = the tint),
+  the **base pass** when the material has a map (sgla diffuse alpha blended; sotr frost wash as before), the **reflection pass** (`draw_glass_chunk`,
+  `draw_glass_part`): additive, colour `glass_colour` (`src/env_reflect.h`: lerp(para, perp, max(N . -forward, 0)^2) x the lerped alpha, per vertex).
+  - WALL REFLECTIONS (level glass, non-vehicle objects) or VEHICLE REFLECTIONS (a vehicle's glass) at **FULL**: the baked sphere map
+    (`glass_sphere_uv`, `env_header`). **OFF / BASIC / MEDIUM**: the shared chrome picture (`matcap_glass_uv`, `matcap_hdr`) times the sphere map's
+    mean x `MATCAP_GAIN`. `src/env_levels.h glass_refl_mode`.
+  - No REFLECTION DISTANCE fade (glass reads at every distance); fog scales the unfogged layer per vertex; `GLASS_VERTEX_BUDGET` 3000 transformed
+    vertices a frame (level and model glass), the list's FX reserve kept. Past the budget a pane keeps its tint / base pass.
+
+## Departures and hypotheses
+
+- DEPARTURE (PVR one texture per pass): the reflection is `tint x cube`; OpenCE's `(1 - tint) x cube^8` highlight term is dropped. Per vertex, not per
+  pixel; the cube is the baked sphere map (as the visor).
+- DEPARTURE (user ruling 2026-10-21, VRAM / CPU): below FULL the cube is the shared chrome matcap tinted by the map's mean; glass is never bare.
+- DEPARTURE: no tint map (no a10 / a30 / b30 glass has one), no bump map (b30 `glass floor`).
+- DEPARTURE: sotr cube glass keeps its old base (the frost map at 28% x the old wash colour); the reflection adds OpenCE's stage 0 `cube x constant`
+  without its `(1 - frost)` factor.
+- Output identical, skipped: the tint pass of a white tint (frame x 1: the Warthog windshield).
+- HYPOTHESIS: T2 in the reflection combiner is the vertex normal (the glass reflection vertex program was not decoded); the port uses N . -forward.
+- Order: OpenCE draws tint, reflection, diffuse; the port draws tint, diffuse, reflection (the add lands over the diffuse).
+
+## Assets to rebuild
+
+`models`, `bitmaps` (new sphere maps: a10 `cube map glass` 1681; a30 / b30 the forerunner cube, `diffuse gunmetal`, `reflection water` is not glass)
+and `bsp` for a10, a30, b30. An old models.pak / bsp has no glass records: glass draws the old wash.
+
+## Tests
+
+`tests/test_glass_env.py`: sources and gates, record / row packing, the compiled `glass_colour` / `glass_sphere_uv` / `matcap_glass_uv` against the
+numpy oracle `env_reflect.glass_reflection_colour` and `sphere_uv`, `load_model_env` glass records, wiring, real a10 tag values.
+
+## Boot checklist (dev image; the user boots)
+
+* G1 a10 cryo bay, Balanced: tube lids and the bay doors' windows show a faint chrome sheen that slides as you turn, stronger at grazing angles;
+  the Chief inside stays visible. Fidelity: the sheen becomes the cube map's picture (dark, greenish). No frame drop past 1-2 fps.
+* G2 a10 bridge windows and the command display (`monitor huge`): blue-white tint, readable at every distance, reflection on top.
+* G3 Lifepods (a10 hangar, a30 opening): the glass reads blue (tint) with a pale sheen toward the edges; Performance too (chrome, not bare).
+* G4 a30 Warthog windshield: chrome at Performance / Balanced, the real map at Fidelity; no colour change behind it (white tint: no pass).
+* G5 VERBOSE: no new budget hits from glass in the cryo bay (TR vertex count against before).
+
+# Texture animation (CE fidelity plan Phase C, item 4, 2026-10-21, dev image not built, boot pending)
+
+Scrolling and turning textures: the Pelican and dropship jets, the Autumn's engine exhaust, Cortana's holo emitter, the dropship tractor beam,
+shields, the Warthog's speedometer needle and velocity decal, marines' eyes, the Halo ring's clouds, sky stages. Code: `src/texanim.h` (portable,
+`tests/texanim_test.c`), `tools/assets/texanim.py` (records; `python tools/assets/texanim.py census a10` lists them), hooks in `src/level.c`
+(`draw_chunk`, `draw_part`, `gsky_draw`), periodic and object functions from `src/objfunc.c` (phase B2, shared).
+
+## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+
+- `shaders/shaders.c:563-697 shader_texture_animation_evaluate`: per axis u, v, r: `periodic_function_evaluate(function, (phase + time) / period)`
+  x scale x input (period 0 reads 1; input 1 without a render animation or for source 0, else the object's function value `values[source - 1]`).
+  u = (u offset - r_center.x) + u value, v likewise, angle = r value + map rotation (degrees); rows `u' = (cos su, -sin sv, cos u - sin v + cx)`,
+  `v' = (sin su, cos sv, cos v + sin u + cy)`.
+- `:699-731 shader_environment_texture_animation_evaluate`: a senv's u / v offset (function, period, scale; no phase, no source, no rotation).
+- Callers: `rasterizer_xbox_models.c:2129-2141` (soso: su = base map scale x map u scale), `rasterizer_xbox_transparent_geometry.c:2081-2104`
+  (generic maps) and `:2606-2629` (chicago maps: map scale, map offset, map rotation; a first map in screen space has no surface uv).
+- Fade: `rasterizer_xbox_transparent_geometry.c:2733-2741` (chicago) and `:2207-2217` (generic): the framebuffer fade source scales the output by the
+  object's function value. That is what turns the Pelican's thrusters on and off: `hover thrusters` fade = A out (hover), `jet thrusters` = B out (thrust).
+- Values: `render/render_objects.c:664` + `models/models.c:1236`: an object's render animation = its outgoing function values (A..D out,
+  `objects.c:5154-5290 object_compute_function_values`); `rasterizer_xbox_environment.c:3184`: a BSP transparent has none (inputs 1, no fade);
+  `render/render_sky.c:270`: the sky has none either.
+- Time: `rasterizer_xbox.c:2204` game_time_sec from `render.c:611`; retail = game ticks / 30 (the linux port's render interpolation is not retail).
+  `math/periodic_functions.c`: index = t x 25.6 into a 1024 entry table of 28 cycles, so a function repeats every period / 0.7 seconds (kept).
+- Vehicles: `vehicles.c:754-759` exports hover (33) and thrust (34) into the incoming values (the enum is not authentic, comment `:558-560`);
+  `recorded_animations.c:747 unit_set_actively_controlled` at playback start powers the seat, so a recording's ship has its jets on.
+- Banshee shaders have no texture animation (by data).
+
+## What the port does
+
+- `texanim.py` writes one 80 B record per animated (or, on a model, fading) shader: DCMD **version 3** for such a model (header 128 B, `@96`
+  offset, `@100` count; the model's object function records and incoming sources in front), DCBS **version 7** for such a BSP (header 160 B,
+  `@128` offset, `@132` count). Everything else stays v2 / v6 byte for byte; custom models stay v1. Loaders read DCMD v1-v3 and DCBS v2-v7.
+- Once per list (`texanim_clock`): the clock (below) and every BSP record's transform. `draw_chunk` puts the uv of an animated material's vertices
+  through it, opaque and translucent lists alike (an animated senv is opaque). `draw_part` does the same for a model part after the base pass and
+  multiplies the colour by the fade gain; the object detail layer follows the animated uv (OpenCE `oT1 = t x c[-84]`). `gsky_draw` moves a sky
+  stage. Per placement `draw_models` computes the object's A..D out (`texanim_object`): a live vehicle's from its vehicle sound state
+  (`vehsound_function_outputs`), otherwise `objfunc_compute` over the object's own function records with the rest inputs.
+- Which map: the one `convert_bsp.base_map` draws. When that map is static and a later map of the same bitmap animates, the record takes that map
+  (its scale, offset, rotation and animation): the Pelican jets, the Banshee afterburners, the Warthog velocity decal, the lifepod heat flame.
+- The record carries the map's own scale, offset and rotation, so an animated map now also gets its static map transform (the PoA exhaust's 270
+  degree map rotation, the afterburners' 0.5 u offset). Static shaders are untouched.
+- Skipped on purpose: b30's surf (`surf_scroll`, its own two layer path) and the cloud composites (`sky_composite`, `gsky_load` drifts them).
+
+## Departures (DREAMCAST ADAPTATION unless marked)
+
+| What | Why / what remains |
+|---|---|
+| One map per shader | the PVR draws one texture; a sliding layer of another bitmap (Cortana's noise mask, the command display's static bands, a30's rivers and waterfalls: a scrolling picture multiplied into a mask) gets no record and stays still |
+| Clock | frame time without the pause menu, stepped to whole ticks (the sim does not tick in every port mode); OpenCE: game ticks / 30 |
+| Rest inputs | HYPOTHESIS: device power 1, unit can blink 1, vitality / alive 1, random constant and compass 0.5, others 0; mouth aperture from the placement |
+| Vehicles without a sound state | the incoming vehicle inputs read 0, or 1 while a recording / cutscene clip poses it (jets on during a recording). a10 has no vehicle sound table: its Pelicans use this |
+| Fade angle | the gain is the function value only; OpenCE's "fade when parallel / perpendicular" view-angle term is not applied |
+| Additive object functions | evaluated per frame from zero (no accumulation); none of the animated objects of a10 / a30 / a50 / b30 uses one |
+| One object per model | the function records come from the first object tag drawing the model, vehicles first (a scenery Pelican and the vehicle share them; both read 0 at rest) |
+| BSP detail layers | do not follow an animated base (no animated senv in a10 / a30 / a50 / b30 has detail maps) |
+| Random periodic tables | `objfunc.c` HYPOTHESIS: OpenCE's formulas, the port's own seed (noise, spark, variable period: the sniper scope, marine eyes) |
+
+## Invented glows kept (user ruling 2026-10-19) and what the tags say instead
+
+Kept unchanged: `holo_flicker`, Cortana's breath (`cortana_level`), the `XF_ENGINE` shimmer. Only the uv animation was added. For the user to decide:
+
+| Glow | Port (invented) | Tag's own colour function |
+|---|---|---|
+| Autumn engine exhaust (`scenery\vehicles\poa\shaders\poa engine exhaust`, `XF_ENGINE`) | 0.58 +- 0.07 slow pulse and a shimmer along the plume | none: stage colour constant white; its movement is the uv slide of its two `light fixture vol` layers (5 s and 6 s) and the band, which this phase now draws for map 0 (5 s, map rotation 270) |
+| Cortana hair / body (`characters\cortana\shaders\cortana_hair`, `cortana_body`, `cortana_level`) | 0.72 x (0.93 +- 0.05 at 2.3 rad/s + 0.025 at 8.7 rad/s) | stage 0 colour alpha cosine between 1.0 and 0.85, period 0.1 s (repeats every 0.14 s: a fast flicker); her sliding maps are the noise mask and particle streams, not drawn |
+| Chip stand and hologram effects (`cortana_chip_center`, `cortana vol`, `cortana vol plain`, `holo_flicker`) | about 0.42 with breath, shimmer and dips | none: constant stage colours; the movement is the uv slide (`cortana vol` map 0 u 5.8 s, `vol plain` map 0 u 3 s with map rotation 90), now drawn |
+
+## Boot checks (dev image; the user boots)
+
+- C1 a10: Pelican jets in the hangar / cutscenes scroll; their glow follows hover / thrust (a10: on while the cutscene poses the ship, else off).
+- C2 x10 / a10 space shots: the Autumn's exhaust plume texture slides along it (the shimmer stays); no seam pops.
+- C3 a10 bridge: Cortana's holo emitter (`cortana vol`) beam texture moves; marines' eyes blink now and then.
+- C4 a30 / b30: dropship tractor beam swirls; Warthog speedometer needle and velocity decal move; a30 Pelican jets on in flight, off parked.
+- C5 a50 / b30: holo controls, shields, grav lift move; b30 clouds still drift once, not twice (composite path untouched).
+- C6 VERBOSE: no CPU change in rooms without animated shaders.
+
+# Dynamic lights and screens (CE fidelity plan B2 + B3, 2026-10-21, dev image not built, boot pending)
+
+Items 1 (red alert lights) and 3 (screen glow). OBJECT LIGHTING value 2 `LIGHTMAP + LIGHTS` (HALOCFG v22; Fidelity and Xtreme presets).
+Files: `src/dynlight.c/.h` (portable, `tests/dynlight_test.c`), `src/objfunc.c/.h` (OpenCE object / periodic / transition functions, shared with phases B1
+and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build step `dynamic-lights`, after `placements`: `bsp/<name>.dyl` + `lights.json`),
+`tools/assets/object_functions.py` (the 64 B object function record), `convert_bitmaps.py self_illum_entry` (data index 0xA0), `level.c` (`dyn_bind`,
+`dyn_frame_update`, `dyn_object_prepare`, `dyn_part_vertices`, `dyn_chunk`, `shader_unlit_screen`, `draw_self_illum`). Tests: `tests/test_dynlight.py`.
+
+## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+
+- `objects.c attachments_new :3300-3340`: every ligh attachment of an object makes a light (`light_new`, `object_lights.c:851-918`) with the attachment's
+  primary scale function - 1 and change colour - 1; only a ligh with flags bit 0 (dynamic) lights anything (the others exist for a lens flare).
+- `object_lights.c light_reconnect_to_map :1927`: the light's position / forward / up = the marker's matrix. A missing marker is NOT "no light":
+  `objects.c object_get_marker_by_name :1952-1990` fills markers[0] with node 0's matrix, and the light sits there (d20's small end door carries b30's
+  hologram light this way). Lights reconnect only for objects with `_object_dynamic_lighting_recompute_bit` (items, projectiles, units: `items.c:164`,
+  `projectiles.c:536`, `units.c:2607`, tested at `objects.c:3866-3875`): scenery and devices keep the creation pose.
+- `lights_preprocess_scene :961-1320`: intensity = `object_get_function_value` (NONE = 1, `objects.c:1548`); colour = `rgb_colors_interpolate_and_scale`
+  (`bitmap_utilities.c:2745`: the bounds' alpha blends toward the change colour, else multiplies by it; no change colour = white); radius = (modifier
+  lower x (1 - i) + upper x i) x radius; black or radius 0 submits nothing.
+- `find_point_light_for_object :1994-2056`: reach distance < r_object + r_light, attenuation 1 - d^2 / r^2 (`:1669`), intensity = (0.299 r + 0.587 g +
+  0.114 b) x attenuation, the 2 brightest kept (`render.h:22` MAXIMUM_RENDERED_POINT_LIGHTS), `dont_light_own_object` (flags bit 2) skips its own object.
+- Model point light constants (`rasterizer_xbox.c:1092-1150`): position, 1 / r^2, forward, colour, cone falloff_scale = 1 / (cos falloff - cos cutoff),
+  offset = -scale x cos cutoff; no gel on models. BSP diffuse light pass (`rasterizer_xbox_environment.c:1149-1240, :1340-1390`): additive into the
+  lightmap light before the texture multiply, the gel cube map rotated by the yaw / pitch / roll periodic functions (`matrix4x3_rotation_from_angles`).
+- Object functions: `objects.c object_compute_function_values :5154-5290` (phase (57 x index + game time) / 30), `periodic_functions.c` 1024 byte tables
+  (`:227-268`, `:417-520`), device inputs `devices.c device_export_function_values :273-350`.
+- Screens: `shaders.c shader_get_vertex_shader_permutation :250-345`: a sotr / schi is lit (permutation 5) only with the transparent-lit bit (shader flags
+  bit 2); otherwise unlit. senv self-illumination (`rasterizer_xbox_environment.c :725-900`): the map's RED x primary colour + GREEN x secondary + the plasma
+  channel added to the lightmap light, map uv = base uv x map scale, primary = off x (1 - v) + on x v, v = periodic(function, (t + phase) / period).
+
+## Tag values (read with halotags.py from the user's xiso)
+
+- `mach 1730 alert_light` (19 a10 / x10 rows): ligh 1737 `alert_light flare` (flags 0: lens flare only, marker `lens flare`, two instances on the spinning
+  node), ligh 1739 `alert_light` (flags 3 dynamic + no specular, radius 2, modifiers 1 / 1, omni, colour lower 0, upper argb (0, 1, .169, .188), gel
+  `cubemap alert_light` 64 px DXT1: two soft beams on the gel's +-Z faces, yaw / pitch / roll function `one` period 1), lsnd klaxon. Function a = `one`
+  scaled by `a in` = device power. **The gel's yaw function is `one`: periodic `one` = 1, the angle 2 pi, no rotation. With the light fixed at the creation
+  pose, OpenCE's red light on the walls does not sweep.** The sweep seen on Xbox is the lens flare at the moving `lens flare` markers (read every frame,
+  `lights_preprocess_scene`), which the port does not draw. The plan's "spot cone rotated by the gel yaw" adaptation is not needed: the gel rotation runs
+  generically and is the identity here.
+- `mode 1704 command display` (machine, 3 rows): ligh 1722 flags 1, radius 1, no marker (node 0), colour (.34, .55, .66) -> (.19, .56, .34) by function a
+  = `slide` period 2 (the number counter). 10 additive sotr + 1 alpha sotr + 1 sgla; none has the transparent-lit bit.
+- Census (lights.json per map): a10 63 rows over its 9 BSPs (alert lights, burning_flame `fire glow` spark flicker r 1.25-1.5, command displays, the
+  shield charger + ring with change colour b, batons), a30 8, a50 109 (small door light: function b = `locked`, change colour b by d out / darken c out,
+  r 2.5-5), b30 8, b40 25, c10 76, c40 23, d20 229, d40 77 (rows per BSP; a placement seen by two BSPs counts twice). Lens flares, effect lights (`effects.c:1770 light_new_unattached`: muzzle flashes, explosions)
+  and vehicle headlights (`export_vehicles.py` keeps the markers) are NOT done (lights.json `not_done`).
+
+## The port
+
+- `.dyl` per BSP (version 1): objects (model tag + .pl position: the runtime finds the placement by both; device incoming modes or a constant), object
+  functions (64 B), change colours, lights (ligh fields + marker name), gels (16 x 16 per face, box filtered), the lit sotr / schi / scex tags, the senv
+  self-illumination rows. Every map built (a10 `build_a10.py --only dynamic-lights`, the rest `build_map.py --only dynamic-lights`).
+- Per frame (`dyn_frame_update`, OBJECT LIGHTING 2 only): device inputs from `devices.dev` (power, position, their velocities over the definition's maxima,
+  the locked rule, delay), object functions at `gameplay.tick`, then the frame list: present (not absent), owner cluster visible, the nearest 16.
+- Models (`dyn_object_prepare` after `build_ctx`, `dyn_part_vertices` after `part_vertices` on lit parts): the 2 brightest reaching lights, view space,
+  per vertex colour x saturate(N.L) x saturate(1 - d^2 / r^2) x cone, x OBJ_LIGHT_GAIN (the lightmap's gain: OpenCE's light to world ratio).
+- BSP (`dyn_chunk` after the lit `xform_chunk`): the lights whose sphere meets the chunk box, per vertex with the oct normal and the gel, added to the
+  baked colour, DYN_WORLD_BUDGET 3000 vertices a frame.
+- Screens (B3, every tier): a sotr / schi / scex part without the lit bit is drawn flat at SCREEN_GLOW 0.58 x brightness (the engine exhaust's tuned level
+  of 2026-10-19) instead of room shading; Cortana and the holo stand keep their own levels. BSP self-illumination: `draw_self_illum` after the world
+  reflections, one additive pass of the RED mask (bitmaps.pak entry 0xA0 of the senv map) at base uv x map scale, tinted by the animated primary colour,
+  nearest chunks first, SI_VERTEX_BUDGET 1500. a10 has 18 senv rows (monitors, light panels, hazard / door lights, tech racks, vending machines, boarding
+  ship, the Autumn hull glow); masks built for a10 only (`convert_bitmaps.py --only-tag` x 10); other maps show no BSP glow until their bitmaps step runs.
+
+## DREAMCAST ADAPTATIONS and HYPOTHESES
+
+- ADAPTATION: per vertex, not per pixel; gel 16 x 16 per face; 16 lights a frame (OpenCE 128) by camera distance; 3000 BSP vertices a frame; the cluster
+  gate uses the owner's cluster (a light reaching into a visible room from a hidden one is dropped).
+- ADAPTATION: screens at 0.58 (OpenCE: the texture at 1.0, unlit; the user's 2026-10-19 ruling against full-bright self-lit glows); the self-illumination
+  adds over the textured surface (OpenCE: into the light, times the texture); the secondary (GREEN) and plasma channels are not drawn (tech rack jitter,
+  monitor / vending plasma slide).
+- HYPOTHESIS: the model / BSP vertex term (the NV2A vertex program is microcode; the formula is what its constants feed); the BSP attenuation (OpenCE reads
+  a distance attenuation texture); the gel texcoord rows (-forward, -left, -up) and the D3D face table; a machine's creation pose = its bind pose; the
+  random periodic tables (own generator); a change colour without scaled_by = white (OpenCE: the random permutation colour); in a cutscene (no live
+  devices) device inputs read 0 (alert lights off); the object functions' phase index = the placement index; object-level incoming values at rest.
+- Balanced stays LIGHTMAP (the lead's sketch had object-only lights on Balanced): the user's ruling lists three values and the walls are the point of item
+  1; a fourth value would be needed. Fidelity and Xtreme share one BSP budget.
+
+## Boot checks (dev image, the user boots)
+
+1. a10, Fidelity, the alarm after the cryo wake (alert lights powered): red light on the walls and on marines / crew near the alert lights; it does not
+   sweep (OpenCE), the gel's 2 beam spots stay still; OBJECT LIGHTING LIGHTMAP removes it. Serial: `Dynamic lights: N lights on M objects`.
+2. Burning debris (a10 corridors, x10 hangar): orange flicker on walls and bodies within about 1.5 wu.
+3. a10 bridge command display: faint blue light (1 wu), its screens flat (no room shading), not full white; BSP monitors glow (`Self-illumination: N of M
+   materials`), fluorescent panels and red door lights glow. Too dim / bright: SCREEN_GLOW (level.c) and the self-illumination colour.
+4. Frame time near many lights (a50 / d20 corridors of small doors, a10 alarm halls): FRAME ms and VTX against LIGHTMAP.
+5. Performance / Balanced unchanged apart from the flat screens and the BSP glow (every tier).
+
+# Attachment emitters (CE fidelity plan B1, items 2 and 11, 2026-10-21, dev image not built, boot pending)
+
+Steam, fire, smoke, sparks and spray that Halo's own objects carry: the `pctl` (particle system) and `effe` (effect) rows of every
+placed object's `attachments` block. Before this phase the port exported placements as model + transform only, so the emitter scenery
+(burning_flame, steam jets, smoldering_debris, ...) was an invisible marker mesh and `fx.c` had one-shot particles only.
+
+## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+
+- `objects/objects.c attachments_new :3272-3370`: per attachment row of the object tag, `ligh` -> `light_new`, `lsnd` -> `game_looping_sound_new`,
+  `effe` -> `effect_new_looping` (primary and secondary scale function = reference - 1, change colour), `cont` -> `contrail_new`, `pctl` ->
+  `particle_system_new_attached`.
+- `objects/objects.c object_get_marker_by_name :1960-1996` + `models/models.c model_get_marker_by_name :832-905`: every instance of the name
+  (case-insensitive) on the object's chosen permutation of its region; an empty name is node 0's origin; a name the model lacks gives no
+  marker, so nothing is emitted there.
+- `effects/particle_systems.c`: `particle_system_new_attached :441-517` (marker, lighting white :500, active = the function's active flag),
+  `particle_system_initialize :546-610` (type state 0, initial particles, then one 0.001 s update), `particle_system_new_particles :659-826`
+  (creation rate x dt with a fractional carry, at most 128 a call, a random marker of the name; below the minimum count the state time shrinks
+  by 0.3 a tick), creation physics default / explosion / jet (`:637-647`, `:949-998`, `:1000-1047`: the jet constant is per tick), the type state
+  machine (`:324-363`, `:1132-1226`: loop, forward-backward, the 10 type variables lerped by time left / length), the particle states
+  (`:365-405`, `:1250-1395`: no loop -> the particle dies after its last state), render (`:1427-1713`: scale x bitmap pixels, rotational sprites
+  pick the face-on sprite by rotation and blend the edge-on sequence by the view angle, transition cross-fade).
+- `effects/effects.c`: `effect_new_looping :951-1016`, `effect_set_event :2816-2845` (delay first), `effect_update :2182-2468` (duration,
+  particle counts rolled when the duration starts, events advanced with the skip rule `:2380-2389`: only events after the current one are
+  rolled, so event 0 is never skipped; a looping effect stops at the end and restarts at event 0 while its function is active;
+  `effect_stop :1255-1291` when inactive), `effect_generate_particles :1900-2180` (distribution function integrals `:2666-2715`, emission
+  radius, relative offset and direction through the marker matrix, cone about a random axis, tint, every marker instance of the location),
+  `effect_allowed_by_environment :2595-2631` (`space only` = vacuum never emits).
+- `effects/particles.c`: `particle_new :810-1002` (life, frames per second, lit by `light_particle` unless self illuminated), radius
+  `particle_get_radius :366-375` (lerp of the radius animation by age / life), sequences and frames `:467-629` (initial, looping while alive,
+  final; past the last sequence the particle dies), attached particles `:731-759`; `render/render_particles.c` fade `:344-355`, lod cutoff
+  `:321-341`; `physics/point_physics.c :106-176` (gravity x buoyancy, drag `t = dt friction r^2 / ((mass + air) r^3)` pinned 0..1).
+
+## The port
+
+- `tools/assets/export_attachments.py` (build step `attachments`, after placements / bitmaps, after `vehicles` on a vehicle map): one walk
+  over every placement kind's palette tag `attachments` (as `export_vehicles.py sound_attachments`). `assets_build/<map>/attachments.json`
+  (PC only) lists every row (ligh / pctl / effe / lsnd / cont, marker, marker points, scale functions, change colour) and the owner's object
+  functions; `bsp/<name>.att` (DCAT, `src/fx.h`) holds the flattened pctl / effe of the map and this BSP's instances (one per static
+  placement row of its .pl, plus one template per vehicles.bin type).
+- Flattening: an effe event's particle block keeps its count, distribution, radius, velocity, cone, tint, offset / direction and its part
+  tag (life, fade in / out, radius animation, frames per second, `fade end size` lod cutoff, sequences, point physics as `drag_k` and
+  gravity, self illumination, mirroring). A pctl type keeps its type states and its particle states as a key track (t0 / t1 at the lower and
+  upper duration bounds, size = state scale x half the mean sprite pixel extent, colours, rotation / animation rates, drag and gravity at the
+  type radius, sequence, blend). Sheets of two sub-bitmaps (burning flame 6 + 3 sprites, steam cloud 36 + 28) are sprite rows with their
+  bitmap data index.
+- `src/fx.c` runs them: `fx_emitter_update` = particle_system_update / effect_update; particles are data-driven sprites in the ordinary pool
+  (`fx_particle_t.tag`, `emitter_type`, `owner`); `fx_update` animates their frames / key track; the pctl live count follows deaths and ring
+  recycling. `src/level.c` `att_load` / `att_bind` (owners matched by model tag and .pl position, light under the marker from the object light
+  grid), `att_update` (FX_TIMED slot 4, VERBOSE `FXSPLIT ... emit`), `draw_fx` (one header pair per tag and sub-bitmap, OpenCE's additive rule:
+  alpha = fade alone).
+- PARTICLES picks how many run (index 3 XTREME is new, HALOCFG v21): Performance the 4 nearest in a visible cluster within 15 wu at 0.5 of the
+  tag's rates and counts, Balanced 8 / 25 wu / 0.75, Fidelity 16 / 40 wu / 1.0, Xtreme every one in a visible cluster at the tag's rates (the
+  pool is 256 there).
+- Rebuilt: `bsp/*.att` + `attachments.json` for all ten maps. a10: 33 emitters in a10a (11 steam, 10 burning, 8 sparks spurt, 3 steam constant,
+  the shield charge ring), a10f 20, a10_space 11 spewing debris (cinematic BSP), x10hangar 7. a30: a30_a 51 (36 smoldering_debris, lingering
+  smoke, beam, spray) + the lifepod_entry templates (retro rockets, burning big debris), a30_b 27; the 54 smoldering_debris all present.
+
+## DREAMCAST ADAPTATIONS and HYPOTHESES
+
+- Emitter budget: OpenCE runs every system (and every effect in a visible cluster); the port runs the PARTICLES tier's nearest emitters and
+  freezes the timers of the rest (an emitter out of view keeps its state until picked again). Rates and counts scaled below Fidelity.
+- One random fraction per pctl particle picks inside every state's bounds (OpenCE draws per state); the type state's multipliers are taken at
+  birth (OpenCE applies the current ones every frame); a transition switches sprite and blend at its middle (OpenCE draws both, weighted);
+  rotational sprites draw the face-on sequence only, the sprite chosen by rotation as OpenCE (no edge-on blend by view angle).
+- Every sprite is screen facing (`parallel to direction` sparks and `perpendicular` shield rings too); `can animate backwards` and
+  `minimum size` are not followed; no point physics collision (dies at rest / on structure / in water never fire), no wind, no underwater
+  test: `air only` always emits, `water only` never (none of the a10 / a30 emitters is water only).
+- Effect parts (decals, damage, sounds, lights, objects, unattached particle systems) are not made by B1 (the burning flame's fire-glow decal
+  and damage, the sparks' sound, the a10 space battle's ship explosions). Ligh rows are phase B2's (`.dyl`).
+- Markers at rest pose, permutation 0 of every region; machines' markers do not follow the device's animation; a vehicle template follows
+  the vehicle's pose (`vehicle_node_pose`), not its node animation.
+- HYPOTHESIS: `light_particle` (lightmap texel under the point + 0.1) is approximated by the object light grid at the marker: ambient + both
+  distant colours + 0.1, grey 0.5 without a floor within 10 wu. The function phase index of a random function is the placement index.
+- A marker the model lacks: nothing is emitted there (OpenCE), listed in `attachments.json missing_markers`; a build error on a10 / a30
+  (`STRICT_MAPS`), a warning elsewhere (retail c20 `lightning*`, d20 `reflection` are missing in the tags themselves).
+- `play_campaign_scene` cutscenes (cinema_mode) draw no particles, as before; the a10 cryo opening is gameplay, so its steam runs.
+
+## Boot checks (dev image, the user boots)
+
+1. a10a cryo bay at the start: steam from the cryo tubes and the burst pipe after the explosion, sparks spurting at intervals, burning
+   flames along the corridor (orange, additive, rising, gone in about half a second each).
+2. a30 opening crash site: smoke from the smoldering debris around the pod (dark, slow, about 3-4 s each), the crashed lifepod's lingering
+   smoke, the waterfall spray near the river.
+3. PARTICLES row: 32 / 64 / 128 / XTREME; Xtreme shows every emitter in view; the VERBOSE `FXSPLIT` row's `emit` ms.
+4. Stepping out of a room and back: emitters resume (no burst), no stuck particles after a BSP switch or a checkpoint revert.

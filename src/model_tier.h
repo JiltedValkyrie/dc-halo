@@ -4,11 +4,14 @@
  *   Fidelity high, Xtreme super high; lod1 is super low. The far switch is OpenCE's (models.c:1046-1051 render_model: below the near slot's
  *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:454-469 a movie star in a
  *   cinematic gets REAL_MAX). Dreamcast departure: OBJECT DETAIL fixes the near slot instead of OpenCE walking all five by pixels (SH4 vertex cost).
+ *   In a cinematic at OBJECT DETAIL Balanced and up (user ruling 2026-10-21) the Chief takes OpenCE's own pick instead: the movie star Halo's
+ *   super high, any other cinematic Chief the detail_cutoff_pixels ladder (model_tier_cinematic). Performance keeps lod0 there too.
  * - HERO_TIERS, the first person hands (user ruling 2026-10-20): Balanced 0.8 of the source, Fidelity the whole source (OpenCE
  *   first_person_weapons.c:583-596: 0 pixels over all-zero cutoffs), Performance lod0 (the halved hands). Xtreme takes the last tier, Fidelity.
  *
  * DCMD header @88 tier_off u32, @92 tier_count u32 (both 0 in every blob without tiers): low 16 bits = perms, high 16 bits = geometries per row
- * (0: the two of a hands row). Rows of 0: per permutation s16 balanced, s16 fidelity. Rows of 3: far_pixels f32, radius f32, then per
+ * (0: the two of a hands row), plus MODEL_TIER_LADDER. Rows of 0: per permutation s16 balanced, s16 fidelity. Rows of 3: far_pixels f32, radius
+ * f32, with MODEL_TIER_LADDER three more f32 (the detail_cutoff_pixels of the balanced, fidelity, xtreme geometries' slots), then per
  * permutation s16 balanced, fidelity, xtreme. Geometry -1 = none. */
 #ifndef MODEL_TIER_H
 #define MODEL_TIER_H
@@ -22,23 +25,26 @@
 #define MODEL_TIER_XTREME 3
 #define MODEL_TIER_LEGACY_WORDS 2   /* geometries per row of a table whose @92 high bits are 0 */
 #define MODEL_TIER_MAX_WORDS 3
+#define MODEL_TIER_LADDER 0x100u    /* @92 high half: the Halo LOD head also carries the ladder cutoffs */
 
 typedef struct {
     const uint8_t *rows;   /* NULL: no tiers */
     unsigned words;        /* geometries per row */
     float far_pixels;      /* > 0: lod1 below this projected diameter (OpenCE pixels), see model_tier_far */
     float radius;          /* the object's bounding radius for that diameter */
+    float ladder[3];       /* > 0: the detail_cutoff_pixels of the balanced, fidelity, xtreme geometries' slots, see model_tier_cinematic */
 } model_tier_t;
 
 /* The tier table of a blob of `size` bytes with `perms` permutations; rows NULL when it has none or it does not fit. */
 static inline model_tier_t model_tier_table(const uint8_t *d, uint32_t size, unsigned perms) {
-    model_tier_t t = { NULL, 0, 0.0f, 0.0f };
+    model_tier_t t = { NULL, 0, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } };
     uint32_t off = 0, count = 0;
     if (size < 96) return t;
     memcpy(&off, d + 88, 4);
     memcpy(&count, d + 92, 4);
-    unsigned rows = count & 0xFFFFu, words = count >> 16;
-    unsigned head = words ? 8u : 0u;
+    unsigned rows = count & 0xFFFFu, flags = count >> 16, words = flags & 0xFFu, ladder = (flags & MODEL_TIER_LADDER) != 0;
+    unsigned head = words ? (ladder ? 20u : 8u) : 0u;
+    if ((flags & ~(0xFFu | MODEL_TIER_LADDER)) || (ladder && !words)) return t;
     if (!words) words = MODEL_TIER_LEGACY_WORDS;
     if (!rows || rows != perms || words > MODEL_TIER_MAX_WORDS || off < 96 || (off & 3) || off > size ||
         (size - off) < head || (size - off - head) / (2u * words) < rows)
@@ -47,6 +53,11 @@ static inline model_tier_t model_tier_table(const uint8_t *d, uint32_t size, uns
         memcpy(&t.far_pixels, d + off, 4);
         memcpy(&t.radius, d + off + 4, 4);
         if (!(t.far_pixels > 0.0f && t.radius > 0.0f)) t.far_pixels = t.radius = 0.0f;
+    }
+    if (ladder) {
+        memcpy(t.ladder, d + off + 8, sizeof(t.ladder));
+        if (!(t.radius > 0.0f && t.ladder[0] > 0.0f && t.ladder[0] <= t.ladder[1] && t.ladder[1] <= t.ladder[2]))
+            t.ladder[0] = t.ladder[1] = t.ladder[2] = 0.0f;   /* not a usable ladder: model_tier_cinematic keeps the setting */
     }
     t.rows = d + off + head;
     t.words = words;
@@ -71,6 +82,23 @@ static inline int model_tier_far(const model_tier_t *t, float focal, float scale
     float z = depth < 0.0f ? -depth : depth;
     if (z < 0.1f) z = 0.1f;
     return focal * 2.0f * t->radius * scale < t->far_pixels * z;
+}
+
+/* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE:
+ * render_objects.c:454-465 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high); any other object
+ * walks models.c:1046-1050 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels (the cyborg:
+ * super high 400, high 250, medium 120 px), below the medium cutoff Halo's low (lod0); model_tier_far still drops to super low below
+ * far_pixels. A table without the ladder (an older pak) keeps `setting` for a non-star. Same diameter as model_tier_far. */
+static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned setting, float focal, float scale, float depth, int movie_star) {
+    if (setting < MODEL_TIER_BALANCED || setting > MODEL_TIER_XTREME || !t->rows || t->words != MODEL_TIER_MAX_WORDS) return setting;
+    if (movie_star) return MODEL_TIER_XTREME;
+    if (!(t->ladder[0] > 0.0f)) return setting;
+    float z = depth < 0.0f ? -depth : depth;
+    if (z < 0.1f) z = 0.1f;
+    const float diameter_z = focal * 2.0f * t->radius * scale;   /* the projected diameter times the depth */
+    for (unsigned tier = MODEL_TIER_XTREME; tier >= MODEL_TIER_BALANCED; tier--)
+        if (diameter_z >= t->ladder[tier - 1] * z) return tier;
+    return MODEL_TIER_PERFORMANCE;
 }
 
 #endif

@@ -243,6 +243,14 @@ opening cutscene's bridge spends 50 ms on 24 crewmen at their near versions, cut
   halo-64): a collapse that changes the shape more is refused, so 600 is a most. Models now (near + far): crewman 2744, elite 3230,
   grunt 2885, marine_armored 4786, pilot 1851.
 
+### PoA lightmap split back (user ruling 4, 2026-10-21, CE fidelity plan Phase E)
+
+- The "no split" part of the 2026-10-18 ruling is reversed. a10_space is split at depth 2 at every tier, after the halo-64 collapse
+  (split first was undone by the collapse). The result is 10395 triangles, 20745 strip vertices and 279 chunks (was 7394 / 15464 / 200).
+- Fidelity / Xtreme add a per-pixel lightmap pass over the hull, up to 18,000 TR vertices a frame and 167 KB VRAM in that BSP only.
+- Details: [SPACE_RENDERING.md](SPACE_RENDERING.md) "Autumn hull lighting". Boot: FRAME, BSP ms and VTX in the x10 space shots at
+  Balanced against Fidelity.
+
 ## Model vertex loop and BSP facing chunks (2026-10-19)
 
 - draw_part base pass: `part_vertices`, one forced-inline loop per (skinned, colour mode: flat / sun / sun + flashlight), constants in

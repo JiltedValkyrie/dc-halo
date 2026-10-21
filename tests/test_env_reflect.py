@@ -848,7 +848,8 @@ class RealDataTests(unittest.TestCase):
         self.assertEqual([round(x, 3) for x in rows[2][3:11]], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # armor: perpendicular = parallel = white, brightness 1: flat
         tier_off, tier_count = struct.unpack_from("<II", blob, 88)   # the Halo LOD tiers (test_model_tier) follow the env table and end the blob
         self.assertLessEqual(env_off + 4 * 56, tier_off)
-        self.assertEqual(len(blob), tier_off + 8 + 2 * (tier_count >> 16) * (tier_count & 0xFFFF))
+        flags = tier_count >> 16   # geometries per row, plus the ladder flag (model_tier.h MODEL_TIER_LADDER: a 20 B head)
+        self.assertEqual(len(blob), tier_off + (20 if flags & 0x100 else 8) + 2 * (flags & 0xFF) * (tier_count & 0xFFFF))
         parts = part_rows(blob)
         visor = [i for i, p in enumerate(parts) if p[0] == 3 and p[6]]
         self.assertEqual(len({parts[i][2:] for i in visor}), 4)   # every near geometry (low, medium, high, super high) has its own visor

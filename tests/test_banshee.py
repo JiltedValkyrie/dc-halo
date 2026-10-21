@@ -309,5 +309,60 @@ class SourceRules(unittest.TestCase):
         self.assertIn("vehicles_t is copied whole into every checkpoint", (ROOT / "src/vehicle.c").read_text())
 
 
+@unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
+class CombatTests(unittest.TestCase):
+    """CE fidelity F (item 12, docs/VEHICLES.md "Banshee combat and damage"): tests/banshee_combat_test.c (hull hit volume, body, depletion -> pilot kill -> fall, the AI pilot:
+    live command lists, free flight over firing positions, strafing, the fire hook, the real lz_banshee lists) and tests/vehicle_damage_test.c (gameplay.c's vehicle damage chain)."""
+
+    def lists_file(self, folder):
+        inv = json.loads((A30 / "campaign/inventory.json").read_text())
+        lines = []
+        for index in (0, 2):   # lz_banshee_1 and lz_banshee_3
+            cl = inv["command lists"][index]
+            lines.append(f"L {index}")
+            for atom in cl["commands"]:
+                kind = str(atom["atom type"])
+                if kind == "set radius":
+                    lines.append(f"R {float(atom['parameter1'])}")
+                elif kind == "go to":
+                    lines.append("G " + " ".join(repr(float(c)) for c in cl["points"][atom["point 1"]]["position"]))
+                elif kind == "die":
+                    lines.append("D")
+        path = Path(folder) / "lists.txt"
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def test_hull_body_and_ai_pilot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lists = self.lists_file(folder) if (A30 / "campaign/inventory.json").exists() else Path(folder) / "none.txt"
+            for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
+                exe = Path(folder) / "banshee_combat_test.exe"
+                build = subprocess.run([CC, *BASE, *flags, str(ROOT / "tests/banshee_combat_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stderr)
+                run = subprocess.run([str(exe), str(A30 / "vehicles.bin"), str(A30 / "vehpaths.bin"), str(lists)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("0 failures", run.stdout)
+
+    @unittest.skipUnless((A30 / "weapons.bin").exists(), "a30 weapons.bin not built")
+    def test_gameplay_vehicle_damage_chain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
+                exe = Path(folder) / "vehicle_damage_test.exe"
+                build = subprocess.run([CC, *BASE, *flags, "-Dmemalign(a,n)=malloc(n)", str(ROOT / "tests/vehicle_damage_test.c"), str(ROOT / "src/gameplay.c"),
+                                        str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stderr)
+                run = subprocess.run([str(exe), str(A30 / "weapons.bin")], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("0 failures", run.stdout)
+
+    def test_level_registers_the_combat_glue(self):
+        level = (ROOT / "src/level.c").read_text()
+        self.assertIn("vehicle_combat_register();", level)
+        self.assertIn("gameplay_set_vehicle_ops(&vehicle_combat_ops);", level)
+        self.assertIn("vehicle_set_fighter_ops(&vehicle_fighter_glue);", level)
+        self.assertIn("vehicle_damage(&vehicles, &vehicle_defs, vi, fraction)", level)
+        self.assertIn("vehicle_fighter_wants_fire", (ROOT / "src/vehicle.h").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

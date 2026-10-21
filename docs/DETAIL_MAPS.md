@@ -307,7 +307,9 @@ Departures (Dreamcast):
 - Same as BSP adaptations 1, 4, 5, 9: one TR multiply pass per layer at equal z, distance cutoff and fade, a vertex
   sub-budget (farthest objects drop first), no fog or light on the layer.
 - Eligibility: kind 0, func 0/1 and no mask only. `a + 2b - 1`, masked and alpha-tested shaders get no detail.
-- Base texture animation is not carried into the detail uv (OpenCE's `c[-83]/c[-82]` animate both).
+- Base texture animation: carried into the object detail uv since CE fidelity Phase C (`level.c texanim_detail_uv`: animated base uv x
+  (su, sv), as OpenCE's `c[-83]/c[-82]` feed both); no eligible detail shader of a10 / a30 / a50 / b30 animates. BSP detail layers do not
+  follow an animated senv base (none of those maps has one with detail); see CAMPAIGN_PRESENTATION.md "Texture animation".
 - Only unposed placements (scenery, static devices); skinned actors and cards get none.
 - Equal z depends on both passes running the same instructions: one noinline `draw_part`; the build has
   `-ffp-contract=fast` and `-O2` does not unswitch loops. Not verified on hardware: look for z-fighting or detail

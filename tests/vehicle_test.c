@@ -117,7 +117,7 @@ static void test_loader_refusals(void) {
     CHECK(vehicles_load(&d, (const uint8_t *)blob + 1, fsize - 1) == VEHICLE_LOAD_ALIGN, "misaligned");
     CHECK(vehicles_load(&d, blob, 40) == VEHICLE_LOAD_TRUNCATED, "short header");
     CHECK(load_mutated(0, 1, 'X', 0) == VEHICLE_LOAD_MAGIC, "magic");
-    CHECK(load_mutated(4, 2, 2, 0) == VEHICLE_LOAD_VERSION, "version");
+    CHECK(load_mutated(4, 2, 1, 0) == VEHICLE_LOAD_VERSION, "version (v1, before CE fidelity F)");
     CHECK(load_mutated(8, 2, (uint16_t)(defs.type_count + 1), 0) == VEHICLE_LOAD_TABLES, "type count vs table size");
     CHECK(load_mutated(16, 4, 0x7fffff0, 0) == VEHICLE_LOAD_OFFSETS, "offset past the end");
     CHECK(load_mutated(20, 4, 53, 0) == VEHICLE_LOAD_OFFSETS, "unaligned offset");
@@ -160,6 +160,78 @@ static void test_speed_seek(void) {
     int k = 0;
     while (turn < defs.types[0].turn_left && k < 100) { position_seek(&turn, defs.types[0].turn_left, defs.types[0].turn_right, 5.0f, defs.types[0].turn_rate / 30.0f); k++; }
     CHECK(k >= 4 && k <= 6 && fabsf(turn - defs.types[0].turn_left) < 1e-6f, "turn to +30 degrees took %d ticks at 180 deg/s", k);
+}
+
+/* CE fidelity G / V2: the un-flip (players.c :4161-4168 offer, :1962-1991 action; vehicles.c :2500-2561 the upending torque). A Warthog lying on its
+ * side is offered to a player whose bounding sphere touches its own, not with a driver, not while upending; the flip spins it back onto its wheels. */
+static void test_markers(vehicle_marker_t m[VEHICLE_MAX_SEATS]);
+static void test_flip(void) {
+    fresh();
+    int vi = spawn(0.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[vi];
+    settle(vi, 600);
+    const float upright_z = v->com[2];
+    v->forward[0] = 1.0f; v->forward[1] = 0.0f; v->forward[2] = 0.0f;   /* on its left side: up points along +y */
+    v->up[0] = 0.0f; v->up[1] = 1.0f; v->up[2] = 0.0f;
+    v->com[2] = upright_z + 0.4f;
+    vehicle_wake(&vs, vi);
+    run(240);
+    CHECK(v->up[2] < VEHICLE_FLIP_MIN_UP_Z, "left on its side it stays there (up.z %.3f)", v->up[2]);
+    vehicle_marker_t mk[VEHICLE_MAX_SEATS];
+    test_markers(mk);
+    float bc[3], near[3], far[3];
+    vehicle_bounding_centre(&defs, v, bc);
+    const float r = defs.types[v->type].bounding_radius + VEHICLE_PLAYER_BOUNDING_RADIUS;
+    near[0] = bc[0]; near[1] = bc[1] - (r - 0.1f); near[2] = bc[2];       /* beside the roof */
+    far[0] = bc[0]; far[1] = bc[1] - (r + 0.2f); far[2] = bc[2];
+    vehicle_action_t a;
+    vehicle_action_reset(&a);
+    CHECK(!vehicle_examine_player(&defs, v, vi, mk, far, 0.0f, &a) && a.result == VEH_ACT_RELOAD, "beyond the two bounding spheres: no flip offer");
+    CHECK(vehicle_examine_player(&defs, v, vi, mk, near, 0.0f, &a) && a.result == VEH_ACT_FLIP_VEHICLE && a.object == vi, "touching: the flip is offered");
+    v->driver = 1;
+    vehicle_action_reset(&a);
+    CHECK(!vehicle_examine_player(&defs, v, vi, mk, near, 0.0f, &a) && !vehicle_flip(&vs, &defs, vi, near), "with a driver: no flip (players.c :4162)");
+    v->driver = -1;
+    const float feet[3] = { near[0], near[1], v->com[2] - 1.0f };
+    CHECK(vehicle_flip(&vs, &defs, vi, feet) && (v->flags & VEH_F_UPEND) && (v->upending_type == 1 || v->upending_type == 2) && vs.last_exit_vehicle == vi,
+          "the flip: upending, approached from the side (type %d), the player's last vehicle", v->upending_type);
+    vehicle_action_reset(&a);
+    CHECK(!vehicle_examine_player(&defs, v, vi, mk, near, 0.0f, &a) && !vehicle_flip(&vs, &defs, vi, feet), "while upending: no second offer");
+    int ticks = 0;
+    for (; ticks < 300 && !(v->up[2] > 0.95f && !(v->flags & VEH_F_UPEND) && speed_of(v) < 0.01f); ticks++) tick();
+    printf("  un-flip: upright (up.z %.3f) after %d ticks\n", v->up[2], ticks);
+    CHECK(v->up[2] > 0.9f, "back on its wheels (up.z %.3f after %d ticks)", v->up[2], ticks);
+    CHECK(!(v->flags & VEH_F_UPEND) && v->upending_type == 0, "the upending state ends");
+}
+
+/* CE fidelity G / V2: the run-over contact and numbers (physics.c :1059-1195) on the Warthog's 15 hull spheres. */
+static void to_world(const vehicle_t *v, float x, float y, float z, float out[3]);
+static void test_runover(void) {
+    fresh();
+    int vi = spawn(0.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[vi];
+    settle(vi, 600);
+    if (!defs.spheres || !defs.types[v->type].sphere_count) { printf("  run-over: SKIP, this blob has no hull spheres (the fixture)\n"); return; }
+    float bc[3], front[3], far[3];
+    vehicle_bounding_centre(&defs, v, bc);
+    to_world(v, 1.2f, 0.0f, 0.3f, front);   /* just ahead of the front hull spheres (x 0.85, radius 0.3), at their height */
+    far[0] = bc[0] + 10.0f; far[1] = bc[1]; far[2] = front[2];
+    const float still[3] = { 0.0f, 0.0f, 0.0f };
+    vehicle_runover_t r;
+    CHECK(!vehicle_runover(&vs, &defs, vi, front, 0.0f, 0.2f, still, &r), "a vehicle at rest runs nobody over (its physics does not run)");
+    v->at_rest = 0;
+    v->vel[0] = 0.3f; v->vel[1] = 0.0f; v->vel[2] = 0.0f;   /* 9 wu/s forward */
+    int hit = vehicle_runover(&vs, &defs, vi, front, 0.0f, 0.2f, still, &r);
+    CHECK(hit && r.damage, "a biped in front of a fast Warthog is hit and damaged");
+    CHECK(hit && r.accel[0] > 0.15f && r.accel[2] > 0.0f && fabsf(r.move[0] - 2.0f * r.accel[0]) < 1e-6f, "pushed forward and up, moved 2x the push (%.3f %.3f)", r.accel[0], r.accel[2]);
+    CHECK(!vehicle_runover(&vs, &defs, vi, far, 0.0f, 0.2f, still, &r), "10 wu away: no contact");
+    v->vel[0] = 0.02f;
+    hit = vehicle_runover(&vs, &defs, vi, front, 0.0f, 0.2f, still, &r);
+    CHECK(hit && !r.damage, "a slow Warthog (0.6 wu/s) touching a still biped pushes but does not damage");
+    const float walking[3] = { -0.06f, 0.0f, 0.0f };
+    hit = vehicle_runover(&vs, &defs, vi, front, 0.0f, 0.2f, walking, &r);
+    CHECK(hit && r.damage, "the same Warthog and a biped walking into it: relative speed squared %.4f > 1/900: damage", (0.02f + 0.06f) * (0.02f + 0.06f));
+    memset(v->vel, 0, 12);
 }
 
 static void test_equilibrium_and_rest(void) {
@@ -556,6 +628,11 @@ static void test_trace_budget(void) {
 static void test_table(void) {
     fresh();
     int ids[VEHICLE_MAX + 2];
+    /* CE fidelity G0: VEHICLE_MAX (36) is more than a30's 31 placements; the table rule runs over VEHICLE_MAX + 2 copies of placement 0 */
+    static dcvh_placement_t rows[VEHICLE_MAX + 2];
+    for (int i = 0; i < VEHICLE_MAX + 2; i++) rows[i] = defs.placements[0];
+    const vehicle_defs_t saved = defs;
+    defs.placements = rows; defs.placement_count = VEHICLE_MAX + 2;
     for (int i = 0; i < VEHICLE_MAX; i++) {
         float pos[3] = { 5.0f * i, 0, 0 };
         ids[i] = vehicle_create(&vs, &defs, &world, i, pos, NULL, 0);
@@ -575,8 +652,10 @@ static void test_table(void) {
     CHECK(r == -1 && vs.create_refused == 1, "nothing evictable: refused and counted (%d)", r);
     vehicle_destroy(&vs, 5);
     CHECK(vs.v[5].created == 0 && vehicle_find_placement(&vs, 5) == -1, "destroy frees the slot");
-    CHECK(sizeof(vehicles_t) <= 4096, "vehicles_t is %zu bytes", sizeof(vehicles_t));
+    CHECK(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES, "vehicles_t is %zu bytes", sizeof(vehicles_t));
     printf("  sizeof(vehicle_t) %zu, sizeof(vehicles_t) %zu\n", sizeof(vehicle_t), sizeof(vehicles_t));
+    defs = saved;
+    fresh();
 }
 
 static uint32_t rng = 12345u;
@@ -855,7 +934,10 @@ static void test_examine_preconditions(void) {
     memcpy(v->ang, ang, 12);
     float up2 = v->up[2];
     v->up[2] = 0.6f;
-    CHECK(!vehicle_examine_player(&defs, v, vi, mk, c, 0.0f, &a), "a tipped vehicle (up.z <= 0.7071) is not entered (the flip action is F13)");
+    vehicle_action_reset(&a);
+    CHECK(vehicle_examine_player(&defs, v, vi, mk, c, 0.0f, &a) && a.result == VEH_ACT_FLIP_VEHICLE && a.seat == -1,
+          "a tipped vehicle (up.z <= 0.7071) is not entered: the player beside it is offered the flip (players.c :4161, CE fidelity G / V2)");
+    vehicle_action_reset(&a);
     v->up[2] = 0.72f;
     CHECK(vehicle_examine_player(&defs, v, vi, mk, c, 0.0f, &a), "up.z 0.72 is upright enough");
     v->up[2] = up2;
@@ -1540,6 +1622,8 @@ int main(int argc, char **argv) {
     test_placement_axes();
     test_rest_rule();
     test_equilibrium_and_rest();
+    test_flip();
+    test_runover();
     test_start_solid();
     test_drive_straight_and_steer();
     test_brake();

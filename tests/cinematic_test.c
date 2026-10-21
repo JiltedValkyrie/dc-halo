@@ -318,12 +318,12 @@ int main(int argc, char **argv) {
         assert(cinematic_frame()->motion_elapsed == 0);
         assert(cinematic_update(1.0f) == 1);
         assert(fabsf(cinematic_frame()->motion_elapsed - 1.0f) < .001f);
-        assert(cinematic_update(440.0f / 30.0f - 9.0f) == 1);
+        assert(cinematic_update(439.0f / 30.0f - 9.0f) == 1);   /* glory_halo: created at 60, destroyed at the source's 440 (autumn_glory_1) */
         int halo_alive = 0;
         for (uint32_t a = 0; a < cinematic_frame()->actor_count; ++a)
             halo_alive |= cinematic_frame()->actors[a].object_index == 332;
         assert(halo_alive);
-        assert(cinematic_update(240.0f / 30.0f + .1f) == 1);
+        assert(cinematic_update(2.0f / 30.0f) == 1);
         halo_alive = 0;
         for (uint32_t a = 0; a < cinematic_frame()->actor_count; ++a)
             halo_alive |= cinematic_frame()->actors[a].object_index == 332;

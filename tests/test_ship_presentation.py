@@ -93,7 +93,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual((0, 2), (info["door_open"], info["door_close"]))
 
     def test_the_dcvh_type_row_carries_the_clips_in_what_was_pad(self):
-        self.assertEqual(184, ev.TYPE.size)
+        self.assertEqual(244, ev.TYPE.size)   # DCVH v2 (CE fidelity F): the body / AI tail after lod_cutoff
         t = dict(json.loads((ROOT / "tests/fixtures/vehicles_warthog_model.json").read_text())["types"][0], vehicle_type=3, type_flags=1, door_open=4, door_close=2)
         raw = ev.TYPE.pack(*ev._type_row(t))
         self.assertEqual((3, 1, 4, 2), struct.unpack_from("<BBBB", raw, 20))   # vehicle_type, type_flags, door_open, door_close at byte 20
@@ -278,7 +278,7 @@ class RealA30Tests(unittest.TestCase):
         skipped = {s["op"] for s in self.comp.skips}
         for op in ("object_set_collideable", "ai", "damage_object", "object_teleport"):
             self.assertNotIn(op, skipped, op)
-        self.assertEqual(11, len(self.comp.skips))   # 12 -> 11: cinematic_set_near_clip_distance is real (CE fidelity A5)
+        self.assertEqual(8, len(self.comp.skips))   # 12 -> 11: cinematic_set_near_clip_distance is real (CE fidelity A5); 11 -> 8: the Chief's seat, first person camera and aim recording (CE fidelity A2)
 
     def test_the_door_clips_are_in_the_graph_the_runtime_loads(self):
         types_ = json.loads((A30 / "vehicles.json").read_text())["model"]["types"]

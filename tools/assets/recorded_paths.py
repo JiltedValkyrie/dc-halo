@@ -1357,6 +1357,47 @@ def unpack_paths(data):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# A2: the aim of a unit the port has only as a camera (a30 `chief` in intro_pod_2's invisible "stand" seat, camera_set_first_person, recording 60
+# chief_intro_cam). OpenCE: recorded_animations.c calls unit_control every tick, which sets the desired aiming vector (units.c :11813); the cyborg's aiming
+# velocity and acceleration maxima are 0 (tag), so units.c :5839 makes the aiming vector the desired one at once; first_person_camera.c uses it as the view's
+# forward. The row is a DCVP path keyed (vehicle object, recording): position 0, the quaternion of the frame whose forward is the aim (up = the level up made
+# orthogonal, objects.c :3399 rule; the runtime reads row 0 only). runtime_audit.json "aim_tracks" (convert_campaign.py) lists them.
+# ---------------------------------------------------------------------------------------------------------------------------------
+AIM_BOUND_DEGREES = 0.5   # the encoded forward against the decoded aim, worst tick
+
+
+def aim_poses(controls):
+    """One (position 0, quaternion) per tick of the recording: the frame of the recorded aiming vector."""
+    poses = []
+    for c in controls:
+        s = pose_state((0.0, 0.0, 0.0), c.aiming, np.float64)
+        poses.append(pose_of(s))
+    return poses
+
+
+def bake_aim_tracks(root, tracks, stride=PATH_STRIDE):
+    """runtime_audit.json `aim_tracks` rows {vehicle, name_index, recording} -> {(name_index, recording): (blob, poses)}."""
+    root = Path(root)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from inspect_campaign import load_scenario
+    out = {}
+    if not tracks: return out
+    scenario, _, _ = load_scenario(root)
+    rows = scenario["recorded animations"]
+    for t in tracks:
+        r = rows[t["recording"]]
+        controls, _ = decode(r["recorded animation event stream"].bytes(), r["unit control data version"], r["length of animation"])
+        poses = aim_poses(controls)
+        for use in range(stride, 0, -1):
+            blob = encode_path(poses, use, PATH_FLAG_HOLD)
+            if compare(poses, decode_path(blob))[1] <= AIM_BOUND_DEGREES: break
+        else:
+            raise ValueError(f"DCVP stride 1 loses the aim bound on {t}")
+        out[(t["name_index"], t["recording"])] = (blob, poses)
+    return out
+
+
 def bake_vehicle_paths(root, objects, stride=PATH_STRIDE, ground=True, work=None):
     """The vehpaths.bin of a map: the chains of `objects` (scenario object names) baked and packed. name_index is the object's index in the
     campaign inventory's `object names` (the namespace of objects.bin and of the compiled scripts)."""
@@ -1371,6 +1412,8 @@ def bake_vehicle_paths(root, objects, stride=PATH_STRIDE, ground=True, work=None
     audit = root / "campaign" / "runtime_audit.json"
     flights = json.loads(audit.read_text()).get("banshee_flights", []) if audit.exists() else []
     rows += [(name, recording, blob) for (name, recording), (blob, _, _) in bake_banshee_flights(root, flights, stride).items()]   # P-C4: the AI-flown Banshees
+    aims = json.loads(audit.read_text()).get("aim_tracks", []) if audit.exists() else []
+    rows += [(name, recording, blob) for (name, recording), (blob, _) in bake_aim_tracks(root, aims, stride).items()]   # A2: the camera unit's aim
     return pack_paths(rows)
 
 

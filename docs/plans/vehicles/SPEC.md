@@ -586,7 +586,7 @@ nearest), with the settle-on-create and mid-air rules of D6 so a gated vehicle n
 
 ### D14. Deferred, with reason
 
-* Vehicle weapons (`warthog gun`, banshee gun, ghost gun, cannon): not in `weapons.bin` v4 (readers refuse another version); needs `export_weapons.py` + `weapon.c` table. Gunner seat fires after this. Reason: weapons.bin version bump and a turret aiming path (`aiming_screen_apply` overlay MISSING).
+* Vehicle weapons (`warthog gun`, banshee gun, ghost gun, cannon): were not in `weapons.bin` v5 (the version when this was written as "v4"; readers refuse another version). **Done 2026-10-21 (CE fidelity G / V1): `weapons.bin` v6 carries every vehicle palette weapon, its mount and its gunners' firing variant; the gunner seat fires** ([WEAPON_AUDIT.md](../../WEAPON_AUDIT.md) "Vehicle weapons"). The aiming overlay (`aiming_screen_apply` on the gun nodes) is still MISSING: the gun model does not turn. Reason: weapons.bin version bump and a turret aiming path (`aiming_screen_apply` overlay MISSING).
 * Run-over damage, vehicle-vehicle contact, vehicle health/explosion, enemy fire hitting the vehicle (needs a vehicle sphere list in `gameplay` `find_hit`). Reason: no `gameplay_t` field, CPU, not needed to complete a30's cave.
 * **Vehicles as solids for on-foot units.** OpenCE's vehicle collision model (33 coll tags in a30) blocks the player and actors; v1 does not (adaptation 12): the player walks through a parked or driven Warthog,
   actors and marines inside the cab are not blocked, and a Warthog drives through bodies (run-over damage deferred below). Exit never places the player inside the bounding box (D8). Follow-up F12: vehicle

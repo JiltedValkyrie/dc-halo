@@ -85,6 +85,8 @@ def _mip_bytes(w, h, fmt):
         return max(1, (max(w, 1) + 3) // 4) * max(1, (max(h, 1) + 3) // 4) * 8
     if fmt in ("x8r8g8b8", "a8r8g8b8"):
         return max(w, 1) * max(h, 1) * 4
+    if fmt == "r5g6b5":   # glass only (glass_env_source): b30's `cube map forerunner interiors`
+        return max(w, 1) * max(h, 1) * 2
     raise EnvError(f"cube format {fmt} is not supported")
 
 
@@ -111,6 +113,11 @@ def read_cube(m, bd):
         if fmt == "dxt1":
             img = Image.frombytes("RGBA", (w, h), raw, "bcn", (1, "DXT1"))
             rgb = np.asarray(img)[..., :3]
+        elif fmt == "r5g6b5":
+            from convert_bitmaps import morton_unswizzle
+            px = morton_unswizzle(raw, w, h, 2) if bd["flags"] & 8 else np.frombuffer(raw, np.uint8).reshape(h, w, 2)
+            v = px[..., 0].astype(np.uint32) | px[..., 1].astype(np.uint32) << 8
+            rgb = np.stack([(v >> 11 & 31) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31], -1).astype(np.uint8)
         else:
             # Xbox stores this cube's base face in swizzled BGRA. Reuse the bitmap decoder's Morton routine lazily: importing
             # it at module load would cycle because convert_bitmaps imports this sphere baker.
@@ -800,6 +807,99 @@ def world_env_source(shader):
     return n, cube
 
 
+# ---- glass (CE fidelity plan Phase D1, docs/CAMPAIGN_PRESENTATION.md "Glass", src/env_reflect.h glass_colour) ----
+# OpenCE rasterizer_xbox_transparent_geometry.c:2840-3159 draws a shader_transparent_glass in up to three passes: the TINT (:2868-2944: frame x
+# background tint colour x tint map, SRCBLEND ZERO / DESTBLEND SRCCOLOR, gated on a tint map or a non-black colour), the REFLECTION (:2958-3156:
+# additive, the cube times lerp(parallel, perpendicular, max(N . -forward, 0)^2), gated on either brightness > 0 and a reflection map) and the
+# DIFFUSE (:3158-3290: diffuse x detail x lightmap, alpha blended). A dynamic mirror (:2848-2853) draws nothing without a mirror this frame: the port
+# has none, so such a shader keeps its converter kind and no glass record. The second family is a transparent generic whose first map is a cube
+# (a10 `cryo glass`: cryotube lids, doors, bridge windows): its stage 0 multiplies the cube (map 0) by a constant, which is the reflection's tint here
+# (no view angle term in that shader). Dreamcast: a tint map, the bump map (b30 `glass floor`) and the cube^8 highlight term are not drawn.
+GlassEnv = namedtuple("GlassEnv", "cube perp para tint")   # cube: the cube bitmap tag or None; perp / para: (r, g, b, alpha); tint: (r, g, b) or None
+GLASS_ENV_SPEC = EnvSpec(7, False, False, None)            # src/env_levels.h ENV_LEVEL_GLASS: its own passes at every quality level
+ENV_FLAG_GLASS_TINT = 2                                    # ENV_ENTRY flags bit 1 (src/env_levels.h): the tint pass, its rgb888 in ext bits 8..31
+GLASS_CUBE_FORMATS = ("dxt1", "x8r8g8b8", "a8r8g8b8", "r5g6b5")   # read_cube; r5g6b5 = b30's `cube map forerunner interiors` (glass only)
+SOTR_GLASS_CONSTANTS = ("constant color 1", "constant alpha 1")   # stage 0's multiplier of map 0 (the cube) that names the reflection tint
+
+
+def _glass_cube(dep):
+    """The cube bitmap tag of a glass reflection the sphere baker can read, else None."""
+    tag = getattr(dep, "tag", None) if dep else None
+    if tag is None:
+        return None
+    node = getattr(tag, "node", None)
+    if node is not None:
+        bds = node["bitmap data"]
+        if not bds or bds[0]["type"] != "cube map" or bds[0]["format"] not in GLASS_CUBE_FORMATS or bds[0]["width"] != bds[0]["height"]:
+            return None
+    return tag
+
+
+def glass_env_source(shader):
+    """A glass shader's GlassEnv (sgla, or sotr with a reflection cube first map), else None. `shader` may be a tag dependency or a tag."""
+    if not shader:
+        return None
+    tag = getattr(shader, "tag", None) or shader
+    n = getattr(tag, "node", None)
+    cls = getattr(shader, "cls", None) or getattr(tag, "cls", None)
+    path = getattr(shader, "path", None) or getattr(tag, "path", None) or ""
+    if n is None:
+        return None
+    if cls == "sgla":
+        if n["reflection type"] == "dynamic mirror":
+            return None
+        perp = (*(float(c) for c in n["perpendicular tint color"]), float(n["perpendicular brightness"]))
+        para = (*(float(c) for c in n["parallel tint color"]), float(n["parallel brightness"]))
+        tint = tuple(float(c) for c in n["background tint color"])
+        tint_map = n["background tint map"]
+        if not any(tint) and not (tint_map and tint_map.tag):
+            tint = None
+        elif min(tint) >= 1.0 and not (tint_map and tint_map.tag):   # frame x white: OpenCE's pass changes no pixel (the Warthog windshield), not drawn
+            tint = None
+        refl = (perp[3] > 0.0 or para[3] > 0.0) and bool(n["reflection map"] and n["reflection map"].tag)
+        if not refl:
+            if tint is None:
+                return None
+            perp = para = (0.0, 0.0, 0.0, 0.0)
+        return GlassEnv(_glass_cube(n["reflection map"]) if refl else None, perp, para, tint)
+    if cls == "sotr":
+        if n["first map type"] == "2d map" or path.startswith("sky\\"):   # a sky's cube layer is the sky's (gsky), not glass
+            return None
+        maps, stages = n["maps"], n["stages"]
+        if not maps or not stages:
+            return None
+        st, k = stages[0], None
+        c1 = st["color1"]   # argb
+        for a, b in (("input a", "input b"), ("input c", "input d")):
+            if st[a] == "map color 0" and st[b] in SOTR_GLASS_CONSTANTS:
+                k = tuple(float(x) for x in c1[1:4]) if st[b] == "constant color 1" else (float(c1[0]),) * 3
+                break
+        if k is None or not any(k):
+            return None
+        return GlassEnv(_glass_cube(maps[0]["map"]), (*k, 1.0), (*k, 1.0), None)
+    return None
+
+
+def glass_env_entry(g):
+    """The ENV_ENTRY row of a glass shader (ENV_LEVEL_GLASS): tints as the soso row (perpendicular, parallel, their alphas), falloff / cutoff 0,
+    mask scale 1, the tint pass flag and rgb888 in ext bits 8..31."""
+    rgb = [max(0, min(255, int(round(c * 255.0)))) for c in (g.tint or (0.0, 0.0, 0.0))]
+    return (0xFFFFFFFF if g.cube is None else g.cube.index, ENV_ELIGIBLE | (ENV_FLAG_GLASS_TINT if g.tint else 0), ENV_MAPPING_SPHERE_NEG_Z,
+            g.perp[0], g.perp[1], g.perp[2], g.perp[3], g.para[0], g.para[1], g.para[2], g.para[3], 0.0, 0.0, 1.0,
+            GLASS_ENV_SPEC.min_level | rgb[0] << 8 | rgb[1] << 16 | rgb[2] << 24)
+
+
+def glass_reflection_colour(perp, para, cos_back):
+    """The numpy oracle of src/env_reflect.h glass_colour: OpenCE's combiner stages 1 and 3 (f = max(N . -forward, 0)^2, lerp(para, perp, f) rgb and
+    alpha) and the final R0.rgb x R0.a (the cube^8 term left out, as the port). cos_back (N,) -> (N, 3)."""
+    c = np.maximum(np.asarray(cos_back, np.float64), 0.0)
+    f = (c * c)[:, None]
+    perp, para = np.asarray(perp, np.float64), np.asarray(para, np.float64)
+    tint = np.clip(para[:3] + f * (perp[:3] - para[:3]), 0.0, 1.0)
+    alpha = np.clip(para[3] + f * (perp[3] - para[3]), 0.0, 1.0)
+    return tint * alpha
+
+
 def env_cube_tags(m):
     """cube bitmap tag index -> tag, over eligible model and environment reflections (convert_bitmaps bakes these as sphere maps)."""
     out = {}
@@ -814,6 +914,11 @@ def env_cube_tags(m):
         src = world_env_source(t)
         if src:
             out[src[1].index] = src[1]
+    for cls in ("sgla", "sotr"):   # glass (glass_env_source), models and BSP alike
+        for t in m.find(cls):
+            g = glass_env_source(t)
+            if g and g.cube is not None:
+                out[g.cube.index] = g.cube
     return out
 
 
@@ -1054,7 +1159,9 @@ def spec_for(shader):
 
 def env_entry(soso, cube_tag, spec=None, mask_tag=None):
     """The record row of an eligible shader (spec: its EnvSpec, default the visor's). mask_tag: a ring sheen's mask bitmap (ring_sheen.py), in ext
-    bits 8..31; cube_tag None: no cube (a sky ring's invented sheen)."""
+    bits 8..31; cube_tag None: no cube (a sky ring's invented sheen). A GlassEnv `soso` is a glass record (glass_env_entry)."""
+    if isinstance(soso, GlassEnv):
+        return glass_env_entry(soso)
     spec = spec or ENV_SPECS[VISOR]
     perp, para = soso["perpendicular tint color"], soso["parallel tint color"]
     return (0xFFFFFFFF if cube_tag is None else cube_tag.index, ENV_ELIGIBLE, ENV_MAPPING_SPHERE_NEG_Z, float(perp[0]), float(perp[1]), float(perp[2]),

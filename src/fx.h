@@ -7,13 +7,15 @@
 
 #include <stdint.h>
 
-#define FX_MAX 128
+#define FX_MAX 256   /* PARTICLES Xtreme (index 3): attachment emitters at their OpenCE counts; lower tiers wrap the ring at fx_set_cap */
 
 /* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
 /* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
 enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEET_NEEDLE, FX_SHEETS };
 enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
-enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */ };
+enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */,
+       FX_FADE_TIMES = 4 /* fade from fade_in / fade_out seconds (OpenCE render_particles.c :344-355), not the linear 1 - age/life */,
+       FX_MIRROR_U = 8, FX_MIRROR_V = 16 /* emitter part particles: OpenCE random horizontal / vertical mirroring (uv already swapped) */ };
 enum { FX_DECAL_MAX = 128 };
 enum { FX_DECAL_QUALITY_COUNT = 3 };   /* Performance, Balanced, Fidelity (VIDEO presets / particles row) */
 
@@ -25,6 +27,24 @@ typedef struct {
     float rot, spin;         /* radians, radians/s */
     float rgb[3];            /* tint, 0..1 */
     uint8_t sheet, variant, flags, live;
+    /* Data-driven sprite (tag != 0): any bitmaps.pak tag, its bitmap data index (`bitmap`: a sheet's sub-bitmap) and the sprite
+     * rectangle uv (u0, v0, u1, v1). tag 0 = the fixed FX_SHEETS path above. alpha multiplies the draw fade (1 = as before). */
+    uint32_t tag;
+    float uv[4];
+    float alpha;
+    uint8_t bitmap;
+    uint8_t emitter_type;    /* attachment emitters: 1 + fx_gen_t index (the emitter data's generator) that animates this particle, 0 none */
+    uint16_t owner;          /* attachment emitters: 1 + the fx_emitter_t that made it (its live count), 0 none */
+    float frame, frame_rate; /* sprite index (OpenCE particle->sprite_index) and sprites per second */
+    float fade_in, fade_out; /* seconds, read with FX_FADE_TIMES: OpenCE part `fade in time` / `fade out time` */
+    float drag_k;            /* > 0: OpenCE point_physics.c :143-176 air drag, t = dt * drag_k / radius pinned 0..1, v -= v * t (radius = fx_size);
+                              * drag_k = air friction / (mass scale + air density * 118613.34). Replaces `drag`. 0: the old `drag`. */
+    /* attachment emitter particles only (emitter_type != 0, fx_update reads them) */
+    float mult[4];           /* pctl: the type state's colour multiplier (a r g b) at birth */
+    float smult, rmult;      /* pctl: the type state's scale and rotation / animation rate multipliers at birth */
+    uint8_t seq;             /* part: current sequence, relative to its fx_gen_t seq_first; pctl: the key whose sprite is drawn */
+    uint8_t seq_state;       /* part: particles.c sequence state 0 initial, 1 looping, 2 final */
+    uint8_t frac, cfrac;     /* pctl: random fractions /255 inside the keys' lo..hi bounds (time and size; colour) */
 } fx_particle_t;
 
 /* World-stuck scorch: OpenCE decals.c (decal_new_from_collision + decal_update). One bitmap for every weapon.
@@ -44,6 +64,7 @@ typedef struct {
     unsigned decal_next, decal_cap;
     uint8_t decal_quality;   /* 0 Performance, 1 Balanced, 2 Fidelity */
     uint32_t rng;
+    struct fx_emitters *emitters;   /* attachment emitters (fx_emitters_bind): the generator table emitter particles animate from; NULL none */
 } fx_t;
 
 void fx_init(fx_t *fx);      /* cap = FX_MAX, Balanced decals */
@@ -76,5 +97,132 @@ void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]);
 /* 0..1 fade for drawing: 1 at birth, 0 at death. */
 float fx_fade(const fx_particle_t *p);
 float fx_size(const fx_particle_t *p);
+
+/* One data-driven sprite particle: bitmaps.pak `tag`, bitmap data index `bitmap`, sprite rectangle uv, flags FX_ADDITIVE / FX_FP.
+ * level.c draw_fx draws tag != 0 particles from that tag (header cache per tag, bitmap and blend). Returns the particle to tune. */
+fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const float uv[4], unsigned flags, const float pos[3], float life,
+                               float size0, float size1);
+
+/* ---- Attachment emitters (CE fidelity plan Phase B1, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters") ----
+ * OpenCE objects.c attachments_new :3272-3370 makes, for every placed object, one particle system per `pctl` attachment
+ * (particle_systems.c particle_system_new_attached :441-517) and one looping effect per `effe` attachment (effects.c effect_new_looping
+ * :951-1016). tools/assets/export_attachments.py flattens both into the DCAT file bsp/<name>.att (layout below, little endian, every table
+ * 4 byte aligned); fx_emitters_parse maps it, level.c places an fx_emitter_t on each owner object and calls fx_emitter_update for the
+ * nearest visible ones (PARTICLES tier). Particles go into the ordinary pool as data-driven sprites (tag != 0, emitter_type != 0). */
+#define FX_ATT_MAGIC 0x54414344u   /* 'DCAT' */
+#define FX_ATT_VERSION 1
+enum { FX_ATT_SPRITES, FX_ATT_SEQS, FX_ATT_KEYS, FX_ATT_TSTATES, FX_ATT_GENS, FX_ATT_EVENTS, FX_ATT_EFFECTS, FX_ATT_INSTS, FX_ATT_LOCS,
+       FX_ATT_POINTS, FX_ATT_FUNCS, FX_ATT_SECTIONS };
+enum { FX_EMIT_TYPES = 4,        /* pctl types per system the runtime keeps (a10/a30 use 1) */
+       FX_EMIT_EVENT_GENS = 16,  /* effe particle blocks per event the runtime keeps (OpenCE 32, a10/a30 use at most 12) */
+       FX_EMIT_PER_UPDATE = 8 }; /* effects.c MAXIMUM_EFFECT_EVENTS_PER_UPDATE */
+typedef struct { uint32_t magic, version; struct { uint32_t offset, count; } section[FX_ATT_SECTIONS]; } fx_att_header_t;   /* 96 B */
+typedef struct { uint32_t tag; uint8_t bitmap, pad[3]; float uv[4]; } fx_sprite_t;   /* 24 B: bitmaps.pak tag, bitmap data index, u0 v0 u1 v1 */
+typedef struct { uint16_t first, count; } fx_seq_t;                                   /* a bitmap sequence: fx_sprite_t range */
+/* A pctl particle state as a key of the particle's track (particle_systems.c :1250-1395): the state holds from t0 to t1, then its
+ * transition blends linearly into the next key until that key's t0; the last key's t1 is the particle's death. lo/hi: the tag's random
+ * bounds (durations summed at the lower and the upper bounds); one random fraction per particle picks inside every pair. */
+typedef struct {
+    float t0_lo, t0_hi, t1_lo, t1_hi;
+    float size_lo, size_hi;        /* half extent, wu: state scale x bitmap pixels (render_sprite.c build_sprite_compute_scale) x sprite / 2 */
+    float argb_lo[4], argb_hi[4];  /* `color 1` / `color 2` */
+    float rot_lo, rot_hi;          /* rotation rate, rad/s */
+    float anim_lo, anim_hi;        /* animation rate, sprites/s */
+    float drag, grav;              /* point physics at the type radius: velocity fraction lost per second, downward wu/s^2 */
+    uint16_t seq;                  /* fx_seq_t: the state's sequence (rotational: the face-on one) */
+    uint8_t blend, pad;            /* 0 alpha blend, 1 add */
+} fx_key_t;                        /* 84 B */
+/* A pctl type state (particle_systems.c :1132-1226): duration, transition, and the type variables lerped between states. */
+typedef struct {
+    float dur_lo, dur_hi, trans_lo, trans_hi;
+    float rate, min_count;         /* particle creation rate /s, minimum particle count */
+    float scale, argb[4], anim, rot;   /* particle multipliers */
+    uint8_t create, pad[3];        /* creation physics: 0 default, 1 explosion, 2 jet */
+} fx_tstate_t;                     /* 56 B */
+enum { FX_GEN_PART, FX_GEN_PCTL };
+enum {   /* fx_gen_t.flags */
+    FXG_SELF_ILLUM = 1 << 0,       /* part `self illuminated`: not multiplied by the emitter's light */
+    FXG_RANDOM_ANGLE = 1 << 1,     /* effe particle `random initial angle` */
+    FXG_RANDOM_FRAME = 1 << 2,     /* part `animation starts on random frame` */
+    FXG_ANIM_BACK = 1 << 3,        /* part `can animate backwards` */
+    FXG_ROTATIONAL = 1 << 4,       /* pctl complex sprite render mode rotational */
+    FXG_TYPE_LOOP = 1 << 5,        /* pctl `type states loop` (attached systems only) */
+    FXG_TYPE_BACK = 1 << 6,        /* pctl type states forward backward */
+    FXG_ONCE_PER_FRAME = 1 << 7,   /* part `animate once per frame` (a 30 Hz tick here, particles.c :197-232) */
+    FXG_ATTACHED = 1 << 8,         /* effe `stay attached to marker` */
+    FXG_RATE_SCALES = 1 << 9, FXG_SCALE_SCALES = 1 << 10, FXG_INITIAL_SCALES = 1 << 11, FXG_MIN_SCALES = 1 << 12,
+    FXG_DISABLED = 1 << 13,        /* pctl type `disabled` */
+    FXG_MIRROR_U = 1 << 14, FXG_MIRROR_V = 1 << 15,   /* part random horizontal / vertical mirroring */
+};
+typedef struct {
+    uint8_t kind, blend, location, dist;   /* FX_GEN_*; 0 alpha 1 add; effect location index; part: distribution function (effects.c :2666-2715),
+                                            * pctl: the type's initial particle creation physics (0 default, 1 explosion, 2 jet) */
+    uint8_t initial, n_initial, n_looping, n_final;   /* pctl initial particle count; part initial / looping / final sequence counts */
+    uint16_t seq_first, key_first, key_count, tstate_first, tstate_count, pad;
+    uint32_t flags;                        /* FXG_* */
+    float count_lo, count_hi, drad_lo, drad_hi, vel_lo, vel_hi, cone, avel_lo, avel_hi, rad_lo, rad_hi;
+    float tint_lo[4], tint_hi[4];          /* argb */
+    float dir[3], offset[3];               /* effe relative direction (unit) and offset, marker space */
+    float life_lo, life_hi, fade_in, fade_out, ranim_lo, ranim_hi, fps_lo, fps_hi;
+    float drag_k, grav, lod_cutoff, size_k;   /* part point physics, `fade end size` pixels, sprite half extent per unit radius */
+    float k[3];                            /* pctl creation constants: jet velocity, spread fraction, rotates up / explosion xy, z, intensity */
+    uint32_t scale_a, scale_b;             /* effe particle `a / b scales values` bit masks (EffectParticleScalesValues, effects.c :2470-2510) */
+} fx_gen_t;                                /* 192 B */
+typedef struct { float skip, delay_lo, delay_hi, dur_lo, dur_hi; uint16_t gen_first, gen_count; } fx_event_t;   /* 24 B */
+typedef struct {
+    uint32_t tag;                          /* the effe / pctl tag index (reports) */
+    uint8_t kind, flags;                   /* FX_GEN_PART: an effe, FX_GEN_PCTL: a particle system; effe flags */
+    int8_t loop_start, loop_stop;
+    uint16_t event_first, event_count, gen_first, gen_count, loc_count, pad;
+} fx_effect_t;                             /* 20 B */
+/* One attachment on one object. owner_kind 0: a static placement (.pl row pl_row at owner_pos, model tag owner_model); 1: every gameplay
+ * vehicle of vehicles.bin type vehicle_type (a template, one fx_emitter_t per created vehicle). */
+typedef struct {
+    float owner_pos[3];
+    uint32_t owner_model;
+    uint16_t pl_row, effect, loc_first, func_first;
+    uint8_t owner_kind, vehicle_type, func_count, pad;
+    int8_t function, function_b;           /* primary / secondary scale function: -1 none, 0..3 the object's a..d out */
+    uint16_t attachment;                   /* index in the object tag's attachments block */
+    uint8_t in_mode[4];                    /* incoming a..d: 0 the constant below, else a device function (objfunc_device_input mode) */
+    float in_const[4];                     /* the object's own incoming value at rest (export_dynamic_lights.py incoming) */
+} fx_inst_def_t;                           /* 52 B */
+typedef struct { uint16_t point_first, point_count; } fx_loc_t;   /* an effect location: the owner model's markers of that name */
+typedef struct { float pos[3], fwd[3], left[3], up[3]; } fx_point_t;   /* a marker at rest pose, model space (48 B) */
+
+typedef struct { float time_left, length, carry; int8_t state, trans; uint8_t forward, pad; uint16_t live, pad2; } fx_emit_type_t;   /* pctl type */
+typedef struct fx_emitter {
+    float pos[3], r[9];                    /* owner world transform (row-major r: world = pos + r x local), set by level.c */
+    float light[3];                        /* particles.c :959-985 light_particle at the emitter (level.c), white until set */
+    float scale_a, scale_b;                /* function values (object_get_function_value), 1 without a function */
+    float event_time, event_duration, last_fraction;   /* effe */
+    float rate_scale;                      /* PARTICLES tier: creation rate / count multiplier */
+    fx_emit_type_t type[FX_EMIT_TYPES];   /* pctl: per particle type, its state machine and live particle count */
+    uint16_t def;                          /* fx_inst_def_t index */
+    int8_t event;                          /* effe current event, -1 none */
+    uint8_t flags;                         /* FXE_* */
+    uint8_t counts[FX_EMIT_EVENT_GENS];    /* effe particle counts of the current event */
+} fx_emitter_t;
+enum { FXE_IN_DURATION = 1, FXE_STOPPED = 2, FXE_STOPPING = 4, FXE_STARTED = 8, FXE_ACTIVE = 16 };
+
+typedef struct fx_emitters {
+    const fx_sprite_t *sprites; const fx_seq_t *seqs; const fx_key_t *keys; const fx_tstate_t *tstates; const fx_gen_t *gens;
+    const fx_event_t *events; const fx_effect_t *effects; const fx_inst_def_t *insts; const fx_loc_t *locs; const fx_point_t *points;
+    const uint8_t *funcs;                  /* 64 B object function records (src/objfunc.h objfunc_def_read) */
+    uint32_t count[FX_ATT_SECTIONS];
+    fx_emitter_t *emitter;                 /* runtime emitters (level.c owns the array) */
+    uint32_t emitter_count;
+} fx_emitters_t;
+
+/* Map a DCAT blob already in memory (the tables point into it). 0 ok, negative: bad magic, version, size or index (*e zeroed). */
+int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size);
+/* Attach the tables to the pool (particles already made by emitters die: their generator may change) or detach (e NULL). */
+void fx_emitters_bind(fx_t *fx, fx_emitters_t *e);
+/* A fresh runtime emitter for instance def (effect_new_looping / particle_system_initialize, after the owner transform is set). */
+void fx_emitter_start(fx_t *fx, fx_emitter_t *em, unsigned def);
+/* One update: OpenCE particle_system_update / effect_update for this emitter. active: the object's function is active (0 stops it). */
+void fx_emitter_update(fx_t *fx, fx_emitter_t *em, unsigned index, float dt, int active);
+/* OpenCE render_particles.c :321 `fade end size` lod cutoff (pixels) of an emitter particle; 0 for every other particle. */
+float fx_particle_lod_cutoff(const fx_t *fx, const fx_particle_t *p);
 
 #endif

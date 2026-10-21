@@ -108,7 +108,8 @@ class CompilerTests(unittest.TestCase):
         for name, value in (("TELEPORT", 2), ("ENTER", 3), ("EXIT", 4), ("ENTERABLE", 5), ("FREE_RIDERS", 10)):
             self.assertIn(f"CAMP_VEH_{name} = {value}" if name != "FREE_RIDERS" else f"CAMP_VEH_{name} = {value}", header)
         self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
-                                      "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable
+                                      "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17,
+                                      "first_person": 18, "aim": 19})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim
         self.assertEqual(pnames.index("CAMP_P_VEH_GOING"), cc.PRED["veh_going"])
         self.assertIn("CAMP_VEH_GO_TO = 15", header)
         self.assertIn("CAMP_VQ_GOING", header)
@@ -262,7 +263,7 @@ class RealA30Tests(unittest.TestCase):
         # 8 hovers and 15 recordings (mission_first 3, the three build scripts 2 each, the three extractions 1 + the takeoff of their cutscene 1), 7 cargo seats.
         # P-C3 adds the 13 scripted c_dropships: 16 teleports, 32 hovers, 38 recordings, the 12 squad loads and the 96 unloads (12 squads x 8 seats).
         # P-C4 adds the 4 Banshees: 4 teleports, 4 enterable flags, 4 pilot loads (mask 1: the driver seat) and 4 flights (lz_banshee_1 / _2 once each, lz_banshee_3 once per ship).
-        self.assertEqual({2: 32, 3: 1, 4: 10, 5: 14, 7: 3, 8: 40, 9: 62, 10: 8, 11: 7, 12: 16, 13: 96, 14: 1, 15: 45, 16: 34, 17: 11}, by_op)   # P-C5: + the 5 pod teleports and recordings (3 lifeboats, 2 intro pods) and the one camera_set_relative; work item E: the gunner's enter (3) and the 45 ai_go_to_vehicle (15); work item F: the 34 unit_open / unit_close (16) and the 11 object_set_collideable (17)
+        self.assertEqual({2: 32, 3: 1, 4: 10, 5: 14, 7: 3, 8: 40, 9: 62, 10: 8, 11: 7, 12: 16, 13: 96, 14: 1, 15: 45, 16: 34, 17: 11, 18: 1, 19: 1}, by_op)   # CE fidelity A2: the Chief's camera_set_first_person (18) and chief_intro_cam aim (19); P-C5: + the 5 pod teleports and recordings (3 lifeboats, 2 intro pods) and the one camera_set_relative; work item E: the gunner's enter (3) and the 45 ai_go_to_vehicle (15); work item F: the 34 unit_open / unit_close (16) and the 11 object_set_collideable (17)
         jeeps = {i for i, o in enumerate(self.inv["object names"]) if o["name"] in ("jeep", "jeep2", "jeep3")}
         foehammers = {i for i, o in enumerate(self.inv["object names"]) if o["name"].startswith("foehammer_")}
         cships = {i for i, o in enumerate(self.inv["object names"]) if "_cship" in o["name"] and o["name"] != "river_pipe_cship"}   # river_pipe_cship has no script (SPEC P-C1)
@@ -300,9 +301,9 @@ class RealA30Tests(unittest.TestCase):
 
     def test_the_rejected_vehicle_ops_are_the_pelican_ones_only(self):
         rejected = {k["op"] for k in self.comp.skips if k["op"] in ("vehicle_test_seat_list", "unit_set_enterable_by_player", "unit_enter_vehicle")}
-        self.assertEqual({"unit_enter_vehicle"}, rejected)      # P-C2: the Pelican seat tests are real; P-C4: so are the Banshees' enterable flags; the Chief's pod entry stays skipped
+        self.assertEqual(set(), rejected)      # P-C2: the Pelican seat tests are real; P-C4: so are the Banshees' enterable flags; CE fidelity A2: the Chief's pod entry (an invisible seat) too
         self.assertEqual(0, sum(k["op"] == "unit_set_enterable_by_player" for k in self.comp.skips))
-        self.assertEqual(1, sum(k["op"] == "unit_enter_vehicle" for k in self.comp.skips))   # (P-C5) the Chief entering intro_pod_2; the named gunner boards since work item E
+        self.assertEqual(0, sum(k["op"] == "unit_enter_vehicle" for k in self.comp.skips))   # the Chief entering intro_pod_2 compiles since CE fidelity A2; the named gunner boards since work item E
         # nothing that names a foehammer is skipped any more except the AI's boarding and the object collision toggles
         for k in self.comp.skips:
             if k["op"] in ("recording_play_and_hover", "recording_play_and_delete", "vehicle_hover", "object_teleport", "recording_time", "vehicle_load_magic", "vehicle_unload"):
@@ -324,11 +325,11 @@ class RealA30Tests(unittest.TestCase):
         path = A30 / "vehicles.bin"
         if not path.exists(): self.skipTest("a30 vehicles.bin not built")
         blob = path.read_bytes()
-        header = struct.unpack_from("<4sHHHH10I", blob, 0)
+        header = struct.unpack_from("<4sHHHH11I", blob, 0)   # DCVH v2 (CE fidelity F)
         off_types, off_seats = header[5], header[10]
         seen = {}
         for t in range(header[3]):
-            first, count = struct.unpack_from("<HH", blob, off_types + t * 184 + 140)
+            first, count = struct.unpack_from("<HH", blob, off_types + t * 244 + 140)   # v2 type row 244
             for s in range(count):
                 label = blob[off_seats + (first + s) * 152:][:32].split(b"\0")[0].decode("ascii")
                 h = cc.label_hash(label)
@@ -359,6 +360,8 @@ for old, new in (
     PREFIX = PREFIX.replace(old, new)
 
 PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name) { (void)index; (void)name; }   /* P-C5: level.c camera_set_relative; tests/test_pods.py covers it */\n"
+PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t seat) { (void)name; (void)seat; }   /* CE fidelity A2: tests/test_pods.py covers it */\n"
+PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
                     "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",

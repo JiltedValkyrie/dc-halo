@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 20 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 23 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -290,7 +290,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 21;
+    blob[4] = 24;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -317,11 +317,11 @@ int main(void) {
      * hand-picked mix with 16 keeps straight-down 16. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
-    assert(a.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+    assert(a.video.object_shadows == VIDEO_SHADOW_CAST);
     a.video.object_shadows = 3;
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_CAST);
     a.video.particles = 0;   /* hand-picked */
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
@@ -331,6 +331,55 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 18;   /* v18 Fidelity: armour detail and the shadow value both migrate */
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY);
+    /* Version 23: OBJECT SHADOWS 5 = 16 VOLUME (Xtreme). A v20-22 Xtreme save stored 16 CAST: it stays Xtreme and takes 16 VOLUME; a v19 Xtreme save
+     * (16) too; a hand-picked 16 CAST stays; a v23 save keeps what it stored. */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
+    assert(a.video.object_shadows == VIDEO_SHADOW_VOLUME && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && video_shadow_volume[VIDEO_SHADOW_CAST] == 1);
+    a.video.object_shadows = VIDEO_SHADOW_CAST;
+    for (int version = 20; version <= 22; version++) {
+        settings_pack(&a, blob); blob[4] = (uint8_t)version;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+    }
+    settings_pack(&a, blob);   /* v23: a hand-picked 16 CAST on top of Xtreme stays (CUSTOM) */
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_CAST && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    a.video.object_shadows = 3;
+    settings_pack(&a, blob); blob[4] = 19;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+    a.video.object_shadows = VIDEO_SHADOW_CAST; a.video.particles = 0;   /* hand-picked at v22: stays 16 CAST */
+    settings_pack(&a, blob); blob[4] = 22;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_CAST);
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);   /* a v22 Fidelity save: unchanged, 16 CAST */
+    settings_pack(&a, blob); blob[4] = 22;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_CAST);
+    /* v21: PARTICLES 3 = XTREME. A v20 Xtreme save stored 2 (128) and becomes XTREME; a v20 Fidelity save keeps 2; a hand-picked 128 stays. */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
+    a.video.particles = 2; a.video.object_shadows = VIDEO_SHADOW_CAST; a.video.object_lighting = VIDEO_LIGHTING_LIGHTMAP;   /* as v20 stored Xtreme */
+    settings_pack(&a, blob); blob[4] = 20;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.particles == VIDEO_PARTICLE_XTREME);
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+    a.video.object_lighting = VIDEO_LIGHTING_LIGHTMAP;   /* as v20 stored Fidelity */
+    settings_pack(&a, blob); blob[4] = 20;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.particles == 2);
+    menu_init(&a);
+    a.video.particles = 2;   /* hand-picked 128 on Balanced at v20: stays */
+    settings_pack(&a, blob); blob[4] = 20;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == 2 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    a.video.particles = VIDEO_PARTICLE_XTREME;   /* the new value survives a round trip */
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == VIDEO_PARTICLE_XTREME);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

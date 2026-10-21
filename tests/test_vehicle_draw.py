@@ -116,6 +116,11 @@ static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DR
 static int player_vehicle = -1, player_seat = -1, player_body = -1;
 static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS], vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];
 static vehicle_control_t vehicle_ctl[VEHICLE_MAX];
+static unsigned vehicle_gun_player_held;   /* CE fidelity G / V1: the seated player's triggers and facing (vehicle_seated_input) */
+static float vehicle_gun_player_aim[3];
+static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons: tests/vehweapon_test.c (test_weapons.py VehicleWeaponTests) */
+static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test.c test_runover */
+static uint32_t vehicle_armed_types(void) { return 0; }   /* no weapons.bin here: no type is armed */
 static vehicle_action_t vehicle_offer;
 static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
@@ -571,7 +576,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertRegex(LEVEL, r"vehicles_t vehicles;\s+/\* P-B6")
         self.assertIn("checkpoint.vehicles_bsp != vehicle_bsp", function("vehicle_checkpoint_apply"))          # a table belongs to the BSP it was saved in
         self.assertIn("checkpoint.vehicles = vehicles;", function("vehicle_checkpoint_save"))
-        self.assertTrue(re.search(r"_Static_assert\(sizeof\(vehicles_t\) <= 4096", (ROOT / "src/vehicle.c").read_text()), "vehicles_t stays under 4 KB")
+        self.assertTrue(re.search(r"_Static_assert\(sizeof\(vehicles_t\) <= VEHICLES_T_MAX_BYTES", (ROOT / "src/vehicle.c").read_text()), "vehicles_t stays under the checkpoint limit")
 
     def test_frame_order_and_checkpoint_hooks(self):
         order = [LEVEL.index(s) for s in ("devices_refresh_poses(0);", "vehicles_frame(dt,feet)", "gameplay_update(&gameplay,dt,feet,&combat_world)")]
@@ -618,9 +623,9 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("campaign_armed && player_vehicle<0 && gameplay_collect_inventory", view)                                      # no pickups seated
         self.assertIn("foot.grounded=walk_mode && grounded && player_vehicle<0;", view)                                              # no footsteps seated
         # the reload command is held back while the seat is on offer, and the offer is made before the weapon swap looks
-        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result!=VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !wall_kit, dt)", view)
+        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !wall_kit, dt)", view)   # G / V2: the flip offer (11) outranks reload too
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("update_weapon_swap(feet);"))
-        self.assertIn("if(vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) outranks enter_vehicle (8) and swap (6): doors spec F1
+        self.assertIn("if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) and flip (11, G / V2) outrank enter_vehicle (8) and swap (6): doors spec F1
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("control_offer_update();"))   # a control on offer is examined after the seat and clears it
         self.assertLess(view.index("control_offer_update();"), view.index("update_weapon_swap(feet);"))
         self.assertIn("control_offer<0 && vehicle_offer.result==VEH_ACT_ENTER_VEHICLE && ((co.pressed>>ACT_RELOAD)&1)", view)   # the seat is not entered by the press that used a control

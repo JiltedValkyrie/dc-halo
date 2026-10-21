@@ -31,15 +31,16 @@ Dreamcast fixes in `src/level.c`:
 - `source/cutscene/cinematics.c` `cinematic_start` starts the cinematic, while
   `source/hs/hs_runtime.c` `hs_evaluate_sleep` advances scripts by game ticks;
   `source/camera/camera_scripting.c` `scripted_camera_set` starts camera motion
-  on its own call. Converted x10 has 240 ticks of static camera pre-roll before
-  its first moving key. On Dreamcast those ticks were being counted against the
-  visible Halo ring's lifetime before camera motion and music became apparent.
-  Per the port presentation requirement, only the first `glory_halo` destroy is
-  deferred by that 240-tick pre-roll, from source tick 440 to playback tick 680.
-  The following source cleanup at tick 690 remains, and all camera, music and
-  other script cues keep their source positions. The on-screen Frame counter
-  also begins at first camera motion. This is a Dreamcast timing adaptation,
-  not the original OpenCE ring-destroy timing.
+  on its own call. `autumn_glory_1` creates `glory_halo` at tick 60 and destroys
+  it at tick 440 (sleeps 180 + 100 + 100), as the camera starts its move to
+  `autumn_glory_1f`; `autumn_glory_2` destroys it again at 690 (a no-op).
+  Since 2026-10-21 (CE fidelity plan Phase E) the port keeps that source
+  timing. The 2026-10-14 adaptation that deferred the first destroy by the
+  240-tick static pre-roll (to playback tick 680) is removed
+  (`build_cinematics.py compile_scene`). `tests/test_cinematic_x10_shots.py`
+  pins every space shot against the hsc. The on-screen Frame counter still
+  begins at first camera motion (`cinematic.c motion_start_ticks`, a debug
+  display only).
 - Planet cards previously submitted constant reciprocal depth `.00053`.
   PVR uses that depth for perspective UV interpolation too: constant depth
   makes projected cards affine, causing diagonal distortion. Submit
@@ -187,3 +188,79 @@ BSP-only cleanup, full cleanup and partial-load failure cleanup; cinematic
 timeline/skip/restart tests pass. Owned-asset tests verify interior planet
 geometry rotation and shared UVs. Visual window appearance and peak runtime RAM
 still require emulator/hardware playback.
+
+## Autumn hull lighting
+
+User report (2026-10-21): in the x10 space opening the Autumn never shows and half the shots look empty. CE fidelity plan Phase E,
+item 14; user ruling 4 reverses the 2026-10-18 "no lightmap split on a10_space" ruling.
+
+Verified on the converted assets (host, before the change):
+
+- The hull is the `a10_space` BSP (BSP 7), compiled and drawn in every space shot. It is not an object.
+- Its light was baked to one colour per vertex, with no split: 44.3% of the opaque hull vertices had every channel under 32/255, 60.1% under 64.
+- The light map pages themselves are dark too: 29-79% of the chart texels per page are under 32/255. So most of the darkness is Halo's own.
+  What the vertices lost are the lit panels and the shadow edges between them: the 90th percentile texel per page is 98-222/255.
+- Splitting before the halo-64 collapse did almost nothing (7394 -> 7670 triangles, near-black 44.3% -> 43.7%). The collapse does not see
+  light, so it merged the split triangles again.
+- The ring-only opening shot (`autumn_glory_1a2`, ticks 60-240) is OpenCE's own framing. No Covenant ships exist in x10: the
+  `x10_battle_*` machines are made only by `battle_start`, and no script calls it.
+
+OpenCE (CONFIRMED): `source/rasterizer/xbox/rasterizer_xbox_environment.c` `_rasterizer_environment_lightmap_draw` (:510). The lightmap
+pass sets texture mode `0x00018401` when the lightmap is present (:824). It draws with the second vertex stream `vertex_buffer +
+!lightmap_missing` (:1019), so the lightmap is a texture sampled per pixel with the surface's own lightmap uv.
+
+Converter (`tools/assets/convert_bsp.py`):
+- `BSP_SPLIT_DEPTH['a10_space']` is 2 at every tier. A halo-64 BSP is now split AFTER its collapse (Halo's triangles -> collapse -> split),
+  so the split survives: 7394 -> 10395 triangles, strip vertices 15464 -> 20745, chunks 200 -> 279, near-black vertices 44.3% -> 42.6%.
+- `LIGHTMAP_LAYER = {"a10_space"}`: every opaque material that has lightmap vertices and a free detail slot 1 gets
+  `DETAIL_LAYER_LIGHTMAP` (func bit 30). That is 31 of 55 materials. The layer's tag is the lightmap bitmap | page << 16.
+- `bsp/a10_space.dlu` (`pack_lmuv`) holds each vertex's lightmap uv as u16. The DCBS v6 vertex reuses those two words for the octahedral
+  normal. The file also holds the gain LM_GAIN / 2 = 0.8. Size: 63 KB of RAM in that BSP.
+- `convert_bitmaps.py dilate_lightmap`: every lightmap page's padding (Halo's yellow / red fill) takes the nearest chart colour. Then the
+  256 px shrink, the bilinear filter and the mips never pull the fill into the hull. The 7 pages stay VQ RGB565 with mips, 24 KB each.
+
+Runtime (`src/lmlayer.h`, `level.c lm_layer_*`, `draw_lm_layer`):
+- OBJECT DETAIL Fidelity / Xtreme only (`hero_tier >= MODEL_TIER_FIDELITY`). No new setting.
+- In the opaque pass, `lm_take` draws a layered chunk white, nearest chunks first, while the frame's reservation fits
+  `LMLAYER_VERTEX_BUDGET` (18,000 TR-list vertices). A chunk past it keeps its baked vertex colour.
+- First in the TR list, `draw_lm_layer` draws every taken chunk again with the page's `detail_mul2` header (GEQUAL, no z write,
+  unfogged, `2 x frame x src`). The vertex colour is 0.8 x brightness, so the result is base x lightmap x 1.6: the converter's LM_GAIN.
+- Performance and Balanced keep the per-vertex bake (with the split).
+- The pages upload with the BSP (167 KB of VRAM) and are freed when the cutscene leaves `a10_space` (`trim_scene_textures`).
+
+DREAMCAST ADAPTATION, remaining differences:
+- The page is shrunk to 256 px (page 2 is 512 px on Xbox).
+- It is mipmapped (Xbox lightmaps have no mips).
+- It is VQ compressed.
+- The gain is the port's LM_GAIN, not OpenCE's lightmap combiner.
+- The layer costs a second transform of each taken chunk.
+
+Cutscene timeline (`build_cinematics.py`): `glory_halo` is destroyed at the source tick 440 again (see the first section). The shot list
+S0-S7 is pinned against the hsc in `tests/test_cinematic_x10_shots.py`:
+
+| Shot | Ticks | Camera | Content |
+|---|---|---|---|
+| S0 | 60-240 | `autumn_glory_1a2` | glory_halo and 6 bombers created, fade in 90 |
+| S1 | 240-340 | `autumn_glory_1b` | 180 tick move |
+| S2 | 340-440 | `autumn_glory_1c` | `bomber_flight_1` |
+| S3 | 440-690 | `autumn_glory_1f` | ring destroyed, `bomber_flight_2` |
+| S4 | 690-840 | `autumn_glory_2a` / `2b` | bombers again, `bomber_flight_3`; Keyes, crew, chairs, space_display |
+| S5 | 840-990 | `autumn_glory_2c` | `bomber_flight_6` at 940 |
+| S6 | 990-1290 | `autumn_glory_2d` | `bomber_flight_4`, crew recording 29, `bomber_flight_5` |
+| S7 | 1290-1305 | - | fade out 15 |
+
+Every bomber flight (12 recording 30 plays) has its baked vehicle path.
+
+Not changed, for the user to decide:
+- The six `space_bomber_*` are cards because the pinned editor version ("Saved 2026-10-21 14:34") asks for cards. OpenCE draws them
+  as meshes. Switch them to mesh in the map editor to get OpenCE's look. The test only checks that every card comes from the profile.
+- The engine exhaust animation belongs to Phase C (texture animation).
+
+Validation: host tests `tests.test_lmlayer` (`lmlayer_test.c`, converter, wiring, real assets), `tests.test_cinematic_x10_shots`,
+`tests.test_cinematic` and `tests.test_bsp_split_depth`; SH4 compile of `level.o`.
+
+Boot checks:
+- x10 at Fidelity: the hull shows lit panels and sharp shadows, with no yellow or red seams at chart edges.
+- VERBOSE: DRAW `detail` counts the layer's chunks. Watch FRAME ms and the VTX peak in the opening shots.
+- At Balanced the hull is per vertex as before, plus the split.
+- The ring is gone from the shot at 440 (14.7 s).

@@ -156,12 +156,34 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
             for (k = 0; k < 3; ++k) putf(w, v->path_kpos[k]);
             for (k = 0; k < 3; ++k) putf(w, v->path_off[k]);
         }
+        if (v->flags & SAVE_VEH_DAMAGED) putf(w, v->body);                                                        /* CE fidelity F: conditional, no SAVE_VERSION step */
+        if (v->flags & SAVE_VEH_FLY_LIST) { put16(w, (uint16_t)v->fly_list); put8(w, v->fly_atom); putf(w, v->fly_radius); }
         put8(w, v->rider_count);
         for (k = 0; k < v->rider_count; ++k) { put8(w, v->riders[k].seat); put8(w, v->riders[k].kind); put16(w, v->riders[k].ref); }
     }
     put8(w, s->board_count);
     for (i = 0; i < s->board_count; ++i) { put16(w, s->board[i].spawn); put8(w, s->board[i].vehicle); put8(w, s->board[i].seat); }
     put_bits(w, s->blind, CAMPAIGN_MAX_ENCOUNTERS / 32); put_bits(w, s->deaf, CAMPAIGN_MAX_ENCOUNTERS / 32);   /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf */
+}
+
+/* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
+ * board rows of a removed vehicle go with it; a cargo row whose carrier went keeps its own pose (save_world_apply_vehicles frees a stale parent). */
+static int save_drop_vehicle(save_t *s, int ridden) {
+    for (int i = (int)s->vehicle_count - 1; i >= 0; --i) {
+        const save_vehicle_t *v = &s->vehicles[i];
+        int player = 0;
+        for (unsigned r = 0; r < v->rider_count; ++r) player |= v->riders[r].kind == 1;
+        if (player || (!ridden && v->rider_count)) continue;
+        const uint8_t slot = v->slot;
+        memmove(&s->vehicles[i], &s->vehicles[i + 1], (s->vehicle_count - (unsigned)i - 1u) * sizeof(s->vehicles[0]));
+        s->vehicle_count--;
+        for (unsigned b = 0; b < s->board_count;) {
+            if (s->board[b].vehicle == slot) { s->board[b] = s->board[--s->board_count]; continue; }
+            ++b;
+        }
+        return 1;
+    }
+    return 0;
 }
 
 size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
@@ -181,8 +203,11 @@ size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
             put32(&head, (uint32_t)body.size); put32(&head, save_crc32(out + HEADER_BYTES, body.size));
             return HEADER_BYTES + body.size;
         }
-        if (!actors) return 0;
-        actors = actors > 8 ? actors - actors / 8 : actors - 1;   /* the farthest units go first */
+        /* CE fidelity G0 (VEHICLE_MAX 36): a vehicle row nobody rides goes before any unit (it comes back at its placement on Continue, as a vehicle of
+         * another BSP does); then the farthest units; then, last first, the rows the player does not ride. Dreamcast adaptation of the 30 block VMU file. */
+        if (save_drop_vehicle(s, 0)) continue;
+        if (actors) { actors = actors > 8 ? actors - actors / 8 : actors - 1; continue; }   /* the farthest units go first */
+        if (!save_drop_vehicle(s, 1)) return 0;
     }
 }
 
@@ -295,6 +320,9 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
             for (k = 0; k < 3; ++k) v->path_kpos[k] = getf(&r);
             for (k = 0; k < 3; ++k) v->path_off[k] = getf(&r);
         }
+        v->body = 1.0f; v->fly_list = -1; v->fly_atom = 0; v->fly_radius = 0.0f;
+        if (v->flags & SAVE_VEH_DAMAGED) v->body = getf(&r);                                                     /* CE fidelity F (a version 6 file never sets these bits) */
+        if (v->flags & SAVE_VEH_FLY_LIST) { v->fly_list = (int16_t)get16(&r); v->fly_atom = (uint8_t)get8(&r); v->fly_radius = getf(&r); }
         v->rider_count = (uint8_t)get8(&r);
         if (v->slot >= SAVE_MAX_VEHICLES || v->rider_count > SAVE_MAX_RIDERS) { r.bad = 1; break; }
         for (k = 0; k < v->rider_count; ++k) {

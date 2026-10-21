@@ -4,6 +4,7 @@
 _Static_assert(SAVE_MAX_VEHICLES == VEHICLE_MAX, "the save keeps one row per table slot");
 _Static_assert(SAVE_MAX_RIDERS == VEHICLE_MAX_SEATS, "the save keeps every seat");
 _Static_assert(SAVE_MAX_BOARD == VEHICLE_BOARD_MAX, "the save keeps every boarding walk");
+_Static_assert(SAVE_VEH_DAMAGED == VEH_F_DAMAGED && SAVE_VEH_FLY_LIST == VEH_F_FLY_LIST, "CE fidelity F: the save's conditional vehicle fields follow the table's flag bits");
 
 void save_world_capture_devices(save_t *s, const devices_t *now, const devices_t *scenario) {
     s->device_count = s->group_count = 0;
@@ -44,6 +45,7 @@ void save_world_capture_vehicles(save_t *s, const vehicles_t *vs, const int32_t 
         o->enterable = v->enterable; o->parent = v->parent; o->parent_seat = v->parent_seat < 0 ? 0xffu : (uint8_t)v->parent_seat;
         o->door_state = v->door_state; o->door_tick = v->door_tick;
         o->pilot = v->pilot; o->pilot_seat = v->pilot_seat;
+        o->body = v->body; o->fly_list = v->fly_list; o->fly_atom = v->fly_atom; o->fly_radius = v->fly_radius;   /* CE fidelity F: written by their flag bits */
         if (v->path_state == VEH_PATH_PLAY) {
             o->path_state = v->path_state; o->path_mode = v->path_mode; o->path_index = v->path_index; o->path_tick = v->path_tick; o->path_key = v->path_key;
             memcpy(o->path_kpos, v->path_kpos, 12); memcpy(o->path_off, v->path_off, 12);
@@ -92,6 +94,10 @@ int save_world_apply_vehicles(vehicles_t *vs, const save_t *s, const vehicle_def
         v->door_state = o->door_state <= VEH_DOOR_CLOSING ? o->door_state : VEH_DOOR_IDLE; v->door_tick = o->door_tick;
         v->door_prev = v->door_state; v->door_prev_tick = v->door_tick;   /* the blend from the previous state is over */
         v->pilot = o->pilot <= VEH_PILOT_LOST ? o->pilot : VEH_PILOT_NONE; v->pilot_seat = o->pilot_seat;
+        v->body = (o->flags & VEH_F_DAMAGED) ? o->body : 1.0f;   /* CE fidelity F */
+        v->fly_list = -1; v->fly_pos = -1;
+        if ((o->flags & VEH_F_FLY_LIST) && o->fly_list >= 0) { v->fly_list = o->fly_list; v->fly_atom = o->fly_atom; v->fly_radius = o->fly_radius; }
+        else v->flags &= ~VEH_F_FLY_LIST;                 /* the fighter's AI state otherwise starts over (fly_mode NONE: it chooses again), as every unit's AI does */
         if (o->path_state == VEH_PATH_PLAY && o->path_index && o->path_index <= defs->path_count) {   /* a row of this build's vehpaths.bin, else the ship stands where it was */
             v->path_state = VEH_PATH_PLAY; v->path_mode = o->path_mode; v->path_index = o->path_index; v->path_tick = o->path_tick; v->path_key = o->path_key;
             memcpy(v->path_kpos, o->path_kpos, 12); memcpy(v->path_off, o->path_off, 12);

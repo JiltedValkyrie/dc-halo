@@ -326,6 +326,35 @@ typedef struct {
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
 void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 
+/* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).
+ * OpenCE objects/damage.c: a direct hit damages the struck object and its parents (object_cause_damage :1517-1543, outermost first :1678); a vehicle that `takes body
+ * damage for children` takes the body damage of a hit on its rider and stops the walk there (:1815-1848, unless the rider's coll says `parent never takes body damage
+ * for us` :1569); the vehicle's own body step is object_damage_body (:1158: only_hurt_while_occupied :1179, the inverse of the difficulty scaled maximum :1193-1211,
+ * the material modifier :1222); a non-area hit on a vehicle passes (1 - jpt vehicle_passthrough_penalty) x the unit's child_damage_fraction to its driver, shields
+ * bypassed for an AI one (:1588-1630). Area damage never finds a rider (attached objects have no cluster, objects.c:1843-1850) unless the vehicle has
+ * `children take area damage` (damage.c:2600). NULL ops (the default): no vehicle takes or blocks damage, seated actors are hit as before. */
+typedef struct {
+    float max_body;                 /* coll maximum body vitality, unscaled; 0: never hurt */
+    float body_mult;                /* the hull material's body damage multiplier */
+    float child_fraction;           /* the unit's child_damage_fraction (rider damage fraction) */
+    uint32_t resist_flags;          /* coll resistance flags (vehicle.h DCVH_RESIST_*) */
+    uint16_t material;              /* the hull material's OpenCE type, 0xFFFF none */
+    uint8_t faction;                /* the vehicle's team: its driver's (units.c:5553), GP_NEUTRAL none */
+    uint8_t driven;                 /* a driver sits in it */
+    int16_t driver;                 /* actor slot of the AI driver, -1 none */
+    uint16_t pad;
+} gameplay_vehicle_info_t;
+typedef struct {
+    /* the nearest hull of a hittable vehicle on from + dir * [0, max_dist] (dir unit), grown by radius; skip: a vehicle not tested (-1 none). id >= 0 or -1 */
+    int (*ray)(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]);
+    int (*info)(void *user, int vehicle, gameplay_vehicle_info_t *out);          /* 0: no such vehicle (or not hittable) */
+    int (*damage)(void *user, int vehicle, float fraction);                       /* body loss as a fraction of the scaled maximum; 1 when it depleted the body */
+    int (*seat_of)(void *user, int slot);                                         /* the vehicle an actor slot sits in, -1 none */
+    float (*distance)(void *user, int vehicle, const float point[3]);             /* point to the hull (0 inside), -1 not hittable */
+    int count;                                                                    /* vehicle ids are 0 .. count - 1 */
+} gameplay_vehicle_ops_t;
+void gameplay_set_vehicle_ops(const gameplay_vehicle_ops_t *ops);
+
 typedef struct {
     gameplay_player_t player;
     gameplay_actor_t actors[GP_MAX_ACTORS];
@@ -527,5 +556,17 @@ void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]);
 /* Cycles the selected grenade type to the next one the player has (ACT_SWITCH_GRENADE). */
 int gameplay_switch_grenade(gameplay_t *g);
+
+/* CE fidelity G / V1 (docs/WEAPON_AUDIT.md "Vehicle weapons"): seated gunners, registered like gameplay_set_vehicle_ops (user = world->user).
+ * weapon_of: the vehicle weapon actor `slot` guns (OpenCE units.c unit_update_driver_and_gunner: the seat with the gunner flag; a driver seat that has
+ * it too guns when no other unit holds a gunner seat), as its weapons.bin record kind (WPN_TYPES..) and the muzzle (world); 0 when the slot guns
+ * nothing (a passenger, the vehicle has no weapon). fire: the gunner's decision of this 30 Hz tick: pull 1 = the trigger is pulled, aim = the world
+ * point the burst aims at (NULL: no target, let go), error = the burst error in radians (< 0: the trigger's own). NULL ops (the default): a seated
+ * unit never fires (before V1). */
+typedef struct {
+    int (*weapon_of)(void *user, int slot, unsigned *kind, float muzzle[3]);
+    void (*fire)(void *user, int slot, int pull, const float aim[3], float error);
+} gameplay_gunner_ops_t;
+void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops);
 
 #endif

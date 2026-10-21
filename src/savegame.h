@@ -20,10 +20,12 @@
 #define SAVE_MAX_DEVICES 640                     /* == CAMPAIGN_MAX_OBJECTS == devices.h DEVICE_NAMES (level.c asserts it) */
 #define SAVE_MAX_GROUPS 1312                     /* == devices.h DEVICE_GROUPS */
 #define SAVE_MAX_COLLECTED 256                   /* placed pickups the player has taken (the others are put out again by the level) */
-#define SAVE_MAX_VEHICLES 10                     /* == vehicle.h VEHICLE_MAX (save_world.c asserts it) */
+#define SAVE_MAX_VEHICLES 36                     /* == vehicle.h VEHICLE_MAX (save_world.c asserts it); G0 raised both from 10. The rows are written per created vehicle (u8 count, u8 slot): the format and SAVE_VERSION do not change */
 #define SAVE_MAX_RIDERS 16                       /* == vehicle.h VEHICLE_MAX_SEATS */
 #define SAVE_MAX_BOARD 16                        /* == vehicle.h VEHICLE_BOARD_MAX (save_world.c asserts it) */
 #define SAVE_FILE_NAME "HALOSAV"
+#define SAVE_VEH_DAMAGED (1u << 6)                  /* == vehicle.h VEH_F_DAMAGED (save_world.c asserts it): the row carries `body` */
+#define SAVE_VEH_FLY_LIST (1u << 7)                 /* == vehicle.h VEH_F_FLY_LIST: the row carries fly_list, fly_atom, fly_radius */
 
 typedef struct { uint32_t id; float pos[3], yaw, health, shield; uint8_t dead, waypoint; } save_actor_t;
 typedef struct { uint16_t name; float position, power; uint8_t mflags; } save_device_t;   /* a device whose state differs from the scenario's */
@@ -40,6 +42,10 @@ typedef struct {
     uint16_t placement, type, door_tick, path_index, path_tick, path_key;
     uint32_t flags, serial;
     float com[3], forward[3], up[3], vel[3], path_kpos[3], path_off[3];   /* the path fields only travel while a path plays */
+    /* CE fidelity F: written only when its flag bit is set (vehicle.h VEH_F_DAMAGED / VEH_F_FLY_LIST), so a SAVE_VERSION 6 file without them reads the same */
+    float body, fly_radius;                     /* VEH_F_DAMAGED: the body vitality; VEH_F_FLY_LIST: the live command list's radius */
+    int16_t fly_list;                           /* VEH_F_FLY_LIST: the scenario command list a fighter's pilot flies, and its next atom */
+    uint8_t fly_atom, pad_f;
     save_rider_t riders[SAVE_MAX_RIDERS];
 } save_vehicle_t;
 

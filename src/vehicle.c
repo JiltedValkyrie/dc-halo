@@ -14,14 +14,15 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 
-_Static_assert(sizeof(dcvh_header_t) == 52, "DCVH header");
-_Static_assert(sizeof(dcvh_type_t) == 184, "DCVH type row");
+_Static_assert(sizeof(dcvh_header_t) == 56, "DCVH header (v2)");
+_Static_assert(sizeof(dcvh_type_t) == 244, "DCVH type row (v2)");
+_Static_assert(sizeof(dcvh_sphere_t) == 16, "DCVH hull sphere row (v2)");
 _Static_assert(sizeof(dcvh_physics_t) == 152, "DCVH physics row");
 _Static_assert(sizeof(dcvh_point_t) == 60, "DCVH point row");
 _Static_assert(sizeof(dcvh_powered_t) == 28, "DCVH powered row");
 _Static_assert(sizeof(dcvh_susp_t) == 12, "DCVH suspension row");
 _Static_assert(sizeof(dcvh_seat_t) == 152, "DCVH seat row");
-_Static_assert(sizeof(vehicles_t) <= 4096, "vehicles_t is copied whole into every checkpoint (SPEC D11): 4 KB at most");
+_Static_assert(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES, "vehicles_t is copied whole into every checkpoint (SPEC D11)");
 _Static_assert(sizeof(dcvh_placement_t) == 44, "DCVH placement row");
 _Static_assert(sizeof(dcvh_material_t) == 20, "DCVH material row");
 _Static_assert(sizeof(dcvq_header_t) == 8, "DCVQ header");
@@ -43,6 +44,8 @@ typedef struct {
     shz_vec3_t pos, r, vel, fwd, up;
     float depth, dist, ndup;                 /* depth: signed, > 0 in contact; dist: distance from the point to the surface along its normal */
     int probed, hit, ground, rest;
+    shz_vec3_t n, slip;                      /* ground plane normal; velocity_relative_to_ground (physics.c :1829-1835, + the powered part :1869) */
+    uint8_t material;                        /* ground_material_type, VEHICLE_MATERIAL_NONE none */
 } mp_t;
 
 static inline shz_vec3_t vget(const float *a) { return shz_vec3_init(a[0], a[1], a[2]); }
@@ -81,20 +84,20 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     if (size < sizeof(dcvh_header_t)) return VEHICLE_LOAD_TRUNCATED;
     const dcvh_header_t *h = (const dcvh_header_t *)blob;
     if (memcmp(h->magic, "DCVH", 4) != 0) return VEHICLE_LOAD_MAGIC;
-    if (h->version != 1) return VEHICLE_LOAD_VERSION;
-    const uint32_t off[10] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
-                               h->off_strings, h->off_camera_tracks, h->off_materials };
-    for (int i = 0; i < 10; i++) {
+    if (h->version != DCVH_VERSION) return VEHICLE_LOAD_VERSION;
+    const uint32_t off[11] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
+                               h->off_strings, h->off_camera_tracks, h->off_materials, h->off_spheres };
+    for (int i = 0; i < 11; i++) {
         if ((off[i] & 3u) != 0 || off[i] < sizeof(dcvh_header_t) || off[i] > size) return VEHICLE_LOAD_OFFSETS;
         if (i && off[i] < off[i - 1]) return VEHICLE_LOAD_OFFSETS;
     }
-    /* each table is the gap to the next offset; the strings table has no row size, the last table ends the file */
-    static const uint32_t row[10] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
-                                      sizeof(dcvh_seat_t), sizeof(dcvh_placement_t), 0, 27 * sizeof(float), sizeof(dcvh_material_t) };
-    uint32_t count[10];
-    for (int i = 0; i < 10; i++) {
+    /* each table is the gap to the next offset; the strings table has no row size, the last table (v2: the hull spheres) ends the file */
+    static const uint32_t row[11] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
+                                      sizeof(dcvh_seat_t), sizeof(dcvh_placement_t), 0, 27 * sizeof(float), sizeof(dcvh_material_t), sizeof(dcvh_sphere_t) };
+    uint32_t count[11];
+    for (int i = 0; i < 11; i++) {
         if (!row[i]) { count[i] = 0; continue; }
-        uint32_t end = i == 9 ? (uint32_t)size : off[i + 1];
+        uint32_t end = i == 10 ? (uint32_t)size : off[i + 1];
         uint32_t bytes = end - off[i];
         if (i == 9) { count[i] = h->material_count; if ((uint64_t)h->material_count * row[i] > bytes) return VEHICLE_LOAD_TABLES; continue; }
         if (bytes % row[i]) return VEHICLE_LOAD_TABLES;
@@ -112,6 +115,8 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     d->placements = (const dcvh_placement_t *)(b + off[6]);
     d->camera_tracks = (const float (*)[27])(b + off[8]);
     d->materials = (const dcvh_material_t *)(b + off[9]);
+    d->spheres = (const dcvh_sphere_t *)(b + off[10]);
+    d->sphere_total = count[10];
     d->type_count = h->type_count; d->placement_count = h->placement_count; d->material_count = h->material_count;
     d->camera_track_count = (uint16_t)count[8];
     d->point_total = count[2]; d->powered_total = count[3]; d->susp_total = count[4]; d->seat_total = count[5];
@@ -133,6 +138,7 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
         }
         for (unsigned k = 0; k < t->seat_count; k++)
             if (d->seats[t->first_seat + k].camera_track >= (int)d->camera_track_count) return VEHICLE_LOAD_RANGE;
+        if ((uint32_t)t->first_sphere + t->sphere_count > d->sphere_total) return VEHICLE_LOAD_RANGE;   /* v2 */
         if (vehicle_type_simulated(t)) {
             const dcvh_physics_t *p = &d->physics[i];
             if (!(p->mass > 0.0f) || !(p->ground_depth > 0.0f)) return VEHICLE_LOAD_PHYSICS;
@@ -375,13 +381,17 @@ static __attribute__((noinline)) void point_forces(const point_ctx_t *c, const d
             shz_vec3_t powered_v = shz_vec3_scale(m->fwd, -drv->speed[pw]);
             shz_vec3_t projected = shz_vec3_add(shz_vec3_scale(n, -shz_vec3_dot(powered_v, n)), powered_v);
             friction = shz_vec3_add(friction, shz_vec3_scale(projected, weight));
+            vrel = shz_vec3_add(vrel, projected);         /* physics.c :1869-1871: the wheel's own speed counts as slip (create_slipping_effects) */
         }
         friction = friction_evaluate(d->friction_type, d->friction_par, d->friction_perp, friction, m->fwd, m->up);
         force = shz_vec3_add(normal_force, friction);
+        m->slip = vrel;
     }
     shz_vec3_t air = shz_vec3_scale(m->vel, -d->mass * ph->air_friction);
     force = shz_vec3_add(force, friction_evaluate(d->friction_type, d->friction_par, d->friction_perp, air, m->fwd, m->up));
     m->ground = m->hit && depth > 0.0f;
+    m->n = n;
+    m->material = m->hit ? material : VEHICLE_MATERIAL_NONE;
     m->rest = shz_vec3_magnitude_sqr(m->vel) < REST_POINT_V2;
     *force_out = force;
 }
@@ -444,6 +454,47 @@ int vehicle_pop_sound_event(vehicle_sound_event_t *out) {
 }
 
 void vehicle_sound_events_clear(void) { sound_ring_n = 0; }
+
+/* Slip events of vehicles.c create_slipping_effects :1820-1871 (material_effect_new of the vehi `material effects` foot tag, src/matfx.c).
+ * Cosmetic, a separate module ring of its own (not the sound ring), drained by the level each frame, never checkpointed. */
+static vehicle_slip_event_t slip_ring[VEHICLE_SLIP_RING];
+static unsigned slip_ring_n;
+
+int vehicle_pop_slip_event(vehicle_slip_event_t *out) {
+    if (!slip_ring_n) return 0;
+    *out = slip_ring[0];
+    memmove(slip_ring, slip_ring + 1, (slip_ring_n - 1) * sizeof(slip_ring[0]));
+    slip_ring_n--;
+    return 1;
+}
+
+void vehicle_slip_events_clear(void) { slip_ring_n = 0; }
+
+/* create_slipping_effects for one tick: every mass point on the ground (flag bit 1, the port's `ground`) whose velocity relative to the
+ * ground is over 0.03 wu/tick makes event 10 (the point's `metallic` flag) or 9 on its ground material, at the point pushed along the
+ * ground normal by (ground_depth - radius + 0.003) (the contact point; mass point def +0x68 = Invader `radius`), facing
+ * slip * 0.866 / speed + normal * 0.5 (60 degrees off the ground), scale PIN((speed - 0.03) * 4.5454545). The vehi without a foot tag is
+ * filtered by the level (it knows the matfx tables). */
+static void slip_events(const dcvh_type_t *t, const dcvh_point_t *pts, const mp_t *mp) {
+    if (sound_slot < 0) return;
+    for (unsigned i = 0; i < t->point_count; i++) {
+        const mp_t *m = &mp[i];
+        if (!m->ground || m->material == VEHICLE_MATERIAL_NONE) continue;
+        float speed = shz_sqrtf(shz_vec3_magnitude_sqr(m->slip));   /* not shz_vec3_magnitude: its fsrra path is NaN at 0 */
+        if (!(speed > 0.03f)) continue;
+        if (slip_ring_n >= VEHICLE_SLIP_RING) return;   /* full: the rest of the tick is dropped */
+        vehicle_slip_event_t *e = &slip_ring[slip_ring_n++];
+        float depth = m->depth - pts[i].radius + 0.003f;
+        shz_vec3_t at = shz_vec3_add(m->pos, shz_vec3_scale(m->n, depth));
+        shz_vec3_t fwd = shz_vec3_add(shz_vec3_scale(m->slip, 0.8660254f / speed), shz_vec3_scale(m->n, 0.5f));
+        e->vehicle = (int16_t)sound_slot;
+        e->event = (pts[i].flags & 1u) ? 10 : 9;
+        e->material = m->material;
+        vput(e->pos, at);
+        vput(e->forward, fwd);
+        e->scale = shz_clampf((speed - 0.03f) * 4.5454545f, 0.0f, 1.0f);
+    }
+}
 
 /* update_suspension :1729-1736: the largest rise (shift - current) of any suspension this tick above 0.3 plays the suspension sound at
  * PIN((shift - 0.3) / 0.6); returns 1 when it did (create_crashing_effects is then skipped, vehicle_update :2670-2671). */
@@ -591,6 +642,7 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         if (v->on_ground_ticks < 0xff) v->on_ground_ticks++;
     } else v->on_ground_ticks = 0;
 
+    slip_events(t, pts, mp);                             /* vehicle_update :2669 create_slipping_effects, before update_suspension */
     if (!suspension_sound(suspension_update(defs, v, t, mp)))
         crash_sound(prev_vel, v->vel, mp, t->point_count);
 }
@@ -648,8 +700,27 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
         shz_vec3_t left = shz_vec3_cross(vget(v->up), vget(v->forward)), want = vget(v->facing);
         v->steering_angle = shz_atan2f(shz_vec3_dot(left, want), shz_vec3_dot(want, vget(v->forward)));
     }
-    /* The upend block: upending_type is never assigned in this source (spec evidence row), so it only resets. */
-    v->upending_ticks = 0; v->upending_type = 0; v->flags &= ~VEH_F_UPEND;
+    /* The upend block (vehicles.c :2500-2561, CE fidelity G / V2): the player's flip (vehicle_flip: players.c sets the bit and `approach_type`, which is
+     * this datum's upending_type, vehicle.h) spins the vehicle about its forward axis (approach 1, 2: from the side, tilted by the nose's pitch) or its
+     * left axis (3, 4: nose up / down) for at most 30 ticks while up.z <= 0.9; the rate is -2 up.z clamped to the type's flipping angular velocities. */
+    if ((v->flags & VEH_F_UPEND) && v->upending_type && v->upending_ticks < 30 && v->up[2] <= 0.9f) {
+        const int type = v->upending_type;
+        float torque = (type == 2 || type == 4) ? 0.3f : -0.3f;
+        shz_vec3_t fwd = vget(v->forward), up = vget(v->up), side = shz_vec3_cross(fwd, up);
+        shz_vec3_t axis = (type == 4 || type == 3) ? side : fwd;
+        float roll = v->up[2] * -2.0f;
+        if (roll < t->flip_min) roll = t->flip_min;
+        else if (roll > t->flip_max) roll = t->flip_max;
+        torque *= roll;
+        v->at_rest = 0;
+        if (type == 2 || type == 1) axis = shz_vec3_add(axis, shz_vec3_scale(side, -v->forward[2]));   /* point_from_line3d(axis, forward x up, -forward.k) */
+        vput(v->ang, shz_vec3_scale(axis, torque));
+        if (t->vehicle_type == 5) { if (v->vel[2] > -0.01f) v->vel[2] = -0.01f; }   /* an alien fighter falls */
+        else if (t->vehicle_type == 0) vput(v->vel, shz_vec3_scale(fwd, shz_vec3_dot(fwd, vget(v->vel))));   /* a tank keeps only its forward velocity */
+        v->upending_ticks++;
+    } else {
+        v->upending_ticks = 0; v->upending_type = 0; v->flags &= ~VEH_F_UPEND;
+    }
 
     {
         const float speed_params[4] = { t->max_fwd, t->max_rev, t->accel, t->decel };
@@ -749,19 +820,19 @@ static float dist2_focus(const vehicles_t *vs, const vehicle_t *v) {
 
 /* D13: which vehicles run physics this tick.  Occupied vehicles always; then the nearest in-range vehicles that are not at rest up to
  * VEHICLE_MAX_AWAKE; a vehicle that is not on the ground (fewer than 3 contacts) keeps running for VEHICLE_AIR_SETTLE_TICKS so it never floats. */
-static uint32_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {
-    uint32_t mask = 0;
+static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* bit i: slot i (G0: VEHICLE_MAX 36 > 32) */
+    uint64_t mask = 0;
     int slots = VEHICLE_MAX_AWAKE;
     int cand[VEHICLE_MAX], nc = 0;
     float cd[VEHICLE_MAX];
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *v = &vs->v[i];
         if (!v->created || v->parent || !vehicle_type_simulated(&defs->types[v->type])) continue;
-        if (v->driver >= 0) { mask |= 1u << i; slots--; v->air_ticks = 0; continue; }
+        if (v->driver >= 0) { mask |= 1ull << i; slots--; v->air_ticks = 0; continue; }
         if (v->at_rest) continue;
         float d2 = dist2_focus(vs, v);
         if (!vs->has_focus || d2 <= sqrf(VEHICLE_SIM_RADIUS)) { cand[nc] = i; cd[nc++] = d2; }
-        else if (v->ground_points < 3 && v->air_ticks < VEHICLE_AIR_SETTLE_TICKS) { mask |= 1u << i; v->air_ticks++; }
+        else if (v->ground_points < 3 && v->air_ticks < VEHICLE_AIR_SETTLE_TICKS) { mask |= 1ull << i; v->air_ticks++; }
     }
     for (int k = 0; k < nc; k++) {                       /* nearest first (selection by repeated minimum: at most VEHICLE_MAX entries) */
         int best = -1;
@@ -769,14 +840,16 @@ static uint32_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {
         if (best < 0) break;
         int i = cand[best];
         cand[best] = -1;
-        if (slots > 0) { mask |= 1u << i; slots--; vs->v[i].air_ticks = 0; }
-        else if (vs->v[i].ground_points < 3 && vs->v[i].air_ticks < VEHICLE_AIR_SETTLE_TICKS) { mask |= 1u << i; vs->v[i].air_ticks++; }
+        if (slots > 0) { mask |= 1ull << i; slots--; vs->v[i].air_ticks = 0; }
+        else if (vs->v[i].ground_points < 3 && vs->v[i].air_ticks < VEHICLE_AIR_SETTLE_TICKS) { mask |= 1ull << i; vs->v[i].air_ticks++; }
     }
     return mask;
 }
 
 static void seat_tick(vehicle_t *v);
 static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world);
+static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v);                                  /* CE fidelity F, at the end of the file */
+static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world);
 
 /* The vehicle the budget never holds: a driver, or the player in any seat (the occupied vehicle keeps the gameplay of D13 intact). */
 static int budget_exempt(const vehicle_t *v) {
@@ -791,12 +864,12 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
     vs->tick++;
     if (focus) { memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
     kinematic_pass(vs, defs, world);                     /* P-C2: the ships' baked paths first, then the cargo on their seats */
-    uint32_t awake = select_awake(vs, defs);
+    uint64_t awake = select_awake(vs, defs);
     for (int pass = 0; pass < 2; pass++) {               /* pass 0: the player's vehicle, which is charged first; pass 1: the rest, which the budget can hold */
         for (int i = 0; i < VEHICLE_MAX; i++) {
             vehicle_t *v = &vs->v[i];
             if (!v->created || budget_exempt(v) != (pass == 0)) continue;
-            int run = (int)((awake >> i) & 1u);
+            int run = (int)((awake >> i) & 1ull);
             int before = sim.traces;
             seat_tick(v);
             if (pass == 1 && run && !v->at_rest && budget && *budget < VEHICLE_TICK_TRACES) { run = 0; vs->budget_skips++; }
@@ -835,7 +908,7 @@ static int pick_eviction(const vehicles_t *vs, uint32_t protect) {
     int best = -1;
     for (int i = 0; i < VEHICLE_MAX; i++) {
         const vehicle_t *v = &vs->v[i];
-        if (!v->created || vehicle_occupied(v) || v->parent || is_carrier(vs, i) || ((protect >> i) & 1u)) continue;
+        if (!v->created || vehicle_occupied(v) || v->parent || is_carrier(vs, i) || (i < 32 && ((protect >> i) & 1u))) continue;   /* protect: the first 32 slots (G0: VEHICLE_MAX 36) */
         if (best < 0 || v->serial < vs->v[best].serial) best = i;
     }
     return best;
@@ -893,11 +966,15 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
     v->type = pl->type; v->placement = (uint16_t)placement;
     v->created = 1; v->enterable = 1; v->driver = -1; v->gunner = -1; v->parent_seat = -1;
     v->serial = ++vs->serial_next;
+    v->body = 1.0f;                                      /* CE fidelity F: object_initialize_vitality; units.c:4737 a placement's body vitality > 0 replaces it */
+    if (pl->body_vitality > 0.0f && pl->body_vitality != 1.0f) { v->body = pl->body_vitality; v->flags |= VEH_F_DAMAGED; }
+    v->fly_list = v->fly_pos = -1;
     if (vehicle_type_fixed(t)) {                         /* work item J2b: a gun turret settles once (vehicle_new raises it, physics_update drops it on its four mass points) and stays */
         const float lift = t->bounding_radius * 0.5f;
         v->com[2] += lift;                               /* vehicle_new */
         if (!drop_to_ground(defs, world, v)) v->com[2] -= lift;   /* no world (a host test) or no floor within VEHICLE_DROP_MAX: it stands where the scenario puts it */
-        v->at_rest = 1; v->enterable = 0;                /* nobody can man it (no turret weapon, see vehicle.h); a script's unit_set_enterable_by_player cannot change that: vehicle_find_seat refuses the type */
+        v->at_rest = 1;                                  /* CE fidelity G / V1: the player may man an ARMED turret (defs->armed_mask, the weapons.bin v6 mount); an unarmed one stays a squad unit's seat */
+        v->enterable = (uint8_t)((pl->type < 32 && (defs->armed_mask >> pl->type & 1u)) ? 1 : 0);
         return slot;
     }
     if (!vehicle_type_simulated(t)) return slot;         /* kinematic: placed where the scenario says (phase C paths move it) */
@@ -1070,7 +1147,7 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
     float best_distance = 1.0e30f, best_raw = 0.0f;
     if (seat) *seat = -1;
     if (distance) *distance = 0.0f;
-    if (!v->created || !v->enterable || !markers || vehicle_type_fixed(t)) return VEHICLE_SEAT_NONE;   /* a gun turret is a squad unit's seat only (work item J2b) */
+    if (!v->created || !v->enterable || !markers || (vehicle_type_fixed(t) && !(v->type < 32 && (defs->armed_mask >> v->type & 1u)))) return VEHICLE_SEAT_NONE;   /* an unarmed gun turret is a squad unit's seat only (work item J2b; G / V1: an armed one is the player's too) */
     vframe_t f = vframe_of(defs, v);
     shz_vec3_t c = vget(centre);
     for (int s = 0; s < (int)t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
@@ -1098,13 +1175,87 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
  * (object.position, the centre of mass) as player_set_action_result measures it. */
 int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                            float player_speed2, vehicle_action_t *action) {
-    if (!v->created || !v->enterable) return 0;
-    if (!(v->up[2] > VEHICLE_FLIP_MIN_UP_Z)) return 0;            /* else: the flip offer, F13 */
+    if (!v->created || (v->flags & VEH_F_DEAD)) return 0;          /* players.c :4094: nothing for a dead vehicle */
+    if (!(v->up[2] > VEHICLE_FLIP_MIN_UP_Z)) {                     /* players.c :4161-4168 (G / V2): not upright, not upending, no driver: flip it */
+        const dcvh_type_t *t = &defs->types[v->type];
+        if ((v->flags & VEH_F_UPEND) || v->driver >= 0 || !vehicle_type_simulated(t)) return 0;
+        float bc[3];
+        vehicle_bounding_centre(defs, v, bc);
+        const float reach = t->bounding_radius + VEHICLE_PLAYER_BOUNDING_RADIUS;   /* objects_in_sphere: the two bounding spheres touch */
+        const float d2 = shz_vec3_distance_sqr(vget(bc), vget(centre));
+        if (!(d2 < reach * reach)) return 0;
+        return vehicle_action_offer(action, VEH_ACT_FLIP_VEHICLE, object, -1, shz_sqrtf(d2));
+    }
+    if (!v->enterable) return 0;
     if (!(player_speed2 < VEHICLE_EXAMINE_SPEED2)) return 0;
     if (!(shz_vec3_magnitude_sqr(vget(v->ang)) < VEHICLE_EXAMINE_SPEED2)) return 0;
     int seat;
     if (vehicle_find_seat(defs, v, markers, centre, &seat, NULL) != VEHICLE_SEAT_AVAILABLE) return 0;
     return vehicle_action_offer(action, VEH_ACT_ENTER_VEHICLE, object, seat, shz_sqrtf(shz_vec3_distance_sqr(vget(v->com), vget(centre))));
+}
+
+int vehicle_flip(vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float player_origin[3]) {   /* players.c :1962-1991 */
+    if (!vs || !defs || vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !player_origin) return 0;
+    vehicle_t *v = &vs->v[vi];
+    if ((v->flags & (VEH_F_UPEND | VEH_F_DEAD)) || v->driver >= 0 || !vehicle_type_simulated(&defs->types[v->type])) return 0;
+    uint8_t approach;
+    if (shz_fabsf(v->forward[2]) > 0.70710677f) approach = (uint8_t)((v->forward[2] < 0.0f) + 3);   /* nose up or down */
+    else {   /* from the side: which side of the vehicle the player stands on (global_up x (vehicle - player)) . forward */
+        const float zero[3] = { 0.0f, 0.0f, 0.0f };
+        float origin[3];
+        vehicle_model_to_world(defs, v, zero, origin);   /* object_get_world_matrix(vehicle).position: the model origin */
+        shz_vec3_t delta = shz_vec3_init(origin[0] - player_origin[0], origin[1] - player_origin[1], origin[2] - player_origin[2]);
+        shz_vec3_t across = shz_vec3_cross(shz_vec3_init(0.0f, 0.0f, 1.0f), delta);
+        approach = (uint8_t)((shz_vec3_dot(across, vget(v->forward)) > 0.0f) + 1);
+    }
+    v->flags |= VEH_F_UPEND;
+    v->upending_type = approach;
+    v->upending_ticks = 0;                                 /* players.c :1991 unknown42A = upending_ticks */
+    vs->last_exit_vehicle = (int16_t)vi;                   /* unit.last_vehicle_index / game_time_at_last_vehicle_exit */
+    vs->last_exit_tick = vs->tick;
+    vehicle_wake(vs, vi);
+    return 1;
+}
+
+int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float base[3], float height, float width, const float biped_vel[3],
+                    vehicle_runover_t *out) {   /* physics.c :1059-1195, see vehicle.h */
+    if (!vs || !defs || !base || !out || vi < 0 || vi >= VEHICLE_MAX) return 0;
+    const vehicle_t *v = &vs->v[vi];
+    if (!v->created || v->parent || v->at_rest || v->type >= defs->type_count || !vehicle_type_simulated(&defs->types[v->type])) return 0;
+    const dcvh_type_t *t = &defs->types[v->type];
+    if (!defs->spheres || !t->sphere_count || (uint32_t)t->first_sphere + t->sphere_count > defs->sphere_total) return 0;
+    float bc[3];
+    vehicle_bounding_centre(defs, v, bc);
+    shz_vec3_t b = vget(base), top = shz_vec3_add(b, shz_vec3_init(0.0f, 0.0f, height > 0.0f ? height : 0.0f));
+    {   /* objects_in_sphere: the biped's bounding sphere must touch the vehicle's */
+        const float reach = t->bounding_radius + width + height;
+        if (shz_vec3_distance_sqr(vget(bc), b) > reach * reach) return 0;
+    }
+    int contact = 0;
+    for (unsigned k = 0; k < t->sphere_count && !contact; k++) {
+        const dcvh_sphere_t *s = &defs->spheres[t->first_sphere + k];
+        float c[3];
+        vehicle_model_to_world(defs, v, s->pos, c);
+        /* the closest point of the pill's segment to the sphere centre */
+        float along = height > 0.0f ? shz_clampf((c[2] - b.z) / height, 0.0f, 1.0f) : 0.0f;
+        shz_vec3_t p = shz_vec3_add(b, shz_vec3_scale(shz_vec3_sub(top, b), along));
+        const float r = s->radius + width;
+        contact = shz_vec3_distance_sqr(p, vget(c)) < r * r;
+    }
+    if (!contact) return 0;
+    const float speed = shz_sqrtf(shz_vec3_magnitude_sqr(vget(v->vel)));   /* shz_sqrtf: 0 stays 0 */
+    shz_vec3_t centre = shz_vec3_add(b, shz_vec3_init(0.0f, 0.0f, 0.5f * height)), dir = shz_vec3_sub(centre, vget(bc));
+    float l2 = shz_vec3_magnitude_sqr(dir);
+    dir = l2 > 1.0e-12f ? shz_vec3_scale(dir, shz_inv_sqrtf(l2)) : shz_vec3_init(0.0f, 0.0f, 0.0f);
+    dir.z += 0.8f;
+    l2 = shz_vec3_magnitude_sqr(dir);
+    dir = l2 > 1.0e-12f ? shz_vec3_scale(dir, shz_inv_sqrtf(l2)) : shz_vec3_init(0.0f, 0.0f, 1.0f);
+    shz_vec3_t accel = shz_vec3_scale(shz_vec3_add(shz_vec3_scale(dir, speed > 0.1f ? speed : 0.1f), vget(v->vel)), 0.5f);
+    vput(out->accel, accel);
+    vput(out->move, shz_vec3_scale(accel, 2.0f));
+    shz_vec3_t rel = shz_vec3_sub(vget(v->vel), biped_vel ? vget(biped_vel) : shz_vec3_init(0.0f, 0.0f, 0.0f));
+    out->damage = (uint8_t)(speed > VEHICLE_RUNOVER_SLOW || shz_vec3_magnitude_sqr(rel) > VEHICLE_RUNOVER_RELATIVE2);
+    return 1;
 }
 
 int vehicle_player_seat(const vehicle_t *v) {
@@ -1331,7 +1482,8 @@ void vehicle_exit_actor(vehicles_t *vs, int vi, int seat) {
     v->rider[seat] = 0; v->rider_actor[seat] = 0; v->rider_spawn[seat] = 0;
     if (v->pilot == VEH_PILOT_SEATED && v->pilot_seat == seat) {   /* P-C4: the pilot of a fighter is gone; no power, no path */
         v->pilot = VEH_PILOT_LOST;
-        v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~VEH_F_HOVER;
+        v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~(VEH_F_HOVER | VEH_F_FLY_LIST);
+        v->fly_mode = VEH_FLY_NONE;                      /* CE fidelity F: no pilot, no AI flight */
         v->at_rest = 0;
     }
     if (slot > 0 && v->driver == slot) v->driver = -1;     /* slot 0 is a reserved squad seat that no actor holds yet: driver 0 is the PLAYER */
@@ -1753,6 +1905,11 @@ int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *d, int vi, int rec
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return 0;
     vehicle_t *v = &vs->v[vi];
     const dcvh_placement_t *pl = &d->placements[v->placement];
+    if (recording >= VEHICLE_FIGHTER_LIST_BASE && vehicle_fighter_command(vs, d, vi, recording - VEHICLE_FIGHTER_LIST_BASE)) {
+        /* CE fidelity F: the pilot flies his command list live (vehicle_fighter_command); the baked path is not played. The length is the bake's, for the callers that ask */
+        const int baked = pl->name_index >= 0 ? vehicle_path_find(d, pl->name_index, recording) : -1;
+        return baked >= 0 ? (int)path_header(d, baked)->ticks : 1;
+    }
     if (pl->name_index < 0) return 0;
     int row = vehicle_path_find(d, pl->name_index, recording);
     if (row < 0) return 0;
@@ -1839,6 +1996,10 @@ static void ship_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi) {
             for (int i = 0; i < 4; i++) if (vs->pilot_kill[i] < 0) { vs->pilot_kill[i] = (int16_t)vi; break; }
             return;
         }
+        if (mode == VEH_REC_HOVER && fighter_ai_flown(d, v)) {   /* CE fidelity F: a pilot whose list ended has no action (action_obey.c:539-541): he searches / fights, the ship keeps flying */
+            v->fly_mode = VEH_FLY_FIGHT; v->fly_charge = 0xFFFFu; v->fly_timer = 0; v->fly_pos = -1;
+            return;
+        }
         memset(v->vel, 0, 12);
         if (mode == VEH_REC_DELETE) {
             for (int i = 0; i < 4; i++) if (vs->gone[i] < 0) { vs->gone[i] = (int16_t)placement; break; }
@@ -1885,6 +2046,7 @@ static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicl
     } else {
         for (int i = 0; i < VEHICLE_MAX; i++) if (vs->v[i].created) ship_tick(vs, d, i);
     }
+    fighter_pass(vs, d, world);                          /* CE fidelity F: the AI pilots of the fighters */
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *c = &vs->v[i];
         if (!c->created || !c->parent) continue;
@@ -1920,4 +2082,424 @@ void vehicle_cargo_unload(vehicles_t *vs, int cargo) {
     }
     c->parent = 0; c->parent_seat = -1;
     c->at_rest = 0; c->stop_time = 0; c->air_ticks = 0;  // unit_exit_seat_end: physics takes the vehicle where the seat left it
+}
+
+/* =============================================================================================================================================
+ * CE fidelity F (item 12, docs/VEHICLES.md "Banshee combat and damage"): the hull hit volume, the body, and the AI pilot of a fighter.
+ * Math: SH4ZAM (vectors, sqrt, acos, the quaternion turn). Hand written: the ray / sphere root and the firing position scores (the scalar rules of
+ * ai/actor_firing_position.c, no SH4ZAM equivalent). */
+
+int vehicle_hittable(const vehicle_defs_t *defs, const vehicle_t *v) {
+    if (!v->created || (v->flags & VEH_F_DEAD) || v->type >= defs->type_count || !defs->spheres) return 0;
+    const dcvh_type_t *t = &defs->types[v->type];
+    return t->body_vitality > 0.0f && t->sphere_count > 0;
+}
+
+/* |a - b| through the squared form: shz_sqrtf keeps 0 at 0 (the fsrra of shz_vec3_distance is NaN for 0, tests/test_vehicle_draw.py) */
+static inline float fly_dist(shz_vec3_t a, shz_vec3_t b) { return shz_sqrtf(shz_vec3_distance_sqr(a, b)); }
+
+/* the smallest s >= 0 with |from + dir s - c| = r (dir unit); 0 when `from` is inside; -1 no hit */
+static float ray_sphere(shz_vec3_t from, shz_vec3_t dir, shz_vec3_t c, float r) {
+    shz_vec3_t m = shz_vec3_sub(from, c);
+    const float b = shz_vec3_dot(m, dir), cc = shz_vec3_dot(m, m) - r * r;
+    if (cc <= 0.0f) return 0.0f;
+    if (b > 0.0f) return -1.0f;
+    const float disc = b * b - cc;
+    if (disc < 0.0f) return -1.0f;
+    return -b - shz_sqrtf(disc);
+}
+
+/* the farthest hull sphere surface from the model origin: a coarse sphere that holds the whole hull */
+static float hull_reach(const vehicle_defs_t *defs, const dcvh_type_t *t) {
+    float reach = 0.0f;
+    for (unsigned k = 0; k < t->sphere_count; k++) {
+        const dcvh_sphere_t *s = &defs->spheres[t->first_sphere + k];
+        const float r = shz_sqrtf(shz_vec3_magnitude_sqr(vget(s->pos))) + s->radius;
+        if (r > reach) reach = r;
+    }
+    return reach;
+}
+
+int vehicle_hull_ray(const vehicles_t *vs, const vehicle_defs_t *defs, const float from[3], const float dir[3], float max_dist, float radius, int skip,
+                     float *dist, float normal[3]) {
+    const shz_vec3_t o = vget(from), dv = vget(dir);
+    int best = -1;
+    float best_s = max_dist;
+    shz_vec3_t best_c = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        const vehicle_t *v = &vs->v[i];
+        if (i == skip || !vehicle_hittable(defs, v)) continue;
+        const dcvh_type_t *t = &defs->types[v->type];
+        const vframe_t f = vframe_of(defs, v);
+        const float coarse = ray_sphere(o, dv, f.origin, hull_reach(defs, t) + radius);
+        if (coarse < 0.0f || coarse >= best_s) continue;
+        for (unsigned k = 0; k < t->sphere_count; k++) {
+            const dcvh_sphere_t *s = &defs->spheres[t->first_sphere + k];
+            const shz_vec3_t c = vframe_world(&f, vget(s->pos));
+            const float hit = ray_sphere(o, dv, c, s->radius + radius);
+            if (hit >= 0.0f && hit < best_s) { best_s = hit; best = i; best_c = c; }
+        }
+    }
+    if (best < 0) return -1;
+    if (dist) *dist = best_s;
+    if (normal) {
+        shz_vec3_t n = shz_vec3_sub(shz_vec3_add(o, shz_vec3_scale(dv, best_s)), best_c);
+        const float n2 = shz_vec3_magnitude_sqr(n);
+        n = n2 > 1.0e-12f ? shz_vec3_scale(n, shz_inv_sqrtf(n2)) : shz_vec3_scale(dv, -1.0f);
+        vput(normal, n);
+    }
+    return best;
+}
+
+float vehicle_hull_distance(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vehicle_hittable(defs, &vs->v[vi])) return -1.0f;
+    const vehicle_t *v = &vs->v[vi];
+    const dcvh_type_t *t = &defs->types[v->type];
+    const vframe_t f = vframe_of(defs, v);
+    float best = 1.0e30f;
+    for (unsigned k = 0; k < t->sphere_count; k++) {
+        const dcvh_sphere_t *s = &defs->spheres[t->first_sphere + k];
+        const float d = fly_dist(vget(point), vframe_world(&f, vget(s->pos))) - s->radius;
+        if (d < best) best = d;
+    }
+    return best > 0.0f ? best : 0.0f;
+}
+
+int vehicle_driven(const vehicle_t *v) {
+    return v->created && (v->driver >= 0 || v->pilot == VEH_PILOT_SEATED);
+}
+
+int vehicle_driver_actor(const vehicle_t *v) {
+    if (!v->created) return -1;
+    if (v->pilot == VEH_PILOT_SEATED && v->pilot_seat < VEHICLE_MAX_SEATS && v->rider[v->pilot_seat] == 2 && v->rider_actor[v->pilot_seat]) return v->rider_actor[v->pilot_seat] - 1;
+    if (v->driver > 0 && v->driver != VEHICLE_RESERVED_SLOT) return v->driver - 1;
+    return -1;
+}
+
+int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fraction) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vehicle_hittable(defs, &vs->v[vi]) || !(fraction > 0.0f)) return 0;
+    vehicle_t *v = &vs->v[vi];
+    const dcvh_type_t *t = &defs->types[v->type];
+    if (!(v->flags & VEH_F_DAMAGED)) v->body = 1.0f;     /* a row that was not made by vehicle_create (a host table) starts whole */
+    v->body -= fraction;                                 /* damage.c:1253 body_vitality -= actual_damage */
+    v->flags |= VEH_F_DAMAGED;
+    if (t->body_destroyed_threshold < 0.0f && v->body < t->body_destroyed_threshold) {   /* damage.c:1338 object_destroy: the object and its children go */
+        for (int i = 0; i < 4; i++) if (vs->gone[i] < 0) { vs->gone[i] = (int16_t)v->placement; break; }
+        vehicle_delete(vs, vi);
+        return 1;
+    }
+    if (v->body >= 0.0f) return 0;
+    v->flags |= VEH_F_DEAD;                              /* damage.c:1346 body_vitality < 0 -> object_deplete_body: _object_dead_bit */
+    v->flags &= ~VEH_F_FLY_LIST;
+    v->fly_mode = VEH_FLY_NONE;
+    if (v->pilot == VEH_PILOT_SEATED) {                  /* :577-595 unit_kill of every seated biped: the pilot (the level kills him); the ship has no power and falls (fall_tick) */
+        v->pilot = VEH_PILOT_LOST;
+        v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~VEH_F_HOVER;
+        v->at_rest = 0;
+        for (int i = 0; i < 4; i++) if (vs->pilot_kill[i] < 0) { vs->pilot_kill[i] = (int16_t)vi; break; }
+    }
+    return 1;
+}
+
+/* ---- the AI pilot ---- */
+static const vehicle_fighter_ops_t *fighter_ops;
+void vehicle_set_fighter_ops(const vehicle_fighter_ops_t *ops) { fighter_ops = ops; }
+
+static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v) {
+    if (!fighter_ops || !v->created || v->pilot != VEH_PILOT_SEATED || v->parent || (v->flags & VEH_F_DEAD) || v->type >= d->type_count) return 0;
+    const dcvh_type_t *t = &d->types[v->type];
+    return t->vehicle_type == 5 && !(t->type_flags & DCVH_TYPE_PHYS_OLD);   /* an alien fighter on the new law (vehicles.c:2402); the lifepods are old-law fighters nobody pilots */
+}
+
+int vehicle_fighter_command(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int list) {
+    if (vi < 0 || vi >= VEHICLE_MAX || list < 0 || list > 32767 || !fighter_ops || !fighter_ops->atom) return 0;
+    vehicle_t *v = &vs->v[vi];
+    vehicle_fly_atom_t a;
+    if (!fighter_ai_flown(defs, v) || !fighter_ops->atom(fighter_ops->user, list, 0, &a)) return 0;
+    v->fly_list = (int16_t)list; v->fly_atom = 0; v->fly_radius = 0.0f;   /* action_obey begin: the list from its first atom, no radius */
+    v->flags = (v->flags | VEH_F_FLY_LIST) & ~VEH_F_HOVER;
+    v->fly_mode = VEH_FLY_LIST;
+    v->path_state = VEH_PATH_NONE; v->path_index = 0;
+    v->at_rest = 0;
+    return 1;
+}
+
+/* update_alien_fighter_physics_new :987 desired up: global up pushed off the forward (point_from_line3d(up, forward, -forward.k)), x when vertical */
+static shz_vec3_t flight_up(shz_vec3_t fwd) {
+    shz_vec3_t up = shz_vec3_sub(shz_vec3_init(0.0f, 0.0f, 1.0f), shz_vec3_scale(fwd, fwd.z));
+    const float n2 = shz_vec3_magnitude_sqr(up);
+    return n2 >= 1.0e-8f ? shz_vec3_scale(up, shz_inv_sqrtf(n2)) : shz_vec3_init(1.0f, 0.0f, 0.0f);
+}
+
+/* One tick of the fighter flight: the P-C4 law (recorded_paths.py _flight_tick, vehicle_update's speed seek and the turn of update_alien_fighter_physics_new: the
+ * forward turns toward the goal by angle * turn rate / pi, first order), then the move. DREAMCAST ADAPTATION (CPU): the move is one POINT ray along the velocity,
+ * lengthened by VEHICLE_WRECK_RADIUS (a sphere sweep is 14 BSP descents, coll_trace); a hit stops the centre that far short of the surface and the velocity into
+ * the surface goes (it slides along it). OpenCE runs physics_update with the 22 mass points. Returns the traces made. */
+static int fly_step(vehicle_t *v, const dcvh_type_t *t, const float *goal, float throttle, const vehicle_world_t *w) {
+    const float p[4] = { t->max_fwd, t->max_rev, t->accel, t->decel };
+    speed_seek(&v->speed, p, throttle, 1.0f);
+    shz_vec3_t fwd = vget(v->forward);
+    if (goal) {
+        shz_vec3_t want = shz_vec3_sub(vget(goal), vget(v->com));
+        const float n2 = shz_vec3_magnitude_sqr(want);
+        if (n2 > 1.0e-8f) {
+            want = shz_vec3_scale(want, shz_inv_sqrtf(n2));
+            const float cosine = shz_vec3_dot(fwd, want);
+            if (cosine < 0.9999995f) {                   /* already facing it: no turn (acos near 1 is not trusted under -ffast-math) */
+                const float angle = shz_acosf(shz_clampf(cosine, -1.0f, 1.0f));
+                shz_vec3_t axis = shz_vec3_cross(fwd, want);
+                float an = shz_vec3_magnitude_sqr(axis);
+                if (an < 1.0e-12f) { axis = shz_vec3_cross(fwd, shz_vec3_init(0.0f, 0.0f, 1.0f)); an = shz_vec3_magnitude_sqr(axis); }
+                if (an < 1.0e-12f) { axis = shz_vec3_init(0.0f, 1.0f, 0.0f); an = 1.0f; }
+                axis = shz_vec3_scale(axis, shz_inv_sqrtf(an));
+                const float rate = t->turn_rate * (180.0f / SHZ_F_PI) / SHZ_F_PI;   /* the tag's turn rate (export_vehicles stores it x pi / 180) / pi, per tick */
+                fwd = shz_vec3_normalize_safe(shz_quat_transform_vec3(shz_quat_from_axis_angle(axis, angle * rate), fwd));
+            }
+        }
+    }
+    const shz_vec3_t up = flight_up(fwd);
+    shz_vec3_t vel = vget(v->vel);
+    const shz_vec3_t desired = shz_vec3_scale(fwd, v->speed), dv = shz_vec3_sub(desired, vel);
+    const float limit = shz_vec3_magnitude_sqr(desired) < shz_vec3_magnitude_sqr(vel) ? t->decel : t->accel;
+    const float mag = shz_sqrtf(shz_vec3_magnitude_sqr(dv));
+    vel = mag <= limit ? desired : shz_vec3_add(vel, shz_vec3_scale(dv, limit / mag));
+    if (v->speed == 0.0f && shz_vec3_magnitude_sqr(vel) < 1.0e-14f) vel = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    vput(v->forward, fwd); vput(v->up, up);
+    memset(v->ang, 0, 12);
+    v->at_rest = 0;
+    const float step2 = shz_vec3_magnitude_sqr(vel);
+    if (step2 < 1.0e-12f) { vput(v->vel, vel); return 0; }
+    const float step = shz_sqrtf(step2);
+    const shz_vec3_t a = vget(v->com), dir = shz_vec3_scale(vel, 1.0f / step);
+    const shz_vec3_t b = shz_vec3_add(a, shz_vec3_scale(dir, step + VEHICLE_WRECK_RADIUS));
+    float bf[3];
+    vput(bf, b);
+    vehicle_hit_t hit;
+    if (w && w->trace && w->trace(w->ctx, v->com, bf, 0.0f, &hit)) {
+        const float reach = (step + VEHICLE_WRECK_RADIUS) * shz_clampf(hit.fraction, 0.0f, 1.0f) - VEHICLE_WRECK_RADIUS;
+        const shz_vec3_t n = vget(hit.normal);
+        vput(v->com, shz_vec3_add(a, shz_vec3_scale(dir, reach > 0.0f ? reach : 0.0f)));
+        const float into = shz_vec3_dot(vel, n);
+        if (into < 0.0f) vel = shz_vec3_sub(vel, shz_vec3_scale(n, into));
+        if (v->fly_stuck < 255) v->fly_stuck++;
+    } else {
+        vput(v->com, shz_vec3_add(a, vel));
+        v->fly_stuck = 0;
+    }
+    vput(v->vel, vel);
+    return 1;
+}
+
+static int sight_clear(const float from[3], const float to[3]) {
+    return !fighter_ops->sight || fighter_ops->sight(fighter_ops->user, from, to) >= 0.999f;
+}
+
+/* actor_select_firing_position for a directional flying driver (see vehicle.h for the evaluators). Candidates beyond VEHICLE_FIGHTER_DRIVER_RANGE are out (:2298); one another fighter
+ * holds is out (encounter_build_firing_position_owner_actor_indices); a discarded one only in the second pass. Pre-evaluation without rays: heading (pre_evaluator_global :1290-1340),
+ * engaged: attack range + combat range (pre_evaluator_attack) + combat move (pre_evaluator_combatmove :484); searching: guard range (pre_evaluator_guard :449). Then best first with
+ * the rays (post: flying 3D line +15 or rejected, :589; engaged: line of sight to the target +15 or rejected, :827), leaving once nothing can beat the best (the post bound).
+ * HYPOTHESIS: a driver's `flying` evaluation context (straight 3D distances) and a searching driver on the guard evaluator. FIGHTER_PICK_TRACES caps the rays (DREAMCAST, CPU). */
+#define FIGHTER_PICK_TRACES 6
+static int fighter_pick(vehicles_t *vs, const vehicle_defs_t *d, int vi, int slot, int engaged, const float tpos[3], const vehicle_world_t *w, float out[3], int *traces) {
+    static vehicle_fly_cand_t cand[VEHICLE_FIGHTER_MAX_CANDIDATES];
+    static float pre[VEHICLE_FIGHTER_MAX_CANDIDATES];
+    vehicle_t *v = &vs->v[vi];
+    const dcvh_type_t *t = &d->types[v->type];
+    if (!fighter_ops->positions) return -1;
+    int n = fighter_ops->positions(fighter_ops->user, slot, engaged, cand, VEHICLE_FIGHTER_MAX_CANDIDATES);
+    if (n > VEHICLE_FIGHTER_MAX_CANDIDATES) n = VEHICLE_FIGHTER_MAX_CANDIDATES;
+    const shz_vec3_t com = vget(v->com), fwd = vget(v->forward);
+    const float range = VEHICLE_FIGHTER_DRIVER_RANGE;
+    const float target_dist = engaged ? fly_dist(com, vget(tpos)) : 0.0f;
+    for (int pass = 0; pass < 2; pass++) {
+        int valid = 0;
+        for (int i = 0; i < n; i++) {
+            pre[i] = -1.0e30f;
+            const int id = cand[i].id;
+            int held = 0;
+            for (int j = 0; j < VEHICLE_MAX && !held; j++) held = j != vi && vs->v[j].created && vs->v[j].fly_mode == VEH_FLY_FIGHT && vs->v[j].fly_pos == id;
+            if (held) continue;
+            if (!pass && ((v->fly_discard[0] && v->fly_discard[0] == id + 1) || (v->fly_discard[1] && v->fly_discard[1] == id + 1))) continue;
+            const shz_vec3_t to = shz_vec3_sub(vget(cand[i].pos), com);
+            const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+            if (dist >= range) continue;
+            float score = 0.0f;
+            if (dist > 1.0e-3f && dist < 30.0f) {                                   /* the vehicle heading (directional driving, cannot stop) */
+                const float align = shz_vec3_dot(to, fwd) / dist;
+                if (dist < 8.0f && align < 0.70710677f) continue;
+                score += align < 0.0f ? 15.0f + align * 15.0f : align > 0.86602539f ? (align - 0.86602539f) * 111.96151f + 15.0f : 15.0f;
+            }
+            if (engaged) {
+                const float td = fly_dist(vget(cand[i].pos), vget(tpos));
+                if (t->ai_fire_range > 0.0f) {                                       /* attack range */
+                    const float pref = t->ai_fire_range * 0.8f;
+                    score += td < pref ? 10.0f : pref / td * 10.0f;
+                }
+                if (t->ai_combat_hi > 0.0f && td < t->ai_combat_hi) {                /* combat range */
+                    float edge = t->ai_combat_hi - td;
+                    if (t->ai_combat_lo > 0.0f && td - t->ai_combat_lo < edge) edge = td - t->ai_combat_lo;
+                    score += edge > 2.0f ? 20.0f : edge > 0.0f ? 10.0f * edge : 0.0f;
+                }
+                if (t->ai_fire_range > 0.0f && target_dist <= t->ai_fire_range) {   /* combat move: the nearer, the better, while the target is in range */
+                    const float weight = (1.0f - target_dist / t->ai_fire_range) * 8.0f;
+                    if (weight > 0.0f) score += (1.0f - dist / range) * weight;
+                }
+            } else {
+                const float half = range * 0.5f;                                     /* guard range */
+                score += dist < half ? 8.0f : (range - dist) / half * 8.0f;
+            }
+            pre[i] = score;
+            valid++;
+        }
+        if (!valid) continue;
+        const float bound = engaged ? 30.0f : 15.0f;
+        float best_total = -1.0e30f;
+        int best = -1;
+        for (int k = 0; k < FIGHTER_PICK_TRACES; k++) {
+            int m = -1;
+            for (int i = 0; i < n; i++) if (pre[i] > -1.0e29f && (m < 0 || pre[i] > pre[m])) m = i;
+            if (m < 0 || pre[m] + bound <= best_total) break;
+            const float score = pre[m];
+            pre[m] = -1.0e30f;
+            vehicle_hit_t hit;
+            (*traces)++;
+            if (w && w->trace && w->trace(w->ctx, v->com, cand[m].pos, 0.0f, &hit)) continue;   /* path_3d_available: no clear 3D line, rejected */
+            float total = score + 15.0f;
+            if (engaged) {
+                (*traces)++;
+                if (!sight_clear(cand[m].pos, tpos)) continue;                     /* no line of sight to the target from there: rejected */
+                total += 15.0f;
+            }
+            if (total > best_total) { best_total = total; best = m; }
+        }
+        if (best >= 0) { memcpy(out, cand[best].pos, 12); return cand[best].id; }
+    }
+    return -1;
+}
+
+static void fighter_discard(vehicle_t *v) {   /* actor_discard_firing_position: the position it leaves goes to the front of its discards */
+    if (v->fly_pos < 0) return;
+    v->fly_discard[1] = v->fly_discard[0];
+    v->fly_discard[0] = (int16_t)(v->fly_pos + 1);
+}
+
+#define FIGHTER_RESELECT_ENGAGED 90                     /* ticks: the port's squad rule (ai.c squad_tick) */
+#define FIGHTER_RESELECT_SEARCH 240
+#define FIGHTER_LOOKAHEAD_TICKS 4                       /* DREAMCAST (CPU): the avoidance ray every 4 ticks */
+#define FIGHTER_STUCK_TICKS 8                           /* blocked this many ticks in a row: unable to advance */
+
+static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const vehicle_world_t *w) {
+    vehicle_t *v = &vs->v[vi];
+    const dcvh_type_t *t = &d->types[v->type];
+    int traces = 0;
+    if (v->flags & VEH_F_HOVER) return;                 /* vehicle_hover: flag 1 skips the physics */
+    if (v->fly_mode == VEH_FLY_NONE) { v->fly_mode = (v->flags & VEH_F_FLY_LIST) ? VEH_FLY_LIST : VEH_FLY_FIGHT; v->fly_charge = 0xFFFFu; v->fly_timer = 0; v->fly_pos = -1; }
+    const int slot = vehicle_driver_actor(v);
+    float tpos[3] = { 0.0f, 0.0f, 0.0f };
+    const int think = slot < 0 ? -1 : fighter_ops->target ? fighter_ops->target(fighter_ops->user, slot, tpos) : 0;
+    if (think < 0) { fly_step(v, t, NULL, 0.0f, w); return; }   /* the pilot does not think now: no input, the ship slows to a hover */
+    const int engaged = think == 1;
+    if (v->fly_charge < 0xFFFFu) v->fly_charge++;
+    const float *goal = NULL;
+    float ahead[3];
+    if (v->fly_mode == VEH_FLY_LIST) {
+        for (int guard = 0; guard < 16 && v->fly_mode == VEH_FLY_LIST; guard++) {   /* action_obey: atoms that do not move complete at once */
+            vehicle_fly_atom_t a;
+            if (!fighter_ops->atom || !fighter_ops->atom(fighter_ops->user, v->fly_list, v->fly_atom, &a) || a.kind == VEH_ATOM_END) {
+                v->flags &= ~VEH_F_FLY_LIST;             /* the list is over: action none (action_obey.c:539-541), the actor fights / searches */
+                v->fly_mode = VEH_FLY_FIGHT; v->fly_charge = 0xFFFFu; v->fly_timer = 0; v->fly_pos = -1;
+                break;
+            }
+            if (a.kind == VEH_ATOM_SET_RADIUS) { v->fly_radius = a.radius; v->fly_atom++; continue; }
+            if (a.kind == VEH_ATOM_DIE) {                /* `die`: the pilot dies (the level kills him), the ship keeps its velocity and falls */
+                v->flags &= ~VEH_F_FLY_LIST; v->fly_mode = VEH_FLY_NONE;
+                v->pilot = VEH_PILOT_LOST; v->at_rest = 0;
+                for (int i = 0; i < 4; i++) if (vs->pilot_kill[i] < 0) { vs->pilot_kill[i] = (int16_t)vi; break; }
+                return;
+            }
+            if (a.kind != VEH_ATOM_GO_TO) { v->fly_atom++; continue; }   /* the compiler refuses anything else for a pilot (P-C4); a stray atom is skipped */
+            float tol = v->fly_radius;
+            if (tol < VEHICLE_FIGHTER_ARRIVE) tol = VEHICLE_FIGHTER_ARRIVE;
+            if (tol < t->max_fwd) tol = t->max_fwd;      /* a ship cannot stop on a dime: one tick of full speed (the P-C4 bake's rule) */
+            if (fly_dist(vget(v->com), vget(a.point)) <= tol) { v->fly_atom++; continue; }
+            memcpy(v->fly_goal, a.point, 12);
+            goal = v->fly_goal;
+            break;
+        }
+    }
+    if (v->fly_mode == VEH_FLY_FIGHT && engaged && t->ai_charge_repeat_time > 0.0f && (float)v->fly_charge > t->ai_charge_repeat_time * 30.0f &&
+        fly_dist(vget(v->com), vget(tpos)) > t->ai_melee_range) {
+        traces++;
+        if (sight_clear(v->com, tpos)) { v->fly_mode = VEH_FLY_STRAFE; fighter_discard(v); v->fly_pos = -1; }   /* actions.c:2362-2402: the vehicle strafing charge */
+    }
+    if (v->fly_mode == VEH_FLY_STRAFE) {
+        const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
+        const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+        const float facing = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
+        const float stop = t->ai_strafing_stop_range;
+        if (!engaged || dist < stop || (dist < stop * 2.0f && facing < 0.5f) || v->fly_stuck > FIGHTER_STUCK_TICKS) {   /* actions.c:2449-2492 */
+            v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0;
+        } else {
+            v->fly_charge = 0;                           /* action_charge.c:746 last_vehicle_charge_time = now, every tick of the charge */
+            memcpy(v->fly_goal, tpos, 12);
+            goal = v->fly_goal;
+        }
+    }
+    if (v->fly_mode == VEH_FLY_FIGHT) {
+        const float arrive = t->ai_destination_radius > 0.0f ? t->ai_destination_radius : 0.5f;   /* actors.c:1485 actor_destination_tolerance */
+        if (v->fly_pos >= 0 && fly_dist(vget(v->com), vget(v->fly_goal)) <= arrive && v->fly_timer > 15) v->fly_timer = 15;   /* there: choose again soon */
+        if (v->fly_timer) v->fly_timer--;
+        if (v->fly_pos < 0 || !v->fly_timer || v->fly_stuck > FIGHTER_STUCK_TICKS) {
+            if (v->fly_stuck > FIGHTER_STUCK_TICKS) fighter_discard(v);
+            float pos[3];
+            const int id = fighter_pick(vs, d, vi, slot, engaged, tpos, w, pos, &traces);
+            if (id >= 0 && id != v->fly_pos) fighter_discard(v);
+            v->fly_pos = (int16_t)id;
+            if (id >= 0) memcpy(v->fly_goal, pos, 12);
+            v->fly_timer = (uint16_t)((engaged ? FIGHTER_RESELECT_ENGAGED : FIGHTER_RESELECT_SEARCH) + (vi & 7));
+        }
+        if (v->fly_pos >= 0) goal = v->fly_goal;
+    }
+    if (!goal) {                                         /* actor_moving.c:2226: a flying driver with nowhere to go moves 3 wu ahead along its facing */
+        vput(ahead, shz_vec3_add(vget(v->com), shz_vec3_scale(vget(v->forward), VEHICLE_FIGHTER_AHEAD)));
+        goal = ahead;
+    }
+    if (((vs->tick + (uint32_t)vi) % FIGHTER_LOOKAHEAD_TICKS) == 0 && t->ai_avoidance_distance > 0.0f && w && w->trace && v->fly_mode != VEH_FLY_LIST) {
+        /* DREAMCAST ADAPTATION of actor_move_vector_avoidance (not ported): a ray ai_avoidance_distance ahead; blocked, the firing position is given up (the next pick needs a clear
+         * 3D line) and a strafe ends (unable to advance) */
+        float far[3];
+        vput(far, shz_vec3_add(vget(v->com), shz_vec3_scale(vget(v->forward), t->ai_avoidance_distance)));
+        vehicle_hit_t hit;
+        traces++;
+        if (w->trace(w->ctx, v->com, far, 0.0f, &hit)) {
+            if (v->fly_mode == VEH_FLY_STRAFE) { v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0; }
+            else if (v->fly_pos >= 0) { fighter_discard(v); v->fly_pos = -1; v->fly_timer = 0; }
+        }
+    }
+    fly_step(v, t, goal, 1.0f, w);
+    (void)traces;
+}
+
+static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world) {
+    if (!fighter_ops) return;
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        vehicle_t *v = &vs->v[i];
+        if (fighter_ai_flown(d, v) && v->path_state != VEH_PATH_PLAY) fighter_tick(vs, d, i, world);
+    }
+}
+
+int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, float target[3], float *aim_dot) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !fighter_ops || !fighter_ops->target) return 0;
+    const vehicle_t *v = &vs->v[vi];
+    if (!fighter_ai_flown(defs, v) || v->fly_mode == VEH_FLY_NONE || v->path_state == VEH_PATH_PLAY) return 0;
+    const int slot = vehicle_driver_actor(v);
+    float tpos[3];
+    if (slot < 0 || fighter_ops->target(fighter_ops->user, slot, tpos) != 1) return 0;
+    const dcvh_type_t *t = &defs->types[v->type];
+    const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
+    const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+    if (t->ai_fire_range > 0.0f && dist > t->ai_fire_range) return 0;
+    if (target) memcpy(target, tpos, 12);
+    if (aim_dot) *aim_dot = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
+    return 1;
 }

@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Shader texture animation records (CE fidelity plan Phase C, item 4) for the converters: DCMD v3 (convert_models.py) and DCBS v7
+(convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
+
+  python tools/assets/texanim.py census [--map a10 ...]     every animated shader of the maps and what the port draws of it
+
+CONFIRMED (OpenCE, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+  shaders/shaders.c:563-697 shader_texture_animation_evaluate (u / v / r function, period, phase, scale, source; r_center; map scale, offset,
+    rotation), :699-731 shader_environment_texture_animation_evaluate (senv: u / v function, period, scale, no phase, no source).
+  rasterizer_xbox_models.c:2129-2141: a soso's u_scale = base map scale x map u scale (the port's uv already holds the base map scale).
+  rasterizer_xbox_transparent_geometry.c:2081-2104 / :2606-2629: each generic / chicago map: its map scale (x the model's base map scale unless map 0
+    is in screen space), map offset, map rotation; :2733-2741 the chicago framebuffer fade source scales the output (generic: :2207-2217).
+  objects.c:5154-5290 object_compute_function_values (the A..D out a source reads, src/objfunc.c), :2323-2393 object_export_function_values,
+    units.c:1130-1215 / devices.c:280-345 / vehicles.c:608-790 the type exports (the incoming values).
+DREAMCAST ADAPTATION (one texture per shader): the record animates the map convert_bsp.base_map draws (drawn_map). When that map is static and a
+later map of the SAME bitmap animates (the Pelican and Banshee-style thruster stacks: a static multiply mask and its scrolling copy), the record
+takes that map (its scale, offset, rotation and animation): the port then draws the scrolling copy. A sliding map of another bitmap (Cortana's
+noise mask, the command display's static bands) is not drawn and gets no record. Skipped: b30's surf (convert_bsp.surf_scroll has its own two
+layer path), the cloud composites (sky_composite: gsky_load drifts them), a screen space first map (no surface uv), reflections (kind 4).
+HYPOTHESIS (rest_incoming): the incoming function values the port has no state for: device power 1 (a device placed on), unit can blink 1,
+body / shield vitality and alive 1, random constant and compass 0.5, everything else 0. A vehicle's incoming values are its vehicle sound state's
+(level.c, vehsound) or, while a recording / cutscene clip poses it, 1 for its vehicle inputs (recorded_animations.c:747 unit_set_actively_controlled
+powers the seat: the jets glow); else 0."""
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import object_functions as of  # noqa: E402  (B2: the 64 byte OpenCE object function records, src/objfunc.h)
+
+RECORD = struct.Struct("<HBB3Bx3Bx3f3f3f2f2f2fff")   # src/texanim.h texanim_rec_t
+assert RECORD.size == 80
+MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_model_hdr_t
+assert MODEL_HEADER.size == 32
+UV, GAIN = 1, 2                                         # record flags (TEXANIM_UV, TEXANIM_GAIN)
+IN_REST, IN_VEHICLE, IN_MOUTH = 0, 1, 2                 # TEXANIM_IN_*
+WAVES = of.WAVES
+SOURCES = ["none", "a out", "b out", "c out", "d out"]  # Invader FunctionOut = OpenCE shader animation source
+AXES = (("u", "u animation"), ("v", "v animation"), ("r", "rotation animation"))
+OBJECT_CLASSES = ("vehi", "bipd", "weap", "eqip", "garb", "proj", "scen", "mach", "ctrl", "lifi", "plac", "ssce")   # vehicle first
+DCMD_HEADER = 96            # v2 data start; v3 grows the header to DCMD_V3_HEADER (texanim @96 / @100, the rest reserved)
+DCMD_V3_HEADER = 128
+
+
+def _enum(value, names):
+    if isinstance(value, int):
+        return value if 0 <= value < len(names) else 0
+    v = str(value or names[0]).lower()
+    return names.index(v) if v in names else 0
+
+
+def _f(node, key, default=0.0):
+    v = node.get(key, default) if hasattr(node, "get") else default
+    return float(v if v is not None else default)
+
+
+def axis_animates(mp, prefix):
+    """An axis moves when its function is not a constant or an object function drives it (OpenCE evaluates every axis; a constant is a fixed
+    offset, which a static map has too)."""
+    fn = _enum(mp.get(f"{prefix} function"), WAVES)
+    src = _enum(mp.get(f"{prefix} source"), SOURCES)
+    return src != 0 or fn not in (0, 1)
+
+
+def map_animates(mp):
+    return any(axis_animates(mp, prefix) for _, prefix in AXES)
+
+
+def _maps(shader):
+    n = shader.tag.node
+    if shader.cls == "scex":
+        return list(n["maps 4 stage"] or n["maps 2 stage"])
+    return list(n["maps"])
+
+
+def drawn_map(shader):
+    """(map index, sky folded) of the map convert_bsp.base_map draws for a chicago / generic shader, else None (mirrors base_map's index rule:
+    Cortana's second map, a reflection's second map, a sky's last stage; tests/test_texanim.py keeps them equal)."""
+    import convert_bsp as cb
+    if not shader or not getattr(shader, "tag", None) or shader.cls not in ("schi", "scex", "sotr"):
+        return None
+    n = shader.tag.node
+    maps = _maps(shader)
+    index = 0
+    if shader.path.startswith("characters\\cortana\\shaders\\") and len(maps) > 1:
+        index = 1
+    if n["first map type"] != "2d map":
+        return None   # a reflection: kind 4, drawn by the glass path
+    stage = cb.sky_stage(shader)
+    if stage:
+        index = stage[0]
+    return (index, bool(stage)) if index < len(maps) and maps[index]["map"] else None
+
+
+def _record(index, mp, fade_src, map_scale, prefix_of=None):
+    funcs, srcs, period, phase, scale = [], [], [], [], []
+    for _, prefix in AXES:
+        funcs.append(_enum(mp.get(f"{prefix} function"), WAVES))
+        srcs.append(_enum(mp.get(f"{prefix} source"), SOURCES))
+        period.append(_f(mp, f"{prefix} period", 1.0))
+        phase.append(_f(mp, f"{prefix} phase"))
+        scale.append(_f(mp, f"{prefix} scale", 1.0))
+    center = mp.get("rotation animation center") or (0.0, 0.0)
+    flags = (UV if map_animates(mp) else 0) | (GAIN if fade_src else 0)
+    return dict(index=index, flags=flags, fade_src=fade_src, func=funcs, src=srcs, period=period, phase=phase, scale=scale,
+                center=(float(center[0]), float(center[1])), map_scale=map_scale,
+                map_offset=(_f(mp, "map u offset"), _f(mp, "map v offset")), map_rotation=_f(mp, "map rotation"))
+
+
+def pack_record(r):
+    return RECORD.pack(r["index"], r["flags"], r["fade_src"], *r["func"], *r["src"], *r["period"], *r["phase"], *r["scale"], *r["center"],
+                       *r["map_scale"], *r["map_offset"], r["map_rotation"], 0.0)
+
+
+def shader_record(shader, index, model=False):
+    """-> (record dict or None, note). index: the DCMD shader / DCBS material. model: a DCMD shader (a sky's stage scale is folded into its uv,
+    convert_bsp.sky_uv_scale; the framebuffer fade source reads the object's functions)."""
+    import convert_bsp as cb
+    if not shader or not getattr(shader, "tag", None) or not hasattr(shader.tag, "node"):
+        return None, "no shader"   # a test double without tag data (tests/test_assets.py) animates nothing
+    n = shader.tag.node
+    if shader.cls == "soso":
+        if not map_animates(n):
+            return None, "static"
+        return _record(index, n, 0, (_f(n, "map u scale", 1.0) or 1.0, _f(n, "map v scale", 1.0) or 1.0)), "soso"
+    if shader.cls == "senv":
+        mp = {"u animation function": n["u animation function"], "u animation period": n["u animation period"],
+              "u animation scale": n["u animation scale"], "v animation function": n["v animation function"],
+              "v animation period": n["v animation period"], "v animation scale": n["v animation scale"]}
+        if not map_animates(mp):
+            return None, "static"
+        return _record(index, mp, 0, (1.0, 1.0)), "senv"
+    if shader.cls not in ("schi", "scex", "sotr"):
+        return None, shader.cls
+    if cb.surf_scroll(shader):
+        return None, "surf (convert_bsp.surf_scroll)"
+    if cb.sky_composite(shader):
+        return None, "cloud composite (gsky drift)"
+    drawn = drawn_map(shader)
+    if not drawn:
+        return None, "no drawn map"
+    i, sky = drawn
+    maps = _maps(shader)
+    flags = n[{"schi": "shader transparent chicago flags", "scex": "shader transparent chicago extended flags",
+               "sotr": "shader transparent generic flags"}[shader.cls]]
+    fade_src = _enum(n.get("framebuffer fade source"), SOURCES) if model else 0
+    use, note = i, "drawn map"
+    if not map_animates(maps[i]):
+        same = [j for j in range(len(maps)) if j != i and maps[j]["map"] and maps[j]["map"].tag.index == maps[i]["map"].tag.index
+                and map_animates(maps[j])]
+        if same:
+            use, note = same[0], f"map {same[0]} (same bitmap as drawn map {i})"
+        elif not fade_src:
+            return None, "drawn map static"
+    if use == 0 and (int(flags) & (8 | 64)):   # first map in screen space / scaled with distance (ShaderTransparentGenericFlags bits 3, 6): not the surface uv
+        return None, "screen space first map"
+    mp = maps[use]
+    map_scale = (1.0, 1.0) if sky else (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0)
+    return _record(index, mp, fade_src, map_scale), note
+
+
+# ---- object functions of a model (the sources A..D out of a DCMD record) ----
+OBJECT_REST = {"body vitality": 1.0, "shield vitality": 1.0, "alive": 1.0, "random constant": 0.5, "compass": 0.5}
+DEVICE_REST = {"power": 1.0}
+UNIT_REST = {"can blink": 1.0}
+
+
+def model_object(m, model_tag):
+    """The first object tag drawing this model, vehicles first (OBJECT_CLASSES order), else None."""
+    for cls in OBJECT_CLASSES:
+        for t in m.tags:
+            if t.cls == cls and "model" in t.node and t.node["model"] and t.node["model"].tag and t.node["model"].tag.index == model_tag.index:
+                return t
+    return None
+
+
+def rest_incoming(obj):
+    """-> (kinds[4], values[4]): per incoming a..d where the port takes it and its value at rest (module docstring HYPOTHESIS)."""
+    kinds, values = [IN_REST] * 4, [0.0] * 4
+    if obj is None:
+        return kinds, values
+    n = obj.node
+    for i, k in enumerate("abcd"):
+        mode = str(n.get(f"{k} in") or "none")
+        values[i] = OBJECT_REST.get(mode, 0.0)
+        for field, table in ((f"device {k} in", DEVICE_REST), (f"unit {k} in", UNIT_REST)):
+            if field in n and str(n[field] or "none") != "none":
+                mode = str(n[field])
+                values[i] = table.get(mode, 0.0)
+                if mode == "mouth aperture":
+                    kinds[i] = IN_MOUTH
+        if f"vehicle {k} in" in n and str(n[f"vehicle {k} in"] or "none") != "none":
+            kinds[i], values[i] = IN_VEHICLE, 0.0
+    return kinds, values
+
+
+def model_section(m, tag, shaders, extra_notes=None):
+    """The DCMD v3 texanim section of one model (MODEL_HEADER, its object's function records, the records), or b"" when no shader animates or
+    fades (the blob then stays version 2, byte identical). shaders: the model tag's shader rows (s["shader"] Deps), in DCMD order."""
+    recs = []
+    for i, s in enumerate(shaders):
+        r, note = shader_record(s["shader"], i, model=True)
+        if r:
+            recs.append(r)
+            if extra_notes is not None:
+                extra_notes.append(dict(shader=s["shader"].path, note=note, flags=r["flags"]))
+    if not recs:
+        return b""
+    if len(recs) > 254:
+        raise ValueError(f"{tag.path}: {len(recs)} animated shaders (the runtime lookup holds 254)")
+    obj = model_object(m, tag)
+    count, fns = of.pack_object_functions(obj.node) if obj is not None and "functions" in obj.node else (0, b"")
+    kinds, values = rest_incoming(obj)
+    head = MODEL_HEADER.pack(count, int(obj is not None and obj.cls == "vehi"), len(recs), *kinds, *values)
+    return head + fns + b"".join(pack_record(r) for r in recs)
+
+
+def extend_dcmd(blob, section):
+    """A finished v2 DCMD blob + its texanim section -> the v3 blob: the header grows from 96 to 128 bytes (every section moves 32 bytes, so
+    their 32 B alignment holds; the section offsets @36..71, detail @72, env @80 and tier @88 move with them), the section is appended 32 B
+    aligned, @96 its offset, @100 its record count, version 3."""
+    if not section:
+        return blob
+    if blob[:4] != b"DCMD" or struct.unpack_from("<H", blob, 18)[0] != 2:
+        raise ValueError("extend_dcmd: not a version 2 DCMD blob")
+    grow = DCMD_V3_HEADER - DCMD_HEADER
+    out = bytearray(blob[:DCMD_HEADER]) + bytes(grow) + bytearray(blob[DCMD_HEADER:])
+    offs = list(struct.unpack_from("<9I", out, 36))
+    struct.pack_into("<9I", out, 36, *[o + grow for o in offs])
+    for at in (72, 80, 88):   # detail, env, tier: 0 = absent
+        o = struct.unpack_from("<I", out, at)[0]
+        if o:
+            struct.pack_into("<I", out, at, o + grow)
+    while len(out) % 32:
+        out.append(0)
+    off = len(out)
+    out += section
+    struct.pack_into("<H", out, 18, 3)
+    struct.pack_into("<II", out, 96, off, MODEL_HEADER.unpack_from(section, 0)[2])
+    return bytes(out)
+
+
+def bsp_table(m, mats, notes=None):
+    """The DCBS v7 texanim table (records only: a BSP has no render animation, rasterizer_xbox_environment.c:3184) for the materials, b"" when
+    none animates. mats: convert_bsp's material dicts (shader = tag index)."""
+    from halotags import Dep
+    by_index = {t.index: t for t in m.tags}
+    recs = []
+    for i, mt in enumerate(mats):
+        t = by_index.get(mt["shader"])
+        if t is None:
+            continue
+        r, note = shader_record(Dep(t.cls, t.path, t.id, t), i)
+        if r and r["flags"] & UV:
+            recs.append(r)
+            if notes is not None:
+                notes.append(dict(material=i, shader=t.path, note=note))
+    return b"".join(pack_record(r) for r in recs)
+
+
+def census(names):
+    import halotags as ht
+    from halotags import Dep
+    for name in names:
+        m = ht.load_map(name)
+        print(f"== {name}")
+        for cls in ("soso", "senv", "schi", "scex", "sotr"):
+            for t in m.find(cls):
+                r, note = shader_record(Dep(t.cls, t.path, t.id, t), 0, model=cls != "senv")
+                if r:
+                    print(f"  {cls} {t.index:5} {t.path:70} {note}  flags {r['flags']} fade {r['fade_src']}")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["census"]:
+        census([a for a in args[1:] if not a.startswith("--")] or ["a10"])
+    else:
+        print(__doc__)

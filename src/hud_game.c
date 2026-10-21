@@ -56,7 +56,7 @@ static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
-static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, and the alternate icon text strings of its arguments */
+static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, 3 custom_device, 4 touch_device, 5 flip_vehicle, and the alternate icon text strings of its arguments */
 static struct { char text[192]; int start, valid; } log_lines[MAX_LOG];
 
 void hud_game_set_aspect(float s) { squeeze = s; }
@@ -665,6 +665,7 @@ static void draw_messages(int now) {
     /* hud.c _player_action_result_touch_device: "custom_device" (hud message 3) when the control has a custom name, else "touch_device" (message 2, the tag's
      * alternate icon text); hud_set_state_message_text(..., TRUE) reads the custom name from the scenario's custom_object_names (hud_messaging.c :1629). */
     const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device" :
+                          veh_prompt == 5 ? "flip_vehicle" :   /* CE fidelity G / V2: hud.c :580 _hud_message_flip_vehicle, argument 0 = the vehicle's icon text */
                           swap_item >= 0 ? "swap_weapon" : help_name;
     if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);

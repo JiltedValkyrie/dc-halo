@@ -9,6 +9,7 @@
 #include "anim.h"
 #include "collision.h"
 #include "footstep.h"
+#include "matfx.h"
 #include "sfx.h"
 
 static int failures;
@@ -53,12 +54,22 @@ int sfx_block_find(const char *name, sfx_block_t *out) {
 int sfx_block_in_area(uint32_t index) { (void)index; return in_area; }
 int sfx_preload_block(uint32_t first, uint32_t count) { preload_calls++; preload_first = first; preload_count = count; return preload_result; }
 
+/* ---- fake material effects (src/matfx.c has its own test, tests/matfx_test.c): emit() hands every probed hit over ---- */
+static int matfx_calls, matfx_last_material = -1, matfx_last_player = -1, matfx_last_event = -1;
+static float matfx_last_point[3];
+void matfx_foot(int foot, int event, unsigned material, const float point[3], const float normal[3], int player) {
+    (void)foot; (void)normal;
+    matfx_calls++; matfx_last_material = (int)material; matfx_last_player = player; matfx_last_event = event;
+    memcpy(matfx_last_point, point, 12);
+}
+
 /* ---- helpers ---- */
 static const float EYE[3] = { 0, 0, 0.62f }, FWD[3] = { 1, 0, 0 }, RIGHT[3] = { 0, -1, 0 };   /* Halo: x forward, y left */
 static const float STEP = 1.0f / 30.0f;
 
 static void restart(void) {
     footstep_reset();
+    matfx_calls = 0;
     play_count = 0; next_chan = 1; play_fails = 0; stop_count = 0; probes = 0; fake_floor = 1; fake_material = 7; fake_duration = 500;
     footstep_frame(0, EYE, FWD, RIGHT);
 }
@@ -303,10 +314,16 @@ static void world_tests(void) {
     fake_material = COLL_MATERIAL_NONE;
     run_ticks(&p, 1);
     CHECK(footstep_stats()->silent == 1 && play_count == 0, "NONE material played");
+    CHECK(matfx_calls == 0, "a NONE material must start no material effect");
     restart();
     fake_material = 3;
+    matfx_calls = 0;
     run_ticks(&p, 1);
     CHECK(footstep_stats()->silent == 1 && play_count == 0, "unlisted material played");
+    /* the effect half (material_effect_new :114) runs even when the foot has no sound for the material, at hit + 0.01 normal */
+    CHECK(matfx_calls == 1 && matfx_last_material == 3 && matfx_last_player == 1 && matfx_last_event == FOOT_RUN &&
+          fabsf(matfx_last_point[2] - 0.01f) < 1e-5f, "matfx hand-over: %d calls material %d player %d event %d z %.4f", matfx_calls,
+          matfx_last_material, matfx_last_player, matfx_last_event, matfx_last_point[2]);
     restart();
     fake_material = 0;                               /* dirt: only the run event is listed */
     run_ticks(&p, 1);

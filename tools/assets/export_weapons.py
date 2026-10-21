@@ -128,6 +128,32 @@ Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_mele
       `sound frame index`: the tick anim_sound plays on). The prevents-melee flag is
       bit 9 of the weapon's `flags` (weapons.c:821).
   material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8810), NONE for none.
+  The melee block has the eight player kinds only (WPN_TYPES rows), also in version 6.
+
+Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicle weapons"):
+  header 112B: the v5 80 bytes, then vehicle_weapon_count u16, mount_count u16, vfire_off, mount_off, sound_off u32, vehicle_collision u16 (the
+      damage block index of matg `falling damage` `vehicle collision damage`, physics.c:1150 the run-over; 0xFFFF none), pad u16, and that jpt!'s
+      damage lower bound, lo, hi f32 (a30: 1000 / 1000 / 1000, category vehicle).
+  weapon block: weapon_count = 8 + vehicle_weapon_count. Records 8.. are the vehicle weapons (every `weapons` entry of every vehicle palette
+      entry, palette order, one record per weap tag), packed like a player weapon; their triggers follow the AI variant triggers in the trigger
+      block. wpn_def_t's last u32 (reserved before v6) is charge_sound: the start snd! of the weapon's lsnd attachment whose primary scale is
+      an object function fed by `primary charged` / `secondary charged` (the plasma pistol's `plasma rifle\\charging`: objects.c attachments_new,
+      weapons.c:1049 weapon_export_function_values; no shipped trigger has a `charging effect`, weapons.c:2915 reads a null tag), NONE none.
+  damage 144B: the v5 140 bytes + vehicle passthrough penalty f32 (jpt! `damage vehicle passthrough penalty`, damage.c:1597).
+  vfire, at vfire_off: vehicle_weapon_count x 192B wpn_ai_fire_t (same layout as the aifire block): the weapon's `actor firing parameters`
+      actv (ai/actor_combat.c:441 actor_combat_get_firing_variant_definition: a gunner fires with its vehicle weapon's firing variant);
+      firing_tag NONE and zeros when the weapon has none (the gunner's own variant applies).
+  mounts, at mount_off: mount_count x 228B (wpn_mount_t), one per vehicle palette type that has a weapon, sorted by vehi tag:
+      vehi_tag u32, weapon u16 (weapon record index, 8..), marker_count u8[2] (primary / secondary trigger), flags u32 (bit 0 the weapon class
+      has an aiming screen: units.c:11497 aiming_with_euler_screen; bit 1 vehi `ai weapon cannot rotate` (actor_combat.c:424); bit 2 unit `has no
+      aiming`; bit 3 unit `fires from camera`), yaw_lo, yaw_hi, pitch_lo, pitch_hi f32 (radians, units.c:11539: -(right frames x right delta),
+      left frames x left delta, -(down frames x down delta), up frames x up delta of the vehicle antr's `stand` seat weapon class whose weapon types
+      hold the weapon label), aim_velocity f32 (unit `aiming velocity maximum` / 30, rad per tick), aim_accel f32 (`aiming acceleration maximum`
+      / 900, rad per tick^2), then 2 triggers x 4 markers x {pos[3], forward[3]} f32: the vehicle model's `primary trigger` / `secondary
+      trigger` markers (permutation 0, duplicates dropped) at the bind pose in the model frame (weapons.c:2395 trigger_create_projectiles:
+      an invisible vehicle weapon's effect object is the vehicle, weapon_get_effect_object_index :1885).
+  sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE) then projectile_count x u32 (the projectile's
+      `super detonation` effect snd!, projectiles.c:1410; NONE).
 """
 import json
 import struct
@@ -141,9 +167,9 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 5   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 6   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
-              # 5: the player's melee block (this file's docstring)
+              # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -159,12 +185,12 @@ TICKS = 30
 GLOBAL_GRAVITY = 0.0035651792   # physics.c:287, world units per tick^2
 NO_DEF = 0xFFFF
 RESPONSES = 33                  # materials per projectile
-MAX_TRIGGERS = 32               # src/weapon.c table sizes
-MAX_PROJECTILES = 24
+MAX_TRIGGERS = 48               # src/weapon.c table sizes (v6: + the vehicle weapons' triggers)
+MAX_PROJECTILES = 32
 MAX_RESPONSES = 96
 
-HEADER = "<4s6H5I2H2I5I4HI"
-WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2IB3x2fI" % (FP_COUNT, FP_COUNT)
+HEADER = "<4s6H5I2H2I5I4HI2H3I2H3f"   # v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi
+WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI" % (FP_COUNT, FP_COUNT)   # v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
 GRENADE = "<2I2BH4f3I5fI2H2I"
@@ -175,18 +201,26 @@ RESPONSE = "<5B3x10f3I"
 MELEE_SLOT = 13                 # items/weapons.h first person animation slot: melee
 BODY_MATERIALS = 8              # src/weapon.h WPN_BODY_MATERIALS / WPN_BODY_BANDS
 BODY_BANDS = 8
-MAX_DAMAGES = 32                # src/weapon.c MAX_DAMAGES / MAX_BODIES
+MAX_DAMAGES = 48                # src/weapon.c MAX_DAMAGES / MAX_BODIES
 MAX_BODIES = 16
 DIFFICULTY = "<%df" % (4 * 20)  # 20 rows (DIFF_ROWS) x [easy, normal, hard, impossible]
 AIFIRE = "<I2H4B44fI"
-DAMAGE = "<2B2xI33f"
+DAMAGE = "<2B2xI33ff"           # v6: + vehicle passthrough penalty
 PROJDMG = "<4B"
 BODY_VIEWS = 4                  # front, left, right, back
 MELEE = "<2I6f2B3H"
 MELEE_MATERIALS = "<33I"
 BODY = "<I11fI5B3x4B" + "2B2x5f" * BODY_MATERIALS + "fB3x" * (BODY_BANDS * BODY_VIEWS)
-SIZES = {HEADER: 80, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
-         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 140, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132}
+MOUNT_MARKERS = 4               # src/weapon.h WPN_MOUNT_MARKERS: trigger markers kept per trigger (the c gun turret has 3)
+MOUNT = "<IH2BI4f2f" + "6f" * (2 * MOUNT_MARKERS)
+MAX_VEHICLE_WEAPONS = 8         # src/weapon.h WPN_MAX_VEHICLE_WEAPONS
+MAX_MOUNTS = 12                 # src/weapon.h WPN_MAX_MOUNTS (== level.c VEHICLE_TYPES_MAX)
+AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aiming_still (units.c:10051 the aiming screen of the idle states)
+VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
+UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
+UNIT_HAS_NO_AIMING = 1 << 10
+SIZES = {HEADER: 112, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228}
 for fmt, size in SIZES.items():
     assert struct.calcsize(fmt) == size, (fmt, struct.calcsize(fmt), size)
 
@@ -395,9 +429,10 @@ class Damages:
         mods = [float(d[name]) for name in MATERIAL_NAMES]
         side, category, flags = enum(d, "damage side effect"), enum(d, "damage category"), int(d["damage flags"])
         self.by_tag[dep.tag.index] = len(self.records)
-        self.records.append(struct.pack(DAMAGE, side, category, flags, *mods))
+        passthrough = float(d["damage vehicle passthrough penalty"])   # v6: damage.c:1597 (1 - penalty) x the vehicle's rider damage fraction
+        self.records.append(struct.pack(DAMAGE, side, category, flags, *mods, passthrough))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, side_effect=side, category=category, flags=flags,
-                               can_cause_headshots=bool(flags & 2),
+                               can_cause_headshots=bool(flags & 2), vehicle_passthrough_penalty=passthrough,
                                modifiers={n: v for n, v in zip(MATERIAL_NAMES, mods) if v != 1.0}))
         return self.by_tag[dep.tag.index]
 
@@ -410,6 +445,8 @@ class Projectiles:
         self.by_tag, self.by_response = {}, {}
         self.damage = Damages()
         self.damage_rows = []   # projdmg block: per projectile record, the damage indices of its impact / attached / area / super jpt!
+        self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1410)
+        self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
 
     def response(self, r):
         low, high = pair(r["potential between"])
@@ -480,11 +517,12 @@ class Projectiles:
         slots = (self.damage.add(impact), self.damage.add(attached),
                  self.damage.add(effect_damage(p["effect"])), self.damage.add(effect_damage(p["super detonation"])))
         self.damage_rows.append(struct.pack(PROJDMG, *slots))
+        self.super_sounds.append(effect_sound(p["super detonation"]))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, damage_effects=slots, v0=v0, vf=vf, vmin=float(p["minimum velocity"]),
                                max_range=float(p["maximum range"]), decel=decel, damage_range=(float(lo), float(hi)),
                                impact=damage_values(impact), attached=damage_values(attached), area=area[:7], super=sup[:5],
                                arming=float(p["arming time"]), timer=timer, model=model, contrail=contrail, render=render,
-                               light=rgb565(light) if light is not None else 0, responses=len(set(responses))))
+                               light=rgb565(light) if light is not None else 0, responses=len(set(responses)), super_sound=self.super_sounds[-1]))
         return self.by_tag[dep.tag.index]
 
 
@@ -518,7 +556,9 @@ def trigger_record(t, reg):
     out = head + b"".join(struct.pack(EFFECT, *e) for e in effects)
     info = dict(rate_of_fire=rof, error_angle=angle, projectile=idx(proj), projectile_def=reg.add(proj), damage=idx(damage), velocity=v0,
                 hitscan=v0 >= HITSCAN_VELOCITY, heat=float(t["heat generated per round"]), age=float(t["age generated per round"]),
-                charging_ticks=int(float(t["charging time"]) * TICKS), effects=[dict(fire=e[3], misfire=e[4], empty=e[5]) for e in effects])
+                charging_ticks=int(float(t["charging time"]) * TICKS), effects=[dict(fire=e[3], misfire=e[4], empty=e[5]) for e in effects],
+                charging_sound=effect_sound(t["charging effect"]))
+    reg.trigger_sounds.append(info["charging_sound"])   # v6 sounds block, one per trigger record in the order the callers append them
     return out, info
 
 
@@ -526,7 +566,7 @@ def missing_weapon():
     """A kind the map does not carry: weapon_kind_for_tag never matches it and it has no triggers."""
     return struct.pack(WEAPON, NONE, b"", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                        *([0.0] * 10), NONE, NONE, NONE, NONE, NONE, NONE, NONE, 0, 0,
-                       *([0] * FP_COUNT), *([NONE] * FP_COUNT), NONE, NONE, 0, 0.0, 0.0, 0)
+                       *([0] * FP_COUNT), *([NONE] * FP_COUNT), NONE, NONE, 0, 0, 0.0, 0.0, NONE)
 
 
 def weapon_records(m, ammo_rounds, reg):
@@ -539,43 +579,221 @@ def weapon_records(m, ammo_rounds, reg):
             melees.append(missing_melee())
             infos.append(dict(tag=NONE, path=path, missing=True))
             continue
-        w = tag.node
-        melees.append(melee_record(w, reg))
-        mags = list(w["magazines"])
-        mag = mags[0] if mags else None
-        ammo_eq, ammo_n = NONE, 0
-        if mag is not None and mag["magazine objects"]:
-            obj = mag["magazine objects"][0]
-            ammo_eq, ammo_n = idx(obj["equipment"]), int(obj["rounds"])
-            ammo_rounds[ammo_eq] = (len(weapons), ammo_n)
-        ticks, sounds = fp_slots(w)
-        trig = list(w["triggers"])
-        first = len(triggers)
-        tinfo = []
-        for t in trig:
-            rec, info = trigger_record(t, reg)
-            triggers.append(rec)
-            tinfo.append(info)
-        zoom = pair(w["zoom magnification range"])
-        label = (w["label"] or "").encode("latin-1")[:4]
-        ri = lambda f: int(mag[f]) if mag is not None else 0
-        weapons.append(struct.pack(WEAPON, tag.index, label, int(w["weapon flags"]),
-                                   enum(w, "weapon type"), enum(w, "secondary trigger mode"), len(trig), first,
-                                   ri("rounds recharged"), ri("rounds total initial"), ri("rounds reserved maximum"), ri("rounds loaded maximum"),
-                                   ri("rounds reloaded"), int(mag["flags"]) if mag is not None else 0, len(mags), recoil_ticks(w),
-                                   float(w["heat recovery threshold"]), float(w["overheated threshold"]), float(w["heat detonation threshold"]),
-                                   float(w["heat detonation fraction"]), float(w["heat loss rate"]),
-                                   float(w["age heat recovery penalty"]), float(w["age rate of fire penalty"]),
-                                   float(w["age misfire start"]), float(w["age misfire chance"]), float(w["ready time"]),
-                                   idx(w["first person model"]), idx(w["first person animations"]), idx(w["hud interface"]),
-                                   idx(w["pickup sound"]), idx(w["ready effect"]), idx(w["overheated"]), ammo_eq,
-                                   ammo_n, int(w["pickup text index"]) & 0xFFFF, *ticks, *sounds, idx(w["player melee damage"]),
-                                   idx(w["model"]), int(w["zoom levels"]) & 0xFF, float(zoom[0]), float(zoom[1]), 0))
-        infos.append(dict(tag=tag.index, path=path, label=label.decode(), model=idx(w["model"]), fp_model=idx(w["first person model"]),
-                          hud=idx(w["hud interface"]), magazine=[ri("rounds loaded maximum"), ri("rounds total initial"),
-                          ri("rounds reserved maximum")], ammo=[ammo_eq, ammo_n], recoil_ticks=recoil_ticks(w),
-                          fp_ticks=dict(zip(FP_SLOTS, ticks)), fp_sound=dict(zip(FP_SLOTS, sounds)), triggers=tinfo))
+        melees.append(melee_record(tag.node, reg))
+        record, info = pack_weapon(tag, path, len(weapons), triggers, reg, ammo_rounds)
+        weapons.append(record)
+        infos.append(info)
     return weapons, triggers, infos, melees
+
+
+def charge_sound(w):
+    """The plasma pistol's charge sound (v6 wpn_def_t.charge_sound). No shipped trigger has a `charging effect` (weapons.c:2915 would start it); the
+    sound is an lsnd ATTACHMENT (objects.c attachments_new) whose `primary scale` is an object function (`a out`..`d out`) scaled by an input the
+    weapon exports as `primary charged` / `secondary charged` (weapons.c:1049 weapon_export_function_values). -> its first track's start snd!
+    (the loop when there is no start), NONE when the weapon has none. The plasma pistol: `sound\\sfx\\weapons\\plasma rifle\\charging`, function d
+    (index 3) scaled by `b in` = weapon b in `primary charged`, start `plasma rifle\\startcharge`."""
+    functions = list(w["functions"]) if "functions" in w.keys() else []
+    for a in w["attachments"]:
+        t, scale = a["type"], a["primary scale"]
+        if not t or t.cls != "lsnd" or not isinstance(scale, str) or not scale.endswith(" out") or scale[0] not in "abcd":
+            continue
+        fi = "abcd".index(scale[0])
+        if fi >= len(functions):
+            continue
+        source = functions[fi]["scale function by"]
+        if not isinstance(source, str) or not source.endswith(" in") or source[0] not in "abcd":
+            continue
+        if w[f"weapon {source}"] not in ("primary charged", "secondary charged"):
+            continue
+        tracks = t.tag.node["tracks"]
+        if tracks:
+            return idx(tracks[0]["start"] or tracks[0]["loop"])
+    return NONE
+
+
+def pack_weapon(tag, path, kind, triggers, reg, ammo_rounds=None):
+    """One wpn_def_t (a player kind, or since v6 a vehicle weapon) with its triggers appended to `triggers`. -> (record, info)."""
+    w = tag.node
+    mags = list(w["magazines"])
+    mag = mags[0] if mags else None
+    ammo_eq, ammo_n = NONE, 0
+    if mag is not None and mag["magazine objects"]:
+        obj = mag["magazine objects"][0]
+        ammo_eq, ammo_n = idx(obj["equipment"]), int(obj["rounds"])
+        if ammo_rounds is not None:
+            ammo_rounds[ammo_eq] = (kind, ammo_n)
+    ticks, sounds = fp_slots(w)
+    trig = list(w["triggers"])
+    first = len(triggers)
+    tinfo = []
+    for t in trig:
+        rec, info = trigger_record(t, reg)
+        triggers.append(rec)
+        tinfo.append(info)
+    if first + len(trig) > 255:
+        raise ValueError(f"{path}: first trigger {first} does not fit the u8 index")
+    zoom = pair(w["zoom magnification range"])
+    label = (w["label"] or "").encode("latin-1")[:4]
+    ri = lambda f: int(mag[f]) if mag is not None else 0
+    chamber = int(round(float(mag["chamber time"]) * TICKS)) if mag is not None else 0   # weapons.c:1591 weapon_magazine_start_chamber timer
+    if chamber > 255:
+        raise ValueError(f"{path}: chamber time {chamber} ticks does not fit u8")
+    charge = charge_sound(w)
+    record = struct.pack(WEAPON, tag.index, label, int(w["weapon flags"]),
+                         enum(w, "weapon type"), enum(w, "secondary trigger mode"), len(trig), first,
+                         ri("rounds recharged"), ri("rounds total initial"), ri("rounds reserved maximum"), ri("rounds loaded maximum"),
+                         ri("rounds reloaded"), int(mag["flags"]) if mag is not None else 0, len(mags), recoil_ticks(w),
+                         float(w["heat recovery threshold"]), float(w["overheated threshold"]), float(w["heat detonation threshold"]),
+                         float(w["heat detonation fraction"]), float(w["heat loss rate"]),
+                         float(w["age heat recovery penalty"]), float(w["age rate of fire penalty"]),
+                         float(w["age misfire start"]), float(w["age misfire chance"]), float(w["ready time"]),
+                         idx(w["first person model"]), idx(w["first person animations"]), idx(w["hud interface"]),
+                         idx(w["pickup sound"]), idx(w["ready effect"]), idx(w["overheated"]), ammo_eq,
+                         ammo_n, int(w["pickup text index"]) & 0xFFFF, *ticks, *sounds, idx(w["player melee damage"]),
+                         idx(w["model"]), int(w["zoom levels"]) & 0xFF, chamber, float(zoom[0]), float(zoom[1]), charge)
+    info = dict(tag=tag.index, path=path, label=label.decode(), model=idx(w["model"]), fp_model=idx(w["first person model"]),
+                hud=idx(w["hud interface"]), magazine=[ri("rounds loaded maximum"), ri("rounds total initial"),
+                ri("rounds reserved maximum")], ammo=[ammo_eq, ammo_n], recoil_ticks=recoil_ticks(w),
+                fp_ticks=dict(zip(FP_SLOTS, ticks)), fp_sound=dict(zip(FP_SLOTS, sounds)), triggers=tinfo,
+                chamber_ticks=chamber, magazine_flags=int(mag["flags"]) if mag is not None else 0, charge_sound=charge)
+    return record, info
+
+
+def bind_nodes(model):
+    """Bind pose of every node of a gbxmodel tag node, model space (the node chain of bind_triangles)."""
+    world = []
+    for n in model["nodes"]:
+        local = cp.local_matrix(n["default rotation"], n["default translation"])
+        parent = n["parent node index"]
+        world.append(local if parent < 0 else cp.matmul(world[parent], local))
+    return world
+
+
+def trigger_markers(model, name):
+    """[(pos, forward)] of a model marker in the bind pose, model frame: permutation 0 (object_get_marker_by_name gives the instances of the
+    object's permutation; a placed vehicle is variant 0 here), else every instance; duplicates dropped; at most MOUNT_MARKERS."""
+    if model is None:
+        return []
+    world = bind_nodes(model)
+    out = []
+    for mk in model["markers"]:
+        if mk["name"] != name:
+            continue
+        instances = list(mk["instances"])
+        perm0 = [i for i in instances if i["permutation index"] == 0]
+        for ins in perm0 or instances:
+            node = ins["node index"]
+            if not 0 <= node < len(world):
+                continue
+            m = cp.matmul(world[node], cp.local_matrix(ins["rotation"], ins["translation"]))
+            row = (tuple(round(m[r][3], 6) for r in range(3)), tuple(round(m[r][0], 6) for r in range(3)))
+            if row not in out:
+                out.append(row)
+    if len(out) > MOUNT_MARKERS:
+        raise ValueError(f"marker {name!r}: {len(out)} instances (max {MOUNT_MARKERS})")
+    return out
+
+
+def aim_class(vehi, label):
+    """The weapon class of the vehicle antr's `stand` seat (units.c unit_animation_set_seat; the vehicle's own seat) whose weapon types hold the
+    weapon label, else the first class; None without a graph or a class."""
+    graph = vehi["animation graph"]
+    if not graph:
+        return None
+    units = list(graph.tag.node["units"])
+    seat = next((u for u in units if (u["label"] or "").lower() == "stand"), units[0] if units else None)
+    if seat is None or not seat["weapons"]:
+        return None
+    want = (label or "").lower()
+    for cls in seat["weapons"]:
+        if any((wt["label"] or "").lower() == want for wt in cls["weapon types"]):
+            return cls
+    return seat["weapons"][0]
+
+
+def mount_record(vehi_tag, weapon_index, weap_tag):
+    """One wpn_mount_t: where a vehicle's weapon fires from and how its aim moves (OpenCE units.c :5833-5880 unit_update aiming,
+    :7543 unit_clip_to_aiming_bounds, :11497-11550 the aiming screen bounds; weapons.c:2373 trigger_create_projectiles markers)."""
+    v = vehi_tag.node
+    label = weap_tag.node["label"] or ""
+    cls = aim_class(v, label)
+    flags = 0
+    yaw_lo = yaw_hi = pitch_lo = pitch_hi = 0.0
+    if cls is not None:
+        anims = cls["animations"]
+        still = anims[AIM_STILL]["animation"] if len(anims) > AIM_STILL else None
+        if still is not None and still >= 0:
+            flags |= 1
+        yaw_lo = -float(cls["right frame count"]) * float(cls["right yaw per frame"])
+        yaw_hi = float(cls["left frame count"]) * float(cls["left yaw per frame"])
+        pitch_lo = -float(cls["down pitch frame count"]) * float(cls["down pitch per frame"])
+        pitch_hi = float(cls["up pitch frame count"]) * float(cls["up pitch per frame"])
+    if int(v["vehicle flags"]) & VEHICLE_AI_WEAPON_CANNOT_ROTATE:
+        flags |= 2
+    if int(v["flags"]) & UNIT_HAS_NO_AIMING:
+        flags |= 4
+    if int(v["flags"]) & UNIT_FIRES_FROM_CAMERA:
+        flags |= 8
+    model = v["model"].tag.node if v["model"] else None
+    markers = [trigger_markers(model, "primary trigger"), trigger_markers(model, "secondary trigger")]
+    flat = []
+    for rows in markers:
+        for k in range(MOUNT_MARKERS):
+            pos, fwd = rows[k] if k < len(rows) else ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+            flat += [*pos, *fwd]
+    record = struct.pack(MOUNT, vehi_tag.index, weapon_index, len(markers[0]), len(markers[1]), flags, yaw_lo, yaw_hi, pitch_lo, pitch_hi,
+                         float(v["aiming velocity maximum"]) / TICKS, float(v["aiming acceleration maximum"]) / (TICKS * TICKS), *flat)
+    info = dict(vehi=vehi_tag.index, path=vehi_tag.path, weapon=weapon_index, weapon_path=weap_tag.path, flags=flags,
+                aim_screen=bool(flags & 1), cannot_rotate=bool(flags & 2), yaw=(yaw_lo, yaw_hi), pitch=(pitch_lo, pitch_hi),
+                aim_velocity=float(v["aiming velocity maximum"]), aim_accel=float(v["aiming acceleration maximum"]),
+                primary=[dict(pos=p, forward=f) for p, f in markers[0]], secondary=[dict(pos=p, forward=f) for p, f in markers[1]])
+    return record, info
+
+
+def vehicle_weapon_records(m, triggers, reg):
+    """v6: the vehicles' weapons (units.c unit_new gives a unit every weapon of its `weapons` block; a vehicle's are invisible, attached to it), the
+    AI fire rows of their `actor firing parameters`, and one mount per vehicle palette type that has a weapon. -> (weapons, vfire, mounts, infos)."""
+    scn = m.by_id[m.scenario_id].node
+    order, owner = [], {}
+    vehis = []
+    for entry in scn["vehicle palette"]:
+        dep = entry["name"]
+        if not dep or dep.cls != "vehi" or dep.tag.index in [t.index for t in vehis]:
+            continue
+        vehis.append(dep.tag)
+        for slot in dep.tag.node["weapons"]:
+            weap = slot["weapon"]
+            if weap and weap.tag.index not in owner:
+                owner[weap.tag.index] = weap.tag
+                order.append(weap.tag)
+    if len(order) > MAX_VEHICLE_WEAPONS:
+        raise ValueError(f"{len(order)} vehicle weapons (max {MAX_VEHICLE_WEAPONS}, src/weapon.h)")
+    weapons, vfire, infos = [], [], []
+    index = {}
+    for k, tag in enumerate(order):
+        index[tag.index] = len(ORDER) + k
+        record, info = pack_weapon(tag, tag.path, len(ORDER) + k, triggers, reg)
+        weapons.append(record)
+        afp = tag.node["actor firing parameters"]
+        if afp:
+            row, finfo = ai_fire_record(afp.tag, afp.tag, "", None)
+        else:
+            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 44), 0), None
+        vfire.append(row)
+        info["index"] = len(ORDER) + k
+        info["firing"] = finfo
+        infos.append(info)
+    mounts, minfo = [], []
+    for vt in sorted(vehis, key=lambda t: t.index):
+        slots = [s["weapon"] for s in vt.node["weapons"] if s["weapon"]]
+        if not slots:
+            continue
+        rec, info = mount_record(vt, index[slots[0].tag.index], slots[0].tag)   # units.c: the vehicle's current weapon is its first
+        mounts.append(rec)
+        minfo.append(info)
+    if len(mounts) > MAX_MOUNTS:
+        raise ValueError(f"{len(mounts)} vehicle mounts (max {MAX_MOUNTS})")
+    return weapons, vfire, mounts, infos, minfo
 
 
 def grenade_records(m, reg):
@@ -1032,6 +1250,13 @@ def build(m):
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
+    # v6: the vehicle weapons after every player and actor trigger (the trigger and projectile indices of v5 stay as they were)
+    vweapons, vfire, mounts, vwinfo, minfo = vehicle_weapon_records(m, triggers, reg)
+    # v6 (G / V2 run-over): matg `falling damage` `vehicle collision damage` (physics.c:1150 physics_compute_biped_collision), its jpt! in the damage block
+    falling = m.find("matg")[0].node["falling damage"]
+    vc_dep = falling[0]["vehicle collision damage"] if len(falling) else None
+    vc_index, vc_values = reg.damage.add(vc_dep), damage_values(vc_dep)
+    weapons = weapons + vweapons
     if len(reg.damage.records) > MAX_DAMAGES or len(bodies.records) > MAX_BODIES:
         raise ValueError(f"{len(reg.damage.records)} damage effects / {len(bodies.records)} bodies (max {MAX_DAMAGES} / {MAX_BODIES}, src/weapon.c)")
     difficulty, dinfo = difficulty_record(m)
@@ -1045,19 +1270,25 @@ def build(m):
         if n > limit:
             raise ValueError(f"{n} {what} (max {limit}, src/weapon.c)")
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
-              [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)])
+              [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
+              vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
+                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)])
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
         offs.append(off)
         off += sum(len(b) for b in block)
     assert len(aifire) == len(variants) and len(reg.damage_rows) == len(reg.records)
+    assert len(reg.trigger_sounds) == len(triggers) and len(reg.super_sounds) == len(reg.records) and len(melees) == len(ORDER)
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
-                      offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12])
+                      offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12],
+                      len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values)
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
-                     difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body)
+                     difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body,
+                     vehicle_weapons=vwinfo, mounts=minfo,
+                     vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values))
 
 
 def main(argv):
@@ -1070,7 +1301,7 @@ def main(argv):
     present = sum(1 for w in info["weapons"] if not w.get("missing"))
     print(f"weapons.bin: {len(info['weapons'])} weapons ({present} present), {len(info['grenades'])} grenades, "
           f"{len(info['variants'])} variants, {len(info['items'])} items, {len(info['projectiles'])} projectiles, "
-          f"{len(info['damage'])} damage effects, {len(info['bodies'])} bodies, {len(data)} bytes")
+          f"{len(info['damage'])} damage effects, {len(info['bodies'])} bodies, {len(info['vehicle_weapons'])} vehicle weapons, {len(info['mounts'])} mounts, {len(data)} bytes")
 
 
 if __name__ == "__main__":

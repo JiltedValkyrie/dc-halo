@@ -208,7 +208,7 @@ int main(int argc, char **argv) {
     test_fall_on_the_floor();
     test_fall_along_a_wall();
     test_flights();
-    CHECK(sizeof(vehicles_t) <= 4096, "vehicles_t %zu bytes", sizeof(vehicles_t));
+    CHECK(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES, "vehicles_t %zu bytes", sizeof(vehicles_t));
     printf("sizeof(vehicle_t) %zu, sizeof(vehicles_t) %zu\n", sizeof(vehicle_t), sizeof(vehicles_t));
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");
