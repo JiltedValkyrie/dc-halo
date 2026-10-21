@@ -164,9 +164,32 @@ static int level_paused;   /* the level was left with START: CAMPAIGN reads RESU
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
     static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-    static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >" };
-    static const char *const reflection_levels[] = { "< OFF >", "< BASIC >", "< MEDIUM >", "< FULL >" };
-    static const char *const lighting[] = { "< SIMPLE >", "< LIGHTMAP >", "< LIGHTMAP + LIGHTS >" };
+    /* Value names say what the value does (user 2026-10-21); the hint of each value says what it costs */
+    static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
+    static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards early. Least CPU.",
+                                               "Halo's medium models (Chief 1134 tris), cards by size. Some CPU.",
+                                               "Halo's high models (Chief 1605) while the budget lasts. More CPU.",
+                                               "Halo's super high (Chief 2023, full Xbox). Most CPU." };
+    static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
+    static const char *const wall_notes[] = { "No shine; glass is only tinted. Costs nothing.",
+                                              "Chrome slides on metal walls (3000 verts) and on glass. Some CPU.",
+                                              "Chrome tinted by each map's colour (6000 verts), glass chrome. More CPU.",
+                                              "Halo's real reflection maps on walls and glass. Most CPU + VRAM.",
+                                              "Chrome on all glass only, no wall shine. Little CPU." };
+    static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
+    static const char *const vehicle_notes[] = { "No shine on vehicle bodies. Costs nothing.",
+                                                 "Chrome on the vehicle you ride. Little CPU, no VRAM.",
+                                                 "Real maps on yours and vehicles in reach. More CPU + VRAM.",
+                                                 "Real maps on every vehicle. Most CPU + VRAM." };
+    static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
+    static const char *const armour_notes[] = { "No shine on the Chief's visor. Costs nothing.",
+                                                "Visor shine on its base mesh. Little CPU.",
+                                                "4x finer visor + chrome on near enemies' armour. More CPU.",
+                                                "16x finer visor + all his armour + enemies. Most CPU." };
+    static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >" };
+    static const char *const lighting_notes[] = { "One grey sun in every room. Least CPU.",
+                                                  "Models take the light under them, as Halo. Little CPU.",
+                                                  "Also alarm lights, fires and screens light models and walls. Most CPU." };
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
     value[0] = 0;
@@ -179,7 +202,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
-            *note = width >= 640 ? "Full 640x480. Sharp; game changes after menu exit and reload." : "320x240, pixel doubled: faster, HUD softer. Game changes after menu exit and reload.";
+            *note = width >= 640 ? "640x480: sharp. Most VRAM for the picture. Applies on reload." : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
             snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
@@ -187,63 +210,70 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
-            *label = "DRAW DISTANCE"; *note = "Shorter is faster; fog hides the far edge.";
+            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles (CPU); fog hides the edge.";
             snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Detail texture range, world units.";
+            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu. Each wall in range: 1 more pass.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
             break;
         case VROW_BUMP:
-            *label = "BUMP MAP"; *note = "Real PVR bump lighting range, world units.";
+            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, wu. 1 more pass + small maps in VRAM.";
             if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies: draw range, wu. Enemies always.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu. Farther: more CPU.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
             break;
         case VROW_OBJECT_DETAIL:
-            *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer heroes.";
+            *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", levels[v->object_detail]); break;
         case VROW_OBJECT_LIGHTING:
-            *label = "OBJECT LIGHTING"; *note = v->object_lighting == VIDEO_LIGHTING_LIGHTS ? "Plus alarm lights and fires light walls and characters."
-                                               : "Lightmap: characters take the room's light. Simple: faster.";
+            *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
             snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
         case VROW_OBJECT_SHADOWS:
-            *label = "OBJECT SHADOWS"; *note = video_shadow_volume[v->object_shadows] ? "Heroes cast hard shadows in cutscenes. Applies on next load."
-                                                      : "Soft round shadows under the nearest characters.";
+            *label = "OBJECT SHADOWS";
+            *note = video_shadow_cap[v->object_shadows] <= 0 ? "No shadows. Costs nothing."
+                  : video_shadow_volume[v->object_shadows] ? "+ hard hero shadows in cutscenes: 70-262 KB VRAM. On reload."
+                  : video_shadow_cast[v->object_shadows] ? "Soft blobs leaning from the room's light. 1 ray each (CPU)."
+                  : "Soft blobs straight under the nearest. 1 ray each (CPU).";
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
-            else if (video_shadow_volume[v->object_shadows]) { snprintf(value, cap, "< %d VOLUME >", video_shadow_heroes[v->object_shadows]); }   /* level.c draw_shadow_volumes */
-            else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d CAST >", video_shadow_cap[v->object_shadows]); }
-            else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
+            else if (video_shadow_volume[v->object_shadows])   /* level.c draw_shadow_volumes: blobs + hard hero volumes */
+                snprintf(value, cap, "< %d + %d HARD >", video_shadow_cap[v->object_shadows], video_shadow_heroes[v->object_shadows]);
+            else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d SLANTED >", video_shadow_cap[v->object_shadows]); }
+            else { snprintf(value, cap, "< %d BLOBS >", video_shadow_cap[v->object_shadows]); }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
-            *label = "ARMOUR DETAIL"; *note = "Fine metal grain on the Chief's armour and hands.";
+            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_WALL_REFLECTIONS:
-            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: chrome. Full: real. Glass always on.";   /* glass: chrome below FULL (level.c draw_glass_chunk) */
-            snprintf(value, cap, "%s", reflection_levels[v->reflection_environment]); break;
+            *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
+            snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
-            *label = "REFLECTION DISTANCE"; *note = "Reflection range, world units. Grows when zoomed.";
+            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, wu (more when zoomed). Farther: more CPU.";
             snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
         case VROW_VEHICLE_REFLECTIONS:
-            *label = "VEHICLE REFLECTIONS"; *note = "Basic: yours. Medium: near. Full: all. Glass: on.";   /* glass: chrome below FULL (level.c draw_glass_part) */
-            snprintf(value, cap, "%s", reflection_levels[v->reflection_vehicles]); break;
+            *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
+            snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
-            *label = "ARMOUR REFLECTIONS"; *note = "Chief visor detail. Medium and Full: enemy chrome.";
-            snprintf(value, cap, "%s", reflection_levels[v->reflection_armour]); break;
+            *label = "ARMOUR SHINE"; *note = armour_notes[v->reflection_armour];
+            snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
-            *label = "PARTICLES"; *note = "Sprites, steam/fire emitters. Xtreme: all, full rate.";
-            if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< XTREME >");
+            *label = "PARTICLES";
+            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, every steam/fire emitter at full rate. Most CPU."
+                  : v->particles == 2 ? "128 sprites, 16 nearest emitters, enemies splash. More CPU."
+                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate. Some CPU."
+                  : "32 sprites, 4 nearest emitters at half rate. Least CPU.";
+            if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
         case VROW_FLASHLIGHT:
-            *label = "FLASHLIGHT ON OBJECTS"; *note = "Off: the flashlight lights the world only.";
+            *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props. CPU per vertex." : "Flashlight lights walls only. Cheaper.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = "2X: smoother edges, more GPU. Applies on reload.";
+            *label = "ANTI-ALIASING"; *note = v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. 2x graphics chip + picture VRAM. On reload." : "No edge smoothing. Least graphics chip work and VRAM.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;

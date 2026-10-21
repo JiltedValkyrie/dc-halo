@@ -155,7 +155,7 @@ class CompiledTests(unittest.TestCase):
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
                             str(src), "-lm", "-o", str(exe)], check=True)
             lines = subprocess.run([str(exe)], input=text, capture_output=True, text=True, check=True).stdout.splitlines()
-        self.assertEqual(lines[-1].split(), ["1", "1", "1", "2", "1"])   # OFF, BASIC, MEDIUM: matcap; FULL: the sphere map, or the matcap without one
+        self.assertEqual(lines[-1].split(), ["0", "0", "1", "2", "1"])   # OFF, BASIC: none; MEDIUM: matcap; FULL: the sphere map, or the matcap without one
         out = np.array([[float(x) for x in ln.split()] for ln in lines[:-1]])
         nu = n / np.linalg.norm(n, axis=1)[:, None]
         np.testing.assert_allclose(out[:, :3], er.glass_reflection_colour((0.45, 0.43, 0.56, 0.2), (0.84, 0.83, 0.87, 1.0), -nu[:, 2]), atol=2e-4)
@@ -231,7 +231,7 @@ class WiringTests(unittest.TestCase):
         self.assertLess(tint, lst.index("draw_glass_chunk(c, grow);"))
         self.assertLess(lst.index("draw_chunk(c);"), lst.rindex("draw_glass_chunk(c, grow);"))   # the reflection after the base pass
         chunk = body("static void draw_glass_chunk(")
-        for needle in ("glass_refl_mode(env_refl, VIDEO_REFL_FULL, 1)", "env_header(t, &entries[entry], &header);", "matcap_tex_ready()",
+        for needle in ("glass_refl_mode(glass_refl, 2, 1)", "env_header(t, &entries[entry], &header);", "matcap_tex_ready()",
                        "world_env_mode = 3;", "world_env_mode = 4;", "c->vertex_count > glass_left"):
             self.assertIn(needle, chunk)
         xform = body("static inline __attribute__((always_inline)) void xform_glass_chunk(")
@@ -247,7 +247,7 @@ class WiringTests(unittest.TestCase):
         self.assertLess(tint, regions.index("draw_part(m, part, use_lighting, m->cull[shader]);"))
         self.assertLess(regions.index("draw_part(m, part, use_lighting, m->cull[shader]);"), regions.rindex("draw_glass_part(m, part, glass, m->cull[shader]);"))
         part = body("static void draw_glass_part(")
-        self.assertIn("draw_glass_vehicle ? vehicle_refl : env_refl", part)
+        self.assertIn("glass_refl_mode(glass_refl, 2, 1)", part)   # every glass follows WALL + GLASS SHINE (v25)
         self.assertIn("vertex_count > glass_left", part)
         self.assertNotIn("pose_part_culled", part)
         load = body("static int load_model(model_t *m")

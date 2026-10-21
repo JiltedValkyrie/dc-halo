@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 24 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 25 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -100,16 +100,16 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
     a.video.reflection_environment = a.video.reflection_vehicles = VIDEO_REFL_BASIC;   /* before v17 Performance stored BASIC wall / vehicle reflections */
-    settings_pack(&a, blob); blob[4] = 10;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_2X);
+    settings_pack(&a, blob); blob[4] = 10;   /* v25: Performance's anti-aliasing is OFF again */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_OFF);
     /* Version 12: a version 11 Performance save (the preset stored OFF) becomes 2X. The same options saved at version 12 were a hand-picked OFF and stay CUSTOM. */
     video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
     a.video.reflection_environment = a.video.reflection_vehicles = VIDEO_REFL_BASIC;   /* before v17 Performance stored BASIC wall / vehicle reflections */
     a.video.anti_aliasing = VIDEO_AA_OFF;
     settings_pack(&a, blob); blob[4] = 11;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_2X);
-    blob[4] = 12;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.anti_aliasing == VIDEO_AA_OFF);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_OFF);
+    blob[4] = 12;   /* v25: the v12 hand-picked OFF is the Performance preset's value now */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_OFF);
     /* Version 13: a version 12 Balanced save (12 wu detail, bump off) becomes 6 wu and 6 wu. The same pair saved at version 13 was a hand-picked mix and stays CUSTOM. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
@@ -165,7 +165,7 @@ int main(void) {
     /* Version 17 (the chrome matcap): Performance WALL / VEHICLE REFLECTIONS OFF, Balanced walls BASIC. A v16 or older Performance save stored
      * BASIC / BASIC and takes OFF / OFF; a v16 Balanced save stored MEDIUM walls and takes BASIC; a v15 Balanced (BASIC) is Balanced as it is;
      * a hand-picked BASIC / BASIC mix stays; the same Performance-with-BASIC saved at v17 was hand-picked and stays CUSTOM. */
-    assert(video_presets[VIDEO_PRESET_DEFAULT].reflection_environment == VIDEO_REFL_BASIC && video_presets[VIDEO_PRESET_DEFAULT].reflection_vehicles == VIDEO_REFL_BASIC &&
+    assert(video_presets[VIDEO_PRESET_DEFAULT].reflection_environment == VIDEO_WALL_GLASS && video_presets[VIDEO_PRESET_DEFAULT].reflection_vehicles == VIDEO_REFL_BASIC &&   /* v25: GLASS ONLY */
            video_presets[VIDEO_PRESET_PERFORMANCE].reflection_environment == VIDEO_REFL_OFF && video_presets[VIDEO_PRESET_PERFORMANCE].reflection_vehicles == VIDEO_REFL_OFF &&
            video_presets[VIDEO_PRESET_PERFORMANCE].reflection_armour == VIDEO_REFL_BASIC);
     menu_init(&a);
@@ -186,12 +186,12 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     a.video.reflection_environment = VIDEO_REFL_MEDIUM;   /* v16 Balanced */
     settings_pack(&a, blob); blob[4] = 16;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_REFL_BASIC);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS);
     blob[4] = 15;   /* MEDIUM was hand-picked at v15 */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.reflection_environment == VIDEO_REFL_MEDIUM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob); blob[4] = 15;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_REFL_BASIC);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS);
     /* Version 9's exact old Fidelity table is now Xtreme; a custom version-9 mix would stay untouched. */
     menu_init(&a);
     a.video.res_index = 1; a.video.draw_distance = VIDEO_DRAW_COUNT - 1; a.video.object_detail = 2; a.video.particles = 2; a.video.flash_objects = 1;
@@ -207,7 +207,7 @@ int main(void) {
     assert(b.video.draw_distance == VIDEO_DRAW_COUNT - 1 && b.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
            b.video.particles == VIDEO_PARTICLE_COUNT - 1 && b.video.flash_objects == 1 &&
            b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && b.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
-           b.video.reflection_environment == VIDEO_REFL_LEVELS - 1 && b.video.reflection_vehicles == VIDEO_REFL_LEVELS - 1 &&
+           b.video.reflection_environment == VIDEO_WALL_COUNT - 1 && b.video.reflection_vehicles == VIDEO_REFL_LEVELS - 1 &&
            b.video.reflection_armour == VIDEO_REFL_LEVELS - 1 && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 &&
            b.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && b.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
     /* versions 6 to 8 (reflection quality OFF / BASIC / FULL, a selected target, three toggles at 310-314): a save that was a preset stays that
@@ -224,7 +224,7 @@ int main(void) {
             if (version < 8) blob[317] = 0xEE;
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 &&
-                   b.video.reflection_environment >= VIDEO_REFL_OFF && b.video.reflection_environment <= VIDEO_REFL_FULL &&
+                   b.video.reflection_environment >= VIDEO_REFL_OFF && b.video.reflection_environment < VIDEO_WALL_COUNT &&   /* GLASS ONLY (v25) is the 5th */
                    b.video.reflection_armour >= VIDEO_REFL_OFF && b.video.reflection_armour <= VIDEO_REFL_FULL);
         }
     /* a version 6 custom mix maps each target: FULL quality with the environment toggle -> the real wall reflection, the vehicles toggle off -> off,
@@ -290,7 +290,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 25;
+    blob[4] = 26;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -365,7 +365,7 @@ int main(void) {
     a.video.object_shadows = 2;
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_VOLUME_4);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_DEFAULT);   /* 8 blobs again since v25 */
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     settings_pack(&a, blob); blob[4] = 23;
@@ -407,6 +407,35 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == VIDEO_PARTICLE_XTREME);
+    /* Version 25 (presets cheapest -> most expensive): a v24 save of each preset, with the values v24 stored, loads as that preset's v25 values */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+    a.video.anti_aliasing = VIDEO_AA_2X; a.video.detail_distance = 2;
+    settings_pack(&a, blob); blob[4] = 24;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.anti_aliasing == VIDEO_AA_OFF &&
+           b.video.detail_distance == 1);
+    video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+    a.video.reflection_environment = VIDEO_REFL_BASIC; a.video.object_shadows = VIDEO_SHADOW_VOLUME_4; a.video.reflection_distance = 0;
+    settings_pack(&a, blob); blob[4] = 24;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS &&
+           b.video.object_shadows == 2 && b.video.reflection_distance == 1);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+    a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
+    settings_pack(&a, blob); blob[4] = 24;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.bump_distance == 4 &&
+           b.video.reflection_vehicles == VIDEO_REFL_MEDIUM);
+    a.video.particles = 0;   /* hand-picked: keeps its v24 values */
+    settings_pack(&a, blob); blob[4] = 24;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.bump_distance == 0 &&
+           b.video.reflection_vehicles == VIDEO_REFL_FULL);
+    a.video.reflection_environment = VIDEO_WALL_GLASS;   /* the new value packs and reads back */
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_WALL_GLASS);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

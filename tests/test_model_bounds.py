@@ -20,9 +20,12 @@ SOURCE = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
 FLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
 
 
+XFORM = (ROOT / "src/bsp_xform.h").read_text(encoding="utf-8", errors="replace")   # outcode_k and OUT_* moved there with the BSP transform loops
+
+
 def outcode_header():
-    guard = re.search(r"^#define GUARD .*$", SOURCE, re.M).group()
-    planes = re.search(r"^#define OUT_PLANES.*?(?=^static inline __attribute__\(\(always_inline\)\) uint8_t outcode\()", SOURCE, re.S | re.M).group()
+    guard = re.search(r"^#define GUARD .*$", XFORM, re.M).group()
+    planes = re.search(r"^#define OUT_PLANES.*?(?=^/\* The four side planes alone)", XFORM, re.S | re.M).group()
     return "#include <stdint.h>\n#include <math.h>\n" + guard + "\n" + planes
 
 

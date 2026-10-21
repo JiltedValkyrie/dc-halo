@@ -37,6 +37,7 @@ typedef struct {
     const coll_model_t *model;   /* the machine's OpenCE collision node (NULL: lo..hi is a plain box) */
     float to_node_bind[12];      /* model space -> that node's bind space, 3x4 row major */
     float to_node[12];           /* model space -> that node's CURRENT space (to_node_bind * inverse skin) */
+    uint8_t featured;            /* the caller made this part a feature of the biped mover (doorfeat.pak): devices_trace_unfeatured skips it while its device is at rest */
 } device_box_t;
 typedef struct {
     device_t dev[DEVICE_NAMES];
@@ -78,6 +79,9 @@ void devices_box_pose(devices_t *d, unsigned box, const float inv_skin[12], cons
 /* Expanded oriented box sweep. Returns fraction, writes world normal on a hit. */
 void devices_set_absent(devices_t *d, unsigned id, int absent);   /* an absent machine is not solid until its object_create */
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
+/* devices_trace without the featured boxes of devices at rest (the biped mover's post clip: those panels are features of its collision_move_pill). */
+float devices_trace_unfeatured(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
+int devices_box_at_rest(const devices_t *d, unsigned box);   /* its device does not move (position velocity 0) and is present */
 /* devices_trace that also names the device (the placement id) it hit first, -1 on a miss. */
 float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id);
 /* machine_try_to_open_with_damage (device_machines.c:170): a machine placed "opened by melee attack" (machine flag bit 3) is set to its

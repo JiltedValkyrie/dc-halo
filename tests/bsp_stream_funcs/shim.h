@@ -1,0 +1,70 @@
+/* Host shim for tests/bsp_stream_test.c: the KOS / PVR pieces the BSP vertex path touches, and the stubs for the heavy level.c functions that
+ * draw_chunk only reaches in modes the harness does not drive (glass / env / matcap passes, detail pool, lightmap layer, dynamic lights, ...).
+ * test_bsp_stream.py parses this file with the same C splitter it uses for level.c: every name DEFINED here is "provided" and is never extracted
+ * from level.c. Add a stub here when a new level.c helper pulls in too much (the extractor says which name it could not close).
+ * pvr_dr_target / pvr_dr_commit / pvr_prim append the emitted TA words to bsp_stream[] (32 B each) so the driver can hash or dump them. */
+#ifndef BSP_STREAM_SHIM_H
+#define BSP_STREAM_SHIM_H
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "flashlight.h"
+#include "detail_fade.h"
+#include "texanim.h"
+
+#define DETAIL_PASS 1
+#define PVR_CMD_VERTEX 0xe0000000u
+#define PVR_CMD_VERTEX_EOL 0xf0000000u
+#define PVR_BLEND_ZERO 0
+#define PVR_BLEND_ONE 1
+#define PVR_BLEND_DESTCOLOR 2
+#define PVR_BLEND_SRCALPHA 4
+#define PVR_BLEND_INVSRCALPHA 5
+
+typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
+typedef struct { uint32_t cmd, mode1, mode2, mode3, d1, d2, d3, d4; } pvr_poly_hdr_t;
+_Static_assert(sizeof(pvr_vertex_t) == 32 && sizeof(pvr_poly_hdr_t) == 32, "TA words are 32 bytes");
+
+/* the emitted stream: a flat array of 32 byte units (vertices and headers, in submission order) */
+extern uint8_t *bsp_stream;
+extern size_t bsp_stream_len, bsp_stream_cap;
+extern uint32_t bsp_stream_hash_a, bsp_stream_hash_b;
+extern uint64_t bsp_stream_hash64;
+void bsp_stream_push(const void *p, size_t n);
+
+/* poisoned scratch ring: a field the code does not write shows as 0xA5A5A5A5 in the stream, so OLD and NEW must agree on every field */
+static pvr_vertex_t bsp_dr_ring[8];
+static unsigned bsp_dr_next;
+static inline pvr_vertex_t *pvr_dr_target(void) {
+    pvr_vertex_t *v = &bsp_dr_ring[bsp_dr_next++ & 7u];
+    memset(v, 0xA5, sizeof(*v));
+    return v;
+}
+static inline void pvr_dr_commit(pvr_vertex_t *v) { bsp_stream_push(v, sizeof(*v)); }
+static inline void pvr_prim(const void *p, size_t n) { bsp_stream_push(p, n); }
+
+#define __attribute_unused__ __attribute__((unused))
+
+/* ---- stubs (names defined here are never extracted from level.c) ---- */
+struct bsp_chunk_fwd;
+static uint32_t h_floor_on;                       /* what flash_active() answers (the driver sets it per frame) */
+static inline int flash_active(void) { return (int)h_floor_on; }
+/* heavy passes draw_chunk only reaches in modes the harness does not drive (glass reflection 3/4, wall matcap 2, world env 1) */
+static void xform_glass_chunk(const void *c, const void *src, int sphere) { (void)c; (void)src; (void)sphere; abort(); }
+static void xform_world_matcap_chunk(const void *c, const void *src, int medium) { (void)c; (void)src; (void)medium; abort(); }
+static void xform_world_env_chunk(const void *c, const void *src) { (void)c; (void)src; abort(); }
+static void detail_store(const void *c) { (void)c; }                       /* material_detail_texture is NULL in the harness: draw_chunk never calls it */
+static void dyn_chunk(const void *c, const void *src) { (void)c; (void)src; }   /* dyn_lights_on is 0 */
+static int lm_take(const void *c) { (void)c; return 0; }                   /* no lightmap layer */
+static void lm_layer_fill(const void *c) { (void)c; }                      /* lm_uv_mode is 0 */
+static int screen_rect(const float (*q)[3], int n, float *r) { (void)q; (void)n; (void)r; return 0; }   /* portal_rects_on is 0: chunk_in_view never asks */
+
+#define VIDEO_REFL_OFF 0
+#define VIDEO_REFL_BASIC 1
+#define VIDEO_REFL_MEDIUM 2
+#define VIDEO_REFL_FULL 3
+#endif
