@@ -308,7 +308,9 @@ def base_map(shader):
         blend = n["framebuffer blend function"]
         # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: multiply is DESTCOLOR / ZERO, frame * texel. Drawn
         # as alpha blend it painted the shadow / pad map itself (the x10 Halo ring's night side, Cortana's holo pedestal).
-        kind = 3 if flags & 1 else 4 if reflection else 2 if blend in ("add", "alpha multiply add") else 5 if blend == "multiply" else 1
+        # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: component max is ONE / ONE with D3DBLENDOP_MAX (black leaves the frame alone).
+        # The PVR has no max op: drawn additive, which also lets black through (a10's command display `poa peremeter grid` was an opaque black disc).
+        kind = 3 if flags & 1 else 4 if reflection else 2 if blend in ("add", "alpha multiply add", "component max") else 5 if blend == "multiply" else 1
         return bm, kind
     if cls == "sgla":
         # A reflection cube cannot be pasted on glass using its surface UVs:
