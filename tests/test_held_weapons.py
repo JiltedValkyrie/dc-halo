@@ -212,5 +212,37 @@ class HeldAtlasTests(unittest.TestCase):
         self.assertNotIn("held", above)
 
 
+class AlwaysVisibleTests(unittest.TestCase):
+    """Weapons and grenades are never silently dropped (user ruling 2026-10-21): the card, else the mesh (src/level.c)."""
+    source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+
+    def test_held_atlases_keep_a_small_reserve(self):
+        reserve = int(re.search(r"#define CARD_VRAM_RESERVE \((\d+)u \* 1024u\)", self.source).group(1))
+        held = int(re.search(r"#define CARD_VRAM_RESERVE_HELD \((\d+)u \* 1024u\)", self.source).group(1))
+        self.assertLess(held, reserve)
+        self.assertIn("m->held_card && !cinema_mode ? CARD_VRAM_RESERVE_HELD : CARD_VRAM_RESERVE", self.source)
+
+    def test_a_held_weapon_is_captured_without_its_card(self):
+        body = level_function("capture_held")
+        self.assertNotIn("card_mem", body)
+        self.assertIn("if (w < 0) return;", body)
+
+    def test_cards_fall_back_to_the_mesh(self):
+        held = level_function("draw_held_cards")
+        self.assertIn("draw_weapon_mesh(h->model, h->pos, h->r);", held)
+        self.assertIn("DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH", held)
+        self.assertIn("define DROPPED_WEAPON_REACH 60.0f", self.source)
+        grenade = level_function("draw_grenade_card")
+        self.assertIn("draw_weapon_mesh(w, head, r);", grenade)
+        mesh = level_function("draw_weapon_mesh")
+        self.assertIn("draw_fade = 0.996f;", mesh)   # draw_regions draws every part on the translucent list while a fade is set
+        self.assertIn("draw_regions(m,", mesh)
+
+    def test_a_carded_actor_still_holds_its_weapon(self):
+        body = level_function("draw_models")
+        self.assertIn("capture_held_card(m, pl);", body)
+        self.assertLess(body.index("capture_held_card(m, pl);"), body.index("pose_cull.on = 0;"))
+
+
 if __name__ == "__main__":
     unittest.main()

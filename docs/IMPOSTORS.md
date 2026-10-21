@@ -304,6 +304,15 @@ Actors hold their weapon as a card at the hand.
 - Every weapon model the BSP already has (carried or placed) gets a resident card, so a swapped or dead-actor drop is visible. `load_cards` loads held weapon and grenade atlases before scenery atlases (they have no placement uses to rank by, so scenery cards could take the VRAM first).
 - Not verified on screen: the user boots the dev image.
 
+**Weapons and grenades always show (2026-10-21).** User boot: thrown grenades and fallen weapons were not drawn, armed enemies and marines often held nothing, a dead body's weapon never appeared. The ruling: every weapon except the Chief's is its card; if VRAM is full, its model.
+- Cause found in `load_cards`: a card loaded only while `pvr_mem_available() >= bytes + CARD_VRAM_RESERVE` (768 KB), and the cards load after every world and actor texture, so at 640x480 none of the weapon atlases (89 KB each, grenades 25 KB) fitted, and a card that is not resident was drawn as nothing (`capture_held`, `draw_held_cards`, `draw_grenade_card` each returned silently).
+- Held weapon and grenade atlases (`held_card` models) now keep a reserve of 192 KB (`CARD_VRAM_RESERVE_HELD`), scenery cards the old 768 KB.
+- A weapon or grenade without a resident card is drawn as its mesh (`level.c draw_weapon_mesh`: `draw_regions` on the translucent list at fade 0.996, so every part, nearly opaque; near geometry within 14 wu, the low one past it). The mesh textures upload lazily from the slack `fit_room` leaves; a part whose texture cannot upload draws nothing (`draw_part_missing`). `capture_held` no longer needs the card; it needs the model.
+- An armed actor drawn as its own card now has its weapon too (`capture_held_card`: the bind pose hand, as a far body in the bind pose).
+- A weapon lying on the ground (a drop of a dead actor or the player, `model_tag` 0) is drawn out to 60 wu (was 20), card or mesh.
+- Not changed (departure 4 stays): a dying actor's weapon is not in its hand during the death clip; it appears on the floor at the drop delay (`units.c:6817`). OpenCE also drops the carried grenades at death (`unit_died`); not ported (docs/WEAPON_AUDIT.md M4).
+- Boot: look at armed enemies and marines at 5, 15, 30 wu; a dead elite's rifle on the floor; a thrown frag and plasma grenade; serial lines `Object card skipped (VRAM)` say which atlas still fell back.
+
 ## Cortana card (2026-10-19)
 
 **Retired 2026-10-20:** the user ruled she is never a card (the Halo 2 Cortana mesh with OBJECT DETAIL tiers, docs/ASSETS.md "Halo 2 Cortana"); `characters\cortana\` is back in the EXCLUDE lists and the code below is unused. The user asked for Cortana as a high resolution card. Dreamcast adaptation, not OpenCE: OpenCE draws her mesh with the additive `cortana_body` / `cortana_hair` shaders (docs/CAMPAIGN_PRESENTATION.md); the card is 2 triangles instead of 2687 and the mesh is the fallback when the card cannot be had (the usual degrade policy).

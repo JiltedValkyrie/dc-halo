@@ -6805,7 +6805,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
     int w = held_models[a->weapon];
-    if (w < 0 || !models[w].card_mem || !models[w].card) return;
+    if (w < 0) return;   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
     anim_mat_t place, local, world;
     placement_matrix(pl, &place);
     if (skin) anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
@@ -6815,6 +6815,11 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->model = (uint16_t)w;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+}
+
+/* An armed actor drawn as its own card (or whose pose is the bind pose, far away): the weapon still goes to the hand of the bind pose. */
+static void capture_held_card(const model_t *m, const placement_t *pl) {
+    capture_held(m, pl, NULL);
 }
 
 /* The object's bounding sphere, as the screen rectangle of its box, against the portal rectangle of each visible cluster it
@@ -7031,6 +7036,7 @@ static void draw_models(int translucent) {
         if (mode == IMPOSTOR_DRAW_CARD) {
             card_queue[card_count++] = placement_order[k].i;
             placement_card[placement_order[k].i] = 1;
+            if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held_card(m, pl);   /* the card has no gun in its hand: the weapon's card goes there */
             continue;
         }
         if (mode == IMPOSTOR_DRAW_NONE) {
@@ -7211,8 +7217,38 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
     return 1;
 }
 
+/* A weapon or grenade model as its own mesh (Dreamcast fallback, the user's ruling 2026-10-21: every weapon but the Chief's is its card, "fallback to
+ * models if VRAM is full"): drawn on the translucent list at fade 0.996 (draw_regions draws every part there, nearly opaque), at pos with the
+ * placement rotation r (row-major, as held_card_t.r). Its textures upload lazily (texture_for_scope) from the slack fit_room leaves. Far past
+ * WEAPON_MESH_NEAR it takes the model's low geometry. A model with no textures resident draws nothing for those parts (draw_regions). */
+#define WEAPON_MESH_NEAR 14.0f
+static void draw_weapon_mesh(int w, const float pos[3], const float r[9]) {
+    if (w < 0 || w >= (int)model_count || verts_left <= 12) return;
+    const model_t *m = &models[w];
+    if (!m->data) return;
+    float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
+    placement_t tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.model = (uint16_t)w;
+    tmp.actor = -1;
+    tmp.scale = 1.0f;
+    tmp.anim.anim = -1;
+    memcpy(tmp.pos, pos, sizeof(tmp.pos));
+    memcpy(tmp.r, r, sizeof(tmp.r));
+    build_ctx(m, &tmp, NULL, NULL);
+    pose_cull.on = 0;
+    draw_part_missing = 0;
+    draw_fade = 0.996f;
+    draw_regions(m, dx * dx + dy * dy + dz * dz > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR, 1, 0);
+    draw_fade = 0.0f;
+}
+
+/* How far a weapon lying on the ground is drawn (wu): drops of dead actors and of the player; the flat card is small but must be found. */
+#define DROPPED_WEAPON_REACH 60.0f
+
 /* The weapons armed actors hold (capture_held): Dreamcast departure, a card instead of OpenCE's attached weapon object, with no
- * bias (the gun sits at its own depth against the hand and body, docs/IMPOSTORS.md held weapons). */
+ * bias (the gun sits at its own depth against the hand and body, docs/IMPOSTORS.md held weapons). A card that is not resident (VRAM) is the
+ * weapon's mesh instead (draw_weapon_mesh). */
 static void draw_held_cards(uint32_t argb) {
     uint32_t actor_cards = held_count;
     /* weapons lying on the ground that no placement shows (drops of the player and of dead actors, model_tag 0): the weapon's card
@@ -7224,11 +7260,16 @@ static void draw_held_cards(uint32_t argb) {
         int w = held_models[wk];
         if (w < 0 || !models[w].card_mem) {   /* not held by an actor here: the weapon's placed pickups in this BSP already have its card */
             uint32_t tag = weapon_def(wk)->model_tag;
+            int any = -1;
             for (uint32_t m = 0; m < model_count && tag != WPN_NONE; m++)
-                if (models[m].tag == tag && models[m].card_mem && models[m].card) { w = (int)m; break; }
+                if (models[m].tag == tag) {
+                    if (any < 0) any = (int)m;
+                    if (models[m].card_mem && models[m].card) { w = (int)m; break; }
+                }
+            if (w < 0 || !models[w].card_mem) w = w >= 0 ? w : any;   /* no card anywhere: the model, drawn as its mesh */
         }
         float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1];
-        if (w < 0 || !models[w].card_mem || !models[w].card || dx * dx + dy * dy > 400.0f) continue;
+        if (w < 0 || dx * dx + dy * dy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
         held_card_t *h = &held_cards[held_count++];
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         h->model = (uint16_t)w;
@@ -7239,7 +7280,10 @@ static void draw_held_cards(uint32_t argb) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
-        if (!im || !m->card_mem) continue;
+        if (!im || !m->card_mem) {   /* the atlas is not resident (VRAM): the weapon is its mesh */
+            draw_weapon_mesh(h->model, h->pos, h->r);
+            continue;
+        }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
         shz_vec3_t world = shz_vec3_add(shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]),
             shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(im->centre[0], im->centre[1], im->centre[2])));
@@ -7306,6 +7350,10 @@ static void draw_cards(void) {
  * particle textures still upload lazily during play) and the atlases under CARD_VRAM_MAX. A model left without one keeps
  * the gameplay mesh rules. Required cutscene cards are validated at the existing loading boundary. */
 #define CARD_VRAM_RESERVE (768u * 1024u)
+/* A weapon an armed actor holds and the grenades (held_card models) keep a quarter of that: they are drawn as these cards or not at all, and the
+ * 768 KB left every one of them out at 640x480 once the world textures had loaded (user boot 2026-10-21: weapons and grenades missing). A card
+ * that still does not fit falls back to the mesh (draw_weapon_mesh), whose small textures upload lazily from what is left. */
+#define CARD_VRAM_RESERVE_HELD (192u * 1024u)
 #define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
 
@@ -7424,7 +7472,7 @@ static void load_cards(void) {
         }
         uint32_t bytes = (im->tex_size + 31) & ~31u;
         pvr_ptr_t mem = NULL;
-        if (card_vram + bytes <= CARD_VRAM_MAX && pvr_mem_available() >= bytes + CARD_VRAM_RESERVE &&
+        if (card_vram + bytes <= CARD_VRAM_MAX && pvr_mem_available() >= bytes + (m->held_card && !cinema_mode ? CARD_VRAM_RESERVE_HELD : CARD_VRAM_RESERVE) &&
             (tex = memalign(32, bytes)) && loading_read(f, offset + im->tex_offset, tex, im->tex_size) &&
             (mem = pvr_mem_malloc(bytes)))
             pvr_txr_load(tex, mem, bytes);
@@ -7922,10 +7970,14 @@ static int draw_grenade_card(const gameplay_projectile_t *p, int slot, const flo
         const wpn_grenade_def_t *gd = weapon_grenade(g);
         if (!gd || gd->projectile_def != p->def) continue;
         int w = grenade_models[g];
-        if (w < 0 || !models[w].card_mem || !models[w].card) return 0;
+        if (w < 0) return 0;
         const model_t *m = &models[w];
         float spin = (float)(gameplay.tick * 3 + slot * 7) * 0.35f, c = shz_cosf(shz_fmodf(spin, 6.2831853f)), s = shz_sinf(shz_fmodf(spin, 6.2831853f));
         const float r[9] = { c, -s, 0, s, c, 0, 0, 0, 1 };   /* row-major, as held_card_t.r */
+        if (!m->card_mem || !m->card) {   /* the atlas is not resident (VRAM): the grenade is its mesh, never the dark dot */
+            draw_weapon_mesh(w, head, r);
+            return 1;
+        }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)r;
         shz_vec3_t world = shz_vec3_add(shz_vec3_init(head[0], head[1], head[2]),
             shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(m->card->centre[0], m->card->centre[1], m->card->centre[2])));
