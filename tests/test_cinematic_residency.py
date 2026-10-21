@@ -353,7 +353,7 @@ int main(void) {
             self.skipTest("host gcc unavailable")
         source = (ROOT / "src/level.c").read_text()
         macros = "\n".join(re.search(rf"^#define {name} .*$", source, re.M).group()
-                           for name in ("CARD_VRAM_RESERVE", "CARD_VRAM_MAX", "MOTION_CARD_RAM_MAX"))
+                           for name in ("CARD_VRAM_RESERVE", "CARD_VRAM_RESERVE_HELD", "CARD_VRAM_MAX", "MOTION_CARD_RAM_MAX"))
         motion_type = re.search(r"^typedef struct motion_card \{.*?^\} motion_card_t;", source, re.M | re.S).group()
         functions = "\n".join(extract_static(source, name) for name in
                               ("read_at", "model_card_requested", "load_cards", "load_motion_cards"))
