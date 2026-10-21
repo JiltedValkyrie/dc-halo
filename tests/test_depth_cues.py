@@ -110,7 +110,8 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("? !draw_veh_matcap && (", models)   # BASIC vehicle: the matcap, not the real pass
         self.assertIn("(placement_matcap && placement_matcap[k])", models)   # the translucent pass admits the enemy
         self.assertIn("memcpy(skin, matcap_skin[mc_mark - 1]", models)   # ... with the opaque pass's pose
-        self.assertIn("out->oargb = 0;", function("mstrip_send"))
+        self.assertIn("out->oargb = ship_fog_oargb;", function("mstrip_send"))   # 0 but for an enemy ship's vertex fog factor
+        self.assertIn("ship_fog_oargb = 0;", function("enemy_ship_fog"))
 
     def test_real_pass_is_full_and_cut(self):
         world = function("draw_world_reflections")
@@ -140,7 +141,9 @@ class LevelWiringTests(unittest.TestCase):
         fogged = function("prim_world")
         self.assertIn("PVR_BLEND_ONE", fogged)   # additive headers stay unfogged
         self.assertIn("~(3u << 22)", fogged)      # mode2 fog type bits -> TABLE (0)
-        self.assertNotIn("f.cmd |= 1u << 2;", fogged)   # no offset colour any more (the matcap is its own pass)
+        # no offset colour any more (the matcap is its own pass), except an enemy ship's VERTEX fog (its factor is the offset alpha, user 2026-10-21)
+        self.assertEqual(fogged.count("f.cmd |= 1u << 2;"), 1)
+        self.assertIn("if (fog && ship_vfog) {", fogged)
 
     def test_fog_update_per_frame(self):
         body = function("render_world")
