@@ -430,15 +430,35 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         need = [bsp / "a10a.dcc", bsp / "a10a.dcb", bsp / "a10a.dcv", ROOT / "assets_build/a10/campaign/ai.bin", ROOT / "assets_build/c40/weapons.bin"]
         if not cc or not all(n.exists() for n in need):
             self.skipTest("host gcc or the built a10 / c40 assets missing")
+        c40_dcm = ROOT / "assets_build/c40/bsp/c40_a.dcm"
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_flood_walk.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
                             "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
-                            *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c")], "-lm", "-o", str(exe)],
-                           check=True)
-            out = subprocess.run([str(exe), *map(str, need)], capture_output=True, text=True, cwd=ROOT)
+                            *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c", "actor_mover.c", "bipmove.c")],
+                            "-lm", "-o", str(exe)], check=True)
+            # the old mover (the fallback): coll_slide_height + coll_ground
+            out = subprocess.run([str(exe), *map(str, need)], capture_output=True, text=True, cwd=ROOT, env=dict(os.environ, AI_MOVER="old"))
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("ai_flood_walk_test ok", out.stdout)
+            self.assertIn("mover_bip 0", out.stdout)
+            self.assertNotIn("FAIL", out.stdout)
+            if not c40_dcm.exists():
+                return
+            # OpenCE's biped mover with the real Flood rows: a10a's features with the c40 map's phys section (the combat forms and the climbs_anything infection form)
+            sys.path.insert(0, str(ROOT / "tools/assets"))
+            import collision_features as cf
+            import convert_collision as cc2
+            idx, pak = cc2.read_index(ROOT / "assets_build/a10"), cc2.read_pak(ROOT / "assets_build/a10")
+            a10a = next(i for i, (c, _) in pak.items() if c == "sbsp" and idx[i][1].replace("\\", "/").split("/")[-1] == "a10a")
+            c40 = cf.Dcm(c40_dcm.read_bytes())
+            data, _ = cc2.convert_features(pak[a10a][1], c40.data[c40.h["off_phys"]:c40.h["off_phys"] + c40.h["phys_bytes"]])
+            dcm = Path(tmp) / "a10a_flood.dcm"
+            dcm.write_bytes(data)
+            out = subprocess.run([str(exe), *map(str, need), str(dcm)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("ai_flood_walk_test ok", out.stdout)
+        self.assertIn("mover_bip 1", out.stdout)
         self.assertNotIn("FAIL", out.stdout)
 
     def test_steering_that_follows_a_moving_body(self):

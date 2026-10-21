@@ -318,6 +318,34 @@ class SelectionAndDetails(WindowCase):
         self.assertNotIn("9 wu", d.lod.buttons["auto"].toolTip())  # bug 3: the runtime line is 12 world units
         self.assertIn("12 world units", d.lod.buttons["auto"].toolTip())
 
+    def test_move_controls_nudge_undo_and_show_mixed(self):
+        w, d = self.w, self.w.details
+        self.pick_in_viewport(self.key(0), self.key(4))
+        self.assertTrue(d.offset_box.isVisibleTo(d))
+        self.assertEqual([s.value() for s in d.offset_spins.values()], [0.0, 0.0, 0.0, 0.0])
+        d.offset_spins["z"].setValue(1.5)
+        d.offset_spins["yaw"].setValue(45)
+        pump(20)
+        self.assertEqual([(r.get("offset"), r.get("yaw_offset")) for r in w.state.profile["actors"]],
+                         [([0.0, 0.0, 1.5], 45)] * 2)
+        base = w.state.lookup(self.key(0)).position
+        self.assertEqual(w.state._entity(self.key(0)).position[2] + 1.5, base[2])
+        w.state.set_offset([self.key(4)], 3.0)                    # one actor differs on x: that box shows "mixed"
+        self.pick_in_viewport(self.key(0))
+        self.pick_in_viewport(self.key(0), self.key(4))
+        self.assertEqual(d.offset_spins["x"].text(), "mixed")
+        self.assertEqual(d.offset_spins["z"].value(), 1.5)
+        d.offset_spins["y"].setValue(2.0)                         # touching y leaves the mixed x alone
+        pump(20)
+        self.assertEqual([r["offset"] for r in w.state.profile["actors"]], [[0.0, 2.0, 1.5], [3.0, 2.0, 1.5]])
+        d.offset_reset.click()
+        pump(20)
+        self.assertEqual(w.state.profile["actors"], [])
+        self.assertTrue(w.a_undo.isEnabled())
+        self.pick_in_viewport(self.key(0))
+        self.pick_in_viewport(self.key(3))                         # nothing hides the box for a plain actor; gameplay hides it
+        self.assertTrue(d.offset_box.isVisibleTo(d))
+
     def test_vehicle_offers_model_and_card_like_any_model(self):
         self.pick_in_viewport(self.key(1))
         self.assertTrue(self.w.details.rep.buttons["model"].isEnabled())

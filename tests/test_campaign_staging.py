@@ -104,5 +104,93 @@ class CampaignStagingTests(unittest.TestCase):
                 builder.placement_models(root / "a.pl")
 
 
+# ---- K2-C3: a shipped disc cannot lack the OpenCE mover's files ----
+sys_path = __import__("sys").path
+sys_path.insert(0, str(ROOT / "tools/assets"))
+import convert_object_collision as coc  # noqa: E402
+import mover_files  # noqa: E402
+sys_path.insert(0, str(ROOT / "tests"))
+from mover_fixture import synthetic_dcc, synthetic_dcm  # noqa: E402
+
+
+class MoverFilesTests(unittest.TestCase):
+    """tools/assets/mover_files.py, called by build_map.stage_map and build_a10's staging: the fallback mover (no .dcm, a stale one) has no step-up and no edge climb, it cannot leave
+    the a30 start pod and stops on the extended torpedo bridge (docs/PERF_NOTES.md K2-C3), so a disc must not carry a map without its OpenCE mover files."""
+
+    def bsp(self, directory, **dcm):
+        bsp = Path(directory) / "bsp"
+        bsp.mkdir()
+        for name in ("a", "b"):
+            dcc = synthetic_dcc(bsp, name)
+            synthetic_dcm(dcc.with_suffix(".dcm"), **dcm)
+        return bsp
+
+    def test_complete_files_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(mover_files.problems(self.bsp(directory)), [])
+            mover_files.require(Path(directory) / "bsp")
+
+    def test_a_missing_dcm_fails_the_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bsp = self.bsp(directory)
+            (bsp / "b.dcm").unlink()
+            with self.assertRaisesRegex(ValueError, r"b\.dcm: missing"):
+                mover_files.require(bsp)
+
+    def test_a_dcm_with_no_collision_file_beside_it_is_not_enough(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "no .dcc"):
+                mover_files.require(Path(directory))
+
+    def test_a_stale_dcm_fails_the_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for label, kwargs, pattern in (("other node count", dict(nodes=41), "stale"),
+                                           ("other plane count", dict(planes=29), "stale"),
+                                           ("truncated", dict(trim=9), "truncated"),
+                                           ("older phys layout", dict(phys_extra=8), "older layout"),
+                                           ("no biped rows", dict(rows=0), "older layout")):
+                with self.subTest(label):
+                    bsp = Path(directory) / label.replace(" ", "_") / "bsp"
+                    bsp.mkdir(parents=True)
+                    dcc = synthetic_dcc(bsp, "a")
+                    synthetic_dcm(dcc.with_suffix(".dcm"), **kwargs)
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        mover_files.require(bsp)
+
+    def test_scenery_collision_needs_its_objfeat_pak(self):
+        part = ([[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0]], b"DCCB" + bytes(28), b"DCMF" + bytes(8))
+        models = [(7, [part, part], [0, 0, 0], [1, 1, 1])]
+        with tempfile.TemporaryDirectory() as directory:
+            bsp = self.bsp(directory)
+            campaign = Path(directory) / "campaign"
+            campaign.mkdir()
+            self.assertEqual(mover_files.problems(bsp, campaign), [])             # no objcoll.pak: no scenery collision, nothing to pair
+            (campaign / "objcoll.pak").write_bytes(coc.build_pak([(m[0], [p[:2] for p in m[1]], m[2], m[3]) for m in models]))
+            with self.assertRaisesRegex(ValueError, "objfeat.pak: missing"):
+                mover_files.require(bsp, campaign)
+            (campaign / "objfeat.pak").write_bytes(coc.build_feature_pak(models))
+            self.assertEqual(mover_files.problems(bsp, campaign), [])
+            (campaign / "objfeat.pak").write_bytes(coc.build_feature_pak([(7, [part], [0, 0, 0], [1, 1, 1])]))
+            with self.assertRaisesRegex(ValueError, "1 parts, objcoll.pak has 2"):
+                mover_files.require(bsp, campaign)
+
+    def test_every_staging_path_requires_the_files_before_it_copies_anything(self):
+        build_map_src = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        stage = build_map_src[build_map_src.index("def stage_map("):build_map_src.index("def built(")]
+        self.assertIn('mover_files.require(src / "bsp", src / "campaign")', stage)
+        self.assertLess(stage.index("mover_files.require("), stage.index("shutil.rmtree(dst)"))   # a refusal leaves the previous staging alone
+        a10_src = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        self.assertIn('mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")', a10_src)
+        self.assertLess(a10_src.index('mover_files.require(B / "a10"'), a10_src.index("if DISC.exists():"))
+
+    def test_every_built_map_passes(self):
+        built = [p for p in sorted((ROOT / "assets_build").glob("*/bsp")) if any(p.glob("*.dcc"))]
+        if not built:
+            self.skipTest("no built bsp directories")
+        for bsp in built:
+            with self.subTest(bsp.parent.name):
+                self.assertEqual(mover_files.problems(bsp, bsp.parent / "campaign"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

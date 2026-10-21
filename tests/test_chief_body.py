@@ -269,7 +269,7 @@ class BuiltMaps(unittest.TestCase):
                 r = pb.report(m)
                 # a map whose anims.pak was baked before DCDA existed lacks only that row (build_map.py --only anims adds it)
                 self.assertEqual([p for p in r["problems"] if "DCDA" not in p], [], r["problems"])
-                self.assertEqual((r["model_bytes"], r["graph_bytes"], r["texture_bytes"]), (216900, 778168, 23894))   # cyborg diffuse at HIRES_TEXTURE_LIMIT (convert_bitmaps.py HIRES_BITMAPS); 56656 before the visor reflection, 57664 with its table, 97536 with the armor reflection and the visor's two tessellated alternatives (+1138 vertices, +2080 triangles, tests/test_env_reflect.py), 216900 with the Balanced + Fidelity hero tiers (tests/test_model_tier.py)
+                self.assertEqual((r["model_bytes"], r["graph_bytes"], r["texture_bytes"]), (254350, 778168, 23894))   # cyborg diffuse at HIRES_TEXTURE_LIMIT (convert_bitmaps.py HIRES_BITMAPS); 56656 before the visor reflection, 57664 with its table, 97536 with the armor reflection and the visor's two tessellated alternatives (+1138 vertices, +2080 triangles, tests/test_env_reflect.py), 216900 with the Balanced + Fidelity hero tiers (tests/test_model_tier.py), 254350 as Halo's own low / super low / medium / high / super high geometries, each visor with its own tessellations (2026-10-21)
                 self.assertLessEqual(r["ram_bytes"], pb.PLAYER_BODY_LIMIT)
 
     def test_a10_has_the_player_graph_that_no_dcar_names(self):

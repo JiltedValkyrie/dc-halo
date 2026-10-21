@@ -132,9 +132,12 @@ class MirrorTests(unittest.TestCase):
     def test_the_bridge_display_is_there(self):
         flags = {o[0]: o[6] for o in self.objs}
         new = one_to_one(static_rows("a10b", self.models), self.objs)
-        self.assertEqual(new[144], -1)                                       # no name: never absent
-        self.assertEqual({self.name(new[146]), self.name(new[151])}, {"x10_display", "x20_display"})
-        self.assertTrue(all(flags[new[r]] & 1 for r in (146, 151)))           # not automatic, never created: absent, as in OpenCE
+        # The .pl row numbers move when the pinned editor profile adds or drops a placement (a10b went from rows 144/146/151 to 135/137/142):
+        # find the display rows by the name they get, and the unnamed bridge row relative to the first of them.
+        displays = sorted(r for r, n in new.items() if n >= 0 and self.name(n) in ("x10_display", "x20_display"))
+        self.assertEqual({self.name(new[r]) for r in displays}, {"x10_display", "x20_display"})
+        self.assertEqual(new[displays[0] - 2], -1)                           # no name: never absent
+        self.assertTrue(all(flags[new[r]] & 1 for r in displays))             # not automatic, never created: absent, as in OpenCE
 
 
 HARNESS = r'''

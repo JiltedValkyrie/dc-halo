@@ -56,6 +56,34 @@ def threads(inventory, scripts):
     return THREADS
 
 
+def start_override(inventory, bsp, position, yaw):
+    """The scenario's player start of BSP 0 lies 1 wu beside the cryotube (-55.43, 0.80) and the Chief stood there, outside the pod. OpenCE:
+    mission_a10's opening calls `unit_enter_vehicle player0 cryotube_1 "CT-driver"` (units.c unit_scripting_enter_vehicle :4799), which seats the
+    unit at the tube's `driver` marker: the player is at that marker until `unit_exit_vehicle` and the teleport to tutorial_exit_cryotube_flag. The
+    start is therefore the marker's world position (the tube's yaw applied; the unit keeps the start's facing)."""
+    if bsp != 0:
+        return position, yaw
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import math
+    import halotags as ht
+    names = inventory["object names"]
+    index = next((i for i, n in enumerate(names) if n["name"] == "cryotube_1" and n["object type"] == "vehicle"), None)
+    if index is None:
+        return position, yaw
+    tube = inventory["vehicles"][names[index]["object index"]]
+    tags = {t.index: t for t in ht.load_map("a10").tags}
+    model = tags[inventory["vehicle palette"][tube["type"]]["name"]["tag_index"] & 0xFFFF].node["model"].tag.node
+    marker = next((i for mk in model["markers"] if mk["name"] == "driver" for i in mk["instances"]), None)
+    if marker is None:
+        return position, yaw
+    node = model["nodes"][marker["node index"]]
+    local = [a + b for a, b in zip(marker["translation"], node["default translation"])] if marker["node index"] else list(marker["translation"])
+    c, s = math.cos(tube["rotation"][0]), math.sin(tube["rotation"][0])
+    return [tube["position"][0] + local[0] * c - local[1] * s, tube["position"][1] + local[0] * s + local[1] * c, tube["position"][2] + local[2]], yaw
+
+
 def point_bsp(name):
     """BSP of the hand-placed cutscene flags: the scene points sit in BSP 1, the developer teleports in their mission's BSP."""
     return 1 if name in ("chief_basea10", "player1_playona10") else CHEAT_BSP.get(name)

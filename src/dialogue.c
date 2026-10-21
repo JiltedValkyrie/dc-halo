@@ -432,6 +432,9 @@ void dialogue_poll(void) {
                     music_loop = NULL;
             }
         } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
+            /* Diagnosis only (x10 cutscene music dropout): why a stream died, and how far into its clip. */
+            printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", i ? "music" : "voice", c->failed,
+                   (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start), (unsigned long)(c->end - c->start));
             stop_channel(c);
             if (i) music_loop = NULL;
             last_error = DIALOGUE_IO_ERROR;

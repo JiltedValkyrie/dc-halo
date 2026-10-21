@@ -65,5 +65,30 @@ class CellPartitionTests(unittest.TestCase):
         self.assertEqual(len(cb.cell_partition(np.zeros((3, 6), np.float32), pos, idx[:0])[0]), 0)
 
 
+class SplitLargeCellTests(unittest.TestCase):
+    def test_long_cell_cuts_until_it_fits(self):
+        pos, idx = grid(0, 1, 16)                      # 512 triangles
+        pos[:, 0] *= 128.0                             # 128 wu long, 1 wu wide
+        cells = cb.split_large_cells(pos, idx, [np.arange(len(idx))])
+        self.assertEqual(len(cells), 4)
+        self.assertEqual(sorted(np.concatenate(cells).tolist()), list(range(len(idx))))   # every triangle once
+        for c in cells:
+            xs = pos[idx[c]][:, :, 0]
+            self.assertLessEqual(xs.max() - xs.min(), cb.CELL_MAX_EXTENT + 1e-3)
+
+    def test_small_or_short_cells_stay(self):
+        pos, idx = grid(0, 1, 16)
+        pos[:, 0] *= 20.0                              # fits
+        self.assertEqual(len(cb.split_large_cells(pos, idx, [np.arange(len(idx))])), 1)
+        pos[:, 0] *= 10.0                              # 200 wu, but under 2 x CELL_MIN_TRIS triangles
+        few = np.arange(2 * cb.CELL_MIN_TRIS - 1)
+        self.assertEqual(len(cb.split_large_cells(pos, idx, [few])), 1)
+
+    def test_one_huge_triangle_set_cannot_cut(self):
+        pos = np.array([(0, 0, 0), (2400, 0, 0), (0, 2400, 0)], np.float32)
+        idx = np.zeros((2 * cb.CELL_MIN_TRIS, 3), np.int64) + np.array([0, 1, 2])   # same centroid everywhere
+        self.assertEqual(len(cb.split_large_cells(pos, idx, [np.arange(len(idx))])), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

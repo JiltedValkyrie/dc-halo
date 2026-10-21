@@ -484,6 +484,8 @@ class ExplicitProfileBakeTests(unittest.TestCase):
                                ("campaign/scripted_impostors.pak", b"DCSP")):
                 write(a10 / name, data)
             write(tmp / "assets_build/menu/music.dat", b"m")
+            from mover_fixture import write_pair   # K2-C3: --stage-only refuses an a10 without its OpenCE mover files
+            write_pair(a10 / "bsp", "a10a")
             disc = tmp / "assets_build/disc"
             ran = []
             with mock.patch.object(self.builder, "B", tmp / "assets_build"), mock.patch.object(self.builder, "DISC", disc),                     mock.patch.object(self.builder, "A10", disc / "a10"), mock.patch.object(self.builder, "ROOT", tmp),                     mock.patch.object(self.builder, "run", side_effect=lambda *a: ran.append(a)),                     mock.patch.object(self.builder, "campaign_dependencies", return_value={}),                     mock.patch.object(self.builder, "freeze_pin", side_effect=AssertionError("stage-only must not read the pin")),                     contextlib.redirect_stdout(io.StringIO()):

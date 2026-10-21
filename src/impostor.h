@@ -94,11 +94,12 @@ int impostor_choose(const impostor_choice_t *c);
  * (docs/VEHICLES.md "a30 start inside pod_of_death"): the camera stands inside a hollow model, so its near geometry is drawn whatever the
  * far scenery / quality rules say; OpenCE has no such rule (it picks the LOD by projected pixels, and a camera inside is the highest). */
 int impostor_camera_inside(const float r[9], const float pos[3], float scale, const float lo[3], const float hi[3], const float cam[3]);
-/* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 performance (actor cards, lowest LOD), 1 balanced, 2 fidelity (near mesh always while the budget allows).
+/* VIDEO MORE object detail, a Dreamcast fill/vertex option (OpenCE has none): 0 performance (actor cards, lowest LOD), 1 balanced, 2 fidelity (near mesh always while the budget allows),
+ * 3 xtreme (fidelity's rules; the Chief's super high geometry, src/model_tier.h).
  * env_level: the Chief's reflection mesh level of that preset (src/env_levels.h ENV_LEVEL_*; docs/CAMPAIGN_PRESENTATION.md "Preset mapping"): 1 the visor on its base mesh,
  * 2 the visor tessellated 4x, 3 tessellated 16x plus the armor reflection. Gameplay only, like the rest: a cutscene uses the full level. */
 typedef struct { float lod_pixels, card_pixels, card_distance; int all_cards, always_far; int env_level; } impostor_detail_t;
-#define IMPOSTOR_DETAIL_LEVELS 3
+#define IMPOSTOR_DETAIL_LEVELS 4
 extern const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS];
 
 /* Card residency policy of one model, a pure seam over level.c so it is host-testable. OpenCE draws every object as a mesh

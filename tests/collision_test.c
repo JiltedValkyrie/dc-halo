@@ -59,13 +59,14 @@ static void crouch_regression(const char *program_path) {
     coll_free();
     CHECK(coll_point_leaf(start)==-1,"unloaded BSP returned a leaf");
 
-    CHECK(write_tunnel(path,.08f)==0,"write step/ceiling fixture");
-    CHECK(coll_load(path)==0,"load step/ceiling fixture");
+    CHECK(write_tunnel(path,.08f)==0,"write lip/ceiling fixture");
+    CHECK(coll_load(path)==0,"load lip/ceiling fixture");
+    /* K2: coll_slide_height has NO step-up (it redid a blocked move COLL_STEP higher; OpenCE has no step code: src/bipmove.c climbs a lip with its edge cylinders). A 0.08 wu lip
+     * across the corridor is a wall for this fallback slide, crouched or standing, and the move ends against it (not on top of it). */
     memcpy(walk,start,sizeof(walk));
-    CHECK(!coll_slide_height(walk,move,COLL_CROUCH_HEAD),"crouched step path used standing height");
-    CHECK(walk[0]>.99f && walk[2]>.27f && walk[2]<.29f,"crouched step landed wrong: x%.3f z%.3f",walk[0],walk[2]);
+    CHECK(coll_slide_height(walk,move,COLL_CROUCH_HEAD) && walk[0]<.1f && walk[2]<.25f,"a 0.08 wu lip is a wall for the crouched slide (no step-up): x%.3f z%.3f",walk[0],walk[2]);
     memcpy(walk,start,sizeof(walk));
-    CHECK(coll_slide(walk,move) && walk[0]<.1f,"standing step bypassed ceiling");
+    CHECK(coll_slide(walk,move) && walk[0]<.1f && walk[2]<.25f,"a 0.08 wu lip is a wall for the standing slide (no step-up): x%.3f z%.3f",walk[0],walk[2]);
     coll_free();
     CHECK(remove(path)==0,"remove synthetic collision fixture");
 }

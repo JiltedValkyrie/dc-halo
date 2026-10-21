@@ -1269,6 +1269,7 @@ class DetailsPanel(QWidget):
     cullChanged = Signal(object)        # float wu or None (Default)
     enabledChanged = Signal(bool)
     hiddenChanged = Signal(bool)
+    offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
@@ -1467,6 +1468,35 @@ class DetailsPanel(QWidget):
         crow.addWidget(self.cull_override)
         crow.addWidget(self.cull, 1)
         db.addLayout(crow)
+        # Offset: nudge an actor that sits in a bad spot on the Dreamcast. A spin box also holds a "mixed" step one below its
+        # range, so a selection whose things disagree shows it and a nudge changes only the axis the user touched.
+        self.offset_box = QWidget()
+        ob = QtWidgets.QGridLayout(self.offset_box)
+        ob.setContentsMargins(0, 0, 0, 0)
+        ob.setSpacing(4)
+        move_title = make_label("MOVE", "section")
+        move_title.setToolTip("Nudge it from where the level puts it. World units (1 wu = 3.048 m); yaw turns it about the up axis.")
+        ob.addWidget(move_title, 0, 0, 1, 4)
+        self.offset_spins = {}
+        for col, (axis, title, limit, step, suffix, decimals) in enumerate((
+                ("x", "X", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1), ("y", "Y", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1),
+                ("z", "Z (up)", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1), ("yaw", "Turn", cp.YAW_OFFSET_MAX, 1.0, " °", 0))):
+            spin = QDoubleSpinBox()
+            spin.setRange(-limit - step, limit)       # the lowest step is the "mixed" display, never emitted
+            spin.setDecimals(decimals)
+            spin.setSingleStep(step if axis != "yaw" else 5.0)
+            spin.setSuffix(suffix)
+            spin.setSpecialValueText("mixed")
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda value, a=axis: self._offset_changed(a, value))
+            self.offset_spins[axis] = spin
+            ob.addWidget(make_label(title, "dim"), 1, col)
+            ob.addWidget(spin, 2, col)
+        self.offset_reset = QPushButton("Reset")
+        self.offset_reset.setToolTip("Put it back where the level has it.")
+        self.offset_reset.clicked.connect(lambda _=False: self.offsetChanged.emit("reset", 0.0))
+        ob.addWidget(self.offset_reset, 3, 0, 1, 4)
+        db.addWidget(self.offset_box)
         self.dc_note = make_label("", "dim", wrap=True)
         db.addWidget(self.dc_note)
         self.lay.addWidget(self.dc_box)
@@ -1536,6 +1566,11 @@ class DetailsPanel(QWidget):
     def _cull_changed(self, value):
         if not self._updating and self.cull_override.isChecked():
             self.cullChanged.emit(S.m_to_wu(value))
+
+    def _offset_changed(self, axis, value):
+        spin = self.offset_spins[axis]
+        if not self._updating and value > spin.minimum() + 1e-9:     # the lowest step is the "mixed" display
+            self.offsetChanged.emit(axis, float(value))
 
     def _enabled_toggled(self, on):
         if not self._updating:
@@ -1884,7 +1919,8 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.offset.visible)
+        self.offset_box.setVisible(f.offset.visible)
         self.enabled.setVisible(f.enabled.visible)
         self.cine_hidden.setVisible(f.hidden.visible)
         self.cull_override.setVisible(f.cull.visible)
@@ -1922,6 +1958,14 @@ class DetailsPanel(QWidget):
                 notes.append("The selected things have different distances; set one to apply it to all.")
             if f.cull.reason:
                 notes.append(f.cull.reason)
+        if f.offset.visible:
+            axes = f.offset.value if isinstance(f.offset.value, list) else [0.0, 0.0, 0.0, 0]
+            for spin, v in zip(self.offset_spins.values(), axes):
+                spin.setEnabled(f.offset.enabled)
+                spin.setValue(spin.minimum() if v is S.MIXED else float(v))
+            self.offset_reset.setEnabled(f.offset.enabled)
+            if f.offset.reason:
+                notes.append(f.offset.reason)
         self.dc_note.setText(" ".join(dict.fromkeys(notes)))
         self.dc_note.setVisible(bool(notes))
         # cards
@@ -2982,6 +3026,7 @@ class MainWindow(QMainWindow):
         d.variantChanged.connect(self.slot_arg(lambda v: self.state.set_variant(self.state.selection, v)))
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
+        d.offsetChanged.connect(self.slot_arg(lambda axis, v: self._report(self._set_offset(axis, v))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
@@ -4338,6 +4383,13 @@ class MainWindow(QMainWindow):
             msg += " Note: " + "; ".join(dict.fromkeys(t for _, t in plan.notes)) + "."
         self.say(msg, 12000)
         return result
+
+    def _set_offset(self, axis, value):
+        """Details > MOVE: one axis of the selection's offset (or all four back to 0 for 'reset')."""
+        s = self.state
+        if axis == "reset":
+            return s.set_offset(s.selection, 0, 0, 0, 0)
+        return s.set_offset(s.selection, **{{"x": "dx", "y": "dy", "z": "dz", "yaw": "yaw"}[axis]: value})
 
     def toggle_hidden_selection(self):
         """H / Edit > Hide in cutscene: hide the selection in cutscenes, or show it when all of it is hidden already."""

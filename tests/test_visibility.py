@@ -50,6 +50,11 @@ static uint32_t portal_adj_start[257]={0,1,2}; static uint16_t portal_adj_buf[2]
 static int portal_cull=1, portal_rects_on, portal_incomplete;
 static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit;
 static uint32_t portal_walks;
+static uint32_t vis_pvs_f, vis_portal_f;   /* VERBOSE VIS counters compute_visibility fills */
+static int vis_home_f = -1;
+static int door_gates_portal(uint32_t portal) { (void)portal; return 0; }   /* closed-door gate (portal_door.h): none shut here */
+static void door_gate_frame(void) {}
+static uint32_t vis_pvs_bits[8];   /* the home PVS as bits (the leak rule stays inside it) */
 #define PORTAL_DEPTH 16
 #define PORTAL_WALK_MAX 1024
 typedef struct {int front,back; uint32_t first_vert,vert_count;} bsp_portal;
@@ -106,14 +111,7 @@ int main(void) {
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
-typedef struct {float x,y,z;} shz_vec3_t;
-static shz_vec3_t shz_vec3_init(float x,float y,float z) {return (shz_vec3_t){x,y,z};}
-static shz_vec3_t shz_vec3_sub(shz_vec3_t a,shz_vec3_t b) {return (shz_vec3_t){a.x-b.x,a.y-b.y,a.z-b.z};}
-static shz_vec3_t shz_vec3_scale(shz_vec3_t a,float s) {return (shz_vec3_t){a.x*s,a.y*s,a.z*s};}
-static float shz_vec3_dot(shz_vec3_t a,shz_vec3_t b) {return a.x*b.x+a.y*b.y+a.z*b.z;}
-static float shz_vec3_magnitude_sqr(shz_vec3_t a) {return shz_vec3_dot(a,a);}
-static shz_vec3_t shz_vec3_cross(shz_vec3_t a,shz_vec3_t b) {return (shz_vec3_t){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
-static shz_vec3_t shz_vec3_normalize_safe(shz_vec3_t a) {float m=sqrtf(shz_vec3_dot(a,a)); return m>0?shz_vec3_scale(a,1/m):a;}
+#include "portal_door.h"   /* portal_sphere_meets and the real SH4ZAM (level.c sphere_meets_portal calls it) */
 typedef struct { int16_t front, back; uint32_t first_vert, vert_count; float centroid[3]; uint32_t pad; } bsp_portal;
 /* three rooms in a row along x: 0 | portal at x=1 | 1 | portal at x=3 | 2 ; room 3 beside room 1 with no portal */
 static bsp_portal portals[2]={{0,1,0,4,{1,0,0},0},{1,2,4,4,{3,0,0},0}};
@@ -140,5 +138,5 @@ int main(void) {
             path = Path(tmp) / 'clusters.c'
             path.write_text(harness)
             exe = Path(tmp) / 'clusters.exe'
-            subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', str(path), '-o', str(exe)], check=True)
+            subprocess.run([cc, '-std=gnu17', '-Wall', '-Wextra', '-I' + str(ROOT / 'src'), '-I' + str(ROOT / 'third_party/sh4zam/include'), str(path), '-lm', '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

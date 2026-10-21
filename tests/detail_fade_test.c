@@ -108,6 +108,25 @@ static void test_dropped_chunks_are_neutral(void) {
         CHECK(fabsf(detail_fade_colour(detail_fade_at(p, r))) < EPS);
 }
 
+/* The Chief's armor (detail_mask_colour): OpenCE mixes T1 = (1 - mask) n + mask tex before the blend (rasterizer_xbox_models.c:750-780).
+ * Scaling the vertex colour by the mask gives the same pixel, up to the colour byte; mask 0 leaves the frame, the inverse flips it. */
+static void test_mask(void) {
+    CHECK(fabsf(detail_mask_colour(0.8f, 255, 0) - 0.8f) < EPS);
+    CHECK(detail_mask_colour(0.8f, 0, 0) == 0.0f);
+    CHECK(fabsf(detail_mask_colour(0.8f, 0, 1) - 0.8f) < EPS);
+    CHECK(detail_mask_colour(1.0f, 255, 1) == 0.0f);
+    const float ns[2] = { DETAIL_NEUTRAL_MUL2, DETAIL_NEUTRAL_MUL };
+    for (int k = 0; k < 2; k++)
+        for (int red = 0; red <= 255; red += 15)
+            for (float tex = 0.1f; tex < 1.0f; tex += 0.2f) {
+                const float n = ns[k], m = (float)red / 255.0f, dst = 0.4f;
+                float t1 = (1.0f - m) * n + m * tex;
+                float want = n == DETAIL_NEUTRAL_MUL ? t1 * dst : 2.0f * t1 * dst;
+                CHECK(fabsf(blend(tex, dst, detail_mask_colour(1.0f, (uint8_t)red, 0), n) - want) < 3.0f / 255.0f);
+                CHECK(fabsf(blend(tex, dst, detail_mask_colour(1.0f, (uint8_t)(255 - red), 1), n) - want) < 3.0f / 255.0f);
+            }
+}
+
 int main(void) {
     test_fade_curve();
     test_off();
@@ -115,6 +134,7 @@ int main(void) {
     test_blend();
     test_clip_linearity();
     test_dropped_chunks_are_neutral();
+    test_mask();
     if (failures) {
         printf("detail_fade_test: %d failures\n", failures);
         return 1;

@@ -1,6 +1,7 @@
-"""Hero detail tiers (user ruling 2026-10-20, "better looking Chief", the polygon budget broken on purpose): convert_models.py HERO_TIERS stores the
-Chief and his first person hands at Balanced and Fidelity (the whole Xbox source, OpenCE models.c:1046-1051 / first_person_weapons.c:583-596) next to
-the Performance lod0; src/model_tier.h picks one by OBJECT DETAIL (compiled and run on the host), level.c draw_regions applies it."""
+"""Hero detail tiers. The Chief (convert_models.py HALO_LODS, user ruling 2026-10-21): Halo's own levels of detail, never decimated: Performance low
+(lod0), far super low (lod1), Balanced medium, Fidelity high, Xtreme super high, the far switch OpenCE's cutoff (models.c:1046-1051). The first person
+hands (HERO_TIERS, user ruling 2026-10-20): Balanced and Fidelity (the whole Xbox source, first_person_weapons.c:583-596) next to the Performance lod0.
+src/model_tier.h picks one by OBJECT DETAIL (compiled and run on the host), level.c draw_regions / draw_models apply it."""
 import os
 import shutil
 import struct
@@ -35,15 +36,30 @@ class RuleTests(unittest.TestCase):
     def test_wiring(self):
         self.assertIn('#include "model_tier.h"', LEVEL)
         self.assertIn("m->tier = model_tier_table(d, size, m->perms);", LEVEL)
-        self.assertIn("hero_tier = (unsigned)(object_detail - impostor_detail_levels);", LEVEL)   # OBJECT DETAIL 0 / 1 / 2
+        self.assertIn("hero_tier = (unsigned)(object_detail - impostor_detail_levels);", LEVEL)   # OBJECT DETAIL 0 / 1 / 2 / 3
         start = LEVEL.index("static void draw_regions(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("if (!lod && m->tier) g = (int16_t)model_tier_geom(m->tier, perm, hero_tier, g, m->geoms);", body)   # near only, far untouched
+        self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, hero_tier, g, m->geoms);", body)   # near only, far untouched
+        start = LEVEL.index("static void draw_models(")
+        body = LEVEL[start:LEVEL.index("\n}\n", start)]
+        self.assertIn("const int halo_lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn("cinema_mode && pl->movie_star);", body)   # OpenCE render_objects.c:454-469: a cinematic movie star never switches
+        self.assertIn("mode = halo_lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
+        self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
 
 
 def tier_rows(blob):
     off, count = struct.unpack_from("<II", blob, 88)
-    return [struct.unpack_from("<hh", blob, off + 4 * i) for i in range(count)]
+    words = count >> 16
+    head = 8 if words else 0
+    words = words or 2
+    return [struct.unpack_from(f"<{words}h", blob, off + head + 2 * words * i) for i in range(count & 0xFFFF)]
+
+
+def geom_verts(blob, g):
+    offs = struct.unpack_from("<9I", blob, 36)
+    first, count = struct.unpack_from("<HH", blob, offs[5] + 8 * g)
+    return sum(struct.unpack_from("<I", blob, offs[6] + 40 * k + 8)[0] for k in range(first, first + count))
 
 
 def geom_tris(blob, g):
@@ -68,27 +84,42 @@ class ConvertTests(unittest.TestCase):
                 mock.patch.object(cm, "DECIMATE", cm.MODEL_DECIMATE.get(path)):
             return cm.convert(self.m, tag)
 
-    def test_chief_tiers(self):
-        blob, stats, _ = self.convert(CHIEF, 1200)
-        self.assertEqual((stats["triangles"], stats["vertices"]), (1423, 1952))   # Performance (lod0 + far) unchanged: the seated Chief gate
+    def source_verts(self, path, slot):
+        """Vertices of the tag's own geometry at `slot` (first permutation), as convert_models reads them: a decimated geometry has fewer."""
+        n = self.tags[path].node
+        g = n["regions"][0]["permutations"][0][slot]
+        return sum(len(cm.read_part(self.m, p)[0]) for p in n["geometries"][g]["parts"] if p["vertex count"] and p["triangle count"])
+
+    def test_chief_is_halo_lods(self):
+        blob, stats, _ = self.convert(CHIEF, 1200)   # a budget is set: the Chief ignores it
+        perm_off = struct.unpack_from("<9I", blob, 36)[2]
+        near, far = struct.unpack_from("<hh", blob, perm_off + 32)
+        self.assertEqual(geom_verts(blob, near), self.source_verts(CHIEF, "low"))         # Performance: Halo's low, whole
+        self.assertEqual(geom_verts(blob, far), self.source_verts(CHIEF, "super low"))    # far: Halo's super low, whole
+        self.assertEqual((geom_tris(blob, near), geom_tris(blob, far)), (653, 313))     # 644 / 310 + the weakly wound triangles orient() doubles
+        self.assertEqual(stats["triangles"], geom_tris(blob, near) + geom_tris(blob, far))   # lod0 + lod1, the seated Chief gate
         rows = tier_rows(blob)
         self.assertEqual(len(rows), stats["perms"])
-        near = struct.unpack_from("<h", blob, struct.unpack_from("<9I", blob, 36)[2] + 32)[0]
-        balanced, fidelity = (geom_tris(blob, g) for g in rows[0])
-        self.assertLess(geom_tris(blob, near), balanced)
-        self.assertLess(balanced, fidelity)
-        self.assertEqual(fidelity, 2023)   # the whole super high geometry (strip_to_list of the Xbox strips)
-        self.assertEqual([(t["tier"], t["triangles"]) for t in stats["tiers"]], [("balanced", balanced), ("fidelity", fidelity)])
+        self.assertEqual([geom_verts(blob, g) for g in rows[0]],
+                         [self.source_verts(CHIEF, s) for s in ("medium", "high", "super high")])   # Balanced, Fidelity, Xtreme
+        self.assertEqual([geom_tris(blob, g) for g in rows[0]], [1134, 1605, 2023])
+        self.assertEqual([t["tier"] for t in stats["tiers"]], ["balanced", "fidelity", "xtreme"])
+        off, count = struct.unpack_from("<II", blob, 88)
+        self.assertEqual(count >> 16, 3)
+        far_pixels, radius = struct.unpack_from("<2f", blob, off)
+        self.assertEqual(far_pixels, 50.0)                  # OpenCE detail_cutoff_pixels[1] (low) of the cyborg tag
+        self.assertAlmostEqual(radius, 0.45, places=5)      # the cyborg biped's bounding radius
+        self.assertEqual(len(blob), off + 8 + 6 * stats["perms"])   # the tier section ends the blob
 
-    def test_chief_tier_visor_is_the_near_visor(self):
+    def test_chief_every_lod_has_its_own_visor(self):
         blob, _, _ = self.convert(CHIEF, 1200)
         offs = struct.unpack_from("<9I", blob, 36)
         nparts = struct.unpack_from("<H", blob, 16)[0]
         parts = [struct.unpack_from("<hHIIII", blob, offs[6] + 40 * k) + struct.unpack_from("<HH", blob, offs[6] + 40 * k + 32) for k in range(nparts)]
         visors = [p for p in parts if p[0] == 3 and p[6]]   # shader 3 is the visor; the records with tessellated alternatives
-        self.assertEqual(len(visors), 3)                    # Performance near, Balanced, Fidelity: one record each
-        self.assertEqual(len({p[2:] for p in visors}), 1)   # the same vertices, indices and 4x / 16x alternatives
-        self.assertEqual(visors[0][5] // 3, 104)
+        self.assertEqual(len(visors), 4)                    # Performance, Balanced, Fidelity, Xtreme: each geometry's own
+        self.assertEqual(len({p[2:] for p in visors}), 4)   # own vertices, indices and 4x / 16x alternatives
+        self.assertEqual(sorted(p[5] // 3 for p in visors), [8, 32, 40, 104])   # the tag's visor parts of low, medium, high, super high
 
     def test_hands_tiers(self):
         blob, stats, _ = self.convert(HANDS, None)

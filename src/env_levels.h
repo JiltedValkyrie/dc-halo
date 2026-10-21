@@ -17,7 +17,7 @@
 #define ENV_LEVEL_FULL 3
 #define ENV_LEVELS 3
 /* An env record with this minimum level never gets the reflection pass (env_level_draws is false at every level): it is an enemy's soso cube
- * reflection, drawn only as the base pass sheen on the near mesh (tools/assets/env_reflect.py SHEEN_ENV_SPEC, level.c sheen_part). */
+ * reflection, drawn only as the chrome matcap pass on the near mesh (tools/assets/env_reflect.py SHEEN_ENV_SPEC, level.c draw_matcap_part). */
 #define ENV_LEVEL_SHEEN 4
 /* Ring water sheen (tools/assets/ring_sheen.py, docs/SPACE_RENDERING.md "Ring water sheen"): records with their own pass, drawn whatever the quality
  * levels (env_level_draws is false for both). ENV_LEVEL_RING: the x10 ring's reflection through its per pixel mask (level.c draw_ring_part);

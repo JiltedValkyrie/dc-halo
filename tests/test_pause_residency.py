@@ -75,6 +75,7 @@ static struct { unsigned fmt; } entries[3];
 static struct { void *mem; int tried; } *textures;
 static unsigned entry_count=3, bump_frees, drains;
 static void *bump_basis;
+static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;
 static void render_drain(void) { drains++; }
 static void pvr_mem_free(void *p) { assert(drains);bump_frees++;free(p); }
 

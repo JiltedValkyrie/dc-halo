@@ -349,6 +349,31 @@ class ProfileDataTests(unittest.TestCase):
         self.assertEqual(cp.pl_flags_byte(2, 1, True), 0x10 | 2 | 1 << 2)
         self.assertEqual(cp.pl_flags_byte(0, 0, False), 0)
 
+    def test_offset_rows_normalize_survive_alone_and_prune(self):
+        self.assertEqual(cp.normalize_offset([0.04, 1.26, -3]), [0.0, 1.3, -3.0])
+        self.assertIsNone(cp.normalize_offset([0, 0.01, 0]))                      # rounds to nothing
+        self.assertIsNone(cp.normalize_offset(None))
+        for bad in ([1, 2], "abc", [1, 2, True], [1, 2, 101], [float("nan"), 0, 0]):
+            with self.assertRaises(ValueError, msg=bad):
+                cp.normalize_offset(bad)
+        self.assertEqual(cp.normalize_yaw_offset(90.4), 90)
+        self.assertIsNone(cp.normalize_yaw_offset(0.2))
+        with self.assertRaises(ValueError):
+            cp.normalize_yaw_offset(181)
+        self.assertEqual(cp.row_offset({"offset": [1, 2, 3], "yaw_offset": 5}), ((1.0, 2.0, 3.0), 5))
+        self.assertEqual(cp.row_offset({"offset": "junk"}), ((0.0, 0.0, 0.0), 0))   # the validator reports it, the bake ignores it
+        profile = cp.default_profile()
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, offset=[1, 0, 0])
+        self.assertEqual(profile["actors"], [{"scene": "x10", "object_index": 5, "object_name": "a", "offset": [1.0, 0.0, 0.0]}])
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, offset=[0, 0, 0], yaw_offset=0)
+        self.assertEqual(profile["actors"], [])
+        cp.set_placement_override(profile, "scenery", 2, 1000, (1, 2, 3), None, yaw_offset=-45)
+        self.assertEqual(profile["placements"][0]["yaw_offset"], -45)
+        self.assertEqual(profile["placements"][0]["pos"], [1.0, 2.0, 3.0])         # the scenario position, not the moved one
+        old = {"schema": 3, "actors": [{"scene": "x10", "object_index": 1, "lod": "low", "offset": [0, 0, 0], "yaw_offset": 0}],
+               "placements": [], "spawns": []}
+        self.assertEqual(cp.upgrade_profile(old)["actors"], [{"scene": "x10", "object_index": 1, "lod": "low"}])
+
     def test_object_type_normalization(self):
         self.assertEqual(cp.normalize_object_kind("device machine"), "machine")
         self.assertEqual(cp.normalize_object_kind("device control"), "control")
@@ -505,6 +530,25 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("placement_hidden", self.codes(issues))
         self.assertNotIn("noop_row", self.codes(issues))
         self.assertIn("hidden_on_disabled", self.codes(cp.check_profile(self.profile(placements=[{**prop, "disabled": True}]), ctx)))
+
+    def test_offset_rows_validate(self):
+        ctx = self.ctx()
+        actor = {"scene": "x10", "object_index": 0, "object_name": "crew_a", "offset": [1, 0, 0]}
+        issues = cp.check_profile(self.profile(actor), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("offset_set", self.codes(issues))
+        self.assertNotIn("noop_row", self.codes(issues))
+        for bad in ({"offset": [1, 2]}, {"offset": [500, 0, 0]}, {"yaw_offset": 300}, {"yaw_offset": True}):
+            self.assertIn("offset_invalid", self.codes(cp.check_profile(self.profile({**actor, **bad}), ctx), cp.ERROR), bad)
+        box = {"kind": "scenery", "block_index": 1, "model_tag": 1001, "pos": [31, 31, 31], "yaw_offset": 20}
+        issues = cp.check_profile(self.profile(placements=[box]), self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("offset_set", self.codes(issues, cp.INFO))
+        self.assertIn("offset_on_disabled", self.codes(cp.check_profile(self.profile(placements=[{**box, "disabled": True}]), self.ctx()), cp.WARNING))
+        door = {"kind": "machine", "block_index": 0, "model_tag": 900, "pos": [20, 20, 20], "offset": [1, 0, 0]}
+        self.assertIn("offset_device", self.codes(cp.check_profile(self.profile(placements=[door]), self.ctx()), cp.ERROR))
+        named = {"kind": "scenery", "block_index": 0, "model_tag": 1000, "pos": [30, 30, 30], "offset": [1, 0, 0]}
+        self.assertIn("offset_named", self.codes(cp.check_profile(self.profile(placements=[named]), self.ctx()), cp.ERROR))
 
     def test_lod_rows_validate(self):
         ctx = self.ctx()

@@ -14,6 +14,7 @@
 #include "anim.h"
 #include "collision.h"
 #include "devices.h"
+#include "actor_mover.h"
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
@@ -48,6 +49,18 @@ typedef struct { uint32_t tag, first, count; } entry_t;
 typedef struct { float to_node[12]; uint32_t offset, size; int32_t node; uint32_t pad; float lo[3], hi[3]; } part_t;
 
 static devices_t D;
+
+/* level.c player_clip: both spheres of the pill swept through the machines */
+static float player_clip(void *user, const float a[3], const float b[3], float height, float normal[3]) {
+    float f = 1.0f;
+    (void)user;
+    for (int s = 0; s < 2; s++) {
+        float pa[3] = { a[0], a[1], a[2] + (s ? height : 0.0f) }, pb[3] = { b[0], b[1], b[2] + (s ? height : 0.0f) }, n[3];
+        float df = devices_trace(&D, pa, pb, amove_player_radius(), n);
+        if (df < f) { f = df; memcpy(normal, n, 12); }
+    }
+    return f;
+}
 
 /* The height (relative to the placement) of what a sphere dropped at world x offset dx stands on: the nearer of the BSP and the bridge; -99 when nothing. */
 static float support(float dx, int *by_device) {
@@ -157,6 +170,84 @@ int main(int argc, char **argv) {
         float top[3] = { PLACE[0] + dx, PLACE[1], rest }, low[3] = { PLACE[0] + dx, PLACE[1], rest - COLL_STEP }, dn[3];
         float f = devices_trace(&D, top, low, COLL_RADIUS, dn);
         CHECK(f < 1.0f && dn[2] >= 0.7f, "resting at x %+.1f: the step trace meets a floor (fraction %.2f, normal z %.2f)", dx, f, dn[2]);
+    }
+
+    /* K2: the PLAYER ON OPENCE'S MOVER as level.c player_walk_bip runs it (amove_player_step, then the machines clip the finished step with both spheres of the pill and a deck the body
+     * lands on is its floor): with the a30_a .dcm (5th argument) it walks the extended bridge from the west ledge to the east one at three frame rates, grounded the whole way, on the deck's
+     * height, with no airborne frame over the span. The deck is not in the BSP, so this is the only test of the support the clip gives the mover. */
+    if (argc > 5) {
+        amove_set_enabled(1);
+        CHECK(amove_load(argv[5]) == 0, "the mover loads the a30_a .dcm");
+        static const float fps_list[3] = { 30.0f, 15.0f, 60.0f };
+        for (int fi = 0; fi < 3 && amove_on(); fi++) {
+            float dt = 1.0f / fps_list[fi], step = 1.6f * dt, feet[3] = { PLACE[0] - 24.0f, PLACE[1], PLACE[2] + floor_z + COLL_RADIUS + 0.02f }, fall = 0.0f, zmin = 1e9f, zmax = -1e9f;
+            int grounded = 0, airborne_on_deck = 0;
+            amove_reset(AMOVE_PLAYER_BODY);
+            for (int it = 0; it < (int)(60.0f / step); it++) {
+                amove_player_in_t in = { { step, 0.0f }, { 1.0f, 0.0f }, dt, 0.0f, fall, !grounded };
+                amove_player_out_t out;
+                if (amove_player_step(&in, feet, &out)) break;
+                float origin[3];
+                memcpy(origin, out.start, 12);
+                fall = out.fall_speed; grounded = out.grounded;
+                amove_clip_t clip;
+                amove_player_clip(origin, feet, 0.0f, player_clip, NULL, &clip);
+                if (clip.on_floor) { fall = 0.0f; grounded = 1; amove_player_on_floor(clip.floor_normal); }
+                if (feet[0] > PLACE[0] - 9.0f && feet[0] < PLACE[0] + 9.0f) {
+                    airborne_on_deck += !grounded;
+                    if (feet[2] < zmin) zmin = feet[2];
+                    if (feet[2] > zmax) zmax = feet[2];
+                }
+            }
+            CHECK(feet[0] > PLACE[0] + 30.0f, "the player on the mover crosses the extended bridge at %.0f fps: ended at x %+.2f (target +24 and beyond)", fps_list[fi], feet[0] - PLACE[0]);
+            CHECK(airborne_on_deck == 0, "no airborne frame over the span at %.0f fps (%d)", fps_list[fi], airborne_on_deck);
+            CHECK(zmax - zmin < 0.05f && fabsf(zmin - (PLACE[2] + floor_z + COLL_RADIUS)) < 0.1f, "the deck keeps the body level at %.0f fps: z %.3f .. %.3f", fps_list[fi], zmin, zmax);
+        }
+
+        /* Settle ON THE DECK (K2 review B): the deck is not in the BSP, so the mover finds no support under it (bipmove sets airborne with depths_of_hell) and relies on the clip's
+         * on_floor to ground it again. Drop the body onto the baked deck (devices_trace is the sweep, as in level.c player_clip), let it settle, then 120 frames standing and 120 walking
+         * (4 s at 30 fps, the same time at the other rates): it must stay grounded every frame, keep its height within 0.02 wu of the settled one, and never flicker (no airborne frame,
+         * no landing event after the settle). Spots over the arms and either side of the seam where they meet (x 0, +-0.35: the seam itself is a ZERO WIDTH crack of devices_trace, see below); the walk goes towards
+         * and over the middle so the span stays on the deck. */
+        static const float spots[6] = { -6.0f, -3.0f, -0.35f, 0.35f, 3.0f, 6.0f };
+        for (int fi = 0; fi < 3 && amove_on(); fi++)
+            for (int si = 0; si < 6; si++) {
+                float dt = 1.0f / fps_list[fi], speed = 1.6f;
+                int frames = (int)(4.0f * fps_list[fi] + 0.5f);
+                float deck = support(spots[si], NULL);
+                float feet[3] = { PLACE[0] + spots[si], PLACE[1], PLACE[2] + deck + COLL_RADIUS + 0.25f }, fall = 0.0f;
+                int grounded = 0, settled_at = -1, flicker = 0, lands = 0, airborne = 0, was = 0;
+                float z0 = 0.0f, zlo = 1e9f, zhi = -1e9f;
+                amove_reset(AMOVE_PLAYER_BODY);
+                for (int it = 0; it < 90 + 2 * frames; it++) {
+                    int walking = settled_at >= 0 && it >= settled_at + frames;
+                    float dir = spots[si] > 0.0f ? -1.0f : 1.0f;
+                    amove_player_in_t in = { { walking ? dir * speed * dt : 0.0f, 0.0f }, { dir, 0.0f }, dt, 0.0f, fall, !grounded };
+                    amove_player_out_t out;
+                    if (amove_player_step(&in, feet, &out)) break;
+                    float origin[3];
+                    memcpy(origin, out.start, 12);
+                    fall = out.fall_speed; grounded = out.grounded;
+                    amove_clip_t clip;
+                    amove_player_clip(origin, feet, 0.0f, player_clip, NULL, &clip);
+                    if (clip.on_floor) { fall = 0.0f; grounded = 1; amove_player_on_floor(clip.floor_normal); }
+                    if (settled_at < 0) {
+                        if (grounded && it > 2) { settled_at = it; z0 = feet[2]; zlo = zhi = z0; }
+                        continue;
+                    }
+                    airborne += !grounded;
+                    lands += out.landed && was;   /* a landing event after a frame that had been grounded: the body left the deck and came back */
+                    flicker += grounded != was && it > settled_at + 1;
+                    was = grounded;
+                    if (feet[2] < zlo) zlo = feet[2];
+                    if (feet[2] > zhi) zhi = feet[2];
+                    if (it >= settled_at + 2 * frames) break;
+                }
+                CHECK(settled_at >= 0 && settled_at < 90, "the body dropped onto the deck at x %+.1f settles (%d) at %.0f fps", spots[si], settled_at, fps_list[fi]);
+                CHECK(airborne == 0 && flicker == 0 && lands == 0, "deck x %+.1f at %.0f fps: %d airborne frames, %d grounded flips, %d landings after the settle", spots[si], fps_list[fi], airborne, flicker, lands);
+                CHECK(zhi - zlo < 0.02f, "deck x %+.1f at %.0f fps: the body's height moves %.4f wu over %d standing + walking frames (z %.4f .. %.4f)", spots[si], fps_list[fi], zhi - zlo, 2 * frames, zlo, zhi);
+                if (fi == 1 && getenv("VERBOSE")) printf("deck_settle x %+.1f settled_after %d frames z %.4f range %.5f\n", spots[si], settled_at, z0, zhi - zlo);
+            }
     }
 
     printf(failures ? "FAILED (%d)\n" : "ok\n", failures);

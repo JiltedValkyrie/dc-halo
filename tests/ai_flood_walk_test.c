@@ -5,13 +5,17 @@
  * it at the firing position. Same world as tests/ai_walk_test.c (level.c actor_move); door panels and scenery are not modelled.
  *
  *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_flood_walk_test.c src/ai.c src/ai_nav.c
- *       src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm
- *   ai_flood_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <a10 ai.bin> <c40 weapons.bin> */
+ *       src/campaign.c src/gameplay.c src/weapon.c src/collision.c src/actor_mover.c src/bipmove.c -lm
+ *   ai_flood_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <a10 ai.bin> <c40 weapons.bin> [<a10a.dcm with the c40 biped rows>]
+ * With the sixth argument the forms walk on OpenCE's biped mover (src/actor_mover.c) with their real rows: the infection form is the climbs_anything biped (flood_infection), the
+ * combat forms the floodcombat ones. tests/test_actor_kinds.py builds that .dcm: the a10a features with the c40 map's phys section (rows and actv -> bipd table). AI_MOVER=old
+ * keeps the old mover for the A/B. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ai.h"
+#include "actor_mover.h"
 #include "collision.h"
 #include "weapon.h"
 
@@ -100,6 +104,21 @@ static void w_event(void *user, unsigned kind, uint32_t id, const float pos[3], 
     melees += kind == GP_EVENT_ACTOR_MELEE;
     shots += kind == GP_EVENT_ACTOR_SHOT;
 }
+static const gameplay_t *game_ptr;
+static int w_move_slot(void *user, int slot, float pos[3], const float delta[3]) {
+    if (!amove_on() || slot < 0 || slot >= GP_MAX_ACTORS) return w_move(user, pos, delta);
+    const gameplay_actor_t *a = &game_ptr->actors[slot];
+    amove_body_t who = { a->id, a->variant_tag, a->kind, 0, a->yaw };
+    return amove_step((unsigned)slot, &who, game_ptr->tick, pos, delta);
+}
+static int settle_slot_of(void *user, unsigned body, amove_slot_t *out) {
+    (void)user;
+    if (body >= GP_MAX_ACTORS) return 0;
+    gameplay_actor_t *a = &((gameplay_t *)game_ptr)->actors[body];
+    if (!a->occupied || a->state == GP_DEAD || a->dormant) return 0;
+    out->pos = a->pos; out->who = (amove_body_t){ a->id, a->variant_tag, a->kind, 0, a->yaw };
+    return 1;
+}
 static const gameplay_world_t combat = { .trace = w_trace, .move = w_move, .event = w_event };
 static float ai_trace_cb(void *user, const float a[3], const float b[3]) { return w_trace(user, a, b, 0.0f); }
 static float ai_body_cb(void *user, const float a[3], const float b[3]) {
@@ -109,6 +128,16 @@ static float ai_body_cb(void *user, const float a[3], const float b[3]) {
     w_move(user, pos, delta);
     float made = sqrtf((pos[0] - a[0]) * (pos[0] - a[0]) + (pos[1] - a[1]) * (pos[1] - a[1]));
     return made >= 0.999f * length ? 1.0f : made / length;
+}
+static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const float a[3], const float b[3]) {
+    if (!amove_on()) return ai_body_cb(user, a, b);
+    float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
+    float length = sqrtf(delta[0] * delta[0] + delta[1] * delta[1]);
+    if (length < 1.0e-4f) return 1.0f;
+    amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
+    float reach = 1.0f;
+    amove_probe_reach(&who, pos, delta, &reach);   /* level.c ai_body_trace_for: the share of the walk along the slope */
+    return reach >= 0.999f ? 1.0f : reach;
 }
 static const ai_world_t ai_world_default = { NULL, &nav, ai_trace_cb, &combat, ai_body_cb, NULL };
 
@@ -164,6 +193,7 @@ static outcome_t run(unsigned kind, uint32_t tag, unsigned squad, const float A[
     spawns[0].id = 0; spawns[0].encounter = 0; spawns[0].squad = squad; spawns[0].platoon = squad;
     campaign.state.spawn_active[0] |= 1u;
     campaign.spawns = spawns; campaign.spawn_count = 1;
+    amove_reset_all();
     gameplay_init(&game, 1, 12345);
     memcpy(game.player_pos, P, sizeof(game.player_pos));
     int slot = gameplay_spawn(&game, 0, 0, 100, (uint8_t)kind, GP_FLOOD, A, atan2f(P[1] - A[1], P[0] - A[0]));
@@ -182,6 +212,7 @@ static outcome_t run(unsigned kind, uint32_t tag, unsigned squad, const float A[
         ai_update(&state, &d, &campaign, &game, &ai_world_default);
         if (a->target == -1 && a->last_seen > 0.0f && state.unit[0].position >= 0) o.position_ever = 1;
         gameplay_update(&game, GP_STEP, P, &combat);
+        amove_settle(game.tick, settle_slot_of, NULL);
         float dist = dist2d(a->pos, P);
         if (dist < o.closest) o.closest = dist;
         if (melees && o.ticks_to_first_melee < 0) o.ticks_to_first_melee = t;
@@ -226,6 +257,15 @@ static void collect_legs(const ai_data_t *d) {
 int main(int argc, char **argv) {
     if (argc < 6) { fprintf(stderr, "usage: ai_flood_walk_test a10a.dcc a10a.dcb a10a.dcv ai.bin c40-weapons.bin\n"); return 2; }
     if (load_level(argv[1], argv[2], argv[3]) != 0) { fprintf(stderr, "level load failed\n"); return 2; }
+    game_ptr = &game;
+    {
+        const char *want = getenv("AI_MOVER");
+        amove_set_enabled(!(want && !strcmp(want, "old")));
+        if (argc > 6 && amove_load(argv[6]) != 0) { fprintf(stderr, "mover load failed\n"); return 2; }
+        gameplay_set_move_actor(w_move_slot);
+        ai_set_body_trace_actor(ai_body_actor_cb);
+        printf("mover_bip %d\n", amove_on());
+    }
     ai_data_t real;
     if (ai_load(&real, argv[4]) != 0) { fprintf(stderr, "ai.bin load failed\n"); return 2; }
     if (weapon_defs_load_file(argv[5]) != 0) { puts("SKIP: c40 weapons.bin"); return 0; }

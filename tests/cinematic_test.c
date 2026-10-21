@@ -244,6 +244,19 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "offset")) {
+        /* tests/test_cinematic.py offset_fixture: OP_OFFSET stores x y z wu and yaw radians on the actor; CREATE resets them */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->offset[0] == 1.5f && actor_of(5)->offset[1] == -2.0f &&
+               actor_of(5)->offset[2] == 0.5f && actor_of(5)->offset[3] > 0.69f && actor_of(5)->offset[3] < 0.71f);
+        assert(actor_of(5)->position[0] == 1.0f && actor_of(5)->position[2] == 3.0f);   /* the actor's own position is untouched */
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(6) && actor_of(6)->offset[0] == 0 && actor_of(6)->offset[3] == 0 && actor_of(5)->offset[0] == 1.5f);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(5)->offset[0] == 0 && actor_of(5)->offset[1] == 0 && actor_of(5)->offset[2] == 0 && actor_of(5)->offset[3] == 0);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "beautify")) {
         uint32_t stars[4] = {0};
         assert(cinematic_movie_star_models(0, stars, 4) == 2);

@@ -22,6 +22,9 @@ typedef struct { uint32_t point_traces, sheet_boxtests, sheet_facetests; } coll_
 void coll_stats_read_reset(coll_stats_t *out);
 void coll_debug_sheet_grid(int enable);   /* tests only: 0 forces the linear sheet scan (the grid is a conservative speed-up with the same hits) */
 int coll_point_leaf(const float p[3]);            /* BSP leaf index, -1 for solid/unavailable */
+/* The loaded level's bsp3d tables (nodes {plane, back, front}, planes {a, b, c, d}), for src/bipmove.c: the OpenCE biped mover descends the same tree, so the .dcc is read
+ * once. The pointers stay valid until coll_free / the next coll_load (the 4 byte aligned blobs of coll_load's buffer). Returns 0 ok, -1 when no level is loaded. */
+int coll_tables(const uint32_t **nodes, uint32_t *node_count, const float **planes, uint32_t *plane_count);
 
 /* Sweep a sphere of `radius` from a to b against the level BSP and the extra hook. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
@@ -41,7 +44,7 @@ int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], 
 #define COLL_RADIUS 0.2f
 #define COLL_HEAD 0.30f   /* OpenCE cyborg: standing collision height 0.70 = 0.2 + 0.30 + 0.2 */
 #define COLL_CROUCH_HEAD 0.10f
-#define COLL_STEP 0.12f
+#define COLL_STEP 0.12f   /* the FALLBACK mover's snap-down under a resting body (level.c gravity trace); NOT a step-up height: coll_slide_height has no step-up any more */
 /* OpenCE a10 cyborg: camera height over the floor, standing / crouching; crouch_transition_time. Pill height blends with crouch too. */
 #define COLL_EYE_STAND 0.62f
 #define COLL_EYE_CROUCH 0.35f
@@ -51,9 +54,11 @@ int coll_trace_body(const float a[3], const float b[3], coll_trace_t *t);
 /* head is the upper sphere's height above the feet-sphere centre. */
 int coll_trace_body_height(const float a[3], const float b[3], float head, coll_trace_t *t);
 
-/* Move pos by delta, sliding along walls and stepping up small ledges. Returns 1 if it ended blocked by a wall. */
+/* Move pos by delta, sliding along walls. No step-up (OpenCE has none: bipmove.c climbs lips with edge cylinders); the FALLBACK mover when the .dcm did not load. Returns 1 if it ended blocked by a wall. */
 int coll_slide(float pos[3], const float delta[3]);
 int coll_slide_height(float pos[3], const float delta[3], float head);
+/* The sliding rule of coll_slide: clip `vel` against the `np` plane normals touched (1.001 overbounce each; the crease of the first two when it still pushes into one). */
+void coll_clip_to_planes(float vel[3], float pn[][3], int np);
 
 /* Drop by up to `max_drop`. Returns 1 and moves pos onto the floor when one is found, else 0. */
 int coll_ground(float pos[3], float max_drop);

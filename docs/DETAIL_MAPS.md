@@ -313,6 +313,49 @@ Departures (Dreamcast):
   `-ffp-contract=fast` and `-O2` does not unswitch loops. Not verified on hardware: look for z-fighting or detail
   floating on boulders and trunks.
 
+## The Chief (VIDEO OBJECTS ARMOUR DETAIL)
+
+Status (2026-10-21): coded, host tests pass. Not compiled with kos-cc in this change (the other session's disc build does), no
+models.pak reconverted yet, not booted. Until a map's `models.pak` is reconverted the Chief's armour has no eligible entry and
+draws as before; the hands already had theirs.
+
+OpenCE (confirmed in source):
+
+- `characters\cyborg\shaders\armor` (`halotags.py dump soso`): detail function `double biased multiply`, detail mask
+  `reflection mask`, detail map scale 10, `detail corroded metal light`, `shader model flags` 1 (detail after reflection).
+  The first person hands (`characters\cyborg\fp\shaders\rubber hands`, `armor hands`) use the same bitmap with mask none.
+- `rasterizer_xbox_models.c` `set_environment_shader_pixel_shader` (:729-860): stage 0 writes the multipurpose map's RED to R1
+  (dot with c0 0x00FF0000) and GREEN to R0; stage 3 makes T1 = (1 - mask) k + mask detail, k = 1/2 for 2ab and 1 for ab
+  (`detail_function_alpha_inputs`), mask from `detail_mask_alpha_inputs` (1 = R1 inverted, 2 = R1). With
+  `detail after reflection` set, stage 6 adds the reflection to base x diffuse first and stage 7 applies the detail function.
+  The call site (:2300-2330) passes the shader's own function, mask and flag on every soso pass: no distance limit, every model.
+
+Port:
+
+1. `convert_models.py MASKED_DETAIL_MODELS` (the cyborg only): a soso shader with mask 1 / 2 gets an eligible detail entry,
+   and its parts' vertices, near and far meshes and every Halo LOD tier, carry RED in the pad byte
+   (`env_reflect.part_vertex_mask`, the same least squares fit as the armour reflection; written even when the map editor
+   opts the reflection out). Other masks (self illumination, change colour, auxiliary) stay rejected.
+2. `level.c load_model_detail` accepts mask <= 2; `draw_part` detail mode scales the fade colour by the vertex RED
+   (`detail_fade.h detail_mask_colour`): src = n + mask (1 - f) (tex - n), OpenCE's mix with the fade on top.
+3. `draw_models(0)` queues the Chief posed when ARMOUR DETAIL is on and one of `MODEL_DETAIL_SKIN_SLOTS` (2) is free, copying the
+   opaque pass's skin; `draw_viewmodel(0)` marks the hands drawn whole (`fp_arms_detail`). Fading bodies and pose-culled
+   placements are not queued.
+4. `draw_detail` runs `draw_hero_detail` first: the hands from this frame's `fp_skin_arms` at the rig's near plane
+   (`viewmodel_place`, `VM_NEAR`), then the queued Chiefs from their copied skins, in `HERO_DETAIL_VERTEX_BUDGET` (4000) taken
+   before the 8000 vertex scenery + BSP budget. The detail pass is after `draw_models(1)` in the TR list, so it multiplies the
+   reflection too, matching the armour's detail-after-reflection flag.
+
+Departures (Dreamcast):
+
+- Mask per vertex, not per pixel (no second texture on the PVR): the armour's RED bands are as sharp as the mesh lets the
+  fit follow them.
+- Inside DETAIL DISTANCE, fading over its last 30%, as every detail layer; ARMOUR DETAIL OFF (Performance) skips it (CPU:
+  a second transform of the hands, 1300-1618 triangles, or of the Chief, 653-2023; TR list: three vertices per triangle).
+- Enemies, marines and the cryotube's baked Chief (8 x 1105 vertices behind glass) keep no masked detail.
+- Equal z relies on the generic `draw_part` loop matching `part_vertices` for skinned vertices (same SH4ZAM calls in the same
+  order); look for z-fighting on the armour and hands at boot.
+
 ## Checking it
 
 - Rebuild a30 and b30 (`python tools/assets/build_map.py --map a30`). `bitmaps.json` detail rows should be 128 px, fmt 1

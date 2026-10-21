@@ -44,6 +44,14 @@ static inline float detail_fade_colour(float f) {
     return 1.0f - f;
 }
 
+/* A masked object layer (the Chief's armor): OpenCE rasterizer_xbox_models.c:750-780 mixes T1 = (1 - mask) n + mask detail, mask the
+ * multipurpose RED (inverse: 1 - RED). The fade already mixes src = n + colour (tex - n), so the mask scales the colour: src =
+ * n + mask (1 - f) (tex - n). Dreamcast departure: red is the vertex pad byte (a per vertex fit of the texture's RED, interpolated). */
+static inline float detail_mask_colour(float colour, uint8_t red, int inverse) {
+    float k = (float)red * (1.0f / 255.0f);
+    return colour * (inverse ? 1.0f - k : k);
+}
+
 /* Offset colour (pvr_vertex_t.oargb) for an interpolated vertex colour channel and the layer's neutral value n. Rounded to the
  * nearest step so a fully faded 2ab layer gives 128 (2 x 128/255 >= 1: the frame is kept, at worst clamped). Alpha 0: the offset
  * alpha only matters for per-vertex fog, which the detail headers disable. */

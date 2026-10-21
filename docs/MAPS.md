@@ -113,6 +113,30 @@ water sheen anyway, one extra additive part over the ring's triangles (`tools/as
 
 Cost: one more additive pass over the ring part (86 triangles) and one 7.5 KB VQ texture per sky.
 
+## Water (swat, 2026-10-21)
+
+Until now a water surface was its base map alone, alpha blended: b30's `water mask` is white with a shore alpha, so the sea was a flat white
+sheet with no motion. OpenCE `rasterizer_xbox_water.c` :690-1027 draws it in two passes: the destination alpha = the base map's alpha x the view
+tints' alphas (`view perpendicular` = looking straight down, 0.1 on b30, to `view parallel` = grazing, 1.0), then an ADDITIVE reflection (SRCBLEND
+DESTALPHA, DESTBLEND ONE) of the reflection cube map, offset by the ripple normals, which scroll along `ripple animation angle` at
+`ripple animation velocity` (:948-953, ripple uv = surface uv x `ripple scale` + cos / sin(angle) x velocity x game time), times the tint colour
+blended by the camera's pitch against the water plane (:997-1006).
+
+The port (`convert_bsp.py water_env` / `water_ripple_layers`, `level.c XF_WATER` / `draw_detail`), one PVR pass plus a detail layer:
+- **Colour and opacity**: the mask texture drawn additive (`t->add`); vertex colour = the reflected sky's mean colour (the cube's baked sphere map,
+  stored in the material's `world_env` row, flags bit 1 `WATER_ROW`, bits 8..31) x the tint; vertex alpha = the tints' alphas; both by a per vertex
+  view angle (`(1 - cos)^2` to the surface normal), where OpenCE blends the tint by the camera's pitch. Looking down the water is nearly clear
+  (the bed shows), at a grazing angle it is the sky's colour: b30 turns sea blue instead of white.
+- **Ripples**: a detail layer (the `DETAIL DISTANCE` setting, 3-24 wu, off = none) of the `ripple maps` bump, as a grey shading (the slopes lit from
+  one side, blurred 2 px, contrast 22 of 255, faded to grey with its mips; bitmaps.pak data index `0x90` of the bump tag; detail layer tag bits
+  16..23), multiplied over the frame (2ab) and scrolled by the tag's angle and speed (stored in the row's cube field). Beyond the detail distance
+  the water is smooth.
+- Departures: the sky is its mean colour, not the cube's pixels bent by each ripple normal; the ripples shade the frame instead of bending the
+  reflection, and they are not masked by the base map's alpha, so a shore texel the mask makes clear still gets the shading (the water polygon
+  ends at the shore); one ripple map, not the block's four. Affected maps: a30 (sea and river), b30, c10 (swamp), d20 (coolant).
+- Not done: water sound. b30 has surf and wind loops (`6070medsurf`, `windlight`) in its ambient bank, played by the ambient system by cluster
+  (docs/AUDIO.md); the water shader itself has no sound.
+
 ## Dreamcast departures
 
 1. **All ten levels are unlocked.** OpenCE unlocks a level by profile progress (`ui_widget_event_handler_functions.c:4224, 4349`).
@@ -125,8 +149,16 @@ Cost: one more additive pass over the ring part (86 triangles) and one 7.5 KB VQ
    A map on the other disc reports "<title> is on disc N". Disc swapping comes with the VMU save (M6).
 4. **Alpha maps run no scripts.** They have no AI, vehicles, cutscenes, dialogue or music, and leave out the objects only
    scripts create.
-5. **Sky shading.** Each sky part is drawn with its base map only; the multi-stage sky shaders (cloud scroll, horizon blend)
-   are not reproduced. Sky bitmaps are converted larger than the rest (512 px, [ASSETS.md](ASSETS.md)) and a rectangle keeps
+5. **Sky shading.** Each sky part is drawn with one map only; the multi-stage sky shaders (cloud scroll, horizon blend)
+   are not reproduced. Since 2026-10-21 that map is the shader's LAST stage at its own map scale (`convert_bsp.py sky_stage`;
+   OpenCE `shader_transparent_chicago_preprocessor.c` :162-198 feeds map N into stage N + 1, so the picture is the last map and the
+   earlier ones only modulate it). Before, the first stage was drawn: b30's clouds showed their grey `cloud mask` and the sky
+   its star noise, on every map. The scale is folded into the sky model's uv (header scales carry the largest), so a detail tiles as in
+   OpenCE. A cloud shader (b30 `clouds puffy light`, d40 `clouds doom tiled`) multiplies a cover mask (a vortex-shaped alpha, clear sky
+   between) with a cloud picture tiled 6 or 10 times; the one-texture PVR cannot, so `tools/assets/sky_clouds.py` bakes the product
+   into a 256 px ARGB4444 texture (about 24 KB, the size of the picture it replaces) at the picture tag's bitmaps.pak data index
+   `0x80 + scale`, and the sky model's base tag carries that index in bits 16..23 (`level.c gsky_load`). Not reproduced: the stars
+   of the night and dusk skies, the u scroll (30 s on b30), and the picture's fine detail (its tiles are averaged about 3x down). Sky bitmaps are converted larger than the rest (512 px, [ASSETS.md](ASSETS.md)) and a rectangle keeps
    its aspect without mips, so the 1024x128 cloud strips are not crushed square.
 6. **Atmospheric fog on the PVR fog table** (2026-10-19, `src/atmofog.h`, map.bin version 3 carries each sky's outdoor and indoor
    fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes) is not drawn.

@@ -67,8 +67,12 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 |---|---|---|---|---|
 | Resolution | 640x480 | 640x480 | 640x480 | 320x240 recommended (pixel-doubled) |
 | Draw distance | 60% of the map far clip | 80% | 100% | 100% |
-| Object detail | Performance | Balanced | Fidelity | Fidelity |
-| Master Chief model (set by Object detail) | 1270 triangles | 1643 triangles | 2023 triangles (full Xbox) | 2023 triangles (full Xbox) |
+| Object detail | Performance | Balanced | Fidelity | Xtreme |
+| Master Chief model (set by Object detail; Halo's own models, never simplified by the port) | 653 triangles (Halo's low) | 1134 triangles (Halo's medium) | 1605 triangles (Halo's high) | 2023 triangles (Halo's super high, full Xbox) |
+| Master Chief far model (every Object detail) | 313 triangles (Halo's super low) past about 8 wu | same | same | same |
+| Vehicles (set by Object detail; Halo's own models, never simplified by the port) | Halo's low: Warthog 588, Banshee 181, Ghost 236, Scorpion 575, Pelican 972 triangles | Halo's medium: Warthog 924, Banshee 356, Pelican 972 | Halo's high: Warthog 1772, Banshee 600, Pelican 1983 | Halo's super high: Warthog 2798, Banshee 1326, Pelican 4469 |
+| Vehicles with one model (every Object detail) | Covenant dropship 2956, its gun 280, turret 924, Wraith 1086, Longsword 2514 triangles (Halo has no smaller version) | same | same | same |
+| Props: scenery, doors, devices (every Object detail) | Halo's own mesh, whole at every distance (the oxy tank is 335 triangles near and far; the port makes no simpler far copy). Four models are too heavy for the Dreamcast and are reduced by hand, that is their most detail: the A10 / A30 / B30 lifepod 7486 → 2622, the A30 crashed lifepod 6954 → 2089, the B30 hologram display 2720 → 852, the crashed Pelican (B30, C10) 4277 → 2744 triangles ([docs/PROP_REDUCTIONS.md](docs/PROP_REDUCTIONS.md)) | same | same | same |
 | First-person arms (set by Object detail) | 990 triangles | 1300 triangles | 1618 triangles (full Xbox) | 1618 triangles (full Xbox) |
 | Cortana model (set by Object detail; Halo 2 Cortana) | 1135 triangles (Halo 2 low model), still code | 1738 triangles (Halo 2 high model), moving code rain | 2551 triangles (Halo 2 cutscene model), moving code rain | 2551 triangles (full Halo 2 cutscene model), moving code rain |
 | Particles (live sprites) | 32 | 64 | 128 | 128 |
@@ -76,14 +80,17 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 | Flashlight on objects | off (world only) | on | on | on |
 | Detail maps | 6 wu | 6 wu | 16 wu | 24 wu |
 | Bump maps | off | 6 wu | off | 24 wu |
-| Wall reflections | Basic (fast sheen) | Basic (fast sheen) | Full (real reflection) | Full (real reflection) |
+| Object distance | 24 wu | 36 wu | 55 wu | far clip |
+| Wall reflections | Off | Basic (chrome, 3000 vertices) | Full (real reflection) | Full (real reflection) |
 | Reflection distance | 6 wu | 6 wu | 16 wu | 24 wu |
-| Vehicle reflections | Basic | Basic | Full (all) | Full (all) |
+| Vehicle reflections | Off | Basic (chrome, your vehicle) | Full (all) | Full (all) |
 | Armour reflections | Basic (visor only) | Medium (finer visor) | Full (finest visor + armour) | Full (finest visor + armour) |
 | Actor + landscape textures | cap 128 px | baked size | baked size | baked size |
+| Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256); on a tight map the biggest landscape and model maps shrink one more step until everything loads | same | same | same |
 | Object lighting | Simple (fixed grey sun) | Lightmap | Lightmap | Lightmap |
 | Object shadows | off | 8 nearest | 16 nearest | 16 nearest |
-| Anti-aliasing | off | 2X | 2X | 2X |
+| Armour detail (the Chief's detail map) | off | on | on | on |
+| Anti-aliasing | 2X | 2X | 2X | 2X |
 
 Scorches share the **PARTICLES** row (same 0/1/2 index as the preset). Custom mixes use that row for both sprite
 count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bullets, larger on explosions.
@@ -100,29 +107,35 @@ count and scorch pool. One black plasma-burn stamp for every weapon: tiny on bul
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Widescreen, Resolution, HUD margin, Restore defaults |
-| WORLD | Draw distance, Detail distance, Bump map |
-| OBJECTS | Object detail, Object lighting, Object shadows |
+| WORLD | Draw distance, Detail distance, Bump map, Object distance |
+| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail |
 | REFLECTIONS | Wall reflections, Reflection distance, Vehicle reflections, Armour reflections |
 | EFFECTS | Particles, Flashlight on objects, Anti-aliasing |
 
 
 | Setting | Values | What it does |
 |---|---|---|
-| Object detail | Performance, Balanced, Fidelity | Performance: every actor with a card is a card, everything else lowest LOD. Balanced: far mesh then cards by size/distance. Fidelity: near mesh while the vertex budget allows. These card/threshold rules are gameplay-only. The Master Chief tier applies in cutscenes too: Performance keeps his second-lowest mesh to 12 wu, then uses his far mesh; Balanced 1643 and Fidelity 2023 triangles (full Xbox). First-person arms are 990 / 1300 / 1618 triangles. Cortana is 1135 / 1738 / 2551 triangles (Halo 2's own low, high and cutscene models, less the teeth, eyeball backs and mouth inside that would shine through her see-through face); far away she always uses the low one, and she is never a card. At Balanced and Fidelity the code rain on her body slides down her (a second see-through layer over her, about 1700 / 2500 more triangles drawn and 7.5 KB of texture memory while she is on screen); Performance and her far version keep it still. |
+| Object detail | Performance, Balanced, Fidelity, Xtreme | Performance: every actor with a card is a card, everything else lowest LOD (most props have only one Halo model, so they look the same at every setting). Balanced: far mesh then cards by size/distance. Fidelity and Xtreme: near mesh while the vertex budget allows. These card/threshold rules are gameplay-only. The Master Chief uses Halo's own models in gameplay and cutscenes alike: Performance 653 triangles (Halo's low), Balanced 1134 (medium), Fidelity 1605 (high), Xtreme 2023 (super high, full Xbox). Once he is smaller than 50 pixels across on screen (about 8 wu away; farther when zoomed) every setting shows Halo's super low model (313 triangles), as on Xbox; a cutscene that makes him its star never does. Vehicles follow the same pattern with Halo's own models (Performance low, Balanced medium, Fidelity high, Xtreme super high; their far model is Halo's super low once they are smaller on screen than their tag's cutoff). The Covenant dropship, its gun, the turret, the Wraith and the Longsword have only one model each, so they look the same at every setting. First-person arms are 990 / 1300 / 1618 triangles. Cortana is 1135 / 1738 / 2551 triangles (Halo 2's own low, high and cutscene models, less the teeth, eyeball backs and mouth inside that would shine through her see-through face); far away she always uses the low one, and she is never a card. At Balanced and Fidelity the code rain on her body slides down her (a second see-through layer over her, about 1700 / 2500 more triangles drawn and 7.5 KB of texture memory while she is on screen); Performance and her far version keep it still. |
 | Particles | 32, 64, 128 | Live muzzle/impact/explosion sprites. Also sets scorch count and lifetime (table above). |
 | Flashlight on objects | on / off | Off: beam lights the BSP only. |
 | Anti-aliasing | off, 2X | 2X draws every frame at twice the width (1280x480, or 640x240 at 320x240) and the video chip blends each pair of pixels: smoother, steadier near-vertical edges (poles, door frames, walls' sides). Horizontal only: flat, near-horizontal edges keep their steps (the Dreamcast cannot supersample vertically). The HUD is drawn the same way. Costs about 2x the graphics chip's drawing time, no CPU and no texture memory; the game is CPU limited (the graphics chip measured 6-14% busy), so the frame rate should not drop (not yet measured with 2X on). Quality: 2X on every preset, including Performance (OpenCE's own default is off: the Xbox drew without any). A saved Performance preset from before this loads as 2X. OFF chosen by hand stays OFF. Applies after exiting to the menu and loading again. |
-| Detail distance | off, 3, 6, 9, 12, 16, 24 wu | How far real OpenCE detail maps draw; they fade over the last 30%. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
+| Detail distance | off, 3, 6, 9, 12, 16, 24 wu | How far real OpenCE detail maps draw; they fade over the last 30%. Also how far the moving ripples on water show (a30, b30, c10, d20): past it, or with this off, the water is smooth. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md), [MAPS.md](docs/MAPS.md) Water. |
 | Bump map | off, 3, 6, 9, 12, 16, 24 wu | Real PVR bump lighting on supported walls: moving camera-side light reveals the normal-map surface. Range fades over the last 30%. Native maps up to 64x64; one extra surface pass. OFF skips bump uploads and releases their VRAM on resume. Quality: Performance off, Balanced 6 wu, Fidelity off, Xtreme 24 wu. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
-| Wall reflections | off, basic, medium, full | Shiny walls, floors and pipes (the level's metal shaders). FULL is the real reflection: the reflection map drawn over the surface a second time (costs a second pass over every reflective vertex in range). BASIC and MEDIUM are a fast sheen added in the same pass (no second pass): MEDIUM takes the colour the reflection map has in the reflected direction, BASIC the map's average colour. The sheen is soft (no sharp reflected image) and has no banding. BASIC and MEDIUM keep each wall's sheen colour between frames: it is exact while you stand still, and while you move each wall recomputes on every 3rd frame (or after 1 wu of movement). Quality: Performance/ Balanced Basic, Fidelity/Xtreme Full. |
-| Reflection distance | 6, 9, 12, 16, 24, 32 wu | How far wall reflections (and Medium vehicle reflections) reach; they fade out over the last 30%, like the detail maps. Quality: Performance/Balanced 6, Fidelity 16, Xtreme 24 wu. |
-| Vehicle reflections | off, basic, medium, full | BASIC: only the vehicle you ride, as a soft sheen (the fast kind, no second pass over the vehicle, no sharp reflected image). MEDIUM and FULL draw the real reflection. MEDIUM: also vehicles within the reflection distance. FULL: every vehicle. Quality: Performance/Balanced Basic, Fidelity/Xtreme Full. |
-| Armour reflections | off, basic, medium, full | Master Chief. BASIC: the visor on its base mesh. MEDIUM: the visor on a 4x finer mesh (smoother reflection). FULL: the visor on a 16x finer mesh plus the armour. Cutscenes always use the finest level unless this is OFF. MEDIUM and FULL also give enemies (Elites, Grunts, Jackals) a faint metal sheen on their close-up model only (never on far models or cards, never on Performance): their shader's own strength and distance fade (Elites fade out between 10 and 12 wu), limited to the armour parts by the shader's mask. Quality: Performance Basic, Balanced Medium, Fidelity/Xtreme Full. |
+| Object distance | 12, 16, 24, 36, 55 wu, far clip | How far props (rocks, trees, crates, other scenery), vehicles, and friendly or neutral characters (marines and the like) are drawn, never past the draw distance's far clip. They fade in over the last 15% of the distance instead of popping (at 36 wu: see-through from 30.6 wu, gone at 36 wu). Quality: Performance 24, Balanced 36, Fidelity 55, Xtreme far clip. Doors, panels and wall lights do not follow this slider: they draw to 15 wu x draw distance (9 wu at 60%, 12 at 80%, 15 at 100%) and also fade over the last 15% instead of popping. Not affected: enemies (they keep their own 15 wu x draw distance rule), anyone shooting at you, snipers, the world itself, cutscenes, and anything the map editor gave its own draw distance. A vehicle you ride, or one with a gunner or driver shooting at you, always draws to the far clip, and so does the Chief seated in a vehicle; the crew sitting in a vehicle is drawn as far as the vehicle. Allies past 12 wu use their low version and keep animating. Fewer objects means fewer model vertices for the CPU (the Dreamcast has no vertex shader, so every vertex is CPU work; about 2-3 us each). An older save takes its preset's distance, or the far clip for a hand-picked mix (what it drew to before). |
+| Wall reflections | off, basic, medium, full | Shiny walls, floors and pipes (the level's metal shaders). FULL is the real reflection: the level's own reflection map drawn over the surface a second time. BASIC and MEDIUM are chrome: one shared 64x64 chrome picture (8 KB of video memory for every surface) drawn over the surface a second time, sliding across it as you turn and move (the N64 look, not the real reflected scene). Each surface tints it with its own reflection colours and strength; BASIC also by its reflection map's average colour, MEDIUM by the map's colour in the reflected direction. BASIC covers up to the nearest 3000 reflective vertices a frame, MEDIUM 6000; when that runs out, the reach pulls in and fades rather than cutting off. Quality: Performance Off, Balanced Basic, Fidelity/Xtreme Full. |
+| Reflection distance | 6, 9, 12, 16, 24, 32 wu | How far wall reflections (and Medium vehicle reflections) reach; they fade out over the last 30%, like the detail maps. Looking through a scope multiplies it by the zoom (2x zoom: twice as far). Quality: Performance/Balanced 6, Fidelity 16, Xtreme 24 wu. |
+| Vehicle reflections | off, basic, medium, full | BASIC: only the vehicle you ride, in chrome (the shared chrome picture, only on its metal parts; no reflection map in video memory; it uses the same 4000 vertex chrome allowance as enemy armour, ahead of the enemies). MEDIUM and FULL draw the real reflection. MEDIUM: also vehicles within the reflection distance. FULL: every vehicle. Quality: Performance Off, Balanced Basic, Fidelity/Xtreme Full. |
+| Armour reflections | off, basic, medium, full | Master Chief. BASIC: the visor on its base mesh. MEDIUM: the visor on a 4x finer mesh (smoother reflection). FULL: the visor on a 16x finer mesh plus the armour. Cutscenes always use the finest level unless this is OFF. MEDIUM and FULL also give enemies (Elites, Grunts, Jackals) chrome armour on their close-up model only (never on far models or cards, never on Performance): the shared chrome picture at their shader's own strength and distance fade (Elites fade out between 10 and 12 wu), limited to the armour parts by the shader's mask, up to 4000 vertices a frame shared with the chrome on the vehicle you ride (the vehicle is drawn first). Quality: Performance Basic, Balanced Medium, Fidelity/Xtreme Full. |
 | Object lighting | simple, lightmap | LIGHTMAP (OpenCE): characters, vehicles, props and your gun take the colour and direction of the light on the floor under them, so they darken in dim rooms and pick up coloured light. SIMPLE: one fixed grey sun, the same in every room (a little cheaper per model vertex). Quality: Performance Simple, all other tiers Lightmap. |
 | Object shadows | off, 4, 8, 16 | How many of the nearest characters, bodies and vehicles get a soft shadow on the floor, cast away from the room's light. Shadows fade out below 30-45 px on screen and in bright light, as on Xbox. Quality: Performance off, Balanced 8, Fidelity/Xtreme 16. |
+| Armour detail | off, on | Halo's fine corroded-metal grain on the Master Chief: his armour (only where Halo marks it as metal, the same parts that take armour reflections) and his first-person hands, as on Xbox. Like every detail map it draws only inside DETAIL DISTANCE and fades out over the last 30% of it, so with Detail distance off it is off too. One 128x128 texture (about 43 KB of video memory), shared by the armour and the hands and loaded with them; costs a second pass over the Chief: up to 4000 more vertices a frame of its own (the scenery and wall detail keep theirs) and the CPU to transform the hands (1300-1618 triangles) or the Chief (653-2023 triangles) again. Quality: Performance off, Balanced/Fidelity/Xtreme on. An older save takes its preset's value, or on for a hand-picked mix. |
 
-Draw distance also scales model/card far ranges. Static scenery still draws to the scaled far clip (low LOD sooner:
-always-low at 60%, from 16 wu at 80%, from 24 wu at 100%). Cutscenes and per-placement editor distances are not scaled.
+Draw distance: 50% to 100% in 5% steps (presets use 60 / 80 / 100%). It also scales model/card far ranges. Below 100% the
+fog thickens from 60% to 90% of the shorter far clip and is solid from there to the clip (60% on a30: clip 96 wu, OpenCE fog
+up to 57.6 wu, solid fog colour from 86.4 wu), so what draws in at the clip is already hidden; 100% keeps OpenCE's fog exactly. Static scenery (trees, rocks, crates) draws to the OBJECT DISTANCE (capped by the scaled far clip),
+fading in over its last 15%; its low LOD comes sooner: always at 50-60% draw distance, then from 4 / 8 / 12 / 16 wu at 65 / 70 / 75 / 80%, 18 / 20 / 22 / 24 wu at
+85 / 90 / 95 / 100%.
+Cutscenes and per-placement editor distances are not scaled.
 Object-detail pixel/distance thresholds: Performance 96 px / 6 px / 9 wu, Balanced 64 / 4 / 12, Fidelity near-always /
 3 px / unlimited (`impostor_detail_levels`). Culling: [docs/CULLING.md](docs/CULLING.md).
 
@@ -134,7 +147,8 @@ The list groups materials of the same name under one master checkbox, has a sear
 
 Distance fog is always on and costs nothing (the Dreamcast fog table): each map uses its sky's fog. On the Pillar of
 Autumn the interior fades to black from 1 wu to fully black at 120 wu; on a30 the outdoors fades toward blue-grey up to
-half density at 160 wu, the interiors toward purple up to 80% at 120 wu.
+half density at 160 wu, the interiors toward purple up to 80% at 120 wu. Draw distance under 100% adds the fade to the far
+clip described above.
 
 ## dce-map-editor
 

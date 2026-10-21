@@ -2,7 +2,8 @@
 
 The numbers it prints are the before/after table of docs/PERF_NOTES.md "AI movement (WP7)". The assertions here are guards on the fixed
 behaviour (they were measured against the pre-fix baseline recorded there); run `python tests/test_ai_walk.py -v` and read the KEY lines
-with `AI_WALK_PRINT=1`."""
+with `AI_WALK_PRINT=1`. Every guard runs twice: with the old mover (the fallback) and with OpenCE's biped mover (src/actor_mover.c, the game's default;
+docs/PERF_NOTES.md "Actors on OpenCE's mover"); tests/ai_walk_maps.py prints the old / new numbers over every BSP of every map that has an ai.bin."""
 import os
 from pathlib import Path
 import shutil
@@ -15,8 +16,10 @@ BSP = ROOT / "assets_build/a10/bsp"
 AIBIN = ROOT / "assets_build/a10/campaign/ai.bin"
 
 
-def run_harness(extra=()):
-    """Compile and run the harness; returns {key: float}. Raises SkipTest without a compiler or the built a10 assets."""
+def run_harness(extra=(), mover="bip", props=None):
+    """Compile and run the harness; returns {key: float}. Raises SkipTest without a compiler or the built a10 assets.
+    mover: "bip" = the actors on OpenCE's biped mover (src/actor_mover.c, the game's default when the BSP has a .dcm), "old" = coll_slide_height + coll_ground (the fallback).
+    props: the AI_PROPS spec "objcoll.pak|objfeat.pak|scenery.txt" (tests/ai_walk_test.c): the BSP's placed scenery is in the world (K2-C3)."""
     compiler = shutil.which(os.environ.get("CC", "gcc"))
     if not compiler and os.name == "nt":
         candidate = Path("C:/msys64/mingw64/bin/gcc.exe")
@@ -24,16 +27,19 @@ def run_harness(extra=()):
             compiler = str(candidate)
     if not compiler:
         raise unittest.SkipTest("host C compiler missing")
-    for need in (BSP / "a10a.dcc", BSP / "a10a.dcb", BSP / "a10a.dcv", AIBIN):
+    for need in (BSP / "a10a.dcc", BSP / "a10a.dcb", BSP / "a10a.dcv", BSP / "a10a.dcm", AIBIN):
         if not need.exists():
             raise unittest.SkipTest("built a10 assets missing: %s" % need)
     env = os.environ.copy()
     env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
+    env["AI_MOVER"] = mover
+    if props:
+        env["AI_PROPS"] = props
     with tempfile.TemporaryDirectory() as temp:
         binary = Path(temp) / ("ai_walk" + (".exe" if os.name == "nt" else ""))
         subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include",
                         "-Dmemalign(a,n)=malloc(n)", "tests/ai_walk_test.c", "src/ai.c", "src/ai_nav.c", "src/campaign.c", "src/gameplay.c",
-                        "src/weapon.c", "src/collision.c", "-lm", "-o", str(binary)], cwd=ROOT, env=env, check=True)
+                        "src/weapon.c", "src/collision.c", "src/actor_mover.c", "src/bipmove.c", "src/objcoll.c", "-lm", "-o", str(binary)], cwd=ROOT, env=env, check=True)
         out = subprocess.run([str(binary), str(BSP / "a10a.dcc"), str(BSP / "a10a.dcb"), str(BSP / "a10a.dcv"), str(AIBIN), *extra],
                              cwd=ROOT, env=env, capture_output=True, text=True)
     if os.environ.get("AI_WALK_PRINT"):
@@ -51,10 +57,19 @@ def run_harness(extra=()):
     return values
 
 
-class AiWalkTests(unittest.TestCase):
+class AiWalkGuards:
+    """The WP7 guards, run once per mover: MOVER "bip" (OpenCE's biped mover, the game's default) and "old" (coll_slide_height + coll_ground, the fallback when a BSP has no .dcm
+    or the mover refused to load). Both must keep every guard; the numbers that differ are class attributes with the measured values in their comments."""
+    MOVER = "bip"
+    HELD_MIN = {"fight": 100, "fightgrunt": 100, "fighthold": 100}   # shot_<phase>_held_n, see test_held_units_face_the_target_they_shoot
+    WALKS_THWARTED_MAX, FIGHT_THWARTED_MAX, FIGHTGRUNT_THWARTED_MAX = 12.0, 14.0, 8.0   # WP7 limits (thwarted moves per 100 moves); bip measured 10.4 / 7.2 / 6.6
+    WALKS_ARRIVED_MIN = 50          # single-cluster walks that arrive, of 60
+    FIGHT_ARRIVED_MIN = 50          # shooting marine legs that arrive, of 61
+    WALK_ARRIVED_MIN = 0            # all walk legs that arrive, of 77 (no WP7 guard: the old mover made 68)
+
     @classmethod
     def setUpClass(cls):
-        cls.m = run_harness()
+        cls.m = run_harness(mover=cls.MOVER)
 
     def test_harness_ran_over_real_data(self):
         m = self.m
@@ -92,11 +107,12 @@ class AiWalkTests(unittest.TestCase):
         # single-cluster legs between positions with a wall between them cannot be walked (no pathfinding surface); the unit must at least stop
         # pushing at the wall: thwarted moves (a move that made under half its step) per 100 moves, baseline 29.9 walking in one cluster,
         # 44.0 shooting marine, 36.2 shooting grunt (the baseline's moves are 4 ticks long, so the real drop is 4 times these)
-        self.assertLess(self.m["walks_thwarted_per_100_moves"], 12.0)
-        self.assertLess(self.m["fight_thwarted_per_100_moves"], 14.0)
-        self.assertLess(self.m["fightgrunt_thwarted_per_100_moves"], 8.0)
-        self.assertGreaterEqual(self.m["walks_arrived"], 50)
-        self.assertGreaterEqual(self.m["fight_arrived"], 50)
+        self.assertLess(self.m["walks_thwarted_per_100_moves"], self.WALKS_THWARTED_MAX)
+        self.assertLess(self.m["fight_thwarted_per_100_moves"], self.FIGHT_THWARTED_MAX)
+        self.assertLess(self.m["fightgrunt_thwarted_per_100_moves"], self.FIGHTGRUNT_THWARTED_MAX)
+        self.assertGreaterEqual(self.m["walks_arrived"], self.WALKS_ARRIVED_MIN)
+        self.assertGreaterEqual(self.m["fight_arrived"], self.FIGHT_ARRIVED_MIN)
+        self.assertGreaterEqual(self.m["walk_arrived"], self.WALK_ARRIVED_MIN)
 
     # WP7b: the body yaw against the direction to the player at the moment of every shot (docs/PERF_NOTES.md "AI movement (WP7b)").
     # Baseline before the fix (shots with the body more than 45 / 90 / 135 degrees off the player; n shots):
@@ -111,7 +127,10 @@ class AiWalkTests(unittest.TestCase):
         # A unit at its firing position turns to its target (action_fight.c:100-122 priority 5/7, bipeds.c:3428-3526). enc: the player jumps to
         # another spot every 5 s, so a few shots fall inside the turn.
         for phase in ("fight", "fightgrunt", "fighthold"):
-            self.assertGreater(self.m["shot_%s_held_n" % phase], 100, phase)
+            n = self.m["shot_%s_held_n" % phase]
+            self.assertGreaterEqual(n, self.HELD_MIN[phase], phase)
+            if n == 0:
+                continue   # nothing to judge (the mover reaches the firing position, the leg ends there): fighthold holds after arriving and carries the facing guard
             self.assertLess(self.shot_share(phase, "held", 45), 0.02, phase)
             self.assertLess(self.shot_share(phase, "held", 90), 0.01, phase)
         self.assertGreater(self.m["shot_enc_held_n"], 1000)
@@ -134,6 +153,106 @@ class AiWalkTests(unittest.TestCase):
         self.assertLessEqual(self.m["enc_position_switches"], 6)
         self.assertEqual(self.m["enc_reversals"], 0)
         self.assertGreater(self.m["enc_hold_ticks"], 30000)
+
+
+class AiWalkOldMover(AiWalkGuards, unittest.TestCase):
+    """The FALLBACK mover (a BSP with no .dcm, a stale one, a short heap). K2 deleted its step-up redo (an invention: OpenCE has no step code), so it rubs walls more again: the
+    removal analysis measured walks 15.1 / fight 14.9 thwarted moves per 100 (was 10.x / 9.x with the redo; the WP7 limits 12 / 14). The limits are the measured values plus a margin,
+    not the WP7 ones: the game runs on OpenCE's mover wherever the .dcm loads (every shipped BSP) and these numbers are only the floor of the degraded case."""
+    MOVER = "old"
+    WALKS_THWARTED_MAX = 17.0
+    FIGHT_THWARTED_MAX = 17.0
+    FIGHTGRUNT_THWARTED_MAX = 9.0
+
+    def test_harness_ran_the_old_mover(self):
+        self.assertEqual(self.m["mover_bip"], 0)
+
+
+class AiWalkBipMover(AiWalkGuards, unittest.TestCase):
+    """The actors on OpenCE's biped mover (docs/PERF_NOTES.md "Actors on OpenCE's mover"). Re-baselined against the old mover's numbers on a10a (the table is in the notes):
+    arrivals went UP (walk legs 68 -> 75 of 77, single-cluster walks 51 -> 58 of 60, shooting marine 53 -> 61 of 61, shooting grunt 53 -> 57) because the exact sphere no longer
+    embeds in walls (the old ring sampling let the body rest inside them, and the step-up redo carried it over sills it then could not leave), thwarted moves per 100 moves
+    stayed under the WP7 limits (walks 10.4 of 12, fight 7.2 of 14, grunt 6.6 of 8) and the shooting marine leg holds fewer shots at a wall (shot_fight_held_n 233 -> 76:
+    the 8 legs that used to end stuck at a wall, holding and shooting, now arrive and end the leg). K1b (the probe follows a slope and stops at a drop, the body is
+    not seeded with a wall plane): the shooting legs no longer end short of their firing position either, shot_fight_held_n 76 -> 0 and shot_fightgrunt_held_n 20: the facing guard of
+    a held unit is carried by fighthold (it holds 100 ticks after arriving, 613 shots) and the encounters."""
+    MOVER = "bip"
+    HELD_MIN = {"fight": 0, "fightgrunt": 15, "fighthold": 100}   # K1b: 233 -> 0 and 209 -> 20, see the class docstring
+    WALKS_ARRIVED_MIN = 55
+    FIGHT_ARRIVED_MIN = 58
+    WALK_ARRIVED_MIN = 72
+
+    def test_the_harness_really_ran_the_new_mover(self):
+        self.assertEqual(self.m["mover_bip"], 1)
+        self.assertGreater(self.m["step_calls"], 20000)          # the actor steps went through amove_step
+        self.assertGreater(self.m["probe_calls"], 100)           # and the steering probes through amove_probe
+        # a reset is a body that appears or was moved by somebody else: one per leg (every leg spawns its actor), never one per tick
+        self.assertLess(self.m["mover_resets"], 0.05 * self.m["step_calls"])
+
+    def test_the_new_mover_arrives_at_least_as_often_as_the_old_one(self):
+        old = run_harness(mover="old")
+        for key in ("walk_arrived", "walks_arrived", "fight_arrived", "walkm_arrived"):
+            self.assertGreaterEqual(self.m[key], old[key], key)
+        self.assertLessEqual(self.m["enc_stuck_ticks"], old["enc_stuck_ticks"] + 20)
+
+
+def a10a_props(temp):
+    """The AI_PROPS spec for a10a (the scenery rows of placements.json that are in that BSP, as tests/test_prop_walks.py writes them), or SkipTest."""
+    import json
+    root = ROOT / "assets_build/a10"
+    need = [root / "campaign/objcoll.pak", root / "campaign/objfeat.pak", root / "placements.json"]
+    if not all(p.exists() for p in need):
+        raise unittest.SkipTest("built a10 scenery collision missing (campaign/objcoll.pak, objfeat.pak, placements.json)")
+    rows = json.loads(need[2].read_text())
+    scenery = Path(temp) / "a10a_scenery.txt"
+    scenery.write_text("".join("%d %f %f %f %f %f %f\n" % (e["model_tag"], *e["pos"], *e["rot"]) for e in rows
+                               if "a10a" in e["bsps"] and e["model_tag"] is not None and not e.get("pl_disabled") and e["kind_id"] in (0, 6, 7)))
+    return "%s|%s|%s" % (need[0], need[1], scenery)
+
+
+class AiWalkOnProps(unittest.TestCase):
+    """K2-C3 (review B: the walks were BSP only, so the actors' prop blocking K2-C2 fixed could not be seen here): the same legs and encounters of a10a with its placed scenery in the
+    world. On OpenCE's mover the props are features of collision_move_pill (K2-C2); the fallback sweeps them with objcoll_trace. The guards are the ones the BSP-only walks have, and
+    they must hold WITH props: the actors still arrive, the encounters do not stall behind a rock, and the mover is not worse than the fallback it replaced."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as temp:
+            props = a10a_props(temp)
+            cls.bare = run_harness(mover="bip")
+            cls.bip = run_harness(mover="bip", props=props)
+            cls.old = run_harness(mover="old", props=props)
+
+    def test_the_props_are_really_in_the_world(self):
+        self.assertGreaterEqual(self.bip["props_placed"], 8)         # a10a places 12 scenery rows with a coll tag (oxy tanks, computer banks, crates)
+        self.assertEqual(self.bip["props_placed"], self.old["props_placed"])
+        self.assertEqual(self.bare["props_placed"], 0)
+        self.assertEqual(self.bip["mover_bip"], 1)
+        self.assertEqual(self.old["mover_bip"], 0)
+        differs = [k for k in ("walk_arrived", "walks_arrived", "fight_arrived", "enc_stuck_ticks", "enc_blocked") if self.bip[k] != self.bare[k]]
+        self.assertTrue(differs, "the props change nothing for the actors: the harness does not see them")
+
+    def test_actors_on_the_mover_with_props_arrive_as_often_as_on_the_fallback(self):
+        for key in ("walk_arrived", "walks_arrived", "fight_arrived", "walkm_arrived"):
+            self.assertGreaterEqual(self.bip[key], self.old[key], key)
+        self.assertLessEqual(self.bip["enc_stuck_ticks"], self.old["enc_stuck_ticks"] + 20)
+
+    def test_actors_rub_props_less_than_the_fallback_and_still_walk(self):
+        # K2-C2 measured the actors blocked 1.2% against 15.9% (HEAD) on prop-touching walks. The AI has no prop-aware path (OpenCE's pathfinding surfaces avoid obstacles, the port steers
+        # through portal centroids), so with props BOTH movers lose legs and stall encounters (a10a measured, bip / old: walk legs 65 / 56 of 77 where bare they are 77 / 67; encounter stuck
+        # ticks 3090 / 3150 where bare they are 60): that is the guard's baseline, the movers are compared with each other and with absolute floors a few legs under the measurement
+        self.assertLess(self.bip["walks_thwarted_per_100_moves"], self.old["walks_thwarted_per_100_moves"])
+        self.assertLess(self.bip["fight_thwarted_per_100_moves"], self.old["fight_thwarted_per_100_moves"])
+        self.assertLess(self.bip["walks_thwarted_per_100_moves"], 12.0)
+        self.assertLess(self.bip["fight_thwarted_per_100_moves"], 14.0)
+        self.assertGreaterEqual(self.bip["walk_arrived"], 60)       # measured 65
+        self.assertGreaterEqual(self.bip["walks_arrived"], 54)      # measured 58
+        self.assertGreaterEqual(self.bip["fight_arrived"], 46)      # measured 51
+        self.assertGreater(self.bip["walk_moved_ratio"], 0.9)       # every actor still moves every tick (0.958)
+
+    def test_the_mover_with_props_is_never_called_for_a_reset_storm(self):
+        self.assertLess(self.bip["mover_resets"], 0.05 * self.bip["step_calls"])
+        self.assertEqual(self.bip["fell_kills"], self.bare["fell_kills"])    # a prop does not make a unit fall to its death
 
 
 if __name__ == "__main__":

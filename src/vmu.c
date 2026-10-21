@@ -5,69 +5,119 @@
 #include "vmu.h"
 #include "vmu_icon.h"
 
-static void draw_all(const void *bitmap) {
-    maple_device_t *dev;
-    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
-        vmu_draw_lcd_rotated(dev, bitmap);   /* byte 0 = top-left; needs 4-byte alignment */
-}
+#define LCD_W 48
+#define LCD_H 32
+#define LCD_BYTES (LCD_W * LCD_H / 8)
 
-void vmu_icon_show(void) {
-    draw_all(vmu_icon_halo);
-}
-
-void vmu_icon_clear(void) {
-    static uint8_t blank[192] __attribute__((aligned(4)));
-    draw_all(blank);
-}
-
-/* 3x5 font, 5 rows of 3 bits (MSB = left pixel). Only the characters the diagnostic screen needs. */
+/* 3x5 font, 5 rows of 3 bits (MSB = left pixel). Only the characters the screens need. */
 static const struct { char c; uint8_t r[5]; } font[] = {
     {'0', {7,5,5,5,7}}, {'1', {2,6,2,2,7}}, {'2', {7,1,7,4,7}}, {'3', {7,1,7,1,7}}, {'4', {5,5,7,1,1}},
     {'5', {7,4,7,1,7}}, {'6', {7,4,7,5,7}}, {'7', {7,1,1,1,1}}, {'8', {7,5,7,5,7}}, {'9', {7,5,7,1,7}},
-    {'A', {2,5,7,5,5}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'H', {5,5,7,5,5}},
-    {'I', {7,2,2,2,7}}, {'L', {4,4,4,4,7}}, {'O', {7,5,5,5,7}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}},
-    {'T', {7,2,2,2,2}}, {'V', {5,5,5,5,2}}, {'X', {5,5,2,5,5}}, {'Y', {5,5,2,2,2}}, {'Z', {7,1,2,4,7}},
-    {'M', {5,7,7,5,5}}, {'%', {5,1,2,4,5}}, {'.', {0,0,0,0,2}},
-    {'-', {0,0,7,0,0}}, {':', {0,2,0,2,0}}, {'i', {2,0,2,2,2}},
+    {'A', {2,5,7,5,5}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'F', {7,4,6,4,4}},
+    {'G', {7,4,5,5,7}}, {'H', {5,5,7,5,5}}, {'I', {7,2,2,2,7}}, {'L', {4,4,4,4,7}}, {'M', {5,7,7,5,5}},
+    {'O', {7,5,5,5,7}}, {'P', {7,5,7,4,4}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}}, {'T', {7,2,2,2,2}},
+    {'U', {5,5,5,5,7}}, {'V', {5,5,5,5,2}}, {'X', {5,5,2,5,5}}, {'Y', {5,5,2,2,2}}, {'Z', {7,1,2,4,7}},
+    {'%', {5,1,2,4,5}}, {'.', {0,0,0,0,2}}, {'-', {0,0,7,0,0}}, {':', {0,2,0,2,0}}, {'i', {2,0,2,2,2}},
 };
 
-static void put_char(uint8_t *bmp, int x, int y, char ch) {
+/* scale 1: 3x5; scale 3: 9x15 (the FPS digits). Clipped to the LCD. */
+static void put_char(uint8_t *bmp, int x, int y, char ch, int scale) {
     for (unsigned k = 0; k < sizeof(font) / sizeof(font[0]); k++) {
         if (font[k].c != ch) continue;
         for (int row = 0; row < 5; row++)
-            for (int col = 0; col < 3; col++)
-                if (font[k].r[row] & (4 >> col)) {
-                    int px = x + col, py = y + row;
-                    bmp[py * 6 + (px >> 3)] |= 0x80 >> (px & 7);
-                }
+            for (int col = 0; col < 3; col++) {
+                if (!(font[k].r[row] & (4 >> col))) continue;
+                for (int sy = 0; sy < scale; sy++)
+                    for (int sx = 0; sx < scale; sx++) {
+                        int px = x + col * scale + sx, py = y + row * scale + sy;
+                        if (px >= 0 && px < LCD_W && py >= 0 && py < LCD_H)
+                            bmp[py * (LCD_W / 8) + (px >> 3)] |= 0x80 >> (px & 7);
+                    }
+            }
         return;
     }
 }
 
-static void put_text(uint8_t *bmp, int y, const char *s) {
-    for (int x = 0; *s && x + 3 <= 48; s++, x += 4)
-        put_char(bmp, x, y, *s);
+static void put_text(uint8_t *bmp, int x, int y, const char *s) {
+    for (; *s && x + 3 <= LCD_W; s++, x += 4)
+        put_char(bmp, x, y, *s, 1);
 }
 
-void vmu_diag_update(uint32_t tris, uint32_t verts, unsigned ram, unsigned vram,
-                     float x, float y, float z, float yaw) {
-    static uint8_t bmp[2][192] __attribute__((aligned(4)));
+static void put_centred(uint8_t *bmp, int y, const char *s) {
+    int w = (int)strlen(s) * 4 - 1;
+    put_text(bmp, (LCD_W - w) / 2, y, s);
+}
+
+static void render(int screen, const vmu_stats_t *st, uint8_t bmp[LCD_BYTES]) {
     char line[16];
-    float deg = shz_fmodf(SHZ_RAD_TO_DEG(yaw), 360.0f);
-    if (deg < 0) deg += 360;
-    if (deg >= 359.95f) deg = 0; /* one decimal must not display 360.0 */
-    memset(bmp, 0, sizeof(bmp));
-    put_text(bmp[0], 1, "HALO: DCE");
-    snprintf(line, sizeof(line), "TRIS:%u", (unsigned)tris); put_text(bmp[0], 7, line);
-    snprintf(line, sizeof(line), "VERT:%u", (unsigned)verts); put_text(bmp[0], 13, line);
-    snprintf(line, sizeof(line), "RAM:%u%%", ram);           put_text(bmp[0], 19, line);
-    snprintf(line, sizeof(line), "VRAM:%u%%", vram);         put_text(bmp[0], 25, line);
-    snprintf(line, sizeof(line), "X%.1f", (double)x);        put_text(bmp[1], 1, line);
-    snprintf(line, sizeof(line), "Y%.1f", (double)y);        put_text(bmp[1], 9, line);
-    snprintf(line, sizeof(line), "Z%.1f", (double)z);        put_text(bmp[1], 17, line);
-    snprintf(line, sizeof(line), "R%.1f", (double)deg);      put_text(bmp[1], 25, line);
-    for (unsigned i = 0; i < 2; i++) {
-        maple_device_t *dev = maple_enum_type(i, MAPLE_FUNC_LCD);
-        if (dev) vmu_draw_lcd_rotated(dev, bmp[i]);
+    memset(bmp, 0, LCD_BYTES);
+    switch (screen) {
+        case VMU_SCREEN_LOGO:
+            memcpy(bmp, vmu_icon_halo, LCD_BYTES);
+            break;
+        case VMU_SCREEN_FPS: {   /* title, -FPS-, then the number in 9x15 digits (3 px apart), all centred */
+            unsigned fps = (unsigned)(st->fps + 0.5f);
+            if (fps > 999) fps = 999;
+            int n = snprintf(line, sizeof(line), "%u", fps);
+            put_centred(bmp, 1, "HALO: DCE");
+            put_centred(bmp, 8, "-FPS-");
+            int x = (LCD_W - (n * 12 - 3)) / 2;
+            for (int i = 0; i < n; i++) put_char(bmp, x + i * 12, 15, line[i], 3);
+            break;
+        }
+        case VMU_SCREEN_GEOMETRY:
+            put_text(bmp, 0, 1, "HALO: DCE");
+            snprintf(line, sizeof(line), "TRIS:%u", (unsigned)st->tris);   put_text(bmp, 0, 7, line);
+            snprintf(line, sizeof(line), "VERT:%u", (unsigned)st->verts);  put_text(bmp, 0, 13, line);
+            snprintf(line, sizeof(line), "RAM:%u%%", st->ram);             put_text(bmp, 0, 19, line);
+            snprintf(line, sizeof(line), "VRAM:%u%%", st->vram);           put_text(bmp, 0, 25, line);
+            break;
+        case VMU_SCREEN_POSITION: {
+            float deg = shz_fmodf(SHZ_RAD_TO_DEG(st->yaw), 360.0f);
+            if (deg < 0) deg += 360;
+            if (deg >= 359.95f) deg = 0; /* one decimal must not display 360.0 */
+            snprintf(line, sizeof(line), "X%.1f", (double)st->x);   put_text(bmp, 0, 1, line);
+            snprintf(line, sizeof(line), "Y%.1f", (double)st->y);   put_text(bmp, 0, 9, line);
+            snprintf(line, sizeof(line), "Z%.1f", (double)st->z);   put_text(bmp, 0, 17, line);
+            snprintf(line, sizeof(line), "R%.1f", (double)deg);     put_text(bmp, 0, 25, line);
+            break;
+        }
+        case VMU_SCREEN_FRAME:   /* the SIMPLE overlay's frame numbers: mean ms, worst ms, CPU and GPU busy %, peak tris */
+            snprintf(line, sizeof(line), "MS:%.1f", (double)st->frame_ms);        put_text(bmp, 0, 1, line);
+            snprintf(line, sizeof(line), "MAX:%u", st->worst_ms);                  put_text(bmp, 0, 7, line);
+            snprintf(line, sizeof(line), "CPU:%u%%", st->cpu);                     put_text(bmp, 0, 13, line);
+            snprintf(line, sizeof(line), "GPU:%u%%", st->gpu);                     put_text(bmp, 0, 19, line);
+            snprintf(line, sizeof(line), "PEAK:%u", (unsigned)st->peak_tris);      put_text(bmp, 0, 25, line);
+            break;
     }
+}
+
+static int showing[VMU_SLOTS * 2];   /* what each LCD last drew, -1 unknown (two VMUs per controller slot at most matter: logo past 4) */
+static int showing_valid;
+
+void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
+    static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));   /* vmu_draw_lcd_rotated: byte 0 = top-left; 4-byte aligned */
+    static const vmu_stats_t zero;
+    int defaults[VMU_SLOTS];
+    maple_device_t *dev;
+    if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
+    if (!screens) { vmu_screens_defaults(defaults); screens = defaults; }
+    if (!stats) stats = &zero;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
+        int screen = i < VMU_SLOTS ? screens[i] : VMU_SCREEN_LOGO;
+        int remembered = i < (int)(sizeof(showing) / sizeof(showing[0]));
+        if (screen == VMU_SCREEN_LOGO && remembered && showing[i] == VMU_SCREEN_LOGO) continue;   /* static: already there */
+        render(screen, stats, bmp);
+        vmu_draw_lcd_rotated(dev, bmp);
+        if (remembered) showing[i] = screen;
+    }
+}
+
+void vmu_screens_clear(void) {
+    static uint8_t blank[LCD_BYTES] __attribute__((aligned(4)));
+    maple_device_t *dev;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
+        vmu_draw_lcd_rotated(dev, blank);
+    memset(showing, -1, sizeof(showing));
+    showing_valid = 1;
 }

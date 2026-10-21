@@ -210,6 +210,7 @@ const impostor_detail_t impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS] = {
     { 96.0f, 6.0f, 9.0f, 1, 1, ENV_LEVEL_VISOR },                  /* performance: actor cards, lowest LOD only; the Chief's visor on its base mesh */
     { 64.0f, 4.0f, 12.0f, 0, 0, ENV_LEVEL_TESS },                  /* balanced: the old medium; the visor tessellated 4x */
     { 0.001f, IMPOSTOR_PIXELS, 1.0e9f, 0, 0, ENV_LEVEL_FULL },     /* fidelity: near mesh while the budget allows, far then cards by budget; visor 16x + armor reflection */
+    { 0.001f, IMPOSTOR_PIXELS, 1.0e9f, 0, 0, ENV_LEVEL_FULL },     /* xtreme: fidelity's rules; only the hero tier differs (model_tier.h) */
 };
 
 int impostor_choose(const impostor_choice_t *c) {

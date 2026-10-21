@@ -104,8 +104,9 @@ def node_bsp(cnode):
     return cnode["bsps"][0]
 
 
-def node_parts(raw, coll_nodes, world, convert=coll.convert_bsp):
+def node_parts(raw, coll_nodes, world, convert=coll.convert_bsp, features=None):
     """Parts of one coll tag: [(node index, to_node, DCCB blob, model-space collision vertices)].
+    `features` (optional): a callable (raw, bsp offset) -> the part's DCMF bytes (collision_features.py, objects=True); each part then carries it as a fifth item.
 
     raw: the coll tag's relocated blob (bsp.off points into it); world: model node bind matrices. Only the first
     min(len(coll_nodes), len(world)) nodes are tested (collision_model_instance_new node_count); a bsp whose bsp3d has
@@ -119,7 +120,8 @@ def node_parts(raw, coll_nodes, world, convert=coll.convert_bsp):
         if bsp3d_nodes == 0:
             continue
         points = [apply(world[n], v["point"]) for v in bsp["vertices"]]
-        parts.append((n, inverse(world[n]), blob, points))
+        part = (n, inverse(world[n]), blob, points)
+        parts.append(part + (features(raw, bsp.off),) if features else part)
     return parts
 
 

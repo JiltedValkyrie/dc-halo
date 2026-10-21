@@ -1,12 +1,11 @@
-/* A small RAM copy of a world reflection sphere map, for the fake environment reflection (VIDEO MORE ENVIRONMENT REFLECTIONS BASIC / MEDIUM).
- * Portable (no KOS / PVR), host tested by tests/env_probe_test.c (tests/test_depth_cues.py).
+/* A small RAM copy of a world reflection sphere map: the colour of the cheap metal reflection (src/matcap.h, WALL REFLECTIONS BASIC / MEDIUM, the
+ * ridden vehicle at BASIC, the enemy armour) and of the x10 ring sheen. Portable (no KOS / PVR), host tested by tests/env_probe_test.c
+ * (tests/test_depth_cues.py).
  *
  * The real reflection (FULL) is OpenCE's: one more pass of the surface with the reflection map (rasterizer_xbox_environment.c
- * _rasterizer_environment_reflection_draw; on the Dreamcast the cube baked to a sphere map, level.c draw_world_reflections). That pass transforms
- * and submits every reflective vertex a second time. Dreamcast departure, for the CPU budget: BASIC and MEDIUM add the same colour per vertex
- * through the base pass's offset colour (PVR: texture x vertex colour + offset), so there is no second pass. The vertex colour is the real pass's
- * (env_reflect.h env_vertex: the shader's tints, Fresnel, the pole fade) times the map: its mean (BASIC) or a bilinear sample of this 32 x 32 copy
- * at the vertex's sphere map uv (MEDIUM). Between vertices the colour is Gouraud: a soft sheen, not a mirror image.
+ * _rasterizer_environment_reflection_draw; on the Dreamcast the cube baked to a sphere map, level.c draw_world_reflections). The matcap pass draws
+ * one shared chrome picture instead and tints it by this copy: its mean (BASIC, models) or a bilinear sample at the reflected world direction's
+ * sphere map uv (wall MEDIUM), so no sphere map needs VRAM below FULL.
  *
  * Source: the sphere map's own 32 x 32 mip level in bitmaps.pak (tools/assets/convert_bitmaps.py raw_encode: RGB565, twiddled with x on the odd
  * bits and y on the even bits, mip chain smallest first after a 6 byte pad). */

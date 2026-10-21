@@ -140,6 +140,8 @@ class Entity:
     disabled: bool = False           # placements / spawns: profile 'disabled' (left out of the build)
     lod: "str | None" = None         # profile detail choice: None Auto | 'high' | 'low' (src/level.c placement_t.lod)
     cutscene_hidden: bool = False    # actors / placements: profile cutscene_hidden (a cutscene does not draw it)
+    offset: tuple = (0.0, 0.0, 0.0)  # actors / placements: profile offset in wu, ALREADY added to position by State.resolve
+    yaw_offset: int = 0              # actors / placements: profile yaw_offset in degrees, ALREADY added to rotation[0] by State.resolve
     marker: object = None           # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
     full_detail: bool = False        # a hero model or a cutscene movie star: the game always draws its high version
 

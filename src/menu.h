@@ -5,7 +5,7 @@
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_HELP, PAGE_VIDEO_CONFIRM } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -28,12 +28,13 @@ typedef struct {
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
     int draw_distance;    /* index into video_draw_scale[]: gameplay far clip and object ranges */
-    int object_detail;    /* 0 low, 1 medium, 2 high: impostor.c impostor_detail_levels (far mesh and card thresholds) */
+    int object_detail;    /* 0 performance, 1 balanced, 2 fidelity, 3 xtreme: impostor.c impostor_detail_levels (far mesh and card thresholds), model_tier.h */
     int particles;        /* index into video_particle_cap[]: fx.c particle pool and scorch quality */
     int flash_objects;    /* the flashlight lights actors and scenery too (off: the world only) */
     int detail_distance;  /* index into video_detail_distance[]: detail map range, 0 = off */
     int bump_distance;    /* index into video_bump_distance[]: native PVR bump range, 0 = off */
-    /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM a fast sheen, FULL the real reflection
+    int object_distance;  /* index into video_object_distance[]: how far props, vehicles and allied / neutral bipeds draw (level.c object_reach), last entry = the far clip */
+    /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM the chrome matcap pass, FULL the real reflection
      * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = the Chief (BASIC the visor,
      * MEDIUM a finer visor, FULL the finest visor and the armour). level.c video_apply_options. */
     int reflection_environment, reflection_vehicles, reflection_armour;
@@ -42,17 +43,26 @@ typedef struct {
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
+    int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
+                           * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
 } video_t;
 #define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
-#define SETTINGS_ROWS 6 /* music, volume, menu sounds, debug info, god mode, defaults */
+#define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
+/* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
+ * LCDs in Maple enumeration order, port A first. No screen shows on two VMUs: picking one another VMU shows swaps the two. */
+enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_COUNT };
+#define VMU_SLOTS 4
+#define VMU_ROWS (VMU_SLOTS + 1)   /* the four VMUs, then restore defaults */
+const char *vmu_screen_name(int screen);               /* the menu label: FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME */
+void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* FPS, HALO LOGO, TRIS / VERTS, POSITION */
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
 enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTIONS, VIDEO_TAB_EFFECTS, VIDEO_TABS };
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS,                      /* DISPLAY */
-    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP,                                                 /* WORLD */
-    VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS,                                       /* OBJECTS */
+    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
+    VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL,                   /* OBJECTS */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
 } video_row_id_t;
@@ -64,10 +74,11 @@ extern const int video_tab_row_count[VIDEO_TABS];
 #define VIDEO_RES_COUNT 2
 #define VIDEO_RES_DEFAULT 1   /* 640x480 (the Balanced preset); 0 is the 320x240 video mode (level.c level_pvr_start), applied when a level starts */
 extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows WxH, 3:4 height */
-#define VIDEO_DRAW_COUNT 3
-#define VIDEO_DRAW_DEFAULT 1   /* 80%: the Balanced preset */
-extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.6 0.8 1.0 */
-#define VIDEO_DETAIL_LEVELS 3
+#define VIDEO_DRAW_COUNT 11
+#define VIDEO_DRAW_DEFAULT 6   /* 80%: the Balanced preset */
+#define VIDEO_DRAW_60 2        /* the Performance preset */
+extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.50 to 1.00 in 0.05 steps */
+#define VIDEO_DETAIL_LEVELS 4
 #define VIDEO_DETAIL_DEFAULT 1   /* balanced */
 #define VIDEO_PARTICLE_COUNT 3
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
@@ -78,6 +89,10 @@ extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* worl
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
+#define VIDEO_OBJECT_DISTANCE_COUNT 6
+#define VIDEO_OBJECT_DISTANCE_DEFAULT 3   /* 36 wu: Balanced */
+#define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */
+extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* world units: 12 16 24 36 55, then 0 (the far clip, shown FAR) */
 #define VIDEO_REFL_OFF 0
 #define VIDEO_REFL_BASIC 1
 #define VIDEO_REFL_MEDIUM 2
@@ -108,7 +123,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
@@ -117,6 +132,7 @@ typedef struct {
     menu_page_t page;
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
     int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only */
+    int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */

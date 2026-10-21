@@ -8,6 +8,17 @@ static void defaults(menu_t *m) {
     m->music_volume = 8;
     m->effects_enabled = 1;
     m->debug_info = 0;
+    vmu_screens_defaults(m->vmu_screen);
+}
+
+void vmu_screens_defaults(int screens[VMU_SLOTS]) {
+    static const int defaults[VMU_SLOTS] = { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION };
+    memcpy(screens, defaults, sizeof(defaults));
+}
+
+const char *vmu_screen_name(int screen) {
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME" };
+    return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
 }
 
 static void controls_defaults(menu_t *m) {
@@ -19,33 +30,36 @@ static void controls_defaults(menu_t *m) {
 
 const int video_res_width[VIDEO_RES_COUNT] = { 320, 640 };
 /* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
-const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.6f, 0.8f, 1.0f };
+const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128 };
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16 };
+const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS },
-    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },
+    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
 };
-const int video_tab_row_count[VIDEO_TABS] = { 5, 3, 3, 4, 3 };
+const int video_tab_row_count[VIDEO_TABS] = { 5, 4, 4, 4, 3 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
-/* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows, no anti-aliasing). Basic reflections keep a cheap sheen
- * on every target. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
- * Balanced: 640x480, 80% draw, medium objects, 64 particles, 6 wu detail maps, 6 wu bump relief, basic world/vehicle reflections
- * to 12 wu and a medium Chief visor.
+/* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows, no anti-aliasing). No wall or vehicle reflections; the
+ * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
+ * Balanced: 640x480, 80% draw, medium objects, 64 particles, 6 wu detail maps, 6 wu bump relief, basic wall and vehicle reflections (the chrome
+ * matcap: 3000 wall vertices to 6 wu, the ridden vehicle), and a medium Chief visor with the enemy matcap.
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
- * adding 24 wu detail, 24 wu bump relief and 24 wu reflections. Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap). */
+ * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap).
+ * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, 0, 0, 0, 0, 2, 0, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_2X },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_60, 0, 0, 0, 2, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_2X, 2, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X },
-    { VIDEO_RES_DEFAULT, 2, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_2X },
-    { 0, 2, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 4, VIDEO_AA_2X },
+      VIDEO_REFL_BASIC, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 5, 0, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_2X, 4, 1 },
+    { 0, VIDEO_DRAW_COUNT - 1, 3, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
 };
 
 int video_preset_of(const video_t *v) {
@@ -53,10 +67,10 @@ int video_preset_of(const video_t *v) {
         const video_preset_t *p = &video_presets[i];
         if (v->res_index == p->res_index && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
-            v->bump_distance == p->bump_distance &&
+            v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
-            v->reflection_distance == p->reflection_distance && v->anti_aliasing == p->anti_aliasing)
+            v->reflection_distance == p->reflection_distance && v->anti_aliasing == p->anti_aliasing && v->armour_detail == p->armour_detail)
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -72,6 +86,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->flash_objects = p->flash_objects;
     v->detail_distance = p->detail_distance;
     v->bump_distance = p->bump_distance;
+    v->object_distance = p->object_distance;
     v->reflection_environment = p->reflection_environment;
     v->reflection_vehicles = p->reflection_vehicles;
     v->reflection_armour = p->reflection_armour;
@@ -79,6 +94,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->object_shadows = p->object_shadows;
     v->reflection_distance = p->reflection_distance;
     v->anti_aliasing = p->anti_aliasing;
+    v->armour_detail = p->armour_detail;
 }
 
 static void video_defaults(menu_t *m) {
@@ -100,7 +116,18 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
-    m->debug_info = clamp(m->debug_info, 0, 2);
+    m->debug_info = clamp(m->debug_info, 0, 3);   /* OFF, SIMPLE, VERBOSE, ASSETS */
+    _Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS, "every VMU needs a screen of its own");
+    for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);
+    for (int i = 1; i < VMU_SLOTS; i++) {   /* no screen on two VMUs: a duplicate takes the first screen no earlier VMU shows */
+        int dup = 0;
+        for (int j = 0; j < i; j++) dup |= m->vmu_screen[j] == m->vmu_screen[i];
+        for (int s = 0; dup && s < VMU_SCREEN_COUNT; s++) {
+            int used = 0;
+            for (int j = 0; j < i; j++) used |= m->vmu_screen[j] == s;
+            if (!used) { m->vmu_screen[i] = s; dup = 0; }
+        }
+    }
     m->music_volume = clamp(m->music_volume, 0, 10);
     m->controls.scheme = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1);
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_map_sanitize(&m->controls.maps[s]);
@@ -115,6 +142,7 @@ void menu_sanitize(menu_t *m) {
     m->video.flash_objects = m->video.flash_objects != 0;
     m->video.detail_distance = clamp(m->video.detail_distance, 0, VIDEO_DETAIL_DISTANCE_COUNT - 1);
     m->video.bump_distance = clamp(m->video.bump_distance, 0, VIDEO_BUMP_DISTANCE_COUNT - 1);
+    m->video.object_distance = clamp(m->video.object_distance, 0, VIDEO_OBJECT_DISTANCE_COUNT - 1);
     m->video.reflection_environment = clamp(m->video.reflection_environment, 0, VIDEO_REFL_LEVELS - 1);
     m->video.reflection_vehicles = clamp(m->video.reflection_vehicles, 0, VIDEO_REFL_LEVELS - 1);
     m->video.reflection_armour = clamp(m->video.reflection_armour, 0, VIDEO_REFL_LEVELS - 1);
@@ -122,6 +150,7 @@ void menu_sanitize(menu_t *m) {
     m->video.object_shadows = clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1);
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
+    m->video.armour_detail = m->video.armour_detail != 0;
 }
 
 /* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
@@ -173,12 +202,14 @@ int menu_help_lines(const char *p) {
 
 /* Persistent options and session GOD MODE use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e; controls_t controls; video_t video; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->controls, m->video
+    struct { int a, b, c, d, e; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->controls, m->video,
+        { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
     menu_sound_t sound = update(m, input, now);
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode ||
-        memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)))
+        memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
+        memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
         m->dirty = 1;
     return sound;
 }
@@ -232,7 +263,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
-        m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS : PAGE_MAIN;
+        m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
+                  m->page == PAGE_VMU ? PAGE_SETTINGS : PAGE_MAIN;
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
@@ -256,8 +288,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_MOVE;
         }
         if (m->pause_row==3 && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
-            /* OFF -> SIMPLE -> VERBOSE; LEFT steps back */
-            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?2:1))%3;
+            /* OFF -> SIMPLE -> VERBOSE -> ASSETS; LEFT steps back */
+            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?3:1))%4;
             return MENU_ACCEPT;
         }
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
@@ -323,6 +355,25 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
         m->remap_capture = 1;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_VMU) {
+        m->vmu_row = clamp(m->vmu_row, 0, VMU_ROWS - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            m->vmu_row = (m->vmu_row + ((movement & INPUT_DOWN) ? 1 : VMU_ROWS - 1)) % VMU_ROWS;
+            return MENU_MOVE;
+        }
+        if (m->vmu_row == VMU_SLOTS) {
+            if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            vmu_screens_defaults(m->vmu_screen);
+            return MENU_ACCEPT;
+        }
+        if (!(pressed & INPUT_ACCEPT) && !(movement & (INPUT_LEFT|INPUT_RIGHT))) return MENU_SILENT;
+        /* the next screen, wrapping (LEFT steps back); the VMU that showed it takes this one's, so no screen is on two VMUs */
+        int was = m->vmu_screen[m->vmu_row];
+        int next = (was + ((movement & INPUT_LEFT) ? VMU_SCREEN_COUNT - 1 : 1)) % VMU_SCREEN_COUNT;
+        for (int i = 0; i < VMU_SLOTS; i++) if (m->vmu_screen[i] == next) m->vmu_screen[i] = was;
+        m->vmu_screen[m->vmu_row] = next;
         return MENU_ACCEPT;
     }
     if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO) {   /* campaign, credits, guide: A leaves */
@@ -398,6 +449,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_BUMP:
                 if (!step_option(&m->video.bump_distance, VIDEO_BUMP_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
+            case VROW_OBJECT_DISTANCE:
+                if (!step_option(&m->video.object_distance, VIDEO_OBJECT_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
+                break;
             case VROW_OBJECT_DETAIL:
                 if (!step_option(&m->video.object_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
                 break;
@@ -407,6 +461,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_OBJECT_SHADOWS:
                 if (!step_option(&m->video.object_shadows, VIDEO_SHADOW_COUNT, movement, accept)) return MENU_SILENT;
                 break;
+            case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_WALL_REFLECTIONS:
                 if (!step_option(&m->video.reflection_environment, VIDEO_REFL_LEVELS, movement, accept)) return MENU_SILENT;
                 break;
@@ -474,13 +529,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case 2:
             m->effects_enabled ^= 1;
             break;
-        case 3:   /* OFF -> SIMPLE -> VERBOSE; LEFT steps back */
-            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? 2 : 1)) % 3;
+        case 3:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS; LEFT steps back */
+            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? 3 : 1)) % 4;
             break;
         case 4:
             m->god_mode ^= 1;
             break;
         case 5:
+            if (!accept) return MENU_SILENT;
+            m->page = PAGE_VMU;
+            m->vmu_row = 0;
+            break;
+        case 6:
             if (!accept) return MENU_SILENT;
             defaults(m);
             break;

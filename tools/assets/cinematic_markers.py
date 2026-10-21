@@ -62,6 +62,10 @@ class Markers:
     def attachment(self, parent, parent_name, child, child_name):
         pm = self.object_tag(parent).node['model'].tag
         cm = self.object_tag(child).node['model'].tag
+        return self.attachment_models(pm, parent_name, cm, child_name)
+
+    def attachment_models(self, pm, parent_name, cm, child_name):
+        """attachment() from the two model tags (a held weapon is no named scenario object)."""
         node, local = self.marker(pm, parent_name)
         child_node, child_matrix = self.marker(cm, child_name)
         if child_node >= 0:

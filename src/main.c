@@ -164,7 +164,7 @@ static int level_paused;   /* the level was left with START: CAMPAIGN reads RESU
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
     static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-    static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >" };
+    static const char *const levels[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >" };
     static const char *const reflection_levels[] = { "< OFF >", "< BASIC >", "< MEDIUM >", "< FULL >" };
     static const char *const lighting[] = { "< SIMPLE >", "< LIGHTMAP >" };
     const video_t *v = &m->video;
@@ -187,7 +187,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
-            *label = "DRAW DISTANCE"; *note = "Shorter is faster; far objects pop in sooner.";
+            *label = "DRAW DISTANCE"; *note = "Shorter is faster; fog hides the far edge.";
             snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
         case VROW_DETAIL_DISTANCE:
             *label = "DETAIL DISTANCE"; *note = "Detail texture range, world units.";
@@ -198,6 +198,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "BUMP MAP"; *note = "Real PVR bump lighting range, world units.";
             if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
+            break;
+        case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies: draw range, wu. Enemies always.";
+            if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
             break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = "Lower: simpler models, cards sooner, plainer heroes.";
@@ -210,17 +215,20 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
             break;
+        case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
+            *label = "ARMOUR DETAIL"; *note = "Fine metal grain on the Chief's armour and hands.";
+            snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_WALL_REFLECTIONS:
-            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: fast sheen. Full: real reflection.";
+            *label = "WALL REFLECTIONS"; *note = "Basic, Medium: chrome shine. Full: real reflection.";
             snprintf(value, cap, "%s", reflection_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
-            *label = "REFLECTION DISTANCE"; *note = "Wall and floor reflection range, world units.";
+            *label = "REFLECTION DISTANCE"; *note = "Reflection range, world units. Grows when zoomed.";
             snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
         case VROW_VEHICLE_REFLECTIONS:
             *label = "VEHICLE REFLECTIONS"; *note = "Basic: your vehicle. Medium: near ones. Full: all.";
             snprintf(value, cap, "%s", reflection_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
-            *label = "ARMOUR REFLECTIONS"; *note = "Chief visor detail. Medium and Full: enemy sheen.";
+            *label = "ARMOUR REFLECTIONS"; *note = "Chief visor detail. Medium and Full: enemy chrome.";
             snprintf(value, cap, "%s", reflection_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES"; *note = "Most effect sprites at once.";
@@ -243,6 +251,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         case PAGE_MAIN: list_begin(m->main_row, MAIN_ROWS); break;
         case PAGE_PAUSE: list_begin(m->pause_row, 5); break;
         case PAGE_SETTINGS: list_begin(m->settings_row, SETTINGS_ROWS); break;
+        case PAGE_VMU: list_begin(m->vmu_row, VMU_ROWS); break;
         case PAGE_VIDEO: list_begin(m->video_row, video_tab_row_count[m->video_tab]); break;
         case PAGE_CONTROLS: list_begin(m->controls_row, CONTROLS_ROWS); break;
         case PAGE_CAMPAIGN: list_begin(m->campaign_row, m->campaign_active ? 7 : 4 + !!m->save_present); break;
@@ -297,7 +306,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         item(184,"RESUME GAME",m->pause_row==0,now);
         item(218,"RESTART CHECKPOINT",m->pause_row==1,now);
         item(252,"SETTINGS / MAIN MENU",m->pause_row==2,now);
-        item_value(286,"DEBUG INFO",m->debug_info==2?"VERBOSE":m->debug_info?"SIMPLE":"OFF",m->pause_row==3,now);
+        item_value(286,"DEBUG INFO",m->debug_info==3?"ASSETS":m->debug_info==2?"VERBOSE":m->debug_info?"SIMPLE":"OFF",m->pause_row==3,now);
         item(320,"QUIT TO TITLE",m->pause_row==4,now);
         hint="A / START: SELECT   B: RESUME";
     } else if (m->page == PAGE_MAIN) {
@@ -305,7 +314,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         static const char *labels[] = {"CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS"};
         for (int i = 0; i < MAIN_ROWS; ++i) item(184 + i * 34, i == 0 && (level_paused || resident_menu) ? "RESUME" : labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
-            "Campaign: choose any level.", "Audio and on-screen debug info.",
+            "Campaign: choose any level.", "Audio, debug info, VMU screens.",
             "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
         };
         small(64, 356, descriptions[m->main_row], dim);
@@ -316,11 +325,23 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         item_value(186, "MUSIC", m->music_enabled ? "ON" : "OFF", m->settings_row == 0, now);
         item_value(220, "MUSIC VOLUME", volume, m->settings_row == 1, now);
         item_value(254, "MENU SOUNDS", m->effects_enabled ? "ON" : "OFF", m->settings_row == 2, now);
-        item_value(288, "DEBUG INFO", m->debug_info == 2 ? "VERBOSE" : m->debug_info ? "SIMPLE" : "OFF", m->settings_row == 3, now);
+        item_value(288, "DEBUG INFO", m->debug_info == 3 ? "ASSETS" : m->debug_info == 2 ? "VERBOSE" : m->debug_info ? "SIMPLE" : "OFF", m->settings_row == 3, now);
         item_value(322, "GOD MODE", m->god_mode ? "ON" : "OFF", m->settings_row == 4, now);
-        item(356, "RESTORE DEFAULTS", m->settings_row == 5, now);
+        item(356, "VMU SCREENS", m->settings_row == 5, now);
+        item(390, "RESTORE DEFAULTS", m->settings_row == 6, now);
         small(64, 380, saved_ok ? "Saved to VMU." : "No VMU: settings not saved.", dim);
         hint = "LEFT/RIGHT: ADJUST   B: BACK";
+    } else if (m->page == PAGE_VMU) {
+        heading(64, 140, "VMU SCREENS", dim);
+        for (int i = 0; i < VMU_SLOTS; ++i) {
+            char label[8], value[24];
+            snprintf(label, sizeof(label), "VMU %d", i + 1);
+            snprintf(value, sizeof(value), "< %s >", vmu_screen_name(m->vmu_screen[i]));
+            item_value(186 + i * 34, label, value, m->vmu_row == i, now);
+        }
+        item(322, "RESTORE DEFAULTS", m->vmu_row == VMU_SLOTS, now);
+        small(64, 380, "VMU 1 is the first LCD found, port A first. No screen twice.", dim);
+        hint = "LEFT/RIGHT: CHOOSE   B: BACK";
     } else if (m->page == PAGE_VIDEO) {
         /* Tabs (menu.h video_tab_rows): L / R switch; QUALITY only lives on DISPLAY. The strip sits where the page title does elsewhere. */
         static const char *const tab_names[VIDEO_TABS] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS" };

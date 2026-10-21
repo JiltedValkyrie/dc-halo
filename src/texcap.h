@@ -13,11 +13,21 @@
  * geometry from the entry itself, no second copy of the table. */
 #define TEXCAP_SIDE 128
 
+/* No upload is ever wider than this, whatever the preset or what it is for (the user's ruling 2026-10-20: no 512x512 anything; the pool is
+ * ~1.8 MB at 640x480). Applies to every mipped square map: skies, vehicles, hands, weapons, scenery, effects. A rectangle or a map without a
+ * mip chain (the 1024x128 panel strip, the 512x256 sky horizons and threshold, the 512x128 galaxy, the 512x64 clouds) cannot be halved here. */
+#define TEXCAP_MAX_SIDE 256
+
 enum { TEXCAP_SCOPE_NONE = 0, TEXCAP_SCOPE_ACTOR, TEXCAP_SCOPE_LANDSCAPE };
 
 /* The one policy: the cap is on only in the performance preset, and only for actors and landscape. */
 static inline int texcap_wanted(int performance, int scope) {
     return performance && (scope == TEXCAP_SCOPE_ACTOR || scope == TEXCAP_SCOPE_LANDSCAPE);
+}
+
+/* The side an upload is dropped to: the performance cap for actors and landscape, else the global maximum. */
+static inline unsigned texcap_limit(int performance, int scope) {
+    return texcap_wanted(performance, scope) ? TEXCAP_SIDE : TEXCAP_MAX_SIDE;
 }
 
 /* Bytes of the top level of a mip-chained texture of this side (flags bit 1 = VQ). */
@@ -61,6 +71,13 @@ static inline void texcap_prepare(uint32_t *size, uint16_t *side, uint8_t *mips,
         texcap_restore(size, side, mips, dropped, flags);
     else
         texcap_drop(size, side, mips, dropped, flags, height, TEXCAP_SIDE);
+}
+
+/* texcap_prepare with the limit chosen by texcap_limit: puts back anything an earlier preset dropped, then drops to limit. */
+static inline void texcap_prepare_limit(uint32_t *size, uint16_t *side, uint8_t *mips, uint8_t *dropped, uint8_t flags, uint16_t height,
+                                        unsigned limit) {
+    texcap_restore(size, side, mips, dropped, flags);
+    texcap_drop(size, side, mips, dropped, flags, height, limit);
 }
 
 #endif

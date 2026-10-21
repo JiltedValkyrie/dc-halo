@@ -19,6 +19,7 @@
 #include "frame_profile.h"
 #include "audio.h"
 #include "collision.h"
+#include "actor_mover.h"
 #include "sfx.h"
 #include "footstep.h"
 #include "ambient.h"
@@ -53,11 +54,15 @@
 #include "atmofog.h"
 #include "shadow.h"
 #include "env_probe.h"
+#include "matcap.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "rumble.h"
 #include "perf_counters.h"
 #include "portal_adj.h"
+#include "portal_door.h"
+#include "model_bounds.h"
+#include "asset_stats.h"
 #include "vehicle.h"
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -255,6 +260,7 @@ typedef struct {
     pvr_poly_hdr_t op, tr, add, add_full;
     pvr_poly_hdr_t detail_mul2, detail_mul;   /* detail map layer: double biased multiply, multiply (make_headers) */
     int tried;
+    uint8_t shrink_ok;    /* a landscape or model base map: fit_shrink_one may halve it while a load is short of VRAM */
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
 
@@ -295,6 +301,17 @@ static bsp_vertex *vertices;
 static uint16_t *indices;
 typedef struct { shz_vec3_t tangent, bitangent, normal; int state; } bump_basis_t;
 static bump_basis_t *bump_basis;   /* lazy UV frame per chunk; no per-vertex light calculations */
+/* View-space positions and outcodes of this frame's detail-capable chunks, kept by the base pass (draw_chunk) for the detail pass: the
+ * layer-0 transform of a chunk the base pass already transformed was the same ftrv and outcode again (PERF_NOTES 2026-10-20). Both
+ * passes of a frame share view_mat, near and far, so the values are the ones the detail pass would have computed. A chunk that does
+ * not fit (pool full) is transformed as before. detail_pool_stamp is light_frame of the store, so a chunk the base pass skipped (budget,
+ * culled) is never read stale; render_world resets the pool. */
+static uint32_t light_frame;   /* defined below, with the object lighting */
+typedef struct { float x, y, z; uint32_t out; } detail_pos_t;
+#define DETAIL_POOL_VERTICES 8192
+static detail_pos_t *detail_pool;
+static int32_t *detail_pool_slot;
+static uint32_t *detail_pool_stamp, detail_pool_used;
 static bsp_portal *portals;
 static float cluster_lo[256][3], cluster_hi[256][3];
 
@@ -325,14 +342,7 @@ static int draw_no_far;
 static float *xf;                       /* transformed chunk vertices: x y z u v */
 static uint8_t *xf_out;                 /* per transformed vertex: which view planes it is outside of (see outcode) */
 static uint32_t *xf_argb;               /* per transformed vertex: the packed colour draw_chunk's base pass submits (pack_rgb) */
-static uint32_t *xf_oargb;              /* per transformed vertex: the base pass's offset colour, the fake wall reflection (sheen_chunk) */
-static int sheen_on;                    /* the chunk draw_chunk draws carries that offset in its base pass (sheen_setup) */
-typedef struct { int32_t slot; uint32_t count; float cam[3]; uint8_t epoch; } sheen_cache_t;   /* the wall sheen cache (sheen_chunk) */
-static sheen_cache_t *sheen_cache;   /* per BSP chunk, calloc'd on first use; freed with the BSP */
-static uint32_t *sheen_pool, sheen_pool_used;
-static uint32_t emit_off[3];            /* clip_emit -> emit: the offsets of a clipped sheen triangle's corners */
-static int emit_off_on;
-static float *xf_scr;                  /* draw_part: per vertex screen x, y, 1/z and a pad (4 floats), so a triangle sends precomputed vertices */
+static float *xf_scr;                 /* draw_part: per vertex screen x, y, 1/z and a pad (4 floats), so a triangle sends precomputed vertices */
 typedef struct { float d; uint16_t i; } chunk_key_t;
 static chunk_key_t *chunk_order;        /* this frame's visible chunks, nearest first */
 static uint32_t chunk_order_count;
@@ -363,7 +373,25 @@ static uint32_t portal_adj_start[257];   /* per cluster, the first index into po
 static uint16_t *portal_adj_items;
 static int portal_cull = 1, portal_rects_on;
 static uint32_t portal_walks;
+static uint32_t vis_pvs_f, vis_portal_f;   /* VERBOSE VIS row: clusters in the home cluster's PVS (PVS), and left after the portal rectangles (clu) */
+static int vis_home_f = -1;
 static int portal_incomplete;
+/* Closed-door gate (portal_door.h, docs/CULLING.md "Closed doors"; a Dreamcast departure from OpenCE's flood through closed doors): per portal, the door machine
+ * placement that covers it, found once per BSP load (portal_doors_build). portal_walk skips the portal while door_gates_portal says that door is shut. */
+typedef struct { int16_t placement, device; int8_t slot; uint8_t hit; float lo[3], hi[3]; portal_door_plane_t plane; } portal_door_t;   /* placement -1: no covering door; slot: its two leak bits; hit: counted this frame */
+static portal_door_t *portal_door;
+static uint32_t portal_door_count, portal_door_covered, portal_door_skips;   /* portals in the BSP, of them with a covering door, skipped this frame (VERBOSE VIS) */
+/* The leak rule (portal_door.h): per chunk, per cell group (at its first chunk) and per static placement the bits slot * 2 + side of the gateable portals whose plane
+ * the thing reaches on the camera's side. door_gate_seen: the (slot, side) pairs the gate skipped this frame. build_chunk_order and draw_models keep what the flood dropped
+ * when the two meet. door_drawn: per placement the door_stamp of the last opaque pass that drew the door whole (a gate needs the previous pass's stamp). */
+#define PORTAL_DOOR_SLOTS 32
+static uint64_t *chunk_gate, *group_gate, *placement_gate, door_gate_seen;
+static uint32_t placement_gate_count, *door_drawn, door_stamp = 1, door_leak_chunks;
+static int draw_part_missing;   /* draw_regions skipped an opaque part for want of a texture (the door gate treats such a door as not drawn) */
+static uint32_t vis_pvs_bits[8];   /* the home cluster's PVS as bits, before the portal rectangles narrow it (the leak rule stays inside it) */
+static int door_gates_portal(uint32_t portal);
+static void door_gate_frame(void);
+static void portal_doors_build(void);
 #define PORTAL_DEPTH 16
 #define PORTAL_WALK_MAX 4096
 
@@ -394,32 +422,32 @@ static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
 static atmofog_state_t fog_state;
 static int fog_on;
 static atmofog_params_t fog_sent;
+static float fog_sent_clip;
 static int fog_sent_valid;
 /* Object shadows (shadow.h): VIDEO MORE OBJECT SHADOWS, the casters per frame (0 off). */
 static unsigned shadow_cap = 8;
 /* VIDEO MORE reflection levels (menu.h VIDEO_REFL_OFF / BASIC / MEDIUM / FULL), set by video_apply_options:
- *   env_refl      walls, floors, pipes (senv bumped cube): BASIC / MEDIUM the fake sheen in the base pass (env_probe.h), FULL the real pass
+ *   env_refl      walls, floors, pipes (senv bumped cube): BASIC / MEDIUM the chrome matcap pass (matcap.h), FULL the real pass
  *   vehicle_refl  scenario vehicles: BASIC the one the player rides, MEDIUM those within REFLECTION DISTANCE, FULL all
  *   armour_refl   characters (the Chief): BASIC the visor on its base mesh, MEDIUM its 4x mesh, FULL its 16x mesh and the armour (env_levels.h) */
 static int env_refl = VIDEO_REFL_MEDIUM, vehicle_refl = VIDEO_REFL_MEDIUM, armour_refl = VIDEO_REFL_MEDIUM;
-static const env_probe_t *env_probe_for(int entry);   /* the fake reflections' map copies (defined with the world reflection) */
+static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
+static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
 /* A world or model header with this frame's atmospheric fog: OpenCE fogs the BSP and models (structure_render_fog, the model fog constant).
  * The PVR applies the table per pixel when the header's fog type is TABLE (mode2 bits 22-23, value 0). Additive headers (blend dst ONE: add,
  * add_full, the space engine glow) stay unfogged: the PVR would add the fog colour with them. The sky, backdrop, FX, decals, detail and
  * reflection layers never come here. */
-/* offset: also turn on the PVR offset colour (cmd bit 2, oargb_en: texture x colour + offset), the fake wall reflection (sheen_setup). */
-static inline void prim_world(const pvr_poly_hdr_t *h, int offset) {
+static inline void prim_world(const pvr_poly_hdr_t *h) {
     const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE && ((h->mode2 >> 29) & 7u) != PVR_BLEND_DESTCOLOR;   /* multiply: fog would tint the factor */
-    if (fog || offset) {
+    if (fog) {
         pvr_poly_hdr_t f = *h;
-        if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
-        if (offset) f.cmd |= 1u << 2;
+        f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
         pvr_prim(&f, sizeof(f));
     } else
         pvr_prim((void *)h, sizeof(*h));
 }
-static inline void prim_fogged(const pvr_poly_hdr_t *h) { prim_world(h, 0); }
+static inline void prim_fogged(const pvr_poly_hdr_t *h) { prim_world(h); }
 
 /* Shader kind 5 (convert_bsp.base_map): OpenCE framebuffer blend multiply, rasterizer_xbox.c rasterizer_set_framebuffer_blend_function
  * DESTCOLOR / ZERO, frame * texel, drawn unlit (flat white vertices). The translucent header with its blend swapped: no extra
@@ -463,7 +491,9 @@ static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a
  * render the baked colours unchanged. */
 static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
 static int loading_textures;
-void level_set_debug_info(int level) { show_stats=level<0?0:level>2?2:level; }   /* 0 off, 1 simple, 2 verbose */
+void level_set_debug_info(int level) { show_stats=level<0?0:level>3?3:level; }   /* 0 off, 1 simple, 2 verbose, 3 assets (the per model list, asset_stats.h) */
+#define STATS_ASSETS 3
+static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
 /* profiling counters shown by draw_stats(): see docs/PROFILING.md for the row layout */
@@ -473,12 +503,14 @@ static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 /* PERF_PLAN phase 0 culling counters: the *_f values are the last completed frame's, shown on the VERBOSE CULL row. */
 static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit, prof_ai_ticks;
 static uint32_t cull_walks_f, cull_ovf_f, cull_rej_f, cull_byp_f, cull_clip_f, sim_ai_f, sim_gp_f;
+static amove_frame_t amove_f;   /* the last completed frame's OpenCE mover counters, VERBOSE SIM row */
 static uint32_t prof_gp_tick_last;
 static perf_counters_t perf_frame;   /* the sim counters of the frame before this render */
 /* FP_FX is four jobs: fx_update, draw_fx, draw_projectiles and draw_weapon_effects (the tag HUD frame). Boot A read 4-5.5 ms with the HUD
  * up and 0.2 ms with it hidden; these microsecond sums say which of the four it is (VERBOSE FXSPLIT row). */
 static uint32_t prof_fx_us[4], fx_us_f[4];
-static uint32_t prof_refl_us, refl_us_f;   /* VERBOSE: the wall reflection's cost (the real pass, or the sheen's per vertex loop) */
+static uint32_t prof_refl_us, refl_us_f;   /* VERBOSE: the reflection passes' cost (the real wall pass or the matcap passes) */
+static uint32_t prof_mc_wall, prof_mc_obj, mc_wall_f, mc_obj_f;   /* VERBOSE: vertices the matcap passes transformed (walls, models) */
 /* FP_MODELS is the first person rig (both lists), draw_models opaque and draw_models translucent: microseconds and transformed model
  * vertices of each (VERBOSE MODSPLIT row), to pick between PERF_PLAN phases 9 (pose and skin once) and 10 (strips). */
 static uint32_t prof_mod_us[3], prof_mod_vtx[3], mod_us_f[3], mod_vtx_f[3];
@@ -486,6 +518,11 @@ static uint32_t prof_mod_us[3], prof_mod_vtx[3], mod_us_f[3], mod_vtx_f[3];
  * looked at. Boot D: precomputing the triangle corners (emit_pre) did not move models' 2.0-3.2 us per vertex, so which loop it is is unknown. */
 static uint32_t prof_part_vtx_us, prof_part_tri_us, prof_parts, prof_part_tris, part_f[4];
 static uint32_t hud_prof_f[HUD_PROF_SLOTS], hud_pips_f;
+/* Posed node-sphere cull (model_bounds.h, pose_cull_setup): per render, placements tested, skipped whole, wholly inside the view (where a per vertex outcode-free
+ * path would apply), parts skipped and the vertices they hold (draw_part's `transformed` never counts them), and cutscene clip placements that reached the draw.
+ * pcull_f: the render before (VERBOSE POSE row). */
+static uint32_t prof_pcull[6], pcull_f[6];
+enum { PCULL_TESTED, PCULL_SKIPPED, PCULL_INSIDE, PCULL_PARTS, PCULL_VERTS, PCULL_CINEMA };
 #define MOD_TIMED(slot, statement) do { uint64_t mod_t0 = timer_us_gettime64(); uint32_t mod_v0 = frame_transforms; statement;     prof_mod_us[slot] += (uint32_t)(timer_us_gettime64() - mod_t0); prof_mod_vtx[slot] += frame_transforms - mod_v0; } while (0)
 #define FX_TIMED(slot, statement) do { uint64_t fx_t0 = timer_us_gettime64(); statement; prof_fx_us[slot] += (uint32_t)(timer_us_gettime64() - fx_t0); } while (0)
 static coll_stats_t coll_frame;
@@ -634,6 +671,122 @@ static int find_entry(uint32_t tag, int data_index) {
 static int tex_cap_on;
 static struct { uint32_t capped, kept_no_mips, saved_bytes; } tex_cap_stats;
 
+/* pvr_mem_available() walks the KOS free-bin list. A failed texture asks for it on every lookup (per chunk, per model part), so the
+ * lookups read a copy refreshed once a frame (render) and after every free here; a stale copy only delays a retry by a frame. */
+static size_t pvr_free_cache;
+static int pvr_free_valid;
+static size_t vram_free_now(void) {
+    if (!pvr_free_valid) { pvr_free_cache = pvr_mem_available(); pvr_free_valid = 1; }
+    return pvr_free_cache;
+}
+
+/* Serial diagnosis of a full texture pool: printed at the first failed upload of a load. Totals by kind and the largest residents, so a
+ * 1.8 MB pool (640x480: both TA banks sit below it) can be read instead of guessed. hud_keep marks the HUD sprite sheets. */
+static uint8_t *hud_keep;
+static uint32_t card_vram;   /* bytes of impostor atlases resident (defined below) */
+static void vram_report(void) {
+    unsigned long total = 0, hud = 0, bump = 0, other = 0, count = 0;
+    for (uint32_t i = 0; i < entry_count; i++) {
+        if (!textures[i].mem) continue;
+        unsigned long b = (entries[i].size + 31) & ~31u;
+        total += b; count++;
+        if (hud_keep && hud_keep[i]) hud += b;
+        else if (entries[i].fmt == TEX_FMT_BUMP) bump += b;
+        else other += b;
+    }
+    printf("VRAM report: %lu textures, %lu KB resident (HUD %lu KB, bump %lu KB, other %lu KB), cards %lu KB, %lu KB free\n", count, total / 1024,
+           hud / 1024, bump / 1024, other / 1024, (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    uint8_t shown[16384 / 8] = { 0 };   /* the 12 largest */
+    for (int n = 0; n < 12; n++) {
+        int pick = -1;
+        for (uint32_t i = 0; i < entry_count && i < 16384; i++)
+            if (textures[i].mem && !(shown[i >> 3] & (1u << (i & 7))) && (pick < 0 || entries[i].size > entries[pick].size)) pick = (int)i;
+        if (pick < 0) break;
+        shown[pick >> 3] |= (uint8_t)(1u << (pick & 7));
+        const char *name = asset_tag_name(entries[pick].tag);
+        printf("  %lu KB %ux%u fmt %u%s %s (tag %lu)\n", (unsigned long)(entries[pick].size / 1024), entries[pick].w, entries[pick].h, entries[pick].fmt,
+               hud_keep && hud_keep[pick] ? " HUD" : "", name ? name : "?", (unsigned long)entries[pick].tag);
+    }
+}
+
+/* The last failed uploads, for the VERBOSE VRAM rows (the serial line above is out of reach without a console). */
+static uint32_t fit_levels, fit_saved;   /* fit_shrink_one: levels dropped and bytes saved this load */
+static char fail_recent[3][40];
+static unsigned fail_recent_n;
+
+/* VERBOSE rows: what the texture pool holds (totals, the three largest residents) and the last failures. Refreshed with the overlay cache. */
+static int vram_rows(char out[][96]) {
+    unsigned long total = 0, hud = 0, bump = 0, other = 0, count = 0;
+    int top[3] = { -1, -1, -1 };
+    for (uint32_t i = 0; i < entry_count; i++) {
+        if (!textures[i].mem) continue;
+        unsigned long b = (entries[i].size + 31) & ~31u;
+        total += b; count++;
+        if (hud_keep && hud_keep[i]) hud += b;
+        else if (entries[i].fmt == TEX_FMT_BUMP) bump += b;
+        else other += b;
+        for (int k = 0; k < 3; k++)
+            if (top[k] < 0 || entries[i].size > entries[top[k]].size) {
+                for (int j = 2; j > k; j--) top[j] = top[j - 1];
+                top[k] = (int)i;
+                break;
+            }
+    }
+    int n = 0;
+    snprintf(out[n++], 96, "TEX %lu resident %lu KB: HUD %lu bump %lu other %lu  cards %lu  free %lu KB  shrunk %lu lvl -%lu KB", count, total / 1024,
+             hud / 1024, bump / 1024, other / 1024, (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024),
+             (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+    (void)top;   /* the three largest residents are in the serial VRAM report; the screen keeps the rows for what is drawn (VIS, HOT) */
+    snprintf(out[n++], 96, "  failed: %.40s | %.40s | %.40s", fail_recent[0], fail_recent[1], fail_recent[2]);
+    return n;
+}
+
+/* Fit by shrinking (Dreamcast resource adaptation, not an OpenCE change: the Xbox has 64 MB, the PVR texture pool is ~1.8 MB at 640x480 and an
+ * outdoor map wants about 4 MB of VQ maps). While a load is short of VRAM, the largest landscape or model base map is uploaded again one mip
+ * level smaller (texcap.h: the top mip is the last bytes of the chain, so the entry stays valid at the same offset) until the next texture fits,
+ * instead of that texture, a gun or a particle sheet failing to upload at all. Load time only: nothing frees a map a frame is using. Nothing
+ * below 64 px, nothing without a mip chain, never a HUD sheet, bump or sky map. Counted for the VERBOSE TEX row. */
+#define FIT_MIN_SIDE 64
+#define FIT_SLACK (192u * 1024u)   /* left free at the end of a load: weapons picked up later upload lazily */
+static void render_drain(void);
+static int fit_shrink_one(void) {
+    int pick = -1;
+    for (uint32_t i = 0; i < entry_count; i++) {
+        const pak_texture *e = &entries[i];
+        if (!textures[i].mem || !textures[i].shrink_ok || e->height || !(e->flags & 4) || e->mips < 2 || e->side <= FIT_MIN_SIDE) continue;
+        if (pick < 0 || e->size > entries[pick].size) pick = (int)i;
+    }
+    if (pick < 0) return 0;
+    pak_texture *e = &entries[pick];
+    gpu_texture *t = &textures[pick];
+    uint32_t before = e->size;
+    render_drain();   /* the loading screen may still be rendering: wait before a VRAM free */
+    pvr_mem_free(t->mem);
+    t->mem = NULL;
+    pvr_free_valid = 0;
+    if (!texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)(e->side / 2))) {
+        t->mem = upload_texture(e);   /* nothing to drop after all: put it back as it was */
+        if (t->mem) make_headers(t, e);
+        t->shrink_ok = 0;
+        return t->mem != NULL;
+    }
+    t->mem = upload_texture(e);
+    if (t->mem) make_headers(t, e);
+    else t->tried = 0;   /* lost (a fragmented pool): the next lookup tries again */
+    fit_levels++;
+    fit_saved += before - e->size;
+    return 1;
+}
+
+/* Frees room for `bytes` by shrinking; 0 when nothing more can shrink. */
+static int fit_room(uint32_t bytes) {
+    for (int guard = 0; guard < 64; guard++) {
+        if (pvr_mem_available() >= bytes) return 1;
+        if (!fit_shrink_one()) return 0;
+    }
+    return 0;
+}
+
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -642,28 +795,39 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     gpu_texture *t = &textures[entry];
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
-    if (t->tried && !t->mem && pvr_mem_available() > t->fail_free && pvr_mem_available() >= ((entries[entry].size + 31) & ~31u))
+    if (t->tried && !t->mem && vram_free_now() > t->fail_free && vram_free_now() >= ((entries[entry].size + 31) & ~31u))
         t->tried = 0;
     if (!t->tried) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
-        texcap_prepare(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, texcap_wanted(tex_cap_on, scope));
+        const unsigned side_limit = texcap_limit(tex_cap_on, scope);
+        texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
         if (e->size != baked)
             tex_cap_stats.capped++;
-        else if (texcap_wanted(tex_cap_on, scope) && e->side > TEXCAP_SIDE)
+        else if (e->side > side_limit)
             tex_cap_stats.kept_no_mips++;   /* no chain to halve: uploaded as baked */
         if (baked > e->size)
             tex_cap_stats.saved_bytes += baked - e->size;
         uint64_t t0 = timer_us_gettime64();
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
+        if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
+            t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         prof_uploads++;
         if (t->mem)
             make_headers(t, &entries[entry]);
         else {
             prof_upload_fails++;
-            t->fail_free = (uint32_t)pvr_mem_available();
+            pvr_free_valid = 0;
+            t->fail_free = (uint32_t)vram_free_now();
+            if (upload_fail_logged == 0) vram_report();
+            {
+                const char *fname = asset_tag_name(entries[entry].tag);
+                memmove(fail_recent[1], fail_recent[0], sizeof(fail_recent[0]) * 2);
+                snprintf(fail_recent[0], sizeof(fail_recent[0]), "%.24s %luKB", fname ? fname : "?", (unsigned long)(entries[entry].size / 1024));
+                fail_recent_n++;
+            }
             if (upload_fail_logged++ < UPLOAD_FAIL_LOG) {
                 const char *name = asset_tag_name(entries[entry].tag);
                 printf("Texture upload failed: %s (tag %lu), %lu KB, %lu KB VRAM free\n", name ? name : "?",
@@ -693,10 +857,19 @@ const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsig
  * world had filled VRAM; a failed upload is final (tried stays set), so the HUD silently lost whatever came last. Dreamcast adaptation of
  * resource lifecycle, not an OpenCE behaviour change: OpenCE draws every HUD bitmap it names. load_assets now uploads these entries
  * (about 0.8 MB: hud_game_each_texture skips the flat-pip meters) before any world texture, and trim_scene_textures keeps them. */
-static uint8_t *hud_keep;   /* per bitmaps.pak entry, 1 = a HUD sprite draws it; allocated per entries array */
+/* hud_keep: per bitmaps.pak entry, 1 = a HUD sprite draws it; allocated per entries array */
 
 static void hud_keep_mark(uint32_t tag, unsigned data_index, void *user) {
     (void)user;
+    /* hud_sprites.pak lists every ui\\ bitmap (export_hud_sprites.py wanted()), the menu screens of ui\\shell\\bitmaps included: loading, carnage
+     * report, alert, xdemos, menu backgrounds, pause and help boxes, 634 KB on a10 of a 1.8 MB pool at 640x480 (VERBOSE TEX row, Performance, a10 bridge:
+     * HUD 992 KB, the three largest residents all shell bitmaps). No in-game HUD element draws them (the Dreamcast pause menu and loading
+     * screen are its own); one that ever did would still upload on first use (texture_for). */
+    const char *name = asset_tag_name(tag);
+    if (name && !strncmp(name, "ui\\shell\\", 9)) return;
+    /* Nothing draws the scope screen effect or the motion sensor sweep either (docs/HUD.md: the PVR has no convolution, no sweep pass, no mask), yet
+     * their bitmaps are in the sprite list: the pistol and sniper scope masks and the sweeper, 52 KB on a10 and about 308 KB on the maps with a sniper. */
+    if (name && (strstr(name, "scope_mask") || strstr(name, "sweeper"))) return;
     int entry = find_entry(tag, (int)data_index);
     if (entry >= 0) hud_keep[entry] = 1;
 }
@@ -785,6 +958,15 @@ static void reset_fx_headers(void);
 static void trim_scene_textures(void);
 static int preload_scene_model_data(unsigned scene, unsigned bsp);
 
+static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]);   /* below, with actor_move */
+static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]);
+/* Free RAM now: the malloc arena's free blocks plus the heap that was never taken (sys_usage_now's number; amove_load declines the mover when this is short). */
+static size_t sys_free_ram(void) {
+    struct mallinfo mi=mallinfo();
+    uintptr_t heap_end=(uintptr_t)mm_sbrk(0);
+    size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
+    return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
+}
 static int load_assets(const char *name) {
     char path[96];
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
@@ -868,7 +1050,8 @@ static int load_assets(const char *name) {
         for (uint32_t i = 0; i < counts[0]; i++)
             for (int l = 0; l < 2; l++) {
                 const bsp_detail_layer *d = &detail_layers[i * 2 + l];
-                material_detail_texture[i][l] = d->tag == DETAIL_NONE || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 : find_entry(d->tag, 0);
+                material_detail_texture[i][l] = d->tag == DETAIL_NONE || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 :
+                                                find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));   /* bits 16..23: a derived entry of the tag (a water ripple, convert_bsp.py RIPPLE_DATA_INDEX) */
             }
     }
     if (world_env && counts[0]) {
@@ -973,6 +1156,7 @@ static int load_assets(const char *name) {
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
     coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
+    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
     objlight_load(&light_grid, path);   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
@@ -1003,6 +1187,7 @@ static int load_assets(const char *name) {
         if (clusters[c].sky >= 0) sky_available = 1;
     hud_keep_build();   /* before the trim, which keeps these, and before any world texture takes the VRAM */
     prof_upload_fails = upload_fail_logged = 0;   /* UPFAIL counts this load */
+    fit_levels = fit_saved = 0;
     trim_scene_textures();
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
@@ -1028,6 +1213,7 @@ static int load_assets(const char *name) {
         }
         loading_show("Loading level texture", name);
         texture_land(entry);
+        textures[entry].shrink_ok = 1;
     }
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
         for (int l = 0; l < 2; l++) {
@@ -1042,7 +1228,7 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; material_env_texture && i < counts[0]; i++) {
         int entry = material_env_texture[i];
         if (entry < 0) continue;
-        if (env_refl == VIDEO_REFL_BASIC || env_refl == VIDEO_REFL_MEDIUM) {   /* the sheen reads a 2 KB RAM copy, no VRAM (a later FULL uploads lazily) */
+        if (env_refl == VIDEO_REFL_BASIC || env_refl == VIDEO_REFL_MEDIUM) {   /* the matcap's colour reads a 2 KB RAM copy, no sphere map VRAM (a later FULL uploads lazily) */
             env_probe_for(entry);
             continue;
         }
@@ -1112,6 +1298,7 @@ static int load_assets(const char *name) {
         load_cards();
         resolve_card_requests();
     }
+    if (!cinema_mode) fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     loading_textures = 0;
 
     if (max_part_vertices > max_chunk_vertices)
@@ -1119,11 +1306,16 @@ static int load_assets(const char *name) {
     xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));   /* 32 B records: one per cache line */
     xf_out = malloc(max_chunk_vertices);
     xf_argb = memalign(32, (size_t)max_chunk_vertices * sizeof(uint32_t));
-    xf_oargb = memalign(32, (size_t)max_chunk_vertices * sizeof(uint32_t));
     xf_scr = memalign(32, (size_t)max_chunk_vertices * 4 * sizeof(float));
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
-    if(xf && xf_out && xf_argb && xf_oargb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
-    return xf && xf_out && xf_argb && xf_oargb && xf_scr && chunk_order ? 0 : -1;
+    if(xf && xf_out && xf_argb && xf_scr && chunk_order && coll_loaded() && !cinema_mode) {   /* the OpenCE biped mover's collision features (bsp/<name>.dcm), the gameplay actors' and the player's mover; a cutscene moves neither. LAST of the loads: when the heap is short it is the mover that is declined (amove_load checks the free heap), never a model, animation or texture. Missing or refused: amove_load says why and the old mover runs */
+        amove_set_heap_probe(sys_free_ram);
+        snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);   /* DC (RAM, docs/PERF_NOTES.md): ~0.3-0.5 MB per BSP, the player walks in every one of them (it used to load only where a walking unit is placed); a short heap declines it and the old mover runs */
+        if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n",path);   /* the props are features of the mover (stage 6): without them it would walk through every rock */
+        else amove_load(path);
+    }
+    if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
+    return xf && xf_out && xf_argb && xf_scr && chunk_order ? 0 : -1;
 }
 
 static void unload_models(void);
@@ -1133,18 +1325,23 @@ static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
     free(bump_basis); bump_basis = NULL;
+    free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL; detail_pool_used = 0;
     reset_fx_headers();
     objlight_free(&light_grid);
+    amove_unload();   /* borrows the collision tables: before coll_free */
     coll_free();
     coll_set_extra(NULL);   /* scenery instances belong to this BSP's placements (load_models builds them) */
     objcoll_clear();
-    free(bsp); free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_oargb); free(xf_scr); free(chunk_order);
+    free(bsp); free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     free(pvs); free(chunk_owner); free(chunk_cone); free(material_detail_texture); free(material_env_texture); free(portal_adj_items);
-    free(sheen_cache); free(sheen_pool); sheen_cache = NULL; sheen_pool = NULL; sheen_pool_used = 0;
+    matcap_cap = 1e30f;   /* the matcap pass's budget reach belongs to this BSP's chunks */
+    free(portal_door); portal_door = NULL; portal_door_count = portal_door_covered = portal_door_skips = 0;   /* its portal indices belong to this BSP */
+    free(chunk_gate); free(group_gate); free(placement_gate); free(door_drawn);
+    chunk_gate = group_gate = placement_gate = NULL; door_drawn = NULL; placement_gate_count = 0; door_gate_seen = 0;
     chunk_cone = NULL; free(chunk_group_first); chunk_group_first = NULL; free(group_box); group_box = NULL;
     portal_adj_items = NULL; memset(portal_adj_start, 0, sizeof(portal_adj_start));
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
-    bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_oargb = NULL; xf_scr = NULL;
+    bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
     material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
@@ -1258,12 +1455,14 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
             if (nr[0] >= nr[2] || nr[1] >= nr[3])
                 continue;
         }
+        if (door_gates_portal(portal_adj_items[li])) continue;   /* a shut opaque door covers it: nothing behind it can be seen (portal_door.h; OpenCE floods) */
         portal_walk(other, nr, depth + 1, pvs_set);
     }
 }
 
 static void compute_visibility(void) {
     memset(visible, 0, sizeof(visible));
+    door_gate_frame();
     int inside_any = 0, home = -1;
     float best = 1e30f;
     if (leaf_clusters) {
@@ -1311,12 +1510,18 @@ static void compute_visibility(void) {
             memcpy(visible, next, sizeof(visible));
         }
     }
+    vis_home_f = home;
+    vis_pvs_f = 0;
+    for (uint32_t c = 0; c < counts[1] && c < 256; c++) vis_pvs_f += visible[c];
     /* narrow the PVS (from anywhere in the cluster) to what the portals let through from here and this way */
     portal_rects_on = portal_cull && pvs && inside_any && counts[5] && counts[6] && portal_adj_items;
     if (portal_rects_on) {
         static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
         uint8_t pvs_set[256];
         memcpy(pvs_set, visible, sizeof(pvs_set));
+        memset(vis_pvs_bits, 0, sizeof(vis_pvs_bits));
+        for (uint32_t c = 0; c < counts[1] && c < 256; c++)
+            if (pvs_set[c]) vis_pvs_bits[c >> 5] |= 1u << (c & 31);
         memset(has_rect, 0, sizeof(has_rect));
         portal_walks = 0;
         portal_incomplete = 0;
@@ -1339,12 +1544,15 @@ static void compute_visibility(void) {
         }
     }
     memset(vis_bits, 0, sizeof(vis_bits));
+    vis_portal_f = 0;
     for (uint32_t c = 0; c < counts[1] && c < 256; c++)
-        if (visible[c])
+        if (visible[c]) {
             vis_bits[c >> 5] |= 1u << (c & 31);
+            vis_portal_f++;
+        }
 }
 
-static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
+static int chunk_in_view(const bsp_chunk *c, uint32_t index, int leak) {
     /* View-space bounds of the AABB corners against near/far and the four side planes. */
     int out[6] = { 0 };
     float lx = frustum_x, ly = frustum_y;
@@ -1362,7 +1570,7 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index) {
         if (out[k] == 8)
             return 0;
     float r[4];
-    if (!portal_rects_on)
+    if (!portal_rects_on || leak)   /* leak: seen directly past a gated portal (portal_door.h), no portal rectangle applies */
         return 1;
     if (!screen_rect((const float (*)[3])q, 8, r)) {
         prof_rect_bypassed++;
@@ -1433,7 +1641,7 @@ static void emit(const float *a, const float *b, const float *c) {
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out->argb = pack_color(v[i]);
-        out->oargb = bump_parameters ? bump_parameters : emit_off_on ? emit_off[i] : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
+        out->oargb = bump_parameters ? bump_parameters : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : 0;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
         out->z = inv;
@@ -1473,7 +1681,7 @@ static inline void mstrip_send(uint32_t i, uint32_t flags) {
     pvr_vertex_t *out = pvr_dr_target();
     out->flags = flags;
     out->argb = xf_argb[i];
-    out->oargb = sheen_on ? xf_oargb[i] : 0;   /* an enemy part's sheen (sheen_part) */
+    out->oargb = 0;
     out->x = s[0]; out->y = s[1]; out->z = s[2];
     out->u = o[3]; out->v = o[4];
     pvr_dr_commit(out);
@@ -1522,29 +1730,6 @@ static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int a
  * camera at the near plane lands thousands of pixels away and the triangle draws wrong), so anything beyond GUARD times the view
  * is cut at those planes too. */
 #define GUARD 2.0f
-/* The sheen offset colours (xf_oargb) of a clipped polygon's corners: the source triangle's three offsets by barycentric weights in its plane
- * (the clipper keeps every corner on the triangle). p0..p2 point into xf. */
-static void sheen_clip_offsets(const float *p0, const float *p1, const float *p2, float poly[][XF_STRIDE], int count, uint32_t out[]) {
-    const uint32_t o[3] = { xf_oargb[(p0 - xf) / XF_STRIDE], xf_oargb[(p1 - xf) / XF_STRIDE], xf_oargb[(p2 - xf) / XF_STRIDE] };
-    const shz_vec3_t a = shz_vec3_init(p0[0], p0[1], p0[2]), b = shz_vec3_init(p1[0], p1[1], p1[2]), c = shz_vec3_init(p2[0], p2[1], p2[2]);
-    const shz_vec3_t n = shz_vec3_cross(shz_vec3_sub(b, a), shz_vec3_sub(c, a));
-    const float nn = shz_vec3_dot(n, n);
-    for (int i = 0; i < count; i++) {
-        if (!(nn > 1e-12f)) { out[i] = o[0]; continue; }
-        const shz_vec3_t q = shz_vec3_init(poly[i][0], poly[i][1], poly[i][2]);
-        const float inv = shz_invf(nn);
-        float w0 = shz_saturatef(shz_vec3_dot(shz_vec3_cross(shz_vec3_sub(b, q), shz_vec3_sub(c, q)), n) * inv);
-        float w1 = shz_saturatef(shz_vec3_dot(shz_vec3_cross(shz_vec3_sub(c, q), shz_vec3_sub(a, q)), n) * inv);
-        float w2 = shz_saturatef(1.0f - w0 - w1);
-        uint32_t v = 0;
-        for (unsigned s = 0; s <= 16; s += 8) {
-            float ch = w0 * (float)((o[0] >> s) & 255u) + w1 * (float)((o[1] >> s) & 255u) + w2 * (float)((o[2] >> s) & 255u);
-            uint32_t q8 = (uint32_t)(ch + 0.5f);
-            v |= (q8 > 255u ? 255u : q8) << s;
-        }
-        out[i] = v;
-    }
-}
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     prof_clip_emit++;
     const float *in[3] = { p0, p1, p2 };
@@ -1581,17 +1766,6 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
         if (count >= 3) count = clip_side(tmp, count, poly, 1, -1.0f, ky);
         if (count < 3)
             return;
-    }
-    if (sheen_on && p0 >= xf && p0 < xf + (size_t)max_chunk_vertices * XF_STRIDE) {   /* a sheen chunk's base pass: carry its offsets */
-        uint32_t off[8];
-        sheen_clip_offsets(p0, p1, p2, poly, count, off);
-        emit_off_on = 1;
-        for (int i = 1; i + 1 < count; i++) {
-            emit_off[0] = off[0]; emit_off[1] = off[i]; emit_off[2] = off[i + 1];
-            emit(poly[0], poly[i], poly[i + 1]);
-        }
-        emit_off_on = 0;
-        return;
     }
     for (int i = 1; i + 1 < count; i++)
         emit(poly[0], poly[i], poly[i + 1]);
@@ -1664,7 +1838,9 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
  * the UVs; the fade colour depends on distance alone, so it stays, and the layer's n goes in through detail_offset_n). */
 static int detail_mode;
 static float detail_su, detail_sv;
+static uint8_t detail_mask;   /* draw_part detail mode: the layer's ShaderModelDetailMask (0 none, MODEL_DETAIL_MASK_RED*: the vertex pad byte) */
 static const bsp_chunk *detail_xf_chunk;
+
 
 /* DCBS v6 world reflection. OpenCE senv's bumped-cube path reflects from the source normal; the PowerVR gets the same cube baked as
  * a sphere map and one additive GEQUAL pass. The P8 bump vector cannot be sampled together with a cube on this hardware, so BUMP MAP
@@ -1674,18 +1850,18 @@ static int world_env_mode;
 static const bsp_world_env *draw_world_env;
 static env_shade_t world_env_shade;
 /* VIDEO MORE REFLECTION DISTANCE (Dreamcast departure, as the detail distance: OpenCE draws the environment reflection at every
- * distance): the world reflection (the real pass and the sheen) stops at reflection_far and fades to 0 over the last 30% (detail_fade.h),
- * so the stop leaves no seam. MEDIUM vehicle reflections use it too. The visor and armour keep OpenCE's own falloff / cutoff. */
-static float reflection_far = 12.0f;
+ * distance): the world reflection (the real pass and the matcap) stops at reflection_reach and fades to 0 over the last 30% (detail_fade.h),
+ * so the stop leaves no seam. MEDIUM vehicle reflections use it too. The visor and armour keep OpenCE's own falloff / cutoff. reflection_reach is
+ * reflection_far times the scope's zoom (reflection_zoom, set per frame): a zoomed view shows far surfaces as big as near ones. */
+static float reflection_far = 12.0f, reflection_reach = 12.0f;
 static detail_fade_t world_env_fade;
 
-/* The fake environment reflection (env_probe.h): per sphere map a 32 x 32 RAM copy of its own mip level, read from bitmaps.pak (no VRAM).
- * The base pass of a reflective chunk computes the real pass's vertex colour times the map (mean for BASIC, a sample for MEDIUM) into
- * xf_oargb, and its header gets the PVR offset colour (texture x colour + offset): no second pass, no second transform. */
+/* The matcap's colour (matcap.h, env_probe.h): per sphere map a 32 x 32 RAM copy of its own mip level, read from bitmaps.pak (no VRAM). The
+ * matcap passes tint the shared chrome picture by it: its mean (BASIC, the enemies, the ridden vehicle) or a sample in the reflected world
+ * direction (wall MEDIUM). */
 #define ENV_PROBES 12
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
 static unsigned env_probe_next;   /* round robin slot when the table is full */
-static const env_probe_t *sheen_probe;
 
 /* The RAM copy of sphere map `entry` (env_probe.h), read from bitmaps.pak on first use (2 KB); NULL when it cannot be (not a twiddled
  * mipmapped RGB565 square, a failed read). Keyed by entry and tag, so another map's pak (other entries) never reads a stale copy; a full
@@ -1748,106 +1924,52 @@ static inline __attribute__((always_inline)) void xform_world_env_chunk(const bs
     }
 }
 
-/* The fake wall reflection (WALL REFLECTIONS BASIC / MEDIUM, env_probe.h). sheen_setup: whether chunk c (squared distance dist_sq, chunk_order)
- * takes it in its base pass, and if so its shader's tints (env_shade_init as the real pass) and its map's probe. */
-static int sheen_setup(const bsp_chunk *c, float dist_sq) {
-    sheen_on = 0;
-    if ((env_refl != VIDEO_REFL_BASIC && env_refl != VIDEO_REFL_MEDIUM) || !world_env || !material_env_texture ||
-        dist_sq > reflection_far * reflection_far || materials[c->material].kind != 0)
-        return 0;
-    const env_probe_t *p = env_probe_for(material_env_texture[c->material]);
-    if (!p)
-        return 0;
-    const bsp_world_env *w = &world_env[c->material];
-    env_shade_init(&world_env_shade, w->perp, w->perp_brightness, w->para, w->para_brightness, 1.0f, 1.0f, 1.0f, 1.0f);
-    sheen_probe = p;
-    sheen_on = 1;
-    return 1;
-}
-
-/* Per vertex of a sheen chunk (draw_chunk's base pass, after xform_chunk): the real pass's vertex colour (env_vertex: tints, Fresnel, pole fade)
- * times the map at the vertex's sphere uv (MEDIUM) or times its mean (BASIC, env_vertex_colour), faded by REFLECTION DISTANCE, as the offset colour.
- * World space, as xform_world_env_chunk: no transform (the base pass did it); one or two fsrra and a bilinear lookup in a 4 KB table. */
-static void sheen_compute(const bsp_chunk *c, const bsp_vertex *src) {
-    static const shz_vec3_t axes[3] = { { .x = 1.0f, .y = 0.0f, .z = 0.0f }, { .x = 0.0f, .y = 1.0f, .z = 0.0f },
-                                        { .x = 0.0f, .y = 0.0f, .z = 1.0f } };
-    const env_probe_t *p = sheen_probe;
-    const shz_vec3_t eye = shz_vec3_init(cam[0], cam[1], cam[2]);
-    const detail_fade_t fade = world_env_fade;
-    if (env_refl == VIDEO_REFL_MEDIUM) {
-        for (uint32_t i = 0; i < c->vertex_count; i++) {
-            SHZ_PREFETCH(&src[i + 2]);
-            shz_vec3_t e = shz_vec3_sub(eye, shz_vec3_init(src[i].x, src[i].y, src[i].z));
-            env_vertex_t ev = env_vertex(world_oct_normal(src[i].lu, src[i].lv), e, axes, &world_env_shade, 255);
-            float e2 = shz_vec3_dot(e, e), keep = 1.0f - detail_fade_at(fade, e2 * shz_inv_sqrtf(e2));
+/* The wall matcap pass (WALL REFLECTIONS BASIC / MEDIUM, matcap.h): draw_world_reflections's walk with world_env_mode 2. The base pass's exact
+ * transform (z bit for bit, so GEQUAL lands on its own pixels as the FULL pass), the normal to view space by the same rotation, then matcap_vertex:
+ * the chrome uv from the view space reflection and OpenCE's tints and Fresnel (world_env_shade) times the reflection map's colour (matcap_probe:
+ * its mean at BASIC, at MEDIUM the map in the reflected world direction), MATCAP_GAIN, the REFLECTION DISTANCE fade and the chunk's fog keep.
+ * A vertex with no colour is marked OUT_DARK: a triangle dark at all three corners is not sent. */
+#define OUT_DARK 128   /* xf_out bit 7 (outcode uses 0-6): a matcap vertex that adds nothing */
+static const env_probe_t *matcap_probe;
+static int matcap_fog;   /* this frame's fog applies: the unfogged layer is scaled per vertex by what the fog leaves (the base pass is fogged per pixel) */
+static inline __attribute__((always_inline)) void xform_world_matcap_chunk(const bsp_chunk *c, const bsp_vertex *src, const int sample) {
+    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    const uint32_t alpha = 0xff000000u;
+    const float *ve = view_mat.elem;   /* column major: the view's right, up and forward in world space (env_vertices) */
+    const shz_vec3_t world[3] = { shz_vec3_init(ve[0], ve[3], ve[6]), shz_vec3_init(ve[1], ve[4], ve[7]), shz_vec3_init(ve[2], ve[5], ve[8]) };
+    const env_probe_t *pr = matcap_probe;
+    const float k = MATCAP_GAIN;
+    const int fog = matcap_fog;
+    const float mr = pr->mean[0] * k, mg = pr->mean[1] * k, mb = pr->mean[2] * k;
+    shz_xmtrx_load_3x4(&view_mat);
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        SHZ_PREFETCH(&src[i + 2]);
+        float *o = &xf[i * XF_STRIDE];
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+        shz_vec3_t n = shz_xmtrx_transform_vec3(world_oct_normal(src[i].lu, src[i].lv));   /* a rotation: still unit */
+        matcap_vertex_t mv = matcap_vertex(n, p, sample ? world : NULL, &world_env_shade, 255);
+        float keep = 1.0f - detail_fade_at(world_env_fade, mv.len);   /* REFLECTION DISTANCE fade */
+        if (fog && keep > 0.0f)
+            keep *= 1.0f - shz_saturatef(atmofog_density_clipped(&fog_sent, fog_sent_clip, p.z));   /* the PVR fog table's view depth */
+        float r, g, b;
+        if (sample) {
             float m[3];
-            env_probe_sample(p, ev.u, ev.v, m);
-            xf_oargb[i] = env_probe_pack(m[0] * ev.r * keep, m[1] * ev.g * keep, m[2] * ev.b * keep);
+            env_probe_sample(pr, mv.wu, mv.wv, m);
+            r = mv.r * m[0] * k * keep; g = mv.g * m[1] * k * keep; b = mv.b * m[2] * k * keep;
+        } else {
+            r = mv.r * mr * keep; g = mv.g * mg * keep; b = mv.b * mb * keep;
         }
-    } else {
-        const float mr = p->mean[0], mg = p->mean[1], mb = p->mean[2];
-        for (uint32_t i = 0; i < c->vertex_count; i++) {
-            SHZ_PREFETCH(&src[i + 2]);
-            shz_vec3_t e = shz_vec3_sub(eye, shz_vec3_init(src[i].x, src[i].y, src[i].z));
-            float rgb[3];
-            env_vertex_colour(world_oct_normal(src[i].lu, src[i].lv), e, &world_env_shade, rgb);
-            float e2 = shz_vec3_dot(e, e), keep = 1.0f - detail_fade_at(fade, e2 * shz_inv_sqrtf(e2));
-            xf_oargb[i] = env_probe_pack(mr * rgb[0] * keep, mg * rgb[1] * keep, mb * rgb[2] * keep);
-        }
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) | (r + g + b > 0.004f ? 0 : OUT_DARK);
+        o[3] = mv.u; o[4] = mv.v; o[5] = r; o[6] = g; o[7] = b;
+        xf_argb[i] = pack_rgb(alpha, r, g, b);
     }
-}
-
-/* Sheen cache (PERF_NOTES "BASIC reflections cheap"). The sheen colour depends on the camera POSITION only (normal, eye = camera - vertex),
- * never on where it looks, so a chunk's packed offsets stay exact while the camera stands still. Dreamcast departure (CPU): while it moves,
- * a chunk recomputes on every 3rd frame (staggered by chunk index) or after 1 wu, and reuses its cache in between (at most 2 frames old;
- * the sheen is a soft Gouraud colour). The pool is a bump array; a full pool computes uncached, as before. */
-#define SHEEN_POOL_VERTICES 16384
-#define SHEEN_STILL_SQ 0.0025f   /* 0.05 wu */
-#define SHEEN_MOVED_SQ 1.0f      /* 1 wu: recompute whatever the stagger says */
-#define SHEEN_STAGGER 3
-static uint8_t sheen_epoch = 1;      /* bumped when WALL REFLECTIONS / REFLECTION DISTANCE change (video_apply_options): every entry goes stale */
-static uint32_t sheen_frame, prof_sheen_new, prof_sheen_hit, sheen_new_f, sheen_hit_f;
-
-static void sheen_chunk(const bsp_chunk *c, const bsp_vertex *src) {
-    const uint32_t id = (uint32_t)(c - chunks), n = c->vertex_count;
-    if (!sheen_cache && counts[2]) {
-        sheen_cache = calloc(counts[2], sizeof(*sheen_cache));
-        sheen_pool = malloc(SHEEN_POOL_VERTICES * sizeof(uint32_t));
-        sheen_pool_used = 0;
-        if (!sheen_pool) { free(sheen_cache); sheen_cache = NULL; }
-    }
-    sheen_cache_t *e = sheen_cache ? &sheen_cache[id] : NULL;
-    const shz_vec3_t now = shz_vec3_init(cam[0], cam[1], cam[2]);
-    if (e && e->epoch == sheen_epoch && e->slot >= 0 && e->count == n) {
-        const float moved = shz_vec3_magnitude_sqr(shz_vec3_sub(now, shz_vec3_init(e->cam[0], e->cam[1], e->cam[2])));
-        if (moved < SHEEN_STILL_SQ || (moved < SHEEN_MOVED_SQ && (sheen_frame + id) % SHEEN_STAGGER)) {
-            shz_memcpy4(xf_oargb, &sheen_pool[e->slot], n * sizeof(uint32_t));
-            prof_sheen_hit += n;
-            return;
-        }
-    }
-    sheen_compute(c, src);
-    prof_sheen_new += n;
-    if (!e)
-        return;
-    if (e->slot >= 0 && e->count != n)
-        e->slot = -1;   /* a different size: the old slot is abandoned (the pool resets with the level) */
-    if (e->slot < 0 && sheen_pool_used + n <= SHEEN_POOL_VERTICES) {
-        e->slot = (int32_t)sheen_pool_used;
-        sheen_pool_used += n;
-    }
-    if (e->slot < 0)
-        return;
-    shz_memcpy4(&sheen_pool[e->slot], xf_oargb, n * sizeof(uint32_t));
-    e->count = n;
-    e->epoch = sheen_epoch;
-    e->cam[0] = now.x; e->cam[1] = now.y; e->cam[2] = now.z;
 }
 
 /* Reflection mode (draw_env_part, draw_part): the Chief visor's OpenCE cube map reflection, one more additive pass of the part over its own base
  * pass (src/env_reflect.h, docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection"). env_shade: the part's tints after OpenCE's multiplications;
  * draw_env_distance: the placement's distance along the camera forward (OpenCE's camera_distance, rasterizer_xbox_models.c:1736). */
-static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part) */
+static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part), 3 the matcap pass (draw_matcap_part) */
 static const env_probe_t *ring_probe;   /* env_mode 2: the sphere map's RAM copy, sampled along R per vertex */
 static env_shade_t env_shade;
 static float draw_env_distance;
@@ -1856,12 +1978,15 @@ static int draw_env_on;   /* the placement being drawn gets its reflection pass 
 /* Reflection quality (src/env_levels.h): BASIC is the base visor, FULL unlocks selected high-cost passes. draw_env_level is the
  * placement level (env_level_for: every cutscene keeps its mesh level, but the player option still gates whether a pass exists). */
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
-static unsigned hero_tier = MODEL_TIER_FIDELITY;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
+static unsigned hero_tier = MODEL_TIER_XTREME;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
 /* The level whose textures stay resident / are preloaded: a gameplay Chief is a seated driver (armor reflection off) or a corpse, so the armor sphere map
  * uploads lazily; a cutscene preloads everything. */
 static unsigned env_resident_level(void) {
-    if (armour_refl == VIDEO_REFL_OFF && vehicle_refl == VIDEO_REFL_OFF) return 0;
-    if (vehicle_refl != VIDEO_REFL_OFF) return ENV_LEVEL_FULL;   /* a vehicle's reflection is drawn at the full level (it has no tessellations) */
+    /* a vehicle's reflection pass is drawn at the full level (it has no tessellations), but only from MEDIUM up: at BASIC the ridden vehicle takes
+     * the matcap (draw_veh_matcap: the shared chrome and the map's RAM copy, never the sphere map) and no vehicle gets a pass (draw_models draw_env_on), so BASIC and OFF vehicles
+     * need no sphere maps. A map a custom mix still wants uploads lazily (texture_for). */
+    if (vehicle_refl >= VIDEO_REFL_MEDIUM) return ENV_LEVEL_FULL;
+    if (armour_refl == VIDEO_REFL_OFF) return 0;
     return env_level_for(env_level, cinema_mode, 1);
 }
 
@@ -1896,9 +2021,33 @@ static void update_glow_time(void) {
     cortana_level = CORTANA_DIM * (0.93f + 0.05f * shz_sinf(shz_fmodf(t * 2.3f, 6.2831853f)) + 0.025f * shz_sinf(shz_fmodf(t * 8.7f + 0.6f, 6.2831853f)));
 }
 
-enum { XF_GLASS, XF_ENGINE, XF_ADD, XF_LIT, XF_BEAM, XF_FLAT };
+enum { XF_GLASS, XF_ENGINE, XF_ADD, XF_LIT, XF_BEAM, XF_FLAT, XF_WATER };
 
-static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on) {
+/* Water (swat, OpenCE rasterizer_xbox_water.c :690-1027; convert_bsp.py water_env): a material whose world_env row has WATER_ROW set. OpenCE draws it as
+ * two passes: the dest alpha = the base map's alpha (the mask) x the view tints' alphas (perpendicular = looking straight down, 0.1 on b30, to parallel
+ * = grazing, 1.0), then an ADDITIVE reflection (SRCBLEND DESTALPHA, DESTBLEND ONE) of the sky cube map, offset by the scrolling ripple normals, times the
+ * view blended tint colour. The row holds the two tints and alphas (perp / para, perp_brightness / para_brightness), its flags bits 8..31 the sky
+ * cube's mean colour (rgb888) and its cube field the ripple scroll (angle in the high 16 bits, 65535 = 2 pi, speed in 1/10000 repeats per second in
+ * the low 16; OpenCE :948-953 offsets the ripple uv by cos / sin(angle) x velocity x game time). XF_WATER makes the one PVR pass of it: the mask
+ * texture drawn additive (t->add), vertex colour = sky x tint, vertex alpha = the tint alphas, both blended by a per vertex view angle where OpenCE
+ * uses the camera's pitch against the water plane for the tint (:997-1006). The ripples are a detail layer (draw_detail, within DETAIL DISTANCE)
+ * scrolled by detail_scroll. Dreamcast departures: the sky is its mean colour, not the cube map's pixels per ripple normal; the ripples shade the
+ * frame (2ab) rather than bend the reflection. */
+#define WATER_ROW 2u
+static const bsp_world_env *draw_water;
+static float water_sky[3];
+static float detail_scroll_u, detail_scroll_v;   /* added to a detail layer's uv: the water ripple's scroll (draw_detail), 0 for every other layer */
+static inline const bsp_world_env *water_row(uint32_t material) {
+    return world_env && (world_env[material].flags & WATER_ROW) ? &world_env[material] : NULL;
+}
+
+/* Flashlight reach gating (PERF_NOTES 2026-10-20). flashlight_term is exactly 0 past FLASHLIGHT_RADIUS and flashlight_sample counts only
+ * within FLASHLIGHT_NEAR of the eye (flashlight.h), so a chunk whose nearest box point is further than that, plus the camera shake's
+ * eye offset (set_camera), cannot change a colour or the auto switch: it skips both calls. Same output bit for bit. chunk_flash_d is
+ * the squared box distance the world loop got from build_chunk_order; 0 (the default) keeps everything on. */
+static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
+
+static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {
     const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
     const float bk = brightness / 255.0f;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
@@ -1917,6 +2066,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
         o[4] = src[i].v;
         float r, g, b;
         int exact = 0;
+        uint32_t va = alpha;   /* the vertex alpha: the chunk's, except water's Fresnel */
         if (mode == XF_GLASS) {
             r = .68f; g = .78f; b = .88f;
         } else if (mode == XF_ENGINE) {   /* softer than the old full-bright, and a shimmer that runs along the plume (the phase follows the vertex) */
@@ -1924,6 +2074,14 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             r = 0.56f * k; g = 0.83f * k; b = 1.0f * k;
         } else if (mode == XF_FLAT) {
             r = g = b = 1.0f;
+        } else if (mode == XF_WATER) {
+            const float wx = cam[0] - src[i].x, wy = cam[1] - src[i].y, wz = cam[2] - src[i].z;
+            const float t = 1.0f - shz_fabsf(wz) * shz_inv_sqrtf(wx * wx + wy * wy + wz * wz + 1e-6f);   /* 1 - cos of the angle to the surface normal (up) */
+            const float f = t * t;
+            r = water_sky[0] * shz_lerpf(draw_water->perp[0], draw_water->para[0], f) * brightness;   /* an additive reflection: sky x tint, drawn over the frame by the header's alpha */
+            g = water_sky[1] * shz_lerpf(draw_water->perp[1], draw_water->para[1], f) * brightness;
+            b = water_sky[2] * shz_lerpf(draw_water->perp[2], draw_water->para[2], f) * brightness;
+            va = (uint32_t)(shz_saturatef(shz_lerpf(draw_water->perp_brightness, draw_water->para_brightness, f)) * 255.0f) << 24;   /* the tints' alphas: the water's opacity */
         } else {
             const uint32_t bytes = src[i].argb;
             r = ((bytes >> 16) & 255) * bk;
@@ -1931,7 +2089,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             b = (bytes & 255) * bk;
             exact = unit;
             if (mode != XF_ADD) {
-                flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
+                if (sample) flashlight_sample(&flash, p.x, p.y, p.z, (r + g + b) * (1.0f / 3.0f));   /* how dark is it around the player */
                 if (floor_on) {
                     uint32_t mx = (bytes >> 16) & 255, mg = (bytes >> 8) & 255, mb = bytes & 255;
                     mx = mx > mg ? mx : mg; mx = mx > mb ? mx : mb;
@@ -1945,16 +2103,49 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             }
         }
         o[5] = r; o[6] = g; o[7] = b;
-        xf_argb[i] = exact ? alpha | (src[i].argb & 0x00ffffffu) : pack_rgb(alpha, r, g, b);
+        xf_argb[i] = exact ? alpha | (src[i].argb & 0x00ffffffu) : pack_rgb(va, r, g, b);
     }
+}
+
+/* Squared reach of the detail pass (draw_detail's far_sq): a chunk beyond it is never detail-drawn, so it is not kept. */
+static inline float detail_pool_sq(void) {
+    float f = detail_far > bump_far ? detail_far : bump_far;
+    return f * f;
+}
+
+static void detail_store(const bsp_chunk *c) {
+    const uint32_t ci = (uint32_t)(c - chunks), n = c->vertex_count;
+    if (material_detail_texture[c->material][0] < 0 && material_detail_texture[c->material][1] < 0) return;
+    if (!detail_pool) {
+        detail_pool = malloc(DETAIL_POOL_VERTICES * sizeof(*detail_pool));
+        detail_pool_slot = malloc(counts[2] * sizeof(*detail_pool_slot));
+        detail_pool_stamp = calloc(counts[2], sizeof(*detail_pool_stamp));
+        if (!detail_pool || !detail_pool_slot || !detail_pool_stamp) {
+            free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp);
+            detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL;
+            return;
+        }
+        detail_pool_used = 0;
+    }
+    if (detail_pool_used + n > DETAIL_POOL_VERTICES) return;
+    detail_pos_t *d = &detail_pool[detail_pool_used];
+    for (uint32_t i = 0; i < n; i++) {
+        const float *o = &xf[i * XF_STRIDE];
+        d[i].x = o[0]; d[i].y = o[1]; d[i].z = o[2];
+        d[i].out = xf_out[i];
+    }
+    detail_pool_slot[ci] = (int32_t)detail_pool_used;
+    detail_pool_stamp[ci] = light_frame;
+    detail_pool_used += n;
 }
 
 /* The packed colours of xf vertex i: the base pass packed them in xform_chunk; the detail pass has its own fade colour in the float
  * record (and an oargb, detail_fade.h), and xf_argb is the base pass's. */
 static inline uint32_t chunk_argb(uint32_t i) { return detail_mode ? pack_color(&xf[i * XF_STRIDE]) : xf_argb[i]; }
-static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the detail fade, or a sheen chunk's offset colour (sheen_chunk), else 0 */
+static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump parameters or the detail fade, else 0 */
+    (void)i;
     if (bump_parameters) return bump_parameters;
-    return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : sheen_on ? xf_oargb[i] : 0;
+    return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;
 }
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
@@ -1966,23 +2157,36 @@ static void draw_chunk(const bsp_chunk *c) {
         if (detail_xf_chunk == c) {
             for (uint32_t i = 0; i < c->vertex_count; i++) {
                 float *o = &xf[i * XF_STRIDE];
-                o[3] = src[i].u * detail_su - fu;
-                o[4] = src[i].v * detail_sv - fv;
+                o[3] = src[i].u * detail_su - fu + detail_scroll_u;
+                o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
             }
         } else {
-            shz_xmtrx_load_3x4(&view_mat);
+            const detail_pos_t *dp = NULL;
+            if (detail_pool_stamp && detail_pool_stamp[c - chunks] == light_frame && detail_pool_slot[c - chunks] >= 0)
+                dp = &detail_pool[detail_pool_slot[c - chunks]];
+            if (!dp) shz_xmtrx_load_3x4(&view_mat);
             for (uint32_t i = 0; i < c->vertex_count; i++) {
-                SHZ_PREFETCH(&src[i + 2]);
                 float *o = &xf[i * XF_STRIDE];
-                shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+                shz_vec3_t p;
+                if (dp) {
+                    p = shz_vec3_init(dp[i].x, dp[i].y, dp[i].z);
+                    xf_out[i] = (uint8_t)dp[i].out;
+                } else {
+                    SHZ_PREFETCH(&src[i + 2]);
+                    p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+                    xf_out[i] = outcode(p.x, p.y, p.z);
+                }
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
-                xf_out[i] = outcode(p.x, p.y, p.z);
-                o[3] = src[i].u * detail_su - fu;
-                o[4] = src[i].v * detail_sv - fv;
+                o[3] = src[i].u * detail_su - fu + detail_scroll_u;
+                o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
                 o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
             }
             detail_xf_chunk = c;
         }
+    } else if (world_env_mode == 2) {   /* the wall matcap pass (draw_world_reflections) */
+        frame_transforms += c->vertex_count;
+        if (env_refl == VIDEO_REFL_MEDIUM) xform_world_matcap_chunk(c, src, 1);
+        else xform_world_matcap_chunk(c, src, 0);
     } else if (world_env_mode) {
         frame_transforms += c->vertex_count;
         xform_world_env_chunk(c, src);
@@ -1990,21 +2194,32 @@ static void draw_chunk(const bsp_chunk *c) {
         frame_transforms += c->vertex_count;
         const int kind = materials[c->material].kind;
         const int floor_on = flash_active();
-        if (kind == 4) xform_chunk(c, src, XF_GLASS, 0);
-        else if (space_engine_ready && materials[c->material].shader == space_engine_shader) xform_chunk(c, src, XF_ENGINE, 0);
-        else if (!use_lighting) xform_chunk(c, src, XF_FLAT, 0);
-        else if (kind == 2) xform_chunk(c, src, XF_ADD, 0);
-        else if (kind == KIND_MULTIPLY) xform_chunk(c, src, XF_FLAT, 0);   /* unlit: the texel alone scales the frame */
-        else if (flash.power > 0.0f) xform_chunk(c, src, XF_BEAM, floor_on);
-        else xform_chunk(c, src, XF_LIT, floor_on);
-        if (sheen_on) {   /* the fake wall reflection, as the offset colour (sheen_setup chose this chunk) */
-            uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
-            sheen_chunk(c, src);
-            if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0);
+        const bsp_world_env *wrow = water_row(c->material);
+        if (wrow) {
+            draw_water = wrow;
+            water_sky[0] = (float)((wrow->flags >> 8) & 255u) * (1.0f / 255.0f);
+            water_sky[1] = (float)((wrow->flags >> 16) & 255u) * (1.0f / 255.0f);
+            water_sky[2] = (float)((wrow->flags >> 24) & 255u) * (1.0f / 255.0f);
         }
+        if (kind == 4) xform_chunk(c, src, XF_GLASS, 0, 0);
+        else if (wrow) xform_chunk(c, src, XF_WATER, 0, 0);
+        else if (space_engine_ready && materials[c->material].shader == space_engine_shader) xform_chunk(c, src, XF_ENGINE, 0, 0);
+        else if (!use_lighting) xform_chunk(c, src, XF_FLAT, 0, 0);
+        else if (kind == 2) xform_chunk(c, src, XF_ADD, 0, 0);
+        else if (kind == KIND_MULTIPLY) xform_chunk(c, src, XF_FLAT, 0, 0);   /* unlit: the texel alone scales the frame */
+        else {
+            const int near_sample = chunk_flash_d <= flash_sample_sq;
+            if (flash.power > 0.0f && chunk_flash_d <= flash_beam_sq) {
+                if (near_sample) xform_chunk(c, src, XF_BEAM, floor_on, 1);
+                else xform_chunk(c, src, XF_BEAM, floor_on, 0);
+            } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
+            else xform_chunk(c, src, XF_LIT, floor_on, 0);
+        }
+        if (kind == 0 && material_detail_texture && chunk_flash_d <= detail_pool_sq()) detail_store(c);
     }
     const uint16_t *idx = &indices[c->first_index];
     int cull = bsp_wound && !materials[c->material].two_sided;
+    const uint8_t reject = world_env_mode == 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap pass also drops a triangle that adds nothing */
     if (bsp_strips) {
         /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
          * continue one PVR strip (one vertex each); a culled one ends it, one needing clip_emit is sent on its own. */
@@ -2018,7 +2233,7 @@ static void draw_chunk(const bsp_chunk *c) {
             for (uint32_t k = 0; k + 2 < n && verts_left > 6; k++) {
                 const float *a = &xf[st[k] * XF_STRIDE], *b = &xf[st[k + 1] * XF_STRIDE], *cc = &xf[st[k + 2] * XF_STRIDE];
                 uint8_t oa = xf_out[st[k]], ob = xf_out[st[k + 1]], oc = xf_out[st[k + 2]];
-                if ((oa & ob & oc & OUT_PLANES) || (cull && ((k & 1) ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
+                if ((oa & ob & oc & reject) || (cull && ((k & 1) ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
                     if (run) { strip_end(); run = 0; }
                     continue;
                 }
@@ -2041,7 +2256,7 @@ static void draw_chunk(const bsp_chunk *c) {
         return;
     }
     for (uint32_t i = 0; i + 2 < c->index_count && verts_left > 6; i += 3) {
-        if (xf_out[idx[i]] & xf_out[idx[i + 1]] & xf_out[idx[i + 2]] & OUT_PLANES)
+        if (xf_out[idx[i]] & xf_out[idx[i + 1]] & xf_out[idx[i + 2]] & reject)
             continue;
         if (cull && back_facing(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]))
             continue;
@@ -2164,6 +2379,7 @@ static float cutscene_focal(float fov) {
     return 320.0f*sc.cos*shz_invf(OPENCE_FOV_TANGENT_SCALE*sc.sin);
 }
 
+static float shake_eye;   /* how far the camera shake moved the eye from cam (set_camera) */
 static void set_camera(void) {
     frustum_x = 320.0f * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);
@@ -2184,6 +2400,7 @@ static void set_camera(void) {
     shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
     shz_vec3_t vf = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
     float shake = rumble_scripted_scale();
+    shake_eye = 0.0f;
     if(shake > 0.0f) {
         uint32_t seed = (uint32_t)(timer_ms_gettime64() * 30 / 1000) * 0x9E3779B1u;   /* one shake a tick, as on the Xbox */
         seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15;
@@ -2200,8 +2417,15 @@ static void set_camera(void) {
         shz_vec3_t u = shz_vec3_normalize(shz_vec3_sub(vu, shz_vec3_scale(vf, pitch_s)));
         u = shz_vec3_normalize(shz_vec3_add(u, shz_vec3_scale(l, roll)));
         l = shz_vec3_normalize(shz_vec3_sub(l, shz_vec3_scale(u, roll)));
-        eye = shz_vec3_add(eye, shz_vec3_add(shz_vec3_scale(vf, vertical), shz_vec3_add(shz_vec3_scale(left, horizontal), shz_vec3_scale(vu, depth))));
+        shz_vec3_t eye_shift = shz_vec3_add(shz_vec3_scale(vf, vertical), shz_vec3_add(shz_vec3_scale(left, horizontal), shz_vec3_scale(vu, depth)));
+        eye = shz_vec3_add(eye, eye_shift);
+        shake_eye = shz_vec3_magnitude(eye_shift);
         vf = f; vu = u; vr = shz_vec3_neg(l);
+    }
+    {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
+        float beam = FLASHLIGHT_RADIUS + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;
+        flash_beam_sq = beam * beam;
+        flash_sample_sq = near * near;
     }
     /* view = rows right, up, forward; column major 3x4 (axes images, then the position) */
     float *e = view_mat.elem;
@@ -2281,13 +2505,16 @@ typedef struct motion_card {
 /* DCMD v2 detail table (convert_models.py detail_entry; docs/DETAIL_MAPS.md): one per shader, resolved at load. OpenCE
  * rasterizer_xbox_models.c:214-252 draws a soso shader's detail map in the model pass, uv = the map-scaled base uv times
  * (detail_map_scale, detail_map_scale * v_scale) (:2107-2109); su / sv fold the shader's map scale in, so the runtime takes the
- * base uv it already draws times su / sv. Only eligible entries (kind 0, 2ab or ab, no mask) get a pak entry. */
+ * base uv it already draws times su / sv. Only eligible entries (kind 0, 2ab or ab, no mask) get a pak entry; the one masked case is
+ * the Chief's armor (convert_models.py MASKED_DETAIL_MODELS: mask 1 / 2, the multipurpose RED, fitted per vertex in the pad byte). */
 /* DCMD shader flag bit 2: a part-less shader whose bitmap is the model's scrolling code rain tile (tools/assets/h2_cortana.py, custom_models.build_blob
  * extras). Cortana only: draw_part sends her additive parts a second time under it (rain_replay). Bits 0 / 1: two sided / numeric digits. */
 #define MODEL_SHADER_RAIN 4u
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
-typedef struct { int tex; float su, sv, far_sq; uint8_t func; } model_detail_t;
+#define MODEL_DETAIL_MASK_RED_INVERSE 1   /* ShaderModelDetailMask "reflection mask inverse": 1 - RED */
+#define MODEL_DETAIL_MASK_RED 2           /* "reflection mask": RED (rasterizer_xbox_models.c:750-756, R1 = multipurpose RED) */
+typedef struct { int tex; float su, sv, far_sq; uint8_t func, mask; } model_detail_t;
 
 /* DCMD env record (convert_models.py + tools/assets/env_reflect.py ENV_ENTRY, header @80 env_off / @84 env_count, ENV_ENTRY_BYTES each): the Chief
  * visor's OpenCE shader_model reflection (src/env_reflect.h). tex: pak entry of the SPHERE MAP baked from the shader's cube map (-1 none). The
@@ -2312,9 +2539,9 @@ typedef struct {
     int *num_first;             /* per shader: pak entry of the first of them */
     model_detail_t *detail;     /* per shader detail layer (tex -1: none); NULL for v1 blobs and models without an eligible one */
     model_env_t *env;           /* per shader reflection (tex -1: none); NULL for blobs without the env table (every pak built before it) */
-    const uint8_t *tier;        /* hero detail tiers (model_tier.h: the Chief, his hands) inside data; NULL none. Mesh copies share it */
+    model_tier_t tier;          /* hero detail tiers (model_tier.h: the Chief, his hands) inside data; rows NULL none. Mesh copies share it */
     uint8_t has_env;            /* some shader has one: the translucent pass visits the model to draw its reflection pass */
-    uint8_t has_sheen;          /* some shader is an enemy's sheen-only record (ENV_LEVEL_SHEEN): its near mesh gets the base pass sheen (sheen_part) */
+    uint8_t has_sheen;          /* some shader is an enemy's sheen-only record (ENV_LEVEL_SHEEN): its near mesh gets the matcap pass (draw_matcap_part) */
     struct graph *graph;       /* the animation graph this model's nodes are mapped onto (NULL: no animations) */
     rig_t *rig;
     uint8_t *cinema_blob;       /* source cutscene clips, separate from gameplay idle graph */
@@ -2363,6 +2590,10 @@ typedef struct {
     /* WP7b: the move-back / move-left / move-right clips in the same seat and weapon class (anim_find_related on the stance idle, units.c
      * unit_animation_set_state), [0] back, [1] left, [2] right; -1: the actor keeps move-front. stance_dir per weapon kind like stance_move. */
     int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3];
+    /* model_bounds.h: per node a model space sphere over the vertices it moves, per part the set of nodes its vertices touch, and the union (0: no bound, never
+     * culled). Built in load_model; a shared mesh copy points at the same tables (free_model leaves them to the owner). */
+    float *node_c, *node_r;
+    uint64_t *part_nodes, cull_nodes;
 } model_t;
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 /* damage: the graph's DCDA row (unit damage table, ping and death clips, thresholds; anims.pak ANIM_DAMAGE_KEY | antr, M4), kept resident
@@ -2408,6 +2639,13 @@ static uint32_t static_placement_count;
 static chunk_key_t *placement_order;   /* this pass's candidate objects, nearest first */
 static uint16_t *card_queue;           /* this frame's objects drawn as cards (opaque pass decides, translucent list draws) */
 static uint8_t *placement_card;        /* per placement: a card this frame, so the translucent pass skips its mesh parts */
+/* per placement: the opaque pass drew its near mesh and it takes the enemy matcap (draw_models): 1..MATCAP_SKIN_SLOTS its pose in matcap_skin (the
+ * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
+#define MATCAP_SKIN_SLOTS 8
+#define MATCAP_POSE_AGAIN 255
+static uint8_t *placement_matcap;
+static anim_mat_t matcap_skin[MATCAP_SKIN_SLOTS][ANIM_MAX_NODES];
+static unsigned matcap_skin_used;
 /* Per placement: its object lighting (render_objects.c object_render_state: desired + smoothed) and its shadow's last ray (placement_lighting,
  * draw_shadows). frame: light_frame of the last update (the two passes of a frame share it). */
 typedef struct {
@@ -2425,9 +2663,19 @@ static uint32_t card_count;
  * first, with the LOD it drew. draw_detail lays the detail layers over exactly those parts (same draw_part, same z). */
 #define MODEL_DETAIL_MAX 64
 #define MODEL_DETAIL_VERTEX_BUDGET 3000   /* TR list vertices object detail may spend, ahead of the BSP detail */
-typedef struct { uint16_t placement; uint8_t lod; float near_sq; } model_detail_queue_t;
+/* The Chief's detail (VIDEO OBJECTS ARMOUR DETAIL; OpenCE draws it on every soso pass, rasterizer_xbox_models.c:2300-2330): a posed body
+ * queues its pose too (draw_detail rebuilds draw_ctx from the copy: the opaque pass's matrices, so the same z), and the first person hands
+ * are laid again from fp_skin_arms. The two go first, inside HERO_DETAIL_VERTEX_BUDGET, on top of the scenery and BSP shares (Dreamcast
+ * vertex budget: the detail pass sends three vertices per triangle; the Xtreme Chief faces ~1000 triangles at the camera). */
+#define MODEL_DETAIL_SKIN_SLOTS 2
+#define HERO_DETAIL_VERTEX_BUDGET 4000
+typedef struct { uint16_t placement; uint8_t lod, skin; float near_sq; } model_detail_queue_t;   /* skin: 0 bind pose, else model_detail_skin slot + 1 */
 static model_detail_queue_t model_detail_queue[MODEL_DETAIL_MAX];
 static uint32_t model_detail_count;
+static anim_mat_t model_detail_skin[MODEL_DETAIL_SKIN_SLOTS][ANIM_MAX_NODES];
+static uint32_t model_detail_skin_used;
+static int armour_detail = 1;   /* VIDEO ARMOUR DETAIL (video_apply_options): the Chief's and his hands' detail layer */
+static int fp_arms_detail;      /* draw_viewmodel's opaque pass drew the hands this frame (draw_hero_detail lays them again) */
 static float model_detail_near_sq;   /* the placement being drawn: squared distance to its bounding sphere (per-shader far_sq cut) */
 /* Object shadows (shadow.h, draw_shadows): the opaque model pass queues the casters it draws, nearest first, at most shadow_cap
  * (VIDEO MORE OBJECT SHADOWS). OpenCE has no cap (render_object_shadows over every rendered object); the cap is the Dreamcast's
@@ -2511,7 +2759,7 @@ static void free_cards(model_t *m) {
 static void free_model(model_t *m) {
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     free_cards(m);
-    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig);
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
 }
@@ -2539,10 +2787,11 @@ static void unload_models(void) {
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     graph_count = 0;
-    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_light);
-    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_light = NULL;
+    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_matcap); free(placement_light);
+    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
-    model_detail_count = 0;
+    model_detail_count = model_detail_skin_used = 0;
+    fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
@@ -2769,7 +3018,8 @@ static void load_anims(model_t *m, uint32_t key) { load_anims_graph(m, key, UINT
 
 /* DCMD version 2: @72 detail_off, @76 detail_count (= shaders), MODEL_DETAIL_ENTRY bytes each. -> the per shader layers with
  * their pak entries, or NULL: a v1 blob (custom_models.py), a table out of bounds or no eligible entry, and the model draws as
- * before with no detail layer. The converter's eligibility is checked again (kind 0, the opaque pass; 2ab or ab; no mask). */
+ * before with no detail layer. The converter's eligibility is checked again (kind 0, the opaque pass; 2ab or ab; no mask, or the
+ * vertex RED mask 1 / 2 the converter only marks eligible on the Chief). */
 static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, const uint8_t *kind) {
     uint32_t detail_off = 0, detail_count = 0;
     if (version >= 2 && size >= 80) {
@@ -2790,8 +3040,9 @@ static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16
         memcpy(&dt[i].sv, e + 8, 4);
         memcpy(&dt[i].far_sq, e + 12, 4);
         dt[i].func = e[16];
+        dt[i].mask = e[17];
         memcpy(&flags, e + 18, 2);
-        int ok = (flags & MODEL_DETAIL_ELIGIBLE) && tag != DETAIL_NONE && dt[i].func <= DETAIL_FUNC_MUL && e[17] == 0 &&
+        int ok = (flags & MODEL_DETAIL_ELIGIBLE) && tag != DETAIL_NONE && dt[i].func <= DETAIL_FUNC_MUL && dt[i].mask <= MODEL_DETAIL_MASK_RED &&
                  kind[i] == 0 && dt[i].far_sq > 0.0f;
         dt[i].tex = ok ? find_entry(tag, 0) : -1;
         any |= dt[i].tex >= 0;
@@ -2917,7 +3168,7 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
                 env_probe_for(m->env[i].tex);   /* the sphere map's RAM copy now (a loading screen), not on the first sight of an enemy */
             } else {
                 m->has_env = 1;
-                env_probe_for(m->env[i].tex);   /* a vehicle's BASIC sheen reads the map's RAM copy (sheen_part): load it now, not mid drive */
+                env_probe_for(m->env[i].tex);   /* the matcap (a vehicle's BASIC, an enemy's) reads the map's RAM copy: load it now, not mid drive */
             }
         }
     m->radius = 0.1f;
@@ -2933,6 +3184,13 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
         memcpy(&n, d + m->off[6] + g * 40 + 8, 4);
         if (n > max_part_vertices) max_part_vertices = n;
     }
+    /* model_bounds.h: the posed node spheres (draw_models cull_setup). An allocation that fails leaves the model unbounded (never culled), not unloaded. */
+    m->node_c = malloc((m->nodes ? m->nodes : 1) * 3 * sizeof(float));
+    m->node_r = malloc((m->nodes ? m->nodes : 1) * sizeof(float));
+    m->part_nodes = malloc((m->parts ? m->parts : 1) * sizeof(uint64_t));
+    m->cull_nodes = 0;
+    if (m->node_c && m->node_r && m->part_nodes && m->off[7] + (size_t)vcount * 24 <= size && m->off[6] + (size_t)m->parts * 40 <= size)
+        m->cull_nodes = model_bounds_build(d + m->off[7], vcount, d + m->off[6], m->parts, m->nodes, m->node_c, m->node_r, m->part_nodes);
     return 0;
 }
 
@@ -3092,40 +3350,10 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     player_body = (int)model_count++;
 }
 
-/* OpenCE structures.c sphere_intersects_cluster_portal: the sphere cuts the portal's plane, and the circle it leaves on that plane
- * is not wholly outside any edge of the portal polygon (geometry.c convex_hull2d_test_circle: a circle centre farther than
- * the radius beyond one edge line fails). The plane comes from the portal's first three corners (the tag's plane index is not
- * on the disc); the polygon test is done in 3D with the plane normal instead of a dropped-axis projection: same half-spaces. */
+/* OpenCE structures.c sphere_intersects_cluster_portal: portal_door.h portal_sphere_meets (Newell's normal; the tag's plane index is not on the disc). */
 static int sphere_meets_portal(const bsp_portal *pt, const float pos[3], float rad) {
     if (pt->vert_count < 3 || pt->first_vert + pt->vert_count > counts[6]) return 0;
-    const float *pv = &portal_verts[pt->first_vert * 3];
-    shz_vec3_t p0 = shz_vec3_init(pv[0], pv[1], pv[2]);
-    shz_vec3_t p1 = shz_vec3_init(pv[3], pv[4], pv[5]);
-    shz_vec3_t p2 = shz_vec3_init(pv[6], pv[7], pv[8]);
-    shz_vec3_t nrm = shz_vec3_normalize_safe(shz_vec3_cross(shz_vec3_sub(p1, p0), shz_vec3_sub(p2, p0)));
-    if (shz_vec3_magnitude_sqr(nrm) < 0.5f) return 0;   /* degenerate portal */
-    shz_vec3_t c = shz_vec3_init(pos[0], pos[1], pos[2]);
-    float dist = shz_vec3_dot(nrm, shz_vec3_sub(c, p0));
-    if (!(fabsf(dist) < rad)) return 0;
-    float r2 = rad * rad - dist * dist;   /* the circle on the plane */
-    shz_vec3_t q = shz_vec3_sub(c, shz_vec3_scale(nrm, dist));
-    shz_vec3_t cen = shz_vec3_init(pt->centroid[0], pt->centroid[1], pt->centroid[2]);   /* inside the convex polygon: fixes the winding */
-    float inside_sign = 0.0f;
-    for (uint32_t k = 0; k < pt->vert_count; k++) {
-        const float *a = &pv[k * 3], *b = &pv[((k + 1) % pt->vert_count) * 3];
-        shz_vec3_t va = shz_vec3_init(a[0], a[1], a[2]);
-        shz_vec3_t edge = shz_vec3_sub(shz_vec3_init(b[0], b[1], b[2]), va);
-        float len2 = shz_vec3_magnitude_sqr(edge);
-        if (len2 == 0.0f) continue;
-        if (inside_sign == 0.0f) {
-            float cs = shz_vec3_dot(shz_vec3_cross(edge, shz_vec3_sub(cen, va)), nrm);
-            inside_sign = cs < 0.0f ? -1.0f : 1.0f;
-        }
-        /* signed distance of q from the edge line (times the edge length), in the plane; negative = outside this edge */
-        float cross = inside_sign * shz_vec3_dot(shz_vec3_cross(edge, shz_vec3_sub(q, va)), nrm);
-        if (cross < 0.0f && cross * cross > len2 * r2) return 0;
-    }
-    return 1;
+    return portal_sphere_meets(&portal_verts[pt->first_vert * 3], pt->vert_count, pos, rad);
 }
 
 /* OpenCE structures.c structure_clusters_in_sphere: the home cluster, then through every portal the sphere meets into the
@@ -3562,6 +3790,7 @@ static uint8_t *vehicle_paths_blob;   /* vehpaths.bin (P-C2): the baked recordin
 static vehicle_defs_t vehicle_defs;
 static int vehicle_ready;
 static vehicles_t vehicles;
+static uint8_t actor_vehicle[GP_MAX_ACTORS];   /* vehicle_riders_frame: vehicles.v[] slot + 1 the AI rider of this actor slot sits in, 0 on foot (OBJECT DISTANCE: the crew follows its vehicle's reach) */
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];                                   /* models[] index per palette type, -1: not loaded in this BSP */
 static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DRAWN];
@@ -3966,7 +4195,7 @@ static void vehicles_reconcile(void) {
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
 static void vehicles_frame(float dt, float focus[3]) {
     vehicle_traces_frame = 0;
-    if (!vehicle_ready || !coll_loaded()) return;
+    if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicles_reconcile();
     int traces = 0;
     vehicle_world_t world = { vehicle_trace, NULL };
@@ -4078,7 +4307,7 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_light);
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0;
     card_count = 0;
@@ -4091,6 +4320,7 @@ static int load_models(const char *name) {
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
     placement_card = calloc(placement_capacity, 1);
+    placement_matcap = calloc(placement_capacity, 1);   /* NULL: no enemy matcap, nothing else */
     placement_light = calloc(placement_capacity, sizeof(placement_light_t));   /* zeroed: not primed, no ray */
     loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
     if (!placements || !placement_order || !card_queue || !placement_card || !placement_light || !loaded_as) goto fail;
@@ -4254,6 +4484,7 @@ static int load_models(const char *name) {
     }
     for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the clusters their bounding sphere reaches (placement_visibility) */
         placement_visibility(&placements[i]);
+    portal_doors_build();   /* the machines are bound (devices_bind) and every placement has its reach */
     /* A cinematic has no first-person weapon or hands.  In particular these
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
@@ -4283,15 +4514,15 @@ done:
 /* What a model is transformed with while it is drawn: per node, model space -> view space (the placement, the view and the skin
  * folded into one 3x4 for XMTRX), and per node the sun in that node's model space already scaled for int8 normals, so a vertex's
  * shade is one FIPR dot product. Unskinned models only use entry 0. */
-static int draw_sheen;       /* the placement being drawn qualifies for the enemy sheen (draw_models) */
-static int draw_veh_sheen;   /* ... or is the ridden vehicle at VEHICLE REFLECTIONS BASIC: its env shaders take the sheen, not the reflection pass */
+static int draw_matcap;       /* the placement being drawn gets the matcap pass: an enemy's sheen records (draw_models) */
+static int draw_veh_matcap;   /* ... or is the ridden vehicle at VEHICLE REFLECTIONS BASIC: its env shaders take the matcap, not the reflection pass */
 typedef struct {
     anim_mat_t node[ANIM_MAX_NODES];
     shz_vec3_t light[ANIM_MAX_NODES];    /* toward the sun, or toward OpenCE's light 0 (lit) */
     shz_vec3_t light1[ANIM_MAX_NODES];   /* lit: toward light 1 (the floor bounce, from below) */
     shz_vec4_t row[ANIM_MAX_NODES][3];   /* node's matrix by rows (x y z translation), for the second bone of a blended vertex: three dot products */
     int skinned;
-    shz_vec3_t eye[ANIM_MAX_NODES];      /* has_sheen models: toward the camera from the object, in node space, scaled for int8 normals (sheen_part) */
+    int flash_near;                       /* the object can be inside the flashlight's reach (build_ctx): else the beam term is exactly 0 */
     int lit;                              /* lit by the object light grid: ambient + light 0 + light 1 colours below (PV_LIT) */
     float amb[3], c0[3], c1[3];
 } draw_ctx_t;
@@ -4314,6 +4545,12 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
                                   pl->r[2] * sx + pl->r[5] * sy + pl->r[8] * sz);
     shz_vec3_t lm1 = shz_vec3_init(0.0f, 0.0f, 0.0f);
     draw_ctx.lit = L != NULL;
+    {   /* flashlight_term is 0 past FLASHLIGHT_RADIUS (flashlight.h). The bind pose radius can understate an animated pose, so twice the radius
+         * plus a margin; the shaken eye offset widens it. Beyond that the PV_*FLASH loops are the same values as the non-flash ones. */
+        float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
+        float reach = FLASHLIGHT_RADIUS + 2.0f * m->radius * pl->scale + shake_eye + 0.5f;
+        draw_ctx.flash_near = dx * dx + dy * dy + dz * dz <= reach * reach;
+    }
     if (L) {
         const float tx = -L->light1_dir[0], ty = -L->light1_dir[1], tz = -L->light1_dir[2], k = OBJ_LIGHT_GAIN * brightness;
         lm1 = shz_vec3_init(pl->r[0] * tx + pl->r[3] * ty + pl->r[6] * tz,
@@ -4326,19 +4563,11 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         }
     }
     const float k127 = 1.0f / 127.0f;
-    shz_vec3_t em = shz_vec3_init(0.0f, 0.0f, 0.0f);
-    if (m->has_sheen || draw_veh_sheen) {   /* one direction for the whole object: the camera from its position (sheen_part's Fresnel term) */
-        shz_vec3_t ew = shz_vec3_normalize_safe(shz_vec3_init(cam[0] - pl->pos[0], cam[1] - pl->pos[1], cam[2] - pl->pos[2]));
-        em = shz_vec3_init(pl->r[0] * ew.x + pl->r[3] * ew.y + pl->r[6] * ew.z,
-                           pl->r[1] * ew.x + pl->r[4] * ew.y + pl->r[7] * ew.z,
-                           pl->r[2] * ew.x + pl->r[5] * ew.y + pl->r[8] * ew.z);
-    }
     draw_ctx.skinned = skin != NULL;
     if (!skin) {
         draw_ctx.node[0] = base;
         draw_ctx.light[0] = shz_vec3_scale(lm, k127);
         draw_ctx.light1[0] = shz_vec3_scale(lm1, k127);
-        draw_ctx.eye[0] = shz_vec3_scale(em, k127);
         return;
     }
     for (unsigned n = 0; n < m->nodes; n++) {
@@ -4352,9 +4581,38 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         draw_ctx.light[n] = shz_vec3_scale(shz_vec3_dot3(lm, a0, a1, a2), k127);
         if (L)
             draw_ctx.light1[n] = shz_vec3_scale(shz_vec3_dot3(lm1, a0, a1, a2), k127);
-        if (m->has_sheen || draw_veh_sheen)
-            draw_ctx.eye[n] = shz_vec3_scale(shz_vec3_dot3(em, a0, a1, a2), k127);
     }
+}
+
+/* Posed node-sphere cull (model_bounds.h has the argument, docs/PERF_NOTES.md the OpenCE trace). pose_cull_setup runs in draw_models once the placement's
+ * draw_ctx is built: it carries each node's model space sphere to view space with this frame's node matrix and records, per node, the frustum planes the
+ * sphere is wholly beyond. A part whose nodes share such a plane has every vertex beyond it, so draw_part's triangle loop would reject every triangle
+ * (xf_out of all three corners share the bit): pose_part_culled skips the part before anything is sent or transformed. Only the planes part_vertices keeps
+ * count (keep: a distant model or a shooter has no far plane). Same pixels; the texture lookup of the part still happens first, as before. */
+static struct { int on; uint8_t keep; uint8_t out[ANIM_MAX_NODES]; } pose_cull;
+/* 1: the whole placement is beyond one plane (every part will be culled); also arms pose_part_culled until draw_models clears pose_cull.on. */
+static int pose_cull_setup(const model_t *m, const placement_t *pl) {
+    pose_cull.on = 0;
+    if (!draw_ctx.skinned || !m->cull_nodes || detail_mode) return 0;
+    const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
+    const int inside = mb_nodes_classify(&f, m->node_c, m->node_r, m->cull_nodes, m->nodes, pl->scale, (const shz_vec4_t (*)[3])draw_ctx.row, pose_cull.out, show_stats >= 2);   /* |scale| inside; the inside verdict is the VERBOSE counter only */
+    pose_cull.keep = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;   /* part_vertices' keep_mask */
+    pose_cull.on = 1;
+    prof_pcull[PCULL_TESTED]++;
+    prof_pcull[PCULL_INSIDE] += inside;
+    return (mb_set_out(pose_cull.out, m->cull_nodes) & pose_cull.keep & OUT_PLANES) != 0;
+}
+static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
+    if (!pose_cull.on) return 0;
+    const uint8_t *table = m->data + m->off[6];
+    if (part < table) return 0;
+    const size_t index = (size_t)(part - table) / 40;
+    if (index >= m->parts || !(mb_set_out(pose_cull.out, m->part_nodes[index]) & pose_cull.keep & OUT_PLANES)) return 0;
+    uint32_t count;
+    memcpy(&count, part + 8, 4);
+    prof_pcull[PCULL_PARTS]++;
+    prof_pcull[PCULL_VERTS] += count;
+    return 1;
 }
 
 /* draw_part's base pass (not object detail), one forced-inline copy per (skinned, colour mode) so the loop carries no per-vertex branches
@@ -4506,6 +4764,38 @@ static __attribute__((noinline)) void ring_vertices(const model_t *m, const uint
     }
 }
 
+/* The matcap pass's vertices (env_mode 3, draw_matcap_part): env_vertices' normal through the vertex's first node, then matcap_vertex (matcap.h): the
+ * chrome uv from the view space reflection, OpenCE's tints and Fresnel (env_shade) and the multipurpose RED mask (the pad byte), times the map's mean
+ * colour and MATCAP_GAIN (matcap_mean). No rim fade (env_shade.pole_start 2: a model's normals are smooth). A vertex adding nothing is OUT_DARK. */
+static float matcap_mean[3];
+static __attribute__((noinline)) void matcap_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const draw_ctx_t *c = &draw_ctx;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float mr = matcap_mean[0], mg = matcap_mean[1], mb = matcap_mean[2];
+    unsigned loaded = 0xFFFF;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        unsigned n0 = c->skinned ? vb[20] : 0;
+        if (n0 >= m->nodes) n0 = 0;
+        if (n0 != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n0]);
+            loaded = n0;
+        }
+        const int8_t *n = (const int8_t *)(vb + 12);
+        float *o = &xf[i * XF_STRIDE];
+        shz_vec3_t normal = shz_vec3_normalize(shz_xmtrx_transform_vec3(shz_vec3_init((float)n[0], (float)n[1], (float)n[2])));
+        matcap_vertex_t mv = matcap_vertex(normal, shz_vec3_init(o[0], o[1], o[2]), NULL, &env_shade, vb[15]);
+        o[3] = mv.u; o[4] = mv.v;
+        o[5] = mv.r * mr; o[6] = mv.g * mg; o[7] = mv.b * mb;
+        if (!(o[5] + o[6] + o[7] > 0.004f))
+            xf_out[i] |= OUT_DARK;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {   /* the projected copy part_vertices made: nearer by ENV_Z_BIAS, packed with this colour */
+            xf_scr[i * 4 + 2] *= ENV_Z_BIAS;
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+        }
+    }
+}
+
 /* The code rain pass of the part draw_part just sent: its uv slid and scaled in place (xf[3], xf[4]: the base pass has already sent them), then the
  * recorded strips again under the tile's header. Colour is the base pass's (xf_argb: Cortana's flat additive level, its flicker included). */
 static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_t n) {
@@ -4562,7 +4852,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             sh_base = (space ? 0.65f : 0.45f) * k;
             sh_mul = (space ? 0.35f : 0.55f) * k;
             /* the flashlight lights actors and scenery too, not additive glow */
-            const int flashed = flash_models && flash.power > 0.0f && draw_kind != 2;
+            const int flashed = flash_models && flash.power > 0.0f && draw_kind != 2 && c->flash_near;
             mode = c->lit ? (flashed ? PV_LIT_FLASH : PV_LIT) : flashed ? PV_FLASH : PV_SHADE;
         }
         if (c->skinned) {
@@ -4580,6 +4870,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         }
         if (env_mode == 2)   /* the x10 ring sheen (draw_ring_part) */
             ring_vertices(m, src, vertex_count);
+        else if (env_mode == 3)   /* the matcap pass (draw_matcap_part) */
+            matcap_vertices(m, src, vertex_count);
         else if (env_mode)   /* the reflection pass (draw_env_part passes use_nrm 0: the flat loop above): the same positions, its own uv and colour */
             env_vertices(m, src, vertex_count);
     } else
@@ -4614,7 +4906,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (detail_mode) {
             o[3] = uv[0] * du - fu;
             o[4] = uv[1] * dv - fv;
-            o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
+            float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
+            if (detail_mask) dc = detail_mask_colour(dc, vb[15], detail_mask == MODEL_DETAIL_MASK_RED_INVERSE);
+            o[5] = o[6] = o[7] = dc;
             continue;
         }
         o[3] = uv[0] * us;
@@ -4657,15 +4951,17 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
     prof_parts++;
     prof_part_tris += index_count / 3;
+    if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);
     uint32_t s1 = UINT32_MAX, s2 = UINT32_MAX;   /* the running strip's last two vertices */
     mstrip_open = 0;
     const pvr_poly_hdr_t *const rain = detail_mode || env_mode ? NULL : rain_hdr;   /* Cortana's code rain: record what is sent (rain_replay) */
     uint32_t rain_n = 0;
+    const uint8_t reject = env_mode == 3 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap pass also drops a triangle that adds nothing */
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
             continue;
-        if (xf_out[a] & xf_out[b] & xf_out[cc] & OUT_PLANES)
+        if (xf_out[a] & xf_out[b] & xf_out[cc] & reject)
             continue;
         if (cull && back_facing(&xf[a * XF_STRIDE], &xf[b * XF_STRIDE], &xf[cc * XF_STRIDE]))
             continue;
@@ -4938,6 +5234,8 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
         return;
     const uint8_t *alt1 = level >= ENV_LEVEL_TESS ? env_alt_part(m, part, 1) : NULL, *alt2 = level >= ENV_LEVEL_FULL ? env_alt_part(m, part, 2) : NULL;
     unsigned mesh = env_mesh_for_level(level, alt1 != NULL, alt2 != NULL);
+    if (pose_part_culled(m, mesh ? (mesh == 2 ? alt2 : alt1) : part))   /* the part draw_part would take */
+        return;
     float perp[3], para[3];   /* shader tint x lighting.reflection_tint.rgb (rasterizer_xbox_models.c:1748-1800), per channel with the lightmap lit tint */
     for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
     env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness,
@@ -4963,7 +5261,7 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
         return;
     gpu_texture *t = texture_for(ev->mask);
     ring_probe = env_probe_for(ev->tex);
-    if (!t || !ring_probe)
+    if (!t || !ring_probe || pose_part_culled(m, part))
         return;
     float perp[3], para[3];
     for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
@@ -4979,44 +5277,77 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
     env_mode = 0;
 }
 
-/* The enemy sheen (ARMOUR REFLECTIONS MEDIUM or FULL; never on Performance): an enemy soso shader's OpenCE cube reflection (env_reflect.py SHEEN_ENV_SPEC:
- * the record's tints and brightness times the lighting's reflection tint, the shader's falloff / cutoff fraction, the per vertex multipurpose RED mask)
- * times the sphere map's mean colour, added through the base pass's offset colour, on the near mesh only (draw_regions lod 0; the mask is baked on it).
- * Dreamcast departure (CPU): OpenCE draws the cube reflection per pixel at every LOD; here one Fresnel cosine per vertex against the direction from the
- * object to the camera (draw_ctx.eye, one FIPR), no reflected image. draw_sheen: the placement being drawn qualifies (draw_models). */
-static int sheen_part(const model_t *m, const uint8_t *part, const model_env_t *ev) {
+/* The model matcap pass (matcap.h): an enemy's sheen record (ARMOUR REFLECTIONS MEDIUM or FULL, env_reflect.py SHEEN_ENV_SPEC) or the ridden vehicle's
+ * reflection shaders (VEHICLE REFLECTIONS BASIC), one additive GEQUAL pass of the part over its own base pass, on the near mesh only (draw_regions lod 0;
+ * the mask is baked on it). OpenCE's data says how much: the record's tints and brightness times the lighting's reflection tint, the shader's falloff /
+ * cutoff fraction (none when it is 0: rasterizer_xbox_models.c:2046), the multipurpose RED mask per vertex. The picture is the shared chrome, tinted by the
+ * sphere map's mean (env_probe.h). MATCAP_MODEL_BUDGET caps the transformed vertices per frame, enemies and the ridden vehicle together (the vehicle
+ * draws first: placement priority); the TR list keeps FX_VERTEX_RESERVE. */
+#define MATCAP_MODEL_BUDGET 4000
+static uint32_t matcap_model_left;   /* set when the translucent model pass starts */
+static pvr_ptr_t matcap_tex;
+static pvr_poly_hdr_t matcap_hdr;
+static uint8_t matcap_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
+/* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the picture is made again on next use. */
+static void matcap_tex_forget(void) { matcap_tex = NULL; matcap_tex_state = 0; }
+/* The chrome picture (matcap_texture, 8 KB) and its header: env_header's (TR list, no culling, no fog: the base pass has it, no z write, depth GEQUAL,
+ * modulated by the vertex colour, bilinear, uv clamped, ONE / ONE), lazily on first use. */
+static int matcap_tex_ready(void) {
+    if (matcap_tex_state == 0) {
+        matcap_tex_state = 2;
+        uint16_t *texels = memalign(32, MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
+        if (!texels)
+            return 0;
+        matcap_texture(texels, MATCAP_SIDE);
+        matcap_tex = pvr_mem_malloc(MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
+        if (matcap_tex) {
+            pvr_txr_load(texels, matcap_tex, MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, MATCAP_SIDE, MATCAP_SIDE, matcap_tex, PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.txr.env = PVR_TXRENV_MODULATE;
+            c.txr.uv_clamp = PVR_UVCLAMP_UV;
+            c.blend.src = PVR_BLEND_ONE;
+            c.blend.dst = PVR_BLEND_ONE;
+            pvr_poly_compile(&matcap_hdr, &c);
+            matcap_tex_state = 1;
+        }
+        free(texels);
+    }
+    return matcap_tex_state == 1;
+}
+
+static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned shader) {
+    const model_env_t *ev = &m->env[shader];
+    if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the opaque pass drew the base */
+        return;
     const env_probe_t *p = env_probe_for(ev->tex);
-    float fraction = env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff);   /* the elite's 10 / 12 wu fade */
-    if (!p || fraction <= 0.0f)
-        return 0;
-    float perp[3], para[3];
-    for (int k = 0; k < 3; k++) {
-        perp[k] = ev->perp_tint[k] * draw_env_light[1 + k];
-        para[k] = ev->para_tint[k] * draw_env_light[1 + k];
-    }
-    env_shade_t sh;
-    env_shade_init(&sh, perp, ev->perp_brightness, para, ev->para_brightness, fraction, draw_env_light[0], 1.0f, ev->mask_scale);
-    uint32_t first_vertex, vertex_count;
-    memcpy(&first_vertex, part + 4, 4);
+    const float fraction = env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff);   /* the elite's 10 / 12 wu fade */
+    uint32_t vertex_count;
     memcpy(&vertex_count, part + 8, 4);
-    if (vertex_count > max_chunk_vertices)
-        return 0;
-    const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
-    const draw_ctx_t *c = &draw_ctx;
-    const float mr = p->mean[0], mg = p->mean[1], mb = p->mean[2], mk = sh.mask_scale * (1.0f / 255.0f);
-    for (uint32_t i = 0; i < vertex_count; i++) {
-        const uint8_t *vb = src + i * 24;
-        unsigned n0 = c->skinned ? vb[20] : 0;
-        if (n0 >= m->nodes) n0 = 0;
-        const int8_t *n = (const int8_t *)(vb + 12);
-        const float cosine = shz_vec3_dot(shz_vec3_init((float)n[0], (float)n[1], (float)n[2]), c->eye[n0]);
-        const float w = shz_saturatef(sh.para[3] + cosine * sh.delta[3]) * (float)vb[15] * mk;
-        xf_oargb[i] = w > 0.0f ? env_probe_pack(shz_saturatef(sh.para[0] + cosine * sh.delta[0]) * w * mr,
-                                                shz_saturatef(sh.para[1] + cosine * sh.delta[1]) * w * mg,
-                                                shz_saturatef(sh.para[2] + cosine * sh.delta[2]) * w * mb) : 0;
-    }
-    sheen_on = 1;
-    return 1;
+    if (!p || fraction <= 0.0f || vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count || !matcap_tex_ready() ||
+        pose_part_culled(m, part))
+        return;
+    float perp[3], para[3];   /* shader tint x lighting.reflection_tint.rgb (rasterizer_xbox_models.c:1748-1800) */
+    for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
+    env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness, fraction, draw_env_light[0], 1.0f, ev->mask_scale);
+    env_shade.pole_start = 2.0f;   /* no rim fade on a model */
+    /* unfogged layer (as the walls): scaled by what the fog leaves at the object's depth along the view (the PVR fog table's) */
+    const float fog_keep = fog_on && fog_sent_valid ? 1.0f - shz_saturatef(atmofog_density_clipped(&fog_sent, fog_sent_clip, draw_env_distance > 0.0f ? draw_env_distance : 0.0f)) : 1.0f;
+    if (fog_keep <= 0.0f)
+        return;
+    for (int k = 0; k < 3; k++) matcap_mean[k] = p->mean[k] * MATCAP_GAIN * fog_keep;
+    uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
+    pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
+    env_mode = 3;
+    draw_part(m, part, 0, m->cull[shader]);
+    env_mode = 0;
+    matcap_model_left -= vertex_count;
+    prof_mc_obj += vertex_count;
+    if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0);
 }
 
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
@@ -5030,7 +5361,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
-        if (!lod && m->tier) g = (int16_t)model_tier_geom(m->tier, perm, hero_tier, g, m->geoms);   /* OBJECT DETAIL hero tier */
+        if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, hero_tier, g, m->geoms);   /* OBJECT DETAIL hero tier */
         if (g < 0 || g >= m->geoms)
             continue;
         uint16_t first_part, part_count;
@@ -5054,6 +5385,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     draw_env_part(m, part, (unsigned)shader, draw_env_level);   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
                     continue;
                 }
+                if (draw_matcap && m->kind[shader] == 0 && m->env[shader].tex >= 0 &&   /* the enemy's or the ridden vehicle's matcap (draw_models) */
+                    (m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_matcap) && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
+                    draw_matcap_part(m, part, (unsigned)shader);
+                    continue;
+                }
             }
             if (shader < 0 || shader >= m->shaders || (draw_fade > 0.0f ? !translucent : (m->kind[shader] != 0) != translucent))
                 continue;   /* a fading body draws every part in the translucent pass */
@@ -5067,6 +5403,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 if (!dtex) continue;
                 detail_su = dt->su;
                 detail_sv = dt->sv;
+                detail_mask = dt->mask;
                 const pvr_poly_hdr_t *header = dt->func == DETAIL_FUNC_MUL ? &dtex->detail_mul : &dtex->detail_mul2;
                 detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
                 pvr_prim(header, sizeof(*header));
@@ -5077,7 +5414,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
             gpu_texture *t = texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
             if (!t && m->num_limit[shader]) t = texture_for_scope(m->tex[shader], tex_scope);   /* digit upload failed: the static bitmap, not a blank part */
-            if (!t && kind != 4) continue;
+            if (!t && kind != 4) { draw_part_missing = 1; continue; }
+            if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
             draw_kind = kind;
             draw_alpha = kind == 4 ? 72 : 255;
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
@@ -5085,9 +5423,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
             const pvr_poly_hdr_t *header = !t ? &glass_header :
                 !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
-            const int sheen = draw_sheen && !lod && !translucent && draw_fade <= 0.0f && t && m->env &&
-                              (m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_sheen) && m->env[shader].tex >= 0 && sheen_part(m, part, &m->env[shader]);
-            prim_world(header, sheen);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged; sheen: the enemy's offset colour */
+            prim_world(header);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged */
             if (m->cortana && kind == 2 && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up */
                 gpu_texture *rt = texture_for(m->rain_tex);
                 if (rt) {
@@ -5097,7 +5433,6 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             draw_part(m, part, use_lighting, m->cull[shader]);
             rain_hdr = NULL;
-            sheen_on = 0;
             draw_alpha = 255;
             draw_kind = 0;
         }
@@ -5301,55 +5636,238 @@ static int placement_may_card(const model_t *m, const placement_t *pl) {
 /* ... and an enemy carrying a sniper rifle at any time (the user's ruling 2026-10-19: a sniper can hit the player from far off, so the
  * player must see him to shoot back). Such placements skip every range, pixel, list and far-plane cull and the wall cull; they still
  * draw their lowest version past the character LOD line. */
-static int placement_shooter(const placement_t *pl) {
-    if (cinema_mode || pl->actor < 0) return 0;
-    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+static int actor_shooter(int actor) {
+    if (cinema_mode || actor < 0 || actor >= GP_MAX_ACTORS) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[actor];
     if (!a->occupied || a->state == GP_DEAD) return 0;
     if (a->state == GP_ATTACK && a->target == -1) return 1;
     return a->weapon == WPN_SNIPER && faction_hostile_to_player(a->faction);   /* an enemy of the player: a sentinel allied by a script is not */
 }
+static int placement_shooter(const placement_t *pl) { return actor_shooter(pl->actor); }
 
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
 #define CULL_UNIT 0.1f
-/* Static scenery (.pl kind 0: rocks, trees, crates) in gameplay (Dreamcast departure, the user's ruling 2026-10-19): drawn out to the far
- * clip, which the VIDEO draw distance scales (far_gameplay), in its far version past MODEL_FAR, instead of vanishing at MODEL_FAR (15 wu
- * x draw distance): a Warthog driver hit rocks and trees he could not see. OpenCE draws scenery to its own distance anyway; the low LOD
- * keeps the cost down. A .pl draw distance (pl->cull) still wins. */
-/* Reach of far scenery per VIDEO draw distance (60%, 80%, 100%): the user's rulings 2026-10-19, 24, 40 and 55 wu (cards beyond, every
- * setting the Fidelity preset included). 0 would mean the far clip. */
-static const float scenery_far_by_option[VIDEO_DRAW_COUNT] = { 24.0f, 40.0f, 55.0f };
+/* OBJECT DISTANCE (VIDEO WORLD tab; Dreamcast departure, the user's rulings 2026-10-19 and 2026-10-20). OpenCE has no draw distance for objects: it
+ * culls a model only by detail_cutoff_pixels[0] (models/models.c, render_model) and by the structure's PVS and per-cluster frustum
+ * (structures/structure_visibility.c, structure_visibility_find_objects), and it fades nothing in (render_objects.c: the only fade is a shadow's).
+ * The Xbox skins and lights models in the vertex shader (rasterizer/xbox/rasterizer_xbox.c, rasterizer_set_model_lighting / _skinning); the PVR has none, so
+ * every object vertex is SH4 work (about 2-3 us each, PERF_NOTES). The slider caps that work for the objects that are many and rarely matter:
+ * props (static scenery: rocks, trees, crates), vehicles, and allied / neutral bipeds. Enemies keep the MODEL_FAR rule, shooters and snipers are
+ * never culled (placement_shooter). object_far is video_object_distance[], 0 = the far clip; the reach never passes far_gameplay. Within the
+ * last REACH_FADE share of the reach the object fades in on the translucent list instead of popping. */
+static float object_far;   /* video_apply_options: wu, 0 = far_gameplay */
 static int scenery_option = VIDEO_DRAW_DEFAULT;
 /* Where far scenery switches to its low version per draw distance (the user's ruling 2026-10-19): 60% (Performance) always low, 80% at
- * 16 wu, 100% at 24 wu. */
-static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 16.0f, 24.0f };
-static float scenery_far_reach(void) {   /* the user's ruling 2026-10-19: no cards for trees and rocks, the low LOD mesh out to the far clip (it fades in there) */
-    (void)scenery_far_by_option;
-    return far_gameplay;
+ * 16 wu, 100% at 24 wu; the 5% steps between (2026-10-21) go linearly, 50% and 55% always low like 60%. */
+static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 0.0f, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 18.0f, 20.0f, 22.0f, 24.0f };
+static float object_reach(void) {
+    return object_far > 0.0f && object_far < far_gameplay ? object_far : far_gameplay;
 }
 
-static int far_scenery(const placement_t *pl) {   /* forward declared above placement_may_card */
-    return !cinema_mode && pl->kind == 0 && !pl->cinema_anim && !pl->cull && pl->actor < 0 && !pl->corpse && !pl->vehicle;
+static int far_scenery(const placement_t *pl) {   /* forward declared above placement_may_card; the seated Chief is not scenery (he took its reach and low LOD) */
+    return !cinema_mode && pl->kind == 0 && !pl->cinema_anim && !pl->cull && pl->actor < 0 && !pl->corpse && !pl->vehicle && !pl->seated;
 }
 
-/* Far scenery fade (the user's rulings 2026-10-19: fade in, never pop): within the last SCENERY_FADE share of its reach the mesh fades
- * in on the translucent list; a model with a card keeps its card drawn under it there, so the mesh is opaque by the time the card goes
- * (a cross-fade, no pop). Past the reach the card alone, fading in over the last SCENERY_FADE of the far clip. 1 = opaque. */
-#define SCENERY_FADE 0.15f
-static float scenery_mesh_fade(const model_t *m, float dist2) {
-    (void)m;
-    float reach = scenery_far_reach(), start = reach * (1.0f - SCENERY_FADE);
+/* The fade (the user's ruling 2026-10-19: fade in, never pop): within the last REACH_FADE share of the reach the object is drawn on the
+ * translucent list at an alpha that ramps to 0 at the reach. 1 = opaque. */
+#define REACH_FADE 0.15f
+static float reach_fade(float reach, float dist2) {
+    float start = reach * (1.0f - REACH_FADE);
     if (dist2 <= start * start) return 1.0f;
-    float a = (reach - shz_sqrtf(dist2)) * shz_invf(reach * SCENERY_FADE);
+    float a = (reach - shz_sqrtf(dist2)) * shz_invf(reach * REACH_FADE);
     return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
 }
 
+/* 1: the vehicle in vehicles.v[slot] keeps the far clip and never fades: the player aboard (driver, gunner or passenger), or a shooter at its
+ * controls or in any seat (placement_shooter: a Banshee or Ghost attacking the player must not vanish while its pilot is drawn). */
+static int vehicle_reach_exempt(int slot) {
+    const vehicle_t *v = &vehicles.v[slot];
+    if (slot == player_vehicle || v->driver == 0 || v->gunner == 0) return 1;
+    if (v->driver > 0 && actor_shooter(v->driver - 1)) return 1;
+    if (v->gunner > 0 && actor_shooter(v->gunner - 1)) return 1;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+        if (v->rider[s] == 1) return 1;
+        if (v->rider[s] == 2 && v->rider_actor[s] && actor_shooter(v->rider_actor[s] - 1)) return 1;
+    }
+    return 0;
+}
+
+/* The reach the OBJECT DISTANCE rules give a placement, in wu; 0 when none applies (then MODEL_FAR / CARD_FAR / the .pl cull stand). *fades: 1 when
+ * the last REACH_FADE share is an alpha ramp. Vehicles and the Chief in a vehicle first (placement_reach is vehicle, then the rest).
+ *  - vehicle: the slider, or the far clip without a fade when vehicle_reach_exempt (a gameplay vehicle is a mesh out to the far plane, never a card;
+ *    its pixel cutoffs cull it, vehicle_lod);
+ *  - the seated Chief: his vehicle's, so the far clip (he was far scenery: faded and went low past 16 wu);
+ *  - an AI rider (actor_vehicle): the vehicle's reach and exemption, so the crew is drawn while the Warthog is;
+ *  - an actor that is not hostile to the player and not a shooter (marines, neutrals): the slider; hostile ones keep MODEL_FAR;
+ *  - far scenery: the slider. */
+static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
+    *fades = 0;
+    if (cinema_mode || m->distant) return 0.0f;
+    if (pl->vehicle) {
+        if (vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;
+        *fades = 1;
+        return object_reach();
+    }
+    if (pl->seated) return far_gameplay;
+    if (pl->actor >= 0) {
+        if (pl->actor >= GP_MAX_ACTORS || pl->cull || pl->corpse) return 0.0f;
+        int veh = actor_vehicle[pl->actor];
+        if (veh) {
+            if (vehicle_reach_exempt(veh - 1)) return far_gameplay;
+            *fades = 1;
+            return object_reach();
+        }
+        if (actor_shooter(pl->actor) || faction_hostile_to_player(gameplay.actors[pl->actor].faction) || placement_may_card(m, pl)) return 0.0f;
+        *fades = 1;
+        return object_reach();
+    }
+    if (far_scenery(pl)) {
+        *fades = 1;
+        return object_reach();
+    }
+    /* Doors, panels and light fixtures (machine, control, light fixture rows): their old MODEL_FAR reach, faded over its last REACH_FADE instead of
+     * popping (the user's ask 2026-10-21; trees and rocks already fade). Not the slider: same reach, same vertex cost. A fading door draws in the
+     * translucent pass only, so door_drawn stays unset and the door gate floods through it. */
+    if (pl->kind >= 5 && pl->kind <= 7 && !pl->cinema_anim && !pl->cull && !pl->corpse && !placement_may_card(m, pl)) {
+        *fades = 1;
+        return MODEL_FAR;
+    }
+    return 0.0f;
+}
+
 static float placement_reach(const model_t *m, const placement_t *pl, int translucent) {
-    if (pl->vehicle) return far_gameplay;
-    if (far_scenery(pl)) return scenery_far_reach();   /* P-B3: a gameplay vehicle is a mesh out to the far plane, not MODEL_FAR (its pixel cutoffs cull it, vehicle_lod) */
+    int fades;
+    float rule = object_reach_rule(m, pl, &fades);
+    if (rule > 0.0f) return rule;
     if (pl->cull) return (float)pl->cull * CULL_UNIT;
     return !translucent && m->card_mem && placement_may_card(m, pl) ? CARD_FAR : MODEL_FAR;
+}
+
+/* ---- closed doors stop the portal flood (portal_door.h; docs/CULLING.md "Closed doors") ----
+ * Dreamcast DEPARTURE. OpenCE structure_visibility_traverse_cluster (structure_visibility.c:1745-1820) floods through every camera facing portal; a closed
+ * door is just an opaque object the depth buffer resolves, and structure_visibility.c takes no door, machine or occluder input. The SH4 transforms every
+ * vertex of the rooms behind it first (the a10a start spends about half its BSP vertices on four closed doors' rooms). Smallest adaptation: skip the
+ * portal while a covering machine is shut and was drawn whole last frame, and keep what the camera sees directly next to the door (the leak rule: chunks
+ * and static objects reaching the camera's side of the portal's plane near it, which owners behind the door would otherwise take with them). Difference:
+ * pixels the door's edge lets through (it is only required to cover the portal to 0.02 wu and 99.5%) show the sky colour instead of the room; so does an opening
+ * whose door the object vertex budget drops or whose texture is missing. Any doubt floods. */
+
+/* At the BSP load (load_models, after devices_bind and placement_visibility): per portal the door placement that covers it. Campaign gameplay only: a
+ * cutscene has no devices and draws its own doors. */
+static void portal_doors_build(void) {
+    free(portal_door); free(chunk_gate); free(group_gate); free(placement_gate); free(door_drawn);
+    portal_door = NULL; chunk_gate = group_gate = placement_gate = NULL; door_drawn = NULL; placement_gate_count = 0;
+    portal_door_count = portal_door_covered = portal_door_skips = 0;
+    door_gate_seen = 0;
+    door_stamp = 1;
+    if (!campaign_mode || cinema_mode || !portals || !portal_verts || !counts[5] || !counts[6] || counts[5] > 0x7fffu || !placements) return;
+    portal_door_cand_t *cand = malloc((placement_count ? placement_count : 1) * sizeof(*cand));
+    portal_door = calloc(counts[5], sizeof(*portal_door));
+    if (!cand || !portal_door) { free(cand); free(portal_door); portal_door = NULL; return; }
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < placement_count; k++) {
+        const placement_t *pl = &placements[k];
+        const model_t *m = &models[pl->model];
+        if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || !m->data || !device_posable(m) || m->has_translucent) continue;
+        const device_t *dev = &devices.dev[pl->device];
+        if (!dev->valid || !dev->bound || (dev->dflags & DEVICE_F_REVERSED)) continue;
+        portal_door_cand_t *c = &cand[n++];
+        c->model = m->data;
+        memcpy(c->pos, pl->pos, sizeof(c->pos));
+        memcpy(c->r, pl->r, sizeof(c->r));
+        c->scale = pl->scale;
+        c->id = (int32_t)k;
+    }
+    portal_door_count = counts[5];
+    for (uint32_t p = 0; p < counts[5]; p++) {
+        portal_door_t *pd = &portal_door[p];
+        const bsp_portal *pt = &portals[p];
+        pd->placement = -1;
+        pd->slot = -1;
+        if (!n || pt->front < 0 || pt->back < 0 || pt->front >= (int)counts[1] || pt->back >= (int)counts[1] || pt->vert_count < 3 ||
+            pt->vert_count > PORTAL_DOOR_VERTS || pt->first_vert + pt->vert_count > counts[6]) continue;
+        const float *pv = &portal_verts[pt->first_vert * 3];
+        int32_t id = portal_door_pick(pv, pt->vert_count, pt->centroid, cand, n);
+        if (id < 0) continue;
+        const placement_t *pl = &placements[id];
+        if (!(pl->reach[pt->front >> 5] >> (pt->front & 31) & 1) || !(pl->reach[pt->back >> 5] >> (pt->back & 31) & 1)) continue;   /* the door is drawn from both clusters or it is not trusted */
+        if (portal_door_covered >= PORTAL_DOOR_SLOTS || !portal_door_plane_init(&pd->plane, pv, pt->vert_count)) continue;   /* no leak bits left, or no plane: it floods */
+        pd->placement = (int16_t)id;
+        pd->device = pl->device;
+        pd->slot = (int8_t)portal_door_covered;
+        portal_door_bounds(pv, pt->vert_count, pd->lo, pd->hi);
+        portal_door_covered++;
+    }
+    free(cand);
+    chunk_gate = calloc(counts[2] ? counts[2] : 1, sizeof(*chunk_gate));
+    placement_gate = calloc(placement_count ? placement_count : 1, sizeof(*placement_gate));
+    door_drawn = calloc(placement_count ? placement_count : 1, sizeof(*door_drawn));
+    if (portal_door_covered && (!chunk_gate || !placement_gate || !door_drawn)) {   /* out of memory: nothing is gated */
+        free(portal_door); portal_door = NULL; portal_door_covered = 0;
+    }
+    if (!portal_door_covered) {
+        free(chunk_gate); free(placement_gate); free(door_drawn);
+        chunk_gate = placement_gate = NULL; door_drawn = NULL;
+    } else {
+        uint32_t list[PORTAL_DOOR_SLOTS], n_list = 0;
+        for (uint32_t p = 0; p < counts[5]; p++)
+            if (portal_door[p].placement >= 0) list[n_list++] = p;
+        for (uint32_t i = 0; i < counts[2]; i++) {   /* the leak rule, once per BSP: portal_door.h */
+            const bsp_chunk *c = &chunks[i];
+            const int culled = bsp_wound && !materials[c->material].two_sided;
+            for (uint32_t j = 0; j < n_list; j++) {
+                const portal_door_t *pd = &portal_door[list[j]];
+                chunk_gate[i] |= (uint64_t)portal_door_leak_chunk(&pd->plane, c->lo, c->hi, (const float *)&vertices[c->first_vertex], sizeof(bsp_vertex) / sizeof(float),
+                                                                  c->vertex_count, &indices[c->first_index], c->index_count, bsp_strips, culled) << (2 * pd->slot);
+            }
+        }
+        if (chunk_group_first && (group_gate = calloc(counts[2] ? counts[2] : 1, sizeof(*group_gate))))
+            for (uint32_t i = 0; i < counts[2]; i++) group_gate[chunk_group_first[i]] |= chunk_gate[i];
+        for (uint32_t k = 0; k < placement_count; k++) {   /* a static object: its bounding sphere, as placement_visibility's */
+            const placement_t *pl = &placements[k];
+            const float rad = models[pl->model].radius * fabsf(pl->scale);
+            for (uint32_t j = 0; j < n_list; j++) {
+                const portal_door_t *pd = &portal_door[list[j]];
+                placement_gate[k] |= (uint64_t)portal_door_leak_sphere(&pd->plane, pl->pos, rad) << (2 * pd->slot);
+            }
+        }
+        placement_gate_count = placement_count;
+    }
+    printf("portal doors: %lu of %lu portals covered by a door machine\n", (unsigned long)portal_door_covered, (unsigned long)counts[5]);
+}
+
+static void door_gate_frame(void) {
+    portal_door_skips = 0;
+    door_gate_seen = 0;
+    for (uint32_t p = 0; portal_door && p < portal_door_count; p++) portal_door[p].hit = 0;
+}
+
+/* 1: portal_walk must not flood this portal now. The door machine of the portal exists, sits at its bind pose (the exact test of device_posed, so what
+ * is drawn is the closed door), is surely inside its draw reach, was drawn whole by the last opaque pass (door_drawn: every part textured, list room),
+ * and the eye is not at the portal. A gate that fires remembers (slot, camera side) in door_gate_seen for the leak rule. */
+static int door_gates_portal(uint32_t portal) {
+    if (!portal_door || portal >= portal_door_count || cinema_mode) return 0;
+    portal_door_t *pd = &portal_door[portal];
+    if (pd->placement < 0 || (uint32_t)pd->placement >= static_placement_count) return 0;
+    const placement_t *pl = &placements[pd->placement];
+    if (pl->kind != 5 || pl->device != pd->device || pl->device < 0 || pl->device >= DEVICE_NAMES) return 0;
+    const model_t *m = &models[pl->model];
+    const device_t *dev = &devices.dev[pl->device];
+    portal_door_state_t st = {
+        .placed = !pl->hidden && !pl->absent,
+        .device_ok = dev->valid && !dev->absent && device_posable(m) && !(dev->dflags & DEVICE_F_REVERSED),
+        .power_overlay = m->device_power_anim >= 0,
+        .position = dev->position, .velocity = dev->position_velocity, .power = dev->power,
+    };
+    if (!portal_door_closed(&st) || portal_door_eye_at(cam, pd->lo, pd->hi)) return 0;
+    const shz_vec3_t to_door = shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]);
+    if (!portal_door_in_reach(shz_vec3_magnitude_sqr(to_door), placement_reach(m, pl, 0))) return 0;
+    if (!door_drawn || (uint32_t)pd->placement >= placement_gate_count || door_drawn[pd->placement] != door_stamp) return 0;   /* not drawn whole last frame: any doubt floods */
+    door_gate_seen |= 1ull << (2 * pd->slot + portal_door_side(&pd->plane, cam));
+    if (!pd->hit) { pd->hit = 1; portal_door_skips++; }
+    return 1;
 }
 
 static const motion_card_t *placement_motion(const model_t *m, const placement_t *pl,
@@ -5412,26 +5930,37 @@ static int placement_in_rects(const placement_t *pl, float rad) {
     return 0;
 }
 
+/* The two costliest opaque-pass placements of the frame (VERBOSE HOT rows): what is drawn, how big, how far. */
+static struct { uint32_t tag, tris; float dist; int cluster; } hot_model[2];
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
+        memset(hot_model, 0, sizeof(hot_model));
         occl_frame++;
+        door_stamp++;   /* the door gate asks the previous pass's stamp of door_drawn */
         card_count = 0;
         held_count = 0;
         vehicle_tris_frame = 0;
         model_detail_count = 0;
+        model_detail_skin_used = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
-    }
+        if (placement_matcap) memset(placement_matcap, 0, placement_count);
+        matcap_skin_used = 0;
+    } else
+        matcap_model_left = MATCAP_MODEL_BUDGET;
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || pl->absent) continue;
         const model_t *m = &models[pl->model];
+        int reach_fades = 0;
+        if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
-        } else if (!(translucent ? m->has_translucent || m->has_env || far_scenery(pl) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f)
+        } else if (!(translucent ? m->has_translucent || m->has_env || reach_fades || (placement_matcap && placement_matcap[k]) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f)
                                  : m->has_opaque) ||
-                   (translucent && placement_card[k] && !far_scenery(pl))) continue;   /* a fading body is drawn whole in the translucent pass; far scenery may cross-fade over its card */
+                   (translucent && placement_card[k] && !reach_fades)) continue;   /* a fading body is drawn whole in the translucent pass; so is an object inside its OBJECT DISTANCE fade */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
@@ -5445,12 +5974,19 @@ static void draw_models(int translucent) {
             for (int w = 0; w < 8; w++) any |= pl->reach[w] & vis_bits[w];
             int has_cluster = 0;
             for (int w = 0; w < 8; w++) has_cluster |= pl->reach[w] != 0;
-            if (!cinema_mode && !m->distant && (has_cluster ? !any : (!shooter && !pl->vehicle && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f))))
+            /* a static object a gated portal's leak rule marks (portal_door.h): reaching the camera's side of a closed door, it skips the cluster tests */
+            const int leaked = door_gate_seen && k < placement_gate_count && (placement_gate[k] & door_gate_seen) != 0;
+            /* A cutscene clip actor (a row past static_placement_count, cinematic_models) moves every frame and has no reach (cluster -1): frustum only.
+             * The static rows of a cutscene BSP keep their load reach and take the gameplay cluster and portal tests: OpenCE render_objects.c:423
+             * find_rendered_objects -> structure_visibility.c:723 has no cutscene exception. The a10b bridge facing rear drew 85 objects / 30k
+             * triangles of the rooms behind (blast doors, doors, racked rifles) instead of 14 / 2.3k. Outside every cluster a static row still draws. */
+            const int cine_actor = cinema_mode && k >= static_placement_count;
+            if (!cine_actor && !m->distant && !leaked && (has_cluster ? !any : (!cinema_mode && !shooter && !pl->vehicle && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f))))
                 continue;
             /* OpenCE structure_visibility_find_objects: the sphere against the frustum of each rendered cluster it is in
              * (render_frustum_sphere_visible), the frustum being what that cluster shows through its portals. Here: the
              * sphere's screen rectangle against the cluster's portal rectangle (chunk_in_view does the same for the world). */
-            if (!cinema_mode && !m->distant && has_cluster && portal_rects_on && !placement_in_rects(pl, m->radius * pl->scale))
+            if (!cine_actor && !m->distant && !leaked && has_cluster && portal_rects_on && !placement_in_rects(pl, m->radius * pl->scale))
                 continue;
         }
         shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
@@ -5493,13 +6029,14 @@ static void draw_models(int translucent) {
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
         float fade = pl->corpse ? corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) : 1.0f;
-        if (far_scenery(pl)) {
-            float reach = scenery_far_reach();
-            if (dist2 > reach * reach) continue;   /* past the far clip: nothing (trees and rocks are never cards, the user's ruling 2026-10-19) */
-            fade = scenery_mesh_fade(m, dist2);
-            if (translucent && fade >= 1.0f && !m->has_translucent) continue;   /* let in by the first loop only in case it fades */
+        int reach_fades;
+        const float object_reach_wu = object_reach_rule(m, pl, &reach_fades);   /* 0: no OBJECT DISTANCE rule (enemies, bodies, .pl cull, cutscenes) */
+        if (reach_fades) {
+            if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing (trees and rocks are never cards, the user's ruling 2026-10-19) */
+            fade = reach_fade(object_reach_wu, dist2);
+            if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
-        if (fade < 1.0f && !translucent) continue;   /* a fading body or far scenery: the translucent pass draws all of it */
+        if (fade < 1.0f && !translucent) continue;   /* a fading body or object: the translucent pass draws all of it */
         if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
         impostor_sample_t motion_sample;
         float motion_centre[3], motion_basis[9];
@@ -5514,27 +6051,30 @@ static void draw_models(int translucent) {
         int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
         int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || pl->corpse || pl->seated || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in) */
+                    (cinema_mode || pl->corpse || pl->seated || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
         /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
-        /* Dreamcast departure: the Performance cutscene Chief keeps his second-lowest (near) mesh until 12 wu, then uses only his
-         * far mesh. OpenCE models/models.c render_model selects by projected pixels; this tighter fixed switch protects the SH4 list.
-         * The far mesh is forced rather than a card/drop: he remains the hero asset. */
-        int performance_chief_far = cinema_mode && m->chief && hero_tier == MODEL_TIER_PERFORMANCE &&
-                                    dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE;
+        /* A model with Halo LOD tiers (the Chief, the vehicles; model_tier.h): OpenCE models.c:1046-1051 render_model draws the next lower
+         * geometry (the far mesh, super low) once the projected diameter drops below the near slot's detail_cutoff_pixels; render_cameras.c:340-354
+         * measures it at the view depth, render_objects.c:454-469 gives a cinematic movie star REAL_MAX. The far mesh is forced rather than a card
+         * or a drop. A gameplay vehicle keeps vehicle_lod, the same cutoff with its occupied / pressure rules. */
+        const int halo_lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,
+                                                shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
+                                                             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])),
+                                                cinema_mode && pl->movie_star);
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
             .force_card = placement_may_card(m, pl),
             /* Mesh override (OpenCE's only behaviour): the user chose it in dce-map-editor. */
-            .force_mesh = pl->representation == 1 || performance_chief_far,
+            .force_mesh = pl->representation == 1 || halo_lod_far,
             /* Never replace source limb animation with an idle picture. */
-            .locked = m->distant || (cinema_mode && pl->representation != 2 && !performance_chief_far) ||
+            .locked = m->distant || (cinema_mode && pl->representation != 2 && !halo_lod_far) ||
                       (pl->cinema_anim && !motion && !cinema_mode) ||
                       posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
-            .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && !far_scenery(pl),
+            .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && object_reach_wu <= 0.0f,   /* an object under an OBJECT DISTANCE rule was culled at its reach */
             .list_full = verts_left <= floor + 60,
             .pressure = lod_pressure,
             .hero = m->hero,
@@ -5562,7 +6102,8 @@ static void draw_models(int translucent) {
             else if (lod != VEHICLE_LOD_NONE && verts_left <= 60) lod = VEHICLE_LOD_NONE;   /* only a truly full list drops it */
             mode = lod == VEHICLE_LOD_NEAR ? IMPOSTOR_DRAW_NEAR : lod == VEHICLE_LOD_FAR ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
         } else mode = impostor_choose(&choice);
-        if (performance_chief_far) mode = IMPOSTOR_DRAW_FAR;
+        if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
+            mode = halo_lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
         if (mode == IMPOSTOR_DRAW_NEAR && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
             mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
@@ -5587,7 +6128,12 @@ static void draw_models(int translucent) {
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
         }
-        if (posed_vehicle) {
+        const uint8_t mc_mark = placement_matcap ? placement_matcap[placement_order[k].i] : 0;   /* the enemy matcap (below) */
+        if (translucent && mc_mark && mode == IMPOSTOR_DRAW_FAR)
+            mode = IMPOSTOR_DRAW_NEAR;   /* the opaque pass drew the near mesh: the matcap goes over that one */
+        if (translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS && posed)
+            memcpy(skin, matcap_skin[mc_mark - 1], (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));   /* the opaque pass's pose, not a second one */
+        else if (posed_vehicle) {
             vehicle_pose_t vp;
             vehicle_node_pose(&vehicle_defs, &vehicles.v[pl->vehicle - 1], &vp);
             PROFILE_JOB(FP_ANIMATION, pose_vehicle(m, &vp, skin));
@@ -5600,45 +6146,86 @@ static void draw_models(int translucent) {
                          actor_fire[pl->actor].id == gameplay.actors[pl->actor].id ? &actor_fire[pl->actor] : NULL, skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, skin));
+        if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
+            /* An enemy with a sheen record inside its shader's reflection fraction (the elite's 12 wu cutoff) takes the matcap pass: the translucent pass
+             * admits it and copies this pose. */
+            const float along = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+            int shines = 0;
+            for (unsigned i = 0; i < m->shaders && !shines; i++)
+                shines = m->env[i].tex >= 0 && m->env[i].min_level == ENV_LEVEL_SHEEN && env_reflection_fraction(along, m->env[i].falloff, m->env[i].cutoff) > 0.0f;
+            if (shines) {
+                uint8_t mark = MATCAP_POSE_AGAIN;
+                if (posed && matcap_skin_used < MATCAP_SKIN_SLOTS) {
+                    memcpy(matcap_skin[matcap_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+                    mark = (uint8_t)++matcap_skin_used;
+                }
+                placement_matcap[placement_order[k].i] = mark;
+            }
+        }
         /* VIDEO MORE OBJECT LIGHTING: OpenCE's lightmap lighting, or the fixed sun (Performance); space shots keep their lifted sun (no lightmap there) */
         const int lightmap_lit = object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior);
         const objlight_lighting_t *light = lightmap_lit || m->has_env || m->has_sheen ? placement_lighting(placement_order[k].i, m, pl) : NULL;
-        /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the cheap sheen (sheen_part, no second pass); MEDIUM / FULL keep the real pass.
-         * Dreamcast departure (CPU): a soft Fresnel colour times the map's mean from one eye direction per object, not the reflected image. */
-        draw_veh_sheen = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
-        draw_sheen = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM) || draw_veh_sheen;   /* the enemy sheen: Balanced and Fidelity (ARMOUR REFLECTIONS MEDIUM / FULL) */
+        /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
+         * Dreamcast departure (CPU, VRAM): matcap.h. */
+        draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
+        draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (ARMOUR REFLECTIONS MEDIUM / FULL), drawn only over a near mesh the opaque pass marked */
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         uint32_t tris_before = frame_triangles;
+        const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
         draw_fade = fade < 1.0f ? fade : 0.0f;
         draw_no_far = placement_shooter(pl);
-        if (m->has_env || draw_sheen) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
+        /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
+        const int pose_skip = pose_cull_setup(m, pl);
+        prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
+        prof_pcull[PCULL_SKIPPED] += pose_skip;
+        if ((m->has_env || draw_matcap) && !pose_skip) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
             draw_env_distance = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
             draw_env_vehicle = pl->vehicle != 0;
             /* VEHICLE REFLECTIONS: BASIC the vehicle the player rides, MEDIUM also those within REFLECTION DISTANCE, FULL every one (a vehicle has no
              * tessellated mesh: the full level). ARMOUR REFLECTIONS: the visor / armour mesh level (env_levels.h), OFF none. */
             draw_env_on = draw_env_vehicle
-                ? !draw_veh_sheen && (vehicle_refl == VIDEO_REFL_FULL || (vehicle_refl != VIDEO_REFL_OFF && (int)pl->vehicle - 1 == player_vehicle) ||
-                  (vehicle_refl == VIDEO_REFL_MEDIUM && dist2 <= reflection_far * reflection_far))
+                ? !draw_veh_matcap && (vehicle_refl == VIDEO_REFL_FULL || (vehicle_refl != VIDEO_REFL_OFF && (int)pl->vehicle - 1 == player_vehicle) ||
+                  (vehicle_refl == VIDEO_REFL_MEDIUM && dist2 <= reflection_reach * reflection_reach))
                 : armour_refl != VIDEO_REFL_OFF;
             draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);
             env_light_update(m, pl, light);
         }
+        draw_part_missing = 0;
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        if (!translucent && door_drawn && pl->kind == 5 && placement_order[k].i < placement_gate_count && !draw_part_missing && verts_left > 6)
+            door_drawn[placement_order[k].i] = door_stamp;   /* a machine drawn whole (every part had its texture, the list had room): the door gate may trust it next frame */
+        pose_cull.on = 0;
         draw_fade = 0.0f;
         draw_no_far = 0;
-        draw_sheen = draw_veh_sheen = 0;
+        draw_matcap = draw_veh_matcap = 0;
         if (pl->vehicle || pl->seated) vehicle_tris_frame += frame_triangles - tris_before;   /* the stats box: what the vehicles and their riders cost */
+        if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);
+        if (!translucent) {
+            uint32_t tris = frame_triangles - tris_before;
+            if (tris > hot_model[1].tris) {
+                const int slot = tris > hot_model[0].tris ? 0 : 1;
+                if (slot == 0) hot_model[1] = hot_model[0];
+                hot_model[slot].tag = m->tag; hot_model[slot].tris = tris; hot_model[slot].dist = shz_sqrtf(dist2); hot_model[slot].cluster = pl->cluster;
+            }
+        }
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
-         * whatever lies behind a missing triangle) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z). */
-        if (!translucent && m->detail && !posed && verts_left > 6 && model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f) {
+         * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z),
+         * or the Chief posed with a free pose slot (the copy rebuilds the same draw_ctx). ARMOUR DETAIL OFF: no Chief at all. */
+        if (!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1.0f && model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f &&
+            (!m->chief || armour_detail) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))) {
             float rad = m->radius * pl->scale, d = shz_sqrtf(dist2) - rad;
             if (d < detail_far) {
                 model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
+                q->skin = 0;
+                if (posed) {
+                    memcpy(model_detail_skin[model_detail_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+                    q->skin = (uint8_t)++model_detail_skin_used;
+                }
                 q->near_sq = d > 0.0f ? d * d : 0.0f;
             }
         }
@@ -5763,14 +6350,6 @@ static void draw_cards(void) {
             uint32_t g = (uint32_t)(b * cortana_level * 255.0f);
             card_argb = 0xff000000u | g << 16 | g << 8 | g;
         }
-        if (far_scenery(pl)) {   /* fades in over the last SCENERY_FADE of the far clip instead of popping in */
-            float dx = centre[0] - cam[0], dy = centre[1] - cam[1], dz = centre[2] - cam[2];
-            float d = shz_sqrtf(dx * dx + dy * dy + dz * dz), zone = far_gameplay * SCENERY_FADE;
-            float a = (far_gameplay - d) * shz_invf(zone);
-            a = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
-            if (a <= 0.0f) continue;
-            card_argb = (argb & 0x00ffffffu) | (uint32_t)(a * 255.0f) << 24;
-        }
         if (motion && m->cortana) {   /* additive: the two poses either side of the frame, weighted, add up to one picture at any time (4 vertices more) */
             anim_mat_t root;
             anim_mat_from(sample.rotation, sample.translation, &root);
@@ -5891,7 +6470,11 @@ static void load_cards(void) {
             m->card_fail = IMPOSTOR_ATLAS_NO_ROW;
             continue;
         }
-        m->card_only = 1;
+        /* Far scenery is never drawn as a card (placement_may_card: the low LOD mesh to the far clip, the user's ruling 2026-10-19), so its atlas
+         * would only take VRAM (up to CARD_VRAM_MAX) and could push a requested card out. Keep the parsed header: cutoff0 feeds draw_models'
+         * pixel cull through m->card. No atlas, card_mem stays NULL (every card draw gates on it), card_only is not set. */
+        const int far_only = m->far_card && !model_card_requested(m) && !(m->held_card && !cinema_mode);
+        if (!far_only) m->card_only = 1;
         uint32_t offset = table[row * 3 + 1], size = table[row * 3 + 2];
         uint32_t want = size < IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES ? size
                       : IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES;
@@ -5902,6 +6485,11 @@ static void load_cards(void) {
             im->tex_offset + im->tex_size > size) {
             free(im);
             m->card_fail = IMPOSTOR_ATLAS_BAD;
+            continue;
+        }
+        if (far_only) {
+            if (m->card) free(im);
+            else m->card = im;
             continue;
         }
         uint32_t bytes = (im->tex_size + 31) & ~31u;
@@ -6129,21 +6717,28 @@ static void update_placement_anims(float dt) {
  * below the eye, the hands start 0.07 behind it) and were made for this field of view: the rig is drawn exactly at the eye, with the
  * rasterizer's first-person near plane (what is behind the eye is clipped, as in the game). */
 #define VM_NEAR 0.01171875f   /* rasterizer_global_defaults.first_person_weapon_near_clip_distance */
+/* The gun and arms skins are posed once a frame and read by both lists (opaque, translucent): rig_skin was run for each twice. The pose
+ * inputs (fp_world, the rigs) do not change between the two calls. render_world clears fp_skin_ready. */
+static anim_mat_t fp_skin_gun[ANIM_MAX_NODES], fp_skin_arms[ANIM_MAX_NODES];
+static int fp_skin_ready;
+/* The rig's placement: exactly at the eye, rig x -> forward, y -> left, z -> up (draw_viewmodel, and draw_hero_detail for the same z). */
+static void viewmodel_place(placement_t *pl) {
+    pl->scale = 1.0f;
+    for (int i = 0; i < 3; i++) {
+        pl->pos[i] = cam[i];
+        pl->r[i * 3 + 0] = fwd_axis[i];
+        pl->r[i * 3 + 1] = -right_axis[i];
+        pl->r[i * 3 + 2] = up_axis[i];
+    }
+}
 static void draw_viewmodel(int translucent) {
+    if (!translucent) fp_arms_detail = 0;
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam))
         return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
-    pl.scale = 1.0f;
-    for (int i = 0; i < 3; i++)
-        pl.pos[i] = cam[i];
-    /* rig x -> forward, y -> left, z -> up */
-    for (int i = 0; i < 3; i++) {
-        pl.r[i * 3 + 0] = fwd_axis[i];
-        pl.r[i * 3 + 1] = -right_axis[i];
-        pl.r[i * 3 + 2] = up_axis[i];
-    }
+    viewmodel_place(&pl);
     near_z = VM_NEAR;
     flash_models = 0;   /* Dreamcast choice: OpenCE lights the gun and arms too (ligh flags 25 lack dont_light_own_object), see docs */
     /* The first person gun and arms take the light at the camera (the light grid under the player's eye), tracked once per frame. */
@@ -6160,15 +6755,19 @@ static void draw_viewmodel(int translucent) {
         }
         light = &fp_light.lighting;
     }
-    anim_mat_t skin[ANIM_MAX_NODES];
     if (fp_ready) {
-        rig_skin(viewmodel->rig, fp_world, skin);
-        build_ctx(viewmodel, &pl, skin, light);
+        const int arms = armsmodel && armsmodel->rig;
+        if (!fp_skin_ready) {
+            rig_skin(viewmodel->rig, fp_world, fp_skin_gun);
+            if (arms) rig_skin(armsmodel->rig, fp_world, fp_skin_arms);
+            fp_skin_ready = 1;
+        }
+        build_ctx(viewmodel, &pl, fp_skin_gun, light);
         draw_regions(viewmodel, 0, translucent, 0);
-        if (armsmodel && armsmodel->rig) {
-            rig_skin(armsmodel->rig, fp_world, skin);
-            build_ctx(armsmodel, &pl, skin, light);
+        if (arms) {
+            build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_regions(armsmodel, 0, translucent, 0);
+            if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6;   /* drawn whole: draw_hero_detail lays them again */
         }
     } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
         pl.scale = 1.5f;
@@ -6701,7 +7300,7 @@ static void draw_shadows(void) {
             v.z = inv;
             v.u = (k & 1) ? 1.0f : 0.0f;
             v.v = (k & 2) ? 1.0f : 0.0f;
-            pvr_prim(&v, sizeof(v));
+            ta_vertex(&v);
         }
         verts_left = verts_left > 4 ? verts_left - 4 : 0;
         frame_vertices += 4;
@@ -6715,8 +7314,9 @@ static void draw_shadows(void) {
 static uint32_t op_world_end;
 
 /* Object detail (DCMD v2), ahead of the BSP's within MODEL_DETAIL_VERTEX_BUDGET: each queued placement's bind-pose draw_ctx again
- * and draw_regions in detail mode, so the region permutation, LOD, parts, cull and clip are the opaque pass's. */
-static void draw_model_detail(void) {
+ * and draw_regions in detail mode, so the region permutation, LOD, parts, cull and clip are the opaque pass's. heroes: the Chief's
+ * entries only (draw_hero_detail, posed from their copied skin), else every other entry. */
+static void draw_model_detail(int heroes) {
     uint32_t sub = verts_left > MODEL_DETAIL_VERTEX_BUDGET + 6 ? MODEL_DETAIL_VERTEX_BUDGET + 6 : verts_left;
     uint32_t rest = verts_left - sub;
     verts_left = sub;
@@ -6725,11 +7325,27 @@ static void draw_model_detail(void) {
         if (q->placement >= placement_count) continue;
         const placement_t *pl = &placements[q->placement];
         const model_t *m = &models[pl->model];
+        if (!m->chief != !heroes) continue;
         model_detail_near_sq = q->near_sq;
-        build_ctx(m, pl, NULL, NULL);   /* the detail layer has no lighting (the base pass has it) */
+        build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);   /* the detail layer has no lighting (the base pass has it) */
         draw_regions(m, q->lod, 0, pl->variant);
     }
     verts_left += rest;
+}
+
+/* The Chief's detail (ARMOUR DETAIL): the first person hands again from this frame's fp_skin_arms at the rig's own near plane, then the
+ * queued Chief bodies. Same draw_ctx as their opaque pass, so the same z. */
+static void draw_hero_detail(void) {
+    if (fp_arms_detail && armsmodel && armsmodel->detail) {
+        placement_t pl;
+        viewmodel_place(&pl);
+        near_z = VM_NEAR;
+        model_detail_near_sq = 0.0f;
+        build_ctx(armsmodel, &pl, fp_skin_arms, NULL);
+        draw_regions(armsmodel, 0, 0, 0);
+        near_z = world_near_z;
+    }
+    draw_model_detail(1);
 }
 
 /* Detail layers over the opaque world (kind 0 only: alpha-tested and blended surfaces get none in this phase), nearest chunks
@@ -6789,19 +7405,28 @@ static int bump_setup(const bsp_chunk *c) {
 }
 
 static void draw_detail(void) {
-    if ((!material_detail_texture && !model_detail_count) || (detail_far <= 0.0f && bump_far <= 0.0f) || verts_left <= DETAIL_RESERVE + 6)
+    if ((!material_detail_texture && !model_detail_count && !fp_arms_detail) || (detail_far <= 0.0f && bump_far <= 0.0f) || verts_left <= DETAIL_RESERVE + 6)
         return;
-    uint32_t avail = verts_left - DETAIL_RESERVE;
-    if (avail > DETAIL_VERTEX_BUDGET + 6)
-        avail = DETAIL_VERTEX_BUDGET + 6;
-    uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
-    verts_left = avail;
     detail_mode = 1;
     detail_fade_p = detail_fade_init(detail_far);
     draw_alpha = 255;
     draw_kind = 0;
+    if (detail_far > 0.0f && (fp_arms_detail || model_detail_count)) {   /* the Chief first, in its own HERO_DETAIL_VERTEX_BUDGET share */
+        uint32_t share = verts_left - DETAIL_RESERVE;
+        if (share > HERO_DETAIL_VERTEX_BUDGET + 6)
+            share = HERO_DETAIL_VERTEX_BUDGET + 6;
+        uint32_t kept = verts_left - share;
+        verts_left = share;
+        draw_hero_detail();
+        verts_left += kept;
+    }
+    uint32_t avail = verts_left > DETAIL_RESERVE ? verts_left - DETAIL_RESERVE : 0;
+    if (avail > DETAIL_VERTEX_BUDGET + 6)
+        avail = DETAIL_VERTEX_BUDGET + 6;
+    uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
+    verts_left = avail;
     if (detail_far > 0.0f)
-        draw_model_detail();   /* objects first: they are the nearer, smaller set (rocks, trunks) */
+        draw_model_detail(0);   /* objects first: they are the nearer, smaller set (rocks, trunks) */
     detail_xf_chunk = NULL;   /* draw_part reused xf */
     const float detail_far_sq = detail_far * detail_far;
     const float bump_far_sq = bump_far * bump_far;
@@ -6813,8 +7438,16 @@ static void draw_detail(void) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if (k >= op_world_end)
             break;   /* the opaque pass drew nothing from here on */
-        if (materials[c->material].kind != 0 || !texture_land(material_texture[c->material]))
-            continue;   /* draw_list(0) skipped it (no base texture): no surface to lay detail on */
+        const bsp_world_env *wrow = water_row(c->material);   /* water: a translucent surface, its ripple is this pass's layer 0 */
+        if ((materials[c->material].kind != 0 && !wrow) || !texture_land(material_texture[c->material]))
+            continue;   /* draw_list skipped it (no base texture): no surface to lay detail on */
+        if (wrow) {   /* OpenCE ripple animation: `speed` repeats of the ripple map per second along `angle`; whole repeats are dropped to keep the float small */
+            const float angle = (float)(wrow->cube >> 16) * (6.2831853f / 65535.0f), speed = (float)(wrow->cube & 0xFFFFu) * 0.0001f;
+            const float run = shz_fmodf(fx_time * speed, 1.0f);
+            detail_scroll_u = run * shz_cosf(angle);
+            detail_scroll_v = run * shz_sinf(angle);
+        } else
+            detail_scroll_u = detail_scroll_v = 0.0f;
         for (int l = 0; l < 2 && verts_left > 6; l++) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
             int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;
@@ -6839,26 +7472,34 @@ static void draw_detail(void) {
         }
     }
     detail_offset_n = 0.0f;
+    detail_scroll_u = detail_scroll_v = 0.0f;
+    detail_mask = 0;
     detail_mode = 0;
     detail_xf_chunk = NULL;
     verts_left += held;
 }
 
 /* OpenCE rasterizer_xbox_environment.c _rasterizer_environment_reflection_draw: one reflection pass after the diffuse/detail
- * environment result. The PVR cannot do the source's P8 normal-map + cube lookup in one shader, so this adds the cube result from
- * the stored geometric normal. It is a bounded, FULL-quality pass: BASIC remains the cheap visor reflection on Performance. */
+ * environment result. The PVR cannot do the source's P8 normal-map + cube lookup in one shader, so FULL adds the cube result from
+ * the stored geometric normal. BASIC / MEDIUM walk the same chunks with the chrome matcap instead (matcap.h, world_env_mode 2): no
+ * sphere map in VRAM, MATCAP_BUDGET_BASIC / _MEDIUM transformed vertices. When the budget stops the walk short of REFLECTION DISTANCE,
+ * matcap_cap pulls the reach in to that chunk at once (the 30% fade hides the edge) and lets it out again slowly while the budget has room. */
 static void draw_world_reflections(void) {
-    if (env_refl != VIDEO_REFL_FULL || !world_env || !material_env_texture || verts_left <= 6)
-        return;   /* BASIC / MEDIUM: the sheen already went with the base pass (sheen_chunk) */
-    uint32_t avail = verts_left > WORLD_ENV_VERTEX_BUDGET + 6 ? WORLD_ENV_VERTEX_BUDGET + 6 : verts_left;
+    const int matcap = env_refl == VIDEO_REFL_BASIC || env_refl == VIDEO_REFL_MEDIUM;
+    if ((!matcap && env_refl != VIDEO_REFL_FULL) || !world_env || !material_env_texture || verts_left <= 6 || (matcap && !matcap_tex_ready()))
+        return;
+    const uint32_t budget = !matcap ? WORLD_ENV_VERTEX_BUDGET : env_refl == VIDEO_REFL_MEDIUM ? MATCAP_BUDGET_MEDIUM : MATCAP_BUDGET_BASIC;
+    uint32_t avail = verts_left > budget + 6 ? budget + 6 : verts_left;
     uint32_t held = verts_left - avail;
     verts_left = avail;
-    world_env_mode = 1;
+    world_env_mode = matcap ? 2 : 1;
     draw_alpha = 255;
     draw_kind = 0;
-    world_env_fade = detail_fade_init(reflection_far);
-    const float far_sq = reflection_far * reflection_far;
-    for (uint32_t k = 0; k < chunk_order_count && verts_left > 6; k++) {
+    const float reach = matcap && matcap_cap < reflection_reach ? matcap_cap : reflection_reach;
+    world_env_fade = detail_fade_init(reach);
+    const float far_sq = reach * reach;
+    uint32_t xf_left = budget, cut_k = UINT32_MAX, k;
+    for (k = 0; k < chunk_order_count && verts_left > 6; k++) {
         if (chunk_order[k].d > far_sq)
             break;   /* sorted nearest first (as draw_detail): everything after is past REFLECTION DISTANCE */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
@@ -6867,22 +7508,55 @@ static void draw_world_reflections(void) {
         int entry = material_env_texture[c->material];
         if (entry < 0)
             continue;
-        gpu_texture *t = texture_for(entry);
-        if (!t)
-            continue;
         draw_world_env = &world_env[c->material];
         env_shade_init(&world_env_shade, draw_world_env->perp, draw_world_env->perp_brightness,
                        draw_world_env->para, draw_world_env->para_brightness, 1.0f, 1.0f, 1.0f, 1.0f);
-        pvr_poly_hdr_t header;
-        env_header(t, &entries[entry], &header);
-        pvr_prim(&header, sizeof(header));
+        if (matcap) {
+            if (c->vertex_count > xf_left) { cut_k = k; break; }   /* the transform budget: this chunk and everything past it go without */
+            matcap_probe = env_probe_for(entry);
+            if (!matcap_probe)
+                continue;
+            world_env_shade.pole_start = MATCAP_POLE_START;
+            world_env_shade.pole_slope = MATCAP_POLE_SLOPE;
+            matcap_fog = fog_on && fog_sent_valid;   /* the pass is unfogged (an additive layer must not add the fog colour): the vertices scale by the fog instead */
+            xf_left -= c->vertex_count;
+            prof_mc_wall += c->vertex_count;
+            pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
+        } else {
+            gpu_texture *t = texture_for(entry);
+            if (!t)
+                continue;
+            pvr_poly_hdr_t header;
+            env_header(t, &entries[entry], &header);
+            pvr_prim(&header, sizeof(header));
+        }
         draw_chunk(c);
+    }
+    if (matcap) {
+        if (cut_k == UINT32_MAX && verts_left <= 6 && k < chunk_order_count)
+            cut_k = k;   /* the list (what draw_detail left, or the submits) stopped the walk: pull the reach in to this chunk too */
+        if (cut_k != UINT32_MAX) {   /* a hair past the cut chunk, so it is cut again next frame (not dropped: no flicker); never under half the reach */
+            const float cut = shz_sqrtf(chunk_order[cut_k].d) * 1.001f + 0.01f, floor_cap = 0.5f * reflection_reach;
+            matcap_cap = cut > floor_cap ? cut : floor_cap;
+        }
+        else if (xf_left * 5 > budget) matcap_cap = matcap_cap >= reflection_reach ? 1e30f : matcap_cap + 0.1f * (reflection_reach - matcap_cap) + 0.05f;
     }
     world_env_mode = 0;
     draw_world_env = NULL;
     verts_left += held;
 }
 #endif
+
+/* REFLECTION DISTANCE under a scope (Dreamcast departure, as the distance itself): the player's own zoomed view multiplies it by the zoom
+ * magnification (focal against the unzoomed 35 degree half field), so a far wall the scope makes big gets the reflection a near one has.
+ * A cutscene, the scripted, chase and dead cameras never count. OpenCE's model falloff / cutoff distances are not scaled. */
+#define FOCAL_UNZOOMED (320.0f / 0.70020753821f)
+static float reflection_zoom(void) {
+    if (!walk_mode || cinema_mode || zoom_level < 0 || (scam.on && scam.have) || dead_view_on || chase_view_on)
+        return 1.0f;
+    const float z = focal * (1.0f / FOCAL_UNZOOMED);
+    return z > 1.0f ? z : 1.0f;
+}
 
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
@@ -6915,11 +7589,11 @@ static void draw_list(int translucent) {
         if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
         const pvr_poly_hdr_t *header = !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
-                ? &space_engine_header : !translucent ? &t->op : kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;
-        const int sheen = !translucent && t && sheen_setup(c, chunk_order[k].d);   /* WALL REFLECTIONS BASIC / MEDIUM: the fake reflection */
-        prim_world(header, sheen);   /* structure_render_fog: the BSP takes the atmospheric fog; sheen: the offset colour */
+                ? &space_engine_header : !translucent ? &t->op : kind == 2 || water_row(c->material) ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: an additive reflection */
+        prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
+        chunk_flash_d = chunk_order[k].d;
         draw_chunk(c);
-        sheen_on = 0;
+        chunk_flash_d = 0.0f;
         draw_alpha = 255;
         frame_chunks++;
 #if DETAIL_PASS
@@ -7007,12 +7681,9 @@ static unsigned stats_percent(uint64_t used,uint64_t total) {
     return used>=total?100:(unsigned)((used*100+total/2)/total);
 }
 
-static void sys_usage(unsigned *ram_pct,unsigned *vram_pct) {
-    struct mallinfo mi=mallinfo();
-    uintptr_t heap_end=(uintptr_t)mm_sbrk(0);
+static void sys_usage_now(unsigned *ram_pct,unsigned *vram_pct) {
     size_t total=HW_MEMSIZE;
-    size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
-    size_t free_ram=mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
+    size_t free_ram=sys_free_ram();
     size_t used_ram=total-(free_ram>total?total:free_ram);
     *ram_pct=stats_percent(used_ram,total);
     /* Of the texture pool, not the 8 MiB: both TA banks (vertex buffers, OPBs, frame buffers) sit below it, ~78% at 640x480 */
@@ -7025,9 +7696,23 @@ static void sys_usage(unsigned *ram_pct,unsigned *vram_pct) {
     if(audio>resource_peak_audio) resource_peak_audio=audio;
 }
 
+/* mallinfo walks the newlib free list and pvr_mem_available walks the KOS bin list: neither belongs in every frame. The overlay and
+ * the VMU read this copy, refreshed twice a second (the VMU cadence); the BSP-load sample forces a fresh one. */
+static void sys_usage(unsigned *ram_pct,unsigned *vram_pct) {
+    static uint64_t next_ms;
+    static unsigned ram_c,vram_c;
+    uint64_t now=timer_ms_gettime64();
+    if(now>=next_ms) {
+        next_ms=now+500;
+        sys_usage_now(&ram_c,&vram_c);
+    }
+    *ram_pct=ram_c;
+    *vram_pct=vram_c;
+}
+
 static void sample_resource_peaks(void) {
     unsigned ram,vram;
-    sys_usage(&ram,&vram);
+    sys_usage_now(&ram,&vram);
 }
 
 /* Late-frame counter for the VERBOSE cutscene row. */
@@ -7046,23 +7731,24 @@ static void verbose_row(float y,const char *line) {
     hud_small_text(18,y,line,0xffffe8a0);
 }
 
-static void draw_verbose(float y) {
+static void vb_row(float y,const char *line);
+static void verbose_build(float y) {
     char line[160];
     if(frame_profile.valid) {
         const double *m=frame_profile.mean;
         double busy=100.0*(frame_profile.frame_ms-m[FP_WAIT])/frame_profile.frame_ms;
         snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms hitches %u (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms,frame_profile.hitches);
-        verbose_row(y,line);
+        vb_row(y,line);
         snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION]);
-        verbose_row(y+14,line);
+        vb_row(y+14,line);
         snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER]);
-        verbose_row(y+28,line);
-        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f (sheen %u new %u cached)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,(unsigned)sheen_new_f,(unsigned)sheen_hit_f);
-        verbose_row(y+42,line);
-    } else verbose_row(y,"FRAME timing warming up");
+        vb_row(y+28,line);
+        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f (mc %u wall %u obj)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,(unsigned)mc_wall_f,(unsigned)mc_obj_f);
+        vb_row(y+42,line);
+    } else vb_row(y,"FRAME timing warming up");
     snprintf(line,sizeof(line),"DRAW chunks %lu detail %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
              (unsigned long)frame_detail_chunks,(unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
-    verbose_row(y+56,line);
+    vb_row(y+56,line);
     /* VTX: the largest frame's TA vertex buffer use since pvr_init (KOS pvr_misc.c reads PVR_TA_VERTBUF_POS at every render
      * start), against the 2 MiB level_pvr.vertex_buf_size: the measured headroom before that size is cut (both banks shrink). */
     pvr_stats_t vstat;
@@ -7070,47 +7756,55 @@ static void draw_verbose(float y) {
     snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  VTX %lu/%lu KB  AICA %lu KB",
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
              vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
-    verbose_row(y+70,line);
+    vb_row(y+70,line);
     snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)",stats_present_ns*1e-6,screen_low?"320x240":"640x480",screen_fsaa?" AA 2X":"");
-    verbose_row(y+84,line);
+    vb_row(y+84,line);
     snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu",(unsigned long)perf_frame.trace_sight,
              (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
              (unsigned long)perf_frame.trace_move,(unsigned long)perf_frame.trace_proj,(unsigned long)perf_frame.trace_player);
-    verbose_row(y+98,line);
+    vb_row(y+98,line);
     snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
              (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
-    verbose_row(y+112,line);
+    vb_row(y+112,line);
     snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
              (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)occluded_f);
-    verbose_row(y+126,line);
+    vb_row(y+126,line);
     unsigned dormant_actors=0;   /* PERF_PLAN phase 7: living resident actors asleep outside the player's PVS */
     for(int i=0;i<GP_MAX_ACTORS;i++) dormant_actors+=gameplay.actors[i].occupied && gameplay.actors[i].state!=GP_DEAD && gameplay.actors[i].dormant;
-    snprintf(line,sizeof(line),"SIM ai %lu gp %lu drop %lu dorm %u",(unsigned long)sim_ai_f,(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks,dormant_actors);
-    verbose_row(y+140,line);
+    snprintf(line,sizeof(line),"SIM ai %lu gp %lu drop %lu dorm %u  MOVE %s %lu+%u mv %lu pr %luus rst %lu/%lu",(unsigned long)sim_ai_f,(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks,dormant_actors,
+             amove_mode(),(unsigned long)(amove_f.moves+amove_f.settles-amove_f.player_steps),amove_f.player_steps>99u ? 99u : (unsigned)amove_f.player_steps,(unsigned long)amove_f.probes,(unsigned long)amove_f.us,(unsigned long)amove_f.resets,(unsigned long)amove_f.fallback_rows);   /* OpenCE mover (src/actor_mover.c) for the actors AND the player: mode (bip = OpenCE mover, old = the trace mover: no .dcm, a stale one or a short heap), actor steps this frame (+ gravity settles) + the player's steps (1 per frame while it walks on the mover), stateless probes, microseconds in it, state resets / rows that fell back to the GP kind */
+    vb_row(y+140,line);
     snprintf(line,sizeof(line),"FXSPLIT update %.1f fx %.1f proj %.1f hud %.1f ms (last render)",fx_us_f[0]*.001f,fx_us_f[1]*.001f,fx_us_f[2]*.001f,fx_us_f[3]*.001f);
-    verbose_row(y+154,line);
+    vb_row(y+154,line);
     snprintf(line,sizeof(line),"MODSPLIT ms rig %.1f op %.1f tr %.1f  verts rig %lu op %lu tr %lu",mod_us_f[0]*.001f,mod_us_f[1]*.001f,mod_us_f[2]*.001f,
              (unsigned long)mod_vtx_f[0],(unsigned long)mod_vtx_f[1],(unsigned long)mod_vtx_f[2]);
-    verbose_row(y+168,line);
+    vb_row(y+168,line);
     snprintf(line,sizeof(line),"PARTS vtx loop %.1f tri loop %.1f ms  parts %lu tris %lu  frame tris %lu",part_f[0]*.001f,part_f[1]*.001f,
              (unsigned long)part_f[2],(unsigned long)part_f[3],(unsigned long)frame_triangles);
-    verbose_row(y+182,line);
+    vb_row(y+182,line);
     snprintf(line,sizeof(line),"HUDSPLIT upd %.1f wpn %.1f unit %.1f sens %.1f nav %.1f msg %.1f scr %.1f  pips %.1f ms %lu",
              hud_prof_f[0]*.001f,hud_prof_f[1]*.001f,hud_prof_f[2]*.001f,hud_prof_f[3]*.001f,hud_prof_f[4]*.001f,hud_prof_f[5]*.001f,
              hud_prof_f[6]*.001f,hud_prof_f[7]*.001f,(unsigned long)hud_pips_f);
-    verbose_row(y+196,line);
+    vb_row(y+196,line);
     y+=210;
     unsigned long worst=prof_worst_ms;
+    /* POSE: the posed node-sphere cull (pose_cull_setup) of the render before. cull = placements skipped whole / tested, parts skipped and the vertices in them
+     * (not in DRAW transformed), inside = tested placements wholly inside the view (vertex loop without outcodes would apply; counted at VERBOSE only), cine = cutscene clip placements
+     * that reached the draw (with or without the skip). Both passes of the render add. */
+    char pose_line[160];
+    snprintf(pose_line,sizeof(pose_line),"POSE cull %lu/%lu  parts %lu verts %lu  inside %lu  cine %lu",(unsigned long)pcull_f[PCULL_SKIPPED],
+             (unsigned long)pcull_f[PCULL_TESTED],(unsigned long)pcull_f[PCULL_PARTS],(unsigned long)pcull_f[PCULL_VERTS],
+             (unsigned long)pcull_f[PCULL_INSIDE],(unsigned long)pcull_f[PCULL_CINEMA]);
     if(cinema_mode) {
         const cinematic_frame_t *f=cinematic_frame();
         if(!f) return;
         float wall=(timer_ms_gettime64()-diag_cut_start_ms)*.001f;
         snprintf(line,sizeof(line),"SYNC wall %.1fs  timeline %.1fs  drift %+.1fs  late %lu  worst %lums  dlg %s",
                  wall,f->elapsed,wall-f->elapsed,(unsigned long)diag_cut_late_total,worst,dialogue_busy()?"playing":"idle");
-        verbose_row(y,line);
+        vb_row(y,line);
         snprintf(line,sizeof(line),"CAM %.2f %.2f %.2f  yaw %.2f pit %.2f  fov %.2f  bsp %u",
                  cam[0],cam[1],cam[2],yaw,pitch,f->fov,(unsigned)f->bsp);
-        verbose_row(y+14,line);
+        vb_row(y+14,line);
         int best=-1;float best_d=1e30f;
         for(uint32_t i=0;i<f->actor_count;i++) {
             const float *p=f->actors[i].position;
@@ -7123,10 +7817,11 @@ static void draw_verbose(float y) {
                      (unsigned long)a->object_index,(unsigned long)a->model_tag,shz_sqrtf(best_d),a->position[0],a->position[1],a->position[2],
                      (long)a->animation_index,(unsigned long)f->actor_count);
         } else snprintf(line,sizeof(line),"NEAR none  actors 0");
-        verbose_row(y+28,line);
+        vb_row(y+28,line);
         snprintf(line,sizeof(line),"CARDS %lu drawn  %lu missing extras  %lu KB atlas",
                  (unsigned long)frame_cards,(unsigned long)frame_card_missing,(unsigned long)(card_vram/1024));
-        verbose_row(y+42,line);
+        vb_row(y+42,line);
+        vb_row(y+56,pose_line);
     } else {
         int live=0;
         float near_d=1e30f;
@@ -7138,27 +7833,110 @@ static void draw_verbose(float y) {
         }
         snprintf(line,sizeof(line),"POS %.2f %.2f %.2f  yaw %.2f pit %.2f  ground %d  hp %.0f sh %.0f",
                  cam[0],cam[1],cam[2],yaw,pitch,player_grounded,gameplay.player.health,gameplay.player.shield);
-        verbose_row(y,line);
+        vb_row(y,line);
         snprintf(line,sizeof(line),"SCRIPT stage %u  armed %d  event %s  voiceq %u  dlg %s  music %ld",
                  (unsigned)campaign.state.stage,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
                  dialogue_busy()?"playing":"idle",(long)campaign_music);
-        verbose_row(y+14,line);
+        vb_row(y+14,line);
         if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,shz_sqrtf(near_d),fps_shown,worst);
         else snprintf(line,sizeof(line),"ACTORS none live  fps %.0f  worst %lums",fps_shown,worst);
-        verbose_row(y+28,line);
+        vb_row(y+28,line);
         unsigned carded=0;
         for(uint32_t i=0;i<model_count;i++) carded+=models[i].card_mem!=NULL || models[i].motion_cards!=NULL;
         snprintf(line,sizeof(line),"CARDS %lu drawn  %u models  %lu KB  pressure %d",
                  (unsigned long)frame_cards,carded,(unsigned long)(card_vram/1024),lod_pressure);
-        verbose_row(y+42,line);
+        vb_row(y+42,line);
         if(vehicle_ready) {
             int live_vehicles=0,seated=0;
             for(int i=0;i<VEHICLE_MAX;i++) if(vehicles.v[i].created) { live_vehicles++;seated+=vehicle_occupied(&vehicles.v[i]); }
             snprintf(line,sizeof(line),"VEHICLES %d live  %d seated  %lu tris drawn  %lu traces  evict %lu refused %lu  verts left %lu",live_vehicles,seated,
                      (unsigned long)vehicle_tris_frame,(unsigned long)vehicle_traces_frame,(unsigned long)vehicles.evictions,(unsigned long)vehicles.create_refused,(unsigned long)verts_left);
-            verbose_row(y+56,line);
+            vb_row(y+56,line);
         }
+        char vrows[6][96];
+        int nv=vram_rows(vrows);
+        for(int i=0;i<nv;i++) vb_row(y+70+14*i,vrows[i]);
+        snprintf(line,sizeof(line),"VIS home %d  PVS %lu  clu %lu of %lu  chunks %lu  walks %lu  doors %lu of %lu  leak %lu",vis_home_f,(unsigned long)vis_pvs_f,
+                 (unsigned long)vis_portal_f,(unsigned long)counts[1],(unsigned long)chunk_order_count,(unsigned long)portal_walks,
+                 (unsigned long)portal_door_skips,(unsigned long)portal_door_covered,(unsigned long)door_leak_chunks);   /* clu: clusters left after the portal rectangles; doors: gated this frame of the BSP's covered portals; leak: chunks kept only by the leak rule */
+        vb_row(y+98,line);
+        for(int i=0;i<2;i++) if(hot_model[i].tris) {
+            const char *hn=asset_tag_name(hot_model[i].tag);
+            snprintf(line,sizeof(line),"HOT %lu tris %.1f wu cluster %d %.46s",(unsigned long)hot_model[i].tris,hot_model[i].dist,hot_model[i].cluster,hn?hn:"?");
+            vb_row(y+112+14*i,line);
+        }
+        vb_row(y+140,pose_line);
     }
+}
+
+/* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
+ * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
+#define VB_ROWS 32
+static char vb_text[VB_ROWS][160];
+static float vb_y[VB_ROWS];
+static int vb_n;
+static void vb_row(float y,const char *line) {
+    if(vb_n>=VB_ROWS) return;
+    vb_y[vb_n]=y;
+    snprintf(vb_text[vb_n],sizeof(vb_text[0]),"%s",line);
+    vb_n++;
+}
+
+static int vb_owner;   /* which tier built vb_text: VERBOSE (2) and ASSETS (3) share the rows */
+
+static void draw_verbose(float y) {
+    static unsigned age=999;
+    static float built_y=-1.0f;
+    static int built_cinema=-1;
+    if(age>=15 || built_y!=y || built_cinema!=cinema_mode || vb_owner!=2) {
+        age=0;built_y=y;built_cinema=cinema_mode;vb_owner=2;
+        vb_n=0;
+        verbose_build(y);
+    }
+    age++;
+    for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
+}
+
+/* The ASSETS tier (asset_stats.h, docs/PROFILING.md "ASSETS"): a header, then the models drawn this frame by triangles, two to a row, and a tail for the ones the
+ * table or the rows left out. Rebuilt twice a second like VERBOSE. Diagnostics only: it reads the counters and changes nothing the game does. */
+#define ASSET_LIST_ROWS 22
+static void assets_build(float y) {
+    char line[160],name[2][ASSET_CODENAME+4],cell[2][ASSET_CELL_WIDTH+8];
+    asset_stat_t sorted[ASSET_STATS_ROWS];
+    const unsigned n=asset_stats_sorted(&asset_stats,sorted);
+    snprintf(line,sizeof(line),"ASSETS %u models  %lu verts  %lu tris  (Nx placements, f far, ~ both)",n+(unsigned)asset_stats.over_models,
+             (unsigned long)asset_stats.total_verts,(unsigned long)asset_stats.total_tris);
+    vb_row(y,line);
+    unsigned shown=0;
+    for(unsigned row=0;row<ASSET_LIST_ROWS && shown<n;row++) {
+        const int pair=shown+1<n;   /* the last row may hold one asset */
+        for(int col=0;col<1+pair;col++) {
+            const asset_stat_t *r=&sorted[shown+(unsigned)col];
+            asset_cell(cell[col],sizeof(cell[col]),r,asset_codename(asset_tag_name(r->tag),r->tag,name[col],sizeof(name[col])));
+        }
+        snprintf(line,sizeof(line),pair?"%s | %s":"%s",cell[0],cell[1]);
+        shown+=1+(unsigned)pair;
+        vb_row(y+14.0f*(float)(row+1),line);
+    }
+    if(shown<n || asset_stats.over_models) {
+        uint32_t left_v=asset_stats.over_verts,left_t=asset_stats.over_tris;
+        for(unsigned i=shown;i<n;i++) { left_v+=sorted[i].verts;left_t+=sorted[i].tris; }
+        snprintf(line,sizeof(line),"+ %u more models  %lu verts %lu tris",n-shown+(unsigned)asset_stats.over_models,(unsigned long)left_v,(unsigned long)left_t);
+        vb_row(y+14.0f*(float)(ASSET_LIST_ROWS+1),line);
+    }
+}
+
+static void draw_assets(float y) {
+    static unsigned age=999;
+    static float built_y=-1.0f;
+    static int built_cinema=-1;
+    if(age>=15 || built_y!=y || built_cinema!=cinema_mode || vb_owner!=STATS_ASSETS) {
+        age=0;built_y=y;built_cinema=cinema_mode;vb_owner=STATS_ASSETS;
+        vb_n=0;
+        assets_build(y);
+    }
+    age++;
+    for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
 }
 
 static void draw_stats(void) {
@@ -7181,7 +7959,8 @@ static void draw_stats(void) {
             hud_small_text(18,y+20,line,0xffd0e8ff);
         }
     }
-    if(show_stats>=2) draw_verbose(y+(cinema_mode?44:20));
+    if(show_stats==2) draw_verbose(y+(cinema_mode?44:20));
+    else if(show_stats==STATS_ASSETS) draw_assets(y+(cinema_mode?44:20));
 }
 
 /* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
@@ -7351,7 +8130,7 @@ static void video_apply_options(const video_t *video) {
     card_far = CARD_FAR_BASE * draw_scale;
     object_detail = &impostor_detail_levels[video_option(video ? video->object_detail : -1, IMPOSTOR_DETAIL_LEVELS,
                                                          IMPOSTOR_DETAIL_LEVELS - 1)];
-    hero_tier = (unsigned)(object_detail - impostor_detail_levels);   /* Performance lod0, Balanced / Fidelity the Chief's and the hands' tiers */
+    hero_tier = (unsigned)(object_detail - impostor_detail_levels);   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */
     env_refl = video_option(video ? video->reflection_environment : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     vehicle_refl = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
@@ -7365,17 +8144,19 @@ static void video_apply_options(const video_t *video) {
     fx_set_decal_quality(&fx_pool, decal_quality);
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
+    armour_detail = video ? video->armour_detail != 0 : 1;
     tex_cap_on = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE;   /* 128 px actors + landscape, performance only (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
     bump_far = video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT,
                                                 VIDEO_BUMP_DISTANCE_DEFAULT)];
+    object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
+                                                    VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
     object_lighting_mode = video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT);
     shadow_cap = (unsigned)video_shadow_cap[video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)];
     reflection_far = video_reflection_distance[video_option(video ? video->reflection_distance : -1, VIDEO_REFLECTION_DISTANCE_COUNT,
                                                             VIDEO_REFLECTION_DISTANCE_DEFAULT)];
-    world_env_fade = detail_fade_init(reflection_far);   /* the sheen's fade (sheen_chunk); the real pass sets it again */
-    if (++sheen_epoch == 0) sheen_epoch = 1;   /* the cached sheen colours were made with the old mode / distance */
+    matcap_cap = 1e30f;   /* the matcap budget's reach starts again from the new mode / distance */
 }
 
 /* The 3D resolution is the video mode: index 0 is 320x240 (the video hardware doubles the pixels), 1 is 640x480. Everything, HUD
@@ -7403,6 +8184,7 @@ static void level_pvr_start(const video_t *video) {
     pvr_init(screen_fsaa ? &level_pvr_fsaa : &level_pvr);
     shadow_tex_forget();
     sun_tex_forget();
+    matcap_tex_forget();
     vram_pool = pvr_mem_available();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
@@ -7421,6 +8203,7 @@ static void menu_pvr_start(void) {
     pvr_init_defaults();
     shadow_tex_forget();
     sun_tex_forget();
+    matcap_tex_forget();
     fog_sent_valid = 0;
 }
 
@@ -7455,6 +8238,7 @@ static void render_drain(void) {
 }
 
 static void frame_counters_reset(void) {
+    if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);
     frame_triangles = 0;
     frame_vertices = 0;
     frame_chunks = 0;
@@ -7463,6 +8247,7 @@ static void frame_counters_reset(void) {
     /* the sim ran before this render: snapshot and clear its counters, and the culling counters of the render before */
     perf_counters_read_reset(&perf_frame);
     coll_stats_read_reset(&coll_frame);
+    amove_frame_read_reset(&amove_f);
     cull_walks_f = portal_walks;cull_ovf_f = prof_portal_overruns;cull_rej_f = prof_rect_rejected;
     cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
     prof_portal_overruns = prof_rect_rejected = prof_rect_bypassed = prof_clip_emit = 0;
@@ -7470,10 +8255,11 @@ static void frame_counters_reset(void) {
     sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
     for(int i=0;i<4;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
     refl_us_f = prof_refl_us; prof_refl_us = 0;
-    sheen_new_f = prof_sheen_new; sheen_hit_f = prof_sheen_hit; prof_sheen_new = prof_sheen_hit = 0; sheen_frame++;
+    mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;
     for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
     part_f[0] = prof_part_vtx_us;part_f[1] = prof_part_tri_us;part_f[2] = prof_parts;part_f[3] = prof_part_tris;
     prof_part_vtx_us = prof_part_tri_us = prof_parts = prof_part_tris = 0;
+    memcpy(pcull_f, prof_pcull, sizeof(pcull_f));memset(prof_pcull, 0, sizeof(prof_pcull));
     hud_game_profile(hud_prof_f, &hud_pips_f);
 }
 
@@ -7485,17 +8271,25 @@ static int chunk_key_cmp(const void *a, const void *b) {
 /* The chunks that can be seen this frame (cluster visible, inside the view), nearest first. */
 static void build_chunk_order(void) {
     chunk_order_count = 0;
+    door_leak_chunks = 0;
     uint32_t group_tested = 0xFFFFFFFFu;
     int group_visible = 0;
     for (uint32_t i = 0; i < counts[2]; i++) {
         const bsp_chunk *c = &chunks[i];
-        int wanted;
+        int wanted, leak = 0;
+        const uint64_t gate = chunk_gate && door_gate_seen ? chunk_gate[i] & door_gate_seen : 0;
         if (chunk_owner) {   /* any visible owner cluster */
             const uint32_t *own = chunk_owner[i];
             wanted = ((own[0] & vis_bits[0]) | (own[1] & vis_bits[1]) | (own[2] & vis_bits[2]) | (own[3] & vis_bits[3]) |
                       (own[4] & vis_bits[4]) | (own[5] & vis_bits[5]) | (own[6] & vis_bits[6]) | (own[7] & vis_bits[7])) != 0;
-        } else wanted = visible[c->cluster];
-        if (!wanted)
+            if (!wanted && gate)   /* the flood dropped it, a gated portal's leak rule keeps it while the home PVS still lists one of its clusters */
+                leak = ((own[0] & vis_pvs_bits[0]) | (own[1] & vis_pvs_bits[1]) | (own[2] & vis_pvs_bits[2]) | (own[3] & vis_pvs_bits[3]) |
+                        (own[4] & vis_pvs_bits[4]) | (own[5] & vis_pvs_bits[5]) | (own[6] & vis_pvs_bits[6]) | (own[7] & vis_pvs_bits[7])) != 0;
+        } else {
+            wanted = visible[c->cluster];
+            if (!wanted && gate) leak = vis_pvs_bits[c->cluster >> 5] >> (c->cluster & 31) & 1;
+        }
+        if (!wanted && !leak)
             continue;
         if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
             const float *k = chunk_cone[i];
@@ -7509,12 +8303,13 @@ static void build_chunk_order(void) {
                 bsp_chunk box = chunks[g];
                 memcpy(box.lo, group_box[g], 12); memcpy(box.hi, group_box[g] + 3, 12);
                 group_tested = g;
-                group_visible = chunk_in_view(&box, g);
+                group_visible = chunk_in_view(&box, g, group_gate && door_gate_seen && (group_gate[g] & door_gate_seen) != 0);
             }
             if (!group_visible)
                 continue;
-        } else if (!chunk_in_view(c, i))
+        } else if (!chunk_in_view(c, i, gate != 0))
             continue;
+        door_leak_chunks += leak;
         /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
          * the first thing dropped when the budget ran out */
         float d[3];
@@ -7890,7 +8685,9 @@ static void gsky_load(int sky) {
             uint16_t kind;
             uint32_t base;
             memcpy(&kind, sh + 6, 2); memcpy(&base, sh + 8, 4);
-            int entry = base == WPN_NONE ? -1 : find_entry(base, 0);
+            /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
+             * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
+            int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)(base >> 16));
             gpu_texture *t = texture_for(entry);
             if (!t) continue;
             gsky_part_t *gp = &gsky.part[gsky.np];
@@ -7984,14 +8781,17 @@ static void update_fog(void) {
     atmofog_update(&fog_state, &target, cam);
     float density, start, maximum;
     fog_on = atmofog_resolve(&fog_state.cur, &density, &start, &maximum);
-    if (fog_on && (!fog_sent_valid || memcmp(&fog_sent, &fog_state.cur, sizeof(fog_sent)))) {
+    /* VIDEO draw distance under 100%: the fog turns opaque at the nearer far clip (atmofog_table_clipped, a Dreamcast departure) */
+    float clip = !cinema_mode && draw_scale < 1.0f ? far_gameplay : 0.0f;
+    if (fog_on && (!fog_sent_valid || clip != fog_sent_clip || memcmp(&fog_sent, &fog_state.cur, sizeof(fog_sent)))) {
         static float table[ATMOFOG_TABLE];
         float far_depth;
-        atmofog_table(&fog_state.cur, table, &far_depth);
+        atmofog_table_clipped(&fog_state.cur, clip, table, &far_depth);
         pvr_fog_table_color(1.0f, fog_state.cur.color[0], fog_state.cur.color[1], fog_state.cur.color[2]);
         pvr_fog_far_depth(far_depth);
         pvr_fog_table_custom(table);
         fog_sent = fog_state.cur;
+        fog_sent_clip = clip;
         fog_sent_valid = 1;
     }
 }
@@ -8018,9 +8818,11 @@ static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay;
     set_camera();
+    reflection_reach = reflection_far * reflection_zoom();
     flashlight_aim_update();
     screen_consts();
     gsky_xf_frame = 0;
+    fp_skin_ready = 0;
     compute_visibility();
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
@@ -8034,6 +8836,7 @@ static void render_world(void) {
     }
     update_fog();
     light_frame++;      /* placement_lighting: one update per placement this frame */
+    detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
     build_chunk_order();
     visible_clusters = 0;
@@ -8100,14 +8903,17 @@ static void render_world(void) {
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
-    {   /* VMU diagnostics: twice a second is plenty, maple writes are slow */
+    {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
         uint64_t now_ms = timer_ms_gettime64();
         if (now_ms >= vmu_next_ms) {
             vmu_next_ms = now_ms + 500;
-            unsigned ram, vram;
-            sys_usage(&ram, &vram);
-            vmu_diag_update(frame_triangles, frame_vertices, ram, vram, cam[0], cam[1], cam[2], yaw);
+            vmu_stats_t st = { .fps = fps_shown, .tris = frame_triangles, .verts = frame_vertices, .peak_tris = prof_peak_tris,
+                               .frame_ms = frame_profile.valid ? (float)frame_profile.frame_ms : 0.0f, .worst_ms = prof_worst_ms,
+                               .cpu = stats_valid ? stats_cpu : 0, .gpu = stats_valid ? stats_gpu : 0,
+                               .x = cam[0], .y = cam[1], .z = cam[2], .yaw = yaw };
+            sys_usage(&st.ram, &st.vram);
+            vmu_screens_show(pause_menu ? pause_menu->vmu_screen : NULL, &st);
         }
     }
     uint64_t end=timer_us_gettime64();
@@ -8173,6 +8979,7 @@ static void script_camera_set_relative(uint32_t index, uint32_t name) {
 
 static void render(void) {
     script_camera_follow();
+    pvr_free_valid = 0;   /* texture retries read a per-frame copy of the free VRAM */
     if(campaign_mode && !(scam.on && scam.have) && chase_view_on) {
         /* The seated player's third person camera (vehicles spec D10) and the ease between it and the first person view (chasecam.h): like the scripted
          * and the dead camera it is swapped in for the frame, gameplay keeps the body's eye. following_camera_update fixes the field of view at 70
@@ -8322,6 +9129,7 @@ static int resident_pause(void) {
             memset(&textures[i],0,sizeof(textures[i]));
         }
         free(bump_basis); bump_basis=NULL;
+        free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool=NULL; detail_pool_slot=NULL; detail_pool_stamp=NULL; detail_pool_used=0;
     }
     if(pause_menu->dirty) {
         settings_save(pause_menu);pause_menu->dirty=0;
@@ -8402,6 +9210,7 @@ static int restore_checkpoint(void) {
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
     gameplay=checkpoint.combat;devices=checkpoint.doors;weapon=checkpoint.weapon;ai_state=checkpoint.ai;
+    amove_reset_all();   /* the mover's per actor state is not in the snapshot: every actor starts again as biped_new does (the positions come back with it) */
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
     actor_death_reset(0);   /* M4: the bodies and the pending weapon drops belong to deaths the revert undid; the animators came back with the snapshot */
@@ -8760,29 +9569,10 @@ static void body_devices_clip(const float a[3],const float b[3],float head,coll_
     if(f<t->fraction) { t->fraction=f;memcpy(t->normal,n,12);t->material=COLL_MATERIAL_NONE;t->push[0]=t->push[1]=0.0f; }
 }
 
-/* A low coll-tag lip is a step, not a wall.  The ordinary COLL_STEP path only sees the static BSP, so try the same raised
- * walk after a machine blocked the level path.  This is deliberately a clearance test, never a sideways nudge: a closed door,
- * a tall jamb or any ceiling still blocks. */
-static int device_step(const float origin[3],const float delta[3],float head,float pos[3]) {
-    float raised[3]={origin[0],origin[1],origin[2]+COLL_STEP};
-    coll_trace_t t={.fraction=1.0f};
-    coll_trace_body_height(origin,raised,head,&t);body_devices_clip(origin,raised,head,&t);
-    if(t.fraction<1.0f) return 0;
-    float flat[3]={delta[0],delta[1],0.0f};
-    coll_slide_height(raised,flat,head);
-    t.fraction=1.0f;body_devices_clip((float[3]){origin[0],origin[1],origin[2]+COLL_STEP},raised,head,&t);
-    if(t.fraction<1.0f) return 0;
-    float down[3]={raised[0],raised[1],raised[2]-COLL_STEP*1.5f};
-    t.fraction=1.0f;coll_trace_body_height(raised,down,head,&t);body_devices_clip(raised,down,head,&t);
-    if(t.fraction>=1.0f || t.normal[2]<0.7f) return 0;
-    raised[2]+=(down[2]-raised[2])*t.fraction;
-    float old_x=pos[0]-origin[0],old_y=pos[1]-origin[1],new_x=raised[0]-origin[0],new_y=raised[1]-origin[1];
-    if(new_x*new_x+new_y*new_y<=old_x*old_x+old_y*old_y+1e-6f) return 0;
-    memcpy(pos,raised,12);
-    return 1;
-}
-
-/* Static BSP handles stairs; moving door panels then clip that motion. */
+/* The FALLBACK mover (no .dcm, a stale one, a short heap: amove_on() is 0): the static BSP slide with no step-up (coll_slide_height), then the moving door panels clip that
+ * motion. A low door lip is a wall here. The old device_step (a second step-up invention, for the door lips) was removed with the BSP one; measured with the REAL open pose
+ * (tests/door_open_walk_test.c, docs/PERF_NOTES.md "K2-C3"): in a10 and d40 about 2.5% of the door-axis lines of the open pose end at a threshold a 0.12 wu raise would clear, the
+ * rest pass or meet a panel standing beside the opening. The fallback: a disc cannot lack the files (a missing .dcm is a build failure, tests/test_campaign_staging.py), but a short heap can still select it (a30 pod and bridge are stuck then). */
 static int move_body(float pos[3],const float delta[3],float head) {
     float origin[3];memcpy(origin,pos,12);
     int blocked=coll_slide_height(pos,delta,head);
@@ -8793,7 +9583,6 @@ static int move_body(float pos[3],const float delta[3],float head) {
     float feet_n[3],feet_frac=devices_trace(&devices,origin,pos,COLL_RADIUS,feet_n);
     if(feet_frac<frac) { frac=feet_frac;memcpy(n,feet_n,12); }
     if(frac<1) {
-        if(device_step(origin,delta,head,pos)) return 0;
         shz_vec3_t start=shz_vec3_init(origin[0],origin[1],origin[2]);
         shz_vec3_t finish=shz_vec3_init(pos[0],pos[1],pos[2]);
         shz_vec3_t motion=shz_vec3_sub(finish,start);
@@ -8811,14 +9600,147 @@ static int move_body(float pos[3],const float delta[3],float head) {
     return blocked;
 }
 
-static int actor_move(void *user,float pos[3],const float delta[3]) {
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,timer_us_gettime64());
-    (void)user;pos[2]+=COLL_RADIUS;
-    PERF_ADD(trace_move);
-    int blocked=move_body(pos,delta,COLL_HEAD);
-    coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
-    frame_profile_enter(&frame_profile,job,timer_us_gettime64());
+/* ---- the gameplay actors on OpenCE's biped mover (src/actor_mover.c over src/bipmove.c; docs/PERF_NOTES.md "Actors on OpenCE's mover") ----
+ * OpenCE: bipeds.c biped_update_moving :3534 -> biped_update_physics :2371 -> collision_move_pill :2633 (the AI biped is ONE sphere, biped_get_physics_pill :664), the support rule
+ * :2842 decides the ground plane and the airborne flag, gravity :2432. The mover owns the state of every actor slot (ground plane, velocity, airborne); the old coll_slide_height path
+ * (move_body + coll_ground below) runs when the BSP has no .dcm or the mover refused to load (amove_load printed why); since K2 it has no step-up.
+ * Not features of the move yet (bipmove.h "Objects"): the door panels. They clip the finished step as before (devices_trace, the sphere of the biped's radius), stopping at the
+ * contact and sliding the rest of the step along it through the mover once. Door lips are WALLS for an actor on this path (and for the player's: K2-C3 measured how many, tests/door_open_walk_test.c).
+ * Placed scenery is a feature source of the mover itself (objcoll.c objcoll_gather -> bipmove.c append_part: stage 6, collisions.c:930-960), no post clip. */
+static amove_body_t actor_who(const gameplay_actor_t *a) {
+    amove_body_t w={a->id,a->variant_tag,a->kind,0,a->yaw};
+    return w;
+}
+static float bip_world_clip(const float origin[3],const float pos[3],float radius,float lift,float normal[3]) {
+    float f=1.0f;
+    if(campaign_mode && devices.count) {
+        float a[3]={origin[0],origin[1],origin[2]+lift},b[3]={pos[0],pos[1],pos[2]+lift},n[3];
+        f=devices_trace(&devices,a,b,radius,n);
+        if(f<1.0f) memcpy(normal,n,12);
+    }
+    return f;
+}
+/* One step of a body that keeps state, then the door panel clip. pos = feet. Returns 1 when blocked. */
+static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const float delta[3]) {
+    float origin[3];memcpy(origin,pos,12);
+    int blocked=amove_step(body,who,gameplay.tick,pos,delta);
+    float radius=amove_radius(who),lift=amove_origin_lift(who),n[3];
+    float f=bip_world_clip(origin,pos,radius,lift,n);
+    if(f<1.0f) {
+        shz_vec3_t start=shz_vec3_init(origin[0],origin[1],origin[2]),finish=shz_vec3_init(pos[0],pos[1],pos[2]);
+        shz_vec3_t rest=shz_vec3_scale(shz_vec3_sub(finish,start),1.0f-f),contact=shz_vec3_lerp(start,finish,f),normal=shz_vec3_init(n[0],n[1],n[2]);
+        rest=shz_vec3_sub(rest,shz_vec3_scale(normal,shz_vec3_dot(rest,normal)));
+        pos[0]=contact.x;pos[1]=contact.y;pos[2]=contact.z;
+        amove_moved(body,pos);
+        float leg[3]={rest.x,rest.y,0.0f};
+        if(leg[0]*leg[0]+leg[1]*leg[1]>1.0e-8f) {   /* the rest of the step along the panel, through the mover (the walls still count) */
+            float mid[3];memcpy(mid,pos,12);
+            amove_step(body,who,gameplay.tick,pos,leg);
+            float g=bip_world_clip(mid,pos,radius,lift,n);
+            if(g<1.0f) { for(int k=0;k<3;k++) pos[k]=mid[k]+(pos[k]-mid[k])*g;amove_moved(body,pos); }
+        }
+        blocked=1;
+    }
     return blocked;
+}
+/* The stateless walk of a kind (steering probes, a body with no slot): nothing is stored. Returns 1 when blocked. */
+static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],float *reach) {
+    float origin[3];memcpy(origin,pos,12);
+    float r=1.0f;
+    int blocked=amove_probe_reach(who,pos,delta,&r);
+    float n[3],f=bip_world_clip(origin,pos,amove_radius(who),amove_origin_lift(who),n);
+    if(f<1.0f) { for(int k=0;k<3;k++) pos[k]=origin[k]+(pos[k]-origin[k])*f;blocked=1;r*=f; }
+    if(reach) *reach=r;   /* the share of the walk the body got along its own path (a slope is not a block), then the door / prop clip */
+    return blocked;
+}
+
+/* ---- the player on the same mover (src/actor_mover.c amove_player_step; docs/PERF_NOTES.md "K2: the player on OpenCE's mover") ----
+ * OpenCE: the player runs the same biped_update_moving :3534 -> biped_update_physics :2371 -> collision_move_pill :2633 as every biped, with a pill (biped_get_physics_pill :664:
+ * height from the crouch blend) instead of one sphere. The port keeps its own velocity model (speed, instant acceleration, jump, crouch blend, gravity) and the mover only turns it
+ * into a position and a ground / airborne answer. Like the actors the door panels clip the finished step (both spheres of the pill), the rest of the step slides along the level
+ * (and its scenery, which is a feature source of the mover) through the mover; a panel top the body lands on is its floor (the extended a30 bridge). */
+static float player_clip(void *user,const float a[3],const float b[3],float height,float normal[3]) {
+    float f=1.0f,r=amove_player_radius();
+    (void)user;
+    if(!(campaign_mode && devices.count)) return f;
+    for(int s=0;s<2;s++) {
+        float pa[3]={a[0],a[1],a[2]+(s ? height : 0.0f)},pb[3]={b[0],b[1],b[2]+(s ? height : 0.0f)};
+        float n[3],df=devices_trace(&devices,pa,pb,r,n);
+        if(df<f) { f=df;memcpy(normal,n,12); }
+    }
+    return f;
+}
+/* One frame of the walking player. feet = the lower sphere's centre. move = the world xy step (the port's desired velocity times dt). Updates fall_speed (wu/s down) and grounded;
+ * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
+static int player_walk_bip(float feet[3],const float move[3],const float heading[2],float dt,float head,float *fall_speed,int *grounded,float *impact) {
+    uint64_t t0=timer_us_gettime64();
+    float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
+    amove_player_in_t in={{move[0],move[1]},{heading[0],heading[1]},dt,crouch,*fall_speed,!*grounded};
+    amove_player_out_t out;
+    float origin[3];
+    *impact=0.0f;
+    if(amove_player_step(&in,feet,&out)) return 0;
+    memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
+    *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
+    amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
+    amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);
+    if(clip.on_floor) {   /* a floor the mover does not know: a panel, the bridge */
+        if(!out.grounded) *impact=*fall_speed>0.0f ? *fall_speed : 0.0f;
+        *fall_speed=0.0f;*grounded=1;
+        amove_player_on_floor(clip.floor_normal);
+    } else if(clip.ceiling && *fall_speed<0.0f) *fall_speed=0.0f;   /* a jump under a lintel */
+    amove_add_us((uint32_t)(timer_us_gettime64()-t0));
+    return out.blocked;
+}
+
+/* The stateless move (gameplay_world_t.move, the steering probes' fallback, a corpse with the mover off). */
+static int actor_move(void *user,float pos[3],const float delta[3]) {
+    uint64_t t0=timer_us_gettime64();
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);
+    (void)user;
+    PERF_ADD(trace_move);
+    int blocked;
+    if(amove_on()) {
+        amove_body_t who={GP_INVALID_ID,GP_INVALID_ID,GP_MARINE,0,0.0f};   /* no identity: the marine's row (the radius and slope limit of the most common biped) */
+        blocked=bip_probe(&who,pos,delta,NULL);
+    } else {
+        pos[2]+=COLL_RADIUS;
+        blocked=move_body(pos,delta,COLL_HEAD);
+        coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    }
+    uint64_t t1=timer_us_gettime64();
+    frame_profile_enter(&frame_profile,job,t1);
+    if(amove_on()) amove_add_us((uint32_t)(t1-t0));
+    return blocked;
+}
+/* gameplay_world_t.move_actor: the walking actor in `slot` (gameplay.c move_actor and the melee advance). */
+static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]) {
+    if(!amove_on() || slot<0 || slot>=GP_MAX_ACTORS) return actor_move(user,pos,delta);
+    uint64_t t0=timer_us_gettime64();
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);
+    PERF_ADD(trace_move);
+    amove_body_t who=actor_who(&gameplay.actors[slot]);
+    int blocked=bip_step((unsigned)slot,&who,pos,delta);
+    uint64_t t1=timer_us_gettime64();
+    frame_profile_enter(&frame_profile,job,t1);
+    amove_add_us((uint32_t)(t1-t0));
+    return blocked;
+}
+/* Gravity for the actors that are in the air and did not walk (amove_settle): OpenCE runs the physics of every biped every tick. */
+static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
+    (void)user;
+    if(body>=GP_MAX_ACTORS) return 0;   /* a corpse only slides with its clip (corpse_tick) */
+    gameplay_actor_t *a=&gameplay.actors[body];
+    if(!a->occupied || a->state==GP_DEAD || a->dormant || (a->ai_flags&GP_AI_SEATED)) return 0;
+    out->pos=a->pos;out->who=actor_who(a);
+    return 1;
+}
+static void actor_fall_kills(void);   /* below, with combat_world */
+static void actor_settle(void) {
+    if(!amove_on()) return;
+    uint64_t t0=timer_us_gettime64();
+    if(amove_settle(gameplay.tick,settle_slot_of,NULL)) amove_add_us((uint32_t)(timer_us_gettime64()-t0));
+    actor_fall_kills();
 }
 
 /* ---- M4: persistent actor animators, pings, deaths and bodies (docs/WEAPON_AUDIT.md M4) ----
@@ -9317,6 +10239,20 @@ static int corpse_motion(void *user, uint32_t tag, int clip, int frame, float ou
 
 /* The bodies' root motion to this tick. corpse_step moves a body freely; the move is taken back and made through the BSP and the door
  * panels like an actor's (actor_move), so a falling body slides to the wall and settles on the floor, never through it. */
+/* A body's slide with the clip's root motion. OpenCE mover: a dead biped runs the same physics (bipeds.c:3643-3774, BIPMOVE_IN_DEAD: no walkable surface) with the row of the
+ * unit it was (found by the actor id: the gameplay slot stays "dying" for the clip); a body whose actor is gone slides as a marine. */
+static void corpse_move(int slot,corpse_t *c,const float delta[3]) {
+    if(!amove_on()) { actor_move(NULL,c->pos,delta);return; }
+    uint64_t t0=timer_us_gettime64();
+    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);
+    PERF_ADD(trace_move);
+    amove_body_t who={c->actor_id,GP_INVALID_ID,GP_MARINE,1,c->yaw};
+    for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==c->actor_id) { who.variant_tag=gameplay.actors[k].variant_tag;who.kind=gameplay.actors[k].kind;break; }
+    bip_step((unsigned)(GP_MAX_ACTORS+slot),&who,c->pos,delta);
+    uint64_t t1=timer_us_gettime64();
+    frame_profile_enter(&frame_profile,job,t1);
+    amove_add_us((uint32_t)(t1-t0));
+}
 static void corpse_tick(uint32_t now) {
     float before[CORPSE_MAX][3];
     for (int i = 0; i < CORPSE_MAX; i++) memcpy(before[i], corpse_pool.c[i].pos, 12);
@@ -9327,7 +10263,7 @@ static void corpse_tick(uint32_t now) {
         if (!c->used || (delta[0] == 0.0f && delta[1] == 0.0f)) continue;
         memcpy(c->pos, before[i], 12);
         if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3762-3834) */
-        actor_move(NULL, c->pos, delta);
+        corpse_move(i, c, delta);
     }
 }
 
@@ -9673,6 +10609,15 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
 static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL,world_trace_n,world_trace_m,world_trace_sight,world_coarse_vis};
+static void actor_fall_kills(void) {
+    for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:837-850 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
+                                          * actor over a hole in the collision does not fall forever and stay in the living count. Run after gameplay_update, not inside the actor loop. Departure: only this
+                                          * branch of the fall (no harmful fall damage, no hard landing freeze), see actor_mover.c */
+        if(!amove_fell((unsigned)i)) continue;
+        gameplay_actor_t *a=&gameplay.actors[i];
+        if(a->occupied && a->state!=GP_DEAD) gameplay_damage_actor(&gameplay,i,10000,&combat_world);
+    }
+}
 
 /* hs damage_object on the player (work item F, a30 con_emitter_death): objects/damage.c object_cause_damage :1458 draws real_random_range(damage_lower_bound, damage_upper_bound) of the damage
  * effect (scale and multiplier 1, no owner team: no difficulty factor) and the shield and body pools take it (gameplay raw damage, the player's cyborg rows of the tag are 1.0: the compiler
@@ -9713,17 +10658,31 @@ static const void *ai_nav_source;
 static int ai_cluster(void *user,const float p[3]) { (void)user;return cluster_at(p); }
 static float ai_trace(void *user,const float a[3],const float b[3]) { return world_trace_sight(user,a,b); }   /* the firing position LOS: ai_test_line_of_sight (actor_firing_position.c:1523), two-sided ignored (phase 6) */
 /* WP7: can the body walk a -> b? The steering's corner skip, detour probes and reachability penalty ask the REAL body move (actor_move: both spheres,
- * the step up and the slide), not a sphere sweep: a sweep at the body's height passed over sills between 0.12 and 0.15 wu that the body cannot climb
+ * the OpenCE mover's climb and slide), not a sphere sweep: a sweep at the body's height passed over sills between 0.12 and 0.15 wu that the body cannot climb
  * and sent a stuck unit into the same obstacle again (harness, docs/PERF_NOTES.md "AI movement (WP7)"). a and b are at the same height (ai.c adds
  * AI_PATH_LIFT to the feet). Returns the fraction of the way the body got (1: all of it). */
-static float ai_body_trace(void *user,const float a[3],const float b[3]) {
+static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) {
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
     float length=shz_sqrtf(delta[0]*delta[0]+delta[1]*delta[1]);
     if(length<1.0e-4f) return 1.0f;
-    actor_move(user,pos,delta);
+    if(actor && amove_on()) {   /* OpenCE mover: the stateless probe of THIS actor's biped row, nothing of its state is touched. The mover keeps its speed along a slope, so the answer is the
+                                 * share of the walk it covered (amove_probe_reach), not the xy it made; a drop it would fall off counts as blocked there */
+        uint64_t t0=timer_us_gettime64();
+        unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);
+        PERF_ADD(trace_move);
+        amove_body_t who=actor_who(actor);
+        float reach=1.0f;
+        bip_probe(&who,pos,delta,&reach);
+        uint64_t t1=timer_us_gettime64();
+        frame_profile_enter(&frame_profile,job,t1);
+        amove_add_us((uint32_t)(t1-t0));
+        return reach>=0.999f ? 1.0f : reach;
+    } else actor_move(user,pos,delta);
     float made=shz_sqrtf((pos[0]-a[0])*(pos[0]-a[0])+(pos[1]-a[1])*(pos[1]-a[1]));
     return made>=0.999f*length ? 1.0f : made/length;
 }
+static float ai_body_trace(void *user,const float a[3],const float b[3]) { return ai_body_trace_for(user,NULL,a,b); }
+static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) { return ai_body_trace_for(user,actor,a,b); }
 static int level_cl_status(void *user,uint32_t ref) { (void)user;return ai_command_list_status(&ai_state,&ai_data,&campaign,ref); }
 static int level_ai_status(void *user,uint32_t ref) { (void)user;return ai_status(&ai_state,&campaign,&gameplay,ref); }   /* hs ai_status (ai_script.c:2988) */
 
@@ -10599,6 +11558,7 @@ static void vehicle_lost_riders(void) {
 }
 
 static void vehicle_riders_frame(void) {
+    memset(actor_vehicle, 0, sizeof(actor_vehicle));   /* rebuilt below: the vehicle each seated AI rider is in (OBJECT DISTANCE: the crew follows its vehicle's reach) */
     vehicle_lost_riders();
     for (int k; (k = vehicle_pop_pilot_kill(&vehicles)) >= 0;) vehicle_pilot_die(k);   /* P-C4: a flight that ended with `die` */
     vehicle_ride_bind(&vehicles, vehicle_ride_slot, NULL);   /* P-C3: the reserved dropship seats find their actors (or lose a dead unit) */
@@ -10618,6 +11578,7 @@ static void vehicle_riders_frame(void) {
             continue;
         }
         const vehicle_t *v = &vehicles.v[vi];
+        actor_vehicle[slot] = (uint8_t)(vi + 1);
         if (v->type >= VEHICLE_TYPES_MAX) continue;
         const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
         float seat_w[3];
@@ -11119,7 +12080,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     if (tex_cap_on)
         printf("TEXCAP: performance cap, %lu textures halved (%lu KB saved), %lu over 128 px kept (no mip chain)\n", (unsigned long)tex_cap_stats.capped,
                (unsigned long)(tex_cap_stats.saved_bytes / 1024), (unsigned long)tex_cap_stats.kept_no_mips);
-    vmu_icon_show();
+    vmu_screens_show(pause_menu ? pause_menu->vmu_screen : NULL, NULL);   /* the logo now; the live screens from the first frame */
     loading_show("Loading HUD","tags.pak");
     hud_game_ready();aim_tags_load();   /* the HUD and aim tags read here, not on the first frame */
     rumble_init();
@@ -11306,12 +12267,17 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
-                 * camera height following it (a10 cyborg: 0.2 s). Standing is held back while the head sphere would hit a ceiling. */
+                 * camera height following it (a10 cyborg: 0.2 s). A body that cannot stand stays crouched: on the OpenCE mover that is the exact standing pill against the features
+                 * (bipeds.c:3044 BIPMOVE_OUT_CANNOT_STAND, which sets animation->crouching :4038, so the blend turns back down); the fallback mover keeps its head sphere trace. */
                 int want_crouch=crouch_latched;
+                float eye=coll_eye_offset(player_head),feet_z=cam[2]-eye;
+                if(!want_crouch && player_head<COLL_HEAD && amove_on()) {
+                    float base[3]={cam[0],cam[1],feet_z};
+                    if(amove_player_cannot_stand(base)) want_crouch=1;
+                }
                 float target=want_crouch?COLL_CROUCH_HEAD:COLL_HEAD,step=(COLL_HEAD-COLL_CROUCH_HEAD)*dt*(1.0f/COLL_CROUCH_TIME);
                 float desired=player_head<target?fminf(player_head+step,target):fmaxf(player_head-step,target);
-                float eye=coll_eye_offset(player_head),feet_z=cam[2]-eye;
-                if(desired>player_head) {
+                if(desired>player_head && !amove_on()) {
                     float from[3]={cam[0],cam[1],feet_z+player_head},end[3]={cam[0],cam[1],feet_z+desired};
                     if(world_trace(NULL,from,end,COLL_RADIUS)<1) desired=player_head;
                 }
@@ -11379,7 +12345,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if (st->buttons & CONT_DPAD_DOWN) brightness -= 0.6f * dt;
                 if (brightness < 0.3f) brightness = 0.3f;
                 if (brightness > 3.0f) brightness = 3.0f;
-                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats = (show_stats + 1) % 3;
+                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats = (show_stats + 1) % 4;
             }
             /* world units / s: 1 wu is ~3 m. Walking is the Chief's run, about 1.6 wu/s (4.9 m/s). */
             float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
@@ -11459,7 +12425,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 float head=campaign_mode?player_head:COLL_HEAD,eye=coll_eye_offset(head);
                 float feet[3] = { cam[0], cam[1], cam[2] - eye };
                 float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(fwd_axis[0], fwd_axis[1]));
-                if (flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
+                int bip = amove_on();   /* the player walks on OpenCE's mover (src/actor_mover.c) when this BSP's .dcm loaded; else the old trace mover below */
+                if (!bip && flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
                     PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
@@ -11474,6 +12441,19 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                     }
                     rumble_impulse(1.0f,0.3f,3,0.0f,0.0f,0);   /* OpenCE bipeds.c jump impulse */
                 }
+                if (bip) {   /* one mover call: the same velocity model (speed, jump, crouch, gravity 3.2), the position, support and airborne answer are OpenCE's */
+                    float move[3] = { 0, 0, 0 }, heading[2] = { 1, 0 }, impact;
+                    if (flat2 > 0.0001f) {
+                        float inv_flat = shz_inv_sqrtf(flat2);
+                        heading[0] = fwd_axis[0] * inv_flat; heading[1] = fwd_axis[1] * inv_flat;
+                        move[0] = heading[0] * fwd + right_axis[0] * strafe; move[1] = heading[1] * fwd + right_axis[1] * strafe;
+                    }
+                    PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, player_walk_bip(feet, move, heading, dt, head, &fall_speed, &grounded, &impact));
+                    if (!was_grounded && grounded && !cinema_mode) {
+                        float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
+                        footstep_player_land(impact, floor_feet);
+                    }
+                } else {
                 fall_speed += 3.2f * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
                 coll_trace_t t;
@@ -11487,6 +12467,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 if (!was_grounded && grounded && !cinema_mode) {
                     float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                     footstep_player_land(impact, floor_feet);
+                }
                 }
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
@@ -11613,6 +12594,7 @@ after_input:
             PROFILE_JOB(FP_AI, ai_frame(dt));
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
+            PROFILE_JOB(FP_PHYSICS, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
                 const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
                 if(pd && pd->render_class==WPN_RENDER_MODEL && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);
@@ -11705,7 +12687,7 @@ cleanup:
     rumble_clear();
     rumble_shutdown();
     render_drain();
-    vmu_icon_clear();
+    vmu_screens_clear();
     aivox_shutdown(&aivox);   /* before sfx_shutdown: the voices it started play out of clips that unload */
     footstep_free();   /* before sfx_shutdown: the clips it started are gone with it */
     ambient_shutdown();   /* its loops hold channels snd_sfx_stop_all skips and play out of the clips sfx_shutdown unloads */
@@ -11780,6 +12762,23 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
     return 0;
 }
 
+/* The idle of a biped's own stand weapon class (units.c:8151 unit_set_or_test_seat_and_weapon_label with unit_get_current_weapon_label :10163):
+ * the class of the weapon it holds (the actor CINEMATIC_HELD_BASE + its index, build_cinematics.py attach_held_weapons), "unarmed" without one.
+ * A model whose graph has no such row (anims.pak DCWC) keeps its default idle, which prefers the pistol class. */
+static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_actor_t *a,const model_t *m) {
+    if(a->kind!=1 || !m->graph) return m->idle;
+    unsigned k=WPN_TYPES;
+    for(uint32_t j=0;j<frame->actor_count;j++) {
+        if(frame->actors[j].object_index!=CINEMATIC_HELD_BASE+a->object_index) continue;
+        for(unsigned w=0;w<WPN_TYPES;w++) {
+            const wpn_def_t *d=weapon_def(w);
+            if(d->tag!=WPN_NONE && d->model_tag==frame->actors[j].model_tag) { k=w;break; }
+        }
+        break;
+    }
+    return m->stance_idle[k]>=0 ? m->stance_idle[k] : m->idle;
+}
+
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */
 #define CINEMATIC_FLOOR_DROP 1.0f
 static int cinematic_models(const cinematic_frame_t *frame) {
@@ -11797,7 +12796,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
-        memcpy(p->pos,a->position,12);rotation(a->yaw,a->pitch,a->roll,p->r);
+        memcpy(p->pos,a->position,12);rotation(a->yaw+a->offset[3],a->pitch,a->roll,p->r);   /* OP_OFFSET yaw: Rz about world up, outermost */
         if(a->path>=0 && coll_loaded()) {   /* a baked path has no height (x, y, yaw only): the unit follows the floor, as a biped under recorded control does */
             float top[3]={p->pos[0],p->pos[1],p->pos[2]+CINEMATIC_FLOOR_RISE},bottom[3]={p->pos[0],p->pos[1],p->pos[2]-CINEMATIC_FLOOR_DROP};
             coll_trace_t ft;
@@ -11819,7 +12818,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             int frames = anim_frame_count(&models[model].cinema_set, p->anim.anim);
             if (frames > 0 && p->anim.t > frames - 1) p->anim.t = (float)(frames - 1);
         } else {
-            p->anim.anim = models[model].idle;
+            p->anim.anim = cinematic_stance_idle(frame,a,&models[model]);
         }
         if(p->anim.anim>=0 && !p->cinema_anim && locomotion<0) {
             int frames=anim_frame_count(&models[model].graph->set,p->anim.anim);
@@ -11831,6 +12830,9 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             float dx=placements[j].pos[0]-p->pos[0],dy=placements[j].pos[1]-p->pos[1],dz=placements[j].pos[2]-p->pos[2];
             if(dx*dx+dy*dy+dz*dz<.01f) placements[j].hidden=1;
         }
+        /* dce-map-editor OP_OFFSET (Dreamcast departure): after the floor snap and the static-prop match above, both of which
+         * compare the unmoved position; cinematic_mount below carries every child of this actor with the offset pose */
+        p->pos[0]+=a->offset[0];p->pos[1]+=a->offset[1];p->pos[2]+=a->offset[2];
     }
     uint8_t state[CINEMATIC_MAX_ACTORS]={0};
     for(unsigned i=0;i<frame->actor_count;i++) if(cinematic_mount(frame,i,state)<0) return -1;
@@ -11970,6 +12972,7 @@ static void preload_model_textures(int heroes_only) {
         if(!name) { snprintf(fallback,sizeof(fallback),"texture tag %lu",(unsigned long)entries[entry].tag);name=fallback; }
         loading_show("Loading actor texture",name);
         texture_for_scope(entry, models[i].character && slot<models[i].shaders ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE);
+        if(slot<models[i].shaders) textures[entry].shrink_ok=1;
       }
     }
 }
@@ -11977,12 +12980,11 @@ static void preload_model_textures(int heroes_only) {
 static int preload_scene_models(unsigned scene,unsigned bsp) {
     if (preload_scene_model_data(scene, bsp) < 0) return -1;
     if(max_part_vertices>max_chunk_vertices) {
-        free(xf);free(xf_out);free(xf_argb);free(xf_oargb);free(xf_scr);max_chunk_vertices=max_part_vertices;
+        free(xf);free(xf_out);free(xf_argb);free(xf_scr);max_chunk_vertices=max_part_vertices;
         xf=memalign(32,(size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
         xf_argb=memalign(32,(size_t)max_chunk_vertices*sizeof(uint32_t));
-        xf_oargb=memalign(32,(size_t)max_chunk_vertices*sizeof(uint32_t));
         xf_scr=memalign(32,(size_t)max_chunk_vertices*4*sizeof(float));
-        if(!xf || !xf_out || !xf_argb || !xf_oargb || !xf_scr) return -1;
+        if(!xf || !xf_out || !xf_argb || !xf_scr) return -1;
     }
     loading_textures=1;
     if (cinema_mode) {
@@ -12257,6 +13259,7 @@ static void give_starting_profile(void) {
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
+    amove_reset_all();
     gameplay_init(&gameplay,difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
@@ -12346,7 +13349,7 @@ begin_map:
         if(campaign_load(&campaign,map_file(package))<0) goto done;
         campaign_dynamic_enable(&campaign);   /* a package with a carrier and an infection form: spare rows for the forms a carrier bursts into */
         door_collision_load(map_file("campaign/doorcoll.pak"));   /* missing: doors fall back to their whole bounds */
-        objcoll_load(map_file("campaign/objcoll.pak"));   /* missing: scenery is walk-through, as before */
+        if(objcoll_load(map_file("campaign/objcoll.pak"))==0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
         scripted_objects_load(map_file("campaign/objects.bin"));
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */

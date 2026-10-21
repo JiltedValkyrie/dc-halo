@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -59,6 +60,11 @@ MARKER_REMOVE_TEXT = "Can't remove: triggers, script events and start points bel
 DEVICE_REMOVE_TEXT = {"machine": "Can't remove: the mission script uses this door.",
                       "control": "Can't remove: the mission script uses this switch."}
 NOT_IN_CAMPAIGN_TEXT = "no effect in the campaign (the campaign never loads this kind of row)"
+OFFSET_DEVICE_TEXT = "Can't move: doors and switches bind to their place and the mission script addresses them by name."
+OFFSET_NAMED_TEXT = "Can't move: the mission script finds this object by its name and place."
+OFFSET_NOTE = {("cutscene",): "Moves it in cutscenes only. Anything attached to it moves with it.",
+               ("placement",): "Moves it everywhere, in the game and in cutscenes. Doors, switches and objects the mission script names can't be moved.",
+               ("cutscene", "placement"): "Cutscene people move in cutscenes only; level objects move in the game too."}
 HIDDEN_TEXT = {"cutscene": "Hidden in cutscene: it still moves, talks and carries what is attached to it, but is not drawn.",
                "placement": "Hidden in cutscenes: no cutscene draws it (the game still does)."}
 _HIDE_SAVES = " If nothing else drawn there uses its model, its textures stay out of video memory."
@@ -310,10 +316,13 @@ class SharedFields:
     enabled: Field = field(default_factory=lambda: Field(False))   # placements / spawns: in the game (True/False/MIXED)
     lod: Field = field(default_factory=lambda: Field(False))       # detail: None Auto / 'high' / 'low' / MIXED (disabled: why not)
     hidden: Field = field(default_factory=lambda: Field(False))    # actors / placements: hidden in cutscenes (True/False/MIXED)
+    offset: Field = field(default_factory=lambda: Field(False))    # actors / placements: ((dx, dy, dz, yaw) per axis or MIXED) in wu / degrees
 
     @property
     def visible_controls(self) -> set:
         names = set()
+        if self.offset.visible:
+            names.add("offset")
         if self.hidden.visible:
             names.add("hidden")
         if self.representation.visible:
@@ -708,6 +717,11 @@ class EditorState:
         e.override = cp.normalize_representation(row.get("representation")) if row else None
         e.lod = _row_lod(row)
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
+        if row and e.source != "gameplay":
+            e.offset, e.yaw_offset = cp.row_offset(row)
+            if any(e.offset) or e.yaw_offset:     # the drawn pose, as src/level.c adds it; the unresolved entity keeps the scenario pose
+                e.position = tuple(float(p) + d for p, d in zip(e.position, e.offset))
+                e.rotation = (float(e.rotation[0]) + math.radians(e.yaw_offset), *e.rotation[1:])
         if e.source == "placement":
             try:
                 e.cull_distance = cp.normalize_cull_distance(row.get("cull_distance")) if row else None
@@ -802,11 +816,14 @@ class EditorState:
         """What the viewport shows now: the BSP's placements, or the cutscene's actors alive at the tick plus the BSP's static
         .pl props around them (flagged `context`: drawn, never picked, listed or counted; the Dreamcast draws them too)."""
         if self._timeline is not None:
-            actors = [self.resolve(e) for e in self._timeline.entities_at(self.tick)]
+            raw = list(self._timeline.entities_at(self.tick))
+            actors = [self.resolve(e) for e in raw]
             bsp = self.bsp_at_tick()
             if bsp is None:
                 return actors
-            return actors + context_entities(self._context_placements(bsp), actors)
+            # src/level.c hides a static prop that sits where the actor is BEFORE the actor's offset is added
+            unmoved = [replace(a, position=e.position) for a, e in zip(actors, raw)]
+            return actors + context_entities(self._context_placements(bsp), unmoved)
         return [self.resolve(self._base[k]) for k in self._order if self._layer_on(self._base[k])]
 
     def _context_placements(self, bsp) -> list:
@@ -928,30 +945,37 @@ class EditorState:
         e = self._entity(key)
         return e.model_tag if e is not None else None
 
-    def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP):
+    def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
+                  offset=KEEP, yaw_offset=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
-        Placement-only fields (`cull`, `disabled`) and `lod` default to what `before` holds (KEEP), so a representation
-        edit never drops a draw distance or a LOD choice and the other way round."""
+        Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset` and `yaw_offset` default to what `before` holds
+        (KEEP), so a representation edit never drops a draw distance, a LOD choice or an offset and the other way round."""
         e = self._entity(key)
         scratch = {"actors": [], "placements": []}
         if lod is KEEP:
             lod = _row_lod(before)
         if hidden is KEEP:
             hidden = bool((before or {}).get("cutscene_hidden"))
+        if offset is KEEP:
+            offset = (before or {}).get("offset")
+        if yaw_offset is KEEP:
+            yaw_offset = (before or {}).get("yaw_offset")
         if e.source == "cutscene":
             name = self.ctx.objects[e.object_index].get("name", e.label) if e.object_index is not None and \
                 e.object_index < len(self.ctx.objects) else e.label
             mname = (before or {}).get("model_name") if model_tag is not None else None
             if model_tag is not None and not mname:
                 mname = self.catalog.model_name(model_tag)
-            cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod, hidden=hidden)
+            cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod, hidden=hidden,
+                                  offset=offset, yaw_offset=yaw_offset)
             return scratch["actors"][0] if scratch["actors"] else None
         if cull is KEEP:
             cull = (before or {}).get("cull_distance")
         if disabled is KEEP:
             disabled = (before or {}).get("disabled", False)
         cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
-                                  cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden)
+                                  cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden,
+                                  offset=offset, yaw_offset=yaw_offset)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -1311,6 +1335,65 @@ class EditorState:
         self._apply_changes(result.label, changes)
         return result
 
+    def _offset_skip(self, e) -> "str | None":
+        """Why an offset does not apply to a resolved entity (None: it does)."""
+        if e is None:
+            return "unknown item"
+        if e.source == "gameplay":
+            return "gameplay markers (AI spawns, spawn points) are not moved here"
+        if e.source == "cutscene":
+            return None
+        if e.disabled:
+            return "removed from the game: nothing to move"
+        if not e.in_campaign:
+            return NOT_IN_CAMPAIGN_TEXT
+        if e.kind in cp.NEVER_DISABLE_KINDS:
+            return OFFSET_DEVICE_TEXT
+        table = self.ctx.placement_table(e.kind)
+        if e.block_index is not None and 0 <= e.block_index < len(table) and table[e.block_index].get("name", -1) >= 0:
+            return OFFSET_NAMED_TEXT
+        return None
+
+    def set_offset(self, keys, dx=KEEP, dy=KEEP, dz=KEEP, yaw=KEEP) -> OpResult:
+        """Nudge cutscene actors and level placements (profile `offset` in wu, `yaw_offset` in degrees). Each argument sets that
+        axis for every key (0 clears it); KEEP leaves what each key holds, so one spin box edit never touches the others of a
+        mixed selection. An actor is moved in cutscenes only; a placement is moved in gameplay too (it is baked into the .pl
+        row). Repeated edits of one selection within COALESCE_SECONDS are one undo step. User departure: OpenCE has no offset."""
+        result = OpResult("Move")
+        changes = {}
+        try:
+            wanted = [v if v is KEEP else float(v) for v in (dx, dy, dz)]
+            turn = KEEP if yaw is KEEP else cp.normalize_yaw_offset(yaw)
+            for v in wanted:
+                if v is not KEEP:
+                    cp.normalize_offset([v, 0, 0])
+        except (TypeError, ValueError) as error:
+            for key in self._clean(keys):
+                result.skipped.append((key, str(error)))
+            return result
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._offset_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            held = list(cp.row_offset(before)[0])
+            move = [h if w is KEEP else w for h, w in zip(held, wanted)]
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            kwargs = dict(offset=move, yaw_offset=cp.row_offset(before)[1] if turn is KEEP else turn)
+            if e.source == "cutscene":
+                after = self._make_row(key, rep, (before or {}).get("model_tag"), (before or {}).get("variant"), before, **kwargs)
+            else:
+                after = self._make_row(key, rep, None, None, before, **kwargs)
+            if after == before:
+                result.skipped.append((key, "already there"))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes, coalesce="offset:" + ",".join(sorted(changes)))
+        return result
+
     def effective_reach(self, entity) -> str:
         """Human text for how far the Dreamcast draws a placement (DEFAULT_REACH_* unless overridden)."""
         if entity.disabled:
@@ -1620,6 +1703,16 @@ class EditorState:
         else:
             hidden_f = Field(True, False, False, " ".join(dict.fromkeys(skips)))
 
+        # -- offset: actors and placements. value = [dx, dy, dz, yaw], each an axis value or MIXED
+        move_skips = [self._offset_skip(e) for e in ents]
+        movers = [e for e, why in zip(ents, move_skips) if why is None]
+        if movers:
+            note = " The other selected things are skipped." if len(movers) < n else ""
+            axes = [common(v) for v in zip(*[(*e.offset, e.yaw_offset) for e in movers])]
+            offset_f = Field(True, True, axes, OFFSET_NOTE[tuple(sorted({e.source for e in movers}))] + note)
+        else:
+            offset_f = Field(True, False, None, " ".join(dict.fromkeys(move_skips)))
+
         # -- cards
         cards = self.card_requirements(keys)
         bakeable = [r for r in cards if r.can_bake]
@@ -1629,7 +1722,7 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f)
+                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f)
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:

@@ -87,6 +87,22 @@ class EligibilityTests(unittest.TestCase):
         self.assertEqual((entry[0], entry[4], entry[5]), (7, 2, 2))
         self.assertEqual(cm.detail_entry(soso(None), 0, 0.5)[0], cm.DETAIL_EMPTY)
 
+    def test_vertex_masked_detail(self):
+        # The Chief's armor: 2ab under the multipurpose RED (OpenCE R1), carried per vertex, so eligible only when the vertices hold it.
+        self.assertEqual(cm.MASKED_DETAIL_MODELS, ("characters\\cyborg\\cyborg",))
+        for mask, index in (("reflection mask", 2), ("reflection mask inverse", 1)):
+            with self.subTest(mask=mask):
+                entry, reason = cm.detail_entry(soso(bitmap(5), mask=mask), 0, 0.5, vertex_mask=True)
+                self.assertIsNone(reason)
+                self.assertEqual((entry[5], entry[6]), (index, cm.DETAIL_ELIGIBLE))
+                self.assertGreater(entry[3], 0.0)
+                self.assertEqual(cm.detail_entry(soso(bitmap(5), mask=mask), 0, 0.5)[1], "mask")   # other models: no vertex copy
+        for mask in ("self illumination mask", "change color mask inverse", "auxiliary mask"):   # not RED: still per pixel only
+            with self.subTest(mask=mask):
+                self.assertEqual(cm.detail_entry(soso(bitmap(5), mask=mask), 0, 0.5, vertex_mask=True)[1], "mask")
+        self.assertEqual(cm.detail_mask_of(soso(bitmap(5), mask="reflection mask")), 2)
+        self.assertEqual(cm.detail_mask_of(soso(bitmap(5), cls="senv")), 0)
+
 
 def model_fixture(shaders):
     """A one-region model with one triangle part per shader (two triangles of a unit quad, uv 0..1)."""

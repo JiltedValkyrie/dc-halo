@@ -43,8 +43,17 @@ with the rules traced from `units/bipeds.c`:
 | a turn clip plays out unless a move is wanted (`unit_animation_state_interruptable` :7965); move and idle clips loop | `units.c` :7965-8056 | the same |
 | control flag bit 9 (force alert) puts the unit in the alert seat: the walking clips (0.7 wu in 31 frames) rather than the stand seat's run (1.5 wu in 20) | `unit_update_animation` :10190 | the seat follows the flag |
 
-Differences and hypotheses, none of them hidden: the clip family uses the weapon label the cutscene's idle already uses (`pistol`; the units' real labels
-are not known in the cutscene), a unit that is not in its seat's idle at the start of a recording is taken to be; OpenCE blends the pose over 6 ticks at a state
+Held weapons (2026-10-21, x10 marines had no guns and a pistol pose). OpenCE: `unit_new` (`units.c` :2633) calls `unit_add_initial_weapons` (:2457), which makes every
+weapon in the bipd tag's `initial weapons` and `unit_add_weapon_to_inventory` (:8414) keeps it when the stand seat has a weapon class for its label
+(`unit_set_or_test_seat_and_weapon_label` :8151, the last matching class wins); `unit_ready_desired_weapon` (:7639) holds it at that class's hand marker, and the
+clip family is the weapon label `unit_get_current_weapon_label` (:10163: `unarmed` without a weapon). In the a10 tags `marine_armored` (Johnson, the
+hangar marines, the x10 runners) holds the assault rifle (class `rifle`, hand marker `right hand`), `marine_armored_unarmed` and `cyborg_unarmed` nothing.
+The port: `build_cinematics.py attach_held_weapons` makes the weapon an actor (object index `0x8000 +` the holder's, `CINEMATIC_HELD_BASE`) right after the holder's
+CREATE, attached to the hand marker like `objects_attach` (37 in x10), `cinematic.c` destroys it with him, `level.c cinematic_stance_idle` stands him in the
+class of that weapon (anims.pak DCWC) and the baked walks use the same class. Difference: the weapon is a mesh actor with no card; a marine drawn as a card keeps the
+baked pistol pose. HYPOTHESIS, not traced: why the pistol pose showed only while Johnson spoke.
+
+Differences and hypotheses, none of them hidden: (the clip family was `pistol` for every biped before the entry above), a unit that is not in its seat's idle at the start of a recording is taken to be; OpenCE blends the pose over 6 ticks at a state
 change (`unit_animation_compute_interpolation_frame_count` :10027), the cutscene does not; the height stays (no ground following, no collision, no physics
 pill); aiming and looking vectors (the head and torso follow them) are not applied. The path is baked relative to the unit's pose when the recording
 starts and chained when a unit has two recordings in a row (`x10_crew_walk_2_start` / `_finish`). It reaches the cutscene as an `OP_PATH` event (op 19)

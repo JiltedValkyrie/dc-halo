@@ -14,6 +14,13 @@ Output: <dir>/campaign/objcoll.pak (little endian, offsets from the file start)
                        blob_offset u32, blob_size u32
   DCCB v3 blobs        convert_collision.py format, unchanged; each starts 16 byte aligned (FIPR plane reads)
 
+Companion <dir>/campaign/objfeat.pak ('DCOF', build_feature_pak): the OpenCE collision FEATURES of the same parts, so a placed object is a feature source of
+collision_move_pill exactly as physics/collisions.c collision_get_features_in_sphere / object_get_features_in_sphere makes it (one list with the structure's).
+  header (16 B)        'DCOF' | version u32 (1) | part_count u32 (= the parts of objcoll.pak, same order) | 0
+  part_count x (8 B)   offset u32, size u32 (from the file start; blobs 4 byte aligned)
+  DCMF v2 blobs        collision_features.py encode(build_model(bsp, objects=True)): the part's surfaces / rings / leaf lists over the DCCB blob's own bsp3d nodes and
+                       planes (a DCMF has no copy of them), no biped rows, no climb or neighbour rows. docs/ASSETS.md "Object collision features".
+
 Which objects (OpenCE): palette kinds 0 scenery, 6 control, 7 light fixture (convert_placements.py kind ids) whose object
 definition has a `collision model`. Bipeds collide with structure, scenery, vehicles and machines
 (physics/collisions.h flags 0x20C3A0); line of sight and projectiles include scenery. Machines (doors) stay in doorcoll.pak.
@@ -42,6 +49,8 @@ import collision_parts as cparts  # noqa: E402
 
 MAGIC, VERSION = b"DCOC", 2
 HEADER = struct.Struct("<4s3I")
+FEAT_MAGIC, FEAT_VERSION = b"DCOF", 1
+FEAT_HEADER = struct.Struct("<4s3I")
 MODEL = struct.Struct("<3I6f")
 SCRIPT = struct.Struct("<I3f")
 NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit (convert_placements.py)
@@ -59,10 +68,43 @@ def build_pak(models, scripted=()):
     head, parts = b"", []
     for tag, mparts, lo, hi in models:
         head += MODEL.pack(tag, len(parts), len(mparts), *lo, *hi)
-        parts += mparts
+        parts += [p[:2] for p in mparts]   # (to_node, blob); a third item is the part's DCMF (build_feature_pak)
     head += b"".join(SCRIPT.pack(tag, *pos) for tag, pos in scripted)
     table, pad, body = cparts.pack_parts(parts, HEADER.size + len(head) + len(parts) * cparts.PART.size)
     return HEADER.pack(MAGIC, VERSION, len(models), len(scripted)) + head + table + pad + body
+
+
+def object_features(raw, off):
+    """The DCMF bytes of the coll bsp struct at `off` of a coll tag (collision_parts.node_parts features=)."""
+    import collision_features as cf
+    bsp = cf.Bsp(raw, off)
+    return cf.encode(cf.build_model(bsp, objects=True), len(bsp.n3), len(bsp.pl), b"")[0]
+
+
+def build_feature_pak(models):
+    """objfeat.pak bytes for the same [(model_tag, [(to_node, blob, dcm)], lo, hi)] build_pak takes: one DCMF per part, in objcoll.pak's part order."""
+    models = sorted((m for m in models if m[1]), key=lambda m: m[0])
+    blobs = [p[2] for m in models for p in m[1]]
+    at = FEAT_HEADER.size + 8 * len(blobs)
+    table, body = b"", b""
+    for blob in blobs:
+        table += struct.pack("<II", at + len(body), len(blob))
+        body += blob + b"\0" * (-len(blob) % 4)
+    return FEAT_HEADER.pack(FEAT_MAGIC, FEAT_VERSION, len(blobs), 0) + table + body
+
+
+def read_feature_pak(data):
+    """Parse objfeat.pak back: [DCMF bytes per part] (tests, tools)."""
+    magic, version, count, _ = FEAT_HEADER.unpack_from(data, 0)
+    if magic != FEAT_MAGIC or version != FEAT_VERSION:
+        raise ValueError("objfeat.pak: bad magic or version")
+    out = []
+    for i in range(count):
+        offset, size = struct.unpack_from("<II", data, FEAT_HEADER.size + 8 * i)
+        if offset % 4 or offset + size > len(data):
+            raise ValueError(f"objfeat.pak: part {i} blob out of range or unaligned")
+        out.append(data[offset:offset + size])
+    return out
 
 
 def read_pak(data):
@@ -111,8 +153,9 @@ def scripted_placements(pack, scenario, none):
     return out
 
 
-def collect(pack, scenario, blobs, none):
-    """[(model_tag, [(to_node, blob)], lo, hi)] and census rows for the scenario's scenery / control / light fixture palettes."""
+def collect(pack, scenario, blobs, none, features=False):
+    """[(model_tag, [(to_node, blob)], lo, hi)] and census rows for the scenario's scenery / control / light fixture palettes.
+    features=True: each part is (to_node, blob, dcm) for build_feature_pak."""
     models, census, owner = {}, [], {}
     for _, kind, palette, table in KINDS:
         placed = Counter(p["type"] for p in scenario[table])
@@ -140,7 +183,7 @@ def collect(pack, scenario, blobs, none):
             coll_nodes = pack.node(tag)["nodes"]
             offset, size = pack.entries[tag]
             pack.stream.seek(offset)
-            found = cparts.node_parts(pack.stream.read(size), coll_nodes, world)
+            found = cparts.node_parts(pack.stream.read(size), coll_nodes, world, features=object_features if features else None)
             row["multi_bsp_nodes"] = sum(1 for c in coll_nodes if len(c["bsps"]) > 1)
             if len(coll_nodes) > len(world):
                 row["note"] = f"{len(coll_nodes)} coll nodes, {len(world)} model nodes: first {len(world)} tested"
@@ -152,7 +195,7 @@ def collect(pack, scenario, blobs, none):
                 continue
             points = [p for f in found for p in f[3]]
             lo, hi = cparts.points_bounds(points) if points else cparts.model_bounds(blobs[model])
-            models[model] = (model, [(matrix, blob) for _, matrix, blob, _ in found], lo, hi)
+            models[model] = (model, [(f[1], f[2]) + f[4:] for f in found], lo, hi)
     return list(models.values()), census
 
 
@@ -168,7 +211,7 @@ def bake(directory, quiet=False):
     import convert_campaign as cc   # tags.pak reader (halotags); imported here so build_pak / read_pak need no map
     pack = cc.Pack(directory)
     scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
-    models, census = collect(pack, scenario, cparts.model_blobs(directory), cc.NONE)
+    models, census = collect(pack, scenario, cparts.model_blobs(directory), cc.NONE, features=True)
     scripted = scripted_placements(pack, scenario, cc.NONE)
     pack.stream.close()
     if not quiet:
@@ -179,6 +222,10 @@ def bake(directory, quiet=False):
     target = directory / "campaign" / "objcoll.pak"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
+    feat = build_feature_pak(models)
+    (target.parent / "objfeat.pak").write_bytes(feat)
+    if not quiet:
+        print(f"  objfeat.pak {len(feat)} bytes: {sum(len(m[1]) for m in models if m[1])} part feature files (objcoll.pak {len(data)} bytes)")
     written = [m for m in models if m[1]]
     return target, len(written), sum(len(m[1]) for m in written)
 

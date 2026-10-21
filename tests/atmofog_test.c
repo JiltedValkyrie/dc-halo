@@ -58,6 +58,30 @@ int main(void) {
     float sentinel = table[5];
     CHECK(!atmofog_table(&p, table, &far) && table[5] == sentinel, "no fog: the table is left alone");
 
+    /* draw distance clip (Dreamcast departure): a30 outdoor at 60% (clip 96) is opaque from 86.4 wu (90%), OpenCE's term before 57.6 wu */
+    atmofog_select(0, 1, a30_out, a30_in, &p);
+    CHECK(atmofog_table_clipped(&p, 96.0f, table, &far) && far == 160.0f, "a30 60%%: far depth stays the fog maximum (%g)", far);
+    for (int i = 0; i < ATMOFOG_TABLE; i++) {
+        float z = atmofog_entry_depth((unsigned)i, far);
+        CHECK(NEAR(table[i], atmofog_density_clipped(&p, 96.0f, z), 1e-6f), "clipped entry %d", i);
+        if (z <= 57.6f) CHECK(NEAR(table[i], atmofog_density_at(&p, z), 1e-6f), "before the ramp: OpenCE (entry %d)", i);
+        if (z >= 86.4f) CHECK(table[i] == 1.0f, "from 90%% of the clip: opaque (entry %d %g)", i, table[i]);
+    }
+    CHECK(NEAR(atmofog_density_clipped(&p, 96.0f, 72.0f), 0.225f + 0.775f * 0.5f, 1e-5f), "halfway up the ramp");
+    monotonic = 1;
+    for (int i = 1; i < ATMOFOG_TABLE; i++)
+        if (table[i] > table[i - 1]) monotonic = 0;
+    CHECK(monotonic, "clipped density falls toward the eye");
+    atmofog_select(-1, 2, a10_out, a10_in, &p);
+    CHECK(atmofog_table_clipped(&p, 200.0f, table, &far) && far == 200.0f, "a clip past the fog maximum moves the far depth (%g)", far);
+    float plain[ATMOFOG_TABLE], pfar;
+    atmofog_select(0, 1, a30_out, a30_in, &p);
+    atmofog_table(&p, plain, &pfar);
+    atmofog_table_clipped(&p, 0.0f, table, &far);
+    CHECK(far == pfar && !memcmp(plain, table, sizeof(plain)), "clip 0 is the OpenCE table");
+    atmofog_select(1, 2, a10_out, a10_in, &p);
+    CHECK(!atmofog_table_clipped(&p, 96.0f, table, &far), "no fog: no clip fog either");
+
     /* smoothing (scenario.c:1511-1544): a first frame or a jump of 15 wu or more takes the target whole; a short move steps toward it */
     atmofog_state_t st;
     memset(&st, 0, sizeof(st));

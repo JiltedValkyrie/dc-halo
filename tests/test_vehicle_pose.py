@@ -55,9 +55,9 @@ class VehicleOverlayBakeTests(unittest.TestCase):
         nodes = [("a", -1), ("b", 0)]
         machine, _, _ = ca.bake_values(nodes, [a], overlay_offsets=True)
         vehicle, _, _ = ca.bake_values(nodes, [a], overlay_offsets=False, tag_flags=True)
-        # doors spec F1: the machine rule keeps a constant ROTATION only for a node the tag flags (the a30 bridge's west nodes), so node 1's rest rotation is no longer baked; it
-        # still keeps the constant translation of an unflagged node (a10's alert_light and shield charge rely on it, not changed here), which is the rest of the vehicle bug
-        self.assertEqual(self.flags_of(machine), [3, 2], "the machine rule flags the rest translation of node 1 (and, before F1, its rest rotation too): the bug")
+        # doors spec F1 and the 2026-10-21 shield tester fix: the machine rule keeps a constant rotation AND a constant translation only for a node the tag flags
+        # (overlay_animation_apply_scaled), so node 1's rest offset is no longer baked (a10's `shield charge` gizmo was lifted off its machine by it)
+        self.assertEqual(self.flags_of(machine), [1, 0], "the machine rule keeps the flagged rotation of node 0 and nothing of node 1's rest pose")
         self.assertEqual(self.flags_of(vehicle), [1, 0], "a vehicle overlay carries the flagged rotation of node 0 and nothing else")
 
     def test_vehicle_graph_is_baked_with_the_tag_flags(self):

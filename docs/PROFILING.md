@@ -1,12 +1,12 @@
 # On-screen profiling
 
-Press START during gameplay to open PAUSED. Set DEBUG INFO to SIMPLE or VERBOSE, then
+Press START during gameplay to open PAUSED. Set DEBUG INFO to SIMPLE, VERBOSE or ASSETS (the per model list below), then
 RESUME GAME (or B). Pause/resume keeps the loaded level, models, textures and sound resources
 resident; simulation does not advance while the menu is open. The setting also applies to
 subsequent cutscenes, is in SETTINGS too, and is saved with the settings on the VMU. SETTINGS /
 MAIN MENU opens the regular Halo menu; B there returns to PAUSED. Restart checkpoint
 and quit to title remain explicit pause actions. The hidden fly-mode stats shortcut
-also cycles this overlay (OFF, SIMPLE, VERBOSE).
+also cycles this overlay (OFF, SIMPLE, VERBOSE, ASSETS).
 
 The overlay uses Halo's small UI font at native resolution, including when the
 world renders at reduced resolution. It sits below the gameplay objective or in
@@ -38,11 +38,22 @@ VMU TRIS and VERT count submitted world, model and particle triangles and vertic
 Vertices count strip sharing and particle quads directly. HUD and backdrop geometry
 are excluded from these geometry counters.
 
-VMU1 (first LCD in Maple enumeration) keeps title/TRIS/VERT, then RAM/VRAM
-percentages from the same `sys_usage` sampler as the screen overlay. VMU2 shows
-four rows: `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus only for negative values).
-XYZ are camera coordinates rounded to one decimal; R is yaw in degrees, wrapped
-to 0–359.9. Updates remain twice per second. Missing LCDs are skipped.
+SETTINGS / VMU SCREENS picks what each controller VMU LCD shows while a level
+plays. VMU 1 is the first LCD in Maple enumeration (port A first), VMU 4 the
+fourth; LEFT/RIGHT or A cycles a VMU's screen. No screen shows on two VMUs:
+picking one another VMU shows swaps the two. Saved with the settings. Screens:
+
+- FPS (VMU 1 default): `HALO: DCE`, `-FPS-`, then the frame rate in large digits.
+- HALO LOGO (VMU 2 default): the logo, written once.
+- TRIS / VERTS (VMU 3 default): title, TRIS, VERT, then RAM/VRAM percentages
+  from the same `sys_usage` sampler as the screen overlay.
+- POSITION (VMU 4 default): four rows `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus
+  only for negative values). XYZ are camera coordinates rounded to one decimal;
+  R is yaw in degrees, wrapped to 0–359.9.
+- FRAME TIME: mean frame ms, worst frame ms, CPU and GPU busy % (the SIMPLE
+  overlay's numbers) and the level's peak triangles.
+
+Updates remain twice per second; a fifth or later LCD shows the logo.
 No log files written. A frame over 100 ms prints a `Hitch #n` line with its buckets of 1 ms or more
 to the console (first 40 hitches only).
 
@@ -133,6 +144,29 @@ culling counters are the previous render's. One frame of lag, shown as the last 
 PEAK semantics changed: `sample_resource_peaks()` (a mallinfo free-list walk) now runs each frame only while DEBUG INFO is not OFF; it
 still samples after every BSP load. With the overlay off, PEAK freezes at the last load sample, so read it with the overlay on. The
 overlay snprintf rows were already VERBOSE-only (`draw_stats` is gated on `show_stats`, `draw_verbose` on `show_stats>=2`).
+
+## ASSETS tier: what each model in view costs (2026-10-21)
+
+DEBUG INFO has a fourth value, **ASSETS** (OFF, SIMPLE, VERBOSE, ASSETS; the pause menu, SETTINGS and the fly-mode shortcut all step through it). It
+shows the SIMPLE line and, under it, one compact row per model drawn this frame, biggest first, to find which asset eats the vertex budget. It replaces
+the VERBOSE rows rather than adding to them; the VERBOSE timers keep running (they gate on `show_stats >= 2`), nothing else changes. Diagnostics only:
+no gameplay, drawing or budget code reads the table (`src/asset_stats.h`, `level.c assets_build`; `tests/test_asset_stats.py` pins that).
+
+```
+ASSETS 41 models  9120 verts  5390 tris  (Nx placements, f far, ~ both)   [made-up numbers]
+h oxy tank     59x  4412v 2950t | door blast     12x  3610v 2411t
+```
+
+- **Codename** = the last component of the model's tag path (`levels\a10\devices\h oxy tank\h oxy tank` -> `h oxy tank`), cut to 13 characters. A component
+  shorter than 3 characters (`fp`) takes its folder in front (`weapons\pistol\fp\fp` -> `pistol/fp`). A tag the index does not name shows `#<tag>`.
+- **Nx** = placements of the model that drew at least one part this frame (the opaque pass; the translucent pass only adds vertices). `f` after it: every
+  one of them was the far mesh, `~`: some. `-x`: no placement (the first person weapon, held weapons, anything drawn outside `draw_models`).
+- **verts** = vertices transformed for the model this frame, **every pass included**: a reflection, detail or matcap pass transforms the same part again,
+  which is real SH4 cost. **tris** = triangles the part loops looked at (the PARTS row's count; backface and plane rejects are inside it). `k` units from 10000.
+- Two assets to a row, 22 rows (44 models) by triangles, then vertices; a `+ N more models` tail sums the rest. The table keeps 64 models, any later one
+  is only counted in the header and the tail. Rebuilt twice a second like VERBOSE. The BSP, sky, HUD and cards are not in it (VERBOSE has their rows).
+- Use: stand where the frame is slow, switch to ASSETS, read the top rows. A prop listed far (`f`) that still costs a lot means its far mesh is Halo's own whole
+  mesh ([PROP_REDUCTIONS.md](PROP_REDUCTIONS.md)); add it there if it needs a cut.
 
 ## Reduced-resolution RTT: wait accounting and pipelining (2026-10-16, REMOVED the same day)
 

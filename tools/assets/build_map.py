@@ -188,6 +188,8 @@ def strip_sbsp(data):
 def stage_map(name, disc):
     """Copy one built map's runtime files into disc/<name>; returns the staged byte count."""
     src, dst = B / name, disc / name
+    import mover_files   # K2-C3: a map without its OpenCE mover files must not reach a disc (the fallback mover has no step-up)
+    mover_files.require(src / "bsp", src / "campaign")
     if dst.exists():
         if dst.resolve().parent != disc.resolve():
             raise ValueError("staging path escapes the disc folder")
@@ -199,9 +201,9 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcv", ".dco", ".dcn", ".dcl"):
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl"):
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
+    for f in (f"{name}.dccp", "doorcoll.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in (src / "sfx").glob("*.bin"):

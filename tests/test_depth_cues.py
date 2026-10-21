@@ -46,32 +46,45 @@ class HostTests(unittest.TestCase):
     def test_env_probe(self):
         self.assertIn("env_probe_test: ok", build_and_run("env_probe_test.c", ["env_probe.c"]))
 
+    def test_matcap(self):
+        self.assertIn("matcap_test: ok", build_and_run("matcap_test.c", ["matcap.c"]))
+
 
 class ReflectionWiringTests(unittest.TestCase):
-    """WALL REFLECTIONS: BASIC / MEDIUM the sheen in the base pass, FULL the real pass, both cut at REFLECTION DISTANCE."""
+    """WALL REFLECTIONS: BASIC / MEDIUM the chrome matcap pass (src/matcap.h), FULL the real pass, both cut at REFLECTION DISTANCE (x the scope zoom)."""
 
-    def test_sheen_in_the_base_pass(self):
-        self.assertIn("sheen_setup(c, chunk_order[k].d)", function("draw_list"))
-        setup = function("sheen_setup")
-        self.assertIn("env_refl != VIDEO_REFL_BASIC && env_refl != VIDEO_REFL_MEDIUM", setup)
-        self.assertIn("dist_sq > reflection_far * reflection_far", setup)
-        chunk = function("sheen_compute")
-        self.assertIn("env_probe_sample(p, ev.u, ev.v, m);", chunk)   # MEDIUM: the map at the vertex's sphere uv
-        self.assertIn("env_vertex_colour(", chunk)                    # BASIC: the colour alone, times the mean
-        self.assertIn("detail_fade_at(fade", chunk)                   # REFLECTION DISTANCE fade
-        cached = function("sheen_chunk")                              # the cache: exact while still, staggered while moving
-        self.assertIn("moved < SHEEN_STILL_SQ", cached)
-        self.assertIn("(sheen_frame + id) % SHEEN_STAGGER", cached)
-        self.assertIn("sheen_compute(c, src);", cached)
-        self.assertIn("shz_memcpy4(", cached)                         # SH4ZAM copy, not libc
-        self.assertIn("++sheen_epoch", function("video_apply_options"))   # a mode / distance change drops every cached colour
-        self.assertIn("if (sheen_on) {", function("draw_chunk"))
-        self.assertIn("sheen_on ? xf_oargb[i] : 0", function("chunk_oargb"))
-        self.assertIn("sheen_clip_offsets(p0, p1, p2, poly, count, off);", function("clip_emit"))   # clipped triangles keep the sheen
-        self.assertIn("emit_off_on ? emit_off[i]", function("emit"))
+    def test_matcap_world_pass(self):
+        world = function("draw_world_reflections")
+        self.assertIn("env_refl == VIDEO_REFL_BASIC || env_refl == VIDEO_REFL_MEDIUM", world)
+        self.assertIn("matcap_tex_ready()", world)
+        self.assertIn("env_refl == VIDEO_REFL_MEDIUM ? MATCAP_BUDGET_MEDIUM : MATCAP_BUDGET_BASIC", world)   # Performance (BASIC) is the cheaper one
+        self.assertIn("world_env_mode = matcap ? 2 : 1;", world)
+        self.assertIn("matcap_probe = env_probe_for(entry);", world)   # the colour: the map's RAM copy, no sphere map VRAM
+        self.assertIn("if (c->vertex_count > xf_left) { cut_k = k; break; }", world)   # the transform budget
+        self.assertIn("cut_k = k;", world)   # ... or the list ran out: either pulls the reach in, the fade hides the edge
+        self.assertIn("shz_sqrtf(chunk_order[cut_k].d) * 1.001f + 0.01f", world)
+        self.assertIn("matcap_fog = fog_on && fog_sent_valid;", world)   # unfogged layer, scaled by the fog per vertex
+        self.assertIn("pvr_prim(&matcap_hdr, sizeof(matcap_hdr));", world)
+        xf = function("xform_world_matcap_chunk")
+        self.assertIn("shz_xmtrx_transform_vec3(world_oct_normal(src[i].lu, src[i].lv))", xf)   # the normal to view space
+        self.assertIn("matcap_vertex(n, p, sample ? world : NULL, &world_env_shade, 255)", xf)
+        self.assertIn("env_probe_sample(pr, mv.wu, mv.wv, m);", xf)   # MEDIUM: the map in the reflected world direction
+        self.assertIn("detail_fade_at(world_env_fade, mv.len)", xf)   # REFLECTION DISTANCE fade
+        self.assertIn("OUT_DARK", xf)
+        self.assertIn("atmofog_density_clipped(&fog_sent, fog_sent_clip, p.z)", xf)
+        chunk = function("draw_chunk")
+        self.assertIn("if (env_refl == VIDEO_REFL_MEDIUM) xform_world_matcap_chunk(c, src, 1);", chunk)
+        self.assertIn("world_env_mode == 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES", chunk)
+        self.assertNotRegex(LEVEL, r"\b(sheen_(setup|compute|chunk|part|on|cache|pool|epoch)|xf_oargb|emit_off|draw_veh_sheen|draw_sheen)\b")   # the offset colour sheen is gone
+        header = function("matcap_tex_ready")
+        for needle in ("matcap_texture(texels, MATCAP_SIDE);", "PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED", "PVR_DEPTHCMP_GEQUAL", "PVR_FOG_DISABLE",
+                       "PVR_DEPTHWRITE_DISABLE", "c.blend.src = PVR_BLEND_ONE;", "c.blend.dst = PVR_BLEND_ONE;", "free(texels);"):
+            self.assertIn(needle, header)
+        for start in ("level_pvr_start", "menu_pvr_start"):   # a PVR re-init takes the picture's VRAM
+            self.assertIn("matcap_tex_forget();", function(start))
 
-    def test_enemy_sheen(self):
-        """Enemies: OpenCE's soso cube reflection as a base pass sheen, near mesh only, never on Performance (ARMOUR REFLECTIONS BASIC)."""
+    def test_enemy_and_vehicle_matcap(self):
+        """Enemies (ARMOUR REFLECTIONS MEDIUM / FULL) and the ridden vehicle (VEHICLE REFLECTIONS BASIC): the matcap pass over the near mesh."""
         import sys
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import env_reflect as er
@@ -81,17 +94,23 @@ class ReflectionWiringTests(unittest.TestCase):
         levels = (ROOT / "src/env_levels.h").read_text(encoding="utf-8")
         self.assertIn("#define ENV_LEVEL_SHEEN 4", levels)
         regions = function("draw_regions")
-        self.assertIn("draw_sheen && !lod && !translucent", regions)   # the near mesh, opaque pass
-        self.assertIn("m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_sheen", regions)   # + the ridden vehicle at VEHICLE REFLECTIONS BASIC
-        part = function("sheen_part")
+        self.assertIn("(m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_matcap)", regions)
+        self.assertLess(regions.index("draw_env_part(m, part"), regions.index("draw_matcap_part(m, part, (unsigned)shader);"))
+        part = function("draw_matcap_part")
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", part)   # OpenCE's falloff / cutoff
-        self.assertIn("(float)vb[15] * mk", part)                     # the per vertex multipurpose mask
-        self.assertIn("c->eye[n0]", part)
+        self.assertIn("fraction <= 0.0f", part)                                                     # models.c:2046: no pass at 0
+        self.assertIn("verts_left <= FX_VERTEX_RESERVE + vertex_count", part)
+        self.assertIn("env_mode = 3;", part)
+        verts = function("matcap_vertices")
+        self.assertIn("&env_shade, vb[15])", verts)   # the per vertex multipurpose mask
+        self.assertIn("ENV_Z_BIAS", verts)
         models = function("draw_models")
-        self.assertIn("draw_sheen = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM) || draw_veh_sheen;", models)
+        self.assertIn("draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;", models)
         self.assertIn("vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle", models)
-        self.assertIn("? !draw_veh_sheen && (", models)               # BASIC vehicle: no second pass
-        self.assertIn("sheen_on ? xf_oargb[i] : 0", function("mstrip_send"))
+        self.assertIn("? !draw_veh_matcap && (", models)   # BASIC vehicle: the matcap, not the real pass
+        self.assertIn("(placement_matcap && placement_matcap[k])", models)   # the translucent pass admits the enemy
+        self.assertIn("memcpy(skin, matcap_skin[mc_mark - 1]", models)   # ... with the opaque pass's pose
+        self.assertIn("out->oargb = 0;", function("mstrip_send"))
 
     def test_real_pass_is_full_and_cut(self):
         world = function("draw_world_reflections")
@@ -103,24 +122,33 @@ class ReflectionWiringTests(unittest.TestCase):
                        "reflection_far = video_reflection_distance["):
             self.assertIn(needle, apply)
 
+    def test_scope_zoom_scales_the_reach(self):
+        zoom = function("reflection_zoom")
+        for needle in ("zoom_level < 0", "cinema_mode", "(scam.on && scam.have)", "dead_view_on", "chase_view_on", "focal * (1.0f / FOCAL_UNZOOMED)"):
+            self.assertIn(needle, zoom)
+        self.assertIn("reflection_reach = reflection_far * reflection_zoom();", function("render_world"))
+        self.assertIn("dist2 <= reflection_reach * reflection_reach", function("draw_models"))   # vehicle MEDIUM too
+
 
 class LevelWiringTests(unittest.TestCase):
     def test_fog_reaches_world_models_and_cards_only(self):
         """prim_fogged marks the BSP, model and card headers; the sky, FX, decals, detail and reflections keep their headers."""
         self.assertEqual(len(re.findall(r"\bprim_fogged\(", LEVEL)) - 1, 1)   # the definition, then the card call site
-        self.assertIn("prim_world(header, sheen);", function("draw_list"))     # the BSP: fog, and the fake wall reflection's offset colour
-        self.assertIn("prim_world(header, sheen);", function("draw_regions"))  # models: fog, and the enemy sheen's offset colour
+        self.assertIn("prim_world(header);", function("draw_list"))     # the BSP: fog
+        self.assertIn("prim_world(header);", function("draw_regions"))  # models: fog
         self.assertIn("prim_fogged(hdr);", function("emit_card"))
         fogged = function("prim_world")
         self.assertIn("PVR_BLEND_ONE", fogged)   # additive headers stay unfogged
         self.assertIn("~(3u << 22)", fogged)      # mode2 fog type bits -> TABLE (0)
-        self.assertIn("f.cmd |= 1u << 2;", fogged)   # cmd oargb_en: the offset colour
+        self.assertNotIn("f.cmd |= 1u << 2;", fogged)   # no offset colour any more (the matcap is its own pass)
 
     def test_fog_update_per_frame(self):
         body = function("render_world")
         self.assertLess(body.index("sky_index = "), body.index("update_fog();"))
         fog = function("update_fog")
-        for call in ("atmofog_select(sky_index", "atmofog_update(&fog_state", "pvr_fog_table_custom(table)", "pvr_fog_far_depth(far_depth)"):
+        for call in ("atmofog_select(sky_index", "atmofog_update(&fog_state", "pvr_fog_table_custom(table)", "pvr_fog_far_depth(far_depth)",
+                     "atmofog_table_clipped(&fog_state.cur, clip,", "!cinema_mode && draw_scale < 1.0f ? far_gameplay : 0.0f",
+                     "clip != fog_sent_clip"):
             self.assertIn(call, fog)
         for start in ("level_pvr_start", "menu_pvr_start"):
             self.assertIn("fog_sent_valid = 0;", function(start))
@@ -137,7 +165,7 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && !(cinema_mode && space_exterior)", models)
         self.assertIn("env_light_update(m, pl, light);", models)
         self.assertIn("shadow_enqueue(", models)
-        self.assertIn("build_ctx(m, pl, NULL, NULL);", function("draw_model_detail"))
+        self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", function("draw_model_detail"))   # no lighting: the base pass has it
 
     def test_video_options_reach_the_renderer(self):
         apply = function("video_apply_options")

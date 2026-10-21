@@ -1,0 +1,193 @@
+"""OBJECT DISTANCE (VIDEO WORLD tab): the reach rules of src/level.c, compiled and run on the host, and their wiring.
+
+The rules are the Dreamcast departure written up in docs/PERF_NOTES.md (OpenCE has no object draw distance); these tests pin what the README promises:
+props, vehicles and allied / neutral bipeds draw to the slider (capped by the far clip) and fade over the last 15%, the exemptions keep the far clip,
+enemies keep MODEL_FAR, doors / panels / light fixtures keep MODEL_FAR but fade over its last 15%."""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+
+
+def function(name):
+    """the definition (not a forward declaration): the signature line ends in `{` (a comment may follow), up to the closing brace in column 0"""
+    return re.search(rf"^static [^\n(]*\b{name}\([^\n]*\)\s*\{{[^\n]*\n.*?^\}}", LEVEL, re.S | re.M).group()
+
+
+FIXTURE = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>
+#define GP_MAX_ACTORS 32
+#define VEHICLE_MAX_SEATS 4
+#define MODEL_FAR 12.0f
+#define CARD_FAR 70.0f
+typedef struct { int distant; void *card_mem; } model_t;
+typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation; } placement_t;
+typedef struct { unsigned faction; } gameplay_actor_t;
+static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
+typedef struct { int8_t driver, gunner; uint8_t rider[VEHICLE_MAX_SEATS], rider_actor[VEHICLE_MAX_SEATS]; } vehicle_t;
+static struct { vehicle_t v[4]; } vehicles;
+static int cinema_mode, player_vehicle = -1, shooter[GP_MAX_ACTORS];
+static float far_gameplay = 72.0f, object_far;
+static uint8_t actor_vehicle[GP_MAX_ACTORS];
+static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
+static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
+static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m; return pl->representation == 2; }
+#define CULL_UNIT 0.1f
+'''
+
+MAIN = r'''
+static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
+int main(void) {
+    model_t m = {0, 0}, sky = {1, 0};
+    int fades;
+    placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
+    seat.seated = 1;
+    veh.vehicle = 1; veh.actor = -1;
+    prop.actor = -1;
+    seat.actor = -1;
+    ally.actor = 3; gameplay.actors[3].faction = 0;
+    enemy.actor = 4; gameplay.actors[4].faction = 1;
+    rider.actor = 5; gameplay.actors[5].faction = 1;
+
+    /* the slider, capped by the far clip; 0 is the far clip */
+    object_far = 36.0f;  assert(near(object_reach(), 36.0f));
+    object_far = 0.0f;   assert(near(object_reach(), 72.0f));
+    object_far = 200.0f; assert(near(object_reach(), 72.0f));
+    far_gameplay = 43.2f; object_far = 55.0f; assert(near(object_reach(), 43.2f));   /* a30 Performance: 60% of 72 */
+    far_gameplay = 72.0f; object_far = 36.0f;
+
+    /* the fade: opaque to 85% of the reach, alpha 0 at the reach */
+    assert(near(reach_fade(36.0f, 30.0f * 30.0f), 1.0f));
+    assert(near(reach_fade(36.0f, 36.0f * 36.0f), 0.0f));
+    assert(near(reach_fade(36.0f, 40.0f * 40.0f), 0.0f));
+    assert(near(reach_fade(36.0f, 33.3f * 33.3f), 0.5f));
+
+    /* props: the slider and the fade; not the seated Chief, not a .pl cull, not a cutscene */
+    assert(far_scenery(&prop) && !far_scenery(&seat));
+    assert(near(object_reach_rule(&m, &prop, &fades), 36.0f) && fades);
+    placement_t culled = prop; culled.cull = 55;
+    assert(object_reach_rule(&m, &culled, &fades) == 0.0f && !fades);
+    assert(near(placement_reach(&m, &culled, 0), 5.5f));
+    assert(near(placement_reach(&m, &prop, 0), 36.0f));
+    assert(object_reach_rule(&sky, &prop, &fades) == 0.0f);
+    cinema_mode = 1; assert(object_reach_rule(&m, &prop, &fades) == 0.0f && !fades); cinema_mode = 0;
+
+    /* vehicles: the slider and the fade, unless the player is aboard or a shooter crews it */
+    vehicles.v[0].driver = vehicles.v[0].gunner = -1;   /* empty seats (0 is the player) */
+    assert(near(object_reach_rule(&m, &veh, &fades), 36.0f) && fades);
+    player_vehicle = 0;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* ridden */
+    player_vehicle = -1;
+    vehicles.v[0].gunner = 0;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* the player is its gunner */
+    vehicles.v[0].gunner = -1;
+    vehicles.v[0].driver = 6;                                              /* actor slot 5 drives */
+    assert(near(object_reach_rule(&m, &veh, &fades), 36.0f) && fades);    /* a calm driver */
+    shooter[5] = 1;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* an attacking driver: not culled */
+    shooter[5] = 0;
+    vehicles.v[0].driver = -1;
+    vehicles.v[0].rider[1] = 2; vehicles.v[0].rider_actor[1] = 4;          /* actor slot 3 rides */
+    assert(near(object_reach_rule(&m, &veh, &fades), 36.0f) && fades);
+    shooter[3] = 1;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* a shooting passenger */
+    shooter[3] = 0;
+    vehicles.v[0].rider[1] = 1;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* the player rides along */
+    vehicles.v[0].rider[1] = 0;
+    assert(near(placement_reach(&m, &veh, 0), 36.0f) && near(placement_reach(&m, &veh, 1), 36.0f));
+
+    /* the seated Chief: his vehicle's reach, the far clip, no fade */
+    assert(near(object_reach_rule(&m, &seat, &fades), 72.0f) && !fades);
+
+    /* AI riders follow their vehicle, hostile or not */
+    actor_vehicle[5] = 1;
+    assert(near(object_reach_rule(&m, &rider, &fades), 36.0f) && fades);
+    player_vehicle = 0;
+    assert(near(object_reach_rule(&m, &rider, &fades), 72.0f) && !fades);
+    player_vehicle = -1;
+    actor_vehicle[5] = 0;
+    assert(near(object_reach_rule(&m, &rider, &fades), 0.0f) && near(placement_reach(&m, &rider, 0), MODEL_FAR));
+
+    /* allies and neutrals: the slider; enemies, shooters, .pl cull and cards keep their rules */
+    assert(near(object_reach_rule(&m, &ally, &fades), 36.0f) && fades);
+    assert(near(placement_reach(&m, &ally, 1), 36.0f));
+    assert(object_reach_rule(&m, &enemy, &fades) == 0.0f && !fades);
+    assert(near(placement_reach(&m, &enemy, 0), MODEL_FAR));
+    shooter[3] = 1; assert(object_reach_rule(&m, &ally, &fades) == 0.0f); shooter[3] = 0;
+    placement_t card = ally; card.representation = 2;
+    assert(object_reach_rule(&m, &card, &fades) == 0.0f);
+    placement_t acull = ally; acull.cull = 80;
+    assert(object_reach_rule(&m, &acull, &fades) == 0.0f && near(placement_reach(&m, &acull, 0), 8.0f));
+    placement_t body = ally; body.corpse = 1;
+    assert(object_reach_rule(&m, &body, &fades) == 0.0f);
+
+    /* doors, panels, light fixtures: MODEL_FAR (not the slider) with the fade; not a cutscene, a .pl cull or a card; weapons and equipment keep the cut */
+    for (int kind = 5; kind <= 7; kind++) {
+        placement_t dev = prop; dev.kind = kind;
+        assert(!far_scenery(&dev));
+        assert(near(object_reach_rule(&m, &dev, &fades), MODEL_FAR) && fades);
+        assert(near(placement_reach(&m, &dev, 0), MODEL_FAR) && near(placement_reach(&m, &dev, 1), MODEL_FAR));
+        cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
+        placement_t dcull = dev; dcull.cull = 55; assert(object_reach_rule(&m, &dcull, &fades) == 0.0f && !fades);
+        placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
+    }
+    placement_t rifle = prop; rifle.kind = 4;
+    assert(object_reach_rule(&m, &rifle, &fades) == 0.0f && !fades);
+    return 0;
+}
+'''
+
+
+class ReachRuleTests(unittest.TestCase):
+    def test_reach_rules_c(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
+        cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
+        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "vehicle_reach_exempt",
+                                                "object_reach_rule", "placement_reach"))
+        source = FIXTURE + fade + "\n" + body + "\n" + MAIN
+        with tempfile.TemporaryDirectory() as folder:
+            c = Path(folder) / "object_distance.c"
+            exe = Path(folder) / "object_distance.exe"
+            c.write_text(source)
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I",
+                            str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True)
+            subprocess.run([str(exe)], check=True)
+
+
+class WiringTests(unittest.TestCase):
+    def test_slider_is_read_at_level_start_and_resume(self):
+        apply = function("video_apply_options")
+        self.assertIn("video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,", apply)
+
+    def test_dead_scenery_table_and_card_fade_are_gone(self):
+        for gone in ("scenery_far_by_option", "scenery_far_reach", "scenery_mesh_fade", "SCENERY_FADE", "SCENERY_REACH_SHARE"):
+            self.assertNotIn(gone, LEVEL, gone)
+
+    def test_crew_follows_its_vehicle(self):
+        riders = function("vehicle_riders_frame")
+        self.assertIn("memset(actor_vehicle, 0, sizeof(actor_vehicle));", riders)
+        self.assertIn("actor_vehicle[slot] = (uint8_t)(vi + 1);", riders)
+        self.assertIn("memset(actor_vehicle, 0, sizeof(actor_vehicle));", function("vehicles_frame"))
+
+    def test_draw_models_admits_the_fade_and_poses_allies(self):
+        draw = function("draw_models")
+        self.assertIn("object_reach_rule(m, pl, &reach_fades)", draw)
+        self.assertIn("fade = reach_fade(object_reach_wu, dist2);", draw)
+        self.assertIn("object_reach_wu > 0.0f", draw)          # beyond_mesh off and the pose kept inside the reach
+
+
+if __name__ == "__main__":
+    unittest.main()
