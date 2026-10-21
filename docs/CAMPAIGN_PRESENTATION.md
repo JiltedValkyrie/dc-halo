@@ -670,8 +670,12 @@ Port: `tools/assets/export_planar_fog.py` writes bsp/<name>.dcf (planes, regions
 `level.c draw_planar_fog` re-draws the opaque chunks the base pass drew through `draw_chunk`'s detail path (the base pass's positions: equal z, GEQUAL)
 with `pfog_fill`'s per vertex density as the vertex alpha (`pack_color`) and SRCALPHA / INVSRCALPHA, fog off (the base pass carried the table fog).
 a10a: the 'smoke' fog (colour 0.35 0.36 0.25, at most 50%, opaque 6 wu away and 5 wu past the plane y = -23.35) in 15 of its 33 clusters.
-Dreamcast departures: per vertex, not per pixel (the walls' fog follows their triangles); models are not fogged yet (OpenCE fogs them in the
-model shader: a character inside the smoke looks clear against fogged walls); only a10 is exported (`ENABLED_MAPS`: the other maps' fogs need their
+Models: the opaque model pass queues each model drawn whole that the fog reaches (`pfog_model`, its pose, LOD and tier; skipped when the
+camera and its whole sphere are on the clear side, as OpenCE's `render_objects.c:1199-1204`), and `draw_planar_fog` draws their opaque parts
+again through `draw_part`'s detail path with `planarfog_density_view` (the plane in view space, `planarfog_view`; OpenCE evaluates the
+models' fog per vertex too). Dreamcast departures: per vertex, not per pixel (the walls' fog follows their triangles); a second pass instead
+of the model shader's own term (same colour); at most PFOG_MODEL_MAX 24 models (nearest first) and PFOG_SKIN_SLOTS 6 posed ones a frame;
+translucent parts get no fog (OpenCE fades them by (1 - a)(1 - p)); only a10 is exported (`ENABLED_MAPS`: the other maps' fogs need their
 own go and a boot of the pass's cost). Host tests: `tests/test_planarfog.py` (+ `planarfog_test.c`).
 
 ### Object shadows (VIDEO MORE OBJECT SHADOWS, default 8)

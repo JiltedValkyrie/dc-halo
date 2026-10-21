@@ -262,7 +262,11 @@ int main(void) {
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[VIDEO_SHADOW_DEFAULT]);
     assert(video_presets[1].object_shadows == 2 && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
-           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 1);
+           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 2);
+    /* the test value (user 2026-10-21): soft limbs, no modifier volumes, no preset */
+    assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 1 && video_shadow_soft[VIDEO_SHADOW_SOFT] && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
+           !video_shadow_soft[VIDEO_SHADOW_VOLUME_8] && video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
+    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows]);
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */

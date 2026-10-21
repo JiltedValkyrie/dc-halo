@@ -113,6 +113,14 @@ static planarfog_set_t pfog_set;
 static uint32_t *pfog_data;          /* the .dcf (pfog_set points into it) */
 static planarfog_frame_t pfog_frame;
 static int pfog_on, pfog_mode;
+/* The models in the fog (OpenCE fogs them in the model shader, rasterizer_xbox_models.c:689-705): the opaque model pass queues each one drawn whole
+ * that the fog can reach, with its pose (Dreamcast budget: PFOG_MODEL_MAX nearest, PFOG_SKIN_SLOTS posed), for draw_planar_fog's second pass. */
+#define PFOG_MODEL_MAX 24
+#define PFOG_SKIN_SLOTS 6
+typedef struct { uint16_t placement; uint8_t lod, skin, tier; } pfog_model_t;   /* skin: 0 bind pose, else pfog_skin slot + 1 */
+static pfog_model_t pfog_model[PFOG_MODEL_MAX];
+static uint32_t pfog_model_count, pfog_skin_used;
+static anim_mat_t pfog_skin[PFOG_SKIN_SLOTS][ANIM_MAX_NODES];
 static void pfog_load(const char *path) {
     free(pfog_data);
     pfog_data = NULL;
@@ -5643,7 +5651,10 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 /* EXPERIMENTAL soft head self-shadow (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows). For a shadow volume hero
  * (shadow_hero_capture), every vertex below the head (bip01 head, node 12 of Halo's biped skeleton) along world down is darkened by a feathered
  * column: full core within HEAD_SS_INNER x the head sphere's radius of the column's axis, fading to nothing at HEAD_SS_OUTER, and fading out over
- * HEAD_SS_LENGTH wu below the head. The head's own vertices are left alone. Per vertex: one dot, one square root, a smoothstep (SH4ZAM). */
+ * HEAD_SS_LENGTH wu below the head. The head's own vertices are left alone. Per vertex: one dot, one square root, a smoothstep (SH4ZAM).
+ * SOFT LIMBS (OBJECT SHADOWS "16 + SOFT LIMBS", a test value, user 2026-10-21: the hard limbs' shape at no VRAM): the same column from each of
+ * sv_four_limbs (head, neck, torso, both arms), the darkest one per vertex (max, not a product: overlapping columns do not stack to black). A limb's
+ * own vertices never take its column (the head's ramp in as above). Cost: up to 5 columns per hero vertex, CPU only; VERBOSE "soft" ms. */
 #define HEAD_SS_NODE 12
 #define HEAD_SS_INNER 0.7f
 #define HEAD_SS_OUTER 1.8f
@@ -5651,45 +5662,68 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_DARK 0.45f
 #define HEAD_SS_START 0.35f   /* x the head sphere radius below its centre: the head's own vertices (helmet bottom, neck seal) start taking the shadow */
 #define HEAD_SS_RAMP 0.35f    /* ... reaching full over this much more (no hard line across the helmet) */
-static struct { int on; float c[3], down[3], inner, outer, start, ramp; } head_ss;
+typedef struct { shz_vec3_t c; float inner, outer, outer2, start, ramp; uint8_t node; } head_ss_limb_t;
+static struct { int on, count; float down[3]; head_ss_limb_t l[SV_HERO_LIMBS]; } head_ss;
+static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
+static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft head / soft limbs) */
 static void dir_to_camera(const float d[3], float out[3]);
 static void head_ss_prepare(const model_t *m, const placement_t *pl) {
-    head_ss.on = 0;
-    if (!draw_ctx.skinned || m->nodes <= HEAD_SS_NODE || !m->node_r || !m->node_c || !(m->node_r[HEAD_SS_NODE] > 0.0f)) return;
-    const shz_vec4_t c = shz_vec4_init(m->node_c[HEAD_SS_NODE * 3], m->node_c[HEAD_SS_NODE * 3 + 1], m->node_c[HEAD_SS_NODE * 3 + 2], 1.0f);
-    for (int a = 0; a < 3; a++) head_ss.c[a] = shz_vec4_dot(draw_ctx.row[HEAD_SS_NODE][a], c);
+    head_ss.on = head_ss.count = 0;
+    if (!draw_ctx.skinned || m->nodes <= HEAD_SS_NODE || !m->node_r || !m->node_c) return;
+    const int limbs = shadow_soft_limbs && m->nodes > 14 ? SV_HERO_LIMBS : 1;   /* sv_four_limbs[0] is the head */
+    const float s = shz_fabsf(pl->scale);
+    for (int i = 0; i < limbs; i++) {
+        const unsigned n = sv_four_limbs[i];
+        if (!(m->node_r[n] > 0.0f)) continue;
+        head_ss_limb_t *l = &head_ss.l[head_ss.count++];
+        const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
+        for (int a = 0; a < 3; a++) l->c[a] = shz_vec4_dot(draw_ctx.row[n][a], c);
+        const float r = m->node_r[n] * s;
+        l->node = (uint8_t)n;
+        l->inner = HEAD_SS_INNER * r;
+        l->outer = HEAD_SS_OUTER * r;
+        l->outer2 = l->outer * l->outer;
+        l->start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
+        l->ramp = n == HEAD_SS_NODE ? 1.0f / (HEAD_SS_RAMP * r) : 0.0f;   /* 0: the other limbs' own vertices never take their column */
+    }
     static const float down[3] = { 0.0f, 0.0f, -1.0f };
     dir_to_camera(down, head_ss.down);
-    const float r = m->node_r[HEAD_SS_NODE] * shz_fabsf(pl->scale);
-    head_ss.inner = HEAD_SS_INNER * r;
-    head_ss.outer = HEAD_SS_OUTER * r;
-    head_ss.start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
-    head_ss.ramp = 1.0f / (HEAD_SS_RAMP * r);
-    head_ss.on = 1;
+    head_ss.on = head_ss.count > 0;
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
+    const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const shz_vec3_t hc = shz_vec3_init(head_ss.c[0], head_ss.c[1], head_ss.c[2]), dn = shz_vec3_init(head_ss.down[0], head_ss.down[1], head_ss.down[2]);
+    const shz_vec3_t dn = shz_vec3_init(head_ss.down[0], head_ss.down[1], head_ss.down[2]);
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
+        const unsigned own = c->skinned ? vb[20] : 0xFFu;
         float *o = &xf[i * XF_STRIDE];
-        const shz_vec3_t p = shz_vec3_sub(shz_vec3_init(o[0], o[1], o[2]), hc);
-        const float t = shz_vec3_dot(p, dn);   /* distance below the head along world down */
-        if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
-        /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed a
-         * neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
-        const float head_ramp = c->skinned && vb[20] == HEAD_SS_NODE ? shz_saturatef((t - head_ss.start) * head_ss.ramp) : 1.0f;
-        if (head_ramp <= 0.0f) continue;
-        const float perp2 = shz_vec3_dot(p, p) - t * t;
-        if (perp2 >= head_ss.outer * head_ss.outer) continue;
-        const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
-        const float core = 1.0f - shz_smoothstepf_safe(d, head_ss.inner, head_ss.outer);   /* the feathered edge */
-        const float k = 1.0f - HEAD_SS_DARK * core * head_ramp * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+        const shz_vec3_t v = shz_vec3_init(o[0], o[1], o[2]);
+        float dark = 0.0f;
+        for (int j = 0; j < head_ss.count; j++) {
+            const head_ss_limb_t *l = &head_ss.l[j];
+            const shz_vec3_t p = shz_vec3_sub(v, shz_vec3_init(l->c[0], l->c[1], l->c[2]));
+            const float t = shz_vec3_dot(p, dn);   /* distance below the limb along world down */
+            if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
+            /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed
+             * a neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
+            const float own_ramp = own == l->node ? shz_saturatef((t - l->start) * l->ramp) : 1.0f;
+            if (own_ramp <= 0.0f) continue;
+            const float perp2 = shz_vec3_dot(p, p) - t * t;
+            if (perp2 >= l->outer2) continue;
+            const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
+            const float core = 1.0f - shz_smoothstepf_safe(d, l->inner, l->outer);   /* the feathered edge */
+            const float s = core * own_ramp * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+            if (s > dark) dark = s;
+        }
+        if (dark <= 0.0f) continue;
+        const float k = 1.0f - HEAD_SS_DARK * dark;
         o[5] *= k; o[6] *= k; o[7] *= k;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
+    if (show_stats) prof_soft_us += (uint32_t)(timer_us_gettime64() - t0);
     (void)m;
 }
 
@@ -5858,6 +5892,11 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         xf_out[i] = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
         if (m->distant) xf_out[i] &= ~(1u << 1); /* retain near/side clipping */
         if (detail_mode) {
+            if (pfog_mode) {   /* draw_planar_fog: the density into u (the untextured header ignores it), the fog colour */
+                o[3] = planarfog_density_view(&pfog_frame, p.x, p.y, p.z);
+                planarfog_colour(&pfog_frame, p.z, &o[5]);
+                continue;
+            }
             o[3] = uv[0] * du - fu;
             o[4] = uv[1] * dv - fv;
             float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
@@ -6633,6 +6672,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;   /* a fading body draws every part in the translucent pass */
             if (!cinema_mode && (part_flags & PART_CINEMATIC_ONLY))
                 continue;
+            if (pfog_mode) {   /* draw_planar_fog: every opaque part the base pass drew, under the fog header the caller set */
+                if (!texture_for(m->tex[shader])) continue;
+                draw_part(m, part, 0, m->cull[shader]);
+                continue;
+            }
             if (detail_mode) {   /* object detail (draw_detail): the parts the opaque pass drew, under their shader's detail layer */
                 const model_detail_t *dt = m->detail ? &m->detail[shader] : NULL;
                 if (!dt || dt->tex < 0 || m->num_limit[shader] || model_detail_near_sq > dt->far_sq || !texture_for(m->tex[shader]))
@@ -7207,6 +7251,7 @@ static void draw_models(int translucent) {
         vehicle_tris_frame = 0;
         model_detail_count = 0;
         model_detail_skin_used = 0;
+        pfog_model_count = pfog_skin_used = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
@@ -7517,6 +7562,24 @@ static void draw_models(int translucent) {
                     q->skin = (uint8_t)++model_detail_skin_used;
                 }
                 q->near_sq = d > 0.0f ? d * d : 0.0f;
+            }
+        }
+        /* Planar fog on the model (draw_planar_fog): unless the camera and the whole sphere are on the plane's clear side (OpenCE skips such an
+         * object, render_objects.c:1199-1204) */
+        if (!translucent && pfog_on && verts_left > 6 && !pose_skip && fade >= 1.0f && pfog_model_count < PFOG_MODEL_MAX &&
+            (!posed || pfog_skin_used < PFOG_SKIN_SLOTS)) {
+            const float rad = m->radius * pl->scale;
+            const float sc = shz_vec3_dot(shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]), shz_vec3_init(pfog_frame.n[0], pfog_frame.n[1], pfog_frame.n[2])) - pfog_frame.d;
+            if (pfog_frame.mode != PLANARFOG_PLANE || pfog_frame.pe > 0.0f || sc - rad < 0.0f) {
+                pfog_model_t *q = &pfog_model[pfog_model_count++];
+                q->placement = placement_order[k].i;
+                q->lod = mode == IMPOSTOR_DRAW_FAR;
+                q->tier = (uint8_t)tier;
+                q->skin = 0;
+                if (posed) {
+                    memcpy(pfog_skin[pfog_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+                    q->skin = (uint8_t)++pfog_skin_used;
+                }
             }
         }
 #endif
@@ -9443,6 +9506,16 @@ static void draw_planar_fog(void) {
         }
         draw_chunk(c);
     }
+    for (uint32_t k = 0; k < pfog_model_count && verts_left > 6; k++) {   /* the models in the fog: the opaque pass's pose, LOD and tier again */
+        const pfog_model_t *q = &pfog_model[k];
+        if (q->placement >= placement_count) continue;
+        const placement_t *pl = &placements[q->placement];
+        const model_t *m = &models[pl->model];
+        build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);
+        draw_tier = q->tier;
+        draw_regions(m, q->lod, 0, pl->variant);
+        draw_tier = hero_tier;
+    }
     pfog_mode = 0;
     detail_mode = 0;
     detail_xf_chunk = NULL;
@@ -9672,7 +9745,7 @@ static void verbose_build(float y) {
         vb_row(y+14,line);
         snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER]);
         vb_row(y+28,line);
-        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f (mc %u wall %u obj)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,(unsigned)mc_wall_f,(unsigned)mc_obj_f);
+        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f soft %.2f (mc %u wall %u obj)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,soft_us_f*0.001f,(unsigned)mc_wall_f,(unsigned)mc_obj_f);
         vb_row(y+42,line);
     } else vb_row(y,"FRAME timing warming up");
     snprintf(line,sizeof(line),"DRAW chunks %lu detail %lu chief %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
@@ -10110,6 +10183,7 @@ static void video_apply_options(const video_t *video) {
         shadow_cap = (unsigned)video_shadow_cap[s];
         shadow_cast = video_shadow_cast[s];
         shadow_volume_mode = video_shadow_volume[s];
+        shadow_soft_limbs = video_shadow_soft[s];
         shadow_hero_cap = video_shadow_heroes[s];
         shadow_hero_seated = video_shadow_seated[s];
         shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
@@ -10229,6 +10303,7 @@ static void frame_counters_reset(void) {
     sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
     for(int i=0;i<5;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
     refl_us_f = prof_refl_us; prof_refl_us = 0;
+    soft_us_f = prof_soft_us; prof_soft_us = 0;
     mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;
     hero_detail_f = prof_hero_detail; prof_hero_detail = 0;
     for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
@@ -10876,6 +10951,7 @@ static void render_world(void) {
                                           fog_on ? fog_state.cur.opaque : 0.0f, fog_on ? fog_state.cur.max_density : 0.0f, &pfog_frame);
         if (pfog_on && sky_index < 0 && fog_on && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
             pfog_frame.inv_distance = 1.0f / fog_state.cur.opaque;
+        if (pfog_on) planarfog_view(&pfog_frame, view_mat.elem);   /* the models' plane, in this frame's view space */
     }
     light_frame++;      /* placement_lighting: one update per placement this frame */
     dyn_frame_update();   /* this frame's dynamic lights (OBJECT LIGHTING value 2), after compute_visibility (the cluster gate) */
