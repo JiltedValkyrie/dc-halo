@@ -165,6 +165,10 @@ void dynlight_update_functions(dynlight_set_t *s, uint32_t game_ticks);
  * DYNLIGHT_FRAME_MAX to cam are kept. */
 void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float cam[3], float game_seconds,
                     int (*cluster_visible)(int cluster, void *user), void *user);
+/* Light i switched fully on (intensity 1: its upper colour and radius), the gel at its rest angles, wherever the camera is: the lamp glow bake's
+ * light (level.c lamp_bake). 0 when it is not placed, not dynamic or submits nothing. Presence is the caller's (the bake runs before the first
+ * frame fills `present`). */
+int dynlight_full(const dynlight_set_t *s, uint32_t i, dynlight_frame_light_t *out);
 /* The light's colour and radius at an intensity (lights_preprocess_scene :1046-1083 with the change colour cc, NULL = white). 0 when it
  * submits nothing. */
 int dynlight_colour(const dynlight_light_def_t *L, float intensity, const float *cc, float colour[3], float *radius);

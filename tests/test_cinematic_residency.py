@@ -285,6 +285,7 @@ static dynlight_set_t dyn_set;
 static struct { int count; } dyn_frame, dyn_obj;
 static int16_t *material_si; static int *material_si_tex;
 static void dynlight_free(dynlight_set_t *s) { (void)s; }
+static void lamp_bake_drop(void) {}   /* level.c lamp glow bake: freed with the BSP, nothing baked here */
 static void att_free(void) {}   /* level.c attachment emitters (CE fidelity B1, fx.h): freed with the BSP, nothing loaded here */
 static void coll_free(void) {}
 static void amove_unload(void) {}

@@ -257,6 +257,46 @@ static void rotate_angles(float yaw, float pitch, float roll, const float v[3], 
     for (int k = 0; k < 3; k++) out[k] = v[0] * n[0][k] + v[1] * n[1][k] + v[2] * n[2][k];
 }
 
+/* One light at an intensity: lights_preprocess_scene's colour, radius, cone and gel axes (the gel rotated to `seconds`). 0 when it submits nothing. */
+static int light_eval(const dynlight_set_t *s, uint32_t i, float intensity, float seconds, dynlight_frame_light_t *o) {
+    const dynlight_light_def_t *L = &s->lights[i];
+    float cc[3], colour[3], radius;
+    change_colour(s, L->object, L->change_color, cc);
+    if (!dynlight_colour(L, intensity, cc, colour, &radius)) return 0;   /* cc: white for NONE (global_real_rgb_white) */
+    const float *pose = s->pose[i];
+    memcpy(o->pos, pose, 12);
+    memcpy(o->fwd, pose + 3, 12);
+    memcpy(o->up, pose + 6, 12);
+    memcpy(o->colour, colour, 12);
+    o->radius = radius;
+    o->inv_r2 = 1.0f / (radius * radius);
+    o->brightness = colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f;
+    if (L->cos_falloff != -1.0f && L->cos_falloff != L->cos_cutoff) {
+        o->fscale = 1.0f / (L->cos_falloff - L->cos_cutoff);
+        o->foffset = -(o->fscale * L->cos_cutoff);
+    } else {
+        o->fscale = 0.0f;
+        o->foffset = 1.0f;
+    }
+    o->object = (int16_t)L->object;
+    o->gel = L->gel;
+    o->flags = L->flags;
+    o->left[0] = o->left[1] = o->left[2] = 0.0f;   /* only a gel light has the left axis */
+    if (L->gel >= 0) {   /* rasterizer_xbox_environment.c :1192-1212 */
+        float a[3];
+        for (int k = 0; k < 3; k++)
+            a[k] = L->gel_period[k] > 0.0f ? objfunc_periodic(L->gel_fn[k], seconds / L->gel_period[k]) * 6.2831855f : 0.0f;
+        float fw[3], up[3];
+        rotate_angles(a[0], a[1], a[2], pose + 3, fw);
+        rotate_angles(a[0], a[1], a[2], pose + 6, up);
+        const shz_vec3_t l = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(fw[0], fw[1], fw[2]), shz_vec3_init(up[0], up[1], up[2])));
+        memcpy(o->fwd, fw, 12);   /* the gel's axes; the cone (none for a gel light in the census) uses the same forward */
+        memcpy(o->up, up, 12);
+        o->left[0] = l.x; o->left[1] = l.y; o->left[2] = l.z;
+    }
+    return 1;
+}
+
 void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float cam[3], float seconds,
                     int (*cluster_visible)(int cluster, void *user), void *user) {
     float dist[DYNLIGHT_FRAME_MAX];
@@ -265,10 +305,10 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
         const dynlight_light_def_t *L = &s->lights[i];
         if (!s->placed[i] || !s->present[L->object] || !(L->flags & DYNLIGHT_F_DYNAMIC)) continue;
         if (cluster_visible && s->cluster[i] >= 0 && !cluster_visible(s->cluster[i], user)) continue;
-        float intensity, cc[3], colour[3], radius;
+        float intensity;
         objfunc_value(&s->state[L->object], L->function, &intensity);
-        change_colour(s, L->object, L->change_color, cc);
-        if (!dynlight_colour(L, intensity, cc, colour, &radius)) continue;   /* cc: white for NONE (global_real_rgb_white) */
+        dynlight_frame_light_t light;
+        if (!light_eval(s, i, intensity, seconds, &light)) continue;
         const float *pose = s->pose[i];
         const float dx = pose[0] - cam[0], dy = pose[1] - cam[1], dz = pose[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
         int at = f->count;
@@ -279,38 +319,14 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
             if (dist[far] <= dd) continue;
             at = far;
         } else f->count++;
-        dynlight_frame_light_t *o = &f->l[at];
         dist[at] = dd;
-        memcpy(o->pos, pose, 12);
-        memcpy(o->fwd, pose + 3, 12);
-        memcpy(o->up, pose + 6, 12);
-        memcpy(o->colour, colour, 12);
-        o->radius = radius;
-        o->inv_r2 = 1.0f / (radius * radius);
-        o->brightness = colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f;
-        if (L->cos_falloff != -1.0f && L->cos_falloff != L->cos_cutoff) {
-            o->fscale = 1.0f / (L->cos_falloff - L->cos_cutoff);
-            o->foffset = -(o->fscale * L->cos_cutoff);
-        } else {
-            o->fscale = 0.0f;
-            o->foffset = 1.0f;
-        }
-        o->object = (int16_t)L->object;
-        o->gel = L->gel;
-        o->flags = L->flags;
-        if (L->gel >= 0) {   /* rasterizer_xbox_environment.c :1192-1212 */
-            float a[3];
-            for (int k = 0; k < 3; k++)
-                a[k] = L->gel_period[k] > 0.0f ? objfunc_periodic(L->gel_fn[k], seconds / L->gel_period[k]) * 6.2831855f : 0.0f;
-            float fw[3], up[3];
-            rotate_angles(a[0], a[1], a[2], pose + 3, fw);
-            rotate_angles(a[0], a[1], a[2], pose + 6, up);
-            const shz_vec3_t l = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(fw[0], fw[1], fw[2]), shz_vec3_init(up[0], up[1], up[2])));
-            memcpy(o->fwd, fw, 12);   /* the gel's axes; the cone (none for a gel light in the census) uses the same forward */
-            memcpy(o->up, up, 12);
-            o->left[0] = l.x; o->left[1] = l.y; o->left[2] = l.z;
-        }
+        f->l[at] = light;
     }
+}
+
+int dynlight_full(const dynlight_set_t *s, uint32_t i, dynlight_frame_light_t *out) {
+    if (i >= s->light_count || !s->placed[i] || !(s->lights[i].flags & DYNLIGHT_F_DYNAMIC)) return 0;
+    return light_eval(s, i, 1.0f, 0.0f, out);
 }
 
 int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const float c[3], float radius, int owner, int idx[DYNLIGHT_PER_OBJECT]) {

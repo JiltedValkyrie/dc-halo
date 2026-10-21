@@ -69,6 +69,10 @@ int main(int argc, char **argv) {
             float rgb[3] = { -1, -1, -1 };
             if (si) dynlight_si_colour(si, v[0], rgb);
             printf("%.6g %.6g %.6g %.6g\n", rgb[0], rgb[1], rgb[2], si ? si->scale : -1.0f);
+        } else if (sscanf(line, "A %u", &a) == 1) {   /* the lamp glow bake's light: switched fully on */
+            dynlight_frame_light_t l;
+            if (dynlight_full(&s, a, &l)) printf("1 %.6g %.6g %.6g %.6g\n", l.colour[0], l.colour[1], l.colour[2], l.radius);
+            else printf("0\n");
         } else if (sscanf(line, "L %u", &a) == 1) {
             printf("%d\n", dynlight_shader_lit(&s, a));
         } else printf("?\n");
