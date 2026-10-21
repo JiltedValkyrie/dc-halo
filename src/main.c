@@ -213,6 +213,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_OBJECT_SHADOWS:
             *label = "OBJECT SHADOWS"; *note = "Soft shadows under the nearest characters.";
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
+            else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d CAST >", video_shadow_cap[v->object_shadows]); }
             else { snprintf(value, cap, "< %d >", video_shadow_cap[v->object_shadows]); }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */

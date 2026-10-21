@@ -67,3 +67,75 @@ class SkyStageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def slide(index, scale=1.0, u=None, v=None, color="current", alpha="current"):
+    """A stage with `slide` animations: u / v are periods in seconds (None: not animated)."""
+    mp = stage(index, scale, color, alpha)
+    for axis, period in (("u", u), ("v", v)):
+        mp[f"{axis} animation function"] = "one" if period is None else "slide"
+        mp[f"{axis} animation source"] = "none"
+        mp[f"{axis} animation period"] = period or 1.0
+        mp[f"{axis} animation scale"] = 1.0
+    mp["rotation animation function"] = "one"
+    mp["map rotation"] = 0.0
+    return mp
+
+
+class SlideTests(unittest.TestCase):
+    def test_cloud_picture_slide_period_rides_in_the_base_tag(self):   # b30 clouds puffy light: u slide, 30 s
+        s = shader("sky\\clear afternoon\\shaders\\clouds puffy light", "schi", [stage(16, 1.0, "multiply", "multiply"), slide(17, 6.0, u=30.0)])
+        self.assertEqual(cb.sky_composite_period(s), 30)
+        self.assertEqual(cb.base_map(s), (17 | (cb.SKY_COMPOSITE_BASE + 6) << 16 | 30 << 24, 1))
+
+    def test_no_period_without_a_plain_positive_u_slide(self):
+        mask = stage(16, 1.0, "multiply", "multiply")
+        for last in (slide(17, 6.0), slide(17, 6.0, v=30.0), slide(17, 6.0, u=-30.0), slide(17, 6.0, u=300.0), slide(17, 6.0, u=30.5)):
+            s = shader("sky\\x\\shaders\\clouds", "schi", [mask, last])
+            self.assertEqual(cb.sky_composite_period(s), 0)
+            self.assertEqual(cb.base_map(s)[0] >> 24, 0)
+
+
+def surf_shader(a=None, b=None, mask_anim=None):
+    maps = [slide(1, 1.0, **(mask_anim or {})), slide(2, 1.0, **(a or dict(u=14.0, v=-200.0))), slide(2, 1.0, **(b or dict(u=19.0, v=200.0))),
+            slide(3, 18.0, u=4.0)]
+    return shader("levels\\b30\\shaders\\waves", "sotr", maps)
+
+
+class SurfScrollTests(unittest.TestCase):
+    def test_b30_waves(self):   # a static mask, the wave picture twice with its own slides, a fine detail
+        s = surf_shader()
+        picture, mask, a, b = cb.surf_scroll(s)
+        self.assertEqual((picture.index, mask.index), (2, 1))
+        self.assertAlmostEqual(a[0], 1 / 14.0); self.assertAlmostEqual(a[1], -1 / 200.0)
+        self.assertAlmostEqual(b[0], 1 / 19.0); self.assertAlmostEqual(b[1], 1 / 200.0)
+        self.assertEqual(cb.base_map(s)[0], 2)   # the picture, not the mask
+        row = cb.world_env(s, 1)
+        self.assertEqual(row[0], cb.WORLD_ENV_NONE)
+        self.assertEqual(row[9], cb.SURF_ROW)
+        self.assertAlmostEqual(row[1], a[0], places=6); self.assertAlmostEqual(row[2], a[1], places=6)
+        self.assertAlmostEqual(row[3], b[0], places=6); self.assertAlmostEqual(row[4], b[1], places=6)
+
+    def test_other_shaders_are_not_surf(self):
+        self.assertIsNone(cb.surf_scroll(shader("levels\\b30\\shaders\\x", "sotr", [slide(1), slide(2, u=14.0)])))               # two maps
+        self.assertIsNone(cb.surf_scroll(shader("levels\\b30\\shaders\\x", "sotr", [slide(1), slide(2, u=1.0), slide(3, u=2.0)])))   # two pictures
+        self.assertIsNone(cb.surf_scroll(shader("levels\\b30\\shaders\\x", "sotr", [slide(1, u=5.0), slide(2, u=14.0), slide(2, u=19.0)])))   # an animated mask
+        still = surf_shader(a=dict(u=None), b=dict(u=None))
+        self.assertIsNone(cb.surf_scroll(still))                                                                                  # layer A does not move
+        self.assertIsNone(cb.surf_scroll(shader("scenery\\x\\shaders\\waves", "sotr", surf_shader().tag.node["maps"])))           # not a level shader
+        self.assertIsNone(cb.surf_scroll(shader("levels\\b30\\shaders\\waves", "schi", surf_shader().tag.node["maps"])))          # not a generic shader
+
+
+class RuntimeWiringTests(unittest.TestCase):
+    """level.c reads the surf row and the cloud period (source checks: the draw code needs the KOS build)."""
+    src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+
+    def test_surf_layers(self):
+        for text in ("#define SURF_ROW 4u", "XF_SURF", "surf_slide(srow, 0)", "surf_slide(srow, 1)", "surf_xf_chunk = c;",
+                     "surf_layers > 1", "surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;"):
+            self.assertIn(text, self.src, text)
+
+    def test_cloud_drift(self):
+        for text in ("#define SKY_COMPOSITE_BASE 0x80", "gp->slide = 1.0f / ((float)(base >> 24)", "find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u))",
+                     "gsky.xv[i][3] += du;"):
+            self.assertIn(text, self.src, text)

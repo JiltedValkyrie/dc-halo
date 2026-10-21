@@ -59,7 +59,8 @@ enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
  * (camera_scripting.c:277). */
 enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET,
-       CAMP_CAMERA_SKIP };   /* cinematic_skip_start_internal / _stop_internal (cutscene/cinematics.c:163, :171): arg 1 / 0, the window in which the accept button reverts the game to the save made right after it */
+       CAMP_CAMERA_SKIP,     /* cinematic_skip_start_internal / _stop_internal (cutscene/cinematics.c:163, :171): arg 1 / 0, the window in which the accept button reverts the game to the save made right after it */
+       CAMP_CAMERA_NEAR_CLIP };   /* cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-482): value the distance, 0 the default; cinematic_stop resets it (cinematics.c:257) */
 enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FADE_IN, CAMP_SCREEN_FADE_OUT,
        CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out

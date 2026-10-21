@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 19 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 20 && blob[318] == 4 && blob[319] == 0 && blob[304] == 50 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -290,7 +290,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 20;
+    blob[4] = 21;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -313,6 +313,24 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.armour_detail == 1);
     blob[4] = 19;   /* the same bytes at v19: byte 319 as saved */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.armour_detail == 0);
+    /* Version 20: OBJECT SHADOWS 4 = 16 CAST (Fidelity, Xtreme). A v19 Fidelity save stored 3: it stays Fidelity and takes 16 CAST; a v19
+     * hand-picked mix with 16 keeps straight-down 16. */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+    assert(a.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+    a.video.object_shadows = 3;
+    settings_pack(&a, blob); blob[4] = 19;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+    a.video.particles = 0;   /* hand-picked */
+    settings_pack(&a, blob); blob[4] = 19;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == 3);
+    video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+    a.video.object_shadows = 3;
+    settings_pack(&a, blob); blob[4] = 18;   /* v18 Fidelity: armour detail and the shadow value both migrate */
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

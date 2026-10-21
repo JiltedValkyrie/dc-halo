@@ -675,6 +675,13 @@ is a bitmap, HYPOTHESIS); casters are bodies (characters, actors, corpses, rider
 nearest per frame (OpenCE: every rendered object); no shadows on a map without a light grid. The ray is kept while the object and vector stay
 put. Cost: one ray per moved caster, 4 vertices each, 2 KB VRAM.
 
+**Round shadows (CE fidelity plan A4, 2026-10-21, coded, host tested, SH4 compiled, not booted).** User report: the shadows were "gross oval blobs". Cause: the
+footprint was the bind-pose model box on the model's own axes (wide across the arms, turning with the body), slid along a vector that leans up to 45 degrees
+onto one plane. Now characters and bodies cast a round, feathered disc on world axes (radius the geometric mean of the box's half extents; smoothstep 0.2 to
+1.0 of the radius); vehicles keep their box footprint. Direction: straight down for OBJECT SHADOWS 4 / 8 / 16 (the user's ruling, a departure from OpenCE's
+shadow vector, `object_lights.c:2354-2368`), OpenCE's vector for the new value 16 CAST (Fidelity and Xtreme presets; HALOCFG v20 migrates a saved Fidelity /
+Xtreme preset). The height fade along the ray is unchanged (a jumping character's shadow fades). The hardware shadow volume is plan phase H.
+
 ## Assets to build (nothing was built into `assets_build`)
 
 * `python tools/assets/export_object_lights.py --map a10` (all a10 BSPs, about 75 s, writes `assets_build/a10/bsp/*.dcl` and `object_lights.json`), or the new `object-lights` step of `build_a10.py`

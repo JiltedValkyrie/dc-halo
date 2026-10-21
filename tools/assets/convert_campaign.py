@@ -50,7 +50,7 @@ SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the ob
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
 VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
-CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3}                                                              # CAMP_CAMERA_*
+CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
@@ -1163,6 +1163,9 @@ class Compiler:
             self.event("camera", 0, CAMERA_AUX["cinematic"])
         elif name == "camera_control":
             self.event("camera", int(self.constant(args[0]) != 0), CAMERA_AUX["control"])
+        elif name == "cinematic_set_near_clip_distance":
+            # rasterizer_cinematics.c:474-482 rasterizer_set_near_clip_distance: kept until cinematic_stop (cinematics.c:257) or the next call; 0 = the default
+            self.event("camera", 0, CAMERA_AUX["near_clip"], self.constant(args[0]))
         elif name == "camera_set":
             point = self.nodes[args[0]]["data"] & 0xffff
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")

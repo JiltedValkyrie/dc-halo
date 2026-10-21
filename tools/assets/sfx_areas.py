@@ -112,6 +112,35 @@ def cluster_union(cluster, lo, hi):
     return ulo, uhi
 
 
+def weapon_sound_tags(path):
+    """Every snd! / effect tag id weapons.json names (trigger fire / misfire / empty, first person slots, ...): the build gate's
+    list. Collects the integer values of the keys that hold sounds; NONE and a missing file give nothing."""
+    if not path.exists():
+        return set()
+    keys = {"fire", "misfire", "empty", "pickup_sound", "throw_sound", "explosion_sound", "detonation_sound", "started_sound",
+            "default_sound", "potential_sound", "anim_sound", "damage_sound"}
+    out = set()
+
+    def walk(v, key=None):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k == "fp_sound" and isinstance(x, dict):
+                    out.update(s for s in x.values() if isinstance(s, int))
+                else:
+                    walk(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, key)
+        elif isinstance(v, int) and key in keys:
+            out.add(v)
+    walk(json.loads(path.read_text()))
+    out.discard(NONE_TAG)
+    return out
+
+
+NONE_TAG = 0xFFFFFFFF
+
+
 def node_deps(m, node):
     return [d.tag for d in m.deps(node) if d.tag]
 
@@ -368,7 +397,12 @@ def main(argv):
     m = ht.load_map(name)
     reach = Reach(m)
     scn = m.find("scnr")[0].node
-    glob = reach.sounds(m.find("matg"))
+    # Every weapon tag of the map is a root of the common group: a weapon reaches the player through a squad's starting
+    # location override, a pickup outside every chunk box or a script, none of which the per-BSP walk below sees (the a30 /
+    # b30 needler, the c10 / d20 rocket launcher and the d20 shotgun were packed in no group and played nothing). OpenCE
+    # plays every weapon, projectile and impact sound it reaches (weapons.c weapon_trigger_fire, projectiles.c
+    # projectile_effect_new); residency stays the runtime's explicit preload list, so this costs disc, not sound RAM.
+    glob = reach.sounds(m.find("matg") + m.find("weap"))
 
     # scenario outside the object palettes
     rest = []
@@ -457,6 +491,9 @@ def main(argv):
     for v in area.values():
         assigned |= v
     unassigned = sorted({e["sound"] for t, es in by_tag.items() if t not in assigned for e in es})
+    lost_weapon = sorted(t for t in weapon_sound_tags(root / name / "weapons.json") if t in by_tag and t not in assigned)
+    if lost_weapon:
+        sys.exit(f"weapons.json sounds packed in no group (the game would play nothing): {lost_weapon[:12]}")
     report = {"budget_bytes": budget, "sfx_total_bytes": len(sfx_bin), "unassigned_sounds": len(unassigned),
               "resident": {k: sizes["common"] + sizes["script"] + sizes[k] for k in area}}
     report["over_budget"] = [k for k, v in report["resident"].items() if v > budget]

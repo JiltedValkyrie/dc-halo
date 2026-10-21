@@ -102,9 +102,12 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
 #define VIDEO_LIGHTING_COUNT 2
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 4
+#define VIDEO_SHADOW_COUNT 5
 #define VIDEO_SHADOW_DEFAULT 2      /* 8 */
-extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 objects with a shadow per frame, nearest first */
+extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 objects with a shadow per frame, nearest first */
+/* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
+ * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
+extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2

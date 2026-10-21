@@ -10,7 +10,8 @@
 #define FX_MAX 128
 
 /* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
-enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEETS };
+/* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
+enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEET_NEEDLE, FX_SHEETS };
 enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
 enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */ };
 enum { FX_DECAL_MAX = 128 };

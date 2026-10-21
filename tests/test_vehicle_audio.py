@@ -97,7 +97,7 @@ def write_fixture(base):
 
 class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_runtime_constants(self):
-        self.assertEqual((va.HEADER.size, va.TYPE.size, va.FN.size, va.ATT.size, va.LOOP.size), (36, 20, 24, 56, 8))
+        self.assertEqual((va.HEADER.size, va.HEADER_V1.size, va.TYPE.size, va.FN.size, va.ATT.size, va.LOOP.size, va.SHOT.size), (40, 36, 20, 24, 56, 8, 24))
         text = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
         self.assertIn("sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56", text)
 
@@ -124,13 +124,37 @@ class FormatTests(unittest.TestCase):
 
     def test_the_reader_refuses_what_it_cannot_read(self):
         data = va.pack(fixture_model())
-        for bad in (data[:20], b"XXXX" + data[4:], data[:4] + struct.pack("<H", 2) + data[6:]):
+        for bad in (data[:20], b"XXXX" + data[4:], data[:4] + struct.pack("<H", 3) + data[6:]):
             with self.assertRaises(ValueError):
                 va.unpack(bad)
         broken = bytearray(data)
         struct.pack_into("<I", broken, 24, len(data))                         # off_atts at the end: the table runs past it
         with self.assertRaises(ValueError):
             va.unpack(bytes(broken))
+
+    def test_shots_round_trip_and_default_to_none(self):
+        """version 2: two shot rows per type (vehi suspension sound, crash sound); a model without them packs NONE rows."""
+        model = fixture_model()
+        n = 2 * len(model["types"])
+        self.assertEqual([r["tag"] for r in va.unpack(va.pack(model))["shots"]], [va.NONE32] * n)
+        model["shots"] = [dict(tag=1407 + (i % 2), gain=0.9, zero_gain=0.2, one_gain=1.0, min_dist=1.0, max_dist=12.0) for i in range(n)]
+        again = va.unpack(va.pack(model))["shots"]
+        self.assertEqual([r["tag"] for r in again], [1407 + (i % 2) for i in range(n)])
+        self.assertAlmostEqual(again[0]["zero_gain"], 0.2, places=5)
+        model["shots"] = model["shots"][:1]
+        with self.assertRaises(ValueError):
+            va.pack(model)
+
+    def test_version_1_files_still_read(self):
+        """the runtime and the mirror read a bank built before the shot table (no shots key)."""
+        data = bytearray(va.pack(fixture_model()))
+        magic, version, nt, na, nf, nl, nb, *offs = va.HEADER.unpack_from(data, 0)
+        v1 = bytearray(va.HEADER_V1.pack(magic, 1, nt, na, nf, nl, nb, *offs[:5])) + data[va.HEADER_V1.size:]
+        out = va.unpack(bytes(v1))
+        self.assertNotIn("shots", out)
+        self.assertEqual(len(out["types"]), nt)
+        text = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
+        self.assertIn("h.version != 1 && h.version != 2", text)
 
     def test_the_writer_refuses_over_the_runtime_limits(self):
         model = fixture_model()

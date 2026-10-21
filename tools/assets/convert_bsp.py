@@ -47,6 +47,9 @@ Layout (little endian, every section 32-byte aligned):
   world_env 40B per material: cube bitmap tag u32 (0xFFFFFFFF none), perpendicular tint rgb, parallel tint rgb,
                  perpendicular / parallel brightness, flags u32. OpenCE senv bumped-cube shader inputs; the runtime uses its
                  stored vertex normal for the PVR sphere-map reflection pass.
+                 A row with flags bit 2 (SURF_ROW) is a scrolling surf material (surf_scroll): the cube field is none, perpendicular
+                 rgb = layer A u/v speed and layer B u speed, parallel r = layer B v speed (texture repeats per second, OpenCE `slide`
+                 = scale / period); its vertices carry the mask in the argb alpha byte and the mask luma in rgb.
 World units are Halo world units (1 wu = 10 feet); the engine scales."""
 import json
 import math
@@ -128,7 +131,7 @@ def sky_stage(shader):
     return len(maps) - 1, float(last["map u scale"] or 1.0), float(last["map v scale"] or 1.0)
 
 
-SKY_COMPOSITE_BASE = 0x80   # bitmaps.pak data index of a sky cloud composite = this + the picture's map scale; the DCMD shader's base tag carries it in bits 16..23
+SKY_COMPOSITE_BASE = 0x80   # bitmaps.pak data index of a sky cloud composite = this + the picture's map scale; the DCMD shader's base tag carries it in bits 16..23 (and the slide period in 24..31)
 
 
 def sky_composite(shader):
@@ -149,12 +152,103 @@ def sky_composite(shader):
     return last["map"].tag, first["map"].tag, int(scale), SKY_COMPOSITE_BASE + int(scale)
 
 
+def sky_composite_period(shader):
+    """Seconds one repeat of a cloud picture's u slide takes (OpenCE `slide`: the picture moves 1 / period of its tile per second), 1..255 whole
+    seconds, else 0 (none, v slide, a rotation, or not whole seconds). b30's `clouds puffy light`: 30. The DCMD shader's base tag carries it in
+    bits 24..31 (level.c gsky_load); the baked composite (tools/assets/sky_clouds.py) holds the picture `scale` times over its uv, so level.c
+    slides the whole composite 1 / (period x scale) of its width per second. Dreamcast departure: OpenCE slides the picture under a fixed cover
+    mask, here the mask drifts with it (the composite's edge alpha is 0 on all four sides, so its wrap shows no seam)."""
+    if not sky_composite(shader):
+        return 0
+    speed = _slide_speed(shader.tag.node["maps"][-1])
+    if not speed or speed[1] != 0.0 or speed[0] <= 0.0:
+        return 0
+    period = 1.0 / speed[0]
+    whole = int(round(period))
+    return whole if 1 <= whole <= 255 and abs(period - whole) < 1e-3 else 0
+
+
 def sky_uv_scale(shader):
     """The (u, v) scale to fold into a sky shader's uv: its stage's map scale, 1 when sky_composite pre-tiled it. None: not a sky stage."""
     stage = sky_stage(shader)
     if not stage:
         return None
     return (1.0, 1.0) if sky_composite(shader) else stage[1:]
+
+
+def _slide_speed(mp):
+    """(u, v) repeats per second of a map's `slide` animation (OpenCE shader_texture_animation_evaluate: frac((phase + t) / period) x scale),
+    None when an axis uses another function or is driven by an object function. A rotation is not a slide."""
+    def get(key, default):
+        return mp[key] if key in mp else default
+    out = []
+    for axis in ("u", "v"):
+        fn = str(get(f"{axis} animation function", "one"))
+        source = str(get(f"{axis} animation source", "none"))
+        if fn == "one" and source == "none":
+            out.append(0.0)
+        elif fn == "slide" and source == "none":
+            period = float(get(f"{axis} animation period", 1.0)) or 1.0
+            out.append(float(get(f"{axis} animation scale", 1.0)) / period)
+        else:
+            return None
+    if str(get("rotation animation function", "one")) != "one" or float(get("map rotation", 0.0) or 0.0) != 0.0:
+        return None
+    return tuple(out)
+
+
+def surf_scroll(shader):
+    """(picture tag, mask tag, layer A (du, dv), layer B (du, dv)) of a level surf shader, else None. b30's `waves` is a `shader transparent
+    generic` of four maps: a static soft mask (map 0), the wave picture twice with different slides (maps 1 and 2: 14 s / 200 s and 19 s / 200 s
+    per repeat) and a fine detail. OpenCE multiplies the mask into the sum of both layers (stage 0: mask x A + mask x B). The PVR draws one
+    texture per pass, so level.c draws the picture twice (layer B only above the Performance preset), each with its slide, and the mask is
+    sampled at every vertex into the vertex colour and alpha (the strip is seven vertices across, the mask only varies across it). The detail
+    map (a fine ripple, 18 x, 4 s slide) is not drawn."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "sotr":
+        return None
+    if not (getattr(shader, "path", None) or "").startswith("levels\\"):
+        return None
+    n = shader.tag.node
+    maps = list(n["maps"])
+    if n["first map type"] != "2d map" or len(maps) < 3:
+        return None
+    mask, a, b = maps[0], maps[1], maps[2]
+    if not mask["map"] or not a["map"] or not b["map"] or a["map"].tag.index != b["map"].tag.index:
+        return None
+    if _slide_speed(mask) != (0.0, 0.0):
+        return None
+    sa, sb = _slide_speed(a), _slide_speed(b)
+    if sa is None or sb is None or sa == (0.0, 0.0):
+        return None
+    return a["map"].tag, mask["map"].tag, sa, sb
+
+
+def surf_vertices(m, V, chunks, mats):
+    """Per vertex alpha (uint8) for the surf materials, and their rgb scaled to the mask luma: V[:, 7:10] is edited in place."""
+    alpha = np.full(len(V), 255, np.uint8)
+    cache = {}
+    for c in chunks:
+        sc = mats[c["material"]].get("surf")
+        if not sc:
+            continue
+        mask = sc[1]
+        if mask.index not in cache:
+            bds = mask.node["bitmap data"]
+            cache[mask.index] = np.asarray(cbm.decode(m, bds[0])).astype(np.float32) / 255.0 if bds else None
+        img = cache[mask.index]
+        if img is None:
+            continue
+        s = slice(c["first_vertex"], c["first_vertex"] + c["vertex_count"])
+        h, w = img.shape[:2]
+        x = (V[s, 3] % 1.0) * w - 0.5   # the mask tiles (OpenCE map scale 1, wrap): bilinear with wrap
+        y = (V[s, 4] % 1.0) * h - 0.5
+        x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+        fx, fy = (x - x0)[:, None], (y - y0)[:, None]
+        x0, y0, x1, y1 = x0 % w, y0 % h, (x0 + 1) % w, (y0 + 1) % h
+        t = (img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x1] * fx * (1 - fy) + img[y1, x0] * (1 - fx) * fy + img[y1, x1] * fx * fy)
+        alpha[s] = np.clip(np.rint(t[:, 3] * 255.0), 0, 255).astype(np.uint8)
+        V[s, 7:10] *= t[:, :3].mean(1)[:, None]
+    return alpha
 
 
 def base_map(shader):
@@ -199,7 +293,10 @@ def base_map(shader):
         bm = maps[index]["map"].tag.index if index < len(maps) and maps[index]["map"] else None
         composite = sky_composite(shader)
         if composite and not reflection:
-            bm = composite[0].index | composite[3] << 16
+            bm = composite[0].index | composite[3] << 16 | sky_composite_period(shader) << 24
+        surf = surf_scroll(shader)
+        if surf:
+            bm = surf[0].index   # the wave picture; the mask is in the vertices (surf_vertices)
         blend = n["framebuffer blend function"]
         # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: multiply is DESTCOLOR / ZERO, frame * texel. Drawn
         # as alpha blend it painted the shadow / pad map itself (the x10 Halo ring's night side, Cortana's holo pedestal).
@@ -380,6 +477,7 @@ def detail_layers(shader, kind, ratio):
 
 
 WORLD_ENV_NONE = 0xFFFFFFFF
+SURF_ROW = 4   # world_env flags bit 2: a scrolling surf material (surf_scroll); bit 0 is the cube pass, bit 1 water
 WORLD_ENV = struct.Struct("<I8fI")
 
 
@@ -388,6 +486,9 @@ def world_env(shader, kind, index=0):
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_env(shader)   # its own row: no cube pass (flags bit 0 clear), level.c reads the tints for the water colour
+    surf = surf_scroll(shader)
+    if surf:   # the speeds of the two layers; no cube pass (flags bit 0 clear)
+        return (WORLD_ENV_NONE, surf[2][0], surf[2][1], surf[3][0], surf[3][1], 0.0, 0.0, 0.0, 0.0, SURF_ROW)
     if kind != 0:
         return empty
     src = er.world_env_source(shader)
@@ -989,7 +1090,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mtri = tri[first:first + count].astype(np.int64)
             mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
             ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
-            mats.append(dict(detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mats.append(dict(surf=surf_scroll(shader), detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
@@ -1153,8 +1254,9 @@ def convert(m, entry, tag_by_id, with_obj=False):
     blobs["chunks"] = bytes(b)
     vb = np.zeros((len(V), 8), np.float32)
     vb[:, :7] = V[:, :7]
+    surf_alpha = surf_vertices(m, V, chunks, mats).astype(np.uint32)   # 255 for every other material
     rgb = np.clip(np.rint(V[:, 7:10] * 255), 0, 255).astype(np.uint32)
-    argb = np.uint32(0xFF000000) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
+    argb = (surf_alpha << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     vb[:, 7] = argb.view(np.float32)
     blobs["vertices"] = vb.tobytes()
     blobs["indices"] = I.astype("<u2").tobytes()

@@ -39,7 +39,9 @@ class DetailFadeTests(unittest.TestCase):
     def test_draw_detail_uses_slider(self):
         text = self.level()
         body = self.body(text, "static void draw_detail(void)")
-        self.assertIn("detail_far <= 0.0f && bump_far <= 0.0f", body)  # both overlay types off: returns at once
+        # both overlay types off: no world or scenery layer (the Chief's ARMOUR DETAIL layer does not follow the sliders)
+        self.assertIn("const int world = detail_far > 0.0f || bump_far > 0.0f;", body)
+        self.assertIn("material_detail_texture && world && k < chunk_order_count", body)
         self.assertNotIn("DETAIL_FAR", body)                           # the sliders, not the old constant
         self.assertIn("detail_fade_init(detail_far)", body)
         self.assertIn("int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;", body)

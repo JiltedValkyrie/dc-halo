@@ -5,13 +5,14 @@
 
 /* Sheet tags and sprite rectangles are from assets_build/a10/bitmaps.json (the first sequence of each Halo particle bitmap):
  * flash h generic muzzle, sparks impact, smoke cloud, fire cloud, plasma burn (the one black explosion scorch). */
-static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83, 1646 };   /* a10; tag indices differ per map: fx_set_sheet_tag */
+static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83, 1646, 2606 };   /* a10 (the needle: a30's); tag indices differ per map: fx_set_sheet_tag */
 static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
     { { 0.0f, 0.40625f, 0.390625f, 0.8046875f }, { 0.0f, 0.0f, 0.390625f, 0.3984375f }, { 0.390625f, 0.0f, 0.78125f, 0.3984375f } },
     { { 0.5625f, 0.0f, 0.96875f, 0.40625f }, { 0.0f, 0.0f, 0.53125f, 0.5f }, { 0.0f, 0.5f, 0.453125f, 0.9375f } },
     { { 0.0f, 0.78125f, 0.14453125f, 0.921875f }, { 0.734375f, 0.78125f, 0.875f, 0.91796875f }, { 0.4375f, 0.78125f, 0.578125f, 0.921875f } },
     { { 0.703125f, 0.84375f, 0.84375f, 0.984375f }, { 0.0f, 0.0f, 0.140625f, 0.140625f }, { 0.140625f, 0.0f, 0.28125f, 0.140625f } },
     { { 0.0f, 0.0f, 0.5f, 0.5f }, { 0.0f, 0.0f, 0.5f, 0.5f }, { 0.0f, 0.0f, 0.5f, 0.5f } },
+    { { 0.0f, 0.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f } },   /* needler contrail: the whole map */
 };
 
 /* VIDEO presets: visible count, life, decay (seconds). OpenCE keeps a stamp until lifetime then fades over decay_time
