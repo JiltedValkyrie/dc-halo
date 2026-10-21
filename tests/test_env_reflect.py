@@ -648,9 +648,10 @@ int main(void) {
         if not cc:
             self.skipTest("host gcc unavailable")
         src = self.level()
+        xform_h = (ROOT / "src/bsp_xform.h").read_text(encoding="utf8")   # pack_rgb lives here since the BSP vertex merge
 
         def grab(pattern):
-            m = re.search(pattern, src, re.M | re.S)
+            m = re.search(pattern, src, re.M | re.S) or re.search(pattern, xform_h, re.M | re.S)
             self.assertIsNotNone(m, pattern)
             return m.group()
 

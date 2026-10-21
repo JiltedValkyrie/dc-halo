@@ -15,13 +15,20 @@ What it does
   4. This script compares OLD and NEW per frame and phase: byte count and a 128 bit hash of the stream must be identical, and so must
      frame_vertices / frame_triangles / verts_left (gameplay state). frame_transforms and prof_clip_emit may differ (they are cost counters;
      --strict-counters makes them fail too). On a difference it dumps both frames and prints the first differing vertex. Exit code 1.
+  5. --vertex-only: for a NEW that legitimately drops chunks (the own-box cull of build_chunk_order, PERF_NOTES 2026-10-21) compare only the
+     vertex words (flags >> 29 == 7): a dropped chunk loses its polygon header, so the all-words stream and the chunk_order length differ
+     by design. Everything else stays: vertex bytes and hash, frame_vertices / triangles / verts_left, and the flashlight counters
+     (lumn / lum: the cull skips chunks within the flashlight's sample reach so the auto-flashlight sees the same samples). The driver makes
+     what a chunk draws independent of the chunks before it (bump value and surf slide from the chunk index, not from k / rndf()) and
+     shim.h swaps qsort for a stable sort in both builds (equal box distances would otherwise come out in another order once chunks drop).
 
 Usage (run from the repo root, Windows: PATH must have python and mingw64's gcc)
   PATH="/c/Program Files/Python312:/c/msys64/mingw64/bin:$PATH" python tests/test_bsp_stream.py                 # git HEAD level.c vs src/level.c
   python tests/test_bsp_stream.py --old git:HEAD --new src/level.c --frames 300 --maps a10a,a30_a,b30a --seed 7
   python tests/test_bsp_stream.py --old git:HEAD --new git:HEAD                                                  # determinism proof
   python tests/test_bsp_stream.py --bench                                                                        # also host timing (label: host x86)
-  PATH=... PYTHONPATH=tests python -m unittest test_bsp_stream                                                   # OLD vs OLD, OLD vs working tree
+  python tests/test_bsp_stream.py --old git:c17c8e4 --vertex-only                                                  # pre-merge pin vs working tree
+  PATH=... PYTHONPATH=tests python -m unittest test_bsp_stream                                                   # OLD vs OLD, HEAD vs working tree, c17c8e4 vs working tree
 Knobs
   --old / --new SRC        a level.c path, or git:<rev> (git show <rev>:src/level.c). Default git:HEAD and src/level.c.
   --maps a,b               BSP names under assets_build/*/bsp (default a10a,a30_a,b30a; skipped when the file is not there)
@@ -51,6 +58,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +75,9 @@ flash space_engine_ready space_engine_shader engine_gain fx_time fog_on prim_mod
 bsp_world_env bsp_chunk bsp_vertex bsp_material""".split()
 DEFAULT_MARKERS = ("/* BSP_STREAM_BEGIN */", "/* BSP_STREAM_END */")
 DEFAULT_MAPS = ("a10a", "a30_a", "b30a")
+# The pinned reference for the BSP vertex merge (61cbbe0: bsp_xform.h, chunk_strips, own-box cull): the last commit before it. It never moves:
+# the unittest compares THIS level.c with the working tree, so the merge stays proven vertex word identical whatever HEAD is.
+PRE_MERGE_REV = "c17c8e4"
 HOST_PATH = ["/c/Program Files/Python312", "/c/msys64/mingw64/bin"]
 
 
@@ -168,7 +179,7 @@ def parse_frames(out):
             cur = {"cfg": line, "P": [], "S": []}
             frames[idx] = cur
         elif line.startswith("P "):
-            cur["P"].append(line.split()[2:])
+            cur["P"].append(line.split()[2:])   # [bytes, hash of all words, vertex word bytes, hash of the vertex words]
         elif line.startswith("S "):
             cur["S"].append(dict(kv.split("=") for kv in line.split()[2:]))
     return header, frames
@@ -180,11 +191,18 @@ def decode(unit):
     return "%s flags=%08x xyz=(%.4f %.4f %.4f) uv=(%.5f %.5f) argb=%08x oargb=%08x" % (kind, flags, x, y, z, u, v, argb, oargb)
 
 
-def first_difference(exe_old, exe_new, base, seed, idx, workdir, phase_lens_old, phase_lens_new):
+def vertex_words(data):
+    """The 32 byte units of a dumped stream that are vertices (flags >> 29 == 7), in order."""
+    return b"".join(data[i:i + 32] for i in range(0, len(data) - 31, 32) if struct.unpack_from("<I", data, i)[0] >> 29 == 7)
+
+
+def first_difference(exe_old, exe_new, base, seed, idx, workdir, phase_lens_old, phase_lens_new, vertex_only=False):
     a, b = Path(workdir) / "dump_old.bin", Path(workdir) / "dump_new.bin"
     run_exe(exe_old, base, ["--seed", seed, "--first", idx, "--frames", 1, "--dump-frame", idx, a])
     run_exe(exe_new, base, ["--seed", seed, "--first", idx, "--frames", 1, "--dump-frame", idx, b])
     da, db = a.read_bytes(), b.read_bytes()
+    if vertex_only:
+        da, db = vertex_words(da), vertex_words(db)
     n = min(len(da), len(db)) // 32
     bounds = [0]
     for ln in phase_lens_old:
@@ -199,7 +217,7 @@ def first_difference(exe_old, exe_new, base, seed, idx, workdir, phase_lens_old,
     return "streams equal over the shorter length; OLD %d words, NEW %d words" % (len(da) // 32, len(db) // 32)
 
 
-def compare(exe_old, exe_new, base, out_old, out_new, seed, workdir, strict_counters=False, show=3):
+def compare(exe_old, exe_new, base, out_old, out_new, seed, workdir, strict_counters=False, show=3, vertex_only=False):
     h_old, f_old = parse_frames(out_old)
     h_new, f_new = parse_frames(out_new)
     report, bad = [], 0
@@ -210,15 +228,19 @@ def compare(exe_old, exe_new, base, out_old, out_new, seed, workdir, strict_coun
         fo, fn = f_old[idx], f_new[idx]
         why = []
         for p in range(3):
-            if fo["P"][p] != fn["P"][p]:
+            if vertex_only:   # [2:4] = vertex word bytes and hash: polygon headers of dropped chunks are not part of the comparison
+                if fo["P"][p][2:4] != fn["P"][p][2:4]:
+                    why.append("phase %d vertex words: OLD %s B %s  NEW %s B %s" % (p, fo["P"][p][2], fo["P"][p][3][:12], fn["P"][p][2], fn["P"][p][3][:12]))
+            elif fo["P"][p][:2] != fn["P"][p][:2]:
                 why.append("phase %d stream: OLD %s B %s  NEW %s B %s" % (p, fo["P"][p][0], fo["P"][p][1][:12], fn["P"][p][0], fn["P"][p][1][:12]))
         for p in range(3):
             so, sn = fo["S"][p], fn["S"][p]
-            keys = ["vtx", "tri", "left", "order", "lumn", "lum"] + (["xf", "clip"] if strict_counters else [])
+            # the chunk list is shorter by design when chunks are dropped ('order'); the flashlight samples (lumn / lum) must still agree
+            keys = ["vtx", "tri", "left", "lumn", "lum"] + ([] if vertex_only else ["order"]) + (["xf", "clip"] if strict_counters else [])
             diff = [k for k in keys if so[k] != sn[k]]
             if diff:
                 why.append("phase %d counters %s: OLD %s NEW %s" % (p, ",".join(diff), {k: so[k] for k in diff}, {k: sn[k] for k in diff}))
-        totals["bytes"] += sum(int(x[0]) for x in fo["P"])
+        totals["bytes"] += sum(int(x[2] if vertex_only else x[0]) for x in fo["P"])
         totals["xf_old"] += int(fo["S"][2]["xf"])
         totals["xf_new"] += int(fn["S"][2]["xf"])
         totals["vtx"] += int(fo["S"][2]["vtx"])
@@ -227,7 +249,8 @@ def compare(exe_old, exe_new, base, out_old, out_new, seed, workdir, strict_coun
             if bad <= show:
                 lines = ["frame %d DIFFERS: %s" % (idx, "; ".join(why)), "    " + fo["cfg"]]
                 try:
-                    lines.append("    " + first_difference(exe_old, exe_new, base, seed, idx, workdir, [x[0] for x in fo["P"]], [x[0] for x in fn["P"]]))
+                    lines.append("    " + first_difference(exe_old, exe_new, base, seed, idx, workdir, [x[2 if vertex_only else 0] for x in fo["P"]],
+                                                              [x[2 if vertex_only else 0] for x in fn["P"]], vertex_only))
                 except Exception as e:  # pragma: no cover
                     lines.append("    (dump failed: %s)" % e)
                 report += lines
@@ -237,7 +260,7 @@ def compare(exe_old, exe_new, base, out_old, out_new, seed, workdir, strict_coun
 
 
 def run_maps(old_text, new_text, maps, frames, seed, extra=(), skip=(), markers=DEFAULT_MARKERS, hook=None, cflags=(), fast_math=False,
-             strict_counters=False, bench=0, keep=None, log=print):
+             strict_counters=False, bench=0, keep=None, log=print, vertex_only=False):
     """Returns (ok, lines). Builds OLD and NEW once, then runs every map in parallel."""
     ctx = tempfile.TemporaryDirectory() if not keep else None
     work = Path(keep) if keep else Path(ctx.name)
@@ -262,15 +285,15 @@ def run_maps(old_text, new_text, maps, frames, seed, extra=(), skip=(), markers=
             jobs = {(m, w): pool.submit(run_exe, exe, b, args) for m, b in todo for w, exe in (("old", exe_old), ("new", exe_new))}
             for m, b in todo:
                 out_old, out_new = jobs[(m, "old")].result(), jobs[(m, "new")].result()
-                report, totals = compare(exe_old, exe_new, b, out_old, out_new, seed, work, strict_counters)
+                report, totals = compare(exe_old, exe_new, b, out_old, out_new, seed, work, strict_counters, vertex_only=vertex_only)
                 head = parse_frames(out_old)[0]
                 if report:
                     ok = False
                     lines.append("%s: MISMATCH" % m)
                     lines += ["  " + r for r in report]
                 else:
-                    lines.append("%s: identical, %d frames, %.1f MB of TA words, %d submitted vertices; transformed vertices OLD %d NEW %d (%s)" % (
-                        m, totals["frames"], totals["bytes"] / 1e6, totals["vtx"], totals["xf_old"], totals["xf_new"], head.split(" ", 2)[2] if head else ""))
+                    lines.append("%s: identical, %d frames, %.1f MB of %s, %d submitted vertices; transformed vertices OLD %d NEW %d (%s)" % (
+                        m, totals["frames"], totals["bytes"] / 1e6, "vertex words" if vertex_only else "TA words", totals["vtx"], totals["xf_old"], totals["xf_new"], head.split(" ", 2)[2] if head else ""))
         if bench:
             get = lambda s, k: float(re.search(k + r"=([0-9.]+)", s).group(1))
             for m, b in todo:
@@ -315,6 +338,20 @@ class BspStreamTests(unittest.TestCase):
         ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 120, 5)
         self.assertTrue(ok, "\n".join(lines))
 
+    def test_pre_merge_pin_matches_working_tree(self):
+        """OLD = level.c of PRE_MERGE_REV (before the BSP vertex merge), NEW = the working tree, a10a / a30_a / b30a, 100 random frames each:
+        the same vertex words (flags >> 29 == 7), vertex / triangle / budget counters and flashlight sample counters (lumn, lum). The own-box
+        cull drops chunks, so polygon headers and the chunk list length are not compared (see --vertex-only in the docs above)."""
+        try:
+            old = read_level("git:" + PRE_MERGE_REV)
+        except Exception:
+            self.skipTest("no git commit %s (shallow clone?)" % PRE_MERGE_REV)
+        t0 = time.time()
+        ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True)
+        self.assertTrue(ok, "\n".join(lines))
+        self.assertEqual(sum("identical, 100 frames" in l for l in lines), sum(1 for m in DEFAULT_MAPS if bsp_base(m)), "\n".join(lines))
+        self.assertLess(time.time() - t0, 60.0, "the pinned comparison must stay a quick unit test")
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -330,6 +367,7 @@ def main(argv=None):
     ap.add_argument("--cflags", default="")
     ap.add_argument("--fast-math", action="store_true")
     ap.add_argument("--strict-counters", action="store_true")
+    ap.add_argument("--vertex-only", action="store_true", help="compare the vertex words only (flags>>29==7) and not 'order': NEW drops chunks on purpose")
     ap.add_argument("--keep")
     ap.add_argument("--bench", nargs="?", const=20, type=int, default=0)
     a = ap.parse_args(argv)
@@ -337,7 +375,7 @@ def main(argv=None):
         old, new = read_level(a.old), read_level(a.new)
         markers = tuple(x for x in a.markers.split(",")) if a.markers else None
         ok, lines = run_maps(old, new, a.maps.split(","), a.frames, a.seed, a.extra.split(","), a.skip.split(","), markers, a.hook,
-                             a.cflags.split(), a.fast_math, a.strict_counters, a.bench, a.keep)
+                             a.cflags.split(), a.fast_math, a.strict_counters, a.bench, a.keep, vertex_only=a.vertex_only)
     except ExtractError as e:
         print("HARNESS ERROR:", e)
         return 2
