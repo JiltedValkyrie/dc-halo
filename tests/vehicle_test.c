@@ -459,6 +459,36 @@ static void test_gating_and_create(void) {
     CHECK(steps == VEHICLE_MAX_STEPS, "a long frame runs %d ticks at most (%d)", VEHICLE_MAX_STEPS, steps);
 }
 
+/* CE fidelity A3: the solver's one-shot sound events (vehicles.c update_suspension :1729, create_crashing_effects :1744). A Warthog dropped from
+ * 1.5 wu lands: the suspension or the crash sound fires at least once, with an impulse scale in 0..1, and a parked one fires nothing. */
+static void test_sound_events(void) {
+    vehicle_sound_event_t ev;
+    float near_focus[3] = { 0, 0, 0 };
+    fresh();
+    vehicle_sound_events_clear();
+    int vi = spawn(0, 0, 0);
+    settle(vi, 900);
+    vehicle_sound_events_clear();
+    for (int i = 0; i < 60; i++) vehicles_update(&vs, &defs, &world, ctl, near_focus);
+    CHECK(!vehicle_pop_sound_event(&ev), "a parked Warthog makes no impact sound");
+    fresh();
+    vehicle_sound_events_clear();
+    vi = spawn(0, 0, 0);
+    vehicle_t *v = &vs.v[vi];
+    v->at_rest = 0; v->stop_time = 0; v->ground_points = 0; v->com[2] = 1.9f;
+    int susp = 0, crash = 0, bad = 0;
+    for (int i = 0; i < 90; i++) {
+        vehicles_update(&vs, &defs, &world, ctl, near_focus);
+        while (vehicle_pop_sound_event(&ev)) {
+            if (ev.vehicle != vi || !(ev.scale >= 0.0f && ev.scale <= 1.0f)) bad++;
+            if (ev.kind == VEHICLE_SOUND_SUSPENSION) susp++; else if (ev.kind == VEHICLE_SOUND_CRASH) crash++; else bad++;
+        }
+    }
+    printf("  drop from 1.9 wu: %d suspension, %d crash events\n", susp, crash);
+    CHECK(susp + crash > 0, "a landing Warthog makes an impact sound (suspension %d, crash %d)", susp, crash);
+    CHECK(bad == 0, "events name the vehicle and carry a scale in 0..1 (%d bad)", bad);
+}
+
 /* P-B6, D13: the per-frame trace budget.  A Dreamcast CPU adaptation: the player's vehicle always runs, the others hold their pose once a tick would not fit. */
 static void awake_pair(int ids[3], int n) {
     for (int i = 0; i < n; i++) {
@@ -1517,6 +1547,7 @@ int main(int argc, char **argv) {
     test_wall_and_slope();
     test_ice();
     test_gating_and_create();
+    test_sound_events();
     test_table();
     test_trace_budget();
     test_random_input();

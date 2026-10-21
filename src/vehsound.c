@@ -50,7 +50,7 @@
 #define HOVER_STEP 0.05f              /* vehicles.c :1522 interpolate_scalar(&hover, factor * seat_power, 0.05) */
 
 _Static_assert(sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56 &&
-               sizeof(vehsnd_loop_t) == 8, "DCVF row sizes");
+               sizeof(vehsnd_loop_t) == 8 && sizeof(vehsnd_shot_t) == 24, "DCVF row sizes");
 
 typedef struct {
     float act, range;            /* function active fade, hearing range fade */
@@ -86,6 +86,7 @@ static const vehsnd_att_t *vs_atts;
 static const vehsnd_fn_t *vs_fns;
 static const vehsnd_loop_t *vs_loops;
 static uint32_t vs_type_rows, vs_att_rows, vs_loop_rows, vs_block_rows;
+static const vehsnd_shot_t *vs_shots;           /* version 2: two rows per type (suspension, crash), NULL in a version 1 file */
 static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
 static vstate_t vs_states[MAX_STATES];
@@ -320,7 +321,7 @@ static void vs_voice_release(voice_t *v) {
 static void vs_free_tables(void) {
     free(vs_blob);
     vs_blob = NULL;
-    vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL;
+    vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL; vs_shots = NULL;
     vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = 0;
 }
 
@@ -358,7 +359,13 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     if (!ok) goto fail;
     vehsnd_header_t h;
     memcpy(&h, vs_blob, sizeof(h));
-    if (memcmp(h.magic, "DCVF", 4) || h.version != 1 || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
+    if (memcmp(h.magic, "DCVF", 4) || (h.version != 1 && h.version != 2) || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
+    uint32_t off_shots = 0;
+    if (h.version == 2) {   /* the sixth offset follows the version 1 header */
+        if ((size_t)size < sizeof(h) + 4) goto fail;
+        memcpy(&off_shots, vs_blob + sizeof(h), 4);
+        if (off_shots < sizeof(h) + 4 || !vs_section_ok((size_t)size, off_shots, 2u * h.type_count, sizeof(vehsnd_shot_t))) goto fail;
+    }
     if (!vs_section_ok((size_t)size, h.off_types, h.type_count, sizeof(vehsnd_type_t)) || !vs_section_ok((size_t)size, h.off_atts, h.att_count, sizeof(vehsnd_att_t)) ||
         !vs_section_ok((size_t)size, h.off_fns, h.fn_count, sizeof(vehsnd_fn_t)) || !vs_section_ok((size_t)size, h.off_loops, h.loop_count, sizeof(vehsnd_loop_t)) ||
         !vs_section_ok((size_t)size, h.off_blocks, h.block_count, 16))
@@ -367,6 +374,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     vs_atts = (const vehsnd_att_t *)(vs_blob + h.off_atts);
     vs_fns = (const vehsnd_fn_t *)(vs_blob + h.off_fns);
     vs_loops = (const vehsnd_loop_t *)(vs_blob + h.off_loops);
+    vs_shots = off_shots ? (const vehsnd_shot_t *)(vs_blob + off_shots) : NULL;
     vs_type_rows = h.type_count; vs_att_rows = h.att_count; vs_loop_rows = h.loop_count; vs_block_rows = h.block_count;
     for (uint32_t i = 0; i < vs_type_rows; i++) {
         const vehsnd_type_t *t = &vs_types[i];
@@ -401,6 +409,12 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         }
     }
     if (!resident) goto fail;                           /* no vehicle of this BSP has a clip: nothing to play */
+    if (vs_shots)   /* the suspension and crash one-shots: pinned like the weapons (sfx_play plays resident clips only); a tag many types share loads once */
+        for (uint32_t i = 0; i < 2u * vs_type_rows; i++) {
+            uint32_t tag = vs_shots[i].tag, earlier = 0;
+            for (uint32_t k = 0; k < i; k++) if (vs_shots[k].tag == tag) earlier = 1;
+            if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);
+        }
     if (marker_local)
         for (uint32_t i = 0; i < vs_type_rows; i++)
             for (unsigned a = 0; a < vs_types[i].att_count; a++) {
@@ -412,6 +426,19 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
 fail:
     vs_free_tables();
     return -1;
+}
+
+void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view) {
+    if (!vs_ready || !vs_shots || type >= vs_type_rows || kind < 0 || kind > 1 || vs_paused) return;
+    const vehsnd_shot_t *sh = &vs_shots[2u * type + (unsigned)kind];
+    if (sh->tag == 0xFFFFFFFFu) return;
+    float d = distance3(view->cam, pos);
+    if (sh->max_dist > 0.0f && d > sh->max_dist) return;
+    /* object_impulse_sound_new at the impulse scale: the sound's scale modifiers lerp the gain (sound_manager.c, as the loops' zero / one gain) */
+    float s = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale;
+    float g = sh->gain * ((sh->one_gain - sh->zero_gain) * s + sh->zero_gain) * distance_law(d, sh->min_dist) * vs_duck * vs_mute;
+    int vol = to_volume(g);
+    if (vol > 0) sfx_play(sh->tag, vol, pan_toward(view->cam, view->right, pos, sh->min_dist));
 }
 
 void vehsound_set_paused(int p) {

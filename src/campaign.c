@@ -490,7 +490,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
                 if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_DAMAGE || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
-                if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_SKIP || (in->c==CAMP_CAMERA_SKIP && in->b>1))) return 0;
+                if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;

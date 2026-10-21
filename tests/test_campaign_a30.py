@@ -107,7 +107,8 @@ class RealA30Tests(unittest.TestCase):
         # (object_create, unit_enter_vehicle and ai_attach compile): 84 -> 33 skipped nodes. unit_enter_vehicle keeps the Chief entering intro_pod_2.
         ("unit_enter_vehicle", "action"): 1,
         ("recording_play", "action"): 1,   # the Chief's chief_intro_cam (a biped recording)
-        ("objects_detach", "action"): 1, ("camera_set_first_person", "action"): 1, ("cinematic_set_near_clip_distance", "action"): 1,
+        ("objects_detach", "action"): 1, ("camera_set_first_person", "action"): 1,
+        # cinematic_set_near_clip_distance is real since the CE fidelity plan A5 (CAMP_CAMERA_NEAR_CLIP): 12 -> 11 skipped nodes
         # object_destroy of (list_get (ai_actors ..) 0), the 4 cont_*_kill scripts, is real since work item B (CAMP_ACTOR_DESTROY); the 4 + 4
         # activate / deactivate_team_nav_point_object (the jeep, the three foehammers) are real since work item C (CAMP_NAV_OBJECT)
         # dropship collision toggle (D3: affects the c_dropship only, no objcoll toggle yet); camera_time is real since P-C2 (the extraction cutscenes sleep on it)
@@ -128,7 +129,7 @@ class RealA30Tests(unittest.TestCase):
         for k in comp.skips:
             totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
         self.assertEqual(self.EXPECTED_SKIPS, totals)
-        self.assertEqual(12, len(comp.skips))
+        self.assertEqual(11, len(comp.skips))
         # compiled for real since P-A4 (D3 "implement now"): none of these is skipped any more
         for op in ("device_group_get", "game_safe_to_save", "game_safe_to_speak", "ai_living_fraction", "game_time", "ai_maneuver_enable",
                    "ai_free_units", "ai_erase_all", "volume_teleport_players_not_inside", "begin_random", "music_a30_01", "player_count",
@@ -423,7 +424,7 @@ class RealA30Tests(unittest.TestCase):
         rows = report["audit"]["dropship_squads"]
         self.assertEqual([], self.ai_land_events(comp))                               # P-C3: the squad rides the ship, no landing order even with the flag on
         self.assertTrue(all("rides the c_dropship" in r["behaviour"] for r in rows))
-        self.assertEqual(12, len(comp.skips))
+        self.assertEqual(11, len(comp.skips))
         self.assertEqual(self.report["counts"][3], report["counts"][3])               # the spawn table is untouched
         self.assertEqual(self.report["files"]["a30.dccp"], report["files"]["a30.dccp"])   # and so is every byte of the package
         # off again: the default compile is byte-identical to the one this class started from

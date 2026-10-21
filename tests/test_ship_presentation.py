@@ -278,7 +278,7 @@ class RealA30Tests(unittest.TestCase):
         skipped = {s["op"] for s in self.comp.skips}
         for op in ("object_set_collideable", "ai", "damage_object", "object_teleport"):
             self.assertNotIn(op, skipped, op)
-        self.assertEqual(12, len(self.comp.skips))
+        self.assertEqual(11, len(self.comp.skips))   # 12 -> 11: cinematic_set_near_clip_distance is real (CE fidelity A5)
 
     def test_the_door_clips_are_in_the_graph_the_runtime_loads(self):
         types_ = json.loads((A30 / "vehicles.json").read_text())["model"]["types"]

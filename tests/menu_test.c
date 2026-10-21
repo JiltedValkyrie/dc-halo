@@ -256,6 +256,9 @@ int main(void) {
     assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 6.0f);
     assert(video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 6.0f);
     assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 8 && video_shadow_cap[VIDEO_SHADOW_COUNT - 1] == 16);
+    /* the round shadow is straight down on every value but the last, "16 CAST" (OpenCE's shadow vector; Fidelity and Xtreme) */
+    assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[VIDEO_SHADOW_DEFAULT]);
+    assert(video_presets[2].object_shadows == VIDEO_SHADOW_COUNT - 1 && video_presets[3].object_shadows == VIDEO_SHADOW_COUNT - 1);
     assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.8f);
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.85f);   /* 5% steps */
     for (int i = 0; i < 3; ++i) tap(&m, INPUT_RIGHT);

@@ -46,6 +46,10 @@ DCVF (little endian, rows 4 byte aligned):
               max_bend
   loop 8      block u16 (index into blocks), entry u16 (clip inside that block), rate u16 (baked), pad u16
   block 16    char[16] play block name
+  shot 24     (version 2) two rows per type, kind 0 the vehi `suspension sound`, kind 1 its `crash sound` (units/vehicles.c update_suspension :1729,
+              create_crashing_effects :1795, object_impulse_sound_new at the impulse scale): snd tag u32 (0xFFFFFFFF none), then f32 base gain
+              (random gain modifier), zero_gain, one_gain (the scale's gain lerp), min_dist, max_dist.  The runtime pins the tags at level load.
+  version 2 header 40: version 1's plus a sixth offset (shots); version 1 files (no shots) still read.
 """
 import argparse
 import json
@@ -65,14 +69,17 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 
 MAGIC = b"DCVF"
-VERSION = 1
-HEADER = struct.Struct("<4s6H5I")
+VERSION = 2
+HEADER = struct.Struct("<4s6H6I")
+HEADER_V1 = struct.Struct("<4s6H5I")
+SHOT = struct.Struct("<I5f")
+NONE32 = 0xFFFFFFFF
 TYPE = struct.Struct("<12BHBBHBB")
 FN = struct.Struct("<H3B4b3x3f")
 ATT = struct.Struct("<IhhbB2x11f")
 LOOP = struct.Struct("<4H")
 BLOCK_BYTES = 16
-for _s, _n in ((HEADER, 36), (TYPE, 20), (FN, 24), (ATT, 56), (LOOP, 8)):
+for _s, _n in ((HEADER, 40), (HEADER_V1, 36), (TYPE, 20), (FN, 24), (ATT, 56), (LOOP, 8), (SHOT, 24)):
     assert _s.size == _n, (_s.format, _s.size, _n)
 
 NONE16 = -1
@@ -133,6 +140,10 @@ def pack(model):
                                        f["lower"], f["upper"], f["scale"]))
     table(loops, LOOP, lambda s, l: s.pack(l["block"], l["entry"], l["rate"], 0))
     table(blocks, struct.Struct("16s"), lambda s, b: s.pack(b.encode()))
+    shots = model.get("shots") or [dict(tag=NONE32, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0)] * (2 * len(types))
+    if len(shots) != 2 * len(types):
+        raise ValueError("two shot rows (suspension, crash) per type")
+    table(shots, SHOT, lambda s, r: s.pack(r["tag"], r["gain"], r["zero_gain"], r["one_gain"], r["min_dist"], r["max_dist"]))
     while len(out) % 4:
         out.append(0)
     HEADER.pack_into(out, 0, MAGIC, VERSION, len(types), len(atts), len(fns), len(loops), len(blocks), *offsets)
@@ -141,14 +152,16 @@ def pack(model):
 
 def unpack(data):
     """bytes -> the dict pack() takes.  Refuses another magic or version and any table outside the file (the Python mirror of vehsound_load)."""
-    if len(data) < HEADER.size:
+    if len(data) < HEADER_V1.size:
         raise ValueError("vehsfx.bin: truncated header")
-    magic, version, nt, na, nf, nl, nb, *offs = HEADER.unpack_from(data, 0)
-    if magic != MAGIC or version != VERSION:
-        raise ValueError(f"vehsfx.bin: bad magic or version {magic!r} {version}")
-    sizes = (TYPE.size * nt, ATT.size * na, FN.size * nf, LOOP.size * nl, BLOCK_BYTES * nb)
+    version = struct.unpack_from("<H", data, 4)[0]
+    if data[:4] != MAGIC or version not in (1, 2) or (version == 2 and len(data) < HEADER.size):
+        raise ValueError(f"vehsfx.bin: bad magic or version {data[:4]!r} {version}")
+    hdr = HEADER if version == 2 else HEADER_V1
+    magic, version, nt, na, nf, nl, nb, *offs = hdr.unpack_from(data, 0)
+    sizes = (TYPE.size * nt, ATT.size * na, FN.size * nf, LOOP.size * nl, BLOCK_BYTES * nb) + ((SHOT.size * 2 * nt,) if version == 2 else ())
     for o, n in zip(offs, sizes):
-        if o < HEADER.size or o % 4 or o + n > len(data):
+        if o < hdr.size or o % 4 or o + n > len(data):
             raise ValueError("vehsfx.bin: a table lies outside the file")
     types, atts, fns, loops = [], [], [], []
     for i in range(nt):
@@ -166,7 +179,11 @@ def unpack(data):
         b, e, rate, _ = LOOP.unpack_from(data, offs[3] + LOOP.size * i)
         loops.append(dict(block=b, entry=e, rate=rate))
     blocks = [data[offs[4] + BLOCK_BYTES * i:offs[4] + BLOCK_BYTES * (i + 1)].rstrip(b"\0").decode() for i in range(nb)]
-    return dict(blocks=blocks, loops=loops, types=types, fns=fns, atts=atts)
+    out = dict(blocks=blocks, loops=loops, types=types, fns=fns, atts=atts)
+    if version == 2:
+        skeys = ("tag", "gain", "zero_gain", "one_gain", "min_dist", "max_dist")
+        out["shots"] = [dict(zip(skeys, SHOT.unpack_from(data, offs[5] + SHOT.size * i))) for i in range(2 * nt)]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
@@ -284,7 +301,7 @@ def census(m, name, index, boxes, report):
         extra = extra_mask.get(int(pl["name"]), 0)
         names = {areas[b] for b in range(len(areas)) if (mask == 0 or (mask | extra) >> b & 1) and areas[b] in index}   # no BSP holds it: any may
         used_bsps.setdefault(int(pl["type"]), set()).update(names)
-    types, fns_all, atts_all, snds = [], [], [], {}
+    types, fns_all, atts_all, snds, shots = [], [], [], {}, []
     for k, entry in enumerate(scn["vehicle palette"]):
         tag = entry["name"].tag
         v = tag.node
@@ -323,7 +340,15 @@ def census(m, name, index, boxes, report):
                 atts_all.append(att)
             row["att_count"] = len(sounds)
         types.append(row)
-    return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, areas=areas)
+        for field in ("suspension sound", "crash sound"):   # update_suspension :1729, create_crashing_effects :1795
+            dep = v[field] if field in v else None
+            if dep and k in used_bsps:
+                n = snd_numbers(dep.tag.node, cls_options)
+                shots.append(dict(tag=dep.tag.index, path=dep.tag.path, gain=n["base_gain"], zero_gain=n["zero_gain"], one_gain=n["one_gain"],
+                                  min_dist=n["min_dist"], max_dist=n["max_dist"]))
+            else:
+                shots.append(dict(tag=NONE32, path=None, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0))
+    return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, areas=areas, shots=shots)
 
 
 def oneshots(m, name, by_tag, snds_needed_elsewhere):
@@ -502,7 +527,8 @@ def build(name, plan_only=False, jobs=None):
             report["notes"].append(f"{t['snd_path']}: no audio could be baked: silent")
         atts.append(row)
     types = [{k: v for k, v in t.items() if k != "path"} for t in c["types"]]
-    model = dict(blocks=block_names, loops=loop_rows, types=types, fns=c["fns"], atts=atts)
+    model = dict(blocks=block_names, loops=loop_rows, types=types, fns=c["fns"], atts=atts,
+                 shots=[{k: v for k, v in r.items() if k != "path"} for r in c["shots"]])
     data = pack(model)
     if pack(unpack(data)) != data:
         raise ValueError("vehsfx.bin does not read back to the same bytes")
@@ -517,6 +543,8 @@ def build(name, plan_only=False, jobs=None):
                          for t, b in baked.items()},
                   oneshot_clips={str(t): dict(rate=b["rate"], samples=b["samples"]) for t, b in shot_audio.items()},
                   blocks=[dict(name=b["name"], bsps=b["bsps"], bytes=sum(e["size"] for e in b["entries"])) for b in blocks_json],
+                  shots=[dict(type=c["types"][i // 2]["path"], kind=("suspension", "crash")[i % 2], sound=r["path"]) for i, r in enumerate(c["shots"])
+                         if r["path"]],
                   attachments=[dict(type=c["types"][a["type"]]["path"], lsnd=a["path"], function=a["function"], marker=a["marker_name"],
                                     loop=a["track"]["snd_path"] if a["track"] else None, skipped_tracks=a["skipped_tracks"]) for a in c["atts"]])
     (out_dir / "vehicle_audio_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")

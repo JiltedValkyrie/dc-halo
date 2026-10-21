@@ -119,7 +119,9 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("model_detail_count = 0;", models)
         self.assertRegex(models, r"!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1\.0f")
         # posed: only the Chief (ARMOUR DETAIL on), with a copy of the opaque pass's skin
-        self.assertIn("(!m->chief || armour_detail) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
+        self.assertIn("(m->chief ? armour_detail : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
+        # the Chief reaches his layers' grey-mip distance (OpenCE has no distance cut), the rest DETAIL DISTANCE
+        self.assertIn("if (m->chief ? d <= 0.0f || d * d < model_detail_reach_sq(m) : d < detail_far) {", models)
         self.assertIn("memcpy(model_detail_skin[model_detail_skin_used], skin,", models)
         queue = self.body(text, "static void draw_model_detail(int heroes) {")
         self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", queue)   # the opaque draw's pose (no lighting: the base pass has it)
@@ -134,7 +136,11 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         detail = self.body(text, "static void draw_detail(void) {")
         self.assertLess(detail.index("draw_hero_detail();"), detail.index("draw_model_detail(0);"))
         self.assertLess(detail.index("draw_model_detail(0);"), detail.index("for (uint32_t k = 0; material_detail_texture"))
-        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_hero_detail();"))
+        # the Chief: no runtime fade (his mips turn grey as on Xbox); the scenery and BSP after him: the DETAIL DISTANCE fade
+        self.assertLess(detail.index("detail_fade_p = (detail_fade_t){ 0.0f, 0.0f };"), detail.index("draw_hero_detail();"))
+        self.assertLess(detail.index("draw_hero_detail();"), detail.index("detail_fade_p = detail_fade_init(detail_far);"))
+        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_model_detail(0);"))
+        self.assertNotIn("(detail_far <= 0.0f && bump_far <= 0.0f) ||", detail)   # DETAIL DISTANCE OFF keeps the Chief's layer
         self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail)", detail)   # a10: object detail without BSP detail
 
     def test_residency(self):

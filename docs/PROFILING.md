@@ -114,8 +114,9 @@ Worst frame now uses the same unclamped completed-frame interval in gameplay and
 cinematics; old cinematic `worst 0ms` came from gameplay-only accounting. Loading
 stalls remain visible. Initial incomplete frame excluded. GPU work overlaps CPU
 work and is not added to these buckets. DRAW row counts current-frame chunks, detail layer
-draws (`frame_detail_chunks`: one per chunk per layer, so up to two per chunk),
-transformed vertices, submitted vertices and exhausted lists. Detail draws reuse
+draws (`frame_detail_chunks`: one per chunk per layer, so up to two per chunk), `chief`
+(TR list vertices the Chief's and his hands' detail layer sent, `draw_hero_detail`; 0 = ARMOUR DETAIL off or no
+eligible layer, e.g. an old models.pak), transformed vertices, submitted vertices and exhausted lists. Detail draws reuse
 the base pass positions and do not add to transformed; the detail pass never
 counts as list-full; processed geometry can
 greatly exceed visible/submitted triangles. Instrumentation is wall-clock sampling,

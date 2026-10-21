@@ -63,6 +63,9 @@ static unsigned char hud_hide, hud_blink;
 static int god_mode, start_section;
 typedef struct { int on, have; float cur[7], from[7], to[7]; float timer, total; } script_camera_t;
 static int player_input_off, cinematic_on, look_invert_script=-1, look_inverted_now, joystick_normal_now;
+#define NEAR_Z_WORLD 0.0625f
+#define NEAR_Z_CINEMATIC_MIN 0.01f
+static float near_z = NEAR_Z_WORLD, world_near_z = NEAR_Z_WORLD;   /* level.c's near plane (CAMP_CAMERA_NEAR_CLIP) */
 static float player_max_body=100.0f, player_max_shield=75.0f;
 static script_camera_t scam;
 static float shake_translation[3], shake_rotation[3];

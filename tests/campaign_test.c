@@ -1279,7 +1279,9 @@ static void test_skip_window_and_damage(void) {
     CHECK(!new_predicate_fires(reverted,CAMP_P_EQ,1.0f,setup_none));            /* a zeroed campaign has not been reverted */
     struct { uint32_t type,arg,aux; float value; int ok; } rows[]={
         { CAMP_CAMERA, 1, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 0, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 2, CAMP_CAMERA_SKIP, 0.0f, 0 },   /* the window opens or closes */
-        { CAMP_CAMERA, 0, CAMP_CAMERA_SKIP+1, 0.0f, 0 },                                                                                             /* no other camera op */
+        { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 0.0f, 1 }, { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 0.01f, 1 },                                      /* cinematic_set_near_clip_distance: 0 = default */
+        { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, -0.5f, 0 }, { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 1.0f, 0 },                                     /* a negative or a 1 wu near plane is refused */
+        { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP+1, 0.0f, 0 },                                                                                        /* no other camera op */
         { CAMP_PLAYER, 0x41f00000u, CAMP_PLAYER_DAMAGE, 50.0f, 1 },                                                                                 /* lower bound 30.0 as float bits, upper bound 50 */
         { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE+1, 0.0f, 0 }, { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE, -1.0f, 0 },
     };

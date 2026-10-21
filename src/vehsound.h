@@ -31,7 +31,9 @@ typedef struct {
     uint16_t pad;
     float gain, zero_gain, one_gain, natural_pitch, zero_pitch, one_pitch, min_dist, max_dist, fade_in, fade_out, max_bend;
 } vehsnd_att_t;                                                                                                                                                                   /* 56 */
-typedef struct { uint16_t block, entry, rate, pad; } vehsnd_loop_t;                                                                                                              /* 8 */
+typedef struct { uint16_t block, entry, rate, pad; } vehsnd_loop_t;
+/* version 2: two per type, [2 type] the vehi suspension sound, [2 type + 1] its crash sound (vehicles.c update_suspension :1729, create_crashing_effects :1795) */
+typedef struct { uint32_t tag; float gain, zero_gain, one_gain, min_dist, max_dist; } vehsnd_shot_t;                                                                                                              /* 8 */
 
 enum { VEHSND_FN_INVERT = 1, VEHSND_FN_ADDITIVE = 2, VEHSND_FN_ALWAYS_ACTIVE = 4 };   /* object function flags (object_definitions.h) */
 enum { VEHSND_TRACK_FADE_IN = 1, VEHSND_TRACK_FADE_OUT = 2 };
@@ -74,6 +76,9 @@ typedef int (*vehsound_marker_fn)(void *user, unsigned type, int marker_index, f
 int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user);
 /* Stops every loop at once and frees the table. Call before sfx_shutdown. Safe without load and twice. */
 void vehsound_shutdown(void);
+/* A one-shot of a vehicle (vehicle_pop_sound_event): kind VEHICLE_SOUND_SUSPENSION / _CRASH of the type, impulse scale 0..1, at pos (the vehicle's
+ * bounding centre: object_impulse_sound_new on the object). No-op without a version 2 table or a sound for the kind. */
+void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view);
 /* Pause: every voice silent now (the loops keep their phase), back with a short ramp on resume. */
 void vehsound_set_paused(int paused);
 /* Once per frame: dt real seconds, the listener (cam, right, dialogue), the live vehicles. Runs the 30 Hz state for the time that has passed

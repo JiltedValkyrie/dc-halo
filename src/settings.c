@@ -1,7 +1,7 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 19   /* v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
+#define VERSION 20   /* v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_COUNT * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)
@@ -45,11 +45,27 @@ static int video_preset_of_v9(const video_t *v) {
     return -1;
 }
 
+/* Before v20 the Fidelity and Xtreme presets stored OBJECT SHADOWS 3 (16); they store 16 CAST now. */
+static void v19_shadows(video_t *w, int p) {
+    if (w->object_shadows == 3 && video_presets[p].object_shadows == VIDEO_SHADOW_COUNT - 1) w->object_shadows = VIDEO_SHADOW_COUNT - 1;
+}
+
+/* The preset a pre-v20 save matches (its old OBJECT SHADOWS read as the preset's). */
+static int preset_of_v19(const video_t *v) {
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        video_t w = *v;
+        v19_shadows(&w, p);
+        if (video_preset_of(&w) == p) return p;
+    }
+    return VIDEO_PRESET_CUSTOM;
+}
+
 /* The preset a pre-v19 save matches, whatever its ARMOUR DETAIL (the byte did not exist). */
 static int preset_of_v18(const video_t *v) {
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         video_t w = *v;
         w.armour_detail = video_presets[p].armour_detail;
+        v19_shadows(&w, p);
         if (video_preset_of(&w) == p) return p;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -268,6 +284,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (version < 19) {   /* ARMOUR DETAIL is new: a save that was a preset takes that preset's (Performance off), a hand-picked mix the default, ON */
         int p = preset_of_v18(&m->video);
         m->video.armour_detail = p != VIDEO_PRESET_CUSTOM ? video_presets[p].armour_detail : 1;
+    }
+    if (version < 20) {   /* a Fidelity or Xtreme save takes 16 CAST; a hand-picked 16 stays straight down */
+        int p = preset_of_v19(&m->video);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
     menu_sanitize(m);
     return 0;

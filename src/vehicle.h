@@ -423,6 +423,12 @@ enum { VEH_PILOT_NONE = 0, VEH_PILOT_SEATED = 1, VEH_PILOT_LOST = 2 };
 #define VEHICLE_WRECK_RADIUS 0.6f   /* the sphere swept by a falling wreck: the centre of mass of the Banshee stands 0.6 wu above its hull's lowest point */
 /* The slot of the next vehicle whose flight ended with the pilot's death, -1 none (the level kills the actor in the driver seat; the ship is already falling). */
 int vehicle_pop_pilot_kill(vehicles_t *vs);
+/* One-shot vehicle sounds (vehicles.c update_suspension / create_crashing_effects): kind VEHICLE_SOUND_*, scale 0..1 the impulse scale. Cosmetic, not
+ * checkpointed; drained by the level each frame (1 while an event was popped). */
+enum { VEHICLE_SOUND_SUSPENSION = 0, VEHICLE_SOUND_CRASH = 1 };
+typedef struct { int16_t vehicle; uint8_t kind, pad; float scale; } vehicle_sound_event_t;
+int vehicle_pop_sound_event(vehicle_sound_event_t *out);
+void vehicle_sound_events_clear(void);
 /* Validate a vehpaths.bin blob (4 byte aligned, owned by the caller) against the already loaded defs and fill the path fields.  0 or a VEHICLE_LOAD_* code. */
 int vehicle_paths_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* Row index of the path of (scenario object name, recording), -1 none. */

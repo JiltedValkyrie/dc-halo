@@ -1750,3 +1750,24 @@ User boot of the far clip fog: fog good, but geometry still visibly drew in at t
   `VIDEO_DRAW_DEFAULT` 6). Far scenery low-LOD table interpolated (0 to 60%, 4 wu per step to 16 wu at 80%, 2 wu per step to 24).
 - HALOCFG byte 304 stores the percent; old saves' 0 / 1 / 2 still read as 60 / 80 / 100% (no version bump, settings_test pins both).
 Boot: a30 / b30 / b40 outdoors at 50%, 60%, 80%: no visible draw-in at the clip; fog band not too close for gameplay.
+
+## Beach surf scroll + cloud drift (2026-10-21), dev image, boot pending
+
+User: the Silent Cartographer beach and clouds do not move. OpenCE trace (`shaders.c:563 shader_texture_animation_evaluate`,
+`rasterizer_xbox_transparent_geometry.c` :1672/:2094/:2619): every map's uv gets frac((phase + game time) / period) x scale
+(`periodic_functions.c` slide = fmod(x, 1)). b30 `waves` (sotr, 4 maps): mask (static) x (wave A, u 14 s / v -200 s) + (wave B, u 19 s /
+v 200 s), then x fine detail (u 4 s). `clouds puffy light`: cover mask (static) x picture (u 30 s). The port drew map 0 (the mask) for the
+waves and a baked static composite for the clouds.
+
+- Waves: material picture = wave map; mask baked into the 1205 strip vertices (alpha byte of the argb = mask alpha, rgb = mask luma,
+  `convert_bsp.surf_vertices`); world_env row flag 4 (SURF_ROW) holds both layers' speeds; `level.c` XF_SURF + `draw_list` draws the chunk
+  once per layer with the slide on the uv, layer B on layer A's xf (no second transform). Layer B costs ~1,100 verts while the beach shows;
+  `surf_layers` = 1 on Performance, 2 elsewhere. The fine detail map is not drawn.
+- Clouds: the sky shader's base tag bits 24..31 carry the slide period (30 s); `gsky_load` makes slide = 1 / (period x scale); `gsky_draw`
+  adds the u offset to that part's vertices. The whole composite drifts (cover mask too), once round in 180 s; its edge alpha is 0, so the wrap
+  has no seam. Departure from OpenCE (picture under a fixed mask) because the PVR draws one texture per pass.
+- Not done: a30 rivers / waterfalls (`river_*`, `waterfall_*`: map 1 slides along v and multiplies a 2D mask, a different mechanism).
+
+Boot: b30 beach at Performance and Balanced: surf rolls in toward the shore, no popping at the strip ends, Balanced foam denser than
+Performance; clouds drift slowly; no seam in the sky when the composite wraps; VERBOSE tris/CPU on the beach vs the previous image.
+Undo: set the row flag in `world_env` to 0 (or SURF_ROW off in `surf_scroll`) and rebuild b30 bsp; clouds: period 0 in `sky_composite_period`.

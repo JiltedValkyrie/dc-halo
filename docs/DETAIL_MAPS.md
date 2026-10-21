@@ -315,9 +315,9 @@ Departures (Dreamcast):
 
 ## The Chief (VIDEO OBJECTS ARMOUR DETAIL)
 
-Status (2026-10-21): coded, host tests pass. Not compiled with kos-cc in this change (the other session's disc build does), no
-models.pak reconverted yet, not booted. Until a map's `models.pak` is reconverted the Chief's armour has no eligible entry and
-draws as before; the hands already had theirs.
+Status (2026-10-21): committed in 2bbf003 (kos compile clean). Same day: the Chief's layer leaves DETAIL DISTANCE (below) and
+every map's cyborg blob was refreshed (`convert_models.py --only-model`, the pak's other models untouched). Not booted. A
+`models.pak` from before has no eligible armour entry and draws as before; the hands already had theirs.
 
 OpenCE (confirmed in source):
 
@@ -350,8 +350,15 @@ Departures (Dreamcast):
 
 - Mask per vertex, not per pixel (no second texture on the PVR): the armour's RED bands are as sharp as the mesh lets the
   fit follow them.
-- Inside DETAIL DISTANCE, fading over its last 30%, as every detail layer; ARMOUR DETAIL OFF (Performance) skips it (CPU:
-  a second transform of the hands, 1300-1618 triangles, or of the Chief, 653-2023; TR list: three vertices per triangle).
+- Not a departure any more: no DETAIL DISTANCE cut and no runtime fade for the Chief. OpenCE draws the layer at every distance
+  and the only fade is the tool's grey mips (`bitmap_extract.c:1641-1678`; `detail corroded metal light` has detail fade 0, so
+  mip j is j/7 grey, the 1x1 mip fully grey). `convert_bitmaps.detail_fade` bakes the same mips, so the PVR's mip choice gives
+  the Xbox fade; the queue and `draw_regions` stop at the converter's far (`model_detail_reach_sq`, per shader `far_sq`), where
+  the mips are grey. ARMOUR DETAIL OFF (Performance) skips it (CPU: a second transform of the hands, 1300-1618 triangles, or of
+  the Chief, 653-2023; TR list: three vertices per triangle).
+- Brightness: the map averages 0.256 (std 0.073), so 2ab doubles it to about 0.51: up close the masked metal and the hands draw
+  at about half the brightness of the base pass, as on Xbox, and return to it as the mips go grey. The port without the layer
+  drew the Chief's metal about twice too bright up close.
 - Enemies, marines and the cryotube's baked Chief (8 x 1105 vertices behind glass) keep no masked detail.
 - Equal z relies on the generic `draw_part` loop matching `part_vertices` for skinned vertices (same SH4ZAM calls in the same
   order); look for z-fighting on the armour and hands at boot.

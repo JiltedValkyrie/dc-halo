@@ -419,7 +419,53 @@ static uint8_t quantize_byte(float x) {
     return (uint8_t)(x * 255.0f);
 }
 
-static void suspension_update(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_type_t *t, const mp_t *mp) {
+/* Sound events of vehicles.c update_suspension :1729 and create_crashing_effects :1744 (object_impulse_sound_new of the vehi `suspension sound` /
+ * `crash sound`). Cosmetic: a module ring the level drains each frame (vehicle_pop_sound_event), never checkpointed, like the fx pool. */
+#define SOUND_RING 16
+static vehicle_sound_event_t sound_ring[SOUND_RING];
+static unsigned sound_ring_n;
+static int sound_slot = -1;   /* the table slot vehicle_tick is running (set by vehicles_advance) */
+
+static void push_sound(int kind, float scale) {
+    if (sound_slot < 0 || sound_ring_n >= SOUND_RING) return;
+    sound_ring[sound_ring_n].vehicle = (int16_t)sound_slot;
+    sound_ring[sound_ring_n].kind = (uint8_t)kind;
+    sound_ring[sound_ring_n].pad = 0;
+    sound_ring[sound_ring_n].scale = scale;
+    sound_ring_n++;
+}
+
+int vehicle_pop_sound_event(vehicle_sound_event_t *out) {
+    if (!sound_ring_n) return 0;
+    *out = sound_ring[0];
+    memmove(sound_ring, sound_ring + 1, (sound_ring_n - 1) * sizeof(sound_ring[0]));
+    sound_ring_n--;
+    return 1;
+}
+
+void vehicle_sound_events_clear(void) { sound_ring_n = 0; }
+
+/* update_suspension :1729-1736: the largest rise (shift - current) of any suspension this tick above 0.3 plays the suspension sound at
+ * PIN((shift - 0.3) / 0.6); returns 1 when it did (create_crashing_effects is then skipped, vehicle_update :2670-2671). */
+static int suspension_sound(float maximum_shift) {
+    if (maximum_shift <= 0.3f) return 0;
+    push_sound(VEHICLE_SOUND_SUSPENSION, shz_clampf((maximum_shift - 0.3f) * (1.0f / (0.9f - 0.3f)), 0.0f, 1.0f));
+    return 1;
+}
+
+/* create_crashing_effects :1744-1806: the velocity change over the tick above 0.02 wu/tick with a mass point in contact plays the crash sound at
+ * PIN((|dv| - 0.02) x 45.45). The contact test is mass point flag bit 1; the port reads it as `ground` (HYPOTHESIS: the bit's name is not recovered).
+ * The vehicle_hit_environment damage of the same function is not applied: the port has no vehicle damage yet (docs/plans/CE_FIDELITY_PLAN.md G V2). */
+static void crash_sound(const float prev_vel[3], const float vel[3], const mp_t *mp, unsigned points) {
+    float d[3] = { vel[0] - prev_vel[0], vel[1] - prev_vel[1], vel[2] - prev_vel[2] };
+    float speed = shz_sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (speed <= 0.02f) return;
+    for (unsigned i = 0; i < points; i++)
+        if (mp[i].ground) { push_sound(VEHICLE_SOUND_CRASH, shz_clampf((speed - 0.02f) * 45.454544f, 0.0f, 1.0f)); return; }
+}
+
+static float suspension_update(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_type_t *t, const mp_t *mp) {
+    float maximum_shift = 0.0f;
     unsigned n = t->susp_count < VEHICLE_MAX_SUSPENSION ? t->susp_count : VEHICLE_MAX_SUSPENSION;
     for (unsigned s = 0; s < n; s++) {
         const dcvh_susp_t *su = &defs->suspension[t->first_susp + s];
@@ -436,8 +482,10 @@ static void suspension_update(const vehicle_defs_t *defs, vehicle_t *v, const dc
             v->susp_goal[s] = quantize_byte(2.0f * (1.0f - tt));
         }
         float shift = v->susp_goal[s] * (1.0f / 255.0f), current = v->susp[s] * (1.0f / 255.0f);
+        if (shift - current > maximum_shift) maximum_shift = shift - current;
         v->susp[s] = quantize_byte((shift + current) * 0.5f);
     }
+    return maximum_shift;
 }
 
 /* physics_update_new: the object is at rest when EVERY mass point is at rest (|v|^2 < 0.0011111), at least 3 points are on the ground, no point
@@ -461,6 +509,8 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         v->wheel = shz_fmodf(v->wheel + v->speed, t->wheel_circumference);
         if (v->wheel < 0.0f) v->wheel += t->wheel_circumference;
     }
+    float prev_vel[3];
+    memcpy(prev_vel, v->vel, 12);   /* vehicle_update's previous_velocity, for create_crashing_effects */
     make_drive(t, v, &drv);
     compute_forces(defs, t, ph, v, &drv, sim, mp, &tf, &tt);
     /* vehicle.collision_force / torque are zero (vehicle-vehicle contact is dropped, adaptation 5); no magic force for the jeep */
@@ -541,7 +591,8 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         if (v->on_ground_ticks < 0xff) v->on_ground_ticks++;
     } else v->on_ground_ticks = 0;
 
-    suspension_update(defs, v, t, mp);
+    if (!suspension_sound(suspension_update(defs, v, t, mp)))
+        crash_sound(prev_vel, v->vel, mp, t->point_count);
 }
 
 /* units/vehicles.c slowly_stop_vehicle */
@@ -625,7 +676,7 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
         if (v->at_rest) v->stop_time = VEHICLE_STOP_TIME;
     } else if (v->stop_time > 0) {
         slowly_stop(v);
-        suspension_update(defs, v, t, NULL);
+        suspension_sound(suspension_update(defs, v, t, NULL));
     }
 }
 
@@ -749,7 +800,9 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
             int before = sim.traces;
             seat_tick(v);
             if (pass == 1 && run && !v->at_rest && budget && *budget < VEHICLE_TICK_TRACES) { run = 0; vs->budget_skips++; }
+            sound_slot = i;
             vehicle_tick(defs, v, ctl ? &ctl[i] : NULL, &sim, run);
+            sound_slot = -1;
             if (budget) *budget -= sim.traces - before;
         }
     }
