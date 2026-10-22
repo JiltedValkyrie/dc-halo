@@ -228,6 +228,29 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "velocity")) {
+        /* tests/test_cinematic.py velocity_fixture: an effect part's object flies at 30 wu/s from tick 3; level.c cinematic_projectiles stops it where it hits
+         * the hull (cinematic_projectile_stop: hidden, never moved again, the detonation effect queued as CINEMATIC_EFFECT facing the surface) */
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(13.0f / 30.0f) == 1);   /* tick 13: ten ticks of flight = 10 wu */
+        assert(actor_of(0x7000) && actor_of(0x7000)->velocity_start == 3.0f && fabsf(actor_of(0x7000)->position[0] - 20.0f) < 1e-3f);
+        assert(actor_of(0x7000)->detonate[0] == 111 && actor_of(0x7000)->detonate[1] == 222 && actor_of(0x7000)->detonate[2] == 333);
+        assert(actor_of(0x7001)->detonate[0] == 0 && actor_of(0x7001)->detonate[2] == 0);
+        const float hit[3] = { 22.5f, 0.0f, 0.0f };
+        cinematic_projectile_stop(0x7000, hit, 333, 1.0f, 0.25f);
+        assert(actor_of(0x7000)->hidden == 1 && actor_of(0x7000)->velocity_start < 0.0f && fabsf(actor_of(0x7000)->position[0] - 22.5f) < 1e-4f);
+        assert(cinematic_update(5.0f / 30.0f) == 1);    /* it stays where it hit; the other bolt flies on */
+        assert(fabsf(actor_of(0x7000)->position[0] - 22.5f) < 1e-4f && fabsf(actor_of(0x7001)->position[0] - 25.0f) < 1e-3f && actor_of(0x7001)->hidden == 0);
+        cinematic_event_t ev;
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_EFFECT && ev.tag == 333 && fabsf(ev.pos[0] - 22.5f) < 1e-4f && fabsf(ev.yaw - 1.0f) < 1e-6f && fabsf(ev.pitch - 0.25f) < 1e-6f);
+        assert(!cinematic_pop_event(&ev));
+        cinematic_projectile_stop(0x7001, hit, 0, 0.0f, 0.0f);   /* no detonation effect for the material: stops, queues nothing */
+        assert(actor_of(0x7001)->hidden == 1 && !cinematic_pop_event(&ev));
+        cinematic_projectile_stop(0x7777, hit, 5, 0.0f, 0.0f);   /* an unknown object is ignored */
+        assert(!cinematic_pop_event(&ev));
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "hide")) {
         /* tests/test_cinematic.py hide_fixture: OP_HIDE hides the actor; a hidden actor's model is neither a card nor a mesh use */
         cinematic_model_use_t uses[8];

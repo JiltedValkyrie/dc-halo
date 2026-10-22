@@ -1415,3 +1415,40 @@ reason. The observer now runs only on: the title's `ring_loop` (`scene.c`), the 
 other camera, including x10 from the Autumn's interior on, is the pre-observer motion again: a cutscene follows `cinematic.c`'s frame eye / angles,
 and an in-level `camera_set` eases from rest with smootherstep. Cuts (0 ticks, or under 30) stay cuts on both paths.
 Boot checks: a30 intro smooth; x10 flyby smooth, then hard keyframes inside the Autumn; a10 cryo, x20, x30 and the a30 bridge cutscene as before 0d5df5d.
+
+# x30 last shots: the planet planes and the Covenant bolts (2026-10-22, boot pending)
+
+User report (build of 2026-10-21): in x30's last shots the pod is right but "the flat plane that is a cross section of the Halo landscape does not appear below it", and the
+Covenant fire "should stop on the Autumn when it gets hit, not go through it".
+
+**The plane.** `cinematics\scenery\planets\halo_closeup` (tag 1896) is a 26.8 wu quad (4 vertices, normal +Y in model space, texture `blastoff1` 512x512). x30 creates it twice:
+`halo_closeup` at tick 2053 at (610.75, -503, -50), scale 8.25, rotation (yaw -1.57, pitch 1.57, roll 0), and `halo_closeup_2` at tick 2178 at (499, -510, 0), rotation (0, 1.57, 0).
+CONFIRMED: `objects/objects.c:3947 object_new_from_scenario` takes forward and up from `vectors3d_from_euler_angles3d` -> `math/matrix_math.c:656-686 matrix4x3_rotation_from_angles`
+(the same function the cutscene camera uses, see "Camera angles" above). The port posed cutscene actors with `level.c rotation()` = Rz(yaw) Ry(pitch) Rx(roll), pitch down positive,
+which is another rotation whenever two angles are not zero. For the first plane the model's normal comes out as +X (a vertical wall 12 wu to the side of the camera, seen from behind and
+culled) with `rotation()` and as +Z (a flat plane lying under the pod) with OpenCE's matrix, 120 degrees apart. The second plane's normal is +Y both ways, but its picture was turned 180 degrees.
+Fix: `src/euler_ce.h euler_ce_rotation` (SH4ZAM XMTRX: Rz(world yaw) Rx(roll) Ry(-pitch) Rz(yaw); host test `tests/euler_ce_test.c` against the written-out OpenCE matrix) used by
+`level.c cinematic_models` for the models flagged `euler_ce` (path `cinematics\scenery\planets\`), and only for actors with no baked path or vehicle path.
+**Not changed, to decide:** every other scenery actor still uses `rotation()`. Measured on the x10 / x20 / x30 CREATE events with a pitch or roll: the Halo ring object differs by
+61 degrees (x10, tick 60), 5 (x20), 27 and 16 (x30 ticks 840 and 1066), the lifepod `intro_pod` at x30 846 by 21, the x10 Warthog created at 3902 (pitch 0.91) by 72; the effect
+bolts' orientation is a different function (`vectors3d_from_euler_angles2d`). The right fix for all of them is the same call; it is left for the user because it changes the ring shots of x10 / x20 / x30 that were judged on a dev image.
+
+**The bolts.** The blast bolts are projectiles (`proj` part of the effect `space beam large`, `effects.c:1662-1704`). OpenCE `items/projectiles.c projectile_update :849-1089` sweeps each
+move with `collision_test_line` (`projectile_collision_test_line :1274`, collision radius 0 for the covenant blast bolt: the thin line) and `projectile_collision :1501-1640` answers per
+struck material type from the projectile's `projectile material response` block: for the covenant blast bolt every one of the 31 materials is `detonate`; materials 5, 6, 7 (metal hollow,
+thin, thick, i.e. the hull) carry the detonation effect `cinematics\effects\lights\covenant blast bolt\effects\explosion` (tag 2002). `projectile_detonate` deletes the projectile and starts
+the effect at the hit. The port flew them to their DESTROY tick through everything. Probed on the host with the real `a10_space.dcc`: all ten x30 bolts hit material 7 after 47 to 90 wu
+(1.0 to 1.9 s after their launch).
+Now: `build_cinematics.py` writes the three detonation effe tags into value[3..5] of each OP_VELOCITY row (and their sounds as volume 0 SFX rows for the scene preload),
+`export_attachments.py` adds those effects as scripted instances (owner_kind 2) to every map's `.att`, `cinematic.c` keeps them as `detonate[3]` and offers
+`cinematic_projectile_stop`, and `level.c cinematic_projectiles` (once per frame, before the events are drained) traces each bolt's straight flight against the scene BSP's
+collision once, caches the hit time by (object, start, BSP), and at that time hides the bolt at the hit point and queues the detonation effect for the struck material facing out of the surface.
+Not made: bolts striking objects (the lifepod; OpenCE tests those too), the bolt's light, damage. Tests: `tests/test_cutscene_x30.py`, `tests/cinematic_test.c velocity`.
+
+**Cutscene Chief tier (user ruling 2026-10-22).** At Balanced the cutscene Chief is Halo's medium (1134), high (1605) is Fidelity's and super high (1767) Xtreme's; the OpenCE pick (movie star
+highest, others by the `detail_cutoff_pixels` ladder) is capped at the OBJECT DETAIL setting (`model_tier.h model_tier_cinematic`). A Dreamcast vertex budget decision, not OpenCE: the Xbox draws
+the star at super high at any setting.
+
+Boot checks: x30 from tick 2053: the flat landscape plane lies under the pod and the second plane stands behind the last shots; the bolts of 1575-1755 end on the Autumn's hull in an
+explosion instead of crossing it; Balanced cutscenes show the medium Chief.
+Restage before the next dev image (`python tools/assets/build_a10.py --stage-only`; done at 23:41 in this tree): cinematics.bin, bsp/*.att and the sfx index changed.

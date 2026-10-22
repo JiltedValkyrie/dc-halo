@@ -596,6 +596,17 @@ def build(name, root=None, strict=False):
                         ti = a0["data"] & 0xFFFF
                         if ti < len(m.tags) and m.tags[ti].cls == "effe" and ti not in effect_tags:
                             effect_tags.append(ti)
+    # The detonation effects of the projectiles those effects fire (projectiles.c projectile_collision: the struck material's material response
+    # `detonation effect`; x30's covenant blast bolt explodes on the Autumn's metal). The runtime starts them where the bolt hits (level.c cinematic_projectiles).
+    for ti in list(effect_tags):
+        for event in m.tags[ti].node["events"]:
+            for part in event["parts"]:
+                if not part["type"] or part["type"].cls != "proj":
+                    continue
+                for response in part["type"].tag.node["projectile material response"]:
+                    dep = response["detonation effect"]
+                    if dep and dep.cls == "effe" and dep.tag.index not in effect_tags:
+                        effect_tags.append(dep.tag.index)
     identity = np.eye(4)
     for ti in sorted(effect_tags):
         t = m.tags[ti]

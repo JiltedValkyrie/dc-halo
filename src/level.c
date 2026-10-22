@@ -63,6 +63,7 @@
 #include "env_probe.h"
 #include "matcap.h"
 #include "plasma_shield.h"
+#include "euler_ce.h"
 #include "lmlayer.h"
 #include "texanim.h"
 #include <sh4zam/shz_sh4zam.h>
@@ -3221,6 +3222,7 @@ typedef struct {
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
+    uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
     uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
     uint8_t cortana;            /* additive hologram keeps its source colour */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
@@ -4069,6 +4071,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
+    m->euler_ce = name && !strncmp(name, "cinematics\\scenery\\planets\\", 27);
     for (unsigned h = 0; name && h < sizeof(ENEMY_SHIP_MODELS) / sizeof(ENEMY_SHIP_MODELS[0]); h++)
         if (!strcmp(name, ENEMY_SHIP_MODELS[h])) m->enemy_ship = 1;
     model_count++;
@@ -5280,6 +5283,7 @@ static int load_models(const char *name) {
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
             models[model_count].shadow_hero = shadow_hero_kind(tn);
             models[model_count].distant =tn && !strcmp(tn, "scenery\\halo\\halo");
+            models[model_count].euler_ce =tn && !strncmp(tn, "cinematics\\scenery\\planets\\", 27);
             loaded_as[slot] = (int16_t)model_count++;
         }
         placement_t *p = &placements[placement_count++];
@@ -16510,7 +16514,10 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
-        memcpy(p->pos,a->position,12);rotation(a->yaw+a->offset[3],a->pitch,a->roll,p->r);   /* OP_OFFSET yaw: Rz about world up, outermost */
+        memcpy(p->pos,a->position,12);
+        if(models[model].euler_ce && a->path<0 && a->vpath<0)   /* a planet backdrop (x30's halo_closeup planes, 120 degrees off with rotation()): OpenCE's own orientation (euler_ce.h); OP_OFFSET yaw outermost */
+            euler_ce_rotation(a->yaw,a->pitch,a->roll,a->offset[3],p->r);
+        else rotation(a->yaw+a->offset[3],a->pitch,a->roll,p->r);   /* OP_OFFSET yaw: Rz about world up, outermost */
         if(a->path>=0 && coll_loaded()) {   /* a baked path has no height (x, y, yaw only): the unit follows the floor, as a biped under recorded control does */
             float top[3]={p->pos[0],p->pos[1],p->pos[2]+CINEMATIC_FLOOR_RISE},bottom[3]={p->pos[0],p->pos[1],p->pos[2]-CINEMATIC_FLOOR_DROP};
             coll_trace_t ft;
@@ -16551,6 +16558,50 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     uint8_t state[CINEMATIC_MAX_ACTORS]={0};
     for(unsigned i=0;i<frame->actor_count;i++) if(cinematic_mount(frame,i,state)<0) return -1;
     return 0;
+}
+
+/* A cutscene projectile (an effect part's object, OP_VELOCITY: x30's covenant blast bolts) flies on a straight line until it hits the structure, as OpenCE's projectile:
+ * projectiles.c projectile_update :849-1089 tests the move with collision_test_line (_collision_test_for_projectiles_flags; the bolt's collision radius is 0, so the thin
+ * line) and projectile_collision :1501-1640 takes the struck material's material response; the covenant blast bolt answers `detonate` to every material, and for the
+ * metal types 5, 6, 7 (hull plating) with a detonation effect. projectile_detonate deletes the object and starts the effect at the hit. The scene BSP's collision is
+ * traced once per bolt (its flight is a straight line), the hit time cached by (object, start tick, BSP). Objects (the lifepod) are not tested.
+ * Not made: the bolt's own range clip is the DESTROY event; a miss flies on to the maximum range as before. */
+#define CINE_PROJ_CACHE 24
+#define CINE_PROJ_TRACE 2048.0f   /* wu: the cutscene far clip; a bolt past it is out of sight */
+static struct { uint32_t object, bsp; float start, hit_seconds, pos[3], yaw, pitch; uint32_t effect; } cine_proj[CINE_PROJ_CACHE];
+static uint32_t cine_proj_count;
+
+static void cinematic_projectiles(const cinematic_frame_t *fr) {
+    if(!coll_loaded()) return;
+    const float ticks=fr->elapsed*30.0f;
+    for(uint32_t i=0;i<fr->actor_count;i++) {
+        const cinematic_actor_t *a=&fr->actors[i];
+        if(a->velocity_start<0.0f) continue;
+        uint32_t k=0;
+        while(k<cine_proj_count && !(cine_proj[k].object==a->object_index && cine_proj[k].start==a->velocity_start && cine_proj[k].bsp==fr->bsp)) k++;
+        if(k==cine_proj_count) {
+            const shz_vec3_t velocity=shz_vec3_init(a->velocity[0],a->velocity[1],a->velocity[2]), origin=shz_vec3_init(a->velocity_origin[0],a->velocity_origin[1],a->velocity_origin[2]);
+            const float speed=shz_vec3_magnitude(velocity);
+            if(!(speed>1e-3f)) continue;
+            if(k==CINE_PROJ_CACHE) k=cine_proj_count=0;   /* a scene has a dozen bolts: start over rather than grow */
+            cine_proj_count=k+1;
+            cine_proj[k].object=a->object_index;cine_proj[k].start=a->velocity_start;cine_proj[k].bsp=fr->bsp;
+            cine_proj[k].hit_seconds=1e30f;cine_proj[k].effect=0;
+            const shz_vec3_t end=shz_vec3_add(origin,shz_vec3_scale(velocity,CINE_PROJ_TRACE/speed));
+            float from[3]={origin.x,origin.y,origin.z},to[3]={end.x,end.y,end.z};
+            coll_trace_t t;
+            if(coll_trace(from,to,0.0f,&t) && t.fraction<1.0f) {
+                const shz_vec3_t hit=shz_vec3_lerp(origin,end,t.fraction);
+                cine_proj[k].pos[0]=hit.x;cine_proj[k].pos[1]=hit.y;cine_proj[k].pos[2]=hit.z;
+                cine_proj[k].hit_seconds=CINE_PROJ_TRACE*t.fraction/speed;
+                cine_proj[k].yaw=shz_atan2f(t.normal[1],t.normal[0]);   /* the effect faces out of the surface */
+                cine_proj[k].pitch=shz_asinf(shz_clampf(t.normal[2],-1.0f,1.0f));
+                if(t.material>=5 && t.material<=7) cine_proj[k].effect=a->detonate[t.material-5];
+            }
+        }
+        if((ticks-a->velocity_start)*(1.0f/30.0f)>=cine_proj[k].hit_seconds)
+            cinematic_projectile_stop(a->object_index,cine_proj[k].pos,cine_proj[k].effect,cine_proj[k].yaw,cine_proj[k].pitch);
+    }
 }
 
 /* Preload only this scene's original animation clips before its music starts.
@@ -16824,6 +16875,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             current=frame->bsp;
         }
         if(first_frame) loading_show("Preparing scene models",names[frame->bsp]);
+        cinematic_projectiles(frame);   /* a bolt that reached the hull detonates before this frame's events are drained */
         cinematic_event_t event;
         while(cinematic_pop_event(&event)) {
             if(event.type==CINEMATIC_SOUND) {
