@@ -131,6 +131,14 @@ size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity) 
     return count;
 }
 
+int cinematic_scene_has_paths(unsigned scene) {
+    if (!events || scene >= scene_count) return 0;
+    uint32_t end = scenes[scene].first + scenes[scene].count;
+    for (uint32_t i = scenes[scene].first; i < end; ++i)
+        if (events[i].op == OP_PATH) return 1;
+    return 0;
+}
+
 static void add_model(uint32_t tag, uint32_t *out, size_t capacity, size_t *count) {
     for (size_t i = 0; i < *count; ++i)
         if (out[i] == tag) return;
@@ -802,6 +810,17 @@ static void update_paths(float ticks) {
         a->locomotion_clip = p->names[r0[6]];
         a->locomotion_frame = (float)r0[7] + (r1[6] == r0[6] && r1[7] == r0[7] + 1 ? fraction : 0.0f);
     }
+}
+
+int cinematic_path_sample(const cinematic_actor_t *a, int32_t tick, const char **clip, int *frame) {
+    if (!a || a->path < 0 || (uint32_t)a->path >= path_count) return 0;
+    const path_t *p = &paths[a->path];
+    int32_t i = tick - (int32_t)a->path_start;
+    if (i < 0 || (uint32_t)i >= p->samples) return 0;
+    const uint8_t *r = p->data + (size_t)i * 8;
+    *clip = p->names[r[6]];
+    *frame = r[7];
+    return 1;
 }
 
 /* shz_atan2f is a polynomial good to 0.01 rad (0.6 degrees): one Newton step with shz_sincosf brings a vehicle's heading to ~1e-4, so a long smooth turn does not

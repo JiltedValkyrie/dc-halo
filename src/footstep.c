@@ -327,3 +327,7 @@ void footstep_actor_step(int slot, uint32_t id, int foot, const float feet[3], u
     }
     a->last_tick = tick;
 }
+
+void footstep_scene_step(int foot, const float feet[3]) {
+    if (T.buf) emit(foot, FOOT_RUN, feet, 0);
+}

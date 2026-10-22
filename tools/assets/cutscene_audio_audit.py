@@ -190,9 +190,22 @@ def woken_scripts(compiler):
     return out
 
 
-def foot_events(compiler, tags, rows):
+def port_foot_models(map_name):
+    """{model tag index} the shipped sfx/footsteps.bin gives a foot (src/footstep.c footstep_foot_for_model); None without the file."""
+    path = ROOT / "assets_build" / map_name / "sfx" / "footsteps.bin"
+    if not path.exists():
+        return None
+    import struct
+    data = path.read_bytes()
+    feet, bipds, _ = struct.unpack_from("<3H", data, 6)
+    at = 112 + feet * 384                                  # DCFS v1: header 112, feet 384 each (tools/assets/export_footsteps.py)
+    return {struct.unpack_from("<I", data, at + 8 * i)[0] for i in range(bipds)}
+
+
+def foot_events(compiler, tags, rows, port_models=None):
     """The footstep events OpenCE makes for the recorded-biped paths of the scene (bipeds.c biped_make_footstep: a moving biped whose animation has a left /
-    right foot frame index plays the material footstep at that frame): per path (object, start tick, clip, foot frames, events). The port plays none in a scene."""
+    right foot frame index plays the material footstep at that frame): per path (object, start tick, clip, foot frames, events). opence_foot: the biped tag has a
+    footsteps tag (biped_make_footstep plays nothing without one); port_foot: the shipped footsteps.bin has a foot for its model (level.c cinematic_footsteps plays it)."""
     out = []
     for r in rows:
         if r["op"] != bc.PATH:
@@ -204,7 +217,7 @@ def foot_events(compiler, tags, rows):
             continue
         graph = tags[tag].node["animation graph"].id & 0xFFFF
         anims = {a["name"].lower(): a for a in tags[graph].node["animations"]}
-        events = []
+        events, turns = [], 0
         for i, sample in enumerate(samples):
             anim = anims.get(names[sample[3]].lower())
             if anim is None:
@@ -212,8 +225,12 @@ def foot_events(compiler, tags, rows):
             lf, rf = anim["left foot frame index"], anim["right foot frame index"]
             if (lf or rf) and sample[4] in (lf, rf):
                 events.append(r["tick"] + i)
+            if "turn-" in names[sample[3]].lower() and sample[4] == 0:   # a turn state is air contact: the shuffle on both feet at frame 0 (bipeds.c :2054)
+                turns += 1
+        node = tags[tag].node
+        model = node["model"].tag.index if node["model"] else None
         out.append(dict(object=compiler.inventory["object names"][r["arg"]]["name"] if r["arg"] < len(compiler.inventory["object names"]) else r["arg"], start=r["tick"],
-                        ticks=len(samples), clips=names, events=events))
+                        ticks=len(samples), clips=names, events=events, turn_shuffles=turns, opence_foot=bool(node["footsteps"]), port_foot=model is not None and model in (port_models or ())))
     return out
 
 
@@ -250,7 +267,7 @@ def audit(map_name):
         compiler.compile_scene(name)
         rows = [dict(r) for r in trace]
         emitted = {r["node"] for r in rows if r["op"] in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP, bc.EFFECT)}
-        footsteps = foot_events(compiler, tags, rows)
+        footsteps = foot_events(compiler, tags, rows, port_foot_models(map_name))
         animation_sounds = animation_sound_census(compiler, tags, name)
         rows = [r for r in rows if r["op"] != bc.PATH]
         visited = set(compiler.visited)
@@ -402,6 +419,9 @@ def classify(scene, tags, streams):
     scene["ducking"] = dict(dialogue_ticks=sum(b - a for a, b in d_union), ducked_ticks=ducked, applied=bool(scene.get("dialogue_flagged")))
     if ducked and not scene["ducking"]["applied"]:
         findings["unducked_ticks"] += ducked
+    silent = sum(len(f["events"]) for f in scene["footsteps"] if f.get("opence_foot") and not f.get("port_foot"))   # level.c cinematic_footsteps (piece C)
+    if silent:
+        findings["silent_foot_events"] += silent
     # streams at once: every streamed row (the port: the voice stream and the 2 music slots of dialogue.c)
     spans = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0] + [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")]
     events = sorted([(a, 1) for a, b in spans] + [(b, -1) for a, b in spans], key=lambda e: (e[0], e[1]))
@@ -514,7 +534,7 @@ def render(data, tags):
            "Event: CONFIRMED = the port starts the same sound from the same script call at that tick, and lets it play for the length OpenCE waits for; DEPARTURE = it is cut, "
            "evicted, skipped or runs past the scene (the notes say how); HYPOTHESIS = not verifiable from the data. \"Sounds different by\" lists how the sound itself differs, "
            "whatever the event: S = a source object, OpenCE spatializes it (the port plays it centred), G = the snd!'s gain modifier is not 1 and the port does not apply it, "
-           "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the missing ambience and footsteps are "
+           "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the missing ambience are "
            "scene-wide, listed under each scene." + nl]
     for scene in data["scenes"]:
         s = data["summary"][scene["name"]]
@@ -543,9 +563,15 @@ def render(data, tags):
                    f"{len(a['with_sound'])} with a sound reference, {len(a['with_feet'])} with foot frames: " + ("; ".join(f"{n} -> {p.split(chr(92))[-1]} at frame {f}" for n, p, f in a["with_sound"]) or "none") + ".")
         feet = scene["footsteps"]
         steps = sum(len(f["events"]) for f in feet)
+        played = sum(len(f["events"]) for f in feet if f.get("opence_foot") and f.get("port_foot"))
+        shuffles = sum(f.get("turn_shuffles", 0) for f in feet if f.get("opence_foot"))
+        no_foot = sum(len(f["events"]) for f in feet if not f.get("opence_foot"))
+        silent = sum(len(f["events"]) for f in feet if f.get("opence_foot") and not f.get("port_foot"))
         out.append(f"* Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): {len(feet)} paths, {steps} foot events"
                    + (" (" + ", ".join(f"{name} {n}" for name, n in sorted(per_object(feet).items(), key=lambda kv: -kv[1])) + ")" if steps else "")
-                   + (". The port plays none in a scene (play_campaign_scene has no footstep call): DEPARTURE." if steps else "."))
+                   + (f". level.c cinematic_footsteps replays each path's clip frame per tick through footstep.c: {played} played (run event, floor probe, 10 wu camera cull), "
+                      f"{no_foot} silent in OpenCE too (a biped tag without a footsteps tag), {silent} silent in the port" + (" (no foot for the model in sfx/footsteps.bin): DEPARTURE." if silent else ".") if steps else ".")
+                   + (f" Not played: {shuffles} turn-state shuffles (both feet at frame 0, :2054) and the stopping scuff, the AI table of footsteps.bin holds the run event only: DEPARTURE." if shuffles else ""))
         if scene["not_played"]:
             out.append(nl + "Sound calls of the scripts that the compiled scene does not play:" + nl)
             for n in scene["not_played"]:

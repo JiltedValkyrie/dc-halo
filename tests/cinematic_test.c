@@ -92,6 +92,14 @@ int main(int argc, char **argv) {
         assert(fabsf(a->position[0] - (1.0f + 1.25f)) < 1e-3f && fabsf(a->position[1] - 2.0f) < 1e-4f && fabsf(a->position[2] - 3.0f) < 1e-4f);
         assert(fabsf(a->yaw - 3.14159265f * 0.5f * (2.5f / 9.0f)) < 2e-3f);
         assert(a->locomotion_frame > 2.4f && a->locomotion_frame < 2.6f);
+        {   /* cinematic_path_sample (level.c cinematic_footsteps): the clip and frame of the whole tick, none before the path or past its last sample */
+            const char *clip = NULL;
+            int frame = -1;
+            assert(cinematic_path_sample(a, 4, &clip, &frame) && !strcmp(clip, "alert pistol move-front") && frame == 2);
+            assert(cinematic_path_sample(a, 11, &clip, &frame) && frame == 9);
+            assert(!cinematic_path_sample(a, 1, &clip, &frame) && !cinematic_path_sample(a, 12, &clip, &frame));
+            assert(!cinematic_path_sample(NULL, 4, &clip, &frame) && cinematic_scene_has_paths(0) && !cinematic_scene_has_paths(99));
+        }
         assert(cinematic_update(8.0f / 30.0f) == 1);   /* tick 12.5: the first path ended at tick 11 at x = 5.5, the second began there and is half a tick in */
         a = actor_of(5);
         assert(a->path == 1 && fabsf(a->position[0] - (1.0f + 4.5f + 0.25f)) < 2e-3f);

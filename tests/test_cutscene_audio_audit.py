@@ -118,6 +118,17 @@ class A10Tests(unittest.TestCase):
             self.assertNotIn("unducked_ticks", summary, name)
         self.assertTrue(all(s["ducking"]["applied"] for s in self.data["scenes"]))
 
+    def test_the_port_plays_the_recorded_bipeds_footsteps(self):
+        """Piece C (2026-10-22): level.c cinematic_footsteps replays the foot frames of every recorded-biped path through footstep.c; only a biped OpenCE gives no footsteps
+        tag (the captain) stays silent, and every model with a foot in OpenCE has one in the shipped footsteps.bin."""
+        for name, summary in self.data["summary"].items():
+            self.assertNotIn("silent_foot_events", summary, name)
+        x10 = next(s for s in self.data["scenes"] if s["name"] == "x10")
+        steps = sum(len(f["events"]) for f in x10["footsteps"])
+        self.assertEqual(steps, 568)
+        self.assertEqual(sum(len(f["events"]) for f in x10["footsteps"] if f["opence_foot"] and f["port_foot"]), 555)
+        self.assertEqual({f["object"] for f in x10["footsteps"] if f["events"] and not f["opence_foot"]}, {"keyes_x10"})
+
     def test_the_scene_counts_the_doc_quotes(self):
         counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
                               sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}
