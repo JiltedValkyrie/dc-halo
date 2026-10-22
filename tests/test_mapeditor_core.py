@@ -1316,8 +1316,9 @@ class RealTimeline(unittest.TestCase):
     def test_actor_inventory_per_scene(self):
         counts = [len(self.cat.timeline(s).actors) for s in self.cat.scenes]
         # x10: +16 actors from the compiled hangar wakes (hogs, tank, pelican_3, running marines); +7 machines ('device machine' templates:
-        # space_display, x10_light_1-4, x10_hangar_light_1/2)
-        self.assertEqual(counts, [116, 9, 26])
+        # space_display, x10_light_1-4, x10_hangar_light_1/2). x30: +6 from the compiled pyro wakes (safe_pyro: main_cannon_fire, engine_fire,
+        # spot_fire_1-3; approach_setup), 2026-10-21
+        self.assertEqual(counts, [116, 9, 32])
         life = {a.object_index: a for a in self.cat.timeline("x10").actors}
         self.assertEqual(min(life), 205)
         a = life[238]

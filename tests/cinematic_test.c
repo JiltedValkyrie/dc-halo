@@ -312,7 +312,7 @@ int main(int argc, char **argv) {
     } else {
         uint32_t tags[32];
         assert(cinematic_sfx_tags(1, tags, 32) > 0);
-        assert(cinematic_sfx_tags(7, tags, 32) == 0);
+        assert(cinematic_sfx_tags(7, tags, 32) > 0);   /* a10_space: x30's effect sounds (the Autumn's explosions, effect_new; volume 0 preload rows) */
         assert(cinematic_start(0) == 0);
         assert(cinematic_update(8.0f) == 1);
         assert(cinematic_frame()->motion_elapsed == 0);

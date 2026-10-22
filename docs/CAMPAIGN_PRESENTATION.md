@@ -1359,3 +1359,33 @@ placed object's `attachments` block. Before this phase the port exported placeme
    smoke, the waterfall spray near the river.
 3. PARTICLES row: 32 / 64 / 128 / XTREME; Xtreme shows every emitter in view; the VERBOSE `FXSPLIT` row's `emit` ms.
 4. Stepping out of a room and back: emitters resume (no burst), no stuck particles after a BSP switch or a checkpoint revert.
+
+# Cutscene effects (effect_new, effect parts, cutscene actors' attachments; 2026-10-21, boot pending)
+
+User report: x30 has none of the Autumn's explosions, the Covenant fire or the launch blasts. Causes: `build_cinematics.py` compiled no `effect_new`,
+the scripts that fire them run in parallel (`autumn_ext` wakes `heavy_fire_1` / `_2` and `pass_pyro`, `minimum_safe_distance` `safe_pyro`) and only
+x10's woken scripts were played inline, the B1 emitters made no effect PARTS (an explosion's fireball is a pctl part), and baked cutscenes
+(`cinema_mode`) ran no emitter and drew no particle at all.
+
+OpenCE: `effects.c effect_new_from_point_vector` at the cutscene flag; `effect_update` makes each event's particle blocks and, when its delay ends,
+`effect_generate_parts :1293-1898` (particle systems, sounds, lights, decals, damage, objects); an object part (`:1662-1704`) is `object_new` with the
+part's velocity along the location's forward plus a projectile's initial velocity (`projectiles.c :584-592`); `objects.c attachments_new` runs the
+attachments of every object, the ones a cutscene creates too.
+
+Port:
+- `export_attachments.py` DCAT v2: every event lists its parts (`fx_part_t`: particle system, sound, light, projectile, other); owner_kind 2 = an
+  effe a scenario script fires (all `effect_new` tags of `campaign/scripts.json`), 3 = a particle system a part makes, 4 = an object tag's
+  attachment for its cutscene actors (keyed by model tag). Every map's `.att` is v2.
+- `fx.c`: `fx_emitters_t.part_fn` gets each part when the event's delay ends; `fx_emitter_done` tells a finished one-shot emitter.
+- `level.c`: `att_effect_start` (CINEMATIC_EFFECT) runs the scripted instance at the flag, `att_part` starts the part's particle system and plays
+  its sound from there, `att_cinematic` runs the cutscene actors' attachments (x30's `poa_fire_emitter` debris), `draw_fx` and `att_update` run in
+  `cinema_mode` too.
+- `build_cinematics.py`: `WAKE_INLINE` adds `heavy_fire_`, `pass_pyro`, `safe_pyro`, `approach_setup`; `effect_new` -> OP_EFFECT (28: effe tag,
+  flag position and facing) plus volume 0 SFX rows (the effect's sounds go into the scene preload); a projectile part -> CREATE of an object
+  `PART_OBJECT_BASE + n` (0x7000) with its model (x30: the covenant blast bolt) and OP_VELOCITY (29, wu/s, integrated by `cinematic.c`), DESTROY at its
+  maximum range.
+
+Not made yet (listed in the tables): light parts and light attachments of cutscene actors (the explosions' and fires' flashes, the bolt's light),
+decals, damage, debris objects (`garb`). Gameplay `effect_new` (CAMP_EFFECT) still draws the old fireball approximation.
+Boot checks: x30 lifepod launch blast, the Autumn's explosions and sparks (`autumn_ext`, `minimum_safe_distance`), the blue bolts at 1575-1755,
+Cortana's on/off effect in x10 / x20, the FX ms of the VERBOSE rows in x10's hangar.
