@@ -13620,8 +13620,7 @@ static void vehicle_help_player_tick(void) {
             const vehicle_t *v=&vehicles.v[vehicles.board[r].vehicle];
             float pos[3];
             if(board_actor(NULL,id,pos)>0) {
-                const float dx=v->com[0]-pos[0],dy=v->com[1]-pos[1],dz=v->com[2]-pos[2];
-                if(dx*dx+dy*dy+dz*dz>=HELP_VEHICLE_ATTEMPT*HELP_VEHICLE_ATTEMPT) { vehicle_board_cancel(&vehicles,id);ai_set_boarding(&ai_state,id,0);drop=1; }
+                if(shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_deref(v->com),shz_vec3_deref(pos)))>=HELP_VEHICLE_ATTEMPT*HELP_VEHICLE_ATTEMPT) { vehicle_board_cancel(&vehicles,id);ai_set_boarding(&ai_state,id,0);drop=1; }
             }
         }
         if(drop) help_board[id>>3]&=(uint8_t)~(1u<<(id&7));
@@ -13630,15 +13629,14 @@ static void vehicle_help_player_tick(void) {
     const int vi=player_vehicle;
     const vehicle_t *v=&vehicles.v[vi];
     if(!v->created || v->driver!=0 || (v->flags&VEH_F_DEAD) || v->up[2]<0.5f || v->type>=vehicle_defs.type_count) return;
-    if(v->vel[0]*v->vel[0]+v->vel[1]*v->vel[1]+v->vel[2]*v->vel[2]>1.0f/3600.0f) return;
+    if(shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel))>1.0f/3600.0f) return;
     vehicle_board_cand_t cands[GP_MAX_ACTORS];
     int n=0;
     for(int k=0;k<GP_MAX_ACTORS;k++) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->state==GP_DEAD || a->kind!=GP_MARINE || a->id>=campaign.spawn_count || a->id>=CAMPAIGN_MAX_SPAWNS || !campaign_spawn_alive(&campaign,a->id) ||
            (a->ai_flags&(GP_AI_SEATED|GP_AI_OBEY|GP_AI_BRAINDEAD)) || gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN) || vehicle_board_find(&vehicles,a->id)>=0) continue;
-        const float dx=v->com[0]-a->pos[0],dy=v->com[1]-a->pos[1],dz=v->com[2]-a->pos[2];
-        const float d2=dx*dx+dy*dy+dz*dz;
+        const float d2=shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_deref(v->com),shz_vec3_deref(a->pos)));
         if(d2>=HELP_VEHICLE_START2) continue;
         cands[n].spawn=(uint16_t)a->id;cands[n].dist2=d2;n++;
     }
