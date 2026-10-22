@@ -63,6 +63,10 @@ PC-only files (json, png, obj, md, txt, py) and anything from assets_editable/. 
 budget reports go to `assets_build/disc_report/` (a10's index is `disc_report/a10_index.json`)
 and never reach the disc.
 
+The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
+every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
+order. Docs: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) D2.
+
 Host checks: `python -m unittest discover -s tests -v`. The Python suites also compile
 and run the C tests (`tests/*_test.c`) with the host `gcc`, so MinGW `gcc` must be on `PATH`;
 the editor suites need `QT_QPA_PLATFORM=offscreen`. Most tests use synthetic data; some
