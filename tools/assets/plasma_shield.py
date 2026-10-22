@@ -54,9 +54,11 @@ def morton_volume(raw, side):
 
 
 def argb4444(alpha, luminance):
-    """Alpha = the map's alpha; rgb = luminance x alpha: the PVR draws it ONE / ONE (rgb only), and OpenCE's SRCALPHA / ONE multiplies the two."""
+    """Alpha = the map's alpha; rgb = the map's luminance. The PVR draws the pass ONE / ONE (rgb only, MODULATE with the vertex colour), and
+    shield_vertices already folds OpenCE's SRCALPHA factor (the second map and the intensity) into that vertex colour. The tile used to hold
+    luminance x alpha, which counted the primary map's alpha twice (mean rgb 0.2 instead of 0.45): the whole flare came out near 9% of its colour."""
     a = alpha.astype(np.uint16)
-    y = (luminance.astype(np.uint16) * a // 255) >> 4
+    y = luminance.astype(np.uint16) >> 4
     return ((a >> 4) << 12) | (y << 8) | (y << 4) | y
 
 

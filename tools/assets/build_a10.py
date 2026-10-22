@@ -499,7 +499,7 @@ def main(argv):
             copy(f, DISC / f.name)
     a = B / "a10"
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak",
-                 "weapons.bin", "map.bin"):
+                 "weapons.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
     if (a / "tags.pak").exists():   # without the sbsp blobs: the console reads the BSPs from bsp/*.dcb/.dcc/.dcv (build_map.py)
