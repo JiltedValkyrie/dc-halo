@@ -145,7 +145,8 @@ enum { GP_VLINK_UNSET, GP_VLINK_LINKED, GP_VLINK_NONE };
 enum { GP_PING_NONE, GP_PING_SOFT, GP_PING_HARD };
 /* gameplay_set_actor_thresholds flags */
 enum { GP_UNIT_RESISTS_PINGS = 1,       /* _unit_resists_pings_bit (:7126): no hard ping unless the damage pings resistant units */
-       GP_UNIT_IGNORE_HARD_PINGS = 2 }; /* _unit_ignore_hard_pings_bit (:6575) */
+       GP_UNIT_IGNORE_HARD_PINGS = 2,   /* _unit_ignore_hard_pings_bit (:6575) */
+       GP_UNIT_BERSERK = 4 };           /* H2: the actor's emotions.berserk (actor_perception.c:2968-3010), kept with the unit flags it drives */
 /* Where a damage came from. dir is the unit travel direction of the damage (source -> victim, CONFIRMED: units.c:6593 reads the angle
  * of damage.direction against the unit forward, a shot travelling along the facing is BACK; the fill sites projectiles.c:1563,
  * damage.c:2560, units.c:9210 are all travel directions). A zero dir is a damage without a direction. point is the world hit point.
@@ -510,6 +511,10 @@ int gameplay_actor_melee_only(const gameplay_actor_t *actor);
  * always_charge, and charge_in_attacking_mode while the platoon is not defending. By tag flag: infection form and carrier always_charge; both combat forms
  * charge_in_attacking_mode; everything else fights. `defending`: the unit's platoon is in the defending state (src/ai.c). */
 int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
+/* H2: whether the actor is berserk (emotions.berserk; the Hunter's, docs/ENEMY_BEHAVIOUR.md "H2"). A berserk unit charges (forced_to_charge): src/ai.c
+ * closes in to the upper berserk firing range, out of reach (gameplay_actor_berserk_range); gameplay.c melees from the berserk melee range. */
+int gameplay_actor_berserk(const gameplay_actor_t *actor);
+float gameplay_actor_berserk_range(const gameplay_actor_t *actor);   /* the berserk firing range upper bound, wu; 0 none */
 /* J2b (src/ai.c cover): the actor's weapons.bin v7 defense row when its actr is a modelled defensive kind (the Jackal's `hide behind shield`), else NULL;
  * whether it saw its target at its latest sense pass (OpenCE visibility, the J2a GP_SIGHT_FRESH rule; a hit refreshes it: currently damaging me);
  * the eye height over its feet when crouched (the port's eye rule, height x 0.7, at the crouching collision height: OpenCE's crouching head estimate). */

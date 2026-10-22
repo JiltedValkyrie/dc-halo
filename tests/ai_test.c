@@ -477,6 +477,37 @@ static void jackal_panic(void) {
     puts("jackal panic: checked");
 }
 
+/* ---- H2: a berserk Hunter's close-range charge (action_charge.c:467-510): it walks at its target until inside the upper berserk firing range (2 wu), and a calm
+ * one holds where it sees its target in range (ai.c charge). Runs after jackal_panic: the b30 tables. ---- */
+#ifndef HUNTER_BERSERK
+#define HUNTER_BERSERK 1
+#endif
+static void hunter_charge(void) {
+    int hunter = panic_variant(GP_HUNTER);
+    if (hunter < 0 || !wpn_ai_fire_at((unsigned)hunter)->berserk_range_hi_dwu) { puts("SKIP hunter charge: no b30 hunter row with the H2 berserk bytes"); return; }
+    ai_data_t d = cover_data();
+    ai_world_t w = { NULL, NULL, cover_los, NULL, NULL, NULL };
+    for (int pass = 0; pass < 3; pass++) {
+        memset(&campaign, 0, sizeof(campaign));
+        memset(spawns, 0, sizeof(spawns));
+        spawns[0].id = 0; campaign.state.spawn_active[0] = 1u;
+        campaign.spawns = spawns; campaign.spawn_count = 1;
+        gameplay_init(&game, 1, 1);
+        const float at[3] = { pass == 2 ? 1.5f : 6.0f, 0, 0 };
+        int slot = panic_spawn(hunter, 0, GP_HUNTER, at);
+        CHECK(slot == 0 && ai_reset(&state, &campaign, &d) == 0);
+        gameplay_actor_t *a = &game.actors[slot];
+        a->target = -1; a->last_seen = 2.0f; a->vis = 1;
+        a->last_target[0] = 0.0f; a->last_target[1] = 0.0f; a->last_target[2] = 0.5f;
+        if (pass) a->ping_flags |= GP_UNIT_BERSERK;
+        cover_slice(&d, &w);
+        if (pass == 0 || !HUNTER_BERSERK) { CHECK(state.unit[0].position >= 0); continue; }   /* calm (or the kill switch): it fights from a firing position, it does not charge */
+        if (pass == 1) CHECK(a->goal_valid && !(a->ai_flags & GP_AI_HOLD));   /* berserk, 6 wu: it walks at the target although it sees it in range */
+        if (pass == 2) CHECK(!a->goal_valid && (a->ai_flags & GP_AI_HOLD));   /* berserk, 1.5 wu: inside 2 wu it stops */
+    }
+    puts("hunter charge: checked");
+}
+
 int main(int argc, char **argv) {
     ai_data_t d = data();
 
@@ -1221,6 +1252,7 @@ int main(int argc, char **argv) {
 
     jackal_cover();   /* last: it loads the b30 weapon tables */
     jackal_panic();   /* after jackal_cover: the tables it loaded */
+    hunter_charge();
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;
 }

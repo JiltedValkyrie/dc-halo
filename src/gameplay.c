@@ -153,13 +153,14 @@ static int melee_kind(unsigned kind) { return kind == GP_FLOODCOMBAT || kind == 
 static int melee_only(const gameplay_actor_t *a) { return a->weapon == GP_NO_WEAPON && melee_kind(a->kind); }
 int gameplay_actor_melee_only(const gameplay_actor_t *a) { return a && melee_only(a); }
 /* The charge action instead of the fight action (ai/actions.c:2411-2441 actor_action_handle_combat_selection, actor_perception.c:3365-3379): desires_charge is
- * forced_to_charge, or a weaponless actor with the actr flag charge_in_attacking_mode (:2418-2423). forced_to_charge = berserk (not modelled) or actr always_charge,
+ * forced_to_charge, or a weaponless actor with the actr flag charge_in_attacking_mode (:2418-2423). forced_to_charge = berserk (H2: the Hunter's) or actr always_charge,
  * and charge_in_attacking_mode while the platoon is not defending (not in a vehicle). The actr flags of the Flood kinds (tools/assets/probe_actor_kinds.py, c10 c20 c40
  * d20 d40): infection form always_charge + swarm_actor; carrier always_charge + stalking_behavior + always_berserk_in_attacking_mode + suicidal_melee_attack; both combat
  * forms charge_in_attacking_mode; the sentinel and the monitor `flying` only. Only action_fight, action_avoid and action_uncover select a firing position
  * (actor_firing_position.c:2477 actor_active_select_firing_position is called from nowhere in action_charge.c), so a charging actor has none. */
 int gameplay_actor_charges(const gameplay_actor_t *a, int defending) {
     if (!a) return 0;
+    if (gameplay_actor_berserk(a) && !(a->ai_flags & GP_AI_SEATED)) return 1;   /* H2: forced_to_charge = berserk, not in a vehicle (actor_perception.c:3365-3380) */
     switch (a->kind) {
     case GP_INFECTION: case GP_CARRIER: return 1;
     case GP_FLOODCOMBAT: return melee_only(a) || !defending;
@@ -496,6 +497,7 @@ static const wpn_body_t *actor_body(const gameplay_actor_t *a) {
     return f ? wpn_body_at(f->body) : NULL;
 }
 static float actor_height_now(const gameplay_actor_t *a);   /* J2a: the crouching height while crouched (below) */
+static void berserk_from_damage(gameplay_actor_t *a);       /* H2 (below) */
 
 /* J2a's per-actor state lives in what was padding: the struct, its copies (gameplay_copy, the checkpoint) and the VMU save (save_actor_t) are unchanged. */
 _Static_assert(sizeof(gameplay_actor_t) == 424, "gameplay_actor_t size (J2a uses its padding)");
@@ -899,6 +901,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         record_death(a, death, shield_depleted);
         emit(g, world, GP_EVENT_ACTOR_DEAD, a->id, a->pos, a->pos);
     } else {
+        berserk_from_damage(a);   /* H2: the stimulus of this damage, before its ping: a unit that goes berserk ignores hard pings (units.c:6575) */
         emit_hurt(g, a, body_fraction, hit, world);
         if (hit) classify_ping(g, a, hit, shield_depleted, world);
     }
@@ -1264,6 +1267,50 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
     return facing > 0.5f || (1.0f - facing * facing) * d2 < 1.5f * 1.5f;
 }
 int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->target != -2 && a->last_seen > GP_SIGHT_FRESH; }
+
+/* ---- H2: the Hunter's berserk (docs/ENEMY_BEHAVIOUR.md "H2"). hunter_decide_action (actor_type_hunter.c:53-115) raises berserk_type from damage (level 3,
+ * actions.c:1281-1303) and from an attached delayed projectile (level 4, :1672-1705); actor_action_handle_berserk_transition(actor, 3) (actions.c:3158-3176)
+ * makes the unit berserk (actor_berserk, actor_perception.c:2968-3010): forced_to_charge, hard pings ignored. HUNTER_BERSERK 0 turns it off without a
+ * data rebuild (the lead's kill switch). The numbers are the variant row's (weapons.bin AI fire bytes, 0 unless a Hunter: nothing else is berserk). ---- */
+#ifndef HUNTER_BERSERK
+#define HUNTER_BERSERK 1
+#endif
+static int is_berserk(const gameplay_actor_t *a) { return (a->ping_flags & GP_UNIT_BERSERK) != 0; }
+int gameplay_actor_berserk(const gameplay_actor_t *a) { return a && HUNTER_BERSERK && is_berserk(a); }
+static const wpn_ai_fire_t *berserk_row(const gameplay_actor_t *a) {
+    if (!HUNTER_BERSERK || a->kind != GP_HUNTER || !tables_on() || a->vlink != GP_VLINK_LINKED) return NULL;
+    const wpn_ai_fire_t *p = wpn_ai_fire_at(a->variant);
+    return p && p->berserk_threshold_pc ? p : NULL;   /* a weapons.bin from before H2 has no berserk numbers */
+}
+float gameplay_actor_berserk_range(const gameplay_actor_t *a) {
+    const wpn_ai_fire_t *p = a ? berserk_row(a) : NULL;
+    return p ? (float)p->berserk_range_hi_dwu * 0.1f : 0.0f;
+}
+/* actor_berserk: the emotion and unit flag 7 (_unit_ignore_hard_pings_bit) follow each other (:2990-2996) */
+static void set_berserk(gameplay_actor_t *a, int on) {
+    if (on) a->ping_flags |= (uint8_t)(GP_UNIT_BERSERK | GP_UNIT_IGNORE_HARD_PINGS);
+    else a->ping_flags &= (uint8_t)~(GP_UNIT_BERSERK | GP_UNIT_IGNORE_HARD_PINGS);
+}
+/* actions.c:1281-1303: was damaged, recent body damage over the amount and body vitality under the threshold -> level 3 >= the hunter's 3: berserk
+ * (no roll, no shield test). Dreamcast: evaluated as the damage lands (OpenCE: the same tick's decision, with the same post-damage numbers). */
+static void berserk_from_damage(gameplay_actor_t *a) {
+    const wpn_ai_fire_t *p = berserk_row(a);
+    if (!p || is_berserk(a) || a->max_body <= 0.0f) return;
+    if (a->recent_body_damage > (float)p->berserk_amount_pm * 0.001f && a->health / a->max_body < (float)p->berserk_threshold_pc * 0.01f) set_berserk(a, 1);
+}
+/* Every tick, with the emotions (actors.c:4212-4214): actor_emotion_update ends berserk once the unit has no combat status or is out of combat mode
+ * (actor_perception.c:3336-3344: the port's unit with no target sighting); the attached projectile trigger rolls every decision (actions.c:1672-1705:
+ * combat_status >= 5, the target within the upper berserk firing range, `berserk grenade chance`). */
+static void berserk_update(gameplay_t *g, gameplay_actor_t *a, int slot) {
+    const wpn_ai_fire_t *p = berserk_row(a);
+    if (!p) { if (is_berserk(a)) set_berserk(a, 0); return; }
+    const int engaged = a->target != -2 && a->last_seen > 0.0f;
+    if (is_berserk(a)) { if (!engaged) set_berserk(a, 0); return; }
+    float to[3];
+    if (!engaged || !gameplay_actor_sees_target(a) || !gameplay_actor_attached_delayed(g, slot) || !target_position(g, a, to)) return;
+    const float range = (float)p->berserk_range_hi_dwu * 0.1f;
+    if (distance2(a->pos, to) < range * range && aif_unit(&g->rng) < (float)p->berserk_grenade_pc * 0.01f) set_berserk(a, 1);
+}
 int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *a) { return g && a && threat_facing_me(g, a); }
 uint32_t gameplay_random(gameplay_t *g) { return random_next(g); }
 float gameplay_random_unit(gameplay_t *g) { return aif_unit(&g->rng); }
@@ -1511,7 +1558,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
  *     two-sided surfaces ignored: phase 6). The line of fire to the burst target is OpenCE's: friend pills only, every bursting tick, no world
  *     trace (fire_line_clear). A blocked line extends the burst timer;
  *   - the weapon's own cadence is one number (its trigger's rate), no heat, no battery, no magazine for actors;
- *   - no berserk emotion, bombardment or special fire; the position of the firing hand is the head position (no gun offset);
+ *   - berserk only for the Hunter (H2, berserk_update), no bombardment or special fire; the position of the firing hand is the head position (no gun offset);
  *   - a trigger with an error of 0 (the burst error is 0: jackal major) uses the middle of the trigger's error range, not its ramp. */
 #define GP_FLAT_REACH 14.3f   /* the flat hitscan fallback's reach: the old 14 wu firing range and 0.3 more */
 
@@ -1735,6 +1782,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     in.rows.new_target_delay = team_row(g, WPN_DIFF_NEW_TARGET_DELAY, enemy);
     in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
+    in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
     in.target_ticks = a->target_ticks;
     memcpy(in.head, muzzle, sizeof(in.head));
     memcpy(in.target, to, sizeof(in.target));
@@ -1797,6 +1845,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
     in.moving = a->moving > 0;
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
+    in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
     in.target_ticks = a->target_ticks;
     memcpy(in.head, from, sizeof(in.head));
     memcpy(in.target, to, sizeof(in.target));
@@ -1960,7 +2009,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
 /* ---- AI melee: the charge action's melee goal and the unit's melee swing (hunters, elites) ----
  * OpenCE (re-read 2026-10-20), source/ai and source/units:
  *   ai/actions.c:2255-2350 actor_action_handle_combat_selection: an actor that is not already charging, not bursting, not in a vehicle and whose
- *     target prop is within `melee range` (variant, ranged_combat; `berserk melee range` only when berserk or weaponless: neither is modelled) starts a
+ *     target prop is within `melee range` (variant, ranged_combat; `berserk melee range` when berserk (H2: the Hunter) or weaponless) starts a
  *     charge with the melee goal, at most once every melee delay: (difficulty scale * actr `melee attack delay` + difficulty base) seconds after
  *     emotions.last_melee_attack_time, checked every 10 ticks (last_melee_check_time).
  *   ai/action_charge.c:925-1060 action_charge_setup + :154-195 find_target_range: the strike condition's numbers come from the unit's melee attack
@@ -1971,7 +2020,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  *     melee_danger_range + the actr `melee fudge factor` (berserk.melee_attack_range), and the body faces it within 30 degrees (0.866 in 2D; else the
  *     actor keeps turning). The strike is unit_melee_attack_begin (units.c:4334): the unit faces the target and plays the animation. The charge gives
  *     up when `melee charge time` (berserk.melee_attack_charge_timer) has passed without a strike (:744). The abort range (:360-393) applies only to a
- *     berserk or weaponless actor: not modelled. Leaping (the elite commander's melee leap) is not modelled.
+ *     berserk or weaponless actor: H2 models the berserk one (the weaponless one is not). Leaping (the elite commander's melee leap) is not modelled.
  *   units/units.c:10325 the animation's key frame event calls unit_cause_melee_damage (:8840): area_of_effect_cause_damage of the unit definition's
  *     `melee damage` jpt! (the weapon's own only with _weapon_non_players_use_melee_damage_bit: no hunter or elite weapon sets it) at the "melee" marker,
  *     objects_in_sphere of the jpt's radius, damage scale 1 inside the radius (damage.c area_of_effect_cause_damage_to_object: radius delta 0), the roll
@@ -2224,6 +2273,10 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     melee_target_t t;
     if (a->melee_state == GP_MELEE_CHARGE) {
         if (!def || busy || a->last_seen <= 0.0f || !melee_target(g, a, &t)) { melee_end(a); return; }   /* the target is gone: the charge fails */
+        if (is_berserk(a)) {   /* H2: action_charge.c:373-378 a berserk charge aborts beyond the berserk melee abort range (the weaponless one: not modelled) */
+            const wpn_ai_fire_t *bp = wpn_ai_fire_at(a->variant);
+            if (bp && bp->berserk_melee_abort_range > 0.0f && distance2(a->pos, t.pos) > bp->berserk_melee_abort_range * bp->berserk_melee_abort_range) { melee_end(a); return; }
+        }
         a->melee_last = g->tick;                                                                          /* :507 last_melee_attack_time, every tick */
         if (a->melee_age < 0xFFFFu) a->melee_age++;
         if (melee_try_strike(g, a, def, &t)) {
@@ -2236,11 +2289,11 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     }
     if (!def || busy || a->last_seen <= 0.0f || a->target == -2 || a->fire.state == AIF_BURSTING) return;
     const wpn_ai_fire_t *p = wpn_ai_fire_at(a->variant);
-    float reach = a->weapon == GP_NO_WEAPON ? p ? p->berserk_melee_range : 0.0f : p ? p->melee_range : 0.0f;   /* :2283-2304 use_berserk_range for a weaponless actor */
+    float reach = (a->weapon == GP_NO_WEAPON || is_berserk(a)) ? p ? p->berserk_melee_range : 0.0f : p ? p->melee_range : 0.0f;   /* :2283-2304 use_berserk_range when berserk or weaponless */
     if (!p || !(reach > 0.0f)) return;
     if (a->melee_check && a->melee_check + 10u >= g->tick) return;          /* actions.c:2307: last_melee_check_time + 10 < now */
     if (!melee_target(g, a, &t) || shz_sqrtf(distance2(a->pos, t.pos)) > reach) return;   /* :2316 */
-    float delay = wpn_difficulty(WPN_DIFF_MELEE_DELAY_SCALE, g->difficulty) * p->melee_attack_delay + wpn_difficulty(WPN_DIFF_MELEE_DELAY_BASE, g->difficulty);   /* :2299-2302 */
+    float delay = wpn_difficulty(WPN_DIFF_MELEE_DELAY_SCALE, g->difficulty) * (is_berserk(a) ? 0.0f : p->melee_attack_delay) + wpn_difficulty(WPN_DIFF_MELEE_DELAY_BASE, g->difficulty);   /* :2297-2302, H2: no delay when berserk */
     if (a->melee_last && delay * 30.0f + (float)a->melee_last >= (float)g->tick) return;               /* :2327 */
     a->melee_check = g->tick;
     a->melee_state = GP_MELEE_CHARGE; a->melee_age = 0;                                               /* action_charge_setup, goal melee */
@@ -3204,7 +3257,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             if (a->flash > 0.0f) a->flash -= GP_STEP;
             if (a->hurt > 0.0f) a->hurt -= GP_STEP;
             if (!a->dormant) track_sight(g, a, world);   /* perception is frozen while dormant (actor_perception.c:6178) */
-            if (!a->dormant) defensive_crouch_update(g, a);   /* J2a: actor_emotion_update runs every tick (actors.c:4212-4234) */
+            if (!a->dormant) { defensive_crouch_update(g, a); berserk_update(g, a, i); }   /* J2a / H2: actor_emotion_update runs every tick (actors.c:4212-4234) */
         }
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];

@@ -213,7 +213,9 @@ typedef struct {
     uint32_t firing_tag;                 /* the actv tag the ranged combat fields were read from */
     uint16_t body, combat_range_cwu;     /* wpn_body_t index of the unit's collision model, WPN_NO_BODY; v7: the firing actv's `combat range` upper bound in
                                           * hundredths of a world unit (action_fight.c:182 ranged_combat.combat_range_upper_bound; was padding) */
-    uint8_t gp_kind, special_fire_mode, pad1[2];   /* gp_kind: gameplay.h GP_CREW..GP_MONITOR by the unit path rule of tools/assets/actor_kinds.py (the one convert_campaign.py's spawn rows use) */
+    uint8_t gp_kind, special_fire_mode;  /* gp_kind: gameplay.h GP_CREW..GP_MONITOR by the unit path rule of tools/assets/actor_kinds.py (the one convert_campaign.py's spawn rows use) */
+    uint8_t berserk_threshold_pc;        /* H2: actr `berserk damage threshold` (berserk.damage_berserk_threshold, actions.c:1293) in hundredths; 0 unless a Hunter (was padding) */
+    uint8_t berserk_grenade_pc;          /* H2: actr `berserk grenade chance` (berserk.grenade_attached_chance, actions.c:1695) in hundredths */
     float body_vitality, shield_vitality;
     float maximum_firing_range;          /* world units */
     float rate_of_fire;                  /* shots per second; the delay is max(2, 30 / (rate * diff rate * pattern rate)) ticks (:2371-2404) */
@@ -231,7 +233,9 @@ typedef struct {
     float melee_range, melee_abort_range, berserk_melee_range, berserk_melee_abort_range;
     float melee_attack_delay;            /* the actor definition's `melee attack delay` (actions.c:2297) */
     float grenade_chance, grenade_check_time, encounter_grenade_timeout;
-    uint8_t defense, pad3[3];            /* v7: the actr's wpn_defense_t row (wpn_defense_of), WPN_NO_DEFENSE none; was a reserved u32 */
+    uint8_t defense;                     /* v7: the actr's wpn_defense_t row (wpn_defense_of), WPN_NO_DEFENSE none; was a reserved u32 */
+    uint8_t berserk_amount_pm;           /* H2: actr `berserk damage amount` (berserk.damage_berserk_amount, actions.c:1291) in thousandths */
+    uint8_t berserk_range_lo_dwu, berserk_range_hi_dwu;   /* H2: the firing actv's `berserk firing ranges` (action_charge.c:473-476) in tenths of a world unit */
 } wpn_ai_fire_t;
 
 /* ---- weapons.bin v7: the actors' defense block (docs/ENEMY_BEHAVIOUR.md J2a) ----
