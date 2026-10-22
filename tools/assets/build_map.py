@@ -95,6 +95,7 @@ def steps(name):
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
         "matfx": [T + "export_matfx.py", *m],   # sfx/matfx.bin: the material effects (water splashes, tyre slip); needs bitmaps + footsteps
         "ambient": [T + "ambient_bank.py", *m],   # background sounds, sound scenery loops: play blocks + sfx/ambient.bin; before sfx
+        "weapon-audio": [T + "weapon_audio.py", *m],
         "sfx": [T + "sfx_areas.py", *m],
         "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
         # a30: the full package through its campaign_maps module (audit, objects.bin, ai.bin, cameras.bin); every other map the scriptless one

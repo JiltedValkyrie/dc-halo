@@ -17,7 +17,7 @@
 #define SFX_ENTRY_UNPLAYABLE 1u          /* stereo, or over 65534 samples (the AICA loop counter): never loaded */
 #define SFX_ENTRY_LOOP 2u                /* a looping clip: sfx_loop_start only */
 
-#define SFX_MAX_LOOPS 8                  /* concurrent looping voices (ambient reserves 6, vehicle sound the other 2) */
+#define SFX_MAX_LOOPS 9                  /* ambient 6, vehicles 2, held weapon charge 1 */
 #ifndef SFX_LOOP_PACKETS_PER_TICK
 #define SFX_LOOP_PACKETS_PER_TICK 8      /* AICA update packets sfx_loop_update may send per call */
 #endif

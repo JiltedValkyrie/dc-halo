@@ -185,14 +185,9 @@ VEHICLE_FAR_IS_NEAR = {"vehicles\pelican\pelican"}   # its seams-locked far came
 VEHICLE_FAR_KEEP = 40      # a far vehicle bone with at most this many triangles (a wheel, a rack side) is kept whole
 VEHICLE_SLOT_PREFERENCE = (1, 0, 2, 3, 4)   # Halo-64 low, super low, medium, high, super high as OpenCE slot indices
 SLOT_NAMES = ("super low", "low", "medium", "high", "super high")
-# Characters (the user's rulings 2026-10-18, PERF_NOTES): near stays the best geometry at GROUP_BUDGETS["bipd"] (1200). The far version is
-# halo-64's biped (tools/n64/models.py: the first slot of LOD_PREFERENCE with a geometry, GROUP_BUDGETS["bipd"] = 600 triangles) instead of
-# the lowest slot at a quarter of the near budget, which lost heads. A first try used the 600 version as the NEAR one: too harsh close up.
-# Heroes (level.c HERO_MODELS: Cortana, the captain, the Chief) keep the old rule.
-BIPED_BUDGET = 600
-# The user found the hard 600 too steep (2026-10-18): the far biped is decimated the halo-64 way, shape first. A collapse that moves the
-# surface further than this share of the part's size is refused (halo-64 FIRST_PERSON_DEVIATION, 0.015), so 600 is a most, not a cap.
-BIPED_DEVIATION = 0.015
+# Characters: near retains its existing budget. Far is now the lowest valid authored
+# Halo geometry, whole (2026-10-21 covenant feedback/visibility request). Never alias
+# that far slot to a decimated near copy. Heroes keep their dedicated tier policies.
 HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
 # The Chief is Halo's own levels of detail, never decimated (user ruling 2026-10-21: the decimated 1200 / 1600 / 153 versions were "nightmare
 # fuel"; the far one lost its shins and floated its arms). Slot names as region permutations store them: near (lod0, OBJECT DETAIL Performance),
@@ -677,7 +672,7 @@ def convert(m, tag, only_low=False):
                 if vehicle and role == "far":
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
-                    v, tris = decimate_to(v, tris, share, keep_seams, BIPED_DEVIATION if biped and role == "far" else VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
+                    v, tris = decimate_to(v, tris, share, keep_seams, VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
             emit_part(p, v, tris, role)
         out_geoms.append((first_part, len(parts) - first_part))
     for k, v in alias.items():
@@ -947,7 +942,7 @@ def main(argv):
             if t.cls in PROP_CLASSES | NON_PROP_CLASSES and t.node["model"]:
                 used.setdefault(t.node["model"].tag.index, set()).add(t.cls)
         PROP_MODELS.update(i for i, cls in used.items() if cls & PROP_CLASSES and not cls & NON_PROP_CLASSES)
-        for t in m.tags:   # characters: the halo-64 policy above, heroes excepted
+        for t in m.tags:   # characters: authored far geometry, heroes excepted
             if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.path not in HERO_MODELS:
                 BIPED_MODELS.add(t.node["model"].tag.index)
         if "--vehicle-lod" in argv:   # gameplay vehicles of the scenario's vehicle palette: ONE low geometry, 600 triangles, never a card

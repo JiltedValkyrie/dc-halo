@@ -322,6 +322,16 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     }
     if (!d->meter) {
         uint32_t c = hud_color_alpha(d->argb);
+        /* Dreamcast 565/TV readability: counter digits get a one-pixel dark shadow.
+         * Keep the authored positions, colour and flashing; no extra texture. */
+        uint32_t digits_size;
+        const hud_digits_t *counter = (const hud_digits_t *)tag_blob(NULL, digits_tag, &digits_size);
+        if (counter && digits_size >= sizeof(*counter) && d->bitmap == counter->bitmap.index) {
+            float sx[4], sy[4];
+            for (int i = 0; i < 4; i++) { sx[i] = x[i] + 1.0f; sy[i] = y[i] + 1.0f; }
+            quad(hdr, sx, sy, u0, v0, u1, v1, 0xe0000000u, 0xe0000000u);
+            c |= 0xff000000u;
+        }
         quad(hdr, x, y, u0, v0, u1, v1, c, c);
         return;
     }
@@ -1021,7 +1031,10 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
     memset(&weapon_state, 0, sizeof(weapon_state));
     weapon_state.has_weapon = f->weapon_kind >= 0;
-    weapon_state.magazine_count = 1;
+    weapon_state.magazine_count = f->mag_capacity > 0;
+    weapon_state.heat = f->heat;
+    weapon_state.age = f->age;
+    weapon_state.overheated = f->overheated;
     weapon_state.mag[0].reloading = f->reloading;
     weapon_state.mag[0].can_fire = f->can_fire;
     weapon_state.mag[0].rounds_loaded = f->mag;

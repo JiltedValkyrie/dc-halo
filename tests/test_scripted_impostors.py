@@ -68,6 +68,7 @@ typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem
 typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
+static int placement_enemy(const placement_t *pl) { (void)pl; return 0; }
 static int far_scenery(const placement_t *pl) { (void)pl; return 0; }
 /* level.c object_reach_rule (OBJECT DISTANCE) is tested on its own below; placement_reach only asks it: a gameplay vehicle is the far clip, the rest has no rule */
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) { (void)m; *fades = 0; return pl->vehicle ? far_gameplay : 0.0f; }

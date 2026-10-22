@@ -434,6 +434,11 @@ static void test_camera_inside(void) {
 }
 
 int main(int argc, char **argv) {
+    for (int preset = 0; preset < 4; preset++) {
+        impostor_choice_t enemy = { .actor=1, .keep_far=1, .beyond_mesh=1, .has_card=1,
+            .all_cards=preset==0, .list_full=1, .budget=1000 };
+        CHECK(impostor_choose(&enemy)==IMPOSTOR_DRAW_FAR,"live enemy beyond mesh reach keeps source far mesh on every preset");
+    }
     test_parse_and_pick();
     test_card();
     test_choose();

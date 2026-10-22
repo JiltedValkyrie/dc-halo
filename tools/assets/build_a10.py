@@ -91,6 +91,7 @@ STEPS = {
     "footsteps": ["tools/assets/export_footsteps.py"],   # sfx/footsteps.bin + the "footsteps" play block; needs collision (bsp/*.materials.json), audio; before "sfx"
     "matfx": ["tools/assets/export_matfx.py"],   # sfx/matfx.bin: material effects (water splashes, tyre slip); needs bitmaps + footsteps
     "ambient": ["tools/assets/ambient_bank.py"],   # background sounds + sound scenery loops: play blocks and sfx/ambient.bin; before sfx
+    "weapon-audio": ["tools/assets/weapon_audio.py"],
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.

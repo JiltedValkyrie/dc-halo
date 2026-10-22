@@ -11,7 +11,7 @@
 
 /* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
 /* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
-enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEET_NEEDLE, FX_SHEETS };
+enum { FX_SHEET_FLASH, FX_SHEET_SPARK, FX_SHEET_SMOKE, FX_SHEET_FIRE, FX_SHEET_DECAL, FX_SHEET_NEEDLE, FX_SHEET_VENT, FX_SHEETS };
 enum { FX_VARIANTS = 3 };   /* sprites cut from each sheet */
 enum { FX_ADDITIVE = 1, FX_FP = 2 /* first-person muzzle: drawn right on the camera plane, not depth tested by the world */,
        FX_FADE_TIMES = 4 /* fade from fade_in / fade_out seconds (OpenCE render_particles.c :344-355), not the linear 1 - age/life */,
@@ -84,6 +84,8 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]);
 /* A rocket's exhaust: one grey puff, born at the rocket and left behind. */
 void fx_trail(fx_t *fx, const float pos[3]);
+/* Bounded first-person vent: authored plasma-overheat sheet, one puff, no scorch. */
+void fx_weapon_vent(fx_t *fx, const float pos[3]);
 /* Grenade / rocket blast: flash, fireball puffs, smoke, large scorch. radius in wu. */
 void fx_explosion(fx_t *fx, const float pos[3], float radius);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */

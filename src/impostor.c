@@ -217,6 +217,8 @@ int impostor_choose(const impostor_choice_t *c) {
     float lod_pixels = c->lod_pixels > 0.0f ? c->lod_pixels : IMPOSTOR_LOD_PIXELS;
     float card_pixels = c->card_pixels > 0.0f ? c->card_pixels : IMPOSTOR_PIXELS;
     float card_distance = c->card_distance > 0.0f ? c->card_distance : IMPOSTOR_DISTANCE;
+    /* Live enemies keep their source far mesh beyond the ordinary mesh reach, on every preset. */
+    if (c->keep_far && c->beyond_mesh) return IMPOSTOR_DRAW_FAR;
     if (c->force_card && !c->locked)
         return c->has_card ? IMPOSTOR_DRAW_CARD : IMPOSTOR_DRAW_NONE;
     if (c->list_full)   /* a shooter keeps its lowest version even then: the player must see who shoots; so does a cutscene character (keep_far) */

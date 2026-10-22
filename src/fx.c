@@ -10,7 +10,7 @@ static int emitter_particle_step(fx_t *fx, fx_particle_t *p, float dt);
 
 /* Sheet tags and sprite rectangles are from assets_build/a10/bitmaps.json (the first sequence of each Halo particle bitmap):
  * flash h generic muzzle, sparks impact, smoke cloud, fire cloud, plasma burn (the one black explosion scorch). */
-static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83, 1646, 2606 };   /* a10 (the needle: a30's); tag indices differ per map: fx_set_sheet_tag */
+static uint32_t sheet_tag[FX_SHEETS] = { 1323, 1254, 84, 83, 1646, 2606, 2536 };   /* a10 (the needle: a30's); tag indices differ per map: fx_set_sheet_tag */
 static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
     { { 0.0f, 0.40625f, 0.390625f, 0.8046875f }, { 0.0f, 0.0f, 0.390625f, 0.3984375f }, { 0.390625f, 0.0f, 0.78125f, 0.3984375f } },
     { { 0.5625f, 0.0f, 0.96875f, 0.40625f }, { 0.0f, 0.0f, 0.53125f, 0.5f }, { 0.0f, 0.5f, 0.453125f, 0.9375f } },
@@ -196,6 +196,14 @@ void fx_trail(fx_t *fx, const float pos[3]) {
     tint(s, 0.62f, 0.6f, 0.58f);
 }
 
+void fx_weapon_vent(fx_t *fx, const float pos[3]) {
+    fx_particle_t *p = spawn(fx, FX_SHEET_VENT, FX_ADDITIVE | FX_FADE_TIMES, pos, 0.433333f, 0.02f, 0.0625f);
+    p->fade_out = 0.866667f;
+    p->variant = 0;
+    p->vel[2] = 0.12f;
+    tint(p, 0.8f, 0.9f, 1.0f);
+}
+
 void fx_explosion(fx_t *fx, const float pos[3], float radius) {
     static const float up[3] = { 0, 0, 1 };
     float burn = radius * FX_DECAL_BLAST;
@@ -234,6 +242,7 @@ void fx_update(fx_t *fx, float dt) {
         if (!p->live)
             continue;
         p->age += dt;
+        if (!p->tag && p->sheet == FX_SHEET_VENT) p->variant = (uint8_t)(p->age * 30.0f);
         if (p->age >= p->life) {
             particle_kill(fx, p);
             continue;
@@ -272,6 +281,14 @@ void fx_set_sheet_tag(unsigned sheet, uint32_t tag) { if (sheet < FX_SHEETS) she
 uint32_t fx_sheet_tag(unsigned sheet) { return sheet < FX_SHEETS ? sheet_tag[sheet] : 0; }
 
 void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]) {
+    if (sheet == FX_SHEET_VENT) {
+        /* Halo smoke white c generic, sequence 0; 12 cells at 30 fps. */
+        static const uint8_t cells[12][2] = {{2,1},{0,0},{1,0},{2,0},{2,2},{1,3},{2,3},{0,2},{1,2},{0,1},{1,1},{0,3}};
+        unsigned frame = variant < 12 ? variant : 11;
+        uv[0] = cells[frame][0] * 0.265625f; uv[1] = cells[frame][1] * 0.21875f;
+        uv[2] = uv[0] + 0.265625f; uv[3] = uv[1] + 0.2109375f;
+        return;
+    }
     if (sheet >= FX_SHEETS) sheet = 0;
     if (variant >= FX_VARIANTS) variant = 0;
     memcpy(uv, sprite_uv[sheet][variant], sizeof(float) * 4);

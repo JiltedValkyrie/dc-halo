@@ -24,7 +24,7 @@
  *    beyond the minimum distance; pan 0.75 x the horizontal direction against the listener's right (sndmath.h).
  *  - sound_manager.c :3429-3445: while a dialogue line plays the other sounds duck to 0.7 (as ambient.c).
  * Departures (Dreamcast hardware, or the port having no state for it; none is a source-evidenced behaviour):
- *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 8 and ambient.c keeps 6. The (vehicle, attachment) pairs with the highest
+ *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 9, ambient.c keeps 6 and the held weapon charge 1. The (vehicle, attachment) pairs with the highest
  *    gain win; a pair that already sounds counts 30% more so two near-equal ones do not swap. OpenCE has no global cap.
  *  - one track per lsnd, one pitch range of one version per sound, mono, no start / end sound (the baker, tools/assets/vehicle_audio.py).
  *  - no cluster PAS gate, no obstruction or occlusion; the listener is the camera the level hands over.

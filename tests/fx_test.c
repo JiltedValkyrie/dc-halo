@@ -334,6 +334,16 @@ int main(int argc, char **argv) {
     const float origin[3] = { 1, 2, 3 }, up[3] = { 0, 0, 1 };
 
     fx_init(&fx);
+    fx_weapon_vent(&fx, origin);
+    CHECK(fx_live(&fx)==1 && fx_decal_live(&fx)==0,"vent makes one particle and no scorch");
+    CHECK(fx.p[0].sheet==FX_SHEET_VENT && (fx.p[0].flags & FX_ADDITIVE),"vent uses authored additive sheet");
+    fx_update(&fx,0.1f);
+    CHECK(fx.p[0].variant==3,"vent advances at source 30 fps");
+    CHECK(fx.p[0].pos[2]>origin[2],"vent rises");
+    fx_update(&fx,0.4f);
+    CHECK(fx_live(&fx)==0,"vent expires without persistent glow");
+
+    fx_init(&fx);
     CHECK(fx_live(&fx) == 0, "fresh pool empty");
 
     fx_muzzle(&fx, origin, 0);
