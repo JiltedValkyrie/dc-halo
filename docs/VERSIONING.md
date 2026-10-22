@@ -30,11 +30,17 @@ The version tracks how far the port is from the full game (the user's ruling 202
 - **MINOR** is the tenths of the way to the full game: `0.3` is about 30 %. It is assessed against `docs/ROADMAP.md` and the plan's
   effort table (about 40 weeks of work in total; work counted as done when it is coded and the user has booted it, not merely coded),
   when the user asks or when a milestone closes. It never goes backwards. A MINOR bump resets PATCH to `0`.
+  Assessment 2026-10-22 (rough, lead): about 35 %, so still `0.3.x` (`0.3.1`): all ten maps compile as campaigns, cutscenes baked in engine, audio pooled and
+  higher quality, character LOD pipeline and Jackal behaviour under way, but nearly all of the disc 2 work is unbooted and multiplayer, Hunter / Flood / Sentinel
+  behaviour, AI vocals on disc 2 and a measured stable 30 fps are not done.
   Assessment 2026-10-21: about 30 %, so `0.3.0`. Done or mostly done: M0-M7 (a10 mission, weapons, death, saves, ten maps), the Warthog core,
   the OpenCE biped mover, the CE fidelity work, the campaign compiler. Not done: AI vocals and pathfinding, new actor types, dropships,
   the other vehicles, multiplayer, eight of the ten campaign maps, a boot-verified stable 30 fps.
 - **PATCH** moves for everything else that ships in a tester build: fixes, tuning, performance work, asset rebuilds, UI text.
   Most releases are PATCH.
+- **Delegation (the user, 2026-10-22):** the project lead (dc-halo-3d) may bump PATCH after commits when a batch is worth a new number,
+  and MINOR when a rough progress check says a tenth has been crossed ("don't need to be thorough, as you see fit"). MAJOR stays hers.
+  Every bump is its own commit (`Version X.Y.Z`) made before the image build, with a one-line progress estimate in the message.
 
 A change that breaks old saves or settings does not by itself move MINOR; it bumps the format `VERSION` integer in `src/settings.c` /
 the save code, which is independent of this version and must not be derived from it.
