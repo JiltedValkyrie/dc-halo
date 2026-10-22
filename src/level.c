@@ -4907,6 +4907,20 @@ static void controls_load(const char *path) {
     fclose(f);
 }
 
+/* campaign/devfx.bin ('DCDX', devices.h device sounds): the snd! of each machine's and control's effects. Missing or bad: the table stays empty, the devices are silent. */
+static void devfx_load(const char *path) {
+    device_fx_load(NULL, 0);
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *blob = size > 0 && size < 64 * 1024 ? malloc((size_t)size) : NULL;
+    if (blob && fread(blob, 1, (size_t)size, f) == (size_t)size) device_fx_load(blob, (size_t)size);
+    free(blob);
+    fclose(f);
+}
+
 static void control_bind_placement(const placement_t *p, const model_t *m) {
     for (uint32_t j = 0; j < campaign.door_count; j++) {
         const campaign_door_t *d = &campaign.doors[j];
@@ -16090,6 +16104,11 @@ resident_fallback:
                     preload_sound(in->b);
             }
         }
+        if (campaign_mode) {   /* the machines' and controls' effect sounds (devices.h): sfx_play plays resident clips only */
+            uint32_t device_tags[48];
+            unsigned device_tag_count = device_fx_tags(device_tags, 48);
+            for (unsigned i = 0; i < device_tag_count; i++) preload_sound(device_tags[i]);
+        }
         /* enemy and ally voices (docs/AUDIO.md, Vocals): the DCAV table, then this BSP's voice blocks, one sequential read each. No table
          * (an Alpha map, or sfx/aivox.bin not built) = silent units. */
         if (campaign_mode) {
@@ -16554,6 +16573,7 @@ after_input:
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 PROFILE_JOB(FP_PHYSICS, devices_update(&devices,dt,list,listed));
+                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) world_sound(machine_sound.pos,machine_sound.tag,200);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
@@ -17471,6 +17491,7 @@ begin_map:
         scripted_objects_load(map_file("campaign/objects.bin"));
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */
+        devfx_load(map_file("campaign/devfx.bin"));   /* missing: the machines are silent */
         vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
         vehicle_coll_load(map_file("vehcoll.pak"),map_file("vehfeat.pak"));   /* after bipmove_set_objects above: the hulls register level_objects_gather too */
         camera_points_load(map_file("campaign/cameras.bin"));
