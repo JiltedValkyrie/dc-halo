@@ -399,6 +399,16 @@ static int (*material_detail_texture)[2];   /* pak entry per material and layer,
 static bsp_world_env *world_env;           /* DCBS v6: one per material, aliases the file; NULL before v6 */
 /* DCBS v7 texture animation (texanim.h, tools/assets/texanim.py bsp_table; CE fidelity Phase C): @128 offset, @132 record count, 80 B records each
  * naming its material. bsp_texanim_of: per material the record index, TEXANIM_NONE none (NULL: no table). bsp_texanim_xf: this frame's transform per
+/* Flowing water (swat) and flowing river / waterfall / coolant shaders (schi, convert_bsp.py river_flow): a world_env row with WATER_ROW or FLOW_ROW set. Its
+ * detail layer 0 is the moving picture (a ripple, the waterfall colour), scrolled by the row's cube field (draw_detail) and drawn out to FLOW_REACH
+ * whatever DETAIL DISTANCE says (the Dreamcast departure of docs/MAPS.md "Water"): a river that stands still past 24 wu is not a river. */
+#define WATER_ROW 2u
+#define FLOW_ROW 32u
+#define FLOW_REACH 48.0f   /* wu */
+static uint32_t flow_materials;   /* how many materials of this BSP are flowing */
+static inline const bsp_world_env *flow_row(uint32_t material) {
+    return world_env && (world_env[material].flags & (WATER_ROW | FLOW_ROW)) ? &world_env[material] : NULL;
+}
  * record, evaluated once a list by texanim_clock (a BSP has no render animation, rasterizer_xbox_environment.c:3184, so no object values and no fade). */
 static texanim_rec_t *bsp_texanim;
 static uint8_t *bsp_texanim_of;
@@ -1202,6 +1212,9 @@ static int load_assets(const char *name) {
             world_env = (bsp_world_env *)(bsp + env_off);
     }
     bsp_texanim_load((uint32_t)n);   /* v7 texture animation table (texanim.h) */
+        flow_materials = 0;
+        for (uint32_t i = 0; world_env && i < env_count; i++)
+            if (world_env[i].flags & (WATER_ROW | FLOW_ROW)) flow_materials++;
     load_phase("bsp dcb");
 
     if (!pak) {
@@ -1421,7 +1434,7 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
         for (int l = 0; l < 2; l++) {
             const int bump = (detail_layers[i * 2 + l].func & DETAIL_LAYER_BUMP) != 0;
-            if ((bump ? bump_far : detail_far) <= 0.0f) continue;
+            if ((bump ? bump_far : detail_far) <= 0.0f && !(l == 0 && flow_row(i))) continue;   /* a flowing material's picture is not a DETAIL DISTANCE layer */
             int entry = material_detail_texture[i][l];
             if (entry < 0 || textures[entry].tried) continue;
             const char *name = asset_tag_name(entries[entry].tag);
@@ -2294,12 +2307,15 @@ enum { XF_GLASS, XF_ENGINE, XF_ADD, XF_LIT, XF_BEAM, XF_FLAT, XF_WATER, XF_SURF 
  * = grazing, 1.0), then an ADDITIVE reflection (SRCBLEND DESTALPHA, DESTBLEND ONE) of the sky cube map, offset by the scrolling ripple normals, times the
  * view blended tint colour. The row holds the two tints and alphas (perp / para, perp_brightness / para_brightness), its flags bits 8..31 the sky
  * cube's mean colour (rgb888) and its cube field the ripple scroll (angle in the high 16 bits, 65535 = 2 pi, speed in 1/10000 repeats per second in
- * the low 16; OpenCE :948-953 offsets the ripple uv by cos / sin(angle) x velocity x game time). XF_WATER makes the one PVR pass of it: the mask
- * texture drawn additive (t->add), vertex colour = sky x tint, vertex alpha = the tint alphas, both blended by a per vertex view angle where OpenCE
- * uses the camera's pitch against the water plane for the tint (:997-1006). The ripples are a detail layer (draw_detail, within DETAIL DISTANCE)
- * scrolled by detail_scroll. Dreamcast departures: the sky is its mean colour, not the cube map's pixels per ripple normal; the ripples shade the
- * frame (2ab) rather than bend the reflection. */
-#define WATER_ROW 2u
+ * the low 16; OpenCE :948-953 offsets the ripple uv by cos / sin(angle) x velocity x game time). XF_WATER makes the one PVR pass of it, ALPHA BLENDED
+ * (t->tr): the mask texture, vertex colour = the view blended tint lit by the sky's colour (WATER_BODY), vertex alpha = the tint alphas, both blended
+ * by a per vertex view angle where OpenCE uses the camera's pitch against the water plane for the tint (:997-1006). The ripples are a detail layer
+ * (draw_detail, out to FLOW_REACH) scrolled by detail_scroll. Dreamcast departures: the sky is its mean colour, not the cube map's pixels per ripple
+ * normal; the ripples shade the frame (2ab) rather than bend the reflection; the reflection is a body colour over the frame instead of added to it
+ * (2026-10-22, the user: "not be white"): added to the PVR background, which is the sky's pale fog colour, b30's sea clipped to white; and the water
+ * is never clearer than WATER_OPACITY, the OpenCE view down (alpha 0.1) leaving the colourless seabed. */
+#define WATER_BODY 0.35f      /* how much of the water's body colour does not come from the sky (XF_WATER) */
+#define WATER_OPACITY 0.55f   /* the clearest the water is drawn: the view tints' alphas are 0.1 looking down, and a clear sea showed the bright fog behind it */
 static const bsp_world_env *draw_water;
 static float water_sky[3];
 static float detail_scroll_u, detail_scroll_v;   /* added to a detail layer's uv: the water ripple's scroll (draw_detail), 0 for every other layer */
@@ -2400,10 +2416,11 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             const float wx = cam[0] - src[i].x, wy = cam[1] - src[i].y, wz = cam[2] - src[i].z;
             const float t = 1.0f - shz_fabsf(wz) * shz_inv_sqrtf(wx * wx + wy * wy + wz * wz + 1e-6f);   /* 1 - cos of the angle to the surface normal (up) */
             const float f = t * t;
-            r = water_sky[0] * shz_lerpf(draw_water->perp[0], draw_water->para[0], f) * brightness;   /* an additive reflection: sky x tint, drawn over the frame by the header's alpha */
-            g = water_sky[1] * shz_lerpf(draw_water->perp[1], draw_water->para[1], f) * brightness;
-            b = water_sky[2] * shz_lerpf(draw_water->perp[2], draw_water->para[2], f) * brightness;
-            va = (uint32_t)(shz_saturatef(shz_lerpf(draw_water->perp_brightness, draw_water->para_brightness, f)) * 255.0f) << 24;   /* the tints' alphas: the water's opacity */
+            r = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[0]) * shz_lerpf(draw_water->perp[0], draw_water->para[0], f) * brightness;   /* the water's body: the tint, lit by the sky's colour */
+            g = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[1]) * shz_lerpf(draw_water->perp[1], draw_water->para[1], f) * brightness;
+            b = (WATER_BODY + (1.0f - WATER_BODY) * water_sky[2]) * shz_lerpf(draw_water->perp[2], draw_water->para[2], f) * brightness;
+            const float opacity = shz_lerpf(draw_water->perp_brightness, draw_water->para_brightness, f);   /* the tints' alphas, never clearer than WATER_OPACITY */
+            va = (uint32_t)(shz_saturatef(opacity > WATER_OPACITY ? opacity : WATER_OPACITY) * 255.0f) << 24;
         } else if (mode == XF_SURF) {   /* unlit: the baked rgb is the mask luma, the baked alpha the mask */
             const uint32_t bytes = src[i].argb;
             r = ((bytes >> 16) & 255) * bk;
@@ -3576,7 +3593,7 @@ static void trim_scene_textures(void) {
         for (uint32_t j = 0; !keep && j < counts[0]; j++)
             keep = material_texture[j] == (int)i ||
                    (material_detail_texture &&
-                    ((material_detail_texture[j][0] == (int)i && ((detail_layers[j*2].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f) ||
+                    ((material_detail_texture[j][0] == (int)i && (((detail_layers[j*2].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f || flow_row(j))) ||
                      (material_detail_texture[j][1] == (int)i && ((detail_layers[j*2+1].func & DETAIL_LAYER_BUMP) ? bump_far : detail_far) > 0.0f)));
         for (uint32_t j = 0; !keep && !cinema_mode && j < model_count; j++)
             for (unsigned k = 0; !keep && k < models[j].shaders; k++)
@@ -10046,7 +10063,7 @@ static void draw_detail(void) {
         verts_left += kept;
     }
     detail_fade_p = detail_fade_init(detail_far);
-    const int world = detail_far > 0.0f || bump_far > 0.0f;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone */
+    const int world = detail_far > 0.0f || bump_far > 0.0f || flow_materials;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone, and any flowing water */
     uint32_t avail = verts_left > DETAIL_RESERVE ? verts_left - DETAIL_RESERVE : 0;
     if (avail > DETAIL_VERTEX_BUDGET + 6)
         avail = DETAIL_VERTEX_BUDGET + 6;
@@ -10060,15 +10077,17 @@ static void draw_detail(void) {
     const float far_sq = detail_far_sq > bump_far_sq ? detail_far_sq : bump_far_sq;
     for (uint32_t k = 0; material_detail_texture && world && k < chunk_order_count && verts_left > 6; k++) {
         float d = chunk_order[k].d;
-        if (d > far_sq)
+        if (d > loop_far_sq)
             break;   /* sorted nearest first: everything after is farther */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if (k >= op_world_end)
             break;   /* the opaque pass drew nothing from here on */
-        const bsp_world_env *wrow = water_row(c->material);   /* water: a translucent surface, its ripple is this pass's layer 0 */
+        const bsp_world_env *wrow = flow_row(c->material);   /* flowing water: a translucent surface, its moving picture is this pass's layer 0, out to FLOW_REACH */
+        if (d > (wrow ? flow_far_sq : far_sq))
+            continue;
         if ((materials[c->material].kind != 0 && !wrow) || !texture_land(material_texture[c->material]))
             continue;   /* draw_list skipped it (no base texture): no surface to lay detail on */
-        if (wrow) {   /* OpenCE ripple animation: `speed` repeats of the ripple map per second along `angle`; whole repeats are dropped to keep the float small */
+        if (wrow) {   /* OpenCE ripple animation (water) or texture slide (river, waterfall, coolant: convert_bsp.py river_flow): `speed` repeats of the picture per second along `angle`; whole repeats are dropped to keep the float small */
             const float angle = (float)(wrow->cube >> 16) * (6.2831853f / 65535.0f), speed = (float)(wrow->cube & 0xFFFFu) * 0.0001f;
             const float run = shz_fmodf(fx_time * speed, 1.0f);
             detail_scroll_u = run * shz_cosf(angle);
@@ -10078,7 +10097,7 @@ static void draw_detail(void) {
         for (int l = 0; l < 2 && verts_left > 6; l++) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
             int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;
-            float layer_far = is_bump ? bump_far : detail_far;
+            float layer_far = is_bump ? bump_far : wrow && l == 0 ? flow_far : detail_far;
             if (material_detail_texture[c->material][l] < 0 || layer_far <= 0.0f || d > layer->far_sq || d > layer_far * layer_far)
                 continue;
             if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)
@@ -10184,7 +10203,9 @@ static void draw_world_reflections(void) {
             world_env_shade.pole_start = MATCAP_POLE_START;
             world_env_shade.pole_slope = MATCAP_POLE_SLOPE;
             matcap_fog = fog_on && fog_sent_valid;   /* the pass is unfogged (an additive layer must not add the fog colour): the vertices scale by the fog instead */
+    const float flow_far = far_gameplay < FLOW_REACH ? far_gameplay : FLOW_REACH, flow_far_sq = flow_far * flow_far;
             xf_left -= c->vertex_count;
+    const float loop_far_sq = flow_materials && flow_far_sq > far_sq ? flow_far_sq : far_sq;
             prof_mc_wall += c->vertex_count;
             pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
         } else {
@@ -10375,7 +10396,7 @@ static void draw_list(int translucent) {
         if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
         const pvr_poly_hdr_t *header = !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
-                ? &space_engine_header : !translucent ? &t->op : kind == 2 || water_row(c->material) ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: an additive reflection */
+                ? &space_engine_header : !translucent ? &t->op : kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: alpha blended (XF_WATER) */
         prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
         chunk_flash_d = chunk_order[k].d;
         const bsp_world_env *srow = translucent ? surf_row(c->material) : NULL;

@@ -2,6 +2,7 @@
 import math
 from pathlib import Path
 import sys
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -22,6 +23,54 @@ def swat(ripple=3279, scale=50.0, angle=4.71238899, velocity=0.03):
             "view perpendicular brightness": 0.1, "view parallel brightness": 1.0,
             "ripple animation angle": angle, "ripple animation velocity": velocity}
     return SimpleNamespace(path="levels\\b30\\shaders\\water", cls="swat", tag=SimpleNamespace(node=node, index=3277))
+
+
+def river(path="levels\\a30\\shaders\\river_a", period=-6.0, v_scale=4.0, same=False, cls="schi"):
+    def tag(i):
+        return SimpleNamespace(tag=SimpleNamespace(index=i))
+    still = {"u animation function": "one", "u animation source": "none", "v animation function": "one", "v animation source": "none",
+             "rotation animation function": "one", "map rotation": 0.0}
+    slide = dict(still, **{"v animation function": "slide", "v animation period": period, "v animation scale": 1.0})
+    maps = [dict(still, map=tag(3211)), dict(slide, map=tag(3211 if same else 3151), **{"map u scale": 1.0, "map v scale": v_scale})]
+    node = {"maps": maps, "first map type": "2d map"}
+    return SimpleNamespace(path=path, cls=cls, tag=SimpleNamespace(node=node, index=3200))
+
+
+class RiverFlowTests(unittest.TestCase):
+    def test_a_sliding_second_map_is_a_detail_layer_with_the_slide_in_the_row(self):
+        layer, field = cb.river_flow(river())
+        self.assertEqual(layer, (3151, 1.0, 4.0, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY))
+        self.assertEqual(field & 0xFFFF, 1667)   # 1 / 6 repeat a second
+        self.assertAlmostEqual((field >> 16) / 65535 * 360.0, 270.0, delta=0.01)   # a negative period runs down v
+        self.assertEqual(cb.detail_layers(river(), 1, 1.0), [layer, cb.DETAIL_NONE])
+        row = cb.world_env(river(), 1)
+        self.assertEqual((row[0], row[9]), (field, cb.FLOW_ROW))
+        self.assertEqual(len(cb.WORLD_ENV.pack(*row)), 40)
+
+    def test_a_positive_period_runs_the_other_way(self):
+        _, field = cb.river_flow(river(period=8.0))
+        self.assertEqual(field & 0xFFFF, 1250)
+        self.assertAlmostEqual((field >> 16) / 65535 * 360.0, 90.0, delta=0.01)
+
+    def test_a_shader_that_does_not_slide_a_second_picture_is_left_alone(self):
+        for shader in (river(same=True), river(path="effects\\x"), river(cls="sotr")):
+            self.assertIsNone(cb.river_flow(shader))
+        self.assertEqual(cb.world_env(river(same=True), 1)[9] & cb.FLOW_ROW, 0)
+
+
+class LevelContractTests(unittest.TestCase):
+    LEVEL = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
+
+    def test_flowing_materials_draw_their_picture_out_to_flow_reach_whatever_detail_distance_says(self):
+        self.assertIn("#define FLOW_ROW 32u", self.LEVEL)
+        self.assertEqual(cb.FLOW_ROW, 32)
+        self.assertIn("flow_row(c->material)", self.LEVEL)
+        self.assertIn("wrow && l == 0 ? flow_far : detail_far", self.LEVEL)
+        self.assertIn("|| flow_materials;", self.LEVEL)
+
+    def test_water_is_alpha_blended_never_clearer_than_the_floor(self):
+        self.assertIn("kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: alpha blended", self.LEVEL)
+        self.assertRegex(self.LEVEL, r"#define WATER_OPACITY 0\.\d+f")
 
 
 class WaterTests(unittest.TestCase):
