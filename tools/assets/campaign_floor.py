@@ -11,7 +11,7 @@ of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) an
 
 Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the actors' collision meshes (bodymesh.bin, per map, body_mesh.py), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
 first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
-campaign/*.bin + <map>.dccp files.  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
+campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
 models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
 """
 import argparse
@@ -65,7 +65,7 @@ def floors(name, anims_path=None, root=None):
     actors = {}
     for spawn in audit["spawns"]:
         actors.setdefault(spawn["bsp"], set()).add(spawn["model"])
-    campaign_bytes = sum(p.stat().st_size for p in (src / "campaign").glob("*.bin")) + (src / "campaign" / f"{name}.dccp").stat().st_size
+    campaign_bytes = campaign_resident_bytes(src, name)
     bodymesh = (src / "bodymesh.bin").stat().st_size if (src / "bodymesh.bin").exists() else 0   # per map, loaded with weapons.bin (level.c)
     vehcoll = vehicle_collision_bytes(src)   # the ship hulls (VEHICLES B): per map, loaded with vehicles.bin
     out = {}
@@ -93,6 +93,20 @@ def floors(name, anims_path=None, root=None):
                             bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll,
                             floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll)
     return out
+
+
+# The map's cutscene data, campaign/cinematics.bin (the scenes), cinematic_paths.bin and cinematic_vpaths.bin (loaded with it, cinematic.c cinematic_load).
+# src/level.c level_campaign (:17929-17949 at e194d43): only a10 opens on a movie and keeps them loaded (`map_current()==MAP_A10 ? cinematic_load : cinematic_unload`); every other map
+# loads them at its CAMP_MOVIE event and `if(map_current()!=MAP_A10) cinematic_unload()` frees them after the scene (d40's x70 "~270 KB the gameplay never needs").
+# The gameplay floor therefore does not count them there. (cinematic_anims.pak is scene-scoped, level.c open_scene_animations/close_scene_animations, and is not *.bin.)
+CINEMATIC_BINS = ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin")
+CINEMATIC_RESIDENT_MAPS = ("a10",)
+
+
+def campaign_resident_bytes(src, name):
+    """campaign/*.bin + <map>.dccp resident in gameplay: the map's cutscene bins only for a map that keeps them loaded (a10)."""
+    skip = set() if name in CINEMATIC_RESIDENT_MAPS else set(CINEMATIC_BINS)
+    return sum(p.stat().st_size for p in (src / "campaign").glob("*.bin") if p.name not in skip) + (src / "campaign" / f"{name}.dccp").stat().st_size
 
 
 def vehicle_collision_bytes(src):
