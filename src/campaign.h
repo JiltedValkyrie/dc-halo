@@ -347,6 +347,8 @@ typedef struct {
 #define CAMPAIGN_DYN_CLONE (1u << 5)
 /* The CAMP_AI value of ai_spawn_actor, equal to ai.h AI_OP_SPAWN_ACTOR (ai.c asserts it): the level makes the unit (campaign_dynamic_spawn_actor), ai.c is not called. */
 #define CAMP_AI_OP_SPAWN_ACTOR 27
+/* The CAMP_AI value of an object_teleport of a named biped (free actors), equal to ai.h AI_OP_TELEPORT: aux the cutscene flag (validated like CAMP_AI_OP_LAND's). */
+#define CAMP_AI_OP_TELEPORT 28
 #define CAMPAIGN_KIND_INFECTION 7u   /* gameplay.h GP_INFECTION and GP_CARRIER (level.c asserts both) */
 #define CAMPAIGN_KIND_CARRIER 8u
 

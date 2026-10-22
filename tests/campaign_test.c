@@ -1375,6 +1375,8 @@ static void test_dropship_landing(void) {
     CHECK(load_package(&c,one,1,code,3,wait,1)==-1);campaign_free(&c);           /* this package has no cutscene flag 0 to land at */
     code[1].value=9.0f;                                                           /* an ordinary order: no flag involved */
     CHECK(load_package(&c,one,1,code,3,wait,1)==0);campaign_free(&c);
+    code[1].value=(float)CAMP_AI_OP_TELEPORT;                                     /* free actors: object_teleport of a named biped needs its flag too */
+    CHECK(CAMP_AI_OP_TELEPORT==28 && load_package(&c,one,1,code,3,wait,1)==-1);campaign_free(&c);
     code[1].value=(float)CAMP_AI_OP_LAND;
 
     fixture(&c);

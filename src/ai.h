@@ -175,6 +175,8 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_SET_BLIND,         /* ai_set_blind (ai_script.c:1707 -> encounters.c:1097 encounter_set_blind): extra 0 / 1, the reference's ENCOUNTER (ai_reference & 0xffff, a squad or platoon reference means its encounter) cannot see */
        AI_OP_SET_DEAF,          /* ai_set_deaf (ai_script.c:1681 -> encounters.c:1107 encounter_set_deaf): extra 0 / 1, the encounter hears nothing */
        AI_OP_SPAWN_ACTOR,       /* ai_spawn_actor (ai_script.c:3013): one more unit in the reference's squad; the level makes it (campaign_dynamic_spawn_actor, ai_place_clone), ai_op ignores it */
+       AI_OP_TELEPORT,          /* object_teleport of a named biped (a free actor, campaign_maps FREE_ACTORS; hs_object_teleport, hs_library_external.c:1037): the units of the reference go to
+                                 * cutscene flag `aux` (ai_teleport); the level calls it, ai_op ignores it */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
@@ -188,6 +190,9 @@ void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint
 /* AI_OP_LAND: every living member of the ai reference goes to the landing spot of the cutscene flag (campaign_spawn_start_pos): a resident actor, a
  * suspended one (its persistent record) and, through c->landing, one that is not resident yet. Writes c->landing, so it is not part of ai_op (c is const there). */
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag);
+/* AI_OP_TELEPORT: every living unit of the reference is put exactly on cutscene flag `flag` (position and facing): its spawn row (where it starts from now on), its resident actor
+ * and its persistent record. A unit that does not exist is not moved (OpenCE: hs_object_teleport of NONE does nothing). The row's BSP is not changed. Writes c->spawns. */
+void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag);
 void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, int op, uint32_t a, uint32_t b, uint32_t extra);
 /* ai_command_list_status of a reference (ai_script.c:4354): the highest status of its units: 0 none, 1 finished or none, 2 waiting for
  * the advance, 3 running. */

@@ -15491,6 +15491,7 @@ static int campaign_events(float dt) {
         if(e.type==CAMP_AI && ai_data.storage) {
             if((int)e.value==AI_OP_LAND) ai_land(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* the dropship interim (P-A5) */
             else if((int)e.value==AI_OP_SPAWN_ACTOR) script_spawn_actor(e.arg);
+            else if((int)e.value==AI_OP_TELEPORT) ai_teleport(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* object_teleport of a named biped (free actors) */
             else ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);

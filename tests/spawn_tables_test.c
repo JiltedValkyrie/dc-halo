@@ -129,7 +129,41 @@ static void failure_paths(void) {
     ai_state_release(&s); ai_state_release(&d); ai_state_release(&alias);
 }
 
+/* AI_OP_TELEPORT (free actors, campaign_maps FREE_ACTORS): object_teleport of a named biped puts its row, its resident actor and its record exactly on the flag; a row that is not
+ * alive (hs_object_teleport of NONE) and another unit are not moved. */
+static void teleport_free_actor(void) {
+    static gameplay_t g;
+    static ai_state_t s;
+    static campaign_spawn_t rows[3];
+    static campaign_point_t points[2] = { { "a", { 1, 2, 3 }, 0.5f, 0, 0 }, { "flag", { 40, 50, 6 }, 1.25f, 0, 0 } };
+    campaign_t c = { 0 };
+    ai_data_t d = { 0 };
+    c.spawns = rows; c.spawn_count = 3; c.points = points; c.point_count = 2;
+    for (uint32_t i = 0; i < 3; i++) { rows[i].id = i; rows[i].encounter = 7; rows[i].pos[0] = (float)i; rows[i].flags = (10u + i + 1u) << CAMPAIGN_SPAWN_NAMED_SHIFT; }
+    c.state.spawn_active[0] = 0x3u;                                   /* rows 0 and 1 alive, row 2 never made */
+    CHECK(ai_reset(&s, &c, &d) == 0);
+    gameplay_init(&g, 1, 9);
+    const float at[3] = { 0, 0, 0 };
+    CHECK(gameplay_spawn(&g, 0, 7, 1, GP_SENTINEL_K, GP_SENTINEL, at, 0.0f) >= 0);
+    gameplay_suspend_actor(&g, 0);                                    /* a record for row 0 */
+    CHECK(gameplay_spawn(&g, 1, 7, 1, GP_SENTINEL_K, GP_SENTINEL, at, 0.0f) >= 0);   /* row 1 resident */
+    ai_teleport(&s, &c, &g, CAMP_AI_NAMED | 11u, 1);                  /* row 1 (object name 11) */
+    CHECK(rows[1].pos[0] == 40.0f && rows[1].pos[1] == 50.0f && rows[1].pos[2] == 6.0f && rows[1].yaw == 1.25f);
+    int slot = -1;
+    for (int k = 0; k < GP_MAX_ACTORS; k++) if (g.actors[k].occupied && g.actors[k].id == 1) slot = k;
+    CHECK(slot >= 0 && g.actors[slot].pos[0] == 40.0f && g.actors[slot].yaw == 1.25f);
+    CHECK(rows[0].pos[0] == 0.0f);                                    /* another unit stays */
+    ai_teleport(&s, &c, &g, CAMP_AI_NAMED | 10u, 1);                  /* row 0: not resident, its record moves */
+    CHECK(rows[0].pos[0] == 40.0f && g.persistent[0].id == 0 && g.persistent[0].pos[1] == 50.0f);
+    ai_teleport(&s, &c, &g, CAMP_AI_NAMED | 12u, 1);                  /* row 2 does not exist: not moved */
+    CHECK(rows[2].pos[0] == 2.0f);
+    ai_teleport(&s, &c, &g, CAMP_AI_NAMED | 11u, 2);                  /* a flag beyond the points: nothing */
+    CHECK(rows[1].pos[0] == 40.0f);
+    ai_state_release(&s); gameplay_release(&g);
+}
+
 int main(void) {
+    teleport_free_actor();
     gameplay_tables();
     ai_tables();
     failure_paths();

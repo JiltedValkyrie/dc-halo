@@ -22,11 +22,11 @@ Nothing below has been booted. Each line comes from the bring-up docs, which hol
 | a50 | the gravity lift exterior | about 10 KB LESS free RAM than before (711 spawn rows); a50_hangar floor 10.57 MiB | nothing new |
 | b30 | the beach | about 100 KB more free RAM; the Pelican / c_dropship / Warthog of K2 (never booted) | nothing new |
 | b40 | b40_a | win -> now begins c10 (it used to show THANK YOU) | vehicles (Scorpion, Wraith, Ghost, Banshee, turrets) |
-| c10 | the swamp (c10_exteriora) | 1,196 spawn rows: the Flood waves, infection form swarms, the first Flood fight; frame rate with many forms | Guilty Spark stands where he is placed (his command lists need the free-actor support); Pelican / dropships; cutscenes |
-| c20 | the Library entrance (c20_1) | the Flood spawner waves (`ai_spawn_actor`, 49 calls), the monitor's floor-by-floor guidance waits | the monitor does not lead (same free-actor gap); a VERY late save with all 357 machines changed may not be written to the VMU |
+| c10 | the swamp (c10_exteriora) | 1,209 spawn rows: the Flood waves, infection form swarms, the first Flood fight; frame rate with many forms | Jenkins' infection forms (`the_horror`, free actors) jump out where the script puts them; Pelican / dropships; cutscenes stand still |
+| c20 | the Library entrance (c20_1) | the Flood spawner waves (`ai_spawn_actor`, 49 calls), the monitor's floor-by-floor guidance waits | the monitor's own encounter walks its command lists (it is not a free actor on c20; cutscenes skipped); a VERY late save with all 357 machines changed may not be written to the VMU |
 | c40 | flag 35 in c40_c (no opening cutscene: its four scenes are skipped) | Flood + covenant + sentinel three-way fights, the generator overloads, the end volume -> win | the opening cinematic, vehicles (Banshee, Ghost, Wraith, Warthog, turrets); c40_b is the tightest BSP for RAM |
 | d20 | d20_start (the Truth and Reconciliation, the intro plays without animations) | the Flood spawner waves (`ai_spawn_actor`), the script switch to d20_exterior (it has no start point of its own), RAM on d20_hangar | the Banshee ride at the end: the seat test passes at once, the outro then wins; vehicles |
-| d40 | d40a | a Warthog at the trench start (8 are placed), drive the run, `game_won` at the end; RAM on d40b | the HUD countdown (no time limit), the ending cinematic (it plays in the unconverted d40_space), the trench Banshees and the crashing Pelican, 155 reactor effects |
+| d40 | d40a | a Warthog at the trench start (8 are placed), drive the run, `game_won` at the end; the engine / bridge sentinels and the hangar Flood pursuit (free actors) appear; RAM on d40b | the HUD countdown (no time limit), the ending cinematic (it plays in the unconverted d40_space), the trench Banshees and the crashing Pelican, 155 reactor effects |
 
 ## The chain
 

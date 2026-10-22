@@ -27,6 +27,9 @@ SKIPPED_STATICS = {
     "happy_easter": "the ending cinematic's easter egg: it switches to d40_space (BSP 9), not converted",
 }
 strict_starts = False
+# The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the engine / bridge sentinels (engine_sentinels_*, sentinels_enter_*), the hangar Flood that pursue the player (flood_pursuit), launch_1, food_nipple_test. Each is a named spawn row in no scenario encounter, made by its
+# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
+FREE_ACTORS = True
 # The escape's HUD timer (show_hud_timer, hud_set_timer_time, pause_hud_timer, hud_get_timer_ticks) is not in the port, so every timer op is skipped. endgame_cinematics reads
 # (<= (hud_get_timer_ticks) 0): with the skip's default 0 the end would always be cinematic_time_up (the lost ending) and game_won would never run. The skipped read is
 # one tick left instead: the timer never runs out. DREAMCAST ADAPTATION: no time limit on the escape (the Warthog is simulated, "d40 Warthog"; the HUD timer is not).

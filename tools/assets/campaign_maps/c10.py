@@ -1,8 +1,8 @@
 """c10 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 c10 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is False: the palette (Banshee, banshee_oldplayback, Ghost, c_dropship, covenant gun turret) is not simulated, so
-every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "c40 and d20 as compiled campaigns").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is False (Pelican, c_dropship, the cinematic vehicles): every vehicle op is skipped and logged
+(docs/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
 """
 NAME = "c10"
 PLAYABLE = True
@@ -18,6 +18,9 @@ MOVIES = ()
 SILENT_CONVERSATIONS = True
 SKIPPED_STATICS = {}
 strict_starts = False
+# The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the_horror: Jenkins' infection forms (9), the extraction cutscene's marines (skipped scenes keep theirs uncreated). Each is a named spawn row in no scenario encounter, made by its
+# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
+FREE_ACTORS = True
 SCOPE = "Dreamcast gameplay adaptation of c10 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",

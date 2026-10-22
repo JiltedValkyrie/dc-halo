@@ -1,8 +1,8 @@
 """c20 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 c20 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is False: the palette (Banshee, banshee_oldplayback, Ghost, c_dropship, covenant gun turret) is not simulated, so
-every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "c40 and d20 as compiled campaigns").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is False (none placed by a script): every vehicle op is skipped and logged
+(docs/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
 """
 NAME = "c20"
 PLAYABLE = True

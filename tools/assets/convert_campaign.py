@@ -142,7 +142,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_allow_dormant": 24,
           "ai_set_blind": 25,       # 25: AI_OP_SET_BLIND (ai_script.c:1707 -> encounter_set_blind): extra 0 / 1, the reference's encounter
           "ai_set_deaf": 26,        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)
-          "ai_spawn_actor": 27}     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
+          "ai_spawn_actor": 27,     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)
+          "ai_teleport": 28}        # 28: AI_OP_TELEPORT: object_teleport of a named biped (FREE_ACTORS); not an hs function name, emitted only for that case
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -169,6 +170,13 @@ def label_hash(text):
     """src/campaign.h campaign_label_hash: FNV-1a over the lower case text, folded to 16 bits. A seat label is compared whole and without case (_stricmp)."""
     value = fnv1a(text.lower().encode("ascii"))
     return (value ^ (value >> 16)) & 0xffff
+
+
+def free_bsp(directory, bsp_files, position, empty=()):
+    """The one BSP whose chunk bounds (0.5 wu slack) hold the point, else None (FREE_ACTORS rows: a biped placement has no encounter to say its BSP)."""
+    hit = [b for b, name in enumerate(bsp_files) if name not in empty and
+           any(all(box[j] - .5 <= position[j] <= box[j + 3] + .5 for j in range(3)) for box in chunk_bounds(directory / "bsp" / f"{name}.dcb"))]
+    return hit[0] if len(hit) == 1 else None
 
 
 def chunk_bounds(path):
@@ -379,6 +387,25 @@ class Compiler:
         self.camera_seats = {}       # A2: CAMERA_UNITS biped object name -> (vehicle object name, seat index) of its unit_enter_vehicle (an invisible seat)
         self.aim_tracks = []         # A2: one row per recording_play of a seated CAMERA_UNITS biped {unit, vehicle, name_index, recording}; runtime_audit.json "aim_tracks", baked by recorded_paths.py
         self.named_bipeds = named_bipeds(inventory, self.map)   # work item E: the scenario bipeds that are spawn rows of a squad (a30: gunner)
+        if getattr(self.map, "FREE_ACTORS", False):
+            # ai_script.c:3513 ai_scripting_attach_free: actor_create_for_unit(unit, variant) with NO encounter. The port's units are spawn rows, so each biped a script attaches free is a
+            # named row (CAMP_AI_NAMED | its object name, as NAMED_BIPEDS) in encounter FREE = the scenario's encounter count: no scenario encounter, squad or platoon reference matches it
+            # (OpenCE: the actor is in none, so ai_living_count and the other encounter counts never see it); its variant is the call's; its row is made by the object_create.
+            free = len(inventory.get("encounters", []))
+            names = inventory.get("object names", [])
+            for e in scripts["expressions"]:
+                for call in e.get("calls", []):
+                    if call["name"] != "ai_attach_free" or len(call["arguments"]) < 2: continue
+                    index = self.nodes[call["arguments"][0]]["data"] & 0xffff
+                    row = next((b for b in inventory.get("bipeds", []) if b["name"] == index), None)
+                    if index in self.named_bipeds or row is None or index >= len(names) or names[index].get("object type") != "biped": continue
+                    self.named_bipeds[index] = {"object": names[index]["name"], "encounter": free, "squad": 0, "ref": 2 << 30 | free, "row": row,
+                                                "free": True, "variant": self.nodes[call["arguments"][1]]["data"] & 0xffff, "flags": []}
+            for e in scripts["expressions"]:   # the cutscene flags a script teleports each one to (a biped stored outside every BSP takes the BSP of its first flag)
+                for call in e.get("calls", []):
+                    if call["name"] == "object_teleport" and len(call["arguments"]) == 2:
+                        index = self.nodes[call["arguments"][0]]["data"] & 0xffff
+                        if index in self.named_bipeds and self.named_bipeds[index].get("free"): self.named_bipeds[index]["flags"].append(self.nodes[call["arguments"][1]]["data"] & 0xffff)
         self.cryo_tubes = {row["name"]: i for i, row in enumerate(inventory.get("object names", []))
                            if row.get("object type") == "vehicle" and row.get("name") in ("cryotube_1", "cryotube_2")}
         for e in scripts["expressions"]:
@@ -1204,6 +1231,11 @@ class Compiler:
                     self.banshee_flag[vname] = self.nodes[args[1]]["data"] & 0xffff
                     self.banshee_last.pop(vname, None)
                 return
+            if self.named_biped(args[0]) is not None:   # FREE_ACTORS: hs_object_teleport (:1037) of a named biped: its unit to the cutscene flag (AI_OP_TELEPORT); a biped that does not exist is not moved
+                flag = self.nodes[args[1]]["data"] & 0xffff
+                if flag >= len(self.inv.get("cutscene flags", [])): raise ValueError(f"{self.owner}: object_teleport to flag {flag} beyond the cutscene flags at {datum}")
+                self.event("ai", CAMP_AI_NAMED | self.named_biped(args[0]), flag, AI_OPS["ai_teleport"])
+                return
             if self.parse(args[0])[0] == "player1":   # hs_library_external.c hs_object_teleport :1037 does nothing for NONE, and (player1) is NONE in single player (a30's extraction cutscenes)
                 self.note(datum, "Single player: player1 does not exist, hs_object_teleport of NONE does nothing")
                 return
@@ -1317,6 +1349,8 @@ class Compiler:
                 if not getattr(self.map, "CAMERA_RELATIVE_JUMP", False): raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
                 self.note(datum, f"camera_set_relative with a transition of {self.constant(args[1])} ticks: the port jumps to the point (no relative camera transition in level.c script_camera_set_relative)")
             self.veh_event("camera", vname, point, 0.0)
+        elif name == "ai_attach_free" and self.named_biped(args[0]) is not None and self.named_bipeds[self.named_biped(args[0])].get("free"):
+            self.note(datum, f"ai_attach_free of {self.named_bipeds[self.named_biped(args[0])]['object']}: its named spawn row (no encounter) is the actor")
         elif name == "ai_attach" and self.named_biped(args[0]) is not None:
             # ai_script.c ai_scripting_attach: the unit becomes an actor of the squad. The named biped is that squad's spawn row already, so there is nothing left to do - when it is the squad the module says
             index = self.named_biped(args[0])
@@ -1518,6 +1552,18 @@ class Compiler:
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
                 if name == "ai_command_list": self.banshee_command(ref, extra, datum)
+        elif name == "object_destroy_containing" and getattr(self.map, "FREE_ACTORS", False):
+            # hs_library_external.c hs_object_destroy_containing: hs_object_iterate_names_containing (:549) then hs_object_destroy (:474) of every match. On a FREE_ACTORS map
+            # (c10, d40) a named biped match is the ACTOR_DESTROY of its row (object_delete: no death, no body), any other match the CAMP_OBJECT destroy of object_destroy
+            text = self.nodes[args[0]].get("text")
+            if not text: raise ValueError(f"{self.owner}: {name} without a name string at {datum}")
+            names = self.inv.get("object names", [])
+            hits = [i for i, row in enumerate(names) if text in row["name"]]
+            for i in hits:
+                if i in self.named_bipeds and names[i].get("object type") == "biped": self.event("actor", CAMP_AI_NAMED | i, ACTOR_DESTROY, 0.0)
+                elif names[i].get("object type") == "biped" or i >= MAX_OBJECTS: raise ValueError(f"{self.owner}: {name} {text} matches {names[i]['name']}, which cannot be destroyed here at {datum}")
+                else: self.event("object", i, 1)
+            self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each destroyed as object_destroy")
         elif name in ("object_create_containing", "object_create_anew_containing"):
             # hs_library_external.c:580 / :933 hs_object_iterate_names_containing (:549): strstr over every scenario object name in order, then hs_object_create (:446) /
             # hs_object_create_anew (:916). Each match is the same CAMP_OBJECT create event as object_create on that name; a biped match is not supported (a named biped is a squad row)
@@ -1526,6 +1572,9 @@ class Compiler:
             names = self.inv.get("object names", [])
             hits = [i for i, row in enumerate(names) if text in row["name"]]
             for i in hits:
+                if i in self.named_bipeds and names[i].get("object type") == "biped":   # a named biped (a free actor of FREE_ACTORS): the CAMP_SPAWN of its row, as object_create
+                    self.event("spawn", CAMP_AI_NAMED | i)
+                    continue
                 if names[i].get("object type") == "biped" or i >= MAX_OBJECTS: raise ValueError(f"{self.owner}: {name} {text} matches {names[i]['name']}, which cannot be created here (biped or beyond the object table) at {datum}")
                 self.event("object", i, 0)
             self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each created as object_create")
@@ -2093,12 +2142,22 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     for index, nb in compiler.named_bipeds.items():
         # work item E: a scenario biped the scripts attach to a squad (a30 gunner) is one more spawn row of that squad, after every encounter row (a10 and every other row keep their ids),
         # placed by its object_create only (campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT)
-        encounter = inv["encounters"][nb["encounter"]]
-        squad = encounter["squads"][nb["squad"]]
-        bsp, actor_type = encounter["precomputed bsp index"], squad["actor type"]
-        if bsp >= len(bsp_files) or not 0 <= actor_type < len(palette): raise ValueError(f"{module.NAME}: named biped {nb['object']}: squad {squad['name']} has no BSP or actor type")
-        variant = palette[actor_type]
+        if nb.get("free"):   # FREE_ACTORS: the variant of the ai_attach_free call, the BSP that holds the biped's placement, its unit's own team (no encounter team)
+            encounter, squad = {"team index": None, "name": "(free)"}, {"name": "(free)", "platoon": NONE}
+            variant = nb["variant"]
+            bsp = free_bsp(directory, bsp_files, nb["row"]["position"], getattr(module, "EMPTY_BSPS", ()))
+            for flag in nb["flags"]:   # placed outside every BSP (c10's jenkins_infection_*): the BSP of the flag a script teleports it to
+                if bsp is None and flag < len(inv["cutscene flags"]): bsp = free_bsp(directory, bsp_files, inv["cutscene flags"][flag]["position"], getattr(module, "EMPTY_BSPS", ()))
+            if bsp is None or variant not in pack.tags: raise ValueError(f"{module.NAME}: free biped {nb['object']}: no single BSP holds it or its actor variant is not in the tags")
+        else:
+            encounter = inv["encounters"][nb["encounter"]]
+            squad = encounter["squads"][nb["squad"]]
+            bsp, actor_type = encounter["precomputed bsp index"], squad["actor type"]
+            if bsp >= len(bsp_files) or not 0 <= actor_type < len(palette): raise ValueError(f"{module.NAME}: named biped {nb['object']}: squad {squad['name']} has no BSP or actor type")
+            variant = palette[actor_type]
         unit = pack.dep(pack.node(variant), "unit")
+        if nb.get("free"):   # actor_create_for_unit (actors.c) keeps the biped's OWN unit: the placement's biped palette type is the model and the kind; the variant only drives the AI
+            unit = inv["biped palette"][nb["row"]["type"]]["name"]["tag_index"]
         model = pack.dep(pack.node(unit), "model")
         path = pack.tags[unit].path.lower()
         kind, faction = actor_kinds.spawn_kind_faction(path, pack.node(unit)["default team"], encounter["team index"])
