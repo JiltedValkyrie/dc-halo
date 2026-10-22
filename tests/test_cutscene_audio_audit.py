@@ -125,8 +125,8 @@ class A10Tests(unittest.TestCase):
             self.assertNotIn("silent_foot_events", summary, name)
         x10 = next(s for s in self.data["scenes"] if s["name"] == "x10")
         steps = sum(len(f["events"]) for f in x10["footsteps"])
-        self.assertEqual(steps, 568)
-        self.assertEqual(sum(len(f["events"]) for f in x10["footsteps"] if f["opence_foot"] and f["port_foot"]), 555)
+        self.assertEqual(steps, 554)   # johnson's walk is in the alert clip family since unit_set_seat (568 before: 60 -> 46 steps)
+        self.assertEqual(sum(len(f["events"]) for f in x10["footsteps"] if f["opence_foot"] and f["port_foot"]), 541)
         self.assertEqual({f["object"] for f in x10["footsteps"] if f["events"] and not f["opence_foot"]}, {"keyes_x10"})
 
     def test_the_scene_counts_the_doc_quotes(self):

@@ -169,7 +169,7 @@ def _wrap_angle(a):
     return a - 2 * math.pi * math.floor((a + math.pi) / (2 * math.pi))
 
 
-def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_threshold, held=0, user=None, user_frame=0):
+def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_threshold, held=0, user=None, user_frame=0, magic_seat=None):
     """-> per tick (x, y, yaw, clip name, frame) of a biped under `controls`, from the pose (x, y, yaw) in the idle clip of its seat.
 
     clips: {name: Clip} of the unit's graph; label: the weapon type label ("pistol"); turn_speed: biped `moving turning speed`
@@ -181,9 +181,11 @@ def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_thresho
     :3511); the root motion is the user clip's own frame info (bipeds.c:3643, object.animation.state is that clip): `user` (a Clip, None for
     none) from its frame `user_frame`. On the last held tick the unit takes the throttle's state (bipeds.c:3604-3636) at frame 0. These held
     samples carry the seat's idle clip name; the runtime draws the custom animation over them. HYPOTHESIS (unverified): the crew biped has
-    neither _biped_turns_without_animating_bit nor a throwing turn (bipeds.c:3429-3430), which would turn it while held."""
+    neither _biped_turns_without_animating_bit nor a throwing turn (bipeds.c:3429-3430), which would turn it while held.
+    magic_seat: the base seat label unit_set_seat gave the unit (units.c:3639); units.c:10269 makes it the desired base seat whatever the controls say (the
+    force alert control bit, :10273, still wins), so every clip is of that seat's family; None: the controls decide (stand, or alert with the force alert bit)."""
     def clip_for(seat, state):
-        for s in (seat, "alert" if seat == "stand" else "stand"):
+        for s in dict.fromkeys((seat, "alert" if seat == "stand" else "stand")):
             clip = find_clip(clips, f"{s} {label} {STATE_CLIP[state]}")
             if clip is not None: return clip
         return None
@@ -192,7 +194,7 @@ def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_thresho
     seat = "stand"
     step = turn_speed / 30.0
     for k, c in enumerate(controls):
-        seat = "alert" if c.flags & CONTROL_FORCE_ALERT else "stand"
+        seat = "alert" if c.flags & CONTROL_FORCE_ALERT else magic_seat or "stand"
         if k < held:
             idle = clip_for(seat, IDLE)
             if idle is None: return None

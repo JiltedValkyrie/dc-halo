@@ -98,7 +98,8 @@ def install_hooks():
     def hooked_emit(self, tick, op, arg=0, aux=0, values=()):
         if op in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP, bc.SOUND_STOP, bc.EFFECT, bc.PATH):
             trace.append(dict(scene=self.scene_names[self.scene_index], tick=round(tick), op=op, arg=arg & bc.NONE, aux=aux & bc.NONE,
-                              values=list(values), script=stack[-1] if stack else None, node=nodes[-1] if nodes else None, chain=list(stack)))
+                              values=list(values), script=stack[-1] if stack else None, node=nodes[-1] if nodes else None, chain=list(stack),
+                              origin=self.stop_origin.get(len(self.events))))
         return emit_at(self, tick, op, arg, aux, values)
 
     bc.Compiler.eval, bc.Compiler.call_script, bc.Compiler.emit_at = hooked_eval, hooked_call, hooked_emit
@@ -266,6 +267,8 @@ def audit(map_name):
         trace.clear()
         compiler.compile_scene(name)
         rows = [dict(r) for r in trace]
+        for r in rows:   # the rows cinematics.bin holds are mapped by game_skip_ticks (build_cinematics apply_game_skips); the trace is taken at emit time
+            r["tick"] = compiler.skipped_tick(r["tick"], r.pop("origin", None))
         emitted = {r["node"] for r in rows if r["op"] in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP, bc.EFFECT)}
         footsteps = foot_events(compiler, tags, rows, port_foot_models(map_name))
         animation_sounds = animation_sound_census(compiler, tags, name)

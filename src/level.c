@@ -16863,7 +16863,8 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             p->anim.t = (frame->elapsed - a->animation_start) * ANIM_FPS;
             if (p->anim.t < 0) p->anim.t = 0;
             int frames = anim_frame_count(&models[model].cinema_set, p->anim.anim);
-            if (frames > 0 && p->anim.t > frames - 1) p->anim.t = (float)(frames - 1);
+            if (frames > 0 && a->animation_loops) p->anim.t = shz_fmodf(p->anim.t, (float)frames);   /* the magic seat's idle loops (ANIMATION value[2]) */
+            else if (frames > 0 && p->anim.t > frames - 1) p->anim.t = (float)(frames - 1);
         } else {
             p->anim.anim = cinematic_stance_idle(frame,a,&models[model]);
         }

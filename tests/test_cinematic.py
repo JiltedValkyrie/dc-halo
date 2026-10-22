@@ -79,7 +79,8 @@ def path_fixture():
 
 def animpath_fixture():
     """Custom animations that end under a path (OpenCE units.c:10445): actor 5 clip 3 of 10 frames at tick 0 then PATH 0 at tick 20, clip 4 of
-    30 frames at tick 22; actor 6 clip 3 with no path. Uses path_fixture's sidecar: (events bytes, sidecar bytes)."""
+    30 frames at tick 22; actor 6 clip 3 with no path, then at tick 55 a looping clip 5 of 12 frames (ANIMATION value[2] = 1: the magic seat's idle).
+    Uses path_fixture's sidecar: (events bytes, sidecar bytes)."""
     def event(tick, op, arg=0, aux=0, values=()):
         return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
     events = b"".join([
@@ -90,9 +91,10 @@ def animpath_fixture():
         event(0, 12, 6, 3, (10,)),
         event(20, 19, 5, 0, (0, 0, 0, 0)),
         event(22, 12, 5, 4, (30,)),
+        event(55, 12, 6, 5, (12, 0, 1)),
     ])
-    header = struct.pack("<4s5I", b"DCCI", 1, 3, 21, 48, 0)
-    scenes = b"".join(struct.pack("<4I", i * 7, 7, 60, 0) for i in range(3))
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 24, 48, 0)
+    scenes = b"".join(struct.pack("<4I", i * 8, 8, 60, 0) for i in range(3))
     return header + scenes + events * 3, path_fixture()[1]
 
 
@@ -636,6 +638,14 @@ class CinematicTests(unittest.TestCase):
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)
             subprocess.run([str(exe), str(path), "animpath"], check=True)
+            loop = [i for i in range(24) if struct.unpack_from("<4I", timeline, 72 + i * 48)[:2] == (55, 12)]
+            self.assertEqual(len(loop), 3)   # the same scene three times
+            for value in (2.0, -1.0, 0.5):   # ANIMATION value[2] is a flag: 0 or 1 only
+                damaged = bytearray(timeline)
+                struct.pack_into("<f", damaged, 72 + loop[0] * 48 + 16 + 8, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").unlink()
             # REPRESENTATION validation bounds: aux 1..2 and object < 65536 only (events 2 and 14 are op 18).
             data = mixed_fixture()

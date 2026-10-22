@@ -349,7 +349,8 @@ static int validate_event(const event_t *e) {
                               (int)e->value[7] != e->value[7] || ((int)e->value[7] & 8))) return 0;
     if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
-        (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0])))) return 0;
+        (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0] ||
+                              (e->value[2] != 0.0f && e->value[2] != 1.0f))))) return 0;
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
@@ -612,7 +613,7 @@ static int apply(const event_t *e) {
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
         actor->parent_object = UINT32_MAX;
-        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0;
+        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0; actor->hidden = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
@@ -721,6 +722,9 @@ static int apply(const event_t *e) {
             /* value[0]: frames, 1..65535; value[1]: the start frame (scenery_animation_start_at_frame, OpenCE scenery.c:215), 0 .. frames - 1 (validate_event) */
             actor->animation_start = ((float)e->tick - e->value[1]) / 30.0f;
             actor->animation_end = e->aux == UINT32_MAX ? 0.0f : (float)e->tick + e->value[0] - e->value[1] - 1.0f;
+            /* value[2] = 1: a looping clip (the magic seat's idle): it never ends, level.c wraps the frame */
+            actor->animation_loops = e->aux != UINT32_MAX && e->value[2] == 1.0f;
+            if (actor->animation_loops) actor->animation_end = 3.0e38f;
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
