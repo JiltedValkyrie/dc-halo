@@ -324,7 +324,7 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     int kilometers = value > 999;
     float digit_count = (float)(n->digits + (n->fractional_digits && decimal_value >= 0 ? (n->fractional_digits < 4 ? n->fractional_digits : 4) + 1 : 0));
     float decimal_width = (float)(n->fractional_digits ? digits->decimal_point_width : 0);
-    /* DC TV readability: ammo/grenade counters use 1.5, navigation keeps source scale 1. */
+    /* scale: hud_draw.c:2065, the caller's override or hud_globals_get_scale (1 in single player); hud_weapon.c:650 / :1849 pass 0 */
     float sw = (float)digits->screen_width;
     int ox, oy, cx;
     hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
@@ -642,7 +642,7 @@ static void weapon_render_one(hud_state_t *s, const hud_sink_t *sink, uint32_t i
         } else {
             value = f.numbers[st] / magazine;
         }
-        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now, st < 6 ? 1.5f : 1.0f);
+        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now, 1.0f);
     }
     for (int i = 0; i < def->overlays.count; i++) {
         const hud_woverlays_t *e = hud_block_at(blob, &def->overlays, sizeof(hud_woverlays_t), i);
@@ -670,7 +670,7 @@ void hud_grenade_render(hud_state_t *s, const hud_sink_t *sink, uint32_t grhi, i
     draw_static(sink, corner, &def->background, flags, s->grenade_flash, now);
     draw_static(sink, corner, &def->panel.background, flags, s->grenade_flash, now);
     if (def->panel.numbers.digits)
-        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now, 1.5f);
+        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now, 1.0f);
     if (def->overlays.bitmap.index != HUD_NONE) {
         int ov = grenades <= def->panel.flash_cutoff ? OVL_FLASHING : 0;   /* grenade_overlay_on_flags: flashing 1, empty 2, default 4, always 8 */
         if (grenades == 0) ov |= OVL_EMPTY;
