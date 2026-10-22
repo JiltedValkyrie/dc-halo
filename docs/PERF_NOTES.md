@@ -1977,3 +1977,52 @@ All ten staged maps rebuilt: charge loop + sfx indexes, selected biped models (o
 Verification so far: HUD 17 tests; charge lifecycle 1; sound core 12; impostors 9; FX 1 after regenerating banks; source far-mesh vertex/triangle comparison across a10/a30/c10/c40 passed. SH4 compile/link passed (existing diagnostic snprintf truncation warnings). Full host regression and final dev packaging recorded below when complete.
 Review before commit (3d, 2026-10-21; four independent checks of this change set in a clean worktree: all 63 src/*.c compile with kos-cc, host suites pass except the items below). Fixed in the commit: test_scripted_impostors fixture lacked `placement_enemy`; README Object distance row, CONTROLS Object distance bullet and HALOCFG version text (25 -> 27) were stale; vehsound comments said SFX_MAX_LOOPS 8; the OpenCE name is `weapon_build_weapon_interface_state`. OPEN, not changed (design, need the user): (1) hud_layout.c draw_numbers now draws a `0` for an empty counter; OpenCE hud_draw.c ~2255 draws nothing there (leading zeros off), and the 1.5x scale and shadow are TV readability, not a platform constraint; this reaches nav distance digits too. (2) The stored far biped is the whole lowest authored slot and can have MORE triangles than the decimated near mesh (a10 6 perms, a30 6, c10 8, c40 9; e.g. a10 tag 1913 near 1223 / far 2043): every far draw of a live enemy past MODEL_FAR then costs more than the near one. test_enemy_far_mesh does not assert far <= near. (3) Live hostile actors skip the range and minimum-size culls (OpenCE models.c:991 draws nothing below detail_cutoff_pixels[0]) and spend verts_left down to 60 with no reserve, so muzzle flashes, bolts and the plasma floor light (need verts_left > 12) can drop under enemy load; they also get one centre-depth PVR vertex fog factor in range (a matcap or detail pass may lose fog). (4) draw_plasma_floor steps at 30 Hz against interpolated bolts and has no cinematic_on guard. (5) WPN_EV_CHARGING start sound now plays for the plasma pistol only. (6) test_texcap `texture_land` count (4 vs 5) fails at clean HEAD already. No SH4 timing exists for any of this.
 Boot: PENDING USER. No emulator run, no main-image promotion. Check low/full battery, zero count, hot rifle vent/recovery, hold pistol charge >=10 s then release/swap/pause/death, floor patches over slopes/ledges, distant stationary/firing enemies on each preset. Measure MODEL/FX/CPU buckets: far skinning is real CPU work, source-low geometry is not free.
+
+
+## Resident retry (2026-10-21)
+
+A death, a pause menu RETRY and a cinematic skip reloaded the whole level: `level_view` returned status 5, `level_campaign` restored the checkpoint, and the next
+`level_view` tore down and loaded the BSP, models, textures, sounds, HUD and the PVR again. Now the revert stays inside `level_view` (`level_resident_ok`,
+`level_resident_revert`, label `reload_scene`, `src/level.c`) and reloads only what is per run. Kill switch: `#define LEVEL_RESIDENT_RETRY` (default 1; build with
+`-DLEVEL_RESIDENT_RETRY=0` or edit the default for a tester image that must reload everything; the old path is untouched when it is 0).
+
+**OpenCE (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`).** `main/main.c:968 main_revert_map` only sets `revert_map`; `:1999 main_revert_map_private` calls
+`saved games/game_state.c:351 game_state_revert`: before-load procs, `game_state_read_from_file` (the game state memory is put back in place), after-load procs. No tag, bitmap,
+model or sound is unloaded and no map loads again (`game_state_dispose_from_old_map`, `:313`, is empty; only a map change unloads tags). `main_skip_cinematic_private`
+(`main.c` ~2022) reverts the same way. So the in-place revert is OpenCE behaviour; the old tear-down + reload was a Dreamcast adaptation with no hardware reason.
+
+**Eligible only when** `campaign_mode`, not a cutscene, `checkpoint_valid`, the first load finished (models, textures, bitmaps.pak, model pak, BSP, collision all present), no
+`loading_error`, `checkpoint.script.bsp == loading_bsp`, and the PVR mode (resolution, AA, shadow volume) is the one `level_pvr_start` made. Anything else takes the old status 5
+path. After the restore, `campaign_step(0, cam)` and the event it leaves are read as the driver loop head would: a movie, or an event that leaves this BSP, also falls back to status 5.
+
+**Kept** (not freed, not read again): the PVR and all VRAM (bitmaps.pak textures with their shrink state, card atlases, shadow / sun / matcap textures, HUD fonts and sprites), the
+`bitmaps.pak` index (`entries`, `textures`, `hud_keep` is rebuilt), `models[]` with graphs, the animation pak and the model pak + index, the first person guns and hands, the
+player's body, the sound index (`sfx_init`, `sfx_enter_area` do not run again) with every resident clip and its pins, the dialogue streams (the restore stops them as before), HUD
+fonts, `controls`, `weapons.bin`, tag index, campaign package, doorcoll / objcoll paks, ai.bin.
+
+**Read again / reset** (the first load's own code, so a retry cannot drift from a load): BSP `.dcb` and every table derived from it (`load_assets` from the BSP file down: pvs, owners,
+cones, portal adjacency, cluster boxes), collision (`coll_load`), lights, planar fog, attachment emitters (`att_load` / `att_bind`), dynamic lights, the mover (`amove_load`),
+lightmap layer, the placements (`load_models` frees and rebuilds them from the `.pl`; models are found by tag, nothing is loaded twice), device binding and door boxes, scenery
+collision, the vehicle table and seat setup, the actors (`populate_actors`, `populate_pickups`, `sync_actor_models`), the sound modules' small tables (`aivox_load/prepare`,
+`footstep_load/preload`, `matfx_load`, `weapon_audio_load`, `ambient_init`, `vehsound_load`: they read their small `.bin` and `sfx_preload*` finds the clips resident), rumble,
+VMU screens, the fx pool, the view model, the HUD game state (`hud_game_reset`), aim / flashlight state, `controls_state`.
+
+**Guards that make a second load safe:** `load_viewmodel` always loads new copies, so `load_models` skips it when `resident_reload && gun_models[0]`; `player_body_load` already
+skips with `player_body >= 0`; `sfx_silence` (new, `sfx.c`) stops loops and channels without evicting a clip; `unload_models_resident` frees only the placement arrays and counters
+`unload_models` resets.
+
+**Not done (so the gain is bounded):** the BSP file and its derived tables are read again (one sequential read plus the rebuild); `coll_load`, `amove_load`, the small sound
+tables and `populate_actors` still run. Next candidate if the numbers say the BSP read matters: keep the BSP buffer and rebuild only its per-run state (`lamp_bake`, `att`, `dyn`).
+
+**Timing (new `LOADTIME` serial rows, `load_phase` in `level.c`).** Every `level_view` and every revert prints, in order: pvr start, video setup, bsp dcb, pak/pvs/cones,
+coll/lights/tables, models, world textures, model tex/cards, fit room, mover, hud/aim tags, actors/pickups, sounds, viewmodel/fx; `cleanup (unload)` for an exit; a revert prints
+`revert teardown` first. One boot gives the comparison: die once on a10a and read the rows of the first load against the rows after the revert.
+Numbers: BOOT PENDING (user). Expect the pvr / video / models / textures / sounds / hud rows to collapse on the revert and bsp dcb / coll / mover / actors to stay.
+
+Host: `tests/test_resident_retry.py` (source contract: kill switch, the three status 5 sites, kept vs reset lists, the first person model guard, `sfx_silence`), plus
+test_level_regressions, test_campaign_integration, test_pause_residency, test_bsp_stream, test_cull_before_transform pass. SH4 compile of `level.c` / `sfx.c` passes.
+Boot checks: (1) die on a10a and a30 (vehicles) and a50: the world, HUD, weapon, sounds, music and ambience come back; (2) pause RETRY; (3) the a10 cryo skip (accept while the
+cinematic can be skipped); (4) die twice in a row, then play 2 minutes: VERBOSE `TEX` row (resident KB, free KB, UPFAIL) must not drift between the first load and the third;
+(5) change RESOLUTION in the pause video page and RETRY: the full path must run (no `RETRY: resident revert` serial line); (6) an actor with a carried weapon the checkpoint
+did not have at load (pick up a plasma rifle, checkpoint, die): its held model and first person gun are still there; (7) a door that was open at the checkpoint is open and solid
+correctly after the revert.

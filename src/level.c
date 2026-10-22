@@ -1105,6 +1105,25 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* LOADTIME serial rows (docs/PERF_NOTES.md "Resident retry"): the milliseconds since the previous phase mark of this level_view, and since its start.
+ * load_phase(NULL) starts the clock. Print only; it changes nothing. */
+/* Resident retry (docs/PERF_NOTES.md "Resident retry"): a death, a pause menu retry or a cinematic skip reverts to the checkpoint INSIDE level_view and
+ * reloads only what is per run, as OpenCE does (main.c:968 main_revert_map -> :1999 main_revert_map_private -> game_state_revert, saved games/game_state.c:351:
+ * game_state_read_from_file puts the game state back in place; no tag, bitmap, model or sound is unloaded and no map is loaded again). Dreamcast: the BSP,
+ * its tables and the collision are read again (their derived tables are rebuilt by one code path); textures, VRAM (the PVR is not restarted), models,
+ * animations, the model pak and the sound clips stay. 0 = the whole teardown and load of every level_view, as before the switch. */
+#ifndef LEVEL_RESIDENT_RETRY
+#define LEVEL_RESIDENT_RETRY 1
+#endif
+static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
+static int sfx_up;            /* sfx_init succeeded in the load this level_view started with (a resident reload does not run it again) */
+static uint64_t load_phase_start, load_phase_prev;
+static void load_phase(const char *label) {
+    uint64_t now = timer_ms_gettime64();
+    if (!label) { load_phase_start = load_phase_prev = now; return; }
+    printf("LOADTIME %-20s %5lu ms  (total %5lu)\n", label, (unsigned long)(now - load_phase_prev), (unsigned long)(now - load_phase_start));
+    load_phase_prev = now;
+}
 static int load_assets(const char *name) {
     char path[96];
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
@@ -1162,6 +1181,7 @@ static int load_assets(const char *name) {
             world_env = (bsp_world_env *)(bsp + env_off);
     }
     bsp_texanim_load((uint32_t)n);   /* v7 texture animation table (texanim.h) */
+    load_phase("bsp dcb");
 
     if (!pak) {
         loading_show("Loading texture index","bitmaps.pak");
@@ -1292,6 +1312,7 @@ static int load_assets(const char *name) {
             free(group_box); group_box = NULL;
         }
     }
+    load_phase("pak/pvs/cones");
     lm_layer_load(name);   /* bsp/<name>.dlu: the per-pixel lightmap layer's uv (a10_space), optional */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
@@ -1323,9 +1344,11 @@ static int load_assets(const char *name) {
             return -1;
         }
     }
+    load_phase("coll/lights/tables");
     bind_projectile_tables();
     if (load_models(name) < 0)
         return -1;
+    load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) lamp_bake_apply();   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
     att_bind();   /* the attachment emitters' owner placements (the static placements exist now) */
@@ -1374,6 +1397,7 @@ static int load_assets(const char *name) {
             loading_show("Loading detail texture", name ? name : "detail map");
             texture_for(entry);
         }
+    load_phase("world textures");
     lm_layer_upload();   /* the lightmap pages, only when OBJECT DETAIL draws the layer */
     for (uint32_t i = 0; material_env_texture && i < counts[0]; i++) {
         int entry = material_env_texture[i];
@@ -1449,8 +1473,10 @@ static int load_assets(const char *name) {
         load_cards();
         resolve_card_requests();
     }
+    load_phase("model tex/cards");
     if (!cinema_mode) fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     loading_textures = 0;
+    load_phase("fit room");
 
     if (max_part_vertices > max_chunk_vertices)
         max_chunk_vertices = max_part_vertices;
@@ -1465,6 +1491,7 @@ static int load_assets(const char *name) {
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n",path);   /* the props are features of the mover (stage 6): without them it would walk through every rock */
         else amove_load(path);
     }
+    load_phase("mover");
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
     return xf && xf_out && xf_argb && xf_scr && chunk_order ? 0 : -1;
 }
@@ -3472,6 +3499,22 @@ static void unload_models(void) {
     model_capacity=placement_capacity=0;
 }
 
+/* unload_models for a resident retry: the models, their graphs, the animation pak and the model index stay (the next load_models reuses them by tag,
+ * as it always could), and so do the first person guns and hands and the player's body. What goes is what the BSP's placements built on them:
+ * the placements, their order, card and light tables, and the per-frame counters that name them. Every field here is one unload_models resets. */
+static void unload_models_resident(void) {
+    cryo_choreo_reset();
+    placed_resident_count = 0;   /* rebuilt by load_models, after the spawns' models */
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
+    placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
+    card_count = 0;
+    model_detail_count = model_detail_skin_used = 0;
+    fp_arms_detail = 0;
+    lod_pressure = lod_calm_frames = 0;
+    placement_count = static_placement_count = 0;
+    placement_capacity = 0;
+}
+
 /* Keep shared model/sky textures, discard only outgoing BSP-only textures.
  * Incoming actor models are discovered BEFORE this sweep, so their shared
  * textures survive even when first encountered as a previous BSP material.
@@ -5315,7 +5358,7 @@ static int load_models(const char *name) {
     /* A cinematic has no first-person weapon or hands.  In particular these
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
-    if (!cinema_mode) load_viewmodel(pakf, table, mcount);
+    if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
     static_placement_count=placement_count;
@@ -15156,6 +15199,75 @@ static void settle_in_volume(const campaign_volume_t *v) {
             }
 }
 
+/* ---- resident retry (LEVEL_RESIDENT_RETRY, docs/PERF_NOTES.md "Resident retry") ----
+ * OpenCE (CONFIRMED, paths relative to OpenCE/source): main/main.c:968 main_revert_map only sets revert_map; :1999 main_revert_map_private calls
+ * saved games/game_state.c:351 game_state_revert, which runs the before-load procs, game_state_read_from_file (the saved game state memory comes back in
+ * place) and the after-load procs. Nothing is unloaded and no map or tag is read again; game_state_dispose_from_old_map (:313) is empty and only a
+ * map change reaches the tag unloads. main_skip_cinematic_private (main.c:~2022) reverts the same way. The Dreamcast level_view used to return to
+ * level_campaign for every revert and tear down + reload the BSP, every model, texture, sound and the PVR (a Dreamcast adaptation of the in-place
+ * revert, nothing in OpenCE asks for it). Now the revert stays inside level_view when level_resident_ok says every resident asset is still the
+ * one the checkpoint's BSP needs; otherwise the old path runs unchanged (status 5 -> level_campaign).
+ * KEPT across a resident retry: the PVR and its VRAM (the pak's textures, card atlases, shadow / sun / matcap textures, the HUD fonts and sprites),
+ * bitmaps.pak's index, models and graphs and the animation and model paks, the first person guns and hands, the player's body, the sound index and
+ * every resident clip with its pins. RESET or READ AGAIN (the same code the first load runs): the BSP file and everything derived from it, the collision,
+ * the mover, lights, planar fog, attachments, the placements and their device / object collision binding, the vehicle table, the sound modules' small
+ * tables (ambient, aivox, footsteps, material effects, vehicle sound, the weapon loop), the actors, the fx pool and the view model state. */
+static int pvr_mode_matches(const video_t *v) {
+    if (!v) return 1;
+    const int sv = video_shadow_volume[video_option(v->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] != 0;
+    return video_low(v) == (screen_low != 0) && (v->anti_aliasing == VIDEO_AA_2X) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
+}
+
+static int level_resident_ok(const video_t *video) {
+    if (!LEVEL_RESIDENT_RETRY || !campaign_mode || cinema_mode || !checkpoint_valid || loading_error) return 0;
+    if (!models || !textures || !pak || !model_pak || !model_index || !bsp || !coll_loaded()) return 0;   /* the first load did not finish, or something freed it */
+    if ((int)checkpoint.script.bsp != loading_bsp) return 0;   /* the checkpoint is another BSP's: that load is the full one */
+    return pvr_mode_matches(pause_menu ? &pause_menu->video : video);   /* a resolution, AA or shadow volume change applies when a level starts (level_pvr_start) */
+}
+
+/* 0: the checkpoint is back and the caller reloads the BSP-side state (level_view reload_scene). -1: the full status 5 path must do it (the restore was
+ * refused, or the restored script plays a movie / leaves this BSP: the driver loop head handles those events). */
+static int level_resident_revert(void) {
+    printf("RETRY: resident revert, BSP %d\n", loading_bsp);
+    load_phase(NULL);
+    /* level_view's cleanup, minus what stays */
+    player_death_reset();
+    rumble_clear();
+    rumble_shutdown();
+    render_drain();
+    vmu_screens_clear();
+    aivox_shutdown(&aivox);
+    footstep_free();
+    matfx_free();
+    ambient_shutdown();
+    vehsound_shutdown();
+    weapon_audio_silence();
+    sfx_silence();   /* every voice stops; sfx_shutdown would unload the clips */
+    gameplay_clear_actors(&gameplay);
+    unload_bsp();
+    unload_models_resident();
+    pvr_free_valid = 0;
+    stats_previous_end = 0; stats_valid = 0;
+    fog_sent_valid = 0; fog_state.valid = 0;   /* level_pvr_start's, the fog registers are set again on the first frame */
+    /* level_campaign's status 5 */
+    skip_window = skip_saved = 0;
+    if (restore_checkpoint() < 0) return -1;
+    campaign_step(0, cam);
+    const campaign_event_t *event = campaign_event(&campaign);
+    int next = (int)campaign.state.bsp;
+    if (event && event->type == CAMP_BSP) next = (int)event->arg;
+    if (event && event->type == CAMP_TELEPORT && event->arg < campaign.point_count && campaign.points[event->arg].bsp != CAMPAIGN_NONE) next = (int)campaign.points[event->arg].bsp;
+    if ((event && event->type == CAMP_MOVIE) || next != loading_bsp) return -1;
+    campaign.reverted = 1;
+    if (campaign_music != CAMPAIGN_NONE) {
+        dialogue_music_start(campaign_music, campaign_music_volume);
+        if (campaign_music_alt) dialogue_music_set_alternate(campaign_music, 1);
+    }
+    resident_reload = 1;
+    load_phase("revert teardown");
+    return 0;
+}
+
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
@@ -15173,6 +15285,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     controls_state_reset(&cstate);
     int previous_start=1;
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
+    load_phase(NULL);
+    resident_reload=0;
     level_pvr_start(video);
     stats_previous_end=0;stats_valid=0;
     {
@@ -15182,9 +15296,14 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         c.depth.write = PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&flat_header, &c);
     }
+    load_phase("pvr start");
     video_setup(video);   /* before load_assets: the render target takes its VRAM first, textures page into the rest */
+    load_phase("video setup");
     memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
+reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
+    fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
+    controls_state_reset(&cstate);previous_start=1;
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets(name) < 0) {
         unload_assets();
@@ -15199,6 +15318,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     loading_show("Loading HUD","tags.pak");
     hud_game_ready();aim_tags_load();   /* the HUD and aim tags read here, not on the first frame */
     rumble_init();
+    load_phase("hud/aim tags");
     if(campaign_mode) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
@@ -15220,10 +15340,16 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         cam[0] = start_pos[0]; cam[1] = start_pos[1]; cam[2] = start_pos[2];
         yaw = start_pos[3]; pitch = 0;
     }
-    loading_show("Loading sound index","sfx_index.bin");
-    if (sfx_init() == 0) {  /* missing sfx files just mean silence */
-        loading_show("Selecting level sounds",name);
-        sfx_enter_area(name);
+    load_phase("actors/pickups");
+    if (!resident_reload) {   /* a resident reload: the index, the clips and the area are as the first load left them */
+        loading_show("Loading sound index","sfx_index.bin");
+        sfx_up = sfx_init() == 0;
+    }
+    if (sfx_up) {  /* missing sfx files just mean silence */
+        if (!resident_reload) {
+            loading_show("Selecting level sounds",name);
+            sfx_enter_area(name);
+        }
         /* These are the effects gameplay can emit. Load their short clips before
          * the first frame so firing/reloading never seeks the CD mid-combat. */
         for (unsigned k=0;k<WPN_TYPES;k++) {   /* every weapon's firing / empty / reload sounds (actors fire the plasma ones) */
@@ -15313,6 +15439,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
             vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
         }
     }
+    load_phase("sounds");
+    resident_reload = 0;
     uint64_t last = timer_ms_gettime64();
     unsigned previous = ~0u;
     int code_progress = 0;
@@ -15324,6 +15452,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     plasma_floor_tick = UINT32_MAX;
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     fx_set_decal_quality(&fx_pool, decal_quality);
+    load_phase("viewmodel/fx");
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
@@ -15391,14 +15520,14 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
                 const int accept=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u)|(int)((cin.keys[KEY_SPACE>>3]>>(KEY_SPACE&7))&1u);
                 const int accept_edge=accept && !skip_accept_prev;
                 skip_accept_prev=(uint8_t)accept;
-                if(accept_edge && skip_window && skip_saved && checkpoint_valid && !gameplay.player.dead) { paused=5;break; }
+                if(accept_edge && skip_window && skip_saved && checkpoint_valid && !gameplay.player.dead) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
             }
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
             if (start_edge && walk_mode && code_progress != 10) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();
-                    if(action==3) { paused=5;break; }
+                    if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
                     if(action==4) { paused=6;break; }
                     look_scale=0.4f+0.12f*ctl->look_sens;
                     last=timer_ms_gettime64();previous=~0u;previous_start=1;
@@ -15822,7 +15951,7 @@ after_input:
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
             if(gameplay.player.dead) {
                 death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
-                if(death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { paused=5;break; }
+                if(death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
             }
             /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
@@ -15851,7 +15980,13 @@ after_input:
         render();
     }
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
+    goto cleanup;
+resident_revert:   /* the checkpoint comes back in place (level_resident_ok said so): no cleanup, no driver round trip, no second level_view */
+    if(level_resident_revert()==0) { paused=0;goto reload_scene; }
+    paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:
+    resident_reload=0;
+    load_phase(NULL);
     player_death_reset();   /* M4: the level is left (a revert, a BSP change, the menu): no dead camera or revert clock carries over */
     rumble_clear();
     rumble_shutdown();
@@ -15868,6 +16003,7 @@ cleanup:
     unload_assets();
     hud_shutdown();
     menu_pvr_start();
+    load_phase("cleanup (unload)");
     return paused;
 }
 

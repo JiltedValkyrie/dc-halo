@@ -40,6 +40,7 @@ uint32_t sfx_duration_ms(uint32_t tag_index);             /* length of the tag's
 uint32_t sfx_entry_count(void);
 uint32_t sfx_resident_bytes(void);
 void sfx_shutdown(void);                     /* stops loops first, then every channel, then unloads the clips */
+void sfx_silence(void);                      /* stops loops first, then every channel; the clips, pins and tables stay (a resident retry reloads the same BSP) */
 
 /* Blocks (index version 2): a run of entries stored back to back in one pak, read in one go. Footsteps, ambient loops and
  * vocals live in the "play" group as named blocks. */

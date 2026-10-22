@@ -1,0 +1,83 @@
+"""Resident retry (level.c level_resident_ok / level_resident_revert): the structure that keeps a death from reloading the level.
+
+Source checks, not a run: the Dreamcast loader cannot be hosted. They pin the contract the boot depends on: the kill switch, every status 5 site
+trying the in-place revert first, what the revert keeps (sound clips, models, textures, the PVR) and what it resets, and the guards that stop
+the load from adding second copies of the first person models.
+"""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+SFX = (ROOT / "src/sfx.c").read_text(encoding="utf-8", errors="replace")
+
+
+def body(name, text=LEVEL):
+    m = re.search(r"^(?:static )?(?:int|void) " + name + r"\([^)]*\) \{.*?^\}", text, re.M | re.S)
+    assert m, name
+    return m.group()
+
+
+class ResidentRetryTests(unittest.TestCase):
+    def test_kill_switch_gates_the_decision(self):
+        self.assertRegex(LEVEL, r"#ifndef LEVEL_RESIDENT_RETRY\n#define LEVEL_RESIDENT_RETRY 1\n#endif")
+        self.assertIn("!LEVEL_RESIDENT_RETRY", body("level_resident_ok"))
+
+    def test_decision_needs_everything_the_revert_keeps(self):
+        ok = body("level_resident_ok")
+        for needle in ("campaign_mode", "cinema_mode", "checkpoint_valid", "loading_error", "!models", "!textures", "!pak", "!model_pak", "!bsp", "coll_loaded()",
+                       "checkpoint.script.bsp != loading_bsp", "pvr_mode_matches"):
+            self.assertIn(needle, ok)
+
+    def test_every_status_5_site_tries_the_revert_first(self):
+        view = body("level_view")
+        sites = re.findall(r"[^\n]*paused=5;break;[^\n]*", view)
+        self.assertEqual(len(sites), 3, "skip, pause menu retry and death timer")
+        for site in sites:
+            self.assertIn("if(level_resident_ok(video)) goto resident_revert;paused=5;break;", site)
+
+    def test_revert_failure_falls_back_to_status_5(self):
+        view = body("level_view")
+        tail = view[view.index("resident_revert:"):view.index("cleanup:")]
+        self.assertIn("if(level_resident_revert()==0) { paused=0;goto reload_scene; }", tail)
+        self.assertIn("paused=5;", tail)
+
+    def test_revert_keeps_clips_and_resets_the_small_tables(self):
+        revert = body("level_resident_revert")
+        self.assertIn("sfx_silence();", revert)
+        for forbidden in ("sfx_shutdown(", "unload_assets(", "menu_pvr_start(", "hud_shutdown(", "unload_models(", "level_pvr_start("):
+            self.assertNotIn(forbidden, revert)
+        self.assertIn("unload_models_resident();", revert)
+        for reset in ("aivox_shutdown", "footstep_free", "matfx_free", "ambient_shutdown", "vehsound_shutdown", "weapon_audio_silence", "rumble_shutdown",
+                      "gameplay_clear_actors", "unload_bsp();", "restore_checkpoint() < 0"):
+            self.assertIn(reset, revert)
+        self.assertLess(revert.index("unload_models_resident();"), revert.index("restore_checkpoint()"))   # the order the full path has: unload, restore, load
+        self.assertIn("resident_reload = 1;", revert)
+
+    def test_resident_unload_keeps_models_and_pak(self):
+        resident = body("unload_models_resident")
+        for kept in ("free_model", "close_anims", "model_pak", "model_index", "graphs", "gun_models", "hand_models", "player_body"):
+            self.assertNotIn(kept, resident)
+        for gone in ("free(placements)", "static_placement_count = 0", "card_count = 0"):
+            self.assertIn(gone, resident)
+
+    def test_reload_does_not_duplicate_first_person_models(self):
+        self.assertIn("!(resident_reload && gun_models[0])) load_viewmodel(", LEVEL)
+
+    def test_reload_skips_sound_index_and_area(self):
+        view = body("level_view")
+        self.assertIn("if (!resident_reload) {", view)
+        self.assertIn("sfx_up = sfx_init() == 0;", view)
+        self.assertIn("if (sfx_up) {", view)
+        self.assertEqual(view.count("resident_reload=0;") + view.count("resident_reload = 0;"), 3, "entry, after the sound block, cleanup")
+
+    def test_sfx_silence_does_not_unload(self):
+        silence = body("sfx_silence", SFX)
+        self.assertIn("hw_stop_all", silence)
+        self.assertNotIn("evict", silence)
+        self.assertNotIn("free(", silence)
+
+
+if __name__ == "__main__":
+    unittest.main()
