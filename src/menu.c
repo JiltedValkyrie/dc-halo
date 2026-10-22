@@ -409,6 +409,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VIDEO, PAGE_CONTROLS, PAGE_CREDITS
         };
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (*row == 5) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
+            if (m->campaign_active) return MENU_SILENT;
+            m->launch_level = 6;
+            return MENU_ACCEPT;
+        }
         m->page = pages[*row];
         return MENU_ACCEPT;
     }

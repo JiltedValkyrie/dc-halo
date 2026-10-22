@@ -19,7 +19,7 @@ int main(void) {
     menu_update(&m, INPUT_ACCEPT, now += 20);
     assert(m.page == PAGE_MAIN); /* Holding START must not activate Campaign. */
     tap(&m, INPUT_UP);
-    assert(m.main_row == 4);
+    assert(m.main_row == MAIN_ROWS - 1);
     tap(&m, INPUT_DOWN);
     assert(m.main_row == 0);
     tap(&m, INPUT_ACCEPT);
@@ -93,10 +93,20 @@ int main(void) {
     menu_update(&m, INPUT_DOWN, start + 540);
     assert(m.main_row == 4);
     menu_update(&m, INPUT_DOWN, start + 680);
-    assert(m.main_row == 0);
+    assert(m.main_row == 5 % MAIN_ROWS);   /* the DREAMCAST MAGIC row (GALLERY_MODE), or the wrap */
     now = start + 750;
     tap(&m, INPUT_UP | INPUT_DOWN);
-    assert(m.main_row == 0);
+    assert(m.main_row == 5 % MAIN_ROWS);
+    if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); never over a campaign in progress */
+        tap(&m, INPUT_ACCEPT);
+        assert(m.launch_level == 6 && m.page == PAGE_MAIN);
+        m.launch_level = 0;
+        m.campaign_active = 1;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+        m.campaign_active = 0;
+        tap(&m, INPUT_DOWN);
+        assert(m.main_row == 0);
+    }
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);
     tap(&m, INPUT_ACCEPT);

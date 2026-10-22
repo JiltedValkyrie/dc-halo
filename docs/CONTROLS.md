@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits.
+- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC.
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
@@ -93,6 +93,22 @@ watched paths keep same mission handoff. Hardware input/timing checks still need
 Skipping a cutscene: a30's opening can be skipped with A (pad), Enter or Space (keyboard) once the game has saved its first checkpoint (a second or two into it); the button must be pressed, not held from the title screen. OpenCE's accept button (`player_control.c` :1804) reverts to the save the cutscene's script made; the Dreamcast reloads the BSP for it, so there is a loading screen. The three ending cutscenes of a30 cannot be skipped yet. START still pauses.
 
 Compatible second stick needs adapter exposing Maple second-stick axes.
+
+# DREAMCAST MAGIC controls
+
+The extras model viewer (MAIN MENU > DREAMCAST MAGIC, README "DREAMCAST MAGIC"). The model list is a menu; the viewer
+uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level:
+
+- Model list: L / R triggers change the tab, LEFT / RIGHT the ENEMY sub-tab (COVENANT, FLOOD, FORERUNNER), UP / DOWN the
+  model, A or START views it, B goes back to the main menu.
+- Orbit the camera around the model: the look controls (the right stick on DUAL STICK, the face buttons on CLASSIC).
+  INVERT LOOK Y applies.
+- Pan: the move controls (the left stick). The model's centre never leaves the middle 80% of the screen.
+- Zoom in: the FIRE control; zoom out: the ZOOM control. On every pad scheme these are R and L (RT / LT): they are digital, so
+  the zoom moves at a steady rate while held.
+- D-pad LEFT / RIGHT: the backdrop (GREY, PILLAR OF AUTUMN SPACE, MAP SKY; only the ones that model's map has).
+- The SWITCH WEAPON control (Y on DUAL STICK; D-pad up held on CLASSIC and FACE MOVE): hide or show the controls text.
+- START: back to the model list.
 
 # Level select
 

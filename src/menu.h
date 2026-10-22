@@ -46,7 +46,9 @@ typedef struct {
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
 } video_t;
-#define MAIN_ROWS 5    /* campaign, settings, video, controls, credits */
+/* DREAMCAST MAGIC (src/gallery.h, level.c level_gallery): the extras model viewer's main menu row. Kill switch: 0 hides the row. */
+#define GALLERY_MODE 1
+#define MAIN_ROWS (5 + GALLERY_MODE)    /* campaign, settings, video, controls, credits, DREAMCAST MAGIC */
 #define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
  * LCDs in Maple enumeration order, port A first. No screen shows on two VMUs: picking one another VMU shows swaps the two. */
@@ -191,7 +193,7 @@ typedef struct {
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
     int music_enabled, music_volume, effects_enabled;
-    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save */
+    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at;
