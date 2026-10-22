@@ -1,4 +1,7 @@
-/* Host test of src/gallery.h (DREAMCAST MAGIC, the extras model viewer): catalog, map pick, camera limits, mip bias, backdrops. Built by tests/test_gallery.py. */
+/* Host test of src/gallery.h (DREAMCAST MAGIC, the extras model viewer): catalog, map pick, the pivot camera (orbit, pan clamp, focus / reset glide,
+ * dolly stop and lens), the adaptive near plane, the reticle ray, the mip bias, backdrops, the HUD toggle and the video profile. Built by
+ * tests/test_gallery.py with menu.c, controls.c and map.c. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -8,35 +11,41 @@
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
 
+static float dist3(shz_vec3_t a, shz_vec3_t b) { shz_vec3_t d = shz_vec3_sub(a, b); return sqrtf(shz_vec3_dot(d, d)); }
+
+/* A wall at x = +wall_x across y, z in [-1, 1], two triangles; the eye on the -x side looking +x. The reticle ray's hit is the surface distance. */
+static float wall_surface(shz_vec3_t eye, shz_vec3_t dir, float wall_x) {
+    const shz_vec3_t a = shz_vec3_init(wall_x, -1, -1), b = shz_vec3_init(wall_x, 1, -1), c = shz_vec3_init(wall_x, 1, 1), d = shz_vec3_init(wall_x, -1, 1);
+    float t = gallery_ray_triangle(eye, dir, a, b, c);
+    if (t < 0.0f) t = gallery_ray_triangle(eye, dir, a, c, d);
+    return t;
+}
+
 int main(void) {
     /* catalog: every tab has entries, ENEMY's sub-tabs too, no entry without a map, no tab over GALLERY_TAB_MAX */
     uint16_t list[GALLERY_TAB_MAX];
+    unsigned total = 0;
     for (unsigned t = 0; t < GALLERY_TABS; t++) {
         const unsigned subs = t == GALLERY_TAB_ENEMY ? GALLERY_SUBS : 1;
         for (unsigned s = 0; s < subs; s++) {
             unsigned n = gallery_tab_entries(t, s, list, GALLERY_TAB_MAX);
             CHECK(n > 0 && n < GALLERY_TAB_MAX, "tab %u sub %u: %u entries", t, s, n);
+            total += n;
         }
     }
-    unsigned total = 0;
-    for (unsigned t = 0; t < GALLERY_TABS; t++)
-        total += gallery_tab_entries(t, t == GALLERY_TAB_ENEMY ? 0 : 0, list, GALLERY_TAB_MAX);
-    total += gallery_tab_entries(GALLERY_TAB_ENEMY, GALLERY_SUB_FLOOD, list, GALLERY_TAB_MAX) + gallery_tab_entries(GALLERY_TAB_ENEMY, GALLERY_SUB_FORERUNNER, list, GALLERY_TAB_MAX);
     CHECK(total == GALLERY_ENTRIES, "every entry in one tab: %u of %u", total, (unsigned)GALLERY_ENTRIES);
+    unsigned cortanas = 0;
     for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
         const gallery_entry_t *e = &gallery_catalog[i];
         CHECK(e->maps && !(e->maps >> MAP_COUNT), "%s maps", e->label);
         CHECK(!e->alt == !e->alt_maps, "%s alt", e->label);
         CHECK(e->tab == GALLERY_TAB_ENEMY || e->sub == 0, "%s sub", e->label);
         CHECK(strlen(e->label) < 24, "%s label width", e->label);
+        if (strstr(e->tag, "cortana\\")) cortanas++;
     }
-    /* Cortana: only the Halo 2 package, under both of her tags; no other Cortana entry (user ruling 2026-10-22) */
-    unsigned cortanas = 0;
-    for (unsigned i = 0; i < GALLERY_ENTRIES; i++)
-        if (strstr(gallery_catalog[i].tag, "cortana\\")) cortanas++;
-    CHECK(cortanas == 1, "one Cortana entry: %u", cortanas);
+    CHECK(cortanas == 1, "one Cortana entry (the Halo 2 model, user ruling 2026-10-22): %u", cortanas);
 
-    /* map pick: the open map when it holds the model, else the first; alt only when the main tag is not on the disc */
+    /* map pick: the open map when it holds the model, else the first; alt only where the main tag is not */
     const gallery_entry_t chief = { 0, 0, "C", "a", NULL, 0x3ffu, 0 }, cortana = { 0, 0, "K", "a", "b", 0x201u, 0x090u };
     int alt = 9;
     CHECK(gallery_pick_map(&chief, 0x01fu, 3, &alt) == 3 && alt == 0, "open map kept");
@@ -44,27 +53,92 @@ int main(void) {
     CHECK(gallery_pick_map(&chief, 0x3e0u, -1, &alt) == 5, "disc 2 first map");
     CHECK(gallery_pick_map(&cortana, 0x01fu, -1, &alt) == 0 && alt == 0, "disc 1 Cortana: a10");
     CHECK(gallery_pick_map(&cortana, 0x01fu, 4, &alt) == 4 && alt == 1, "b40 open: her other tag there");
-    CHECK(gallery_pick_map(&cortana, 0x3e0u, -1, &alt) == 7 && alt == 1, "disc 2: c40 before d40 (bit order)");
+    CHECK(gallery_pick_map(&cortana, 0x3e0u, -1, &alt) == 7 && alt == 1, "disc 2: c40 first");
     CHECK(gallery_pick_map(&cortana, 0x002u, -1, &alt) == -1, "not on this disc");
 
-    /* camera: zoom limits, pan clamp, pitch never over the pole */
+    /* the camera on a 2 x 2 x 2 box */
+    const float lo[3] = { -1, -1, -1 }, hi[3] = { 1, 1, 1 };
     gallery_cam_t c;
-    gallery_cam_reset(&c, 1.0f, 0.7f);
-    CHECK(c.dist >= gallery_dist_min(&c) && c.dist <= gallery_dist_max(&c), "opening distance %f", c.dist);
-    for (int i = 0; i < 200; i++) gallery_cam_step(&c, 0, 0, 0, 0, 1, 0.1f, 0.7f, 0.7f);
-    CHECK(c.dist == gallery_dist_min(&c), "zoom in stops at %f", c.dist);
-    for (int i = 0; i < 400; i++) gallery_cam_step(&c, 0, 0, 0, 0, -1, 0.1f, 0.7f, 0.7f);
-    CHECK(c.dist == gallery_dist_max(&c), "zoom out stops at %f", c.dist);
-    for (int i = 0; i < 400; i++) gallery_cam_step(&c, 0, 1, 1, -1, 0, 0.1f, 0.7f, 0.5f);
-    CHECK(c.pitch <= GALLERY_PITCH_MAX, "pitch %f", c.pitch);
-    CHECK(c.pan_x <= GALLERY_PAN_KEEP * 0.7f * c.dist + 1e-4f && c.pan_y >= -GALLERY_PAN_KEEP * 0.5f * c.dist - 1e-4f, "pan clamped %f %f", c.pan_x, c.pan_y);
-    gallery_cam_step(&c, 0, 0, 0, 0, 1, 0.1f, 0.7f, 0.5f);   /* zooming in keeps the centre on screen: the clamp follows the distance */
-    CHECK(c.pan_x <= GALLERY_PAN_KEEP * 0.7f * c.dist + 1e-4f, "pan clamped after zoom");
-    gallery_cam_t tiny;
-    gallery_cam_reset(&tiny, 0.05f, 0.7f);   /* a grenade: the near limit is the margin, not a fraction of nothing */
-    CHECK(gallery_dist_min(&tiny) == GALLERY_NEAR_MIN, "tiny near limit");
+    gallery_cam_reset(&c, lo, hi);
+    CHECK(c.fov == GALLERY_FOV_WIDE && c.dist > c.radius && c.dist <= gallery_dist_max(&c), "opening view %f", c.dist);
+    /* orbit 360 degrees about an off-centre pivot returns the same view: no drift */
+    c.pivot[0] = 0.5f; c.pivot[1] = -0.3f; c.pivot[2] = 0.2f;
+    const shz_vec3_t eye0 = gallery_eye(&c);
+    const float rate_dt = GALLERY_ORBIT_RATE * 0.01f;
+    const int steps = (int)(6.2831853f / rate_dt + 0.5f);
+    for (int i = 0; i < steps; i++) gallery_cam_step(&c, 1.0f, 0, 0, 0, 0, -1.0f, 0.01f);
+    CHECK(dist3(gallery_eye(&c), eye0) < 0.05f * c.dist && fabsf(c.pivot[0] - 0.5f) < 1e-6f, "360 orbit: same eye (%f off), pivot kept", dist3(gallery_eye(&c), eye0));
+    /* the pivot clamp: the box grown by the margin, both ways */
+    for (int i = 0; i < 400; i++) gallery_cam_step(&c, 0, 0, 1.0f, 1.0f, 0, -1.0f, 0.1f);
+    for (int k = 0; k < 3; k++) CHECK(c.pivot[k] <= hi[k] + GALLERY_PIVOT_MARGIN * c.radius + 1e-4f && c.pivot[k] >= lo[k] - GALLERY_PIVOT_MARGIN * c.radius - 1e-4f, "pivot %d clamped %f", k, c.pivot[k]);
+    for (int i = 0; i < 800; i++) gallery_cam_step(&c, 0, 0, -1.0f, -1.0f, 0, -1.0f, 0.1f);
+    for (int k = 0; k < 3; k++) CHECK(c.pivot[k] >= lo[k] - GALLERY_PIVOT_MARGIN * c.radius - 1e-4f, "pivot %d clamped low %f", k, c.pivot[k]);
+    /* pitch never over the pole */
+    for (int i = 0; i < 400; i++) gallery_cam_step(&c, 0, 1.0f, 0, 0, 0, -1.0f, 0.1f);
+    CHECK(c.pitch <= GALLERY_PITCH_MAX + 1e-6f, "pitch %f", c.pitch);
 
-    /* mip bias: normal up close, never sharper than 0.75, inside the 4 bit field; the header patch touches bits 11:8 only */
+    /* the dolly toward a wall: it stops GALLERY_SURFACE_MIN from it, then the lens narrows to GALLERY_FOV_NARROW; zoom out widens it first */
+    gallery_cam_reset(&c, lo, hi);
+    c.yaw = 0.0f; c.pitch = 0.0f; c.dist = 3.0f;   /* looking +x at the pivot (0, 0, 0), the eye at x = -3 */
+    const float wall_x = -0.5f;
+    for (int i = 0; i < 2000; i++) {
+        const float s = wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x);
+        gallery_cam_step(&c, 0, 0, 0, 0, 1, s, 0.02f);
+        const float after = wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x);
+        CHECK(after >= GALLERY_SURFACE_MIN - 1e-4f, "never into the mesh: %f at step %d", after, i);
+        if (after < GALLERY_SURFACE_MIN - 1e-4f) break;
+        /* the near plane stays in front of the surface: a facing triangle crossing it is clipped, not dropped */
+        CHECK(gallery_near_plane(after) < after, "near %f in front of %f", gallery_near_plane(after), after);
+    }
+    CHECK(fabsf(wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x) - GALLERY_SURFACE_MIN) < 2e-3f, "stopped at the surface margin");
+    CHECK(c.fov <= GALLERY_FOV_NARROW + 1e-5f, "then the lens: %f rad", c.fov);
+    const float dist_close = c.dist;
+    for (int i = 0; i < 400; i++) gallery_cam_step(&c, 0, 0, 0, 0, -1, wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x), 0.02f);
+    CHECK(c.fov == GALLERY_FOV_WIDE && c.dist > dist_close, "zoom out: the lens first, then the dolly");
+    /* the zoom speed follows the surface: from far it moves a lot, near it moves little */
+    gallery_cam_reset(&c, lo, hi);
+    c.yaw = 0.0f; c.pitch = 0.0f; c.dist = 3.0f;
+    float before = c.dist;
+    gallery_cam_step(&c, 0, 0, 0, 0, 1, wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x), 0.02f);
+    const float far_step = before - c.dist;
+    c.dist = 0.56f; before = c.dist;
+    gallery_cam_step(&c, 0, 0, 0, 0, 1, wall_surface(gallery_eye(&c), gallery_forward(&c), wall_x), 0.02f);
+    CHECK(far_step > 20.0f * (before - c.dist) && before > c.dist, "zoom speed by the surface: %f far, %f near", far_step, before - c.dist);
+
+    /* focus: the pivot glides to the surface in GALLERY_GLIDE with the eye still; reset back to the centre */
+    gallery_cam_reset(&c, lo, hi);
+    c.yaw = 0.0f; c.pitch = 0.0f; c.dist = 3.0f;
+    const shz_vec3_t e1 = gallery_eye(&c);
+    const float hit = wall_surface(e1, gallery_forward(&c), wall_x);
+    const shz_vec3_t p = shz_vec3_add(e1, shz_vec3_scale(gallery_forward(&c), hit));
+    const float to[3] = { p.x, p.y, p.z };
+    gallery_glide_to(&c, to);
+    for (int i = 0; i < 20 && c.glide_t < GALLERY_GLIDE; i++) {
+        gallery_cam_step(&c, 1.0f, 1.0f, 1.0f, 0, 1, hit, 0.02f);   /* input is ignored during a glide */
+        CHECK(dist3(gallery_eye(&c), e1) < 1e-3f, "eye still during the glide (%d)", i);
+    }
+    CHECK(fabsf(c.pivot[0] - wall_x) < 1e-3f && fabsf(c.dist - hit) < 1e-3f, "focus landed on the surface");
+    const float centre[3] = { 0.3f, 0.2f, 0.1f };
+    gallery_glide_to(&c, centre);
+    for (int i = 0; i < 20; i++) gallery_cam_step(&c, 0, 0, 0, 0, 0, -1.0f, 0.02f);
+    CHECK(dist3(gallery_eye(&c), e1) < 1e-4f, "reset glide: the eye still (%f off)", dist3(gallery_eye(&c), e1));
+    CHECK(dist3(shz_vec3_init(c.pivot[0], c.pivot[1], c.pivot[2]), shz_vec3_init(0.3f, 0.2f, 0.1f)) < 0.012f * c.dist, "reset glide: the pivot within the trig error of the target");
+
+    /* the near plane table */
+    CHECK(gallery_near_plane(-1.0f) == GALLERY_NEAR_MAX, "unknown: the game's near");
+    CHECK(gallery_near_plane(10.0f) == GALLERY_NEAR_MAX, "far: the game's near");
+    CHECK(gallery_near_plane(0.02f) == 0.01f, "0.02 wu: 0.01");
+    CHECK(gallery_near_plane(0.001f) == GALLERY_NEAR_MIN, "floor");
+    for (float d = 0.005f; d < 2.0f; d *= 1.3f) CHECK(gallery_near_plane(d) < d, "near %f < surface %f", gallery_near_plane(d), d);
+
+    /* the ray: both faces, misses outside, behind the eye is no hit */
+    const shz_vec3_t o = shz_vec3_init(-3, 0, 0), fx = shz_vec3_init(1, 0, 0);
+    CHECK(fabsf(wall_surface(o, fx, 0.0f) - 3.0f) < 1e-5f, "wall hit at 3");
+    CHECK(wall_surface(o, shz_vec3_init(-1, 0, 0), 0.0f) < 0.0f, "behind: miss");
+    CHECK(wall_surface(shz_vec3_init(-3, 2, 0), fx, 0.0f) < 0.0f, "beside: miss");
+    CHECK(fabsf(wall_surface(shz_vec3_init(3, 0, 0), shz_vec3_init(-1, 0, 0), 0.0f) - 3.0f) < 1e-5f, "back face hit too");
+
+    /* mip bias: normal up close, never sharper than 0.75, inside the 4 bit field */
     CHECK(gallery_mip_bias(0.0f) == GALLERY_BIAS_NORMAL && gallery_mip_bias(0.5f) == 4, "near normal");
     for (float d = 0.0f; d < 100.0f; d += 0.25f) {
         unsigned b = gallery_mip_bias(d);
@@ -76,7 +150,42 @@ int main(void) {
     CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 0) == GALLERY_BACK_GREY, "grey only");
     CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 1u << GALLERY_BACK_SKY) == GALLERY_BACK_SKY, "skip space");
     CHECK(gallery_back_step(GALLERY_BACK_GREY, -1, 1u << GALLERY_BACK_SPACE) == GALLERY_BACK_SPACE, "back to space");
-    CHECK(gallery_back_step(GALLERY_BACK_SPACE, 0, 1u << GALLERY_BACK_SPACE) == GALLERY_BACK_SPACE, "stay");
+
+    /* the HUD toggle: a VMU button or the action flips it, nothing keeps it */
+    CHECK(gallery_hud_toggle(1, 0, 0) == 1 && gallery_hud_toggle(1, 0x10u, 0) == 0 && gallery_hud_toggle(0, 0x20u, 0) == 1 && gallery_hud_toggle(1, 0, 1) == 0,
+          "hud toggle");
+
+    /* the video profile: every knob at the top of its range, at or above every preset (Xtreme included), the player's TV kept */
+    video_t player;
+    memset(&player, 0, sizeof(player));
+    video_apply_preset(&player, VIDEO_PRESET_PERFORMANCE);
+    player.widescreen = 1; player.hud_margin = 1;
+    video_t g;
+    gallery_video_profile(&g, &player);
+    CHECK(g.widescreen == 1 && g.hud_margin == 1, "the player's display kept");
+    CHECK(g.res_index == VIDEO_RES_COUNT - 1 && video_res_width[g.res_index] == 640, "640x480");
+    CHECK(g.anti_aliasing == VIDEO_AA_2X, "AA 2X");
+    CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
+    CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
+    CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
+    CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_WORLD_SERIES, "lighting / shadows top");
+    CHECK(g.armour_detail == 1 && g.flash_objects == 1, "on / on");
+    CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
+    CHECK(g.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && g.particles == VIDEO_PARTICLE_XTREME, "reach / particles top");
+    for (int preset = 0; preset < VIDEO_PRESETS; preset++) {   /* no preset sets a knob higher (the wall row by its cost order) */
+        video_t q;
+        memset(&q, 0, sizeof(q));
+        video_apply_preset(&q, preset);
+        unsigned wq = 0, wg = 0;
+        for (unsigned k = 0; k < VIDEO_WALL_COUNT; k++) { if (video_wall_order[k] == q.reflection_environment) wq = k; if (video_wall_order[k] == g.reflection_environment) wg = k; }
+        CHECK(g.res_index >= q.res_index && g.draw_distance >= q.draw_distance && g.object_detail >= q.object_detail && g.particles >= q.particles &&
+              g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
+              g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
+              g.object_shadows >= q.object_shadows && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&
+              g.object_distance >= q.object_distance && g.armour_detail >= q.armour_detail, "preset %d sets a knob above the gallery", preset);
+    }
+    gallery_video_profile(&g, NULL);
+    CHECK(g.widescreen == 0 && g.hud_margin == HUD_MARGIN_DEFAULT, "no player: defaults for the display");
 
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }
     printf("gallery_test: ok\n");

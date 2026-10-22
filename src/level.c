@@ -586,6 +586,10 @@ static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex bu
  * header through here takes for this frame. */
 static int gallery_on;
 static uint8_t gallery_bias;
+/* ... and gallery_ss: the PVR's super-sample texture bit (TSP bit 12, between the D-adjust and the filter field: the PVR samples each texel 2x2 and
+ * averages, its anisotropic filter; KOS pvr.h names no macro for it, the bit layout is Flycast's TSP struct, SupSample). 4x the texture reads:
+ * the gallery has one model on screen. */
+static uint8_t gallery_ss;
 #define GALLERY_SIDE_LIMIT 1024u   /* the PVR's largest texture side */
 
 /* A world or model header with this frame's atmospheric fog: OpenCE fogs the BSP and models (structure_render_fog, the model fog constant).
@@ -596,7 +600,7 @@ static inline void prim_world(const pvr_poly_hdr_t *h) {
     const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE && ((h->mode2 >> 29) & 7u) != PVR_BLEND_DESTCOLOR;   /* multiply: fog would tint the factor */
     if (fog || prim_mod_cmd || gallery_bias) {
         pvr_poly_hdr_t f = *h;
-        if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8);
+        if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);
         if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
         if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
             f.mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
@@ -18396,6 +18400,10 @@ static unsigned gallery_usable;            /* GALLERY_BACK_* bits that map offer
 static int gallery_vehicle;                /* the model is a vehicle (its glass and reflection follow the vehicle rules) */
 static float gallery_radius;               /* the model's bounding radius about its centre */
 static char gallery_note[96];              /* the last load's failure, shown by the picker */
+static float gallery_surface = -1.0f;      /* this frame: the distance along the view to the model under the reticle, -1 a miss (gallery_probe) */
+static float gallery_nearest = -1.0f;      /* ... and from the eye to the model's nearest vertex */
+static uint64_t gallery_poll_ms;           /* the last music refill (gallery_music_tick): the underrun row */
+static void gallery_music_tick(void);
 static pvr_poly_hdr_t gallery_grey_header; /* the grey ramp: untextured, opaque */
 
 /* The width of a hud_small_text line (the menu font's, main.c text_width). */
@@ -18415,8 +18423,11 @@ static int gallery_open_map(unsigned map) {
     gallery_close_map();
     memset(counts, 0, sizeof(counts));   /* no BSP: trim_scene_textures and the detail pass walk counts[0] materials */
     level_set_map(map);
-    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;
+    gallery_music_tick();
+    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;   /* one fread of ~200 KB: the music is fed on each side */
+    gallery_music_tick();
     if (!map_data()->loaded) map_data_load();   /* the skies of MAP SKY; without map.bin there is none */
+    gallery_music_tick();
     uint32_t head[2];
     pak = fopen(map_file("bitmaps.pak"), "rb");
     if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4)) return -1;
@@ -18494,11 +18505,14 @@ static int gallery_load_entry(unsigned index) {
     gallery_vehicle = !strncmp(tag, "vehicles\\", 9);
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     for (unsigned k = 0; k < m->shaders; k++) {   /* uploaded now, behind the loading screen, not on the first frame */
+        gallery_music_tick();   /* texture_for reads with read_at, not loading_read: the music is fed here between maps */
         texture_for(m->tex[k]);
         if (m->detail && m->detail[k].tex >= 0) texture_for(m->detail[k].tex);
         if (m->env) { const int env = env_texture(&m->env[k], ENV_LEVEL_FULL); if (env >= 0) texture_for(env); }
     }
+    gallery_music_tick();
     gallery_backdrops_load();
+    gallery_music_tick();
     free(xf); free(xf_out); free(xf_argb); free(xf_scr);   /* draw_part's transform buffers, sized for this model (load_assets sizes them for a BSP) */
     const uint32_t nv = max_part_vertices ? max_part_vertices : 1;
     xf = memalign(32, (size_t)nv * XF_STRIDE * sizeof(float));
@@ -18510,10 +18524,80 @@ static int gallery_load_entry(unsigned index) {
         unload_models();
         return -1;
     }
-    gallery_cam_reset(&gallery_cam, gallery_radius, 240.0f / focal);
+    {
+        float lo[3], hi[3];   /* the box about the centre (the origin of the gallery's frame) */
+        for (int k = 0; k < 3; k++) { lo[k] = m->lo[k] + pl->pos[k]; hi[k] = m->hi[k] + pl->pos[k]; }
+        gallery_cam_reset(&gallery_cam, lo, hi);
+    }
     printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
            m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
     return 0;
+}
+
+/* The surface under the reticle (a ray from the eye along the view into the triangles draw_regions draws at the Xtreme tier: each region's
+ * permutation, its tier geometry, parts the game draws outside a cutscene; the bind pose) and the nearest vertex, into gallery_surface /
+ * gallery_nearest. The model sits at pl->pos with no rotation, so its own space is the frame minus pos. Both drive the near plane, the zoom's stop
+ * and the mip bias (gallery.h). About 2 tests per triangle and one per vertex: a few ms for the largest model, one model a frame. */
+static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
+    gallery_surface = gallery_nearest = -1.0f;
+    if (!models || !placement_count) return;
+    const placement_t *pl = &placements[0];
+    const model_t *m = &models[pl->model];
+    const shz_vec3_t o = shz_vec3_sub(eye, shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]));
+    uint32_t vcount;
+    memcpy(&vcount, m->data + 20, 4);
+    float best = 1e30f, near2 = 1e30f;
+    for (unsigned r = 0; r < m->regions; r++) {
+        uint16_t first_perm, perm_count;
+        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        if (!perm_count || first_perm >= m->perms) continue;
+        const unsigned perm = region_permutation(m, first_perm, perm_count, pl->variant);
+        int16_t geom[2];
+        memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
+        int16_t g = geom[0] >= 0 ? geom[0] : geom[1];
+        if (m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, MODEL_TIER_XTREME, g, m->geoms);
+        if (g < 0 || g >= m->geoms) continue;
+        uint16_t first_part, part_count;
+        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
+            const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
+            uint16_t part_flags;
+            uint32_t pv[4];   /* first vertex, count, first index, count (load_sky_mesh) */
+            memcpy(&part_flags, part + 2, 2);
+            memcpy(pv, part + 4, 16);
+            if ((part_flags & PART_CINEMATIC_ONLY) || pv[0] + pv[1] > vcount) continue;
+            const uint8_t *vb = m->data + m->off[7] + (size_t)pv[0] * 24;
+            for (uint32_t i = 0; i < pv[1]; i++) {
+                const float *v = (const float *)(vb + i * 24);
+                const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(v[0], v[1], v[2]), o);
+                const float d2 = shz_vec3_dot(d, d);
+                if (d2 < near2) near2 = d2;
+            }
+            const uint16_t *ix = (const uint16_t *)(m->data + m->off[8]) + pv[2];
+            for (uint32_t i = 0; i + 2 < pv[3]; i += 3) {
+                if (ix[i] >= pv[1] || ix[i + 1] >= pv[1] || ix[i + 2] >= pv[1]) continue;
+                const float *a = (const float *)(vb + ix[i] * 24), *b = (const float *)(vb + ix[i + 1] * 24), *c = (const float *)(vb + ix[i + 2] * 24);
+                const float t = gallery_ray_triangle(o, dir, shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]), shz_vec3_init(c[0], c[1], c[2]));
+                if (t > 0.0f && t < best) best = t;
+            }
+        }
+    }
+    if (best < 1e29f) gallery_surface = best;
+    if (near2 < 1e29f) gallery_nearest = shz_sqrtf(near2);
+}
+
+/* The title music (audio.c) keeps playing through the gallery (user 2026-10-22: "Don't clear it while loading between models. Let it loop."):
+ * the loading reads call this after every 64 KB chunk (loading_set_tick), the gallery's own reads and frames call it too. A gap longer than the
+ * stream's buffer (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16) may have run it dry: GALLERY music underrun, on the serial line. */
+#define GALLERY_MUSIC_GAP_MS 300u
+static void gallery_music_tick(void) {
+    const uint64_t now = timer_ms_gettime64();
+    if (gallery_poll_ms && now - gallery_poll_ms > GALLERY_MUSIC_GAP_MS)
+        printf("GALLERY music underrun risk: %lu ms between refills (%s)\n", (unsigned long)(now - gallery_poll_ms), loading_last_stage());
+    gallery_poll_ms = now;
+    audio_poll();
 }
 
 /* The placement in one list, as draw_models' per placement tail draws a near mesh: the bind pose, the fixed sun (no light grid without a BSP), the
@@ -18636,21 +18720,33 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
     }
 }
 
-/* The viewer's controls text (Y on DUAL STICK hides it): the player's own bindings, about the size of the ammo counter. */
+/* The viewer's HUD (the SWITCH WEAPON action or a VMU button hides it): the reticle on the pivot, the model, the lens readout and every gallery
+ * control by the player's own bindings, about the size of the ammo counter. */
 static void gallery_controls_draw(const char *label, int back, const controls_map_t *map) {
     char line[160], a[96];
-    float y = 340;
-    rect(30, y - 8, 480, 116, 0x90000000);
+    rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
+    rect(312, 238, 16, 4, 0xc0ffffff);
+    float y = 300;
+    rect(30, y - 8, 520, 172, 0x90000000);
     hud_small_text(40, y, label, 0xffffffff); y += 18;
+    if (gallery_surface >= 0.0f)
+        snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE %.3f WU   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
+                 (double)gallery_surface, (double)near_z);
+    else
+        snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE -   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist, (double)near_z);
+    hud_small_text(40, y, line, 0xffffd796); y += 18;
     gallery_binding_pair(map, ACT_LOOK_LEFT, ACT_LOOK_RIGHT, a, sizeof(a));
     snprintf(line, sizeof(line), "ORBIT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     gallery_binding_pair(map, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT, a, sizeof(a));
-    snprintf(line, sizeof(line), "PAN: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    snprintf(line, sizeof(line), "MOVE THE PIVOT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
-    snprintf(line, sizeof(line), "ZOOM IN / OUT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    snprintf(line, sizeof(line), "D-PAD LEFT / RIGHT: BACKDROP (%s)", gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    snprintf(line, sizeof(line), "ZOOM IN / OUT: %s (at the surface: the lens)", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    gallery_binding_pair(map, ACT_RELOAD, ACT_MELEE, a, sizeof(a));
+    snprintf(line, sizeof(line), "FOCUS ON SURFACE / CENTRE: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    gallery_binding_pair(map, ACT_GRENADE, ACT_SWITCH_GRENADE, a, sizeof(a));
+    snprintf(line, sizeof(line), "BACKDROP: %s (%s)", a, gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
-    snprintf(line, sizeof(line), "%s: HIDE THIS TEXT   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff);
+    snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff);
 }
 
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
@@ -18658,14 +18754,16 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
                           const char *label, const controls_map_t *map) {
     const gallery_cam_t *c = &gallery_cam;
     yaw = c->yaw; pitch = c->pitch; camera_roll = 0.0f;
-    cam[0] = cam[1] = cam[2] = 0.0f;
-    set_camera();   /* the axes of this yaw and pitch */
-    for (int k = 0; k < 3; k++) cam[k] = right_axis[k] * c->pan_x + up_axis[k] * c->pan_y - fwd_axis[k] * c->dist;   /* the model's centre is the origin */
+    const shz_vec3_t eye = gallery_eye(c);
+    cam[0] = eye.x; cam[1] = eye.y; cam[2] = eye.z;
+    focal = 320.0f * shz_invf(gallery_half_tan(c));   /* the lens: 320 / tan(half the horizontal field) */
     set_camera();
     screen_consts();
-    near_z = world_near_z = NEAR_Z_WORLD;
-    frame_far_z = c->dist + 2.0f * c->radius + 16.0f;
-    const float nearest = c->dist - c->radius;   /* to the bounding sphere: the nearest surface it can have */
+    /* The nearest surface: the reticle's when nearer than the nearest vertex (a big triangle's middle), else that vertex; the near plane is a
+     * fraction of it, so a surface in front of the eye is clipped at the near plane (clip_emit), never cut away by it. */
+    const float nearest = gallery_surface >= 0.0f && (gallery_nearest < 0.0f || gallery_surface < gallery_nearest) ? gallery_surface : gallery_nearest;
+    near_z = world_near_z = gallery_near_plane(nearest);
+    frame_far_z = c->dist + 2.0f * c->radius + shz_vec3_magnitude(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2])) + 16.0f;
     pvr_free_valid = 0;
     light_frame++;
     model_detail_count = model_detail_skin_used = 0;
@@ -18678,7 +18776,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     update_glow_time();
     ta_model = NULL;
     gallery_backdrop_draw(back, 0);
-    gallery_bias = (uint8_t)gallery_mip_bias(nearest > 0.0f ? nearest : 0.0f);
+    gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(0);
     gallery_bias = 0;
     pvr_list_finish();
@@ -18687,7 +18785,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     glass_left = GLASS_VERTEX_BUDGET;
     glass_fade = detail_fade_init(reflection_reach);
     gallery_backdrop_draw(back, 1);
-    gallery_bias = (uint8_t)gallery_mip_bias(nearest > 0.0f ? nearest : 0.0f);
+    gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(1);
     gallery_bias = 0;
 #if DETAIL_PASS
@@ -18705,6 +18803,7 @@ static uint16_t gallery_disc_maps(void) {
     for (unsigned m = 0; m < MAP_COUNT; m++) {
         char path[48];
         snprintf(path, sizeof(path), "/cd/%s/models.pak", map_info(m)->id);
+        gallery_music_tick();   /* each open seeks the disc */
         FILE *f = fopen(path, "rb");
         if (f) { mask |= (uint16_t)(1u << m); fclose(f); }
     }
@@ -18724,24 +18823,29 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     const controls_t *ctl = controls ? controls : &default_controls;
     const controls_map_t *map = &ctl->maps[ctl->scheme];
     const unsigned entry_map = map_current();   /* put back on the way out */
-    /* The player's video options, but 640x480, no modifier list (no shadows to draw), Xtreme's tier and the full reflection and detail levels. Only
-     * this mode's copy: the menu's settings are untouched. */
-    video_t vg = video ? *video : (video_t){ 0 };
-    if (!video) video_apply_preset(&vg, VIDEO_PRESET_XTREME);
-    vg.res_index = VIDEO_RES_DEFAULT;
-    vg.object_shadows = 0;
-    vg.object_detail = MODEL_TIER_XTREME;
-    vg.reflection_vehicles = vg.reflection_armour = VIDEO_REFL_FULL;
-    vg.armour_detail = 1;
-    vg.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;
-    vg.object_lighting = VIDEO_LIGHTING_SIMPLE;
-    level_pvr_start(&vg);
+    /* The gallery video profile (gallery.h): every VIDEO knob at its top value on this mode's own copy; the menu's settings are untouched.
+     * One difference at the PVR set-up: the shadow modifier list stays closed (131 KB of VRAM at 640x480, 262 KB with 2X) while the gallery
+     * has no light and no floor for a shadow to land on; OBJECT SHADOWS itself reads WORLD SERIES. */
+    video_t vg;
+    gallery_video_profile(&vg, video);
+    video_t pvr_vg = vg;
+    pvr_vg.object_shadows = 0;
+    level_pvr_start(&pvr_vg);
     video_setup(&vg);
+    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (no modifier list:"
+           " no light or floor yet), armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
+           " (limit %u px), mip bias by distance, super-sample ON; widescreen %d, HUD margin %d (the player's)\n",
+           video_res_width[vg.res_index], video_res_width[vg.res_index] * 3 / 4, vg.anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF",
+           (int)(video_draw_scale[vg.draw_distance] * 100.0f + 0.5f), (int)video_detail_distance[vg.detail_distance], (int)video_bump_distance[vg.bump_distance],
+           hero_tier, vg.object_lighting, vg.object_shadows, vg.armour_detail, vg.reflection_environment,
+           (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
+           GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
     gallery_on = 1;
     gallery_bias = 0;
+    gallery_ss = 1;
     fog_on = 0;
     space_exterior = 1;   /* a10's nebula is the exterior's (space_backdrop_load) */
     reflection_reach = 1e4f;   /* glass in reach whatever the zoom */
@@ -18759,6 +18863,11 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     hud_init();
     shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
     focal = 320.0f * half.cos * shz_invf(half.sin);
+    gallery_poll_ms = 0;
+    loading_set_tick(gallery_music_tick);   /* the title music keeps playing through every load (main.c leaves it running) */
+    static const char *const vmu_lines[] = { "PUSH BUTTON", "TO TOGGLE", "HUD" };
+    vmu_text_show(vmu_lines, 3);
+    vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
     gallery_note[0] = 0;
     unsigned tab = GALLERY_TAB_HEROES, sub = GALLERY_SUB_COVENANT, row = 0;
@@ -18769,7 +18878,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
     controls_state_t cstate;
     controls_state_reset(&cstate);
-    unsigned prev_menu = ~0u, prev_pad = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
+    unsigned prev_menu = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
     int prev_start = 1;
     uint64_t last = timer_ms_gettime64(), repeat_at = 0;
     for (;;) {
@@ -18777,8 +18886,10 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         float dt = (float)(now - last) * 0.001f;
         last = now;
         if (dt > 0.1f) dt = 0.1f;
+        gallery_music_tick();
         int have = 0;
         const unsigned menu_in = controls_dc_menu_input(&have);
+        const unsigned vmu_pressed = vmu_buttons_pressed() & (VMU_A | VMU_B);
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
         controls_out_t co;
@@ -18787,8 +18898,6 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (INPUT_UP | INPUT_DOWN); repeat_at = now + 110; }
         else if (menu_edge) repeat_at = now + 380;
         prev_menu = menu_in;
-        const unsigned pad_edge = cin.pad & ~prev_pad;
-        prev_pad = cin.pad;
         const int start_edge = cin.start && !prev_start;
         prev_start = cin.start;
         if (picker) {
@@ -18817,21 +18926,32 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             }
         } else {
             if (start_edge) { picker = 1; prev_menu = ~0u; }   /* START: the models list */
-            if (pad_edge & (1u << PAD_DLEFT)) back = gallery_back_step(back, -1, gallery_usable);
-            if (pad_edge & (1u << PAD_DRIGHT)) back = gallery_back_step(back, 1, gallery_usable);
-            if (co.pressed & (1u << ACT_SWITCH_WEAPON)) show_text = !show_text;
+            if (co.pressed & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
+            if (co.pressed & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
+            show_text = gallery_hud_toggle(show_text, vmu_pressed, (co.pressed & (1u << ACT_SWITCH_WEAPON)) != 0);
+            if ((co.pressed & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
+                const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
+                const float to[3] = { p.x, p.y, p.z };
+                gallery_glide_to(&gallery_cam, to);
+            }
+            if (co.pressed & (1u << ACT_MELEE)) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
             float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
             const float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
             const int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
-            gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, dt, frustum_x, frustum_y);
+            gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, gallery_surface, dt);
         }
+        gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));
         gallery_frame(picker, tab, sub, list, count, row, back, show_text, label, map);
     }
     /* Leave as the menu found it: every texture, model and index freed, the flags back to 0, the menu's PVR set-up. */
+    vmu_buttons_end();
+    vmu_text_restore();
+    loading_set_tick(NULL);
     gallery_on = 0;
     gallery_bias = 0;
+    gallery_ss = 0;
     space_exterior = 0;
     sky_index = -1;
     gallery_close_map();

@@ -97,17 +97,24 @@ Compatible second stick needs adapter exposing Maple second-stick axes.
 # DREAMCAST MAGIC controls
 
 The extras model viewer (MAIN MENU > DREAMCAST MAGIC, README "DREAMCAST MAGIC"). The model list is a menu; the viewer
-uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level:
+uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level (the on-screen
+text lists your own bindings):
 
 - Model list: L / R triggers change the tab, LEFT / RIGHT the ENEMY sub-tab (COVENANT, FLOOD, FORERUNNER), UP / DOWN the
   model, A or START views it, B goes back to the main menu.
-- Orbit the camera around the model: the look controls (the right stick on DUAL STICK, the face buttons on CLASSIC).
-  INVERT LOOK Y applies.
-- Pan: the move controls (the left stick). The model's centre never leaves the middle 80% of the screen.
-- Zoom in: the FIRE control; zoom out: the ZOOM control. On every pad scheme these are R and L (RT / LT): they are digital, so
-  the zoom moves at a steady rate while held.
-- D-pad LEFT / RIGHT: the backdrop (GREY, PILLAR OF AUTUMN SPACE, MAP SKY; only the ones that model's map has).
-- The SWITCH WEAPON control (Y on DUAL STICK; D-pad up held on CLASSIC and FACE MOVE): hide or show the controls text.
+- Orbit the camera around the pivot (the cross in the middle of the screen): the look controls (the right stick on DUAL
+  STICK, the face buttons on CLASSIC). INVERT LOOK Y applies. A full turn comes back to the same view.
+- Move the pivot: the move controls (the left stick), in the screen's plane, kept inside the model's box.
+- Zoom in: the FIRE control; zoom out: the ZOOM control (R and L, RT / LT, on every pad scheme; digital, so a steady rate).
+  The zoom slows as the surface gets near, stops about 5 cm from it, then narrows the lens to 5 degrees; zooming out
+  widens the lens first.
+- Focus on the surface under the cross: the RELOAD control (X on DUAL STICK). Back to the model's centre: the MELEE
+  control (B on DUAL STICK). Both glide in a quarter second without moving the camera.
+- Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
+  GREY, PILLAR OF AUTUMN SPACE, MAP SKY (only the ones that model's map has).
+- Hide or show the HUD (all the viewer's text and the cross): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
+  on CLASSIC and FACE MOVE), or the VMU's own A or B button. The VMU reads PUSH BUTTON TO TOGGLE HUD. A VMU docked in a
+  standard pad has its buttons under the shell: use SWITCH WEAPON there.
 - START: back to the model list.
 
 # Level select

@@ -611,7 +611,7 @@ int main(int argc, char **argv) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
             scene_shutdown();
-            audio_shutdown();
+            if(action!=6) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
@@ -634,7 +634,7 @@ int main(int argc, char **argv) {
                 printf("Title UI texture unavailable after campaign\n");
                 return 1;
             }
-            audio_init();
+            if(action!=6) audio_init();   /* ... and it was never stopped */
         }
     }
 }
