@@ -1,6 +1,6 @@
 # Disc load plan (pack map data for fast GD-ROM reads)
 
-Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the user's LOADTIME rows). D2 and D3 wait for those rows; D6's dead files can go any time.
+Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the user's LOADTIME rows). D2 (load-order sort file) coded 2026-10-22, host tested, NOT booted, same caveat. D3 waits for those rows; D6's dead files can go any time.
 
 ## What OpenCE does (source: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`)
 
@@ -75,6 +75,10 @@ Each step is a Dreamcast I/O adaptation; none changes gameplay, saves or `packag
   stops it. Per-entry pak reads (textures, models, anims) do start + stop per entry; D5 (offset-ordered, merged reads) removes most of that.
 
 ### D2. Load-order sort file (no format change)
+
+**Coded 2026-10-22** (`tools/disc_sort.py`, Makefile `disc`, `tests/test_disc_sort.py`). The generated file is `<CDI_OUT>.sort.txt` next to the image (not in `assets_build/disc`: the staging folder holds only what goes on the disc), made from the folder `DISC_ASSETS` names, so the single dev image and each per-disc folder (`build_map --stage --disc N`) get their own. Kill switch `DISC_SORT=0` (environment or make argument): mkdcdisc's own order, as before. No runtime change, no format change. Checked against the real mkdcdisc 0.0.4 on a small tree: the sorted image lists `LOADING.RGB565, B30/MAP.BIN, B30/BSP/B30A.DCB, B30/BSP/B30A.PL, B30/MODELS.PAK, B30/BITMAPS.PAK, B30/AUDIO/X.BIN, MUSIC.DAT`, the unsorted one `1ST_READ.BIN, B30/AUDIO, B30/BITMAPS.PAK, B30/BSP, B30/MAP.BIN, ...` (alphabetical); no sort-file warnings. `--duplicates-once` is NOT enabled (it changes which copy a file points at; a size question for the per-disc images, not this piece).
+Order: `/1ST_READ.BIN`, the root boot files, then per map (src/map.c order): the campaign-start files (map.bin, weapons.bin, bodymesh.bin, tagindex.bin, shield.bin, vehicles.bin, vehpaths.bin, campaign/*), each BSP's files in scenario order (.dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .att .pl .dcm), the paks (tags, models + tier paks, bitmaps, anims, hud_sprites, impostors, vehcoll, vehfeat, objcoll, objfeat), sfx/aivox/ambient, any other file, and last the streams (audio/, video/); the root streams (music.dat, gallery_night.dcm) after all maps. Every staged file is listed exactly once (the test, on the real staged disc too); a name with a space is refused (mkdcdisc splits sort lines on white space).
+UNVERIFIED: the gain. It follows the D0/D1 caveat (seek time on a real GD-ROM / the emulator's image reader); the LOADTIME rows of a sorted and an unsorted (`DISC_SORT=0`) image of the same build are the A/B.
 
 - Generate `assets_build/disc/sort.txt` at stage time; pass `-S` to mkdcdisc (supported in 0.0.4: `build/mkdcdisc/sort_file.cpp`; higher weight = lower LBA).
 - Per map order = port load order: campaign-start files, then per BSP in scenario order (`.dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .att .pl .dcm`), then pak indexes (bitmaps, models, anims, tags, hud_sprites, impostors), then sfx, then streams (`audio/`, `video/`) last.
