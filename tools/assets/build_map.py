@@ -160,6 +160,7 @@ def steps(name):
         table["cinematics"] = [T + "build_cinematics.py", *m]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
         table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(CREDITS_RATE)]
+        table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
     return table
 
 
@@ -276,14 +277,16 @@ def built(name):
 
 
 def stage_credits(disc):
-    """The credits roll's music (<CREDITS_MAP>/audio/credits.dcm, export_credits_audio.py) goes to the ROOT of the disc folder, whichever maps are staged: the
-    roll plays from the menu (any disc) and after d40, and music.dat / gallery_night.dcm already sit in both roots. Moved, not copied: no map folder holds it.
-    Returns the staged byte count, 0 when it is not built (the roll then plays silent)."""
-    src = B / CREDITS_MAP / "audio" / "credits.dcm"
-    if not src.exists():
-        return 0
-    copy(src, Path(disc) / "credits.dcm")
-    return src.stat().st_size
+    """The credits roll's music (<CREDITS_MAP>/audio/credits.dcm, export_credits_audio.py) and its picture pack (<CREDITS_MAP>/credits_art.pak,
+    build_credits_art.py) go to the ROOT of the disc folder, whichever maps are staged: the roll plays from the menu (any disc) and after d40, and music.dat /
+    gallery_night.dcm already sit in both roots. Moved, not copied: no map folder holds them. Returns the staged byte count, 0 when neither is built (the
+    roll then plays silent over its drawn background; a missing pack alone keeps the music)."""
+    staged = 0
+    for src, name in ((B / CREDITS_MAP / "audio" / "credits.dcm", "credits.dcm"), (B / CREDITS_MAP / "credits_art.pak", "credits_art.pak")):
+        if src.exists():
+            copy(src, Path(disc) / name)
+            staged += src.stat().st_size
+    return staged
 
 
 def stage_alpha_maps(disc, maps=None):
