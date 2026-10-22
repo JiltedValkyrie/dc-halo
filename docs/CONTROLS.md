@@ -8,6 +8,7 @@
 - Settings VMU SCREENS: what each controller VMU LCD shows in a level (FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME), one screen per VMU, VMU 1 = port A ([PROFILING.md](PROFILING.md)).
 - A/START: toggle the selected setting or restore defaults.
 - B: back. Credits/guide: A/START returns.
+- The build version shows small at the bottom of the title screen and the pause menu, e.g. `v0.3.0 build 68 d68b288` (version, build number, commit; `-dirty` = a dev build with uncommitted changes). Quote it when reporting a bug. Rules: [VERSIONING.md](VERSIONING.md).
 - Campaign: START (the chosen level), LEVEL (left/right, all ten maps), DIFFICULTY (left/right, Easy through Legendary) and START POINT.
 - Active campaign adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON TO TITLE.
 - Difficulty selection applies to new campaign. Resume keeps current difficulty.
