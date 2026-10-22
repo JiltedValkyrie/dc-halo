@@ -31,7 +31,7 @@ OpenCE's source says nothing about what the movie shows: it is a Bink file. The 
 | 165 .. 167 s | a white flash | a white full-screen fade in and out | CONFIRMED | |
 | 167 .. 173 s | the Bungie logo on a pale background | "BUNGIE" in the HUD font with an arc and a blue dot on a pale gradient | DEPARTURE | drawn approximation of the logo picture |
 | 173 .. 175 s | fade to black | the same | CONFIRMED | |
-| 0 .. 175 s | the movie's sound track | the same track, decoded from `credits.bik` (`tools/assets/export_credits_audio.py`), 22.05 kHz stereo 16-bit PCM streamed from the disc (`d40/audio/credits.dcm`, 15.4 MB) | DEPARTURE | resampled to 22.05 kHz (the port's stream rate); silent if the file is missing |
+| 0 .. 175 s | the movie's sound track | the same track, decoded from `credits.bik` (`tools/assets/export_credits_audio.py`), 22.05 kHz stereo 16-bit PCM streamed from the disc (`/credits.dcm` in the root of both discs, built in `d40/audio/` and staged by `build_map.stage_credits`, 15.4 MB) | DEPARTURE | resampled to 22.05 kHz (the port's stream rate); silent if the file is missing |
 
 ## Acceptance checklist (compare on the boot, from the moment d40 is won)
 
