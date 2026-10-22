@@ -41,3 +41,12 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 - Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.
 - Promote only when the user says dev image looks good: copy `halo-dce-dev.cdi` to `halo-dce.cdi`. Never promote on own judgment, and never boot the emulator (user does).
 - Small fixes may build straight to `halo-dce.cdi` only if the user asks.
+
+## Never delete, never overwrite without asking
+
+- HARD RULE (the user, 2026-10-22, after a worktree cleanup followed junctions and erased `assets_build/`, `import/`, `build/invader-reference/`; there is no undelete on this SSD): nothing is ever permanently deleted. Not by `rm`, `rm -rf`, `Remove-Item`, `del`, `rmdir /s`, `git clean`, `git worktree remove --force`, `git branch -D`, or any script.
+- ALWAYS ask the user first, naming the exact paths and sizes, and delete only after an explicit yes for that item. A yes covers that item only.
+- An approved delete goes to the Recycle Bin (PowerShell `Microsoft.VisualBasic.FileIO.FileSystem` `DeleteFile` / `DeleteDirectory` with `SendToRecycleBin`), never through a junction or symlink (check the ReparsePoint attribute first).
+- Overwriting an existing file counts as deleting it: ask. The one standing yes: build steps may rewrite their OWN generated output under `assets_build/` and `build/` of the project (user, 2026-10-22); nothing else.
+- No junctions or symlinks into shared directories, ever. A temporary copy of the tree is made with `git archive` (or a worktree) and gets REAL copies of the data it needs.
+- Your own scratch folder under C: is exempt.
