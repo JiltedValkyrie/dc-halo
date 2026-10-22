@@ -22,11 +22,12 @@ int dialogue_busy(void);
 uint32_t dialogue_remaining_ms(void);
 uint32_t dialogue_duration_ms(uint32_t sound_tag); /* first permutation; 0 missing */
 
-/* Music supports an lsnd's first start/loop/stop track, or one sound tag.
- * Loop boundaries restart the decoder; tiny scheduling gaps are possible.
- * Multiple simultaneous tracks/alternate tracks are deliberately not mixed. */
+/* Music supports an lsnd's first start/loop/stop track, or one sound tag. Two looping sounds play at once (a cutscene's music and its foley,
+ * OpenCE game_sound.c: every looping sound is independent): a start takes the slot already playing that tag, else a free one, else the oldest.
+ * Loop boundaries restart the decoder; tiny scheduling gaps are possible. An lsnd's second and later tracks are not mixed. */
 int dialogue_music_start(uint32_t sound_or_loop_tag, int volume);
-void dialogue_music_stop(void);
+void dialogue_music_stop(void);                 /* every looping sound, each with its tail */
+void dialogue_music_stop_tag(uint32_t tag);     /* sound_looping_stop: that looping sound only, with its tail */
 /* sound_looping_set_alternate (sound/game_sound.c:688): the looping sound `tag` plays its alternate loop and tail while on (a cut, not OpenCE's fade) */
 void dialogue_music_set_alternate(uint32_t tag, int on);
 /* The tag of the looping sound whose single play ("not a loop" lsnd) has ended since the last call, else 0xFFFFFFFF. The caller drops it from
@@ -38,6 +39,6 @@ void dialogue_poll(void); /* once/frame, including pause/loading screens */
 /* Current voice permutation's OpenCE 30 Hz mouth curve, scaled 0..1. */
 float dialogue_mouth_aperture(void);
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
-uint32_t dialogue_aica_reserved_bytes(void); /* two KOS streams, each 2 x 16 KB */
+uint32_t dialogue_aica_reserved_bytes(void); /* 64 KB budgeted; three mono KOS streams (voice, two looping sounds) of 16 KB use 48 */
 
 #endif

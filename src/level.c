@@ -14720,7 +14720,7 @@ static int campaign_events(float dt) {
             }
         } else if(e.type==CAMP_MUSIC) {
             if(e.aux==2) { campaign_music_alt=(int)e.value;dialogue_music_set_alternate(e.arg,campaign_music_alt); }
-            else if(e.aux) { dialogue_music_stop();campaign_music=CAMPAIGN_NONE;campaign_music_alt=0; }
+            else if(e.aux) { dialogue_music_stop_tag(e.arg);if(e.arg==campaign_music) { campaign_music=CAMPAIGN_NONE;campaign_music_alt=0; } }
             else {
                 campaign_music=e.arg;campaign_music_volume=(int)(e.value*255);campaign_music_alt=0;
                 dialogue_music_start(campaign_music,campaign_music_volume);
@@ -15980,7 +15980,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
                 PROFILE_JOB(FP_AUDIO, dialogue_music_start(event.tag,event.volume));
             }
-            else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop();
+            else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
         }
