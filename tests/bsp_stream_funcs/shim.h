@@ -15,10 +15,14 @@
 #include "flashlight.h"
 #include "detail_fade.h"
 #include "texanim.h"
+#include "planarfog.h"   /* planarfog_frame_t / planarfog_density / planarfog_colour (level.c pfog_frame + pfog_fill, the a10 fog) */
 
 #define DETAIL_PASS 1
 #define PVR_CMD_VERTEX 0xe0000000u
 #define PVR_CMD_VERTEX_EOL 0xf0000000u
+#define PVR_FOG_TABLE 0   /* KOS pvr_fog_type_t values: prim_world ORs PVR_FOG_VERTEX << 22 into mode2 for enemy ships */
+#define PVR_FOG_VERTEX 1
+#define PVR_FOG_DISABLE 2
 #define PVR_BLEND_ZERO 0
 #define PVR_BLEND_ONE 1
 #define PVR_BLEND_DESTCOLOR 2

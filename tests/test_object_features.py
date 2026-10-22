@@ -173,7 +173,9 @@ class GlueTests(unittest.TestCase):
 
     def test_the_actor_post_clip_is_for_the_machines_only(self):
         clip = function(LEVEL, "static float bip_world_clip(")
-        self.assertIn("devices_trace(&devices,a,b,radius,n)", clip)
+        # the post clip is the door / machine panels only, and skips the boxes the mover already carries as features while their device is at rest
+        self.assertIn("devices_trace_unfeatured(&devices,a,b,radius,n)", clip)
+        self.assertNotIn("devices_trace(&devices", clip)
         self.assertNotIn("objcoll", clip)
 
 
