@@ -1,8 +1,19 @@
 # First boot checklist: the ten compiled campaigns
 
-What to look at on the first boot of the dev image that made all ten maps compiled campaigns (2026-10-22, `out/halo-dce-dev.cdi`, build 105 at 6248b50).
+What to look at on the first boot of the dev image that made all ten maps compiled campaigns (2026-10-22, `out/halo-dce-dev.cdi`, build 108 at c517006: also the free actors and the d40 HUD timer).
 Nothing below has been booted. Each line comes from the bring-up docs, which hold the detail and the OpenCE traces: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)
 ("c40 and d20 as compiled campaigns", "Spawn tables sized at load", "c10, c20 and d40 as compiled campaigns", "d40 Warthog") and [ROADMAP.md](ROADMAP.md).
+
+## The riskiest unbooted pieces (read first)
+
+| Piece | Where it shows | What a failure looks like (serial / VERBOSE / screen) |
+|---|---|---|
+| **Spawn tables sized per map** (`ai_state_t` / `gameplay_t` tables on the heap, sized at each map's start; the checkpoint copies them) | every map; c10 has the most rows (1,209), then d40 (982), c20 (847) | at map start: the title screen with **"Campaign assets unavailable"** (the tables could not be allocated: `campaign_begin_state` failed); during play: serial **`checkpoint: no memory for the actor tables, not saved`** (no checkpoint written); after a death or revert: actors in the wrong place or alive that were dead (a copy went wrong). VERBOSE **`PEAK RAM ... KB`** on a10 should be about 100 KB lower than the last boot, a50 about 10 KB higher |
+| **Resident retry is OFF** (`LEVEL_RESIDENT_RETRY 0` since build 82) | every death / revert | a death always reloads the map (the loading screen shows). That is expected; a death that ends on the title with **"Campaign assets unavailable"** is the old bug and must be reported |
+| **d40: the Warthog and the HUD timer** | d40 trench and escape | no Warthog at the trench start, or one that cannot be entered: VERBOSE row **`VEHICLES`** (vehicle count, the seated Chief); serial **`RAM short: ... - old mover`** (d40b is 10.38 MiB of the 11.0 tripwire). The timer: mm ss hh bottom right once the escape starts; at 00:00:00 in the time-up colour the lost ending plays and the game must revert to the checkpoint about 3 seconds (92 ticks) later. Stuck after the lost ending = the revert did not run |
+| **Free actors** (script-made bipeds with no encounter) | c10 Jenkins' infection forms (`the_horror`), d40 engine / bridge sentinels and the hangar Flood (`flood_pursuit`) | nothing in the log on success or failure: watch for the units appearing where the script puts them (they teleport onto their flags) and walking their command lists; units standing at odd places outside the level, or never appearing, is the failure |
+| **Flood spawner waves** (`ai_spawn_actor`, runtime rows shared with carrier forms) | c20 (49 calls), d20 (19), d40 (12) | serial **`ai_spawn_actor XXXXXXXX: no unit made (no squad row, or the runtime rows are all alive)`** now and then is expected (a 24-row pool, as OpenCE can fail to place); every call failing means the pool never frees. Carrier pops log **`carrier N burst: k of k infection forms queued`** |
+| **Load failures** | any BSP | serial **`LOAD FAILED: <path>: ... free RAM N KB`** |
 
 ## Every map
 
