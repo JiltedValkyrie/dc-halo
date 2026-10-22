@@ -22,6 +22,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
                          * handed to level.c as CINEMATIC_EFFECT (its scripted effect instance, src/fx.h owner_kind 2) */
        OP_VELOCITY = 29, /* an effect part's object moves at value[0..2] wu/s from this tick (arg the object; build_cinematics.py VELOCITY) */
        OP_SHAKE = 30,   /* player_effect_set_max_translation (aux 0) / _rotation (aux 1, degrees): value[0..2]; handed to level.c as CINEMATIC_PLAYER_EFFECT */
+       OP_MARKER_EFFECT = 33, /* hs effect_new_on_object_marker: arg the effe tag index, aux the object, value[0..7] the marker in its node (local xyz, quaternion xyzw, node index: build_cinematics.py
+                         * Markers.attachment_models); handed to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect there */
        OP_DEVICE = 32,  /* device_set_position (aux 0) / device_set_power (aux 1): arg the machine's scenario object name index, value[0] the target 0..1; handed to level.c as CINEMATIC_DEVICE (volume = aux) */
        OP_RUMBLE = 31,  /* player_effect_set_max_rumble (aux 0, value[0..1]) / _start (aux 1, value[0] intensity, value[1] attack) / _stop (aux 2, value[0] duration) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
@@ -328,7 +330,8 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_DEVICE || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_MARKER_EFFECT || e->tick > 108000) return 0;
+    if (e->op == OP_MARKER_EFFECT && (e->arg >= 65536 || e->aux >= 65536 || e->value[7] < 0 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
     if (e->op == OP_DEVICE && (e->arg >= 65536 || e->aux > 1 || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_SHAKE && (e->arg || e->aux > 1)) return 0;
     if (e->op == OP_RUMBLE && (e->arg || e->aux > 2)) return 0;
@@ -733,26 +736,31 @@ static int apply(const event_t *e) {
         pending[pending_write++ % 64] = (cinematic_event_t){
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
             e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg,
-            e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux, { 0, 0, 0 }, 0, 0};
+            e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux, { 0, 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
         break;
     case OP_EFFECT:
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT, e->arg, UINT32_MAX, 0,
-                                                           { e->value[0], e->value[1], e->value[2] }, e->value[3], e->value[4]};
+                                                           { e->value[0], e->value[1], e->value[2] }, e->value[3], e->value[4], { 0, 0, 0, 0 }};
         break;
     case OP_SOUND_STOP:
         if (pending_write - pending_read >= 64) pending_read++;
-        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0, { 0, 0, 0 }, 0, 0};
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0, { 0, 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
+        break;
+    case OP_MARKER_EFFECT:   /* effect_new_on_object_marker: tag the effect, source_object the actor, volume the node, pos the marker's local position, quat its rotation */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT_MARKER, e->arg, e->aux, (int)e->value[7], { e->value[0], e->value[1], e->value[2] }, 0, 0,
+                                                           { e->value[3], e->value[4], e->value[5], e->value[6] }};
         break;
     case OP_DEVICE:   /* device_set_position: the level sets the campaign device's desired position (devices.c device_set_desired_position) */
         if (pending_write - pending_read >= 64) pending_read++;
-        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_DEVICE, e->arg, UINT32_MAX, (int)e->aux, { e->value[0], 0, 0 }, 0, 0};
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_DEVICE, e->arg, UINT32_MAX, (int)e->aux, { e->value[0], 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
         break;
     case OP_SHAKE: case OP_RUMBLE:   /* the scripted player effect: level.c applies the shake in set_camera and the rumble through rumble.c, as for an in-level script */
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_PLAYER_EFFECT,
                                                            e->op == OP_SHAKE ? (e->aux ? CINEMATIC_FX_ROTATION : CINEMATIC_FX_TRANSLATION) : CINEMATIC_FX_RUMBLE_SET + e->aux,
-                                                           UINT32_MAX, 0, { e->value[0], e->value[1], e->value[2] }, 0, 0};
+                                                           UINT32_MAX, 0, { e->value[0], e->value[1], e->value[2] }, 0, 0, { 0, 0, 0, 0 }};
         break;
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
@@ -946,7 +954,7 @@ void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t eff
     actor->hidden = 1;
     if (!effect) return;
     if (pending_write - pending_read >= 64) pending_read++;
-    pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT, effect, UINT32_MAX, 0, { pos[0], pos[1], pos[2] }, yaw, pitch};
+    pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT, effect, UINT32_MAX, 0, { pos[0], pos[1], pos[2] }, yaw, pitch, { 0, 0, 0, 0 }};
 }
 
 int cinematic_pop_event(cinematic_event_t *event) {

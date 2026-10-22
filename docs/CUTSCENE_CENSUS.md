@@ -52,7 +52,7 @@ Out of this list (owned elsewhere): the screen filters of `cinematic_screen_effe
 | scene | MISSING before | now | CONFIRMED | DEPARTURE | HYPOTHESIS |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | x10 | 82 | 14 | 704 | 34 | 68 |
-| x20 | 23 | 16 | 288 | 11 | 0 |
+| x20 | 23 | 15 | 288 | 12 | 0 |
 | x30 | 10 | 5 | 368 | 12 | 0 |
 | x20 handover | 0 | 0 | 17 | 2 | 0 |
 
@@ -60,9 +60,13 @@ What the first pass changed: the tracer baked no vehicle paths, so 21 vehicle re
 
 The second pass (`unit_set_seat`, 24 + 2 statements): x10 38 -> 14 MISSING, x20 18 -> 16. Each is now an ANIMATION loop row of the unit's `<seat> <weapon> idle` clip (Keyes `alert unarmed idle%1`, the marines `alert rifle idle` / `alert pistol idle`), ended by the unit's next recording or custom animation (the recording's own clips are of the seat's family) and resumed by `unit_stop_custom_animation`; `combat` ends it. cinematics.bin +8 KB with the first pass (79,960 -> 87,928 bytes, 1155 x10 rows) and cinematic_anims.pak +27 KB (1.23 -> 1.26 MB).
 
-Left, by what a player sees and hears: (1) the faces (`unit_set_emotion`, 16: Keyes and Cortana in the bridge close-ups); (2) `effect_new_on_object_marker` (x20, the chip insertion flash at the Chief's left hand, 1); (3) `render_lights` (x10 hangar, 2: only matters at OBJECT LIGHTING 'ROOM + ALL LAMPS'); (4) `sound_class_set_gain` (x10 2, x20 1: audio, session 4d); (5) the screen filters (x10 5, x20 3, x30 5: session b1). The 68 HYPOTHESIS rows of x10 are the recorded unit controls of bipeds (47: `recorded_paths.simulate_biped` walks the unit's own clips along the recording) and vehicles (21): verifying them against OpenCE's biped and vehicle physics is a separate project.
+The third pass (`effect_new_on_object_marker`, x20 2:12.8, the chip insertion at the Chief's left hand): MARKER_EFFECT 33 (`cinematic.c` OP_MARKER_EFFECT -> CINEMATIC_EFFECT_MARKER; `level.c cinematic_marker_effects` resolves the marker `left hand`, node 17 of the cyborg model, on the posed actor of the frame and starts the effect there, with its sound); x20 MISSING 16 -> 15. The row is a DEPARTURE: OpenCE attaches the effect to the node for its lifetime (`effects.c effect_new_attached_from_markers`), the port's does not follow it.
+
+Left, by what a player sees and hears: (1) the faces (`unit_set_emotion`, 16: Keyes and Cortana in the bridge close-ups); (2) `render_lights` (x10 hangar, 2: only matters at OBJECT LIGHTING 'ROOM + ALL LAMPS'); (3) `sound_class_set_gain` (x10 2, x20 1: audio, session 4d); (4) the screen filters (x10 5, x20 3, x30 5: session b1). The 68 HYPOTHESIS rows of x10 are the recorded unit controls of bipeds (47: `recorded_paths.simulate_biped` walks the unit's own clips along the recording) and vehicles (21): verifying them against OpenCE's biped and vehicle physics is a separate project.
 
 ## Unbooted
+
+* **Fidelity pass 3 (the chip insertion).** x20 at 2:12.8, as the Chief's left hand reaches the console: the chip insertion sound and its spark particles at the hand (not at the floor or the origin of the Chief). The sparks do not follow the hand afterwards (OpenCE's do). Needs cinematics.bin rebuilt.
 
 * **Fidelity pass 2 (the alert stance).** x10 from 0:23 (autumn_glory_2): Keyes in space stands alert (the alert idle, not the relaxed stand); at 1:43 Keyes on the bridge, at 2:22 the hangar marines, Johnson and the 12 grunts in `hangar_2` in the alert idle, Johnson and the grunts walking their recordings in the alert walk (a little slower and wary, not the relaxed walk); at 2:59 the grunts' `combat` (their normal idle again); x20 and the handover: Keyes and the Chief alert. If a unit T-poses or freezes in one frame the loop did not play (check `ANIMATION` rows with value[2] = 1 in the report). Needs cinematics.bin and cinematic_anims.pak rebuilt.
 
