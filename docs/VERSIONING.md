@@ -23,19 +23,24 @@ version numbers.
 
 ## When MAJOR / MINOR / PATCH change (pre-1.0 port)
 
-- **MAJOR** stays `0` until the whole campaign can be played from the first level to the last, with saves, on a disc.
-  `1.0.0` is the user's call, nobody else's. Going `0 -> 1` is the only MAJOR bump planned.
-- **MINOR** moves when the tester can see something new that is a milestone, not a tweak: a new playable map or level
-  group, a new gameplay system (vehicles, weapon set, cutscene system), or a change that breaks old saves or settings
-  (a `HALOCFG` `VERSION` or save format bump). A MINOR bump resets PATCH to `0`.
-- **PATCH** moves for everything else that ships in a tester build: fixes, tuning, performance work, asset rebuilds,
-  UI text. Most releases are PATCH.
+The version tracks how far the port is from the full game (the user's ruling 2026-10-21: "go by how far you think we are to having a full game").
 
-Between bumps the version does not move; the build number is what tells two images apart. Two images with the same
-`vX.Y.Z` and different `build` are different code.
+- **MAJOR** stays `0` until the whole game in `docs/plans/FULL_GAME_PLAN.md` is playable (the ten campaign maps on two discs, saves,
+  vehicles, multiplayer). `1.0.0` is the user's call, nobody else's.
+- **MINOR** is the tenths of the way to the full game: `0.3` is about 30 %. It is assessed against `docs/ROADMAP.md` and the plan's
+  effort table (about 40 weeks of work in total; work counted as done when it is coded and the user has booted it, not merely coded),
+  when the user asks or when a milestone closes. It never goes backwards. A MINOR bump resets PATCH to `0`.
+  Assessment 2026-10-21: about 30 %, so `0.3.0`. Done or mostly done: M0-M7 (a10 mission, weapons, death, saves, ten maps), the Warthog core,
+  the OpenCE biped mover, the CE fidelity work, the campaign compiler. Not done: AI vocals and pathfinding, new actor types, dropships,
+  the other vehicles, multiplayer, eight of the ten campaign maps, a boot-verified stable 30 fps.
+- **PATCH** moves for everything else that ships in a tester build: fixes, tuning, performance work, asset rebuilds, UI text.
+  Most releases are PATCH.
 
-The `HALOCFG` / save `VERSION` integers in `src/settings.c` are format versions for stored data. They are independent of
-this version and must not be derived from it.
+A change that breaks old saves or settings does not by itself move MINOR; it bumps the format `VERSION` integer in `src/settings.c` /
+the save code, which is independent of this version and must not be derived from it.
+
+Between bumps the version does not move; the build number is what tells two images apart. Two images with the same `vX.Y.Z` and a
+different `build` are different code.
 
 ## Build number rules
 
