@@ -1114,17 +1114,32 @@ static size_t sys_free_ram(void) {
  * its tables and the collision are read again (their derived tables are rebuilt by one code path); textures, VRAM (the PVR is not restarted), models,
  * animations, the model pak and the sound clips stay. 0 = the whole teardown and load of every level_view, as before the switch. */
 #ifndef LEVEL_RESIDENT_RETRY
-#define LEVEL_RESIDENT_RETRY 1
+#define LEVEL_RESIDENT_RETRY 0   /* OFF since the 2026-10-21 boot (build 82: a death ended on the title, "Campaign assets unavailable"); -DLEVEL_RESIDENT_RETRY=1 builds the quick retry, docs/PERF_NOTES.md "Resident retry" */
 #endif
 static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
+static const char *resident_why;   /* why the quick retry gave up (serial and the loading screen say so) */
 static uint8_t shield_fx_state;   /* the shield flare's shield.bin (plasma_shield.h): 0 untried, 1 read, 2 none (the map has no cyborg modifier shader); reset per map in load_assets */
 static unsigned resident_base_upfail;   /* UPFAIL (texture uploads that failed) of the last full load: a resident reload that fails more has no room for what the first load had, and does the full reload */
 static int resident_fallback_note;      /* 1: the loading screen says why this load is the full one (a resident reload ran short of texture memory) */
 static int sfx_up;            /* sfx_init succeeded in the load this level_view started with (a resident reload does not run it again) */
 static uint64_t load_phase_start, load_phase_prev;
+/* LOADTIME file rows: the time one file's open + read + parse took, summed (load_files_report prints "files = X ms of Y"). Serial only. */
+static uint64_t load_files_us;
+static unsigned load_files_rows;
+static void load_file_row(const char *label, uint64_t t0) {
+    const uint64_t us = timer_us_gettime64() - t0;
+    load_files_us += us;
+    load_files_rows++;
+    printf("LOADTIME   file %-18s %5lu.%lu ms\n", label, (unsigned long)(us / 1000), (unsigned long)(us % 1000 / 100));
+}
+#define LOAD_FILE(label, call) do { const uint64_t lf_t0 = timer_us_gettime64(); call; load_file_row(label, lf_t0); } while (0)
+static void load_files_report(void) {
+    printf("LOADTIME files = %lu.%lu ms in %u rows, of %lu ms since the load started\n", (unsigned long)(load_files_us / 1000), (unsigned long)(load_files_us % 1000 / 100),
+           load_files_rows, (unsigned long)(timer_ms_gettime64() - load_phase_start));
+}
 static void load_phase(const char *label) {
     uint64_t now = timer_ms_gettime64();
-    if (!label) { load_phase_start = load_phase_prev = now; return; }
+    if (!label) { load_phase_start = load_phase_prev = now; load_files_us = 0; load_files_rows = 0; return; }
     printf("LOADTIME %-20s %5lu ms  (total %5lu)\n", label, (unsigned long)(now - load_phase_prev), (unsigned long)(now - load_phase_start));
     load_phase_prev = now;
 }
@@ -1132,6 +1147,7 @@ static int load_assets(const char *name) {
     char path[96];
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
     loading_show("Loading level geometry",path);
+    const uint64_t t_dcb = timer_us_gettime64();
     FILE *f = fopen(path, "rb");
     if (!f)
         return -1;
@@ -1140,10 +1156,12 @@ static int load_assets(const char *name) {
     fseek(f, 0, SEEK_SET);
     bsp = memalign(32, (size_t)n);
     if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
+        printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
         fclose(f);
         return -1;
     }
     fclose(f);
+    load_file_row("bsp dcb", t_dcb);
     bsp_wound = *(uint32_t *)(bsp + 4) >= 3;
     bsp_strips = *(uint32_t *)(bsp + 4) >= 4;
     memcpy(counts, bsp + 8, sizeof(counts));
@@ -1189,6 +1207,7 @@ static int load_assets(const char *name) {
 
     if (!pak) {
         loading_show("Loading texture index","bitmaps.pak");
+        const uint64_t t_pak = timer_us_gettime64();
         pak = fopen(map_file("bitmaps.pak"), "rb");
         uint32_t head[2];
         if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4))
@@ -1199,6 +1218,7 @@ static int load_assets(const char *name) {
         textures = calloc(entry_count, sizeof(gpu_texture));
         if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
             return -1;
+        load_file_row("bitmaps.pak index", t_pak);
     }
     make_glass_header();
 
@@ -1237,6 +1257,7 @@ static int load_assets(const char *name) {
         }
     }
     snprintf(path, sizeof(path), "%s/bsp/%s.dcv", map_root(), name);
+    const uint64_t t_dcv = timer_us_gettime64();
     {
         FILE *pf = fopen(path, "rb");
         uint32_t head[3];   /* 'DCPV' | count | words (convert_collision.py); reading 16 bytes here left every PVS unloaded */
@@ -1263,7 +1284,9 @@ static int load_assets(const char *name) {
         }
         if (pf) fclose(pf);
     }
+    load_file_row("pvs dcv", t_dcv);
     snprintf(path, sizeof(path), "%s/bsp/%s.dco", map_root(), name);
+    const uint64_t t_dco = timer_us_gettime64();
     {
         FILE *of = fopen(path, "rb");
         uint32_t head[2];
@@ -1283,7 +1306,9 @@ static int load_assets(const char *name) {
         }
         if (of) fclose(of);
     }
+    load_file_row("owners dco", t_dco);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcn", map_root(), name);
+    const uint64_t t_dcn = timer_us_gettime64();
     {
         FILE *cf = fopen(path, "rb");
         uint32_t head[2];
@@ -1297,6 +1322,7 @@ static int load_assets(const char *name) {
             chunk_cone = NULL;
         }
         if (cf) fclose(cf);
+        load_file_row("cones dcn", t_dcn);
         /* the cell groups: consecutive chunks with one group number, their union box at the group's first chunk */
         if (chunk_cone && (chunk_group_first = malloc(counts[2] * sizeof(uint16_t))) && (group_box = malloc(counts[2] * sizeof(*group_box)))) {
             uint32_t first = 0;
@@ -1317,23 +1343,23 @@ static int load_assets(const char *name) {
         }
     }
     load_phase("pak/pvs/cones");
-    lm_layer_load(name);   /* bsp/<name>.dlu: the per-pixel lightmap layer's uv (a10_space), optional */
+    LOAD_FILE("lightmap uv dlu", lm_layer_load(name));   /* bsp/<name>.dlu: the per-pixel lightmap layer's uv (a10_space), optional */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
-    coll_load(path);   /* optional: without it walk mode falls back to the render triangles for floors */
+    LOAD_FILE("collision dcc", coll_load(path));   /* optional: without it walk mode falls back to the render triangles for floors */
     gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
-    objlight_load(&light_grid, path);   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
+    LOAD_FILE("object light dcl", objlight_load(&light_grid, path));   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
     snprintf(path, sizeof(path), "%s/bsp/%s.dyl", map_root(), name);
-    dynlight_load(&dyn_set, path);   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
+    LOAD_FILE("dyn lights dyl", dynlight_load(&dyn_set, path));   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcf", map_root(), name);
-    pfog_load(path);   /* optional: the BSP's planar fog (planarfog.h) */
-    att_load(name);   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
-    if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
+    LOAD_FILE("planar fog dcf", pfog_load(path));   /* optional: the BSP's planar fog (planarfog.h) */
+    LOAD_FILE("attachments att", att_load(name));   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
+    if (!asset_tag_count()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
     shield_fx_state = 0;   /* shield.bin is per map */
-    if (!map_data()->loaded) map_data_load();   /* the campaign start already read it (below), so the tags are set whether or not it is read here */
+    if (!map_data()->loaded) LOAD_FILE("map.bin", map_data_load());   /* the campaign start already read it (below), so the tags are set whether or not it is read here */
     if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
     map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
@@ -1356,7 +1382,7 @@ static int load_assets(const char *name) {
         return -1;
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) lamp_bake_apply();   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
     att_bind();   /* the attachment emitters' owner placements (the static placements exist now) */
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
     sky_available = 0;
@@ -1495,7 +1521,7 @@ static int load_assets(const char *name) {
         amove_set_heap_probe(sys_free_ram);
         snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);   /* DC (RAM, docs/PERF_NOTES.md): ~0.3-0.5 MB per BSP, the player walks in every one of them (it used to load only where a walking unit is placed); a short heap declines it and the old mover runs */
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n",path);   /* the props are features of the mover (stage 6): without them it would walk through every rock */
-        else amove_load(path);
+        else LOAD_FILE("mover dcm", amove_load(path));
     }
     load_phase("mover");
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
@@ -15491,12 +15517,13 @@ full_start:
     load_phase("video setup");
     memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
-    if (resident_fallback_note) { resident_fallback_note=0;loading_show("Reloading everything","texture memory ran short on the quick retry"); }
+    if (resident_fallback_note) { resident_fallback_note=0;loading_show("Reloading everything",resident_why ? resident_why : "the quick retry gave up"); }
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     controls_state_reset(&cstate);previous_start=1;
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets(name) < 0) {
+        if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         unload_assets();
         hud_shutdown();
         menu_pvr_start();
@@ -15505,7 +15532,13 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     if (resident_reload && prof_upload_fails > resident_base_upfail) {
         /* The kept VRAM left less room than a fresh PVR: a texture the first load had failed to upload. Before any frame shows, do the full load instead. */
         printf("RETRY: %lu texture uploads failed (the full load had %lu): full reload\n", (unsigned long)prof_upload_fails, (unsigned long)resident_base_upfail);
-        loading_show("Reloading everything","texture memory ran short on the quick retry");
+        resident_why = "texture memory ran short on the quick retry";
+        goto resident_fallback;
+    }
+    if (0) {   /* the quick retry gave up (resident_why): before any frame shows, the full load, as a death did before the quick retry */
+resident_fallback:
+        printf("RETRY: %s: full reload\n", resident_why);
+        loading_show("Reloading everything", resident_why);
         render_drain();
         sfx_shutdown();   /* the clips stay otherwise, and the full load runs sfx_init again */
         unload_assets();
@@ -15526,11 +15559,11 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     if(campaign_mode) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
-        if(!coll_loaded()) { paused=-1;goto cleanup; }
+        if(!coll_loaded()) { if (resident_reload) { resident_why = "collision did not load on the quick retry"; goto resident_fallback; } paused=-1;goto cleanup; }
         if(section_volume) { settle_in_volume(section_volume);section_volume=NULL; }   /* level select: only the first view of the new game */
         loading_error=0;
         PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups());PROFILE_JOB(FP_ACTORS, sync_actor_models());
-        if(loading_error) { paused=-1;goto cleanup; }
+        if(loading_error) { if (resident_reload) { resident_why = "an actor model did not load on the quick retry"; goto resident_fallback; } paused=-1;goto cleanup; }
         if(gameplay.player.dead) {
             /* Entered with a dead player (no transition can leave a death any more: campaign_events defers them to the revert, and the pause
              * menu restarts or quits the campaign): the unload dropped the body, dead camera and the clock (player_death_reset). Start the
@@ -15657,6 +15690,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
+    load_files_report();
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {

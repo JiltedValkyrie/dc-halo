@@ -21,8 +21,11 @@ def body(name, text=LEVEL):
 
 class ResidentRetryTests(unittest.TestCase):
     def test_kill_switch_gates_the_decision(self):
-        self.assertRegex(LEVEL, r"#ifndef LEVEL_RESIDENT_RETRY\n#define LEVEL_RESIDENT_RETRY 1\n#endif")
+        self.assertRegex(LEVEL, r"#ifndef LEVEL_RESIDENT_RETRY\n#define LEVEL_RESIDENT_RETRY [01]\b[^\n]*\n#endif")
         self.assertIn("!LEVEL_RESIDENT_RETRY", body("level_resident_ok"))
+
+    def test_default_is_off_after_the_build_82_boot(self):
+        self.assertRegex(LEVEL, r"#define LEVEL_RESIDENT_RETRY 0 ")   # the default after the build 82 boot
 
     def test_decision_needs_everything_the_revert_keeps(self):
         ok = body("level_resident_ok")
@@ -83,9 +86,20 @@ class ResidentRetryTests(unittest.TestCase):
 
     def test_hud_sound_tags_follow_the_map_even_when_map_data_is_already_read(self):
         # a10 -> a30: the campaign start read map.bin first, so the tags were never set and the shield sounds went silent
-        self.assertIn("if (!map_data()->loaded) map_data_load();", LEVEL)
+        self.assertIn("if (!map_data()->loaded) LOAD_FILE(\"map.bin\", map_data_load());", LEVEL)
         self.assertIn("if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)", LEVEL)
         self.assertIn("hud_sound_set_tags(hud_sound_default_tags);", body("level_set_map"))
+
+    def test_every_quick_retry_load_failure_falls_back_to_the_full_load(self):
+        # 2026-10-21 boot: a death on the quick retry ended on the title with "Campaign assets unavailable" (level_view returned -1)
+        view = body("level_view")
+        self.assertIn("if (resident_reload) { resident_why = \"the quick retry could not load the level\"; goto resident_fallback; }", view)
+        self.assertIn("if (resident_reload) { resident_why = \"collision did not load on the quick retry\"; goto resident_fallback; }", view)
+        self.assertIn("if (resident_reload) { resident_why = \"an actor model did not load on the quick retry\"; goto resident_fallback; }", view)
+        block = view[view.index("resident_fallback:"):]
+        block = block[:block.index("goto full_start;")]
+        for step in ("RETRY: %s: full reload", "sfx_shutdown();", "unload_assets();", "hud_shutdown();", "resident_reload = 0;", "resident_fallback_note = 1;"):
+            self.assertIn(step, block)
 
     def test_sfx_silence_does_not_unload(self):
         silence = body("sfx_silence", SFX)
