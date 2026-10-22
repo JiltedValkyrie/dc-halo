@@ -1,0 +1,154 @@
+# Dreamcast Magic (extras model viewer + main menu restyle)
+
+Status: G0 design + census 2026-10-22 (session dc-halo-40), approved by the lead (dc-halo-3d) as an EXTRAS mode. Nothing coded yet.
+
+**DEPARTURE, not OpenCE.** OpenCE has no model viewer and no MCC/Infinite style menu. The user asked for both (2026-10-22). It is a separate
+mode reached from the main menu. It never runs during a game, it writes nothing to saves, and gameplay stays byte for byte the same
+(G2 adds a hash pin test). README and ROADMAP will mark it EXTRAS / DEPARTURE when it lands.
+
+## What the user asked for
+
+- A main-menu entry, DREAMCAST MAGIC. It shows one model at a time, at the best quality the port can draw: Halo's best LOD, full-size textures (512 where authored), detail map and reflection on.
+- Tabs: HEROES (the Halo ring is in this tab), HUMANS, COVENANT, VEHICLES, WEAPONS, PROPS.
+- Controls:
+  - Right stick orbits the camera around the model, so the backdrop shows behind it.
+  - Left stick pans the camera. The pan is clamped so the model never leaves the screen completely.
+  - LT/RT zoom. Zoom goes close enough to read a 512x512 hero texture.
+  - Y shows or hides the controls text. The text is the size of the ammo/grenade counter.
+  - Buttons follow the player's control scheme and remap.
+- D-pad left/right changes the backdrop: Pillar of Autumn space (a10), a30, b30 (Silent Cartographer), a50 (lead's pick, c10 if a50 does not fit), and a plain grey ramp.
+- No LODs. Mips are picked by the distance from the camera to the model's nearest surface, not to its centre.
+- A modern Halo (MCC / Infinite) look for the whole main menu, using the small weapons font in places.
+
+User rulings, 2026-10-22:
+1. The gallery is an exception to the "no super high on characters / vehicles" ruling. It shows Halo's own best LOD from the tag. Gameplay is unchanged.
+2. The whole gallery (disc 1 and disc 2 models) goes on both discs.
+
+## Lead's conditions
+
+- Separate mode. No change to gameplay.
+- Same render path as the game: `draw_regions`, `model_tier_geom`, detail through `draw_hero_detail` / `draw_model_detail`, reflection through `load_model_env`.
+- Idle pose: the OpenCE stand-seat idle where the graph has one, else the bind pose. Each entry states which.
+- Own pak and an empty world. No BSP, so no `level_view`. The 11.0 MiB map floors are not raised.
+- Mip bias only in gallery mode. It uses per-polygon TSP bits 11:8 (KOS `pvr.h:623` `PVR_TA_PM2_MIPBIAS`, `pvr_poly_cxt_t.txr.mipmap_bias`). Everywhere else it stays `PVR_MIPBIAS_NORMAL`.
+
+## Pieces
+
+| piece | what | waits on |
+|---|---|---|
+| G0 | this doc + census | - |
+| G1 | `tools/assets/build_gallery.py`: manifest + one `gallery/` pak set per disc. Reuses `convert_models` / `convert_bitmaps` / `convert_anims`, with no model duplicated in another tool | ce's models.pak tier split (piece A), c5's vehicle hand-cut paths |
+| G2 | `gallery_load` (no BSP), a texcap exemption only while the gallery is open, drawing through the same path, mip-bias table, gameplay hash pin test | G1 |
+| G3 | orbit / pan / zoom camera (SH4ZAM mat3x4 pattern from `scene.c`), controls text, scheme mapping | G2 |
+| G4 | backdrops: a10 `draw_space_*`; a30/b30/a50 `gsky_draw` with `sky_index` set by the viewer; grey ramp | G2 |
+| G5 | main menu restyle, its own patch, last. An ASCII layout mock goes to the user before any code | user OK on the mock |
+
+Each piece goes to the lead as `D:/tmp/patches/40_<piece>.patch`, verified in a clean copy.
+
+## Hardware limits that shape it
+
+- **PVR max texture side is 1024.** `halo_inner_ring` is authored 2048x128, so it loads as 1024x128: half the detail across the ring. `halo_outer_ring` (1024x512) fits.
+- **The 256 texture cap.** `TEXCAP_MAX_SIDE 256` (`src/texcap.h:19`) drops every 512 level. The gallery needs its own exemption, active only in gallery mode. Gameplay keeps the cap.
+- **VRAM is about 1.8 MB at 640x480.** One model is resident at a time. A 512 VQ base map with mips is about 89 KB.
+- **The mip bias moves the hardware's choice; it does not pick a level.** The PVR picks a mip per pixel. The gallery sets D-adjust from the distance between the camera and the nearest surface, so a close zoom stays sharp and an orbit stays shimmer-free. G2 brings the table (nearest-surface distance -> bias).
+- **LT/RT are digital** (cut at > 64 in `controls_dc.c`), so zoom moves at a fixed rate while the trigger is held.
+
+## Census (session 55, 2026-10-22, from export/3d + tag presence over the ten maps)
+
+"top" = the best LOD Halo ships for the model (tris / verts). Textures = the authored base maps; detail and cube maps are not counted. Disc 1 = a10 a30 a50 b30 b40, disc 2 = c10 c20 c40 d20 d40.
+
+Model -> graph is the `antr_tag` of the model rows in the same files. Idle comes from the stand-seat stance rows in `assets_build/*/anims.json` (`convert_anims.bake_stances`, the OpenCE `units.h` stand seat, idle slot), checked 2026-10-22:
+- **stand idle**: the unarmed row.
+- **stand idle (weapon row)**: the graph has idle only under weapon labels. The gallery uses the first one with empty hands.
+- **bind**: no stand seat.
+
+### HEROES
+
+| model | disc | top | base textures | idle |
+|---|---|---|---|---|
+| characters/cyborg (Master Chief) | 1+2 | 2016t / 2256v | cyborg 512x512 | stand idle |
+| characters/cortana | 1+2 | 2223t / 1735v (CE); the port shows the H2 swap, 2551t | cortana_body 512x512 | stand idle |
+| characters/captain (Keyes) | 1+2 | 1309t / 1036v | captain_body 512x256, head 256 | stand idle |
+| cinematics/johnson (Sgt. Johnson) | 1+2 | count at G1 | count at G1 | stand idle (own johnson graph) |
+| characters/monitor (343 Guilty Spark) | 2 | not in export (count at G1) | - | stand idle |
+| scenery/halo/halo (the ring) | 1 | 1894t / 1330v | halo_inner_ring 2048x128 -> 1024x128, outer 1024x512 | bind |
+
+### HUMANS
+
+| model | disc | top | base textures | idle |
+|---|---|---|---|---|
+| characters/marine | 1+2 | 4256t / 3616v | faces 128 | stand idle |
+| characters/marine_armored | 1+2 | 3771t / 3783v | faces 128 | stand idle (marine graph) |
+| characters/crewman | 1 | 2008t / 1578v | crewman_body 512x256 | stand idle (marine graph) |
+| characters/pilot | 1 | 2036t / 1747v | pilot_body 512x512 | bind (only the x30 cinematic graph, no stand seat) |
+| characters/captain_ingame/fatigues | 2 | not in export | - | stand idle (marine graph) |
+
+### COVENANT
+
+| model | disc | top | base textures | idle |
+|---|---|---|---|---|
+| characters/elite | 1+2 | 3014t / 2920v | elite_torso 512x256, rest 256 | stand idle (weapon row) |
+| characters/elite_special | 1+2 | 1050t / 1167v | elite_special 512x512 | stand idle (weapon row, elite graph) |
+| characters/grunt | 1+2 | 2602t / 2295v | 256 | stand idle (weapon row) |
+| characters/jackal | 1+2 | 2677t / 2660v | 256 | stand idle (weapon row) |
+| characters/hunter | 1+2 | 2006t / 2170v | 256 | stand idle (weapon row) |
+| characters/engineer | 1 | 700t / 588v | engineer 512x512 | bind (no graph built) |
+
+Flood and Sentinels (disc 2; not in export, counted at G1): flood_infection, floodcarrier, floodcombat_human, floodcombat elite and flood_captain all have a stand idle; sentinel has one in a weapon row. **Open for the user:** the asked tabs have no FLOOD tab. The proposal is to list them at the end of COVENANT, with the small font tagging them FLOOD / FORERUNNER.
+
+### VEHICLES (all bind: no stand seat in their graphs)
+
+| model | disc | top | base textures |
+|---|---|---|---|
+| vehicles/warthog | 1+2 | 3430t / 4337v | warthog 512x512 |
+| vehicles/scorpion | 1 | 1966t / 2395v | scorpion_body 512x512 |
+| vehicles/pelican | 1+2 | 4469t / 5668v | pelican 512, pelican_bay 512 |
+| vehicles/fighterbomber (Longsword) | 1+2 | 2514t / 4217v | fighterbomber 512, fb_cockpit 512 |
+| vehicles/lifepod | 1 | 7486t / 10613v | lifepod 512, lifepod_interior 512 |
+| vehicles/banshee | 1+2 | 2732t / 2206v | banshee 512x512 |
+| vehicles/ghost | 1+2 | 2162t / 2551v | ghost 512x512 |
+| vehicles/wraith | 1+2 | 2379t / 2862v | wraith 512x512 |
+| vehicles/c_dropship (+ cd_gun) | 1+2 | 2956t / 3056v (+280t) | c_dropship 512x512 |
+| vehicles/c gun turret | 1+2 | 924t / 1208v | 256 |
+
+### WEAPONS (world models, bind; the fp models have no arms, so they are left out)
+
+| model | disc | top | base textures |
+|---|---|---|---|
+| assault rifle | 1+2 | 764t / 819v | assault_rifle_fp 512x512 |
+| pistol | 1+2 | 787t / 1033v | pistol 512x512 |
+| sniper rifle | 1+2 | 1380t / 1564v | sniper_rifle 512x512 |
+| rocket launcher | 1+2 | 1468t / 1822v | rocket_launcher 512x512 |
+| needler | 1+2 | 608t / 760v | needler 512x512 |
+| plasma pistol | 1+2 | 772t / 736v | plasma_pistol 512x512 |
+| plasma rifle | 1+2 | 1029t / 1070v | plasma_rifle_fp 512x512 |
+| energy sword | 1+2 | 128t / 136v | energy_sword 128x128 |
+| frag grenade | 1+2 | 168t / 158v | frag_grenade 256x256 |
+| plasma grenade | 1+2 | 138t / 106v | plasma_grenade 256x256 |
+| shotgun, flamethrower, fuel rod gun | 2 | not in export (count at G1) | - |
+
+### PROPS (bind, except where the device graph has a pose; checked at G1)
+
+| model | disc | top | base textures |
+|---|---|---|---|
+| scenery/vehicles/lifepod_crashed | 1 | 6954t / 10015v | 512 x2 |
+| scenery/vehicles/pelican_crashed | 1+2 | 4277t / 5429v | 512 x2 |
+| scenery/vehicles/lifepod_atmosphere_entry | 1 | 2234t / 2700v | lifepod_burn 512 |
+| levels/a10/devices/lifepod device | 1 | 1679t / 1960v | lifepod 512 |
+| levels/a30/devices/torpedo_bridge | 1 | 1566t / 3168v | 512x256 |
+| levels/b40/devices/holo halo ring | 1+2 | 1748t / 1200v | ring 2048x128 -> 1024x128 |
+| levels/b40/devices/holo halo control | 1+2 | 344t / 354v | 512x512 |
+| levels/b40/devices/holo halo solar system | 1+2 | 1008t / 614v | solar_system 512x512 |
+
+## Size estimate (to be measured in G1)
+
+- About 8-10 MB of gallery paks per disc. The full set is on both discs (user ruling 2).
+- Biggest single resident model: the lifepod, about 180 KB VRAM (its two 512 maps with mips, plus detail/cube) and about 0.45 MB RAM of geometry.
+- The backdrop sky adds up to about 0.5 MB VRAM. Both fit in the 640x480 pool with the menu shell unloaded.
+
+## Open items
+
+- Cortana: show the H2 swap (the model the port uses) or her Halo CE model (2223t)? Proposal: the H2 swap, labelled HALO 2 MODEL, because the gallery shows what the port uses.
+- Flood / Sentinel placement (above).
+- Models not in export/3d (all disc 2): counted when G1 builds them.
+- The menu restyle mock (G5) goes to the user first.
