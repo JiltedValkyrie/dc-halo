@@ -403,7 +403,7 @@ def classify(scene, tags, streams):
     for r in rows:
         if r["op"] == bc.SOUND and r["aux"] > 0 and row_end(r) > scene["duration"]:
             r["status"] = "DEPARTURE"
-            r["notes"].append(f"ends {row_end(r) - scene['duration']} ticks after the scene: the port stops it with the scene (level.c dialogue_stop after play_campaign_scene); OpenCE lets it finish")
+            r["notes"].append(f"ends {row_end(r) - scene['duration']} ticks after the scene: the port stops it with the scene (level.c dialogue_stop after play_campaign_scene); OpenCE lets it finish. DOCUMENTED DEPARTURE (decided 2026-10-22): the level load takes seconds of wall time and ADPCM cannot resume mid-clip")
             findings["past_end"] += 1
     # looping sounds: stream length against the next starts and the scene end, the two slots of dialogue.c
     music = sorted((r for r in rows if r["op"] == bc.MUSIC), key=lambda r: r["tick"])
@@ -426,7 +426,7 @@ def classify(scene, tags, streams):
         r["end"] = end_hi
         if end_hi > scene["duration"]:
             r["status"] = "DEPARTURE"
-            r["notes"].append(f"the stream runs {end_lo - scene['duration']}..{end_hi - scene['duration']} ticks past the scene end: the port stops it with the scene (dialogue_music_kill), OpenCE lets it play on")
+            r["notes"].append(f"the stream runs {end_lo - scene['duration']}..{end_hi - scene['duration']} ticks past the scene end: the port stops it with the scene (dialogue_music_kill), OpenCE lets it play on. DOCUMENTED DEPARTURE (decided 2026-10-22): OpenCE has no load gap here and the port's level load takes seconds, and ADPCM cannot resume mid-clip without decoder state")
             findings["music_past_end"] += 1
     scene["streams"] = dict(peak=simulate_pool(scene, music, findings))   # most streams in use at once (the same sound again replaces itself)
     # ducking (sound_manager.c refresh_sounds :3355-3366, :3429-3443): while a scripted dialogue sound plays, every other class is scaled toward 0.7
@@ -486,6 +486,36 @@ def index_dialogue_flags(map_name):
             if struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[6] & 0x80}
 
 
+def scene_ambience(map_name, count):
+    """Per scene (the shipped campaign/cinematics.bin): the BSPs it shows in order (the start BSP, then each BSP event) with what the map's sfx/ambient.bin and ambient_report.json
+    hold for them: background sound palettes with a sound, sound scenery loops, resident bytes of the BSP's loop and detail blocks. level.c cinematic_ambience_enter plays
+    them (piece D2). Empty rows without the bank or the cinematics file."""
+    import struct
+    import ambient_bank as ab
+    root = ROOT / "assets_build" / map_name
+    cine, bank = root / "campaign" / "cinematics.bin", root / "sfx" / "ambient.bin"
+    if not cine.exists() or not bank.exists():
+        return [[] for _ in range(count)]
+    data, banks = cine.read_bytes(), ab.read_bank(bank.read_bytes())
+    report = json.loads((root / "ambient" / "ambient_report.json").read_text()) if (root / "ambient" / "ambient_report.json").exists() else {}
+    resident = report.get("resident_bytes_per_bsp", {})
+    names = [b["name"] for b in banks["bsps"]]
+    n = struct.unpack_from("<I", data, 8)[0]
+    at = 24 + 16 * n
+    row = struct.Struct("<4I8f")
+    out = []
+    for scene in range(min(n, count)):
+        first, rows, _, start = struct.unpack_from("<4I", data, 24 + 16 * scene)
+        order = [start & 0xFF] + [e[2] for e in (row.unpack_from(data, at + row.size * i) for i in range(first, first + rows)) if e[1] == 1]
+        seen = []
+        for b in order:
+            if b < len(names) and names[b] not in [s["bsp"] for s in seen]:
+                bsp = banks["bsps"][b]
+                seen.append(dict(bsp=names[b], palettes=sum(1 for p in bsp["palette"] if p >= 0), ssce=len(bsp["ssce"]), resident=resident.get(names[b], 0)))
+        out.append(seen)
+    return out
+
+
 def index_priorities(map_name):
     """{snd! tag: the sound class priority} of the shipped dialogue_index.bin (pak bits 4-6, src/dialogue.c PAK_PRIO_SHIFT); 0 for an index built before piece E."""
     import struct
@@ -518,6 +548,8 @@ def analyze(map_name):
             if f and r["op"] in (bc.SOUND, bc.MUSIC):
                 snd = r["arg"] if r["op"] == bc.SOUND else loop_snd.get(r["arg"])
                 f["gain_applied"] = snd in ratios and abs(ratios[snd] - f["gain"]) < 0.02
+    for scene, ambience in zip(data["scenes"], scene_ambience(map_name, len(data["scenes"]))):
+        scene["ambience"] = ambience
     prios = index_priorities(map_name)
     for scene in data["scenes"]:
         for r in scene["rows"]:
@@ -571,7 +603,7 @@ def render(data, tags):
            "Event: CONFIRMED = the port starts the same sound from the same script call at that tick, and lets it play for the length OpenCE waits for; DEPARTURE = it is cut, "
            "evicted, skipped or runs past the scene (the notes say how); HYPOTHESIS = not verifiable from the data. \"Sounds different by\" lists how the sound itself differs, "
            "whatever the event: S = a source object, OpenCE spatializes it and the port plays it centred (a row without baked distances), G = the snd!'s gain modifier is not 1 and the port does not apply it, "
-           "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the missing ambience are "
+           "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the ambience are "
            "scene-wide, listed under each scene." + nl]
     for scene in data["scenes"]:
         s = data["summary"][scene["name"]]
@@ -601,6 +633,11 @@ def render(data, tags):
         feet = scene["footsteps"]
         steps = sum(len(f["events"]) for f in feet)
         played = sum(len(f["events"]) for f in feet if f.get("opence_foot") and f.get("port_foot"))
+        amb = scene.get("ambience", [])
+        out.append("* Ambience (game_sound.c game_sound_update :820-927; the sound code has no cinematic gate): " + (", ".join(
+            f"{a['bsp']} ({a['palettes']} background sound palettes, {a['ssce']} sound scenery loops, {a['resident'] // 1024} KB of loops and details)" if a["resident"] else f"{a['bsp']} (none)" for a in amb)
+            + ". Played by level.c cinematic_ambience_enter at each BSP and ambient_frame from the shot's camera: the camera's cluster background sound and the 2 nearest sound scenery loops, at most 6 loop voices (4 pooled streams + 6 loops = 10 of the AICA's 64 channels, footsteps and effect clips on top)."
+            if amb else "not read (no ambient bank or cinematics file)."))
         shuffles = sum(f.get("turn_shuffles", 0) for f in feet if f.get("opence_foot"))
         no_foot = sum(len(f["events"]) for f in feet if not f.get("opence_foot"))
         silent = sum(len(f["events"]) for f in feet if f.get("opence_foot") and not f.get("port_foot"))

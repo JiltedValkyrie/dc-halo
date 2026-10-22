@@ -162,6 +162,14 @@ class A10Tests(unittest.TestCase):
         shipped = [r for r in (row.unpack_from(data, at + row.size * i) for i in range((len(data) - at) // row.size)) if r[1] == 7 and r[4] >= 0]
         self.assertTrue(shipped and all(r[5:7] == (3.0, 20.0) for r in shipped), "rebuild the campaign data: the shipped SOUND rows have no distances")
 
+    def test_the_scenes_show_the_bsps_whose_ambience_the_port_plays(self):
+        """Piece D2 (2026-10-22): level.c cinematic_ambience_enter runs the ambient bank of every BSP a scene shows; the BSPs and what they hold come from the shipped bank."""
+        bsps = {s["name"]: [(a["bsp"], a["ssce"]) for a in s["ambience"]] for s in self.data["scenes"]}
+        self.assertEqual(bsps["x10"], [("a10_space", 0), ("a10b", 16), ("x10hangar", 31), ("a10a", 15)])
+        self.assertEqual(bsps["x20"], [("a10b", 16)])
+        self.assertEqual(bsps["x30"], [("a10g", 0), ("a10_space", 0)])
+        self.assertTrue(all(a["resident"] > 0 for s in self.data["scenes"] for a in s["ambience"] if a["bsp"] != "a10_space"))
+
     def test_the_pooled_streams_lose_nothing_in_a_scene(self):
         """Piece E (2026-10-22): four pooled streams (dialogue.c); the peak of x10 / x20 / x30 is 4, so no line is cut, no loop evicted, none refused, and the index carries the class priorities."""
         for name, summary in self.data["summary"].items():
