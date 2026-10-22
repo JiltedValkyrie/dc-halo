@@ -152,10 +152,14 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if(action!=6) audio_shutdown();", main_c)
         self.assertIn("if(action!=6) audio_init();", main_c)
         g = function("level_gallery")
-        self.assertIn("loading_set_tick(gallery_music_tick);", g)
+        self.assertIn("loading_set_tick(audio_music_loading_tick);", g)
+        self.assertIn('audio_music_stats_reset("GALLERY");', g)
+        self.assertIn("audio_music_stats_line(", g)
+        self.assertIn("audio_music_cycle()", g)
+        self.assertIn("audio_music_track_count() > 1", g)   # the track button only when a second song exists
+        self.assertIn("ACT_JUMP", function("gallery_controls_draw"))
         self.assertIn("loading_set_tick(NULL);", g[g.rindex("for (;;)"):])
         self.assertIn("audio_poll();", function("gallery_music_tick"))
-        self.assertIn("GALLERY music underrun", function("gallery_music_tick"))
         for name in ("gallery_load_entry", "gallery_open_map", "gallery_disc_maps"):   # the reads that do not go through loading_read feed it too
             self.assertIn("gallery_music_tick();", function(name), name)
         for name in ("level_gallery", "gallery_load_entry", "gallery_open_map", "gallery_close_map"):

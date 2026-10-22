@@ -18402,7 +18402,6 @@ static float gallery_radius;               /* the model's bounding radius about 
 static char gallery_note[96];              /* the last load's failure, shown by the picker */
 static float gallery_surface = -1.0f;      /* this frame: the distance along the view to the model under the reticle, -1 a miss (gallery_probe) */
 static float gallery_nearest = -1.0f;      /* ... and from the eye to the model's nearest vertex */
-static uint64_t gallery_poll_ms;           /* the last music refill (gallery_music_tick): the underrun row */
 static void gallery_music_tick(void);
 static pvr_poly_hdr_t gallery_grey_header; /* the grey ramp: untextured, opaque */
 
@@ -18588,17 +18587,10 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
     if (near2 < 1e29f) gallery_nearest = shz_sqrtf(near2);
 }
 
-/* The title music (audio.c) keeps playing through the gallery (user 2026-10-22: "Don't clear it while loading between models. Let it loop."):
- * the loading reads call this after every 64 KB chunk (loading_set_tick), the gallery's own reads and frames call it too. A gap longer than the
- * stream's buffer (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16) may have run it dry: GALLERY music underrun, on the serial line. */
-#define GALLERY_MUSIC_GAP_MS 300u
-static void gallery_music_tick(void) {
-    const uint64_t now = timer_ms_gettime64();
-    if (gallery_poll_ms && now - gallery_poll_ms > GALLERY_MUSIC_GAP_MS)
-        printf("GALLERY music underrun risk: %lu ms between refills (%s)\n", (unsigned long)(now - gallery_poll_ms), loading_last_stage());
-    gallery_poll_ms = now;
-    audio_poll();
-}
+/* The music (audio.c, 4d's read-ahead stream) keeps playing through the gallery (user 2026-10-22: "Don't clear it while loading between models. Let it
+ * loop."): the loading reads call audio_music_loading_tick after every 64 KB chunk (loading_set_tick, 128 KB top-ups), the gallery's own plain reads
+ * and every frame pump it once with audio_poll. The counters (late / dry polls, ring misses) are audio_music_stats_line's. */
+static void gallery_music_tick(void) { audio_poll(); }
 
 /* The placement in one list, as draw_models' per placement tail draws a near mesh: the bind pose, the fixed sun (no light grid without a BSP), the
  * Xtreme tier, the full reflection level, and the object detail queued for draw_detail. */
@@ -18727,7 +18719,7 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
     rect(312, 238, 16, 4, 0xc0ffffff);
     float y = 300;
-    rect(30, y - 8, 520, 172, 0x90000000);
+    rect(30, y - 8, 520, 206, 0x90000000);
     hud_small_text(40, y, label, 0xffffffff); y += 18;
     if (gallery_surface >= 0.0f)
         snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE %.3f WU   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
@@ -18746,7 +18738,15 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     gallery_binding_pair(map, ACT_GRENADE, ACT_SWITCH_GRENADE, a, sizeof(a));
     snprintf(line, sizeof(line), "BACKDROP: %s (%s)", a, gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
-    snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff);
+    snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    const char *track = audio_music_track_name(audio_music_track());
+    if (audio_music_track_count() > 1) {   /* the second song exists on this disc */
+        controls_binding_text(map, ACT_JUMP, a, sizeof(a));
+        snprintf(line, sizeof(line), "MUSIC: %s   %s: NEXT TRACK", track ? track : "-", a);
+    } else
+        snprintf(line, sizeof(line), "MUSIC: %s", track ? track : "-");
+    hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); hud_small_text(40, y, line, 0xffffd796); }   /* VERBOSE: poll gap max, late / dry polls, ring misses, reads */
 }
 
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
@@ -18812,7 +18812,8 @@ static uint16_t gallery_disc_maps(void) {
 
 int level_gallery(const controls_t *controls, const video_t *video) {
     if (!GALLERY_MODE) return 0;
-    printf("GALLERY enter: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    printf("GALLERY enter: %lu KB RAM free (the music's 256 KB read-ahead ring is already taken from it), %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    audio_music_stats_reset("GALLERY");
     static controls_t default_controls;
     static int default_controls_ready;
     if (!default_controls_ready) {
@@ -18863,8 +18864,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     hud_init();
     shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
     focal = 320.0f * half.cos * shz_invf(half.sin);
-    gallery_poll_ms = 0;
-    loading_set_tick(gallery_music_tick);   /* the title music keeps playing through every load (main.c leaves it running) */
+    loading_set_tick(audio_music_loading_tick);   /* the music keeps playing through every load (main.c leaves it running) */
     static const char *const vmu_lines[] = { "PUSH BUTTON", "TO TOGGLE", "HUD" };
     vmu_text_show(vmu_lines, 3);
     vmu_buttons_begin();
@@ -18929,6 +18929,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             if (co.pressed & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
             if (co.pressed & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
             show_text = gallery_hud_toggle(show_text, vmu_pressed, (co.pressed & (1u << ACT_SWITCH_WEAPON)) != 0);
+            if ((co.pressed & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
             if ((co.pressed & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
                 const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
                 const float to[3] = { p.x, p.y, p.z };
@@ -18959,6 +18960,11 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     asset_tagindex_close();     /* reopened by the next load (load_assets, level_campaign): every leave ends in the same state */
     hud_shutdown();
     menu_pvr_start();
+    {
+        char stats[160];
+        audio_music_stats_line(stats, sizeof(stats));
+        printf("GALLERY music: %s\n", stats);
+    }
     printf("GALLERY leave: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return 0;
 }
