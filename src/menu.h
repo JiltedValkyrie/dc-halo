@@ -121,7 +121,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_COUNT 11
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT 8      /* Balanced: 16 + SOFT LIMBS (v28, user 2026-10-21; 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
+#define VIDEO_SHADOW_DEFAULT 10     /* Balanced: 16 + LIGHT LIMBS (v29, user 2026-10-21; 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */

@@ -1,7 +1,9 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 28   /* v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
+#define VERSION 29   /* v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
+                      * 8 VOLUME, 16 VOLUME; old_preset_values, shadows28); bytes unchanged.
+                      * v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
                       * (was 60% / 6 / 6 / 36 / 8 blobs / 9 / FINE VISOR: old_preset_values); bytes unchanged.
                       * v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
                       * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
@@ -52,11 +54,15 @@ static int video_preset_of_v9(const video_t *v) {
     return -1;
 }
 
+/* OBJECT SHADOWS each preset stored through HALOCFG v28 (Performance OFF, Balanced 16 + SOFT LIMBS, Fidelity 8 VOLUME, Xtreme 16 VOLUME): old_preset_values reads
+ * every older value as these, its last line moves them to the current preset's. */
+static const uint8_t shadows28[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
+
 /* For preset p, undo every later change of a value the preset stores that a save of `version` predates, so an old preset save still reads as that
  * preset. Each HALOCFG step that moves a preset's stored value adds ONE line here (order free: each maps its old value to the preset's current one). */
 static void old_preset_values(video_t *w, int p, int version) {
     /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
-    if (version < 20 && w->object_shadows == 3 && video_presets[p].object_shadows >= VIDEO_SHADOW_CAST) w->object_shadows = video_presets[p].object_shadows;
+    if (version < 20 && w->object_shadows == 3 && shadows28[p] >= VIDEO_SHADOW_CAST) w->object_shadows = shadows28[p];
     /* v25 (user 2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
     if (version < 25 && p == VIDEO_PRESET_PERFORMANCE) {
         if (w->anti_aliasing == VIDEO_AA_2X) w->anti_aliasing = video_presets[p].anti_aliasing;
@@ -64,7 +70,7 @@ static void old_preset_values(video_t *w, int p, int version) {
     }
     if (version < 25 && p == VIDEO_PRESET_DEFAULT) {
         if (w->reflection_environment == VIDEO_REFL_BASIC) w->reflection_environment = video_presets[p].reflection_environment;
-        if (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2) w->object_shadows = video_presets[p].object_shadows;
+        if (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2) w->object_shadows = shadows28[p];
         if (w->reflection_distance == 0) w->reflection_distance = video_presets[p].reflection_distance;
     }
     if (version < 25 && p == VIDEO_PRESET_FIDELITY) {
@@ -73,10 +79,10 @@ static void old_preset_values(video_t *w, int p, int version) {
     }
     /* v24: Balanced stored 8 (2), now 4 VOLUME; Fidelity stored 16 CAST, now 8 VOLUME (Xtreme's 16 VOLUME moved from 5 to 7 in the raw remap of
      * settings_unpack, so it needs no line here) */
-    if (version < 24 && w->object_shadows == 2 && video_presets[p].object_shadows == VIDEO_SHADOW_VOLUME_4) w->object_shadows = VIDEO_SHADOW_VOLUME_4;
-    if (version < 24 && w->object_shadows == VIDEO_SHADOW_CAST && video_presets[p].object_shadows == VIDEO_SHADOW_VOLUME_8) w->object_shadows = VIDEO_SHADOW_VOLUME_8;
+    if (version < 24 && w->object_shadows == 2 && shadows28[p] == VIDEO_SHADOW_VOLUME_4) w->object_shadows = VIDEO_SHADOW_VOLUME_4;
+    if (version < 24 && w->object_shadows == VIDEO_SHADOW_CAST && shadows28[p] == VIDEO_SHADOW_VOLUME_8) w->object_shadows = VIDEO_SHADOW_VOLUME_8;
     /* v23: Xtreme stored 16 CAST, now 16 VOLUME */
-    if (version < 23 && w->object_shadows == VIDEO_SHADOW_CAST && video_presets[p].object_shadows == VIDEO_SHADOW_VOLUME) w->object_shadows = VIDEO_SHADOW_VOLUME;
+    if (version < 23 && w->object_shadows == VIDEO_SHADOW_CAST && shadows28[p] == VIDEO_SHADOW_VOLUME) w->object_shadows = VIDEO_SHADOW_VOLUME;
     /* v21: Xtreme stored PARTICLES 2 (128), now 3 (XTREME) */
     if (version < 21 && w->particles == 2 && video_presets[p].particles == VIDEO_PARTICLE_XTREME) w->particles = VIDEO_PARTICLE_XTREME;
     /* v22: Fidelity and Xtreme stored OBJECT LIGHTING LIGHTMAP, now LIGHTMAP + LIGHTS */
@@ -93,10 +99,13 @@ static void old_preset_values(video_t *w, int p, int version) {
         if (w->detail_distance == 2) w->detail_distance = q->detail_distance;
         if (w->bump_distance == 2) w->bump_distance = q->bump_distance;
         if (w->object_distance == 3) w->object_distance = q->object_distance;
-        if (w->object_shadows == 2 || (version < 25 && (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2))) w->object_shadows = q->object_shadows;
+        if (w->object_shadows == 2 || (version < 25 && (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2))) w->object_shadows = shadows28[p];
         if (w->reflection_distance == 1 || (version < 25 && w->reflection_distance == 0)) w->reflection_distance = q->reflection_distance;
         if (w->reflection_armour == VIDEO_REFL_MEDIUM) w->reflection_armour = q->reflection_armour;
     }
+    /* v29 (user 2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS
+     * (was 16 + SOFT LIMBS, 8 VOLUME, 16 VOLUME). Every line above reads an old preset value as its v28 value (shadows28), this one on to the current. */
+    if (version < 29 && w->object_shadows == shadows28[p]) w->object_shadows = video_presets[p].object_shadows;
 }
 
 /* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
@@ -381,6 +390,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         int res = m->video.res_index;
         video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
         m->video.res_index = res;
+    }
+    if (version < 29) {   /* a preset save takes the preset's soft limb OBJECT SHADOWS; a hand-picked value stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
     menu_sanitize(m);
     return 0;

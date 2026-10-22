@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 28 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 29 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -291,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 29;
+    blob[4] = 30;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -318,11 +318,11 @@ int main(void) {
      * hand-picked mix with 16 keeps straight-down 16. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
-    assert(a.video.object_shadows == VIDEO_SHADOW_VOLUME_8);   /* 16 CAST until v24 */
+    assert(a.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);   /* 16 CAST until v24 */
     a.video.object_shadows = 3;
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_VOLUME_8);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     a.video.particles = 0;   /* hand-picked */
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
@@ -336,12 +336,12 @@ int main(void) {
      * (16) too; a hand-picked 16 CAST stays; a v23 save keeps what it stored. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
-    assert(a.video.object_shadows == VIDEO_SHADOW_VOLUME && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && video_shadow_volume[VIDEO_SHADOW_CAST] == 0);
+    assert(a.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && video_shadow_volume[VIDEO_SHADOW_CAST] == 0);
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     for (int version = 20; version <= 22; version++) {
         settings_pack(&a, blob); blob[4] = (uint8_t)version;
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     }
     settings_pack(&a, blob);   /* v23: a hand-picked 16 CAST on top of Xtreme stays (CUSTOM) */
     menu_init(&b);
@@ -349,7 +349,7 @@ int main(void) {
     a.video.object_shadows = 3;
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     a.video.object_shadows = VIDEO_SHADOW_CAST; a.video.particles = 0;   /* hand-picked at v22: stays 16 CAST */
     settings_pack(&a, blob); blob[4] = 22;
     menu_init(&b);
@@ -359,7 +359,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     settings_pack(&a, blob); blob[4] = 22;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_VOLUME_8);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     /* Version 24: 4 / 8 / 16 VOLUME at 5 / 6 / 7. A v23 Balanced save (8) takes 4 VOLUME, a v23 Fidelity save (16 CAST) 8 VOLUME, a v23 Xtreme save
      * (16 VOLUME at index 5) stays Xtreme at 7; a hand-picked v23 16 VOLUME stays 16 VOLUME; a hand-picked 8 stays 8. */
     menu_init(&a);
@@ -371,12 +371,12 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_VOLUME_8);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
     a.video.object_shadows = 5;
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     a.video.particles = 0;   /* hand-picked 16 VOLUME */
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
@@ -421,7 +421,7 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS &&
-           b.video.object_shadows == VIDEO_SHADOW_SOFT && b.video.reflection_distance == 4);   /* and on to the v28 Balanced */
+           b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT && b.video.reflection_distance == 4);   /* and on to the v28 Balanced */
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
     settings_pack(&a, blob); blob[4] = 24;
@@ -483,7 +483,7 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     assert(a.video.draw_distance == VIDEO_DRAW_INDEX(40) && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_bump_distance[a.video.bump_distance] == 3.0f && video_object_distance[a.video.object_distance] == 24.0f &&
-           a.video.object_shadows == VIDEO_SHADOW_SOFT && video_reflection_distance[a.video.reflection_distance] == 24.0f &&
+           a.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_reflection_distance[a.video.reflection_distance] == 24.0f &&
            a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && a.video.object_detail == 1 &&
            a.video.particles == 1 && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
@@ -492,7 +492,7 @@ int main(void) {
     settings_pack(&a, blob);
     blob[4] = 27;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
     a.video.particles = 0;   /* hand-picked: keeps its v27 values */
     settings_pack(&a, blob);
     blob[4] = 27;
@@ -511,7 +511,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 28 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 29 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -519,7 +519,28 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    /* Version 29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
+     * 8 VOLUME, 16 VOLUME). A v28 save of an old preset loads as the preset; a hand-picked mix keeps its shadows. */
+    {
+        static const int v28_shadows[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
+        assert(video_presets[0].object_shadows == VIDEO_SHADOW_SOFT && video_presets[1].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
+               video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+        for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
+            menu_init(&a);
+            video_apply_preset(&a.video, pr);
+            a.video.object_shadows = v28_shadows[pr];
+            settings_pack(&a, blob);
+            blob[4] = 28;
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == pr && b.video.object_shadows == video_presets[pr].object_shadows);
+            a.video.particles = (a.video.particles + 1) & 3;   /* hand-picked: keeps its v28 shadows */
+            settings_pack(&a, blob);
+            blob[4] = 28;
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_shadows == v28_shadows[pr]);
+        }
+    }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

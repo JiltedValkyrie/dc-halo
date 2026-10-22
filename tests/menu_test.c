@@ -196,7 +196,7 @@ int main(void) {
            !m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 &&   /* 3 wu detail (v25) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
-           m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && m.video.object_shadows == 0 &&   /* the fixed sun, no object shadows */
+           m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && m.video.object_shadows == VIDEO_SHADOW_SOFT &&   /* the fixed sun, the lowest soft shadows (v29) */
            video_object_distance[m.video.object_distance] == 24.0f && !m.video.armour_detail);   /* no Chief detail map */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
@@ -206,7 +206,7 @@ int main(void) {
            video_bump_distance[m.video.bump_distance] == 12.0f && m.video.reflection_environment == VIDEO_REFL_FULL &&   /* v25: bump 12 wu */
            m.video.reflection_vehicles == VIDEO_REFL_MEDIUM && m.video.reflection_armour == VIDEO_REFL_FULL &&   /* v25: REAL, NEAR */
            video_reflection_distance[m.video.reflection_distance] == 16.0f &&
-           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_VOLUME_8 &&   /* LIGHTMAP + LIGHTS (HALOCFG v22); 8 VOLUME (v24) */
+           m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&   /* LIGHTMAP + LIGHTS (HALOCFG v22); 16 + LIGHT LIMBS (v29) */
            m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 55.0f && m.video.armour_detail);
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
@@ -215,7 +215,7 @@ int main(void) {
            m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&   /* OBJECT DETAIL XTREME: the Chief's super high geometry */
            video_detail_distance[m.video.detail_distance] == 24.0f && video_bump_distance[m.video.bump_distance] == 24.0f &&
            video_reflection_distance[m.video.reflection_distance] == 24.0f && m.video.anti_aliasing == VIDEO_AA_2X &&
-           video_object_distance[m.video.object_distance] == 0.0f && m.video.object_shadows == VIDEO_SHADOW_VOLUME &&
+           video_object_distance[m.video.object_distance] == 0.0f && m.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
            m.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL &&   /* FAR; 16 VOLUME; ROOM + ALL LAMPS (HALOCFG v26) */
            m.video.particles == VIDEO_PARTICLE_XTREME && video_particle_cap[VIDEO_PARTICLE_XTREME] == 256);   /* PARTICLES XTREME (HALOCFG v21) */
     tap(&m, INPUT_ACCEPT);   /* A wraps */
@@ -261,15 +261,17 @@ int main(void) {
     /* the round shadow is straight down on 4 / 8 / 16; "16 CAST" (Fidelity) and "16 VOLUME" (Xtreme) take OpenCE's shadow vector. Volumes: the heroes on
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
-    assert(video_presets[1].object_shadows == VIDEO_SHADOW_SOFT && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
-           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 4);
+    /* user 2026-10-21 (HALOCFG v29): Performance the lowest soft shadows, Balanced / Fidelity / Xtreme the top one (16 + LIGHT LIMBS); the hard VOLUME values stay selectable */
+    assert(video_presets[0].object_shadows == VIDEO_SHADOW_SOFT && video_presets[1].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
+           video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
+           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_SOFT_LIGHT && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 4);
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 3 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0) && video_shadow_soft[i] <= 3);
-    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows] == (p == VIDEO_PRESET_PERFORMANCE));
+    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (p == VIDEO_PRESET_PERFORMANCE ? 1 : 3));
     assert(VIDEO_SHADOW_SOFT_FULL == VIDEO_SHADOW_COUNT - 2 && VIDEO_SHADOW_SOFT_LIGHT == VIDEO_SHADOW_COUNT - 1 &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
            !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
@@ -329,7 +331,7 @@ int main(void) {
     assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
     tap(&m, INPUT_DOWN);   /* OBJECT SHADOWS */
     assert(m.video_row == 2);
-    for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     tap(&m, INPUT_RIGHT);
     assert(m.video.object_shadows == 1);
