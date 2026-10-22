@@ -240,7 +240,7 @@ is no cover action of its own: the "cover" is the flee action with panic type no
 - On arrival the spot is not re-tested; a target that can see the cowering Jackal ends the cower through the sight rule.
 - The cower faces the target's last known point, not OpenCE's approach point (the path from the target to the spot).
 - The retry stamp is kept per actor slot (`ai_state_t.cover_last`, 32 x int32), not per unit row (rows have no spare bytes, up to 1280 rows x 2). A new actor in a slot may wait out a stale stamp, under 1 s.
-- **Not yet (J2c):** when no cover spot is found, OpenCE panics (`actor_action_try_to_panic` type 4: a forced 6 s flee without shooting, then a panicked cower of `cowering time` 4-6 s). The port fights on.
+- When no cover spot is found, OpenCE panics (`actor_action_try_to_panic` type 4): done in J2c below.
 - Elites have their own shield cower (`actor_type_elite.c:103-105`) and cover seeking: not in this package.
 
 **Data and RAM.** No weapons.bin change: the defense row fields came with J2a v7. No data rebuild and no floor change. `gameplay_actor_t` stays 424 B:
@@ -252,3 +252,87 @@ the phase is two more bits in `dcrouch` (`GP_DCROUCH_SEEK` 8, `GP_DCROUCH_COWER`
 - `tests/gameplay_test.c jackal_cower`: a cowering Jackal crouches and fires no shot, then stands and fights out of it (also with `JACKAL_CROUCH=0`).
 
 **Unbooted.** Jackals running to cover and cowering in a30 / a50 / b30 / b40 / c10 / c40 / d20 firefights, and how often the 6 wu search finds a spot on real firing positions.
+
+## J2c implemented (2026-10-22): Jackal panic
+
+Jackals with a v7 defense row now panic as OpenCE's `jackal_decide_action` does. A panic stimulus sets a panic type; the transition starts a flee in
+panic mode: no shot, the look on the movement, crouched when it stands. The flee ends in a panicked cower of `cowering time` (4-6 s for every Jackal).
+Kill switch: `-DJACKAL_PANIC=0` (default 1, `src/ai.c`). It is separate from `JACKAL_CROUCH` and `JACKAL_COVER`.
+
+**Stimuli modelled** (CONFIRMED = the code says so; HYPOTHESIS = a port reading):
+
+| Type | Stimulus | OpenCE | Port |
+|---|---|---|---|
+| 1 damage (not forced) | hit this decision, recent body damage > `panic damage threshold` (minor 0.2, major 0.8) | `actions.c:1138-1175`, `actor_stimulus.c:653` | `GP_DCROUCH_DAMAGED`, set in `cause_damage`, read and cleared by `ai.c cover_tick` (stimuli last one decision, `actors.c:1962-1963`) |
+| 3 friend killed (not forced) | a non-enemy dies within 8 wu; its killer is visible and faces the actor; roll < `friend killed panic chance` (0.2). `more flags` is 0 in every Jackal actr, so no group panic | `actor_stimulus.c:727-758` | `ai.c panic_from_death`. HYPOTHESIS: the killer counts when it is the actor's one target, which it sees (GP_SIGHT_FRESH) and which faces it (J2a's quantized facing) |
+| 4 no cover (forced) | J2b found no cover spot | `actions.c:1840-1849` | `cover_tick` -> `try_to_panic(4, forced)` |
+| 6 platoon retreat (forced) | the platoon flagged `flee upon maneuvering` maneuvers | `actor_stimulus.c:1068-1097`, `encounters.c:3942-3945` | `ai_op` AI_OP_RETREAT |
+| 8 leader killed (forced) | a non-enemy of the actr's `leader type` (elite) dies; roll < `leader killed panic chance` (minor 0.4, major 0.2) | `actor_stimulus.c:698-771` | `panic_from_death`. HYPOTHESIS: OpenCE only asks that the leader is one of the actor's props (no distance); the port takes a leader within 18 wu, its sensing range |
+| 10 delayed projectile attached (forced, blind) | a stuck grenade, or needles that will super-detonate | `actions.c:1177-1216`, `actors.c:1792-1804` | `gameplay_actor_attached_delayed` (grenade defs, GP_PF_WILL_SUPER) |
+
+**The transition and the flee.**
+- Transition (`actions.c:1707-1775`): a panic flee already running only takes the higher type. A failed flee holds panics off for 7 ticks (`last_flee_failed_time`). Types >= 4 force the flee: `forced_flee_ticks` 180.
+- `try_to_panic` (`actions.c:3688-3711`, `action_flee.c:343-395`): a blind type stands still for 45 ticks with chance 0.4. A setup that finds no spot fails without the failure stamp.
+- Panic spot (`actor_firing_position.c:1032-1033`, `:1405-1496`, `:715-773`, `:440-447`, `:2335-2356`):
+  - candidates: the squad's defending-guard groups, free, not discarded, within 15 wu;
+  - path term: < 4 rejected, < 8 `(d-4)*2`, else `(15-d)*8/7`;
+  - target term: < 4 rejected, < 7 `(t-4)*10/3`, else 10;
+  - approach term: `1 - closest/(0.8*target distance)` > 0.5 rejected, else `+(1-p)*8`;
+  - hidden: +12; in sight: rejected.
+  - A forced flee keeps rejected spots, and with nothing in range takes a random candidate.
+- Flee (`action_flee.c:419-764`):
+  - forced ticks count down;
+  - a blind flee stays forced and ends when the projectile is gone;
+  - at a spot while forced: on to another;
+  - not forced: done, and each timeslice an exposed spot is dropped for another;
+  - no spot: unable to flee (the stamp) -> the fight.
+- Panicked cower (`action_guard.c:271-350`, `:598-656`):
+  - `rand(cowering time) x 30` ticks, crouched, no shot;
+  - the Jackal's emerge rule is not for it (`actor_type_jackal.c:94-96`);
+  - it leaves early when its target sees it (`actions.c:1484-1487`);
+  - at the end its spot is discarded.
+
+**HYPOTHESIS / Dreamcast departures.**
+- Straight 2D distance stands for the path distance. The path cost around the target (the 6 wu, weight 10 "attractor", `path.c:1343-1367`) is not modelled; the approach term uses the straight walk.
+- One line-of-sight verdict: hidden = +12 (`from_cover`); `obstructed` / `to_cover` / `occluded` are not told apart. At most 4 rays per pick.
+- A rejected spot in a forced flee ranks below every unrejected one (OpenCE's ordering of rejected spots is not traced).
+- The flee target is the actor's current target (`a->last_target`), not the stimulus prop (the port has one target per actor).
+- The panicked cower counts down every tick (OpenCE's countdown gate `path_begun && actor+0x484` is unclear).
+- A death is noticed when the dead slot is first seen dead by `ai_update` (`ai_state_t.dead_seen`), not through the death scream / perception refresh.
+- Panic state lives per slot in `ai_state_t.panic[32]` (12 B each): `flee_failed`, `cower`, `type`, `forced`, `pending`, `stationary`.
+
+**Not modelled** (with the reason):
+- Surprise panic (type 7): actr flag bit 10 is off in every Jackal actr.
+- Friend fleeing (type 2): needs `more flags` bit 5, which is 0.
+- Attached melee attacker (11): the port has no infection latch (I1).
+- Burning (12): the port has no flaming death.
+- Unopposable enemy (5, `actions.c:4262-4296` evasion): not in this package.
+- Blind panic's "running blindly" movement: the port flees to a spot like any panic.
+
+**Data.** The defense row's spare byte is now `leader_kind` (the actr `leader type` as a GP kind + 1; elite for both Jackals). weapons.bin
+stays v7 and every size stays the same (before = after on all ten maps: a10 21540, a30 28536, a50 29000, b30 30060, b40 36692, c10 34940,
+c20 27228, c40 44220, d20 39664, d40 35436), so the floors are unchanged. A v7 file exported before J2c has 0 there: no leader panic until the
+weapons step runs again. The loader refuses a leader kind > 32 and `cowering time` out of 0..60 s.
+
+**RAM.** `gameplay_actor_t` stays 424 B: two more `dcrouch` bits, `GP_DCROUCH_PANIC` 32 and `GP_DCROUCH_DAMAGED` 64. `ai_state_t` grows by
++388 B (`panic[32]` x 12 B + `dead_seen`), held twice (live + checkpoint) = 776 B. No VMU save change.
+
+**J2b change.** A flee standing still now crouches too (`action_flee.c` control: `stationary_crouch` TRUE for the cover flee as well).
+
+**Tests.**
+- `tests/ai_test.c jackal_panic` (b30 weapons.bin with the leader byte):
+  - damage panic: the spot, the cower 4-6 s counting down, the end and its discard;
+  - under the threshold, or not hit this decision: no panic;
+  - the early end when seen;
+  - the type 4 fallback runs forced for 6 s;
+  - the 7 tick failure stamp;
+  - a stuck projectile: forced while it hangs, the cower when it is gone;
+  - leader killed: about 0.4, none 25 wu off;
+  - friend killed: about 0.2, none when the killer looks away;
+  - the flagged platoon retreat, and none for an unflagged one;
+  - `JACKAL_PANIC=0`.
+- `jackal_cover` expects the type 4 fallback.
+- `tests/gameplay_test.c jackal_cower`: a panicked flee fires no shot.
+- `tests/test_weapons.py test_defense_leader_kind`.
+
+**Unbooted.** Jackals breaking and running from a stuck plasma grenade, from a dead Elite, and when no cover is near, in a30 / a50 / b30 / b40 / c10 / c40 / d20.

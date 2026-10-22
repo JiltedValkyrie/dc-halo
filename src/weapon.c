@@ -252,7 +252,8 @@ int weapon_defs_load(const void *data, uint32_t size) {
         wpn_defense_t d;
         memcpy(&d, p + h.defense_off + i * sizeof(d), sizeof(d));
         if (!finite_bits(&d.threshold_attacking, 18) || d.min_crouch_time < 0.0f || d.min_stand_time < 0.0f || d.change_facing_stand_time < 0.0f ||
-            d.stationary_facing_angle < 0.0f || d.stationary_facing_angle > 3.1416f) return -1;
+            d.stationary_facing_angle < 0.0f || d.stationary_facing_angle > 3.1416f || d.leader_kind > 32u || d.cower_time[0] < 0.0f ||
+            d.cower_time[1] < d.cower_time[0] || d.cower_time[1] > 60.0f) return -1;   /* J2c: a leader kind, the panicked cower in ticks of a u16 */
     }
     for (unsigned i = 0; i < h.damage_count; i++) {
         wpn_damage_def_t d;

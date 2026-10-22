@@ -661,6 +661,17 @@ class C40WeaponsBinTests(unittest.TestCase):
 class AllMapsTests(unittest.TestCase):
     """Every map's weapons.bin has eight records, the first four always present, and consistent indices."""
 
+    def test_defense_leader_kind(self):
+        """J2c: a defense row's third byte is the actr `leader type` as a GP kind + 1 (the Jackals: elite); 0 in a v7 file exported before J2c."""
+        self.assertEqual(struct.calcsize(ex.DEFENSE), 76)
+        self.assertEqual(ex.LEADER_KINDS["elite"], 4)   # src/gameplay.h GP_ELITE
+        paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        for path in paths:
+            for row in Bin(path).defenses:
+                self.assertIn(row[2], (0, 4 + 1), path.parent.name)
+
     def test_every_map(self):
         paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
         if not paths:

@@ -245,7 +245,9 @@ typedef struct {
 #define WPN_DEFENSE_FIXED_CROUCH_FACING 4u         /* actr flag 29 (actor_moving.c:3443-3449, actor_looking.c:1868-1919) */
 #define WPN_DEFENSE_CROUCH_HIDING_UNOPPOSABLE 8u   /* actr flag 23 (action_guard.c cowering crouch; J2b) */
 typedef struct {
-    uint8_t crouch_type, flags, pad[2];
+    uint8_t crouch_type, flags;
+    uint8_t leader_kind;   /* J2c: the actr `leader type` as a gameplay.h GP_* kind + 1, 0 none (actor_stimulus.c:698-771); 0 in a v7 file from before J2c */
+    uint8_t pad;
     float threshold_attacking, threshold_defending;   /* `attacking / defending crouch threshold` */
     float min_crouch_time, min_stand_time;            /* the defensive crouch hold (actor_perception.c:3648-3679) */
     float stationary_facing_angle, change_facing_stand_time;

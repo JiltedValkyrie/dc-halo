@@ -115,6 +115,19 @@ typedef struct {
     uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
 } ai_encounter_state_t;
+/* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
+ * (action_flee.c:343-395 forced_flee_ticks = 6 x 30) */
+enum { AI_PANIC_DAMAGE = 1, AI_PANIC_FRIEND_KILLED = 3, AI_PANIC_NO_COVER = 4, AI_PANIC_PLATOON = 6, AI_PANIC_LEADER_KILLED = 8, AI_PANIC_ATTACHED = 10 };
+#define AI_PANIC_FORCED_TICKS 180
+typedef struct {
+    int32_t flee_failed;     /* last_flee_failed_time + 1, 0 none (actions.c:1707-1775 skips a panic for 7 ticks after a failed flee) */
+    uint16_t cower;          /* ticks of the panicked cower left (action_guard.c:297-303 rand(cowering time) x 30) */
+    uint8_t type;            /* the panic flee's panic type (actions.c:264 _actor_panic_*), 0 none */
+    uint8_t forced;          /* forced_flee_ticks (action_flee.c:343-395: 6 s when forced) */
+    uint8_t pending;         /* stimuli.panic_type of the next decision, the highest raised (actor_stimulus.c) */
+    uint8_t stationary;      /* flee_stationary_ticks of a blind panic (action_flee.c:374-378) */
+    uint8_t pad[2];
+} ai_panic_t;
 /* The per-spawn tables (unit[], service[]) are one heap block of `rows` entries, sized by ai_reset to the campaign's spawn rows rounded up to 32 (package rows plus the runtime
  * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1280 (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
  * The struct holds pointers: never copy it with `=`; ai_state_copy is the one deep copy (the checkpoint), ai_state_release frees the block. */
@@ -132,6 +145,10 @@ typedef struct {
     /* J2b: emotions.last_active_cover_seeking_time per actor slot (actions.c:1820-1825), the tick of the last cover attempt, 0 none. By slot, not by unit row: the
      * unit table has rows for every spawn (up to 1280, twice with the checkpoint) and no spare bytes; a slot's next actor may wait out a stale stamp (under 1 s). */
     int32_t cover_last[GP_MAX_ACTORS];
+    /* J2c: the panic of the actor in each slot (OpenCE stimuli.panic_type, the flee state's panic_type / forced_flee_ticks / flee_stationary_ticks, the
+     * guard's cower_ticks, last_flee_failed_time), by slot as cover_last; dead_seen: the slots whose death src/ai.c has already told the living about. */
+    ai_panic_t panic[GP_MAX_ACTORS];
+    uint32_t dead_seen;
 } ai_state_t;
 /* Copies every field of src into dst, the unit and service tables included, into dst's own block (made or resized to src's rows): 0, or -1 when that block cannot be
  * allocated (dst is then unchanged). dst and src never share a block. */
