@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custom_models as cm  # noqa: E402
+import convert_bitmaps as cbm  # noqa: E402   (encode_hero512 / HERO512_DATA_INDEX: the cutscene-only 512 px entry)
 
 ROOT = Path(__file__).resolve().parents[2]
 # (target path, material) whose texture also gets the cutscene-only 512 px entry (src/hero512.h, convert_bitmaps.encode_hero512): Cortana's H2 map, 512 px in her
