@@ -5863,9 +5863,10 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 
 /* SOFT SELF-SHADOW (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:819-892 render_object_shadow_end
  * hands the shadow box to structure_render_shadow, the BSP only). For a cutscene character (shadow_soft_hero), every vertex below a limb along the
- * shadow direction is darkened by a feathered column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
- * HEAD_SS_OUTER, holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below the limb and easing out to nothing at its end. A limb's own vertices never
- * take its column (the head's ramp in as below). Per vertex: three dots, then per limb one subtract (most limbs stop there) and a smoothstep (SH4ZAM).
+ * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
+ * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
+ * end. A column starts at its limb's centre, except the head's: at the neck's base (HEAD_SS_COLLAR), so the jaw and chin are never in it. A limb's own
+ * vertices never take its column. Per vertex: three dots, then per limb one subtract (most limbs stop there) and a smoothstep (SH4ZAM).
  * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
  * heroes' head, neck, torso, both arms (sv_four_limbs), another character's five largest node spheres (sv_pick_nodes); 2 ("16 + FULL LIMBS") up to
@@ -5873,19 +5874,21 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * OpenCE's shadow vector (the room's light, leaning up to 45 degrees from the vertical: object_lights.c:2354-2368, objlight.c shadow_dir) instead of down.
  * Cost: up to HEAD_SS_MAX columns per vertex of at most SOFT_CASTERS characters, CPU only; VERBOSE "soft" ms. */
 #define HEAD_SS_NODE 12
+#define HEAD_SS_NECK 9
 #define HEAD_SS_MAX 14        /* columns a character takes at most: shadow_volume.h SV_HERO_NODES */
-#define HEAD_SS_INNER 0.9f    /* 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"): a wider dark core ... */
-#define HEAD_SS_OUTER 2.0f    /* 1.8 ... */
+#define HEAD_SS_INNER 1.1f    /* 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"), 0.9 / 2.0 after it; 1.1 / 1.5 for "a bit more defined,
+                              * not so feathered" (user boot 2026-10-21, 2a33b5d): a wide core and a narrow edge */
+#define HEAD_SS_OUTER 1.5f
 #define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
-#define HEAD_SS_HOLD 0.3f     /* x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
-#define HEAD_SS_DARK 0.8f     /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 for "the centres should be darker" */
-#define HEAD_SS_START 0.7f    /* x the head sphere radius below its centre: the head's own vertices (jaw, helmet bottom, neck seal) start taking the shadow;
-                              * 0.35 shaded Keyes from his lower eye down (user boot 2026-10-21: the parts should shade the body, not the face) */
-#define HEAD_SS_RAMP 0.3f     /* ... reaching full over this much more (no hard line across the helmet) */
-#define HEAD_SS_TOP 0.5f      /* x the limb sphere radius: the column fades in below the limb's centre instead of starting hard at its height (a vertex
-                              * bobbing across that plane with the animation flickered, user boot 2026-10-21) */
-/* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss) */
-typedef struct { float lt, lu, lw, inner, outer, outer2, start, ramp, top; uint8_t node; } head_ss_limb_t;
+#define HEAD_SS_HOLD 0.5f     /* x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
+#define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
+                              * "too dark ... somewhere in between": 0.65 */
+#define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
+                              * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
+#define HEAD_SS_TOP 0.25f     /* x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
+                              * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
+/* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss); from: how far below lt the column starts; r: the sphere's radius */
+typedef struct { float lt, lu, lw, from, r, inner, outer, outer2, top; uint8_t node; } head_ss_limb_t;
 static struct { int on, count; float dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
@@ -5940,11 +5943,22 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         l->inner = HEAD_SS_INNER * r;
         l->outer = HEAD_SS_OUTER * r;
         l->outer2 = l->outer * l->outer;
-        l->start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
-        l->ramp = hero && n == HEAD_SS_NODE ? 1.0f / (HEAD_SS_RAMP * r) : 0.0f;   /* 0: the other limbs' own vertices never take their column */
+        l->from = 0.0f;
+        l->r = r;
         l->top = 1.0f / (HEAD_SS_TOP * r);
     }
     if (!head_ss.count) return;
+    if (hero) {   /* the head's column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
+        head_ss_limb_t *head = NULL, *neck = NULL;
+        for (int i = 0; i < head_ss.count; i++) {
+            if (head_ss.l[i].node == HEAD_SS_NODE) head = &head_ss.l[i];
+            else if (head_ss.l[i].node == HEAD_SS_NECK) neck = &head_ss.l[i];
+        }
+        if (head) {
+            const float from = neck ? neck->lt + HEAD_SS_COLLAR * neck->r - head->lt : head->r;
+            head->from = from > 0.0f ? from : head->r;   /* a light from below the head (the axis turned): the old head radius */
+        }
+    }
     head_ss.on = 1;
     mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
     soft_figure_t *f = &soft_figures[soft_casters++];
@@ -5968,16 +5982,12 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
         float dark = 0.0f;
         for (int j = 0; j < head_ss.count; j++) {
             const head_ss_limb_t *l = &head_ss.l[j];
-            const float t = vt - l->lt;   /* distance below the limb along the shadow direction */
-            if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
-            /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed
-             * a neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
-            const float own_ramp = own == l->node ? shz_saturatef((t - l->start) * l->ramp) : 1.0f;
-            if (own_ramp <= 0.0f) continue;
+            const float t = vt - l->lt - l->from;   /* distance below the column's start along the shadow direction */
+            if (t <= 0.0f || t >= HEAD_SS_LENGTH || own == l->node) continue;   /* a limb's own vertices never take its column (the face stays lit) */
             const float perp2 = shz_vec2_magnitude_sqr(shz_vec2_init(vu - l->lu, vw - l->lw));
             if (perp2 >= l->outer2) continue;
             const float core = 1.0f - shz_smoothstepf_safe(shz_sqrtf(perp2), l->inner, l->outer);   /* the feathered edge */
-            const float s = core * own_ramp * shz_saturatef(t * l->top) * (1.0f - shz_smoothstepf_safe(t, HEAD_SS_HOLD * HEAD_SS_LENGTH, HEAD_SS_LENGTH));
+            const float s = core * shz_saturatef(t * l->top) * (1.0f - shz_smoothstepf_safe(t, HEAD_SS_HOLD * HEAD_SS_LENGTH, HEAD_SS_LENGTH));
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
