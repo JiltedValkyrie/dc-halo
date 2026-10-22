@@ -120,6 +120,9 @@ static unsigned vehicle_gun_player_held;   /* CE fidelity G / V1: the seated pla
 static float vehicle_gun_player_aim[3];
 static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons: tests/vehweapon_test.c (test_weapons.py VehicleWeaponTests) */
 static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test.c test_runover */
+typedef struct { float seat[3]; int vi; } vehicle_exit_ctx_t;   /* level.c */
+static int vehicle_hull_solid(unsigned type) { (void)type; return 0; }   /* VEHICLES B: no hulls in this harness (tests/test_vehcoll.py) */
+static int vehicle_hull_inside(int vi, const float p[3]) { (void)vi; (void)p; return 0; }
 static uint32_t vehicle_armed_types(void) { return 0; }   /* no weapons.bin here: no type is armed */
 static vehicle_action_t vehicle_offer;
 static float vehicle_player_last[3];

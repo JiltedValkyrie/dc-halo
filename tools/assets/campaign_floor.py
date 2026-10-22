@@ -67,6 +67,7 @@ def floors(name, anims_path=None, root=None):
         actors.setdefault(spawn["bsp"], set()).add(spawn["model"])
     campaign_bytes = sum(p.stat().st_size for p in (src / "campaign").glob("*.bin")) + (src / "campaign" / f"{name}.dccp").stat().st_size
     bodymesh = (src / "bodymesh.bin").stat().st_size if (src / "bodymesh.bin").exists() else 0   # per map, loaded with weapons.bin (level.c)
+    vehcoll = vehicle_collision_bytes(src)   # the ship hulls (VEHICLES B): per map, loaded with vehicles.bin
     out = {}
     with apath.open("rb") as stream:
         for bsp_index, bsp in enumerate(json.loads((src / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))):
@@ -89,9 +90,20 @@ def floors(name, anims_path=None, root=None):
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,
-                            bodymesh_bytes=bodymesh,
-                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh)
+                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll,
+                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll)
     return out
+
+
+def vehicle_collision_bytes(src):
+    """Main RAM of the ship hulls (src/vehcoll.c vehcoll_load, VEHICLES B): vehcoll.pak + vehfeat.pak read in place, a bipmove part per hull part and ONE decode cache
+    (VEHCOLL_SURF_SLOTS / LEAF_SLOTS are half the scenery cache's, counted here at the scenery cache's size: an upper bound). 0 without vehcoll.pak."""
+    import struct
+    pak, feat = src / "vehcoll.pak", src / "vehfeat.pak"
+    if not pak.exists() or not feat.exists():
+        return 0
+    parts, = struct.unpack_from("<I", feat.read_bytes(), 8)
+    return pak.stat().st_size + feat.stat().st_size + (parts * ba.MOVER_PART_BYTES + ba.MOVER_OBJECT_CACHE_BYTES if parts else 0)
 
 
 def main(argv):

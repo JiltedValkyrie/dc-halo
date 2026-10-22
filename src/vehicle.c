@@ -63,6 +63,10 @@ int vehicle_type_simulated(const dcvh_type_t *t) {
     return t->vehicle_type == 1 && !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
 }
 
+int vehicle_runs_over(const dcvh_type_t *t) {
+    return vehicle_type_simulated(t) || (t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && !(t->type_flags & DCVH_TYPE_PHYS_OLD));
+}
+
 int vehicle_type_fixed(const dcvh_type_t *t) {
     return t->vehicle_type == DCVH_VEHICLE_TURRET;
 }
@@ -1116,6 +1120,14 @@ void vehicle_model_to_world(const vehicle_defs_t *defs, const vehicle_t *v, cons
     vput(out, vframe_world(&f, vget(local)));
 }
 
+void vehicle_model_matrix(const vehicle_defs_t *defs, const vehicle_t *v, float m[12]) {
+    vframe_t f = vframe_of(defs, v);
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) m[r * 4 + c] = f.F.elem2D[c][r];
+        m[r * 4 + 3] = r == 0 ? f.origin.x : r == 1 ? f.origin.y : f.origin.z;
+    }
+}
+
 static const dcvh_seat_t *seat_row(const vehicle_defs_t *defs, const vehicle_t *v, int seat) {
     const dcvh_type_t *t = &defs->types[v->type];
     return seat >= 0 && seat < (int)t->seat_count ? &defs->seats[t->first_seat + seat] : NULL;
@@ -1221,7 +1233,7 @@ int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, co
                     vehicle_runover_t *out) {   /* physics.c :1059-1195, see vehicle.h */
     if (!vs || !defs || !base || !out || vi < 0 || vi >= VEHICLE_MAX) return 0;
     const vehicle_t *v = &vs->v[vi];
-    if (!v->created || v->parent || v->at_rest || v->type >= defs->type_count || !vehicle_type_simulated(&defs->types[v->type])) return 0;
+    if (!v->created || v->parent || v->at_rest || v->type >= defs->type_count || !vehicle_runs_over(&defs->types[v->type])) return 0;
     const dcvh_type_t *t = &defs->types[v->type];
     if (!defs->spheres || !t->sphere_count || (uint32_t)t->first_sphere + t->sphere_count > defs->sphere_total) return 0;
     float bc[3];
@@ -1320,7 +1332,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     vframe_t f = vframe_of(defs, v);
     const float lateral = shz_fabsf(marker->pos[1]);
     const float reach = lateral + body->radius + 0.1f;          /* |seat marker lateral offset| + the body's radius + 0.1 (spec D8), from the centre line */
-    shz_vec3_t cand[5];
+    shz_vec3_t cand[7];
     int n = 0;
     if (hint) {                                                 /* where the exit clip leaves the Chief, accepted only beside the seat, never over the hull */
         shz_mat3x3_t M;
@@ -1331,6 +1343,12 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], reach, marker->pos[2]));      /* left (model y is the left axis) */
     cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], -reach, marker->pos[2]));     /* right */
     cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], marker->pos[1], marker->pos[2] + defs->types[v->type].bounding_radius));   /* above (may stand on the hull's footprint) */
+    if (body->hull) {   /* VEHICLES B: a solid hull (the caller's fit refuses a spot inside it) wider than the seat's offset: beside the bounding sphere, left then right
+                         * (biped_fix_position's search around the vehicle it left, units/bipeds.c:1346-1368) */
+        const float wide = defs->types[v->type].bounding_radius + body->radius + 0.1f;
+        cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], wide, marker->pos[2]));
+        cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], -wide, marker->pos[2]));
+    }
     cand[n++] = vframe_world(&f, vget(marker->pos));                                          /* the seat itself */
     for (int i = 0; i < n; i++) {
         float p[3], feet[3];
