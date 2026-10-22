@@ -56,6 +56,33 @@ class RuleTests(unittest.TestCase):
         self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
 
 
+class ChiefCutTests(unittest.TestCase):
+    """The user, 2026-10-22: Halo's super high Chief is replaced by a hand cut ("This will be the new benchmark"), the 3D back vents kept, mirror
+    symmetric (tools/assets/blender_cut_chief.py, docs/PROP_REDUCTIONS.md "The Chief's super high")."""
+
+    def test_the_cut_settings(self):
+        text = (ROOT / "tools" / "assets" / "blender_cut_chief.py").read_text(encoding="utf-8")
+        self.assertIn('CUT = {"geometry": 0, "parts": ("P2",), "ratio": 0.3, "maxerr": 0.03, "uv_tol": 0.02, "area_tol": 0.3, "keep": (("P3", 0.02),), '
+                      '"keep_detail": (0.0015, -0.02),', text)
+        self.assertIn('mirror if SPEC.get("mirror", True) else None', text)
+
+    def test_the_built_maps_draw_the_cut_at_xtreme(self):
+        seen = 0
+        for models in sorted((ROOT / "assets_build").glob("*/models.json")):
+            m = models.parent.name
+            if not (ROOT / "import" / "3d" / ("" if m == "a10" else m) / "characters" / "cyborg" / "cyborg.obj").exists():
+                continue
+            import json
+            chief = next((r for r in json.loads(models.read_text()) if r.get("name") == CHIEF), None)
+            if chief is None:
+                continue
+            seen += 1
+            self.assertEqual([(t["tier"], t["triangles"], t["vertices"]) for t in chief["tiers"]],
+                             [("balanced", 1134, 940), ("fidelity", 1605, 1686), ("xtreme", 1767, 1982)], m)
+        if not seen:
+            self.skipTest("no built map with the Chief cut in import/3d")
+
+
 def tier_rows(blob):
     off, count = struct.unpack_from("<II", blob, 88)
     flags = count >> 16

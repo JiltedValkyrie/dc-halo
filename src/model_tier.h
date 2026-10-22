@@ -1,7 +1,7 @@
 /* Hero detail tiers (OBJECT DETAIL): the pure rule shared by level.c draw_regions / draw_models and the host test. No SH4ZAM, no KOS.
  * tools/assets/convert_models.py stores, besides lod0 (Performance), more near geometries per permutation:
- * - HALO_LODS, the Chief (user ruling 2026-10-21): Halo's own levels of detail, never decimated. Performance low (lod0), Balanced medium,
- *   Fidelity high, Xtreme super high; lod1 is super low. The far switch is OpenCE's (models.c:1046-1051 render_model: below the near slot's
+ * - HALO_LODS, the Chief (user ruling 2026-10-21): Halo's own levels of detail, never machine decimated. Performance low (lod0), Balanced medium,
+ *   Fidelity high, Xtreme super high (since 2026-10-22 a hand cut of it, tools/assets/blender_cut_chief.py); lod1 is super low. The far switch is OpenCE's (models.c:1046-1051 render_model: below the near slot's
  *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:454-469 a movie star in a
  *   cinematic gets REAL_MAX). Dreamcast departure: OBJECT DETAIL fixes the near slot instead of OpenCE walking all five by pixels (SH4 vertex cost).
  *   In a cinematic at OBJECT DETAIL Balanced and up (user ruling 2026-10-21) the Chief takes OpenCE's own pick instead: the movie star Halo's

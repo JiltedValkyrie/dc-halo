@@ -196,6 +196,9 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "
 # models.c:1046-1051 drops below the near slot's detail_cutoff_pixels (the Chief's low: 50 px of projected diameter, render_cameras.c:340-354,
 # radius = the biped's bounding radius); level.c draws_models applies it. Dreamcast departure: OpenCE walks every slot by pixels (and a cinematic
 # movie star gets REAL_MAX, super high); here OBJECT DETAIL fixes the near slot, for the SH4's vertex cost. Super high is OpenCE Xtreme.
+# Dreamcast exception (the user, 2026-10-22: the cutscene super high is too many vertices; "Don't need super high anymore. This will be the new
+# benchmark."): the super high armour is a hand cut from import/3d (tools/assets/blender_cut_chief.py, OVERRIDE; the 3D back vents kept, mirror
+# symmetric), docs/PROP_REDUCTIONS.md "The Chief's super high". The other slots stay Halo's.
 # Vehicles too (user ruling 2026-10-21: "replace all vehicle decimation LODs with Halo CE's LOD versions"; the decimated a30 dropship had holes
 # through its hull, the far Warthog flat wheel shards). The same slots; OpenCE's near / far switch for a gameplay vehicle is vehicle.c vehicle_lod
 # (VEHICLE_NEAR_SLOT 1 = low). Several vehicles have ONE geometry in every slot (dropship, its gun, turret, wraith, longsword): Halo never drew

@@ -14,8 +14,9 @@ wu^2 excepted). Rules:
   (thin straps and belts would otherwise collapse away first: their two sides' planes agree, so their quadric error is small);
 - no collapse that loses more than `area_tol` of the surface around the moved vertex (a flat region keeps its area exactly);
 - stop at `ratio` of the cut parts' triangles or when the error passes `maxerr` wu;
-- `fixed` vertices never move: blender_decimate_prop.py runs holes() after a cut, fixes the vertices round each spot where the cut shows sky
-  and the source a surface, and cuts again.
+- `fixed` vertices never move: sealed_cut runs holes() after a cut, fixes the vertices round each spot where the cut shows sky and the source a
+  surface, and cuts again (`near`: a spot with source sky close by is a moving outline, not a hole: a character's silhouette);
+- `vgroup`: a vertex collapses only into a vertex of its own group (blender_cut_chief.py: its bone, so every kept vertex keeps Halo's skin).
 """
 import collections
 import heapq
@@ -85,10 +86,11 @@ def pieces(faces, fch):
 
 
 def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, stats=None, piece_floor=0.25, piece_min=8, piece_small=128,
-             area_tol=0.15, fixed=()):
+             area_tol=0.15, fixed=(), vgroup=None, mirror=None):
     """Collapse the faces of parts with cut[part] true. -> alive per face, cut triangles before, after. A moved corner takes the source
     normal at the kept vertex from the removed face it matched (same chart), so no triangle turns its front away. fixed: vertex indices
-    that never move (round the holes() spots)."""
+    that never move (round the holes() spots). vgroup: per vertex a group a vertex only collapses within (a skinned model's bone).
+    mirror: per vertex its mirror twin (itself on the plane, -1 none: fixed); every collapse is made on both sides at once."""
     stats = stats if stats is not None else collections.Counter()
     n = len(P)
     alive = [True] * len(faces)
@@ -130,6 +132,10 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
             locked[v] = True
     for v in fixed:
         locked[v] = True
+    if mirror is not None:
+        for v in range(n):
+            if mirror[v] < 0:
+                locked[v] = True
 
     Q = np.zeros((n, 4, 4))
     for fi, f in enumerate(faces):
@@ -181,7 +187,7 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
         return [w for w in nbrs(v) if is_line(v, w)]
 
     def cost(u, v):
-        if locked[u]:
+        if locked[u] or (vgroup is not None and vgroup[u] != vgroup[v]):
             return None
         le = line_edges(u)
         if le and (len(le) != 2 or v not in le):
@@ -207,34 +213,28 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
     target = int(tcut * ratio)
     cur = tcut
     lim = maxerr * maxerr
-    while heap and cur > target:
-        c, u, v, vu, vv = heapq.heappop(heap)
-        if vu != ver[u] or vv != ver[v] or locked[u]:
-            continue
-        if c > lim:
-            stats['stop_cost'] = float(c)
-            break
+    def plan(u, v):
+        """The checks of collapsing u into v -> (shared, moved, side_uv, side_n), None when one fails (counted in stats)."""
         shared = edge_faces(u, v)
         if len(shared) != 2:
             stats['shared'] += 1
-            continue
+            return None
         if any(piece_live[piece[fi]] - sum(1 for g in shared if piece[g] == piece[fi]) < piece_floor_n[piece[fi]] for fi in shared):
             stats['floor'] += 1
-            continue
+            return None
         opp = {w for fi in shared for w in faces[fi] if w not in (u, v)}
         if nbrs(u) & nbrs(v) != opp:
             stats['link'] += 1
-            continue
+            return None
         le = line_edges(u)
         if le and (len(le) != 2 or v not in le):
-            continue
-        ok = True
+            return None
         moved = [fi for fi in vf[u] if fi not in shared]
         area0 = sum(normal(P, faces[fi])[1] for fi in vf[u])   # twice the area around u, before and after (a thin strap folds flat:
         area1 = sum(normal(P, [v if w == u else w for w in faces[fi]])[1] for fi in moved)   # little error, much area)
         if area1 < (1.0 - area_tol) * area0:
             stats['area'] += 1
-            continue
+            return None
         side_uv, side_n = {}, {}
         targets = [corner_uv(fi, v) for fi in shared]
         target_n = [fnrm[fi][faces[fi].index(v)] for fi in shared]
@@ -244,27 +244,29 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
             match = [k for k, t in enumerate(targets) if same_uv(side_uv[fi], t)]
             if not sliver and not match:
                 stats['uv'] += 1
-                ok = False
-                break
+                stats['reject'] += 1
+                return None
             own = np.array(fnrm[fi][faces[fi].index(u)])   # of the matched (or, for a sliver, any) removed face: the normal nearest the face's own
             side_n[fi] = max((target_n[k] for k in (match or range(len(target_n)))), key=lambda t: float(own @ np.array(t)))
             n0, _ = normal(P, faces[fi])
             nf = [v if w == u else w for w in faces[fi]]
             n1, _ = normal(P, nf)
             if n0 is None or n1 is None or n0.dot(n1) < 0.5:
-                ok = False
-                break
+                stats['reject'] += 1
+                return None
             # convert_models.orient winds each triangle along the sum of its corner normals: the game's front side must not turn round
             j = faces[fi].index(u)
             before = n0 @ np.sum(np.array(fnrm[fi]), axis=0)
             after = n1 @ np.sum(np.array([side_n[fi] if k == j else fnrm[fi][k] for k in range(3)]), axis=0)
             if before * after <= 0.0:
                 stats['facing'] += 1
-                ok = False
-                break
-        if not ok:
-            stats['reject'] += 1
-            continue
+                stats['reject'] += 1
+                return None
+        return shared, moved, side_uv, side_n
+
+    def apply(u, v, pl):
+        nonlocal cur
+        shared, moved, side_uv, side_n = pl
         for fi in shared:
             alive[fi] = False
             piece_live[piece[fi]] -= 1
@@ -287,7 +289,77 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
         push(v)
         for w in nbrs(v):
             push(w)
+
+    while heap and cur > target:
+        c, u, v, vu, vv = heapq.heappop(heap)
+        if vu != ver[u] or vv != ver[v] or locked[u]:
+            continue
+        if c > lim:
+            stats['stop_cost'] = float(c)
+            break
+        if mirror is None:
+            pl = plan(u, v)
+            if pl is not None:
+                apply(u, v, pl)
+            continue
+        mu, mv = mirror[u], mirror[v]
+        if mu == u:   # a vertex on the mirror plane collapses only along it
+            if mv != v:
+                stats['mirror'] += 1
+                continue
+            pl = plan(u, v)
+            if pl is not None:
+                apply(u, v, pl)
+            continue
+        # both sides at once or neither (the user, 2026-10-22: a cut belly plate came out lop-sided); the two neighbourhoods must not touch
+        if mu < 0 or mv < 0 or locked[mu] or cost(mu, mv) is None or (vf[u] | vf[v]) & (vf[mu] | vf[mv]):
+            stats['mirror'] += 1
+            continue
+        pl, pm = plan(u, v), plan(mu, mv)
+        if pl is None or pm is None:
+            stats['mirror'] += 1
+            continue
+        apply(u, v, pl)
+        apply(mu, mv, pm)
     return alive, tcut, cur
+
+
+def sealed_cut(P, faces0, fuv0, fpart, fnrm0, cutp, spec, fixed=(), vgroup=None, mirror=None):
+    """The sealed cut with its hole loop: decimate, snap_corners, then (spec "holes") look from cameras round the cut parts as the game draws
+    the model; where the source showed a surface and the cut shows sky, fix the vertices within `radius` and cut again (at most `rounds`).
+    spec: ratio, maxerr, sliver, uv_tol, holes {step, rays, clear, margin, radius, rounds, near}. -> faces, fuv, fnrm, alive (the source lists are
+    left as they were), cut triangles before and after, stats, report {cameras, rounds, fixed, holes_left}."""
+    from mathutils.kdtree import KDTree
+    hc = spec.get("holes")
+    if hc:
+        soup0 = game_soup(P, faces0, fnrm0, [True] * len(faces0))
+        cv = sorted({v for fi, f in enumerate(faces0) if cutp[fpart[fi]] for v in f})
+        cams = view_cameras(soup0, P[cv].min(0) - hc["margin"], P[cv].max(0) + hc["margin"], hc["step"], hc["clear"])
+        dirs = sphere(hc["rays"])
+        seen = views(soup0, cams, dirs)
+        kd = KDTree(len(cv))
+        for v in cv:
+            kd.insert(P[v], v)
+        kd.balance()
+    src = source_corners(faces0, fuv0, fpart, fnrm0)
+    fixed, rounds = set(fixed), []
+    for _ in range(hc["rounds"] if hc else 1):
+        faces, fuv, fnrm = [list(f) for f in faces0], [list(u) for u in fuv0], [list(nr) for nr in fnrm0]
+        stats = collections.Counter()
+        alive, before, after = decimate(P, faces, fuv, fpart, fnrm, cutp, spec["ratio"], spec["maxerr"], spec.get("sliver", 1e-4),
+                                        spec.get("uv_tol", 0.5 / 256), stats, fixed=fixed, vgroup=vgroup, mirror=mirror)
+        snap_corners(faces, fuv, fpart, fnrm, alive, src, stats=stats)
+        if not hc:
+            break
+        lost = holes(game_soup(P, faces, fnrm, alive), cams, dirs, seen, soup0, hc.get("near", 0.0))
+        rounds.append([after, len(lost)])
+        if not lost:
+            break
+        for p, fi in lost:   # the lost face's corners and every cut vertex round the spot
+            fixed.update(faces0[fi])
+            fixed.update(v for _, v, _ in kd.find_range(p, hc["radius"]))
+    report = dict(cameras=len(cams), rounds=rounds, fixed=len(fixed), holes_left=rounds[-1][1]) if hc else {}
+    return faces, fuv, fnrm, alive, before, after, stats, report
 
 
 def source_corners(faces, fuv, fch, fnrm):
@@ -494,12 +566,21 @@ def views(soup, cams, dirs):
     return dist, face
 
 
-def holes(soup, cams, dirs, seen):
-    """seen: the source's views(). -> (point, face) of the source surface the cut lost, per hole ray."""
+def holes(soup, cams, dirs, seen, soup0=None, near=0.0):
+    """seen: the source's views(). -> (point, face) of the source surface the cut lost, per hole ray. near (wu, with soup0 the source): a lost
+    spot with source sky within `near` of it (12 rays round it) is the outline moving, not a hole (a character's silhouette is all sky)."""
     dist, face = seen
     out = []
     for ci, c in enumerate(cams):
         for ri in np.nonzero(face[ci] >= 0)[0]:
-            if trace(soup, c, dirs[ri]) is None:
-                out.append((c + dirs[ri] * float(dist[ci, ri]), int(face[ci, ri])))
+            r = dirs[ri]
+            if trace(soup, c, r) is not None:
+                continue
+            if near > 0.0 and soup0 is not None:
+                t = r.orthogonal().normalized()
+                b = r.cross(t)
+                k = near / float(dist[ci, ri])
+                if any(trace(soup0, c, (r + (t * np.cos(a) + b * np.sin(a)) * k).normalized()) is None for a in np.arange(12) * (np.pi / 6)):
+                    continue
+            out.append((c + r * float(dist[ci, ri]), int(face[ci, ri])))
     return out

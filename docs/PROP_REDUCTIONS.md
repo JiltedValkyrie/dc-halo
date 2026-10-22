@@ -85,6 +85,29 @@ gameplay vehicle (a dropship carrying riders) stays near by the port's own `vehi
 without gameplay vehicles: a10, b40, c10, c40, d20, d40, and cutscene copies such as `pelican_astral`, `pelican_crashing`) takes the far geometry
 by the port's usual size rules (the Scorpion: OpenCE's 20 px).
 
+## The Chief's super high (OBJECT DETAIL Xtreme and the cutscenes)
+
+The user (2026-10-22): the cutscene Chief, OpenCE's movie star at super high (2016 triangles / 2256 vertices), is too many vertices for the
+Dreamcast; "create a chief in Blender that looks nearly identical but has fewer faces", keep "the vents on the back 3D" ("the most important"),
+the chest vents may go, and "Don't need super high anymore. This will be the new benchmark." The hand cut **replaces** Halo's super high
+geometry (import/3d `cyborg.obj`, the armour `G0_P2` only; the visor, light shield and its generator stay Halo's), so it is what Xtreme draws
+and what every cutscene draws where OpenCE picks super high. Halo's low, medium and high slots are untouched. Halo's high was tried as the
+source first (1340 triangles), but it has no 3D back vents.
+
+`tools/assets/blender_cut_chief.py` (host half: the skin of every source vertex, `export/3d/characters/cyborg/cyborg_skin.json`; Blender half:
+`MODE` "preview", "render" or "export") runs `blender_sealed_qem.sealed_cut` with:
+- the skin kept: a vertex blended between two bones never moves, any other collapses only within its own bone;
+- mirror symmetry: every collapse on both sides at once (the first cut's belly plate came out lop-sided);
+- the back vents locked: on his back, every super high face more than 1.5 mm off Halo's high surface never moves (3 mm lost them);
+- the visor rim locked (2 cm: a cut there left a bright sliver across the brow);
+- the hole loop seen from 9500 cameras round the body, a lost spot with Halo's own sky within 5 mm counting as the outline moving (`near`).
+
+| Model | Maps | Halo super high | Cut | Game triangles / vertices | Surface error (wu, p99 / max) | Look |
+| --- | --- | --- | --- | ---: | --- | --- |
+| `characters\cyborg\cyborg` super high | all ten | 2016 / 2256 (game 2023 / 2256) | armour to 1754 triangles (maxerr 0.03, UV within 0.02 of its chart), 115 back detail faces locked | 1767 / 1982 | 0.005 / 0.010 | back vents, helmet, chest and belly beside Halo's super high and high: the same plates, symmetric; no new open edge, no hole |
+
+The Chief's blob shrinks from 254362 to 246234 bytes (the player body: 1033142 of its 1 MiB).
+
 ## Looked at and left whole (no cut, measure on a boot first)
 
 Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 2916 (c10), `halo_destroyed` 2672 (d40), `fighterbomber` as scenery 2514
