@@ -1330,7 +1330,8 @@ static int load_assets(const char *name) {
     att_load(name);   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
     resolve_fx_sheets();
-    if (!map_data()->loaded && map_data_load() == 0 && map_data()->hud_sounds[0] != WPN_NONE)
+    if (!map_data()->loaded) map_data_load();   /* the campaign start already read it (below), so the tags are set whether or not it is read here */
+    if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
     map_far = map_data()->loaded && map_data()->far_clip > 0.0f ? map_data()->far_clip : 90.0f;
     far_gameplay = map_far * draw_scale;
@@ -16700,6 +16701,7 @@ void level_set_map(unsigned map) {
     vehicle_defs_free();
     ai_free(&ai_data);
     hud_game_release();
+    hud_sound_set_tags(hud_sound_default_tags);   /* the old map's shield / heart sound tags would be silent in the next map */
     rumble_shutdown();
     ambient_shutdown();
     vehsound_shutdown();

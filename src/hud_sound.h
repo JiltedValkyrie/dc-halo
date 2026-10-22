@@ -9,6 +9,7 @@
  * 8 shield empty, 16 health low. Bit numbers below are indexes into the arrays (flag value = 1 << bit). */
 #define HUD_SOUND_COUNT 5
 #define HUD_SOUND_IMPULSE 1   /* bit of shield_hit: a snd! impulse; the other four are lsnd loops */
+extern const uint32_t hud_sound_default_tags[HUD_SOUND_COUNT];   /* a10's */
 extern uint32_t hud_sound_tags[HUD_SOUND_COUNT];   /* a10's by default; set per map from map.bin (hud_sound_set_tags) */
 void hud_sound_set_tags(const uint32_t tags[HUD_SOUND_COUNT]);
 
