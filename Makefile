@@ -22,6 +22,18 @@ DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/map.bin),assets_build/disc,
 
 all: $(TARGET)
 
+# The version's build metadata (src/version.h): build number and short hash from git, into src/version.c only. The stamp is rewritten only when it
+# changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: build 0, hash "nogit".
+BUILD_NUMBER := $(shell git rev-list --count HEAD 2>/dev/null || echo 0)
+BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || git diff --quiet HEAD 2>/dev/null || h="$$h-dirty"; echo "$$h")
+VERSION_STAMP = build/version_stamp.h
+$(VERSION_STAMP): FORCE
+	@mkdir -p build
+	@printf '#define HALO_BUILD_NUMBER %s\n#define HALO_BUILD_HASH "%s"\n' "$(BUILD_NUMBER)" "$(BUILD_HASH)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/version.o: $(VERSION_STAMP)
+build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
+
 build/%.o: src/%.c
 	@mkdir -p build
 	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
@@ -53,8 +65,9 @@ cutscene-profile-bake:
 	fi
 
 clean:
-	rm -f $(OBJS) $(OBJS:.o=.d) "$(TARGET)" "$(DC_OUT)/$(NAME).cdi"
+	rm -f $(OBJS) $(OBJS:.o=.d) $(VERSION_STAMP) "$(TARGET)" "$(DC_OUT)/$(NAME).cdi"
 
 -include $(OBJS:.o=.d)
 
-.PHONY: all disc cutscene-profile-bake clean
+.PHONY: all disc cutscene-profile-bake clean FORCE
+FORCE:

@@ -5,6 +5,7 @@
 #include <string.h>
 #include "map.h"
 #include "menu.h"
+#include "version.h"
 #include "audio.h"
 #include "scene.h"
 #include "level.h"
@@ -549,6 +550,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     }
     bar(64, 404, 512, 1, rgb(55, 95, 125));
     small(64, 416, controller ? hint : "CONNECT DREAMCAST CONTROLLER", dim);
+    if (m->page == PAGE_TITLE || m->page == PAGE_PAUSE) small(64, 438, halo_version_string(), dim);   /* the build (src/version.h) */
     if(level_campaign_error()[0]) small(64,448,level_campaign_error(),dim);
     else if (!audio_music_ready()) small(64, 448, "Music unavailable", dim);
     else if (!m->music_enabled || !m->music_volume) small(64, 448, "Music muted", dim);
