@@ -278,6 +278,39 @@ static inline int gallery_hud_toggle(int shown, unsigned vmu_pressed, int action
     return (vmu_pressed || action_pressed) ? !shown : shown;
 }
 
+/* ---- the texture rule (user 2026-10-22: "Dreamcast Magic should always choose highest texture available for all models") ----
+ * For every bitmap a model's shader names (tag, data index 0) the gallery uses the LARGEST picture the pak holds of it: the baked entry, or its
+ * hero512 twin (the same tag at data index GALLERY_ALT_DATA_INDEX = hero512.h HERO512_DATA_INDEX, the Chief's and Cortana's 512 px map). Largest = most
+ * pixels (rectangles count by both sides); a tie goes to the entry with the longer mip chain, then to the first. The other derived entries of a tag
+ * (ripple, self illumination, sheen: data indices 0x80..0xF0 other than the twin) are different pictures, not alternatives, and are never chosen here.
+ * No cap, no per distance mip skipping and no load time trimming applies in the gallery (level.c gallery_on, trim_scene_textures keeps the model's maps). */
+#define GALLERY_ALT_DATA_INDEX 0xB0
+
+typedef struct { uint32_t tag; uint8_t data_index, mips; uint16_t side, height; } gallery_tex_t;   /* the fields of a pak entry the rule reads (height 0: square) */
+
+static inline uint32_t gallery_tex_pixels(const gallery_tex_t *e) { return (uint32_t)e->side * (e->height ? e->height : e->side); }
+/* 1 when a is a better pick than b. */
+static inline int gallery_tex_better(const gallery_tex_t *a, const gallery_tex_t *b) {
+    const uint32_t pa = gallery_tex_pixels(a), pb = gallery_tex_pixels(b);
+    return pa != pb ? pa > pb : a->mips > b->mips;
+}
+/* An alternative of (tag, data_index): the same tag at the same index, or the hero512 twin of index 0. */
+static inline int gallery_tex_candidate(const gallery_tex_t *e, uint32_t tag, int data_index) {
+    return e->tag == tag && (e->data_index == data_index || (data_index == 0 && e->data_index == GALLERY_ALT_DATA_INDEX));
+}
+/* The index in e[0..n) of the best entry for (tag, data_index), -1 when there is none; *alternatives = how many candidates there were. */
+static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint32_t tag, int data_index, unsigned *alternatives) {
+    int best = -1;
+    unsigned count = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!gallery_tex_candidate(&e[i], tag, data_index)) continue;
+        count++;
+        if (best < 0 || gallery_tex_better(&e[i], &e[best])) best = (int)i;
+    }
+    if (alternatives) *alternatives = count;
+    return best;
+}
+
 /* ---- the gallery video profile (user 2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
  * The gallery runs on its own copy of video_t: every quality knob of the VIDEO tabs at its top value, whatever the player chose; the player's
  * settings are never written. Kept from the player: WIDESCREEN and HUD MARGIN, which describe the TV, not a quality. tests/test_gallery.py

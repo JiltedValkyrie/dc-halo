@@ -187,7 +187,9 @@ playing when you go back to the menu.
   read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
 - Quality in this version: the model as the game draws it at Xtreme (Halo's own LODs for the Chief and the vehicles,
   Halo's high cut for the other characters), base maps at the size they are built (256 px for almost all), detail maps
-  and the full reflection on. Halo's super high meshes, the Xbox's full-size maps and animations come in a later update.
+  and the full reflection on. Every model uses the largest picture the maps hold of each of its bitmaps, so the Chief and Cortana show their 512 px maps (the
+  ones their cutscenes use); everything else is at its built size (256 px for almost all). Halo's super high meshes and the Xbox's
+  full-size maps come in a later update.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.

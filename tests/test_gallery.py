@@ -147,6 +147,15 @@ class WiringTests(unittest.TestCase):
         self.assertIn("model_tier_geom(&m->tier, perm, MODEL_TIER_XTREME, g, m->geoms)", probe)   # the geometry draw_regions draws
         self.assertIn("PART_CINEMATIC_ONLY", probe)
 
+    def test_highest_texture(self):
+        choose = function("gallery_choose_textures")
+        self.assertIn("gallery_best_entry(entries[named].tag, entries[named].data_index, &alternatives)", choose)
+        self.assertIn("GALLERY tex", choose)
+        self.assertIn("gallery_choose_textures(m, e->label);", function("gallery_load_entry"))
+        self.assertIn("GALLERY_SIDE_LIMIT", function("texture_for_scope"))   # no cap in the gallery
+        self.assertEqual((ROOT / "src/hero512.h").read_text(encoding="utf-8").count("#define HERO512_DATA_INDEX 0xB0"), 1)
+        self.assertIn("#define GALLERY_ALT_DATA_INDEX 0xB0", (ROOT / "src/gallery.h").read_text(encoding="utf-8"))   # the twin's index, kept in step by hand
+
     def test_music_keeps_looping(self):
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
         self.assertIn("if(action!=6) audio_shutdown();", main_c)
