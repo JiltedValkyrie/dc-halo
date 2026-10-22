@@ -4,11 +4,13 @@
 DCDL v4: 24-byte header (magic, version, entries, loops, entry_size, loop_size); after the loops, one {alt_loop, alt_stop} u32 pair per
 loop (NONE when the looping sound has no alternate), then source mouth-aperture curves.
 Entry: <IIIIHBBHHII (32 bytes): tag, offset, bytes, samples/channel, rate,
-channels, pak (music=0/dialog=1/cutscene=2; bit 7 = the snd! is of a scripted dialogue class), gain/256, skip/65535,
+channels, pak (bits 0-3: music=0/dialog=1/cutscene=2; bits 4-6: the snd!'s sound class priority; bit 7 = the snd! is of a scripted dialogue class), gain/256, skip/65535,
 mouth-offset, mouth-bytes. Mouth offsets are relative to the curve tail.
 Bit 7 of pak (src/dialogue.c PAK_DIALOGUE): the snd!'s sound class is scripted_dialog_to_player, _to_other or _force_unspatialized (44, 46, 47). OpenCE
 sound/sound_manager.c refresh_sounds :3355-3366 ducks every OTHER class to 0.7 while one of those plays (:3429-3443), so the runtime needs to know which
 streamed sounds are dialogue: the cutscene's foley and explosion impulses (x20_unique, bigboom) also play through the voice stream but are not.
+Bits 4-6 of pak (src/dialogue.c PAK_PRIO_SHIFT): the snd!'s sound class priority from OpenCE sound/sound_classes.c (scripted dialog player / force unspatialized 6,
+other 5, scripted effect 3, music 2, ambient 1 ...). sound_manager.c sound_preempts_sound :2139-2165 ranks by it when all four streams are busy.
 gain = the permutation gain x the snd!'s gain modifier ("random gain modifier" in the tag, `gain_modifier` of the OpenCE struct): sound/sound_manager.c
 update_channel_for_impulse_sound :2359 / :2383 and update_channel_for_looping_sound play `permutation gain x gain modifier x the scale and class gain`; the
 runtime (src/dialogue.c) multiplies the entry gain by the loop track's gain. Dialogue snd!s carry 0.85, the cutscene foley loops 0.5, music 1.0.
@@ -66,6 +68,13 @@ def source_gain_modifiers(manifest):
 
 DIALOGUE_CLASSES = ("scripted dialog player", "scripted dialog other", "scripted dialog force unspatialized")   # sound_classes.h 44, 46, 47
 PAK_DIALOGUE = 0x80
+PAK_PRIO_SHIFT = 4
+# sound/sound_classes.c sound_classes[] priority (vehicle_audio.SOUND_CLASS_PRIORITY holds the classes of the vehicle and machine sounds), by the snd! `sound class` name
+CLASS_PRIORITY = {"projectile impact": 4, "projectile detonation": 5, "weapon fire": 4, "weapon ready": 4, "weapon reload": 4, "weapon empty": 4, "weapon charge": 4,
+                  "weapon overheat": 4, "weapon idle": 4, "object impacts": 3, "particle impacts": 3, "slow particle impacts": 3, "unit footsteps": 3, "unit dialog": 3,
+                  "vehicle collision": 3, "vehicle engine": 3, "device door": 2, "device force field": 2, "device machinery": 1, "device nature": 1,
+                  "device computers": 1, "music": 2, "ambient nature": 1, "ambient machinery": 1, "ambient computers": 1, "first person damage": 4,
+                  "scripted dialog player": 6, "scripted effect": 3, "scripted dialog other": 5, "scripted dialog force unspatialized": 6, "game event": 5}
 
 
 def source_dialogue_classes(manifest):
@@ -81,6 +90,24 @@ def source_dialogue_classes(manifest):
             raise ValueError(f"sound {tag} does not bind to source snd! tag")
         if str(source.tags[tag].node["sound class"]).replace("_", " ") in DIALOGUE_CLASSES:
             out.add(tag)
+    return out
+
+
+def source_sound_priorities(manifest):
+    """{snd! tag: the sound class priority (pak bits 4-6)} of the streamed sounds of the manifest, from the retail snd! tags."""
+    import halotags as ht
+    source = ht.load_map(manifest["map"])
+    out = {}
+    for entry in manifest["entries"]:
+        tag = entry["tag"]
+        if entry["pak"] not in PAKS or tag in out:
+            continue
+        if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+            raise ValueError(f"sound {tag} does not bind to source snd! tag")
+        name = str(source.tags[tag].node["sound class"]).replace("_", " ")
+        if name not in CLASS_PRIORITY:
+            raise ValueError(f"sound {tag}: sound class {name!r} has no priority in CLASS_PRIORITY (sound/sound_classes.c)")
+        out[tag] = CLASS_PRIORITY[name]
     return out
 
 
@@ -138,19 +165,24 @@ def source_mouth_curves(manifest):
     return curves
 
 
-def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None):
+def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None, priorities=None):
     """mouths: {(tag, permutation name): the OpenCE 30 Hz mouth bytes}; None reads them from the source map (source_mouth_curves).
     A permutation without a curve gets an empty one (no mouth movement).
     modifiers: {tag: the snd!'s gain modifier} multiplied into the entry gain; None reads them from the source map (source_gain_modifiers) unless the
     caller gave its own mouths (a test fixture without a source map): then every modifier is 1.
-    dialogue: {snd! tags of a scripted dialogue class} (pak bit 7); None reads them from the source map, or from the entries' `dialogue_class` flag of a fixture."""
+    dialogue: {snd! tags of a scripted dialogue class} (pak bit 7); None reads them from the source map, or from the entries' `dialogue_class` flag of a fixture.
+    priorities: {snd! tag: sound class priority 0..7} (pak bits 4-6); None reads them from the source map, or from the entries' `priority` of a fixture (0 when absent)."""
     if mouths is None:
         mouths = source_mouth_curves(manifest)
         if modifiers is None:
             modifiers = source_gain_modifiers(manifest)
         if dialogue is None:
             dialogue = source_dialogue_classes(manifest)
+        if priorities is None:
+            priorities = source_sound_priorities(manifest)
     modifiers = modifiers or {}
+    if priorities is None:
+        priorities = {entry["tag"]: entry["priority"] for entry in manifest["entries"] if entry.get("priority")}
     if dialogue is None:
         dialogue = {entry["tag"] for entry in manifest["entries"] if entry.get("dialogue_class")}
     rows = []
@@ -169,7 +201,7 @@ def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None)
             raise ValueError(f"sound {tag} mouth data exceeds the runtime bound")
         mouth_offset = len(mouth_blob)
         mouth_blob += mouth
-        rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]) | (PAK_DIALOGUE if tag in dialogue else 0),
+        rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]) | (priorities.get(tag, 0) << PAK_PRIO_SHIFT) | (PAK_DIALOGUE if tag in dialogue else 0),
                      gain(float(entry.get("gain", 1)) * modifiers.get(tag, 1.0)), skip(entry.get("skip", 0)), mouth_offset, len(mouth)))
     rows.sort(key=lambda row: (row[0], row[1]))
     for i, row in enumerate(rows):

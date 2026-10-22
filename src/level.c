@@ -17252,8 +17252,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 /* Halo uses zero-volume impulses for timing. Starting each
                  * one was cutting off real audio and sounding like a loop. */
                 if(event.volume>0) {
-                    dialogue_stop();
-                    PROFILE_JOB(FP_AUDIO, dialogue_play(event.tag,event.volume));
+                    PROFILE_JOB(FP_AUDIO, dialogue_play_over(event.tag,event.volume));   /* scripted_sound_new: the same sound again replaces itself, a line of another sound plays beside it */
                     mouth_speaker=event.source_object;
                 }
             }
