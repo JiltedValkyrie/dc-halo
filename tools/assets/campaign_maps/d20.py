@@ -17,6 +17,16 @@ MOVIES = ()
 # No dialogue stream is built for d20 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 SILENT_CONVERSATIONS = True
 SKIPPED_STATICS = {}
+# The four in-level cutscenes, each a static with cinematic_start inside, called through cinematic_intro (mission), cinematic_lift (enc3_8), cinematic_drop (section1) and
+# cinematic_captain (enc6_3); none is wrapped in cinematic_skip_start, so none can be skipped (CINEMATIC_SCENE_LOCKED), as in OpenCE. Each is a baked scene (build_cinematics.py)
+# and the campaign VM runs, in the script's order around it, what the gameplay after the scene keeps (option vm, dc-halo-01's C3): the BSP switch, the players' teleports,
+# the woken scripts, the objects the script creates or destroys (they stay in the world after the scene), the globals it sets, the saves and the AI it places or erases.
+D20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "object_destroy_containing", "set", "game_save",
+                "game_save_no_timeout", "player_enable_input", "ai_place", "ai_erase", "ai_kill")
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
+                    ("captain", "cutscene_captain", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
+                    ("lift", "cutscene_lift", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
+                    ("fall", "cutscene_fall", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}))
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of d20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [

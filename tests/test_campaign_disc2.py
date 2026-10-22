@@ -245,14 +245,25 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
-    EXPECTED_SKIPS = {
-        "ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "cinematic_set_title": 3, "custom_animation": 5,
-        "effect_new_on_object_marker": 1, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
-        "object_destroy_containing": 3, "object_pvs_set_camera": 9, "object_set_melee_attack_inhibited": 1, "object_set_permutation": 10, "object_set_scale": 2,
-        "object_teleport": 15, "objects_attach": 5, "objects_detach": 1, "rasterizer_model_ambient_reflection_tint": 2, "recording_kill": 1, "recording_play": 6,
-        "recording_play_and_hover": 3, "recording_time": 9, "sound_class_set_gain": 15, "unit_get_custom_animation_time": 1, "unit_suspended": 4, "vehicle_hover": 1,
-        "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2,
-    }
+    # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
+    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "cinematic_set_title": 3, "garbage_collect_now": 5,
+                      "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2, "object_destroy_containing": 3,
+                      "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 10, "recording_play": 5, "recording_play_and_hover": 3,
+                      "recording_time": 9, "sound_class_set_gain": 1, "vehicle_hover": 1, "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2}
+
+    def test_the_four_cutscenes_are_baked_scenes(self):
+        """cutscene_insertion, _captain, _lift, _fall: one movie event each where the script calls them (no skip window: locked), cinematics.bin has the four scenes."""
+        import struct
+        comp = self.report["compiler"]
+        movies = sorted(i[2] for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"])
+        self.assertEqual([0, 1, 2, 3], movies)
+        path = ROOT / "assets_build/d20/campaign/cinematics.bin"
+        if not path.is_file():
+            self.skipTest("d20 cinematics not built")
+        blob = path.read_bytes()
+        self.assertEqual(4, struct.unpack_from("<I", blob, 8)[0])
+        for i in range(4):
+            self.assertTrue(struct.unpack_from("<4I", blob, 24 + 16 * i)[3] & 0x100)   # CINEMATIC_SCENE_LOCKED: OpenCE has no skip window around them
 
 
 @needs("c10")
