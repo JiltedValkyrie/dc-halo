@@ -17350,6 +17350,25 @@ static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
     }
 }
 
+/* The scene's BSP ambience (OpenCE game_sound.c game_sound_update :820-927 runs in a cinematic too; the sound code has no cinematic gate): the background sound of the
+ * camera's cluster and the sound scenery loops of each BSP the scene shows. sfx_enter_area unpins every clip, so the scene's own sounds and the footsteps are pinned again
+ * (resident already: no read), then ambient_init reads the BSP's loop and detail blocks (a10: a10a 165 KB, a10b 231 KB, x10hangar 263 KB, a10g 64 KB, a10_space none). */
+static int cinematic_has_ambience(void) {
+    FILE *f=fopen(map_file("sfx/ambient.bin"),"rb");
+    if(f) fclose(f);
+    return f!=NULL;
+}
+
+static void cinematic_ambience_enter(unsigned scene,const char *bsp_name) {
+    uint32_t tags[32];
+    size_t count=cinematic_scene_sfx_tags(scene,tags,32);
+    ambient_shutdown();
+    if(sfx_enter_area(bsp_name)<0) return;   /* an area the sfx index does not know: no ambience, the scene's sounds stay resident */
+    for(size_t i=0;i<count;i++) sfx_preload(tags[i]);
+    if(footstep_loaded()) footstep_preload();
+    ambient_init(bsp_name,map_file("sfx/ambient.bin"),cluster_at);
+}
+
 /* OpenCE game_sound.c scripted_sound_new :546-565: a sound with a source object plays at the "head" marker's node (objects.c object_get_marker_by_name,
  * marker.node_matrix.position), else at node 0's origin (position = the origin of node 0): the posed scene actor's node, in the world. 0: the object is not in the scene,
  * the line then plays unspatialized (HYPOTHESIS: OpenCE's object exists, the port does not know where it is). */
@@ -17438,7 +17457,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(!sfx_checked) {
                 uint32_t tags[32];
                 size_t count=cinematic_scene_sfx_tags(scene,tags,32);
-                if(count || cinematic_scene_has_paths(scene)) {
+                if(count || cinematic_scene_has_paths(scene) || cinematic_has_ambience()) {
                     loading_show("Loading scene sound index","sfx_index.bin");
                     if(sfx_init()==0) {
                         sfx_loaded=1;
@@ -17457,6 +17476,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
                 sfx_checked=1;
             }
+            if(sfx_loaded) cinematic_ambience_enter(scene,bsp_name);   /* every BSP the scene shows brings its own ambience */
             if(current==CAMPAIGN_NONE) diag_cut_late_total=0;
             current=frame->bsp;
         }
@@ -17576,6 +17596,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(first_frame) loading_show("Drawing first scene frame",bsp_name);
         PROFILE_JOB(FP_AUDIO, cinematic_footsteps(frame,dt));
         PROFILE_JOB(FP_AUDIO, cinematic_dialogue_space(frame));
+        if(sfx_loaded) PROFILE_JOB(FP_AUDIO, ambient_frame(dt));   /* game_sound_update: the camera's cluster, from the camera of the shot */
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
