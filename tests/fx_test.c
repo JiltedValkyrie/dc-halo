@@ -85,6 +85,63 @@ static const fx_particle_t *oldest_of_gen(const fx_t *fx, unsigned gen1) {
     return p;
 }
 
+/* v2 scripted effects (level.c att_effect_start / att_part): every scripted effect of a10_space (owner_kind 2) runs once in slot 0 of a fresh pool; its
+ * particle-system parts start their owner_kind 3 instance in slot 1 (as level.c does), its sounds are counted. The x30 explosions must make a part system,
+ * play a sound, make particles, and both emitters must finish (fx_emitter_done) within 30 s. */
+static unsigned part_systems, part_sounds;
+static fx_emitter_t *part_slot;
+static fx_t *part_fx;
+static void count_part(void *user, const fx_emitter_t *em, const fx_part_t *part, const float pos[3], const float r[9]) {
+    const fx_emitters_t *e = user;
+    (void)em;
+    if (part->kind == FX_PART_SOUND) part_sounds++;
+    if (part->kind != FX_PART_PCTL) return;
+    for (uint32_t d = 0; d < e->count[FX_ATT_INSTS]; d++)
+        if (e->insts[d].owner_kind == 3 && e->insts[d].effect == part->effect) {
+            memcpy(part_slot->pos, pos, 12); memcpy(part_slot->r, r, 36);
+            part_slot->light[0] = part_slot->light[1] = part_slot->light[2] = 1.0f;
+            part_slot->rate_scale = 1.0f;
+            fx_emitter_start(part_fx, part_slot, d);
+            part_systems++;
+            return;
+        }
+}
+static void scripted_case(fx_t *fx, fx_emitters_t *real, fx_emitter_t *rem) {
+    unsigned effects = 0, with_systems = 0;
+    real->part_fn = count_part;
+    real->part_user = real;
+    for (uint32_t d = 0; d < real->count[FX_ATT_INSTS]; d++) {
+        if (real->insts[d].owner_kind != 2) continue;
+        fx_init(fx);
+        fx_emitters_bind(fx, real);
+        memset(rem, 0, 2 * sizeof(*rem));
+        rem[0].r[0] = rem[0].r[4] = rem[0].r[8] = 1.0f;
+        rem[0].light[0] = rem[0].light[1] = rem[0].light[2] = 1.0f;
+        rem[0].rate_scale = 1.0f;
+        fx_emitter_start(fx, &rem[0], d);
+        part_slot = &rem[1]; part_fx = fx; part_systems = part_sounds = 0;
+        unsigned peak = 0;
+        int done0 = 0, done1 = 0, fr;
+        for (fr = 0; fr < 900 && !(done0 && (done1 || !part_systems)); fr++) {
+            if (!done0) fx_emitter_update(fx, &rem[0], 0, 1.0f / 30.0f, 1);
+            if (part_systems && !done1) fx_emitter_update(fx, &rem[1], 1, 1.0f / 30.0f, 1);
+            fx_update(fx, 1.0f / 30.0f);
+            if (fx_live(fx) > peak) peak = fx_live(fx);
+            done0 = fx_emitter_done(fx, &rem[0]);
+            done1 = part_systems && fx_emitter_done(fx, &rem[1]);
+        }
+        effects++;
+        if (part_systems) {
+            with_systems++;
+            CHECK(peak > 0, "scripted effect %u (tag %u): its particle system made particles", d, real->effects[real->insts[d].effect].tag);
+            CHECK(done0 && done1, "scripted effect %u: effect and its particle system finished (frame %d)", d, fr);
+        }
+    }
+    CHECK(effects >= 6 && with_systems >= 3, "a10_space scripted effects %u, with particle systems %u", effects, with_systems);
+    printf("scripted_effects %u with_systems %u\n", effects, with_systems);
+    real->part_fn = NULL;
+}
+
 static void run_real_file(const char *path) {
     static fx_t fx;
     FILE *f = fopen(path, "rb");
@@ -123,6 +180,8 @@ static void run_real_file(const char *path) {
         for (int i = 0; i < FX_MAX; i++)
             if (fx.p[i].live)
                 CHECK(isfinite(fx.p[i].pos[0]) && isfinite(fx.p[i].pos[2]) && fx.p[i].tag && fx.p[i].emitter_type, "finite emitter particle");
+        if (strstr(path, "a10_space"))
+            scripted_case(&fx, &real, rem);
         fx_emitters_bind(&fx, NULL);
         free(rem);
     }

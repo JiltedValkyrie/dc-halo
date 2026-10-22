@@ -43,9 +43,22 @@ import export_dynamic_lights as edl  # noqa: E402  (object incoming values, phas
 import object_functions as of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC, VERSION = b"DCAT", 1
-SECTIONS = ("sprites", "seqs", "keys", "tstates", "gens", "events", "effects", "insts", "locs", "points", "funcs")
-ROW_SIZE = dict(sprites=24, seqs=4, keys=84, tstates=56, gens=192, events=24, effects=20, insts=52, locs=4, points=48, funcs=64)
+MAGIC, VERSION = b"DCAT", 2
+SECTIONS = ("sprites", "seqs", "keys", "tstates", "gens", "events", "effects", "insts", "locs", "points", "funcs", "parts")
+ROW_SIZE = dict(sprites=24, seqs=4, keys=84, tstates=56, gens=192, events=28, effects=20, insts=52, locs=4, points=48, funcs=64, parts=12)
+# v2 (2026-10-21, scripted effects): an event carries its effect parts (effects.c effect_generate_parts :1293-1898), one 12 B row each:
+#   kind u8 (PART_*), location u8, effect u16 (PART_PCTL: the fx_effect_t of the particle system the part makes), tag u32 (the part's tag index:
+#   snd! / ligh / proj), pad u32. The runtime starts a PART_PCTL system at the event's location and plays a PART_SOUND; the other kinds are listed
+#   for the report and left to the caller (src/fx.h fx_part_t).
+PART_PCTL, PART_SOUND, PART_LIGHT, PART_PROJ, PART_OTHER = 0, 1, 2, 3, 4
+PART_KINDS = {"pctl": PART_PCTL, "snd!": PART_SOUND, "ligh": PART_LIGHT, "proj": PART_PROJ}
+# owner_kind of the scripted instances (one per effect a script fires, effect_new at a cutscene flag; one per particle system such an effect's parts
+# make): no owner object, one identity point per location, the caller places the emitter (src/level.c scripted effects)
+OWNER_SCRIPTED_EFFECT, OWNER_SCRIPTED_PCTL = 2, 3
+# owner_kind 4: an object tag's attachment for its CUTSCENE actors (objects.c attachments_new runs for every object, the ones a cutscene creates too:
+# x30's poa_fire_emitter debris on the Autumn). One template per palette object tag with emitters, keyed by its model tag (owner_model); the runtime
+# runs one emitter per cutscene actor of that model (src/level.c att_cinematic)
+OWNER_CINEMATIC = 4
 GEN_PART, GEN_PCTL = 0, 1
 FUNCTION_OUT = {"none": -1, "a out": 0, "b out": 1, "c out": 2, "d out": 3}
 TICKS = 30.0
@@ -185,8 +198,9 @@ def pphy_numbers(dep, radius=None, attached=False):
 class Packer:
     def __init__(self, sheets):
         self.sheets = sheets
-        self.keys, self.tstates, self.gens, self.events, self.effects = [], [], [], [], []
+        self.keys, self.tstates, self.gens, self.events, self.effects, self.parts = [], [], [], [], [], []
         self.effect_index, self.effect_report = {}, {}
+        self.part_systems = []   # fx_effect_t indices of the particle systems effect parts make (the scripted pctl instances)
 
     # -- part (effe particles) --
     def part_gen(self, p, location, path, notes):
@@ -361,6 +375,12 @@ class Packer:
             rep = dict(tag=tag.path, cls="pctl", gens=report, notes=notes, locations=["<attachment marker>"], generators=len(rows))
         else:
             n = tag.node
+            for ev in n["events"]:   # the particle systems its parts make first: their generators must not split this effect's range
+                for pt in ev["parts"]:
+                    if pt["type"] and pt["type"].cls == "pctl":
+                        sub, _ = self.effect(pt["type"])
+                        if sub not in self.part_systems:
+                            self.part_systems.append(sub)
             locations = [(loc["marker name"] or "") for loc in n["locations"]]
             event_first, gen_first = len(self.events), len(self.gens)
             evrep = []
@@ -391,11 +411,27 @@ class Packer:
                         break
                     gens.append(self.part_gen(p, int(p["location"]), tag.path, notes))
                 parts = [dict(type=pt["type"].cls if pt["type"] else None, tag=pt["type"].path if pt["type"] else None) for pt in ev["parts"]]
-                if parts:
-                    notes.append(f"{tag.path} event {ei}: {len(parts)} effect parts ({', '.join(sorted({p['type'] or '?' for p in parts}))}) "
-                                 "are not made by the B1 runtime")
-                self.events.append(struct.pack("<5f2H", float(ev["skip fraction"]), *map(float, ev["delay bounds"]),
-                                               *map(float, ev["duration bounds"]), g0, len(self.gens) - g0))
+                part_rows = []
+                for pt in ev["parts"]:
+                    dep = pt["type"]
+                    if not dep:
+                        continue
+                    kind = PART_KINDS.get(dep.cls, PART_OTHER)
+                    sub = 0xFFFF
+                    if kind == PART_PCTL:
+                        sub, _ = self.effect(dep)
+                        if sub not in self.part_systems:
+                            self.part_systems.append(sub)
+                    loc = int(pt["location"]) if "location" in pt else 0
+                    part_rows.append(struct.pack("<BBHII", kind, loc if 0 <= loc < 256 else 0, sub, dep.tag.index, 0))
+                kept = [p for p in parts if p["type"] not in PART_KINDS]
+                if kept:
+                    notes.append(f"{tag.path} event {ei}: {len(kept)} effect parts ({', '.join(sorted({p['type'] or '?' for p in kept}))}) "
+                                 "are not made by the runtime (damage, decals, objects)")
+                part_first = len(self.parts)
+                self.parts.extend(part_rows)
+                self.events.append(struct.pack("<5f4H", float(ev["skip fraction"]), *map(float, ev["delay bounds"]),
+                                               *map(float, ev["duration bounds"]), g0, len(self.gens) - g0, part_first, len(part_rows)))
                 evrep.append(dict(skip=float(ev["skip fraction"]), delay=list(ev["delay bounds"]), duration=list(ev["duration bounds"]),
                                   particles=gens, parts=parts))
             if len(n["events"]) > 127:
@@ -544,6 +580,32 @@ def build(name, root=None, strict=False):
                                   id=r["id"], incoming=edl.incoming(info["tag"].node, r["kind"], r["id"])))
         bsp_insts[short] = insts
 
+    # scripted effects (2026-10-21): every effe a scenario script fires (hs effect_new at a cutscene flag; x30's pyro, the lifepod launch), and the
+    # particle systems their parts make. One instance each, no owner, an identity point per location: the runtime places the emitter at the flag.
+    scripted = []
+    scripts_json = root / "campaign" / "scripts.json"
+    effect_tags = []
+    if scripts_json.is_file():
+        sj = json.loads(scripts_json.read_text(encoding="utf-8"))
+        nodes = {nd["datum"]: nd for nd in sj["nodes"]}
+        for ex in sj["expressions"]:
+            for c in ex["calls"]:
+                if c["name"] == "effect_new" and c["arguments"]:
+                    a0 = nodes.get(c["arguments"][0])
+                    if a0 is not None:
+                        ti = a0["data"] & 0xFFFF
+                        if ti < len(m.tags) and m.tags[ti].cls == "effe" and ti not in effect_tags:
+                            effect_tags.append(ti)
+    identity = np.eye(4)
+    for ti in sorted(effect_tags):
+        t = m.tags[ti]
+        fx_index, rep = packer.effect(ht.Dep("effe", t.path, t.id, t))
+        report["effects"][t.path] = rep
+        scripted.append(dict(owner_kind=OWNER_SCRIPTED_EFFECT, pos=(0.0, 0.0, 0.0), model=0, pl_row=0xFFFF, effect=fx_index,
+                             att=dict(index=0, primary="none", secondary="none", tag=t.path, marker=""),
+                             locs=[[identity] for _ in range(max(1, len(rep["location_names"])))], info=None, id=f"script_effect:{t.path}",
+                             incoming=([0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0])))
+
     # vehicle templates: every vehicles.bin type with pctl / effe attachments (one emitter per created vehicle at runtime)
     templates = []
     for vt, path in enumerate(vehicle_types):
@@ -556,13 +618,40 @@ def build(name, root=None, strict=False):
                                   effect=fx_index, att=a, locs=locs, info=info, id=f"vehicle_type:{vt}",
                                   incoming=edl.incoming(info["tag"].node, "vehicle", f"vehicle_type:{vt}")))
 
+    # cutscene object templates: every palette object tag with pctl / effe attachments (owner_kind 4, keyed by its model tag)
+    cinematic = []
+    seen_tags = set()
+    for kind, tags in palettes.items():
+        for tag in tags:
+            if tag is None or tag.index in seen_tags:
+                continue
+            seen_tags.add(tag.index)
+            info = object_info(tag)
+            if info["model"] is None:
+                continue
+            try:
+                rows = emitter_rows(info, f"cutscene object ({tag.path})")
+            except BuildError as e:
+                report["notes"].append(f"cutscene template {tag.path}: {e}")
+                continue
+            for fx_index, a, locs in rows:
+                cinematic.append(dict(owner_kind=OWNER_CINEMATIC, pos=(0.0, 0.0, 0.0), model=info["model"].index, pl_row=0xFFFF, effect=fx_index,
+                                      att=a, locs=locs, info=info, id=f"cinematic:{tag.path}",
+                                      incoming=edl.incoming(tag.node, kind, f"cinematic:{tag.path}")))
+
+    # the particle systems effect parts make (every effect is packed by now: statics, templates, scripted, cutscene templates)
+    part_systems = [dict(owner_kind=OWNER_SCRIPTED_PCTL, pos=(0.0, 0.0, 0.0), model=0, pl_row=0xFFFF, effect=fx_index,
+                         att=dict(index=0, primary="none", secondary="none", tag=f"effect {fx_index}", marker=""),
+                         locs=[[np.eye(4)]], info=None, id=f"part_system:{fx_index}",
+                         incoming=([0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0])) for fx_index in packer.part_systems]
+
     written = {}
     for short, insts in bsp_insts.items():
-        allrows = insts + templates
+        allrows = insts + templates + scripted + cinematic + part_systems
         locs, points, funcs, inst_rows, func_at = [], [], [], [], {}
         for it in allrows:
-            info = it["info"]
-            key = info["tag"].index
+            info = it["info"] or dict(tag=None, func_blob=b"", func_count=0)
+            key = info["tag"].index if info["tag"] is not None else -1
             if key not in func_at:
                 func_at[key] = len(funcs)
                 blob = info["func_blob"]
@@ -578,7 +667,7 @@ def build(name, root=None, strict=False):
             inst_rows.append(struct.pack("<3fI4H4B2bH4B4f", *it["pos"], it["model"], it["pl_row"], it["effect"], loc_first, func_at[key],
                                          it["owner_kind"], it.get("vehicle_type", 0), info["func_count"], 0, fa, fb, a["index"], *modes, *consts))
         tables = dict(sprites=sheets.sprites, seqs=sheets.seqs, keys=packer.keys, tstates=packer.tstates, gens=packer.gens,
-                      events=packer.events, effects=packer.effects, insts=inst_rows, locs=locs, points=points, funcs=funcs)
+                      events=packer.events, effects=packer.effects, insts=inst_rows, locs=locs, points=points, funcs=funcs, parts=packer.parts)
         if len(packer.gens) > 255:
             raise BuildError(f"{name}: {len(packer.gens)} particle generators, the runtime addresses 255")
         written[short] = pack_dcat(tables)
@@ -623,7 +712,7 @@ def pack_dcat(tables):
 def unpack_dcat(data):
     """-> {section: [row bytes]} (tests, reports)."""
     if data[:4] != MAGIC or struct.unpack_from("<I", data, 4)[0] != VERSION:
-        raise ValueError("not a DCAT v1 file")
+        raise ValueError(f"not a DCAT v{VERSION} file")
     out = {}
     for i, s in enumerate(SECTIONS):
         o, c = struct.unpack_from("<II", data, 8 + 8 * i)

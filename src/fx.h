@@ -110,13 +110,13 @@ fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const fl
  * 4 byte aligned); fx_emitters_parse maps it, level.c places an fx_emitter_t on each owner object and calls fx_emitter_update for the
  * nearest visible ones (PARTICLES tier). Particles go into the ordinary pool as data-driven sprites (tag != 0, emitter_type != 0). */
 #define FX_ATT_MAGIC 0x54414344u   /* 'DCAT' */
-#define FX_ATT_VERSION 1
+#define FX_ATT_VERSION 2   /* v2: the effect parts of every event (FX_ATT_PARTS) and the scripted instances (owner_kind 2 / 3) */
 enum { FX_ATT_SPRITES, FX_ATT_SEQS, FX_ATT_KEYS, FX_ATT_TSTATES, FX_ATT_GENS, FX_ATT_EVENTS, FX_ATT_EFFECTS, FX_ATT_INSTS, FX_ATT_LOCS,
-       FX_ATT_POINTS, FX_ATT_FUNCS, FX_ATT_SECTIONS };
+       FX_ATT_POINTS, FX_ATT_FUNCS, FX_ATT_PARTS, FX_ATT_SECTIONS };
 enum { FX_EMIT_TYPES = 4,        /* pctl types per system the runtime keeps (a10/a30 use 1) */
        FX_EMIT_EVENT_GENS = 16,  /* effe particle blocks per event the runtime keeps (OpenCE 32, a10/a30 use at most 12) */
        FX_EMIT_PER_UPDATE = 8 }; /* effects.c MAXIMUM_EFFECT_EVENTS_PER_UPDATE */
-typedef struct { uint32_t magic, version; struct { uint32_t offset, count; } section[FX_ATT_SECTIONS]; } fx_att_header_t;   /* 96 B */
+typedef struct { uint32_t magic, version; struct { uint32_t offset, count; } section[FX_ATT_SECTIONS]; } fx_att_header_t;   /* 104 B */
 typedef struct { uint32_t tag; uint8_t bitmap, pad[3]; float uv[4]; } fx_sprite_t;   /* 24 B: bitmaps.pak tag, bitmap data index, u0 v0 u1 v1 */
 typedef struct { uint16_t first, count; } fx_seq_t;                                   /* a bitmap sequence: fx_sprite_t range */
 /* A pctl particle state as a key of the particle's track (particle_systems.c :1250-1395): the state holds from t0 to t1, then its
@@ -168,7 +168,12 @@ typedef struct {
     float k[3];                            /* pctl creation constants: jet velocity, spread fraction, rotates up / explosion xy, z, intensity */
     uint32_t scale_a, scale_b;             /* effe particle `a / b scales values` bit masks (EffectParticleScalesValues, effects.c :2470-2510) */
 } fx_gen_t;                                /* 192 B */
-typedef struct { float skip, delay_lo, delay_hi, dur_lo, dur_hi; uint16_t gen_first, gen_count; } fx_event_t;   /* 24 B */
+typedef struct { float skip, delay_lo, delay_hi, dur_lo, dur_hi; uint16_t gen_first, gen_count, part_first, part_count; } fx_event_t;   /* 28 B */
+/* One effect part of an event (effects.c effect_generate_parts :1293-1898), made when the event's delay ends. kind FX_PART_PCTL: a particle system
+ * (`effect`: its fx_effect_t; the scripted instance of owner_kind 3 that shows it) at the event's location; FX_PART_SOUND: an impulse sound (tag:
+ * the snd! tag index); FX_PART_LIGHT / FX_PART_PROJ / FX_PART_OTHER: listed, made by nothing yet. fx.c hands each part to fx_emitters_t.part_fn. */
+enum { FX_PART_PCTL, FX_PART_SOUND, FX_PART_LIGHT, FX_PART_PROJ, FX_PART_OTHER };
+typedef struct { uint8_t kind, location; uint16_t effect; uint32_t tag, pad; } fx_part_t;   /* 12 B */
 typedef struct {
     uint32_t tag;                          /* the effe / pctl tag index (reports) */
     uint8_t kind, flags;                   /* FX_GEN_PART: an effe, FX_GEN_PCTL: a particle system; effe flags */
@@ -176,7 +181,8 @@ typedef struct {
     uint16_t event_first, event_count, gen_first, gen_count, loc_count, pad;
 } fx_effect_t;                             /* 20 B */
 /* One attachment on one object. owner_kind 0: a static placement (.pl row pl_row at owner_pos, model tag owner_model); 1: every gameplay
- * vehicle of vehicles.bin type vehicle_type (a template, one fx_emitter_t per created vehicle). */
+ * vehicle of vehicles.bin type vehicle_type (a template, one fx_emitter_t per created vehicle); 2: an effect a script fires (hs effect_new at a cutscene
+ * flag; no owner, an identity point per location: the caller places the emitter); 3: a particle system an effect part makes (no owner, one point). */
 typedef struct {
     float owner_pos[3];
     uint32_t owner_model;
@@ -209,6 +215,11 @@ typedef struct fx_emitters {
     const fx_sprite_t *sprites; const fx_seq_t *seqs; const fx_key_t *keys; const fx_tstate_t *tstates; const fx_gen_t *gens;
     const fx_event_t *events; const fx_effect_t *effects; const fx_inst_def_t *insts; const fx_loc_t *locs; const fx_point_t *points;
     const uint8_t *funcs;                  /* 64 B object function records (src/objfunc.h objfunc_def_read) */
+    const fx_part_t *parts;
+    /* Effect parts (set by the caller after fx_emitters_parse, kept by a reparse): called once per part of an event whose delay ended, with the
+     * emitter that made it and the world position / rotation of the event's location. NULL: parts are not made (the B1 attachments). */
+    void (*part_fn)(void *user, const fx_emitter_t *em, const fx_part_t *part, const float pos[3], const float r[9]);
+    void *part_user;
     uint32_t count[FX_ATT_SECTIONS];
     fx_emitter_t *emitter;                 /* runtime emitters (level.c owns the array) */
     uint32_t emitter_count;
@@ -222,6 +233,9 @@ void fx_emitters_bind(fx_t *fx, fx_emitters_t *e);
 void fx_emitter_start(fx_t *fx, fx_emitter_t *em, unsigned def);
 /* One update: OpenCE particle_system_update / effect_update for this emitter. active: the object's function is active (0 stops it). */
 void fx_emitter_update(fx_t *fx, fx_emitter_t *em, unsigned index, float dt, int active);
+/* A one-shot emitter (scripted effect / part system) has finished: the effect ran its last event, or the particle system's every type ended and its
+ * particles died (particle_system_update :1085-1425 deletes it then). A looping attachment never is. */
+int fx_emitter_done(const fx_t *fx, const fx_emitter_t *em);
 /* OpenCE render_particles.c :321 `fade end size` lod cutoff (pixels) of an emitter particle; 0 for every other particle. */
 float fx_particle_lod_cutoff(const fx_t *fx, const fx_particle_t *p);
 

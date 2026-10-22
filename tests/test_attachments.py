@@ -73,7 +73,24 @@ class Pure(unittest.TestCase):
         text = (ROOT / "src" / "fx.c").read_text()
         row = re.search(r"att_row_size\[FX_ATT_SECTIONS\] = \{([^}]*)\}", text).group(1)
         self.assertEqual([int(v) for v in row.split(",")], [ea.ROW_SIZE[s] for s in ea.SECTIONS])
-        self.assertIn("FX_ATT_VERSION 1", (ROOT / "src" / "fx.h").read_text())
+        self.assertIn(f"FX_ATT_VERSION {ea.VERSION}", (ROOT / "src" / "fx.h").read_text())
+
+    def test_x30_scripted_effects_and_their_parts(self):
+        """v2: every effe a10's scripts fire (x30's pyro, the space beams, the lifepod launch) is a scripted instance of every BSP, and its
+        particle-system parts have their own instances (owner_kind 2 and 3; src/level.c att_effect_start / att_part)."""
+        path = ROOT / "assets_build/a10/bsp/a10_space.att"
+        if not path.exists():
+            self.skipTest("a10 not built")
+        t = ea.unpack_dcat(path.read_bytes())
+        insts = [struct.unpack_from("<3fI4H4B", r) for r in t["insts"]]
+        effects = [struct.unpack_from("<I2B2b6H", r) for r in t["effects"]]
+        scripted = {effects[i[5]][0] for i in insts if i[8] == ea.OWNER_SCRIPTED_EFFECT}
+        systems = {i[5] for i in insts if i[8] == ea.OWNER_SCRIPTED_PCTL}
+        self.assertGreaterEqual(len(scripted), 6)
+        parts = [struct.unpack_from("<BBHII", r) for r in t["parts"]]
+        pctl = {p[2] for p in parts if p[0] == ea.PART_PCTL}
+        self.assertTrue(pctl and pctl <= systems)                          # every particle system a part makes can be started
+        self.assertTrue(any(p[0] == ea.PART_SOUND for p in parts))
 
     def test_pack_unpack(self):
         tables = {s: [bytes([i]) * ea.ROW_SIZE[s] for i in range(2)] for s in ea.SECTIONS}
@@ -228,7 +245,7 @@ class A30(unittest.TestCase):
             root = staged_copy("a30", tmp)
             report = ea.build("a30", root, strict=True)
             rows = [r for b in report["bsps"].values() for r in b["rows"]]
-            smolder = {r["id"] for r in rows if r["tag"].endswith("smoldering_debris")}
+            smolder = {r["id"] for r in rows if r["tag"].endswith("smoldering_debris") and not r["id"].startswith("cinematic:")}   # placements, not the cutscene template
             self.assertEqual(len(smolder), 54)   # every smoldering_debris placement
             self.assertTrue(any(r["id"].startswith("vehicle_type:") and r["tag"] == "effects\\retro rockets" for r in rows))
             self.assertTrue(any(r["id"].startswith("vehicle_type:") and r["tag"].endswith("burning big debris") for r in rows))

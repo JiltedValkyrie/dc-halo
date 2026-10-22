@@ -117,6 +117,7 @@ EXCLUDED, HERO_UNBAKED = "EXCLUDED", "HERO_UNBAKED"
 ERROR, WARNING, INFO = "error", "warning", "info"
 
 HELD_BASE = 0x8000   # build_cinematics.py HELD_BASE, src/cinematic.h CINEMATIC_HELD_BASE
+PART_OBJECT_BASE = 0x7000   # build_cinematics.py PART_OBJECT_BASE: objects an effect part makes, no scenario object
 OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_RECORDING, OP_CLEAR, OP_REPRESENTATION = 1, 2, 3, 4, 16, 10, 18
 
 
@@ -819,7 +820,7 @@ def read_cinematics(path: Path):
 # ---------------------------------------------------------------- residency scan (port of src/cinematic.c collectors)
 def effective_actor(profile: dict, ctx: ProfileContext, scene: str, object_index: int, bin_model: int):
     """(model tag, representation 'mesh'|'card'|None, variant) after overrides for an actor created in `scene`."""
-    if object_index >= HELD_BASE:   # the weapon a biped holds (build_cinematics.py attach_held_weapons): no scenario object, no override
+    if object_index >= PART_OBJECT_BASE:   # the weapon a biped holds (attach_held_weapons), an effect part's object: no scenario object, no override
         return int(bin_model), None, None
     row = actor_override(profile, scene, object_index)
     model = row.get("model_tag")

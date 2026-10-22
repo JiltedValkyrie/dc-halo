@@ -8555,6 +8555,18 @@ static uint16_t *att_template;          /* per vehicle template: its instance de
 static uint8_t *att_running;            /* per emitter: started (fx_emitter_start) and its owner exists */
 static objfunc_state_t *att_fn;         /* per emitter: its owner's object functions */
 static uint32_t att_insts, att_templates, att_count;
+/* Scripted effects (2026-10-21): hs effect_new at a cutscene flag (x30's pyro and fire, the lifepod launch) and the particle systems effect parts make
+ * (effects.c effect_generate_parts): one-shot emitters in the last ATT_SCRIPTED slots of att_em, started by att_effect_start / att_part, run every
+ * frame (no tier cap: OpenCE runs every effect) until fx_emitter_done, then the slot is free. */
+#define ATT_SCRIPTED 24
+static uint32_t att_script0;            /* first scripted slot of att_em */
+/* Cutscene actors' attachments (owner_kind 4 templates, keyed by model tag): objects.c attachments_new runs for the objects a cutscene creates too (x30's
+ * poa_fire_emitter debris on the Autumn). ATT_CINE slots after the scripted ones, one per (actor, template) while the actor is drawn. */
+#define ATT_CINE 32
+static uint32_t att_cine0;
+static uint32_t att_cine_obj[ATT_CINE];
+static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part, const float pos[3], const float r[9]);
+static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float pitch_);
 static int att_tier = 1;                /* PARTICLES index (video_apply_options) */
 static const uint8_t att_cap_by_tier[4] = { 4, 8, 16, 255 };          /* emitters run at once: Performance, Balanced, Fidelity, Xtreme (all visible) */
 static const float att_rate_by_tier[4] = { 0.5f, 0.75f, 1.0f, 1.0f };   /* creation rate / count scale (Xtreme and Fidelity: the tag's) */
@@ -8615,7 +8627,9 @@ static void att_bind(void) {
     att_templates = 0;
     for (uint32_t i = 0; i < n; i++) att_templates += att_set.insts[i].owner_kind == 1;
     att_insts = n;
-    att_count = n + att_templates * VEHICLE_MAX;
+    att_script0 = n + att_templates * VEHICLE_MAX;
+    att_cine0 = att_script0 + ATT_SCRIPTED;
+    att_count = att_cine0 + ATT_CINE;
     att_em = calloc(att_count, sizeof(*att_em));
     att_owner = malloc(att_count * sizeof(*att_owner));
     att_cluster = malloc(att_count * sizeof(*att_cluster));
@@ -8658,6 +8672,8 @@ static void att_bind(void) {
         }
     }
     for (uint32_t i = n; i < att_count; i++) att_em[i].light[0] = att_em[i].light[1] = att_em[i].light[2] = 1.0f;
+    att_set.part_fn = att_part;
+    att_set.part_user = NULL;
     printf("ATT %lu emitters, %lu bound, %lu vehicle templates\n", (unsigned long)n - att_templates, (unsigned long)bound, (unsigned long)att_templates);
 }
 
@@ -8694,9 +8710,113 @@ static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) {
     fx_emitter_update(&fx_pool, em, i, dt, active);
 }
 
-static void att_update(float dt) {
-    if (!att_count || cinema_mode || !walk_mode) return;
+/* A free scripted slot started on instance def `def` at pos / r (row-major), lit like an attachment (the light grid under it, else grey 0.5). */
+static void att_script_spawn(unsigned def, const float pos[3], const float r[9], const float *light) {
+    if (!att_count || def >= att_insts) return;
     if (fx_pool.emitters != &att_set) att_restart();
+    for (uint32_t i = att_script0; i < att_cine0; i++) {
+        if (att_running[i]) continue;
+        fx_emitter_t *em = &att_em[i];
+        memcpy(em->pos, pos, sizeof(em->pos));
+        memcpy(em->r, r, sizeof(em->r));
+        objlight_lighting_t L;
+        if (light) memcpy(em->light, light, sizeof(em->light));
+        else if (objlight_point(&light_grid, pos, 0, &L))
+            for (int k = 0; k < 3; k++) em->light[k] = shz_clampf(L.ambient[k] + L.light0_color[k] + L.light1_color[k] + 0.1f, 0.0f, 1.0f);
+        else
+            em->light[0] = em->light[1] = em->light[2] = 0.5f;
+        em->rate_scale = 1.0f;
+        fx_emitter_start(&fx_pool, em, def);
+        att_running[i] = 1;
+        return;
+    }
+}
+
+/* fx_emitters_t.part_fn: a part of an effect event (effects.c effect_generate_parts :1293-1898). A particle system starts at the location (its scripted
+ * instance, owner_kind 3); a sound plays from there (the cutscene preloads it, docs). Lights, projectiles, decals, damage, objects: not made. */
+static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part, const float pos[3], const float r[9]) {
+    (void)user;
+    if (part->kind == FX_PART_PCTL) {
+        for (uint32_t d = 0; d < att_insts; d++)
+            if (att_set.insts[d].owner_kind == 3 && att_set.insts[d].effect == part->effect) { att_script_spawn(d, pos, r, src->light); return; }
+    } else if (part->kind == FX_PART_SOUND) {
+        float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
+        float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+        float near = shz_clampf(1.0f - dist * (1.0f / 40.0f), 0.2f, 1.0f);
+        float side = dist > 1e-3f ? (dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2]) / dist : 0.0f;
+        sfx_play(part->tag, (int)(120.0f * near), 128 + (int)(side * 90.0f));
+    }
+}
+
+/* hs effect_new of effect tag `tag` (the map's tag index) at pos, facing (yaw, pitch): its scripted instance (owner_kind 2) of this BSP's .att. */
+static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float pitch_) {
+    for (uint32_t d = 0; d < att_insts; d++) {
+        const fx_inst_def_t *def = &att_set.insts[d];
+        if (def->owner_kind != 2 || att_set.effects[def->effect].tag != tag) continue;
+        float r[9];
+        rotation(yaw_, pitch_, 0.0f, r);
+        att_script_spawn(d, pos, r, NULL);
+        return;
+    }
+    static uint32_t warned;
+    if (warned != tag + 1) { warned = tag + 1; printf("ATT effect tag %lu has no scripted instance in this BSP (rerun export_attachments)\n", (unsigned long)tag); }
+}
+
+/* The scripted slots: every running one each frame until it has finished (fx_emitter_done). */
+static void att_script_update(float dt) {
+    for (uint32_t i = att_script0; i < att_cine0; i++) {
+        if (!att_running[i]) continue;
+        fx_emitter_update(&fx_pool, &att_em[i], i, dt, 1);
+        if (fx_emitter_done(&fx_pool, &att_em[i])) att_running[i] = 0;
+    }
+}
+
+/* The attachments of the drawn cutscene actors: one slot per (actor, owner_kind 4 template of its model), posed at the actor's placement; a slot whose
+ * actor is gone or hidden stops (attachments_delete with the object). Every one runs, as OpenCE (no tier cap: a scene has a handful). */
+static void att_cinematic(float dt, float rate, uint32_t ticks) {
+    uint8_t seen[ATT_CINE] = { 0 };
+    const cinematic_frame_t *fr = cinematic_frame();
+    for (uint32_t i = static_placement_count; i < placement_count && fr && i - static_placement_count < fr->actor_count; i++) {
+        const placement_t *pl = &placements[i];
+        if (pl->hidden) continue;
+        const uint32_t object = fr->actors[i - static_placement_count].object_index, tag = models[pl->model].tag;
+        for (uint32_t d = 0; d < att_insts; d++) {
+            const fx_inst_def_t *def = &att_set.insts[d];
+            if (def->owner_kind != 4 || def->owner_model != tag) continue;
+            uint32_t slot = ATT_CINE;
+            for (uint32_t k = 0; k < ATT_CINE && slot == ATT_CINE; k++)
+                if (att_running[att_cine0 + k] && att_cine_obj[k] == object && att_em[att_cine0 + k].def == d) slot = k;
+            for (uint32_t k = 0; k < ATT_CINE && slot == ATT_CINE; k++)
+                if (!att_running[att_cine0 + k] && !seen[k]) { slot = k; att_cine_obj[k] = object; att_em[att_cine0 + k].def = (uint16_t)d; }
+            if (slot == ATT_CINE) continue;   /* every slot taken this frame */
+            fx_emitter_t *em = &att_em[att_cine0 + slot];
+            memcpy(em->pos, pl->pos, sizeof(em->pos));
+            memcpy(em->r, pl->r, sizeof(em->r));
+            if (!att_running[att_cine0 + slot]) {   /* lit once, at its start (particles.c light_particle at the emitter) */
+                float at[3];
+                att_first_point(em, def, at);
+                objlight_lighting_t L;
+                if (objlight_point(&light_grid, at, 0, &L))
+                    for (int k = 0; k < 3; k++) em->light[k] = shz_clampf(L.ambient[k] + L.light0_color[k] + L.light1_color[k] + 0.1f, 0.0f, 1.0f);
+                else
+                    em->light[0] = em->light[1] = em->light[2] = 0.5f;
+            }
+            seen[slot] = 1;
+            att_run(att_cine0 + slot, dt, rate, ticks);
+        }
+    }
+    for (uint32_t k = 0; k < ATT_CINE; k++)
+        if (!seen[k]) att_running[att_cine0 + k] = 0;
+}
+
+static void att_update(float dt) {
+    if (!att_count || !(walk_mode || cinema_mode)) return;
+    if (fx_pool.emitters != &att_set) att_restart();
+    att_script_update(dt);
+    if (cinema_mode) {
+        const int t = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier;
+        att_cinematic(dt, att_rate_by_tier[t], (uint32_t)(timer_ms_gettime64() * 30 / 1000));
+    }
     const int tier = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier;
     const unsigned cap = att_cap_by_tier[tier];
     const float reach = att_reach_by_tier[tier] > 0.0f ? att_reach_by_tier[tier] : FAR_Z;
@@ -8704,7 +8824,7 @@ static void att_update(float dt) {
     uint16_t pick[ATT_PICK_MAX];
     float pick_d[ATT_PICK_MAX];
     unsigned picked = 0, limit = cap < ATT_PICK_MAX ? cap : ATT_PICK_MAX;
-    for (uint32_t i = 0; i < att_count; i++) {
+    for (uint32_t i = 0; i < att_script0; i++) {
         fx_emitter_t *em = &att_em[i];
         const fx_inst_def_t *d = &att_set.insts[em->def];
         int alive = 0;
@@ -8749,7 +8869,7 @@ static void att_update(float dt) {
 }
 
 static void draw_fx(void) {
-    if (!walk_mode || cinema_mode)
+    if (!walk_mode && !cinema_mode)   /* cutscenes draw them too (2026-10-21: x30's effects; OpenCE renders particles in cinematics) */
         return;
     for (int i = 0; i < FX_MAX && verts_left > 12; i++) {
         const fx_particle_t *p = &fx_pool.p[i];
@@ -15862,9 +15982,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             }
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop();
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
+            else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
+        PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
+        PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
         if(model_result<0) { result=-1;break; }
         /* The scene clock holds through EVERY BSP load (docs/CAMPAIGN_PRESENTATION.md "Scene clock across a BSP load"): OpenCE's
          * switch_bsp loads inside one game tick (scenario_switch_structure_bsp), game time does not run on during it, so the shot that

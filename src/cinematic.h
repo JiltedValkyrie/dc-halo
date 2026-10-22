@@ -39,6 +39,9 @@ typedef struct {
      * applies the desired state (:10491 unit_animation_set_state), so a unit under a recording walks on in its move clip. Only an actor with a path
      * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/CAMPAIGN_PRESENTATION.md). */
     float animation_end;
+    /* OP_VELOCITY (an effect part's object, x30's blast bolts: effects.c object_new with a translational velocity): position = velocity_origin + velocity
+     * (wu/s) x the scene time since velocity_start (ticks). velocity_start < 0: not moving. CREATE resets it. */
+    float velocity[3], velocity_origin[3], velocity_start;
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
@@ -63,8 +66,9 @@ typedef struct {
 } cinematic_frame_t;
 void cinematic_note_eye(const float eye[3]);
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
-               CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5 } cinematic_event_type_t;
-typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; } cinematic_event_t;
+               CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5,
+               CINEMATIC_EFFECT = 6 /* hs effect_new: tag = the effe tag index, at pos facing (yaw, pitch) */ } cinematic_event_type_t;
+typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; } cinematic_event_t;
 
 /* Reduced in-engine source timeline. Camera/flags/audio/custom animations remain
  * from the owned scenario; cinematic_anims.pak is keyed (scene << 16) | model_tag.

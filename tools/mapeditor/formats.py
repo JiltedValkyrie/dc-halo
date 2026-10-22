@@ -788,6 +788,7 @@ def dcb_triangles(dcb):
 # ----------------------------------------------------------------------------------------------------------- DCCI
 CCI_EVENT = np.dtype([("tick", "<u4"), ("op", "<u4"), ("arg", "<u4"), ("aux", "<u4"), ("v", "<f4", 8)])
 HELD_BASE = 0x8000   # build_cinematics.py HELD_BASE, src/cinematic.h CINEMATIC_HELD_BASE
+PART_OBJECT_BASE = 0x7000   # build_cinematics.py PART_OBJECT_BASE: objects an effect part makes (x30's blast bolts), no scenario object
 OP_BSP, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE, OP_SOUND, OP_MUSIC, OP_MUSIC_STOP, OP_CLEAR = range(1, 11)
 OP_SFX, OP_ANIMATION, OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIFY, OP_REPRESENTATION = range(11, 19)
 OP_PATH = 19         # a biped's baked recorded path from this tick (src/cinematic.c; timeline.py only notes that the actor has one)

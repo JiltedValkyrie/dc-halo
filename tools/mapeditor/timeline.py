@@ -125,7 +125,7 @@ class CutsceneTimeline:
         self._ev = [(int(t), int(o), int(a), int(x), tuple(float(f) for f in v))
                     for t, o, a, x, v in zip(raw["tick"].tolist(), raw["op"].tolist(), raw["arg"].tolist(),
                                              raw["aux"].tolist(), raw["v"].tolist())
-                    if a < F.HELD_BASE]   # 0x8000 +: the weapon a biped holds, made by the compiler, no scenario object of the editor
+                    if a < F.PART_OBJECT_BASE]   # 0x7000 +: effect part objects, 0x8000 +: the weapon a biped holds; made by the compiler, no scenario object of the editor
         self._ticks = [e[0] for e in self._ev]
         self._templates = catalog.cutscene_templates
         self._names = catalog.inventory.get("object names", [])

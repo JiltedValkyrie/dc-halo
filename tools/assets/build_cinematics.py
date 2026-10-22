@@ -73,6 +73,62 @@ OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw
 # camera_scripting.c:380-433 scripted_camera_update: every tick the camera point is placed relative to the object's bounding sphere centre
 # (objects.c:2941: node 0's matrix applied to the bounding offset), world axes, the point's own orientation (the director undoes its offset rotation).
 FOCUS = 27
+# hs effect_new <effect> <cutscene flag> (effects.c effect_new_from_point_vector at the flag): arg the effe tag index, value[0..2] the flag position,
+# value[3..4] its facing (yaw, pitch). src/cinematic.c hands it to level.c, which starts the effect's scripted instance of the BSP's .att (fx.c:
+# events, particle blocks, and its parts: particle systems and sounds). The effect's sounds are also emitted as SFX rows of volume 0 at the same
+# tick: never played by them (the effect plays them), they put the samples in the scene's preload list (src/cinematic.c cinematic_scene_sfx_tags).
+EFFECT = 28
+# An object an effect part makes (effects.c effect_generate_parts :1662-1704 object_new; x30's "space beam large" fires the covenant blast bolt projectile):
+# CREATE of a synthetic object (PART_OBJECT_BASE + n) with its model at the event's location, then VELOCITY (arg the object, value[0..2] wu per SECOND)
+# that src/cinematic.c integrates every tick: the part's velocity along the location's forward (effect_random_translational_velocity :2512-2560, the
+# lower bound: no random here) plus a projectile's initial velocity (projectiles.c :584-592; initial = final: no deceleration :824). DESTROY when it has
+# flown the projectile's maximum range.
+VELOCITY = 29
+PART_OBJECT_BASE = 0x7000
+_effect_sound_cache = {}
+_effect_object_cache = {}
+
+
+def effect_object_parts(tag_index):
+    """[(start seconds, model tag, speed wu/tick, range wu)] of the object (proj) parts of an effe tag's events, events timed by their lower bounds."""
+    if tag_index not in _effect_object_cache:
+        if not getattr(effect_sound_tags, "tags", None):
+            effect_sound_tags.tags = ht.load_map("a10").tags
+        tags = effect_sound_tags.tags
+        out, at = [], 0.0
+        if 0 <= tag_index < len(tags) and tags[tag_index].cls == "effe":
+            for ev in tags[tag_index].node["events"]:
+                at += float(ev["delay bounds"][0])
+                for part in ev["parts"]:
+                    dep = part["type"]
+                    if not dep or dep.cls != "proj":
+                        continue
+                    proj = dep.tag.node
+                    model = proj["model"]
+                    if not model:
+                        continue
+                    speed = float(part["velocity bounds"][0]) + float(proj["initial velocity"])
+                    out.append((at, model.tag.index, speed, float(proj["maximum range"])))
+                at += float(ev["duration bounds"][0])
+        _effect_object_cache[tag_index] = out
+    return _effect_object_cache[tag_index]
+
+
+def effect_sound_tags(tag_index):
+    """snd! tag indices of every event part of an effe tag (the map's tags)."""
+    if tag_index not in _effect_sound_cache:
+        if not getattr(effect_sound_tags, "tags", None):
+            effect_sound_tags.tags = ht.load_map("a10").tags
+        tags = effect_sound_tags.tags
+        out = []
+        if 0 <= tag_index < len(tags) and tags[tag_index].cls == "effe":
+            for ev in tags[tag_index].node["events"]:
+                for part in ev["parts"]:
+                    dep = part["type"]
+                    if dep and dep.cls == "snd!" and dep.tag.index not in out:
+                        out.append(dep.tag.index)
+        _effect_sound_cache[tag_index] = out
+    return _effect_sound_cache[tag_index]
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -81,7 +137,9 @@ MAX_VPATHS = 48         # src/cinematic.c CINE_VPATH_COUNT
 MAX_VPATH_TICKS = 2048  # src/cinematic.c CINE_VPATH_TICKS
 # Scripts `wake`d in parallel with the cutscene thread that the compiler plays inline from their wake tick (the woken thread never advances the camera thread):
 # the bridge crew, the hangar's Warthog / Scorpion / Pelican runs and the marines running past (hangar_1, hangar_2: OpenCE hs_wake starts a thread beside the caller)
-WAKE_INLINE = ("x10_crew_", "x10_hog_", "x10_tankpel", "tank_run_")
+# x30 (2026-10-21): the Autumn's pyro and the Covenant fire (autumn_ext wakes heavy_fire_1 / _2 and pass_pyro, minimum_safe_distance safe_pyro, buck_up
+# approach_setup): their effect_new calls are the explosions and the space beams the scene shows
+WAKE_INLINE = ("x10_crew_", "x10_hog_", "x10_tankpel", "tank_run_", "heavy_fire_", "pass_pyro", "safe_pyro", "approach_setup")
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
          "vehicle": ("vehicles", "vehicle palette", 2), "equipment": ("equipment", "equipment palette", 3),
@@ -209,6 +267,7 @@ class Compiler:
                  model_names=None, emit_redundant_representation=False, baker=None, bounding_offsets=None):
         self.inventory = inventory
         self.bounding_offsets = bounding_offsets or {}   # object_bounding_offsets: camera_set_relative's focus
+        self.part_objects = 0                             # effect part objects made so far (PART_OBJECT_BASE + n)
         self.baker = baker   # cinematic_vehicles.Baker, or None: vehicle recordings are not replayed
         self.vpaths, self.vpath_keys, self.vpath_report, self.bake_errors, self.unreplayed = [], {}, [], [], []
         self.teleported, self.live_vehicle = {}, {}
@@ -574,6 +633,26 @@ class Compiler:
         elif name == "object_destroy_all":
             self.emit(CLEAR); self.active.clear(); self.active_models.clear(); self.recording_end.clear(); self.exists.clear()
             self.teleported.clear(); self.live_vehicle.clear()
+        elif name == "effect_new":
+            effect, flag_index = val(0) & 0xFFFF, val(1)
+            if 0 <= flag_index < len(self.inventory["cutscene flags"]):
+                flag = self.inventory["cutscene flags"][flag_index]
+                self.emit(EFFECT, effect, 0, (*map(float, flag["position"]), *map(float, flag["facing"])))
+                for sound in effect_sound_tags(effect):
+                    self.emit(SFX, sound, 0)
+                yaw, pitch = map(float, flag["facing"])
+                forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
+                for start, model, speed, max_range in effect_object_parts(effect):
+                    if model not in self.model_tags:
+                        self.approximations["effect_object_model_missing"] += 1
+                        continue
+                    index = PART_OBJECT_BASE + self.part_objects
+                    self.part_objects = (self.part_objects + 1) % 0x1000
+                    tick = self.tick + round(start * 30)
+                    self.emit_at(tick, CREATE, index, model, (*map(float, flag["position"]), yaw, pitch, 0.0, 1.0, 0.0))
+                    self.emit_at(tick, VELOCITY, index, 0, tuple(v * speed * 30.0 for v in forward))
+                    if speed > 0 and max_range > 0:
+                        self.emit_at(tick + max(1, round(max_range / speed)), DESTROY, index)
         elif name == "object_teleport":
             index = val(0)
             if index != -1:

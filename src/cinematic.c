@@ -18,6 +18,9 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_EFFECT = 28,  /* hs effect_new at a cutscene flag: arg the effe tag index, value[0..2] the flag position, value[3..4] its facing (yaw, pitch);
+                         * handed to level.c as CINEMATIC_EFFECT (its scripted effect instance, src/fx.h owner_kind 2) */
+       OP_VELOCITY = 29, /* an effect part's object moves at value[0..2] wu/s from this tick (arg the object; build_cinematics.py VELOCITY) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
                          * object tag's bounding offset. The camera point is then an offset from the object's bounding sphere centre every tick
                          * (OpenCE camera_scripting.c scripted_camera_update; level.c cinematic_focus resolves the centre on the posed actor) */
@@ -312,7 +315,9 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_FOCUS || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_VELOCITY || e->tick > 108000) return 0;
+    if (e->op == OP_VELOCITY && (e->arg >= 65536 || e->aux)) return 0;
+    if (e->op == OP_EFFECT && (e->arg >= 65536 || e->aux || e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100)) return 0;
     if (e->op == OP_FOCUS && e->arg >= 65536 && e->arg != UINT32_MAX) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
@@ -593,6 +598,15 @@ static int apply(const event_t *e) {
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->mouth_aperture = 0.0f;
         actor->vpath = -1; actor->vpath_start = 0;
+        actor->velocity_start = -1.0f;
+        break;
+    case OP_VELOCITY:
+        actor = find_actor(e->arg);
+        if (actor) {
+            memcpy(actor->velocity, e->value, 12);
+            memcpy(actor->velocity_origin, actor->position, 12);
+            actor->velocity_start = (float)e->tick;
+        }
         break;
     case OP_VARIANT:
         actor = find_actor(e->arg);
@@ -691,11 +705,16 @@ static int apply(const event_t *e) {
         pending[pending_write++ % 64] = (cinematic_event_t){
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
             e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg,
-            e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux};
+            e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux, { 0, 0, 0 }, 0, 0};
+        break;
+    case OP_EFFECT:
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT, e->arg, UINT32_MAX, 0,
+                                                           { e->value[0], e->value[1], e->value[2] }, e->value[3], e->value[4]};
         break;
     case OP_SOUND_STOP:
         if (pending_write - pending_read >= 64) pending_read++;
-        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0};
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0, { 0, 0, 0 }, 0, 0};
         break;
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
@@ -852,6 +871,11 @@ int cinematic_update(float dt) {
     update_paths(elapsed_ticks);
     end_custom_animations(elapsed_ticks);
     update_vpaths(elapsed_ticks);
+    for (uint32_t i = 0; i < frame.actor_count; ++i)   /* OP_VELOCITY: constant velocity from its tick */
+        if (actors[i].velocity_start >= 0.0f) {
+            float s = (elapsed_ticks - actors[i].velocity_start) * (1.0f / 30.0f);
+            for (int k = 0; k < 3; k++) actors[i].position[k] = actors[i].velocity_origin[k] + actors[i].velocity[k] * s;
+        }
     update_fade(elapsed_ticks);
     frame.elapsed = elapsed_ticks / 30.0f;
     frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?

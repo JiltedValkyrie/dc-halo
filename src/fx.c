@@ -313,13 +313,14 @@ float fx_size(const fx_particle_t *p) {
  * effect parts (decals, damage, sounds, lights, objects, particle systems) are not made here, every sprite is screen facing, `can animate
  * backwards` is not followed. */
 
-_Static_assert(sizeof(fx_att_header_t) == 96, "DCAT header");
+_Static_assert(sizeof(fx_att_header_t) == 104, "DCAT header");
 _Static_assert(sizeof(fx_sprite_t) == 24, "DCAT sprite");
 _Static_assert(sizeof(fx_seq_t) == 4, "DCAT sequence");
 _Static_assert(sizeof(fx_key_t) == 84, "DCAT key");
 _Static_assert(sizeof(fx_tstate_t) == 56, "DCAT type state");
 _Static_assert(sizeof(fx_gen_t) == 192, "DCAT generator");
-_Static_assert(sizeof(fx_event_t) == 24, "DCAT event");
+_Static_assert(sizeof(fx_event_t) == 28, "DCAT event");
+_Static_assert(sizeof(fx_part_t) == 12, "DCAT part");
 _Static_assert(sizeof(fx_effect_t) == 20, "DCAT effect");
 _Static_assert(sizeof(fx_inst_def_t) == 52, "DCAT instance");
 _Static_assert(sizeof(fx_loc_t) == 4, "DCAT location");
@@ -328,16 +329,20 @@ _Static_assert(sizeof(fx_point_t) == 48, "DCAT point");
 /* sh-elf-gcc hits an internal compiler error (gen_reg_rtx) when the shz_vec3 chains below inline into one function: keep them apart */
 #define FX_NOINLINE __attribute__((noinline))
 
-static const uint32_t att_row_size[FX_ATT_SECTIONS] = { 24, 4, 84, 56, 192, 24, 20, 52, 4, 48, 64 };
+static const uint32_t att_row_size[FX_ATT_SECTIONS] = { 24, 4, 84, 56, 192, 28, 20, 52, 4, 48, 64, 12 };
 #define TWO_PI 6.2831853f
 #define TICKS 30.0f              /* TICKS_PER_SECOND */
 
 int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
     fx_emitter_t *keep = e->emitter;
     uint32_t keep_count = e->emitter_count;
+    void (*keep_fn)(void *, const fx_emitter_t *, const fx_part_t *, const float *, const float *) = e->part_fn;
+    void *keep_user = e->part_user;
     memset(e, 0, sizeof(*e));
     e->emitter = keep;
     e->emitter_count = keep_count;
+    e->part_fn = keep_fn;
+    e->part_user = keep_user;
     fx_att_header_t h;
     if (!data || size < sizeof(h))
         return -1;
@@ -356,7 +361,7 @@ int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
     }
     e->sprites = at[FX_ATT_SPRITES]; e->seqs = at[FX_ATT_SEQS]; e->keys = at[FX_ATT_KEYS]; e->tstates = at[FX_ATT_TSTATES];
     e->gens = at[FX_ATT_GENS]; e->events = at[FX_ATT_EVENTS]; e->effects = at[FX_ATT_EFFECTS]; e->insts = at[FX_ATT_INSTS];
-    e->locs = at[FX_ATT_LOCS]; e->points = at[FX_ATT_POINTS]; e->funcs = at[FX_ATT_FUNCS];
+    e->locs = at[FX_ATT_LOCS]; e->points = at[FX_ATT_POINTS]; e->funcs = at[FX_ATT_FUNCS]; e->parts = at[FX_ATT_PARTS];
     const uint32_t *n = e->count;
     int bad = n[FX_ATT_GENS] > 255;   /* fx_particle_t.emitter_type is a byte */
     for (uint32_t i = 0; i < n[FX_ATT_SEQS] && !bad; i++)
@@ -373,7 +378,10 @@ int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
                   (uint32_t)g->key_first + g->key_count > n[FX_ATT_KEYS] || (uint32_t)g->tstate_first + g->tstate_count > n[FX_ATT_TSTATES];
     }
     for (uint32_t i = 0; i < n[FX_ATT_EVENTS] && !bad; i++)
-        bad = (uint32_t)e->events[i].gen_first + e->events[i].gen_count > n[FX_ATT_GENS];
+        bad = (uint32_t)e->events[i].gen_first + e->events[i].gen_count > n[FX_ATT_GENS] ||
+              (uint32_t)e->events[i].part_first + e->events[i].part_count > n[FX_ATT_PARTS];
+    for (uint32_t i = 0; i < n[FX_ATT_PARTS] && !bad; i++)
+        bad = e->parts[i].kind > FX_PART_OTHER || (e->parts[i].kind == FX_PART_PCTL && e->parts[i].effect >= n[FX_ATT_EFFECTS]);
     for (uint32_t i = 0; i < n[FX_ATT_EFFECTS] && !bad; i++) {
         const fx_effect_t *f = &e->effects[i];
         bad = (uint32_t)f->event_first + f->event_count > n[FX_ATT_EVENTS] || (uint32_t)f->gen_first + f->gen_count > n[FX_ATT_GENS] ||
@@ -890,7 +898,26 @@ static FX_NOINLINE void effect_update(fx_t *fx, fx_emitter_t *em, const fx_effec
                 unsigned n = scaled_count(fx, (float)(unsigned)(c > 0.0f ? c : 0.0f), em->rate_scale);   /* (byte)(long) then the tier */
                 em->counts[i] = (uint8_t)(n > 255 ? 255 : n);
             }
-            /* effect_generate_parts: decals, damage, sounds, lights, objects and particle systems are not made here (docs) */
+            /* effect_generate_parts :1293-1898: every part of the event, at its location, to the caller (particle systems, sounds; the caller
+             * says which kinds it makes). Decals, damage, lights and objects are listed in the table and made by nobody yet. */
+            if (e->part_fn && ev->part_count) {
+                const fx_inst_def_t *d = &e->insts[em->def];
+                for (unsigned i = 0; i < ev->part_count; i++) {
+                    const fx_part_t *part = &e->parts[ev->part_first + i];
+                    unsigned l = part->location < f->loc_count ? part->location : 0;
+                    const fx_loc_t *loc = &e->locs[d->loc_first + l];
+                    for (unsigned m = 0; m < loc->point_count; m++) {   /* every marker of the location's name */
+                        const fx_point_t *pt = &e->points[loc->point_first + m];
+                        shz_vec3_t w = to_world_point(em, pt);
+                        shz_vec3_t fw = to_world_dir(em, pt, shz_vec3_init(1.0f, 0.0f, 0.0f));
+                        shz_vec3_t lf = to_world_dir(em, pt, shz_vec3_init(0.0f, 1.0f, 0.0f));
+                        shz_vec3_t up = to_world_dir(em, pt, shz_vec3_init(0.0f, 0.0f, 1.0f));
+                        float pos[3] = { w.x, w.y, w.z };
+                        float r[9] = { fw.x, lf.x, up.x, fw.y, lf.y, up.y, fw.z, lf.z, up.z };   /* row-major, columns forward / left / up */
+                        e->part_fn(e->part_user, em, part, pos, r);
+                    }
+                }
+            }
         }
     }
 }
@@ -923,6 +950,21 @@ void fx_emitter_start(fx_t *fx, fx_emitter_t *em, unsigned def) {
         }
     } else if (f->event_count)
         effect_set_event(fx, em, f, 0);   /* effect_allocate -> effect_set_event(0) */
+}
+
+int fx_emitter_done(const fx_t *fx, const fx_emitter_t *em) {
+    const fx_emitters_t *e = fx->emitters;
+    if (!e || em->def >= e->count[FX_ATT_INSTS])
+        return 1;
+    const fx_effect_t *f = &e->effects[e->insts[em->def].effect];
+    if (f->kind != FX_GEN_PCTL)
+        return (em->flags & FXE_STOPPED) || em->event < 0;
+    if (!(em->flags & FXE_STARTED))
+        return 0;
+    for (unsigned ty = 0; ty < f->gen_count && ty < FX_EMIT_TYPES; ty++)
+        if (em->type[ty].state >= 0 || em->type[ty].live)
+            return 0;
+    return 1;
 }
 
 void fx_emitter_update(fx_t *fx, fx_emitter_t *em, unsigned index, float dt, int active) {
