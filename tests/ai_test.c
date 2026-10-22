@@ -164,6 +164,145 @@ static float yaw_between(float a, float b) {
     return fabsf(d);
 }
 
+/* ---- J2b: the Jackal's active cover seeking and its cower (docs/ENEMY_BEHAVIOUR.md "J2b"; actions.c:1777-1859, :2170-2218, :4408-4431, action_flee.c:149-260,
+ * :450-764, action_guard.c:271-350, actor_type_jackal.c:93-129), against the b30 weapons.bin v7 defense rows. Runs last: it loads the weapon tables. ---- */
+#ifndef JACKAL_COVER
+#define JACKAL_COVER 1
+#endif
+static float cover_wall = 2.0f;   /* a spot is hidden from the target when its y is at least this */
+static float cover_los(void *user, const float a[3], const float b[3]) { (void)user; (void)b; return a[1] >= cover_wall ? 0.0f : 1.0f; }
+static const ai_encounter_t cover_encounters[] = { { 0, 1, 0, 1, 0, 4, 0, 0 } };
+static const ai_squad_t cover_squads[] = { { 0, -1, 0, 0.0f, AI_STATE_NONE, 0, 0, { 0xF, 0xF, 0xF, 0xF, 0xF, 0xF, 0 } } };
+static const ai_platoon_t cover_platoons[] = { { 0, AI_RULE_NEVER, 0, 0 } };
+static const ai_position_t cover_positions[] = {
+    { { 1, 0, 0 }, 0, 0, 0 },    /* 0: in the open, nearest */
+    { { 2, 3, 0 }, 0, 0, 0 },    /* 1: hidden, 3.6 wu: the cover spot */
+    { { 0, 7, 0 }, 0, 0, 0 },    /* 2: hidden but 7 wu off, past the 6 wu search */
+    { { -2, 4, 0 }, 0, 0, 0 },   /* 3: hidden, 4.5 wu: the second choice */
+};
+static int cover_variant(float min_crouch) {
+    for (unsigned i = 0; i < wpn_variant_count(); i++) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_defense_t *df = wpn_defense_of(f);
+        if (f->gp_kind == GP_JACKAL && df && fabsf(df->min_crouch_time - min_crouch) < 1e-4f) return (int)i;
+    }
+    return -1;
+}
+static ai_data_t cover_data(void) {
+    ai_data_t d;
+    memset(&d, 0, sizeof(d));
+    d.storage = (void *)1;
+    d.encounter_count = 1; d.squad_count = 1; d.platoon_count = 1; d.position_count = 4;
+    d.encounters = cover_encounters; d.squads = cover_squads; d.platoons = cover_platoons; d.positions = cover_positions;
+    return d;
+}
+/* one Jackal of `variant` at the origin, engaged with the player 10 wu off (seen 1 s ago, not this sense pass), shield and recent body damage given */
+static gameplay_actor_t *cover_setup(const ai_data_t *d, int variant, float shield, float recent) {
+    memset(&campaign, 0, sizeof(campaign));
+    memset(spawns, 0, sizeof(spawns));
+    spawns[0].id = 0; campaign.state.spawn_active[0] = 1u;
+    campaign.spawns = spawns; campaign.spawn_count = 1;
+    gameplay_init(&game, 1, 1);
+    const float at[3] = { 0, 0, 0 };
+    int slot = gameplay_spawn(&game, 0, 0, 1, GP_JACKAL, GP_COVENANT, at, 3.14159f);
+    CHECK(slot == 0 && gameplay_set_actor_variant(&game, slot, variant) == 1 && game.actors[slot].vlink == GP_VLINK_LINKED);
+    CHECK(ai_reset(&state, &campaign, d) == 0);
+    gameplay_actor_t *a = &game.actors[slot];
+    game.player_pos[0] = -10.0f; game.player_pos[1] = 0.0f; game.player_pos[2] = 0.0f;
+    a->target = -1; a->last_seen = 1.0f;
+    a->last_target[0] = -10.0f; a->last_target[1] = 0.0f; a->last_target[2] = 0.5f;
+    a->shield = shield * a->max_shield; a->recent_body_damage = recent;
+    cover_wall = 2.0f;
+    return a;
+}
+static void cover_slice(const ai_data_t *d, const ai_world_t *w) { starve(); ai_update(&state, d, &campaign, &game, w); }
+static int cover_walk(const ai_data_t *d, const ai_world_t *w, gameplay_actor_t *a, int max) {   /* ticks until it cowers, -1 never */
+    for (int i = 0; i < max; i++) {
+        ai_update(&state, d, &campaign, &game, w); walk(0.2f);
+        if (a->dcrouch & GP_DCROUCH_COWER) return i;
+    }
+    return -1;
+}
+static void jackal_cover(void) {
+    if (weapon_defs_load_file("assets_build/b30/weapons.bin") != 0) { puts("SKIP jackal cover: no assets_build/b30/weapons.bin"); return; }
+    int minor = cover_variant(1.0f), major = cover_variant(3.0f);
+    if (minor < 0 || major < 0) { puts("SKIP jackal cover: the b30 weapons.bin has no v7 Jackal defense rows"); return; }
+    const wpn_defense_t *dM = wpn_defense_of(wpn_ai_fire_at((unsigned)major)), *dm = wpn_defense_of(wpn_ai_fire_at((unsigned)minor));
+    CHECK(fabsf(dM->hide_shield_fraction - 0.1f) < 1e-5f && fabsf(dM->emerge_attack - 0.75f) < 1e-5f && fabsf(dM->cover_damage_threshold - 0.1f) < 1e-5f &&
+          dM->max_seek_cover_distance == 0.0f);   /* the jackal major actr */
+    CHECK(fabsf(dm->hide_shield_fraction - 0.8f) < 1e-5f && dm->emerge_attack == 0.0f && dm->emerge_pursue == 0.0f);   /* the minor never holds a cower */
+    ai_data_t d = cover_data();
+    ai_world_t w = { NULL, NULL, cover_los, NULL, NULL, NULL };
+
+    /* the major, shield 5% (<= 0.1), hit hard: on its timeslice it takes the nearest hidden spot within 6 wu, walks there and cowers */
+    gameplay_actor_t *a = cover_setup(&d, major, 0.05f, 0.5f);
+    cover_slice(&d, &w);
+    if (!JACKAL_COVER) {   /* the kill switch: no cover, whatever the data says */
+        for (int i = 0; i < 60; i++) cover_slice(&d, &w);
+        CHECK(!(a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)));
+        return;
+    }
+    CHECK((a->dcrouch & GP_DCROUCH_SEEK) && state.unit[0].position == 1);
+    CHECK(cover_walk(&d, &w, a, 120) >= 0);
+    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK) && fabsf(a->pos[0] - 2.0f) < 0.31f && fabsf(a->pos[1] - 3.0f) < 0.31f && !a->goal_valid);
+    for (int i = 0; i < 40; i++) { ai_update(&state, &d, &campaign, &game, &w); walk(0.2f); }
+    CHECK((a->dcrouch & GP_DCROUCH_COWER) && !a->goal_valid && (a->ai_flags & GP_AI_HOLD));   /* shield under 0.75: it stays down */
+    a->last_seen = 2.0f;   /* the target sees it (or hits it): can_stop_guarding at combat_status >= 6 -> the fight */
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_COWER));
+
+    /* emerging: the shield back at the attack fraction ends the cower */
+    a = cover_setup(&d, major, 0.05f, 0.5f);
+    cover_slice(&d, &w);
+    CHECK(cover_walk(&d, &w, a, 120) >= 0);
+    a->shield = 0.74f * a->max_shield;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_COWER);
+    a->shield = 0.76f * a->max_shield;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_COWER));
+
+    /* the minor seeks cover at 80% shield and, its emerge fractions 0, stops cowering the tick after it arrives */
+    a = cover_setup(&d, minor, 0.5f, 0.5f);
+    cover_slice(&d, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_SEEK);
+    CHECK(cover_walk(&d, &w, a, 120) >= 0);
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)));
+
+    /* the gates: shield above the hide fraction; recent body damage under the cover damage threshold (the attempt still stamps the 30 tick retry) */
+    a = cover_setup(&d, major, 0.2f, 0.5f);
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK));
+    a = cover_setup(&d, major, 0.05f, 0.05f);
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK) && state.cover_last[0] == state.tick);
+    a->recent_body_damage = 0.5f;
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK));   /* within 30 ticks of the last attempt */
+    for (int i = 0; i < 30; i++) ai_update(&state, &d, &campaign, &game, &w);
+    cover_slice(&d, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_SEEK);
+
+    /* no hidden spot in range: it fights on (J2c will add OpenCE's panic flee here) */
+    a = cover_setup(&d, major, 0.05f, 0.5f);
+    cover_wall = 100.0f;
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK));
+
+    /* on the way, a spot the target can see is given up for the next hidden one; none left: back to the fight */
+    a = cover_setup(&d, major, 0.05f, 0.5f);
+    cover_slice(&d, &w);
+    CHECK(state.unit[0].position == 1);
+    cover_wall = 3.5f;   /* spot 1 (y 3) is in sight now, spot 3 (y 4) is not */
+    cover_slice(&d, &w);
+    CHECK((a->dcrouch & GP_DCROUCH_SEEK) && state.unit[0].position == 3);
+    cover_wall = 100.0f;
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)));
+    puts("jackal cover: checked");
+}
+
 int main(int argc, char **argv) {
     ai_data_t d = data();
 
@@ -906,6 +1045,7 @@ int main(int argc, char **argv) {
         CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* the player came back: group 0 is nearest */
     }
 
+    jackal_cover();   /* last: it loads the b30 weapon tables */
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;
 }

@@ -209,3 +209,46 @@ Elite never crouches; no grenades; the `JACKAL_CROUCH=0` build never crouches. `
 (v6 / v8 refused, bad defense index refused).
 
 **Unbooted.** Crouch pose and timing on a30 / a50 / b30 Jackals, the halt in a firefight, the shots over a crouched Jackal.
+
+## J2b implemented (2026-10-22): Jackal cover and cower
+
+Jackals with a v7 defense row (both Jackal actrs, every map that has them) now run OpenCE's active cover seeking and cower. In OpenCE there
+is no cover action of its own: the "cover" is the flee action with panic type none, and the flee ends in a guard that cowers. Kill switch:
+`-DJACKAL_COVER=0` (default 1, `src/ai.c`): no cover, the fight as before. It is separate from J2a's `JACKAL_CROUCH`.
+
+**Rules and their OpenCE source** (CONFIRMED = the code says so; HYPOTHESIS = a port reading):
+
+| Rule | OpenCE | Port |
+|---|---|---|
+| Try cover on the timeslice, at most once per 30 ticks (stamped before the try), while shield vitality <= `hide shield fraction` (minor 0.8, major 0.1), fighting (action class 3/4, not berserk), combat_status >= 2 | `actor_type_jackal.c:55-163` -> `actions.c:1777-1859 actor_action_handle_active_cover_seeking` | `ai.c cover_tick`, from `squad_tick` (never under a command list); `ai_state_t.cover_last[slot]` |
+| Allowed only with recent body damage >= `cover damage threshold` (0.1 for both); `hide target not visible time` gate (0 for every Jackal actr) | `actions.c:2170-2218 actor_action_allow_cover_seeking` | `a->recent_body_damage` (same decay: hold 2 s, then 1/60 per tick, damage.c:2129-2147) |
+| The cover spot: a firing position of the unit's encounter and squad groups, free, not discarded, within `cover_max_distance` (0 in every Jackal actr -> 6 wu), hidden from the target. The line of sight runs from the crouched head at the spot to the target's last visible head. `clear` and `occluded` are rejected; the nearest of the rest wins | `actions.c:4408-4431`, `action_flee.c:149-260, 184-185`, `actor_firing_position.c:484-527` (range term), `:715-773` (hide), `:1547-1553`, `:1866-1874`, `bipeds.c:1054` | `ai.c pick_cover`: nearest first, at most 4 rays (PICK_TRACE_BUDGET) |
+| On the way it still shoots what it sees | `action_flee.c:450-513` (cover case: shoot_at_target while visible) | gameplay.c fires as usual; J2a's `crouch try not to move` halt is off while seeking |
+| Each timeslice on the way, a spot the target can see is dropped for another; none left -> unable to flee -> the fight | `action_flee.c:262-319, 658-664, 672-679`; `actor_type_jackal.c:120-129` | `cover_exposed`; SEEK cleared |
+| A move that fails discards the spot and searches again | `action_flee.c` control | the squad_tick stall (4 s) and steering give-up |
+| Arrival -> guard, cower TRUE (not panicked, not from a retreat) | `action_flee.c:614-632`, `action_guard.c:271-350` | `GP_DCROUCH_COWER` |
+| Cowering: crouched while standing still, never shoots, holds the spot, faces its guard direction | `action_guard.c:753-936` (stationary_crouch; shoot_at_target only post-combat :893-899), `actor_combat.c:1667` | `defensive_crouch_update` crouches the body (also with JACKAL_CROUCH 0); `attack()` returns; GP_AI_HOLD faces the last known target point |
+| The Jackal cowers while shield < emerge fraction (`attack` 0.75 at combat_status >= 4, else `pursue` 0.95; minor 0 / 0, so it gets up the tick after it arrives) and gets up the tick the shield is back. The `hide behind cover time` roll is overwritten every tick, so it is never used | `actor_type_jackal.c:93-112` | `cover_tick` COWER branch |
+| A cowering guard leaves when combat_status >= 6 (target visible or damaging it) -> combat selection, the fight | `actions.c:1472-1496 actor_action_can_stop_guarding`, `:3040-3125` | `gameplay_actor_sees_target` (J2a's GP_SIGHT_FRESH; a hit refreshes it) |
+
+**HYPOTHESIS / Dreamcast departures.**
+- Straight 2D distance stands in for the path distance (no pathfinding surface, CAMPAIGN_RUNTIME.md).
+- One line-of-sight verdict (blocked / clear), not OpenCE's from_cover / obstructed / to_cover / occluded classes. Every hidden spot scores the same, so the nearest wins. The friend line-of-fire term is not rated (as `pick_position`).
+- The crouched head is the port's crouched eye: crouching collision height x 0.7. That is the same eye `sense()` and `attack()` use while crouched, 0.315 wu for a Jackal against the tag's crouching camera height of 0.30. No data change.
+- The target point is the port's last seen point (`a->last_target`, the chest aim point), not the head.
+- `combat_status` maps to the port's engaged state (a target with a sighting): >= 2 to seek, >= 4 for the emerge attack fraction.
+- On arrival the spot is not re-tested; a target that can see the cowering Jackal ends the cower through the sight rule.
+- The cower faces the target's last known point, not OpenCE's approach point (the path from the target to the spot).
+- The retry stamp is kept per actor slot (`ai_state_t.cover_last`, 32 x int32), not per unit row (rows have no spare bytes, up to 1280 rows x 2). A new actor in a slot may wait out a stale stamp, under 1 s.
+- **Not yet (J2c):** when no cover spot is found, OpenCE panics (`actor_action_try_to_panic` type 4: a forced 6 s flee without shooting, then a panicked cower of `cowering time` 4-6 s). The port fights on.
+- Elites have their own shield cower (`actor_type_elite.c:103-105`) and cover seeking: not in this package.
+
+**Data and RAM.** No weapons.bin change: the defense row fields came with J2a v7. No data rebuild and no floor change. `gameplay_actor_t` stays 424 B:
+the phase is two more bits in `dcrouch` (`GP_DCROUCH_SEEK` 8, `GP_DCROUCH_COWER` 16). `ai_state_t` grows by +128 B (`cover_last`), held twice
+(live + checkpoint) = 256 B. No VMU save change (`save_actor_t` untouched; a loaded game starts out of cover).
+
+**Tests.**
+- `tests/ai_test.c jackal_cover` (b30 weapons.bin): the major picks the nearest hidden spot within 6 wu, walks there, cowers, stays down under 0.75, and gets up when seen. The emerge edge (0.74 / 0.76). The minor gets up the tick after it arrives. The hide fraction and damage threshold gates. The 30 tick retry. No spot -> no cover. An exposed spot -> the next hidden one -> none -> the fight. `JACKAL_COVER=0`.
+- `tests/gameplay_test.c jackal_cower`: a cowering Jackal crouches and fires no shot, then stands and fights out of it (also with `JACKAL_CROUCH=0`).
+
+**Unbooted.** Jackals running to cover and cowering in a30 / a50 / b30 / b40 / c10 / c40 / d20 firefights, and how often the 6 wu search finds a spot on real firing positions.
