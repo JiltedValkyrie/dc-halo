@@ -13,7 +13,7 @@ Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
 Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
-Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/main.c`.
+Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu_draw.c` (the pages) and `src/main.c` (the title).
 
 ## Build
 

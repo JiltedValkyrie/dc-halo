@@ -19,6 +19,7 @@ typedef struct {
     const mw_sink_t *s;
     const menu_draw_info_t *info;
     int list_top;   /* baseline of the first list row */
+    int pitch;      /* between list rows */
     int card_top;
     int pulse;
 } page_t;
@@ -49,14 +50,15 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
     s->text(s->user, MW_FONT_HEADER, LIST_X, HEADER_BASE, title, MW_HEAD, MW_HEADER_SCALE);
     s->rect(s->user, LIST_X, HEADER_BASE + 10, 64, 3, MW_ACCENT);
     p->list_top = tabs ? 188 : 164;
+    p->pitch = ROW_PITCH;
     p->card_top = tabs ? 164 : 140;
     p->pulse = glow(p->info->now);
 }
 
 static void list_row(const page_t *p, int k, const char *label, const char *value, int selected) {
     const mw_sink_t *s = p->s;
-    int base = p->list_top + k * ROW_PITCH;
-    if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, 25, p->pulse);
+    int base = p->list_top + k * p->pitch;
+    if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
     s->text(s->user, MW_FONT_ITEM, LIST_X + 4, base, label, selected ? MW_WHITE : MW_ITEM, MW_ITEM_SCALE);
     if (value && value[0] && tw(s, MW_FONT_ITEM, label, MW_ITEM_SCALE) + tw(s, MW_FONT_SMALL, value, 100) < LIST_W - 22)
         mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, value, selected ? MW_VALUE : MW_MUTE, 100);
@@ -124,6 +126,141 @@ static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_pause[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "RESUME" } };
 static const mw_hint_t hints_choose[3] = { { MW_BTN_LEFTRIGHT, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };
+
+/* ---- VIDEO rows: the words of every value, as main.c had them (the hint of a value says what it costs) */
+static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
+static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
+/* Value names say what the value does (user 2026-10-21); the hint of each value says what it costs */
+static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
+static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards early. Least CPU. Marines: next load.",
+                                           "Halo's medium models (Chief 1134 tris), cards by size. Some CPU. Marines: next load.",
+                                           "Halo's high models (Chief 1605) while the budget lasts. More CPU. Marines: next load.",
+                                           "Halo's super high, hand cut (Chief 1767). Most CPU. Marines: next load." };
+static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
+static const char *const wall_notes[] = { "No shine; glass is only tinted. Costs nothing.",
+                                          "Chrome slides on metal walls (3000 verts) and on glass. Some CPU.",
+                                          "Chrome tinted by each map's colour (6000 verts), glass chrome. More CPU.",
+                                          "Halo's real reflection maps on walls and glass. Most CPU + VRAM.",
+                                          "Chrome on all glass only, no wall shine. Little CPU." };
+static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
+static const char *const vehicle_notes[] = { "No shine on vehicle bodies. Costs nothing.",
+                                             "Chrome on the vehicle you ride. Little CPU, no VRAM.",
+                                             "Real maps on yours and vehicles in reach. More CPU + VRAM.",
+                                             "Real maps on every vehicle. Most CPU + VRAM." };
+static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
+static const char *const armour_notes[] = { "No shine on the Chief's visor. Costs nothing.",
+                                            "Visor shine on its base mesh. Little CPU.",
+                                            "4x finer visor + chrome on near enemies' armour. More CPU.",
+                                            "16x finer visor + all his armour + enemies. Most CPU." };
+static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
+static const char *const lighting_notes[] = { "One grey sun in every room. Least CPU.",
+                                              "Models take the light under them, as Halo. Little CPU.",
+                                              "Also alarm lights, fires and screens light models and nearest walls. More CPU.",
+                                              "Lamps light every wall they reach, as Halo. Most CPU." };
+
+/* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
+static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
+    const video_t *v = &m->video;
+    int width = video_res_width[v->res_index];
+    value[0] = 0;
+    switch (id) {
+        case VROW_QUALITY:
+            *label = "QUALITY"; *note = "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
+            snprintf(value, cap, "%s", presets[video_preset_of(v)]); break;
+        case VROW_WIDESCREEN:
+            *label = "WIDESCREEN 16:9"; *note = "Stretch picture on TV to 16:9.";
+            snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
+        case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
+            *label = "RESOLUTION";
+            *note = width >= 640 ? "640x480: sharp. Most VRAM for the picture. Applies on reload." : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
+            snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
+        case VROW_HUD_MARGIN:
+            *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
+            snprintf(value, cap, "%s", margins[v->hud_margin]); break;
+        case VROW_DEFAULTS:
+            *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
+        case VROW_DRAW_DISTANCE:
+            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles (CPU); fog hides the edge.";
+            snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
+        case VROW_DETAIL_DISTANCE:
+            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu. Each wall in range: 1 more pass.";
+            if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
+            break;
+        case VROW_BUMP:
+            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, wu. 1 more pass + small maps in VRAM.";
+            if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
+            break;
+        case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu. Farther: more CPU.";
+            if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
+            else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
+            break;
+        case VROW_OBJECT_DETAIL:
+            *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
+            snprintf(value, cap, "%s", levels[v->object_detail]); break;
+        case VROW_OBJECT_LIGHTING:
+            *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
+            snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
+        case VROW_OBJECT_SHADOWS:
+            *label = "OBJECT SHADOWS";
+            *note = video_shadow_cap[v->object_shadows] <= 0 ? "No shadows. Costs nothing."
+                  : video_shadow_mesh[v->object_shadows] ? "Hero mesh shadow, floor + self, in cutscenes: 70-262 KB VRAM. On reload."
+                  : video_shadow_volume[v->object_shadows] ? "+ hard hero shadows in cutscenes: 70-262 KB VRAM. On reload."
+                  : video_shadow_soft[v->object_shadows] >= 3 ? "Soft limb shade follows the room's light in cutscenes. CPU only."
+                  : video_shadow_soft[v->object_shadows] == 2 ? "Soft shade from every limb in cutscenes. CPU only."
+                  : v->object_shadows == VIDEO_SHADOW_SOFT ? "Soft head, neck, chest, arm shade in cutscenes. CPU only."
+                  : video_shadow_cast[v->object_shadows] ? "Soft blobs leaning from the room's light. 1 ray each (CPU)."
+                  : "Soft blobs straight under the nearest. 1 ray each (CPU).";
+            if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
+            else if (video_shadow_mesh[v->object_shadows]) { snprintf(value, cap, "< WORLD SERIES >"); }   /* level.c ws_capture: the hero's own mesh as the volume */
+            else if (video_shadow_volume[v->object_shadows])   /* level.c draw_shadow_volumes: blobs + hard hero volumes */
+                snprintf(value, cap, "< %d + %d HARD >", video_shadow_cap[v->object_shadows], video_shadow_heroes[v->object_shadows]);
+            else if (video_shadow_soft[v->object_shadows] >= 3) { snprintf(value, cap, "< %d + LIGHT LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (video_shadow_soft[v->object_shadows] == 2) { snprintf(value, cap, "< %d + FULL LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (v->object_shadows == VIDEO_SHADOW_SOFT) { snprintf(value, cap, "< %d + SOFT LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d SLANTED >", video_shadow_cap[v->object_shadows]); }
+            else { snprintf(value, cap, "< %d BLOBS >", video_shadow_cap[v->object_shadows]); }
+            break;
+        case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
+            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
+            snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
+        case VROW_CHEST_MOTION:   /* level.c jig_prepare: Cortana's chest spring, a few vertices a frame; not a QUALITY knob */
+            *label = "CHEST MOTION"; *note = "Cortana's chest bounces as she moves and turns. Almost free. Not set by QUALITY.";
+            snprintf(value, cap, "%s", v->chest_motion ? "ON" : "OFF"); break;
+        case VROW_WALL_REFLECTIONS:
+            *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
+            snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
+        case VROW_REFLECTION_DISTANCE:
+            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, wu (more when zoomed). Farther: more CPU.";
+            snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
+        case VROW_VEHICLE_REFLECTIONS:
+            *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
+            snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
+        case VROW_ARMOUR_REFLECTIONS:
+            *label = "ARMOUR SHINE"; *note = armour_notes[v->reflection_armour];
+            snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
+        case VROW_PARTICLES:
+            *label = "PARTICLES";
+            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma floor lights. Most CPU."
+                  : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma floor lights."
+                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate. Some CPU."
+                  : "32 sprites, 4 nearest emitters at half rate. Least CPU.";
+            if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
+            else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
+            break;
+        case VROW_FLASHLIGHT:
+            *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props. CPU per vertex." : "Flashlight lights walls only. Cheaper.";
+            snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
+            *label = "ANTI-ALIASING"; *note = v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. 2x graphics chip + picture VRAM. On reload." : "No edge smoothing. Least graphics chip work and VRAM.";
+            snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
+        default:
+            *label = ""; *note = ""; break;
+    }
+}
+
 
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
@@ -353,8 +490,156 @@ static void page_title(page_t *p) {
     footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);
 }
 
+/* ---- VIDEO: five tabs; the value arrays above give each row's name, value and note; the chips list every choice of the rows that have few */
+/* "< HIGH >" -> "HIGH" (a toggle's "ON" stays) */
+static const char *plain(const char *v, char *out, size_t cap) {
+    size_t n = strlen(v);
+    if (n >= 4 && v[0] == '<' && v[1] == ' ') { v += 2; n -= 4; }
+    if (n >= cap) n = cap - 1;
+    memcpy(out, v, n);
+    out[n] = 0;
+    return out;
+}
+
+#define VIDEO_CHIPS 8
+typedef struct { char text[VIDEO_CHIPS][20]; const char *chip[VIDEO_CHIPS]; int count, current; } chips_t;
+
+static void chips_from(chips_t *c, const char *const *names, int count, int current) {
+    c->count = count > VIDEO_CHIPS ? VIDEO_CHIPS : count;
+    for (int i = 0; i < c->count; i++) { plain(names[i], c->text[i], sizeof(c->text[i])); c->chip[i] = c->text[i]; }
+    c->current = current;
+}
+
+static void chips_distance(chips_t *c, const float *values, int count, int current, const char *zero) {
+    c->count = count > VIDEO_CHIPS ? VIDEO_CHIPS : count;
+    for (int i = 0; i < c->count; i++) {
+        if (values[i] <= 0.0f) snprintf(c->text[i], sizeof(c->text[i]), "%s", zero);
+        else snprintf(c->text[i], sizeof(c->text[i]), "%d", (int)values[i]);
+        c->chip[i] = c->text[i];
+    }
+    c->current = current;
+}
+
+/* The choices of one row as chips; count 0: the row has too many (DRAW DISTANCE, SHADOWS, REFLECTION DISTANCE) or none. */
+static void video_chips(const video_t *v, video_row_id_t id, chips_t *c) {
+    static const char *const off_on[2] = { "OFF", "ON" };
+    static const char *const sizes[2] = { "320x240", "640x480" };
+    static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "128", "256" };
+    static const char *const aa[2] = { "OFF", "2X" };
+    const char *wall[VIDEO_WALL_COUNT];
+    c->count = 0; c->current = -1;
+    switch (id) {
+        case VROW_QUALITY: chips_from(c, presets, 4, video_preset_of(v) < 4 ? video_preset_of(v) : -1); break;
+        case VROW_WIDESCREEN: chips_from(c, off_on, 2, !!v->widescreen); break;
+        case VROW_RESOLUTION: chips_from(c, sizes, 2, v->res_index); break;
+        case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
+        case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
+        case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
+        case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
+        case VROW_OBJECT_DETAIL: chips_from(c, levels, 4, v->object_detail); break;
+        case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
+        case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
+        case VROW_CHEST_MOTION: chips_from(c, off_on, 2, !!v->chest_motion); break;
+        case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
+        case VROW_WALL_REFLECTIONS:   /* in the order LEFT / RIGHT cycles them (menu.h video_wall_order); the strings are by stored value */
+            for (int i = 0; i < VIDEO_WALL_COUNT; i++) wall[i] = wall_levels[video_wall_order[i]];
+            chips_from(c, wall, VIDEO_WALL_COUNT, -1);
+            for (int i = 0; i < VIDEO_WALL_COUNT; i++) if (video_wall_order[i] == v->reflection_environment) c->current = i;
+            break;
+        case VROW_VEHICLE_REFLECTIONS: chips_from(c, vehicle_levels, 4, v->reflection_vehicles); break;
+        case VROW_ARMOUR_REFLECTIONS: chips_from(c, armour_levels, 4, v->reflection_armour); break;
+        case VROW_PARTICLES: chips_from(c, particles, VIDEO_PARTICLE_COUNT, v->particles); break;
+        case VROW_ANTI_ALIASING: chips_from(c, aa, 2, v->anti_aliasing == VIDEO_AA_2X); break;
+        default: break;
+    }
+}
+
+static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
+
+static void page_video(page_t *p, const menu_t *m) {
+    static const char *const tab_names[VIDEO_TABS] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS" };
+    const int tab = m->video_tab, rows = video_tab_row_count[tab];
+    begin(p, "VIDEO", 1, 0);
+    mw_draw_tabs(p->s, tab_names, VIDEO_TABS, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
+    card_t c = { 0 };
+    chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
+    char current[40] = "";
+    const char *picked_note = "";
+    for (int r = 0; r < rows; r++) {
+        const char *label, *note;
+        char value[40], shown[40];
+        video_row_text(m, video_tab_rows[tab][r], &label, value, sizeof(value), &note);
+        plain(value, shown, sizeof(shown));
+        list_row(p, r, label, shown, r == m->video_row);
+        if (r == m->video_row) {
+            c.name = label; picked_note = note;
+            snprintf(current, sizeof(current), "%s", shown);
+            video_chips(&m->video, video_tab_rows[tab][r], &chips);
+            c.adjustable = value[0] != 0;
+        }
+    }
+    c.value = current[0] ? current : NULL;
+    c.note = picked_note;
+    if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
+    c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    card_draw(p, &c);
+    footer(p, hints_video, 4, NULL, 0);
+}
+
+/* ---- REMAP: the actions as a window of nine rows with a progress bar; the card holds the two slots */
+static void binding_name(const controls_binding_t *b, char *name, size_t cap) {
+    if (!b->input) snprintf(name, cap, "-");
+    else if (b->modifier) {
+        char a[20], c[20];
+        controls_input_name(b->input, a, sizeof(a)); controls_input_name(b->modifier, c, sizeof(c));
+        snprintf(name, cap, "%s+%s", a, c);
+    } else controls_input_name(b->input, name, cap);
+}
+
+#define REMAP_VISIBLE 9
+#define REMAP_PITCH 26
+static void page_remap(page_t *p, const menu_t *m) {
+    const mw_sink_t *s = p->s;
+    begin(p, "REMAP", 0, 0);
+    p->pitch = REMAP_PITCH;
+    s->text(s->user, MW_FONT_SMALL, LIST_X + 120, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, 100);   /* beside the header */
+    const int first = mw_window_first(m->remap_row, REMAP_VISIBLE, REMAP_ROWS);
+    for (int k = 0; k < REMAP_VISIBLE && first + k < REMAP_ROWS; k++) {
+        const int row = first + k;
+        list_row(p, k, row == ACT_COUNT ? "RESTORE THIS SCHEME" : controls_action_name(row), NULL, row == m->remap_row);
+    }
+    mw_scrollbar_t bar;
+    mw_scrollbar_layout(&bar, LIST_X + LIST_W + 4, p->list_top - 18, REMAP_VISIBLE * REMAP_PITCH - 4, first, REMAP_VISIBLE, REMAP_ROWS);
+    mw_scrollbar_draw(s, &bar);
+    const int top = p->card_top;
+    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
+    s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "ACTION", MW_MUTE, 100);
+    if (m->remap_row == ACT_COUNT) {
+        mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
+        mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 100, "Put every button of this scheme back to its default.", MW_BODY, CARD_W, 16, 3, 100);
+    } else {
+        s->text(s->user, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, 100);
+        const controls_map_t *map = &m->controls.maps[m->controls.scheme];
+        for (int slot = 0; slot < CONTROLS_SLOTS; slot++) {
+            char name[40];
+            const int active = slot == m->remap_slot, y = top + 100 + slot * 58;
+            binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
+            s->rect(s->user, CARD_X, y - 18, CARD_W, 42, active ? 0x4d78cdf5u : 0x403c5a73u);
+            char label[8];
+            snprintf(label, sizeof(label), "SLOT %d", slot + 1);
+            s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
+            s->text(s->user, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, 100);
+            if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
+        }
+        if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_WARN, CARD_W, 16, 3, 100);
+        else mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
+    }
+    static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "ACTION" }, { MW_BTN_A, "CHANGE" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
+}
+
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
-    page_t p = { s, info, 0, 0, 0 };
+    page_t p = { s, info, 0, ROW_PITCH, 0, 0 };
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
@@ -367,6 +652,8 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
         case PAGE_CREDITS: page_credits(&p); return 1;
-        default: return 0;   /* PAGE_VIDEO and PAGE_REMAP: drawn by main.c until their piece lands */
+        case PAGE_VIDEO: page_video(&p, m); return 1;
+        case PAGE_REMAP: page_remap(&p, m); return 1;
+        default: return 0;
     }
 }

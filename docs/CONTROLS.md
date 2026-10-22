@@ -50,7 +50,7 @@ scheme in use, BUTTON GUIDE lists what every action is bound to right now. Setti
   A melee tap starts the Chief's swing (OpenCE `bipeds.c:4355`): the hand animation plays, the blow lands on the animation's key frame,
   fire is ignored until the swing ends, a reload is cancelled, and it does nothing while zoomed or while the weapon forbids it
   ([WEAPON_AUDIT.md](WEAPON_AUDIT.md) Player melee).
-* An action takes two bindings; REMAP shows slot 1 and slot 2 side by side. A press captures the new input (a button, a trigger, a stick
+* An action takes two bindings; REMAP lists the actions on the left (a scrollbar shows where you are) and the selected action's slot 1 and slot 2 in a card on the right. A press captures the new input (a button, a trigger, a stick
   pushed far, a key, a mouse button, the wheel or a firm mouse sweep). START or Escape clears the slot. Binding an input that another action
   already uses is allowed (both fire). RESTORE THIS SCHEME on the REMAP page and RESTORE DEFAULTS on CONTROLS bring back the defaults.
 * Menus accept the pad and a keyboard (arrows, Enter or Space, Escape or Backspace).
@@ -164,7 +164,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 
 ## Video settings (main menu > VIDEO)
 
-The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `main.c`), switched with the **L and R triggers** (`INPUT_TAB_PREV` / `INPUT_TAB_NEXT`, `controls_dc.c`; keyboard Q / PgUp and E / PgDn), wrapping at the ends. A tab starts at its top row. **QUALITY is only in DISPLAY**; other tabs start on their own first setting. No tab scrolls (five rows at most). The tab you leave is remembered while the menu is open; it is not saved. B leaves to the main menu from any tab.
+The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `menu_draw.c`), switched with the **L and R triggers** (`INPUT_TAB_PREV` / `INPUT_TAB_NEXT`, `controls_dc.c`; keyboard Q / PgUp and E / PgDn), wrapping at the ends. A tab starts at its top row. **QUALITY is only in DISPLAY**; other tabs start on their own first setting. No tab scrolls (five rows at most). The selected row's name, value, every choice (chips) and its note show in the card to the right of the list (docs/MENU_LAYOUT.md); a chevron at the end of the tab strip says more tabs hide that way. The tab you leave is remembered while the menu is open; it is not saved. B leaves to the main menu from any tab.
 
 | Tab | Rows |
 |---|---|
