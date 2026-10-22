@@ -222,7 +222,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     value[0] = 0;
     switch (id) {
         case VROW_QUALITY:
-            *label = "QUALITY"; *note = "Sets every option on every tab. Changing one reads CUSTOM.";
+            *label = "QUALITY"; *note = "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
             snprintf(value, cap, "%s", presets[video_preset_of(v)]); break;
         case VROW_WIDESCREEN:
             *label = "WIDESCREEN 16:9"; *note = "Stretch picture on TV to 16:9.";
@@ -283,6 +283,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
             *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
+        case VROW_CHEST_MOTION:   /* level.c jig_prepare: Cortana's chest spring, a few vertices a frame; not a QUALITY knob */
+            *label = "CHEST MOTION"; *note = "Cortana's chest bounces as she moves and turns. Almost free. Not set by QUALITY.";
+            snprintf(value, cap, "%s", v->chest_motion ? "ON" : "OFF"); break;
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;

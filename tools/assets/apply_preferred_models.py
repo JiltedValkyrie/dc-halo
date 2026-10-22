@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custom_models as cm  # noqa: E402
+import jiggle_weights as jw  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402   (encode_hero512 / HERO512_DATA_INDEX: the cutscene-only 512 px entry)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # package; the 128 px gameplay entry (custom_models.MAX_SIDE) is unchanged. The rain tile and every other package texture stay as they are.
 HERO512_PREFERRED = {("characters\\cortana\\cortana", "cortana")}
 HERO512_PREFERRED.add(("characters\\cortana\\halo_enhanced\\halo_enhanced", "cortana"))
+# the targets whose model carries the chest weights in its vertex pad byte (CHEST MOTION, jiggle_weights.py, src/secondary_motion.h): both retail Cortanas
+JIGGLE_PREFERRED = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"}
 # package target path -> further retail models built from the same package. Their node and marker tables must be the donor's byte for byte
 # (RIG_SHA1, checked by rig_sha1 on the model being replaced): the package's skin.json names H1 node indices and its mesh stands in that bind pose.
 PREFER_ALSO = {"characters\\cortana\\cortana": ("characters\\cortana\\halo_enhanced\\halo_enhanced",)}
@@ -61,10 +64,10 @@ def packages() -> list[Path]:
     return sorted(PREFER.rglob("*.dcactor")) if PREFER.is_dir() else []
 
 
-def signature(package: Path, skin) -> str:
-    """The package bytes and the skinning rule a model was built from: a different one rebuilds the geometry."""
+def signature(package: Path, skin, jiggle: bool = False) -> str:
+    """The package bytes, the skinning rule and the chest weights a model was built from: a different one rebuilds the geometry."""
     rule = "explicit:" if skin == "explicit" else "limbs:" if skin else "nearest:"
-    return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12]
+    return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12] + (f"+jig{jw.VERSION}" if jiggle else "")
 
 
 def skin_rule(pkg: dict, path: str):
@@ -97,7 +100,7 @@ def package_extras(pkg: dict, bitmap_of: dict) -> list:
     return [(bitmap_of[name], (spec or {}).get("kind", "additive")) for name, spec in sorted((pkg["meta"].get("extras") or {}).items())]
 
 
-def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of: dict, skin) -> tuple:
+def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of: dict, skin, jiggle: bool = False) -> tuple:
     extras = package_extras(pkg, bitmap_of)
     if skin == "explicit":
         rows = cm.read_skin(pkg["files"]["skin.json"].decode("utf-8"), donor_blob)
@@ -106,8 +109,8 @@ def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of
             missing = sorted(set(tier_groups) - set(bitmap_of))
             if missing:
                 raise cm.CustomModelError(f"package tier materials {missing} are not materials of model.obj")
-        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras)
-    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras)
+        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras, jiggle=jiggle)
+    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras, jiggle=jiggle)
 
 
 def apply(root: Path) -> dict:
@@ -140,7 +143,7 @@ def apply(root: Path) -> dict:
             if existing:
                 pkg = cm.read_package(package)
                 skin = skin_rule(pkg, path)
-                if info_by_tag[tag].get("preferred_skin") == signature(package, skin):
+                if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED):
                     updated.append(path)
                     continue
                 # the skinning rule changed since this model was built: build the geometry again over the same bitmaps
@@ -149,11 +152,11 @@ def apply(root: Path) -> dict:
                 textured = {**materials, **(pkg["meta"].get("extras") or {})}   # the extras have bitmaps too
                 bitmap_of = {material: existing[cm.clean(material)] for material in textured if cm.clean(material) in existing}
                 if len(bitmap_of) == len(textured):
-                    blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin)
+                    blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin, path in JIGGLE_PREFERRED)
                     model_rows[tag] = blob
                     for i, row in enumerate(infos):
                         if row.get("tag") == tag:
-                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin))
+                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED))
                             break
                     updated.append(path)
                     continue
@@ -204,7 +207,7 @@ def apply(root: Path) -> dict:
             bitmap_of[material] = bitmap_tag
             entries.append((bitmap_tag, material, encoded, hero))
         skin = skin_rule(pkg, path)
-        blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin)
+        blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin, path in JIGGLE_PREFERRED)
         model_rows[tag] = blob
         for bitmap_tag, material, encoded, hero in entries:
             bitmap_rows.append((bitmap_tag, 0, encoded["ow"], encoded["oh"], encoded["side"], encoded["fmt"], encoded["flags"],
@@ -220,7 +223,7 @@ def apply(root: Path) -> dict:
                                  **({"hero512": {"data index": cbm.HERO512_DATA_INDEX, "side": hero["side"], "bytes": len(hero["blob"])}} if hero else {})})
         for i, row in enumerate(infos):
             if row.get("tag") == tag:
-                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin))
+                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED))
                 break
         updated.append(path)
     (root / "models.pak").write_bytes(cm.write_models(sorted(model_rows.items())))

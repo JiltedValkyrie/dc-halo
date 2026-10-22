@@ -52,8 +52,8 @@ Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs
 Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or
 PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
-to set them all. Defaults are **Balanced**. Widescreen and HUD margin are the TV/display, never part of a preset
-(RESTORE DEFAULTS still resets those two: widescreen off, HUD margin medium).
+to set them all. Defaults are **Balanced**. Widescreen, HUD margin and **Chest motion** are never part of a preset
+(RESTORE DEFAULTS still resets them: widescreen off, HUD margin medium, chest motion on).
 
 All of these are Dreamcast-only (OpenCE has no quality slider), except anti-aliasing (OpenCE's own option). Pause-menu changes apply on resume; a resolution
 or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation can keep the current resolution instead. Menus and movies stay 640x480. Saved on the first VMU
@@ -120,6 +120,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 |---|---|---|
 | Widescreen 16:9 | off / on | off (squeeze 16:9 into 4:3; stretch the TV) |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
+| Chest motion (OBJECTS) | off / on | on. Cortana's Halo 2 model has a chest spring: it bounces when she starts, stops, steps or turns (about 3.5 bounces a second, settling in a second, never more than 5 % of her height), driven by her own movement and never by the camera; it holds still while the game is paused. Costs under 0.02 ms a frame, no memory. QUALITY does not set it and changing it never reads CUSTOM (RESTORE DEFAULTS turns it on). Not in OpenCE: the user asked for it |
 
 ### Every row, by tab (including values a preset does not pick)
 
@@ -127,7 +128,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 |---|---|
 | DISPLAY | Quality, Widescreen, Resolution, HUD margin, Restore defaults |
 | WORLD | Draw distance, Detail distance, Bump map, Object distance |
-| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail |
+| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |
 | REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Armour shine |
 | EFFECTS | Particles, Flashlight on objects, Anti-aliasing |
 
@@ -181,7 +182,7 @@ playing when you go back to the menu.
   (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
 - Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
   ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 24 wu, OBJECT DETAIL XTREME, every reflection at its real map,
-  REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
+  REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, CHEST MOTION on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
 - Quality in this version: the model as the game draws it at Xtreme (Halo's own LODs for the Chief and the vehicles,

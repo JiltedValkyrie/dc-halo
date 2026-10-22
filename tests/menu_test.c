@@ -353,10 +353,19 @@ int main(void) {
     tap(&m, INPUT_RIGHT);
     assert(m.video.object_shadows == 1);
     tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 3 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 4 && m.video.armour_detail);
+    assert(m.video_row == 3 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && m.video.armour_detail);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
+    tap(&m, INPUT_DOWN);   /* CHEST MOTION: Cortana's chest spring, on / off; ON by default, no QUALITY preset sets it */
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_CHEST_MOTION && m.video.chest_motion);
+    {
+        const int before = video_preset_of(&m.video);
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.chest_motion && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
+        for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; video_apply_preset(&t, p); assert(!t.chest_motion); }   /* a preset leaves it alone */
+        tap(&m, INPUT_RIGHT);
+        assert(m.video.chest_motion);
+    }
     /* REFLECTIONS: wall, distance, vehicle, armour */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_REFLECTIONS && m.video_row == 0 && video_tab_row_count[VIDEO_TAB_REFLECTIONS] == 4);

@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_bitmaps as cbm  # noqa: E402
 import convert_models as cm  # noqa: E402
 import import_3d as i3  # noqa: E402
+import jiggle_weights as jw  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY_VERSION = 1
@@ -388,14 +389,16 @@ TIER_ORDER = ("performance", "balanced", "fidelity")   # geometry order of a pac
 
 
 def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None,
-               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None) -> tuple:
+               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None, jiggle: bool = False) -> tuple:
     """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
     The mesh must stand in the donor's bind pose and scale (export writes it that way). `limb_skin` (LIMB_SKIN row): skin the limbs by
     bone distance instead of copying the nearest donor vertex. `skin` (read_skin): the package's own bones per OBJ vertex, used as is.
     `tiers` {"performance": (groups, skin), "balanced": (groups, skin)}: OBJECT DETAIL versions (src/level.c hero_tier). The model then
     has three geometries: Performance (near and far, lod0 / lod1), Balanced and Fidelity (`groups`) through the tier table at header @88
     (convert_models.py layout: per permutation s16 balanced, s16 fidelity). `extras` [(bitmap tag, kind)]: part-less shaders after the
-    others, flagged SHADER_RAIN (shader flags bit 2): the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN)."""
+    others, flagged SHADER_RAIN (shader flags bit 2): the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN). `jiggle`: write the chest weights
+    (jiggle_weights.chest_weights, CHEST MOTION) into the vertex pad byte; only for additive parts (the pad byte is the reflection / detail mask elsewhere),
+    and stats["jiggle"] lists the weighted vertices per geometry."""
     donor = donor_parts(donor_blob)
     dv = donor["verts"]
     if not len(dv):
@@ -423,9 +426,11 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
         vs = max(1.0, float(np.ceil(np.abs(1.0 - all_uv[:, 1]).max())))
     V, I, parts, shaders, geoms, tier_stats = [], [], [], [], [], []
+    jig_counts = []
     vcount = icount = 0
     for tier, welded, tier_skin in welded_sets:
         first_part, first_index, first_vertex = len(parts), icount, vcount
+        jig_here = 0
         for name, pos, uv, nrm, tris, vi in welded:
             out = np.zeros(len(pos), cm.VOUT)
             out["p"] = pos
@@ -445,6 +450,12 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             if uv is not None:
                 out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
             mat = materials.get(name, {})
+            if jiggle:
+                weights = jw.chest_weights(pos, out["n0"])
+                if weights.any() and mat.get("kind") != "additive":
+                    raise CustomModelError(f"material {name!r} has chest weights but is not additive: its vertex pad byte would be read as a mask")
+                out["pad"] = weights
+                jig_here += int((weights > 0).sum())
             two = bool(mat.get("two_sided"))
             flat, weak = cm.orient(out, [int(i) for i in tris.reshape(-1)], not two)
             sides = int(two or weak > 0.25 * max(1, len(flat) // 3))
@@ -458,6 +469,7 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             icount += len(flat)
         geoms.append((first_part, len(parts) - first_part))
         tier_stats.append(dict(tier=tier, triangles=(icount - first_index) // 3, vertices=vcount - first_vertex))
+        jig_counts.append(dict(tier=tier, vertices=jig_here))
     for tag, kind in extras or []:
         shaders.append((NO_BITMAP, 0, KINDS[kind] if isinstance(kind, str) else int(kind), tag, SHADER_RAIN))
     Va, Ia = np.concatenate(V), np.concatenate(I)
@@ -497,6 +509,8 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
                  vertices=base["vertices"], triangles=base["triangles"], bytes=len(blob))
     if tiers:
         stats["tiers"] = tier_stats[1:]
+    if jiggle:
+        stats["jiggle"] = jig_counts
     return bytes(blob), stats
 
 

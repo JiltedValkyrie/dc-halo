@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 29 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 30 && blob[318] == 4 && blob[319] == 2 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -291,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 30;
+    blob[4] = 31;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -511,7 +511,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 29 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 30 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -520,7 +520,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 29 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 30 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -544,6 +544,39 @@ int main(void) {
             blob[4] = 28;
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_shadows == v28_shadows[pr]);
+        }
+    }
+    /* Version 30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (bit 0 ARMOUR DETAIL). A v19-29 save has no such bit: it reads ON whatever the byte
+     * holds, and no preset changes (QUALITY never sets it). */
+    {
+        menu_init(&a);
+        assert(a.video.chest_motion == 1);
+        a.video.armour_detail = 1; a.video.chest_motion = 1;
+        settings_pack(&a, blob);
+        assert(blob[4] == 30 && blob[319] == 3);
+        a.video.chest_motion = 0;
+        settings_pack(&a, blob);
+        assert(blob[319] == 1);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == 0 && b.video.armour_detail == 1);
+        a.video.armour_detail = 0; a.video.chest_motion = 1;
+        settings_pack(&a, blob);
+        assert(blob[319] == 2);
+        menu_init(&b); b.video.chest_motion = 0;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == 1 && b.video.armour_detail == 0);
+        for (int old = 19; old < 30; old++) {   /* a save from before the bit: ON, armour detail as stored */
+            blob[4] = (uint8_t)old; blob[319] = 1;
+            menu_init(&b); b.video.chest_motion = 0;
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == 1 && b.video.armour_detail == 1);
+        }
+        blob[4] = 18;   /* and before v19 the byte is not read at all */
+        menu_init(&b); b.video.chest_motion = 0;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == 0);
+        for (int pr = 0; pr < VIDEO_PRESETS; pr++) {   /* no preset moves it, and it never makes a preset read CUSTOM */
+            menu_init(&a);
+            video_apply_preset(&a.video, pr);
+            a.video.chest_motion = 0;
+            assert(video_preset_of(&a.video) == pr);
         }
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");

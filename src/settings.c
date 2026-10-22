@@ -1,7 +1,8 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 29   /* v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
+#define VERSION 30   /* v30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
+                      * changes). v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
                       * 8 VOLUME, 16 VOLUME; old_preset_values, shadows28); bytes unchanged.
                       * v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
                       * (was 60% / 6 / 6 / 36 / 8 blobs / 9 / FINE VISOR: old_preset_values); bytes unchanged.
@@ -208,7 +209,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)m->video.armour_detail;
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.chest_motion != 0) << 1);   /* bit 0 ARMOUR DETAIL, bit 1 CHEST MOTION (v30) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -261,8 +262,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.reflection_distance = data[VIDEO_MORE_AT + 13];
         if (version >= 14)
             m->video.object_distance = data[VIDEO_MORE_AT + 14];
-        if (version >= 19)
-            m->video.armour_detail = data[VIDEO_MORE_AT + 15];
+        if (version >= 19) {
+            m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
+            m->video.chest_motion = version >= 30 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;   /* before v30 the bit did not exist: ON */
+        }
         if (version >= 18)   /* older saves keep the defaults (menu_init) */
             for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9 + i / 2] >> (4 * (i & 1))) & 15;
         if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
