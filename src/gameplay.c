@@ -1217,21 +1217,24 @@ static void face_target(gameplay_actor_t *a) {
 #define JACKAL_CROUCH 1
 #endif
 
-static const wpn_defense_t *actor_defense(const gameplay_actor_t *a) {
-    if (!JACKAL_CROUCH || !tables_on() || a->vlink != GP_VLINK_LINKED) return NULL;
+/* The defense row of a modelled kind, whatever the kill switches (J2b's cover in src/ai.c has its own, JACKAL_COVER). */
+const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *a) {
+    if (!a || !tables_on() || a->vlink != GP_VLINK_LINKED) return NULL;
     const wpn_defense_t *d = wpn_defense_of(wpn_ai_fire_at(a->variant));
     return d && d->crouch_type == WPN_CROUCH_HIDE_BEHIND_SHIELD ? d : NULL;
 }
+static const wpn_defense_t *actor_defense(const gameplay_actor_t *a) { return JACKAL_CROUCH ? gameplay_actor_defense(a) : NULL; }
 
-/* The body height now: the unit's standing height, or the crouching height of its collision body while it crouches (the capsule the shots test,
- * the eye the sight and the shots start from; bipeds.c's pill follows the unit's crouch). */
-static float actor_height_now(const gameplay_actor_t *a) {
-    if (a->dcrouch & GP_DCROUCH_DOWN) {
-        const wpn_body_t *b = actor_body(a);
-        if (b && b->standing_height > 0.0f && b->crouching_height > 0.0f) return a->height * (b->crouching_height / b->standing_height);
-    }
+/* The crouching height of the unit's collision body (its standing height scaled by the body's crouching / standing collision heights). */
+static float crouched_height(const gameplay_actor_t *a) {
+    const wpn_body_t *b = actor_body(a);
+    if (b && b->standing_height > 0.0f && b->crouching_height > 0.0f) return a->height * (b->crouching_height / b->standing_height);
     return a->height;
 }
+/* The body height now: the unit's standing height, or the crouching height of its collision body while it crouches (the capsule the shots test,
+ * the eye the sight and the shots start from; bipeds.c's pill follows the unit's crouch). */
+static float actor_height_now(const gameplay_actor_t *a) { return (a->dcrouch & GP_DCROUCH_DOWN) ? crouched_height(a) : a->height; }
+float gameplay_actor_crouch_eye(const gameplay_actor_t *a) { return crouched_height(a) * 0.7f; }   /* the eye of sense() / attack() while crouched */
 
 /* _actor_threat_visible_facing_me for the unit's target (actor_perception.c:1625-1690): a fully visible enemy whose quantized facing is <= 2 (:3956-3988):
  * facing = -aiming . actor_to_prop > 0.5, or > 0 with the miss distance sqrt(1 - facing^2) x distance under 1.5 wu. Dreamcast: the port perceives one
@@ -1259,6 +1262,7 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
     if (facing <= 0.0f) return 0;
     return facing > 0.5f || (1.0f - facing * facing) * d2 < 1.5f * 1.5f;
 }
+int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->target != -2 && a->last_seen > GP_SIGHT_FRESH; }
 
 /* actor_emotion_update's defensive crouch (actor_perception.c:3581-3680) for `hide behind shield`, then the unit's crouch (actor_moving.c:3173-3182,
  * :3431-3451: a fighting unit's moving_crouch is FALSE, action_fight.c:109-110, so it crouches only standing still) and the fixed facing
@@ -1266,8 +1270,13 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
  * (the port has no currently_defending emotion; the Jackals' two thresholds are equal, 0.01); abandoning the facing does not raise perceived_danger
  * (the port has no danger emotion). */
 static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
-    const wpn_defense_t *d = actor_defense(a);
+    const wpn_defense_t *d = gameplay_actor_defense(a);
     if (!d) { a->dcrouch = 0; a->dcrouch_timer = 0; return; }
+    if (!JACKAL_CROUCH) {   /* the J2a kill switch: no defensive crouch; J2b's cower (src/ai.c, its own switch) still crouches the body */
+        a->dcrouch &= (uint8_t)(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); a->dcrouch_timer = 0;
+        if ((a->dcrouch & GP_DCROUCH_COWER) && !a->moving) a->dcrouch |= GP_DCROUCH_DOWN;
+        return;
+    }
     if (a->dcrouch_timer) a->dcrouch_timer--;
     else {
         float shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;   /* input.shield_vitality */
@@ -1280,9 +1289,11 @@ static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
             a->dcrouch_timer = d->min_crouch_time > 0.0f ? (uint16_t)(d->min_crouch_time * 30.0f) : 45;
         }
     }
-    int down = (a->dcrouch & GP_DCROUCH_WANT) && !a->moving;
+    /* J2b: a cowering guard crouches standing still too (action_guard.c control: stationary_crouch TRUE while cower, moving_crouch FALSE) */
+    int down = (a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_COWER)) && !a->moving;
     if (!down) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_DOWN | GP_DCROUCH_FIXED); return; }
     a->dcrouch |= GP_DCROUCH_DOWN;
+    if (!(a->dcrouch & GP_DCROUCH_WANT)) { a->dcrouch &= (uint8_t)~GP_DCROUCH_FIXED; return; }   /* the fixed facing is the defensive crouch's (actor_looking.c:1868) */
     if (!(d->flags & WPN_DEFENSE_FIXED_CROUCH_FACING) || a->last_seen <= 0.0f || a->target == -2) return;
     float to = shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]);   /* the desired aiming, in 2D */
     if (!(a->dcrouch & GP_DCROUCH_FIXED)) {
@@ -1309,6 +1320,7 @@ static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
 static int crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) {
     const wpn_defense_t *d = actor_defense(a);
     if (!d || !(a->dcrouch & GP_DCROUCH_WANT) || !(d->flags & WPN_DEFENSE_TRY_NOT_TO_MOVE)) return 0;
+    if (a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) return 0;   /* J2b: the flee / guard actions, not action_fight_perform: src/ai.c moves or holds it */
     if (a->moving && !threat_facing_me(g, a)) {
         const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
         float range = f ? (float)f->combat_range_cwu * 0.01f : 0.0f;
@@ -1745,6 +1757,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
     if (melee_only_weapon(a)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* the energy sword has no trigger: nothing to pull (it strikes, "AI melee") */
     if (a->cooldown > 0.0f) return;   /* held back by the caller (a scripted hold-off, the host tests): the model does not run */
+    if (a->dcrouch & GP_DCROUCH_COWER) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* J2b: a cowering guard never shoots (action_guard.c:893-899, actor_combat.c:1667) */
     float to[3];
     if (a->last_seen <= 0.0f || !target_position(g, a, to)) {   /* no perceived target: the fire state goes back to none (actor_combat.c:2033) */
         if (a->last_seen > 0.0f) a->target = -2;

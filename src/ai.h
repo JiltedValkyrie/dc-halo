@@ -129,6 +129,9 @@ typedef struct {
      * service_last / service_now = ai_globals->last_highest_service_timer / current_highest_service_timer. */
     uint8_t service_last, service_now;
     uint8_t inactive;        /* ai_globals->ai_active == FALSE (work item F, AI_OP_ACTIVE): zero = active, so a zeroed state is the OpenCE default (ai_initialize_for_new_map sets ai_active TRUE) */
+    /* J2b: emotions.last_active_cover_seeking_time per actor slot (actions.c:1820-1825), the tick of the last cover attempt, 0 none. By slot, not by unit row: the
+     * unit table has rows for every spawn (up to 1280, twice with the checkpoint) and no spare bytes; a slot's next actor may wait out a stale stamp (under 1 s). */
+    int32_t cover_last[GP_MAX_ACTORS];
 } ai_state_t;
 /* Copies every field of src into dst, the unit and service tables included, into dst's own block (made or resized to src's rows): 0, or -1 when that block cannot be
  * allocated (dst is then unchanged). dst and src never share a block. */

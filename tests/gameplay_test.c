@@ -3098,6 +3098,29 @@ static void jackal_crouch(void) {
           "the Jackals carry no grenades and never throw one");
 }
 
+/* ---- J2b: a cowering Jackal (src/ai.c sets GP_DCROUCH_COWER, tests/ai_test.c jackal_cover) crouches standing still and never shoots
+ * (action_guard.c control: stationary_crouch TRUE while cower, shoot_at_target only post combat :893-899); the J2a kill switch leaves that crouch alone ---- */
+static void jackal_cower(void) {
+    int minor = find_defense_variant(GP_JACKAL, 1.0f);
+    if (minor < 0) { puts("SKIP jackal cower: the weapons.bin given has no v7 Jackal defense rows"); return; }
+    bind_weapon_tables();
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    const float at[3] = { 5, 0, 0 }, away[3] = { -1, 0, 0 };
+    gameplay_init(&game, 1, 34);
+    int j = spawn_jackal(minor, 903, at);
+    gameplay_actor_t *a = &game.actors[j];
+    a->cooldown = 0.0f;
+    aim_at(away);   /* no threat facing it: no defensive crouch, only the cower's */
+    a->dcrouch = GP_DCROUCH_COWER;
+    ticks(90, &w);
+    CHECK((a->dcrouch & (GP_DCROUCH_COWER | GP_DCROUCH_DOWN)) == (GP_DCROUCH_COWER | GP_DCROUCH_DOWN) && !(a->dcrouch & GP_DCROUCH_WANT),
+          "a cowering Jackal crouches (%u)", a->dcrouch);
+    CHECK(f.shots == 0 && a->vis == 0 && a->fire.state == AIF_NONE, "and never shoots (%d shots)", f.shots);
+    a->dcrouch &= (uint8_t)~GP_DCROUCH_COWER;   /* src/ai.c ends the cower */
+    ticks(120, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_DOWN) && f.shots > 0, "out of the cower it stands and fights (%u, %d shots)", a->dcrouch, f.shots);
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
@@ -3106,7 +3129,7 @@ int main(int argc, char **argv) {
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
-    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); }
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;

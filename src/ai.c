@@ -681,6 +681,117 @@ static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int s
     if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
 }
 
+/* ---- J2b: active cover seeking and the cower (docs/ENEMY_BEHAVIOUR.md "J2b"), for the actr kinds weapons.bin v7 carries a defense row for (the Jackal).
+ * OpenCE jackal_decide_action (actor_type_jackal.c:55-163): actor_action_handle_active_cover_seeking (actions.c:1777-1859) takes the fighting unit, on its timeslice,
+ * into the flee action with panic_type none (actor_action_try_to_seek_cover, actions.c:4408-4431: a hidden firing position, action_flee.c:149-260), and the flee
+ * ends in a cowering guard (action_guard_setup_from_fleeing, action_guard.c:271-350). gameplay_actor_t.dcrouch carries the phase (GP_DCROUCH_SEEK, _COWER):
+ * gameplay.c crouches the cowering body and keeps it from shooting. JACKAL_COVER 0 turns it off without a data rebuild (the lead's kill switch). ---- */
+#ifndef JACKAL_COVER
+#define JACKAL_COVER 1
+#endif
+#define COVER_RETRY_TICKS 30       /* actions.c:1820-1825: a cover attempt at most once a second */
+#define COVER_DEFAULT_RANGE 6.0f   /* action_flee.c:184-185: maximum_search_range = cover_max_distance, 6 when the actr gives 0 (every Jackal actr) */
+
+/* Whether the spot is in sight of the target: a ray from the crouched head at the spot (bipeds.c:1054 _unit_estimate_head_crouching, here the port's crouched eye)
+ * to where the unit last saw its target (prop->last_visible_head_position, flee_from_last_visible_location TRUE, actor_firing_position.c:1866-1874; the port keeps
+ * the point it last saw, a->last_target). post_evaluator_hide (actor_firing_position.c:715-773) rejects `clear` (and `occluded`); the port has one verdict. */
+static int cover_exposed(const ai_world_t *w, const gameplay_actor_t *a, const float spot[3]) {
+    float from[3] = { spot[0], spot[1], spot[2] + gameplay_actor_crouch_eye(a) };
+    PERF_ADD(trace_pick);
+    return w->trace(w->user, from, a->last_target) >= 0.999f;
+}
+
+/* action_flee_find_flee_position in cover mode (action_flee.c:149-260 -> actor_select_firing_position): the unit's encounter positions of its squad's groups,
+ * nobody else's, not discarded, within the search range, hidden from the target; the nearest wins (pre_evaluator_combatmove's range term falls with the path
+ * distance, actor_firing_position.c:484-527, and post_evaluator_hide gives every hidden verdict the port can tell the same score). Dreamcast: the 2D distance
+ * stands for the path distance, the friend line-of-fire term is not rated (as pick_position), and at most PICK_TRACE_BUDGET rays, nearest first. -1: none. */
+static int pick_cover(const ai_state_t *s, const ai_data_t *d, const ai_world_t *w, const gameplay_t *g, const gameplay_actor_t *a, uint32_t mask, float range) {
+    static float base[PICK_MAX_CANDIDATES];
+    static uint16_t index[PICK_MAX_CANDIDATES];
+    if (!(w && w->trace)) return -1;   /* no line of sight to rate: no spot can be known hidden */
+    const ai_unit_t *u = &s->unit[a->id];
+    const ai_encounter_t *e = &d->encounters[u->encounter];
+    unsigned n = 0;
+    for (uint32_t i = 0; i < e->position_count && n < PICK_MAX_CANDIDATES; i++) {
+        const ai_position_t *p = &d->positions[e->first_position + i];
+        if (p->group >= 32 || !((mask >> p->group) & 1u) || position_discarded(u, (int)i) || position_claimed(s, g, a, (int)i)) continue;
+        float dist = dist2d(a->pos, p->pos);
+        if (dist > range) continue;
+        base[n] = dist; index[n++] = (uint16_t)i;
+    }
+    for (int traces = 0; traces < PICK_TRACE_BUDGET; traces++) {
+        unsigned m = n;
+        float lowest = 1e30f;
+        for (unsigned j = 0; j < n; j++) if (base[j] < lowest) { lowest = base[j]; m = j; }
+        if (m == n) break;
+        base[m] = 1e31f;
+        if (!cover_exposed(w, a, d->positions[e->first_position + index[m]].pos)) return index[m];
+    }
+    return -1;
+}
+
+/* 1 when cover owns the unit this tick (it walks to its spot or cowers there), 0: the fight goes on (squad_tick). `engaged` stands for combat_status >= 2
+ * (the port's target with a last sighting), and, at the cover spot, for >= 4 (the target is known: OpenCE edits it to `certain` on arrival, action_flee.c:614-632). */
+static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot, int slice,
+                      uint32_t mask, int engaged) {
+    const wpn_defense_t *df = JACKAL_COVER ? gameplay_actor_defense(a) : NULL;
+    if (!df || !mask) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); return 0; }
+    const ai_encounter_t *e = &d->encounters[u->encounter];
+    const float shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;   /* input.shield_vitality */
+    if (a->dcrouch & GP_DCROUCH_COWER) {
+        /* actor_type_jackal.c:93-112: not panicked, not from a retreat: it cowers while the shield is under the emerge fraction (attack at combat_status >= 4, else
+         * pursue), and stops cowering the tick it is back; actions.c:1472-1496 can_stop_guarding: a cowering guard leaves only at combat_status >= 6 (its target
+         * visible or damaging it) -> combat_selection, the fight. Either way squad_tick picks a firing position again. */
+        const float emerge = engaged ? df->emerge_attack : df->emerge_pursue;
+        if (!(shield < emerge) || gameplay_actor_sees_target(a)) {
+            a->dcrouch &= (uint8_t)~GP_DCROUCH_COWER;
+            u->reselect = 0;
+            return 0;
+        }
+        a->goal_valid = 0;
+        if (engaged) a->ai_flags |= GP_AI_HOLD;   /* holds the spot, faces what it knows (action_guard.c:829-853, :915-927) */
+        return 1;
+    }
+    if (a->dcrouch & GP_DCROUCH_SEEK) {
+        int valid = u->position >= 0 && (uint32_t)u->position < e->position_count;
+        /* action_flee.c:658-664: each timeslice, a spot the target can see is given up for another (action_flee_current_position_exposed); none left:
+         * unable_to_flee (:672-679) -> jackal_decide_action's flee case, handle_combat_status(TRUE, TRUE): the fight again */
+        if (slice && engaged && (!valid || cover_exposed(w, a, d->positions[e->first_position + (uint32_t)u->position].pos))) {
+            int pick = pick_cover(s, d, w, g, a, mask, df->max_seek_cover_distance > 0.0f ? df->max_seek_cover_distance : COVER_DEFAULT_RANGE);
+            if (pick < 0) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; u->reselect = 0; return 0; }
+            if (pick != u->position) { u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f; }
+            valid = 1;
+        }
+        if (!valid) { a->goal_valid = 0; return 1; }   /* waits for its timeslice to choose a spot */
+        const float *pos = d->positions[e->first_position + (uint32_t)u->position].pos;
+        float distance = dist2d(a->pos, pos);
+        if (distance <= FIRING_ARRIVE) {   /* action_flee.c:614-632 done_fleeing -> action_guard_setup_from_fleeing: cower TRUE */
+            a->dcrouch = (uint8_t)((a->dcrouch & (uint8_t)~GP_DCROUCH_SEEK) | GP_DCROUCH_COWER);
+            a->goal_valid = 0;
+            if (engaged) a->ai_flags |= GP_AI_HOLD;
+            return 1;
+        }
+        /* action_flee.c control: a move that fails discards the spot and searches again (the same stall and steering give-up as squad_tick) */
+        if (distance < u->last_distance - 0.02f) { u->last_distance = distance; u->stall = 0; }
+        else if (++u->stall > STALL_TICKS) { discard_position(u, u->position); u->position = -1; u->stall = 0; u->last_distance = 1.0e9f; a->goal_valid = 0; return 1; }
+        if (steer(w, a, slot, pos)) { discard_position(u, u->position); u->position = -1; u->stall = 0; u->last_distance = 1.0e9f; a->goal_valid = 0; }
+        return 1;
+    }
+    /* actions.c:1789-1849: on its timeslice, shield at or under the hide fraction, fighting (action class 3 / 4: squad_tick's fight, never under a command list),
+     * combat_status >= 2, the 30 tick retry stamped before the attempt, actor_action_allow_cover_seeking (actions.c:2170-2218: recent body damage at least the
+     * cover damage threshold; the hide target not visible time is 0 for every Jackal actr and not exported; no berserk Jackal, no passenger in squad_tick) */
+    if (!slice || !engaged || shield > df->hide_shield_fraction) return 0;
+    if (s->cover_last[slot] && s->tick - s->cover_last[slot] < COVER_RETRY_TICKS) return 0;
+    s->cover_last[slot] = s->tick;
+    if (df->cover_damage_threshold > 0.0f && a->recent_body_damage < df->cover_damage_threshold) return 0;
+    int pick = pick_cover(s, d, w, g, a, mask, df->max_seek_cover_distance > 0.0f ? df->max_seek_cover_distance : COVER_DEFAULT_RANGE);
+    if (pick < 0) return 0;   /* DIFFERENCE until J2c: OpenCE then panics (actor_action_try_to_panic type 4, a forced 6 s flee and a panicked cower); the port fights on */
+    a->dcrouch |= GP_DCROUCH_SEEK;
+    u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f;
+    a->goal_valid = 0;
+    return 1;   /* it walks from the next tick (its firing position is the cover spot now: position_claimed keeps the others off it) */
+}
+
 /* slice: this actor has the tick's timeslice (ai_update): the only tick it may choose a firing position (phase 8). */
 static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, gameplay_actor_t *a, int slot, int slice) {
     ai_unit_t *u = &s->unit[a->id];
@@ -688,8 +799,9 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     if (!q) { a->goal_valid = 0; return; }
     int engaged = actor_engaged(a);
     int defending = u->platoon < 8 && ((s->encounter[u->encounter].defending >> u->platoon) & 1u);
-    if (engaged && gameplay_actor_charges(a, defending)) { charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
+    if (engaged && gameplay_actor_charges(a, defending)) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
     uint32_t mask = squad_mask(q, defending, engaged, u->state);
+    if (cover_tick(s, d, g, w, u, a, slot, slice, mask, engaged)) return;   /* J2b: the cover flee and the cower */
     if (!mask) { u->position = -1; chase(w, a, slot, engaged); return; }
     const ai_encounter_t *e = &d->encounters[u->encounter];
     if (u->reselect) u->reselect--;

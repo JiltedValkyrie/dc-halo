@@ -341,6 +341,11 @@ typedef struct {
 #define GP_DCROUCH_WANT 1u
 #define GP_DCROUCH_DOWN 2u
 #define GP_DCROUCH_FIXED 4u
+/* J2b, cover and cower (docs/ENEMY_BEHAVIOUR.md "J2b"), set by src/ai.c: SEEK = the cover flee (action_flee with panic_type none, actions.c:4408-4431
+ * actor_action_try_to_seek_cover): it walks to a hidden firing position and still shoots what it sees (action_flee.c:450-513); COWER = the guard that follows
+ * (action_guard.c:271-350 action_guard_setup_from_fleeing, cower TRUE): it holds the spot crouched and never shoots (action_guard.c:893-899). */
+#define GP_DCROUCH_SEEK 8u
+#define GP_DCROUCH_COWER 16u
 
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
 void gameplay_set_move_actor(gameplay_move_actor_fn fn);
@@ -499,6 +504,12 @@ int gameplay_actor_melee_only(const gameplay_actor_t *actor);
  * always_charge, and charge_in_attacking_mode while the platoon is not defending. By tag flag: infection form and carrier always_charge; both combat forms
  * charge_in_attacking_mode; everything else fights. `defending`: the unit's platoon is in the defending state (src/ai.c). */
 int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
+/* J2b (src/ai.c cover): the actor's weapons.bin v7 defense row when its actr is a modelled defensive kind (the Jackal's `hide behind shield`), else NULL;
+ * whether it saw its target at its latest sense pass (OpenCE visibility, the J2a GP_SIGHT_FRESH rule; a hit refreshes it: currently damaging me);
+ * the eye height over its feet when crouched (the port's eye rule, height x 0.7, at the crouching collision height: OpenCE's crouching head estimate). */
+const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *actor);
+int gameplay_actor_sees_target(const gameplay_actor_t *actor);
+float gameplay_actor_crouch_eye(const gameplay_actor_t *actor);
 /* The melee attack permutation of the swing (0 the chain head, 1 the next): see GP_EVENT_ACTOR_MELEE. 0 for an actor that is not swinging. */
 unsigned gameplay_actor_melee_perm(const gameplay_actor_t *actor);
 /* One infection form of a carrier burst (ai/actors.c:2877-2935 actors_spawn_from_unit), in the order OpenCE draws: the angle, then the throw factors. offset:
