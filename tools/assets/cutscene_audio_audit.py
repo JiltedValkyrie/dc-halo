@@ -399,7 +399,9 @@ def classify(scene, tags, streams):
         return out
     d_union = union(dialogue)
     ducked = sum(max(0, min(b, d1) - max(a, d0)) for a, b in union(other) for d0, d1 in d_union)
-    scene["ducking"] = dict(dialogue_ticks=sum(b - a for a, b in d_union), ducked_ticks=ducked)
+    scene["ducking"] = dict(dialogue_ticks=sum(b - a for a, b in d_union), ducked_ticks=ducked, applied=bool(scene.get("dialogue_flagged")))
+    if ducked and not scene["ducking"]["applied"]:
+        findings["unducked_ticks"] += ducked
     # streams at once: every streamed row (the port: the voice stream and the 2 music slots of dialogue.c)
     spans = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0] + [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")]
     events = sorted([(a, 1) for a, b in spans] + [(b, -1) for a, b in spans], key=lambda e: (e[0], e[1]))
@@ -433,6 +435,18 @@ def index_gain_ratios(map_name, manifest):
     return {tag: sum(v) / len(v) for tag, v in out.items()}
 
 
+def index_dialogue_flags(map_name):
+    """{snd! tag} whose index entry has pak bit 7 (src/dialogue.c PAK_DIALOGUE: a scripted dialogue class sound, the ones that duck the others); empty for an index without the bit."""
+    import struct
+    path = ROOT / "assets_build" / "audio" / "dialogue_index.bin" if map_name == "a10" else ROOT / "assets_build" / map_name / "audio" / "dialogue_index.bin"
+    if not path.exists():
+        return set()
+    data = path.read_bytes()
+    _, _, count, _, entry_size, _ = struct.unpack_from("<4s5I", data, 0)
+    return {struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[0] for i in range(count)
+            if struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[6] & 0x80}
+
+
 def analyze(map_name):
     """audit() + the port rules of classify(): the rows with their events, attributes and notes, and the per-scene findings."""
     data = audit(map_name)
@@ -454,6 +468,10 @@ def analyze(map_name):
             if f and r["op"] in (bc.SOUND, bc.MUSIC):
                 snd = r["arg"] if r["op"] == bc.SOUND else loop_snd.get(r["arg"])
                 f["gain_applied"] = snd in ratios and abs(ratios[snd] - f["gain"]) < 0.02
+    flags = index_dialogue_flags(map_name)
+    for scene in data["scenes"]:
+        scene["dialogue_flagged"] = bool(flags) and all(r["arg"] in flags for r in scene["rows"]
+                                                       if r["op"] == bc.SOUND and r.get("facts", {}).get("cls", "").startswith("scripted dialog"))
     data["summary"] = {scene["name"]: dict(classify(scene, tags, streams)) for scene in data["scenes"]}
     return data, tags
 
@@ -516,7 +534,9 @@ def render(data, tags):
         out.append(nl + "Other audio of the scene:" + nl)
         d, st = scene["ducking"], scene["streams"]
         out.append(f"* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): {d['dialogue_ticks']} ticks of dialogue, "
-                   f"{d['ducked_ticks']} ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.")
+                   f"{d['ducked_ticks']} ticks of other streamed sound under it. "
+                   + ("dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source." if d["applied"]
+                      else "The shipped dialogue index has no dialogue-class flag: the port does not duck: DEPARTURE."))
         out.append(f"* Streams at once (every streamed row, lengths from the tags): peak {st['peak']}; {st['ticks_over_three']} ticks with more than 3 (the port has the voice stream and 2 music slots).")
         a = scene["animation_sounds"]
         out.append(f"* Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): {a['used']} custom animations played, "

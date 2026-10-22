@@ -293,7 +293,8 @@ class Split(unittest.TestCase):
         import build_dialogue   # split_dialog rebuilds the index with it; the fixture's map "test" has no snd! tags, so its mouth curves are stubbed
         curves = lambda manifest: {(e["tag"], e["perm"]): bytes([e["tag"]]) * 2 for e in manifest["entries"]}  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_dialogue, "source_mouth_curves", curves), \
-                mock.patch.object(build_dialogue, "source_gain_modifiers", lambda manifest: {}):
+                mock.patch.object(build_dialogue, "source_gain_modifiers", lambda manifest: {}), \
+                mock.patch.object(build_dialogue, "source_dialogue_classes", lambda manifest: set()):
             audio = self.fixture(tmp)
             moved = av.split_dialog(audio, {1, 2, 4}, scripted={4})
             self.assertEqual(moved, 2, "tag 4 is class 19 but a script plays it: it stays")

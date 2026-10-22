@@ -21,7 +21,7 @@ def fixture():
     entries = [dict(tag=tag, perm="0", offset=i * 416, size=400, samples=800, rate=8000,
                     channels=1, gain=1, pak="dialog") for i, tag in enumerate((12, 13, 14))]
     entries.append(dict(tag=15, perm="0", offset=1248, size=400, samples=400, rate=8000,
-                        channels=2, gain=1, pak="dialog"))
+                        channels=2, gain=1, pak="dialog", dialogue_class=True))   # a scripted dialogue class sound: pak bit 7, it ducks the others
     return dict(entries=entries, loops=[dict(tag=20, name="levels\\a10\\music\\a10_01",
                 tracks=[dict(start=12, loop=13, stop=14, gain=1)]),
                 dict(tag=21, name="levels/a10/music/alt", tracks=[dict(start=None, loop=12, stop=None, gain=1, alt_loop=13, alt_stop=14)]),

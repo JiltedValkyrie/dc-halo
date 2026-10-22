@@ -64,7 +64,7 @@ Findings: cut 3, cut_ticks 80, effect_gain_law 1, music_past_end 1, slot_ticks_l
 
 Other audio of the scene:
 
-* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 3719 ticks of dialogue, 3643 ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.
+* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 3719 ticks of dialogue, 3643 ticks of other streamed sound under it. dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source.
 * Streams at once (every streamed row, lengths from the tags): peak 9; 127 ticks with more than 3 (the port has the voice stream and 2 music slots).
 * Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): 21 custom animations played, 0 with a sound reference, 0 with foot frames: none.
 * Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): 55 paths, 568 foot events (johnson 60, x10_crew_panic_1 31, x10_crew_panic_2 29, space_crew_3 27, grunt_3 24, grunt_8 24, x10_crew_panic_4 23, grunt_1 23, grunt_2 22, grunt_7 22, grunt_4 21, x10_crew_panic_3 20, grunt_5 20, grunt_6 20, hangar_marine_1 19, x10_run_1a 19, x10_run_1c 19, x10_run_2a 19, x10_run_2c 19, x10_run_1b 18, x10_run_1d 18, x10_run_2b 18, x10_run_2d 18, hangar_marine_3 16, keyes_x10 13, grunt_10 3, grunt_11 3). The port plays none in a scene (play_campaign_scene has no footstep call): DEPARTURE.
@@ -135,7 +135,7 @@ Findings: cut 5, cut_ticks 710, effect_gain_law 5, music_past_end 1, past_end 1,
 
 Other audio of the scene:
 
-* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 3172 ticks of dialogue, 3172 ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.
+* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 3172 ticks of dialogue, 3172 ticks of other streamed sound under it. dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source.
 * Streams at once (every streamed row, lengths from the tags): peak 4; 20 ticks with more than 3 (the port has the voice stream and 2 music slots).
 * Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): 20 custom animations played, 0 with a sound reference, 0 with foot frames: none.
 * Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): 0 paths, 0 foot events.
@@ -202,7 +202,7 @@ Findings: effect_gain_law 20, slot_ticks_lost 3, slots 1, unspatialized 9
 
 Other audio of the scene:
 
-* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 1045 ticks of dialogue, 1045 ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.
+* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 1045 ticks of dialogue, 1045 ticks of other streamed sound under it. dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source.
 * Streams at once (every streamed row, lengths from the tags): peak 4; 2 ticks with more than 3 (the port has the voice stream and 2 music slots).
 * Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): 20 custom animations played, 0 with a sound reference, 0 with foot frames: none.
 * Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): 0 paths, 0 foot events.
@@ -217,7 +217,7 @@ Findings: unspatialized 1
 
 Other audio of the scene:
 
-* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 121 ticks of dialogue, 0 ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.
+* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): 121 ticks of dialogue, 0 ticks of other streamed sound under it. dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source.
 * Streams at once (every streamed row, lengths from the tags): peak 1; 0 ticks with more than 3 (the port has the voice stream and 2 music slots).
 * Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): 1 custom animations played, 0 with a sound reference, 0 with foot frames: none.
 * Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): 0 paths, 0 foot events.

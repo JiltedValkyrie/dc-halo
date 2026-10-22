@@ -91,7 +91,7 @@ class A30DataTests(unittest.TestCase):
         sizes = [(AUDIO / f"{n}.bin").stat().st_size for n in build_dialogue.PAKS]
         tail = 24 + rows * entry + loops * loop + loops * 8
         for tag, offset, size, _, _, _, pak, _, _, mouth, mouth_count in struct.iter_unpack("<IIIIHBBHHII", blob[24:24 + rows * 32]):
-            self.assertLessEqual(offset + size, sizes[pak], tag)
+            self.assertLessEqual(offset + size, sizes[pak & 0x7f], tag)   # bit 7: a scripted dialogue class sound (src/dialogue.c PAK_DIALOGUE)
             self.assertLessEqual(mouth + mouth_count, len(blob) - tail, tag)
         self.assertEqual(loops, 16)                                          # a30_01..07 (level music) and the nine cutscene foley / music loops
         again = build_dialogue.build_index(self.manifest, dict(zip(build_dialogue.PAKS, sizes)))

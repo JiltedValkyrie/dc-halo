@@ -9515,7 +9515,7 @@ static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part,
         float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
         float near = shz_clampf(1.0f - dist * (1.0f / 40.0f), 0.2f, 1.0f);
         float side = dist > 1e-3f ? (dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2]) / dist : 0.0f;
-        sfx_play(part->tag, (int)(120.0f * near), 128 + (int)(side * 90.0f));
+        sfx_play(part->tag, (int)(120.0f * near * dialogue_duck_gain()), 128 + (int)(side * 90.0f));   /* sound_manager.c master gain: every non-dialogue class under dialogue */
     }
 }
 
@@ -17227,7 +17227,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 PROFILE_JOB(FP_AUDIO, dialogue_music_start(event.tag,event.volume));
             }
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
-            else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
+            else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,(int)((float)event.volume*dialogue_duck_gain()),128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
             else if(event.type==CINEMATIC_DEVICE) {   /* hs device_set_position / device_set_power (devices.c device_set_desired_position, device_set_power): the CAMP_DOOR events of a script */
                 if(cinema_devices) { if(event.volume) devices_set_power(&devices,event.tag,event.pos[0]); else devices_set_desired_position(&devices,event.tag,event.pos[0]); }
