@@ -14596,8 +14596,11 @@ static void sync_actor_models(void) {
         if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
-        if(model==model_count) { loading_error=1;continue; }
-        if(placement_count>=placement_capacity) { loading_error=1;return; }
+        if(model==model_count) {
+            if(!loading_error) { const char *missing=asset_tag_name(a->model_tag);printf("Actor model unavailable: %s (tag %lu, actor %d)\n",missing?missing:"?",(unsigned long)a->model_tag,i); }
+            loading_error=1;continue;
+        }
+        if(placement_count>=placement_capacity) { if(!loading_error) printf("Actor placements full (%u of %u)\n",(unsigned)placement_count,(unsigned)placement_capacity);loading_error=1;return; }
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
         /* the spawn's dce-map-editor LOD (campaign spawn flags bits 1-2; spawn id == row index, campaign.c validate) */
@@ -16882,7 +16885,7 @@ cleanup:
  * destroy/swap reorders the timeline array. Parent animation remains live. */
 static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t state[]) {
     if(state[i]==2) return 0;
-    if(state[i]==1) return -1;
+    if(state[i]==1) { printf("Cinematic models: attachment cycle at object %lu\n",(unsigned long)frame->actors[i].object_index);return -1; }
     state[i]=1;
     const cinematic_actor_t *a=&frame->actors[i];
     if(a->parent_object!=UINT32_MAX) {
@@ -16902,7 +16905,11 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             memcpy(place.elem+9,parent->pos,12);
             anim_mat_identity(&node_world);
             if(node>=0) {
-                if(node>=m->nodes) return -1;
+                if(node>=m->nodes) {
+                    printf("Cinematic models: object %lu attached to node %d of object %lu, whose model (tag %lu) has %u nodes\n",(unsigned long)a->object_index,node,
+                           (unsigned long)a->parent_object,(unsigned long)m->tag,(unsigned)m->nodes);
+                    return -1;
+                }
                 anim_mat_t bind[ANIM_MAX_NODES];
                 for(unsigned k=0;k<m->nodes;k++) {
                     const uint8_t *n=m->data+m->off[0]+44*k;
@@ -16991,6 +16998,7 @@ static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_
 
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */
 #define CINEMATIC_FLOOR_DROP 1.0f
+static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran for the BSP the scene shows now (a failure print tells a missing preload from a missing model) */
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
@@ -16999,7 +17007,9 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
         if(model==model_count || placement_count>=placement_capacity) {
             const char *name=asset_tag_name(a->model_tag);
-            if(model==model_count) printf("Cinematic models: object %lu's model %s (tag %lu) is not loaded\n",(unsigned long)a->object_index,name?name:"?",(unsigned long)a->model_tag);
+            if(model==model_count)
+                printf("Cinematic models: object %lu's model %s (tag %lu) is not loaded (%u models resident, scene preload %s for this BSP)\n",(unsigned long)a->object_index,
+                       name?name:"?",(unsigned long)a->model_tag,(unsigned)model_count,cine_preload_ran?"ran":"did not run");
             else printf("Cinematic models: placements full (%u of %u, %lu actors)\n",(unsigned)placement_count,(unsigned)placement_capacity,(unsigned long)frame->actor_count);
             return -1;
         }
@@ -17056,10 +17066,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     }
     uint8_t state[CINEMATIC_MAX_ACTORS]={0};
     for(unsigned i=0;i<frame->actor_count;i++)
-        if(cinematic_mount(frame,i,state)<0) {   /* an attachment cycle, or a parent node past the loaded model's nodes */
-            printf("Cinematic models: object %lu cannot be attached (node %d, parent %lu)\n",(unsigned long)frame->actors[i].object_index,(int)frame->actors[i].attachment[7],(unsigned long)frame->actors[i].parent_object);
-            return -1;
-        }
+        if(cinematic_mount(frame,i,state)<0) return -1;   /* cinematic_mount printed the cycle or the node past the parent model's nodes */
     return 0;
 }
 
@@ -17540,10 +17547,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 result=-1;break;
             }
             loading_show("Preparing cutscene actors", bsp_name);
+            cine_preload_ran=0;
             if(preload_scene_models(scene,frame->bsp)<0) {
                 char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) actor load failed",scene,bsp_name);campaign_fail(text);
                 result=-1;break;
             }
+            cine_preload_ran=1;
             apply_scripted_objects();   /* OpenCE objects.c object_new_from_scenario: a not automatic placement does not exist until a script creates it (the scene's own events do, or x10_post later) */
             if(!sfx_checked) {
                 uint32_t tags[32];
@@ -18019,7 +18028,7 @@ begin_map:
             action=1;goto begin_map;
         }
         if(status==4) { save_write(1);campaign_credits(music_volume);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
-        if(!campaign_error[0]) { char text[96];snprintf(text,sizeof(text),"Level %s ended with status %d",name,status);campaign_fail(text); }   /* level_view's own failures named themselves above */
+        if(!campaign_error[0] && !loading_error && !campaign.error[0]) { char text[96];snprintf(text,sizeof(text),"Level %s ended with status %d",name,status);campaign_fail(text); }   /* level_view's own failures named themselves above */
         goto done;
     }
 done:
