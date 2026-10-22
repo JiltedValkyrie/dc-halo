@@ -402,6 +402,34 @@ static float speed_of(const gameplay_projectile_t *p) { return sqrtf(p->vel[0] *
 
 static unsigned grenade_def_for_test(void) { return weapon_grenade(0)->projectile_def; }
 
+/* Dreamcast safety net (gameplay.c grenade_lost, the user 2026-10-22): a player's grenade that falls with no ground below goes back to the player. */
+static int returned_events;
+static void r_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    (void)user; (void)id; (void)pos; (void)to;
+    if (kind == GP_EVENT_GRENADE_RETURNED) returned_events++;
+}
+static void grenade_given_back(void) {
+    bind_weapon_tables();
+    pfixture_t void_world = { .floor = 0 };
+    gameplay_world_t w = { p_trace, NULL, r_event, &void_world, p_trace_n, NULL, NULL, NULL };
+    gameplay_init(&game, 1, 5);
+    game.player.grenades = 2;
+    const float down[3] = { 0.3f, 0, -1 };
+    returned_events = 0;
+    CHECK(gameplay_throw_grenade(&game, eye, down) && game.player.grenades == 1, "thrown into the void");
+    pticks(150, &w);
+    CHECK(live_projectiles() == 0 && game.player.grenades == 2 && returned_events == 1, "it falls out of the world and comes back (%d left, %d events)",
+          game.player.grenades, returned_events);
+    pfixture_t floor_world = { .floor = 1, .floor_z = -0.5f };
+    gameplay_world_t fw = { p_trace, NULL, r_event, &floor_world, p_trace_n, NULL, NULL, NULL };
+    gameplay_init(&game, 1, 6);
+    game.player.grenades = 2;
+    returned_events = 0;
+    CHECK(gameplay_throw_grenade(&game, eye, down) && game.player.grenades == 1, "thrown at a floor");
+    pticks(150, &fw);
+    CHECK(game.player.grenades == 1 && returned_events == 0, "a grenade that lands is not given back (%d, %d)", game.player.grenades, returned_events);
+}
+
 static void projectiles_a10(void) {
     bind_weapon_tables();
     pfixture_t f = { .floor = 1, .floor_z = -0.5f };
@@ -2917,7 +2945,7 @@ int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

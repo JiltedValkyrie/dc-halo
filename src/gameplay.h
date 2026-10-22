@@ -86,7 +86,10 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32, GP_EVENT_PROJECTILE_IMPACT = 64,
        GP_EVENT_ACTOR_PING = 128,
        GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048,
-       GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192 };
+       GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192, GP_EVENT_GRENADE_RETURNED = 16384 };
+/* GP_EVENT_GRENADE_RETURNED (Dreamcast departure, gameplay.c grenade_lost): the player's grenade fell out of the world and went back to the
+ * player: id = its definition index, pos = where it was lost, target[0] = the grenade type (0 frag, 1 plasma), target[1] = the material it
+ * last struck + 1 (0: none, it never touched anything). */
 /* GP_EVENT_ACTOR_MELEE: an actor began its melee swing (units.c:4334 unit_melee_attack_begin, from ai/action_charge.c:714): id = its id, pos = its
  * feet, target = its facing (unit, xy) and target[2] = the drawn melee attack permutation (0 the head clip of the weapon class' chain, 1 its next;
  * the same value stays in gameplay_actor_t.melee_perm for the whole swing, gameplay_actor_melee_perm). The swing runs gameplay_actor_t.melee_age

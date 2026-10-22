@@ -13653,6 +13653,12 @@ static void carrier_burst_flush(void) {
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
     if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
+    if(kind==GP_EVENT_GRENADE_RETURNED) {   /* Dreamcast safety net (gameplay.c grenade_lost): the log line says where, for the open fix */
+        const char *bsp=map_bsp_name((unsigned)loading_bsp);
+        printf("GRENADE LOST type %d at %.2f %.2f %.2f (bsp %s, last surface material %d): given back\n",(int)target[0],pos[0],pos[1],pos[2],
+               bsp ? bsp : "?",(int)target[1]-1);
+        return;
+    }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
     if(kind==GP_EVENT_ACTOR_DEAD) {
         campaign_set_dead(&campaign,id);

@@ -222,6 +222,13 @@ To check on boot (HYPOTHESES until played):
 
 ## Open items carried forward
 
+- **HIGH PRIORITY, fix later (the user, 2026-10-22): a thrown grenade sometimes falls under an a10 ship floor and never goes off.** Stopgap,
+  a Dreamcast departure OpenCE does not have: `gameplay.c grenade_lost` gives a player's grenade that falls with no ground within 60 wu below it
+  back to the player and prints `GRENADE LOST type .. at x y z (bsp .., last surface material ..): given back` on the log. Not reproduced
+  on the host: about 60000 throws with the real gameplay.c over the a10 collision (`.dcc`, every section, all angles, Elites and Grunts hit
+  first, the trace budget used up) never lose one, and every material has a bounce response. Not simulated there: placed scenery
+  (objcoll), door panels and machines (devices), moving actors, BSP switches. Next step: read the log line from a boot where it happens,
+  find that surface, fix the cause, then remove the stopgap.
 - Start points for non-start BSPs on Alpha maps are not floor-snapped.
 - Outdoor map performance not measured; sky parts use the base map only.
 - Detail pass ([DETAIL_MAPS.md](DETAIL_MAPS.md), coded 2026-10-16, not booted; a30/b30 not rebuilt as DCBS v5 yet): fill-rate unmeasured,
