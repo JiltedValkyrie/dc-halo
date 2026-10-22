@@ -387,3 +387,53 @@ Full trace: `C:\halo_recovery\jackal_shield\FINDINGS.md` (47). The grey colour a
 
 **Unbooted.** In a30 / a50 / b30 / b40, shoot a Jackal's shield until it breaks: only the arm emitter remains. Then hide for 15 s;
 the shield is back. A dead Jackal lies without its shield.
+
+## H2 implemented (2026-10-22): Hunter berserk
+
+The Hunter goes berserk as OpenCE's `hunter_decide_action` has it. A berserk Hunter charges its target, melees from far further out with no
+melee delay, shoots its berserk pattern, and shrugs off hard pings. There is no partner bond in OpenCE, and none here.
+Kill switch: `-DHUNTER_BERSERK=0` (default 1, `src/gameplay.c`).
+
+**Rules and their OpenCE source** (CONFIRMED = the code says so; HYPOTHESIS = a port reading):
+
+| Rule | OpenCE | Port |
+|---|---|---|
+| Damage: was damaged, recent body damage > `berserk damage amount` (0.001) and body vitality < `berserk damage threshold` (0.25) -> berserk. No roll, no shield test | `actions.c:1281-1303`, transition `:3158-3176` (the hunter passes level 3) | `gameplay.c berserk_from_damage`, as the damage lands (the same post-damage numbers OpenCE's decision of that tick reads) |
+| Attached delayed projectile (a stuck grenade, needles that will super-detonate): combat_status >= 5, target within the upper `berserk firing range` (2 wu), roll < `berserk grenade chance` (0.7) every decision | `actions.c:1672-1705`, `actors.c:1776-1805` | `berserk_update` every tick: `gameplay_actor_sees_target`, `gameplay_actor_attached_delayed` |
+| Berserk = `emotions.berserk`; unit flag `ignore hard pings` follows it; `forced_to_charge` | `actor_perception.c:2968-3010`, `:3365-3380` | `GP_UNIT_BERSERK` (with `GP_UNIT_IGNORE_HARD_PINGS`) in `ping_flags`; `gameplay_actor_charges` -> 1 (not in a seat) |
+| Ends at combat_status none or out of combat mode (or full shields and below `definite`). No timer | `actor_perception.c:3336-3344` | the unit has no target sighting (`target == -2` or `last_seen <= 0`) |
+| Close-range charge: advance beyond the upper berserk firing range, stop inside the lower one; beyond 0.7 wu without a clear line of sight, always advance; moves straight at the target | `action_charge.c:467-510`, `:773` | `ai.c charge` |
+| Melee: from `berserk melee range` (9 wu, not `melee range` 4) with no melee delay (difficulty base only); a charge aborts past `berserk melee abort range` (10 wu) | `actions.c:2283-2304`, `action_charge.c:373-378` | `melee_update` |
+| Fire: the berserk pattern (the Hunter's is all zeros, as in the tag) | `actor_combat.c:474-476` | `ai_fire_in_t.berserk` |
+
+**HYPOTHESIS / Dreamcast departures.**
+- Only the Hunter kind is berserk. The elite's own triggers (attacking mode, proximity) and the carrier's `always berserk in attacking mode` are not in this package.
+- `actor_action_deny_transition` (a delayed command list, an obey without initiative) is not checked.
+- The end rule uses the port's engaged state for combat_status. The `full shields and below definite` clause is not separate (the Hunter has no shield in the port's data path).
+- The close-range charge is stateless: the Hunter advances while beyond the upper bound, 2 wu. Its bounds are 4 / 2, so OpenCE's hysteresis alternates advance / stop every tick between 2 and 4 wu; the port walks through that band. The weapon's `ai minimum target range` is not read. `vis` stands for the line of sight (as the existing charge).
+- Not modelled: the berserk animation impulse (`actor_moving.c:3453-3489`, `_unit_weapon_class_animation_berserk`), the `berserk` dialogue (`_ai_communication_berserk`) and the death wildfire chance x4 (`actors.c:3316-3323`). `berserk use panic movement` is off for the Hunter (actr flags 0x6080), so there is nothing to do there.
+
+**Data.** weapons.bin stays v7 and every size stays the same. The AI fire row's five spare bytes carry the Hunter's numbers:
+- `berserk_threshold_pc` (25) and `berserk_grenade_pc` (70), in hundredths;
+- `berserk_amount_pm` (1), in thousandths;
+- `berserk_range_lo_dwu` / `_hi_dwu` (40 / 20), in tenths of a wu;
+- zeros for every other kind.
+
+The exporter fails if a value does not survive the byte exactly, and every Hunter on every map passes. A file exported before H2 has zeros there:
+no berserk until the weapons step runs again. Sizes (B, unchanged): a10 21540, a30 28536, a50 29000, b30 30060, b40 36692, c10 34940,
+c20 27228, c40 44220, d20 39664, d40 35436. The floors are unchanged.
+
+**RAM.** No growth. The state is one bit of `gameplay_actor_t.ping_flags` (`GP_UNIT_BERSERK`); the struct stays 424 B. No VMU save change.
+
+**Tests.**
+- `tests/gameplay_test.c hunter_berserk` (b30), also with `HUNTER_BERSERK=0`:
+  - the row bytes;
+  - no berserk at half body, berserk under a quarter (charges, ignores hard pings);
+  - a berserk melee charge from 6 wu, and none for a calm Hunter;
+  - the 10 wu abort;
+  - the end with no target;
+  - the stuck needle at 1.5 wu (berserk) and at 3 wu (never).
+- `tests/ai_test.c hunter_charge`: a calm Hunter fights from a firing position; a berserk one walks at a target it sees at 6 wu and stops inside 2 wu.
+- `tests/test_weapons.py test_hunter_berserk_bytes`.
+
+**Unbooted.** b30 / b40 / c10 / d20 Hunters going berserk under fire or with a grenade stuck on them.

@@ -206,7 +206,7 @@ BODY_BANDS = 8
 MAX_DAMAGES = 48                # src/weapon.c MAX_DAMAGES / MAX_BODIES
 MAX_BODIES = 16
 DIFFICULTY = "<%df" % (4 * 20)  # 20 rows (DIFF_ROWS) x [easy, normal, hard, impossible]
-AIFIRE = "<I2H4B44fI"
+AIFIRE = "<I2H4B44f4B"
 DAMAGE = "<2B2xI33ff"           # v6: + vehicle passthrough penalty
 PROJDMG = "<4B"
 BODY_VIEWS = 4                  # front, left, right, back
@@ -1097,6 +1097,27 @@ class Bodies:
         return self.by_unit[dep.tag.index]
 
 
+def quantise(value, scale, what):
+    """A small non-negative number kept in one byte as value x scale; it must survive exactly (to 1e-4), or the export fails."""
+    q = int(round(value * scale))
+    if not 0 <= q <= 255 or abs(q / scale - value) > 1e-4:
+        raise ValueError(f"{what} {value} does not fit a byte at 1/{scale}")
+    return q
+
+
+def berserk_bytes(actr, firing, gp_kind):
+    """H2 (docs/ENEMY_BEHAVIOUR.md "H2"): the Hunter's berserk numbers, in the AI fire row's spare bytes; zeros for every other kind (the runtime
+    models the Hunter's berserk only). actr berserk block (OpenCE ai/actor_definitions.h:220-236, actions.c:1281-1303, :1672-1705); the firing
+    actv's `berserk firing ranges` (action_charge.c:473-476)."""
+    if gp_kind != actor_kinds.GP_HUNTER or actr is None:
+        return (0, 0, 0, 0, 0)
+    lo, hi = (float(x) for x in pair(firing["berserk firing ranges"]))
+    return (quantise(float(actr["berserk damage threshold"]), 100, "berserk damage threshold"),
+            quantise(float(actr["berserk grenade chance"]), 100, "berserk grenade chance"),
+            quantise(float(actr["berserk damage amount"]), 1000, "berserk damage amount"),
+            quantise(lo, 10, "berserk firing range lower bound"), quantise(hi, 10, "berserk firing range upper bound"))
+
+
 def ai_fire_record(variant, firing, unit_path, body):
     """The AI fire block of one actor variant (the aifire block, parallel to the variant block).
 
@@ -1137,7 +1158,9 @@ def ai_fire_record(variant, firing, unit_path, body):
         combat_cwu = min(65535, max(0, int(round(float(pair(f["desired combat range"])[1]) * 100.0))))
     except (KeyError, TypeError):
         combat_cwu = 0
-    packed = struct.pack(AIFIRE, firing.index, body_index, combat_cwu, gp_kind, enum(f, "special fire mode"), 0, 0, *floats, 0xFF)   # v7 defense row: none (variant_records sets an actor's)
+    berserk = berserk_bytes(actor.tag.node if actor else None, f, gp_kind)   # H2: (threshold %, grenade %, amount per mille, range lo, range hi in 0.1 wu)
+    packed = struct.pack(AIFIRE, firing.index, body_index, combat_cwu, gp_kind, enum(f, "special fire mode"), berserk[0], berserk[1], *floats,
+                         0xFF, berserk[2], berserk[3], berserk[4])   # v7 defense row: none (variant_records sets an actor's)
     info = dict(tag=variant.index, path=variant.path, firing_tag=firing.index, firing_path=firing.path,
                 firing_from_weapon=firing.index != variant.index, body=body_index, gp_kind=gp_kind,
                 special_fire_mode=enum(f, "special fire mode"),
@@ -1224,7 +1247,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         variant_tag = m.tags[tag_index]
         ai_row, ai_info = ai_fire_record(variant_tag, firing.tag if firing else variant_tag, a["unit"].tag.path if a["unit"] else "", body)
         defense = defenses.add(a["actor definition"]) if defenses is not None else 0xFF   # v7: the actr's defense row in the reserved word
-        ai_row = ai_row[:-4] + struct.pack("<I", defense)
+        ai_row = ai_row[:-4] + bytes((defense,)) + ai_row[-3:]   # the defense byte; the H2 berserk bytes after it stay
         if isinstance(ai_info, dict):
             ai_info["defense"] = defense
         ai_rows.append(ai_row)

@@ -3124,6 +3124,91 @@ static void jackal_cower(void) {
     CHECK(!(a->dcrouch & GP_DCROUCH_DOWN) && f.shots > 0, "out of the cower it stands and fights (%u, %d shots)", a->dcrouch, f.shots);
 }
 
+/* ---- H2: the Hunter's berserk (docs/ENEMY_BEHAVIOUR.md "H2"; actor_type_hunter.c:53-115, actions.c:1281-1303, :1672-1705, :3158-3176, :2283-2304,
+ * actor_perception.c:2968-3010, :3336-3344, :3365-3380, action_charge.c:373-378), against the b30 weapons.bin hunter row ---- */
+#ifndef HUNTER_BERSERK
+#define HUNTER_BERSERK 1
+#endif
+static int spawn_hunter(int variant, uint32_t id, const float at[3]) {
+    int j = spawn_variant(variant, id, GP_COVENANT, at, shz_atan2f(-at[1], -at[0]));
+    if (j >= 0) game.actors[j].weapon = GP_WEAPON_UNKNOWN;
+    return j;
+}
+static void hunter_berserk(void) {
+    int idx = gameplay_variant_index(B30_HUNTER);
+    if (idx < 0) { puts("SKIP hunter berserk: the weapons.bin given is not b30's"); return; }
+    const wpn_ai_fire_t *p = wpn_ai_fire_at((unsigned)idx);
+    if (!p->berserk_threshold_pc) { puts("SKIP hunter berserk: the b30 weapons.bin predates the H2 berserk bytes (re-export it)"); return; }
+    CHECK(p->berserk_threshold_pc == 25 && p->berserk_grenade_pc == 70 && p->berserk_amount_pm == 1 && p->berserk_range_lo_dwu == 40 && p->berserk_range_hi_dwu == 20 &&
+          NEAR(p->berserk_melee_range, 9.0f, 1e-4f) && NEAR(p->melee_range, 4.0f, 1e-4f) && NEAR(p->berserk_melee_abort_range, 10.0f, 1e-4f),
+          "the hunter's berserk numbers (actr: 0.25, 0.7, 0.001; actv: 4 / 2 wu, melee 4 / berserk 9, abort 10)");
+    bind_weapon_tables();
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    const float at[3] = { 6, 0, 0 };
+
+    /* damage: body above a quarter does nothing; a hit that leaves it under a quarter makes it berserk (no roll) */
+    gameplay_init(&game, 1, 41);
+    int j = spawn_hunter(idx, 950, at);
+    gameplay_actor_t *a = &game.actors[j];
+    ticks(2, &w);
+    a->health = 0.5f * a->max_body;
+    gameplay_damage_actor(&game, j, 0.1f * a->max_body, &w);
+    CHECK(!gameplay_actor_berserk(a), "a hunter hit at half its body is not berserk (%g / %g)", a->health, a->max_body);
+    a->health = 0.3f * a->max_body;
+    gameplay_damage_actor(&game, j, 0.1f * a->max_body, &w);
+    if (!HUNTER_BERSERK) {   /* the kill switch: no berserk, whatever the data says */
+        CHECK(!gameplay_actor_berserk(a) && !gameplay_actor_charges(a, 0), "HUNTER_BERSERK 0: no berserk (%g)", a->health / a->max_body);
+        return;
+    }
+    CHECK(a->state != GP_DEAD && gameplay_actor_berserk(a) && (a->ping_flags & GP_UNIT_IGNORE_HARD_PINGS) && gameplay_actor_charges(a, 0) && gameplay_actor_charges(a, 1),
+          "under a quarter body it goes berserk: it charges and ignores hard pings (%g, %u)", a->health / a->max_body, a->ping_flags);
+    /* the berserk melee: from 9 wu with no delay; the same hunter calm stays out of its 4 wu melee range */
+    a->cooldown = 1.0e9f;
+    int charged = -1;
+    for (int t = 0; t < 30 && charged < 0; t++) { ticks(1, &w); if (a->melee_state != GP_MELEE_NONE) charged = t; }
+    CHECK(charged >= 0, "6 wu off, berserk: it starts a melee charge (berserk melee range 9 wu)");
+    gameplay_init(&game, 1, 42);
+    j = spawn_hunter(idx, 951, at);
+    a = &game.actors[j];
+    int calm = 0;
+    for (int t = 0; t < 30; t++) { ticks(1, &w); calm |= a->melee_state != GP_MELEE_NONE; }
+    CHECK(!calm && !gameplay_actor_berserk(a), "6 wu off, calm: no melee (melee range 4 wu)");
+    /* the abort: a berserk charge whose target is past the berserk melee abort range (10 wu) ends */
+    a->ping_flags |= GP_UNIT_BERSERK;
+    for (int t = 0; t < 30 && a->melee_state == GP_MELEE_NONE; t++) ticks(1, &w);
+    CHECK(a->melee_state == GP_MELEE_CHARGE, "berserk again: it charges");
+    a->pos[0] = 12.0f;
+    ticks(1, &w);
+    CHECK(a->melee_state == GP_MELEE_NONE, "12 wu off the target: the berserk charge aborts (%d)", a->melee_state);
+    /* the end: no combat status (its target is gone) */
+    game.player.dead = 1; a->target = -2; a->last_seen = 0.0f;
+    ticks(2, &w);
+    CHECK(!gameplay_actor_berserk(a) && !(a->ping_flags & GP_UNIT_IGNORE_HARD_PINGS), "no target: the berserk ends (%u)", a->ping_flags);
+
+    /* an attached delayed projectile: within the upper berserk firing range (2 wu) of its visible target, 0.7 a decision; 3 wu off never */
+    for (int pass = 0; pass < 2; pass++) {
+        gameplay_init(&game, 1, 43 + pass);
+        const float close_at[3] = { pass ? 3.0f : 1.5f, 0, 0 };
+        j = spawn_hunter(idx, 952, close_at);
+        a = &game.actors[j];
+        a->cooldown = 1.0e9f;
+        gameplay_projectile_t *pr = &game.projectiles[GP_MAX_PROJECTILES - 1];
+        int went = 0;
+        for (int t = 0; t < 30 && !went; t++) {
+            memset(pr, 0, sizeof(*pr));
+            pr->active = 1; pr->flags = GP_PF_ATTACHED | GP_PF_WILL_SUPER; pr->attached = (int16_t)j; pr->action = GP_PA_NONE;
+            pr->target = pr->ignore = pr->owner = GP_TARGET_NONE; pr->def = 0; pr->timer = 0.0f;
+            memcpy(pr->pos, a->pos, sizeof(pr->pos));
+            ticks(1, &w);
+            went = gameplay_actor_berserk(a);
+            if (went) break;
+        }
+        memset(pr, 0, sizeof(*pr));
+        if (pass) CHECK(!went, "a stuck needle 3 wu from the target: no berserk");
+        else CHECK(went, "a stuck needle 1.5 wu from the target: berserk (0.7 a decision)");
+    }
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
@@ -3132,7 +3217,7 @@ int main(int argc, char **argv) {
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
-    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); }
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); hunter_berserk(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;

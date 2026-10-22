@@ -661,6 +661,27 @@ class C40WeaponsBinTests(unittest.TestCase):
 class AllMapsTests(unittest.TestCase):
     """Every map's weapons.bin has eight records, the first four always present, and consistent indices."""
 
+    def test_hunter_berserk_bytes(self):
+        """H2: the AI fire row's spare bytes carry the Hunter's berserk numbers (threshold %, grenade %, then after the defense byte amount per mille, berserk
+        firing range lo / hi in 0.1 wu), zeros for every other kind; the quantisation is exact or the export fails."""
+        self.assertEqual(struct.calcsize(ex.AIFIRE), 192)
+        self.assertEqual(ex.berserk_bytes(None, None, 4), (0, 0, 0, 0, 0))
+        with self.assertRaises(ValueError):
+            ex.quantise(0.3, 1000, "too big for a byte")
+        paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        hunters = 0
+        for path in paths:
+            for f in Bin(path).aifire:
+                spare = (f[5], f[6], f[52], f[53], f[54])
+                if f[3] == 5:   # GP_HUNTER
+                    hunters += 1
+                    self.assertIn(spare, ((25, 70, 1, 40, 20), (0, 0, 0, 0, 0)), path.parent.name)   # (0...): a file exported before H2
+                else:
+                    self.assertEqual(spare, (0, 0, 0, 0, 0), path.parent.name)
+        self.assertGreater(hunters, 0)
+
     def test_defense_leader_kind(self):
         """J2c: a defense row's third byte is the actr `leader type` as a GP kind + 1 (the Jackals: elite); 0 in a v7 file exported before J2c."""
         self.assertEqual(struct.calcsize(ex.DEFENSE), 76)

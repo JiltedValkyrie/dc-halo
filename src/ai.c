@@ -677,6 +677,16 @@ static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int s
         if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
         return;
     }
+    if (gameplay_actor_berserk(a)) {
+        /* H2: action_charge.c:467-510, berserk: it advances beyond the upper berserk firing range and stops inside the lower one; beyond 0.7 wu with no clear line of
+         * sight it advances whatever the range. Dreamcast: stateless, it advances while beyond the upper bound (the Hunter's bounds are 4 / 2 wu: OpenCE's
+         * hysteresis then alternates every tick between 2 and 4 wu, the port walks through), the weapon's ai minimum target range is not read; `vis` stands for the
+         * line of sight as above. */
+        const float d = dist2d(a->pos, a->last_target), upper = gameplay_actor_berserk_range(a);
+        if (!(d > upper) && !(d > 0.7f && !a->vis)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; return; }
+        if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+        return;
+    }
     if (a->vis) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; return; }
     if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
 }

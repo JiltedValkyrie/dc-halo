@@ -17,7 +17,7 @@
  *
  * Dreamcast departures (gameplay.c repeats them where they matter):
  *   - no alignment gate (:2010): actors turn instantly (gameplay.c sense() sets the facing), so the weapon vector always equals the aim;
- *   - no berserk emotion (the pattern exists in the data; nothing raises it), no bombardment, no special (secondary / overcharge) fire,
+ *   - the berserk pattern only for a berserk Hunter (H2, gameplay.c in.berserk), no bombardment, no special (secondary / overcharge) fire,
  *     no damage_per_second modifier (no shipped variant has a damage_per_second above 0);
  *   - the weapon's own rate limit is one number (min_interval), not its trigger state machine.
  * Everything runs on the gameplay RNG (one uint32_t xorshift state), so a copy of the state is a checkpoint. */
