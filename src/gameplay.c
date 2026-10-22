@@ -3083,10 +3083,21 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     if (!valid_pos(pos) || !out || !room || g->player.dead) return 0;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
-        if (!p->occupied || distance2(pos, p->pos) > 0.55f * 0.55f) continue;
-        float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
-        float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
-        if (trace(world, from, to, 0.0f) < 0.999f) continue;
+        if (!p->occupied) continue;
+        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD) {
+            /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
+             * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
+             * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
+             * middle stands in (level.c vehicle_body_centre). A kit on a wall or shelf is taken by walking up to it. */
+            float centre[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS + 0.5f * (g->player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) };
+            float reach = 0.45f + (p->kind == GP_PICKUP_HEALTH ? 0.17f : 0.10f);
+            if (distance2(centre, p->pos) > reach * reach) continue;
+        } else {
+            if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
+            float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+            float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
+            if (trace(world, from, to, 0.0f) < 0.999f) continue;
+        }
         unsigned take = p->amount;
         if (is_weapon_pickup(p->kind)) {
             unsigned k = p->kind - GP_PICKUP_WEAPON;
@@ -3124,9 +3135,6 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
         } else if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD) {
-            /* Wall kits sit above the feet (OpenCE examines from the unit sphere centre). Walking-over uses the ground band;
-             * a high one is the action-button path (player_handle_action / _button_action_reload). */
-            if (p->pos[2] - pos[2] > 0.35f) continue;
             if (p->kind == GP_PICKUP_HEALTH) {
                 if (g->player.health >= 100.0f) continue;
                 g->player.health += take;
@@ -3149,40 +3157,3 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     return 0;
 }
 
-int gameplay_wall_kit(gameplay_t *g, const float pos[3], int take, gameplay_collected_t *out, const gameplay_world_t *world) {
-    if (!valid_pos(pos) || !out || g->player.dead) return 0;
-    int best = -1;
-    float best_d = 0.9f * 0.9f;
-    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
-        gameplay_pickup_t *p = &g->pickups[i];
-        if (!p->occupied || (p->kind != GP_PICKUP_HEALTH && p->kind != GP_PICKUP_SHIELD)) continue;
-        float dz = p->pos[2] - pos[2];
-        if (dz <= 0.35f || dz > 1.5f) continue;
-        if (p->kind == GP_PICKUP_HEALTH && g->player.health >= 100.0f) continue;
-        if (p->kind == GP_PICKUP_SHIELD && g->player.shield >= 100.0f) continue;
-        float dx = p->pos[0] - pos[0], dy = p->pos[1] - pos[1], d2 = dx * dx + dy * dy;
-        if (d2 > best_d) continue;
-        float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
-        float to[3] = { p->pos[0], p->pos[1], p->pos[2] };
-        if (trace(world, from, to, 0.0f) < 0.999f) continue;
-        best_d = d2;
-        best = i;
-    }
-    if (best < 0) return 0;
-    gameplay_pickup_t *p = &g->pickups[best];
-    out->kind = p->kind; out->amount = p->amount; out->id = p->id; out->loaded = 0; out->age_q = 0;
-    if (!take) return 1;
-    unsigned grab = p->amount;
-    if (p->kind == GP_PICKUP_HEALTH) {
-        g->player.health += grab;
-        if (g->player.health > 100.0f) g->player.health = 100.0f;
-    } else {
-        g->player.shield += grab;
-        if (g->player.shield > 100.0f) g->player.shield = 100.0f;
-    }
-    p->amount = 0; p->occupied = 0;
-    for (int k = 0; k < g->pickup_save_count; k++)
-        if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = 0; break; }
-    emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
-    return 1;
-}

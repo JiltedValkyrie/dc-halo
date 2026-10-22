@@ -231,7 +231,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("device_control_touch(&devices, c)", touch)
         self.assertIn("control_latch = 1;", touch)
         self.assertIn("control_offer>=0 && ((co.pressed>>ACT_RELOAD)&1)) control_player_touch();", self.LEVEL)
-        self.assertIn("control_offer<0 && !control_latch && !wall_kit, dt)", self.LEVEL)   # the press that used it does not reload
+        self.assertIn("control_offer<0 && !control_latch, dt)", self.LEVEL)   # the press that used it does not reload
 
     def test_machines_are_floors_for_the_player_and_the_vehicles(self):
         self.assertIn("body_devices_clip(feet, end, head, &t);", self.LEVEL)
