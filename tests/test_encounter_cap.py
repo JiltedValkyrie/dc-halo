@@ -1,0 +1,79 @@
+"""CAMPAIGN_MAX_ENCOUNTERS 64 -> 96 (disc 2 bring-up: c40 has 67 scenario encounters, c20 81), as its own change.
+
+Pinned here:
+  * the RAM it costs, as host (x86-64) sizeof: ai_state_t 57,896 -> 58,664 B (+768: 32 more ai_encounter_state_t of 24 B; live + checkpoint.ai = +1,536 B), campaign_t 19,552 -> 19,680
+    (+128: living[]), save_t 57,388 -> 57,396 (+8: one more blind and deaf word), campaign_snapshot_t unchanged at 17,192 (it holds no per-encounter array): about 1.7 KB on every map;
+  * the save files of a10 .. b40 (map index < CAMPAIGN_DISC2_MAP) keep the 64 encounter wide blind / deaf arrays: tests/fixtures/save_v6_map0.bin and save_v6_map4.bin were written by
+    the v0.3.0 savegame.c (`tests/savegame_compat_test.c write`) and today's code packs the same save to the same bytes and loads them (SAVE_VERSION 6 unchanged); a disc 2 save (c40)
+    keeps the bits of encounters 64..95 and is 8 bytes longer;
+  * the compiler: a spawn row of an encounter >= 96 fails the conversion, and a disc 1 map may not ai_set_blind / ai_set_deaf an encounter >= 64 (its save would lose the bit).
+"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import convert_campaign as cc
+
+SIZES = r'''
+#include <stdio.h>
+#include "ai.h"
+#include "campaign.h"
+#include "savegame.h"
+int main(void) {
+    printf("%u %u %u %u\n", (unsigned)sizeof(ai_state_t), (unsigned)sizeof(campaign_t), (unsigned)sizeof(save_t), (unsigned)sizeof(campaign_snapshot_t));
+    return 0;
+}
+'''
+
+
+def gcc():
+    return shutil.which(os.environ.get("CC", "gcc"))
+
+
+class EncounterCap(unittest.TestCase):
+    def test_limits(self):
+        h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
+        self.assertIn("#define CAMPAIGN_MAX_ENCOUNTERS 96", h)
+        self.assertIn("#define CAMPAIGN_DISC1_ENCOUNTERS 64", h)
+        self.assertIn("#define CAMPAIGN_DISC2_MAP 5", h)
+        self.assertEqual((96, 64), (cc.MAX_ENCOUNTERS, cc.DISC1_ENCOUNTERS))
+        self.assertEqual(("a10", "a30", "a50", "b30", "b40"), cc.DISC1_MAPS)
+
+    def test_sizes(self):
+        cc_ = gcc()
+        if not cc_ or os.name != "nt" and sys.maxsize < 2 ** 32:
+            self.skipTest("host gcc (64 bit) required")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, exe = Path(tmp) / "sizes.c", Path(tmp) / "sizes.exe"
+            src.write_text(SIZES, encoding="utf-8")
+            subprocess.run([cc_, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual([58664, 19680, 57396, 17192], [int(x) for x in out])   # was 57896, 19552, 57388, 17192 with 64 encounters
+
+    def test_v030_saves_are_byte_identical_and_load(self):
+        cc_ = gcc()
+        if not cc_:
+            self.skipTest("host gcc required")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "compat.exe"
+            subprocess.run([cc_, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+                            "tests/savegame_compat_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
+            for args in (("check", "tests/fixtures/save_v6_map0.bin", "0"), ("check", "tests/fixtures/save_v6_map4.bin", "4"), ("disc2",)):
+                run = subprocess.run([str(exe), *args], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+                self.assertIn("passed", run.stdout)
+
+    def test_compiler_guards(self):
+        src = (ROOT / "tools/assets/convert_campaign.py").read_text(encoding="utf-8")
+        self.assertIn("max(k[0] for k in spawn_keys) >= MAX_ENCOUNTERS", src)
+        self.assertIn("if senses and max(senses) >= DISC1_ENCOUNTERS", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -328,7 +328,7 @@ static void test_senses(void) {
     memcpy(copy, buffer, size);
     copy[4] = 5;   /* the version before this one */
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);
-    CHECK(SAVE_VERSION == 6 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 2);
+    CHECK(SAVE_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
     free(a); free(b);
 }
 
