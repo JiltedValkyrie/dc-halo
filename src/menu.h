@@ -211,5 +211,8 @@ void menu_remap_apply(menu_t *menu, unsigned input);
 #define MENU_HELP_COLUMNS 48
 #define MENU_HELP_VISIBLE 10
 const char *menu_help_line(const char *text, char line[MENU_HELP_COLUMNS + 1]);
+/* LEVEL select: is this map selectable? Every map on both discs, always, for now (the user, 2026-10-22: dev: all ten available; later only what a save
+ * game has unlocked). The ONE place a save's unlocks plug in; a map on the other disc is still selectable (starting it asks for the disc: src/disc_prompt.c). */
+int menu_map_unlocked(unsigned map);
 int menu_help_lines(const char *text);
 #endif

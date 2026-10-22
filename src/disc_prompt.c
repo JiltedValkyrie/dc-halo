@@ -1,0 +1,84 @@
+/* INSERT DISC N: the Dreamcast side of the disc swap (src/disc_swap.h; docs/MAPS.md "Two discs"). OpenCE has no disc swap (the Xbox game is one DVD): a
+ * Dreamcast adaptation, the user's requirement: all ten maps are selectable on both discs, and starting a map that is on the other disc asks for it.
+ *
+ * The prompt is the loading screen (loading_show: the same art and font as every other wait, see loading.c) with the stage line "INSERT DISC N", the map's
+ * title under it and the hint line. The menu scene and the title music are NOT kept alive: the music is read from /cd/music.dat, which the swap breaks
+ * (iso_break_all closes every open /cd handle), and main.c shuts both down before a level starts anyway; the cancel path (B) brings them back as it does
+ * after any campaign. By the time this runs no /cd handle is open: the menu music is shut down, the previous level's paks, sfx groups and dialogue
+ * streams are closed by level_view's cleanup, the credits and videos close their own. DREAMCAST MAGIC does not come here (its gallery.pak is on both discs).
+ *
+ * DISC_SWAP_PROMPT 0 restores the old behaviour (a map on the other disc fails with "<title> is on disc N"). */
+#include <kos.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "disc_swap.h"
+#include "disc_prompt.h"
+#include "loading.h"
+#include "map.h"
+#include "menu.h"
+#include "controls_dc.h"
+
+#ifndef DISC_SWAP_PROMPT
+#define DISC_SWAP_PROMPT 1
+#endif
+
+/* The map folder is there when its map.bin can be stat'ed (every staged map has one; map_data_load reads it first). */
+static int present(void *user, unsigned map) {
+    (void)user;
+    const map_info_t *mi = map_info(map);
+    if (!mi) return 0;
+    char path[48];
+    snprintf(path, sizeof(path), "/cd/%s/map.bin", mi->id);
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+static void reset_fs(void *user) { (void)user; iso_reset(); }
+
+static disc_lid_t lid(void *user) {
+    (void)user;
+    int status = 0, type = 0;
+    if (cdrom_get_status(&status, &type) < 0) return DISC_LID_BUSY;   /* a command is running */
+    if (status == CD_STATUS_OPEN || status == CD_STATUS_NO_DISC) return DISC_LID_OPEN;
+    if (status == CD_STATUS_BUSY) return DISC_LID_BUSY;
+    return DISC_LID_READY;
+}
+
+static int b_was_down;   /* B counts on its press, not while it is still held from the menu / the death screen that led here */
+static int cancel(void *user) {
+    (void)user;
+    int have = 0;
+    const int down = (controls_dc_menu_input(&have) & INPUT_BACK) != 0;
+    const int pressed = down && !b_was_down;
+    b_was_down = down;
+    return pressed;
+}
+
+static void show(void *user, unsigned map, int wrong) {
+    (void)user;
+    const map_info_t *mi = map_info(map);
+    char stage[24], hint[48];
+    snprintf(stage, sizeof(stage), "INSERT DISC %u", mi ? (unsigned)mi->disc : 1u);
+    if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", mi ? (unsigned)mi->disc : 1u);
+    else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
+    loading_set_banner(hint);
+    loading_show(stage, mi ? mi->title : "");
+}
+
+static void wait_frame(void *user) { (void)user; thd_sleep(33); }
+static uint32_t now_ms(void *user) { (void)user; return (uint32_t)timer_ms_gettime64(); }
+
+int disc_prompt_ensure(unsigned map) {
+    const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
+    if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
+    unsigned shown = 0;
+    b_was_down = 1;   /* until B has been seen up once */
+    const disc_swap_result_t r = disc_swap_run(&io, map, &shown);
+    if (shown) {
+        loading_set_banner(NULL);
+        printf("Disc swap: map %u (disc %u) %s after %u prompt(s)\n", map, (unsigned)(map_info(map) ? map_info(map)->disc : 0),
+               r == DISC_SWAP_OK ? "found" : "cancelled", shown);
+    }
+    return r == DISC_SWAP_OK;
+}

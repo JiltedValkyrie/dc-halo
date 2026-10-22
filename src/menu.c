@@ -209,6 +209,8 @@ const char *menu_help_line(const char *p, char line[MENU_HELP_COLUMNS + 1]) {
     return p;
 }
 
+int menu_map_unlocked(unsigned map) { (void)map; return 1; }
+
 int menu_help_lines(const char *p) {
     int count = 0;
     char line[MENU_HELP_COLUMNS + 1];
@@ -329,7 +331,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if(m->campaign_row==level_row) {
             if(movement&(INPUT_LEFT|INPUT_RIGHT)) {
-                m->level=(m->level+((movement&INPUT_RIGHT)?1:MAP_COUNT-1))%MAP_COUNT;
+                for(int tries=0;tries<MAP_COUNT;tries++) {   /* the next unlocked map (all of them, menu_map_unlocked) */
+                    m->level=(m->level+((movement&INPUT_RIGHT)?1:MAP_COUNT-1))%MAP_COUNT;
+                    if(menu_map_unlocked((unsigned)m->level)) break;
+                }
                 m->start_section=0;   /* the start points are the new map's */
                 return MENU_MOVE;
             }

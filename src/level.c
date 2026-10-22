@@ -51,6 +51,7 @@
 #include "cinematic.h"
 #include "cam_observer.h"
 #include "loading.h"
+#include "disc_prompt.h"
 #include "impostor.h"
 #include "placement_lod.h"
 #include "model_tier.h"
@@ -18307,6 +18308,13 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         } else level_set_map(loaded->map);
     }
 begin_map:
+    if((action==1 || action==5 || !campaign_valid) && !disc_prompt_ensure(map_current())) {   /* the map is on the other disc: INSERT DISC N (src/disc_prompt.c); B: nothing loaded, back to the menu. Every start passes here: CONTINUE, the win chain (b40 -> c10 saved first), a level select (main.c asks before it drops a running game) */
+        free(loaded);loaded=NULL;
+        loading_set_tick(NULL);loading_set_banner(NULL);
+        cinematic_unload();dialogue_shutdown();campaign_mode=0;
+        campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
+        return -1;
+    }
     if(action==1 || action==5 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
         gameplay_release(&gameplay);gameplay_release(&checkpoint.combat);ai_state_release(&ai_state);ai_state_release(&checkpoint.ai);spawn_tables_reserve(0);   /* sized again by campaign_begin_state */

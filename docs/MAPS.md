@@ -162,7 +162,17 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    - disc 2: c10, c20, c40, d20, d40;
    - both will also carry multiplayer.
 
-   A map on the other disc reports "<title> is on disc N". Disc swapping comes with the VMU save (M6).
+   A map on the other disc asks for it (**INSERT DISC N**, `src/disc_prompt.c`, `src/disc_swap.c`; docs/CONTROLS.md "Level select"): DEPARTURE, OpenCE
+   is one DVD. The decision is whether the map's folder (`/cd/<id>/map.bin`) is readable, never a disc number, so the single dev image never asks. Every
+   map start passes `level_campaign`'s `begin_map`, which asks before it loads anything (CONTINUE, the win chain b40 -> c10, NEW CAMPAIGN); main.c asks
+   before a level select drops a running game. B cancels. KOS needs no manual re-init: `fs_iso9660.c:1093-1113` clears `percd_done` when the drive
+   reports OPEN / NO_DISC and the next open runs `init_percd` (:332-345, `cdrom_reinit`); `iso_reset` (:1082) forces it, which also covers an emulator that
+   swaps the image without a lid event (the prompt looks again every 3 s). A swap breaks every open `/cd` handle (`iso_break_all`): none is open at the
+   prompt (menu music shut down, the previous level's paks, sfx groups and dialogue closed). `DISC_SWAP_PROMPT 0` turns the prompt off (the old
+   "<title> is on disc N" failure). Unlocks: `menu_map_unlocked` (src/menu.c) is the one place a save's unlocks plug in; today every map is unlocked.
+   Testing: `tools/stage_discs.py` splits the staged folder into `assets_build/discs/disc1` and `disc2`; `make disc DISC_ASSETS=<disc1> CDI_OUT=...` builds
+   each (docs/BUILD.md). In Demul the disc is changed with the GD-ROM plugin's image change while the game waits (UNVERIFIED here: the build cannot boot an
+   emulator); on hardware, open the lid.
 4. **Alpha maps run no scripts.** They have no AI, vehicles, cutscenes, dialogue or music, and leave out the objects only
    scripts create.
 5. **Sky shading.** Each sky part is drawn with one map only; the multi-stage sky shaders (cloud scroll, horizon blend)
