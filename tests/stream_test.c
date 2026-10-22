@@ -155,12 +155,12 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: stream_test a30.dccp\n"); return 2; }
     CHECK(campaign_load(&campaign, argv[1]) == 0);
     if (failed) return 1;
-    CHECK(campaign.spawn_count == 229 && campaign.spawn_count <= CAMPAIGN_MAX_SPAWNS);
+    CHECK(campaign.spawn_count == 230 && campaign.spawn_count <= CAMPAIGN_MAX_SPAWNS);
     CHECK(GP_MAX_ACTORS == 32 && GP_MAX_PERSISTENT >= CAMPAIGN_MAX_SPAWNS);
     campaign_start(&campaign, 1);
     walk_bsp(0, 93);   /* 92 encounter units and the named gunner of work item E (OPENCE_ZERO_COUNT: 15 fewer than the compiler's old len(locations) rule) */
     campaign_start(&campaign, 1);
-    walk_bsp(1, 136);
+    walk_bsp(1, 137);   /* river_wave/wave_1_elite_2 places 2 actors on impossible at its 1 location (encounters.c:2205): one row more than before */
     campaign_start(&campaign, 1);
     state_survives_the_stream(1);
     campaign_free(&campaign);

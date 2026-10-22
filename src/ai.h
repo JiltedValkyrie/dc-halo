@@ -116,7 +116,7 @@ typedef struct {
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
 } ai_encounter_state_t;
 /* The per-spawn tables (unit[], service[]) are one heap block of `rows` entries, sized by ai_reset to the campaign's spawn rows rounded up to 32 (package rows plus the runtime
- * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1216 (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
+ * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1280 (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
  * The struct holds pointers: never copy it with `=`; ai_state_copy is the one deep copy (the checkpoint), ai_state_release frees the block. */
 typedef struct {
     ai_unit_t *unit;         /* rows units, by spawn id */

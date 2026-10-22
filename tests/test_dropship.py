@@ -127,7 +127,7 @@ class DropshipRouteTests(unittest.TestCase):
             run = subprocess.run([str(exe), str(A30 / "campaign/a30.dccp"), str(A30 / "vehicles.bin"), str(A30 / "vehpaths.bin")], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("dropship route: passed", run.stdout)
-            self.assertIn("12 squads (95 units, 92 seated) emptied 12, 5 of 5 fine-frame squads unloaded exactly 5 ticks apart", run.stdout)   # 3 units (3 squads of 9) have no seat among 8: the level erases them (vehicle_ride_overflow), the driver too
+            self.assertIn("12 squads (71 units, 71 seated) emptied 12, 5 of 5 fine-frame squads unloaded exactly 5 ticks apart", run.stdout)   # normal difficulty: min_count per squad (encounters.c:2205), every rider has one of the 8 seats (the 3 seatless units of the old rule were its max count)
             self.assertIn("fly-bys: 4 ships played their recording and were deleted", run.stdout)
             self.assertIn("13 ships created by the scripts, 13 flown", run.stdout)
 
