@@ -498,6 +498,87 @@ class Compiler:
         end[3] = rows[-1][2] * math.pi / 32768.0
         return self.path_keys[key], start
 
+    def command_list_fly(self, index, number):
+        """hs ai_command_list_by_unit on a FLYING biped of the scene (c40's monitor: bipd flags bit _biped_flying_bit, units/biped_definitions.h:27) -> (VPATH number,
+        ticks) or None. OpenCE units/bipeds.c:3889 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick along its facing and changes its
+        velocity by at most flying_acceleration / 30 per tick (bipeds.c:2390, the flying branch of biped_physics_update; flying_deceleration while it slows). Baked
+        here: full throttle toward each "go to" point, facing it, slowing so as to stop on it (the AI's own throttle easing is not reproduced: an approximation,
+        counted), then each "wait" of a time standing still; the poses go into cinematic_vpaths.bin (a 6 degree of freedom path: the flight has height)."""
+        lists = self.inventory.get("command lists") or []
+        template = self.templates.get(index)
+        tag = self.object_tags.get(index)
+        if not 0 <= number < len(lists) or not template or template[1][7] != 1.0 or tag is None:
+            return None
+        try:
+            node = map_tags()[tag].node
+            if not int(node["biped flags"]) >> 2 & 1:
+                return None
+            vmax, accel, decel = float(node["max velocity"]) / 30.0, float(node["acceleration"]) / 30.0, float(node["deceleration"]) / 30.0
+        except (KeyError, ValueError, AttributeError):
+            return None
+        if vmax <= 0 or accel <= 0:
+            return None
+        decel = decel if decel > 0 else accel
+        pose = self.active.get(index) or template[1]
+        pos = [float(pose[0]), float(pose[1]), float(pose[2])]
+        yaw, pitch = float(pose[3]), 0.0
+        vel = [0.0, 0.0, 0.0]
+        points = lists[number].get("points", [])
+        poses = []
+
+        def frame():
+            cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
+            forward = (cp * cy, cp * sy, sp)
+            left = (-sy, cy, 0.0)
+            up = (-sp * cy, -sp * sy, cp)
+            w, i, j, k = rp._matrix_to_quaternion([forward, left, up], float)
+            import numpy as np
+            return np.array(pos, dtype=np.float64), np.array([w, i, j, k], dtype=np.float64)
+        poses.append(frame())
+        for atom in lists[number].get("commands", []):
+            kind, point = atom.get("atom type"), atom.get("point 1", -1)
+            if kind == "go to" and 0 <= point < len(points):
+                target = [float(v) for v in points[point]["position"]]
+                for _ in range(MAX_VPATH_TICKS):
+                    d = [target[k] - pos[k] for k in range(3)]
+                    dist = math.sqrt(sum(v * v for v in d))
+                    speed = math.sqrt(sum(v * v for v in vel))
+                    if dist < 0.05 and speed < 0.01:
+                        break
+                    if dist > 1e-4:
+                        yaw = math.atan2(d[1], d[0]); pitch = math.atan2(d[2], math.hypot(d[0], d[1]))
+                    braking = speed * speed / (2 * decel) >= dist
+                    desired = [0.0, 0.0, 0.0] if braking or dist < 1e-4 else [v / dist * min(vmax, dist) for v in d]
+                    change = [desired[k] - vel[k] for k in range(3)]
+                    size = math.sqrt(sum(v * v for v in change))
+                    limit = decel if braking else accel
+                    if size > limit:
+                        change = [v * limit / size for v in change]
+                    vel = [vel[k] + change[k] for k in range(3)]
+                    pos = [pos[k] + vel[k] for k in range(3)]
+                    poses.append(frame())
+                vel = [0.0, 0.0, 0.0]
+            elif kind == "wait" and atom.get("parameter1", 0) > 0:
+                poses += [frame()] * round(atom["parameter1"] * 30)
+            elif kind in ("animation mode", "set radius", "crouch", "look", "look object", "look player"):
+                continue
+            else:
+                break
+        if len(poses) < 2 or len(poses) > MAX_VPATH_TICKS or len(self.vpaths) >= MAX_VPATHS:
+            return None
+        import cinematic_vehicles as cv
+        try:
+            blob, _ = cv.encode_origin_path(poses)
+        except ValueError:
+            return None
+        self.vpaths.append(blob)
+        self.vpath_report.append(dict(object=self.inventory["object names"][index]["name"], kind="flying biped command list", recording=number, skip=0,
+                                      ticks=len(poses), stride=0, bytes=len(blob), bsp=self.bsp_name(), flag_position=[round(v, 3) for v in poses[0][0]],
+                                      end_origin=[round(float(v), 3) for v in poses[-1][0]]))
+        end = self.active.setdefault(index, list(template[1]))
+        end[0], end[1], end[2], end[3] = pos[0], pos[1], pos[2], yaw
+        return len(self.vpaths) - 1, len(poses)
+
     def command_list_walk(self, index, number):
         """hs ai_command_list_by_unit on a biped of the scene (an ai_attach_free actor: d40 x70's marching and running Flood) -> [(tick offset, path number, start pose)]
         (a long walk is cut into consecutive paths: a DCRP path holds at most MAX_PATH_TICKS ticks within 32 wu of its start), or None.
@@ -781,6 +862,11 @@ class Compiler:
             return 0
         if name == "camera_time":
             return max(0, self.camera_end - self.tick)
+        if name == "ai_command_list_status":
+            # ai_script.c ai_command_list_status: 2 when the unit's command list has run to its end (its baked walk or flight is over), 1 while it runs, 0 without one
+            unit = val(0)
+            end = self.command_list_end.get(unit)
+            return 0 if end is None else 2 if self.tick >= end else 1
         if name == "sound_impulse_time":
             return max(0, self.sound_end.get(val(0), self.tick) - self.tick)
         if name == "unit_get_custom_animation_time" and self.animations:
@@ -1023,12 +1109,19 @@ class Compiler:
             return True
         elif name == "ai_command_list_by_unit" and self.animations:
             index, number = val(0), val(1)
-            walk = self.command_list_walk(index, number) if index != -1 else None
-            if walk:
+            fly = self.command_list_fly(index, number) if index != -1 else None
+            walk = self.command_list_walk(index, number) if index != -1 and fly is None else None
+            if fly:
+                self.emit(VPATH, index, fly[0])
+                self.command_list_end[index] = self.tick + fly[1]
+                self.approximations["command_list_flown_without_ai"] += 1
+            elif walk:
                 for offset, path, start in walk:
                     self.emit_at(self.tick + offset, PATH, index, path, start)
+                self.command_list_end[index] = self.tick + sum(len(self.paths[path][1]) for _, path, _ in walk)
                 self.approximations["command_list_walked_without_ai"] += 1
             else:
+                self.command_list_end[index] = self.tick
                 self.approximations[name] += 1
         elif name == "recording_kill":
             index = val(0)
@@ -1221,6 +1314,7 @@ class Compiler:
         self.seats, self.seat_loop = {}, {}
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
+        self.command_list_end = {}   # unit -> the scene tick its command list's baked walk / flight ends (ai_command_list_status)
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.game_skips, self.stop_origin = [], {}
         if "tail" in options:

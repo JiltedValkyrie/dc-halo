@@ -16,23 +16,24 @@ INLINE_DORMANT = ()
 MOVIES = ()
 # No dialogue stream is built for c40 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 SILENT_CONVERSATIONS = True
-# The four scenes of the opening cinematic (static cutscene_insertion, called from mission_c40 under `(if (cinematic_skip_start) ..)`). Their bodies are camera_set shots,
-# custom_animation clips of the Chief and Cortana and the monitor's command lists: the monitor is made a FREE actor with ai_attach_free (ai_script.c:3513 ai_scripting_attach_free ->
-# actor_create_for_unit with no encounter), which the port has no row for (a spawn row belongs to an encounter and squad), so ai_command_list_by_unit of it is skipped and the three
-# `(sleep_until (= 2 (ai_command_list_status monitor)) 1)` of return / handoff could never pass (no timeout: 3 deadlock risks in the census). Skipping the scenes keeps the frame of
-# cutscene_insertion (switch_bsp 2, the player teleports to flags 33 then 35, the fades, cinematic_start / _stop, the object_destroy of the cutscene bipeds), which the rest of the
-# mission needs. DREAMCAST ADAPTATION (spec D3b, as a50's cutscene_rescue / _extraction): the opening is not shown.
-SKIPPED_STATICS = {
-    "return": "in-level cutscene (spec D3b): the monitor is an ai_attach_free actor whose command lists the port cannot run; its ai_command_list_status waits have no timeout",
-    "handoff": "in-level cutscene (spec D3b): the monitor is an ai_attach_free actor whose command lists the port cannot run; its ai_command_list_status wait has no timeout",
-    "chill_woman": "in-level cutscene (spec D3b): camera_set, custom_animation and the free monitor's command lists are not in the port (same scene as return / handoff)",
-    "revelation": "in-level cutscene (spec D3b): camera_set, custom_animation and the free monitor's command lists are not in the port (same scene as return / handoff)",
-}
+# The opening cinematic: mission_c40 runs `(if (cinematic_skip_start) (cutscene_insertion))` then `(cinematic_skip_stop)`. cutscene_insertion is the frame (switch_bsp 2, the
+# players to flag 33, cinematic_start, the four scenes return / handoff / chill_woman / revelation, cinematic_stop, the players to flags 35 / 36, sleep 15, fade_in) around 88
+# camera shots, the Chief's, Cortana's and Keyes' custom animations and the monitor (an ai_attach_free actor) flying its command lists. It is baked as one scene
+# (build_cinematics.py: the monitor's flights from OpenCE's flying biped physics, units/bipeds.c:2390 / :3889; ai_command_list_status from the baked end of each list)
+# and the campaign VM runs the frame's switch_bsp, the players' teleports, the sleep and the fade_in around it (option vm, dc-halo-01's C3). OpenCE wraps it in a skip
+# window (cinematics.c:163): SKIPPABLE_BODIES compiles the window, the save and the revert test, START in the scene reverts to that save (level.c CAMP_MOVIE, main.c:2013)
+# and the body's statements after the scene are not run, as in OpenCE.
+SKIPPABLE_BODIES = ("cutscene_insertion",)
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"bsp": 2, "skippable": True, "vm": ("switch_bsp", "object_teleport", "sleep", "fade_in"), "movie_at": "cinematic_start"}),)
+# the threads the scene's scripts wake beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE): the music cue, the Chief's puzzled
+# walk (a recording), the wait of animation_fix_1, the chip's removal at the console
+CINEMATIC_WAKE_INLINE = ("insertion_music_1", "chief_puzzled", "animation_fix_1", "chip_insert")
+SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of c40 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Disc 2 bring-up: vehicles (Banshee, Ghost, Wraith, Warthog, c_dropship, gun turret), the opening cinematic's four scenes and the monitor's free-actor command lists are not supported yet",
+    "Disc 2 bring-up: vehicles (Banshee, Ghost, Wraith, Warthog, c_dropship, gun turret) are not supported yet; the opening cinematic is a baked scene (CINEMATIC_SCENES)",
 ]
 
 

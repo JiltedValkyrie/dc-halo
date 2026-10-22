@@ -43,9 +43,10 @@ class ModuleTests(unittest.TestCase):
             self.assertIsNone(m.point_bsp("anything"))
             for attr in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
                 self.assertTrue(hasattr(m, attr), (name, attr))
-        # c40: the four scenes of the opening cinematic (the free monitor's command lists); d20 skips none
-        self.assertEqual({"return", "handoff", "chill_woman", "revelation"}, set(campaign_maps.load("c40").SKIPPED_STATICS))
-        for name in ("c10", "c20", "d20"):
+        # c40: the opening cinematic is a baked scene in a real skip window (CINEMATIC_SCENES, SKIPPABLE_BODIES); no map skips a static any more
+        self.assertEqual(("cutscene_insertion",), campaign_maps.load("c40").SKIPPABLE_BODIES)
+        self.assertEqual(["insertion"], [row[0] for row in campaign_maps.cinematic_scenes(campaign_maps.load("c40"))])
+        for name in ("c10", "c20", "c40", "d20"):
             self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
         self.assertEqual({}, dict(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending is baked: x70 and its Legendary branch (CINEMATIC_SCENES)
         self.assertEqual([("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_legendary", "x70_finale", {"difficulty": (3,)})],
@@ -202,12 +203,37 @@ class RealC40Tests(_MapCase, unittest.TestCase):
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
     STARTS = tuple(range(13))
     UNITS = {"characters\\elite\\elite": 64, "characters\\elite\\elite special": 14, "characters\\flood_infection\\flood_infection": 295, "characters\\floodcarrier\\floodcarrier": 25, "characters\\floodcombat elite\\floodcombat elite": 129, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87, "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 21}
+    # the opening's four scenes (return, handoff, chill_woman, revelation) are no longer skipped statics: cutscene_insertion is the baked scene "insertion"
     EXPECTED_SKIPS = {
-        "ai_go_to_vehicle": 2, "ai_prefer_target": 7, "ai_vehicle_encounter": 12, "ai_vehicle_enterable_actor_type": 9, "ai_vehicle_enterable_distance": 11, "chill_woman": 1,
-        "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "handoff": 1, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
-        "rasterizer_model_ambient_reflection_tint": 4, "return": 1, "revelation": 1, "sound_class_set_gain": 3, "unit_get_health": 2, "unit_set_enterable_by_player": 6,
-        "unit_stop_custom_animation": 1, "vehicle_test_seat_list": 9,
+        "ai_go_to_vehicle": 2, "ai_prefer_target": 7, "ai_vehicle_encounter": 12, "ai_vehicle_enterable_actor_type": 9, "ai_vehicle_enterable_distance": 11,
+        "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
+        "rasterizer_model_ambient_reflection_tint": 2, "unit_get_health": 2, "unit_set_enterable_by_player": 6, "unit_stop_custom_animation": 1, "vehicle_test_seat_list": 9,
     }
+
+    def test_the_opening_is_a_skippable_baked_scene(self):
+        """mission_c40: (if (cinematic_skip_start) (cutscene_insertion)) (cinematic_skip_stop). The window opens (CAMP_CAMERA_SKIP 1), the save is asked, the movie of scene 0
+        plays, the window closes; cinematics.bin holds the one scene, skippable (no CINEMATIC_SCENE_LOCKED), first BSP c40_c (2), about 229 s, with the monitor's flights."""
+        import struct
+        comp = self.report["compiler"]
+        rows = [(i[1], i[2], i[3]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] in (cc.EVENT["movie"], cc.EVENT["camera"])]
+        skip = cc.CAMERA_AUX["skip"]
+        movie = rows.index((cc.EVENT["movie"], 0, 0))
+        self.assertEqual((cc.EVENT["camera"], 1, skip), rows[movie - 1])
+        self.assertEqual((cc.EVENT["camera"], 0, skip), rows[movie + 1])
+        blob = (ROOT / "assets_build/c40/campaign/cinematics.bin").read_bytes() if (ROOT / "assets_build/c40/campaign/cinematics.bin").is_file() else None
+        if blob is None:
+            self.skipTest("c40 cinematics not built")
+        magic, version, scenes, events, size, _ = struct.unpack_from("<4s5I", blob)
+        self.assertEqual((magic, version, scenes, size), (b"DCCI", 1, 1, 48))
+        first, count, ticks, bsp = struct.unpack_from("<4I", blob, 24)
+        self.assertEqual(2, bsp)                     # skippable: no 0x100
+        self.assertGreater(ticks, 6500)              # 228.7 s; the monitor's command list waits end with its baked flights
+        self.assertLess(ticks, 7200)
+        self.assertTrue((ROOT / "assets_build/c40/campaign/cinematic_vpaths.bin").is_file())
+        # START in a scene inside an open skip window reverts to the window's save (OpenCE main_skip_cinematic, main.c:2013) through the death revert's status 5
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }", level)
+        self.assertIn("status=forced_status ? forced_status : level_view(name,controls,video,1);", level)
 
 
 @needs("d20")
