@@ -203,7 +203,10 @@ def stage_map(name, disc):
         if dst.resolve().parent != disc.resolve():
             raise ValueError("staging path escapes the disc folder")
         shutil.rmtree(dst)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin"):
+    if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
+        import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
+        body_mesh.fit(name)
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin"):
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

@@ -1294,10 +1294,13 @@ def build(m):
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     base = ROOT / "assets_build" / name
-    data, info = build(ht.load_map(name))
+    m = ht.load_map(name)
+    data, info = build(m)
     base.mkdir(parents=True, exist_ok=True)
     (base / "weapons.bin").write_bytes(data)
     (base / "weapons.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    import body_mesh   # the actors' collision meshes, in weapons.bin body order (docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1)
+    body_mesh.write(name, m)
     present = sum(1 for w in info["weapons"] if not w.get("missing"))
     print(f"weapons.bin: {len(info['weapons'])} weapons ({present} present), {len(info['grenades'])} grenades, "
           f"{len(info['variants'])} variants, {len(info['items'])} items, {len(info['projectiles'])} projectiles, "

@@ -93,3 +93,69 @@ Stale comments found (no behaviour change): `gameplay.c:1805` "the actors have n
   box kept as shield material (the port's bands cannot place it; proposal: the whole band falls through).
 - **RAM**: J1/H1 (a) is asset-only; J2 / H2 need a few bytes of state per actor slot (`gameplay_actor_t`, 32 slots, copied at
   checkpoints; a50's save has about 61 B of margin). I will report the exact growth per piece.
+
+## J0 / J1 / H1 implemented (2026-10-22): the struck material from the posed collision mesh
+
+Lead decisions: method (b), every biped body with a hard per-map floor check, every hit on an actor with a per-tick cap, J0 folded in.
+
+**OpenCE.** `physics/collision_models.c collision_model_test_vector` tests the ray against each collision node's bsp of its region's current
+permutation (:106) and returns the first surface; `objects/damage.c` applies that surface's material (shield leak, body multiplier, the head
+flag of the headshot rule :1229-1249). `damage.c:2643-2671 object_permutation_shield_regions` puts a region flagged "missing when shield is
+zero" on its second permutation while the shield is down.
+
+**Port.**
+- `tools/assets/body_mesh.py` -> `bodymesh.bin` per map (export_weapons runs it; weapons.bin body order): per body the collision pieces (node x
+  region permutation) as node-local int16 vertices, u8 triangles with their collision material, a bounding sphere per piece, each region mapped
+  to the render model's region and permutations by name. Only bodies an actor variant uses (the player's cyborg keeps the bands); bodies of one
+  collision and render model share a block (Jackal / Jackal major).
+- `src/body_mesh.c`: loader (every offset and index checked once), region permutation choice (the drawn render permutation's twin, the shield
+  swap while the shield is down), and the ray test: the ray goes into each node's frame (no mesh transform), a piece whose sphere the ray misses
+  is skipped, Moller-Trumbore on `shz_vec3_cross` / `shz_vec3_dot` (no SH4ZAM ray-triangle function exists); a zero-length ray never divides.
+- `gameplay.c`: the capsule still picks the actor; `body_test` then asks the hook registered with `gameplay_set_body_test` (level.c
+  `body_test_slot`: the actor posed as drawn by `pose_actor`, `placement_matrix`, model to world = place x skin x bind) for the struck
+  material. The struck material, its head flag and multipliers then follow the unchanged OpenCE damage path.
+- `level.c`: `bodymesh.bin` loads with weapons.bin and is freed with it; the VERBOSE TRACE line shows `body tested+capped` of the last tick.
+
+**Dreamcast departures (labelled).**
+- At most `GP_BODY_TESTS_PER_TICK` (4) actor hits a tick are tested; the rest take the height bands (CPU: a refined hit costs a pose and a ray
+  test; a big AI-vs-AI fight could otherwise test many a tick). Effect: in a crowded fight the 5th and later hits of a tick may land on a band's
+  material (a head hit can then miss the headshot, a Jackal shield band can block where the real shield is down).
+- A ray that hits the capsule but misses the mesh keeps the band material (OpenCE would miss the actor). Accepted by the lead.
+- The player's own body keeps the bands (only actors are posed here).
+- The pose is the actor's last drawn placement (`pl`), so a hit within the tick after a move is tested against a pose up to one tick old.
+
+**Gameplay consequences (faithful behaviour, for the testers).** A head hit passes a Jackal's energy shield and a headshot-capable weapon
+(the sniper's bullet on b30) kills it (damage.c:1229-1249); a Jackal whose shield is down no longer blocks with its shield; a Hunter's skin
+(belly gap between the armour plates from the front, the back of the neck) is its head-flagged weak spot. No setting changes; the README
+does not change.
+
+**RAM** (bodymesh.bin, the worst area floor before -> after, `campaign_floor.py`; tripwire 11.0 MiB; nothing dropped by `body_mesh.fit`):
+
+| Map | Added | Worst area | Floor MiB |
+|---|---|---|---|
+| a10 | 10,788 B (5 meshes) | a10b | 10.266 -> 10.276 |
+| a30 | 15,240 B (5) | a30_b | 9.765 -> 9.779 |
+| a50 | 21,620 B (7) | a50_hangar | 10.579 -> 10.600 |
+| b30 | 21,824 B (7) | b30a | 10.293 -> 10.314 |
+| b40 | 17,476 B (6) | b40_a | 10.738 -> 10.755 |
+| c10 | 24,924 B (9) | c10_interiord | 9.541 -> 9.565 |
+| c20 | 17,584 B (6) | c20_3 | 9.115 -> 9.132 |
+| c40 | 32,584 B (10) | c40_b | 10.934 -> **10.965** (0.035 MiB left) |
+| d20 | 29,420 B (9) | d20_hangar | 10.873 -> 10.901 |
+| d40 | 26,272 B (9) | d40b | 10.420 -> 10.445 |
+
+No per-actor RAM growth (no `gameplay_actor_t` field, no save change). Staging (`build_map.stage_map`, `build_a10`) runs `body_mesh.fit` first:
+a map over the tripwire drops its largest non-hero body mesh (logged in `bodymesh.json` `dropped`), never raises the tripwire.
+
+**CPU.** Host (x86-64, gcc -O2): 406 ns per ray over the Jackal mesh (3.8 us before the piece spheres). SH4 ESTIMATE (not measured): ray test
+10-20 us, the pose 50-100 us (the same `pose_actor` a drawn actor runs) -> under 0.15 ms per refined hit, under 0.6 ms in a tick that hits the
+cap. VERBOSE `body N+M` shows how often the cap bites.
+
+**Tests.** `tests/body_mesh_test.c` + `tests/test_body_mesh.py`: synthetic loading, refusals, permutation choice, scaled nodes, a zero ray, and
+the **J0 regression** (`test_j0_broken_jackal_shield_stops_blocking`, plus the synthetic `J0:` checks); real b30 Jackal / Hunter meshes against a
+numpy oracle on 1280-ray grids (J1: the head struck from the front, and a head lowered 0.15 wu still struck where the front bands say another
+material; H1: skin from the front, 0.69-1.08 of the standing height, and the back of the neck). `tests/gameplay_test.c body_test_cap`: 4 of 6
+hits in a tick reach the hook, the stats roll over (4 + 2), a returned material decides the damage, no answer falls back to the bands.
+
+**Unbooted.** Everything above: shots on Jackals and Hunters in a30 / a50 / b30 / b40 (head shots, a broken shield, Hunter belly / neck), the
+VERBOSE `body` counter under a firefight, PEAK RAM on c40_b (0.035 MiB under the asset tripwire).
