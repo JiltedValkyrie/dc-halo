@@ -83,11 +83,24 @@ static void synthetic_tests(void) {
     body_mesh_choose_permutations(&b, NULL, 0, perm);
     CHECK(body_mesh_ray(&b, perm, identity_node, NULL, o, d, 10.0f, &t) == 3 && t > 1.999f && t < 2.001f, "scaled node (%g)", t);
     node_scale = 1.0f;
+    /* the render side of the swap (level.c shield_swap_prepare): the region's render region and the render permutation of collision permutation 1 */
+    uint8_t sr[BODY_MESH_MAX_REGIONS], sp[BODY_MESH_MAX_REGIONS];
+    CHECK(body_mesh_shield_swaps(&set, 0, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 1 && sr[0] == 0 && sp[0] == 1, "swap: render region 0 -> permutation 1");
+    CHECK(body_mesh_shield_swaps(&set, -1, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 1 && sp[0] == 1, "a body found by its render model (a corpse)");
+    CHECK(body_mesh_shield_swaps(&set, 0, 89, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "another model: no swap");
+    CHECK(body_mesh_shield_swaps(&set, -1, 89, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "no body of that model: no swap");
+    CHECK(body_mesh_shield_swaps(&set, 1, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "no body 1: no swap");
+    CHECK(body_mesh_shield_swaps(&set, 0, 88, sr, sp, 0) == 0, "max 0 writes nothing");
+    CHECK(body_mesh_shield_swaps(NULL, 0, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "no set");
+    buf[12 + 16 + 5] = BODY_MESH_NONE;
+    CHECK(body_mesh_shield_swaps(&set, 0, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "permutation 1 has no render twin: no swap");
+    buf[12 + 16 + 5] = 1;
     size = synthetic(buf, 0);
     body_mesh_load(&set, buf, size);
     body_mesh_body(&set, 0, &b);
     body_mesh_choose_permutations(&b, NULL, 1, perm);
     CHECK(perm[0] == 0, "no swap flag: the shield state changes nothing");
+    CHECK(body_mesh_shield_swaps(&set, 0, 88, sr, sp, BODY_MESH_MAX_REGIONS) == 0, "no swap flag: nothing to swap on screen");
     /* refusals */
     CHECK(body_mesh_load(&set, buf, size - 1) == -1, "truncated");
     buf[0] = 'X'; CHECK(body_mesh_load(&set, buf, size) == -1, "bad magic"); buf[0] = 'D';
@@ -148,8 +161,22 @@ static int rays_mode(int argc, char **argv) {
     return 0;
 }
 
+/* swaps <bodymesh.bin> <body or -1> <model tag>: "swaps N" then "region perm" per pair (body_mesh_shield_swaps). */
+static int swaps_mode(char **argv) {
+    long n = 0;
+    uint8_t *mesh = (uint8_t *)read_floats(argv[2], &n);
+    body_mesh_set_t set;
+    if (!mesh || body_mesh_load(&set, mesh, (uint32_t)(n * 4))) { puts("FAIL load"); return 1; }
+    uint8_t r[BODY_MESH_MAX_REGIONS], p[BODY_MESH_MAX_REGIONS];
+    unsigned count = body_mesh_shield_swaps(&set, atoi(argv[3]), (uint32_t)strtoul(argv[4], NULL, 0), r, p, BODY_MESH_MAX_REGIONS);
+    printf("swaps %u\n", count);
+    for (unsigned i = 0; i < count; i++) printf("%u %u\n", r[i], p[i]);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc > 6 && !strcmp(argv[1], "rays")) return rays_mode(argc, argv);
+    if (argc > 4 && !strcmp(argv[1], "swaps")) return swaps_mode(argv);
     synthetic_tests();
     printf(failures ? "FAILED %d\n" : "body_mesh ok\n", failures);
     return failures != 0;

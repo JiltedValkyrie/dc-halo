@@ -336,3 +336,54 @@ weapons step runs again. The loader refuses a leader kind > 32 and `cowering tim
 - `tests/test_weapons.py test_defense_leader_kind`.
 
 **Unbooted.** Jackals breaking and running from a stuck plasma grenade, from a dead Elite, and when no cover is near, in a30 / a50 / b30 / b40 / c10 / c40 / d20.
+
+## Jackal shield on screen, P1 (2026-10-22): a depleted shield is drawn broken, and comes back
+
+User report (from X): the Jackals' shields never break or regenerate. Gameplay already depleted and recharged the shield as OpenCE
+does (`gameplay.c cause_damage`, `tick_actor_vitality`). J0 swapped only the collision. The draw always showed `base00`, the raised
+shield: in models.pak `~shield_off` carries flag 1 (cannot be chosen randomly), so `region_permutation` never picks it.
+
+Full trace: `C:\halo_recovery\jackal_shield\FINDINGS.md` (47). The grey colour and the hit flash are P2.
+
+**OpenCE** (CONFIRMED):
+- `objects/damage.c:2644-2672 object_permutation_shield_regions` sets `object->region_permutations[region] = !active` for every
+  collision region flagged `missing when shield is zero` (flags 16) that has more than one permutation. The model draw reads those
+  permutations.
+- It runs with FALSE when the shield is depleted (`:652-677 object_deplete_shield`), including on every death (`:549-598
+  object_deplete_body`). It runs with TRUE on the first recharging tick (`:2079-2103`).
+- Jackal tags (b30):
+  - The `shield` region is `base00` (the energy shield, `jackal shield` sotr) / `~shield_off` (the bare arm emitter, `jackal arms`).
+  - Stun time 15 s; any hit while the shield is down restarts it (`:1003-1008`). Recharge rate 1.0 per tick, so after the stun the
+    shield returns in one tick.
+
+**Port.**
+- `src/body_mesh.c body_mesh_shield_swaps` reads the region rows bodymesh.bin already ships (flag 1, render region, render permutation
+  of collision permutation 1). Its pairs are (render region, render permutation).
+- `level.c shield_swap_prepare` runs from `build_ctx`. It covers:
+  - a live actor whose shield is 0 of a positive maximum (the port's depleted state; the first recharge tick clears it, as `:2093-2103`
+    clears the bit), using the body its weapons.bin variant names (the same body the shot test uses);
+  - a corpse: always, using the first body of its render model.
+- `draw_regions` then shows those permutations, for that model only.
+- This covers every draw of the placement: the opaque and translucent passes, the detail layer, the planar fog pass, and WORLD SERIES.
+- Cost: one compare per drawn actor while its shield is up; a few region rows read while it is down. 0 RAM, VRAM or disc.
+- Kill switch: `JACKAL_SHIELD_VISUAL 0` (compile time) restores the old draw.
+
+**Dreamcast departures (labelled).**
+- A map whose bodymesh.bin is missing, or lacks that body (the area floor fit dropped it), keeps the shield drawn up. The shot
+  test there also keeps the bands. Same data dependency as J0.
+- A corpse has no variant, so it uses the first body of its render model. The Jackal and the Jackal major share one block, so the
+  answer is the same.
+- Not yet (P3): the depletion effect `characters\jackal\effects\shield depletion` (the `shield fx\deplete` sound, two particle bursts
+  at marker `shield light`).
+
+**Tests.**
+- `tests/body_mesh_test.c` (synthetic):
+  - swap pairs by index and by render model;
+  - another model, no body, max 0, no set;
+  - a permutation without a render twin;
+  - no swap flag.
+- `tests/test_body_mesh.py test_jackal_shield_drawn_broken` (b30 tags): the Jackal's one pair is `shield` -> `~shield_off`; found by
+  model for a corpse; another model swaps nothing; the Hunter swaps only flagged regions.
+
+**Unbooted.** In a30 / a50 / b30 / b40, shoot a Jackal's shield until it breaks: only the arm emitter remains. Then hide for 15 s;
+the shield is back. A dead Jackal lies without its shield.
