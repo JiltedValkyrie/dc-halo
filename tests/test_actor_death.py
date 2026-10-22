@@ -34,7 +34,7 @@ HARNESS = r'''
 #include "weapon.h"
 
 %(graph_typedef)s
-typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
+typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1], stance_air[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
 static gameplay_t gameplay;
 static model_t *models;
 static uint32_t model_count;
@@ -42,6 +42,8 @@ static int actor_move(void *user, float pos[3], const float delta[3]) { (void)us
 /* level.c corpse_move (OpenCE mover, src/actor_mover.c) is copied with the block: the harness has the old mover only (amove_on() == 0 sends it to actor_move above) */
 typedef struct { uint32_t id, variant_tag; uint8_t kind, dead; float yaw; } amove_body_t;
 static int amove_on(void) { return 0; }
+static int fall_now;   /* the airborne tests: what amove_falling answers for every slot */
+static int amove_falling(unsigned body) { (void)body; return fall_now; }
 static void amove_add_us(uint32_t us) { (void)us; }
 static uint64_t timer_us_gettime64(void) { return 0; }
 static int frame_profile;
@@ -88,7 +90,7 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     m.tag = tag; m.graph = g; m.rig = (void *)1;
     m.idle = anim_find_idle(&g->set);
     m.move = anim_find_related(&g->set, m.idle, "move-front");
-    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = anim_find_related(&g->set, m.idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
     assert(m.idle >= 0 && m.move >= 0);
     return m;
@@ -328,7 +330,7 @@ static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     a->state = GP_MOVE; a->moving = 1;   /* WP7: the locomotion clip follows the throttle (a->moving), not the state */
     animator_tick = 32; gameplay.tick = 33; actor_animate(slot, a, marine, 1);   /* the base switches to the move loop */
     animator_tick = 33;
-    CHECK(a->anim.base.looping && actor_unit_state(a) == ANIM_UNIT_MOVE_FRONT);
+    CHECK(a->anim.base.looping && actor_unit_state(slot, a) == ANIM_UNIT_MOVE_FRONT);
     gameplay.tick = 53; actor_animate(slot, a, marine, 20);
     animator_tick = 53;
     CHECK(f->active);
@@ -339,12 +341,12 @@ static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     /* refused: a hard ping (the base is a non-looping clip), dying; unknown label; no row */
     animator_tick = gameplay.tick = 70;
     a->anim.base.looping = 0; a->anim.base.anim = a->anim.base.anim >= 0 ? a->anim.base.anim : 5;
-    CHECK(actor_unit_state(a) == ANIM_UNIT_HARD_PING);
+    CHECK(actor_unit_state(slot, a) == ANIM_UNIT_HARD_PING);
     actor_fire_start(slot, a);
     CHECK(!f->active);
     a->anim.base.looping = 1;
     a->state = GP_DEAD;
-    CHECK(actor_unit_state(a) == ANIM_UNIT_DYING);
+    CHECK(actor_unit_state(slot, a) == ANIM_UNIT_DYING);
     actor_fire_start(slot, a);
     CHECK(!f->active);
     a->state = GP_IDLE;
@@ -444,13 +446,38 @@ static void animator_tests(model_t *marine, graph_t *g) {
     a->moving = 1;
     a->move_dir = GP_MOVE_FRONT; CHECK(actor_move_clip(a, marine) == move && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_FRONT);
     a->move_dir = GP_MOVE_BACK; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[0] && actor_move_clip(a, marine) != move);
-    CHECK(move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_BACK && actor_unit_state(a) == ANIM_UNIT_MOVE_BACK);
+    CHECK(move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_BACK && actor_unit_state(slot, a) == ANIM_UNIT_MOVE_BACK);
     a->move_dir = GP_MOVE_FACE_LEFT; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[2] && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_RIGHT);
     a->move_dir = GP_MOVE_FACE_RIGHT; CHECK(actor_move_clip(a, marine) == marine->move_dir_clip[1] && move_dir_state(a->move_dir) == ANIM_UNIT_MOVE_LEFT);
     {   /* a model without the directional clips keeps move-front */
         model_t bare = *marine;
         for (int d = 0; d < 3; d++) bare.move_dir_clip[d] = -1;
         CHECK(actor_move_clip(a, &bare) == move);
+    }
+    {   /* the airborne state (bipeds.c:888 airborne_ticks > 3, :2168 biped_update_airborne): a fall of more than 3 ticks plays the class's airborne clip, a shorter one stays a walk */
+        model_t air = *marine;
+        int air_clip = marine->move_dir_clip[0];
+        CHECK(air_clip >= 0 && air_clip != move);
+        air.stance_air[WPN_TYPES] = (int16_t)air_clip;
+        a->move_dir = GP_MOVE_FRONT; a->state = GP_MOVE; a->moving = 1;
+        actor_animate(slot, a, &air, 1);
+        CHECK(a->anim.base.anim == move && actor_unit_state(slot, a) == ANIM_UNIT_MOVE_FRONT);
+        fall_now = 1;
+        actor_animate(slot, a, &air, 3);   /* 3 ticks in the air: a stair step, not a fall */
+        CHECK(a->anim.base.anim == move && actor_unit_state(slot, a) == ANIM_UNIT_MOVE_FRONT);
+        actor_animate(slot, a, &air, 1);   /* the 4th: _unit_state_airborne */
+        CHECK(a->anim.base.anim == air_clip && a->anim.base.looping && a->anim.blend.prev_anim == move && actor_unit_state(slot, a) == ANIM_UNIT_AIRBORNE);
+        actor_animate(slot, a, &air, 5);
+        CHECK(a->anim.base.anim == air_clip);
+        fall_now = 0;
+        actor_animate(slot, a, &air, 1);   /* landed: back to the throttle's state */
+        CHECK(a->anim.base.anim == move && actor_unit_state(slot, a) == ANIM_UNIT_MOVE_FRONT);
+        fall_now = 1;
+        actor_animate(slot, a, marine, 10);   /* a graph with no airborne column (a10) keeps its walk pose */
+        CHECK(a->anim.base.anim == move && actor_unit_state(slot, a) == ANIM_UNIT_AIRBORNE);   /* the unit state is the engine's even then: the overlay rules follow it */
+        fall_now = 0;
+        a->moving = 0; a->state = GP_IDLE;
+        actor_animate(slot, a, marine, 100);   /* settle on the idle again: the checks below start from a finished blend */
     }
     a->moving = 0; a->move_dir = GP_MOVE_FRONT;
     a->state = GP_IDLE;
@@ -567,7 +594,7 @@ static model_t melee_model(graph_t *g, uint32_t tag) {   /* model_of without the
     m.tag = tag; m.graph = g; m.rig = (void *)1;
     m.idle = anim_find_idle(&g->set);
     m.move = m.idle >= 0 ? anim_find_related(&g->set, m.idle, "move-front") : -1;
-    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = -1;
     return m;
 }
@@ -631,7 +658,7 @@ static void melee_swing(const melee_case_t *c, unsigned span) {
             float want = a->melee_age > 0 ? (float)(a->melee_age - 1) : 0.0f;
             CHECK(actor_melee[slot].active && a->anim.base.anim == clip && a->anim.base.t == want && !a->anim.base.looping);
             CHECK(gameplay_actor_melee_perm(a) == c->perm && actor_melee[slot].perm == c->perm && event_perm == c->perm);   /* one draw: gameplay.c's actor, the event, the level's copy */
-            CHECK(actor_unit_state(a) == ANIM_UNIT_MELEE_ATTACK);
+            CHECK(actor_unit_state(slot, a) == ANIM_UNIT_MELEE_ATTACK);
             if (a->anim.base.t > max_t) max_t = a->anim.base.t;
             if (begin_tick == gameplay.tick - (span - 1) || begin_tick == gameplay.tick) {   /* the span the swing began in */
                 unsigned since = gameplay.tick - actor_melee[slot].tick;
@@ -646,7 +673,7 @@ static void melee_swing(const melee_case_t *c, unsigned span) {
     CHECK(span == 1 ? max_t == (float)(c->frames - 2) : (max_t <= (float)(c->frames - 2) && max_t > (float)(c->frames - 2 - (int)span)));   /* the last frame shown is frame_count - 2, as OpenCE's (a span may skip the last tick's frame) */
     CHECK(!actor_melee[slot].active && a->anim.base.looping && a->anim.blend.prev_anim == clip && a->anim.blend.count == STATE_BLEND_TICKS);   /* back to the desired state, 6 tick blend */
     CHECK(a->anim.base.anim == model.idle || a->anim.base.anim == model.move);
-    CHECK(a->melee_state == GP_MELEE_NONE && actor_unit_state(a) != ANIM_UNIT_MELEE_ATTACK);
+    CHECK(a->melee_state == GP_MELEE_NONE && actor_unit_state(slot, a) != ANIM_UNIT_MELEE_ATTACK);
     force_perm = -1;
 }
 
@@ -682,7 +709,7 @@ static void melee_interrupt(const melee_case_t *c) {
     hit.flags |= GP_HITF_FORCE_HARD;
     gameplay_damage_actor_ex(&gameplay, slot, 1.0f, &hit, &melee_world);
     CHECK(a->ping_kind == GP_PING_HARD && a->ping_side == GP_SIDE_BACK && actor_ping[slot].pending);
-    CHECK(!actor_swinging(a) && actor_unit_state(a) == ANIM_UNIT_HARD_PING);
+    CHECK(!actor_swinging(a) && actor_unit_state(slot, a) == ANIM_UNIT_HARD_PING);
     actor_animate(slot, a, &model, gameplay.tick - animator_tick);
     animator_tick = gameplay.tick;
     int head = anim_damage_head(&g.damage, ANIM_DAMAGE_HARD_PING, GP_SIDE_BACK, GP_PART_CHEST);
@@ -804,7 +831,7 @@ static void melee_overlay_and_restore(const melee_case_t *c) {
     a->melee_state = GP_MELEE_SWING; a->melee_age = 3;
     gameplay.tick = 105;
     actor_animate(slot, a, &model, 1);
-    CHECK(!actor_melee[slot].active && a->anim.base.looping && actor_unit_state(a) == ANIM_UNIT_MELEE_ATTACK);
+    CHECK(!actor_melee[slot].active && a->anim.base.looping && actor_unit_state(slot, a) == ANIM_UNIT_MELEE_ATTACK);
     model.graph = &g;
     /* the labels of the b30 elite: the pistol class swings "stand pistol melee", the rifle and sword classes "stand sword melee%%0" */
     if (!strcmp(c->label, "pr")) {

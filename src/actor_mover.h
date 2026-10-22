@@ -116,6 +116,7 @@ void amove_moved(unsigned body, const float pos[3]);
 void amove_reset(unsigned body);
 void amove_reset_all(void);
 int amove_airborne(unsigned body);    /* the body's state says it is in the air (tests, overlay) */
+int amove_falling(unsigned body);     /* airborne and not a flying biped (level.c: the airborne unit state of an actor, bipeds.c:888) */
 
 /* ---- the player on the same mover (bipeds.c biped_update_moving :3775-3864 is the player branch OpenCE runs through the same biped_update_physics) ----
  * The port's own player VELOCITY MODEL is kept: the caller decides the desired velocity (speed * dt along the facing and the strafe: 1.6 wu/s, crouch x0.55, instant, no

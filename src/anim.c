@@ -76,26 +76,37 @@ int anim_find_idle(const anim_set_t *s) {
     return -1;
 }
 
-int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move) {
+int anim_stance_find_air(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move, int16_t *airborne) {
     const uint8_t *b = blob;
     char want[16];
     size_t n = 0;
     while (label && n < label_len && n < sizeof(want) && label[n]) n++;
     if (!b || size < 8 || memcmp(b, "DCWC", 4) || n == sizeof(want)) return -1;
     for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);
-    uint16_t count;
+    uint16_t count, version;
     memcpy(&count, b + 4, 2);
-    if (8 + (size_t)count * 20 > size) return -1;
+    memcpy(&version, b + 6, 2);   /* the pad word of a v0 blob: 20 B rows; 1: 22 B rows with the airborne clip */
+    if (version > 1) return -1;
+    size_t stride = version ? 22 : 20;
+    if (8 + (size_t)count * stride > size) return -1;
     for (unsigned i = 0; i < count; i++) {
-        const uint8_t *row = b + 8 + i * 20;
+        const uint8_t *row = b + 8 + i * stride;
         size_t len = 0;
         while (len < 16 && row[len]) len++;
         if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
         memcpy(idle, row + 16, 2);
         memcpy(move, row + 18, 2);
+        if (airborne) {
+            *airborne = -1;
+            if (version) memcpy(airborne, row + 20, 2);
+        }
         return 0;
     }
     return -1;
+}
+
+int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move) {
+    return anim_stance_find_air(blob, size, label, label_len, idle, move, NULL);
 }
 
 int anim_mouth_find(const void *blob, size_t size, int16_t *mouth) {

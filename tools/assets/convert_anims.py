@@ -34,7 +34,8 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
 'DCAR': 'DCAR', antr_tag u32, count u16, pad u16, map u8[count] (graph node index, 255 none), padded to 4.
 'DCWC': 'DCWC', count u16, pad u16, count x {weapon type label char[16] (NUL padded, "" = unarmed), idle s16, move s16}: for each
         weapon type label of the `stand` seat's weapon classes, the class's idle (slot 0) and move-front (slot 8, units.h) clip as
-        DCN2 animation indices (-1 none). A label in several classes keeps the last class (units.c:8151
+        DCN2 animation indices (-1 none). The pad word 1 (a map that ports the airborne state, the MELEE_MAPS set: a10 stays as it was)
+        makes each row 22 B with a third clip, airborne (slot 16, units.c:10599: bipeds.c:2168 biped_update_airborne). A label in several classes keeps the last class (units.c:8151
         unit_set_or_test_seat_and_weapon_label). The runtime picks an actor's stance from its weapon's label (src/anim.c
         anim_stance_find).
 'DCDA' (little endian; M4 death / ping; reader src/anim.c anim_damage_init): the biped graph's `unit damage` block and what a
@@ -140,7 +141,7 @@ MELEE_ROW = struct.Struct("<16shH")     # 20 bytes
 MELEE_CHAIN = struct.Struct("<hhfHH")   # 12 bytes
 # DCMA: 011, the last free prefix (>= 0x20000000; bit 29 is set, so test_fp_rigs's hands-map predicate 'top bits 01 and bit 29 clear' skips it).
 MOUTH_KEY = 0x60000000
-STANCE_IDLE, STANCE_MOVE = 0, 8   # weapon class animation slots: idle, move-front (units/units.h unit weapon animations)
+STANCE_IDLE, STANCE_MOVE, STANCE_AIRBORNE = 0, 8, 16   # weapon class animation slots: idle, move-front, airborne (units/units.h unit weapon animations; units.c:10599 state airborne -> slot 16)
 DAMAGE_TYPES, DAMAGE_DIRECTIONS, DAMAGE_PARTS = 4, 4, 11   # models/model_animations.c; the table is 176 shorts
 DAMAGE_TABLE = DAMAGE_TYPES * DAMAGE_DIRECTIONS * DAMAGE_PARTS
 SEAT_AIRBORNE_DEAD, SEAT_LANDING_DEAD = 0, 1   # units/units.h _unit_seat_animation_*
@@ -268,8 +269,9 @@ def usable_index(anims):
     return {old: new for new, old in enumerate(usable)}
 
 
-def bake_stances(antr, index):
-    """antr node (units -> stand seat -> weapon classes) + usable_index -> 'DCWC' blob, rows {label: (idle, move)}."""
+def bake_stances(antr, index, airborne=False):
+    """antr node (units -> stand seat -> weapon classes) + usable_index -> 'DCWC' blob, rows {label: (idle, move)}; airborne=True: rows {label: (idle, move, airborne)}
+    and the header's pad word is 1 (22 B rows)."""
     rows = {}
     for seat in antr["units"]:
         if (seat["label"] or "").lower() != "stand":
@@ -281,10 +283,10 @@ def bake_stances(antr, index):
                 label = (wt["label"] or "").lower()
                 if len(label) >= 16:
                     raise ValueError(f"weapon type label too long: {label!r}")
-                rows[label] = (pick(STANCE_IDLE), pick(STANCE_MOVE))
-    blob = b"DCWC" + struct.pack("<HH", len(rows), 0)
-    for label, (idle, move) in rows.items():
-        blob += label.encode("latin-1").ljust(16, b"\0") + struct.pack("<hh", idle, move)
+                rows[label] = (pick(STANCE_IDLE), pick(STANCE_MOVE)) + ((pick(STANCE_AIRBORNE),) if airborne else ())
+    blob = b"DCWC" + struct.pack("<HH", len(rows), 1 if airborne else 0)
+    for label, clips in rows.items():
+        blob += label.encode("latin-1").ljust(16, b"\0") + struct.pack("<%dh" % len(clips), *clips)
     return blob, rows
 
 
@@ -880,7 +882,7 @@ def main(argv):
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob)}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB")
             if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
-                stance, stance_rows = bake_stances(by_index[at].node, usable_index(clips_of(at)))
+                stance, stance_rows = bake_stances(by_index[at].node, usable_index(clips_of(at)), airborne=melee)
                 add(STANCE_KEY | at, stance)
                 add(MOUTH_KEY | at, bake_mouth(by_index[at].node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
@@ -934,7 +936,7 @@ def main(argv):
                                                     "note": "biped graph without a model map in this pak (damage animations only)"}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB  (no model map)")
             if node["units"]:
-                stance, stance_rows = bake_stances(node, usable_index(clips_of(at)))
+                stance, stance_rows = bake_stances(node, usable_index(clips_of(at)), airborne=melee)
                 add(STANCE_KEY | at, stance)
                 add(MOUTH_KEY | at, bake_mouth(node, usable_index(clips_of(at))))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
