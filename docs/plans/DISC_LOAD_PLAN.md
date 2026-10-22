@@ -1,0 +1,107 @@
+# Disc load plan (pack map data for fast GD-ROM reads)
+
+Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the user's LOADTIME rows). D2 and D3 wait for those rows; D6's dead files can go any time.
+
+## What OpenCE does (source: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`)
+
+Only four `cache_file_read` call sites read a map at runtime:
+
+| read | where | shape |
+|---|---|---|
+| tag data | `source/cache/cache_files.c:1227` (`scenario_tags_load`) | ONE blocking read of `header.tag_data_size` (<= 22 MB, models included) to a fixed address, no relocation |
+| BSP | `cache_files.c:1378` (`scenario_structure_bsp_load`) | ONE blocking read of the BSP blob per `scenario_switch_structure_bsp` (`source/scenario/scenario.c:1053`); a switch reads nothing else |
+| bitmap pixels | `source/cache/xbox_texture_cache.c:844` | lazy, async, LRU texture cache; blocking only from `rasterizer_set_texture_bitmap_data` |
+| sound samples | `source/cache/xbox_sound_cache.c:620` | lazy, async, per permutation; music and dialogue are permutation chains read the same way |
+
+- Each Xbox map is self-contained: no shared bitmaps/sounds file (`cache_files_windows.c:1201`; `bitmaps.map` / `sounds.map` are PC Custom Edition, an OpenCE port extension).
+- Before a map loads, `game_precache_new_map` (`source/game/game.c:811`) copies the zlib-compressed DVD map to a Z: utility slot in 128 KB sequential blocks (`cache_files_decompress_windows.c:236-256`); all later reads hit Z:, not the DVD.
+- `predicted_resources` (`source/cache/predicted_resources.c:37-80`) warms textures/sounds early: camera entering a cluster (`source/camera/observer.c:1206`), held weapon (`first_person_weapons.c:901`), `objects_predict` script.
+- Reads are rounded to 512 B (`cache_files_windows.c:895`); no offset alignment in the runtime (the builder does it).
+- No dependency walker at runtime: the closure is built offline into the map.
+
+So OpenCE's load is: few large sequential reads, then small lazy reads. The port does the opposite.
+
+## What the port does today (census 2026-10-22, dev CDI parsed)
+
+1. **Every map is already one contiguous block on disc** (mkdcdisc 0.0.4 / libisofs, all weights 0, depth-first walk, names strcmp-sorted). Inside the block the order is alphabetical, not load order: `ANIMS.PAK, AUDIO/ (streams), BITMAPS.PAK, ..., BSP/, CAMPAIGN/, ...`. No `-S` sort file is passed (Makefile:47).
+2. **All disc reads go through buffered newlib stdio with a 512 B buffer.** KOS `fs_iso9660.c:1166` sets `st_blksize = 512`; newlib `fread.c` copies a buffered stream one `__srefill` at a time, so each 2 KB sector becomes its own `bdread` single-sector CD command. KOS's multi-sector DMA / CD stream path (`fs_iso9660.c:732-815`) needs a 32 B aligned destination and is never reached through stdio. No `setvbuf` in `src/`. (Confirmed in source; cost not measured.)
+3. **Per `level_view`** (load, BSP switch, death, cutscene BSP) the port rereads everything: ~12 files per BSP (`.dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .att .pl .dcm`), pak indexes, one seek + read per texture (material order, not offset order), per model, per anim graph, per sfx clip (`level.c load_assets` :1164-1555, sounds :16075-16176). `unload_assets` frees all of it first. Estimated 8-15 MB in hundreds of seek+reads (UNVERIFIED).
+4. **The loading screen draws ~2 frames per asset**: `loading.c progress()` (:68-135) on every `loading_show` / `loading_read` (49 call sites in level.c), with a 128 KB text texture memalign + upload each time.
+5. **Music streams during the load** (`loading_tick = dialogue_poll`, level.c:17681; music starts before `level_view`), so `audio/music.bin` refills seek away from the map data mid-load.
+6. Campaign-start files (map.bin, .dccp, doorcoll/doorfeat, objcoll/objfeat, vehicles, ai.bin, ...) are 220-600 KB in ~15 files per map, outside the LOADTIME clock.
+7. Dead files on disc: `sfx/weapon_charge.bin` (never opened), 54 zero-byte `sfx_<bsp>.bin`.
+
+Per map: 61-174 files, 44-105 MB (streams 0-37 MB of that). Largest single whole-file memalign: `.dcb` up to 3.9 MB (d20_muster), `.dcc` up to 915 KB.
+
+## Plan, cheapest first
+
+Each step is a Dreamcast I/O adaptation; none changes gameplay, saves or `package_id`. Each keeps loose files working.
+
+### D0. Measure (needs the user's boot) - coded 2026-10-22
+
+- Extend LOADTIME: one row per phase total for textures, models, anims, sfx clips, tags.pak / hud_sprites, campaign-start files; count CD reads (wrap `fread` / `fs_read` calls: count + bytes). Keep `progress()` time separate from file time.
+- Ask the user for a10a -> a10b and a death reload, before and after each step. No gain is claimed without these rows.
+
+### D1. Unbuffered disc reads (likely the biggest win, smallest change) - coded 2026-10-22
+
+- One helper (`src/discio.c`, or in `assets.c`): `disc_open` = `fopen` + `setvbuf(f, NULL, _IONBF, 0)`, or straight `fs_open` / `fs_read`. Large reads go into `memalign(32)` buffers so KOS takes the multi-sector DMA path.
+- Switch the whole-file loaders and the pak `read_at` / `loading_read` to it. Small header reads (< 2 KB) stay cheap through KOS's 16-sector cache.
+- Risk: code that does many tiny `fread`s on one stream (parsers reading field by field) gets slower unbuffered; those keep a bigger stdio buffer instead (`setvbuf(f, NULL, _IOFBF, 32768)`). Census each call site.
+
+### D0 + D1 as coded (2026-10-22)
+
+- `src/discio.h` / `discio.c`: `disc_fopen` (fopen + `setvbuf(_IONBF)` for read-only modes), `disc_fread` (< 2 KB: plain fread through
+  KOS's sector cache; else the head up to the next sector boundary, then the rest straight into a 32 B aligned destination, or through a
+  16 KB aligned bounce buffer), `disc_stats` (opens, reads, bytes, bounce fills). Kill switch `DISC_UNBUFFERED` (default 1);
+  `-DDISC_UNBUFFERED=0` = plain fopen + fread and loading_read's old 64 KB chunks (counters still count).
+- `src/discio_route.h`, the last include of every loader that opens disc files (actor_mover, ai, assets, bipmove, campaign, cinematic,
+  collision, dynlight, font, footstep, hud_game, level, loading, map, matfx, objcoll, objlight, scene, vehcoll, weapon): `#define fopen` /
+  `fread` to the discio calls. One line per file, no call site edited, so the host harnesses that copy level.c functions keep compiling.
+  Not routed (keep stdio): the streams and the sound pipeline (audio.c, credits_play.c, dialogue.c, sfx.c, video.c, aivox.c, ambient.c,
+  vehsound.c; dc-halo-4d owns dialogue.c and the sfx streams). `tests/test_discio.py` fails when a new file opens disc files unrouted.
+- `loading_read`: 64 KB chunks end on a sector boundary (`64 KB - (offset + done) % 2048`), so every chunk after the first starts on one
+  and the CD stream goes on; the destination stays the caller's.
+- LOADTIME (level.c `load_phase`): each phase row adds `disc N reads K KB  screen S ms` (discio reads and bytes since the previous row;
+  progress() time = loading screen frames + the loading tick's stream refills). Each `load_phase(NULL)` mark prints `disc since the last
+  mark` (gameplay's lazy reads at a cleanup; the cleanup + campaign start files at a load). After `files = ...`: `disc this load
+  (unbuffered | stdio buffered): opens, reads, KB, bounced, screen ms`. sfx clips, dialogue, music, video are not counted.
+- What a boot must show: the same files and bytes (`KB` equal with the switch on and off), lower `bsp dcb`, `models`, `world textures`
+  phase ms. If a load gets slower or anything fails to read, build with `-DDISC_UNBUFFERED=0` and compare the two serial logs.
+- Risk noted, not measured: an aligned read at a sector boundary makes KOS start a CD stream for the rest of the file; the next seek
+  stops it. Per-entry pak reads (textures, models, anims) do start + stop per entry; D5 (offset-ordered, merged reads) removes most of that.
+
+### D2. Load-order sort file (no format change)
+
+- Generate `assets_build/disc/sort.txt` at stage time; pass `-S` to mkdcdisc (supported in 0.0.4: `build/mkdcdisc/sort_file.cpp`; higher weight = lower LBA).
+- Per map order = port load order: campaign-start files, then per BSP in scenario order (`.dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .att .pl .dcm`), then pak indexes (bitmaps, models, anims, tags, hud_sprites, impostors), then sfx, then streams (`audio/`, `video/`) last.
+- Disc 1 / disc 2 split unchanged; also try `--duplicates-once` for the 680 MB cap (duplicate `tags.pak` / `sfx_common` across maps).
+
+### D3. Per-BSP pack: one read per BSP (OpenCE `scenario_structure_bsp_load` shape)
+
+- dc-halo-40's earlier proposal: `bsp/<name>.dcx` = small header + the per-BSP files back to back, 2048 B aligned, read with ONE read into one buffer; loaders take pointer + size. Loose-file fallback when no `.dcx`. Staging check fails the build when the pack is stale (pattern of `tools/assets/mover_files.py`).
+- RAM: the pack is ~2-5 MB per BSP; the `.dcb` is already one big memalign. Option: the pack's big members (`.dcb`, `.dcc`, `.dcm`) keep their own buffers but are read in one sequential pass (one open, no seeks back), so no single bigger contiguous block than today is needed (fragmentation risk: build 82 "Campaign assets unavailable", PERF_NOTES "Resident retry").
+
+### D4. Per-map level pack (OpenCE `scenario_tags_load` shape)
+
+- `<map>/level.dcx` = the campaign-start files + `tagindex.bin` + `map.bin` + `weapons.bin` + `bodymesh.bin` + `sfx_index.bin`: one sequential read at campaign start.
+- Same fallback and staleness check.
+
+### D5. Read the paks in offset order, in one pass
+
+- Build side: order `bitmaps.pak`, `models.pak`, `anims.pak` entries by first use (first BSP's materials, then later BSPs), like OpenCE's builder laying out data per map.
+- Runtime: collect the wanted entries, sort by offset, read with one forward pass (merge neighbours into one read when the gap is small) instead of seek + read per entry in material order.
+
+### D6. Load-time hygiene (not packing, but the census says it costs)
+
+- `progress()`: redraw at most every 200 ms, not per call; no text-texture memalign per call.
+- Pause music refills during `load_assets` (or pre-fill), so the drive does not seek to `music.bin` mid-load. OpenCE plays music from the Z: copy, not the DVD, so this is a DC constraint.
+- Drop the dead files from staging.
+
+### Out of scope here, flagged for the lead
+
+- A BSP switch and a death reload everything (`unload_assets`); OpenCE's switch reads only the BSP blob and keeps textures/sounds cached (LRU). Keeping textures/models/sfx resident across a switch is the real OpenCE-shaped fix but touches VRAM/RAM budgets and resident retry; its own plan.
+- No async I/O: OpenCE has an I/O thread; KOS could stream in a thread, but D1-D5 first.
+
+## Files touched (for coordination)
+
+D1: loaders across `src/` (level.c, assets.c, collision.c, objcoll.c, campaign.c, sfx.c, ...). D2: `Makefile`, `tools/assets/build_map.py` / `build_a10.py` (sort file). D3/D4: `tools/assets/build_map.py`, a new pack writer + staleness check, `level.c map_file()` and the loaders, tests that pin staging (`test_maps`, mover_files). D5: `tools/assets` pak writers, `level.c` texture/model/anim loaders. All through the lead.

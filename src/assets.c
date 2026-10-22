@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 static uint8_t *tag_index;
 static uint32_t tag_index_size, tag_total;

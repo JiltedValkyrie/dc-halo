@@ -5,6 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "ai.h"
 #include "perf_counters.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define TICKS 30
 #define MAX_PATH 8

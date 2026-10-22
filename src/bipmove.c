@@ -29,6 +29,7 @@
 #endif
 #include <sh4zam/shz_sh4zam.h>
 #include "bipmove.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NONE32 0xFFFFFFFFu
 #define LEAF_BIT 0x80000000u

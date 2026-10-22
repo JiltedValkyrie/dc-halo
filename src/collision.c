@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "collision.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NONE 0xFFFFFFFFu
 #define LEAF 0x80000000u
