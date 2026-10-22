@@ -786,13 +786,15 @@ static void test_wake_snapshot(void) {
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } test_header_t;
 static const campaign_spawn_t *package_spawns;   /* load_package: an optional spawn table (count[3]), none when 0 */
 static unsigned package_spawn_count;
+static const float (*package_waypoints)[3];      /* load_package: an optional waypoint table after the globals (header reserved[1]), CAMPAIGN_VERSION 7 */
+static unsigned package_waypoint_count;
 static int load_package(campaign_t *c,const campaign_track_t *tracks,unsigned track_count,const campaign_instruction_t *code,unsigned code_count,
                         const campaign_predicate_t *predicates,unsigned predicate_count) {
     static float globals[CAMPAIGN_MAX_GLOBALS];
     char path[512];
     const char *dir=getenv("TEMP");
     size_t body_size=package_spawn_count*sizeof(*package_spawns)+track_count*sizeof(*tracks)+code_count*sizeof(*code)+
-                     predicate_count*sizeof(*predicates)+sizeof(globals);
+                     predicate_count*sizeof(*predicates)+sizeof(globals)+package_waypoint_count*sizeof(float[3]);
     unsigned char *body=malloc(body_size),*at=body;
     test_header_t h;
     uint32_t hash=2166136261u;
@@ -807,11 +809,12 @@ static int load_package(campaign_t *c,const campaign_track_t *tracks,unsigned tr
     memcpy(at,tracks,track_count*sizeof(*tracks));at+=track_count*sizeof(*tracks);
     memcpy(at,code,code_count*sizeof(*code));at+=code_count*sizeof(*code);
     memcpy(at,predicates,predicate_count*sizeof(*predicates));at+=predicate_count*sizeof(*predicates);
-    memcpy(at,globals,sizeof(globals));
+    memcpy(at,globals,sizeof(globals));at+=sizeof(globals);
+    if(package_waypoint_count) memcpy(at,package_waypoints,package_waypoint_count*sizeof(float[3]));
     for(i=0;i<body_size;++i) hash=(hash^body[i])*16777619u;
     memset(&h,0,sizeof(h));
     memcpy(h.magic,"DCAM",4);h.version=CAMPAIGN_VERSION;h.bytes=(uint32_t)(64+body_size);h.hash=hash;
-    h.count[3]=package_spawn_count;h.count[5]=track_count;h.count[6]=code_count;h.count[7]=predicate_count;h.count[8]=CAMPAIGN_MAX_GLOBALS;
+    h.count[3]=package_spawn_count;h.count[5]=track_count;h.count[6]=code_count;h.count[7]=predicate_count;h.count[8]=CAMPAIGN_MAX_GLOBALS;h.reserved[1]=package_waypoint_count;
     file=fopen(path,"wb");
     CHECK(file!=NULL);
     if(!file) { free(body);return -2; }
@@ -841,7 +844,7 @@ static void test_package_limits(void) {
     static campaign_instruction_t code[CAMPAIGN_MAX_TRACKS+4];
     static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
     campaign_t c={0};
-    CHECK(CAMPAIGN_VERSION==6 && CAMPAIGN_MAX_TRACKS==192 && CAMPAIGN_MAX_CONVERSATIONS==64);
+    CHECK(CAMPAIGN_VERSION==7 && CAMPAIGN_MAX_TRACKS==192 && CAMPAIGN_MAX_CONVERSATIONS==64);
     wake_layout(tracks,code,CAMPAIGN_MAX_TRACKS,CAMPAIGN_MAX_TRACKS-1);
     tracks[CAMPAIGN_MAX_TRACKS-1].gate=CAMPAIGN_TRACK_DORMANT;
     CHECK(load_package(&c,tracks,CAMPAIGN_MAX_TRACKS,code,CAMPAIGN_MAX_TRACKS+1,predicates,1)==0);      /* 192 tracks load, the wake of the last is in range */
@@ -1453,6 +1456,42 @@ static void test_spawn_lod_flags(void) {
     package_spawns=NULL;package_spawn_count=0;
 }
 
+/* CAMPAIGN_VERSION 7: a spawn row's waypoints live in the package's waypoint table (waypoint_first / waypoint_count); they survive the load and the spare rows
+ * campaign_dynamic_enable inserts before the table; a row past the table, more than 8 waypoints or a non-finite point reject the package. */
+static void test_spawn_waypoint_table(void) {
+    static campaign_track_t tracks[1];
+    static campaign_instruction_t code[1];
+    static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
+    static campaign_spawn_t spawns[3];
+    static float points[3][3]={{1.0f,2.0f,3.0f},{4.0f,5.0f,6.0f},{-7.5f,8.25f,0.5f}};
+    tracks[0]=(campaign_track_t){0,1,0,{0}};
+    snprintf(tracks[0].name,sizeof(tracks[0].name),"t0");
+    code[0]=(campaign_instruction_t){CAMP_OP_END,0,0,0,0};
+    CHECK(sizeof(campaign_spawn_t)==60);
+    for(int k=0;k<5;++k) {
+        campaign_t c={0};
+        memset(spawns,0,sizeof(spawns));
+        for(unsigned i=0;i<3;++i) { spawns[i].id=i;spawns[i].squad=0;spawns[i].kind=i==0 ? CAMPAIGN_KIND_CARRIER : CAMPAIGN_KIND_INFECTION; }
+        spawns[0].waypoint_first=0;spawns[0].waypoint_count=2;   /* row 0: points 0 and 1; row 1 none; row 2: point 2 */
+        spawns[2].waypoint_first=2;spawns[2].waypoint_count=1;
+        points[1][1]=5.0f;
+        if(k==1) spawns[2].waypoint_first=3;          /* past the table */
+        if(k==2) spawns[0].waypoint_count=9;          /* more than 8 */
+        if(k==3) points[1][1]=1.0f/0.0f;              /* a point that is not finite */
+        package_spawns=spawns;package_spawn_count=3;package_waypoints=(const float (*)[3])points;package_waypoint_count=k==4 ? 0 : 3;
+        int loaded=load_package(&c,tracks,1,code,1,predicates,1);
+        CHECK(loaded==(k==0 ? 0 : -1));   /* k 4: rows that name points of an empty table */
+        if(k==0) {
+            CHECK(c.waypoint_point_count==3 && c.spawns[1].waypoint_count==0);
+            CHECK(c.waypoints[c.spawns[0].waypoint_first][0]==1.0f && c.waypoints[c.spawns[0].waypoint_first+1][2]==6.0f && c.waypoints[c.spawns[2].waypoint_first][1]==8.25f);
+            CHECK(campaign_dynamic_enable(&c)==CAMPAIGN_DYNAMIC_SPAWNS && c.spawn_count==3+CAMPAIGN_DYNAMIC_SPAWNS);   /* a carrier and a form: the spare rows go in before the table */
+            CHECK(c.waypoints[c.spawns[0].waypoint_first+1][0]==4.0f && c.waypoints[c.spawns[2].waypoint_first][0]==-7.5f && c.spawns[3].waypoint_count==0);
+        }
+        campaign_free(&c);
+    }
+    package_spawns=NULL;package_spawn_count=0;package_waypoints=NULL;package_waypoint_count=0;
+}
+
 /* encounters.c:2205 encounter_create places min_count actors on easy and normal, (min + max) / 2 on hard, max_count on impossible: a row whose
  * CAMPAIGN_SPAWN_SKIP_SHIFT + difficulty bit is set is not placed by the ai_place of its squad on that difficulty, the others are. */
 static void test_spawn_difficulty_rows(void) {
@@ -1609,6 +1648,7 @@ static void test_hud_timer(void) {
 }
 
 int main(int argc,char **argv) {
+    test_spawn_waypoint_table();
     test_wait_period();
     test_volume();
     test_events_checkpoint_and_timeout();

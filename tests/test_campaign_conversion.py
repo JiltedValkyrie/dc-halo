@@ -411,7 +411,7 @@ class DeviceRowTests(unittest.TestCase):
         cc.package(ROOT / "assets_build/a10")
         pkg = cc.read_package(path)
         self.assertEqual(pkg["version"], cc.VERSION)
-        self.assertEqual(cc.VERSION, 6)   # P-A3: CAMP_WAKE, dormant tracks, 64 conversations; 6: 192 tracks, the sixth faction, the blind / deaf ops (a10 differs from version 5 by the version word only)
+        self.assertEqual(cc.VERSION, 7)   # 7: the spawn waypoints in a table (Fix B); P-A3: CAMP_WAKE, dormant tracks, 64 conversations; 6: 192 tracks, the sixth faction, the blind / deaf ops (a10 differs from version 5 by the version word only)
         self.assertEqual(len(pkg["groups"]), 9)
         rows = pkg["doors"]
         self.assertEqual(len(rows), 245)
