@@ -77,6 +77,9 @@ void footstep_player_land(float speed, const float feet[3]);
 int footstep_foot_for_model(uint32_t model_tag);
 void footstep_actor_step(int slot, uint32_t id, int foot, const float feet[3], unsigned frames, unsigned left, unsigned right, uint32_t tick);
 void footstep_actor_stop(int slot);
+/* A scene's recorded biped (cinematic.h cinematic_path_sample, level.c cinematic_footsteps): the foot frame of its baked move clip was reached on
+ * this tick, so one step now at feet: the run event (the stand seat), the same cull, probe, effect and sound as an actor's. */
+void footstep_scene_step(int foot, const float feet[3]);
 
 const footstep_stats_t *footstep_stats(void);
 

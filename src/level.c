@@ -17130,6 +17130,42 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
     return 0;
 }
 
+/* Footsteps of a scene's recorded bipeds (OpenCE bipeds.c biped_try_to_make_footsteps :2021, biped_make_footstep :1983): a moving biped whose clip frame is the
+ * clip's left or right foot frame makes the step, the stand seat plays the run event. The baked path (cinematic.c update_paths) holds the clip and frame of every
+ * scene tick, so the ticks since the last frame are replayed from it (at most FOOT_MAX_TICKS), the step at the actor's drawn, floor snapped position. The listener
+ * is the camera. A path clip with foot frames counts as moving (the recording's throttle is not baked: HYPOTHESIS, docs/AUDIO.md "Cutscene audio"). */
+typedef struct { int32_t start, tick; const char *clip; int left, right; uint8_t live; } cine_foot_t;
+static cine_foot_t cine_foot[CINEMATIC_MAX_ACTORS];
+static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
+    if(!footstep_loaded() || !models) return;
+    shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
+    const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+    footstep_frame(dt,cam,fwd,right);
+    const int32_t now=(int32_t)(frame->elapsed*30.0f);
+    for(uint32_t i=0;i<frame->actor_count && i<CINEMATIC_MAX_ACTORS && static_placement_count+i<placement_count;i++) {
+        const cinematic_actor_t *a=&frame->actors[i];cine_foot_t *c=&cine_foot[i];
+        const int32_t start=(int32_t)a->path_start;
+        if(a->path<0) { c->live=0;continue; }
+        if(!c->live || c->start!=start || c->tick>now) { c->live=1;c->start=start;c->tick=start-1;c->clip=NULL; }   /* a new path, or the scene clock went back */
+        int foot=footstep_foot_for_model(a->model_tag);
+        int32_t from=c->tick+1;
+        if(from<now-FOOT_MAX_TICKS+1) from=now-FOOT_MAX_TICKS+1;
+        c->tick=now;
+        for(int32_t tick=from;foot>=0 && tick<=now;tick++) {
+            const char *clip;int at;
+            if(!cinematic_path_sample(a,tick,&clip,&at)) continue;
+            if(clip!=c->clip) {   /* the foot frames of the clip in the actor's own graph */
+                c->clip=clip;c->left=c->right=0;
+                for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag && models[j].graph) {
+                    anim_foot_frames(&models[j].graph->set,anim_find(&models[j].graph->set,clip),&c->left,&c->right);
+                    break;
+                }
+            }
+            if((c->left || c->right) && (at==c->left || at==c->right)) footstep_scene_step(foot,placements[static_placement_count+i].pos);
+        }
+    }
+}
+
 static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observer) */
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
@@ -17139,7 +17175,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
-    memset(&frame_profile,0,sizeof(frame_profile));
+    memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));
     cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
@@ -17184,11 +17220,14 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(!sfx_checked) {
                 uint32_t tags[32];
                 size_t count=cinematic_scene_sfx_tags(scene,tags,32);
-                if(count) {
+                if(count || cinematic_scene_has_paths(scene)) {
                     loading_show("Loading scene sound index","sfx_index.bin");
                     if(sfx_init()==0) {
                         sfx_loaded=1;
                         for(size_t i=0;i<count;i++) preload_sound(tags[i]);
+                        footstep_reset();   /* the recorded bipeds' steps (cinematic_footsteps): the table, then the footsteps block, after the scene's own sounds */
+                        if(footstep_load(map_file("sfx/footsteps.bin"))==0 && footstep_preload()<0)
+                            printf("Cinematic: the footsteps block does not fit the AICA budget, feet stay silent\n");
                     } else {
                         /* Effects are optional; a bad index must never abort
                          * the cutscene or its skip-to-gameplay path. */
@@ -17313,11 +17352,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         float fov=frame_fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
         if(first_frame) loading_show("Drawing first scene frame",bsp_name);
+        PROFILE_JOB(FP_AUDIO, cinematic_footsteps(frame,dt));
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
-    if(sfx_loaded) { ambient_shutdown();sfx_shutdown(); }
+    if(sfx_loaded) { ambient_shutdown();footstep_free();sfx_shutdown(); }
     menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
     cinema_devices=0;

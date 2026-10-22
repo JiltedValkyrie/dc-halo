@@ -414,6 +414,14 @@ static void actor_tests(void) {
     footstep_actor_step(-1, 1, 1, at, 8, 2, 6, 1);               /* bad slots are ignored */
     footstep_actor_step(FOOT_ACTOR_SLOTS, 1, 1, at, 8, 2, 6, 1);
     footstep_actor_stop(-1);
+    /* a scene's recorded biped (level.c cinematic_footsteps): one call is one step, the run event, the same cull and silent bipeds as an actor's */
+    restart();
+    footstep_scene_step(1, at);
+    CHECK(footstep_stats()->events == 1 && footstep_stats()->played == 1 && plays[0].tag == T_ALIEN_RUN, "scene step: events %u played %u", footstep_stats()->events, footstep_stats()->played);
+    footstep_scene_step(1, far);
+    footstep_scene_step(-1, at);
+    CHECK(footstep_stats()->events == 3 && footstep_stats()->culled == 1 && footstep_stats()->played == 1, "scene step far / silent: events %u culled %u played %u",
+          footstep_stats()->events, footstep_stats()->culled, footstep_stats()->played);
 }
 
 static void anim_tests(const char *dcn2) {
