@@ -347,7 +347,11 @@ class BspStreamTests(unittest.TestCase):
         except Exception:
             self.skipTest("no git commit %s (shallow clone?)" % PRE_MERGE_REV)
         t0 = time.time()
-        ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True)
+        os.environ["BSP_STREAM_NO_WATER"] = "1"   # XF_WATER changed by intent after the pin (docs/MAPS.md Water, 2026-10-22): the merge proof draws no water rows
+        try:
+            ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True)
+        finally:
+            del os.environ["BSP_STREAM_NO_WATER"]
         self.assertTrue(ok, "\n".join(lines))
         self.assertEqual(sum("identical, 100 frames" in l for l in lines), sum(1 for m in DEFAULT_MAPS if bsp_base(m)), "\n".join(lines))
         self.assertLess(time.time() - t0, 60.0, "the pinned comparison must stay a quick unit test")

@@ -260,7 +260,8 @@ static void make_env_rows(int on) {
         bsp_world_env *r = &env_rows[i];
         memset(r, 0, sizeof(*r));
         switch (i % 9) {
-        case 3: r->flags = WATER_ROW | (0xc8a060u << 8); r->perp[0] = .3f; r->perp[1] = .5f; r->perp[2] = .7f; r->para[0] = .9f; r->para[1] = .8f;
+        case 3: if (getenv("BSP_STREAM_NO_WATER")) break;   /* the pre-merge pin: XF_WATER changed by intent after it (2026-10-22, alpha blended body colour) */
+                r->flags = WATER_ROW | (0xc8a060u << 8); r->perp[0] = .3f; r->perp[1] = .5f; r->perp[2] = .7f; r->para[0] = .9f; r->para[1] = .8f;
                 r->para[2] = .6f; r->perp_brightness = .25f; r->para_brightness = .8f; break;
         case 5: r->flags = SURF_ROW; r->perp[0] = .05f; r->perp[1] = -.03f; r->perp[2] = .04f; r->para[0] = .02f; break;
         default: r->flags = 0;
