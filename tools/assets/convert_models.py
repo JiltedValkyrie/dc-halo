@@ -27,7 +27,8 @@ Model blob (little endian):
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass, 5 multiply), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
                picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation; bit 3 SHADER_CC: the
-               vertex pad carries the change colour mask, the change colour index in bits 16..17)
+               vertex pad carries the change colour mask, the change colour index in bits 16..17; bit 4 SHADER_CC_MAP: the base map has
+               tinted copies per change colour palette row, convert_bitmaps.py cc_copies, same bits 16..17)
   geom    8B : first_part u16, part_count u16, pad 4
   part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY, bit 14 PART_PAD_PACKED: pad = RED high nibble | change colour mask low), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
@@ -290,12 +291,16 @@ SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC
 CC_VERTEX_MODELS = ("characters\\jackal\\jackal", "characters\\floodcombat_human\\floodcombat_human",
                     "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier",
                     "characters\\marine\\marine", "characters\\marine_armored\\marine_armored", "characters\\crewman\\crewman")
+# Change colours, step 2: the Elite / Grunt armour takes a tinted copy of its base map per palette row (convert_bitmaps.py cc_copies, data index
+# CC_COPY_DATA_INDEX + row); shader flags bit 4 SHADER_CC_MAP marks such a shader for the runtime, the change colour index in bits 16..17.
+SHADER_CC_MAP = 16
+CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special")
 _CC_MASKS = {}
 
 
-def cc_vertex_source(shader, model_path):
-    """The change colour index (0-3) a step 1 model's opaque soso takes, else None."""
-    if model_path not in CC_VERTEX_MODELS or not shader or getattr(shader, "cls", None) != "soso" or not shader.tag:
+def cc_vertex_source(shader, model_path, models=CC_VERTEX_MODELS):
+    """The change colour index (0-3) a step 1 (models: step 2's CC_BITMAP_MODELS) model's opaque soso takes, else None."""
+    if model_path not in models or not shader or getattr(shader, "cls", None) != "soso" or not shader.tag:
         return None
     n = shader.tag.node
     src = n["change color source"]
@@ -580,6 +585,7 @@ def convert(m, tag, only_low=False):
                 if not only_low and tag.path in MASKED_DETAIL_MODELS and detail_mask_of(s["shader"]) in VERTEX_MASKS}
     # Change colours, step 1: the shaders whose vertices carry the change colour mask (with RED in the high nibble where the pad byte has it)
     cc_src = {i: c for i, s in enumerate(shaders) for c in [None if only_low else cc_vertex_source(s["shader"], tag.path)] if c is not None}
+    cc_map = {i: c for i, s in enumerate(shaders) for c in [cc_vertex_source(s["shader"], tag.path, CC_BITMAP_MODELS)] if c is not None}   # step 2
 
     def cc_pad(v, tris, sh, red_too):
         """v with the change colour mask in the pad byte (RED kept in the high nibble when red_too) -> (v, part flag)."""
@@ -854,7 +860,8 @@ def convert(m, tag, only_low=False):
         return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
                      0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0],
-                     sides(i, s) | numeric_flags(s["shader"]) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0)) for i, s in enumerate(shaders))
+                     sides(i, s) | numeric_flags(s["shader"]) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
+                     ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0)) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3fHH4x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c, *alt_of.get(k, (0, 0)))
                             for k, (sh, fl, fv, nv_, fi, ni, c) in enumerate(parts))

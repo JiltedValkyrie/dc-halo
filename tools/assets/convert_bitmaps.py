@@ -260,6 +260,82 @@ def tint_table(m):
     return out
 
 
+# Change colours, step 2 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 2"): the Elite / Grunt armour (convert_models.py CC_BITMAP_MODELS). OpenCE
+# rasterizer_xbox_models.c:1994-2016 multiplies a soso's base map by the object's change colour where the multipurpose map masks it (BLUE, the
+# channel the Chief's bake reads). Per palette row of the map's variants (export_weapons.py Palette: the same rows, the same order, so row r here is
+# weapons.bin v9 palette row r) the base map is baked once more, tinted by the row's colour (the HSV midpoint of its bounds), as a SECOND entry of the
+# same tag at data index CC_COPY_DATA_INDEX + r. The runtime picks the actor's row and draws that entry while the VRAM guard allows it (level.c).
+CC_COPY_DATA_INDEX = 0xC0   # src/level.c CC_COPY_DATA_INDEX (0x80+ sky composites, 0x90 ripple, 0xA0 self-illum, 0xB0 hero 512, 0xF0 sheen)
+CC_COPY_ROWS = 0x30          # rows 0..47: data indices 0xC0..0xEF
+CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1, multipurpose tag)]
+
+
+def hsv_midpoint(lower, upper):
+    """rgb_colors_interpolate(.., HSV, 0.5) of two rgb888 bounds (src/actor_tint.h actor_hsv_lerp at f = 0.5) -> rgb 0..1."""
+    import colorsys
+    a = colorsys.rgb_to_hsv(*(c / 255.0 for c in lower))
+    b = colorsys.rgb_to_hsv(*(c / 255.0 for c in upper))
+    ha, hb = a[0], b[0]
+    if abs(ha - hb) > 0.5:
+        if ha < hb:
+            ha += 1.0
+        else:
+            hb += 1.0
+    h = (ha + hb) / 2
+    if h > 1.0:
+        h -= 1.0
+    return colorsys.hsv_to_rgb(h, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+
+
+def cc_copy_table(m):
+    """{base tag index: [(row, rgb, mask tag)]} for the step 2 models' change colour shaders and the palette rows the map's variants give them."""
+    import export_weapons as ew
+    from convert_models import CC_BITMAP_MODELS, cc_vertex_source
+    scn = m.by_id[m.scenario_id].node
+    tags = []
+    for entry in scn["actor palette"]:   # export_weapons.variant_records' order: the palette and its majors, sorted
+        dep = entry["reference"]
+        if dep and dep.tag.index not in tags:
+            tags.append(dep.tag.index)
+            major = dep.tag.node["major variant"]
+            if major and major.tag.index not in tags:
+                tags.append(major.tag.index)
+    palette, out, masks = ew.Palette(), {}, {}
+    for tag_index in sorted(tags):
+        a = m.tags[tag_index].node
+        unit = a["unit"].tag.node if a["unit"] else None
+        _, pick = palette.pick(a, unit)
+        if unit is None or not unit["model"] or unit["model"].tag.path not in CC_BITMAP_MODELS:
+            continue
+        for sh in unit["model"].tag.node["shaders"]:
+            src = cc_vertex_source(sh["shader"], unit["model"].tag.path, CC_BITMAP_MODELS)
+            if src is None:
+                continue
+            n = sh["shader"].tag.node
+            base, mask = n["base map"].tag.index, n["multipurpose map"].tag
+            first, count = pick[2 * src], pick[2 * src + 1]
+            for r in range(first, first + count) if first != 0xFF else ():
+                if r >= CC_COPY_ROWS:
+                    raise ValueError(f"palette row {r} past the copy data indices (CC_COPY_ROWS {CC_COPY_ROWS})")
+                if masks.setdefault((base, r), mask.index) != mask.index:
+                    print(f"  change colour copy: tag {base} row {r} has two masks: the first kept")
+                    continue
+                weight, *bounds = struct.unpack(ew.PALETTE, palette.records[r])
+                row = (r, hsv_midpoint(bounds[:3], bounds[3:]), mask)
+                if row not in out.setdefault(base, []):
+                    out[base].append(row)
+    return out
+
+
+def apply_cc_copy(m, img, colour, mask_tag):
+    """img x lerp(1, colour, BLUE mask): OpenCE's diffuse change colour (no gain or saturation tweak, unlike the Chief's TINT)."""
+    mask = cbm_decode_mask(m, mask_tag, img.size)
+    a = np.asarray(img).astype(np.float32)
+    k = 1.0 + mask[..., None] * (np.asarray(colour, np.float32) - 1.0)
+    a[..., :3] = a[..., :3] * k
+    return Image.fromarray(np.rint(a).clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def apply_tint(m, img, tint):
     mask_tag, col = tint
     mask = cbm_decode_mask(m, mask_tag, img.size)
@@ -684,7 +760,8 @@ def apply_texture_override(tag, img):
     return new
 
 
-def convert_tag(m, tag):
+def convert_tag(m, tag, cc=None):
+    """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies)."""
     node = tag.node
     info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
     for seq in node["bitmap group sequence"]:
@@ -731,6 +808,8 @@ def convert_tag(m, tag):
             img = apply_texture_override(tag, img)
         if bi == 0 and tag.index in TINT:
             img = apply_tint(m, img, TINT[tag.index])
+        if bi == 0 and cc is not None:
+            img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
@@ -982,6 +1061,9 @@ def main(argv):
     SKY_COMPOSITES.update(sc.scan(m))
     print(f"  {sum(len(v) for v in SKY_COMPOSITES.values())} sky cloud composites")
     print(f"  {len(TINT)} bitmaps tinted (change color baked)")
+    CC_COPIES.clear()
+    CC_COPIES.update(cc_copy_table(m))
+    print(f"  {sum(len(v) for v in CC_COPIES.values())} change colour copies of {len(CC_COPIES)} base maps (step 2)")
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
@@ -1056,6 +1138,16 @@ def main(argv):
                 rows.append((t.index, HERO512_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
+        for row, colour, mask in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row
+            _, ents = convert_tag(m, t, (colour, mask))
+            if ents and ents[0] is not None:
+                _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, CC_COPY_DATA_INDEX + row, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info.setdefault("cc_copies", []).append({"data index": CC_COPY_DATA_INDEX + row, "row": row, "rgb": [round(c, 4) for c in colour],
+                                                         "mask": mask.path, "side": side, "bytes": len(blob)})
         for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
             e = sky_composite_entry(m, t, mask, scale)
             if e is not None:

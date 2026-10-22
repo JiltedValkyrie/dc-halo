@@ -113,15 +113,20 @@ static inline float actor_hash01(uint32_t x) {
     return (float)(x >> 8) * (1.0f / 16777216.0f);
 }
 
+/* Which of the rows (count of them) the object picks: the first permutation whose weight is at least its weight value. */
+static inline unsigned actor_change_row(const wpn_palette_t *rows, unsigned count, uint32_t id, unsigned index) {
+    const float weight = actor_hash01(id * 2654435761u + index * 0x9E3779B9u);
+    unsigned k = 0;
+    while (k + 1 < count && weight * 65535.0f > (float)rows[k].weight) k++;
+    return k;
+}
+
 /* The object's change colour from its palette rows (count of them, first at rows): white without rows (objects.c:1239). */
 static inline void actor_change_colour(const wpn_palette_t *rows, unsigned count, uint32_t id, unsigned index, float rgb[3]) {
     rgb[0] = rgb[1] = rgb[2] = 1.0f;
     if (!rows || !count) return;
-    const float weight = actor_hash01(id * 2654435761u + index * 0x9E3779B9u);
-    const float f = actor_hash01((id ^ 0x5BD1E995u) + index * 0x632BE5ABu);
-    unsigned k = 0;
-    while (k + 1 < count && weight * 65535.0f > (float)rows[k].weight) k++;   /* the first permutation whose weight is at least the value */
-    actor_hsv_lerp(rows[k].lower, rows[k].upper, f, rgb);
+    const unsigned k = actor_change_row(rows, count, id, index);
+    actor_hsv_lerp(rows[k].lower, rows[k].upper, actor_hash01((id ^ 0x5BD1E995u) + index * 0x632BE5ABu), rgb);
 }
 
 #endif
