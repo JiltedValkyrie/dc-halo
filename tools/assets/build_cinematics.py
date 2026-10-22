@@ -838,6 +838,14 @@ class Compiler:
         self.emit(PATH, child, self.path_keys[key], (pose[0], pose[1], pose[2], pose[3]))
         self.approximations["seated_unit_seat_clip"] += 1
 
+    def is_card_weapon(self, child, parent):
+        """User ruling 2026-10-22: a weapon model in a non-hero's hand is the impostor card at the hand marker (src/level.c cine_held_card_test: a weapon model of weapons.bin on a
+        parent that is neither Cortana nor the captain), as for an armed gameplay actor. Counted so that the tables label it; the draw is the runtime's."""
+        names = self.model_names
+        weapon = names.get(self.active_models.get(child, self.templates[child][0]), "") if child in self.templates else ""
+        holder = names.get(self.active_models.get(parent, self.templates[parent][0]), "") if parent in self.templates else ""
+        return weapon.startswith("weapons\\") and "\\fp\\" not in weapon and holder not in ("characters\\captain\\captain", "characters\\cortana\\cortana")
+
     def seat_idle(self, index):
         """-> the ANIMATION loop row's clip and frame count for a unit whose magic seat (unit_set_seat) is not the default, else None.
         OpenCE units.c:10269 unit_update_animation: magic_seat_index replaces the desired base seat, units.c:8151 unit_set_or_test_seat_and_weapon_label then
@@ -1165,6 +1173,8 @@ class Compiler:
                                 self.events[n] = (e[0], 0, *e[2:])
                         if child == self.first_person:
                             self.emit_first_person()
+                if name == "objects_attach" and self.is_card_weapon(child, parent):
+                    self.approximations["weapon_in_non_hero_hand_is_a_card"] += 1
         elif name == "objects_detach":
             self.emit(DETACH, val(1), val(0))
         elif name == "object_set_scale":

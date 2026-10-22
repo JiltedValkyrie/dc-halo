@@ -8,8 +8,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 345 |
-| DEPARTURE | 94 |
+| CONFIRMED | 344 |
+| DEPARTURE | 95 |
 | HYPOTHESIS | 2 |
 | MISSING | 28 |
 
@@ -257,7 +257,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x1, `cinematic_s
 | 949 | 0:31.6 | happy_easter | `(object_create_anew x80_elite)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
 | 949 | 0:31.6 | happy_easter | `(object_create_anew johnson_rifle)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
 | 949 | 0:31.6 | happy_easter | `(object_create_anew_containing "easter_flood")` | hs/hs.c:6030 hs_object_create_anew_containing_evaluate | CREATE x4 | CONFIRMED |  |
-| 949 | 0:31.6 | happy_easter | `(objects_attach x80_johnson "right hand" johnson_rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 949 | 0:31.6 | happy_easter | `(objects_attach x80_johnson "right hand" johnson_rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 949 | 0:31.6 | happy_easter | `(object_beautify x80_johnson true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 949 | 0:31.6 | happy_easter | `(object_beautify x80_elite true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 949 | 0:31.6 | happy_easter | `(object_pvs_activate x80_johnson)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |

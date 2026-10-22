@@ -8,8 +8,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 79 |
-| DEPARTURE | 15 |
+| CONFIRMED | 78 |
+| DEPARTURE | 16 |
 | MISSING | 18 |
 
 Missing, by function: `object_pvs_clear` x1, `object_pvs_set_object` x1, `rasterizer_model_ambient_reflection_tint` x2, `sound_class_set_gain` x14
@@ -85,7 +85,7 @@ Missing, by function: `object_pvs_clear` x1, `object_pvs_set_object` x1, `raster
 | 1120 | 0:37.3 | cutscene_insertion | `(object_set_scale chief 0.10000000149011612 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
 | 1120 | 0:37.3 | cutscene_insertion | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 1120 | 0:37.3 | cutscene_insertion | `(rasterizer_model_ambient_reflection_tint 1.0 1.0 1.0 1.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | - | MISSING | the model ambient / reflection tint is not in the port's scene renderer |
-| 1120 | 0:37.3 | cutscene_insertion | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 1120 | 0:37.3 | cutscene_insertion | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 1120 | 0:37.3 | cutscene_insertion | `(camera_set teleport_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 1120 | 0:37.3 | cutscene_insertion | `(camera_set teleport_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 1120 | 0:37.3 | cutscene_insertion | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |

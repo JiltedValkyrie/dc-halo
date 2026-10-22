@@ -62,6 +62,8 @@ static event_t *events;
 static uint32_t event_count, next_event, end_event;
 static cinematic_actor_t actors[CINEMATIC_MAX_ACTORS];
 static cinematic_frame_t frame;
+static int (*held_card_test)(uint32_t child_model, uint32_t parent_model);
+void cinematic_set_held_card_test(int (*test)(uint32_t child_model, uint32_t parent_model)) { held_card_test = test; }
 static cinematic_event_t pending[64];
 static unsigned pending_read, pending_write;
 static float elapsed_ticks, motion_start_ticks, camera_start, camera_end, camera_inverse, camera_from[7], camera_to[7];
@@ -258,7 +260,7 @@ static void add_use(uint32_t tag, unsigned flags, cinematic_model_use_t *out, si
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity) {
     if (!events || !out || scene >= scene_count) return 0;
     size_t count = 0, active_count = 0;
-    struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced, hidden; } active[CINEMATIC_MAX_ACTORS];
+    struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced, hidden, held; } active[CINEMATIC_MAX_ACTORS];   /* held: a weapon in a non-hero's hand (held_card_test): its card, like card */
     uint32_t end = scenes[scene].first + scenes[scene].count;
     unsigned current = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     uint32_t i = scenes[scene].first;
@@ -279,6 +281,15 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
                     active[j].card = 0;
                     active[j].mesh_forced = 0;
                     active[j].hidden = 0;
+                    active[j].held = 0;
+                }
+            } else if (e->op == OP_ATTACH || e->op == OP_DETACH) {   /* a weapon model in a non-hero's hand is a card (held_card_test); detached, it is a prop again */
+                size_t c = 0, p = 0;
+                while (c < active_count && active[c].object != e->arg) ++c;
+                while (p < active_count && active[p].object != e->aux) ++p;
+                if (c < active_count && p < active_count) {
+                    active[c].held = e->op == OP_ATTACH && held_card_test && held_card_test(active[c].model, active[p].model);
+                    if (active[c].held && !active[c].hidden && current == bsp) add_use(active[c].model, CINEMATIC_USE_CARD, out, capacity, &count);
                 }
             } else if (e->op == OP_REPRESENTATION && e->aux <= 2) {
                 for (size_t j = 0; j < active_count; ++j)
@@ -305,11 +316,11 @@ size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t 
             } else if (e->op == OP_CLEAR) active_count = 0;
             if ((e->op == OP_BSP || e->op == OP_CAMERA) && current == bsp)
                 for (size_t j = 0; j < active_count; ++j)
-                    if (active[j].card && !active[j].hidden) add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
+                    if ((active[j].card || active[j].held) && !active[j].hidden) add_use(active[j].model, CINEMATIC_USE_CARD, out, capacity, &count);
         } while (i < end && events[i].tick == tick);
         if (current == bsp)
             for (size_t j = 0; j < active_count; ++j)
-                add_use(active[j].model, active[j].hidden ? CINEMATIC_USE_HIDDEN : active[j].card ? CINEMATIC_USE_CARD :
+                add_use(active[j].model, active[j].hidden ? CINEMATIC_USE_HIDDEN : active[j].card || active[j].held ? CINEMATIC_USE_CARD :
                         active[j].mesh_forced ? CINEMATIC_USE_MESH | CINEMATIC_USE_MESH_FORCED : CINEMATIC_USE_MESH,
                         out, capacity, &count);
     }
