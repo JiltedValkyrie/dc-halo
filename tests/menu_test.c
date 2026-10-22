@@ -262,11 +262,18 @@ int main(void) {
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
     assert(video_presets[1].object_shadows == VIDEO_SHADOW_SOFT && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
-           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 2);
+           video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 4);
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
-    assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 1 && video_shadow_soft[VIDEO_SHADOW_SOFT] && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
-           !video_shadow_soft[VIDEO_SHADOW_VOLUME_8] && video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
-    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows] == (p != VIDEO_PRESET_DEFAULT));
+    assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 3 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
+           video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
+    /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
+     * last two, appended (no saved index moved), 16 blobs, no hard volumes */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0) && video_shadow_soft[i] <= 3);
+    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows] == (p == VIDEO_PRESET_PERFORMANCE));
+    assert(VIDEO_SHADOW_SOFT_FULL == VIDEO_SHADOW_COUNT - 2 && VIDEO_SHADOW_SOFT_LIGHT == VIDEO_SHADOW_COUNT - 1 &&
+           video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
+           !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
+           video_shadow_cap[VIDEO_SHADOW_SOFT_FULL] == 16 && video_shadow_cap[VIDEO_SHADOW_SOFT_LIGHT] == 16);
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */

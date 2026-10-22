@@ -753,6 +753,7 @@ slight colour from the floor texture only where the floor is dark.
   value 8, "16 + SOFT LIMBS": the head column above from each of `sv_four_limbs` (head, neck, torso, both arms), the darkest one per vertex, a limb's own
   vertices excluded (the head's ramp in). Per vertex per limb: one `shz_vec3_dot2` (t and |p|^2), `shz_sqrtf` (fsrra), `shz_smoothstepf_safe`. VERBOSE
   "soft" ms on the ms AI row times `head_ss_part_vertices` (the head-only shadow too). Not OpenCE (a labelled departure, as the head shadow).
+- Soft self-shadow rework 2026-10-21 (user: "cannot see the soft shadows barely"): every cutscene character on every OBJECT SHADOWS value but OFF, core x0.2, FULL LIMBS (9) and LIGHT LIMBS (10, along OpenCE's shadow vector), the floor blob wide and centred under the posed body. Trace, cost estimate and boot checks: docs/PERF_NOTES.md "Soft self-shadow rework".
 - User boot 2026-10-21 (soft limbs: "really nice, but a weee bit hard to see and can sorta flicker. Keyes' shadow starts from his lower eye"): HEAD_SS_DARK
   0.45 -> 0.6; each column fades in over HEAD_SS_TOP 0.5 x its sphere radius below the limb centre (it started hard at the centre's height, and a vertex
   bobbing across that plane flickered); the head's own vertices from HEAD_SS_START 0.7 r (was 0.35 r: Keyes' lower eye), full over 0.3 r. Same boot: the

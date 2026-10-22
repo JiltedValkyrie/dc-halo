@@ -202,7 +202,7 @@ int main(void) {
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME);
     blob[304] = 9; blob[305] = 9; blob[306] = 9; blob[307] = 9; blob[308] = 99; blob[309] = 99;
-    blob[310] = 99; blob[311] = 99; blob[312] = 7; blob[315] = 9; blob[316] = 9; blob[317] = 99;   /* clamped */
+    blob[310] = 99; blob[311] = 99; blob[312] = 7; blob[315] = 9; blob[316] = 99; blob[317] = 99;   /* clamped */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(b.video.draw_distance == VIDEO_DRAW_COUNT - 1 && b.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
            b.video.particles == VIDEO_PARTICLE_COUNT - 1 && b.video.flash_objects == 1 &&
@@ -504,6 +504,22 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    /* OBJECT SHADOWS FULL LIMBS (9) and LIGHT LIMBS (10), appended (user 2026-10-21): no saved index moved, so no HALOCFG step; they round trip, the
+     * Balanced save of the same version still reads as Balanced */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+    a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(blob[4] == 28 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

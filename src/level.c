@@ -3400,11 +3400,26 @@ static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_her
 /* Volume shadows in cutscenes only, on every value (user ruling 2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
  * cinematic_on). Gameplay keeps the round shadows. */
 static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on; }
-/* The soft head self-shadow (head_ss_part_vertices) of the Chief, Keyes and Johnson in cutscenes, on any OBJECT SHADOWS value but OFF: per vertex CPU on
- * the heroes only, no modifier list, so it does not wait for the hard shadows (user 2026-10-21: "soft rule for cutscenes"). Never Cortana or a corpse. */
+/* The soft self-shadow (head_ss_part_vertices) of every cutscene character, on any OBJECT SHADOWS value but OFF (Performance): per vertex CPU, no
+ * modifier list, so it does not wait for the hard shadows (user 2026-10-21: "soft rule for cutscenes"; 2026-10-21 later: "need more of them", so not
+ * the Chief, Keyes and Johnson alone). Never Cortana or a corpse. SOFT_CASTERS characters a frame, the nearest first (the opaque model pass order). */
+#define SOFT_CASTERS 6
+static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
 static int shadow_soft_hero(const model_t *m, const placement_t *pl) {
-    if (!shadow_cap || !shadow_in_cutscene() || m->cortana || !m->character || pl->corpse) return 0;
-    return m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100);
+    return shadow_cap && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS;
+}
+/* A soft caster's floor blob (user 2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
+ * straight down from the middle of its posed limb spheres (the bind pose box the round shadow centres on is wide across the arms and off the body in a
+ * walk), SOFT_BLOB_SCALE x the round shadow's radius at SOFT_BLOB_INTENSITY of its darkness. A volume hero keeps HERO_BLOB_*'s fainter one (its hard limbs
+ * are the dark part) but takes the same centre. soft_figures: this frame's, by placement (head_ss_prepare writes, shadow_prepare reads); x, y world. */
+#define SOFT_BLOB_SCALE 1.9f
+#define SOFT_BLOB_INTENSITY 0.85f
+typedef struct { uint16_t placement; float x, y; } soft_figure_t;
+static soft_figure_t soft_figures[SOFT_CASTERS];
+static const soft_figure_t *soft_figure_of(uint32_t placement) {
+    for (unsigned i = 0; i < soft_casters; i++)
+        if (soft_figures[i].placement == placement) return &soft_figures[i];
+    return NULL;
 }
 static int shadow_hero_of(const model_t *m, const placement_t *pl) {
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
@@ -5844,81 +5859,123 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
     mstrip_close();
 }
 
-/* Dynamic lights on a model part (OBJECT LIGHTING value 2, src/dynlight.h): after part_vertices' base pass, the object's two lights (dyn_obj, view
- * space, dyn_object_prepare) added per vertex: the normal through the vertex's first node, as the lighting does. OpenCE's model point lights carry
- * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
-/* EXPERIMENTAL soft head self-shadow (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows). For a shadow volume hero
- * (shadow_hero_capture), every vertex below the head (bip01 head, node 12 of Halo's biped skeleton) along world down is darkened by a feathered
- * column: full core within HEAD_SS_INNER x the head sphere's radius of the column's axis, fading to nothing at HEAD_SS_OUTER, and fading out over
- * HEAD_SS_LENGTH wu below the head. The head's own vertices are left alone. Per vertex: one dot, one square root, a smoothstep (SH4ZAM).
- * SOFT LIMBS (OBJECT SHADOWS "16 + SOFT LIMBS", a test value, user 2026-10-21: the hard limbs' shape at no VRAM): the same column from each of
- * sv_four_limbs (head, neck, torso, both arms), the darkest one per vertex (max, not a product: overlapping columns do not stack to black). A limb's
- * own vertices never take its column (the head's ramp in as above). Cost: up to 5 columns per hero vertex, CPU only; VERBOSE "soft" ms. */
+/* SOFT SELF-SHADOW (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:819-892 render_object_shadow_end
+ * hands the shadow box to structure_render_shadow, the BSP only). For a cutscene character (shadow_soft_hero), every vertex below a limb along the
+ * shadow direction is darkened by a feathered column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
+ * HEAD_SS_OUTER, holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below the limb and easing out to nothing at its end. A limb's own vertices never
+ * take its column (the head's ramp in as below). Per vertex: three dots, then per limb one subtract (most limbs stop there) and a smoothstep (SH4ZAM).
+ * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
+ * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
+ * heroes' head, neck, torso, both arms (sv_four_limbs), another character's five largest node spheres (sv_pick_nodes); 2 ("16 + FULL LIMBS") up to
+ * HEAD_SS_MAX: the five plus the largest node spheres, so the legs and forearms shade too; 3 ("16 + LIGHT LIMBS", the top value) the same columns along
+ * OpenCE's shadow vector (the room's light, leaning up to 45 degrees from the vertical: object_lights.c:2354-2368, objlight.c shadow_dir) instead of down.
+ * Cost: up to HEAD_SS_MAX columns per vertex of at most SOFT_CASTERS characters, CPU only; VERBOSE "soft" ms. */
 #define HEAD_SS_NODE 12
-#define HEAD_SS_INNER 0.7f
-#define HEAD_SS_OUTER 1.8f
-#define HEAD_SS_LENGTH 1.4f
-#define HEAD_SS_DARK 0.6f     /* 0.45 before the user's boot 2026-10-21 ("a weee bit hard to see") */
+#define HEAD_SS_MAX 14        /* columns a character takes at most: shadow_volume.h SV_HERO_NODES */
+#define HEAD_SS_INNER 0.9f    /* 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"): a wider dark core ... */
+#define HEAD_SS_OUTER 2.0f    /* 1.8 ... */
+#define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
+#define HEAD_SS_HOLD 0.3f     /* x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
+#define HEAD_SS_DARK 0.8f     /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 for "the centres should be darker" */
 #define HEAD_SS_START 0.7f    /* x the head sphere radius below its centre: the head's own vertices (jaw, helmet bottom, neck seal) start taking the shadow;
                               * 0.35 shaded Keyes from his lower eye down (user boot 2026-10-21: the parts should shade the body, not the face) */
 #define HEAD_SS_RAMP 0.3f     /* ... reaching full over this much more (no hard line across the helmet) */
 #define HEAD_SS_TOP 0.5f      /* x the limb sphere radius: the column fades in below the limb's centre instead of starting hard at its height (a vertex
                               * bobbing across that plane with the animation flickered, user boot 2026-10-21) */
-typedef struct { shz_vec3_t c; float inner, outer, outer2, start, ramp, top; uint8_t node; } head_ss_limb_t;
-static struct { int on, count; float down[3]; head_ss_limb_t l[SV_HERO_LIMBS]; } head_ss;
+/* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss) */
+typedef struct { float lt, lu, lw, inner, outer, outer2, start, ramp, top; uint8_t node; } head_ss_limb_t;
+static struct { int on, count; float dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
-static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft head / soft limbs) */
+static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
 static void dir_to_camera(const float d[3], float out[3]);
-static void head_ss_prepare(const model_t *m, const placement_t *pl) {
+/* light_dir: the room's shadow vector (world) for OBJECT SHADOWS value 3, NULL: straight down. */
+static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t placement, const float *light_dir) {
     head_ss.on = head_ss.count = 0;
-    if (!draw_ctx.skinned || m->nodes <= HEAD_SS_NODE || !m->node_r || !m->node_c) return;
-    const int limbs = shadow_soft_limbs && m->nodes > 14 ? SV_HERO_LIMBS : 1;   /* sv_four_limbs[0] is the head */
+    if (!draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) return;
+    const int hero = (m->chief || m->shadow_hero) && m->nodes > 14;   /* the three heroes' tags share the skeleton sv_four_limbs indexes */
+    const unsigned want = shadow_soft_limbs >= 2 ? HEAD_SS_MAX : SV_HERO_LIMBS;
+    uint8_t pick[HEAD_SS_MAX + SV_HERO_LIMBS];
+    unsigned count = 0;
+    if (hero)
+        for (unsigned i = 0; i < SV_HERO_LIMBS; i++)
+            if (m->node_r[sv_four_limbs[i]] > 0.0f) pick[count++] = sv_four_limbs[i];
+    const unsigned fixed = count;
+    for (unsigned cap = want; fixed < want && cap > 0; cap--) {   /* the largest spheres on top of the fixed ones, `want` in all */
+        uint8_t big[HEAD_SS_MAX];
+        const unsigned nb = sv_pick_nodes(m->node_r, m->nodes, cap, big);
+        unsigned total = fixed;
+        for (unsigned i = 0; i < nb; i++) {
+            unsigned k = 0;
+            while (k < fixed && pick[k] != big[i]) k++;
+            if (k == fixed) pick[total++] = big[i];
+        }
+        if (total <= want) { count = total; break; }
+    }
+    if (!count) return;
+    float dir[3] = { 0.0f, 0.0f, -1.0f };
+    if (light_dir) for (int a = 0; a < 3; a++) dir[a] = light_dir[a];
+    float dv[3];
+    dir_to_camera(dir, dv);
+    const shz_vec3_t dn = shz_vec3_normalize_safe(shz_vec3_init(dv[0], dv[1], dv[2]));
+    const float ex = shz_fabsf(dn.x), ey = shz_fabsf(dn.y), ez = shz_fabsf(dn.z);   /* two axes across dir: dir x (the view axis least along it) */
+    const shz_vec3_t helper = ex <= ey && ex <= ez ? shz_vec3_init(1.0f, 0.0f, 0.0f) : ey <= ez ? shz_vec3_init(0.0f, 1.0f, 0.0f) : shz_vec3_init(0.0f, 0.0f, 1.0f);
+    const shz_vec3_t un = shz_vec3_normalize_safe(shz_vec3_cross(dn, helper)), wn = shz_vec3_cross(dn, un);
+    head_ss.dir[0] = dn.x; head_ss.dir[1] = dn.y; head_ss.dir[2] = dn.z;
+    head_ss.u[0] = un.x; head_ss.u[1] = un.y; head_ss.u[2] = un.z;
+    head_ss.w[0] = wn.x; head_ss.w[1] = wn.y; head_ss.w[2] = wn.z;
     const float s = shz_fabsf(pl->scale);
-    for (int i = 0; i < limbs; i++) {
-        const unsigned n = sv_four_limbs[i];
+    shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);   /* the middle of the posed limb spheres, view space (the floor blob's centre) */
+    for (unsigned i = 0; i < count; i++) {
+        const unsigned n = pick[i];
         if (!(m->node_r[n] > 0.0f)) continue;
         head_ss_limb_t *l = &head_ss.l[head_ss.count++];
         const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
-        l->c = shz_vec3_init(shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c));
+        const shz_vec3_t p = shz_vec3_init(shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c));
+        mid = shz_vec3_add(mid, p);
         const float r = m->node_r[n] * s;
+        l->lt = shz_vec3_dot(p, dn); l->lu = shz_vec3_dot(p, un); l->lw = shz_vec3_dot(p, wn);
         l->node = (uint8_t)n;
         l->inner = HEAD_SS_INNER * r;
         l->outer = HEAD_SS_OUTER * r;
         l->outer2 = l->outer * l->outer;
         l->start = HEAD_SS_START * r;   /* the head's own vertices take the shadow from here down: the helmet's lower edge and the neck seal */
-        l->ramp = n == HEAD_SS_NODE ? 1.0f / (HEAD_SS_RAMP * r) : 0.0f;   /* 0: the other limbs' own vertices never take their column */
+        l->ramp = hero && n == HEAD_SS_NODE ? 1.0f / (HEAD_SS_RAMP * r) : 0.0f;   /* 0: the other limbs' own vertices never take their column */
         l->top = 1.0f / (HEAD_SS_TOP * r);
     }
-    static const float down[3] = { 0.0f, 0.0f, -1.0f };
-    dir_to_camera(down, head_ss.down);
-    head_ss.on = head_ss.count > 0;
+    if (!head_ss.count) return;
+    head_ss.on = 1;
+    mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
+    soft_figure_t *f = &soft_figures[soft_casters++];
+    f->placement = (uint16_t)placement;
+    f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
+    f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const shz_vec3_t dn = shz_vec3_init(head_ss.down[0], head_ss.down[1], head_ss.down[2]);
+    const shz_vec3_t dn = shz_vec3_init(head_ss.dir[0], head_ss.dir[1], head_ss.dir[2]);
+    const shz_vec3_t un = shz_vec3_init(head_ss.u[0], head_ss.u[1], head_ss.u[2]);
+    const shz_vec3_t wn = shz_vec3_init(head_ss.w[0], head_ss.w[1], head_ss.w[2]);
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
         const unsigned own = c->skinned ? vb[20] : 0xFFu;
         float *o = &xf[i * XF_STRIDE];
         const shz_vec3_t v = shz_vec3_init(o[0], o[1], o[2]);
+        const float vt = shz_vec3_dot(v, dn), vu = shz_vec3_dot(v, un), vw = shz_vec3_dot(v, wn);   /* along the column axis, then across it */
         float dark = 0.0f;
         for (int j = 0; j < head_ss.count; j++) {
             const head_ss_limb_t *l = &head_ss.l[j];
-            const shz_vec3_t p = shz_vec3_sub(v, l->c);
-            const shz_vec2_t tp = shz_vec3_dot2(p, dn, p);   /* x: distance below the limb along world down, y: |p|^2 (one SH4ZAM call) */
-            const float t = tp.x;
+            const float t = vt - l->lt;   /* distance below the limb along the shadow direction */
             if (t <= 0.0f || t >= HEAD_SS_LENGTH) continue;
             /* the head's own vertices: the face and upper helmet stay lit, the lower helmet and neck seal ramp in (user 2026-10-21: the chest shadow needed
              * a neck); every other node's vertices (the neck, the chest) take it from just under the head's centre */
             const float own_ramp = own == l->node ? shz_saturatef((t - l->start) * l->ramp) : 1.0f;
             if (own_ramp <= 0.0f) continue;
-            const float perp2 = tp.y - t * t;
+            const float perp2 = shz_vec2_magnitude_sqr(shz_vec2_init(vu - l->lu, vw - l->lw));
             if (perp2 >= l->outer2) continue;
-            const float d = shz_sqrtf(perp2 > 0.0f ? perp2 : 0.0f);
-            const float core = 1.0f - shz_smoothstepf_safe(d, l->inner, l->outer);   /* the feathered edge */
-            const float s = core * own_ramp * shz_saturatef(t * l->top) * (1.0f - t * (1.0f / HEAD_SS_LENGTH));
+            const float core = 1.0f - shz_smoothstepf_safe(shz_sqrtf(perp2), l->inner, l->outer);   /* the feathered edge */
+            const float s = core * own_ramp * shz_saturatef(t * l->top) * (1.0f - shz_smoothstepf_safe(t, HEAD_SS_HOLD * HEAD_SS_LENGTH, HEAD_SS_LENGTH));
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
@@ -5931,6 +5988,10 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
     (void)m;
 }
 
+
+/* Dynamic lights on a model part (OBJECT LIGHTING value 2, src/dynlight.h): after part_vertices' base pass, the object's two lights (dyn_obj, view
+ * space, dyn_object_prepare) added per vertex: the normal through the vertex's first node, as the lighting does. OpenCE's model point lights carry
+ * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
 static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
@@ -7934,8 +7995,12 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
         const int sv_hero = !translucent && shadow_hero_of(m, pl) && shadow_hero_capture(m, pl, placement_order[k].i);
-        /* the soft head self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
-        if (!translucent && shadow_soft_hero(m, pl)) head_ss_prepare(m, pl); else head_ss.on = 0;
+        /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
+        if (!translucent && shadow_soft_hero(m, pl)) {
+            /* OBJECT SHADOWS value 3 (LIGHT LIMBS): the columns follow the room's shadow vector (the lighting the shadow ray uses); no light grid: down */
+            const objlight_lighting_t *sl = shadow_soft_limbs >= 3 ? (light ? light : placement_lighting(placement_order[k].i, m, pl)) : NULL;
+            head_ss_prepare(m, pl, placement_order[k].i, sl ? sl->shadow_dir : NULL);
+        } else head_ss.on = 0;
         if ((m->has_env || draw_matcap) && !pose_skip) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
             draw_env_distance = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
@@ -9605,6 +9670,9 @@ static void draw_shadows(void) {
         if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (user 2026-10-21) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= HERO_BLOB_SCALE; sc.axis_y[a] *= HERO_BLOB_SCALE; }
             intensity *= HERO_BLOB_INTENSITY;
+        } else if (soft_figure_of(q->placement)) {   /* a soft caster: the blob is its main floor shadow, wide and under the figure (shadow_prepare) */
+            for (int a = 0; a < 3; a++) { sc.axis_x[a] *= SOFT_BLOB_SCALE; sc.axis_y[a] *= SOFT_BLOB_SCALE; }
+            intensity *= SOFT_BLOB_INTENSITY;
         }
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
@@ -9676,9 +9744,14 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
          * A volume hero's blob (q->volume 2) also falls straight down, centred under the hard limbs ("centre it"). */
         const int round = !vehicle;
         const float rho = round ? shz_sqrtf(hx * hy) : 0.0f;
-        const int down = vehicle || q->volume == 2 || !shadow_cast;
+        int leans = 0;   /* a 16 VOLUME hero's limbs follow the light (draw_shadow_volumes): its first ray keeps that vector, the blob after them (volume 2) goes down */
+        for (uint32_t j = 0; j < shadow_hero_count; j++)
+            if (shadow_heroes[j].placement == q->placement && !shadow_heroes[j].down) leans = 1;
+        const soft_figure_t *fig = q->volume == 2 || !leans ? soft_figure_of(q->placement) : NULL;   /* a soft caster this frame: straight down from the middle of its posed limbs */
+        const int down = vehicle || q->volume == 2 || !shadow_cast || fig;
         for (int a = 0; a < 3; a++) {
             sc.centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
+            if (fig && a < 2) sc.centre[a] = a == 0 ? fig->x : fig->y;
             sc.axis_x[a] = round ? (a == 0 ? rho : 0.0f) : r[3 * a] * hx * VEHICLE_SHADOW_SCALE;
             sc.axis_y[a] = round ? (a == 1 ? rho : 0.0f) : r[3 * a + 1] * hy * VEHICLE_SHADOW_SCALE;
             sc.dir[a] = down ? (a == 2 ? -1.0f : 0.0f) : L->shadow_dir[a];
@@ -11675,6 +11748,7 @@ static void render_world(void) {
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
     shadow_hero_count = 0;   /* ... and captures this frame's shadow volume heroes */
+    soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
