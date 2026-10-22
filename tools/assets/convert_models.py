@@ -208,7 +208,10 @@ HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
 # and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
 # a30 dropship. The dropship's near cut (import/3d c_dropship.obj, 2956 -> 1498 triangles) is the most the port ever draws (every slot and tier);
 # both get a far cut (<name>_far.obj: dropship 510, Wraith 412 of 1086) that export_vehicles.INVENTED_FAR_PIXELS switches to.
-VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"}
+# The Scorpion and the Pelican (the user, 2026-10-21: "Tank needs a far LOD", "need Far model for Pelican"): Halo's super low slot is their low
+# geometry again (575 / 972 triangles), so they get a far cut of that geometry (Scorpion 331, Pelican 660). The Scorpion's low / medium geometry
+# (G4: Performance, Balanced and the gameplay near) is its near cut, 575 -> 423 with the treads; its high and super high stay Halo's.
+VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith", "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"}
 
 
 def halo_lods_of(path):

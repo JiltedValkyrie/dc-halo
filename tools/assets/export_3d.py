@@ -100,12 +100,14 @@ def best_geometries(n):
     return best
 
 
-def export_model(m, tag, d, out):
+def export_model(m, tag, d, out, geoms_only=None, stem=None):
+    """geoms_only / stem: those geometry indices into <stem>.obj / .mtl instead of the best LOD into <name>.obj (blender_cut_vehicle.py: the
+    Halo low slot a hand cut starts from)."""
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
     geoms, shaders = n["geometries"], n["shaders"]
-    best = best_geometries(n)
-    name = d.split("/")[-1]
+    best = list(geoms_only) if geoms_only is not None else best_geometries(n)
+    name = stem or d.split("/")[-1]
     folder = out / d
     folder.mkdir(parents=True, exist_ok=True)
     lines = [f"# tag {tag.index} {tag.path}", f"mtllib {name}.mtl"]

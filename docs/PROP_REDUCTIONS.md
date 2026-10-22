@@ -34,10 +34,12 @@ opening the source already has (windows, hatch). Only the cut parts are written,
 | `levels\b30\devices\interior tech objects\holo control room display\holo control room display` (`devices/holo_control_room_display`) | b30 | 2720 | 852 | `G0_P1` hologram shell 0.3 (5628 unshared vertices, now far fewer); markers and beam whole | fps destroyer (the shell alone is 5628 unshared vertices, 11362 with its far copy). Silhouette and tint kept in Blender |
 | `scenery\vehicles\pelican_crashed\pelican_crashed` (`scenery/pelican_crashed`) | b30, c10 | 4277 | 2744 | `G0_P0` hull 0.65 (welded first), `G0_P2` bay 0.6, `G0_P4` cargo net 0.6 | Over `PROP_MAX_TRIANGLES`. 0.28 on the hull put a black patch on the roof, 0.65 looks like the original |
 
-## Vehicle hand cuts (one Halo geometry in every LOD slot)
+## Vehicle hand cuts (no usable lower Halo LOD)
 
 Vehicles are Halo CE's own LODs ([VEHICLES.md](VEHICLES.md) item 1). Two Covenant vehicles ship ONE geometry in every slot, so Halo never draws
-them lower; the user (2026-10-21): the dropship "tank framerate when in screen" (3056 skinned vertices). Machine decimation of vehicles stays
+them lower; the user (2026-10-21): the dropship "tank framerate when in screen" (3056 skinned vertices). The Scorpion and the Pelican have real
+higher slots, but their super low slot is their low geometry again (Scorpion `G4` + treads `G5`, 575 triangles; Pelican `G2`, 972), so they had no
+far mesh either; the user (2026-10-21): "Tank needs a far LOD still", "Also need Far model for Pelican", and cut the Scorpion's near too. Machine decimation of vehicles stays
 banned (the halo-64 QEM holed the a30 dropship hull); these are hand cuts in Blender, each rendered beside the source (side, top, 3/4, underside,
 both ends; textured on a magenta background so a hole shows, plus triangle edges) for sign-off. The **near cut is the most the port ever draws**
 (every slot and every OBJECT DETAIL tier); there is no full-poly tier. The machine-readable twin is `VEHICLE_CUTS` in
@@ -45,27 +47,43 @@ both ends; textured on a magenta background so a hole shows, plus triangle edges
 
 How: `export_3d.py --map X --only-model TAG`, then `python tools/assets/blender_cut_vehicle.py --map X --key vehicles/<name>` (node of every source
 vertex), then in Blender (MCP) `MAP, KEY, LOD, MODE = ...; exec(...)` with MODE "preview", "render" (sign-off images) or "export" (writes
-`import/3d/<map>/<KEY>/<name>.obj` for the near cut, `<name>_far.obj` for the far cut, into every map of `VEHICLE_MAPS`). The cut is
+`import/3d/<map>/<KEY>/<name>.obj` for the near cut, `<name>_far.obj` for the far cut, into every map of `VEHICLE_MAPS`). A cut with
+`"source": "low"` (Scorpion, Pelican) starts from `<name>_low.obj`, Halo's low slot geometries, which the host step writes (`export_3d.export_model`
+`geoms_only`); its near cut replaces only those geometries (the Scorpion's Performance / Balanced and gameplay near), the higher tiers stay Halo's. The cut is
 `blender_sealed_qem.decimate` (all parts welded, outline and part borders fixed, no face flip) with the vertex's node in the weld key, so a door,
 gun, hatch or wing never merges with the hull and every triangle keeps one bone (`import_3d.skin_ties` settles shared positions). The far cuts may
 cross UV charts; their corner UVs are re-taken from the nearest same-facing source triangle. `convert_models.py` reads `<name>.obj` as the
-model (`OVERRIDE`) and `<name>_far.obj` as the far geometry only (`FAR_OVERRIDE`, `VEHICLE_FAR_CUTS`).
+model (`OVERRIDE`) and `<name>_far.obj` as the far geometry only (`FAR_OVERRIDE`, `VEHICLE_FAR_CUTS`). Per-cut knobs for these older,
+more open meshes: `keep_nodes` (bones kept whole: the Scorpion's cannon and gun, its far turret; the Pelican's engines and flaps in the first
+pass), `cross_parts` (a far collapse may move a shader border: the Scorpion's interleaved hull panels) and `passes` (the Pelican: hull and chin
+gun hard first, then the engines gently).
 
 | Model (tag path) | Maps | CE triangles / vertices | Cut | Game triangles / vertices | Surface error (wu, p99 / max) | Look |
 | --- | --- | ---: | --- | ---: | --- | --- |
 | `vehicles\c_dropship\c_dropship` (key `vehicles/c_dropship`, near) | a30, a50, b30, b40, c40, d20, d40 | 2956 / 3056 | hull `G0_P0` + fresnel `G0_P1` to 0.5 (maxerr 0.3, UV kept on its chart within 0.012); tractor beam `G0_P2` whole | 1504 / 1737 | 0.078 / 0.155 | pods, bay doors, teeth, fins, tractor plate all there; no new open edge (92 before and after) |
 | `vehicles\c_dropship\c_dropship` (key `vehicles/c_dropship`, far) | same | 2956 / 3056 | same parts to 0.15 (maxerr 2.0, chart crossing, UV re-projected) | 537 / 786 | 0.279 / 0.358 | silhouette whole; pod walls show a few interior texels (under 100 px) |
 | `vehicles\wraith\wraith` (key `vehicles/wraith`, far) | a50, b40, c40, d20 | 1086 / 1200 | `G0_P0` + `G0_P1` to 0.38 (maxerr 0.5, UV re-projected); near stays Halo's mesh, the `~damaged` geometry untouched | 415 / 581 | 0.074 / 0.128 | gun, mortar, hatch, wings and retros whole; no new open edge (28) |
+| `vehicles\scorpion\scorpion` (key `vehicles/scorpion`, near) | a10, b40 | 575 / 1023 | Halo low slot: hull `G4_P0` + `G4_P1` + darkened `G4_P3` to 0.3 (maxerr 0.35, UV on its chart within 0.03), cannon and gun bones whole; headlight `G4_P2`, treads `G5` whole. Replaces low / medium (Performance, Balanced, gameplay near); high 1298 and super high 1628 stay Halo's | 423 / 735 | 0.104 / 0.125 | treads, pods, turret, barrel, gun, hatches all there; no new open edge (85) |
+| `vehicles\scorpion\scorpion` (key `vehicles/scorpion`, far) | same | 575 / 1023 | same parts to 0.1 (maxerr 0.6, shader borders may move, UV re-projected), turret, cannon and gun bones whole | 331 / 538 | 0.168 / 0.311 | turret, barrel, gun, treads whole; pod corners and the rear deck step simplified (under 20 px). 287 / 486 stored: the treads are one geometry near and far |
+| `vehicles\pelican\pelican` (key `vehicles/pelican`, far) | a10, a30, a50, b30, b40, c10, d40 | 972 / 1409 | Halo low slot: hull `G2_P0` in two passes (hull and chin gun maxerr 1.0, engines and flaps whole; then engines maxerr 0.5), UV re-projected; thruster glows, lights, cockpit, decals whole (transparent, every edge open). Near stays Halo's | 670 / 1010 | 0.244 / 0.293 | wings, flaps, all four engines, tail, troop bay, chin gun there; no new open edge (313) |
 
-Game counts are what `models.json` reports (the converter doubles a few weakly wound triangles: 1498 / 510 / 412 in Blender).
+Game counts are what `models.json` reports (the converter doubles a few weakly wound triangles: 1498 / 510 / 412 / 660 in Blender).
+
+Below the old machine rule's results, regenerated 2026-10-21 for the compare (`convert_models` before 2bbf003, seams locked): the Scorpion's far
+was its low slot to 23% (target 142), but the locked seams stalled the QEM at 521 of 575 and it still split the barrel; the Pelican's far
+(a10 / b40 / c10 / d40: target 81) and its gameplay near = far (a30 / a50 / b30: 600 budget) stalled at 704 (708 in the pak) and turned the
+two rear engine pods into flat spikes. The hand cuts are smaller with every part whole.
 
 **Dreamcast departure, the far switch.** OpenCE `models.c:1046-1051 render_model` leaves the near slot only below that slot's
-`detail_cutoff_pixels`; both tags have all five at 0, so OpenCE never switches. The port switches to the far cut below an invented projected
+`detail_cutoff_pixels`; both tags have all five at 0, so OpenCE never switches (the Pelican: low cutoff 0 too, tag (0, 0, 0, 175, 300)). The port switches to the far cut below an invented projected
 diameter, written into `vehicles.bin` `lod_cutoff[1]` by `export_vehicles.INVENTED_FAR_PIXELS` and read by `vehicle.c vehicle_lod` (pixels of a
 640 wide frame, focal 457): **dropship 100 px** (radius 5.4 wu, at about 49 wu; the far cut's worst error is 3.3 px there, p99 2.6 px),
-**Wraith 60 px** (radius 1.7 wu, at about 26 wu; 2.3 px worst). Remaining difference from OpenCE: a far mesh exists at all, and an occupied
+**Wraith 60 px** (radius 1.7 wu, at about 26 wu; 2.3 px worst), **Pelican 115 px** (radius 5.6 wu, at about 45 wu; 3.0 px worst, p99 2.5 px).
+The **Scorpion keeps OpenCE's own switch**: its tag's low cutoff is 20 px (models.pak tier `far_pixels`, `vehicles.bin` once it is a gameplay
+vehicle); Halo drew the same geometry there, the port draws the far cut, whose worst error at 20 px is 1.4 px. Remaining difference from OpenCE: a far mesh exists at all, and an occupied
 gameplay vehicle (a dropship carrying riders) stays near by the port's own `vehicle_lod` rule; a placement that is not a gameplay vehicle (the maps
-without gameplay vehicles: b40, c40, d20, d40) takes the far geometry by the port's usual size rules.
+without gameplay vehicles: a10, b40, c10, c40, d20, d40, and cutscene copies such as `pelican_astral`, `pelican_crashing`) takes the far geometry
+by the port's usual size rules (the Scorpion: OpenCE's 20 px).
 
 ## Looked at and left whole (no cut, measure on a boot first)
 
