@@ -1161,7 +1161,7 @@ shields, the Warthog's speedometer needle and velocity decal, marines' eyes, the
 
 | What | Why / what remains |
 |---|---|
-| One map per shader | the PVR draws one texture; a sliding layer of another bitmap (Cortana's noise mask, the command display's static bands, a30's rivers and waterfalls: a scrolling picture multiplied into a mask) gets no record and stays still |
+| One map per shader | the PVR draws one texture; a sliding layer of another bitmap (Cortana's noise mask, the command display's static bands, a30's rivers and waterfalls and d20's coolant drain are the exception since 2026-10-22: their sliding picture is a detail layer scrolled by a `FLOW_ROW`, docs/MAPS.md Water) gets no record and stays still |
 | Clock | frame time without the pause menu, stepped to whole ticks (the sim does not tick in every port mode); OpenCE: game ticks / 30 |
 | Rest inputs | HYPOTHESIS: device power 1, unit can blink 1, vitality / alive 1, random constant and compass 0.5, others 0; mouth aperture from the placement |
 | Vehicles without a sound state | the incoming vehicle inputs read 0, or 1 while a recording / cutscene clip poses it (jets on during a recording). a10 has no vehicle sound table: its Pelicans use this |

@@ -414,6 +414,39 @@ def water_env(shader):
             float(n["view perpendicular brightness"]), float(n["view parallel brightness"]), WATER_FLAG | sky[0] << 8 | sky[1] << 16 | sky[2] << 24)
 
 
+FLOW_ROW = 32   # world_env flags bit 5: a flowing river, waterfall or coolant (river_flow); the cube field holds the slide like a water row's ripple scroll
+
+
+def flow_scroll_field(du, dv):
+    """The world_env cube field of a slide of (du, dv) repeats a second: angle in the high 16 bits (65535 = 2 pi), speed in 1/10000 repeats a second in the low 16 (level.c draw_detail)."""
+    angle = math.atan2(dv, du) % (2.0 * math.pi)
+    return (int(round(angle / (2.0 * math.pi) * 65535)) & 0xFFFF) << 16 | min(0xFFFF, int(round(math.hypot(du, dv) * 10000)))
+
+
+def river_flow(shader):
+    """(detail layer, cube field) of a level `shader transparent chicago` whose later map slides a picture over a static first map, else None. a30's rivers
+    and waterfalls and d20's coolant drain: map 0 is the shape (the river's colour and alpha, drawn as the material's base), map 1 the `waterfall_color` /
+    `d20_coolant_flow` picture (double multiply, the v slide `scale / period`, a negative period running the other way), which OpenCE
+    (rasterizer_xbox_transparent_geometry.c chicago maps, shaders.c:563 shader_texture_animation_evaluate) slides under the shape. The PVR draws one texture a
+    pass, so the base stays the shape and the picture is a detail layer (2ab over the frame, neutral at 127 as the picture's grey is) that level.c scrolls
+    (FLOW_ROW), out to FLOW_REACH whatever DETAIL DISTANCE says. Dreamcast departures: the shade of the picture rather than its colour product, one slide for
+    the layer (a waterfall's second map is not drawn), the picture's alpha not applied."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "schi":
+        return None
+    if not (getattr(shader, "path", None) or "").startswith("levels\\"):
+        return None
+    maps = list(shader.tag.node["maps"])
+    if len(maps) < 2 or not maps[0]["map"] or not maps[1]["map"] or maps[0]["map"].tag.index == maps[1]["map"].tag.index:
+        return None
+    if shader.tag.node["first map type"] != "2d map" or _slide_speed(maps[0]) != (0.0, 0.0):
+        return None
+    speed = _slide_speed(maps[1])
+    if speed is None or speed == (0.0, 0.0):
+        return None
+    su, sv = float(maps[1]["map u scale"] or 1.0), float(maps[1]["map v scale"] or 1.0)
+    return ((maps[1]["map"].tag.index, su, sv, DETAIL_FAR_UNLIMITED, DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), flow_scroll_field(*speed))
+
+
 def detail_layers(shader, kind, ratio):
     """[layer 0, layer 1] (DETAIL_LAYER tuples) for one BSP material. OpenCE _rasterizer_environment_diffuse_texture_draw
     (rasterizer_xbox_environment.c:1469-1754): D = mix(secondary, primary) by the secondary map's alpha (type normal,
@@ -425,6 +458,9 @@ def detail_layers(shader, kind, ratio):
     none = [DETAIL_NONE, DETAIL_NONE]
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_ripple_layers(shader)
+    flow = river_flow(shader)
+    if flow:
+        return [flow[0], DETAIL_NONE]
     if not shader or not shader.tag or shader.cls != "senv" or kind != 0:
         return none
     n = shader.tag.node
@@ -507,6 +543,9 @@ def world_env(shader, kind, index=0):
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_env(shader)   # its own row: no cube pass (flags bit 0 clear), level.c reads the tints for the water colour
+    flow = river_flow(shader)
+    if flow:   # the slide of its picture; no cube pass
+        return (flow[1], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, FLOW_ROW)
     surf = surf_scroll(shader)
     if surf:   # the speeds of the two layers; no cube pass (flags bit 0 clear)
         return (WORLD_ENV_NONE, surf[2][0], surf[2][1], surf[3][0], surf[3][1], 0.0, 0.0, 0.0, 0.0, SURF_ROW)

@@ -794,7 +794,7 @@ def sky_composite_entry(m, picture, mask, scale):
 RIPPLE_DATA_INDEX = 0x90   # convert_bsp.RIPPLE_DATA_INDEX
 RIPPLE_LIGHT = np.array([0.6, 0.6, 0.53])
 RIPPLE_BLUR = 2.0       # px of the 256 px source
-RIPPLE_CONTRAST = 22.0  # std of the grey, of 255: a visible chop under the double biased multiply, not a pattern
+RIPPLE_CONTRAST = 34.0  # std of the grey, of 255: a chop that reads as moving water under the double biased multiply (22 was too faint to see, 2026-10-22)
 
 
 def ripple_entry(m, tag):

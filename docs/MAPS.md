@@ -113,7 +113,7 @@ water sheen anyway, one extra additive part over the ring's triangles (`tools/as
 
 Cost: one more additive pass over the ring part (86 triangles) and one 7.5 KB VQ texture per sky.
 
-## Water (swat, 2026-10-21)
+## Water (swat, 2026-10-21; body colour, flow and rivers 2026-10-22)
 
 Until now a water surface was its base map alone, alpha blended: b30's `water mask` is white with a shore alpha, so the sea was a flat white
 sheet with no motion. OpenCE `rasterizer_xbox_water.c` :690-1027 draws it in two passes: the destination alpha = the base map's alpha x the view
@@ -122,20 +122,36 @@ DESTALPHA, DESTBLEND ONE) of the reflection cube map, offset by the ripple norma
 `ripple animation velocity` (:948-953, ripple uv = surface uv x `ripple scale` + cos / sin(angle) x velocity x game time), times the tint colour
 blended by the camera's pitch against the water plane (:997-1006).
 
-The port (`convert_bsp.py water_env` / `water_ripple_layers`, `level.c XF_WATER` / `draw_detail`), one PVR pass plus a detail layer:
-- **Colour and opacity**: the mask texture drawn additive (`t->add`); vertex colour = the reflected sky's mean colour (the cube's baked sphere map,
-  stored in the material's `world_env` row, flags bit 1 `WATER_ROW`, bits 8..31) x the tint; vertex alpha = the tints' alphas; both by a per vertex
-  view angle (`(1 - cos)^2` to the surface normal), where OpenCE blends the tint by the camera's pitch. Looking down the water is nearly clear
-  (the bed shows), at a grazing angle it is the sky's colour: b30 turns sea blue instead of white.
-- **Ripples**: a detail layer (the `DETAIL DISTANCE` setting, 3-24 wu, off = none) of the `ripple maps` bump, as a grey shading (the slopes lit from
-  one side, blurred 2 px, contrast 22 of 255, faded to grey with its mips; bitmaps.pak data index `0x90` of the bump tag; detail layer tag bits
-  16..23), multiplied over the frame (2ab) and scrolled by the tag's angle and speed (stored in the row's cube field). Beyond the detail distance
-  the water is smooth.
-- Departures: the sky is its mean colour, not the cube's pixels bent by each ripple normal; the ripples shade the frame instead of bending the
-  reflection, and they are not masked by the base map's alpha, so a shore texel the mask makes clear still gets the shading (the water polygon
-  ends at the shore); one ripple map, not the block's four. Affected maps: a30 (sea and river), b30, c10 (swamp), d20 (coolant).
+The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `level.c XF_WATER` / `draw_detail`), one PVR pass plus a moving layer:
+- **Colour and opacity** (changed 2026-10-22, the user: the water was white and did not flow): the mask texture drawn ALPHA BLENDED (`t->tr`); vertex
+  colour = the view tint lit by the sky's mean colour (the cube's baked sphere map, in the material's `world_env` row, flags bit 1 `WATER_ROW`, bits
+  8..31): `tint x (0.35 + 0.65 sky)`; vertex alpha = the tints' alphas, never below 0.55 (`WATER_BODY`, `WATER_OPACITY`); both by a per vertex view
+  angle (`(1 - cos)^2` to the surface normal), where OpenCE blends the tint by the camera's pitch. **Why:** the first port drew OpenCE's additive
+  reflection (`SRCBLEND DESTALPHA, DESTBLEND ONE`) over the PVR background, which is the sky's pale fog colour (b30: 0.62 0.64 0.80), and the
+  tints' alphas are 0.1 looking down: the sea was the fog colour plus blue, clipped to white, with the bed barely showing. Now b30 is slate blue
+  near you and meets the horizon fog far away, c10 a dark green swamp, a30's river_fronta and d20's coolant their own tints.
+- **Ripples**: a detail layer of the `ripple maps` bump, as a grey shading (the slopes lit from one side, blurred 2 px, contrast 34 of 255 (it was
+  22, too faint to read as moving water), faded to grey with its mips; bitmaps.pak data index `0x90` of the bump tag; detail layer tag bits
+  16..23), multiplied over the frame (2ab) and scrolled by the tag's angle and speed (stored in the row's cube field). It draws out to
+  `FLOW_REACH` (48 wu, or the draw distance when shorter) at EVERY DETAIL DISTANCE value including OFF, fading over its last 30%: before, it stopped
+  at the setting (3-24 wu), so the sea past it was a still sheet. Speeds are the tags': b30 0.03 repeats a second, a30's river 0.05, c10's swamp 0.002
+  (stagnant) and d20's coolant sheet 0 (OpenCE's coolant sheet is still; its drain flows, below).
+- **Rivers, waterfalls, coolant drain** (2026-10-22, `river_flow`, world_env flags bit 5 `FLOW_ROW`): a30's `river_a / b / c / central hub /
+  falls start / frontatop` and `waterfall_*`, d20's `d20_coolant_drain` are `shader transparent chicago` of two maps or more: a static shape
+  (the river's colour and alpha) and a `waterfall_color` / `d20_coolant_flow` picture (double multiply, `v animation function slide`, period -4 to
+  -8 s, scale 1 to 4) that OpenCE (`shader_texture_animation_evaluate`, shaders.c:563) slides under it. The shape stays the base map; the picture is a
+  detail layer scrolled by the row (the same field as a water ripple: a negative period runs down v). Before, the shape alone drew and nothing moved.
+  A waterfall's second picture (a different period) is not drawn.
+- Departures: the sky is its mean colour, not the cube's pixels bent by each ripple normal; the reflection is a body colour over the frame, not
+  added to it; the ripples shade the frame instead of bending the reflection, and they are not masked by the base map's alpha, so a shore texel the
+  mask makes clear still gets the shading; one ripple map, not the block's four; a river's picture shades (2ab) instead of multiplying colour and
+  alpha. Affected maps: a30 (sea, river, waterfalls), b30, c10 (swamp), d20 (coolant, drain). d40's `d40_water` is an opaque `shader environment`
+  with a bump map and no animation in the tag, so it stays as it was (brown, still).
 - Not done: water sound. b30 has surf and wind loops (`6070medsurf`, `windlight`) in its ambient bank, played by the ambient system by cluster
   (docs/AUDIO.md); the water shader itself has no sound.
+- **Boot check (not booted)**: b30 from the beach: the sea is blue (not white), ripples slide away to the horizon; a30 river and waterfalls: the
+  picture slides down; c10 swamp: dark green, nearly still; d20 coolant drain slides. DEBUG INFO VERBOSE DRAW row: the detail pass vertices stay
+  within 8000. If the sea reads too dark or too opaque, the constants are `WATER_BODY` / `WATER_OPACITY` in `level.c`.
 
 ## Dreamcast departures
 
