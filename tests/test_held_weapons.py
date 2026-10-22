@@ -69,6 +69,63 @@ int main(void) {
 ''', ["anim.c"])
         self.assertIn("stance ok", out)
 
+    def test_anim_stance_find_air_reads_both_layouts(self):
+        """DCWC v1 (pad word 1): 22 B rows with the airborne clip; v0 (a10) keeps 20 B rows and reports -1"""
+        out = compile_run(r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "anim.h"
+static unsigned char v1[8 + 2 * 22], v0[8 + 20];
+int main(void) {
+    memcpy(v1, "DCWC", 4); unsigned short n = 2, one = 1; memcpy(v1 + 4, &n, 2); memcpy(v1 + 6, &one, 2);
+    short r0[3] = { 151, 155, 160 }, r1[3] = { 55, 130, -1 };
+    memcpy(v1 + 8, "ar", 2); memcpy(v1 + 24, r0, 6);
+    memcpy(v1 + 30, "", 1); memcpy(v1 + 46, r1, 6);
+    int16_t idle = -9, move = -9, air = -9;
+    assert(anim_stance_find_air(v1, sizeof(v1), "ar", 2, &idle, &move, &air) == 0 && idle == 151 && move == 155 && air == 160);
+    assert(anim_stance_find_air(v1, sizeof(v1), "", 0, &idle, &move, &air) == 0 && idle == 55 && air == -1);
+    assert(anim_stance_find(v1, sizeof(v1), "ar", 2, &idle, &move) == 0 && move == 155);
+    assert(anim_stance_find_air(v1, sizeof(v1) - 1, "ar", 2, &idle, &move, &air) < 0);   /* truncated */
+    memcpy(v0, "DCWC", 4); n = 1; memcpy(v0 + 4, &n, 2);
+    memcpy(v0 + 8, "ar", 2); short a[2] = { 151, 155 }; memcpy(v0 + 24, a, 4);
+    air = -9;
+    assert(anim_stance_find_air(v0, sizeof(v0), "ar", 2, &idle, &move, &air) == 0 && idle == 151 && air == -1);
+    unsigned short two = 2; memcpy(v0 + 6, &two, 2);
+    assert(anim_stance_find_air(v0, sizeof(v0), "ar", 2, &idle, &move, &air) < 0);   /* an unknown layout */
+    puts("air ok");
+    return 0;
+}
+''', ["anim.c"])
+        self.assertIn("air ok", out)
+
+    def test_bake_stances_airborne_column(self):
+        import convert_anims as ca
+        node = {"units": [{"label": "stand", "weapons": [
+            {"weapon types": [{"label": "AR"}], "animations": [{"animation": i} for i in range(20)]}]}]}
+        index = {i: i + 100 for i in range(20)}
+        blob, rows = ca.bake_stances(node, index, airborne=True)
+        self.assertEqual(rows, {"ar": (100, 108, 116)})
+        self.assertEqual(struct.unpack_from("<HH", blob, 4), (1, 1))
+        self.assertEqual((len(blob), struct.unpack_from("<hhh", blob, 24)), (8 + 22, (100, 108, 116)))
+        blob0, rows0 = ca.bake_stances(node, index)   # the default is the old 20 B layout
+        self.assertEqual((rows0, len(blob0), struct.unpack_from("<H", blob0, 6)[0]), ({"ar": (100, 108)}, 8 + 20, 0))
+        short = {"units": [{"label": "stand", "weapons": [{"weapon types": [{"label": "ar"}], "animations": [{"animation": 3}]}]}]}
+        self.assertEqual(ca.bake_stances(short, {3: 7}, airborne=True)[1], {"ar": (7, -1, -1)})   # a class with fewer slots: no move, no airborne clip
+
+    def test_the_slot_is_the_opence_airborne_entry(self):
+        """units.h weapon class list and units.c unit_animation_set_state: _unit_state_airborne reads slot _unit_weapon_class_animation_airborne"""
+        import convert_anims as ca
+        units_h = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h")
+        if not units_h.exists():
+            self.skipTest("OpenCE checkout missing")
+        text = units_h.read_text(encoding="utf-8", errors="replace")
+        text = text[text.index("_unit_weapon_class_animation_idle = 0,"):]
+        classes = re.findall(r"_unit_weapon_class_animation_(\w+)", text[:text.index("}")])
+        self.assertEqual((classes.index("idle"), classes.index("moving_front"), classes.index("airborne")), (ca.STANCE_IDLE, ca.STANCE_MOVE, ca.STANCE_AIRBORNE))
+        units_c = units_h.with_name("units.c").read_text(encoding="utf-8", errors="replace")
+        self.assertRegex(units_c, r"case _unit_state_airborne:\s*weapon_class_animation_index = _unit_weapon_class_animation_airborne;")
+
     @unittest.skipUnless((ASSETS / "anims.pak").exists(), "anims.pak not built")
     def test_baked_stance_rows(self):
         """The stand seat weapon classes of the a10 biped graphs (antr 239 marine/crewman, 2438 elite, 2664 grunt)."""

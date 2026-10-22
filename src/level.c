@@ -3253,6 +3253,7 @@ typedef struct {
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
+    int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10599), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
     /* WP7b: the move-back / move-left / move-right clips in the same seat and weapon class (anim_find_related on the stance idle, units.c
      * unit_animation_set_state), [0] back, [1] left, [2] right; -1: the actor keeps move-front. stance_dir per weapon kind like stance_move. */
     int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3];
@@ -3720,7 +3721,7 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
     m->device_position_anim = m->device_power_anim = m->mouth_anim = -1;
-    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = m->stance_air[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m->move_dir_clip[d] = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
@@ -3763,8 +3764,9 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
     for (unsigned k = 0; k <= WPN_TYPES; k++) {
         const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
         if (d && d->tag == WPN_NONE) continue;   /* no such weapon in this table: its empty label is not "unarmed" */
-        int16_t idle, move;
-        if (anim_stance_find(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move) < 0) continue;
+        int16_t idle, move, air;
+        if (anim_stance_find_air(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
+        if (air >= 0 && air < g->set.anim_count) m->stance_air[k] = air;
         if (idle >= 0 && idle < g->set.anim_count) m->stance_idle[k] = idle;
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
         if (idle >= 0 && idle < g->set.anim_count)
@@ -12831,7 +12833,7 @@ static void actor_settle(void) {
  *  - units.c:6817-6834: the weapon is dropped weapon_drop_delay ticks after the death; everything else at the death (unit_died, 2743).
  * DC adaptations: the body is a corpse_pool entry (16 slots, not an object pool) driven by corpse_step + actor_move; the gameplay actor
  * slot stays "dying" for the clip's length (gameplay_set_death_duration) so slot reuse, autosave and the danger test see it; no airborne
- * death (the DC actors never leave the ground), no limp body physics (CPU), no root motion for a hard ping (gameplay.c keeps moving the actor). */
+ * death (an actor killed in the air plays the landing-dead clip), no limp body physics (CPU), no root motion for a hard ping (gameplay.c keeps moving the actor). */
 #define PING_BLEND_TICKS DEATH_BLEND_TICKS
 _Static_assert((int)GP_SIDE_FRONT == (int)ANIM_DAMAGE_FRONT && (int)GP_SIDE_LEFT == (int)ANIM_DAMAGE_LEFT &&
                (int)GP_SIDE_RIGHT == (int)ANIM_DAMAGE_RIGHT && (int)GP_SIDE_BACK == (int)ANIM_DAMAGE_BACK, "gameplay.c sides are the antr direction rows");
@@ -12868,7 +12870,7 @@ static actor_ping_t actor_ping[GP_MAX_ACTORS];
  * (actor_melee_t.perm); a swing the animator first sees without its event (a checkpoint restored in a swing) takes it from the actor
  * (gameplay_actor_melee_perm: melee_perm is in the gameplay_t snapshot). actor_melee_clip walks the DCMC chain `perm` links from the head
  * (anim_melee_next), the chain animation_choose_random_permutation_internal (model_animations.c:692) walks with gameplay.c's draw in place of its own; a bake
- * that cut the chain plays the head. The melee airborne clip is not played (the actors never leave the ground). The animation sound (the clip's `sound` reference) and the hit sound (units.c:8802 unit_melee_sound)
+ * that cut the chain plays the head. The melee airborne clip is not played (an actor does not swing in the air). The animation sound (the clip's `sound` reference) and the hit sound (units.c:8802 unit_melee_sound)
  * are not played: the sfx pack carries neither and gameplay.c reports no hit material.
  * Level-side per actor slot, runtime only like actor_ping (actor_death_reset and a new spawn clear it). pending / tick: GP_EVENT_ACTOR_MELEE is in,
  * sync_actor_models starts the clip at that tick; active: the animator's base clip is the swing (clip), the hard ping end and the locomotion follow
@@ -12928,6 +12930,28 @@ static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *i
     int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
     *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
     *move = actor_move_clip(a, m);
+}
+
+/* The airborne unit state of an actor (OpenCE, CONFIRMED, paths from OpenCE/source):
+ *  - units/bipeds.c:4301-4308 airborne_ticks counts the ticks the airborne flag is up, :4340 biped_update_airborne (2113-2171) asks for _unit_state_airborne once
+ *    biped_flying_through_air (:888) says airborne_ticks > 3 (a flying biped never, unless dead), so a step off a stair or a slope the mover calls one tick of air stays a walk;
+ *  - units.c:10599 the state's clip is the stand seat weapon class animation slot 16 (_unit_weapon_class_animation_airborne), baked into DCWC (convert_anims.py); the state loops (units.c:8025);
+ *  - the physics already keep the walking velocity in the air (bipeds.c:3565 airborne acceleration 0 for an AI biped), so the body falls and glides on, now in the airborne pose.
+ * DC adaptations: the counter adds the ticks of each animation frame (OpenCE counts every tick: at most one frame of difference); landing_soft / landing_hard (biped_update_landing) are
+ * not played: the pose goes back to the walk or the idle at the landing; HYPOTHESIS: units.c:3277 (a unit set to airborne by a throw) not traced, the DC actors are not thrown. */
+#define ACTOR_AIR_TICKS 3   /* bipeds.c:888 airborne_ticks > 3 */
+static struct { uint32_t id; uint16_t ticks; } actor_air[GP_MAX_ACTORS];
+static void actor_air_count(int slot, const gameplay_actor_t *a, unsigned ticks) {
+    if (actor_air[slot].id != a->id) { actor_air[slot].id = a->id; actor_air[slot].ticks = 0; }
+    if (a->state != GP_DEAD && amove_falling((unsigned)slot)) {   /* amove_falling is 0 with the mover off (no valid state) */
+        unsigned t = actor_air[slot].ticks + ticks;
+        actor_air[slot].ticks = (uint16_t)(t > 255u ? 255u : t);
+    } else actor_air[slot].ticks = 0;
+}
+static int actor_in_air(int slot, const gameplay_actor_t *a) { return actor_air[slot].id == a->id && actor_air[slot].ticks > ACTOR_AIR_TICKS; }
+static int actor_air_clip(const gameplay_actor_t *a, const model_t *m) {
+    int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;
+    return stance >= 0 ? m->stance_air[stance] : -1;
 }
 
 /* Starts a base clip. blend > 0 freezes the pose being left and blends into the new one over `blend` ticks, unless a longer blend is
@@ -13013,10 +13037,11 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
  * the unit state OpenCE tests is derived from the animator (dead, a non-looping base = the hard ping, moving = move_front, else idle: DC
  * actors have no melee, grenade or seat animations); the permutation draws the deterministic gameplay stream like every other pick, so a
  * replay and a checkpoint agree. HYPOTHESIS (not traced, at most one tick): whether frame 0 is shown on the tick of the shot. */
-static int actor_unit_state(const gameplay_actor_t *a) {
+static int actor_unit_state(int slot, const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return ANIM_UNIT_DYING;
-    if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4388 (the DC actors never leave the ground: no melee_airborne), refuses a weapon overlay */
+    if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4388 (an actor does not swing in the air: no melee_airborne), refuses a weapon overlay */
     if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only other non-looping base of a living actor */
+    if (actor_in_air(slot, a)) return ANIM_UNIT_AIRBORNE;   /* bipeds.c:2168 biped_update_airborne */
     return a->moving > 0 ? move_dir_state(a->move_dir) : ANIM_UNIT_IDLE;   /* WP7b: move_dir is the throttle's direction; WP7: from the movement, not the combat state (bipeds.c:3607-3634 derives it from the throttle) */
 }
 
@@ -13033,7 +13058,7 @@ static void actor_fire_start(int slot, const gameplay_actor_t *a) {
     if (anim_fire_find(m->graph->fire_blob, m->graph->fire_size, d ? d->label : "", d ? sizeof(d->label) : 0, clips) < 0) return;
     int action = anim_overlay_for_weapon_state(ANIM_WEAPON_PRIMARY_RECOIL);
     int current = f->active && f->id == a->id ? f->action : ANIM_OVERLAY_NONE;
-    if (!anim_overlay_restarts(current, action) || !anim_overlay_may_start(actor_unit_state(a))) return;
+    if (!anim_overlay_restarts(current, action) || !anim_overlay_may_start(actor_unit_state(slot, a))) return;
     int head = anim_fire_clip(clips, action);
     if (head < 0) return;
     int clip = anim_fire_pick(m->graph->fire_blob, m->graph->fire_size, head, gameplay_random01());
@@ -13052,7 +13077,7 @@ static void actor_fire_advance(int slot, const gameplay_actor_t *a, const model_
     uint32_t ticks = now > f->last ? now - f->last : 0;
     if (ticks > 240) ticks = 240;
     f->last = now;
-    int state = actor_unit_state(a);
+    int state = actor_unit_state(slot, a);
     for (; ticks && f->active; ticks--) {
         int frame = f->frame;
         int result = anim_overlay_tick(anim_frame_count(set, f->clip), anim_loop_frame(set, f->clip), state, &frame);
@@ -13196,6 +13221,9 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
+    actor_air_count(slot, a, delta);
+    int air = actor_air_clip(a, m);
+    if (air >= 0 && actor_in_air(slot, a)) locomotion = air;   /* bipeds.c:2168 the airborne state outranks the walk and the idle (see the block above actor_air) */
     actor_ping_t *pg = &actor_ping[slot];
     actor_melee_t *mg = &actor_melee[slot];
     if (mg->id != a->id) { mg->id = a->id; mg->active = mg->pending = 0; }   /* a reused slot drops the stale swing */
@@ -13235,7 +13263,7 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
 /* A dead biped's body (units.c:7029-7292 unit_damage_aftermath: unit_ping_animation, then unit_died), shared by an actor's death and the
  * player's: the clip is the unit damage table's soft / hard kill row of that direction and part; where the table has none (or the damage
  * ran no ping animation: silent, does_not_ping, units.c:7090, :7099, HYPOTHESIS) the stand seat's landing-dead clip plays (units.c:6764-6810
- * the fallback; airborne-dead is never needed, the DC actors do not leave the ground). The facing turns to the damage (units.c:6902-6950)
+ * the fallback; airborne-dead is not played: a body killed in the air takes the landing-dead clip, the airborne locomotion pose is actor_air_clip). The facing turns to the damage (units.c:6902-6950)
  * unless the biped does not reorient. The body is a corpse_pool entry that plays the clip from this tick, blending from `from` (the pose
  * the unit was in, advanced to now; NULL: none). m: an animated model with a DCDA row. Returns the corpse slot or -1 (no clip, no room);
  * *out_yaw the turned facing, *out_frames the clip's length, *out_from_table 0 for the seat fallback. */

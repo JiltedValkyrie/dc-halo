@@ -93,6 +93,8 @@ size_t amove_memory(void) {
 void amove_reset(unsigned body) { if (body < AMOVE_SLOTS) bodies[body].valid = 0; }
 void amove_reset_all(void) { for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0; }
 int amove_airborne(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].st.airborne; }
+/* A flying biped is always airborne (bipeds.c:888 biped_flying_through_air excludes it unless dead): only a walker that left the ground is falling. */
+int amove_falling(unsigned body) { return amove_airborne(body) && !bodies[body].flying; }
 
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
