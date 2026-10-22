@@ -327,7 +327,9 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
 def sealed_cut(P, faces0, fuv0, fpart, fnrm0, cutp, spec, fixed=(), vgroup=None, mirror=None):
     """The sealed cut with its hole loop: decimate, snap_corners, then (spec "holes") look from cameras round the cut parts as the game draws
     the model; where the source showed a surface and the cut shows sky, fix the vertices within `radius` and cut again (at most `rounds`).
-    spec: ratio, maxerr, sliver, uv_tol, holes {step, rays, clear, margin, radius, rounds, near}. -> faces, fuv, fnrm, alive (the source lists are
+    spec: ratio, maxerr, sliver, uv_tol, holes {step, rays, clear, margin, radius, rounds, near}; opt-in collapse limits, decimate's own defaults
+    when absent: collapse_area_tol (0.15), piece_floor (0.25), piece_min (8). NOT the spec's old "area_tol" key, which sealed_cut never read and the
+    existing cuts still carry (blender_cut_chief.CUT, blender_cut_character.BASE: 0.3), so no existing cut changes. -> faces, fuv, fnrm, alive (the source lists are
     left as they were), cut triangles before and after, stats, report {cameras, rounds, fixed, holes_left}."""
     from mathutils.kdtree import KDTree
     hc = spec.get("holes")
@@ -347,7 +349,8 @@ def sealed_cut(P, faces0, fuv0, fpart, fnrm0, cutp, spec, fixed=(), vgroup=None,
         faces, fuv, fnrm = [list(f) for f in faces0], [list(u) for u in fuv0], [list(nr) for nr in fnrm0]
         stats = collections.Counter()
         alive, before, after = decimate(P, faces, fuv, fpart, fnrm, cutp, spec["ratio"], spec["maxerr"], spec.get("sliver", 1e-4),
-                                        spec.get("uv_tol", 0.5 / 256), stats, fixed=fixed, vgroup=vgroup, mirror=mirror)
+                                        spec.get("uv_tol", 0.5 / 256), stats, fixed=fixed, vgroup=vgroup, mirror=mirror,
+                                        **{k: spec[key] for k, key in (("area_tol", "collapse_area_tol"), ("piece_floor", "piece_floor"), ("piece_min", "piece_min")) if key in spec})
         snap_corners(faces, fuv, fpart, fnrm, alive, src, stats=stats)
         if not hc:
             break
